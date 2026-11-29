@@ -17,11 +17,31 @@ func _run() -> void:
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_web_game_script_bundle(library, failures)
+	_check_outcome_stinger_cache(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_outcome_stinger_cache(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var loss := player._feature_stinger_stream_for_cue("loss") as AudioStreamWAV
+	var small_win := player._feature_stinger_stream_for_cue("small_win") as AudioStreamWAV
+	if loss == null or small_win == null or loss.data.is_empty() or small_win == loss \
+			or player._feature_stinger_stream_for_cue("loss") != loss:
+		failures.append("Repeated game outcomes did not reuse their own fallback audio.")
+	var cache := player.pcm_cache_policy_snapshot()
+	if int(cache.get("raw_bytes", 0)) <= 0:
+		failures.append("Fallback audio was omitted from the music PCM budget.")
+	player._current_stem_set = {"stingers": {"loss": small_win}}
+	if player._feature_stinger_stream_for_cue("loss") != small_win:
+		failures.append("Fallback audio overrode an authored outcome cue.")
+	player.clear_run_scoped_caches()
+	if int(player.pcm_cache_policy_snapshot().get("raw_bytes", -1)) != 0:
+		failures.append("Run-scoped fallback audio was retained on exit.")
+	player.free()
 
 
 func _check_web_game_script_bundle(library: ContentLibrary, failures: Array[String]) -> void:

@@ -221,6 +221,7 @@ var _authored_manifest_entries_loaded := false
 var _feature_stem_players: Dictionary = {}
 var _feature_stinger_players: Array = []
 var _feature_stem_cache: Dictionary = {}
+var _fallback_stinger_cache: Dictionary = {}
 var _current_feature_cache_key: String = ""
 var _pending_feature_cache_key: String = ""
 var _current_feature_stem_set: Dictionary = {}
@@ -348,6 +349,7 @@ func _exit_tree() -> void:
 	_ambient_instant_cache.clear()
 	_web_music_bed_cache.clear()
 	_feature_stem_cache.clear()
+	_fallback_stinger_cache.clear()
 	_ambient_profile_cache.clear()
 	_pcm_cache_entry_bytes.clear()
 	_pcm_cache_entry_raw_bytes.clear()
@@ -459,6 +461,8 @@ func _store_pcm_cache_entry(domain: String, cache_key: String, value: Dictionary
 			_web_music_bed_cache[cache_key] = value
 		"feature":
 			_feature_stem_cache[cache_key] = value
+		"stinger":
+			_fallback_stinger_cache[cache_key] = value
 		_:
 			_ambient_stream_cache[cache_key] = value
 	_touch_pcm_cache_key(cache_key)
@@ -474,7 +478,7 @@ func _touch_pcm_cache_key(cache_key: String) -> void:
 func _recalculate_pcm_cache_key_bytes(cache_key: String) -> void:
 	var seen: Dictionary = {}
 	var retained := {"raw_bytes": 0, "encoded_bytes": 0}
-	for cache in [_ambient_stream_cache, _ambient_primer_cache, _ambient_instant_cache, _web_music_bed_cache, _feature_stem_cache]:
+	for cache in [_ambient_stream_cache, _ambient_primer_cache, _ambient_instant_cache, _web_music_bed_cache, _feature_stem_cache, _fallback_stinger_cache]:
 		if cache.has(cache_key):
 			_pcm_variant_retained_bytes(cache.get(cache_key), seen, retained)
 	var raw_bytes := int(retained.get("raw_bytes", 0))
@@ -559,6 +563,7 @@ func _evict_pcm_cache_key(cache_key: String) -> void:
 	_ambient_instant_cache.erase(cache_key)
 	_web_music_bed_cache.erase(cache_key)
 	_feature_stem_cache.erase(cache_key)
+	_fallback_stinger_cache.erase(cache_key)
 	_ambient_profile_cache.erase(cache_key)
 	_pcm_cache_entry_bytes.erase(cache_key)
 	_pcm_cache_entry_raw_bytes.erase(cache_key)
@@ -568,7 +573,7 @@ func _evict_pcm_cache_key(cache_key: String) -> void:
 
 func _all_pcm_cache_keys() -> Array[String]:
 	var result: Array[String] = []
-	for cache in [_ambient_stream_cache, _ambient_primer_cache, _ambient_instant_cache, _web_music_bed_cache, _feature_stem_cache]:
+	for cache in [_ambient_stream_cache, _ambient_primer_cache, _ambient_instant_cache, _web_music_bed_cache, _feature_stem_cache, _fallback_stinger_cache]:
 		for key_value in cache.keys():
 			var key := str(key_value)
 			if not result.has(key):
@@ -4559,7 +4564,7 @@ func _feature_stem_set_for_input(input: Dictionary) -> Dictionary:
 		root_midi = 43 if style == "buffalo" else 52
 	var stem_data := _feature_stem_pcm_data(style, root_midi, bpm, frames, bars)
 	var stems := _streams_from_stem_data(stem_data, frames)
-	var stingers := _feature_stinger_streams_for_style(style, bpm)
+	var stingers := _feature_stinger_streams_for_style(style)
 	var contract := _stem_set_contract("procedural", stems, bpm, bars, frames, palette_id, stingers, AMBIENT_STAGE_FULL)
 	contract["step_period"] = step_period
 	contract["profile"] = {
@@ -4836,7 +4841,7 @@ func _feature_stem_pcm_data(style: String, root_midi: int, bpm: float, frames: i
 	}
 
 
-func _feature_stinger_streams_for_style(style: String, bpm: float) -> Dictionary:
+func _feature_stinger_streams_for_style(style: String) -> Dictionary:
 	var result := {}
 	for cue_id in [
 		"feature_intro",
@@ -4853,29 +4858,33 @@ func _feature_stinger_streams_for_style(style: String, bpm: float) -> Dictionary
 		"bonus_total_buffalo",
 	]:
 		var cue := str(cue_id)
-		result[cue] = _feature_stinger_stream(cue, style, bpm)
+		result[cue] = _feature_stinger_stream(cue, style)
 	return result
 
 
-func _feature_stinger_stream(cue_id: String, style: String, bpm: float) -> AudioStreamWAV:
+func _feature_stinger_stream(cue_id: String, style: String) -> AudioStreamWAV:
 	var lowered := cue_id.to_lower()
+	var jackpot := lowered.contains("jackpot")
 	var seconds := 0.58
-	if lowered.find("super") >= 0 or lowered.find("jackpot") >= 0:
+	if lowered.contains("super") or jackpot:
 		seconds = 0.92
-	elif lowered.find("total") >= 0:
+	elif lowered.contains("total"):
 		seconds = 1.12
 	var frames := maxi(1, int(seconds * float(SAMPLE_RATE)))
 	var data := PackedByteArray()
 	data.resize(frames * PCM_BYTES_PER_FRAME)
 	var root := 196.0 if style == "buffalo" else 261.63
+	var sweep_target := root * (3.0 if jackpot else 2.0)
+	var hit_gain := 0.34 if jackpot else 0.20
+	var sparkle_seed := 503 + cue_id.length()
 	for i in range(frames):
 		var t := float(i) / float(SAMPLE_RATE)
 		var env := _loop_edge_envelope(t, seconds) * exp(-t / maxf(0.12, seconds * 0.52))
 		var rise := clampf(t / maxf(0.001, seconds), 0.0, 1.0)
-		var sweep := sin(TAU * lerpf(root, root * (3.0 if lowered.find("jackpot") >= 0 else 2.0), rise) * t) * 0.24
+		var sweep := sin(TAU * lerpf(root, sweep_target, rise) * t) * 0.24
 		var bell := sin(TAU * root * 4.0 * t) * _pulse_window(t, 0.0, minf(0.16, seconds * 0.28)) * 0.22
-		var hit := _music_kick(t) * (0.34 if lowered.find("jackpot") >= 0 else 0.20)
-		var sparkle := _soft_noise(i, 503 + cue_id.length()) * _pulse_train(t, 18.0, 0.48) * 0.045
+		var hit := _music_kick(t) * hit_gain
+		var sparkle := _soft_noise(i, sparkle_seed) * _pulse_train(t, 18.0, 0.48) * 0.045
 		_write_i16(data, i * PCM_BYTES_PER_FRAME, _soft_limit((sweep + bell + hit + sparkle) * env))
 	return _one_shot_stream_from_data(data, frames, SAMPLE_RATE)
 
@@ -4895,8 +4904,16 @@ func _feature_stinger_stream_for_cue(cue_id: String) -> AudioStream:
 	var current_stingers: Dictionary = _current_stem_set.get("stingers", {}) as Dictionary
 	if current_stingers.has(cue_id) and current_stingers[cue_id] is AudioStream:
 		return current_stingers[cue_id] as AudioStream
-	var style := _feature_music_style(cue_id)
-	return _feature_stinger_stream(cue_id, style, float(_current_stem_set.get("bpm", 96.0)))
+	# Repeated outcomes use the same deterministic fallback waveform.
+	var cache_key := "fallback_stinger:%s" % cue_id
+	if _fallback_stinger_cache.has(cache_key):
+		_touch_pcm_cache_key(cache_key)
+		return _fallback_stinger_cache[cache_key]["stream"] as AudioStream
+	var stream := _feature_stinger_stream(cue_id, _feature_music_style(cue_id))
+	if WebAudioBridgeScript.available():
+		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
+	_store_pcm_cache_entry("stinger", cache_key, {"stream": stream})
+	return stream
 
 
 func _poll_feature_stingers() -> void:
