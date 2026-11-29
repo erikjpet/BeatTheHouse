@@ -53,6 +53,7 @@ var objective_hint: String = ""
 var demo_objective: Dictionary = {}
 var game_ids: Array = []
 var game_states: Dictionary = {}
+var room_observers: Dictionary = {}
 var event_ids: Array = []
 var item_offers: Array = []
 var home_profile: Dictionary = {}
@@ -142,9 +143,7 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 	environment.economic_profile = JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
 	environment.objective_hint = str(archetype.get("objective_hint", ""))
 	environment.demo_objective = JsonCoerceScript._copy_dict(archetype.get("demo_objective", {}))
-	var game_pool := _filtered_game_pool(archetype, library, challenge_config)
-	var required_games := _filtered_required_games(archetype, game_pool)
-	environment.game_ids = _pick_ids_with_required(game_pool, archetype.get("game_count", 1), required_games, rng)
+	environment.game_ids = _pick_room_games(archetype, library, challenge_config, rng)
 	environment.game_states = {}
 	environment.event_ids = _pick_events(archetype, rng.fork("events:%s" % environment.id), library)
 	if not selected_state.is_empty() and ScenarioEngineScript.SequenceSchemaScript.is_sequence(selected_scenario):
@@ -265,9 +264,7 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 	# Compute them even though the route card does not render either value.
 	_build_name(archetype, rng)
 	_generated_music_profile(archetype, environment, rng)
-	var game_pool := _filtered_game_pool(archetype, library, challenge_config)
-	var required_games := _filtered_required_games(archetype, game_pool)
-	var game_ids := _pick_ids_with_required(game_pool, archetype.get("game_count", 1), required_games, rng)
+	var game_ids := _pick_room_games(archetype, library, challenge_config, rng)
 	# attach_to_environment materializes a scenario's exclusive game after base
 	# selection. Mirror that one player-visible delta without constructing the
 	# complete semantic environment.
@@ -324,6 +321,7 @@ static func from_dict(data: Dictionary) -> EnvironmentInstance:
 	environment.demo_objective = JsonCoerceScript._copy_dict(data.get("demo_objective", {}))
 	environment.game_ids = JsonCoerceScript._copy_array(data.get("game_ids", []))
 	environment.game_states = JsonCoerceScript._copy_dict(data.get("game_states", {}))
+	environment.room_observers = JsonCoerceScript._copy_dict(data.get("room_observers", {}))
 	environment.event_ids = JsonCoerceScript._copy_array(data.get("event_ids", []))
 	environment.item_offers = JsonCoerceScript._copy_array(data.get("item_offers", []))
 	environment.home_profile = JsonCoerceScript._copy_dict(data.get("home_profile", {}))
@@ -439,6 +437,8 @@ func to_dict() -> Dictionary:
 		result["object_manifest"] = object_manifest.duplicate(true)
 		result["object_manifest_digest"] = object_manifest_digest
 		result["object_manifest_revision"] = object_manifest_revision
+	if not room_observers.is_empty():
+		result["room_observers"] = room_observers.duplicate(true)
 	if not runtime_object_manifest_entries.is_empty():
 		result["runtime_object_manifest_entries"] = runtime_object_manifest_entries.duplicate(true)
 	if not scenario_state.is_empty():
@@ -1057,6 +1057,35 @@ static func _item_sale_price(item: Dictionary) -> int:
 	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
 
 
+static func _pick_room_games(archetype: Dictionary, library: ContentLibrary, challenge: Dictionary, rng: RngStream) -> Array:
+	var pool := _filtered_game_pool(archetype, library, challenge)
+	var required := _filtered_required_games(archetype, pool)
+	var count: Variant = archetype.get("game_count", 1)
+	if not archetype.get("layout", {}).get("seeded_cabinets", false):
+		return _pick_ids_with_required(pool, count, required, rng)
+
+	# A venue's cabinets belong to the seed, independent of route, scenario and scout order.
+	var seed_text := str(challenge.get("seed_text", ""))
+	if challenge.get("modifiers", {}).get("environment_practice", false):
+		seed_text = seed_text.trim_prefix("ENVIRONMENT-PRACTICE-v1:")
+	var seed_value := rng.seed_value if seed_text.is_empty() else RunState.text_to_seed(seed_text)
+	var venue_key := "cabinet:%s:%s" % [archetype.id, archetype.get("current_layer_id", "")]
+	var cabinet_rng := RngStream.new()
+	cabinet_rng.configure(RngStream.derive_seed(seed_value, 0, venue_key))
+	var games := _pick_ids_with_required(pool, count, required, cabinet_rng)
+	var cabinet_indices: Array[int] = []
+	for index in games.size():
+		if games[index] in EnvironmentPlacementScript.CABINET_GAMES:
+			cabinet_indices.append(index)
+	for index in range(cabinet_indices.size() - 1, 0, -1):
+		var a := cabinet_indices[index]
+		var b := cabinet_indices[cabinet_rng.randi_range(0, index)]
+		var game_id: String = games[a]
+		games[a] = games[b]
+		games[b] = game_id
+	return games
+
+
 static func _filtered_game_pool(archetype: Dictionary, library: ContentLibrary, challenge_config: Dictionary = {}) -> Array:
 	var pool := JsonCoerceScript._copy_array(archetype.get("game_pool", []))
 	if library == null:
@@ -1218,7 +1247,10 @@ static func _game_layout_entries(environment_data: Dictionary) -> Array:
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	var fixture_counts := JsonCoerceScript._copy_dict(layout.get("game_fixture_counts", {}))
 	var layout_index := 0
+	var counter_tabs := EnvironmentPlacementScript.gas_tabs_at_counter(environment_data)
 	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
+		if counter_tabs and game_id == "pull_tabs":
+			continue
 		var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
 		for fixture_index in range(fixture_count):
 			entries.append({

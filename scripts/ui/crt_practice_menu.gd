@@ -130,7 +130,8 @@ var setup_close_button: Button
 var _host: Variant
 var _game_buttons: Dictionary = {}
 var _game_order: Array[String] = []
-var _variant_tabs: TabContainer
+var _variant_selectors: HBoxContainer
+var _variant_pages: VBoxContainer
 var _variant_choices := {}
 var _generation_panel: PanelContainer
 var _seed_input: LineEdit
@@ -351,11 +352,11 @@ func _build_generation_panel() -> void:
 	settings.add_theme_constant_override("separation", 7)
 	scroll.add_child(settings)
 	settings.add_child(_label("Machine variants", 15, VisualStyle.CYAN_2))
-	_variant_tabs = TabContainer.new()
-	_variant_tabs.name = "MachineVariants"
-	_host._set_control_font_size(_variant_tabs, 16)
-	_variant_tabs.add_theme_stylebox_override("panel", VisualStyle.pixel_box(PANEL_FILL, Color("#65527b"), 2))
-	settings.add_child(_variant_tabs)
+	_variant_selectors = HBoxContainer.new()
+	settings.add_child(_variant_selectors)
+	_variant_pages = VBoxContainer.new()
+	_variant_pages.name = "MachineVariants"
+	settings.add_child(_variant_pages)
 	var numeric_row := HBoxContainer.new()
 	numeric_row.add_theme_constant_override("separation", 10)
 	settings.add_child(numeric_row)
@@ -705,10 +706,10 @@ func is_generation_open() -> bool:
 
 func _toggle_generation() -> void:
 	if generation_button.button_pressed:
-		if _variant_tabs.get_tab_count() == 0:
+		if _variant_pages.get_child_count() == 0:
 			_build_variant_tabs()
-		var selected_page := _variant_tabs.get_node_or_null(NodePath(selected_game_id))
-		if selected_page != null: _variant_tabs.current_tab = selected_page.get_index()
+		if _variant_pages.has_node(NodePath(selected_game_id)):
+			_show_variant_page(selected_game_id)
 		_generation_panel.visible = true
 		for button in _game_buttons.values():
 			button.focus_mode = Control.FOCUS_NONE
@@ -720,6 +721,7 @@ func _toggle_generation() -> void:
 
 # Populate the machine catalogs on the first visit to Setup.
 func _build_variant_tabs() -> void:
+	var selectors := ButtonGroup.new()
 	for game_id in _game_order:
 		var definition: Dictionary = _host.library.game(game_id)
 		if not str(definition.get("environment_prop", "")).contains("machine"): continue
@@ -730,8 +732,14 @@ func _build_variant_tabs() -> void:
 		page.columns = 2
 		page.add_theme_constant_override("h_separation", 6)
 		page.add_theme_constant_override("v_separation", 4)
-		_variant_tabs.add_child(page)
-		_variant_tabs.set_tab_title(page.get_index(), str(definition.display_name))
+		_variant_pages.add_child(page)
+		var selector := _screen_button(str(definition.display_name), "Select_" + game_id, _show_variant_page.bind(game_id))
+		selector.toggle_mode = true
+		selector.button_group = selectors
+		selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_variant_selectors.add_child(selector)
+		page.visible = page.get_index() == 0
+		selector.set_pressed_no_signal(page.visible)
 		var group := ButtonGroup.new()
 		var labels := {"":"Use seed"}
 		labels.merge(variants)
@@ -745,6 +753,13 @@ func _build_variant_tabs() -> void:
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.add_theme_color_override("font_pressed_color", VisualStyle.YELLOW)
 			page.add_child(button)
+
+
+func _show_variant_page(game_id: String) -> void:
+	for page in _variant_pages.get_children():
+		page.visible = page.name == game_id
+	var selector := _variant_selectors.get_node("Select_" + game_id) as Button
+	selector.set_pressed_no_signal(true)
 
 
 func _select_variant(game_id: String, id: String) -> void:

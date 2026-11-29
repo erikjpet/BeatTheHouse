@@ -10,6 +10,18 @@ const DeveloperPlacementStoreScript := preload("res://scripts/core/developer_pla
 const PracticeEnvironmentPlacementScript := preload("res://scripts/core/practice_environment_placement.gd")
 const GrandCoinPusherLayoutCompatibilityScript := preload("res://scripts/core/grand_coin_pusher_layout_compatibility.gd")
 const HomePracticeConsoleScript := preload("res://scripts/core/home_practice_console.gd")
+# Real authored mounts. Only newly generated rotating floors opt in; saved rooms
+# continue to authenticate against the exact surface map they were built with.
+const CABINET_GAMES := ["slot", "video_poker", "coin_pusher", "claw_machine"]
+const CABINET_SLOTS := {
+	"corner_store": ["fixed.game_coin_pusher"],
+	"gas_station_casino": ["fixed.random_game_1", "fixed.random_game_2"],
+	"small_underground_casino:casino": ["fixed.game_floor_1", "fixed.game_floor_3"],
+	"kitty_cat_lounge": ["fixed.machine_game_1"],
+	"delta_queen": ["fixed.game_video_poker"],
+	"beach": ["fixed.game_slot"],
+	"pawn_shop": ["fixed.game_slot"],
+}
 const SLOT_SCHEMA_VERSION := 2
 const SLOT_FAMILIES := ["fixed", "event", "scenario", "exit"]
 const SLOT_COLLECTIONS := {
@@ -170,6 +182,32 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 	return "floor_fixture"
 
 
+static func _cabinet_games(environment: Dictionary) -> Array:
+	var base_games := _array(environment.get("scenario_sequence_base_game_ids", environment.get("game_ids", [])))
+	return base_games.filter(func(id): return id in CABINET_GAMES)
+
+
+static func gas_tabs_at_counter(environment: Dictionary) -> bool:
+	return environment.get("archetype_id") == "gas_station_casino" \
+		and environment.get("layout", {}).get("seeded_cabinets", false) and _cabinet_games(environment).size() >= 2
+
+
+static func _cabinet_mounts(environment: Dictionary) -> Dictionary:
+	if not environment.get("layout", {}).get("seeded_cabinets", false): return {}
+	var venue := str(environment.get("archetype_id", ""))
+	var layer := str(environment.get("current_layer_id", ""))
+	if not layer.is_empty(): venue += ":" + layer
+	var slots: Array = CABINET_SLOTS.get(venue, [])
+	if slots.is_empty(): return {}
+	var games := _cabinet_games(environment)
+	var mounts := {}
+	for index in mini(slots.size(), games.size()):
+		mounts["game:" + str(games[index])] = slots[index]
+	if venue == "small_underground_casino:casino":
+		mounts["game:blackjack"] = "fixed.game_floor_2"
+	return mounts
+
+
 static func surface_map(environment: Dictionary) -> Dictionary:
 	var authority_revision := DeveloperPlacementStoreScript.authority_revision()
 	if authority_revision != _runtime_surface_revision:
@@ -178,15 +216,32 @@ static func surface_map(environment: Dictionary) -> Dictionary:
 	var legacy_profile := GrandCoinPusherLayoutCompatibilityScript.profile_id(environment)
 	var claw_slot := str(environment.get("archetype_id", "")) in ["corner_store", "gas_station_casino"] \
 		and (_array(environment.get("game_ids")).has("claw_machine") or _array(environment.get("scenario_sequence_base_game_ids")).has("claw_machine"))
-	var cache_key := "%s|%s|%s|%s|%s" % [DeveloperPlacementStoreScript.layout_id(environment), PracticeEnvironmentPlacementScript.profile_id(environment), legacy_profile, HomePracticeConsoleScript.profile_id(environment), claw_slot]
+	var mounts := _cabinet_mounts(environment)
+	var cache_key := "%s|%s|%s|%s|%s|%s" % [DeveloperPlacementStoreScript.layout_id(environment), PracticeEnvironmentPlacementScript.profile_id(environment), legacy_profile, HomePracticeConsoleScript.profile_id(environment), claw_slot, str(mounts)]
 	if _runtime_surface_maps.has(cache_key):
 		return _dict(_runtime_surface_maps.get(cache_key, {}))
 	var authored := GrandCoinPusherLayoutCompatibilityScript.surface_map(_shipping_surface_map(environment), legacy_profile)
-	if claw_slot:
+	if not mounts.is_empty():
+		authored = _with_cabinet_mounts(authored, mounts)
+	elif claw_slot:
 		authored = _with_claw_cabinet_slot(authored)
 	var practice := PracticeEnvironmentPlacementScript.surface_map(environment, authored)
 	var result := _with_runtime_slot_geometry(environment, HomePracticeConsoleScript.surface_map(environment, practice))
 	_runtime_surface_maps[cache_key] = result
+	return result
+
+
+static func _with_cabinet_mounts(surface: Dictionary, mounts: Dictionary) -> Dictionary:
+	var result := surface.duplicate(true)
+	for slot: Dictionary in result.fixed_slots:
+		for object_id: String in mounts:
+			if slot.id == mounts[object_id]:
+				if not slot.occupant_ids.has(object_id): slot.occupant_ids.append(object_id)
+				result.fixed_object_slot_ids[object_id] = slot.id
+				result.object_family_ids[object_id] = "fixed"
+				result.class_overrides[object_id] = slot.footprint_class
+			else:
+				slot.occupant_ids.erase(object_id)
 	return result
 
 

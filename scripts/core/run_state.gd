@@ -12326,7 +12326,7 @@ func travel_route_preview(route_data: Dictionary, destination_archetype: Diction
 	var service_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("service_ids", [])))
 	var lender_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("lender_hooks", [])))
 	var item_ids := _travel_item_offer_ids(JsonCoerceScript._copy_array(source_environment.get("item_offers", [])))
-	if game_ids.is_empty():
+	if not source_environment.has("game_ids"):
 		game_ids = _unique_strings(JsonCoerceScript._copy_array(destination_archetype.get("required_game_ids", [])) + JsonCoerceScript._copy_array(destination_archetype.get("game_pool", [])))
 	if service_ids.is_empty():
 		service_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("service_pool", [])))

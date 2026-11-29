@@ -35,6 +35,7 @@
       "shopkeeper:merchant"
     ],
     "layout": {
+      "seeded_cabinets": true,
       "shopkeeper_spots": [
         [
           470,
@@ -334,9 +335,12 @@
     "economic_profile": {
       "price_tone": "cheap",
       "stake_floor": 0,
-      "stake_ceiling": 0
+      "stake_ceiling": 0,
+      "game_stake_ceiling_overrides": {"slot": 10, "video_poker": 10}
     },
     "game_pool": [
+      "slot",
+      "video_poker",
       "coin_pusher",
       "claw_machine"
     ],
@@ -1015,6 +1019,7 @@
     },
     "objective_hint": "Listen first. Local talk opens routes.",
     "layout": {
+      "seeded_cabinets": true,
       "game_spots": [
         [
           136,
@@ -1292,6 +1297,7 @@
     },
     "objective_hint": "Paper pays fast. The ceiling counts faster.",
     "layout": {
+      "seeded_cabinets": true,
       "game_spots": [
         [
           386,
@@ -1463,8 +1469,8 @@
       "scratch_tickets"
     ],
     "game_count": [
-      3,
-      3
+      4,
+      4
     ],
     "item_pool": [],
     "item_count": [
@@ -1867,6 +1873,7 @@
         },
         "objective_hint": "Better tables are provided. Heat comes too.",
         "layout": {
+          "seeded_cabinets": true,
           "game_spots": [[798, 176], [220, 202], [568, 202]],
           "event_spots": [[84, 86], [410, 96], [220, 300], [410, 300], [620, 300]],
           "service_spots": [[78, 220]],
@@ -1899,8 +1906,8 @@
           "game_stake_ceiling_overrides": {"blackjack": 60},
           "cashout_tone": "private"
         },
-        "game_pool": ["slot", "blackjack", "video_poker"],
-        "required_game_ids": ["slot", "blackjack", "video_poker"],
+        "game_pool": ["slot", "blackjack", "video_poker", "coin_pusher", "claw_machine"],
+        "required_game_ids": ["blackjack"],
         "game_count": [3, 3],
         "item_pool": [],
         "item_count": [0, 0],
@@ -2481,6 +2488,7 @@
     },
     "objective_hint": "Spend for grace before attention settles.",
     "layout": {
+      "seeded_cabinets": true,
       "game_spots": [
         [
           704,
@@ -2686,6 +2694,8 @@
       "roulette",
       "slot",
       "video_poker",
+      "coin_pusher",
+      "claw_machine",
       "bar_dice"
     ],
     "required_game_ids": [
@@ -2805,6 +2815,7 @@
     },
     "objective_hint": "Let the river provide distance from heat.",
     "layout": {
+      "seeded_cabinets": true,
       "game_spots": [
         [
           183,
@@ -3000,10 +3011,17 @@
       "price_tone": "mid-stakes",
       "cashout_tone": "purser"
     },
+    "required_game_ids": [
+      "blackjack",
+      "roulette"
+    ],
     "game_pool": [
       "blackjack",
       "roulette",
-      "video_poker"
+      "slot",
+      "video_poker",
+      "coin_pusher",
+      "claw_machine"
     ],
     "game_count": [
       3,
@@ -3122,6 +3140,7 @@
     },
     "objective_hint": "No tables. The surf sees to the rest.",
     "layout": {
+      "seeded_cabinets": true,
       "game_spots": [
         [
           740,
@@ -3208,11 +3227,12 @@
       "cashout_tone": "machine"
     },
     "game_pool": [
-      "slot"
+      "slot",
+      "video_poker",
+      "coin_pusher",
+      "claw_machine"
     ],
-    "required_game_ids": [
-      "slot"
-    ],
+    "required_game_ids": [],
     "game_count": [
       1,
       1
@@ -3282,6 +3302,7 @@
     },
     "objective_hint": "Sell mistakes. Buy worse. Ask Sal.",
     "layout": {
+      "seeded_cabinets": true,
       "pawn_counter_spots": [
         [
           452,
@@ -3401,15 +3422,17 @@
     "economic_profile": {
       "stake_floor": 0,
       "stake_ceiling": 0,
+      "game_stake_ceiling_overrides": {"slot": 10, "video_poker": 10},
       "shop_sale_price_multiplier": 1.1,
       "safehouse": true
     },
     "game_pool": [
-      "slot"
+      "slot",
+      "video_poker",
+      "coin_pusher",
+      "claw_machine"
     ],
-    "required_game_ids": [
-      "slot"
-    ],
+    "required_game_ids": [],
     "game_count": [
       1,
       1

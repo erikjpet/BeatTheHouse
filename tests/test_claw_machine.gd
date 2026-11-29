@@ -56,30 +56,58 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 func _check_room_game_pools(library: ContentLibrary) -> void:
-	for venue: String in ["corner_store", "gas_station_casino"]:
+	var venues := {
+		"corner_store": [], "gas_station_casino": ["scratch_tickets", "pull_tabs"],
+		"small_underground_casino": ["blackjack"], "kitty_cat_lounge": ["roulette", "bar_dice"],
+		"delta_queen": ["blackjack", "roulette"], "beach": [], "pawn_shop": [],
+	}
+	for venue: String in venues:
 		var archetype := library.environment_archetype(venue)
-		var slot := "fixed.game_coin_pusher" if venue == "corner_store" else "fixed.random_game_1"
 		var examples := {}
-		for seed_number in range(1, 65):
+		var two_cabinets := venue in ["gas_station_casino", "small_underground_casino"]
+		for number in range(1, 49):
+			var seed_text := "CABINET-ROW-%d" % number
+			var challenge := RunState.standard_challenge(seed_text)
 			var rng := RngStream.new()
-			rng.configure(seed_number)
-			var room := EnvironmentInstance.from_archetype(archetype, 0, rng, library)
-			var claw := room.game_ids.has("claw_machine")
-			var optional_games := room.game_ids.duplicate()
-			if venue == "gas_station_casino":
-				for required: String in ["pull_tabs", "scratch_tickets"]:
-					check(optional_games.has(required), "Gas Casino retains " + required)
-					optional_games.erase(required)
-			check(optional_games.size() == 1, venue + " draws one random cabinet")
-			if optional_games.size() != 1: return
-			var game_id := str(optional_games[0])
+			rng.configure(number)
+			var room: EnvironmentInstance
+			if venue == "small_underground_casino":
+				room = EnvironmentInstance.from_archetype_layer(archetype, "casino", 0, rng, library, challenge)
+			else:
+				room = EnvironmentInstance.from_archetype(archetype, 0, rng, library, challenge)
+				var scout := EnvironmentInstance.travel_preview_from_archetype(archetype, 2, rng.fork("another route"), library, challenge)
+				check(scout.game_ids == room.game_ids, "Scouting and another arrival route agree for " + venue)
+			var cabinets := room.game_ids.duplicate()
+			for required: String in venues[venue]:
+				check(cabinets.has(required), "%s keeps %s" % [venue, required])
+				cabinets.erase(required)
+			check(cabinets.size() == (2 if two_cabinets else 1), venue + " fills its cabinet positions")
 			var bindings: Dictionary = room.layout.get("slot_bindings", {})
-			check(bindings.get("game:" + game_id, {}).get("slot_id") == slot,
-				venue + " places the selected " + game_id + " in its cabinet slot")
-			check(bindings.has("game:claw_machine") == claw, venue + " shows the claw only when drawn")
-			if not examples.has(claw): examples[claw] = seed_number
-			if examples.size() == 2: break
-		check(examples.size() == 2, venue + " can generate with or without a claw")
+			var taken := {}
+			var floor_id := "small_underground_casino:casino" if venue == "small_underground_casino" else venue
+			var allowed_mounts: Array = EnvironmentPlacement.CABINET_SLOTS[floor_id]
+			for id: String in cabinets:
+				var mount: String = bindings.get("game:" + id, {}).get("slot_id", "")
+				check(allowed_mounts.has(mount) and not taken.has(mount), venue + " gives each game its own physical cabinet")
+				taken[mount] = true
+				examples[id] = true
+			if venue == "gas_station_casino":
+				var clerk_actions: Array = []
+				for row: Dictionary in room.object_manifest.get("rows", []):
+					if row.get("object_id") == "character:nell":
+						clerk_actions = row.get("action_ids", [])
+				check(clerk_actions.has("game:pull_tabs") and bindings.has("game:scratch_tickets"),
+					"Nell sells Pull Tabs while the Scratch Tickets rack stays on the floor")
+			if examples.size() == 4: break
+		check(examples.size() == 4, "All four cabinets appear across seeds in " + venue)
+
+	var store := library.environment_archetype("corner_store")
+	var no_games := RunState.custom_challenge("content_groups", "CABINET-ROW-11", {"content_groups": ["scratch_tickets_pack"]})
+	var rng := RngStream.new()
+	var empty_room := EnvironmentInstance.travel_preview_from_archetype(store, 0, rng, library, no_games)
+	var scout := RunState.new().travel_route_preview({}, store, empty_room, true)
+	check(empty_room.game_ids.is_empty() and scout.game_ids.is_empty(), "A full scout respects disabled cabinet packs")
+
 
 func _press_menu_button(app, node_name: String) -> bool:
 	var button: Button = app.game_test_menu.find_child(node_name, true, false)
@@ -103,11 +131,7 @@ func _check_variant_buttons(app) -> void:
 		var id := str(choice[1])
 		app.game_test_menu.generation_button.button_pressed = true
 		app.game_test_menu.generation_button.pressed.emit()
-		var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
-		var page := tabs.get_node(game_id)
-		tabs.current_tab = page.get_index()
-		# Godot makes the selected tab visible on its deferred repaint.
-		await process_frame
+		if not _press_menu_button(app,"Select_" + game_id): return
 		if not _press_menu_button(app,"Variant_" + id.validate_node_name()): return
 		check(app.current_game == null and app.game_test_menu.is_generation_open(),
 			"Picking a cabinet changes Setup without starting a game")
@@ -127,10 +151,9 @@ func _check_variant_buttons(app) -> void:
 	await process_frame
 	app.game_test_menu.generation_button.button_pressed = true
 	app.game_test_menu.generation_button.pressed.emit()
-	var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
-	tabs.current_tab = tabs.get_node("claw_machine").get_index()
-	await process_frame
-	var reset: Button = tabs.get_current_tab_control().get_node("UseSeed")
+	if not _press_menu_button(app,"Select_claw_machine"): return
+	var page := app.game_test_menu.find_child("MachineVariants", true, false).get_node("claw_machine") as Control
+	var reset := page.get_node("UseSeed") as Button
 	reset.pressed.emit()
 	_press_menu_button(app,"SetupDone")
 	_press_menu_button(app,"Launch_claw_machine")
@@ -335,6 +358,8 @@ func _play(app, run: RunState) -> void:
 	restored.from_dict(run.to_dict())
 	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
 	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
+	var stored_room := EnvironmentInstance.from_dict(restored.current_environment).to_dict()
+	check(stored_room.get("room_observers") == restored.current_environment.room_observers, "A stored venue keeps the clerk's alertness")
 	_check_chute_release(restored_m)
 	_settle(game,run,env,rng)
 	check(run.inventory.has("roadside_map") and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
