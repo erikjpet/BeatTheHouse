@@ -490,8 +490,14 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			s.draw_arc(target,8,0,TAU,12,CREAM,2)
 		if m.phase in ["idle","aim"] and m.prompt=="":
 			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
-	var shadow_size := Vector2(54,21) * Cabinet.depth_scale(depth)
+	var shadow_scale := Cabinet.depth_scale(depth)
+	var shadow_size := Vector2(54,21) * shadow_scale
 	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
+	if m.phase in ["idle", "aim"]:
+		var guide := Color(CREAM, 0.30)
+		for arm in [Vector2(9,0), Vector2(-9,0), Vector2(0,6), Vector2(0,-6)]:
+			var tip: Vector2 = arm * shadow_scale
+			s.draw_line(ground + tip*0.4, ground + tip, guide, 1.0)
 	# Draw the brass pickup eyes last so the next row cannot hide a target.
 	for i in stock.size():
 		if lifted and i==held: continue

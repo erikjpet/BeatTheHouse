@@ -324,17 +324,18 @@ func _grab(m: Dictionary, now: int) -> void:
 	if i >= 0:
 		var p: Dictionary = stock[i]
 		var distance := _grip_distance(hook, p)
-		var edge := distance > 0.7
+		var edge_weight := smoothstep(0.72, 1.60, distance)
 		var item := Prizes.entry(p.item)
 		var blocked := not bool(p.turned) and _covered(stock, p)
-		var lift := int(item.lift) - 3 - (25 if edge else 0) - (20 if blocked else 0)
-		if distance <= 1.0 and int(m.lift_roll) < lift:
+		# The grip gradually weakens across the brass eye and falls to zero at its rim.
+		var lift := (int(item.lift) + 6 - (20 if blocked else 0)) * (1.0 - edge_weight)
+		if int(m.lift_roll) < roundi(lift):
 			m.held = i
-			var rise_risk := 6 + roundi((90 - int(item.carry)) * 0.18) + (8 if edge else 0) + (4 if blocked else 0)
+			var rise_risk := 4 + roundi((90 - int(item.carry)) * 0.14 + 8 * edge_weight) + (4 if blocked else 0)
 			m.lift_slips = int(m.get("rise_roll", 0)) >= 100 - rise_risk
 			m.message = "The fingers closed around the grip."
 			var far := absf(float(p.x)-Variants.home(m).x) + 5 - float(p.y)
-			m.hold_chance = int(item.carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
+			m.hold_chance = int(item.carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if distance > 0.7 else 0)
 		elif distance <= 3.0:
 			m.held = i
 			m.edge_catch = true
