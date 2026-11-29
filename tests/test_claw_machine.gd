@@ -28,6 +28,16 @@ func _run() -> void:
 	root.add_child(app)
 	await process_frame
 	app.continuous_environment_clock_enabled = false
+	app.seed_input.text = "CABINET-ROW-11"
+	app.environment_library_button.pressed.emit()
+	check(app.environment_test_seed_input.placeholder_text == "CABINET-ROW-11" and app.environment_test_seed_input.text.is_empty(),
+		"Environments inherits the Run Setup seed")
+	app.environment_test_seed_input.text = "MY-PRACTICE"
+	app.close_environment_test_menu()
+	app.seed_input.text = "ANOTHER-RUN"
+	app.environment_library_button.pressed.emit()
+	check(app.environment_test_seed_input.text == "MY-PRACTICE", "Reopening Environments keeps a typed practice seed")
+	app.close_environment_test_menu()
 	app.game_library_button.pressed.emit()
 	var tile: Button = app.game_test_menu.find_child("Launch_claw_machine", true, false)
 	check(tile != null and app.game_test_menu.find_child("Launch_lucky_orbit",true,false) == null

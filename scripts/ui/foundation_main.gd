@@ -12462,8 +12462,6 @@ func _build_environment_test_menu(parent: Node) -> void:
 	controls.add_child(seed_row)
 	seed_row.add_child(_label("Seed", 12))
 	environment_test_seed_input = LineEdit.new()
-	environment_test_seed_input.text = "ENVIRONMENT-TEST"
-	environment_test_seed_input.placeholder_text = "Repeatable practice seed"
 	environment_test_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	environment_test_seed_input.custom_minimum_size = Vector2(0, 34)
 	seed_row.add_child(environment_test_seed_input)
@@ -12963,6 +12961,9 @@ func open_environment_test_menu() -> void:
 	_ensure_environment_test_menu_built()
 	if environment_test_menu == null:
 		return
+	# Keep the inherited seed visible and leave typed practice overrides intact.
+	var menu_seed := seed_input.text.strip_edges() if seed_input != null else ""
+	environment_test_seed_input.placeholder_text = menu_seed if not menu_seed.is_empty() else _generate_menu_seed_text()
 	close_content_group_config()
 	close_challenge_selection()
 	var in_run := current_screen != SCREEN_START and run_state != null
@@ -13186,7 +13187,9 @@ func start_environment_test_session() -> Dictionary:
 		return {"ok": false, "errors": ["Choose an environment first."]}
 	var visible_seed := environment_test_seed_input.text.strip_edges() if environment_test_seed_input != null else ""
 	if visible_seed.is_empty():
-		visible_seed = "ENVIRONMENT-TEST"
+		visible_seed = environment_test_seed_input.placeholder_text if environment_test_seed_input != null else ""
+	if visible_seed.is_empty():
+		visible_seed = _generate_menu_seed_text()
 	var scenario_id := _environment_test_selected_id(
 		environment_test_scenario_option,
 		"__none" if _environment_test_placement_pass_active() else "__default"
