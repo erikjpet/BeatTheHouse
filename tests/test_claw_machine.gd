@@ -69,10 +69,12 @@ func _play(app, run: RunState) -> void:
 	_check_countdown(game, run, env, clock)
 	_check_tag(game, run, env, clock)
 	_check_aim(game, run, env, clock)
+	_check_slips(game, run, clock)
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
 	m.y = spot.y
 	m.lift_roll = 0
+	m.rise_roll = 0
 	m.carry_roll = 0
 	game.surface_action_command("claw_arm",-1,false,ui,run,env)
 	app._on_game_surface_action("claw_drop",-1)
@@ -130,8 +132,10 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	var ids: Array = []
 	for p: Dictionary in env.game_states.claw_machine.stock:
 		ids.append(Prizes.ALL[int(p.item)].id)
-	for id in ["lucky_keychain","pocket_watch","basic_strategy_card","lucky_penny"]:
-		check(ids.has(id), "Games practice stocks the " + id)
+	for prize: Dictionary in Prizes.ALL:
+		if not run.carries_item(prize.id) and game.library.item_enabled_for_challenge(prize.id,run.challenge_config):
+			check(ids.has(prize.id), "Games practice stocks the " + str(prize.name))
+	check(ids.size() > 7, "The playable bed starts with a denser stock of distinct prizes")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())
 	var previous: Dictionary = restored.current_environment
@@ -150,11 +154,18 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	game.enter(restored,previous)
 	var upgraded_count: int = m.stock.size()
 	game.enter(restored,previous)
-	check(upgraded_count==6 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain the four new prizes exactly once and preserve moved stock")
+	check(upgraded_count==ids.size()-1 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain the eligible new prizes exactly once and preserve moved stock")
 	var cells := {}
 	for prize: Dictionary in m.stock:
 		cells[Vector2i(prize.x,prize.y)] = true
 	check(cells.size()==upgraded_count,"New prizes each get a free position")
+	var version_two := previous.duplicate(true)
+	var older: Dictionary = version_two.game_states.claw_machine
+	older.version = 2
+	older.stock = older.stock.filter(func(p): return int(p.item) < 7)
+	var retained_count: int = older.stock.size()
+	game.enter(restored,version_two)
+	check(older.stock.size()==upgraded_count and older.stock[retained_count].item>=7, "Seven-prize saves append the new catalog without replenishing past wins")
 	var keychain: Dictionary = m.stock[2]
 	var rng := restored.create_rng()
 	var ui := {"surface_time_msec":1000}
@@ -162,11 +173,45 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	m.x = keychain.x
 	m.y = keychain.y
 	m.lift_roll = 0
+	m.rise_roll = 0
 	m.carry_roll = 0
 	_apply(game,restored,previous,rng,"claw_drop",ui)
 	_settle(game,restored,previous,rng)
 	_settle(game,restored,previous,rng)
 	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
+
+func _check_slips(game, run: RunState, clock: int) -> void:
+	for stage in ["lift", "carry"]:
+		var copy := RunState.new()
+		copy.from_dict(run.to_dict())
+		var env: Dictionary = copy.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var p: Dictionary = m.stock[0]
+		m.x = p.x
+		m.y = p.y
+		m.lift_roll = 0
+		m.rise_roll = 99 if stage == "lift" else 0
+		m.carry_roll = 99
+		m.armed = stage == "lift"
+		var cash := copy.bankroll
+		var size_before: int = m.stock.size()
+		var rng := copy.create_rng()
+		_apply(game, copy, env, rng, "claw_drop", {"surface_time_msec":clock})
+		check(m.held == 0, "The parcel leaves the bed before a " + stage + " slip")
+		if stage == "carry": _settle(game,copy,env,rng)
+		check(m.phase == stage, "Slip belongs to the " + stage + " phase")
+		var landing: Vector2i = game.surface_state(copy,env,{"surface_time_msec":m.started}).slip_cell
+		check(landing != Vector2i.ZERO, "The visible fall has a landing position")
+		var saved := RunState.new()
+		saved.from_dict(copy.to_dict())
+		var resumed: Dictionary = saved.current_environment
+		var flight: Dictionary = resumed.game_states.claw_machine
+		var parcel: Dictionary = flight.stock[0]
+		check(game.surface_state(saved,resumed,{"surface_time_msec":flight.started}).slip_cell == landing, "Reload preserves the " + stage + " slip")
+		_settle(game,saved,resumed,saved.create_rng())
+		check(flight.phase == "idle" and flight.held == -1 and parcel.turned and Vector2i(parcel.x,parcel.y) == landing, "The dropped prize settles in its drawn position and exposes its grip")
+		check(flight.stock.size() == size_before and saved.bankroll == cash and not saved.carries_item(Prizes.ALL[int(parcel.item)].id), "A slip ends the paid play once and leaves the prize available")
+		check(not game.resolve_with_context("claw_settle",5,saved,resumed,rng,{"surface_time_msec":clock}).get("ok",false), "A completed slip rejects a second settlement")
 
 func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
@@ -206,6 +251,9 @@ func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
 		check(target == i, "Hover identifies the prize body before a perfect grip")
 		game.surface_action_command("claw_inspect",-1,false,ui,run,fork)
 		check(str(m.message).contains(game.library.item(Prizes.ALL[int(prize.item)].id).display_name), "Inspecting the tag describes the prize under the claw")
+	m.stock = [m.stock[0]]
+	m.stock[0].x = 9
+	m.stock[0].y = 5
 	m.x = 1.0
 	m.y = 1.0
 	game.surface_action_command("claw_prize",0,false,ui,run,fork)
@@ -236,7 +284,7 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	ui.surface_time_msec += 1000
 	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == stopped and stopped.x < frame.gantry.x, "Arrow release also stops fractional travel")
 	var prize: Dictionary = m.stock[0]
-	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15)]:
+	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15)]:
 		var fork := env.duplicate(true)
 		var test_m: Dictionary = fork.game_states.claw_machine
 		test_m.x = prize.x + offset.x

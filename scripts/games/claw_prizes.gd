@@ -44,5 +44,47 @@ const ALL := [
 		"start":Vector2i(7,5), "lift":67, "carry":78,
 		"texture":preload("res://assets/art/items/lucky_penny.png"),
 		"sprite_size":Vector2(23, 22), "ink":Rect2(1, 1, 31, 31),
+	},
+	{
+		"id":"instant_coffee", "name":"Instant Coffee", "guide":"Packet seam · sharpens legal play",
+		"start":Vector2i(2,1), "lift":73, "carry":76,
+		"texture":preload("res://assets/art/items/instant_coffee.png"),
+		"sprite_size":Vector2(26, 30), "ink":Rect2(3, 1, 26, 31),
+	},
+	{
+		"id":"timing_bracelet", "name":"Timing Bracelet", "guide":"Open band · helps time slot nudges",
+		"start":Vector2i(6,2), "lift":81, "carry":77,
+		"texture":preload("res://assets/art/items/timing_bracelet.png"),
+		"sprite_size":Vector2(29, 25), "ink":Rect2(2, 1, 28, 31),
+	},
+	{
+		"id":"return_spring", "name":"Return Spring", "guide":"Coiled wire · strengthens pinball returns",
+		"start":Vector2i(9,2), "lift":78, "carry":73,
+		"texture":preload("res://assets/art/items/return_spring.png"),
+		"sprite_size":Vector2(29, 26), "ink":Rect2(4, 1, 25, 31),
+	},
+	{
+		"id":"odds_notebook", "name":"Odds Notebook", "guide":"Book spine · helps track cards",
+		"start":Vector2i(2,3), "lift":74, "carry":78,
+		"texture":preload("res://assets/art/items/odds_notebook.png"),
+		"sprite_size":Vector2(31, 29), "ink":Rect2(2, 1, 28, 31),
+	},
+	{
+		"id":"foil_sleeve", "name":"Foil Sleeve", "guide":"Folded foil · helps at slots and roulette",
+		"start":Vector2i(9,3), "lift":71, "carry":75,
+		"texture":preload("res://assets/art/items/foil_sleeve.png"),
+		"sprite_size":Vector2(29, 27), "ink":Rect2(2, 1, 29, 31),
+	},
+	{
+		"id":"ledger_pencil", "name":"Ledger Pencil", "guide":"Thin shaft · softens losses",
+		"start":Vector2i(4,4), "lift":67, "carry":71,
+		"texture":preload("res://assets/art/items/ledger_pencil.png"),
+		"sprite_size":Vector2(29, 26), "ink":Rect2(1, 1, 31, 31),
+	},
+	{
+		"id":"cold_quarters", "name":"Cold Quarters", "guide":"Loose change · useful at the pusher",
+		"start":Vector2i(9,5), "lift":65, "carry":65,
+		"texture":preload("res://assets/art/items/cold_quarters.png"),
+		"sprite_size":Vector2(25, 24), "ink":Rect2(1, 2, 31, 30),
 	}
 ]

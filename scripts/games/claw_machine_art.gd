@@ -8,6 +8,9 @@ const CLOCK := Rect2(263,321,58,41)
 const DIGIT_MASK := [0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
 const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2),
 	Rect2(0,10,2,6),Rect2(0,2,2,6),Rect2(2,8,7,2)]
+const PRIZE_SCALE := 1.4
+const FINGER_REACH := 30.0
+const CONTACT := 0.38
 const DESIGN := Vector2(450,440)
 const STICK := Rect2(22,300,118,76)
 const PLUNGER := Rect2(330,314,75,56)
@@ -118,12 +121,19 @@ static func window(s, t: float) -> void:
 
 
 static func bed(x: float, y: float) -> Vector2:
-	return Vector2(84+(x-1)*32.8+(y-3)*(x-5.5)*0.4,173+(y-1)*27.5)
+	return Vector2(82+(x-1)*30.5+(y-3)*(x-5.5)*0.4,173+(y-1)*27.5)
 
 
 static func item_rect(id: int, at: Vector2) -> Rect2:
-	var dims: Vector2 = Prizes.ALL[id].sprite_size
+	var dims: Vector2 = (Prizes.ALL[id].sprite_size * PRIZE_SCALE).round()
 	return Rect2((at - Vector2(dims.x * 0.5, dims.y * 0.64)).round(), dims)
+
+
+static func ink_rect(id: int, at: Vector2) -> Rect2:
+	var sprite := item_rect(id, at)
+	var ink: Rect2 = Prizes.ALL[id].ink
+	var scale := sprite.size / 32.0
+	return Rect2(sprite.position + ink.position * scale, ink.size * scale)
 
 
 static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
@@ -133,55 +143,66 @@ static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
 	for i in stock.size():
 		var p: Dictionary = stock[i]
 		var grip := bed(p.x, p.y)
-		var sprite := item_rect(int(p.item), grip)
-		var ink: Rect2 = Prizes.ALL[int(p.item)].ink
-		var scale := sprite.size / 32.0
-		var bounds := Rect2(sprite.position + ink.position * scale, ink.size * scale)
-		if int(p.y) >= front_row and (bounds.has_point(point) or grip.distance_squared_to(point) <= 9.0):
+		# A visible grip marker identifies its own prize even in an overlapping pile.
+		if grip.distance_squared_to(point) <= 36.0: return i
+		if int(p.y) >= front_row and ink_rect(int(p.item), grip).has_point(point):
 			front_row = int(p.y)
 			target = i
 	return target
 
 
-static func item(s, id: int, at: Vector2, turned: bool) -> void:
-	s.draw_texture_rect(Prizes.ALL[id].texture, item_rect(id, at), false)
-	s.draw_arc(at, 3, 0, TAU, 12, INK, 3)
-	s.draw_arc(at, 3, 0, TAU, 12, CREAM if turned else BRASS, 1.5)
+static func grip_marker(s, at: Vector2, turned: bool) -> void:
+	s.draw_arc(at, 4, 0, TAU, 12, INK, 3)
+	s.draw_arc(at, 4, 0, TAU, 12, CREAM if turned else BRASS, 1.5)
 
 
 static func crane(s, head: Vector2, closed: bool) -> void:
 	var x := head.x
-	plate(s,Rect2(x-13,56,26,13),BLUE,CHROME)
-	for dx in [-9,7]:
-		box(s,x+dx,65,5,5,INK)
-		box(s,x+dx+1,65,2,2,BRASS)
-	box(s,x-2,70,4,maxf(0,head.y-69),INK)
-	for y in range(71,int(head.y)-3,4): box(s,x-2,y,3,2,CHROME)
-	plate(s,Rect2(head-Vector2(8,5),Vector2(16,11)),BRASS,CREAM)
-	var width := 9 if closed else 19
+	plate(s,Rect2(x-17,54,34,16),BLUE,CHROME)
+	for dx in [-13,9]:
+		box(s,x+dx,65,7,6,INK)
+		box(s,x+dx+1,65,3,2,BRASS)
+	box(s,x-3,71,6,maxf(0,head.y-70),INK)
+	for y in range(72,int(head.y)-4,5): box(s,x-2,y,4,2,CHROME)
+	plate(s,Rect2(head-Vector2(12,7),Vector2(24,15)),BRASS,CREAM)
+	var width := 13 if closed else 26
 	for side in [-1,1]:
-		var elbow := head+Vector2(side*width,12)
-		var tip := elbow+Vector2(-side*(8 if closed else 4),9)
-		var arm := PackedVector2Array([head+Vector2(side*4,3),elbow,tip,tip+Vector2(-side*3,-1)])
-		s.draw_polyline(arm,INK,5)
-		s.draw_polyline(arm,CHROME,2)
-		s.draw_circle(elbow,2,BRASS)
-	s.draw_line(head+Vector2(1,5),head+Vector2(2,17),BLUE,3)
+		var elbow := head+Vector2(side*width,17)
+		var tip := head+Vector2(side*(width-(9 if closed else 5)),FINGER_REACH)
+		var arm := PackedVector2Array([head+Vector2(side*6,4),elbow,tip,tip+Vector2(-side*4,-2)])
+		s.draw_polyline(arm,INK,7)
+		s.draw_polyline(arm,CHROME,3)
+		s.draw_circle(elbow,3,BRASS)
+	s.draw_line(head+Vector2(1,5),head+Vector2(3,24),BLUE,4)
+
+
+static func lift_head(origin: Vector2, progress: float) -> Vector2:
+	var contact_y := origin.y - FINGER_REACH
+	var y := lerpf(119, contact_y, smoothstep(0, CONTACT, progress)) if progress < CONTACT else lerpf(contact_y, 112, smoothstep(CONTACT, 1, progress))
+	return Vector2(origin.x, y)
+
+
+static func carry_head(origin: Vector2, progress: float) -> Vector2:
+	return Vector2(lerpf(origin.x,53,smoothstep(0,1,progress)),112+sin(progress*PI)*5)
+
+
+static func falling_prize(release: Vector2, landing: Vector2, progress: float) -> Vector2:
+	var fall := clampf(progress / 0.83, 0, 1)
+	var bounce := clampf((progress - 0.83) / 0.17, 0, 1)
+	return Vector2(lerpf(release.x, landing.x, fall), lerpf(release.y, landing.y, fall*fall) - 4*sin(bounce*PI))
 
 
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var origin := bed(gantry.x, gantry.y)
 	var head := Vector2(origin.x,119)
-	var elapsed := clampf((now-int(m.get("started",now)))/950.0,0,1)
-	var travel := 0.0
+	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
 	var held := int(m.held)
-	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and elapsed>=0.45)
+	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and flight>=CONTACT)
 	if m.phase=="lift":
-		head.y = lerpf(119,origin.y-21,elapsed/0.45) if elapsed<0.45 else lerpf(origin.y-21,112,(elapsed-0.45)/0.55)
+		head = lift_head(origin, flight)
 	elif m.phase in ["carry","choice"]:
-		travel = clampf((now-int(m.started))/1350.0,0,1) if m.phase=="carry" else 0.0
-		head = Vector2(lerpf(origin.x,53,smoothstep(0,1,travel)),112+sin(travel*PI)*5)
+		head = carry_head(origin, flight if m.phase=="carry" else 0.0)
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)*1.2
 	for row in range(1,6):
@@ -189,32 +210,49 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			var p: Dictionary = m.stock[i]
 			if int(p.y)!=row or (lifted and i==held): continue
 			var pos := bed(int(p.x),row)
-			box(s,pos.x-13,pos.y+8,24,3,INK)
-			item(s,int(p.item),pos,bool(p.turned))
+			var sprite := item_rect(int(p.item),pos)
+			box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
+			s.draw_texture_rect(Prizes.ALL[int(p.item)].texture,sprite,false)
 			if m.prompt=="claw_rock" and i==int(state.rock_target):
 				var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
 				var target := bed(clampi(int(p.x)+direction.x,1,10),clampi(row+direction.y,1,5))
 				s.draw_arc(target,8,0,TAU,12,CREAM,2)
 			if m.phase in ["idle","aim"] and m.prompt=="":
-				hit(s,Rect2(pos-Vector2(17,23),Vector2(34,36)),"claw_prize",i)
+				hit(s,ink_rect(int(p.item),pos).grow(2),"claw_prize",i)
+	# Draw the brass pickup eyes last so the next row cannot hide a target.
+	for i in m.stock.size():
+		if lifted and i==held: continue
+		var p: Dictionary = m.stock[i]
+		grip_marker(s,bed(p.x,p.y),bool(p.turned))
 	var target := prize_under_hook(m.stock, gantry) if not lifted else held
-	if lifted and held>=0:
-		var at := head+Vector2(0,21)
+	var attached := lifted and held>=0
+	if attached:
+		var fingers := Vector2(0,FINGER_REACH)
+		var at := head+fingers
 		var landing: Vector2i = state.slip_cell
-		var release := float(m.get("slip_roll",80))/100.0
-		if landing!=Vector2i.ZERO and travel>=release:
+		if landing!=Vector2i.ZERO:
+			var rising: bool = m.phase=="lift"
+			var slip := int(m.slip_roll)/100.0
+			var release := 0.56+0.19*slip if rising else slip
+			if flight >= release:
+				attached = false
+				target = -1
+				var from_head := lift_head(origin, release) if rising else carry_head(origin, release)
+				var fall_time := minf(0.32,1.0-release)
+				at = falling_prize(from_head+fingers,bed(landing.x,landing.y),(flight-release)/fall_time)
+		elif m.phase=="carry" and flight>0.82:
+			attached = false
 			target = -1
-			at = Vector2(lerpf(origin.x,53,smoothstep(0,1,release)),133).lerp(bed(landing.x,landing.y),clampf((travel-release)*5,0,1))
-		elif landing==Vector2i.ZERO and travel>0.82:
-			target = -1
-			at.y += 143*(travel-0.82)/0.18
-		item(s,int(m.stock[held].item),at,false)
+			at = falling_prize(carry_head(origin,0.82)+fingers,Vector2(53,278),(flight-0.82)/0.18)
+		var id := int(m.stock[held].item)
+		s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
+		grip_marker(s,at,not attached)
 	if m.phase == "aim":
 		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 			s.draw_line(origin + axis*4, origin + axis*10, INK, 3)
 			s.draw_line(origin + axis*4, origin + axis*10, TEAL, 1.5)
 		s.draw_circle(origin, 1.2, TEAL)
-	crane(s,head,lifted and held>=0)
+	crane(s,head,attached)
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)

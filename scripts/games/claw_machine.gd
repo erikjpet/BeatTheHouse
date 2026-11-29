@@ -4,7 +4,9 @@ const Observer := preload("res://scripts/core/room_observer.gd")
 const CLERK := "cabinet_clerk"
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
-const ORIGINAL_PRIZE_COUNT := 3
+# The first catalog index introduced after each saved cabinet version.
+const STOCK_ADDITIONS := {1:3, 2:7}
+const STOCK_VERSION := 3
 var focused_control := ""
 var stick_bounds := Rect2()
 var lever := Vector2.ZERO
@@ -16,7 +18,7 @@ const TRAVEL_SPEED := 2.8
 const RAIL_MIN := Vector2(0.65, 0.65)
 const RAIL_MAX := Vector2(10.35, 5.35)
 # Grip tolerance in bed coordinates, independent of the cabinet framing.
-const GRIP_RADIUS := Vector2(0.115, 0.19)
+const GRIP_RADIUS := Vector2(0.105, 0.175)
 
 const AIM_TIME_MSEC := 20000
 const RELAY_TIME_MSEC := 5000
@@ -29,7 +31,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
-	return {"version": 2, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
+	return {"version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
 
@@ -51,11 +53,12 @@ func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> 
 			cell.x = 1 + posmod(cell.x, 10)
 
 func _upgrade_stock(m: Dictionary, run: RunState) -> void:
-	if int(m.get("version", 1)) >= 2 or m.phase != "idle": return
+	var version := int(m.get("version", 1))
+	if version >= STOCK_VERSION or m.phase != "idle": return
 	var rng := RngStream.new()
 	rng.configure(RngStream.derive_seed(int(m.seed), 0, "claw_extra_stock"))
-	_append_prizes(m.stock, run, rng, ORIGINAL_PRIZE_COUNT)
-	m.version = 2
+	_append_prizes(m.stock, run, rng, int(STOCK_ADDITIONS.get(version, 3)))
+	m.version = STOCK_VERSION
 
 func _machine(env: Dictionary) -> Dictionary:
 	return env.get("game_states", {}).get(get_id(), {})
@@ -142,8 +145,11 @@ func _spot(m: Dictionary) -> int:
 	return best
 
 func _covered(stock: Array, p: Dictionary) -> bool:
+	var grip := Art.bed(p.x, p.y)
+	var clearance := Rect2(grip - Vector2(7,7), Vector2(14,14))
 	for other: Dictionary in stock:
-		if int(other.item) != int(p.item) and int(other.y) >= int(p.y) and absi(int(other.x) - int(p.x)) + absi(int(other.y) - int(p.y)) <= 2:
+		if other.item == p.item or other.y < p.y: continue
+		if clearance.intersects(Art.ink_rect(int(other.item), Art.bed(other.x, other.y))):
 			return true
 	return false
 
@@ -269,12 +275,13 @@ func _start_carry(m: Dictionary, now: int, bonus: int) -> void:
 	m.phase = "carry"
 	m.prompt = ""
 	m.started = now
-	m.due = now + 1350
+	m.due = now + 1650
 
 func _grab(m: Dictionary, now: int) -> void:
 	_advance_hook(m, now)
 	_reset_controls()
 	m.held = -1
+	m.lift_slips = false
 	var i := _spot(m)
 	if i >= 0:
 		var p: Dictionary = m.stock[i]
@@ -282,9 +289,11 @@ func _grab(m: Dictionary, now: int) -> void:
 		var edge := distance > 0.7
 		var item := int(p.item)
 		var blocked := not bool(p.turned) and _covered(m.stock, p)
-		var lift := int(Prizes.ALL[item].lift) - (25 if edge else 0) - (20 if blocked else 0)
+		var lift := int(Prizes.ALL[item].lift) - 3 - (25 if edge else 0) - (20 if blocked else 0)
 		if distance <= 1.0 and int(m.lift_roll) < lift:
 			m.held = i
+			var rise_risk := 6 + roundi((90 - int(Prizes.ALL[item].carry)) * 0.18) + (8 if edge else 0) + (4 if blocked else 0)
+			m.lift_slips = int(m.get("rise_roll", 0)) >= 100 - rise_risk
 			m.message = "The fingers closed around the grip."
 			var far := int(p.x) + 5 - int(p.y)
 			m.hold_chance = int(Prizes.ALL[item].carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
@@ -296,12 +305,18 @@ func _grab(m: Dictionary, now: int) -> void:
 			m.message = "The fingers closed on air. Center the crosshair on a brass grip."
 	m.phase = "lift"
 	m.started = now
-	m.due = now + 950
+	m.due = now + 1450
 	m.prompt = ""
 
 func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 	var start := Vector2i(int(p.x), int(p.y))
-	var landing := Vector2i(maxi(1, start.x - ceili((start.x - 1) * int(m.slip_roll) / 100.0)), mini(5, start.y + 1))
+	var landing := start
+	if m.phase == "lift":
+		# The carriage is still above the pickup point. The prize tips off to one side.
+		landing.x += -1 if int(m.slip_roll) % 2 == 0 else 1
+	else:
+		landing.x -= ceili((start.x - 1) * int(m.slip_roll) / 100.0)
+		landing.y += 1
 	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT]:
 		var cell: Vector2i = (landing + offset).clamp(Vector2i.ONE, Vector2i(10, 5))
 		var free := true
@@ -311,21 +326,27 @@ func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 		if free: return cell
 	return start
 
+func _will_slip(m: Dictionary) -> bool:
+	if int(m.held) < 0: return false
+	if m.phase == "lift": return bool(m.get("lift_slips", false))
+	return m.phase == "carry" and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus))
+
 func _finish(m: Dictionary, run: RunState, env: Dictionary, deltas: Dictionary, forfeit: bool) -> void:
 	if not forfeit and int(m.held) >= 0:
 		var i := int(m.held)
 		var p: Dictionary = m.stock[i]
 		var item := int(p.item)
-		if int(m.carry_roll) < mini(95, int(m.hold_chance) + int(m.carry_bonus)):
-			m.stock.remove_at(i)
-			deltas.inventory_add = [Prizes.ALL[item].id]
-			m.message = str(Prizes.ALL[item].name) + " dropped through the chute. Added to inventory."
-		else:
+		if _will_slip(m):
 			var landing := _slip_cell(m, p)
 			p.x = landing.x
 			p.y = landing.y
 			p.turned = true
-			m.message = str(Prizes.ALL[item].name) + " slipped and landed closer. Its grip is exposed."
+			var slip_stage := " on the way up." if m.phase == "lift" else " on the way to the chute."
+			m.message = str(Prizes.ALL[item].name) + " slipped" + slip_stage + " Its grip is exposed."
+		elif m.phase == "carry":
+			m.stock.remove_at(i)
+			deltas.inventory_add = [Prizes.ALL[item].id]
+			m.message = str(Prizes.ALL[item].name) + " dropped through the chute. Added to inventory."
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
@@ -351,6 +372,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.lift_roll = roll.randi_range(0,99)
 			m.carry_roll = roll.randi_range(0,99)
 			m.slip_roll = roll.randi_range(30,80)
+			m.rise_roll = roll.randi_range(0,99)
 			_reset_controls()
 			m.merge({"phase":"aim","x":4.5,"y":5.25,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
 			deltas.bankroll_delta = -FEE
@@ -395,7 +417,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 		"claw_settle":
 			if m.phase not in ["lift","carry"] or now < int(m.due): return {"ok":false,"message":"The claw is still moving."}
 			m.prompt = ""
-			if m.phase == "lift" and int(m.held) >= 0:
+			if m.phase == "lift" and int(m.held) >= 0 and not _will_slip(m):
 				if m.armed and not run.challenge_cheat_actions_disabled():
 					m.phase = "choice"
 					m.due = now + RELAY_TIME_MSEC
@@ -456,7 +478,7 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 	_ensure_deadline(m, now)
 	var move := "claw_rock" if m.phase == "aim" else "claw_hold"
 	var landing := Vector2i.ZERO
-	if m.phase == "carry" and int(m.held) >= 0 and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus)):
+	if _will_slip(m):
 		landing = _slip_cell(m, m.stock[int(m.held)])
 	var observer := _observer(env, m)
 	var watched := Observer.witnessed(observer, _time(ui))
