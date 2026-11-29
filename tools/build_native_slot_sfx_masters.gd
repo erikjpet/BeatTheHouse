@@ -9,7 +9,7 @@ func _init() -> void:
 	var player := SfxPlayerScript.new()
 	var total_bytes := 0
 	var count := 0
-	for event_value in SfxPlayerScript.NATIVE_SLOT_DELIVERY_EVENTS.keys() + SfxPlayerScript.CLAW_DELIVERY_EVENTS:
+	for event_value in SfxPlayerScript.NATIVE_SLOT_DELIVERY_EVENTS.keys():
 		var event_id := str(event_value)
 		var stream: AudioStreamWAV = player.render_event_master_stream(event_id)
 		if stream == null or stream.format != AudioStreamWAV.FORMAT_16_BITS or stream.data.is_empty():
