@@ -3,7 +3,7 @@ extends GameModule
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const IDS := ["roadside_map", "cheap_sunglasses", "thermos_black_coffee"]
 const NAMES := ["Roadside Map", "Cheap Sunglasses", "Thermos of Black Coffee"]
-const GUIDE := ["Loop grip Â· helps scout the road", "Slim case Â· reduces cheat Heat", "Heavy tin Â· sobers you up"]
+const GUIDE := ["Loop grip · helps scout the road", "Slim case · reduces cheat Heat", "Heavy tin · sobers you up"]
 const LIFT := [80, 70, 60]
 const CARRY := [90, 70, 55]
 const START := [[3, 5], [6, 3], [9, 1]]
@@ -146,7 +146,7 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 		var prize: Dictionary = m.stock[int(m.selection)]
 		var item := int(prize.item)
 		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
-		m.message = NAMES[item] + " Â· " + GUIDE[item] + " Â· " + grip
+		m.message = NAMES[item] + " · " + GUIDE[item] + " · " + grip
 		return _changed()
 	if action in ["claw_play", "claw_drop", "claw_carry"]:
 		return _direct(action)

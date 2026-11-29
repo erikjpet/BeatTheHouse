@@ -241,10 +241,10 @@ static func draw(s, state: Dictionary) -> bool:
 			s.draw_arc(tip,7,0,TAU,16,Color(0.6,0.92,0.9,0.48),2)
 	var text := str(m.message)
 	if m.prompt in ["claw_rock","claw_hold"]:
-		text = "Cashier %s. Heat %d â†’ %d (+%d)%s" % ["watching" if watched else "turned away", int(state.shown_heat), int(state.risk), int(state.stage_heat), " Â· Police capture at 100" if int(state.risk)>=100 else ""]
-	elif m.prompt == "claw_forfeit": text = "Leave this paid play? The $5 stays spent. The cashierâ€™s attention stays the same."
+		text = "Cashier %s. Heat %d → %d (+%d)%s" % ["watching" if watched else "turned away", int(state.shown_heat), int(state.risk), int(state.stage_heat), " · Police capture at 100" if int(state.risk)>=100 else ""]
+	elif m.prompt == "claw_forfeit": text = "Leave this paid play? The $5 stays spent. The cashier’s attention stays the same."
 	elif m.phase == "aim" and int(m.due)>0:
-		text = "%ds  Â·  %s" % [ceili(maxf(0.0,float(int(m.due)-now)/1000.0)),text]
+		text = "%ds  ·  %s" % [ceili(maxf(0.0,float(int(m.due)-now)/1000.0)),text]
 	if m.phase=="idle" and m.stock.is_empty(): text = "Empty cabinet. All eligible prizes have been collected."
 	elif m.phase=="idle" and int(state.cash)<=5: text = "A play costs $5. You need more than $5 to play."
 	elif m.prompt=="claw_rock": text += "  ·  Rock %s? Press ROCK to commit." % ["left","right","back","forward"][int(m.dir)]
