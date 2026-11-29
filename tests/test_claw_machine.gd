@@ -48,6 +48,7 @@ func _play(app, run: RunState) -> void:
 	var m: Dictionary = env.game_states.claw_machine
 	var clerk: Dictionary = env.room_observers.cabinet_clerk
 	check(app.environment_canvas.visible and app.game_surface_canvas.visible and app.room_focus_stage.object_id=="game:claw_machine","The playable cabinet shares the focused room")
+	check(app.environment_canvas.selected_object_id=="game:claw_machine" and app.environment_canvas.camera_focus_active,"The cabinet takes over its selected fixture through the room camera")
 	var working := 13600-int(clerk.offset_msec)
 	var seen := working+9000
 	check(not Observer.witnessed(clerk,working) and Observer.witnessed(clerk,seen),"The room clerk looks away and watches without player input")

@@ -248,6 +248,7 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	box(s,20,141,9,49,INK)
 	box(s,18,144,7,40,CHROME)
 	box(s,18,148,2,32,CREAM)
+	label(s,"ROCK",Rect2(12,191,29,13),8,CREAM)
 	if cheat and aim and m.prompt in ["","claw_rock"]: hit(s,TRAY,"claw_cancel" if pending else "claw_rock")
 	plate(s,COIN,Color("#4d5155"),CHROME)
 	plate(s,Rect2(56,352,19,35),INK,BRASS)

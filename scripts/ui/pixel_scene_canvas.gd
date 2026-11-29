@@ -5135,16 +5135,16 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 		var brim_x := -4 if facing == "left" else 6
 		draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
 		draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
-		if gaze in ["working", "turning_away"]:
-			var pad := pos + Vector2(13,-18) * scale_value
-			draw_rect(Rect2(pad, Vector2(12,14)*scale_value), Color("#dfd0a2"))
-			for line in [3,6,9]:
-				draw_rect(Rect2(pad + Vector2(2,line)*scale_value,Vector2(7,1)*scale_value), Color("#876d62"))
 	var eye_offset := float(idle_state.get("eye_offset", 0.0)) * scale_value
 	var left_eye := head.position + Vector2(4, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var right_eye := head.position + Vector2(13, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var eye_height := 1.0 if bool(idle_state.get("blink", false)) else 3.0
-	draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
+	var writing := id == "cabinet_clerk" and gaze in ["working", "turning_away"]
+	if writing:
+		draw_rect(Rect2(head.position + Vector2(0,5)*scale_value, Vector2(10,11)*scale_value), hair)
+		draw_rect(Rect2(head.position + Vector2(9,12)*scale_value, Vector2(3,4)*scale_value), skin.darkened(0.15))
+	else:
+		draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	draw_rect(Rect2(right_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	var effective_facing := facing
 	if pose == "lookaround":
@@ -5153,6 +5153,17 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
 	draw_rect(Rect2(pos + Vector2(-15, -48) * scale_value, Vector2(30, 5) * scale_value), accent)
 	draw_line(Vector2(pos.x - 24 * scale_value, shoulder_y), Vector2(pos.x + 24 * scale_value, shoulder_y), Color(accent.r, accent.g, accent.b, 0.45), maxf(1.0, 3.0 * scale_value))
+	if id == "cabinet_clerk":
+		if writing:
+			var pad := pos + Vector2(19,-23) * scale_value
+			var stroke := 0.0 if reduce_motion else sin(flicker*5.8)*2.4
+			draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
+			for y in [4,7,10]: draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
+			draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,C_AMBER,2*scale_value)
+		else:
+			_draw_named_character_arm(pos, scale_value, accent, skin, pose, true, gesture_amount, gesture_side)
+			_draw_named_character_arm(pos, scale_value, accent, skin, pose, false, gesture_amount, gesture_side)
+		return
 	var prop_lift := -2.0 * float(idle_state.get("gesture_amount", 0.0)) * scale_value
 	match role:
 		"watcher", "bouncer", "pit_boss":
@@ -5411,6 +5422,7 @@ func _draw_scene_objects() -> void:
 
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
+	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	# Prop painters share this command stream. Re-establish the same board
 	# transform used by input geometry at each boundary so a painter cannot
 	# leak a local transform into the next object's body or label.
@@ -5585,6 +5597,7 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 
 
 func _draw_scene_object_adornments(object_data: Dictionary, low_detail: bool) -> void:
+	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_id := str(object_data.get("id", ""))

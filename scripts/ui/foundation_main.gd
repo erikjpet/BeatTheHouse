@@ -19413,6 +19413,8 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	# code retains or mutates. Transfer it directly; the public canvas entry point
 	# keeps its defensive deep copy for shared/external dictionaries.
 	environment_canvas.render_owned_environment_snapshot(snapshot)
+	if not environment_canvas.focused_game_object.is_empty() and environment_canvas.selected_object_id != environment_canvas.focused_game_object:
+		environment_canvas.set_selected_object(environment_canvas.focused_game_object, false)
 	if _travel_destination_preparation_matches_room():
 		travel_destination_preparation["canvas_publications"] = int(travel_destination_preparation.get("canvas_publications", 0)) + 1
 	rendered_environment_snapshot_signature = _environment_snapshot_signature()
