@@ -159,7 +159,7 @@ func _covered(stock: Array, p: Dictionary) -> bool:
 	var grip := Art.bed_plan(p.x, p.y)
 	var clearance := Rect2(grip - Vector2(7,7), Vector2(14,14))
 	for other: Dictionary in stock:
-		if other.item == p.item or other.y < p.y: continue
+		if is_same(other.item,p.item) or other.y < p.y: continue
 		if clearance.intersects(Art.ink_rect(other.item, Art.bed_plan(other.x, other.y), 1.0)):
 			return true
 	return false
@@ -168,7 +168,7 @@ func _move_parcel(m: Dictionary, stock: Array, i: int, step: Vector2i, now: int)
 	var p: Dictionary = stock[i]
 	var cell := (Vector2(p.x,p.y).round()+Vector2(step)).clamp(Vector2.ONE,Vector2(10,5))
 	for other: Dictionary in stock:
-		if other.item != p.item and cell.distance_to(Vector2(other.x,other.y)) < 0.85: return
+		if not is_same(other.item,p.item) and cell.distance_to(Vector2(other.x,other.y)) < 0.85: return
 	Variants.place(m.stock[i],cell,m,now)
 
 func _grip_distance(hook: Vector2, prize: Dictionary) -> float:
@@ -356,7 +356,7 @@ func _slip_cell(m: Dictionary) -> Vector2i:
 		if cell == home or (edge_catch and cell == start): continue
 		var free := true
 		for other: Dictionary in snapshot:
-			if other.item != p.item and Vector2(cell).distance_to(Vector2(other.x,other.y)) < 0.85:
+			if not is_same(other.item,p.item) and Vector2(cell).distance_to(Vector2(other.x,other.y)) < 0.85:
 				free = false
 		if free: return cell
 	return start
