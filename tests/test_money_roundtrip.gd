@@ -408,7 +408,7 @@ func _resume_cabinet(game_id: String, fresh: RunState, expected: Dictionary) -> 
 	app._bind_run_state_presentation_signals()
 	app._refresh_run_action_service()
 	app._set_current_screen(app.SCREEN_ENVIRONMENT)
-	if not app.enter_game(game_id):
+	if not app.enter_game(game_id, app.current_game_state_key):
 		_fail(game_id, "resuming saved game failed: " + _message())
 		return false
 	await _tick()
@@ -511,6 +511,8 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 
 func _finish(game_id: String, _boundary: Dictionary) -> bool:
 	match game_id:
+		"claw_machine":
+			await _click("claw_drop")
 		"blackjack":
 			# Let the dealt cards finish before attempting the live decision.
 			for _step in range(8):
@@ -646,7 +648,7 @@ func _check_pinball_sealed_controls() -> void:
 	const GAME := "slot"
 	app.close_game_test_menu()
 	app.test_game = GAME
-	if not bool(app.start_game_test_session(GAME).get("ok", false)):
+	if not bool(app.start_game_test_session(GAME, "slot").get("ok", false)):
 		_fail(GAME, "could not enter the Pinball test cabinet")
 		return
 	app.game_surface_canvas.set_process(false)

@@ -224,8 +224,24 @@ func wager_activity_incomplete(_run_state: RunState, _environment: Dictionary, _
 # Optional game-owned renderer for the active surface. The shared UI canvas
 # passes itself in only as a draw/hit host; game-specific scene composition must
 # stay in the concrete game module.
+func uses_room_focus() -> bool:
+	return false
+
+
 func draw_surface(_surface_canvas, _surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	return false
+
+
+# Named cabinet choices available on the practice cartridge.
+func practice_variants() -> Dictionary:
+	return {}
+
+
+func configured_variation_id(environment: Dictionary) -> String:
+	var modifiers: Variant = environment.get("scenario_game_modifiers", {})
+	if modifiers is not Dictionary: return ""
+	var settings: Variant = modifiers.get(get_id(), {})
+	return str(settings.get("variation_id", "")).strip_edges() if settings is Dictionary else ""
 
 
 # Optional game-specific state generated with an environment before the UI sees
@@ -1355,9 +1371,11 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 	if not demo_finale.is_empty():
 		run_state.apply_demo_finale_result(demo_finale)
 	run_state.record_profile_game_result(result)
-	run_state.record_grand_casino_game_result(result)
-	run_state.crew_record_game_result(result, deltas)
-	run_state.record_reputation_from_result(result, deltas)
+	if not result.get("continues_paid_attempt", false):
+		run_state.record_grand_casino_game_result(result)
+		run_state.crew_record_game_result(result, deltas)
+	if not result.get("continues_paid_attempt", false) or result.get("action_kind") == "cheat":
+		run_state.record_reputation_from_result(result, deltas)
 	if bool(deltas.get("ended", false)) and bool(run_state.narrative_flags.get("demo_victory", false)):
 		run_state.run_status = RESULT_ENDED
 		run_state.run_failure_reason = RunState.FAILURE_NONE

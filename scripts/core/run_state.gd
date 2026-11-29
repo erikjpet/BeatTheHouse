@@ -7856,7 +7856,8 @@ func record_profile_game_result(result: Dictionary) -> void:
 	if game_id.is_empty():
 		return
 	var tallies := JsonCoerceScript._copy_dict(narrative_flags.get("profile_games_played", {}))
-	tallies[game_id] = maxi(0, int(tallies.get(game_id, 0))) + 1
+	if not result.get("continues_paid_attempt", false):
+		tallies[game_id] = maxi(0, int(tallies.get(game_id, 0))) + 1
 	narrative_flags["profile_games_played"] = tallies
 	var deltas := JsonCoerceScript._copy_dict(result.get("deltas", {}))
 	var bankroll_delta := int(deltas.get("bankroll_delta", result.get("bankroll_delta", 0)))

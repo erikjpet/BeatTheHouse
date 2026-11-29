@@ -38,6 +38,15 @@ const SLOT_LEGAL_ITEM_EFFECT_KEYS := [
 	"slot_pinball_lock_jammer_uses",
 ]
 
+const FIXTURE_SPECS := [
+	{"format_id": "classic_3_reel", "type_id": "pinball", "math_variant_id": "steady", "cabinet_variant_id": "neon_magenta", "bonus_variant_id": "plain"},
+	{"format_id": "line_5x3", "type_id": "buffalo", "math_variant_id": "standard", "cabinet_variant_id": "cyan_gold", "bonus_variant_id": "retrigger"},
+	{"format_id": "video_feature", "type_id": "pinball", "math_variant_id": "volatile", "cabinet_variant_id": "blacklight", "bonus_variant_id": "jackpot_chase"},
+	{"format_id": "classic_3_reel", "type_id": "buffalo", "math_variant_id": "steady", "cabinet_variant_id": "cyan_gold", "bonus_variant_id": "plain"},
+	{"format_id": "line_5x3", "type_id": "pinball", "math_variant_id": "standard", "cabinet_variant_id": "blacklight", "bonus_variant_id": "retrigger"},
+	{"format_id": "video_feature", "type_id": "buffalo", "math_variant_id": "volatile", "cabinet_variant_id": "neon_magenta", "bonus_variant_id": "jackpot_chase"},
+]
+
 var generator
 var catalog
 var definition_cache
@@ -131,24 +140,29 @@ func _generate_seeded_machine(run_state: RunState, environment: Dictionary, rng:
 	return generator.generate_machine(generation_rng, definition)
 
 
+func _fixture_key(index: int) -> String:
+	return get_id() if index == 0 else "%s:%d" % [get_id(),index+1]
+
+
+func practice_variants() -> Dictionary:
+	var choices := {}
+	for i in FIXTURE_SPECS.size():
+		var spec: Dictionary = FIXTURE_SPECS[i]
+		var skin: Dictionary = catalog.skin_for_machine(spec,definition)
+		choices[_fixture_key(i)] = "%s · %s" % [str(spec.type_id).capitalize(),skin.cabinet_title]
+	return choices
+
+
 func generate_environment_fixture_states(_run_state: RunState, environment: Dictionary, rng: RngStream, fixture_count: int) -> Dictionary:
 	var local_flags: Dictionary = environment.get("local_narrative_flags", {}) if typeof(environment.get("local_narrative_flags", {})) == TYPE_DICTIONARY else {}
 	var supported_room := str(environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID \
 			or bool(local_flags.get("practice_session", false))
 	if not supported_room or fixture_count <= 0:
 		return {}
-	var fixture_specs := [
-		{"format_id": "classic_3_reel", "type_id": "pinball", "math_variant_id": "steady", "cabinet_variant_id": "neon_magenta", "bonus_variant_id": "plain"},
-		{"format_id": "line_5x3", "type_id": "buffalo", "math_variant_id": "standard", "cabinet_variant_id": "cyan_gold", "bonus_variant_id": "retrigger"},
-		{"format_id": "video_feature", "type_id": "pinball", "math_variant_id": "volatile", "cabinet_variant_id": "blacklight", "bonus_variant_id": "jackpot_chase"},
-		{"format_id": "classic_3_reel", "type_id": "buffalo", "math_variant_id": "steady", "cabinet_variant_id": "cyan_gold", "bonus_variant_id": "plain"},
-		{"format_id": "line_5x3", "type_id": "pinball", "math_variant_id": "standard", "cabinet_variant_id": "blacklight", "bonus_variant_id": "retrigger"},
-		{"format_id": "video_feature", "type_id": "buffalo", "math_variant_id": "volatile", "cabinet_variant_id": "neon_magenta", "bonus_variant_id": "jackpot_chase"},
-	]
 	var result: Dictionary = {}
 	for fixture_index in range(fixture_count):
-		var key := get_id() if fixture_index == 0 else "%s:%d" % [get_id(), fixture_index + 1]
-		var spec: Dictionary = fixture_specs[fixture_index % fixture_specs.size()]
+		var key := _fixture_key(fixture_index)
+		var spec: Dictionary = FIXTURE_SPECS[fixture_index % FIXTURE_SPECS.size()]
 		var machine: Dictionary = generator.build_machine_from_ids(definition, spec, rng.fork("grand_casino_slot_fixture:%d" % fixture_index))
 		var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 		machine["environment_display_name"] = str(skin.get("cabinet_title", "Slot"))

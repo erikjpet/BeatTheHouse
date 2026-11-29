@@ -29,6 +29,8 @@ jobs:
         run: godot --headless --path . --import
       - name: Run core game tests
         run: timeout 180s godot --headless --path . --script res://tests/run_all.gd
+      - name: Check no-input room and game animation
+        run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
       - name: Validate environment art packs when present
         if: ${{ hashFiles('tools/check_environment_art_pack.py') != '' }}
         run: python tools/check_environment_art_pack.py --all

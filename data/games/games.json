@@ -3811,6 +3811,75 @@
     ]
   },
   {
+    "id": "claw_machine",
+    "display_name": "Claw Machine",
+    "family": "claw_machine",
+    "content_groups": [
+      "claw_machine_pack"
+    ],
+    "gameplay_model": "full_simulation",
+    "module_path": "res://scripts/games/claw_machine.gd",
+    "asset_path": "res://assets/art/games/claw_room.png",
+    "environment_prop": "claw_machine",
+    "intro": "The prize bed is lit. The cashier can see your hands.",
+    "description": "Aim for a visible prize. Watch the cashier before touching the tray or relay.",
+    "legal_actions": [
+      {
+        "id": "claw_play",
+        "label": "Play $5",
+        "summary": "Play $5",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_drop",
+        "label": "Drop",
+        "summary": "Drop",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_carry",
+        "label": "Carry normally",
+        "summary": "Carry normally",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_settle",
+        "label": "Finish carry",
+        "summary": "Finish carry",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_forfeit",
+        "label": "Leave this play",
+        "summary": "Leave this play",
+        "win_chance": 0,
+        "payout_mult": 0
+      }
+    ],
+    "cheat_actions": [
+      {
+        "id": "claw_rock",
+        "label": "Rock the tray",
+        "summary": "Rock the tray",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 14
+      },
+      {
+        "id": "claw_hold",
+        "label": "Hold the relay",
+        "summary": "Hold the relay",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 24
+      }
+    ]
+  },
+  {
     "id": "coin_pusher",
     "display_name": "Quarter Falls",
     "family": "coin_pusher",

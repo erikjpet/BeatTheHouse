@@ -249,6 +249,14 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 	return _drop_cost(environment) if action_id == DROP_ACTION else 0
 
 
+func practice_variants() -> Dictionary:
+	var choices := {}
+	for entry: Dictionary in _tuning().get("variation_distribution", []):
+		var id := str(entry.id)
+		choices[id] = _variation_display_name(id)
+	return choices
+
+
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	var machine := _generate_machine_state(run_state, environment, rng)
 	_initialize_owned_shim(run_state, machine)
@@ -3101,9 +3109,7 @@ func _seeded_variation_id(environment: Dictionary, rng: RngStream) -> String:
 	var authored_default := _variation_id()
 	if authored_default != "quarter_falls":
 		return authored_default
-	var modifiers: Dictionary = environment.get("scenario_game_modifiers", {}) if typeof(environment.get("scenario_game_modifiers", {})) == TYPE_DICTIONARY else {}
-	var pusher: Dictionary = modifiers.get("coin_pusher", {}) if typeof(modifiers.get("coin_pusher", {})) == TYPE_DICTIONARY else {}
-	var forced := str(pusher.get("variation_id", "")).strip_edges()
+	var forced := configured_variation_id(environment)
 	if not forced.is_empty():
 		return forced
 	var distribution: Array = _tuning().get("variation_distribution", []) if typeof(_tuning().get("variation_distribution", [])) == TYPE_ARRAY else []

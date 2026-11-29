@@ -826,6 +826,8 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
+const RoomFocusStage := preload("res://scripts/ui/room_focus_stage.gd")
+var room_focus_stage: RoomFocusStage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
 var run_layout_dirty := true
@@ -1160,6 +1162,12 @@ func _input(event: InputEvent) -> void:
 	if _event_choice_popup_is_visible() and _trap_event_choice_popup_focus(event):
 		get_viewport().set_input_as_handled()
 		return
+	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and not _simulation_progression_paused():
+		var key_action: Array = current_game.call("cabinet_key", event, run_state.current_environment, game_surface_canvas)
+		if not key_action.is_empty():
+			get_viewport().set_input_as_handled()
+			if key_action[0] != "focus": _on_game_surface_action(key_action[0], key_action[1])
+			return
 	if talk_dock != null and not _talk_dock_input_is_blocked() and talk_dock.handle_hotkey(event):
 		get_viewport().set_input_as_handled()
 
@@ -2076,6 +2084,9 @@ func back_to_environment() -> void:
 		return
 	if game_exit_settle_active:
 		return
+	if current_game != null and current_game.has_method("request_exit") and not current_game.call("request_exit", run_state.current_environment):
+		_refresh()
+		return
 	if current_game != null and run_state != null and current_game.requires_chunked_exit_settle(run_state, run_state.current_environment):
 		# Leaving is already authoritative even though this machine preserves a
 		# few rendered settle frames. A queued action refresh must not execute
@@ -2131,6 +2142,7 @@ func _finish_chunked_game_exit() -> void:
 
 
 func _complete_back_to_environment() -> void:
+	var glide_back := current_game != null and current_game.uses_room_focus()
 	if _crt_practice_active():
 		_return_to_crt_selector()
 		return
@@ -2145,7 +2157,7 @@ func _complete_back_to_environment() -> void:
 	_clear_input_guard_modal_state()
 	_clear_selected_game_action()
 	_clear_selected_stake()
-	clear_interaction_focus()
+	clear_interaction_focus(glide_back)
 	if not pending_post_purchase_affinity_result.is_empty():
 		_focus_post_purchase_affinity(pending_post_purchase_affinity_result)
 		pending_post_purchase_affinity_result = {}
@@ -14866,8 +14878,12 @@ func _apply_focus_layout() -> void:
 	# save checkpoint cannot split the viewport with the previously active surface.
 	if environment_header != null:
 		environment_header.visible = not terminal_report
+	var room_focus := game_mode and current_game.uses_room_focus() and not terminal_report
+	if room_focus_stage != null:
+		room_focus_stage.visible = not terminal_report
+		room_focus_stage.focus("game:" + current_game_state_key if room_focus else "", _reduce_motion_enabled())
 	if environment_canvas != null:
-		environment_canvas.visible = not game_mode and not terminal_report
+		environment_canvas.visible = (not game_mode or room_focus) and not terminal_report
 		environment_canvas.custom_minimum_size = ENVIRONMENT_CANVAS_MIN_SIZE
 		environment_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if game_surface_canvas != null:
@@ -15771,7 +15787,7 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 	if bool(result.get("ok", false)) and (resolved_action_authority_script == null or not bool(result.get(resolved_action_authority_script.HOST_COMMITTED_KEY, false))):
 		var debug_turn_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-		if not _advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
+		if not result.get("continues_paid_attempt", false) and not _advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
 			if uses_compact_action_rollback:
 				if not current_game.restore_host_action_rollback(compact_action_rollback, run_state, run_state.current_environment):
 					run_state.from_dict(boundary_rollback_run)
@@ -15847,18 +15863,23 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	if debug_coin_pusher_host:
 		debug_host_timing["host_result_routing"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if bool(result.get("ok", false)):
+	if bool(result.get("ok", false)) and not result.get("continues_paid_attempt", false):
 		_advance_alcohol_absorption()
 	_autosave_foundation_run("Autosaved.")
 	if debug_coin_pusher_host:
 		debug_host_timing["host_autosave_prepare"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 		last_game_result["coin_pusher_debug_host_timing_usec"] = debug_host_timing
-	if bool(result.get("ok", false)) and _handle_game_action_interruption():
+	if bool(result.get("ok", false)) \
+			and (not result.get("continues_paid_attempt", false) or result.get("action_kind") == "cheat") \
+			and _handle_game_action_interruption():
 		return
 	if debug_coin_pusher_host:
 		debug_host_timing["host_post_action_checks"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
+	if action_id == "claw_forfeit" and result.get("ok", false) and not run_state.is_terminal():
+		_complete_back_to_environment()
+		return
 	if embeds_result_feedback and current_screen == SCREEN_GAME and current_game != null:
 		if game_surface_auto_resolving:
 			# Preserve the established autoplay handoff exactly. Manual solver-heavy
@@ -16267,6 +16288,9 @@ func _sync_simulation_pause_owners() -> void:
 	var now_msec := Time.get_ticks_msec()
 	if should_pause and environment_pause_started_msec <= 0:
 		environment_pause_started_msec = now_msec
+		if current_game != null and run_state != null and game_surface_canvas != null and current_game.has_method("release_cabinet_controls"):
+			var released: Dictionary = current_game.call("release_cabinet_controls", run_state.current_environment, _environment_simulation_time_msec())
+			game_surface_canvas.apply_surface_state_patch(released)
 	elif not should_pause and environment_pause_started_msec > 0:
 		environment_paused_total_msec += maxi(0, now_msec - environment_pause_started_msec)
 		environment_pause_started_msec = 0
@@ -19366,8 +19390,12 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 	# Match _apply_focus_layout(): event/detail overlays retain the active table.
 	# Releasing its renderer while that canvas is visible exposed obsolete controls.
 	var game_visible := _is_game_focus_mode() and not terminal_report
-	var environment_visible := not terminal_report and not game_visible
+	var environment_visible := not terminal_report and (not game_visible or current_game.uses_room_focus())
 	var game_snapshot: Dictionary = _game_view_snapshot(true) if game_visible else {}
+	if environment_canvas != null:
+		var observers: Array = run_state.current_environment.get("room_observers", {}).values() if run_state != null else []
+		environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})
+		environment_canvas.focused_game_object = room_focus_stage.object_id if room_focus_stage != null and game_visible else ""
 	if environment_canvas != null and environment_visible:
 		if prepared_environment_snapshot.is_empty():
 			_render_environment_canvas_snapshot()
@@ -19432,6 +19460,8 @@ func _render_embedded_action_snapshot_patch() -> bool:
 	# One atomic canvas patch means one key walk, animation-channel sync, distortion
 	# update, and redraw request for the complete action+clock boundary.
 	game_surface_canvas.apply_surface_state_patch(combined_patch)
+	if environment_canvas != null and combined_patch.has("room_observer"):
+		environment_canvas.room_observer = combined_patch.room_observer
 	if debug_enabled:
 		debug_timing["refresh_snapshot_canvas_apply"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
@@ -19476,6 +19506,8 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	# code retains or mutates. Transfer it directly; the public canvas entry point
 	# keeps its defensive deep copy for shared/external dictionaries.
 	environment_canvas.render_owned_environment_snapshot(snapshot)
+	if not environment_canvas.focused_game_object.is_empty() and environment_canvas.selected_object_id != environment_canvas.focused_game_object:
+		environment_canvas.set_selected_object(environment_canvas.focused_game_object, false)
 	if _travel_destination_preparation_matches_room():
 		travel_destination_preparation["canvas_publications"] = int(travel_destination_preparation.get("canvas_publications", 0)) + 1
 	rendered_environment_snapshot_signature = _environment_snapshot_signature()
@@ -22604,7 +22636,14 @@ func open_practice_console() -> bool:
 	return _crt_practice_active() or _crt_entry_wait_run != null
 
 
-func start_game_test_session(game_id: String) -> Dictionary:
+func game_test_variants(game_id: String) -> Dictionary:
+	_ensure_full_content_library_loaded()
+	_settle_script_prewarm_before_runtime()
+	var source := _room_game_source_for_id(game_id)
+	return source.practice_variants() if source != null else {}
+
+
+func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
 	if not _crt_practice_active():
 		open_game_test_menu()
 	if not _crt_practice_active():
@@ -22624,14 +22663,16 @@ func start_game_test_session(game_id: String) -> Dictionary:
 		if game_test_status_label != null:
 			game_test_status_label.text = "Could not load %s." % game_id
 		return {"ok": false, "errors": ["Could not load %s." % game_id]}
+	if not variant_id.is_empty() and not game.practice_variants().has(variant_id):
+		return {"ok":false, "errors":["Unknown practice variant for %s." % game_id]}
 	var rollback := _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(rollback)
-	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback)
+	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback, variant_id)
 	_commit_foundation_coach_attention(rollback)
 	return result
 
 
-func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary) -> Dictionary:
+func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary, variant_id: String) -> Dictionary:
 	_release_crt_menu_music()
 	run_state = RunState.new()
 	run_state.start_new(_game_test_seed(game_id))
@@ -22645,7 +22686,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	if structured_hud != null:
 		structured_hud.reset_wallet_delta()
 	dev_game_test_mode = true
-	var environment := _game_test_environment(game_id, game)
+	var environment := _game_test_environment(game_id, game, variant_id)
 	environment_runtime_scheduler.clear()
 	_prepare_game_test_prerequisites(game_id, environment)
 	var installed := _install_lifecycle_environment(environment)
@@ -22689,7 +22730,9 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		start_menu_intro.visible = true
 	if crt_practice_overlay != null:
 		crt_practice_overlay.visible = false
-	if not enter_game(game_id):
+	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))
+	if environment.game_states.has(variant_id): state_key = variant_id
+	if not enter_game(game_id, state_key):
 		_restore_foundation_lifecycle_snapshot(rollback)
 		_return_to_crt_selector()
 		return {"ok": false, "errors": ["Could not enter the test game."]}
@@ -24256,8 +24299,8 @@ func _implemented_game_ids() -> Array:
 	return result
 
 
-func _game_test_environment(game_id: String, game: GameModule) -> Dictionary:
-	return FoundationActionViewModelScript.game_test_environment(self, game_id, game)
+func _game_test_environment(game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
+	return FoundationActionViewModelScript.game_test_environment(self, game_id, game, variant_id)
 
 
 func _game_test_archetype() -> Dictionary:

@@ -453,7 +453,7 @@ static func surface_cast_for_renderer(host: Variant, renderer: String) -> String
 			return "none"
 
 
-static func game_test_environment(host: Variant, game_id: String, game: GameModule) -> Dictionary:
+static func game_test_environment(host: Variant, game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
 	var definition = host.library.game(game_id)
 	var archetype = host._game_test_archetype()
 	var visual_context = JsonCoerceScript._copy_dict(archetype.get("visual_context", {}))
@@ -515,6 +515,8 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 			[525, 150], [675, 150], [825, 150],
 		]
 		environment["layout"] = slot_layout
+	elif not variant_id.is_empty():
+		host._deep_merge_dict(environment, {"scenario_game_modifiers": {game_id: {"variation_id": variant_id}}})
 	var rng = host.run_state.create_rng("game_test_environment:%s" % game_id) if host.run_state != null else RngStream.new()
 	if rng.seed_value == 0:
 		rng.configure(1)
@@ -543,6 +545,12 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 				var fixture_state_value: Variant = fixture_states.get(fixture_key_value)
 				if typeof(fixture_state_value) == TYPE_DICTIONARY and not (fixture_state_value as Dictionary).is_empty():
 					states[fixture_key] = (fixture_state_value as Dictionary).duplicate(true)
+					# Slot practice contains every model. Enter the one that the normal
+					# seeded generator rolled unless Setup selected a specific fixture.
+					if game_id == "slot" and variant_id.is_empty() \
+							and fixture_state_value.type_id == generated.type_id \
+							and fixture_state_value.format_id == generated.format_id:
+						environment.local_narrative_flags["practice_start_fixture"] = fixture_key
 		environment["game_states"] = states
 	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
 	return environment

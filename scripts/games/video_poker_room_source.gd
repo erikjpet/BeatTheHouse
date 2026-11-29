@@ -241,8 +241,17 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	}
 
 
+func practice_variants() -> Dictionary:
+	var choices := {}
+	for id in CABINET_ORDER:
+		choices[id] = CABINETS[id].label
+	return choices
+
+
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	var cabinet_id := str(rng.pick(CABINET_ORDER, "jacks_or_better"))
+	var requested := configured_variation_id(environment)
+	if CABINETS.has(requested): cabinet_id = requested
 	var cabinet: Dictionary = _cabinet_spec(cabinet_id)
 	var variant_id := str(cabinet.get("variant_id", "jacks_or_better"))
 	var tier_id := str(cabinet.get("paytable_tier_id", "full_pay"))

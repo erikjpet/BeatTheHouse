@@ -653,7 +653,9 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_canvas.developer_slot_scale_requested.connect(host._on_developer_slot_scale_requested)
 	host.environment_canvas.developer_placement_undo_requested.connect(host._on_developer_placement_undo_requested)
 	host.environment_canvas.developer_slot_placement_shortcut_toggled.connect(host._on_developer_slot_placement_shortcut_toggled)
-	visual_stack.add_child(host.environment_canvas)
+	host.room_focus_stage = host.RoomFocusStage.new()
+	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	visual_stack.add_child(host.room_focus_stage)
 	host.game_surface_canvas = host.GameSurfaceCanvasScript.new()
 	if host.game_surface_canvas.has_method("bind_surface_audio_authority"):
 		host.game_surface_canvas.call("bind_surface_audio_authority", host._game_surface_audio_authority)
@@ -666,7 +668,9 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.surface_music_cue.connect(host._on_game_surface_music_cue)
 	host.game_surface_canvas.audio_status_changed.connect(host._on_surface_audio_status_changed)
 	host.game_surface_canvas.view_geometry_changed.connect(host._on_game_surface_view_geometry_changed)
-	visual_stack.add_child(host.game_surface_canvas)
+	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
+	host.environment_canvas.observer_clock = host._environment_simulation_time_msec
+	host.game_surface_canvas.observer_clock = host._environment_simulation_time_msec
 	host.cheat_dock = host.CheatDockScript.new()
 	host.cheat_dock.action_selected.connect(Callable(host, "select_game_action"))
 	host.add_child(host.cheat_dock)

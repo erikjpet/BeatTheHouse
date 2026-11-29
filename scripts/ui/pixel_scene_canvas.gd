@@ -185,6 +185,9 @@ var uses_foundation_snapshot := false
 var background_texture: Texture2D
 var use_external_background := false
 var flicker: float = 0.0
+var observer_clock: Callable
+var room_observer: Dictionary = {}
+var focused_game_object := ""
 var camera_zoom: float = 1.0
 var camera_offset: Vector2 = Vector2.ZERO
 var target_camera_zoom: float = 1.0
@@ -3950,6 +3953,7 @@ func _draw() -> void:
 	_draw_scene_life()
 	_draw_focus_dim_overlay()
 	_draw_scene_objects()
+	_draw_room_observer()
 	_draw_scene_outcome_highlight()
 	_draw_pressure_overlay()
 	_draw_drunk_overlay()
@@ -5055,7 +5059,31 @@ func _draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
 		draw_rect(Rect2(bar_x, 124, 4, 112), Color("#6b7080"))
 
 
-func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: String, facing: String = "right") -> void:
+func _draw_room_observer() -> void:
+	if room_observer.is_empty() or not observer_clock.is_valid(): return
+	var observer_id := str(room_observer.get("id", ""))
+	var observer_model := preload("res://scripts/core/room_observer.gd")
+	var now := int(observer_clock.call())
+	var gaze := observer_model.pose(room_observer, now)
+	# The final camera frustum is in board space. The actor pans with the floor.
+	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))
+	if anchor.is_empty() and focused_game_object.is_empty(): return
+	var offset := target_camera_offset
+	var zoom := target_camera_zoom
+	if focused_game_object.is_empty() and not anchor.is_empty():
+		var prop_rect := _natural_model_rect_for_object(anchor)
+		zoom = FOCUS_ZOOM
+		offset = _camera_offset_for_focus(prop_rect.get_center() / Vector2(BOARD_SIZE), zoom)
+	var floor_view := _visible_board_rect_for_camera(offset, zoom)
+	var closer := observer_model.approach(room_observer, now)
+	if reduce_motion: closer = 1.0 if gaze == "watching" else 0.0
+	var foot := floor_view.position + floor_view.size * Vector2(0.87 - 0.055 * closer, 0.77 + 0.04 * closer)
+	var actor_scale := floor_view.size.y / 290.0
+	_scale_canvas()
+	_draw_named_character(observer_id, foot, actor_scale, str(room_observer.get("role", "clerk")), "right", gaze)
+
+
+func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: String, facing: String = "right", gaze: String = "") -> void:
 	var style := _character_style(id)
 	var skin: Color = style["skin"]
 	var hair: Color = style["hair"]
@@ -5064,11 +5092,31 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	var idle_profile := _character_idle_profile("named:%s" % id, role, style)
 	var idle_state := _character_idle_state(idle_profile, flicker)
 	var pose := str(idle_state.get("pose", "idle"))
+	if not gaze.is_empty():
+		var busy := gaze in ["working", "turning_away"]
+		pose = "card_check" if busy else ("chin_touch" if gaze == "looking_up" else "arms_folded")
+		idle_state.gesture_amount = (0.67 + 0.24 * sin(flicker * 3.2)) if busy and not reduce_motion else 0.85
+		idle_state.gesture_side = 1
+		idle_state.head_x = 5.0 if busy else -4.0
+		idle_state.head_y = 3.0 if gaze == "working" else -1.0
+		idle_state.eye_offset = 1.5 if busy else -1.5
+		facing = "right" if busy else "left"
 	var pos := foot + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
 	var head_shift := Vector2(float(idle_state.get("head_x", 0.0)), float(idle_state.get("head_y", 0.0))) * scale_value
 	var head := Rect2(pos + Vector2(-10, -66) * scale_value, Vector2(20, 20) * scale_value)
 	head.position += head_shift
 	var body := Rect2(pos + Vector2(-17, -46) * scale_value, Vector2(34, 44) * scale_value)
+	if id == "cabinet_clerk":
+		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, Vector2.ONE * _board_base_scale() * camera_zoom * scale_value)
+		draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
+		for x in [-13, 3]:
+			draw_rect(Rect2(x,-22,10,21), Color("#383445"))
+			draw_rect(Rect2(x-2,-5,14,5), Color("#181925"))
+			draw_rect(Rect2(x+1,-4,9,2), Color("#817478"))
+		_scale_canvas()
+		pos.y -= 18 * scale_value
+		head.position.y -= 18 * scale_value
+		body.position.y -= 18 * scale_value
 	var shoulder_y := pos.y - 38 * scale_value
 	draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 6 * scale_value, 36 * scale_value, 4 * scale_value), Color(0.0, 0.0, 0.0, 0.36))
 	draw_rect(body, Color("#06070c"))
@@ -5079,11 +5127,24 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	_draw_named_character_arm(pos, scale_value, accent, skin, pose, false, gesture_amount, gesture_side)
 	draw_rect(head, skin)
 	draw_rect(Rect2(head.position + Vector2(0, 0), Vector2(head.size.x, 7 * scale_value)), hair)
+	if id == "cabinet_clerk":
+		var apron := pos + Vector2(-11,-39) * scale_value
+		draw_rect(Rect2(apron, Vector2(22,33) * scale_value), Color("#294a4e"))
+		draw_rect(Rect2(apron + Vector2(2,20)*scale_value, Vector2(18,2)*scale_value), Color("#548282"))
+		draw_rect(Rect2(apron + Vector2(13,4)*scale_value, Vector2(7,4)*scale_value), C_SOFT)
+		var brim_x := -4 if facing == "left" else 6
+		draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
+		draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
 	var eye_offset := float(idle_state.get("eye_offset", 0.0)) * scale_value
 	var left_eye := head.position + Vector2(4, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var right_eye := head.position + Vector2(13, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var eye_height := 1.0 if bool(idle_state.get("blink", false)) else 3.0
-	draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
+	var writing := id == "cabinet_clerk" and gaze in ["working", "turning_away"]
+	if writing:
+		draw_rect(Rect2(head.position + Vector2(0,5)*scale_value, Vector2(10,11)*scale_value), hair)
+		draw_rect(Rect2(head.position + Vector2(9,12)*scale_value, Vector2(3,4)*scale_value), skin.darkened(0.15))
+	else:
+		draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	draw_rect(Rect2(right_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	var effective_facing := facing
 	if pose == "lookaround":
@@ -5092,6 +5153,17 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
 	draw_rect(Rect2(pos + Vector2(-15, -48) * scale_value, Vector2(30, 5) * scale_value), accent)
 	draw_line(Vector2(pos.x - 24 * scale_value, shoulder_y), Vector2(pos.x + 24 * scale_value, shoulder_y), Color(accent.r, accent.g, accent.b, 0.45), maxf(1.0, 3.0 * scale_value))
+	if id == "cabinet_clerk":
+		if writing:
+			var pad := pos + Vector2(19,-23) * scale_value
+			var stroke := 0.0 if reduce_motion else sin(flicker*5.8)*2.4
+			draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
+			for y in [4,7,10]: draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
+			draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,C_AMBER,2*scale_value)
+		else:
+			_draw_named_character_arm(pos, scale_value, accent, skin, pose, true, gesture_amount, gesture_side)
+			_draw_named_character_arm(pos, scale_value, accent, skin, pose, false, gesture_amount, gesture_side)
+		return
 	var prop_lift := -2.0 * float(idle_state.get("gesture_amount", 0.0)) * scale_value
 	match role:
 		"watcher", "bouncer", "pit_boss":
@@ -5185,6 +5257,8 @@ func _draw_rival_cheater_tell(tell: String, idle_phase: int, foot: Vector2) -> v
 
 func _character_style(id: String) -> Dictionary:
 	match id:
+		"cabinet_clerk":
+			return {"skin": Color("#c18d70"), "hair": Color("#3a282c"), "jacket": Color("#927158"), "accent": C_TEAL, "idle_primary": "adjust_cuff", "idle_secondary": "lookaround"}
 		"alley_merchant":
 			return {"skin": Color("#9c684f"), "hair": Color("#241910"), "jacket": Color("#28301f"), "accent": C_AMBER, "tempo": 0.75, "phase": 1.5, "idle_primary": "pocket_check", "idle_secondary": "chin_touch"}
 		"motel_clerk":
@@ -5343,11 +5417,12 @@ func _draw_scene_objects() -> void:
 	for object_value in objects:
 		_draw_scene_object_adornments(object_value as Dictionary, low_detail)
 	_scale_canvas()
-	if not developer_placement_mode and not developer_slot_placement_mode:
+	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
 
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
+	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	# Prop painters share this command stream. Re-establish the same board
 	# transform used by input geometry at each boundary so a painter cannot
 	# leak a local transform into the next object's body or label.
@@ -5522,6 +5597,7 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 
 
 func _draw_scene_object_adornments(object_data: Dictionary, low_detail: bool) -> void:
+	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_id := str(object_data.get("id", ""))
@@ -6598,6 +6674,8 @@ func _production_game_prop(object_data: Dictionary) -> String:
 	var authored := str(object_data.get("prop", "")).strip_edges().to_lower()
 	# Coin Pusher was authored with the historical slot_machine alias, which the
 	# room renderer did not implement and therefore drew as a card table.
+	if authored == "claw_machine" or family == "claw_machine" or source_id == "claw_machine":
+		return "claw_machine"
 	if source_id == "coin_pusher" or family == "coin_pusher":
 		return "coin_pusher_room"
 	if source_id == "scratch_tickets":
@@ -9676,7 +9754,10 @@ func _draw_game_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> vo
 	# fixture spotlight/base would make its chalk ring read as another table.
 	if prop != "street_craps_circle":
 		_draw_interactable_light(rect, accent, selected)
-	if prop == "coin_pusher_room":
+	if prop == "claw_machine":
+		var cabinet := preload("res://scripts/ui/game_props/claw_room_prop.gd")
+		cabinet.draw(self, rect, object_data, selected, disabled, flicker)
+	elif prop == "coin_pusher_room":
 		CoinPusherRoomPropScript.draw(self, rect, object_data, accent, selected, disabled, flicker)
 	elif prop == "scratch_ticket_room":
 		ScratchTicketRoomPropScript.draw(self, rect, object_data, accent, selected, disabled, flicker)

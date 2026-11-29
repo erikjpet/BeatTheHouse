@@ -1,0 +1,662 @@
+extends SceneTree
+
+const MAIN := preload("res://scenes/main.tscn")
+const Prizes := preload("res://scripts/games/claw_prizes.gd")
+const Art := preload("res://scripts/games/claw_machine_art.gd")
+const Motion := preload("res://scripts/games/claw_motion.gd")
+const Variants := preload("res://scripts/games/claw_variants.gd")
+const Observer := preload("res://scripts/core/room_observer.gd")
+var failures: Array[String] = []
+
+# Exercise the established Gas Station security rules in a Games practice session.
+class CashierPracticeHost extends FoundationMain:
+	func _game_test_archetype() -> Dictionary:
+		return library.environment_archetype("gas_station_casino")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, fact: String) -> void:
+	if not ok:
+		failures.append(fact)
+		push_error(fact)
+
+func _run() -> void:
+	var app = MAIN.instantiate()
+	app.set_script(CashierPracticeHost)
+	root.add_child(app)
+	await process_frame
+	app.continuous_environment_clock_enabled = false
+	app.game_library_button.pressed.emit()
+	var tile: Button = app.game_test_menu.find_child("Launch_claw_machine", true, false)
+	check(tile != null and app.game_test_menu.find_child("Launch_lucky_orbit",true,false) == null
+		and app.game_test_menu.find_child("Launch_count_room_claw",true,false) == null,
+		"All three cabinets share one Claw Machine cartridge")
+	if tile != null:
+		app.game_test_seed_input.text = "PRACTICE"
+		tile.pressed.emit()
+		await process_frame
+		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
+		if app.current_game != null:
+			var run: RunState = app.run_state
+			var variant := str(run.current_environment.game_states.claw_machine.variant)
+			check(variant == Variants.LAST_STOP, "The PRACTICE seed generates Last Stop Claw")
+			if variant == Variants.LAST_STOP:
+				run.add_suspicion("test_cashier_attention",38,"behavior",true)
+				_play(app, run)
+			await _check_variants(app,tile)
+			await _check_variant_buttons(app)
+	app.pending_autosave = false
+	app.save_service.wait_for_async_save()
+	app.queue_free()
+	await process_frame
+	print("Claw playtest assertions: ",failures)
+	quit(0 if failures.is_empty() else 1)
+
+func _press_menu_button(app, node_name: String) -> bool:
+	var button: Button = app.game_test_menu.find_child(node_name, true, false)
+	if button == null or not button.is_visible_in_tree():
+		check(false, "Missing practice menu button: " + node_name)
+		return false
+	button.pressed.emit()
+	return true
+
+func _check_variant_buttons(app) -> void:
+	app.game_test_seed_input.text = "PRACTICE"
+	for choice in [
+		["claw_machine", Variants.COUNT, "variant", Variants.COUNT],
+		["video_poker", "double_deuces", "multi_hand_count", 2],
+		["slot", "slot:6", "type_id", "buffalo"],
+		["coin_pusher", "vault_drop", "variation_id", "vault_drop"],
+	]:
+		app.back_to_environment()
+		await process_frame
+		var game_id := str(choice[0])
+		var id := str(choice[1])
+		app.game_test_menu.generation_button.button_pressed = true
+		app.game_test_menu.generation_button.pressed.emit()
+		var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
+		var page := tabs.get_node(game_id)
+		tabs.current_tab = page.get_index()
+		# Godot makes the selected tab visible on its deferred repaint.
+		await process_frame
+		if not _press_menu_button(app,"Variant_" + id.validate_node_name()): return
+		check(app.current_game == null and app.game_test_menu.is_generation_open(),
+			"Picking a cabinet changes Setup without starting a game")
+		if not _press_menu_button(app,"SetupDone"): return
+		if not _press_menu_button(app,"Launch_" + game_id): return
+		await process_frame
+		if app.current_game == null or app.current_game.get_id() != game_id:
+			check(false,"The named button opens its playable cabinet: " + id)
+			return
+		var key := str(app.current_game_state_key)
+		var state: Dictionary = app.run_state.current_environment.game_states[key]
+		check(state.get(choice[2]) == choice[3] and (game_id != "slot" or key == id),
+			"The cabinet button selects the requested variant with the same seed: " + id)
+
+	# Reopen Setup and clear just the claw override; the same seed goes back to Last Stop.
+	app.back_to_environment()
+	await process_frame
+	app.game_test_menu.generation_button.button_pressed = true
+	app.game_test_menu.generation_button.pressed.emit()
+	var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
+	tabs.current_tab = tabs.get_node("claw_machine").get_index()
+	await process_frame
+	var reset: Button = tabs.get_current_tab_control().get_node("UseSeed")
+	reset.pressed.emit()
+	_press_menu_button(app,"SetupDone")
+	_press_menu_button(app,"Launch_claw_machine")
+	await process_frame
+	check(app.run_state.current_environment.game_states.claw_machine.variant == Variants.LAST_STOP,
+		"Use seed restores the claw cartridge's seeded choice")
+
+func _check_variants(app, tile: Button) -> void:
+	var orbit_stock := []
+	for seed_text: String in ["3", "1", "3"]:
+		app.back_to_environment()
+		app.game_test_seed_input.text = seed_text
+		tile.pressed.emit()
+		await process_frame
+		var game: GameModule = app.current_game
+		if game == null or game.get_id() != "claw_machine":
+			check(false,"The single cartridge launches every seeded cabinet")
+			return
+		var run: RunState = app.run_state
+		var env: Dictionary = run.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var id := str(m.variant)
+		var expected := Variants.COUNT if seed_text == "1" else Variants.ORBIT
+		check(id == expected and game.environment_object_state(run,env).visual_state.variant == expected,
+			"The seed selects the same cabinet for play and room art")
+		if id != expected: return
+		if id == Variants.ORBIT:
+			if not orbit_stock.is_empty():
+				check(orbit_stock == m.stock,"Replaying the same seed reproduces the cabinet and prizes")
+				return
+			orbit_stock = m.stock.duplicate(true)
+			_check_orbit_tracks(m)
+		var rng := run.create_rng()
+		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
+		var t := 18000
+		if id == Variants.COUNT:
+			var repeated := false
+			var switched := false
+			for h in 24:
+				run.game_clock_minutes = 60*h
+				var previous: bool = m.black_chute
+				game.surface_state(run,env,{"surface_time_msec":t})
+				var color: bool = m.black_chute
+				if h > 0:
+					repeated = repeated or color == previous
+					switched = switched or color != previous
+				run.game_clock_minutes += 59
+				game.surface_state(run,env,{"surface_time_msec":t})
+				check(m.black_chute == color,"The gate stays put within an hour")
+				check(Art.chute_catches(Vector2(Variants.home(m)),Variants.home(m)), "The active inlet accepts a loose prize")
+			check(repeated and switched,"Hourly roulette can repeat or change color")
+			check(Art.chute_catches(Vector2(11,5),Variants.RIGHT) and not Art.chute_catches(Vector2(11,5),Variants.LEFT),
+				"A loose prize at the far right wall can enter the black chute")
+		game.resolve_with_context("claw_play",5,run,env,rng,{"surface_time_msec":t})
+		check(int(m.due)-t == 15000,"Each cabinet gives fifteen seconds to aim")
+		var impact_stock := Variants.posed_stock(m,t+Motion.CONTACT_MS)
+		var prize: Dictionary = impact_stock[0]
+		if id == Variants.ORBIT:
+			var before := Variants.posed_stock(m,t)
+			check(before[0].x != prize.x and before.back().x == impact_stock.back().x,
+				"The wheel carries its prizes through descent while rim prizes stay put")
+		m.x = prize.x
+		m.y = prize.y
+		m.lift_roll = 0
+		m.rise_roll = 0
+		m.carry_roll = 0
+		var ui := {"surface_time_msec":t}
+		game.resolve_with_context("claw_drop",5,run,env,rng,ui)
+		check(m.held == 0 and not m.lift_slips,"Leading the contact position catches the visible item")
+		if id == Variants.ORBIT:
+			var contact := int(m.contact_time)
+			var midway := roundi(lerpf(t,contact,0.5))
+			var moving: Dictionary = Variants.posed_stock(m,midway)[0]
+			var caught: Dictionary = Variants.posed_stock(m,m.due)[0]
+			check(Motion.phase_progress(m,midway) < Art.CONTACT and moving.x != caught.x
+				and is_equal_approx(Motion.phase_progress(m,contact),Art.CONTACT)
+				and Vector2(caught.x,caught.y).is_equal_approx(Vector2(m.x,m.y)),
+				"The orbiting prize moves through the descent and meets the fingers at contact")
+		for stage in 2:
+			if id == Variants.COUNT and stage == 1:
+				var gate := Variants.home(m)
+				var start := Variants.return_start(m)
+				var time := int(m.started)+200
+				var track := Variants.route(start,200.0/Variants.RETURN_MS,gate)
+				for h in 24:
+					run.game_clock_minutes += 60
+					game.surface_state(run,env,{"surface_time_msec":time})
+					if Variants.home(m) != gate: break
+				check(Variants.home(m) != gate and Variants.return_start(m).is_equal_approx(track),
+					"A new hourly color reroutes a carrying claw from its actual position")
+			ui.surface_time_msec = m.due
+			var result: Dictionary = game.resolve_with_context("claw_settle",5,run,env,rng,ui)
+			GameModule.apply_result(run,result,rng)
+		check(run.carries_item(Prizes.entry(prize.item).id) and Vector2i(m.x,m.y) == Variants.home(m),
+			"The prize is delivered once at the active chute")
+
+func _check_orbit_tracks(m: Dictionary) -> void:
+	var ring_counts := {}
+	var rotating := 0
+	for prize: Dictionary in m.stock:
+		if not prize.has("orbit"): continue
+		var track := Variants.nearest_ring(prize.radius)
+		check(is_equal_approx(prize.radius,track), "Every rotating prize starts on a marked ring")
+		ring_counts[track] = int(ring_counts.get(track,0))+1
+		rotating += 1
+	check(rotating == Variants.WHEEL_SLOTS and ring_counts.size() == 3, "All three rings carry prizes")
+
+	var period_ms := roundi(1000 * TAU / Variants.WHEEL_SPEED)
+	for step in range(9):
+		var pose := Variants.posed_stock(m,137+roundi(period_ms*step/8.0))
+		for i in pose.size():
+			var prize: Dictionary = m.stock[i]
+			if not prize.has("orbit"): continue
+			var local := (Vector2(pose[i].x,pose[i].y)-Variants.CENTER)/Variants.RADIUS
+			check(is_equal_approx(local.length(), Variants.nearest_ring(prize.radius)),
+				"The pickup point stays on its assigned ring through a full turn")
+
+	var released := {}
+	var impact := Variants.orbit_point(0.7,0.60)
+	Variants.place(released,impact,m,3700)
+	var resting := Variants.landing_point(m,impact)
+	var dropped := m.duplicate(true)
+	dropped.stock = [released]
+	var pose := Variants.posed_stock(dropped,3700)
+	check(is_equal_approx(released.radius,Variants.RING_RADII[1]) and
+		Vector2(pose[0].x,pose[0].y).is_equal_approx(resting),
+		"A displaced prize joins the nearest marked ring at its visible landing point")
+
+	var old := m.duplicate(true)
+	old.orbit_layout = 2
+	old.stock[0].radius = 0.59
+	var old_angle := float(old.stock[0].orbit)
+	var stationary: Dictionary = old.stock.back().duplicate()
+	old.phase = "lift"
+	Variants.upgrade_orbit(old)
+	check(old.stock[0].radius == 0.59, "An older saved pickup keeps its committed trajectory")
+	old.phase = "idle"
+	Variants.upgrade_orbit(old)
+	check(is_equal_approx(old.stock[0].radius,Variants.RING_RADII[1]) and
+		is_equal_approx(old.stock[0].orbit,old_angle) and old.stock.back() == stationary,
+		"An idle older cabinet seats prizes on the closest ring at the same angle")
+
+func _play(app, run: RunState) -> void:
+	var game: GameModule = app.current_game
+	var env: Dictionary = run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var clerk: Dictionary = env.room_observers.cabinet_clerk
+	check(app.environment_canvas.visible and app.game_surface_canvas.visible and app.room_focus_stage.object_id=="game:claw_machine","The playable cabinet shares the focused room")
+	check(app.environment_canvas.selected_object_id=="game:claw_machine" and app.environment_canvas.camera_focus_active,"The cabinet takes over its selected fixture through the room camera")
+	var working := 13600-int(clerk.offset_msec)
+	var seen := working+9000
+	check(not Observer.witnessed(clerk,working) and Observer.witnessed(clerk,seen),"The room clerk looks away and watches without player input")
+	var away_heat := int(game.surface_state(run,env,{"surface_time_msec":working}).risk)
+	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
+	var stock_before: int = m.stock.size()
+	_check_stock(game, run, env)
+	_check_queued_plays(game, run)
+	var before := run.bankroll
+	var turns := int(env.get("turns",0))
+	app._on_game_surface_action("claw_play",-1)
+	m = run.current_environment.game_states.claw_machine
+	check(m.phase=="aim" and run.bankroll==before-5 and app.current_screen==app.SCREEN_GAME, "Paid drop remains on the live surface")
+	check(Vector2(m.x,m.y) == Vector2(Art.HOME), "A fresh play starts over the chute")
+	if m.phase!="aim": return
+	var clock: int = app._environment_simulation_time_msec()
+	var ui := {"surface_time_msec": clock}
+	_check_countdown(game, run, env, clock)
+	_check_tag(game, run, env, clock)
+	_check_aim(game, run, env.duplicate(true), clock)
+	_check_slips(game, run, clock)
+	_check_chute_catches(game, run, clock)
+	var spot: Dictionary = m.stock[0]
+	m.x = spot.x
+	m.y = spot.y
+	m.lift_roll = 0
+	m.rise_roll = 0
+	m.carry_roll = 0
+	game.surface_action_command("claw_arm",-1,false,ui,run,env)
+	app._on_game_surface_action("claw_drop",-1)
+	check(m.phase=="lift","Physical Drop starts the lift")
+	var rng := run.create_rng()
+	_settle(game,run,env,rng)
+	check(m.phase=="choice" and int(m.held)>=0,"Armed relay offers a choice only after pickup")
+	var untouched := env.duplicate(true)
+	var unattended: Dictionary = untouched.game_states.claw_machine
+	check(int(unattended.due) > int(m.started), "The relay decision has a deadline")
+	unattended.prompt = "claw_hold"
+	var late := {"surface_time_msec":int(unattended.due) + 1}
+	var automatic := game.surface_auto_action_command(late,run,untouched)
+	check(automatic.get("action_id") == "claw_carry", "An unanswered relay defaults to an ordinary carry")
+	var result := game.resolve_with_context("claw_carry",5,run,untouched,rng,late)
+	check(result.get("ok",false) and unattended.phase == "carry" and not unattended.cheated, "Relay expiry carries the prize without charging Heat")
+	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
+	check(run.suspicion_level()==38 and int(clerk.alert_plays)==0,"Looking at the relay or canceling is free")
+	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	var projected := int(game.surface_state(run,env,{"surface_time_msec":app._environment_simulation_time_msec()}).risk)
+	app._on_game_surface_action("claw_confirm",-1)
+	check(int(clerk.alert_plays)==2 and run.suspicion_level()==projected and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
+	check(int(run.current_environment.get("turns",0))==turns+1,"One paid play advances one world turn")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
+	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
+	_check_chute_release(restored_m)
+	_settle(game,run,env,rng)
+	check(run.inventory.has("roadside_map") and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
+	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
+	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
+	game.enter(run,env)
+	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
+	for clean in 2:
+		_apply(game,run,env,rng,"claw_play",ui)
+		check(Art.grip_closure(m.phase, 0) == 0, "The claw is open for aiming")
+		m.x = 8.5
+		m.y = 3.5
+		m.lift_roll = 99
+		_apply(game,run,env,rng,"claw_drop",ui)
+		check(m.held == -1 and Art.grip_closure(m.phase, 0) == 0 and Art.grip_closure(m.phase, 1) == 1, "The fingers close on an empty grab")
+		_settle(game,run,env,rng)
+		check(m.phase == "carry" and m.held == -1 and int(clerk.alert_plays) == 2-clean, "An empty pickup returns home before clean play completes")
+		_check_chute_release(m)
+		_settle(game,run,env,rng)
+		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME), "An empty carriage parks above the chute")
+		check(Art.grip_closure(m.phase, 1) == 0, "The empty claw parks open")
+		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
+	# Revisit the captured pre-delivery save to exercise the dangerous branch.
+	var re: Dictionary = restored.current_environment
+	_settle(game,restored,re,restored.create_rng())
+	_apply(game,restored,re,rng,"claw_play",ui)
+	restored_m.held = 0
+	restored_m.phase = "choice"
+	game.surface_action_command("claw_hold",-1,false,ui,restored,re)
+	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
+	_apply(game,restored,re,rng,"claw_hold",ui)
+	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+
+func _check_stock(game, run: RunState, env: Dictionary) -> void:
+	var ids: Array = []
+	for p: Dictionary in env.game_states.claw_machine.stock:
+		ids.append(Prizes.ALL[int(p.item)].id)
+	for prize: Dictionary in Prizes.ALL:
+		if not run.carries_item(prize.id) and game.library.item_enabled_for_challenge(prize.id,run.challenge_config):
+			check(ids.has(prize.id), "Games practice stocks the " + str(prize.name))
+	check(ids.size() > 7, "The playable bed starts with a denser stock of distinct prizes")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var previous: Dictionary = restored.current_environment
+	var m: Dictionary = previous.game_states.claw_machine
+	m.version = 1
+	m.stock = [m.stock[0],m.stock[1]]
+	m.stock[0].x = 5
+	m.stock[0].y = 1
+	m.held = 1
+	m.phase = "carry"
+	game.enter(restored,previous)
+	check(m.stock.size()==2 and int(m.held)==1, "Existing paid carries keep their stock and held prize")
+	m.phase = "idle"
+	m.held = -1
+	var moved: Dictionary = m.stock[0].duplicate()
+	game.enter(restored,previous)
+	var upgraded_count: int = m.stock.size()
+	game.enter(restored,previous)
+	check(upgraded_count==ids.size()-1 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain the eligible new prizes exactly once and preserve moved stock")
+	var cells := {}
+	for prize: Dictionary in m.stock:
+		cells[Vector2i(prize.x,prize.y)] = true
+	check(cells.size()==upgraded_count,"New prizes each get a free position")
+	var version_two := previous.duplicate(true)
+	var older: Dictionary = version_two.game_states.claw_machine
+	older.version = 2
+	older.stock = older.stock.filter(func(p): return int(p.item) < 7)
+	var retained_count: int = older.stock.size()
+	game.enter(restored,version_two)
+	check(older.stock.size()==upgraded_count and older.stock[retained_count].item>=7, "Seven-prize saves append the new catalog without replenishing past wins")
+	var keychain: Dictionary = m.stock[2]
+	var rng := restored.create_rng()
+	var ui := {"surface_time_msec":1000}
+	_apply(game,restored,previous,rng,"claw_play",ui)
+	m.x = keychain.x
+	m.y = keychain.y
+	m.lift_roll = 0
+	m.rise_roll = 0
+	m.carry_roll = 0
+	_apply(game,restored,previous,rng,"claw_drop",ui)
+	_settle(game,restored,previous,rng)
+	_settle(game,restored,previous,rng)
+	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
+
+func _check_queued_plays(game, source: RunState) -> void:
+	var run := RunState.new()
+	run.from_dict(source.to_dict())
+	run.bankroll = 16
+	var env := run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var ui := {"surface_time_msec":1000}
+	var rng := run.create_rng()
+	_apply(game,run,env,rng,"claw_play",ui)
+	var first_deadline := int(m.due)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	check(int(m.get("queued_plays",0)) == 1 and int(m.due) == first_deadline, "Adding a play preserves the current aim and timer")
+	_apply(game,run,env,rng,"claw_drop",ui)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	check(run.bankroll == 11 and m.queued_plays == 2 and m.attempt == 1,
+		"Coin presses during a drop queue only affordable future plays without charging or rerolling")
+	var saved := RunState.new()
+	saved.from_dict(run.to_dict())
+	env = saved.current_environment
+	m = env.game_states.claw_machine
+	rng = saved.create_rng()
+	for attempt in [2,3]:
+		_settle(game,saved,env,rng)
+		_settle(game,saved,env,rng)
+		ui.surface_time_msec += 20000
+		check(m.phase == "idle" and game.surface_needs_auto_tick(ui,saved,env), "A queued play waits for the empty carriage to park")
+		var auto: Dictionary = game.surface_auto_action_command(ui,saved,env)
+		check(auto.get("action_id") == "claw_play", "The queue starts the next ordinary paid play")
+		_apply(game,saved,env,rng,auto.get("action_id",""),ui)
+		check(m.phase == "aim" and m.attempt == attempt and m.queued_plays == 3-attempt
+			and saved.bankroll == 16-5*attempt and int(m.due) == int(ui.surface_time_msec)+game.AIM_TIME_MSEC
+			and Vector2(m.x,m.y) == Vector2(Variants.home(m)), "Each queued play gets one fee, a fresh timer and control at the chute")
+		_apply(game,saved,env,rng,"claw_drop",ui)
+	_settle(game,saved,env,rng)
+	_settle(game,saved,env,rng)
+	check(m.phase == "idle" and not game.surface_auto_action_command(ui,saved,env).has("action_id"), "The cabinet stops after the last requested play")
+	env = run.current_environment
+	m = env.game_states.claw_machine
+	game.request_exit(env)
+	_apply(game,run,env,run.create_rng(),"claw_forfeit",ui)
+	check(int(m.get("queued_plays",0)) == 0 and run.bankroll == 11, "Forfeiting cancels all unstarted plays for free")
+
+
+func _check_chute_release(m: Dictionary) -> void:
+	var opening := Art.grip_closure(m.phase, lerpf(Art.ARRIVED, 1.0, 0.5))
+	check(Art.grip_closure(m.phase, Art.ARRIVED) == 1 and opening > 0 and opening < 1 and Art.grip_closure(m.phase, 1) == 0,
+		"The returning claw reaches the chute clasped, then opens over it")
+
+func _check_slips(game, run: RunState, clock: int) -> void:
+	for case_name in ["lift", "carry", "off_center", "weak_centered"]:
+		var copy := RunState.new()
+		copy.from_dict(run.to_dict())
+		var env: Dictionary = copy.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var p: Dictionary = m.stock[0]
+		var stage := "carry" if case_name == "carry" else "lift"
+		var weak: bool = case_name in ["off_center", "weak_centered"]
+		m.stock = [p, m.stock[1]]
+		p.x = 4 if weak else 6
+		p.y = 5 if weak else 2
+		m.stock[1].x = 3
+		m.stock[1].y = 5 if case_name == "weak_centered" else 4
+		var before_drop: Array = m.stock.duplicate(true)
+		m.x = p.x
+		if case_name == "off_center": m.x += 0.2
+		m.y = p.y
+		m.lift_roll = 99 if case_name == "weak_centered" else 0
+		m.rise_roll = 99 if case_name == "lift" else 0
+		m.carry_roll = 99
+		m.slip_roll = 38
+		m.armed = stage == "lift"
+		var cash := copy.bankroll
+		var size_before: int = m.stock.size()
+		var rng := copy.create_rng()
+		_apply(game, copy, env, rng, "claw_drop", {"surface_time_msec":clock})
+		check(m.held == 0 and m.stock == before_drop, "Drop starts the pickup at the prize's original spot: " + case_name)
+		if stage == "carry": _settle(game,copy,env,rng)
+		check(m.phase == stage, "Slip belongs to the " + stage + " phase")
+		var landing: Vector2i = game.surface_state(copy,env,{"surface_time_msec":m.started}).slip_cell
+		check(landing != Vector2i.ZERO, "The visible fall has a landing position")
+		if weak:
+			var neighbor: Dictionary = m.stock[1]
+			check(landing.distance_squared_to(Vector2i(p.x, p.y)) == 1 and landing != Vector2i(neighbor.x, neighbor.y), "A weak grip drops the prize into an open neighboring spot")
+			if case_name == "off_center":
+				check(landing == Vector2i(3,5), "An open spot toward the chute receives the weak pickup")
+		var saved := RunState.new()
+		saved.from_dict(copy.to_dict())
+		var resumed: Dictionary = saved.current_environment
+		var flight: Dictionary = resumed.game_states.claw_machine
+		var parcel: Dictionary = flight.stock[0]
+		check(game.surface_state(saved,resumed,{"surface_time_msec":flight.started}).slip_cell == landing, "Reload preserves the " + stage + " slip")
+		var after_slip := Art.ARRIVED if stage == "carry" else 1.0
+		check(Art.grip_closure(flight.phase, after_slip) == 1, "A prize slipping during " + stage + " leaves the fingers clasped until the chute")
+		_settle(game,saved,resumed,saved.create_rng())
+		if stage == "lift":
+			check(flight.phase == "carry" and flight.held == -1 and Vector2i(parcel.x,parcel.y) == landing, "The claw travels home empty after the prize lands")
+			_settle(game,saved,resumed,saved.create_rng())
+		check(flight.phase == "idle" and flight.held == -1 and parcel.turned and Vector2i(parcel.x,parcel.y) == landing, "The dropped prize settles in its drawn position and exposes its grip")
+		check(flight.stock.size() == size_before and saved.bankroll == cash and not saved.carries_item(Prizes.ALL[int(parcel.item)].id), "A slip ends the paid play once and leaves the prize available")
+		check(not game.resolve_with_context("claw_settle",5,saved,resumed,rng,{"surface_time_msec":clock}).get("ok",false), "A completed slip rejects a second settlement")
+
+func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
+	for stage: String in ["edge", "carry", "outside"]:
+		var copy := RunState.new()
+		copy.from_dict(run.to_dict())
+		var env: Dictionary = copy.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var p: Dictionary = m.stock[0]
+		m.stock = [p]
+		p.x = 6 if stage == "carry" else 2
+		p.y = 5 if stage == "edge" else 3
+		m.x = float(p.x) + (0.0 if stage == "carry" else 0.2)
+		m.y = p.y
+		m.lift_roll = 0
+		m.rise_roll = 0
+		m.carry_roll = 99
+		m.slip_roll = 73
+		var rng := copy.create_rng()
+		var cash := copy.bankroll
+		var ui := {"surface_time_msec":clock}
+		_apply(game,copy,env,rng,"claw_drop",ui)
+		if stage == "carry": _settle(game,copy,env,rng)
+		var through := stage != "outside"
+		check((game.surface_state(copy,env,ui).slip_cell == Art.HOME) == through, "Only a loose prize landing at the mouth goes down the chute: " + stage)
+		_settle(game,copy,env,rng)
+		check(copy.carries_item("roadside_map") == through and m.stock.is_empty() == through, "The drawn landing decides the inventory award: " + stage)
+		if stage != "carry":
+			check(m.phase == "carry" and m.held == -1 and not game.resolve_with_context("claw_play",5,copy,env,rng,ui).get("ok",false), "The returning claw cannot start another paid play")
+			var saved := RunState.new()
+			saved.from_dict(copy.to_dict())
+			copy = saved
+			env = copy.current_environment
+			m = env.game_states.claw_machine
+			_settle(game,copy,env,copy.create_rng())
+		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME) and copy.bankroll == cash, "The carriage parks after a single paid attempt")
+		check(copy.inventory.count("roadside_map") == int(through) and not game.resolve_with_context("claw_settle",5,copy,env,rng,ui).get("ok",false), "Save and settlement preserve exactly one award for a chute catch")
+
+func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
+	var fork := env.duplicate(true)
+	var m: Dictionary = fork.game_states.claw_machine
+	var paid_deadline := int(m.due)
+	var start: Dictionary = game.surface_state(run, fork, {"surface_time_msec":now})
+	check(paid_deadline > now and int(start.countdown_seconds) == 15, "Paying starts the cabinet countdown before any movement")
+	var later := {"surface_time_msec":now + 2500}
+	check(game.surface_needs_auto_tick(later,run,fork), "A stationary claw refreshes its clock")
+	var tick: Dictionary = game.surface_auto_action_command(later,run,fork)
+	check(int(tick.surface_state_patch.countdown_seconds) < int(start.countdown_seconds), "The display counts down without input")
+	var copy := RunState.new()
+	copy.from_dict(run.to_dict())
+	check(int(copy.current_environment.game_states.claw_machine.due) == paid_deadline, "Saving and restoring a paid round preserves its deadline")
+	m.prompt = "claw_forfeit"
+	var expired := {"surface_time_msec":paid_deadline + 1}
+	var drop: Dictionary = game.surface_auto_action_command(expired,run,fork)
+	check(game.surface_needs_auto_tick(expired,run,fork) and drop.get("action_id") == "claw_drop", "Waiting at the exit prompt still triggers the automatic drop")
+	var result: Dictionary = game.resolve_with_context("claw_drop",5,run,fork,run.create_rng(),expired)
+	check(result.get("ok",false) and m.phase == "lift" and m.prompt == "", "Expiry resolves the paid drop without player confirmation")
+	m.phase = "aim"
+	m.due = 0
+	game.surface_state(run,fork,later)
+	var repaired := int(m.due)
+	game.surface_state(run,fork,{"surface_time_msec":int(later.surface_time_msec)+500})
+	check(repaired > int(later.surface_time_msec) and int(m.due) == repaired, "Legacy untimed rounds get one deadline which survives refresh")
+
+func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
+	var fork := env.duplicate(true)
+	var m: Dictionary = fork.game_states.claw_machine
+	var ui := {"surface_time_msec":now}
+	for i in m.stock.size():
+		var prize: Dictionary = m.stock[i]
+		m.x = prize.x + 0.15
+		m.y = prize.y
+		var target := Art.prize_under_hook(m.stock, Vector2(m.x,m.y))
+		check(target == i, "Hover identifies the prize body before a perfect grip")
+		game.surface_action_command("claw_inspect",-1,false,ui,run,fork)
+		check(str(m.message).contains(game.library.item(Prizes.ALL[int(prize.item)].id).display_name), "Inspecting the tag describes the prize under the claw")
+	m.stock = [m.stock[0]]
+	m.stock[0].x = 9
+	m.stock[0].y = 5
+	m.x = 1.0
+	m.y = 1.0
+	game.surface_action_command("claw_prize",0,false,ui,run,fork)
+	check(Art.prize_under_hook(m.stock, Vector2(m.x,m.y)) == -1, "Inspecting a different prize leaves a tag over empty bed clear")
+
+func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
+	var m: Dictionary = env.game_states.claw_machine
+	game.stick_bounds = Rect2(0, 0, 100, 100)
+	var start := Vector2(m.x, m.y)
+	var ui := {"surface_time_msec":clock}
+	game.surface_pointer_command("claw_stick", -1, "begin", Vector2(79, 21), ui, run, env)
+	check(Vector2(m.x, m.y) == start, "Joystick contact starts motion at the current position")
+	ui.surface_time_msec += 160
+	var frame: Dictionary = game.surface_realtime_state_patch(run, env, ui, {})
+	var moved: Vector2 = frame.gantry - start
+	check(moved.x > 0 and moved.x < 1 and moved.y < 0 and is_equal_approx(moved.x, -moved.y), "A held diagonal stick moves through fractional positions on both axes")
+	game.surface_pointer_command("claw_stick", -1, "end", Vector2(79, 21), ui, run, env)
+	ui.surface_time_msec += 160
+	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == frame.gantry, "Release preserves the exact position between stops")
+	game.surface_pointer_command("claw_stick", -1, "begin", Vector2(61, 50), ui, run, env)
+	ui.surface_time_msec += 160
+	game.surface_pointer_command("claw_stick", -1, "end", Vector2(61, 50), ui, run, env)
+	check(m.x > frame.gantry.x and m.x - frame.gantry.x < moved.x, "A light push provides fine control")
+	game.surface_action_command("claw_dir", 0, false, ui, run, env)
+	ui.surface_time_msec += 70
+	game.surface_action_command("claw_dir_up", 0, false, ui, run, env)
+	var stopped := Vector2(m.x, m.y)
+	ui.surface_time_msec += 1000
+	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == stopped and stopped.x < frame.gantry.x, "Arrow release also stops fractional travel")
+	var disturbed: Dictionary = frame
+	check(Vector2(disturbed.swing).x < 0 and Vector2(disturbed.swing).y > 0, "Cable lags diagonal acceleration on both axes")
+	# Compare stationary precision after the suspended head settles.
+	Motion.reset(m,int(ui.surface_time_msec))
+	var prize: Dictionary = m.stock[0]
+	prize.turned = true
+	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15), Vector2(0.4, 0)]:
+		var fork := env.duplicate(true)
+		var test_m: Dictionary = fork.game_states.claw_machine
+		test_m.x = prize.x + offset.x
+		test_m.y = prize.y + offset.y
+		test_m.lift_roll = 81 if offset == Vector2(0.05,0.08) else 45
+		test_m.rise_roll = 95 if offset == Vector2(0.05,0.08) else 0
+		game.resolve_with_context("claw_drop", 5, run, fork, run.create_rng(), ui)
+		if offset == Vector2(0.4, 0):
+			check(test_m.held == -1 and test_m.stock == m.stock, "Dropping clear of a grip leaves the bed untouched")
+		else:
+			var holds := offset in [Vector2(0.05, 0.08), Vector2(0.11, 0)]
+			check(test_m.held == 0 and (not test_m.lift_slips) == holds, "A centered catch holds more reliably than a grazing pickup: " + str(offset))
+	# Stop after a brisk move with the trolley directly over a prize. The
+	# suspended head overshoots it, but catches a prize placed at contact.
+	var swinging := env.duplicate(true)
+	var machine: Dictionary = swinging.game_states.claw_machine
+	machine.stock = [prize.duplicate()]
+	machine.x = 4.0 - 0.45*game.TRAVEL_SPEED
+	machine.y = 3.0
+	var t := int(ui.surface_time_msec)
+	Motion.reset(machine,t)
+	game.surface_action_command("claw_dir",1,false,{"surface_time_msec":t},run,swinging)
+	game.surface_action_command("claw_dir_up",1,false,{"surface_time_msec":t+450},run,swinging)
+	var aligned := swinging.duplicate(true)
+	var leading: Dictionary = aligned.game_states.claw_machine
+	Motion.begin_drop(leading)
+	var contact := Vector2(leading.x,leading.y)+Motion.drop_offset(leading,Art.CONTACT)
+	for attempt: Dictionary in [swinging,aligned]:
+		var crane: Dictionary = attempt.game_states.claw_machine
+		crane.stock[0].x = contact.x if attempt == aligned else crane.x
+		crane.stock[0].y = 3.0
+		crane.lift_roll = 77
+		crane.rise_roll = 0
+		game.resolve_with_context("claw_drop",5,run,attempt,run.create_rng(),{"surface_time_msec":t+450})
+	check((machine.held < 0 or machine.lift_slips) and leading.held == 0 and not leading.lift_slips,
+		"The actual descending head decides which grip holds when the trolley stops")
+	var cutoff_env := env.duplicate(true)
+	var cutoff: Dictionary = cutoff_env.game_states.claw_machine
+	cutoff.x = 5.0
+	cutoff.due = int(ui.surface_time_msec) + 50
+	game.surface_action_command("claw_dir", 1, false, ui, run, cutoff_env)
+	ui.surface_time_msec += 1500
+	game.resolve_with_context("claw_drop", 5, run, cutoff_env, run.create_rng(), ui)
+	check(cutoff.x > 5.0 and cutoff.x < 5.5, "Automatic drops lock the claw at the deadline even on a late frame")
+
+func _settle(game: GameModule, run: RunState, env: Dictionary, rng: RngStream) -> void:
+	_apply(game,run,env,rng,"claw_settle",{"surface_time_msec": int(env.game_states.claw_machine.due)+1})
+
+func _apply(game: GameModule, run: RunState, env: Dictionary, rng: RngStream, action: String, ui: Dictionary) -> void:
+	var result := game.resolve_with_context(action,5,run,env,rng,ui)
+	check(result.get("ok",false),"Accepted action "+action)
+	if result.get("ok",false): GameModule.apply_result(run,result,rng)
