@@ -540,12 +540,14 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	if paid or ended_play or kind == "cheat":
 		deltas.story_log = [receipt.duplicate()]
 	var result := GameModule.build_canonical_owned_action_result(receipt.merged({"deltas":deltas}))
+	# Inserting the fee starts the attempt. The cabinet's tray announces its prize.
+	result.suppress_music_outcome = true
 	if kind == "cheat":
 		result.surface_audio_cue = "attendant_glance"
 	elif action == "claw_drop":
 		result.surface_audio_cue = "plate_clink"
 	elif action == "claw_settle":
-		result.surface_audio_cue = "tray_landing" if deltas.has("inventory_add") else "impact"
+		result.surface_audio_cue = "tray_landing" if deltas.has("inventory_add") else "impact_metal"
 	result.host_apply_result = true
 	result.preserve_surface_ui_state = true
 	result["continues_paid_attempt"] = action != "claw_play"
