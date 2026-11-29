@@ -2,6 +2,7 @@ extends SceneTree
 
 const MAIN := preload("res://scripts/ui/foundation_main.gd")
 const GAME_MODULES := preload("res://scripts/core/game_module_registry.gd")
+const RITUAL := preload("res://scripts/core/game_ritual_runtime.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const PINBALL := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const SEED := "CORE-MONEY"
@@ -227,6 +228,10 @@ func _check_blackjack_redeal_after_payout() -> void:
 	position = canvas.local_position_for_surface_action(DEAL, 0)
 	if position.x < 0 or position.y < 0 or canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "Deal did not become available after the payout")
+		return
+	var evidence: Dictionary = app.current_game.call("_blackjack_authority_evidence", app.run_state, "play_basic", wager)
+	if evidence.is_empty() or app._sealed_action_host._sealed_action_host_evidence_fingerprint(evidence, app.run_state) != RITUAL.canonical_fingerprint(evidence):
+		_fail(GAME, "the live Blackjack proof changed the historical fingerprint")
 		return
 	var room_preparations := app.room_preparation_count
 	app.simulate_table_interrupt = true

@@ -203,7 +203,7 @@ func sealed_action_authority_contract() -> Dictionary:
 		"compact_authority_evidence_method": &"_blackjack_authority_evidence",
 		"compact_authority_evidence_predicate_method": &"_blackjack_compact_authority_allowed",
 		"compact_authority_full_replay_predicate_method": &"_blackjack_full_authority_replay_required",
-		"compact_authority_native_json_predicate_method": &"_blackjack_full_authority_replay_required",
+		"compact_authority_native_json_predicate_method": &"_blackjack_can_encode_compact_evidence_natively",
 		"prepared_surface_direct_resolve_predicate_method": &"_blackjack_prepared_direct_resolve_allowed",
 		"restore_recovery_session_method": &"_blackjack_restore_recovery_session",
 		"trusted_candidate_structural_replay_match": true,
@@ -2433,6 +2433,12 @@ func _blackjack_full_authority_replay_required(candidate: RunState) -> bool:
 		return false
 	var flags := _local_copy_dict(candidate.current_environment.get("local_narrative_flags", {}))
 	return str(flags.get("blackjack_boss_variant", "")) == ROURKE_DUEL_VARIANT
+
+
+func _blackjack_can_encode_compact_evidence_natively(candidate: RunState) -> bool:
+	# The native path verifies the JSON shape and falls back to the historical
+	# encoder when needed. Replay and the persisted fingerprint bytes are unchanged.
+	return candidate != null
 
 
 func _blackjack_prepared_direct_resolve_allowed(candidate: RunState, action_id: String) -> bool:

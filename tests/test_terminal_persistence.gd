@@ -39,6 +39,8 @@ func _run() -> void:
 	var failure := _check_container_recovery(app)
 	if failure.is_empty():
 		failure = _check_profile_recovery(app)
+	if failure.is_empty():
+		failure = _check_blackjack_autosave_frame_spacing(app)
 	app.free()
 	if failure.is_empty():
 		failure = _check_autosave_generation()
@@ -47,6 +49,19 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_blackjack_autosave_frame_spacing(app: FoundationMain) -> String:
+	app._web_blackjack_presentation_work_frame = 120
+	if not app._defer_web_blackjack_autosave_for_presentation(120) \
+			or not app._defer_web_blackjack_autosave_for_presentation(121):
+		return "Automatic saves can overlap the Blackjack action or its next presentation frame."
+	app._web_blackjack_presentation_work_frame = 122
+	if app._defer_web_blackjack_autosave_for_presentation(122):
+		return "Continuous Blackjack presentation prevented the autosave from advancing."
+	if app._defer_web_blackjack_autosave_for_presentation(124):
+		return "A completed Blackjack presentation kept the autosave paused."
+	return ""
 
 
 func _check_autosave_generation() -> String:

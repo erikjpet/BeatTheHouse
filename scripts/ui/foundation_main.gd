@@ -110,6 +110,7 @@ const GAME_SURFACE_REALTIME_REFRESH_HZ := 60
 const AUTOSAVE_INTERACTION_DEBOUNCE_MSEC := 250
 const AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC := 400
 const AUTOSAVE_MAX_DEFER_MSEC := 1500
+const WEB_BLACKJACK_AUTOSAVE_PRESENTATION_WAIT_FRAMES := 2
 const ENVIRONMENT_RUNTIME_AUTOSAVE_DEBOUNCE_MSEC := 4000
 const ENVIRONMENT_RUNTIME_AUTOSAVE_MAX_DEFER_MSEC := 6000
 const AUTOSAVE_RETRY_BASE_MSEC := 1000
@@ -476,6 +477,8 @@ var travel_transition_force_web_runtime_for_test := false
 var game_surface_auto_resolving := false
 var environment_game_runtime_scan_count := 0
 var foreground_game_action_runtime_quiet_pending := false
+var _web_blackjack_presentation_work_frame := -1
+var _web_blackjack_autosave_waited_frames := 0
 var environment_runtime_quiet_frames := 0
 var environment_runtime_state_key_cache: Dictionary = {}
 var environment_runtime_active_keys_scratch: Dictionary = {}
@@ -7741,6 +7744,8 @@ func _flush_pending_autosave_if_ready() -> void:
 		return
 	if _web_manual_save_pending or _web_manual_save_reconciling:
 		return
+	if _defer_web_blackjack_autosave_for_presentation(Engine.get_process_frames()):
+		return
 	_poll_async_foundation_save()
 	if not pending_autosave:
 		return
@@ -7755,6 +7760,25 @@ func _flush_pending_autosave_if_ready() -> void:
 	if pending_autosave_not_before_msec > 0 and Time.get_ticks_msec() < pending_autosave_not_before_msec:
 		return
 	_write_foundation_run_save(pending_autosave_status_text)
+
+
+func _note_web_blackjack_presentation_work() -> void:
+	if OS.has_feature("web") and OS.has_feature("nothreads") \
+			and current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "blackjack":
+		_web_blackjack_presentation_work_frame = Engine.get_process_frames()
+
+
+func _defer_web_blackjack_autosave_for_presentation(frame: int) -> bool:
+	# Browser input may arrive just before the next engine process frame. Keep
+	# an automatic save slice away from that Deal/settlement and its table
+	# publication. Bound the wait even when actions keep the table busy.
+	if _web_blackjack_presentation_work_frame < 0 \
+			or frame > _web_blackjack_presentation_work_frame + 1 \
+			or _web_blackjack_autosave_waited_frames >= WEB_BLACKJACK_AUTOSAVE_PRESENTATION_WAIT_FRAMES:
+		_web_blackjack_autosave_waited_frames = 0
+		return false
+	_web_blackjack_autosave_waited_frames += 1
+	return true
 
 
 func _poll_async_foundation_save() -> void:
@@ -13889,6 +13913,7 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 	if run_state == null or current_screen != SCREEN_GAME or current_game == null:
 		_refresh()
 		return
+	_note_web_blackjack_presentation_work()
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
@@ -15714,6 +15739,7 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 			return
 	if bool(result.get("ok", false)):
 		foreground_game_action_runtime_quiet_pending = true
+		_note_web_blackjack_presentation_work()
 	if bool(result.get("ok", false)):
 		var scratch_completion: Dictionary = _record_scratch_ticket_discovery(str(result.get("scratch_discovered_type_id", "")))
 		if not scratch_completion.is_empty():
