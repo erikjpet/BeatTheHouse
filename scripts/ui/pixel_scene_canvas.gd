@@ -6598,6 +6598,8 @@ func _production_game_prop(object_data: Dictionary) -> String:
 	var authored := str(object_data.get("prop", "")).strip_edges().to_lower()
 	# Coin Pusher was authored with the historical slot_machine alias, which the
 	# room renderer did not implement and therefore drew as a card table.
+	if source_id == "claw_machine":
+		return "claw_machine"
 	if source_id == "coin_pusher" or family == "coin_pusher":
 		return "coin_pusher_room"
 	if source_id == "scratch_tickets":
@@ -9676,7 +9678,10 @@ func _draw_game_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> vo
 	# fixture spotlight/base would make its chalk ring read as another table.
 	if prop != "street_craps_circle":
 		_draw_interactable_light(rect, accent, selected)
-	if prop == "coin_pusher_room":
+	if prop == "claw_machine":
+		draw_texture_rect(preload("res://assets/art/games/claw_room.png"), rect, false)
+		draw_circle(rect.position + rect.size * Vector2(0.8, 0.04), 1.5, Color("#ffcc75").lerp(Color("#fff3bc"), flicker))
+	elif prop == "coin_pusher_room":
 		CoinPusherRoomPropScript.draw(self, rect, object_data, accent, selected, disabled, flicker)
 	elif prop == "scratch_ticket_room":
 		ScratchTicketRoomPropScript.draw(self, rect, object_data, accent, selected, disabled, flicker)

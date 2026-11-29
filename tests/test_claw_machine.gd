@@ -1,0 +1,100 @@
+extends SceneTree
+
+const MAIN := preload("res://scenes/main.tscn")
+var failures: Array[String] = []
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, fact: String) -> void:
+	if not ok:
+		failures.append(fact)
+		push_error(fact)
+
+func _run() -> void:
+	var app = MAIN.instantiate()
+	root.add_child(app)
+	await process_frame
+	app.continuous_environment_clock_enabled = false
+	check(app.start_foundation_run("LAST-STOP-CLAW", {"id":"claw_playtest","exclude_profile_stats":true}, false), "Start CLAW run")
+	var run: RunState = app.run_state
+	if run != null:
+		check(run.current_world_node_id()=="gas_station_casino" and run.current_environment.game_ids.has("claw_machine"), "A new CLAW run starts at a stocked Gas Station")
+		check(app.enter_game("claw_machine"), "Enter the floor fixture")
+		if app.current_game != null:
+			await process_frame
+			_play(app, run)
+	app.pending_autosave = false
+	app.save_service.wait_for_async_save()
+	app.queue_free()
+	await process_frame
+	print("Claw playtest assertions: ",failures)
+	quit(0 if failures.is_empty() else 1)
+
+func _play(app, run: RunState) -> void:
+	var game: GameModule = app.current_game
+	var env: Dictionary = run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var before := run.bankroll
+	var turns := int(env.get("turns",0))
+	app._on_game_surface_action("claw_play",-1)
+	m = run.current_environment.game_states.claw_machine
+	check(m.phase=="aim" and run.bankroll==before-5 and app.current_screen==app.SCREEN_GAME, "Paid drop remains on the live surface")
+	if m.phase!="aim": return
+	var clock := 1000000
+	var ui := {"surface_time_msec": clock}
+	var spot: Dictionary = m.stock[0]
+	m.x = spot.x
+	m.y = spot.y
+	m.moved = clock - 750
+	m.lift_roll = 0
+	m.carry_roll = 0
+	game.surface_action_command("claw_arm",-1,false,ui,run,env)
+	app._on_game_surface_action("claw_drop",-1)
+	check(m.phase=="lift","Physical Drop starts the lift")
+	var rng := run.create_rng()
+	_settle(game,run,env,rng)
+	check(m.phase=="choice" and int(m.held)>=0,"Armed relay offers a choice only after pickup")
+	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
+	check(run.suspicion_level()==38 and int(m.watch)==0,"Looking at the relay or canceling is free")
+	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	app._on_game_surface_action("claw_confirm",-1)
+	check(int(m.watch)==2 and run.suspicion_level()==64 and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
+	check(int(run.current_environment.get("turns",0))==turns+1,"One paid play advances one world turn")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
+	check(int(restored_m.watch)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
+	_settle(game,run,env,rng)
+	check(run.inventory.has("roadside_map") and m.stock.size()==2 and int(m.watch)==2,"Chute delivery grants the visible run item once")
+	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
+	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
+	game.enter(run,env)
+	check(int(m.watch)==2,"Returning to the cabinet preserves the cashier's attention")
+	for clean in 2:
+		_apply(game,run,env,rng,"claw_play",ui)
+		m.x = 10
+		m.y = 5
+		m.lift_roll = 99
+		_apply(game,run,env,rng,"claw_drop",ui)
+		_settle(game,run,env,rng)
+		check(int(m.watch)==1-clean and run.suspicion_level()==64,"Only completed clean plays count toward clearing attention")
+	# Revisit the captured pre-delivery save to exercise the dangerous branch.
+	var re: Dictionary = restored.current_environment
+	_settle(game,restored,re,restored.create_rng())
+	_apply(game,restored,re,rng,"claw_play",ui)
+	restored_m.held = 0
+	restored_m.phase = "choice"
+	game.surface_action_command("claw_hold",-1,false,ui,restored,re)
+	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
+	_apply(game,restored,re,rng,"claw_hold",ui)
+	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+
+func _settle(game: GameModule, run: RunState, env: Dictionary, rng: RngStream) -> void:
+	_apply(game,run,env,rng,"claw_settle",{"surface_time_msec": int(env.game_states.claw_machine.due)+1})
+
+func _apply(game: GameModule, run: RunState, env: Dictionary, rng: RngStream, action: String, ui: Dictionary) -> void:
+	var result := game.resolve_with_context(action,5,run,env,rng,ui)
+	check(result.get("ok",false),"Accepted action "+action)
+	if result.get("ok",false): GameModule.apply_result(run,result,rng)

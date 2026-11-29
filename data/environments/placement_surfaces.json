@@ -7751,6 +7751,7 @@
         "gas_station_trucker_convoy_tail_rig": "ground_marker",
         "game:scratch_tickets": "floor_fixture",
         "game:coin_pusher": "floor_fixture",
+        "game:claw_machine": "floor_fixture",
         "game:pull_tabs": "floor_fixture",
         "event:parking_lot_tip": "ground_marker",
         "service:house_drink": "surface_item",
@@ -8607,6 +8608,7 @@
           "physical_role": "Random game",
           "occupant_ids": [
             "game:coin_pusher",
+            "game:claw_machine",
             "game:slot",
             "game:video_poker"
           ],
@@ -9705,6 +9707,7 @@
         "numbers:book": "fixed.numbers_book",
         "service:house_drink": "fixed.service_house_drink",
         "game:coin_pusher": "fixed.random_game_1",
+        "game:claw_machine": "fixed.random_game_1",
         "game:slot": "fixed.random_game_1",
         "game:video_poker": "fixed.random_game_1"
       },
@@ -9742,6 +9745,7 @@
         "event:scenario_trucker_convoy_route": "scenario",
         "event:side_door": "event",
         "game:coin_pusher": "fixed",
+        "game:claw_machine": "fixed",
         "game:scratch_tickets": "fixed",
         "numbers:book": "fixed",
         "service:house_drink": "fixed",

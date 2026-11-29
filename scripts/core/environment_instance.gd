@@ -144,6 +144,8 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 	environment.demo_objective = JsonCoerceScript._copy_dict(archetype.get("demo_objective", {}))
 	var game_pool := _filtered_game_pool(archetype, library, challenge_config)
 	var required_games := _filtered_required_games(archetype, game_pool)
+	if challenge_config.get("id") == "claw_playtest" and archetype.get("id") == "gas_station_casino" and game_pool.has("claw_machine"):
+		required_games.append("claw_machine")
 	environment.game_ids = _pick_ids_with_required(game_pool, archetype.get("game_count", 1), required_games, rng)
 	environment.game_states = {}
 	environment.event_ids = _pick_events(archetype, rng.fork("events:%s" % environment.id), library)

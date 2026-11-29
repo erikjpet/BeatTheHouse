@@ -27,6 +27,8 @@ static func distribution_root() -> String:
 		return override
 	if not distribution_build():
 		return ""
+	if OS.has_feature("claw_playtest"):
+		return "user://distribution/claw_playtest_v1"
 	return WEB_DISTRIBUTION_ROOT if OS.has_feature("web") else DISTRIBUTION_ROOT
 
 

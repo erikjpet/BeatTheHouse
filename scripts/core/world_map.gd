@@ -60,6 +60,8 @@ func build(run_state: RunState, rng: RngStream) -> Dictionary:
 	if archetypes_by_id.is_empty():
 		return {}
 	var start_id := _pick_start_id(archetypes_by_id, run_state, rng)
+	if run_state.challenge_config.get("id") == "claw_playtest":
+		start_id = "gas_station_casino"
 	var ids: Array = []
 	for id_value in _sorted_keys(archetypes_by_id):
 		var archetype_id := str(id_value)

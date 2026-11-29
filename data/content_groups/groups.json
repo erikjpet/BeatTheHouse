@@ -92,6 +92,14 @@
 		]
 	},
 	{
+		"id": "claw_machine_pack",
+		"display_name": "Last Stop Claw",
+		"description": "Visible prizes and a watchful cashier.",
+		"default_enabled": true,
+		"game_ids": ["claw_machine"],
+		"item_ids": []
+	},
+	{
 		"id": "coin_pusher_pack",
 		"display_name": "Coin Pusher Pack",
 		"description": "Quarter Falls, Jackpot Ridge, The Vault Drop, and their machine tools.",

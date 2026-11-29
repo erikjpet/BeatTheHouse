@@ -19,4 +19,5 @@ const SCRIPTS := [
 	preload("res://scripts/games/crew_draw_poker.gd"),
 	preload("res://scripts/games/video_poker.gd"),
 	preload("res://scripts/games/coin_pusher.gd"),
+	preload("res://scripts/games/claw_machine.gd"),
 ]

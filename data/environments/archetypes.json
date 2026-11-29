@@ -1454,7 +1454,8 @@
       "video_poker",
       "pull_tabs",
       "scratch_tickets",
-      "coin_pusher"
+      "coin_pusher",
+      "claw_machine"
     ],
     "required_game_ids": [
       "pull_tabs",

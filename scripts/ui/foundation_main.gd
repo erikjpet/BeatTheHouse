@@ -1149,6 +1149,12 @@ func _input(event: InputEvent) -> void:
 	if _event_choice_popup_is_visible() and _trap_event_choice_popup_focus(event):
 		get_viewport().set_input_as_handled()
 		return
+	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and event.pressed and not _simulation_progression_paused():
+		var key_action: Array = current_game.call("cabinet_key", event, run_state.current_environment, game_surface_canvas)
+		if not key_action.is_empty():
+			get_viewport().set_input_as_handled()
+			if key_action[0] != "focus": _on_game_surface_action(key_action[0], key_action[1])
+			return
 	if talk_dock != null and not _talk_dock_input_is_blocked() and talk_dock.handle_hotkey(event):
 		get_viewport().set_input_as_handled()
 
@@ -1520,6 +1526,8 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = profile_inventory.scratch_ticket_types_discovered.duplicate()
 	_apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
+	if resolved_challenge_config.get("id") == "claw_playtest":
+		starting_run.bankroll = 48
 	var starting_generator := RunGenerator.new(library)
 	_publish_cached_game_module_scripts_to_generator(starting_generator)
 	if player_request and current_screen == SCREEN_START and not OS.has_feature("web"):
@@ -1614,6 +1622,8 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	_reset_game_surface_runtime_state()
 	environment_clock_epoch_offset_msec = 0
 	run_state = starting_run
+	if run_state.challenge_config.get("id") == "claw_playtest":
+		run_state.add_suspicion("claw_playtest_arrival", 38, "behavior", true)
 	generator = starting_generator
 	_manual_save_error = ""
 	_bind_run_state_presentation_signals()
@@ -2064,6 +2074,9 @@ func back_to_environment() -> void:
 	if _guard_blocking_decision_or_transition():
 		return
 	if game_exit_settle_active:
+		return
+	if current_game != null and current_game.has_method("request_exit") and not current_game.call("request_exit", run_state.current_environment):
+		_refresh()
 		return
 	if current_game != null and run_state != null and current_game.requires_chunked_exit_settle(run_state, run_state.current_environment):
 		# Leaving is already authoritative even though this machine preserves a
@@ -15702,7 +15715,7 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 	if bool(result.get("ok", false)) and (resolved_action_authority_script == null or not bool(result.get(resolved_action_authority_script.HOST_COMMITTED_KEY, false))):
 		var debug_turn_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-		if not _advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
+		if not result.get("continues_paid_attempt", false) and not _advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
 			if uses_compact_action_rollback:
 				if not current_game.restore_host_action_rollback(compact_action_rollback, run_state, run_state.current_environment):
 					run_state.from_dict(boundary_rollback_run)
@@ -15778,14 +15791,14 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	if debug_coin_pusher_host:
 		debug_host_timing["host_result_routing"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if bool(result.get("ok", false)):
+	if bool(result.get("ok", false)) and not result.get("continues_paid_attempt", false):
 		_advance_alcohol_absorption()
 	_autosave_foundation_run("Autosaved.")
 	if debug_coin_pusher_host:
 		debug_host_timing["host_autosave_prepare"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 		last_game_result["coin_pusher_debug_host_timing_usec"] = debug_host_timing
-	if bool(result.get("ok", false)) and _apply_post_action_environment_interrupt("game_action"):
+	if bool(result.get("ok", false)) and (not result.get("continues_paid_attempt", false) or result.get("action_kind") == "cheat") and _apply_post_action_environment_interrupt("game_action"):
 		if current_screen != SCREEN_GAME:
 			_sync_presented_bankroll_to_actual()
 		_refresh()
@@ -15793,6 +15806,9 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	if debug_coin_pusher_host:
 		debug_host_timing["host_post_action_checks"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
+	if action_id == "claw_forfeit" and result.get("ok", false) and not run_state.is_terminal():
+		_complete_back_to_environment()
+		return
 	if embeds_result_feedback and current_screen == SCREEN_GAME and current_game != null:
 		if game_surface_auto_resolving:
 			# Preserve the established autoplay handoff exactly. Manual solver-heavy
@@ -20489,6 +20505,8 @@ func start_or_continue_primary(player_request: bool = false) -> bool:
 		return _load_foundation_run_from_slot(true, true)
 	if _has_foundation_save():
 		return _load_foundation_run_from_slot(true, player_request)
+	if OS.has_feature("claw_playtest"):
+		return _begin_foundation_run("LAST-STOP-CLAW", {"id": "claw_playtest", "exclude_profile_stats": true}, false, player_request)
 	return _on_start_pressed(player_request)
 
 
@@ -22698,7 +22716,7 @@ func _refresh_start_screen() -> void:
 			start_status_label.text = "Choose Play, or open Run Setup for a custom seed."
 	if new_run_button != null:
 		new_run_button.disabled = false
-		new_run_button.text = "CONTINUE" if has_save else "PLAY"
+		new_run_button.text = "CONTINUE" if has_save else ("PLAY CLAW" if OS.has_feature("claw_playtest") else "PLAY")
 		new_run_button.tooltip_text = "Resume the current saved run." if has_save else "Begin a new run."
 		# The main-menu marquee owns its selected treatment. Reapplying the generic
 		# focus style here replaced the image plate with a plain rectangle.
