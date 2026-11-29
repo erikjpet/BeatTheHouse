@@ -12,6 +12,8 @@ const CENTER := Vector2(5.35,3.10)
 const RADIUS := Vector2(4.35,2.16)
 const OLD_CENTER := Vector2(5.5,3.0)
 const OLD_RADIUS := Vector2(2.6,1.55)
+const RING_RADII: Array[float] = [0.42, 0.64, 0.86]
+const TRACK_LAYOUT := 3
 const WHEEL_SPEED := TAU / 24.0
 const CHARMS := ["creased_luck_card","lucky_bar_napkin","lucky_keychain","lucky_penny",
 	"lucky_ladies_compact","neon_players_charm","gold_tooth_token","lucky_reel_grease"]
@@ -67,37 +69,58 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 	Prizes.prepare(stock, library)
 	return stock
 
-# Deal a different radial band to each sector. Angular jitter breaks up the
-# spokes while reserving clearance around the solar hub and between prizes.
+# Spread seven prizes over the three tracks. Only the angle varies within a sector.
 static func orbit_layout(rng: RngStream) -> Array[Vector2]:
-	var bands := rng.shuffled([0.47,0.54,0.62,0.70,0.78,0.86,0.93])
+	var rings := rng.shuffled([0, 0, 1, 1, 2, 2, 2])
 	var offset := deg_to_rad(rng.randi_range(0,359))
 	var result: Array[Vector2] = []
 	for i in WHEEL_SLOTS:
 		var a := offset + (i + rng.randi_range(-17,17)*0.01)*TAU/WHEEL_SLOTS
-		result.append(Vector2(a,float(bands[i])+rng.randi_range(-2,2)*0.01))
+		result.append(Vector2(a, RING_RADII[rings[i]]))
 	return result
 
+static func nearest_ring(radius: float) -> float:
+	var nearest := RING_RADII[0]
+	for ring in RING_RADII:
+		if absf(ring-radius) < absf(nearest-radius):
+			nearest = ring
+	return nearest
+
 static func upgrade_orbit(m: Dictionary) -> void:
-	if m.get("variant","") != ORBIT or m.has("orbit_layout") or m.phase != "idle": return
-	var rng := RngStream.new()
-	rng.configure(RngStream.derive_seed(int(m.seed),0,"orbit_distribution"))
-	var layout := orbit_layout(rng)
+	if m.get("variant","") != ORBIT or int(m.get("orbit_layout", 1)) >= TRACK_LAYOUT or m.phase != "idle":
+		return
+	var layout: Array[Vector2] = []
+	if not m.has("orbit_layout"):
+		var rng := RngStream.new()
+		rng.configure(RngStream.derive_seed(int(m.seed),0,"orbit_distribution"))
+		layout = orbit_layout(rng)
 	for p: Dictionary in m.stock:
 		if not p.has("orbit"): continue
-		var slot := roundi(float(p.orbit)*WHEEL_SLOTS/TAU)
-		if slot >= 0 and slot < WHEEL_SLOTS and is_equal_approx(p.radius,0.82) and is_equal_approx(p.orbit,TAU*slot/WHEEL_SLOTS):
-			p.orbit = layout[slot].x
-			p.radius = layout[slot].y
-	m.orbit_layout = 2
+		if not layout.is_empty():
+			var slot := roundi(float(p.orbit)*WHEEL_SLOTS/TAU)
+			if slot >= 0 and slot < WHEEL_SLOTS and is_equal_approx(p.radius,0.82) and is_equal_approx(p.orbit,TAU*slot/WHEEL_SLOTS):
+				p.orbit = layout[slot].x
+				p.radius = layout[slot].y
+		p.radius = nearest_ring(p.radius)
+	m.orbit_layout = TRACK_LAYOUT
 
 static func angle(m: Dictionary, now: int) -> float:
 	return fposmod(now * 0.001 * WHEEL_SPEED + int(m.seed) % 360 * PI / 180.0, TAU)
 
-static func orbit_point(a: float, radius: float) -> Vector2:
-	return CENTER + Vector2.from_angle(a) * RADIUS * radius
+static func orbit_point(a: float, radius: float, old_bed: bool = false) -> Vector2:
+	var direction := Vector2.from_angle(a) * radius
+	return OLD_CENTER + direction * OLD_RADIUS if old_bed else CENTER + direction * RADIUS
+
+# A prize landing on the turntable seats in the nearest groove at its impact angle.
+static func landing_point(m: Dictionary, point: Vector2) -> Vector2:
+	if m.get("variant","") != ORBIT or int(m.get("orbit_layout",1)) < TRACK_LAYOUT:
+		return point
+	var local := (point - CENTER) / RADIUS
+	if local.length_squared() > 1.0: return point
+	return orbit_point(local.angle(), nearest_ring(local.length()))
 
 static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -> void:
+	point = landing_point(m,point)
 	parcel.x = point.x
 	parcel.y = point.y
 	parcel.erase("orbit")
@@ -118,9 +141,7 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 		var t := now
 		if i == int(m.held) and m.phase in ["lift","choice","carry"]:
 			t = mini(t,int(m.contact_time))
-		var point := orbit_point(float(p.orbit)+angle(m,t),p.radius)
-		if not m.has("orbit_layout"):
-			point = OLD_CENTER + Vector2.from_angle(float(p.orbit)+angle(m,t))*OLD_RADIUS*float(p.radius)
+		var point := orbit_point(float(p.orbit)+angle(m,t),p.radius,not m.has("orbit_layout"))
 		p.x = point.x
 		p.y = point.y
 	return stock

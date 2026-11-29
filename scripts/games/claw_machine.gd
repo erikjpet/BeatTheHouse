@@ -44,7 +44,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var m := {"variant":variant, "version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
-	if variant == Variants.ORBIT: m.orbit_layout = 2
+	if variant == Variants.ORBIT: m.orbit_layout = Variants.TRACK_LAYOUT
 	Variants.sync_hour(m,run,0)
 	return m
 
@@ -184,8 +184,9 @@ func _covered(stock: Array, p: Dictionary) -> bool:
 func _move_parcel(m: Dictionary, stock: Array, i: int, step: Vector2i, now: int) -> void:
 	var p: Dictionary = stock[i]
 	var cell := (Vector2(p.x,p.y).round()+Vector2(step)).clamp(Vector2.ONE,Vector2(10,5))
+	var landing := Variants.landing_point(m,cell)
 	for other: Dictionary in stock:
-		if not is_same(other.item,p.item) and cell.distance_to(Vector2(other.x,other.y)) < 0.85: return
+		if not is_same(other.item,p.item) and landing.distance_to(Vector2(other.x,other.y)) < 0.85: return
 	Variants.place(m.stock[i],cell,m,now)
 
 func _grip_distance(hook: Vector2, prize: Dictionary) -> float:
@@ -374,9 +375,10 @@ func _slip_cell(m: Dictionary) -> Vector2i:
 		if m.phase == "lift" and Art.chute_catches(Vector2(candidate),home): return home
 		var cell := candidate.clamp(Vector2i.ONE, Vector2i(10, 5))
 		if cell == home or (edge_catch and cell == start): continue
+		var rest := Variants.landing_point(m,Vector2(cell))
 		var free := true
 		for other: Dictionary in snapshot:
-			if not is_same(other.item,p.item) and Vector2(cell).distance_to(Vector2(other.x,other.y)) < 0.85:
+			if not is_same(other.item,p.item) and rest.distance_to(Vector2(other.x,other.y)) < 0.85:
 				free = false
 		if free: return cell
 	return start

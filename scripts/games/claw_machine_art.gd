@@ -188,28 +188,28 @@ static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
 		var lip := Cabinet.project(left.lerp(right,0.5),near)
 		plate(s,Rect2(lip-Vector2(16,2),Vector2(32,5)),lamp,CREAM if open else BRASS)
 
-static func orbit_ring(center: Vector2, axes: Vector2, radius: float, start: float, end: float, steps: int) -> PackedVector2Array:
+static func orbit_ring(old_bed: bool, radius: float, start: float, end: float, steps: int) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for i in steps+1:
-		var p := center+Vector2.from_angle(lerpf(start,end,float(i)/steps))*axes*radius
+		var p := Variants.orbit_point(lerpf(start,end,float(i)/steps),radius,old_bed)
 		points.append(bed(p.x,p.y))
 	return points
 
 
 static func wheel_bed(s, m: Dictionary, now: int, time: float) -> void:
-	var center := Variants.CENTER if m.has("orbit_layout") else Variants.OLD_CENTER
-	var axes := Variants.RADIUS if m.has("orbit_layout") else Variants.OLD_RADIUS
+	var old_bed := not m.has("orbit_layout")
+	var center := Variants.orbit_point(0,0,old_bed)
 	var phase := Variants.angle(m,now)
-	var edge := orbit_ring(center,axes,1.0,0,TAU,72)
+	var edge := orbit_ring(old_bed,1.0,0,TAU,72)
 	s.draw_colored_polygon(edge.slice(0,-1),Color("#303556"))
 	s.draw_polyline(edge,Color("#1b2133"),6)
 	s.draw_polyline(edge,Color("#a4a0b7"),2)
-	for r: float in [0.42,0.64,0.86,0.96]:
-		s.draw_polyline(orbit_ring(center,axes,r,0,TAU,60),Color("#585774") if r < 0.9 else Color("#77738c"),1)
+	for radius in Variants.RING_RADII:
+		s.draw_polyline(orbit_ring(old_bed,radius,0,TAU,72),Color("#8794b4"),1.5)
 	for i in 12:
 		var a := phase+i*TAU/12
-		s.draw_polyline(orbit_ring(center,axes,0.96,a,a+0.13,4),Color("#99bfbd"),2)
-		var pin := center+Vector2.from_angle(a)*axes*0.92
+		s.draw_polyline(orbit_ring(old_bed,0.96,a,a+0.13,4),Color("#99bfbd"),2)
+		var pin := Variants.orbit_point(a,0.92,old_bed)
 		s.draw_circle(bed(pin.x,pin.y),1.4,Color("#dcbb86"))
 	# A domed solar lamp remains readable from every angle of the turntable.
 	var hub := bed(center.x,center.y)
@@ -484,7 +484,9 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		s.draw_texture_rect(Prizes.entry(p.item).texture,sprite,false)
 		if m.prompt=="claw_rock" and i==int(state.rock_target):
 			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
-			var target := bed(clampi(int(p.x)+direction.x,1,10),clampi(roundi(p.y)+direction.y,1,5))
+			var cell := (Vector2(p.x,p.y).round()+Vector2(direction)).clamp(Vector2.ONE,Vector2(10,5))
+			var rest := Variants.landing_point(m,cell)
+			var target := bed(rest.x,rest.y)
 			s.draw_arc(target,8,0,TAU,12,CREAM,2)
 		if m.phase in ["idle","aim"] and m.prompt=="":
 			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
@@ -525,7 +527,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			var release_scale := Cabinet.depth_scale(depth_at_floor(release_ground))
 			var release_point := release_head + finger_offset(release_ground) + catch_offset * release_scale
 			var fall := (flight-release) / minf(0.32,1.0-release)
-			var landing_ground := floor_point(mouth_for(home).get_center()) if landing == home else bed(landing.x,landing.y)
+			var rest := Variants.landing_point(m,Vector2(landing))
+			var landing_ground := floor_point(mouth_for(home).get_center()) if landing == home else bed(rest.x,rest.y)
 			prize_scale = lerpf(release_scale, Cabinet.depth_scale(depth_at_floor(landing_ground)), clampf(fall,0,1))
 			entering_chute = landing == home
 			if entering_chute:

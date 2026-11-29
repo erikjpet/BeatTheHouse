@@ -135,12 +135,7 @@ func _check_variants(app, tile: Button) -> void:
 				check(orbit_stock == m.stock,"Replaying the same seed reproduces the cabinet and prizes")
 				return
 			orbit_stock = m.stock.duplicate(true)
-			var radii := []
-			for parcel: Dictionary in m.stock:
-				if parcel.has("orbit"): radii.append(float(parcel.radius))
-			radii.sort()
-			check(radii.size()==Variants.WHEEL_SLOTS and radii.back()-radii.front()>0.35,
-				"The rotating stock includes distinct inner and outer pickup paths")
+			_check_orbit_tracks(m)
 		var rng := run.create_rng()
 		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
 		var t := 18000
@@ -204,6 +199,52 @@ func _check_variants(app, tile: Button) -> void:
 			GameModule.apply_result(run,result,rng)
 		check(run.carries_item(Prizes.entry(prize.item).id) and Vector2i(m.x,m.y) == Variants.home(m),
 			"The prize is delivered once at the active chute")
+
+func _check_orbit_tracks(m: Dictionary) -> void:
+	var ring_counts := {}
+	var rotating := 0
+	for prize: Dictionary in m.stock:
+		if not prize.has("orbit"): continue
+		var track := Variants.nearest_ring(prize.radius)
+		check(is_equal_approx(prize.radius,track), "Every rotating prize starts on a marked ring")
+		ring_counts[track] = int(ring_counts.get(track,0))+1
+		rotating += 1
+	check(rotating == Variants.WHEEL_SLOTS and ring_counts.size() == 3, "All three rings carry prizes")
+
+	var period_ms := roundi(1000 * TAU / Variants.WHEEL_SPEED)
+	for step in range(9):
+		var pose := Variants.posed_stock(m,137+roundi(period_ms*step/8.0))
+		for i in pose.size():
+			var prize: Dictionary = m.stock[i]
+			if not prize.has("orbit"): continue
+			var local := (Vector2(pose[i].x,pose[i].y)-Variants.CENTER)/Variants.RADIUS
+			check(is_equal_approx(local.length(), Variants.nearest_ring(prize.radius)),
+				"The pickup point stays on its assigned ring through a full turn")
+
+	var released := {}
+	var impact := Variants.orbit_point(0.7,0.60)
+	Variants.place(released,impact,m,3700)
+	var resting := Variants.landing_point(m,impact)
+	var dropped := m.duplicate(true)
+	dropped.stock = [released]
+	var pose := Variants.posed_stock(dropped,3700)
+	check(is_equal_approx(released.radius,Variants.RING_RADII[1]) and
+		Vector2(pose[0].x,pose[0].y).is_equal_approx(resting),
+		"A displaced prize joins the nearest marked ring at its visible landing point")
+
+	var old := m.duplicate(true)
+	old.orbit_layout = 2
+	old.stock[0].radius = 0.59
+	var old_angle := float(old.stock[0].orbit)
+	var stationary: Dictionary = old.stock.back().duplicate()
+	old.phase = "lift"
+	Variants.upgrade_orbit(old)
+	check(old.stock[0].radius == 0.59, "An older saved pickup keeps its committed trajectory")
+	old.phase = "idle"
+	Variants.upgrade_orbit(old)
+	check(is_equal_approx(old.stock[0].radius,Variants.RING_RADII[1]) and
+		is_equal_approx(old.stock[0].orbit,old_angle) and old.stock.back() == stationary,
+		"An idle older cabinet seats prizes on the closest ring at the same angle")
 
 func _play(app, run: RunState) -> void:
 	var game: GameModule = app.current_game
