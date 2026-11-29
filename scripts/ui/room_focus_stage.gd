@@ -72,9 +72,10 @@ func _notification(what: int) -> void:
 	if object_id.is_empty():
 		fit_child_in_rect(surface, full)
 		return
-	var height := minf(size.y * 0.98, size.x * 0.77)
-	var extent := Vector2(height * 1.03, height)
-	var center := size * Vector2(0.45, 0.51)
+	var board := surface.surface_board_size()
+	var scale_to_fit := minf(size.x * 0.85 / board.x, size.y * 0.995 / board.y)
+	var extent := board * scale_to_fit
+	var center := size * Vector2(0.44, 0.50)
 	var target := Rect2(center - extent * 0.5, extent)
 	var source := room.global_rect_for_object(object_id)
 	if source.has_area():

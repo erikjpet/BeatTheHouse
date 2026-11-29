@@ -4,14 +4,14 @@ const Style := preload("res://scripts/ui/visual_style.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 const ITEMS := [preload("res://assets/art/items/roadside_map.png"), preload("res://assets/art/items/cheap_sunglasses.png"), preload("res://assets/art/items/thermos_black_coffee.png")]
 const LABELS := ["Roadside Map","Cheap Sunglasses","Black Coffee"]
-const DESIGN := Vector2(450,440)
-const STICK := Rect2(58,249,76,57)
-const PLUNGER := Rect2(302,252,71,49)
+const DESIGN := Vector2(640,440)
+const STICK := Rect2(85,245,82,58)
+const PLUNGER := Rect2(477,252,71,49)
 const COIN := Rect2(46,345,87,55)
-const METER := Rect2(137,258,157,39)
-const RELAY := Rect2(298,345,83,45)
+const METER := Rect2(210,256,194,41)
+const RELAY := Rect2(473,345,83,45)
 const TRAY := Rect2(15,120,29,91)
-const EXIT := Rect2(314,394,66,20)
+const EXIT := Rect2(488,394,66,20)
 const INK := Color("#131521")
 const SHADE := Color("#422635")
 const ENAMEL := Color("#984451")
@@ -55,89 +55,90 @@ static func rivet(s, x: int, y: int) -> void:
 
 static func body(s, t: float) -> void:
 	# A freestanding enamel case with casters, a recessed side and a projecting deck.
-	for x in [52,348]:
+	for x in [52,538]:
 		box(s,x,412,16,17,INK)
 		box(s,x+2,418,10,7,BLUE)
 		box(s,x+4,425,10,4,INK)
-	poly(s,[Vector2(384,25),Vector2(419,45),Vector2(417,397),Vector2(385,419)],SHADE)
-	poly(s,[Vector2(392,81),Vector2(410,91),Vector2(409,236),Vector2(392,246)],BLUE.darkened(0.46))
+	poly(s,[Vector2(574,25),Vector2(609,45),Vector2(607,397),Vector2(575,419)],SHADE)
+	poly(s,[Vector2(582,81),Vector2(600,91),Vector2(599,236),Vector2(582,246)],BLUE.darkened(0.46))
 	for k in range(4):
-		s.draw_line(Vector2(398,123+k*27),Vector2(407,116+k*27),BLUE,1)
+		s.draw_line(Vector2(588,123+k*27),Vector2(597,116+k*27),BLUE,1)
 	for y in range(326,374,6):
-		s.draw_line(Vector2(396,y),Vector2(410,y-6),INK,3)
-	plate(s,Rect2(29,59,364,360),ENAMEL,BRASS)
-	for x in [31,385]:
+		s.draw_line(Vector2(586,y),Vector2(600,y-6),INK,3)
+	plate(s,Rect2(29,59,554,360),ENAMEL,BRASS)
+	for x in [31,575]:
 		box(s,x,70,5,336,SHADE)
 		box(s,x+1,74,2,169,CHROME)
 		for y in [84,237,316,407]: rivet(s,x,y)
-	plate(s,Rect2(26,24,369,50),SHADE,CHROME)
-	plate(s,Rect2(39,15,343,51),RED,BRASS)
-	plate(s,Rect2(52,9,318,52),Color("#204850"),CREAM)
-	for i in 13:
+	plate(s,Rect2(26,24,559,50),SHADE,CHROME)
+	plate(s,Rect2(39,15,533,51),RED,BRASS)
+	plate(s,Rect2(52,9,508,52),Color("#204850"),CREAM)
+	for i in 21:
 		var x := 61+i*24
 		var lit := posmod(i-floori(t*3.2),5) in [0,1]
 		box(s,x,14,6,4,CREAM if lit else BRASS)
 		box(s,x,53,6,3,CREAM if lit else BRASS)
-	label(s,"LAST STOP",Rect2(67,20,98,28),18,CREAM)
-	label(s,"CLAW",Rect2(156,14,142,40),34,CREAM)
-	for x in [62,302]:
+	label(s,"LAST STOP",Rect2(162,17,110,37),18,CREAM)
+	label(s,"CLAW",Rect2(266,13,148,42),34,CREAM)
+	for x in [90,502]:
 		for i in 3:
 			box(s,x+i*5,46-i*2,15,2,BRASS)
 	# Old route stripes continue down the kick plate around the delivery hatch.
 	for i in 3:
-		poly(s,[Vector2(35,371+i*9),Vector2(124,389+i*6),Vector2(154,389+i*6),Vector2(149,394+i*6),Vector2(120,394+i*6),Vector2(35,376+i*9)], [BRASS,CREAM,RED][i])
-	box(s,35,412,350,6,SHADE)
-	box(s,43,413,328,1,BRASS)
+		poly(s,[Vector2(35,371+i*9),Vector2(167,389+i*6),Vector2(215,389+i*6),Vector2(207,394+i*6),Vector2(161,394+i*6),Vector2(35,376+i*9)], [BRASS,CREAM,RED][i])
+	box(s,35,412,540,6,SHADE)
+	box(s,43,413,518,1,BRASS)
 
 
 static func window(s, t: float) -> void:
-	plate(s,Rect2(41,75,343,176),Color("#182d3f"),CHROME)
+	plate(s,Rect2(41,75,533,176),Color("#182d3f"),CHROME)
 	# Printed roadside panorama behind the prize bed: lit motel, skyline and highway.
-	box(s,48,85,329,91,Color("#24384a"))
-	box(s,48,126,329,44,Color("#714953"))
-	s.draw_circle(Vector2(301,127),23,Color("#e9a566"))
-	for y in [131,137,143]: box(s,277,y,48,2,Color("#84535b"))
-	poly(s,[Vector2(48,161),Vector2(87,141),Vector2(126,151),Vector2(171,126),Vector2(207,146),Vector2(244,133),Vector2(288,151),Vector2(338,132),Vector2(377,150),Vector2(377,185),Vector2(48,185)],Color("#444053"))
-	poly(s,[Vector2(48,165),Vector2(112,148),Vector2(159,168),Vector2(224,149),Vector2(274,169),Vector2(326,153),Vector2(377,165),Vector2(377,186),Vector2(48,186)],Color("#363649"))
+	box(s,48,85,519,91,Color("#24384a"))
+	box(s,48,126,519,44,Color("#714953"))
+	s.draw_circle(Vector2(448,127),23,Color("#e9a566"))
+	for y in [131,137,143]: box(s,424,y,48,2,Color("#84535b"))
+	poly(s,[Vector2(48,161),Vector2(87,141),Vector2(170,151),Vector2(242,126),Vector2(299,146),Vector2(357,133),Vector2(427,151),Vector2(506,132),Vector2(567,150),Vector2(567,185),Vector2(48,185)],Color("#444053"))
+	poly(s,[Vector2(48,165),Vector2(148,148),Vector2(223,168),Vector2(326,149),Vector2(405,169),Vector2(487,153),Vector2(567,165),Vector2(567,186),Vector2(48,186)],Color("#363649"))
 	box(s,61,147,3,33,INK)
 	box(s,55,143,29,12,SHADE)
 	box(s,58,146,22,2,CREAM)
 	for i in 6:
 		box(s,84+i*7,165,5,5,BRASS if i%2==0 else RED)
 	for i in 4:
-		box(s,184+i*39,100+(i%2)*11,2,2,Color("#a5a4a0"))
-	poly(s,[Vector2(48,180),Vector2(373,180),Vector2(378,239),Vector2(46,239)],Color("#52525b"))
+		box(s,191+i*81,100+(i%2)*11,2,2,Color("#a5a4a0"))
+	poly(s,[Vector2(48,180),Vector2(563,180),Vector2(568,239),Vector2(46,239)],Color("#52525b"))
 	# Shredded packing paper on the sloping bed. Short strips keep prize grips legible.
-	for i in 82:
-		var x := 49+posmod(i*89,324)
+	for i in 128:
+		var x := 49+posmod(i*89,514)
 		var y := 183+posmod(i*31,53)
 		box(s,x,y,3+i%6,2,[Color("#68636b"),Color("#424850"),Color("#777078")][i%3])
 	plate(s,Rect2(51,205,46,31),INK,BRASS)
 	label(s,"CHUTE",Rect2(51,214,46,14),9,BRASS)
-	box(s,48,81,329,7,INK)
-	box(s,52,82,321,2,CHROME)
-	for x in range(53,377,10): box(s,x,89,5,2,BLUE)
+	box(s,48,81,519,7,INK)
+	box(s,52,82,511,2,CHROME)
+	for x in range(53,567,10): box(s,x,89,5,2,BLUE)
 	box(s,50,94,3,88,BLUE)
-	box(s,374,93,2,128,BLUE)
-	for x in [56,367]:
+	box(s,564,93,2,128,BLUE)
+	for x in [56,557]:
 		box(s,x,98,2,64,Color(0.73,0.91,0.94,0.30))
 	var lamp := 0.62+0.12*sin(t*2.0)
-	box(s,56,94,307,2,Color(0.71,0.94,0.89,lamp))
+	box(s,56,94,497,2,Color(0.71,0.94,0.89,lamp))
 
 
 static func bed(x: float, y: float) -> Vector2:
-	return Vector2(110+(x-1)*26.5+(y-3)*(x-5.5)*0.35,178+(y-1)*13)
+	return Vector2(119+(x-1)*47.5+(y-3)*(x-5.5)*0.45,164+(y-1)*15)
 
 
 static func item(s, id: int, at: Vector2, turned: bool) -> void:
 	var dims := Vector2(32,26) if id!=2 else Vector2(23,36)
-	s.draw_texture_rect(ITEMS[id],Rect2((at-Vector2(dims.x*0.5,dims.y)).round(),dims),false)
-	if id==0: s.draw_arc(at+Vector2(7,-9 if turned else -17),4,0,TAU,10,RED,2)
+	var top_left := (at - Vector2(dims.x * 0.5, dims.y * 0.64)).round()
+	s.draw_texture_rect(ITEMS[id], Rect2(top_left, dims), false)
+	s.draw_arc(at, 3, 0, TAU, 12, INK, 3)
+	s.draw_arc(at, 3, 0, TAU, 12, CREAM if turned else BRASS, 1.5)
 
 
 static func crane(s, head: Vector2, closed: bool) -> void:
-	head = head.round()
-	var x := int(head.x)
+	var x := head.x
 	plate(s,Rect2(x-13,80,26,13),BLUE,CHROME)
 	for dx in [-9,7]:
 		box(s,x+dx,89,5,5,INK)
@@ -157,7 +158,8 @@ static func crane(s, head: Vector2, closed: bool) -> void:
 
 
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> void:
-	var origin := bed(int(m.x),int(m.y))
+	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
+	var origin := bed(gantry.x, gantry.y)
 	var head := Vector2(origin.x,119)
 	var elapsed := clampf((now-int(m.get("started",now)))/950.0,0,1)
 	var travel := 0.0
@@ -168,37 +170,39 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	elif m.phase in ["carry","choice"]:
 		travel = clampf((now-int(m.started))/1350.0,0,1) if m.phase=="carry" else 0.0
 		head = Vector2(lerpf(origin.x,75,smoothstep(0,1,travel)),112+sin(travel*PI)*5)
-	elif not s.reduce_motion:
-		head.x += sin(now/420.0)*(2.4 if now-int(m.get("moved",-1000))<250 else 1.2)
-	if m.phase=="aim":
-		s.draw_arc(origin,9,0,TAU,16,TEAL,2)
-		s.draw_line(origin-Vector2(12,0),origin+Vector2(12,0),TEAL,1)
+	elif m.phase == "idle" and not s.reduce_motion:
+		head.x += sin(now/420.0)*1.2
 	for row in range(1,6):
 		for i in m.stock.size():
 			var p: Dictionary = m.stock[i]
 			if int(p.y)!=row or (lifted and i==held): continue
 			var pos := bed(int(p.x),row)
-			box(s,pos.x-13,pos.y-1,24,3,INK)
+			box(s,pos.x-13,pos.y+8,24,3,INK)
 			item(s,int(p.item),pos,bool(p.turned))
 			if m.prompt=="claw_rock" and i==int(state.rock_target):
 				var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
 				var target := bed(clampi(int(p.x)+direction.x,1,10),clampi(row+direction.y,1,5))
 				s.draw_arc(target,8,0,TAU,12,CREAM,2)
 			if m.phase in ["idle","aim"] and m.prompt=="":
-				hit(s,Rect2(pos-Vector2(17,29),Vector2(34,31)),"claw_prize",i)
+				hit(s,Rect2(pos-Vector2(17,23),Vector2(34,36)),"claw_prize",i)
 	if lifted and held>=0:
-		var at := head+Vector2(0,39)
+		var at := head+Vector2(0,21)
 		var landing: Vector2i = state.slip_cell
 		var release := float(m.get("slip_roll",80))/100.0
 		if landing!=Vector2i.ZERO and travel>=release:
-			at = Vector2(lerpf(origin.x,75,smoothstep(0,1,release)),151).lerp(bed(landing.x,landing.y),clampf((travel-release)*5,0,1))
+			at = Vector2(lerpf(origin.x,75,smoothstep(0,1,release)),133).lerp(bed(landing.x,landing.y),clampf((travel-release)*5,0,1))
 		elif landing==Vector2i.ZERO and travel>0.82: at.y += 74*(travel-0.82)/0.18
 		item(s,int(m.stock[held].item),at,false)
+	if m.phase == "aim":
+		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			s.draw_line(origin + axis*4, origin + axis*10, INK, 3)
+			s.draw_line(origin + axis*4, origin + axis*10, TEAL, 1.5)
+		s.draw_circle(origin, 1.2, TEAL)
 	crane(s,head,lifted and held>=0)
-	for x in [61,344]:
+	for x in [61,534]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
-	box(s,44,240,336,5,BLUE)
-	box(s,46,241,330,1,CHROME)
+	box(s,44,240,526,5,BLUE)
+	box(s,46,241,520,1,CHROME)
 
 
 static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
@@ -206,14 +210,14 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var pending: bool = m.prompt!=""
 	var cheat: bool = not state.disabled_cheats and not m.cheated
 	# Cantilevered control shelf, pull handle, coin return and roll-top prize door.
-	poly(s,[Vector2(40,246),Vector2(383,246),Vector2(397,302),Vector2(25,302)],Color("#37545b"))
-	plate(s,Rect2(25,299,373,11),SHADE,CHROME)
-	for x in [39,378]: rivet(s,x,294)
-	var stick := STICK.get_center()+Vector2(0,8)
+	poly(s,[Vector2(40,246),Vector2(573,246),Vector2(587,302),Vector2(25,302)],Color("#37545b"))
+	plate(s,Rect2(25,299,563,11),SHADE,CHROME)
+	for x in [39,568]: rivet(s,x,294)
+	var stick := STICK.get_center()+Vector2(0,16)
 	s.draw_circle(stick,18,INK)
 	s.draw_arc(stick,15,0,TAU,24,BLUE,3)
 	var lever: Vector2 = state.get("lever",Vector2.ZERO)
-	var knob := stick+Vector2(-2,-16)+lever*12
+	var knob := stick+Vector2(0,-16)+lever*12
 	s.draw_line(stick,knob,CHROME,5)
 	s.draw_circle(knob,11,INK)
 	s.draw_circle(knob-Vector2(0,2),10,RED)
@@ -224,15 +228,15 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	if m.prompt in ["claw_rock","claw_hold"]:
 		var dial := int(m.step) if int(m.get("step",-1))>=0 else floori(now/200.0)%8
 		for i in 8:
-			var cell := Rect2(148+i*16,265,13,9)
+			var cell := Rect2(220+i*22,265,18,9)
 			s.draw_rect(cell,TEAL if i in [3,4] else BLUE)
 			if i==dial: s.draw_rect(cell.grow(1),CREAM,false,2)
-		label(s,"STEP DIAL",Rect2(141,277,149,14),11,TEAL)
+		label(s,"STEP DIAL",Rect2(214,277,186,14),11,TEAL)
 		hit(s,METER,"claw_step")
 	else:
-		label(s,"PRIZE TAG",Rect2(141,260,149,13),9,TEAL)
+		label(s,"PRIZE TAG",Rect2(214,260,186,13),9,TEAL)
 		var prize: String = LABELS[int(m.stock[int(m.selection)].item)] if not m.stock.is_empty() else "Empty"
-		label(s,prize,Rect2(141,273,149,21),14,CREAM)
+		label(s,prize,Rect2(214,273,186,21),14,CREAM)
 		if not pending and m.phase in ["idle","aim"] and not m.stock.is_empty(): hit(s,METER,"claw_inspect")
 	var action := "claw_confirm" if pending else ("claw_drop" if aim else ("claw_carry" if m.phase=="choice" else ""))
 	var cap := "DROP"
@@ -258,15 +262,15 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	label(s,"$5",Rect2(76,347,34,30),17,CREAM)
 	label(s,"PLAY",Rect2(74,374,37,18),10,CREAM)
 	if m.phase=="idle" and not m.stock.is_empty() and int(state.cash)>5: hit(s,COIN,"claw_play")
-	plate(s,Rect2(134,347,147,55),SHADE,BRASS)
-	plate(s,Rect2(144,352,127,41),INK,CHROME)
-	for i in 4: box(s,148,353+i*5,119,3,BLUE.darkened(i*0.13))
-	label(s,"PRIZE RETURN",Rect2(144,375,127,16),11,CREAM)
+	plate(s,Rect2(191,347,225,55),SHADE,BRASS)
+	plate(s,Rect2(202,352,203,41),INK,CHROME)
+	for i in 4: box(s,206,353+i*5,195,3,BLUE.darkened(i*0.13))
+	label(s,"PRIZE RETURN",Rect2(202,375,203,16),11,CREAM)
 	plate(s,RELAY,SHADE,BRASS)
-	box(s,308,356,19,21,INK)
-	s.draw_line(Vector2(318,372),Vector2(323 if m.armed else 312,356),CHROME,4)
-	label(s,"RELAY",Rect2(328,347,50,21),11,CREAM)
-	label(s,"ARMED" if m.armed else "OFF",Rect2(328,366,50,18),10,TEAL)
+	box(s,483,356,19,21,INK)
+	s.draw_line(Vector2(493,372),Vector2(498 if m.armed else 487,356),CHROME,4)
+	label(s,"RELAY",Rect2(503,347,50,21),11,CREAM)
+	label(s,"ARMED" if m.armed else "OFF",Rect2(503,366,50,18),10,TEAL)
 	if cheat and ((aim and not pending) or m.phase=="choice") and m.prompt!="claw_forfeit":
 		hit(s,RELAY,"claw_cancel" if pending else ("claw_hold" if m.phase=="choice" else "claw_arm"))
 	label(s,"CANCEL" if pending else "LEAVE",EXIT,12,CREAM)
@@ -274,7 +278,7 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 
 
 static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
-	plate(s,Rect2(39,311,345,31),INK,BRASS)
+	plate(s,Rect2(39,311,535,31),INK,BRASS)
 	var text := str(m.message)
 	if m.prompt in ["claw_rock","claw_hold"]:
 		var gaze_time := int(s.observer_clock.call()) if s.observer_clock.is_valid() else now
@@ -290,10 +294,10 @@ static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var lines := PackedStringArray([""])
 	for word in text.replace("•","·").split(" "):
 		var last := lines.size()-1
-		if lines[last].length()+word.length()>50 and last<2: lines.append(word)
+		if lines[last].length()+word.length()>76 and last<2: lines.append(word)
 		else: lines[last] += (" " if not lines[last].is_empty() else "")+word
 	var h := 27.0/lines.size()
-	for i in lines.size(): label(s,lines[i],Rect2(44,313+i*h,335,h),10 if lines.size()>2 else 11,CREAM if m.prompt!="" else TEAL)
+	for i in lines.size(): label(s,lines[i],Rect2(44,313+i*h,525,h),10 if lines.size()>2 else 11,CREAM if m.prompt!="" else TEAL)
 
 
 static func draw(s, state: Dictionary) -> bool:

@@ -62,20 +62,10 @@ func _play(app, run: RunState) -> void:
 	if m.phase!="aim": return
 	var clock := 1000000
 	var ui := {"surface_time_msec": clock}
-	# A tap on the right gate moves one cell. Holding repeats until release.
-	game.set("stick_bounds", Rect2(0,0,100,100))
-	var start_x := int(m.x)
-	game.surface_pointer_command("claw_stick",-1,"begin",Vector2(84,50),ui,run,env)
-	check(int(m.x)==start_x+1,"The physical joystick moves the gantry on contact")
-	var held_clock := {"surface_time_msec":clock+300}
-	check(game.surface_needs_auto_tick(held_clock,run,env),"A held stick repeats without extra pointer moves")
-	game.surface_auto_action_command(held_clock,run,env)
-	game.surface_pointer_command("claw_stick",-1,"end",Vector2(84,50),held_clock,run,env)
-	check(int(m.x)==start_x+2 and not game.surface_needs_auto_tick({"surface_time_msec":clock+600},run,env),"Releasing the joystick stops repeat motion")
+	_check_aim(game, run, env, clock)
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
 	m.y = spot.y
-	m.moved = clock - 750
 	m.lift_roll = 0
 	m.carry_roll = 0
 	game.surface_action_command("claw_arm",-1,false,ui,run,env)
@@ -120,6 +110,48 @@ func _play(app, run: RunState) -> void:
 	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
 	_apply(game,restored,re,rng,"claw_hold",ui)
 	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+
+func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
+	var m: Dictionary = env.game_states.claw_machine
+	game.stick_bounds = Rect2(0, 0, 100, 100)
+	var start := Vector2(m.x, m.y)
+	var ui := {"surface_time_msec":clock}
+	game.surface_pointer_command("claw_stick", -1, "begin", Vector2(79, 21), ui, run, env)
+	check(Vector2(m.x, m.y) == start, "Joystick contact starts motion at the current position")
+	ui.surface_time_msec += 160
+	var frame: Dictionary = game.surface_realtime_state_patch(run, env, ui, {})
+	var moved: Vector2 = frame.gantry - start
+	check(moved.x > 0 and moved.x < 1 and moved.y < 0 and is_equal_approx(moved.x, -moved.y), "A held diagonal stick moves through fractional positions on both axes")
+	game.surface_pointer_command("claw_stick", -1, "end", Vector2(79, 21), ui, run, env)
+	ui.surface_time_msec += 160
+	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == frame.gantry, "Release preserves the exact position between stops")
+	game.surface_pointer_command("claw_stick", -1, "begin", Vector2(61, 50), ui, run, env)
+	ui.surface_time_msec += 160
+	game.surface_pointer_command("claw_stick", -1, "end", Vector2(61, 50), ui, run, env)
+	check(m.x > frame.gantry.x and m.x - frame.gantry.x < moved.x, "A light push provides fine control")
+	game.surface_action_command("claw_dir", 0, false, ui, run, env)
+	ui.surface_time_msec += 70
+	game.surface_action_command("claw_dir_up", 0, false, ui, run, env)
+	var stopped := Vector2(m.x, m.y)
+	ui.surface_time_msec += 1000
+	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == stopped and stopped.x < frame.gantry.x, "Arrow release also stops fractional travel")
+	var prize: Dictionary = m.stock[0]
+	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15)]:
+		var fork := env.duplicate(true)
+		var test_m: Dictionary = fork.game_states.claw_machine
+		test_m.x = prize.x + offset.x
+		test_m.y = prize.y + offset.y
+		test_m.lift_roll = 0
+		game.resolve_with_context("claw_drop", 5, run, fork, run.create_rng(), ui)
+		check((test_m.held == 0) == (offset == Vector2(0.05, 0.08)), "Both axes must center the grip even with a favorable lift roll: " + str(offset))
+	var cutoff_env := env.duplicate(true)
+	var cutoff: Dictionary = cutoff_env.game_states.claw_machine
+	cutoff.x = 5.0
+	cutoff.due = int(ui.surface_time_msec) + 50
+	game.surface_action_command("claw_dir", 1, false, ui, run, cutoff_env)
+	ui.surface_time_msec += 1500
+	game.resolve_with_context("claw_drop", 5, run, cutoff_env, run.create_rng(), ui)
+	check(cutoff.x > 5.0 and cutoff.x < 5.5, "Automatic drops lock the claw at the deadline even on a late frame")
 
 func _settle(game: GameModule, run: RunState, env: Dictionary, rng: RngStream) -> void:
 	_apply(game,run,env,rng,"claw_settle",{"surface_time_msec": int(env.game_states.claw_machine.due)+1})

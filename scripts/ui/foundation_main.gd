@@ -1151,7 +1151,7 @@ func _input(event: InputEvent) -> void:
 	if _event_choice_popup_is_visible() and _trap_event_choice_popup_focus(event):
 		get_viewport().set_input_as_handled()
 		return
-	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and event.pressed and not _simulation_progression_paused():
+	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and not _simulation_progression_paused():
 		var key_action: Array = current_game.call("cabinet_key", event, run_state.current_environment, game_surface_canvas)
 		if not key_action.is_empty():
 			get_viewport().set_input_as_handled()
@@ -16198,6 +16198,9 @@ func _sync_simulation_pause_owners() -> void:
 	var now_msec := Time.get_ticks_msec()
 	if should_pause and environment_pause_started_msec <= 0:
 		environment_pause_started_msec = now_msec
+		if current_game != null and run_state != null and game_surface_canvas != null and current_game.has_method("release_cabinet_controls"):
+			var released: Dictionary = current_game.call("release_cabinet_controls", run_state.current_environment, _environment_simulation_time_msec())
+			game_surface_canvas.apply_surface_state_patch(released)
 	elif not should_pause and environment_pause_started_msec > 0:
 		environment_paused_total_msec += maxi(0, now_msec - environment_pause_started_msec)
 		environment_pause_started_msec = 0
