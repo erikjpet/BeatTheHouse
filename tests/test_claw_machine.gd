@@ -96,6 +96,17 @@ func _check_variants(app) -> void:
 		game.resolve_with_context("claw_drop",5,run,env,rng,ui)
 		check(m.held == 0 and not m.lift_slips,"Leading the contact position catches the visible item")
 		for stage in 2:
+			if id == Variants.COUNT and stage == 1:
+				var gate := Variants.home(m)
+				var start := Variants.return_start(m)
+				var time := int(m.started)+200
+				var track := Variants.route(start,200.0/Variants.RETURN_MS,gate)
+				for h in 24:
+					run.game_clock_minutes += 60
+					game.surface_state(run,env,{"surface_time_msec":time})
+					if Variants.home(m) != gate: break
+				check(Variants.home(m) != gate and Variants.return_start(m).is_equal_approx(track),
+					"A new hourly color reroutes a carrying claw from its actual position")
 			ui.surface_time_msec = m.due
 			var result: Dictionary = game.resolve_with_context("claw_settle",5,run,env,rng,ui)
 			GameModule.apply_result(run,result,rng)
@@ -429,6 +440,29 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 			check(test_m.held == -1 and test_m.stock == m.stock, "Dropping clear of a grip leaves the bed untouched")
 		else:
 			check(test_m.held == 0 and (not test_m.lift_slips) == (offset == Vector2(0.05, 0.08)), "Only a centered grip can hold the prize through the lift: " + str(offset))
+	# Stop after a brisk move with the trolley directly over a prize. The
+	# suspended head overshoots it, but catches a prize placed at contact.
+	var swinging := env.duplicate(true)
+	var machine: Dictionary = swinging.game_states.claw_machine
+	machine.stock = [prize.duplicate()]
+	machine.x = 4.0 - 0.45*game.TRAVEL_SPEED
+	machine.y = 3.0
+	var t := int(ui.surface_time_msec)
+	Motion.reset(machine,t)
+	game.surface_action_command("claw_dir",1,false,{"surface_time_msec":t},run,swinging)
+	game.surface_action_command("claw_dir_up",1,false,{"surface_time_msec":t+450},run,swinging)
+	var aligned := swinging.duplicate(true)
+	var leading: Dictionary = aligned.game_states.claw_machine
+	Motion.begin_drop(leading)
+	var contact := Vector2(leading.x,leading.y)+Motion.drop_offset(leading,Art.CONTACT)
+	for attempt: Dictionary in [swinging,aligned]:
+		var crane: Dictionary = attempt.game_states.claw_machine
+		crane.stock[0].x = contact.x if attempt == aligned else crane.x
+		crane.stock[0].y = 3.0
+		crane.lift_roll = 0
+		crane.rise_roll = 0
+		game.resolve_with_context("claw_drop",5,run,attempt,run.create_rng(),{"surface_time_msec":t+450})
+	check(machine.held < 0 and leading.held == 0,"The actual descending head decides the catch when the trolley stops")
 	var cutoff_env := env.duplicate(true)
 	var cutoff: Dictionary = cutoff_env.game_states.claw_machine
 	cutoff.x = 5.0

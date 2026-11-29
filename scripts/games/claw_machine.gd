@@ -79,7 +79,7 @@ func enter(run: RunState, env: Dictionary) -> Dictionary:
 		states[get_id()] = m
 		env["game_states"] = states
 	Prizes.prepare(m.stock,library)
-	Variants.sync_hour(m,run,0)
+	if m.phase == "idle": Variants.sync_hour(m,run,0)
 	_observer(env, m)
 	if m.phase == "idle":
 		m.x = Variants.home(m).x
@@ -278,11 +278,14 @@ func _dial(m: Dictionary, now: int) -> int:
 	return int(m.step) if int(m.get("step", -1)) >= 0 else floori(now / 200.0) % 8
 
 func _start_carry(m: Dictionary, now: int, bonus: int) -> void:
+	m.erase("released_gate")
+	m.erase("return_x")
+	m.erase("return_y")
 	m.carry_bonus = bonus
 	m.phase = "carry"
 	m.prompt = ""
 	m.started = now
-	m.due = now + 1650
+	m.due = now + Variants.RETURN_MS
 
 func _grab(m: Dictionary, now: int) -> void:
 	_advance_hook(m, now)
@@ -324,7 +327,7 @@ func _grab(m: Dictionary, now: int) -> void:
 	m.prompt = ""
 
 func _slip_cell(m: Dictionary) -> Vector2i:
-	var home := Variants.home(m)
+	var home := Variants.return_home(m)
 	var snapshot := Variants.posed_stock(m,int(m.get("due",0)))
 	var p: Dictionary = snapshot[int(m.held)]
 	var start := Vector2i(Vector2(p.x,p.y).round())
@@ -343,7 +346,7 @@ func _slip_cell(m: Dictionary) -> Vector2i:
 	else:
 		# A loose prize keeps a little of the carriage's motion as it falls.
 		var gantry := Vector2(m.x, m.y)
-		var impact := Art.return_position(gantry, int(m.slip_roll) / 100.0 + 0.035,home) + (Vector2(p.x,p.y) - gantry - Motion.drop_offset(m,Motion.CONTACT))
+		var impact := Art.return_position(Variants.return_start(m), int(m.slip_roll) / 100.0 + 0.035,home) + (Vector2(p.x,p.y) - gantry - Motion.drop_offset(m,Motion.CONTACT))
 		if Art.chute_catches(impact,home): return home
 		landing = Vector2i(impact.round())
 	for offset in offsets:
@@ -361,7 +364,7 @@ func _slip_cell(m: Dictionary) -> Vector2i:
 func _will_slip(m: Dictionary) -> bool:
 	if int(m.held) < 0: return false
 	if m.phase == "lift": return bool(m.get("lift_slips", false))
-	return m.phase == "carry" and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus))
+	return m.phase == "carry" and Variants.carry_slips(m)
 
 func _land_prize(m: Dictionary, deltas: Dictionary) -> void:
 	var i := int(m.held)
@@ -369,9 +372,9 @@ func _land_prize(m: Dictionary, deltas: Dictionary) -> void:
 	var p: Dictionary = m.stock[i]
 	var prize: Dictionary = Prizes.entry(p.item)
 	var slipped := _will_slip(m)
-	var landing := _slip_cell(m) if slipped else Variants.home(m)
+	var landing := _slip_cell(m) if slipped else Variants.return_home(m)
 	m.held = -1
-	if landing == Variants.home(m):
+	if landing == Variants.return_home(m):
 		m.stock.remove_at(i)
 		deltas.inventory_add = [prize.id]
 		m.message = str(prize.name) + (" slipped into the chute!" if slipped else " dropped through the chute.") + " Added to inventory."
@@ -385,6 +388,7 @@ func _finish(m: Dictionary, run: RunState, env: Dictionary, forfeit: bool) -> vo
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
+	m.erase("released_gate")
 	Variants.sync_hour(m,run,int(m.due))
 	m.x = Variants.home(m).x
 	m.y = Variants.home(m).y
@@ -399,6 +403,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	var deltas := {}
 	var kind := "legal"
 	if m.is_empty() or run.is_terminal(): return {"ok":false, "message":"The machine is closed."}
+	Prizes.prepare(m.stock,library)
 	Variants.sync_hour(m,run,now)
 	match action:
 		"claw_play":
@@ -467,8 +472,14 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 					m.message = "It lifted. Press CARRY, or flip the relay to risk a stronger grip."
 				else: _start_carry(m, now, 0)
 			else:
+				var discharge := Variants.return_home(m)
 				_land_prize(m, deltas)
-				_finish(m, run, env, false)
+				if discharge != Variants.home(m):
+					m.x = discharge.x
+					m.y = discharge.y
+					_start_carry(m,now,0)
+				else:
+					_finish(m, run, env, false)
 		"claw_forfeit":
 			if m.phase == "idle" or m.prompt != action: return {"ok":false}
 			_finish(m, run, env, true)
@@ -522,6 +533,7 @@ func surface_auto_action_command(ui: Dictionary, run: RunState, env: Dictionary,
 func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
 	if m.is_empty(): return {}
+	Prizes.prepare(m.stock,library)
 	_upgrade_stock(m, run)
 	var now := _time(ui)
 	_ensure_deadline(m, now)

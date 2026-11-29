@@ -88,19 +88,19 @@ const ALL := [
 		"sprite_size":Vector2(25, 24), "ink":Rect2(1, 2, 31, 30),
 	},
 	{
-		"id":"payment_calendar", "name":"Payment Calendar", "guide":"Card edge · tracks payments",
+		"id":"payment_calendar", "name":"Payment Calendar", "guide":"Card edge Â· tracks payments",
 		"start":Vector2i(1,4), "lift":73, "carry":75,
 		"texture":preload("res://assets/art/items/payment_calendar.png"),
 		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),
 	},
 	{
-		"id":"pickled_olive_jar", "name":"Pickled Olive Jar", "guide":"Heavy glass · grip the lid",
+		"id":"pickled_olive_jar", "name":"Pickled Olive Jar", "guide":"Heavy glass Â· grip the lid",
 		"start":Vector2i(7,3), "lift":73, "carry":75,
 		"texture":preload("res://assets/art/items/flask_of_courage.png"),
 		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),
 	},
 	{
-		"id":"bag", "name":"Bag", "guide":"Canvas loop · carries travel supplies",
+		"id":"bag", "name":"Bag", "guide":"Canvas loop Â· carries travel supplies",
 		"start":Vector2i(4,1), "lift":73, "carry":75,
 		"texture":preload("res://assets/art/items/bag.png"),
 		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),

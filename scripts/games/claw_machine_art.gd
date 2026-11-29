@@ -18,7 +18,7 @@ const GRASPED := 0.48
 const HOME := Vector2i(0, 5)
 const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
 const CHUTE_LIP := 4.0
-const ARRIVED := 0.82
+const ARRIVED := Variants.ARRIVED
 const DESIGN := Cabinet.DESIGN
 const BED_BACK := 158.0
 const BED_FRONT := 303.0
@@ -274,7 +274,7 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 
 
 static func return_position(gantry: Vector2, progress: float, home: Vector2i = HOME) -> Vector2:
-	return gantry.lerp(Vector2(home), smoothstep(0, ARRIVED, progress))
+	return Variants.route(gantry,progress,home)
 
 
 static func item_rect(id: Variant, at: Vector2, scale: float) -> Rect2:
@@ -396,10 +396,10 @@ static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, prog
 
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
-	var home := Variants.home(m)
+	var home := Variants.return_home(m)
 	var stock := Variants.posed_stock(m,now)
 	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
-	var track := return_position(gantry,flight,home) if m.phase == "carry" else gantry
+	var track := return_position(Variants.return_start(m),flight,home) if m.phase == "carry" else gantry
 	var pivot_ground := bed(track.x,track.y)
 	var swing := Vector2.ZERO
 	if m.phase == "aim": swing = state.get("swing",Vector2.ZERO)
@@ -463,7 +463,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if landing != Vector2i.ZERO and flight >= release:
 			attached = false
 			target = -1
-			var release_track := gantry if rising else return_position(gantry, release,home)
+			var release_track := gantry if rising else return_position(Variants.return_start(m), release,home)
 			if rising: release_track += Motion.drop_offset(m,release)
 			var release_ground := bed(release_track.x, release_track.y)
 			var release_head := lift_head(release_ground, release) if rising else raised_head(release_ground)

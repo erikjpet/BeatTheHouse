@@ -92,6 +92,21 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 static func home(m: Dictionary) -> Vector2i:
 	return RIGHT if m.get("black_chute",false) else LEFT
 
+const ARRIVED := 0.82
+const RETURN_MS := 1650
+
+static func return_home(m: Dictionary) -> Vector2i:
+	return Vector2i(int(m.get("released_gate",home(m).x)),LEFT.y)
+
+static func return_start(m: Dictionary) -> Vector2:
+	return Vector2(m.get("return_x",m.x),m.get("return_y",m.y))
+
+static func route(start: Vector2, progress: float, destination: Vector2i) -> Vector2:
+	return start.lerp(Vector2(destination),smoothstep(0,ARRIVED,progress))
+
+static func carry_slips(m: Dictionary) -> bool:
+	return int(m.held) >= 0 and int(m.carry_roll) >= mini(95,int(m.hold_chance)+int(m.carry_bonus))
+
 static func hour(run: RunState) -> int:
 	return floori(run.game_clock_minutes / 60.0)
 
@@ -104,9 +119,22 @@ static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 		m.wheel_pocket = rng.randi_range(0,35)
 		m.spin_started = now if m.has("wheel_hour") else -10000
 		m.wheel_hour = slot
-	# A return already in flight clears the gate before the shutters exchange.
-	if m.phase != "carry":
-		m.black_chute = int(m.wheel_pocket) % 2 == 1
-		if m.phase == "idle":
-			m.x = home(m).x
-			m.y = home(m).y
+	var black := int(m.wheel_pocket) % 2 == 1
+	var previous := home(m)
+	m.black_chute = black
+	if m.phase == "idle":
+		m.x = home(m).x
+		m.y = home(m).y
+	elif m.phase == "carry" and previous != home(m) and not m.has("released_gate"):
+		var progress := clampf((now-int(m.started))/maxf(1,int(m.due)-int(m.started)),0,1)
+		var release := float(m.slip_roll)/100.0 if carry_slips(m) else ARRIVED
+		if int(m.held) >= 0 and progress >= release:
+			# A prize already released finishes its own trajectory. The empty
+			# carriage will then park over the newly opened gate.
+			m.released_gate = previous.x
+		else:
+			var track := route(return_start(m),progress,previous)
+			m.return_x = track.x
+			m.return_y = track.y
+			m.started = now
+			m.due = now + RETURN_MS
