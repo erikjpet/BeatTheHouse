@@ -77,6 +77,12 @@ func _check_variants(app, tile: Button) -> void:
 				check(orbit_stock == m.stock,"Replaying the same seed reproduces the cabinet and prizes")
 				return
 			orbit_stock = m.stock.duplicate(true)
+			var radii := []
+			for parcel: Dictionary in m.stock:
+				if parcel.has("orbit"): radii.append(float(parcel.radius))
+			radii.sort()
+			check(radii.size()==Variants.WHEEL_SLOTS and radii.back()-radii.front()>0.35,
+				"The rotating stock includes distinct inner and outer pickup paths")
 		var rng := run.create_rng()
 		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
 		var t := 18000
@@ -96,6 +102,8 @@ func _check_variants(app, tile: Button) -> void:
 				check(m.black_chute == color,"The gate stays put within an hour")
 				check(Art.chute_catches(Vector2(Variants.home(m)),Variants.home(m)), "The active inlet accepts a loose prize")
 			check(repeated and switched,"Hourly roulette can repeat or change color")
+			check(Art.chute_catches(Vector2(11,5),Variants.RIGHT) and not Art.chute_catches(Vector2(11,5),Variants.LEFT),
+				"A loose prize at the far right wall can enter the black chute")
 		game.resolve_with_context("claw_play",5,run,env,rng,{"surface_time_msec":t})
 		check(int(m.due)-t == 15000,"Each cabinet gives fifteen seconds to aim")
 		var impact_stock := Variants.posed_stock(m,t+Motion.CONTACT_MS)

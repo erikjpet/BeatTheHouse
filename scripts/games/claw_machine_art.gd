@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Variants := preload("res://scripts/games/claw_variants.gd")
+const Skin := preload("res://scripts/games/claw_cabinet_skin.gd")
 const Motion := preload("res://scripts/games/claw_motion.gd")
 const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
@@ -75,24 +76,27 @@ static func depth_panel(s, a: Vector2, b: Vector2, near: float, far: float, colo
 	s.draw_colored_polygon(Cabinet.panel(a,b,near,far),color)
 
 
-static func body(s, enamel: Color) -> void:
+static func body(s, kind: String) -> void:
+	var skin := Skin.palette(kind)
 	for x in [32,383]:
 		box(s,x,429,16,10,INK)
 		box(s,x+3,433,10,4,BLUE)
 	var side_top := Cabinet.ROOF_RIGHT
 	var side_foot := Vector2(418,434)
-	depth_panel(s,side_top,side_foot,0,1,SHADE)
+	depth_panel(s,side_top,side_foot,0,1,skin.shadow)
 	s.draw_line(Cabinet.project(side_top,1),Cabinet.project(side_foot,1),INK,3)
-	depth_panel(s,Vector2(418,307),Vector2(418,313),0,1,ENAMEL)
+	depth_panel(s,Vector2(418,307),Vector2(418,313),0,1,skin.enamel)
 	for y in range(382,416,6):
 		var slot := Vector2(418,y)
 		s.draw_line(Cabinet.project(slot,0.18),Cabinet.project(slot,0.78),INK,2)
-	plate(s,Rect2(12,Cabinet.GLASS_TOP-5,406,434-(Cabinet.GLASS_TOP-5)),enamel,BRASS)
-	box(s,19,434,390,2,BRASS)
+	plate(s,Rect2(12,Cabinet.GLASS_TOP-5,406,434-(Cabinet.GLASS_TOP-5)),skin.enamel,skin.metal)
+	box(s,19,434,390,2,skin.metal)
 
 
 static func trim(s, t: float, variant: String) -> void:
 	# The side glass and the front mullion sit in front of the mechanism.
+	var skin := Skin.palette(variant)
+	var themed := variant in [Variants.ORBIT,Variants.COUNT]
 	var side_top := Vector2(418,Cabinet.GLASS_TOP)
 	var side_sill := Vector2(418,Cabinet.FLOOR_Y)
 	depth_panel(s,side_top,side_sill,0,1,Color(0.30,0.54,0.61,0.16))
@@ -101,21 +105,34 @@ static func trim(s, t: float, variant: String) -> void:
 		s.draw_line(edge,Cabinet.project(edge,1),BLUE,2)
 	s.draw_line(Cabinet.project(side_top,1),Cabinet.project(side_sill,1),CHROME.darkened(0.35),2)
 	for x in [14,411]:
-		box(s,x,Cabinet.GLASS_TOP-3,6,435-Cabinet.GLASS_TOP,SHADE)
+		box(s,x,Cabinet.GLASS_TOP-3,6,435-Cabinet.GLASS_TOP,skin.shadow)
 		box(s,x+1,Cabinet.GLASS_TOP,2,Cabinet.FLOOR_Y-Cabinet.GLASS_TOP,CHROME)
 		for y in [int(Cabinet.GLASS_TOP)+4,297,373,425]: rivet(s,x,y)
 	# The close-up starts at the marquee. Only the front lip of the roof is in view.
 	var top := Cabinet.ROOF_Y
 	var visible_depth := top / (top - Cabinet.project(Cabinet.ROOF_LEFT,1).y)
 	depth_panel(s,Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,visible_depth,BLUE)
-	plate(s,Rect2(10,top-1,410,41),SHADE,CHROME)
-	plate(s,Rect2(17,top-1,397,38),RED,BRASS)
-	plate(s,Rect2(25,top-3,382,39),Color("#204850"),CREAM)
+	plate(s,Rect2(10,top-1,410,41),skin.shadow,CHROME)
+	plate(s,Rect2(17,top-1,397,38),skin.cap,skin.metal)
+	plate(s,Rect2(25,top-3,382,39),skin.sign,skin.light)
 	for i in 19:
 		var x := 30+i*20
 		var lit := posmod(i-floori(t*3.2),5) in [0,1]
-		box(s,x,top,5,2,CREAM if lit else BRASS)
-		box(s,x,top+32,5,2,CREAM if lit else BRASS)
+		box(s,x,top,5,2,skin.light if lit else skin.metal)
+		box(s,x,top+32,5,2,skin.light if lit else skin.metal)
+	if themed:
+		for x in [18,408]:
+			for y in [77,121,258]:
+				box(s,x,y,3,10,skin.shadow)
+				box(s,x,y+1,2,6,skin.light if variant == Variants.ORBIT else skin.metal)
+		for x in [43,238]:
+			var badge := Vector2(x,top+17)
+			if variant == Variants.ORBIT:
+				Skin.star(s,Transform2D.IDENTITY,badge,7,skin.light)
+				s.draw_arc(badge,10,0.4,2.6,10,skin.metal,1)
+			else:
+				poly(s,[badge+Vector2.UP*8,badge+Vector2.RIGHT*5,badge+Vector2.DOWN*8,badge+Vector2.LEFT*5],skin.metal)
+				box(s,badge.x-1,badge.y-3,2,5,skin.light)
 	if variant == Variants.ORBIT:
 		label(s,"LUCKY ORBIT",Rect2(30,top,222,34),24,CREAM)
 	elif variant == Variants.COUNT:
@@ -144,7 +161,7 @@ static func bed(x: float, y: float) -> Vector2:
 
 
 static func mouth_for(home: Vector2i) -> Rect2:
-	return Rect2(341,267,46,32) if home == Variants.RIGHT else CHUTE_MOUTH
+	return Rect2(Vector2(Cabinet.GLASS_RIGHT,BED_FRONT)-CHUTE_MOUTH.size,CHUTE_MOUTH.size) if home == Variants.RIGHT else CHUTE_MOUTH
 
 static func chute_catches(impact: Vector2, home: Vector2i = HOME) -> bool:
 	return mouth_for(home).grow(CHUTE_LIP).has_point(bed_plan(impact.x, impact.y))
@@ -171,45 +188,63 @@ static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
 		var lip := Cabinet.project(left.lerp(right,0.5),near)
 		plate(s,Rect2(lip-Vector2(16,2),Vector2(32,5)),lamp,CREAM if open else BRASS)
 
-static func wheel_bed(s, phase: float) -> void:
-	for i in 12:
-		var points := PackedVector2Array([bed(Variants.CENTER.x,Variants.CENTER.y)])
-		for j in 5:
-			var p := Variants.orbit_point(phase + TAU*(i+j/4.0)/12,1)
-			points.append(bed(p.x,p.y))
-		s.draw_colored_polygon(points,Color("#344461") if i % 2 else Color("#535779"))
-		s.draw_polyline(points.slice(1),BRASS,2)
-	var hub := bed(Variants.CENTER.x,Variants.CENTER.y)
-	s.draw_circle(hub,5,INK)
-	s.draw_circle(hub,3,BRASS)
+static func orbit_ring(center: Vector2, axes: Vector2, radius: float, start: float, end: float, steps: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps+1:
+		var p := center+Vector2.from_angle(lerpf(start,end,float(i)/steps))*axes*radius
+		points.append(bed(p.x,p.y))
+	return points
 
-static func themed_mural(s, m: Dictionary, t: Transform2D, now: int) -> void:
-	if m.variant == Variants.ORBIT:
-		s.draw_rect(t*Rect2(25,60,380,104),Color("#212c4a"))
-		for i in 37:
-			var p := Vector2(32+posmod(i*89,362),66+posmod(i*31,90))
-			s.draw_rect(t*Rect2(p,Vector2(2,2)),CREAM if i%4==0 else CHROME)
-			if i%7==0: s.draw_rect(t*Rect2(p-Vector2(2,-1),Vector2(6,1)),BRASS)
-		s.draw_circle(t*Vector2(315,114),18,CREAM)
-		s.draw_circle(t*Vector2(323,108),17,Color("#212c4a"))
-	else:
-		s.draw_rect(t*Rect2(25,60,380,104),Color("#234e49"))
-		for i in 13:
-			var x := 27+i*30
-			s.draw_line(t*Vector2(x,163),t*Vector2(x+24,82),Color("#38605a"),2)
-		var c := t*Vector2(137,117)
-		s.draw_circle(c,27,BRASS)
-		var progress := clampf((now-int(m.get("spin_started",-10000)))/1400.0,0,1)
-		var spin := TAU*3*pow(1.0-progress,2)
-		var phase := -PI/2 - (int(m.wheel_pocket)+0.5)*TAU/36 + spin
-		for i in 36:
-			var a := phase + i*TAU/36
-			s.draw_colored_polygon(PackedVector2Array([c,c+Vector2.from_angle(a)*24,c+Vector2.from_angle(a+TAU/36)*24]),RED if i%2==0 else INK)
-		s.draw_circle(c,8,BRASS)
-		poly(s,[c+Vector2(-3,-29),c+Vector2(3,-29),c+Vector2(0,-21)],CREAM)
-		var black := bool(m.black_chute)
-		label(s,"BLACK  >  RIGHT" if black else "LEFT  <  RED",t*Rect2(183,94,195,24),15,CREAM)
-		label(s,"DRAWS ON THE HOUR",t*Rect2(183,119,195,17),10,CHROME)
+
+static func wheel_bed(s, m: Dictionary, now: int, time: float) -> void:
+	var center := Variants.CENTER if m.has("orbit_layout") else Variants.OLD_CENTER
+	var axes := Variants.RADIUS if m.has("orbit_layout") else Variants.OLD_RADIUS
+	var phase := Variants.angle(m,now)
+	var edge := orbit_ring(center,axes,1.0,0,TAU,72)
+	s.draw_colored_polygon(edge.slice(0,-1),Color("#303556"))
+	s.draw_polyline(edge,Color("#1b2133"),6)
+	s.draw_polyline(edge,Color("#a4a0b7"),2)
+	for r: float in [0.42,0.64,0.86,0.96]:
+		s.draw_polyline(orbit_ring(center,axes,r,0,TAU,60),Color("#585774") if r < 0.9 else Color("#77738c"),1)
+	for i in 12:
+		var a := phase+i*TAU/12
+		s.draw_polyline(orbit_ring(center,axes,0.96,a,a+0.13,4),Color("#99bfbd"),2)
+		var pin := center+Vector2.from_angle(a)*axes*0.92
+		s.draw_circle(bed(pin.x,pin.y),1.4,Color("#dcbb86"))
+	# A domed solar lamp remains readable from every angle of the turntable.
+	var hub := bed(center.x,center.y)
+	deck_oval(s,hub+Vector2(0,2),Vector2(24,12),Color("#21243a"))
+	deck_oval(s,hub,Vector2(24,12),Color("#886540"))
+	deck_oval(s,hub,Vector2(21,10),Color("#b98b51"))
+	var sun := hub-Vector2(0,6)
+	var rays := PackedVector2Array()
+	for i in 32:
+		var ray := 1.0 if i%2 else 0.76
+		var a := i*TAU/32+phase*0.25
+		rays.append(sun+Vector2.from_angle(a)*Vector2(23,20)*ray)
+	s.draw_colored_polygon(rays,Color("#eb9b47"))
+	s.draw_circle(sun,14,Color("#e6833f"))
+	s.draw_circle(sun-Vector2(1,1),12,Color("#ffc363"))
+	s.draw_circle(sun-Vector2(3,3),8,Color("#ffe49b"))
+	s.draw_arc(sun+Vector2(1,1),9,0.15,1.7,9,Color("#ed9b49"),2)
+	for i in 3:
+		var at := sun+Vector2(-6+3*i,-5+i%2)
+		box(s,at.x+sin(time+i),at.y,2,1,Color("#fff1bc"))
+
+
+static func count_felt(s) -> void:
+	for offset in [0,4]:
+		var border := Rect2(32+offset,BED_BACK+4+offset,366-2*offset,135-2*offset)
+		var points := PackedVector2Array()
+		for p in [border.position,Vector2(border.end.x,border.position.y),border.end,Vector2(border.position.x,border.end.y),border.position]:
+			points.append(floor_point(p))
+		s.draw_polyline(points,Color("#88734f") if offset==0 else Color("#537469"),1)
+	var center := Vector2(218,230)
+	for radius: int in [45,36]:
+		var points := PackedVector2Array()
+		for dir in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
+			points.append(floor_point(center+dir*Vector2(radius,radius*0.54)))
+		s.draw_polyline(points,Color("#6f8269"),1)
 
 
 static func window(s, t: float, m: Dictionary, now: int) -> void:
@@ -223,8 +258,12 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 
 	# The sunset is printed on the back wall and meets the rear edge of the bed.
 	var mural := Transform2D(0.0, Vector2.ONE*Cabinet.REAR_SCALE, 0.0, back_left - Vector2(Cabinet.GLASS_LEFT,164)*Cabinet.REAR_SCALE)
-	if m.get("variant","") in [Variants.ORBIT,Variants.COUNT]:
-		themed_mural(s,m,mural,now)
+	var kind := str(m.get("variant",""))
+	var skin := Skin.palette(kind)
+	if kind == Variants.ORBIT:
+		Skin.space_wall(s,mural,t)
+	elif kind == Variants.COUNT:
+		Skin.roulette_wall(s,mural,Skin.roulette_phase(m,now))
 	else:
 		s.draw_rect(mural*Rect2(25,118,380,46),Color("#714953"))
 		s.draw_circle(mural*Vector2(312,111),23*Cabinet.REAR_SCALE,Color("#e9a566"))
@@ -238,25 +277,41 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 		for i in 4: s.draw_rect(mural*Rect2(137+i*64,85+(i%2)*11,2,2),Color("#a5a4a0"))
 
 	# Through the front glass the inside of the left wall is visible.
-	s.draw_polygon(PackedVector2Array([left_top,back_top,back_left,left]),
-			PackedColorArray([Color("#273744"),Color("#314953"),Color("#41505b"),Color("#2d3c48")]))
+	var wall := PackedColorArray([Color("#273744"),Color("#314953"),Color("#41505b"),Color("#2d3c48")])
+	var felt := PackedColorArray([Color("#474851"),Color("#484951"),Color("#5a555e"),Color("#58545c")])
+	var flecks := PackedColorArray([Color("#68636b"),Color("#424850"),Color("#777078")])
+	if kind == Variants.ORBIT:
+		wall = PackedColorArray([Color("#24283e"),Color("#373653"),Color("#514962"),Color("#323b58")])
+		felt = PackedColorArray([Color("#292c48"),Color("#303551"),Color("#414761"),Color("#414461")])
+		flecks = PackedColorArray([Color("#585777"),Color("#333953"),Color("#68607c")])
+	elif kind == Variants.COUNT:
+		wall = PackedColorArray([Color("#422e30"),Color("#563b33"),Color("#634637"),Color("#3c302d")])
+		felt = PackedColorArray([Color("#214f48"),Color("#284f47"),Color("#366957"),Color("#346051")])
+		flecks = PackedColorArray([Color("#386758"),Color("#2f574b"),Color("#457261")])
+	s.draw_polygon(PackedVector2Array([left_top,back_top,back_left,left]),wall)
 	for y in [Cabinet.GLASS_TOP+20,247,296]:
 		var seam := Vector2(Cabinet.GLASS_LEFT,y)
-		s.draw_line(seam,Cabinet.project(seam,1),BLUE.darkened(0.35),2)
-	s.draw_line(back_top,back_left,BLUE,3)
-
-	# The flocked floor, chute, and both tracks share the same depth direction.
-	s.draw_polygon(PackedVector2Array([back_left,back_right,right,left]),
-			PackedColorArray([Color("#474851"),Color("#484951"),Color("#5a555e"),Color("#58545c")]))
+		s.draw_line(seam,Cabinet.project(seam,1),skin.metal.darkened(0.38) if kind in [Variants.ORBIT,Variants.COUNT] else BLUE.darkened(0.35),2)
+	if kind in [Variants.ORBIT,Variants.COUNT]:
+		for i in 4:
+			var d := 0.16+i*0.21
+			var upper := Cabinet.project(Vector2(Cabinet.GLASS_LEFT,190),d)
+			var lower := Cabinet.project(Vector2(Cabinet.GLASS_LEFT,236),d)
+			s.draw_line(upper,lower,skin.shadow,4)
+			s.draw_line(upper,lower-Vector2(0,8),skin.metal,1)
+			if kind == Variants.ORBIT: box(s,upper.x-1,upper.y+4,3,4,skin.light)
+	s.draw_line(back_top,back_left,skin.metal if kind in [Variants.ORBIT,Variants.COUNT] else BLUE,3)
+	s.draw_polygon(PackedVector2Array([back_left,back_right,right,left]),felt)
 	for i in 132:
 		var fleck := Vector2(28+posmod(i*89,369), BED_BACK+2+posmod(i*31,140))
 		var pos := floor_point(fleck)
 		var scale := Cabinet.depth_scale(floor_depth(fleck.y))
-		box(s,pos.x,pos.y,(3+i%6)*scale,1.5*scale,[Color("#68636b"),Color("#424850"),Color("#777078")][i%3])
+		box(s,pos.x,pos.y,(3+i%6)*scale,1.5*scale,flecks[i%3])
 	s.draw_line(back_left,back_right,INK,2)
 	s.draw_line(left,back_left,CHROME.darkened(0.35),2)
 	s.draw_line(right,back_right,BLUE,2)
-	if m.get("variant","") == Variants.ORBIT: wheel_bed(s,Variants.angle(m,now))
+	if kind == Variants.ORBIT: wheel_bed(s,m,now,t)
+	elif kind == Variants.COUNT: count_felt(s)
 	var home := Variants.home(m)
 	draw_chute(s,HOME,home == HOME,m.get("variant","") == Variants.COUNT)
 	if m.get("variant","") == Variants.COUNT: draw_chute(s,Variants.RIGHT,home == Variants.RIGHT,true)
@@ -512,7 +567,7 @@ static func countdown(s, seconds: int, phase: String) -> void:
 			s.draw_rect(Rect2(at+part.position,part.size), light if (mask & (1 << i)) != 0 else SHADE.darkened(0.35))
 
 
-static func control_shelf(s) -> void:
+static func control_shelf(s, kind: String, skin: Dictionary) -> void:
 	# The deck rises toward the glass. Its rear corners use the roof's sightlines.
 	var front_left := Cabinet.SHELF_LEFT
 	var front_right := Cabinet.SHELF_RIGHT
@@ -520,11 +575,28 @@ static func control_shelf(s) -> void:
 	var back_right := Cabinet.shelf_back(front_right)
 	var lip := Vector2(0,9)
 	var cheek_heel := Cabinet.project(front_right+lip,Cabinet.SHELF_DEPTH)
-	poly(s,[front_right,back_right,cheek_heel,front_right+lip],SHADE)
+	poly(s,[front_right,back_right,cheek_heel,front_right+lip],skin.shadow)
 	s.draw_line(cheek_heel,front_right+lip,INK,2)
-	s.draw_line(back_right+Vector2(-2,8),front_right+Vector2(1,2),BRASS.darkened(0.32),2)
-	s.draw_polygon(PackedVector2Array([back_left,back_right,front_right,front_left]),
-			PackedColorArray([Color("#405c62"),Color("#344c55"),Color("#4b6970"),Color("#628184")]))
+	s.draw_line(back_right+Vector2(-2,8),front_right+Vector2(1,2),skin.metal.darkened(0.32),2)
+	var finish := PackedColorArray([Color("#405c62"),Color("#344c55"),Color("#4b6970"),Color("#628184")])
+	if kind == Variants.ORBIT:
+		finish = PackedColorArray([Color("#444766"),Color("#363d59"),Color("#505574"),Color("#66688a")])
+	elif kind == Variants.COUNT:
+		finish = PackedColorArray([Color("#654539"),Color("#513932"),Color("#795143"),Color("#91684c")])
+	s.draw_polygon(PackedVector2Array([back_left,back_right,front_right,front_left]),finish)
+	if kind == Variants.ORBIT:
+		# Silver instrument-panel traces disappear under the bolted control plates.
+		for y in [314,318]:
+			s.draw_polyline(PackedVector2Array([Vector2(111,y),Vector2(138,y),Vector2(148,y+8),Vector2(226,y+8),Vector2(235,y),Vector2(327,y)]),skin.metal,1)
+			s.draw_circle(Vector2(111,y),2,skin.light)
+		for x in range(124,245,10): box(s,x,356,1,4 if x%20==4 else 2,skin.light)
+	elif kind == Variants.COUNT:
+		# Veneer grain and a double brass stringing along the control apron.
+		for i in 7:
+			var y := 315+i*7
+			s.draw_polyline(PackedVector2Array([Vector2(24,y),Vector2(104,y-1),Vector2(156,y+1),Vector2(247,y-2),Vector2(329,y),Vector2(399,y-1)]),Color("#795441"),1)
+		for y in [313,359]: s.draw_line(Vector2(23,y),Vector2(403,y),skin.metal,1)
+		for x in [132,234]: Skin.star(s,Transform2D.IDENTITY,Vector2(x,344),5,skin.light)
 	s.draw_line(back_left,back_right,INK,3)
 	s.draw_line(back_left+Vector2(2,4),back_right+Vector2(-3,4),BLUE,2)
 	s.draw_line(back_left+Vector2(2,5),front_left+Vector2(3,-2),CHROME.darkened(0.22),2)
@@ -536,9 +608,9 @@ static func control_shelf(s) -> void:
 		s.draw_line(slot,slot+Vector2(42,0),Color("#2a4048"),2)
 	for x in [20,387]: rivet(s,x,358)
 	poly(s,[front_left,front_right,front_right+lip,front_left+lip],INK)
-	box(s,5,366,front_right.x-6,2,CHROME)
-	box(s,6,369,front_right.x-8,2,BLUE)
-	box(s,13,371,front_right.x-21,1,BRASS.darkened(0.33))
+	box(s,5,366,front_right.x-6,2,skin.metal if kind in [Variants.ORBIT,Variants.COUNT] else CHROME)
+	box(s,6,369,front_right.x-8,2,skin.shadow if kind in [Variants.ORBIT,Variants.COUNT] else BLUE)
+	box(s,13,371,front_right.x-21,1,skin.metal.darkened(0.33))
 
 
 static func deck_oval(s, center: Vector2, radii: Vector2, color: Color) -> void:
@@ -548,7 +620,7 @@ static func deck_oval(s, center: Vector2, radii: Vector2, color: Color) -> void:
 	s.draw_colored_polygon(points, color)
 
 
-static func joystick(s, lever: Vector2) -> void:
+static func joystick(s, lever: Vector2, skin: Dictionary) -> void:
 	var home := STICK.get_center()
 	var mount := home + Vector2(2,19)
 	deck_oval(s,mount+Vector2(2,2),Vector2(32,11),Color("#314951"))
@@ -561,8 +633,8 @@ static func joystick(s, lever: Vector2) -> void:
 	s.draw_line(mount+Vector2(0,3),knob,INK,9)
 	s.draw_line(mount+Vector2(-1,2),knob-Vector2(1,0),CHROME,5)
 	s.draw_circle(knob,21,INK)
-	s.draw_circle(knob-Vector2(0,1),19,ENAMEL)
-	s.draw_circle(knob-Vector2(2,4),16,RED)
+	s.draw_circle(knob-Vector2(0,1),19,skin.enamel)
+	s.draw_circle(knob-Vector2(2,4),16,skin.cap)
 	box(s,knob.x-10,knob.y-13,8,3,CREAM)
 
 
@@ -570,8 +642,10 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var aim: bool = m.phase=="aim"
 	var pending: bool = m.prompt!=""
 	var cheat: bool = not state.disabled_cheats and not m.cheated
-	control_shelf(s)
-	joystick(s, state.get("lever",Vector2.ZERO))
+	var kind := str(m.get("variant",""))
+	var skin := Skin.palette(kind)
+	control_shelf(s,kind,skin)
+	joystick(s,state.get("lever",Vector2.ZERO),skin)
 	if (aim and not pending) or m.prompt=="claw_rock":
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
 	countdown(s,int(state.countdown_seconds),str(m.phase))
@@ -591,11 +665,11 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var center := PLUNGER.get_center()
 	deck_oval(s,center+Vector2(1,7),Vector2(25,17),INK)
 	deck_oval(s,center+Vector2(0,4),Vector2(24,16),BRASS)
-	deck_oval(s,center+Vector2(0,2),Vector2(21,15),ENAMEL if action!="" else INK)
-	deck_oval(s,center-Vector2(0,1),Vector2(20,14),RED if action!="" else SHADE)
+	deck_oval(s,center+Vector2(0,2),Vector2(21,15),skin.enamel if action!="" else INK)
+	deck_oval(s,center-Vector2(0,1),Vector2(20,14),skin.cap if action!="" else skin.shadow)
 	label(s,cap,PLUNGER,12,CREAM)
 	hit(s,PLUNGER,action)
-	plate(s,Rect2(4,156,16,79),SHADE,BRASS)
+	plate(s,Rect2(4,156,16,79),skin.shadow,skin.metal)
 	box(s,6,168,9,49,INK)
 	box(s,4,171,7,40,CHROME)
 	box(s,4,175,2,32,CREAM)
@@ -608,18 +682,18 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	label(s,"$5",Rect2(45,402,47,16),13,CREAM)
 	label(s,"PLAY",Rect2(45,418,47,12),9,CREAM)
 	if m.phase=="idle" and not m.stock.is_empty() and int(state.cash)>5: hit(s,COIN,"claw_play")
-	plate(s,Rect2(105,401,127,32),SHADE,BRASS)
+	plate(s,Rect2(105,401,127,32),skin.shadow,skin.metal)
 	plate(s,Rect2(110,404,117,25),INK,CHROME)
 	for i in 3: box(s,114,406+i*3,109,2,BLUE.darkened(i*0.13))
 	label(s,"PRIZE RETURN",Rect2(111,414,115,14),10,CREAM)
-	plate(s,RELAY,SHADE,BRASS)
+	plate(s,RELAY,skin.shadow,skin.metal)
 	box(s,247,408,17,18,INK)
 	s.draw_line(Vector2(255,424),Vector2(261 if m.armed else 250,408),CHROME,4)
 	label(s,"RELAY",Rect2(264,403,55,13),10,CREAM)
 	label(s,"ARMED" if m.armed else "OFF",Rect2(264,416,55,13),9,TEAL)
 	if cheat and ((aim and not pending) or m.phase=="choice") and m.prompt!="claw_forfeit":
 		hit(s,RELAY,"claw_cancel" if pending else ("claw_hold" if m.phase=="choice" else "claw_arm"))
-	plate(s,EXIT,SHADE,BRASS)
+	plate(s,EXIT,skin.shadow,skin.metal)
 	label(s,"CANCEL" if pending else "LEAVE",EXIT,12,CREAM)
 	hit(s,EXIT,"claw_cancel" if pending else "surface_back")
 
@@ -653,7 +727,7 @@ static func draw(s, state: Dictionary) -> bool:
 	s.surface_begin_design_space(DESIGN)
 	var t := 0.0 if s.reduce_motion else now/1000.0
 	var kind := str(m.get("variant",""))
-	body(s,Color("#454e81") if kind == Variants.ORBIT else (Color("#30645c") if kind == Variants.COUNT else ENAMEL))
+	body(s,kind)
 	window(s,t,m,now)
 	var target := mechanism(s,state,m,now)
 	trim(s,t,kind)

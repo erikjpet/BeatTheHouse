@@ -7,9 +7,11 @@ const COUNT := "count_room_claw"
 const CABINET_ORDER := [LAST_STOP, ORBIT, COUNT]
 const NAMES := {LAST_STOP: "Last Stop Claw", ORBIT: "Lucky Orbit", COUNT: "The Count Room"}
 const LEFT := Vector2i(0,5)
-const RIGHT := Vector2i(10,5)
-const CENTER := Vector2(5.5,3.0)
-const RADIUS := Vector2(2.6,1.55)
+const RIGHT := Vector2i(11,5)
+const CENTER := Vector2(5.35,3.10)
+const RADIUS := Vector2(4.35,2.16)
+const OLD_CENTER := Vector2(5.5,3.0)
+const OLD_RADIUS := Vector2(2.6,1.55)
 const WHEEL_SPEED := TAU / 24.0
 const CHARMS := ["creased_luck_card","lucky_bar_napkin","lucky_keychain","lucky_penny",
 	"lucky_ladies_compact","neon_players_charm","gold_tooth_token","lucky_reel_grease"]
@@ -44,21 +46,48 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 			if y == 5 and x in [1,10]: continue
 			cells.append(Vector2(x,y))
 	cells = rng.shuffled(cells)
+	var layout := orbit_layout(rng.fork("orbit_distribution")) if kind == ORBIT else []
 	var stock := []
 	for i in mini(14,picks.size()):
 		var p := {"item":Prizes.key_for(picks[i]), "turned":false}
 		var cell: Vector2 = cells[i]
 		if kind == ORBIT:
 			if i < WHEEL_SLOTS:
-				p.orbit = TAU * i / WHEEL_SLOTS
-				p.radius = 0.82
+				p.orbit = layout[i].x
+				p.radius = layout[i].y
 				cell = orbit_point(p.orbit, p.radius)
-			else: cell = ORBIT_RIM[i-WHEEL_SLOTS]
+			else:
+				cell = ORBIT_RIM[i-WHEEL_SLOTS] + Vector2(rng.randi_range(-19,19),rng.randi_range(-12,12))*0.01
+				cell = cell.clamp(Vector2(0.65,0.65),Vector2(10.35,5.35))
 		p.x = cell.x
 		p.y = cell.y
 		stock.append(p)
 	Prizes.prepare(stock, library)
 	return stock
+
+# Deal a different radial band to each sector. Angular jitter breaks up the
+# spokes while reserving clearance around the solar hub and between prizes.
+static func orbit_layout(rng: RngStream) -> Array[Vector2]:
+	var bands := rng.shuffled([0.47,0.54,0.62,0.70,0.78,0.86,0.93])
+	var offset := deg_to_rad(rng.randi_range(0,359))
+	var result: Array[Vector2] = []
+	for i in WHEEL_SLOTS:
+		var a := offset + (i + rng.randi_range(-17,17)*0.01)*TAU/WHEEL_SLOTS
+		result.append(Vector2(a,float(bands[i])+rng.randi_range(-2,2)*0.01))
+	return result
+
+static func upgrade_orbit(m: Dictionary) -> void:
+	if m.get("variant","") != ORBIT or m.has("orbit_layout") or m.phase != "idle": return
+	var rng := RngStream.new()
+	rng.configure(RngStream.derive_seed(int(m.seed),0,"orbit_distribution"))
+	var layout := orbit_layout(rng)
+	for p: Dictionary in m.stock:
+		if not p.has("orbit"): continue
+		var slot := roundi(float(p.orbit)*WHEEL_SLOTS/TAU)
+		if slot >= 0 and slot < WHEEL_SLOTS and is_equal_approx(p.radius,0.82) and is_equal_approx(p.orbit,TAU*slot/WHEEL_SLOTS):
+			p.orbit = layout[slot].x
+			p.radius = layout[slot].y
+	m.orbit_layout = 2
 
 static func angle(m: Dictionary, now: int) -> float:
 	return fposmod(now * 0.001 * WHEEL_SPEED + int(m.seed) % 360 * PI / 180.0, TAU)
@@ -72,7 +101,7 @@ static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -
 	parcel.erase("orbit")
 	parcel.erase("radius")
 	if m.get("variant","") == ORBIT:
-		var local := (point - CENTER) / RADIUS
+		var local := (point - CENTER) / RADIUS if m.has("orbit_layout") else (point - OLD_CENTER) / OLD_RADIUS
 		if local.length() <= 1.0:
 			parcel.orbit = local.angle() - angle(m,now)
 			parcel.radius = local.length()
@@ -88,6 +117,8 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 		if i == int(m.held) and m.phase in ["lift","choice","carry"]:
 			t = mini(t,int(m.contact_time))
 		var point := orbit_point(float(p.orbit)+angle(m,t),p.radius)
+		if not m.has("orbit_layout"):
+			point = OLD_CENTER + Vector2.from_angle(float(p.orbit)+angle(m,t))*OLD_RADIUS*float(p.radius)
 		p.x = point.x
 		p.y = point.y
 	return stock
@@ -99,7 +130,7 @@ const ARRIVED := 0.82
 const RETURN_MS := 1650
 
 static func return_home(m: Dictionary) -> Vector2i:
-	return Vector2i(int(m.get("released_gate",home(m).x)),LEFT.y)
+	return LEFT if int(m.get("released_gate",home(m).x)) == LEFT.x else RIGHT
 
 static func return_start(m: Dictionary) -> Vector2:
 	return Vector2(m.get("return_x",m.x),m.get("return_y",m.y))
@@ -113,13 +144,16 @@ static func carry_slips(m: Dictionary) -> bool:
 static func hour(run: RunState) -> int:
 	return floori(run.game_clock_minutes / 60.0)
 
+static func pocket_for_hour(machine_seed: int, slot: int) -> int:
+	var rng := RngStream.new()
+	rng.configure(RngStream.derive_seed(machine_seed,slot,"count_room_wheel"))
+	return rng.randi_range(0,35)
+
 static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 	if m.get("variant","") != COUNT: return
 	var slot := hour(run)
 	if int(m.get("wheel_hour",-1)) != slot:
-		var rng := RngStream.new()
-		rng.configure(RngStream.derive_seed(int(m.seed),slot,"count_room_wheel"))
-		m.wheel_pocket = rng.randi_range(0,35)
+		m.wheel_pocket = pocket_for_hour(int(m.seed),slot)
 		m.spin_started = now if m.has("wheel_hour") else -10000
 		m.wheel_hour = slot
 	var black := int(m.wheel_pocket) % 2 == 1

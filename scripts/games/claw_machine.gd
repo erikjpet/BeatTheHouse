@@ -39,6 +39,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var m := {"variant":variant, "version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
+	if variant == Variants.ORBIT: m.orbit_layout = 2
 	Variants.sync_hour(m,run,0)
 	return m
 
@@ -60,6 +61,7 @@ func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> 
 			cell.x = 1 + posmod(cell.x, 10)
 
 func _upgrade_stock(m: Dictionary, run: RunState) -> void:
+	Variants.upgrade_orbit(m)
 	var version := int(m.get("version", 1))
 	if version >= STOCK_VERSION or m.phase != "idle": return
 	var rng := RngStream.new()
@@ -70,11 +72,14 @@ func _upgrade_stock(m: Dictionary, run: RunState) -> void:
 func _machine(env: Dictionary) -> Dictionary:
 	return env.get("game_states", {}).get(get_id(), {})
 
-func environment_object_state(_run: RunState, env: Dictionary) -> Dictionary:
+func environment_object_state(run: RunState, env: Dictionary) -> Dictionary:
 	var machine := _machine(env)
 	if machine.is_empty(): return {}
 	var variant := str(machine.get("variant", Variants.LAST_STOP))
-	return {"display_name": Variants.NAMES.get(variant, "Last Stop Claw"), "visual_state": {"variant": variant}}
+	var visual := {"variant":variant}
+	if variant == Variants.COUNT:
+		visual.wheel_pocket = Variants.pocket_for_hour(int(machine.seed),Variants.hour(run))
+	return {"display_name":Variants.NAMES.get(variant,"Last Stop Claw"),"visual_state":visual}
 
 func enter(run: RunState, env: Dictionary) -> Dictionary:
 	_reset_controls()
@@ -185,11 +190,14 @@ func _reset_controls() -> void:
 	keys_down.clear()
 	lever = Vector2.ZERO
 
+func _rail_max(m: Dictionary) -> Vector2:
+	return Vector2(Variants.RIGHT.x,RAIL_MAX.y) if m.get("variant","") == Variants.COUNT else RAIL_MAX
+
 func _advance_hook(m: Dictionary, now: int) -> void:
 	if m.phase != "aim": return
 	var until := mini(now,int(m.due)) if int(m.due) > 0 else now
 	var drive := lever * TRAVEL_SPEED if m.prompt == "" else Vector2.ZERO
-	Motion.advance(m,until,drive,RAIL_MIN,RAIL_MAX)
+	Motion.advance(m,until,drive,RAIL_MIN,_rail_max(m))
 
 func _hook(m: Dictionary) -> Vector2:
 	return Vector2(m.x,m.y) + Motion.offset(m)
@@ -301,7 +309,7 @@ func _grab(m: Dictionary, now: int) -> void:
 	m.lift_slips = false
 	m.edge_catch = false
 	# Stop the trolley at DROP, then predict only the descent to finger contact.
-	Motion.advance(m,int(m.get("motion_time",now)),Vector2.ZERO,RAIL_MIN,RAIL_MAX)
+	Motion.advance(m,int(m.get("motion_time",now)),Vector2.ZERO,RAIL_MIN,_rail_max(m))
 	Motion.begin_drop(m)
 	m.contact_time = now + Motion.CONTACT_MS
 	var stock := Variants.posed_stock(m,int(m.contact_time))
