@@ -79,6 +79,8 @@ func _check_variant_buttons(app) -> void:
 		var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
 		var page := tabs.get_node(game_id)
 		tabs.current_tab = page.get_index()
+		# Godot makes the selected tab visible on its deferred repaint.
+		await process_frame
 		if not _press_menu_button(app,"Variant_" + id.validate_node_name()): return
 		check(app.current_game == null and app.game_test_menu.is_generation_open(),
 			"Picking a cabinet changes Setup without starting a game")
@@ -100,6 +102,7 @@ func _check_variant_buttons(app) -> void:
 	app.game_test_menu.generation_button.pressed.emit()
 	var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
 	tabs.current_tab = tabs.get_node("claw_machine").get_index()
+	await process_frame
 	var reset: Button = tabs.get_current_tab_control().get_node("UseSeed")
 	reset.pressed.emit()
 	_press_menu_button(app,"SetupDone")
