@@ -3232,8 +3232,26 @@ func _advance_presented_bankroll() -> void:
 			and run_state == deferred_embedded_refresh_run_state \
 			and is_same(run_state.current_environment, deferred_embedded_refresh_environment)
 		_sync_presented_bankroll_to_actual()
-		if not deferred_coin_pusher_hud_owns_release:
-			_refresh_runtime_environment_views()
+		if deferred_coin_pusher_hud_owns_release:
+			return
+		# The accepted action already published the ordinary Blackjack table.
+		# When its cards finish, release the wallet without rebuilding the room
+		# catalog and all the surrounding views on the autosave's first frame.
+		if _presented_blackjack_release_is_financial_only():
+			_refresh_financial_hud_if_dirty()
+			return
+		_refresh_runtime_environment_views()
+
+
+func _presented_blackjack_release_is_financial_only() -> bool:
+	return (
+		current_game.get_id() == "blackjack"
+		and not run_state.is_terminal()
+		and not run_state.is_tutorial_run()
+		and not _all_in_result_terminal_check_is_pending()
+		and not run_state.scenario_sequence_present()
+		and not _room_presentation_requires_scenario_finalization()
+	)
 
 
 func _presented_bankroll() -> int:

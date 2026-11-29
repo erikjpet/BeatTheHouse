@@ -78,13 +78,13 @@ func _check_frame_staged_autosave() -> String:
 	# zero beyond the first batch of the most recently inserted value.
 	var run := RunState.new()
 	run.start_new("CORE-STAGED-AUTOSAVE")
-	var snapshot := run.to_save_snapshot_for_encoding()
 	var numbers: Array = []
 	numbers.resize(RunSaveCodec.WEB_SAVE_SIGNED_ZERO_SCAN_BATCH * 2 + 1)
 	numbers.fill(31)
 	numbers[0] = -0.0
-	snapshot["numeric_probe_values"] = numbers
-	var expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(snapshot))
+	run.story_log.append({"type": "test", "numeric_probe_values": numbers})
+	var snapshot := run.capture_web_autosave_snapshot()
+	var expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(run.to_save_snapshot_for_encoding()))
 	if not expected.get("ok", false):
 		return "Could not build the reference autosave."
 	var reference_text := RunSaveCodec._validated_storage_source(expected["packed"]).get_string_from_utf8()
@@ -95,7 +95,10 @@ func _check_frame_staged_autosave() -> String:
 	var path := service.run_save_path(SLOT)
 	if service._begin_web_save(snapshot, SLOT, path, "") != OK:
 		return "Could not begin the frame-staged autosave."
-	for _frame in range(64):
+	# A newer action may change both scalar and nested state before encoding.
+	run.bankroll += 19
+	numbers[0] = 17.0
+	for _frame in range(128):
 		await process_frame
 		var result := service.poll_async_save()
 		if not bool(result.get("completed", false)):
@@ -108,7 +111,7 @@ func _check_frame_staged_autosave() -> String:
 	var installed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not installed is Dictionary or installed.get("run_state", {}).get("data", "") != expected["packed"]["data"]:
 		return "The frame-staged autosave changed the canonical storage bytes."
-	if service._begin_web_save(snapshot, SLOT, path, service._trusted_primary_digest(SLOT, path)) != OK \
+	if service._begin_web_save(run.capture_web_autosave_snapshot(), SLOT, path, service._trusted_primary_digest(SLOT, path)) != OK \
 			or service.wait_for_async_save() != OK or service.async_save_in_flight():
 		return "An explicit save could not drain frame-staged autosave work."
 	return ""

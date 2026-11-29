@@ -199,6 +199,13 @@ func _check_blackjack_redeal_after_payout() -> void:
 	app.test_time = ready_time
 	canvas.surface_simulation_clock_msec = ready_time
 	canvas.surface_presentation_clock_msec = ready_time
+	if not app.presented_bankroll_hold_active:
+		_fail(GAME, "settlement did not hold the wallet until the table reveal")
+		return
+	app._advance_presented_bankroll()
+	if app.presented_bankroll_hold_active or int(canvas.state.get("bankroll", -1)) != app._presented_game_funds():
+		_fail(GAME, "finishing the table reveal did not update the displayed wallet")
+		return
 	canvas.set_process(true)
 	for _frame in range(12):
 		await process_frame

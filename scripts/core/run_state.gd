@@ -15958,8 +15958,17 @@ func to_save_snapshot_for_encoding(detach_for_worker: bool = false) -> Dictionar
 	var snapshot := _save_snapshot(false, false, true)
 	if not detach_for_worker:
 		return snapshot
-	# The save projection copies outer containers for synchronous encoding.
-	# Own their mutable descendants before a writer can traverse them off-thread.
+	return _detach_save_snapshot(snapshot)
+
+
+func capture_web_autosave_snapshot() -> Dictionary:
+	# Capture this generation before another player action. The Web save job
+	# projects the owned active room on a later frame.
+	return _detach_save_snapshot(_save_snapshot(false, false, true, true, true))
+
+
+func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
+	# Own mutable descendants before a writer traverses them after capture.
 	# Town snapshots already own the index of immutable seeded definitions.
 	var town: Dictionary = snapshot["town_state"]
 	var living_world: Dictionary = town.get("living_world", {})
@@ -15980,7 +15989,7 @@ func to_travel_preview_snapshot() -> Dictionary:
 	return _save_snapshot(false, true)
 
 
-func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview: bool, for_encoding: bool = false, include_world: bool = true) -> Dictionary:
+func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview: bool, for_encoding: bool = false, include_world: bool = true, defer_active_room: bool = false) -> Dictionary:
 	var preview_heat_history: Array = []
 	if travel_preview:
 		var preview_heat_sample: Dictionary = {}
@@ -16015,7 +16024,7 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(false),
 		"drunk_distortion_suppression_turns": drunk_distortion_suppression_turns,
-		"current_environment": environment_context_snapshot(current_environment) if travel_preview else _environment_for_persistent_storage(current_environment, false, true),
+		"current_environment": environment_context_snapshot(current_environment) if travel_preview else current_environment if defer_active_room else _environment_for_persistent_storage(current_environment, false, true),
 		"world_map": {} if not include_world else WorldMap.normalize_topology(world_map) if travel_preview else _owned_world_map_for_save_snapshot(world_map, for_encoding),
 		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
 		"scenario_recent_by_archetype": scenario_recent_by_archetype.duplicate(false),

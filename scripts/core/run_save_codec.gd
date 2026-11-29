@@ -26,6 +26,7 @@ const STORAGE_HASH_KEY := "sha256"
 const STORAGE_SIZE_KEY := "uncompressed_bytes"
 const STORAGE_FORMAT := "json-zstd-z85-v1"
 const MAX_STORAGE_BYTES := 32 * 1024 * 1024
+const WEB_SAVE_ENCODE_BUDGET_USEC := 5000
 const WEB_SAVE_SIGNED_ZERO_SCAN_BATCH := 2048
 # Godot4.6 core/typedefs.h MAX_RECURSION; equality remains the first gate.
 const NATIVE_EQUALITY_MAX_RECURSION := 100
@@ -93,6 +94,43 @@ static func encode(runtime_state: Dictionary) -> Dictionary:
 	var fingerprints: Dictionary = {}
 	var encoded_value: Variant = _encode_value(runtime_state, registry, fingerprints, false)
 	var encoded: Dictionary = encoded_value as Dictionary if typeof(encoded_value) == TYPE_DICTIONARY else {}
+	return _finish_encoding(encoded, registry)
+
+
+static func begin_snapshot_encoding(snapshot: Dictionary) -> Dictionary:
+	return {
+		"snapshot": snapshot,
+		"keys": snapshot.keys(),
+		"cursor": 0,
+		"encoded": {},
+		"registry": {},
+		"fingerprints": {},
+	}
+
+
+# Web polling yields between save roots and compacts the finished registry on
+# its own frame. An explicit durability boundary can drain the same work.
+static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> Dictionary:
+	var snapshot: Dictionary = job["snapshot"]
+	var keys: Array = job["keys"]
+	var encoded: Dictionary = job["encoded"]
+	var registry: Dictionary = job["registry"]
+	var fingerprints: Dictionary = job["fingerprints"]
+	var cursor: int = job["cursor"]
+	if cursor == keys.size():
+		return _finish_encoding(encoded, registry)
+	var started := Time.get_ticks_usec()
+	while cursor < keys.size():
+		var key: Variant = keys[cursor]
+		encoded[key] = _encode_dictionary_child(snapshot, key, registry, fingerprints, false)
+		cursor += 1
+		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+			break
+	job["cursor"] = cursor
+	return _finish_encoding(encoded, registry) if drain else {}
+
+
+static func _finish_encoding(encoded: Dictionary, registry: Dictionary) -> Dictionary:
 	_compact_environment_registry_deltas(registry)
 	encoded[CODEC_KEY] = CODEC_VERSION
 	encoded[REGISTRY_KEY] = registry
@@ -515,14 +553,8 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 		if not inside_environment and _looks_like_environment(source):
 			return _encode_environment_reference(source, registry, fingerprints)
 		var encoded_dict: Dictionary = {}
-		for key_value in source.keys():
-			var key := str(key_value)
-			var child: Variant = source.get(key_value)
-			if key == SEEDED_SCENARIO_DEFINITIONS_KEY and typeof(child) == TYPE_DICTIONARY:
-				encoded_dict[key_value] = _encode_seeded_scenario_definitions(child as Dictionary)
-			else:
-				var crew_encounters := key == "encounters" and source.has("recruitment_schema_version")
-				encoded_dict[key_value] = _encode_exact_integers(child) if key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY or crew_encounters else _encode_value(child, registry, fingerprints, inside_environment)
+		for key_value in source:
+			encoded_dict[key_value] = _encode_dictionary_child(source, key_value, registry, fingerprints, inside_environment)
 		return encoded_dict
 	if typeof(value) == TYPE_ARRAY:
 		var source_array: Array = value
@@ -533,6 +565,17 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 	if typeof(value) >= TYPE_PACKED_BYTE_ARRAY:
 		return value.duplicate()
 	return value
+
+
+static func _encode_dictionary_child(source: Dictionary, key_value: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
+	var key := str(key_value)
+	var child: Variant = source[key_value]
+	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
+		return _encode_seeded_scenario_definitions(child)
+	var crew_encounters := key == "encounters" and source.has("recruitment_schema_version")
+	if key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY or crew_encounters:
+		return _encode_exact_integers(child)
+	return _encode_value(child, registry, fingerprints, inside_environment)
 
 
 static func _owned_encoded_leaf(value: Variant) -> Variant:

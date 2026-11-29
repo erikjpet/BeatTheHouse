@@ -100,7 +100,7 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 		return ERR_BUSY
 	var clean_slot := _slot_id(slot_id)
 	var save_in_frames := OS.has_feature("web") and OS.has_feature("nothreads")
-	var runtime_snapshot := run_state.to_save_snapshot_for_encoding(not save_in_frames)
+	var runtime_snapshot := run_state.capture_web_autosave_snapshot() if save_in_frames else run_state.to_save_snapshot_for_encoding(true)
 	var path := run_save_path(clean_slot)
 	var backup_path := backup_save_path(clean_slot)
 	# A prior installed generation can be reused only if the worker finds those
@@ -122,21 +122,18 @@ func async_save_in_flight() -> bool:
 	return async_task_id >= 0 or not _web_save_job.is_empty()
 
 
-# No-thread Web exports run WorkerThreadPool.add_task synchronously. Capture
-# and encode before yielding: the codec owns all output containers, so later
-# frame/input mutations cannot change this generation. Serialization, signed
-# zero scanning, packing, validation and install occupy separate frames. Each
-# validation proof binds the exact owned compressed envelope.
+# No-thread Web exports run WorkerThreadPool.add_task synchronously. The caller
+# captures an owned generation. Project, encode, pack, validate and install it
+# over subsequent frames while the live run keeps advancing.
 # Foundation retains its existing single coalesced newer dirty generation.
 func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String, primary_digest: String) -> Error:
 	if async_save_in_flight():
 		return ERR_BUSY
-	var encoded := RunSaveCodecScript.encode(runtime_snapshot)
 	async_result_box = {"error": ERR_BUSY, "slot_id": slot_id}
 	async_slot_id = slot_id
 	_web_save_job = {
-		"phase": "serialize",
-		"encoded": encoded,
+		"phase": "project_room",
+		"snapshot": runtime_snapshot,
 		"act": maxi(1, int(runtime_snapshot.get("act", 1))),
 		"path": path,
 		"primary_digest": primary_digest,
@@ -147,6 +144,21 @@ func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String
 
 func _advance_web_save_step(drain: bool = false) -> void:
 	var phase := str(_web_save_job.get("phase", ""))
+	if phase == "project_room":
+		var snapshot: Dictionary = _web_save_job["snapshot"]
+		snapshot["current_environment"] = RunState._environment_for_persistent_storage(snapshot.get("current_environment", {}), false, true)
+		_web_save_job["encoding"] = RunSaveCodecScript.begin_snapshot_encoding(snapshot)
+		_web_save_job.erase("snapshot")
+		_web_save_job["phase"] = "encode"
+		return
+	if phase == "encode":
+		var encoded := RunSaveCodecScript.advance_snapshot_encoding(_web_save_job["encoding"], drain)
+		if encoded.is_empty():
+			return
+		_web_save_job["encoded"] = encoded
+		_web_save_job.erase("encoding")
+		_web_save_job["phase"] = "serialize"
+		return
 	if phase == "serialize":
 		_web_save_job["packing"] = RunSaveCodecScript.begin_storage_pack(_web_save_job.get("encoded", {}))
 		_web_save_job.erase("encoded")
@@ -262,7 +274,7 @@ func wait_for_async_save() -> Error:
 	if not _web_save_job.is_empty():
 		# Explicit Save/Continue/clear/navigation boundaries still drain and wait.
 		# This explicit barrier drains the remaining signed-zero scan in one step.
-		for _step in range(5):
+		for _step in range(7):
 			if str(_web_save_job.get("phase", "")) == "done":
 				break
 			_advance_web_save_step(true)
