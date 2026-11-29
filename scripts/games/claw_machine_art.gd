@@ -150,7 +150,6 @@ static func draw_chute(s) -> void:
 	s.draw_line(Cabinet.project(left,far),Cabinet.project(right,far),BRASS,2)
 	s.draw_line(Cabinet.project(left,far),Cabinet.project(left,near),BLUE.darkened(0.2),2)
 	s.draw_line(Cabinet.project(left,near),Cabinet.project(right,near),CHROME.darkened(0.25),2)
-	label(s,"CHUTE",Rect2(floor_point(CHUTE_MOUTH.get_center())-Vector2(21,6),Vector2(42,12)),8,BRASS)
 
 
 static func window(s, t: float) -> void:
