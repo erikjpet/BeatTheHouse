@@ -2,6 +2,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 
+const Variants := preload("res://scripts/games/claw_variants.gd")
 const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 
 static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool, disabled: bool, time: float) -> void:
@@ -9,10 +10,11 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	var size := Vector2(height*0.84,height)
 	var rect := Rect2(Vector2(space.get_center().x-size.x/2,space.end.y-height).round(),size)
 	var ink := Color("#171622")
-	var kind := str(object.get("source_id",""))
+	var visual: Dictionary = object.get("visual_state", {})
+	var kind := str(visual.get("variant", Variants.LAST_STOP))
 	var enamel := Color("#984451")
-	if kind == "lucky_orbit": enamel = Color("#454e81")
-	elif kind == "count_room_claw": enamel = Color("#30645c")
+	if kind == Variants.ORBIT: enamel = Color("#454e81")
+	elif kind == Variants.COUNT: enamel = Color("#30645c")
 	var cream := Color("#ffdfa4")
 	Kit.draw_base_shadow(c,rect,Color("#99715b"))
 	# Use the close-up's cabinet corners, simplified for the room's pixel density.
@@ -31,13 +33,13 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	c.draw_colored_polygon(view*Cabinet.panel(left,right,0,1),Color("#615b63"))
 	c.draw_colored_polygon(view*Cabinet.panel(Vector2(25,glass-1),left,0,1),Color("#334851"))
 	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,glass),Vector2(418,Cabinet.FLOOR_Y),0,1),Color("#2e4852"))
-	if kind == "lucky_orbit":
+	if kind == Variants.ORBIT:
 		var disk := PackedVector2Array()
 		for i in 24:
 			var a := TAU*i/24
 			disk.append(view*Cabinet.project(Vector2(220+80*cos(a),Cabinet.FLOOR_Y),0.5+0.28*sin(a)))
 		c.draw_colored_polygon(disk,Color("#847996"))
-	elif kind == "count_room_claw":
+	elif kind == Variants.COUNT:
 		var wheel := view*Vector2(188,137)
 		c.draw_circle(wheel,height*0.052,cream)
 		for i in 8:

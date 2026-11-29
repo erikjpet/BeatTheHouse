@@ -96,7 +96,7 @@
 		"display_name": "Claw Machines",
 		"description": "Last Stop, Lucky Orbit, and The Count Room.",
 		"default_enabled": true,
-		"game_ids": ["claw_machine", "lucky_orbit", "count_room_claw"],
+		"game_ids": ["claw_machine"],
 		"item_ids": []
 	},
 	{

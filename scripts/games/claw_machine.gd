@@ -27,15 +27,16 @@ const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) -> Dictionary:
+	var variant := str(rng.pick(Variants.CABINET_ORDER, Variants.LAST_STOP))
 	var stock := []
-	if get_id() in [Variants.ORBIT, Variants.COUNT]:
-		stock = Variants.stock_cabinet(get_id(),run,library,rng)
+	if variant in [Variants.ORBIT, Variants.COUNT]:
+		stock = Variants.stock_cabinet(variant,run,library,rng)
 	else:
 		_append_prizes(stock, run, rng, 0)
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
-	var m := {"variant":get_id(), "version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
+	var m := {"variant":variant, "version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
 	Variants.sync_hour(m,run,0)
@@ -68,6 +69,12 @@ func _upgrade_stock(m: Dictionary, run: RunState) -> void:
 
 func _machine(env: Dictionary) -> Dictionary:
 	return env.get("game_states", {}).get(get_id(), {})
+
+func environment_object_state(_run: RunState, env: Dictionary) -> Dictionary:
+	var machine := _machine(env)
+	if machine.is_empty(): return {}
+	var variant := str(machine.get("variant", Variants.LAST_STOP))
+	return {"display_name": Variants.NAMES.get(variant, "Last Stop Claw"), "visual_state": {"variant": variant}}
 
 func enter(run: RunState, env: Dictionary) -> Dictionary:
 	_reset_controls()

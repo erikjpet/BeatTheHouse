@@ -1,8 +1,11 @@
 extends RefCounted
 
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
+const LAST_STOP := "claw_machine"
 const ORBIT := "lucky_orbit"
 const COUNT := "count_room_claw"
+const CABINET_ORDER := [LAST_STOP, ORBIT, COUNT]
+const NAMES := {LAST_STOP: "Last Stop Claw", ORBIT: "Lucky Orbit", COUNT: "The Count Room"}
 const LEFT := Vector2i(0,5)
 const RIGHT := Vector2i(10,5)
 const CENTER := Vector2(5.5,3.0)

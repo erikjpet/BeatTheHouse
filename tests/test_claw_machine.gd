@@ -30,16 +30,22 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	app.game_library_button.pressed.emit()
 	var tile: Button = app.game_test_menu.find_child("Launch_claw_machine", true, false)
-	check(tile != null, "Games contains the Last Stop Claw cartridge")
+	check(tile != null and app.game_test_menu.find_child("Launch_lucky_orbit",true,false) == null
+		and app.game_test_menu.find_child("Launch_count_room_claw",true,false) == null,
+		"All three cabinets share one Claw Machine cartridge")
 	if tile != null:
+		app.game_test_seed_input.text = "PRACTICE"
 		tile.pressed.emit()
 		await process_frame
 		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
 			var run: RunState = app.run_state
-			run.add_suspicion("test_cashier_attention",38,"behavior",true)
-			_play(app, run)
-	_check_variants(app)
+			var variant := str(run.current_environment.game_states.claw_machine.variant)
+			check(variant == Variants.LAST_STOP, "The PRACTICE seed generates Last Stop Claw")
+			if variant == Variants.LAST_STOP:
+				run.add_suspicion("test_cashier_attention",38,"behavior",true)
+				_play(app, run)
+			await _check_variants(app,tile)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -47,20 +53,31 @@ func _run() -> void:
 	print("Claw playtest assertions: ",failures)
 	quit(0 if failures.is_empty() else 1)
 
-func _check_variants(app) -> void:
-	for id: String in [Variants.ORBIT,Variants.COUNT]:
-		var button: Button = app.game_test_menu.find_child("Launch_"+id,true,false)
-		check(button != null,"The cabinet appears in Games: "+id)
-		var run := RunState.new()
-		run.from_dict(app.run_state.to_dict())
-		run.bankroll = 80
-		var game = load("res://scripts/games/claw_machine.gd").new()
-		game.setup(app.library.game(id),app.library)
-		var env := {"id":"practice_"+id,"game_states":{}}
+func _check_variants(app, tile: Button) -> void:
+	var orbit_stock := []
+	for seed_text: String in ["3", "1", "3"]:
+		app.back_to_environment()
+		app.game_test_seed_input.text = seed_text
+		tile.pressed.emit()
+		await process_frame
+		var game: GameModule = app.current_game
+		if game == null or game.get_id() != "claw_machine":
+			check(false,"The single cartridge launches every seeded cabinet")
+			return
+		var run: RunState = app.run_state
+		var env: Dictionary = run.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var id := str(m.variant)
+		var expected := Variants.COUNT if seed_text == "1" else Variants.ORBIT
+		check(id == expected and game.environment_object_state(run,env).visual_state.variant == expected,
+			"The seed selects the same cabinet for play and room art")
+		if id != expected: return
+		if id == Variants.ORBIT:
+			if not orbit_stock.is_empty():
+				check(orbit_stock == m.stock,"Replaying the same seed reproduces the cabinet and prizes")
+				return
+			orbit_stock = m.stock.duplicate(true)
 		var rng := run.create_rng()
-		var m: Dictionary = game.generate_environment_state(run,env,rng)
-		env.game_states[id] = m
-		game.enter(run,env)
 		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
 		var t := 18000
 		if id == Variants.COUNT:
