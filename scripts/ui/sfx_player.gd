@@ -133,6 +133,7 @@ const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"jackpot": true, "jackpot_buffalo": true, "jackpot_digital": true,
 	"lose": true,
 }
+const CLAW_DELIVERY_EVENTS := ["coin_pusher_coin_metal", "coin_pusher_tray", "coin_pusher_chirp"]
 const ROULETTE_RIM_TIMES := [0.42, 0.82, 1.26, 1.78, 2.34, 2.94, 3.32]
 const ROULETTE_SCATTER_TIMES := [3.66, 3.86, 4.08, 4.32]
 const MUSIC_DIRECTOR_CUES := {
@@ -2006,7 +2007,7 @@ func _remove_from_prewarm_queue(event_id: String) -> void:
 
 func _has_native_event_master(event_id: String) -> bool:
 	return not OS.has_feature("web") and (
-		NATIVE_SLOT_DELIVERY_EVENTS.has(event_id) or ROULETTE_PREWARM_EVENTS.has(event_id)
+		NATIVE_SLOT_DELIVERY_EVENTS.has(event_id) or ROULETTE_PREWARM_EVENTS.has(event_id) or CLAW_DELIVERY_EVENTS.has(event_id)
 	)
 
 
