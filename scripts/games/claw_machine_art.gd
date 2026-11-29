@@ -57,7 +57,8 @@ static func draw(s, state: Dictionary) -> bool:
 	s.draw_rect(Rect2(809,170,90,24),INK)
 	s.surface_label_centered_plain("WATCHING" if watched else "Turned away",Rect2(809,170,90,24),13,AMBER if watched else TEAL)
 	if watched:
-		s.surface_label_centered_plain("%d clean to clear" % int(m.watch),Rect2(789,194,110,19),10,PAPER)
+		s.draw_rect(Rect2(809,194,90,19),INK)
+		s.surface_label_centered_plain("%d clean to clear" % int(m.watch),Rect2(809,194,90,19),11,PAPER)
 	var origin := bed(int(m.x),int(m.y))
 	var elapsed := clampf(float(now-int(m.get("started",now))) / 950.0,0.0,1.0)
 	var head := Vector2(origin.x,109)
@@ -116,6 +117,11 @@ static func draw(s, state: Dictionary) -> bool:
 				if int(p.y) == row:
 					var pos := bed(int(p.x),row)
 					s.surface_add_exact_hit(Rect2(pos-Vector2(19,32),Vector2(38,30)), "claw_grid", (row-1)*10+int(p.x)-1)
+	if m.phase == "idle":
+		for i in m.stock.size():
+			var prize: Dictionary = m.stock[i]
+			var pos := bed(int(prize.x),int(prize.y))
+			s.surface_add_exact_hit(Rect2(pos-Vector2(22,36),Vector2(44,39)), "claw_prize", i)
 	if m.phase == "idle" and not s.reduce_motion and not m.stock.is_empty():
 		var ghost := fmod(now / 1000.0, 7.0)
 		if ghost > 2 and ghost < 4.2:
@@ -124,7 +130,7 @@ static func draw(s, state: Dictionary) -> bool:
 	var text := str(m.message)
 	if m.prompt in ["claw_rock","claw_hold"]:
 		text = "Cashier %s. Heat %d → %d (+%d)%s" % ["watching" if watched else "turned away", int(state.shown_heat), int(state.risk), int(state.stage_heat), " · Police capture at 100" if int(state.risk)>=100 else ""]
-	elif m.prompt == "claw_forfeit": text = "Leave this paid play? The $5 stays spent and the cashier keeps watching."
+	elif m.prompt == "claw_forfeit": text = "Leave this paid play? The $5 stays spent. The cashier’s attention stays the same."
 	elif m.phase == "aim" and int(m.due)>0:
 		text = "%ds  ·  %s" % [ceili(maxf(0.0,float(int(m.due)-now)/1000.0)),text]
 	s.draw_rect(Rect2(0,321,900,32),INK)

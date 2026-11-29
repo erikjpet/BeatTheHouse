@@ -131,10 +131,12 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 			m.dir = index
 			return _changed()
 		return {"handled": true}
-	if action == "claw_inspect" and m.phase in ["aim","idle"] and not m.stock.is_empty():
-		m.selection = (int(m.selection) + 1) % m.stock.size()
-		var item := int(m.stock[int(m.selection)].item)
-		m.message = NAMES[item] + " · " + GUIDE[item]
+	if action in ["claw_inspect", "claw_prize"] and m.phase in ["aim","idle"] and not m.stock.is_empty():
+		m.selection = index if action == "claw_prize" and index in range(m.stock.size()) else (int(m.selection) + 1) % m.stock.size()
+		var prize: Dictionary = m.stock[int(m.selection)]
+		var item := int(prize.item)
+		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
+		m.message = NAMES[item] + " · " + GUIDE[item] + " · " + grip
 		return _changed()
 	if action in ["claw_play", "claw_drop", "claw_carry"]:
 		return _direct(action)
@@ -291,7 +293,18 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			_finish(m, run, deltas, true)
 		_:
 			return {"ok":false}
-	var result := GameModule.build_canonical_owned_action_result({"game_id":get_id(),"source_id":get_id(),"action_id":action,"action_kind":kind,"stake":FEE,"environment_id":env.get("id",""),"deltas":deltas,"message":m.message})
+	var paid := action == "claw_play"
+	var ended_play: bool = m.phase == "idle"
+	var receipt := {
+		"type":"game_action", "game_id":get_id(), "source_id":get_id(),
+		"action_id":action, "action_kind":kind, "environment_id":env.get("id",""),
+		"environment_archetype_id":env.get("archetype_id",""), "attempt":int(m.attempt),
+		"bankroll_delta":int(deltas.get("bankroll_delta",0)), "suspicion_delta":int(deltas.get("suspicion_delta",0)),
+		"stake":FEE if paid else 0, "message":m.message
+	}
+	if paid or ended_play or kind == "cheat":
+		deltas.story_log = [receipt.duplicate()]
+	var result := GameModule.build_canonical_owned_action_result(receipt.merged({"deltas":deltas}))
 	if kind == "cheat":
 		result.surface_audio_cue = "attendant_glance"
 	elif action == "claw_drop":
@@ -339,7 +352,7 @@ func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 	var actions: Array = []
 	for hit: Dictionary in canvas.hit_regions:
 		var id := str(hit.get("action",""))
-		if id not in ["claw_grid","claw_dir","claw_stick"] and not actions.has(id):
+		if id not in ["claw_grid","claw_dir","claw_stick","claw_prize"] and not actions.has(id):
 			actions.append(id)
 	if actions.is_empty(): return []
 	if key == KEY_TAB:

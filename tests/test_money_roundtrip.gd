@@ -432,6 +432,8 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 
 func _finish(game_id: String, _boundary: Dictionary) -> bool:
 	match game_id:
+		"claw_machine":
+			await _click("claw_drop")
 		"blackjack":
 			# Let the dealt cards finish before attempting the live decision.
 			for _step in range(8):
