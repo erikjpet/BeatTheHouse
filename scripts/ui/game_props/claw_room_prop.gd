@@ -12,16 +12,21 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	var cream := Color("#ffdfa4")
 	Kit.draw_base_shadow(c,rect,Color("#99715b"))
 	# Use the close-up's cabinet corners, simplified for the room's pixel density.
-	var view := Transform2D(0.0, size / Cabinet.DESIGN, 0.0, rect.position)
+	# Fit the whole fixture in its room slot, including the roof above the close-up.
+	var roof_y := Cabinet.project(Cabinet.ROOF_LEFT,1).y
+	var full_scale := size / Vector2(Cabinet.DESIGN.x, Cabinet.DESIGN.y-roof_y)
+	var view := Transform2D(0.0, full_scale, 0.0, rect.position-Vector2(0,roof_y)*full_scale)
 	c.draw_colored_polygon(view*Cabinet.panel(Cabinet.ROOF_RIGHT,Vector2(418,434),0,1),Color("#432a37"))
-	c.draw_rect(view*Rect2(12,48,406,386),ink)
-	c.draw_rect(view*Rect2(17,54,396,374),Color("#984451"))
-	c.draw_rect(view*Rect2(25,85,380,218),Color("#213a4b"))
+	var top := Cabinet.ROOF_Y
+	var glass := Cabinet.GLASS_TOP
+	c.draw_rect(view*Rect2(12,top,406,434-top),ink)
+	c.draw_rect(view*Rect2(17,top+6,396,428-(top+6)),Color("#984451"))
+	c.draw_rect(view*Rect2(25,glass-2,380,Cabinet.FLOOR_Y-(glass-2)),Color("#213a4b"))
 	var left := Vector2(Cabinet.GLASS_LEFT,Cabinet.FLOOR_Y)
 	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
 	c.draw_colored_polygon(view*Cabinet.panel(left,right,0,1),Color("#615b63"))
-	c.draw_colored_polygon(view*Cabinet.panel(Vector2(25,86),left,0,1),Color("#334851"))
-	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,87),Vector2(418,303),0,1),Color("#2e4852"))
+	c.draw_colored_polygon(view*Cabinet.panel(Vector2(25,glass-1),left,0,1),Color("#334851"))
+	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,glass),Vector2(418,Cabinet.FLOOR_Y),0,1),Color("#2e4852"))
 	for prize in [Vector2(117,0.27),Vector2(287,0.67)]:
 		var ground := Cabinet.project(Vector2(prize.x,Cabinet.FLOOR_Y),prize.y)
 		var dims := Vector2(37,27)*Cabinet.depth_scale(prize.y)
@@ -33,9 +38,9 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	for side in [-1,1]:
 		c.draw_line(view*head,view*(head+Vector2(side*23,28)*Cabinet.depth_scale(0.54)),cream,maxf(1,height*0.016))
 	c.draw_colored_polygon(view*Cabinet.panel(Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,1),Color("#61777c"))
-	c.draw_rect(view*Rect2(14,46,403,40),cream)
-	c.draw_rect(view*Rect2(22,51,386,29),Color("#214c52"))
-	c.draw_rect(view*Rect2(67,61,166,6),cream)
+	c.draw_rect(view*Rect2(14,top-2,403,40),cream)
+	c.draw_rect(view*Rect2(22,top+3,386,29),Color("#214c52"))
+	c.draw_rect(view*Rect2(67,top+13,166,6),cream)
 
 	var near_left := Cabinet.SHELF_LEFT
 	var near_right := Cabinet.SHELF_RIGHT

@@ -4,7 +4,7 @@ const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const CLAW_SHADOW := preload("res://assets/art/games/claw_shadow.tres")
-const TAG := Rect2(266,51,136,31)
+const TAG := Rect2(266,Cabinet.ROOF_Y+3,136,31)
 const CLOCK := Rect2(263,321,58,41)
 const DIGIT_MASK := [0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
 const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2),
@@ -85,13 +85,13 @@ static func body(s) -> void:
 	for y in range(382,416,6):
 		var slot := Vector2(418,y)
 		s.draw_line(Cabinet.project(slot,0.18),Cabinet.project(slot,0.78),INK,2)
-	plate(s,Rect2(12,82,406,352),ENAMEL,BRASS)
+	plate(s,Rect2(12,Cabinet.GLASS_TOP-5,406,434-(Cabinet.GLASS_TOP-5)),ENAMEL,BRASS)
 	box(s,19,434,390,2,BRASS)
 
 
 static func trim(s, t: float) -> void:
 	# The side glass and the front mullion sit in front of the mechanism.
-	var side_top := Vector2(418,87)
+	var side_top := Vector2(418,Cabinet.GLASS_TOP)
 	var side_sill := Vector2(418,Cabinet.FLOOR_Y)
 	depth_panel(s,side_top,side_sill,0,1,Color(0.30,0.54,0.61,0.16))
 	for edge in [side_top,side_sill]:
@@ -99,31 +99,23 @@ static func trim(s, t: float) -> void:
 		s.draw_line(edge,Cabinet.project(edge,1),BLUE,2)
 	s.draw_line(Cabinet.project(side_top,1),Cabinet.project(side_sill,1),CHROME.darkened(0.35),2)
 	for x in [14,411]:
-		box(s,x,84,6,348,SHADE)
-		box(s,x+1,87,2,216,CHROME)
-		for y in [91,297,373,425]: rivet(s,x,y)
-	# Pressed metal roof, attached to the same top corners as the side skin.
-	var left := Cabinet.ROOF_LEFT
-	var right := Cabinet.ROOF_RIGHT
-	depth_panel(s,left,right,0,1,Color("#51676b"))
-	depth_panel(s,left,right,0.93,1,CHROME)
-	depth_panel(s,left,right,0.04,0.10,BLUE)
-	for x in [24,401]:
-		s.draw_line(Cabinet.project(Vector2(x,48),0.14),Cabinet.project(Vector2(x,48),0.91),BLUE,2)
-	for i in 5:
-		var depth := 0.29 + i*0.09
-		s.draw_line(Cabinet.project(Vector2(304,48),depth),Cabinet.project(Vector2(365,48),depth),INK,2)
-	s.draw_line(right,Cabinet.project(right,1),BRASS,2)
-	plate(s,Rect2(10,47,410,41),SHADE,CHROME)
-	plate(s,Rect2(17,47,397,38),RED,BRASS)
-	plate(s,Rect2(25,45,382,39),Color("#204850"),CREAM)
+		box(s,x,Cabinet.GLASS_TOP-3,6,435-Cabinet.GLASS_TOP,SHADE)
+		box(s,x+1,Cabinet.GLASS_TOP,2,Cabinet.FLOOR_Y-Cabinet.GLASS_TOP,CHROME)
+		for y in [int(Cabinet.GLASS_TOP)+4,297,373,425]: rivet(s,x,y)
+	# The close-up starts at the marquee. Only the front lip of the roof is in view.
+	var top := Cabinet.ROOF_Y
+	var visible_depth := top / (top - Cabinet.project(Cabinet.ROOF_LEFT,1).y)
+	depth_panel(s,Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,visible_depth,BLUE)
+	plate(s,Rect2(10,top-1,410,41),SHADE,CHROME)
+	plate(s,Rect2(17,top-1,397,38),RED,BRASS)
+	plate(s,Rect2(25,top-3,382,39),Color("#204850"),CREAM)
 	for i in 19:
 		var x := 30+i*20
 		var lit := posmod(i-floori(t*3.2),5) in [0,1]
-		box(s,x,48,5,2,CREAM if lit else BRASS)
-		box(s,x,80,5,2,CREAM if lit else BRASS)
-	label(s,"LAST STOP",Rect2(34,51,100,28),17,CREAM)
-	label(s,"CLAW",Rect2(135,48,116,34),28,CREAM)
+		box(s,x,top,5,2,CREAM if lit else BRASS)
+		box(s,x,top+32,5,2,CREAM if lit else BRASS)
+	label(s,"LAST STOP",Rect2(34,top+3,100,28),17,CREAM)
+	label(s,"CLAW",Rect2(135,top,116,34),28,CREAM)
 
 
 static func bed_plan(x: float, y: float) -> Vector2:
@@ -166,7 +158,8 @@ static func window(s, t: float) -> void:
 	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
 	var back_left := Cabinet.project(left,1)
 	var back_right := Cabinet.project(right,1)
-	var back_top := Cabinet.project(Vector2(Cabinet.GLASS_LEFT,85),1)
+	var left_top := Vector2(Cabinet.GLASS_LEFT,Cabinet.GLASS_TOP-2)
+	var back_top := Cabinet.project(left_top,1)
 	s.draw_rect(Rect2(back_top,back_right-back_top),Color("#24384a"))
 
 	# The sunset is printed on the back wall and meets the rear edge of the bed.
@@ -183,10 +176,9 @@ static func window(s, t: float) -> void:
 	for i in 4: s.draw_rect(mural*Rect2(137+i*64,85+(i%2)*11,2,2),Color("#a5a4a0"))
 
 	# Through the front glass the inside of the left wall is visible.
-	var left_top := Vector2(Cabinet.GLASS_LEFT,85)
 	s.draw_polygon(PackedVector2Array([left_top,back_top,back_left,left]),
 			PackedColorArray([Color("#273744"),Color("#314953"),Color("#41505b"),Color("#2d3c48")]))
-	for y in [107,247,296]:
+	for y in [Cabinet.GLASS_TOP+20,247,296]:
 		var seam := Vector2(Cabinet.GLASS_LEFT,y)
 		s.draw_line(seam,Cabinet.project(seam,1),BLUE.darkened(0.35),2)
 	s.draw_line(back_top,back_left,BLUE,3)
@@ -211,8 +203,8 @@ static func window(s, t: float) -> void:
 			var foot := Cabinet.project(rail,depth)
 			s.draw_rect(Rect2(foot-Vector2(2,1),Vector2(4,3)),BRASS)
 	var lamp := 0.62+0.12*sin(t*2.0)
-	box(s,25,88,380,3,INK)
-	box(s,28,89,374,1,Color(0.71,0.94,0.89,lamp))
+	box(s,25,Cabinet.GLASS_TOP+1,380,3,INK)
+	box(s,28,Cabinet.GLASS_TOP+2,374,1,Color(0.71,0.94,0.89,lamp))
 
 
 static func return_position(gantry: Vector2, progress: float) -> Vector2:
