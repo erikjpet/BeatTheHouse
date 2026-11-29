@@ -89,8 +89,8 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 
 # Captures one RunState generation. Threaded builds project and install on a
 # worker. No-thread Web builds own the encoded generation before yielding, then
-# pack, validate bytes/JSON and atomically install on separate frames. FoundationMain coalesces newer
-# dirty generations while this one bounded job is in flight.
+# stage packing, byte/JSON validation and atomic install across frames.
+# FoundationMain coalesces newer dirty generations while this one job is in flight.
 func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	if run_state == null:
 		return ERR_INVALID_PARAMETER
@@ -124,9 +124,9 @@ func async_save_in_flight() -> bool:
 
 # No-thread Web exports run WorkerThreadPool.add_task synchronously. Capture
 # and encode before yielding: the codec owns all output containers, so later
-# frame/input mutations cannot change this generation. Keep one job, with two
-# remaining bounded phases (pack, bytes/hash, JSON roots, atomic install), one
-# per frame. Each proof binds the exact owned compressed envelope.
+# frame/input mutations cannot change this generation. Serialization, signed
+# zero scanning, packing, validation and install occupy separate frames. Each
+# validation proof binds the exact owned compressed envelope.
 # Foundation retains its existing single coalesced newer dirty generation.
 func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String, primary_digest: String) -> Error:
 	if async_save_in_flight():
@@ -135,7 +135,7 @@ func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String
 	async_result_box = {"error": ERR_BUSY, "slot_id": slot_id}
 	async_slot_id = slot_id
 	_web_save_job = {
-		"phase": "pack",
+		"phase": "serialize",
 		"encoded": encoded,
 		"act": maxi(1, int(runtime_snapshot.get("act", 1))),
 		"path": path,
@@ -145,12 +145,19 @@ func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String
 	return OK
 
 
-func _advance_web_save_step() -> void:
+func _advance_web_save_step(drain: bool = false) -> void:
 	var phase := str(_web_save_job.get("phase", ""))
-	if phase == "pack":
-		var packed := RunSaveCodecScript.pack_for_storage(_web_save_job.get("encoded", {}))
-		var payload_result := _payload_from_storage_pack(packed, int(_web_save_job.get("act", 1)), async_slot_id)
+	if phase == "serialize":
+		_web_save_job["packing"] = RunSaveCodecScript.begin_storage_pack(_web_save_job.get("encoded", {}))
 		_web_save_job.erase("encoded")
+		_web_save_job["phase"] = "pack"
+		return
+	if phase == "pack":
+		var packed := RunSaveCodecScript.advance_storage_pack(_web_save_job["packing"], drain)
+		if packed.is_empty():
+			return
+		var payload_result := _payload_from_storage_pack(packed, int(_web_save_job.get("act", 1)), async_slot_id)
+		_web_save_job.erase("packing")
 		if not bool(payload_result.get("ok", false)):
 			async_result_box = payload_result
 			_web_save_job["phase"] = "done"
@@ -254,11 +261,11 @@ func _finish_async_save_result() -> Dictionary:
 func wait_for_async_save() -> Error:
 	if not _web_save_job.is_empty():
 		# Explicit Save/Continue/clear/navigation boundaries still drain and wait.
-		# Four finite remaining phases; do not create an unbounded queue.
-		for _step in range(4):
+		# This explicit barrier drains the remaining signed-zero scan in one step.
+		for _step in range(5):
 			if str(_web_save_job.get("phase", "")) == "done":
 				break
-			_advance_web_save_step()
+			_advance_web_save_step(true)
 		if str(_web_save_job.get("phase", "")) != "done":
 			return ERR_BUSY
 		var web_result := _finish_async_save_result()

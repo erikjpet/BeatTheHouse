@@ -42,6 +42,8 @@ func _run() -> void:
 	app.free()
 	if failure.is_empty():
 		failure = _check_autosave_generation()
+	if failure.is_empty():
+		failure = await _check_frame_staged_autosave()
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
@@ -68,6 +70,47 @@ func _check_autosave_generation() -> String:
 	var restored := service.load_run(SLOT) as RunState
 	if restored == null or restored.current_environment.get("game_states", {}).get("blackjack", {}).get("dealer_profile", {}).get("name") != "Old dealer":
 		return "Background autosave encoded a nested Blackjack change from after capture."
+	return ""
+
+
+func _check_frame_staged_autosave() -> String:
+	# Drive the same frame-staged save code on Windows and in CI. Put a signed
+	# zero beyond the first batch of the most recently inserted value.
+	var run := RunState.new()
+	run.start_new("CORE-STAGED-AUTOSAVE")
+	var snapshot := run.to_save_snapshot_for_encoding()
+	var numbers: Array = []
+	numbers.resize(RunSaveCodec.WEB_SAVE_SIGNED_ZERO_SCAN_BATCH * 2 + 1)
+	numbers.fill(31)
+	numbers[0] = -0.0
+	snapshot["numeric_probe_values"] = numbers
+	var expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(snapshot))
+	if not expected.get("ok", false):
+		return "Could not build the reference autosave."
+	var reference_text := RunSaveCodec._validated_storage_source(expected["packed"]).get_string_from_utf8()
+	if not reference_text.contains('"numeric_probe_values":[-0.0,'):
+		return "The reference autosave did not contain a signed zero."
+	var service := SaveService.new()
+	const SLOT := "frame-staged-autosave"
+	var path := service.run_save_path(SLOT)
+	if service._begin_web_save(snapshot, SLOT, path, "") != OK:
+		return "Could not begin the frame-staged autosave."
+	for _frame in range(64):
+		await process_frame
+		var result := service.poll_async_save()
+		if not bool(result.get("completed", false)):
+			continue
+		if int(result.get("error", FAILED)) != OK:
+			return "The frame-staged autosave failed validation or publication."
+		break
+	if service.async_save_in_flight():
+		return "The frame-staged autosave did not finish."
+	var installed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not installed is Dictionary or installed.get("run_state", {}).get("data", "") != expected["packed"]["data"]:
+		return "The frame-staged autosave changed the canonical storage bytes."
+	if service._begin_web_save(snapshot, SLOT, path, service._trusted_primary_digest(SLOT, path)) != OK \
+			or service.wait_for_async_save() != OK or service.async_save_in_flight():
+		return "An explicit save could not drain frame-staged autosave work."
 	return ""
 
 

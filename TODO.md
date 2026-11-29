@@ -28,6 +28,8 @@ it into Now.
 
 ## Bugs
 
+- NEXT can freeze for about half a second at a time after a long Blackjack
+  session at the Underground Casino.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
 - 9 items promise an effect that never applies: Foil Sleeve and Mags' Lined

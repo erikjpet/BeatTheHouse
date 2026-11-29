@@ -26,6 +26,7 @@ const STORAGE_HASH_KEY := "sha256"
 const STORAGE_SIZE_KEY := "uncompressed_bytes"
 const STORAGE_FORMAT := "json-zstd-z85-v1"
 const MAX_STORAGE_BYTES := 32 * 1024 * 1024
+const WEB_SAVE_SIGNED_ZERO_SCAN_BATCH := 2048
 # Godot4.6 core/typedefs.h MAX_RECURSION; equality remains the first gate.
 const NATIVE_EQUALITY_MAX_RECURSION := 100
 const PACK_ERROR_EMPTY := "empty_input"
@@ -199,8 +200,43 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
 	# Persist enough float digits to recover gameplay/physics values exactly.
 	# This is storage text only; authority canonicalization keeps its own format.
-	var storage_limit := debug_storage_byte_limit_override if not PersistencePathsScript.distribution_build() and debug_storage_byte_limit_override > 0 else MAX_STORAGE_BYTES
+	var storage_limit := _storage_write_limit()
 	var source := StorageNumericJsonScript.stringify(encoded_state, storage_limit).to_utf8_buffer()
+	return _pack_storage_bytes(source, storage_limit)
+
+
+static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
+	var limit := _storage_write_limit()
+	var text := JSON.stringify(encoded_state, "", true, true)
+	var source := text.to_utf8_buffer()
+	return {
+		"source": source,
+		"limit": limit,
+		"encoded": encoded_state,
+		"pending": [encoded_state] if source.size() <= limit else [],
+		"remaining": text.length() + 1,
+	}
+
+
+# An empty result means the owned generation is still being prepared.
+static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictionary:
+	var pending: Array = job["pending"]
+	var remaining: int = job["remaining"]
+	var count := remaining if drain else mini(remaining, WEB_SAVE_SIGNED_ZERO_SCAN_BATCH)
+	var source: PackedByteArray = job["source"]
+	if not pending.is_empty() and StorageNumericJsonScript.scan_for_negative_zero(pending, count):
+		source = StorageNumericJsonScript._stringify_with_negative_zero(job["encoded"], source.get_string_from_utf8()).to_utf8_buffer()
+	elif not pending.is_empty() and remaining > count:
+		job["remaining"] = remaining - count
+		return {}
+	return _pack_storage_bytes(source, int(job["limit"]))
+
+
+static func _storage_write_limit() -> int:
+	return debug_storage_byte_limit_override if not PersistencePathsScript.distribution_build() and debug_storage_byte_limit_override > 0 else MAX_STORAGE_BYTES
+
+
+static func _pack_storage_bytes(source: PackedByteArray, storage_limit: int) -> Dictionary:
 	if source.is_empty():
 		return {"ok": false, "error": ERR_INVALID_DATA, "error_code": PACK_ERROR_EMPTY, "packed": {}}
 	if source.size() > storage_limit:

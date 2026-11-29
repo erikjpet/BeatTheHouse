@@ -135,6 +135,10 @@ static func stringify(value: Variant, byte_limit: int = 33554432) -> String:
 		return original
 	if not _has_negative_zero(value, original.length()):
 		return original
+	return _stringify_with_negative_zero(value, original)
+
+
+static func _stringify_with_negative_zero(value: Variant, original: String) -> String:
 	var occupied: Dictionary = {}
 	var offset := 0
 	while offset < original.length():
@@ -215,11 +219,15 @@ static func _restore_numbers(value: Variant, replacements: Dictionary) -> void:
 
 
 static func _has_negative_zero(value: Variant, max_nodes: int) -> bool:
-	var pending: Array = [value]
-	var visited := 0
-	while not pending.is_empty() and visited <= max_nodes:
+	return scan_for_negative_zero([value], max_nodes + 1)
+
+
+# Leaves the unvisited values in place so a Web save can resume next frame.
+static func scan_for_negative_zero(pending: Array, max_nodes: int) -> bool:
+	for _index in range(max_nodes):
+		if pending.is_empty():
+			return false
 		var item: Variant = pending.pop_back()
-		visited += 1
 		if typeof(item) == TYPE_FLOAT:
 			if item == 0.0 and _bits(item) < 0:
 				return true
