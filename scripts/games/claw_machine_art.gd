@@ -12,6 +12,7 @@ const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2)
 const PRIZE_SCALE := 1.4
 const FINGER_REACH := 30.0
 const CONTACT := 0.38
+const GRASPED := 0.48
 const HOME := Vector2i(0, 5)
 const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
 const CHUTE_LIP := 4.0
@@ -185,47 +186,62 @@ static func bridge_height(depth: float) -> float:
 	return lerpf(60, 107, depth)
 
 
-static func crane(s, head: Vector2, depth: float, closed: bool) -> void:
+static func claw_scale(depth: float) -> float:
+	return lerpf(0.85, 1.0, depth)
+
+
+static func grip_closure(m: Dictionary, progress: float) -> float:
+	match m.phase:
+		"lift": return smoothstep(CONTACT, GRASPED, progress)
+		"choice", "carry": return 1.0
+		"idle": return 1.0 if m.get("parked_clasped", m.has("started")) else 0.0
+		_: return 0.0
+
+
+static func crane(s, head: Vector2, depth: float, closure: float) -> void:
 	var x := head.x
 	var rail_y := bridge_height(depth)
 	var span := lerpf(174, 186, depth)
+	var scale := claw_scale(depth)
 	box(s,215-span,rail_y-2,span*2,5,INK)
 	box(s,215-span,rail_y-1,span*2,1,BLUE)
 	for side in [-1,1]:
 		box(s,212+side*span,rail_y-3,6,7,BLUE)
 		box(s,213+side*span,rail_y-2,3,2,BRASS)
-	plate(s,Rect2(x-17,rail_y-7,34,16),BLUE,CHROME)
+	plate(s,Rect2(Vector2(x,rail_y) - Vector2(17,7)*scale, Vector2(34,16)*scale),BLUE,CHROME)
 	for dx in [-13,9]:
-		box(s,x+dx,rail_y+4,7,6,INK)
-		box(s,x+dx+1,rail_y+4,3,2,BRASS)
-	box(s,x-3,rail_y+10,6,maxf(0,head.y-rail_y-10),INK)
-	for y in range(roundi(rail_y)+11,int(head.y)-4,5): box(s,x-2,y,4,2,CHROME)
-	plate(s,Rect2(head-Vector2(12,7),Vector2(24,15)),BRASS,CREAM)
-	var width := 13 if closed else 26
+		box(s,x+dx*scale,rail_y+4*scale,7*scale,6*scale,INK)
+		box(s,x+(dx+1)*scale,rail_y+4*scale,3*scale,2*scale,BRASS)
+	var cable_top := rail_y + 10*scale
+	box(s,x-3*scale,cable_top,6*scale,maxf(0,head.y-cable_top),INK)
+	for y in range(roundi(cable_top)+1,int(head.y)-4,5): box(s,x-2*scale,y,4*scale,2,CHROME)
+	plate(s,Rect2(head-Vector2(12,7)*scale,Vector2(24,15)*scale),BRASS,CREAM)
+	var elbow_width := lerpf(26, 13, closure)
+	var tip_width := lerpf(21, 4, closure)
 	for side in [-1,1]:
-		var elbow := head+Vector2(side*width,17)
-		var tip := head+Vector2(side*(width-(9 if closed else 5)),FINGER_REACH)
-		var arm := PackedVector2Array([head+Vector2(side*6,4),elbow,tip,tip+Vector2(-side*4,-2)])
-		s.draw_polyline(arm,INK,7)
-		s.draw_polyline(arm,CHROME,3)
-		s.draw_circle(elbow,3,BRASS)
-	s.draw_line(head+Vector2(1,5),head+Vector2(3,24),BLUE,4)
+		var elbow := head+Vector2(side*elbow_width,17)*scale
+		var tip := head+Vector2(side*tip_width,FINGER_REACH)*scale
+		var arm := PackedVector2Array([head+Vector2(side*6,4)*scale,elbow,tip,tip+Vector2(-side*4,-2)*scale])
+		s.draw_polyline(arm,INK,7*scale)
+		s.draw_polyline(arm,CHROME,3*scale)
+		s.draw_circle(elbow,3*scale,BRASS)
+	s.draw_line(head+Vector2(1,5)*scale,head+Vector2(3,24)*scale,BLUE,4*scale)
+
+
+static func finger_offset(ground: Vector2) -> Vector2:
+	return Vector2.DOWN * FINGER_REACH * claw_scale(bridge_depth(ground))
 
 
 static func raised_head(ground: Vector2) -> Vector2:
-	return Vector2(ground.x, bridge_height(bridge_depth(ground)) + 38)
+	var depth := bridge_depth(ground)
+	return Vector2(ground.x, bridge_height(depth) + 38 * claw_scale(depth))
 
 
 static func lift_head(origin: Vector2, progress: float) -> Vector2:
-	var contact_y := origin.y - FINGER_REACH
+	var contact_y := origin.y - finger_offset(origin).y
 	var raised_y := raised_head(origin).y
-	var y := lerpf(raised_y, contact_y, smoothstep(0, CONTACT, progress)) if progress < CONTACT else lerpf(contact_y, raised_y, smoothstep(CONTACT, 1, progress))
+	var y := lerpf(raised_y, contact_y, smoothstep(0, CONTACT, progress)) if progress < CONTACT else lerpf(contact_y, raised_y, smoothstep(GRASPED, 1, progress))
 	return Vector2(origin.x, y)
-
-
-static func carry_head(gantry: Vector2, progress: float) -> Vector2:
-	var track := return_position(gantry, progress)
-	return raised_head(bed(track.x, track.y))
 
 
 static func falling_prize(release: Vector2, landing: Vector2, progress: float) -> Vector2:
@@ -290,8 +306,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	if attached:
 		var prize: Dictionary = m.stock[held]
 		# Keep the point the fingers actually caught, including off-center catches.
-		var attachment := Vector2(0,FINGER_REACH) + (bed(prize.x, prize.y) - origin)
-		var at := head + attachment
+		var catch_offset := bed(prize.x, prize.y) - origin
+		var at := head + finger_offset(ground) + catch_offset
 		var landing: Vector2i = state.slip_cell
 		var rising: bool = m.phase=="lift"
 		var release := ARRIVED
@@ -305,17 +321,20 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if landing != Vector2i.ZERO and flight >= release:
 			attached = false
 			target = -1
-			var from_head := lift_head(origin, release) if rising else carry_head(gantry, release)
+			var release_track := gantry if rising else return_position(gantry, release)
+			var release_ground := bed(release_track.x, release_track.y)
+			var release_head := lift_head(origin, release) if rising else raised_head(release_ground)
+			var release_point := release_head + finger_offset(release_ground) + catch_offset
 			var fall := (flight-release) / minf(0.32,1.0-release)
 			entering_chute = landing == HOME
 			if entering_chute:
-				fall_into_chute(s, id, from_head+attachment, fall)
+				fall_into_chute(s, id, release_point, fall)
 			else:
-				at = falling_prize(from_head+attachment, bed(landing.x,landing.y), fall)
+				at = falling_prize(release_point, bed(landing.x,landing.y), fall)
 		if not entering_chute:
 			s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
 			grip_marker(s,at,not attached)
-	crane(s,head,depth,attached)
+	crane(s,head,depth,grip_closure(m, flight))
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)

@@ -370,6 +370,7 @@ func _land_prize(m: Dictionary, deltas: Dictionary) -> void:
 func _finish(m: Dictionary, run: RunState, env: Dictionary, forfeit: bool) -> void:
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
+	m.parked_clasped = m.phase != "aim"
 	m.phase = "idle"
 	m.x = Art.HOME.x
 	m.y = Art.HOME.y

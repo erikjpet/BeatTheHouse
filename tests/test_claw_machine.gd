@@ -113,14 +113,17 @@ func _play(app, run: RunState) -> void:
 	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
 	for clean in 2:
 		_apply(game,run,env,rng,"claw_play",ui)
+		check(Art.grip_closure(m, 0) == 0, "Starting another play opens the claw for aiming")
 		m.x = 8.5
 		m.y = 3.5
 		m.lift_roll = 99
 		_apply(game,run,env,rng,"claw_drop",ui)
+		check(m.held == -1 and Art.grip_closure(m, 0) == 0 and Art.grip_closure(m, 1) == 1, "The fingers close on an empty grab")
 		_settle(game,run,env,rng)
 		check(m.phase == "carry" and m.held == -1 and int(clerk.alert_plays) == 2-clean, "An empty pickup returns home before clean play completes")
 		_settle(game,run,env,rng)
 		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME), "An empty carriage parks above the chute")
+		check(Art.grip_closure(m, 1) == 1, "The empty claw parks clasped")
 		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
 	# Revisit the captured pre-delivery save to exercise the dangerous branch.
 	var re: Dictionary = restored.current_environment
@@ -228,6 +231,7 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		var flight: Dictionary = resumed.game_states.claw_machine
 		var parcel: Dictionary = flight.stock[0]
 		check(game.surface_state(saved,resumed,{"surface_time_msec":flight.started}).slip_cell == landing, "Reload preserves the " + stage + " slip")
+		check(Art.grip_closure(flight, 1) == 1, "A prize slipping during " + stage + " leaves the fingers clasped")
 		_settle(game,saved,resumed,saved.create_rng())
 		if stage == "lift":
 			check(flight.phase == "carry" and flight.held == -1 and Vector2i(parcel.x,parcel.y) == landing, "The claw travels home empty after the prize lands")
