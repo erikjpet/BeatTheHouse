@@ -181,27 +181,42 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
 
 func _check_slips(game, run: RunState, clock: int) -> void:
-	for stage in ["lift", "carry"]:
+	for case_name in ["lift", "carry", "off_center", "weak_centered"]:
 		var copy := RunState.new()
 		copy.from_dict(run.to_dict())
 		var env: Dictionary = copy.current_environment
 		var m: Dictionary = env.game_states.claw_machine
 		var p: Dictionary = m.stock[0]
+		var stage := "carry" if case_name == "carry" else "lift"
+		var weak: bool = case_name in ["off_center", "weak_centered"]
+		if weak:
+			p.x = 4
+			p.y = 5
+			m.stock = [p, m.stock[1]]
+			m.stock[1].x = 3
+			m.stock[1].y = 5 if case_name == "weak_centered" else 4
+		var before_drop: Array = m.stock.duplicate(true)
 		m.x = p.x
+		if case_name == "off_center": m.x += 0.2
 		m.y = p.y
-		m.lift_roll = 0
-		m.rise_roll = 99 if stage == "lift" else 0
+		m.lift_roll = 99 if case_name == "weak_centered" else 0
+		m.rise_roll = 99 if case_name == "lift" else 0
 		m.carry_roll = 99
 		m.armed = stage == "lift"
 		var cash := copy.bankroll
 		var size_before: int = m.stock.size()
 		var rng := copy.create_rng()
 		_apply(game, copy, env, rng, "claw_drop", {"surface_time_msec":clock})
-		check(m.held == 0, "The parcel leaves the bed before a " + stage + " slip")
+		check(m.held == 0 and m.stock == before_drop, "Drop starts the pickup at the prize's original spot: " + case_name)
 		if stage == "carry": _settle(game,copy,env,rng)
 		check(m.phase == stage, "Slip belongs to the " + stage + " phase")
 		var landing: Vector2i = game.surface_state(copy,env,{"surface_time_msec":m.started}).slip_cell
 		check(landing != Vector2i.ZERO, "The visible fall has a landing position")
+		if weak:
+			var neighbor: Dictionary = m.stock[1]
+			check(landing.distance_squared_to(Vector2i(p.x, p.y)) == 1 and landing != Vector2i(neighbor.x, neighbor.y), "A weak grip drops the prize into an open neighboring spot")
+			if case_name == "off_center":
+				check(landing == Vector2i(3,5), "An open spot toward the chute receives the weak pickup")
 		var saved := RunState.new()
 		saved.from_dict(copy.to_dict())
 		var resumed: Dictionary = saved.current_environment
@@ -284,14 +299,18 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	ui.surface_time_msec += 1000
 	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == stopped and stopped.x < frame.gantry.x, "Arrow release also stops fractional travel")
 	var prize: Dictionary = m.stock[0]
-	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15)]:
+	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15), Vector2(0.4, 0)]:
 		var fork := env.duplicate(true)
 		var test_m: Dictionary = fork.game_states.claw_machine
 		test_m.x = prize.x + offset.x
 		test_m.y = prize.y + offset.y
 		test_m.lift_roll = 0
+		test_m.rise_roll = 0
 		game.resolve_with_context("claw_drop", 5, run, fork, run.create_rng(), ui)
-		check((test_m.held == 0) == (offset == Vector2(0.05, 0.08)), "Both axes must center the grip even with a favorable lift roll: " + str(offset))
+		if offset == Vector2(0.4, 0):
+			check(test_m.held == -1 and test_m.stock == m.stock, "Dropping clear of a grip leaves the bed untouched")
+		else:
+			check(test_m.held == 0 and (not test_m.lift_slips) == (offset == Vector2(0.05, 0.08)), "Only a centered grip can hold the prize through the lift: " + str(offset))
 	var cutoff_env := env.duplicate(true)
 	var cutoff: Dictionary = cutoff_env.game_states.claw_machine
 	cutoff.x = 5.0

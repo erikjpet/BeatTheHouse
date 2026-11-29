@@ -227,8 +227,10 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var target := prize_under_hook(m.stock, gantry) if not lifted else held
 	var attached := lifted and held>=0
 	if attached:
-		var fingers := Vector2(0,FINGER_REACH)
-		var at := head+fingers
+		var prize: Dictionary = m.stock[held]
+		# Keep the point the fingers actually caught, including off-center catches.
+		var attachment := Vector2(0,FINGER_REACH) + (bed(prize.x, prize.y) - origin)
+		var at := head + attachment
 		var landing: Vector2i = state.slip_cell
 		if landing!=Vector2i.ZERO:
 			var rising: bool = m.phase=="lift"
@@ -239,12 +241,12 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 				target = -1
 				var from_head := lift_head(origin, release) if rising else carry_head(origin, release)
 				var fall_time := minf(0.32,1.0-release)
-				at = falling_prize(from_head+fingers,bed(landing.x,landing.y),(flight-release)/fall_time)
+				at = falling_prize(from_head+attachment,bed(landing.x,landing.y),(flight-release)/fall_time)
 		elif m.phase=="carry" and flight>0.82:
 			attached = false
 			target = -1
-			at = falling_prize(carry_head(origin,0.82)+fingers,Vector2(53,278),(flight-0.82)/0.18)
-		var id := int(m.stock[held].item)
+			at = falling_prize(carry_head(origin,0.82)+attachment,Vector2(53,278),(flight-0.82)/0.18)
+		var id := int(prize.item)
 		s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
 		grip_marker(s,at,not attached)
 	if m.phase == "aim":

@@ -282,6 +282,7 @@ func _grab(m: Dictionary, now: int) -> void:
 	_reset_controls()
 	m.held = -1
 	m.lift_slips = false
+	m.edge_catch = false
 	var i := _spot(m)
 	if i >= 0:
 		var p: Dictionary = m.stock[i]
@@ -298,9 +299,10 @@ func _grab(m: Dictionary, now: int) -> void:
 			var far := int(p.x) + 5 - int(p.y)
 			m.hold_chance = int(Prizes.ALL[item].carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
 		elif distance <= 3.0:
-			p.turned = not bool(p.turned)
-			_move_parcel(m, p, Vector2i.LEFT if int(p.x) > 2 else Vector2i.DOWN)
-			m.message = "One finger caught the edge. The parcel turned toward the chute."
+			m.held = i
+			m.edge_catch = true
+			m.lift_slips = true
+			m.message = "One finger caught the edge. The grip is slipping."
 		else:
 			m.message = "The fingers closed on air. Center the crosshair on a brass grip."
 	m.phase = "lift"
@@ -311,14 +313,22 @@ func _grab(m: Dictionary, now: int) -> void:
 func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 	var start := Vector2i(int(p.x), int(p.y))
 	var landing := start
-	if m.phase == "lift":
+	var offsets := [Vector2i.ZERO, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT]
+	var edge_catch: bool = m.phase == "lift" and m.get("edge_catch", false)
+	if edge_catch:
+		# Tip toward the chute first, then try another adjacent spot in a crowded bed.
+		var toward_chute := Vector2i.LEFT if start.x > 2 else Vector2i.DOWN
+		offsets.erase(toward_chute)
+		offsets[0] = toward_chute
+	elif m.phase == "lift":
 		# The carriage is still above the pickup point. The prize tips off to one side.
 		landing.x += -1 if int(m.slip_roll) % 2 == 0 else 1
 	else:
 		landing.x -= ceili((start.x - 1) * int(m.slip_roll) / 100.0)
 		landing.y += 1
-	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT]:
+	for offset in offsets:
 		var cell: Vector2i = (landing + offset).clamp(Vector2i.ONE, Vector2i(10, 5))
+		if edge_catch and cell == start: continue
 		var free := true
 		for other: Dictionary in m.stock:
 			if other.item != p.item and cell == Vector2i(int(other.x), int(other.y)):
