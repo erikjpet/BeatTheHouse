@@ -755,6 +755,8 @@ static func _draw_pull_tab_ordered_winner_pile(surface, rect: Rect2, ripped_tabs
 	if total_count >= 0:
 		filtered_count = maxi(0, total_count - (1 if excluded_ticket_present else 0))
 	surface.surface_label("WINNERS x%d" % filtered_count, rect.position + Vector2(7, 13), 9, accent)
+	var cash_in_rect := Rect2(rect.position + Vector2(rect.size.x - 104, 4), Vector2(100, 28))
+	_draw_pull_tab_nav_button(surface, cash_in_rect, "CASH IN TICKETS", "cash_in_tickets", filtered_count > 0)
 	if filtered_count <= 0:
 		_draw_pull_tab_empty_stack_ghost(surface, rect, accent)
 		return

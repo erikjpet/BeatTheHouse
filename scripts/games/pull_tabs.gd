@@ -221,7 +221,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	return RendererScript.draw(surface, surface_state)
 
 
-# Resolves the room-side redemption hook. Payouts only happen here.
+# Both the winners pile and the room counter redeem through this hook.
 func environment_action_command(hook_id: String, action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	if hook_id != REDEEM_HOOK_ID or action_id != REDEEM_ACTION_ID:
 		return {"handled": false}
@@ -1300,7 +1300,7 @@ func _resolve_ticket_sort(run_state: RunState, environment: Dictionary, rng: Rng
 		var deal := _deal_for_ticket(machine, ticket)
 		var message := "%s %s is a dead pull. It drops into the loser pile." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", ""))]
 		if payout > 0:
-			message = "%s %s wins $%d. Take it back to the counter to redeem." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
+			message = "%s %s wins $%d. Cash it in beside the winners pile or at the counter." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
 		var story_entry := {
 			"type": "pull_tab_sort",
 			"game_id": get_id(),

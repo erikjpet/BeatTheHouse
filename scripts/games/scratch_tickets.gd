@@ -1857,7 +1857,15 @@ func _draw_queue_stack(surface, state: Dictionary) -> void:
 
 
 func _draw_result_piles(surface, state: Dictionary) -> void:
-	_draw_result_pile(surface, _array_ref(state.get("scratch_winner_pile", [])), WIN_PILE_RECT, true, int(state.get("scratch_winner_count", -1)))
+	var winners := _array_ref(state.get("scratch_winner_pile", []))
+	var winner_count := int(state.get("scratch_winner_count", winners.size()))
+	_draw_result_pile(surface, winners, WIN_PILE_RECT, true, winner_count)
+	var cash_in_rect := Rect2(WIN_PILE_RECT.position - Vector2(2, 36), Vector2(WIN_PILE_RECT.size.x + 4, 30))
+	surface.draw_rect(cash_in_rect, Color("#17644c") if winner_count > 0 else Color("#252a2f"))
+	surface.draw_rect(cash_in_rect, Color("#69efb3") if winner_count > 0 else Color("#586260"), false, 2)
+	surface.surface_label_centered("CASH IN TICKETS", cash_in_rect, 8, C_WHITE if winner_count > 0 else C_SOFT)
+	if winner_count > 0:
+		surface.surface_add_hit(cash_in_rect, "cash_in_tickets", 0)
 	_draw_result_pile(surface, _array_ref(state.get("scratch_loser_pile", [])), LOSS_PILE_RECT, false, int(state.get("scratch_loser_count", -1)))
 
 
@@ -2220,7 +2228,12 @@ func _ticket_rect_for_size(size_id: String, _compact: bool = false) -> Rect2:
 		"medium_square": size = Vector2(354, 356)
 		"large_rectangle": size = Vector2(548, 356)
 		"tall": size = Vector2(292, 366)
-	return Rect2(PLAY_SURFACE_RECT.get_center() - size * 0.5, size)
+	# Keep wide tickets and their scratch hit regions clear of the wins pile.
+	var ticket_left := WIN_PILE_RECT.end.x + 12.0
+	size.x = minf(size.x, PLAY_SURFACE_RECT.end.x - 8.0 - ticket_left)
+	var origin := PLAY_SURFACE_RECT.get_center() - size * 0.5
+	origin.x = maxf(origin.x, ticket_left)
+	return Rect2(origin, size)
 
 
 func _size_orientation(size_id: String) -> String:

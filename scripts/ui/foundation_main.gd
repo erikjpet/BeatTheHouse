@@ -34,6 +34,10 @@ const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_EVENTS := "events"
 const ACTION_CATEGORY_ITEMS := "items"
 const ACTION_CATEGORY_TRAVEL := "travel"
+const TICKET_CASHIERS := {
+	"pull_tabs": {"hook_id": "ticket_redeemer", "action_id": "redeem_pull_tab_winners"},
+	"scratch_tickets": {"hook_id": "scratch_ticket_clerk", "action_id": "redeem_scratch_winners"},
+}
 const WEB_GAME_SCRIPT_BUNDLE_PATH := "res://scripts/core/web_game_script_bundle.gd"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
@@ -2380,6 +2384,12 @@ func _on_game_surface_action(action: String, index: int, confirm_requested: bool
 	# other input before coach/modal routing can create an early refresh boundary.
 	if action != "surface_back" and _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
+		return
+	if action == "cash_in_tickets":
+		var game_id := current_game.get_id()
+		if current_screen == SCREEN_GAME and TICKET_CASHIERS.has(game_id):
+			var cashier: Dictionary = TICKET_CASHIERS[game_id]
+			use_game_environment_hook(game_id, cashier.hook_id, cashier.action_id, true)
 		return
 	if _guard_player_input_route(false, action):
 		return
@@ -7504,7 +7514,7 @@ func _pawn_counter_redeem_ticket(lender_id: String, debt_id: String) -> void:
 	_open_pawn_counter_after_input_guard(lender_id)
 
 
-func use_game_environment_hook(game_id: String, hook_id: String, action_id: String = "") -> bool:
+func use_game_environment_hook(game_id: String, hook_id: String, action_id: String = "", keep_game_open: bool = false) -> bool:
 	if run_state == null or library == null:
 		return false
 	# Cashing already-issued tickets is recovery, not another wager. Closing
@@ -7551,7 +7561,8 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 	last_hook_result = result.duplicate(true)
 	last_game_result = {}
 	last_item_result = {}
-	_set_current_screen(SCREEN_RESULT)
+	if not keep_game_open:
+		_set_current_screen(SCREEN_RESULT)
 	_show_message(str(result.get("message", "")))
 	_autosave_foundation_run("Autosaved.")
 	if bool(result.get("ok", false)) and _apply_post_action_environment_interrupt("game_hook"):

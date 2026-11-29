@@ -63,6 +63,10 @@ func _run() -> void:
 			await _check_blackjack_redeal_after_payout()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
+		elif game_id == "scratch_tickets":
+			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
+		elif game_id == "pull_tabs":
+			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	for _frame in range(5):
@@ -230,6 +234,52 @@ func _check_ticket_room_source(game_id: String, run: RunState, cabinet: GameModu
 		_fail(game_id, "room source differs from the cabinet for a pending paid ticket")
 	if run.to_dict() != saved:
 		_fail(game_id, "room projection changed the saved run")
+
+
+func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:
+	app.close_game_test_menu()
+	app.test_game = game_id
+	if not bool(app.start_game_test_session(game_id).get("ok", false)):
+		_fail(game_id, "could not open the machine to test redemption")
+		return
+	var run := app.run_state
+	var game := app.current_game
+	var machine: Dictionary = run.current_environment.game_states[game_id]
+	machine["winner_pile"] = [{"id": "filed-winner", "payout": 100, "price": 1, "tainted": true}]
+	var unfinished := {}
+	if game_id == "scratch_tickets":
+		unfinished = game.call("_roll_ticket", game.call("_ticket_type", "two_fer"), run.create_rng("wide-ticket"), 0, "scratch-in-progress")
+		machine["active_ticket"] = unfinished
+	game.call("_write_machine_state", run.current_environment, machine, run)
+	var reference := RunState.new()
+	reference.from_dict(run.to_dict())
+	var rng := reference.create_rng()
+	var expected: Dictionary = game.environment_action_command(hook_id, action_id, reference, reference.current_environment, rng).get("result", {})
+	reference.advance_environment_turns(1)
+	GameModule.apply_result(reference, expected, rng)
+	app._refresh()
+	await _tick()
+	var canvas: Control = app.game_surface_canvas
+	var position: Vector2 = canvas.local_position_for_surface_action("cash_in_tickets")
+	if position.x < 0:
+		_fail(game_id, "filed winner could not be cashed from the machine")
+		return
+	canvas._activate_surface_at_position(position, false)
+	await _tick()
+	if not expected.get("ok", false) or int(expected.get("suspicion_delta", 0)) <= 0 \
+			or app.last_hook_result != expected or run.suspicion_level() != reference.suspicion_level() \
+			or run.bankroll != reference.bankroll or run.grand_casino_chips != reference.grand_casino_chips \
+			or run.current_environment.turns != reference.current_environment.turns:
+		_fail(game_id, "machine redemption differed from the cashier's payout, Heat, or turn cost")
+	var settled: Dictionary = run.current_environment.game_states[game_id]
+	if app.current_screen != "GAME" or app.current_game != game or not settled.winner_pile.is_empty():
+		_fail(game_id, "cash-in must clear the wins pile and keep the machine open")
+	if game_id == "scratch_tickets" and settled.active_ticket != unfinished:
+		_fail(game_id, "cash-in changed the open scratch ticket")
+	canvas._activate_surface_at_position(position, false)
+	if run.bankroll != reference.bankroll or run.grand_casino_chips != reference.grand_casino_chips \
+			or run.current_environment.turns != reference.current_environment.turns:
+		_fail(game_id, "the emptied pile allowed a second cash-in")
 
 
 func _check_baccarat_all_in_confirmation() -> void:
