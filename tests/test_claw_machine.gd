@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 var failures: Array[String] = []
 
@@ -60,8 +61,10 @@ func _play(app, run: RunState) -> void:
 	m = run.current_environment.game_states.claw_machine
 	check(m.phase=="aim" and run.bankroll==before-5 and app.current_screen==app.SCREEN_GAME, "Paid drop remains on the live surface")
 	if m.phase!="aim": return
-	var clock := 1000000
+	var clock: int = app._environment_simulation_time_msec()
 	var ui := {"surface_time_msec": clock}
+	_check_countdown(game, run, env, clock)
+	_check_tag(game, run, env, clock)
 	_check_aim(game, run, env, clock)
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
@@ -74,6 +77,15 @@ func _play(app, run: RunState) -> void:
 	var rng := run.create_rng()
 	_settle(game,run,env,rng)
 	check(m.phase=="choice" and int(m.held)>=0,"Armed relay offers a choice only after pickup")
+	var untouched := env.duplicate(true)
+	var unattended: Dictionary = untouched.game_states.claw_machine
+	check(int(unattended.due) > int(m.started), "The relay decision has a deadline")
+	unattended.prompt = "claw_hold"
+	var late := {"surface_time_msec":int(unattended.due) + 1}
+	var automatic := game.surface_auto_action_command(late,run,untouched)
+	check(automatic.get("action_id") == "claw_carry", "An unanswered relay defaults to an ordinary carry")
+	var result := game.resolve_with_context("claw_carry",5,run,untouched,rng,late)
+	check(result.get("ok",false) and unattended.phase == "carry" and not unattended.cheated, "Relay expiry carries the prize without charging Heat")
 	game.surface_action_command("claw_hold",-1,false,ui,run,env)
 	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
 	check(run.suspicion_level()==38 and int(clerk.alert_plays)==0,"Looking at the relay or canceling is free")
@@ -110,6 +122,49 @@ func _play(app, run: RunState) -> void:
 	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
 	_apply(game,restored,re,rng,"claw_hold",ui)
 	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+
+func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
+	var fork := env.duplicate(true)
+	var m: Dictionary = fork.game_states.claw_machine
+	var paid_deadline := int(m.due)
+	var start: Dictionary = game.surface_state(run, fork, {"surface_time_msec":now})
+	check(paid_deadline > now and int(start.countdown_seconds) > 0, "Paying starts the cabinet countdown before any movement")
+	var later := {"surface_time_msec":now + 2500}
+	check(game.surface_needs_auto_tick(later,run,fork), "A stationary claw refreshes its clock")
+	var tick: Dictionary = game.surface_auto_action_command(later,run,fork)
+	check(int(tick.surface_state_patch.countdown_seconds) < int(start.countdown_seconds), "The display counts down without input")
+	var copy := RunState.new()
+	copy.from_dict(run.to_dict())
+	check(int(copy.current_environment.game_states.claw_machine.due) == paid_deadline, "Saving and restoring a paid round preserves its deadline")
+	m.prompt = "claw_forfeit"
+	var expired := {"surface_time_msec":paid_deadline + 1}
+	var drop: Dictionary = game.surface_auto_action_command(expired,run,fork)
+	check(game.surface_needs_auto_tick(expired,run,fork) and drop.get("action_id") == "claw_drop", "Waiting at the exit prompt still triggers the automatic drop")
+	var result: Dictionary = game.resolve_with_context("claw_drop",5,run,fork,run.create_rng(),expired)
+	check(result.get("ok",false) and m.phase == "lift" and m.prompt == "", "Expiry resolves the paid drop without player confirmation")
+	m.phase = "aim"
+	m.due = 0
+	game.surface_state(run,fork,later)
+	var repaired := int(m.due)
+	game.surface_state(run,fork,{"surface_time_msec":int(later.surface_time_msec)+500})
+	check(repaired > int(later.surface_time_msec) and int(m.due) == repaired, "Legacy untimed rounds get one deadline which survives refresh")
+
+func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
+	var fork := env.duplicate(true)
+	var m: Dictionary = fork.game_states.claw_machine
+	var ui := {"surface_time_msec":now}
+	for i in m.stock.size():
+		var prize: Dictionary = m.stock[i]
+		m.x = prize.x + 0.15
+		m.y = prize.y
+		var target := Art.prize_under_hook(m.stock, Vector2(m.x,m.y))
+		check(target == i, "Hover identifies the prize body before a perfect grip")
+		game.surface_action_command("claw_inspect",-1,false,ui,run,fork)
+		check(str(m.message).contains(game.NAMES[int(prize.item)]), "Inspecting the tag describes the prize under the claw")
+	m.x = 1.0
+	m.y = 1.0
+	game.surface_action_command("claw_prize",0,false,ui,run,fork)
+	check(Art.prize_under_hook(m.stock, Vector2(m.x,m.y)) == -1, "Inspecting a different prize leaves a tag over empty bed clear")
 
 func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	var m: Dictionary = env.game_states.claw_machine

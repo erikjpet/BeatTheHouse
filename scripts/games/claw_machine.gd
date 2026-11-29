@@ -14,6 +14,7 @@ var stick_bounds := Rect2()
 var lever := Vector2.ZERO
 var keys_down: Array[int] = []
 var last_motion_msec := 0
+var shown_seconds := -1
 
 const TRAVEL_SPEED := 3.2
 const RAIL_MIN := Vector2(0.65, 0.65)
@@ -21,6 +22,8 @@ const RAIL_MAX := Vector2(10.35, 5.35)
 # These radii project to roughly five horizontal and three depth pixels at the grip.
 const GRIP_RADIUS := Vector2(0.115, 0.19)
 
+const AIM_TIME_MSEC := 20000
+const RELAY_TIME_MSEC := 5000
 const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
@@ -34,7 +37,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
 	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
-		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1, "selection": 0,
+		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
 
 func _machine(env: Dictionary) -> Dictionary:
@@ -58,7 +61,6 @@ func _prune_owned(m: Dictionary, run: RunState) -> void:
 	for i in range(m.stock.size() - 1, -1, -1):
 		if run.carries_item(IDS[int(m.stock[i].item)]):
 			m.stock.remove_at(i)
-	m.selection = clampi(int(m.selection), 0, maxi(0, m.stock.size() - 1))
 
 func uses_room_focus() -> bool:
 	return true
@@ -86,6 +88,23 @@ func wager_activity_incomplete(_run: RunState, env: Dictionary, _ui: Dictionary 
 
 func _time(ui: Dictionary) -> int:
 	return int(ui.get("surface_time_msec", Time.get_ticks_msec()))
+
+# Older paid games could be saved before the first stick movement, or while
+# waiting for the relay. Anchor an absent deadline once in the host clock's epoch.
+func _ensure_deadline(m: Dictionary, now: int) -> void:
+	if int(m.get("due", 0)) == 0:
+		if m.get("phase") == "aim": m.due = now + AIM_TIME_MSEC
+		elif m.get("phase") == "choice": m.due = now + RELAY_TIME_MSEC
+
+func _seconds_left(m: Dictionary, now: int) -> int:
+	if m.get("phase") not in ["aim", "choice"]: return -1
+	return ceili(maxi(0, int(m.due) - now) / 1000.0)
+
+func _timed_action(m: Dictionary) -> String:
+	match m.phase:
+		"aim": return "claw_drop"
+		"choice": return "claw_carry"
+		_: return "claw_settle"
 
 func _direct(id: String) -> Dictionary:
 	return {"handled": true, "direct_resolve": true, "action_id": id, "set_stake": FEE, "skip_stake_validation": true, "preserve_surface_ui_state": true}
@@ -146,8 +165,6 @@ func _set_lever(m: Dictionary, direction: Vector2, now: int) -> Dictionary:
 	if m.prompt == "claw_rock" and lever != Vector2.ZERO:
 		var axis := Vector2i(int(signf(lever.x)), 0) if absf(lever.x) >= absf(lever.y) else Vector2i(0, int(signf(lever.y)))
 		m.dir = DIRECTIONS.find(axis)
-	elif lever != Vector2.ZERO and int(m.due) == 0:
-		m.due = now + 20000
 	return {"handled":true, "surface_state_patch":{"lever":lever, "gantry":Vector2(m.x,m.y),
 		"surface_realtime_state_refresh":lever != Vector2.ZERO and m.prompt == "", "claw":m.duplicate(true)}}
 
@@ -181,6 +198,8 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 	var m := _machine(env)
 	if m.is_empty(): return {}
 	var now := _time(ui)
+	if m.phase in ["aim", "choice"] and now >= int(m.due) and int(m.due) > 0:
+		return _direct(_timed_action(m))
 	if action in ["claw_dir", "claw_dir_up"] and index in range(4) and m.phase == "aim" and m.prompt in ["", "claw_rock"]:
 		if action == "claw_dir_up":
 			if not keys_down.has(index): return {"handled":true}
@@ -203,8 +222,9 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 	if m.prompt != "":
 		return {"handled": true}
 	if action in ["claw_inspect", "claw_prize"] and m.phase in ["aim","idle"] and not m.stock.is_empty():
-		m.selection = index if action == "claw_prize" and index in range(m.stock.size()) else (int(m.selection) + 1) % m.stock.size()
-		var prize: Dictionary = m.stock[int(m.selection)]
+		var target := index if action == "claw_prize" else Art.prize_under_hook(m.stock, Vector2(m.x, m.y))
+		if target < 0 or target >= m.stock.size(): return {"handled":true}
+		var prize: Dictionary = m.stock[target]
 		var item := int(prize.item)
 		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
 		m.message = NAMES[item] + " · " + GUIDE[item] + " · " + grip
@@ -229,6 +249,7 @@ func _dial(m: Dictionary, now: int) -> int:
 func _start_carry(m: Dictionary, now: int, bonus: int) -> void:
 	m.carry_bonus = bonus
 	m.phase = "carry"
+	m.prompt = ""
 	m.started = now
 	m.due = now + 1350
 
@@ -246,6 +267,7 @@ func _grab(m: Dictionary, now: int) -> void:
 		var lift := int(LIFT[item]) - (25 if edge else 0) - (20 if blocked else 0)
 		if distance <= 1.0 and int(m.lift_roll) < lift:
 			m.held = i
+			m.message = "The fingers closed around the grip."
 			var far := int(p.x) + 5 - int(p.y)
 			m.hold_chance = int(CARRY[item]) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
 		elif distance <= 3.0:
@@ -312,14 +334,16 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.carry_roll = roll.randi_range(0,99)
 			m.slip_roll = roll.randi_range(30,80)
 			_reset_controls()
-			m.merge({"phase":"aim","x":4.5,"y":5.25,"due":0,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
+			m.merge({"phase":"aim","x":4.5,"y":5.25,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
 			if m.phase != "aim" or m.prompt != "" and (int(m.due) == 0 or now < int(m.due)): return {"ok":false,"message":"Aim first."}
+			var expired := int(m.due) > 0 and now >= int(m.due)
 			_grab(m, now)
+			if expired: m.message = "Time's up! " + str(m.message)
 		"claw_rock","claw_hold":
 			var rock := action == "claw_rock"
-			if m.cheated or run.challenge_cheat_actions_disabled() or m.prompt != action or m.phase != ("aim" if rock else "choice"):
+			if (int(m.due) > 0 and now >= int(m.due)) or m.cheated or run.challenge_cheat_actions_disabled() or m.prompt != action or m.phase != ("aim" if rock else "choice"):
 				return {"ok":false,"message":"That cheat is unavailable."}
 			var observer := _observer(env, m)
 			var witnessed := Observer.witnessed(observer, now)
@@ -347,15 +371,16 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 				m.message = "The relay whines. The cashier is watching."
 			if not str(pressure.get("message","")).is_empty(): m.message += " " + str(pressure.message)
 		"claw_carry":
-			if m.phase != "choice" or m.prompt != "": return {"ok":false,"message":"No parcel is waiting."}
+			if m.phase != "choice" or (m.prompt != "" and (int(m.due) == 0 or now < int(m.due))): return {"ok":false,"message":"No parcel is waiting."}
 			_start_carry(m, now, 0)
 			m.message = "The carriage rattles toward the chute."
 		"claw_settle":
 			if m.phase not in ["lift","carry"] or now < int(m.due): return {"ok":false,"message":"The claw is still moving."}
+			m.prompt = ""
 			if m.phase == "lift" and int(m.held) >= 0:
 				if m.armed and not run.challenge_cheat_actions_disabled():
 					m.phase = "choice"
-					m.due = 0
+					m.due = now + RELAY_TIME_MSEC
 					m.message = "It lifted. Press CARRY, or flip the relay to risk a stronger grip."
 				else: _start_carry(m, now, 0)
 			else: _finish(m, run, env, deltas, false)
@@ -393,23 +418,30 @@ func surface_auto_action_uses_lightweight_ui_state() -> bool: return true
 
 func surface_needs_auto_tick(ui: Dictionary, _run: RunState, env: Dictionary) -> bool:
 	var m := _machine(env)
+	if m.is_empty(): return false
 	var now := _time(ui)
-	return int(m.get("due", 0)) > 0 and now >= int(m.due) and m.get("prompt","") != "claw_forfeit"
+	_ensure_deadline(m, now)
+	return (int(m.get("due", 0)) > 0 and now >= int(m.due)) or _seconds_left(m, now) != shown_seconds
 
-func surface_auto_action_command(_ui: Dictionary, _run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
+func surface_auto_action_command(ui: Dictionary, _run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
-	return _direct("claw_drop" if m.phase == "aim" else "claw_settle")
+	var now := _time(ui)
+	if int(m.due) > 0 and now >= int(m.due): return _direct(_timed_action(m))
+	shown_seconds = _seconds_left(m, now)
+	return {"handled":true, "surface_state_patch":{"countdown_seconds":shown_seconds}}
 
 func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
 	if m.is_empty(): return {}
+	var now := _time(ui)
+	_ensure_deadline(m, now)
 	var move := "claw_rock" if m.phase == "aim" else "claw_hold"
 	var landing := Vector2i.ZERO
 	if m.phase == "carry" and int(m.held) >= 0 and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus)):
 		landing = _slip_cell(m, m.stock[int(m.held)])
 	var observer := _observer(env, m)
 	var watched := Observer.witnessed(observer, _time(ui))
-	return {"room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
+	return {"prize_names":NAMES, "countdown_seconds":_seconds_left(m, now), "room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
 		"surface_realtime_state_refresh":lever != Vector2.ZERO and m.phase == "aim" and m.prompt == "",
 		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,

@@ -3,7 +3,13 @@ extends RefCounted
 const Style := preload("res://scripts/ui/visual_style.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 const ITEMS := [preload("res://assets/art/items/roadside_map.png"), preload("res://assets/art/items/cheap_sunglasses.png"), preload("res://assets/art/items/thermos_black_coffee.png")]
-const LABELS := ["Roadside Map","Cheap Sunglasses","Black Coffee"]
+# Visible bounds in the original 32 px sprites, excluding transparent padding.
+const ITEM_INK := [Rect2(1,1,31,31), Rect2(1,20,31,12), Rect2(4,1,24,31)]
+const TAG := Rect2(402,19,149,32)
+const CLOCK := Rect2(412,255,58,41)
+const DIGIT_MASK := [0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
+const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2),
+	Rect2(0,10,2,6),Rect2(0,2,2,6),Rect2(2,8,7,2)]
 const DESIGN := Vector2(640,440)
 const STICK := Rect2(85,245,82,58)
 const PLUNGER := Rect2(477,252,71,49)
@@ -80,9 +86,8 @@ static func body(s, t: float) -> void:
 		box(s,x,53,6,3,CREAM if lit else BRASS)
 	label(s,"LAST STOP",Rect2(162,17,110,37),18,CREAM)
 	label(s,"CLAW",Rect2(266,13,148,42),34,CREAM)
-	for x in [90,502]:
-		for i in 3:
-			box(s,x+i*5,46-i*2,15,2,BRASS)
+	for i in 3:
+		box(s,90+i*5,46-i*2,15,2,BRASS)
 	# Old route stripes continue down the kick plate around the delivery hatch.
 	for i in 3:
 		poly(s,[Vector2(35,371+i*9),Vector2(167,389+i*6),Vector2(215,389+i*6),Vector2(207,394+i*6),Vector2(161,394+i*6),Vector2(35,376+i*9)], [BRASS,CREAM,RED][i])
@@ -129,10 +134,30 @@ static func bed(x: float, y: float) -> Vector2:
 	return Vector2(119+(x-1)*47.5+(y-3)*(x-5.5)*0.45,164+(y-1)*15)
 
 
-static func item(s, id: int, at: Vector2, turned: bool) -> void:
+static func item_rect(id: int, at: Vector2) -> Rect2:
 	var dims := Vector2(32,26) if id!=2 else Vector2(23,36)
-	var top_left := (at - Vector2(dims.x * 0.5, dims.y * 0.64)).round()
-	s.draw_texture_rect(ITEMS[id], Rect2(top_left, dims), false)
+	return Rect2((at - Vector2(dims.x * 0.5, dims.y * 0.64)).round(), dims)
+
+
+static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
+	var point := bed(gantry.x, gantry.y)
+	var target := -1
+	var front_row := -1
+	for i in stock.size():
+		var p: Dictionary = stock[i]
+		var grip := bed(p.x, p.y)
+		var sprite := item_rect(int(p.item), grip)
+		var ink: Rect2 = ITEM_INK[int(p.item)]
+		var scale := sprite.size / 32.0
+		var bounds := Rect2(sprite.position + ink.position * scale, ink.size * scale)
+		if int(p.y) >= front_row and (bounds.has_point(point) or grip.distance_squared_to(point) <= 9.0):
+			front_row = int(p.y)
+			target = i
+	return target
+
+
+static func item(s, id: int, at: Vector2, turned: bool) -> void:
+	s.draw_texture_rect(ITEMS[id], item_rect(id, at), false)
 	s.draw_arc(at, 3, 0, TAU, 12, INK, 3)
 	s.draw_arc(at, 3, 0, TAU, 12, CREAM if turned else BRASS, 1.5)
 
@@ -157,7 +182,7 @@ static func crane(s, head: Vector2, closed: bool) -> void:
 	s.draw_line(head+Vector2(1,5),head+Vector2(2,17),BLUE,3)
 
 
-static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> void:
+static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var origin := bed(gantry.x, gantry.y)
 	var head := Vector2(origin.x,119)
@@ -185,13 +210,17 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> void:
 				s.draw_arc(target,8,0,TAU,12,CREAM,2)
 			if m.phase in ["idle","aim"] and m.prompt=="":
 				hit(s,Rect2(pos-Vector2(17,23),Vector2(34,36)),"claw_prize",i)
+	var target := prize_under_hook(m.stock, gantry) if not lifted else held
 	if lifted and held>=0:
 		var at := head+Vector2(0,21)
 		var landing: Vector2i = state.slip_cell
 		var release := float(m.get("slip_roll",80))/100.0
 		if landing!=Vector2i.ZERO and travel>=release:
+			target = -1
 			at = Vector2(lerpf(origin.x,75,smoothstep(0,1,release)),133).lerp(bed(landing.x,landing.y),clampf((travel-release)*5,0,1))
-		elif landing==Vector2i.ZERO and travel>0.82: at.y += 74*(travel-0.82)/0.18
+		elif landing==Vector2i.ZERO and travel>0.82:
+			target = -1
+			at.y += 74*(travel-0.82)/0.18
 		item(s,int(m.stock[held].item),at,false)
 	if m.phase == "aim":
 		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
@@ -203,6 +232,31 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> void:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,44,240,526,5,BLUE)
 	box(s,46,241,520,1,CHROME)
+	return target
+
+
+static func prize_tag(s, state: Dictionary, m: Dictionary, target: int) -> void:
+	plate(s,TAG,INK,BRASS)
+	label(s,"UNDER CLAW",Rect2(TAG.position + Vector2(3,1), Vector2(TAG.size.x-6,12)),9,TEAL)
+	var name_text: String = state.prize_names[int(m.stock[target].item)] if target >= 0 else "—"
+	label(s,name_text,Rect2(TAG.position + Vector2(3,13), Vector2(TAG.size.x-6,17)),12,CREAM)
+	if target >= 0 and m.phase in ["aim","idle"] and m.prompt == "":
+		hit(s,TAG,"claw_inspect")
+
+
+static func countdown(s, seconds: int, phase: String) -> void:
+	plate(s,CLOCK,INK,CHROME)
+	var caption := "AUTO CARRY" if phase == "choice" else "AUTO DROP"
+	label(s,caption,Rect2(CLOCK.position+Vector2(1,1), Vector2(CLOCK.size.x-2,13)),9,CHROME)
+	var light := RED.lightened(0.25) if seconds >= 0 and seconds <= 5 else CREAM
+	var digits := clampi(seconds,0,99)
+	for place in 2:
+		var digit := floori(digits / 10.0) if place == 0 else digits % 10
+		var mask: int = 0x40 if seconds < 0 else DIGIT_MASK[digit]
+		var at := CLOCK.position + Vector2(15 + place*16,17)
+		for i in SEGMENTS.size():
+			var part: Rect2 = SEGMENTS[i]
+			s.draw_rect(Rect2(at+part.position,part.size), light if (mask & (1 << i)) != 0 else SHADE.darkened(0.35))
 
 
 static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
@@ -224,8 +278,9 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	box(s,knob.x-5,knob.y-8,5,3,CREAM)
 	if (aim and not pending) or m.prompt=="claw_rock":
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
-	plate(s,METER,INK,BRASS)
+	countdown(s,int(state.countdown_seconds),str(m.phase))
 	if m.prompt in ["claw_rock","claw_hold"]:
+		plate(s,METER,INK,BRASS)
 		var dial := int(m.step) if int(m.get("step",-1))>=0 else floori(now/200.0)%8
 		for i in 8:
 			var cell := Rect2(220+i*22,265,18,9)
@@ -233,11 +288,6 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 			if i==dial: s.draw_rect(cell.grow(1),CREAM,false,2)
 		label(s,"STEP DIAL",Rect2(214,277,186,14),11,TEAL)
 		hit(s,METER,"claw_step")
-	else:
-		label(s,"PRIZE TAG",Rect2(214,260,186,13),9,TEAL)
-		var prize: String = LABELS[int(m.stock[int(m.selection)].item)] if not m.stock.is_empty() else "Empty"
-		label(s,prize,Rect2(214,273,186,21),14,CREAM)
-		if not pending and m.phase in ["idle","aim"] and not m.stock.is_empty(): hit(s,METER,"claw_inspect")
 	var action := "claw_confirm" if pending else ("claw_drop" if aim else ("claw_carry" if m.phase=="choice" else ""))
 	var cap := "DROP"
 	if pending: cap = {"claw_forfeit":"FORFEIT","claw_rock":"ROCK","claw_hold":"HOLD"}.get(m.prompt,"DROP")
@@ -288,7 +338,6 @@ static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 		text = ("%s • Heat %d to %d. " % ["Watching" if seen else "Looking away",state.shown_heat,risk]) + ("Rock "+direction+"?" if m.prompt=="claw_rock" else "Hold the relay?")
 		if risk==100: text += " Police at 100."
 	elif m.prompt=="claw_forfeit": text="Leave this paid play? Press FORFEIT to spend the $5 or CANCEL to stay."
-	elif m.phase=="aim" and int(m.due)>0: text = "%ds   %s" % [ceili(maxf(0,int(m.due)-now)/1000.0),text]
 	elif m.phase=="idle" and m.stock.is_empty(): text="All eligible prizes collected."
 	elif m.phase=="idle" and int(state.cash)<=5: text="A drop costs $5. You need more than $5 to play."
 	var lines := PackedStringArray([""])
@@ -308,7 +357,8 @@ static func draw(s, state: Dictionary) -> bool:
 	var t := 0.0 if s.reduce_motion else now/1000.0
 	body(s,t)
 	window(s,t)
-	mechanism(s,state,m,now)
+	var target := mechanism(s,state,m,now)
+	prize_tag(s,state,m,target)
 	controls(s,state,m,now)
 	readout(s,state,m,now)
 	return true
