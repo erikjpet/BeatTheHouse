@@ -443,8 +443,6 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			if m.phase == "lift":
 				if _will_slip(m):
 					_land_prize(m, deltas)
-				elif int(m.held) < 0:
-					m.message = "Empty grab. The claw is returning to the chute."
 				if int(m.held) >= 0 and m.armed and not run.challenge_cheat_actions_disabled():
 					m.phase = "choice"
 					m.due = now + RELAY_TIME_MSEC
