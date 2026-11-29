@@ -120,6 +120,15 @@ func _check_variants(app, tile: Button) -> void:
 		var ui := {"surface_time_msec":t}
 		game.resolve_with_context("claw_drop",5,run,env,rng,ui)
 		check(m.held == 0 and not m.lift_slips,"Leading the contact position catches the visible item")
+		if id == Variants.ORBIT:
+			var contact := int(m.contact_time)
+			var midway := roundi(lerpf(t,contact,0.5))
+			var moving: Dictionary = Variants.posed_stock(m,midway)[0]
+			var caught: Dictionary = Variants.posed_stock(m,m.due)[0]
+			check(Motion.phase_progress(m,midway) < Art.CONTACT and moving.x != caught.x
+				and is_equal_approx(Motion.phase_progress(m,contact),Art.CONTACT)
+				and Vector2(caught.x,caught.y).is_equal_approx(Vector2(m.x,m.y)),
+				"The orbiting prize moves through the descent and meets the fingers at contact")
 		for stage in 2:
 			if id == Variants.COUNT and stage == 1:
 				var gate := Variants.home(m)

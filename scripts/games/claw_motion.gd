@@ -4,10 +4,22 @@ extends RefCounted
 # The raised suspension has an approximately one-second free period.
 const OMEGA := 6.4
 const DAMPING := 1.65
-const LIFT_MS := 1450
+const CONTACT_MS := 780
+const LIFT_MS := CONTACT_MS + 900
+# Keyframe where the fingers reach the bed on the authored animation curve.
 const CONTACT := 0.38
-const CONTACT_MS := roundi(LIFT_MS * CONTACT)
 const LOWER_STEPS := 48
+
+static func phase_progress(m: Dictionary, now: int) -> float:
+	var start := int(m.get("started",now))
+	var end := int(m.due)
+	if m.phase == "lift" and m.has("contact_time"):
+		# Use the round's recorded contact so an in-flight save keeps its original descent.
+		var contact := int(m.contact_time)
+		if now < contact:
+			return CONTACT * clampf(float(now-start)/maxi(1,contact-start),0,1)
+		return lerpf(CONTACT,1.0,clampf(float(now-contact)/maxi(1,end-contact),0,1))
+	return clampf(float(now-start)/maxi(1,end-start),0,1)
 
 static func reset(m: Dictionary, now: int) -> void:
 	m.motion_time = now

@@ -453,7 +453,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var home := Variants.return_home(m)
 	var stock := Variants.posed_stock(m,now)
-	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
+	var flight := Motion.phase_progress(m,now)
 	var track := return_position(Variants.return_start(m),flight,home) if m.phase == "carry" else gantry
 	var pivot_ground := bed(track.x,track.y)
 	var swing := Vector2.ZERO
