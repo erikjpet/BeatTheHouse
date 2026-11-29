@@ -32,6 +32,9 @@ jobs:
       - name: Validate environment art packs when present
         if: ${{ hashFiles('tools/check_environment_art_pack.py') != '' }}
         run: python tools/check_environment_art_pack.py --all
+      - name: Check no-input room and game animation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/claw-machine'
+        run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
       - name: Export the CLAW channel game pack
         if: github.event_name == 'push' && github.ref == 'refs/heads/codex/claw-machine'
         env:

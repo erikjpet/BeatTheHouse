@@ -667,6 +667,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.view_geometry_changed.connect(host._on_game_surface_view_geometry_changed)
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
 	host.environment_canvas.observer_clock = host._environment_simulation_time_msec
+	host.game_surface_canvas.observer_clock = host._environment_simulation_time_msec
 	host.cheat_dock = host.CheatDockScript.new()
 	host.cheat_dock.action_selected.connect(Callable(host, "select_game_action"))
 	host.add_child(host.cheat_dock)

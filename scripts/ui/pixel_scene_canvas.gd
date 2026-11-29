@@ -5062,7 +5062,9 @@ func _draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
 func _draw_room_observer() -> void:
 	if room_observer.is_empty() or not observer_clock.is_valid(): return
 	var observer_id := str(room_observer.get("id", ""))
-	var gaze := preload("res://scripts/core/room_observer.gd").pose(room_observer, observer_clock.call())
+	var observer_model := preload("res://scripts/core/room_observer.gd")
+	var now := int(observer_clock.call())
+	var gaze := observer_model.pose(room_observer, now)
 	# The final camera frustum is in board space. The actor pans with the floor.
 	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))
 	if anchor.is_empty() and focused_game_object.is_empty(): return
@@ -5073,7 +5075,9 @@ func _draw_room_observer() -> void:
 		zoom = FOCUS_ZOOM
 		offset = _camera_offset_for_focus(prop_rect.get_center() / Vector2(BOARD_SIZE), zoom)
 	var floor_view := _visible_board_rect_for_camera(offset, zoom)
-	var foot := floor_view.position + floor_view.size * Vector2(0.845, 0.79)
+	var closer := observer_model.approach(room_observer, now)
+	if reduce_motion: closer = 1.0 if gaze == "watching" else 0.0
+	var foot := floor_view.position + floor_view.size * Vector2(0.87 - 0.055 * closer, 0.77 + 0.04 * closer)
 	var actor_scale := floor_view.size.y / 290.0
 	_scale_canvas()
 	_draw_named_character(observer_id, foot, actor_scale, str(room_observer.get("role", "clerk")), "right", gaze)

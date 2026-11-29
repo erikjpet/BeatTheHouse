@@ -2,14 +2,15 @@ extends Container
 
 # These are the same canvases used for ordinary room and game play.
 # The room's actual projected fixture supplies the start of the close-up.
-var room: Control
-var surface: Control
+var room: PixelSceneCanvas
+var surface: GameSurfaceCanvas
+var last_pose := ""
 var soft_focus := ColorRect.new()
 var object_id := ""
 var progress := 0.0
 var motion: Tween
 
-func install(room_canvas: Control, game_canvas: Control) -> void:
+func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> void:
 	room = room_canvas
 	surface = game_canvas
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,6 +36,16 @@ func focus(id: String, reduced_motion: bool) -> void:
 	else:
 		motion = create_tween()
 		motion.tween_method(_set_progress, progress, goal, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(room) or not room.visible or room.room_observer.is_empty() or not room.observer_clock.is_valid(): return
+	var pose := preload("res://scripts/core/room_observer.gd").pose(room.room_observer, room.observer_clock.call())
+	if pose == last_pose: return
+	last_pose = pose
+	# Gaze is gameplay information. Refresh its discrete changes even with reduced motion.
+	room.queue_redraw()
+	if surface.visible: surface.queue_redraw()
 
 
 func _outside_cabinet_input(event: InputEvent) -> void:
@@ -65,7 +76,7 @@ func _notification(what: int) -> void:
 	var extent := Vector2(height * 1.03, height)
 	var center := size * Vector2(0.45, 0.51)
 	var target := Rect2(center - extent * 0.5, extent)
-	var source: Rect2 = room.call("global_rect_for_object", object_id)
+	var source := room.global_rect_for_object(object_id)
 	if source.has_area():
 		source.position = get_global_transform().affine_inverse() * source.position
 	else:

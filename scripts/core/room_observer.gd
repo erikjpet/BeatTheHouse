@@ -20,6 +20,12 @@ static func pose(observer: Dictionary, now: int) -> String:
 	return "turning_away"
 
 
+static func approach(observer: Dictionary, now: int) -> float:
+	if int(observer.get("alert_plays", 0)) > 0: return 1.0
+	var beat := posmod(now + int(observer.get("offset_msec", 0)), 13600)
+	return smoothstep(6700, 8100, beat) * (1.0 - smoothstep(11700, 13600, beat))
+
+
 static func witnessed(observer: Dictionary, now: int) -> bool:
 	return pose(observer, now) == "watching"
 

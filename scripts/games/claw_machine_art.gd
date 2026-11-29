@@ -276,7 +276,8 @@ static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	plate(s,Rect2(39,311,345,31),INK,BRASS)
 	var text := str(m.message)
 	if m.prompt in ["claw_rock","claw_hold"]:
-		var seen := Observer.witnessed(state.room_observer,now)
+		var gaze_time := int(s.observer_clock.call()) if s.observer_clock.is_valid() else now
+		var seen := Observer.witnessed(state.room_observer,gaze_time)
 		var risk := int(state.risk_watched if seen else state.risk_away)
 		var direction: String = ["left","right","back","forward"][int(m.dir)]
 		text = ("%s • Heat %d to %d. " % ["Watching" if seen else "Looking away",state.shown_heat,risk]) + ("Rock "+direction+"?" if m.prompt=="claw_rock" else "Hold the relay?")

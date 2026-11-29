@@ -13,6 +13,8 @@ signal surface_action_blocked(action: String, reason: String)
 signal surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2)
 signal surface_music_cue(cue_id: String, context: Dictionary)
 signal audio_status_changed(message: String)
+var observer_clock: Callable
+
 signal view_geometry_changed
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
