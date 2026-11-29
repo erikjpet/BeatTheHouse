@@ -105,6 +105,7 @@ func _play(app, run: RunState) -> void:
 	restored.from_dict(run.to_dict())
 	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
 	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
+	_check_chute_release(restored_m)
 	_settle(game,run,env,rng)
 	check(run.inventory.has("roadside_map") and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
 	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
@@ -113,17 +114,18 @@ func _play(app, run: RunState) -> void:
 	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
 	for clean in 2:
 		_apply(game,run,env,rng,"claw_play",ui)
-		check(Art.grip_closure(m, 0) == 0, "Starting another play opens the claw for aiming")
+		check(Art.grip_closure(m.phase, 0) == 0, "The claw is open for aiming")
 		m.x = 8.5
 		m.y = 3.5
 		m.lift_roll = 99
 		_apply(game,run,env,rng,"claw_drop",ui)
-		check(m.held == -1 and Art.grip_closure(m, 0) == 0 and Art.grip_closure(m, 1) == 1, "The fingers close on an empty grab")
+		check(m.held == -1 and Art.grip_closure(m.phase, 0) == 0 and Art.grip_closure(m.phase, 1) == 1, "The fingers close on an empty grab")
 		_settle(game,run,env,rng)
 		check(m.phase == "carry" and m.held == -1 and int(clerk.alert_plays) == 2-clean, "An empty pickup returns home before clean play completes")
+		_check_chute_release(m)
 		_settle(game,run,env,rng)
 		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME), "An empty carriage parks above the chute")
-		check(Art.grip_closure(m, 1) == 1, "The empty claw parks clasped")
+		check(Art.grip_closure(m.phase, 1) == 0, "The empty claw parks open")
 		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
 	# Revisit the captured pre-delivery save to exercise the dangerous branch.
 	var re: Dictionary = restored.current_environment
@@ -188,6 +190,11 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	_settle(game,restored,previous,rng)
 	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
 
+func _check_chute_release(m: Dictionary) -> void:
+	var opening := Art.grip_closure(m.phase, lerpf(Art.ARRIVED, 1.0, 0.5))
+	check(Art.grip_closure(m.phase, Art.ARRIVED) == 1 and opening > 0 and opening < 1 and Art.grip_closure(m.phase, 1) == 0,
+		"The returning claw reaches the chute clasped, then opens over it")
+
 func _check_slips(game, run: RunState, clock: int) -> void:
 	for case_name in ["lift", "carry", "off_center", "weak_centered"]:
 		var copy := RunState.new()
@@ -231,7 +238,8 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		var flight: Dictionary = resumed.game_states.claw_machine
 		var parcel: Dictionary = flight.stock[0]
 		check(game.surface_state(saved,resumed,{"surface_time_msec":flight.started}).slip_cell == landing, "Reload preserves the " + stage + " slip")
-		check(Art.grip_closure(flight, 1) == 1, "A prize slipping during " + stage + " leaves the fingers clasped")
+		var after_slip := Art.ARRIVED if stage == "carry" else 1.0
+		check(Art.grip_closure(flight.phase, after_slip) == 1, "A prize slipping during " + stage + " leaves the fingers clasped until the chute")
 		_settle(game,saved,resumed,saved.create_rng())
 		if stage == "lift":
 			check(flight.phase == "carry" and flight.held == -1 and Vector2i(parcel.x,parcel.y) == landing, "The claw travels home empty after the prize lands")

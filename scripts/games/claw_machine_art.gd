@@ -190,11 +190,11 @@ static func claw_scale(depth: float) -> float:
 	return lerpf(0.85, 1.0, depth)
 
 
-static func grip_closure(m: Dictionary, progress: float) -> float:
-	match m.phase:
+static func grip_closure(phase: String, progress: float) -> float:
+	match phase:
 		"lift": return smoothstep(CONTACT, GRASPED, progress)
-		"choice", "carry": return 1.0
-		"idle": return 1.0 if m.get("parked_clasped", m.has("started")) else 0.0
+		"choice": return 1.0
+		"carry": return 1.0 - smoothstep(ARRIVED, 1.0, progress)
 		_: return 0.0
 
 
@@ -334,7 +334,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if not entering_chute:
 			s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
 			grip_marker(s,at,not attached)
-	crane(s,head,depth,grip_closure(m, flight))
+	crane(s,head,depth,grip_closure(m.phase, flight))
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)
