@@ -11,6 +11,10 @@ const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2)
 const PRIZE_SCALE := 1.4
 const FINGER_REACH := 30.0
 const CONTACT := 0.38
+const HOME := Vector2i(0, 5)
+const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
+const CHUTE_LIP := 4.0
+const ARRIVED := 0.82
 const DESIGN := Vector2(450,440)
 const STICK := Rect2(22,300,118,76)
 const PLUNGER := Rect2(330,314,75,56)
@@ -108,8 +112,8 @@ static func window(s, t: float) -> void:
 		var x := 27+posmod(i*89,372)
 		var y := 167+posmod(i*31,132)
 		box(s,x,y,3+i%6,2,[Color("#68636b"),Color("#424850"),Color("#777078")][i%3])
-	plate(s,Rect2(30,264,46,32),INK,BRASS)
-	label(s,"CHUTE",Rect2(30,274,46,14),9,BRASS)
+	plate(s,CHUTE_MOUTH,INK,BRASS)
+	label(s,"CHUTE",Rect2(CHUTE_MOUTH.position + Vector2(0,10),Vector2(CHUTE_MOUTH.size.x,14)),9,BRASS)
 	box(s,24,57,381,7,INK)
 	box(s,28,58,374,2,CHROME)
 	for x in range(28,402,10): box(s,x,65,5,2,BLUE)
@@ -121,7 +125,17 @@ static func window(s, t: float) -> void:
 
 
 static func bed(x: float, y: float) -> Vector2:
-	return Vector2(82+(x-1)*30.5+(y-3)*(x-5.5)*0.4,173+(y-1)*27.5)
+	# The narrower space left of the stock is the chute lane.
+	var inset := maxf(1.0-x, 0.0)*6
+	return Vector2(82+(x-1)*30.5+(y-3)*(x-5.5)*0.4+inset,173+(y-1)*27.5)
+
+
+static func chute_catches(impact: Vector2) -> bool:
+	return CHUTE_MOUTH.grow(CHUTE_LIP).has_point(bed(impact.x, impact.y))
+
+
+static func return_position(gantry: Vector2, progress: float) -> Vector2:
+	return gantry.lerp(Vector2(HOME), smoothstep(0, ARRIVED, progress))
 
 
 static func item_rect(id: int, at: Vector2) -> Rect2:
@@ -176,14 +190,20 @@ static func crane(s, head: Vector2, closed: bool) -> void:
 	s.draw_line(head+Vector2(1,5),head+Vector2(3,24),BLUE,4)
 
 
+static func raised_head(ground: Vector2) -> Vector2:
+	return Vector2(ground.x, 112 + (ground.y - CHUTE_MOUTH.get_center().y)*0.12)
+
+
 static func lift_head(origin: Vector2, progress: float) -> Vector2:
 	var contact_y := origin.y - FINGER_REACH
-	var y := lerpf(119, contact_y, smoothstep(0, CONTACT, progress)) if progress < CONTACT else lerpf(contact_y, 112, smoothstep(CONTACT, 1, progress))
+	var raised_y := raised_head(origin).y
+	var y := lerpf(raised_y, contact_y, smoothstep(0, CONTACT, progress)) if progress < CONTACT else lerpf(contact_y, raised_y, smoothstep(CONTACT, 1, progress))
 	return Vector2(origin.x, y)
 
 
-static func carry_head(origin: Vector2, progress: float) -> Vector2:
-	return Vector2(lerpf(origin.x,53,smoothstep(0,1,progress)),112+sin(progress*PI)*5)
+static func carry_head(gantry: Vector2, progress: float) -> Vector2:
+	var track := return_position(gantry, progress)
+	return raised_head(bed(track.x, track.y))
 
 
 static func falling_prize(release: Vector2, landing: Vector2, progress: float) -> Vector2:
@@ -192,17 +212,33 @@ static func falling_prize(release: Vector2, landing: Vector2, progress: float) -
 	return Vector2(lerpf(release.x, landing.x, fall), lerpf(release.y, landing.y, fall*fall) - 4*sin(bounce*PI))
 
 
+static func fall_into_chute(s, id: int, release: Vector2, progress: float) -> void:
+	var fall := clampf(progress, 0, 1)
+	var mouth := CHUTE_MOUTH.get_center()
+	var depth := CHUTE_MOUTH.end.y + item_rect(id, Vector2.ZERO).size.y
+	var at := Vector2(lerpf(release.x, mouth.x, smoothstep(0, 0.8, fall)), lerpf(release.y, depth, fall*fall))
+	var sprite := item_rect(id, at)
+	var visible_height := clampf(CHUTE_MOUTH.end.y - sprite.position.y, 0, sprite.size.y)
+	if visible_height <= 0: return
+	var texture: Texture2D = Prizes.ALL[id].texture
+	var source := Rect2(Vector2.ZERO, texture.get_size())
+	source.size.y *= visible_height / sprite.size.y
+	sprite.size.y = visible_height
+	s.draw_texture_rect_region(texture, sprite, source)
+	if at.y + 4 < CHUTE_MOUTH.end.y: grip_marker(s,at,true)
+
+
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var origin := bed(gantry.x, gantry.y)
-	var head := Vector2(origin.x,119)
+	var head := raised_head(origin)
 	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
 	var held := int(m.held)
 	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and flight>=CONTACT)
 	if m.phase=="lift":
 		head = lift_head(origin, flight)
 	elif m.phase in ["carry","choice"]:
-		head = carry_head(origin, flight if m.phase=="carry" else 0.0)
+		head = carry_head(gantry, flight if m.phase=="carry" else 0.0)
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)*1.2
 	for row in range(1,6):
@@ -232,23 +268,28 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		var attachment := Vector2(0,FINGER_REACH) + (bed(prize.x, prize.y) - origin)
 		var at := head + attachment
 		var landing: Vector2i = state.slip_cell
-		if landing!=Vector2i.ZERO:
-			var rising: bool = m.phase=="lift"
+		var rising: bool = m.phase=="lift"
+		var release := ARRIVED
+		if landing != Vector2i.ZERO:
 			var slip := int(m.slip_roll)/100.0
-			var release := 0.56+0.19*slip if rising else slip
-			if flight >= release:
-				attached = false
-				target = -1
-				var from_head := lift_head(origin, release) if rising else carry_head(origin, release)
-				var fall_time := minf(0.32,1.0-release)
-				at = falling_prize(from_head+attachment,bed(landing.x,landing.y),(flight-release)/fall_time)
-		elif m.phase=="carry" and flight>0.82:
+			release = 0.56+0.19*slip if rising else slip
+		elif m.phase == "carry":
+			landing = HOME
+		var entering_chute := false
+		var id := int(prize.item)
+		if landing != Vector2i.ZERO and flight >= release:
 			attached = false
 			target = -1
-			at = falling_prize(carry_head(origin,0.82)+attachment,Vector2(53,278),(flight-0.82)/0.18)
-		var id := int(prize.item)
-		s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
-		grip_marker(s,at,not attached)
+			var from_head := lift_head(origin, release) if rising else carry_head(gantry, release)
+			var fall := (flight-release) / minf(0.32,1.0-release)
+			entering_chute = landing == HOME
+			if entering_chute:
+				fall_into_chute(s, id, from_head+attachment, fall)
+			else:
+				at = falling_prize(from_head+attachment, bed(landing.x,landing.y), fall)
+		if not entering_chute:
+			s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
+			grip_marker(s,at,not attached)
 	if m.phase == "aim":
 		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 			s.draw_line(origin + axis*4, origin + axis*10, INK, 3)

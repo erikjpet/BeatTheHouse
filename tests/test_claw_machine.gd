@@ -63,6 +63,7 @@ func _play(app, run: RunState) -> void:
 	app._on_game_surface_action("claw_play",-1)
 	m = run.current_environment.game_states.claw_machine
 	check(m.phase=="aim" and run.bankroll==before-5 and app.current_screen==app.SCREEN_GAME, "Paid drop remains on the live surface")
+	check(Vector2(m.x,m.y) == Vector2(Art.HOME), "A fresh play starts over the chute")
 	if m.phase!="aim": return
 	var clock: int = app._environment_simulation_time_msec()
 	var ui := {"surface_time_msec": clock}
@@ -70,6 +71,7 @@ func _play(app, run: RunState) -> void:
 	_check_tag(game, run, env, clock)
 	_check_aim(game, run, env, clock)
 	_check_slips(game, run, clock)
+	_check_chute_catches(game, run, clock)
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
 	m.y = spot.y
@@ -111,11 +113,14 @@ func _play(app, run: RunState) -> void:
 	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
 	for clean in 2:
 		_apply(game,run,env,rng,"claw_play",ui)
-		m.x = 10
-		m.y = 5
+		m.x = 8.5
+		m.y = 3.5
 		m.lift_roll = 99
 		_apply(game,run,env,rng,"claw_drop",ui)
 		_settle(game,run,env,rng)
+		check(m.phase == "carry" and m.held == -1 and int(clerk.alert_plays) == 2-clean, "An empty pickup returns home before clean play completes")
+		_settle(game,run,env,rng)
+		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME), "An empty carriage parks above the chute")
 		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
 	# Revisit the captured pre-delivery save to exercise the dangerous branch.
 	var re: Dictionary = restored.current_environment
@@ -189,12 +194,11 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		var p: Dictionary = m.stock[0]
 		var stage := "carry" if case_name == "carry" else "lift"
 		var weak: bool = case_name in ["off_center", "weak_centered"]
-		if weak:
-			p.x = 4
-			p.y = 5
-			m.stock = [p, m.stock[1]]
-			m.stock[1].x = 3
-			m.stock[1].y = 5 if case_name == "weak_centered" else 4
+		m.stock = [p, m.stock[1]]
+		p.x = 4 if weak else 6
+		p.y = 5 if weak else 2
+		m.stock[1].x = 3
+		m.stock[1].y = 5 if case_name == "weak_centered" else 4
 		var before_drop: Array = m.stock.duplicate(true)
 		m.x = p.x
 		if case_name == "off_center": m.x += 0.2
@@ -202,6 +206,7 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		m.lift_roll = 99 if case_name == "weak_centered" else 0
 		m.rise_roll = 99 if case_name == "lift" else 0
 		m.carry_roll = 99
+		m.slip_roll = 38
 		m.armed = stage == "lift"
 		var cash := copy.bankroll
 		var size_before: int = m.stock.size()
@@ -224,9 +229,48 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		var parcel: Dictionary = flight.stock[0]
 		check(game.surface_state(saved,resumed,{"surface_time_msec":flight.started}).slip_cell == landing, "Reload preserves the " + stage + " slip")
 		_settle(game,saved,resumed,saved.create_rng())
+		if stage == "lift":
+			check(flight.phase == "carry" and flight.held == -1 and Vector2i(parcel.x,parcel.y) == landing, "The claw travels home empty after the prize lands")
+			_settle(game,saved,resumed,saved.create_rng())
 		check(flight.phase == "idle" and flight.held == -1 and parcel.turned and Vector2i(parcel.x,parcel.y) == landing, "The dropped prize settles in its drawn position and exposes its grip")
 		check(flight.stock.size() == size_before and saved.bankroll == cash and not saved.carries_item(Prizes.ALL[int(parcel.item)].id), "A slip ends the paid play once and leaves the prize available")
 		check(not game.resolve_with_context("claw_settle",5,saved,resumed,rng,{"surface_time_msec":clock}).get("ok",false), "A completed slip rejects a second settlement")
+
+func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
+	for stage in ["edge", "carry", "outside"]:
+		var copy := RunState.new()
+		copy.from_dict(run.to_dict())
+		var env: Dictionary = copy.current_environment
+		var m: Dictionary = env.game_states.claw_machine
+		var p: Dictionary = m.stock[0]
+		m.stock = [p]
+		p.x = 6 if stage == "carry" else 2
+		p.y = 5 if stage == "edge" else 3
+		m.x = float(p.x) + (0.0 if stage == "carry" else 0.2)
+		m.y = p.y
+		m.lift_roll = 0
+		m.rise_roll = 0
+		m.carry_roll = 99
+		m.slip_roll = 73
+		var rng := copy.create_rng()
+		var cash := copy.bankroll
+		var ui := {"surface_time_msec":clock}
+		_apply(game,copy,env,rng,"claw_drop",ui)
+		if stage == "carry": _settle(game,copy,env,rng)
+		var through := stage != "outside"
+		check((game.surface_state(copy,env,ui).slip_cell == Art.HOME) == through, "Only a loose prize landing at the mouth goes down the chute: " + stage)
+		_settle(game,copy,env,rng)
+		check(copy.carries_item("roadside_map") == through and m.stock.is_empty() == through, "The drawn landing decides the inventory award: " + stage)
+		if stage != "carry":
+			check(m.phase == "carry" and m.held == -1 and not game.resolve_with_context("claw_play",5,copy,env,rng,ui).get("ok",false), "The returning claw cannot start another paid play")
+			var saved := RunState.new()
+			saved.from_dict(copy.to_dict())
+			copy = saved
+			env = copy.current_environment
+			m = env.game_states.claw_machine
+			_settle(game,copy,env,copy.create_rng())
+		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME) and copy.bankroll == cash, "The carriage parks after a single paid attempt")
+		check(copy.inventory.count("roadside_map") == int(through) and not game.resolve_with_context("claw_settle",5,copy,env,rng,ui).get("ok",false), "Save and settlement preserve exactly one award for a chute catch")
 
 func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)

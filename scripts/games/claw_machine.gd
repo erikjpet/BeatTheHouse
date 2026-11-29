@@ -15,7 +15,7 @@ var last_motion_msec := 0
 var shown_seconds := -1
 
 const TRAVEL_SPEED := 2.8
-const RAIL_MIN := Vector2(0.65, 0.65)
+const RAIL_MIN := Vector2(Art.HOME.x, 0.65)
 const RAIL_MAX := Vector2(10.35, 5.35)
 # Grip tolerance in bed coordinates, independent of the cabinet framing.
 const GRIP_RADIUS := Vector2(0.105, 0.175)
@@ -31,7 +31,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
-	return {"version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
+	return {"version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
 
@@ -74,6 +74,8 @@ func enter(run: RunState, env: Dictionary) -> Dictionary:
 		env["game_states"] = states
 	_observer(env, m)
 	if m.phase == "idle":
+		m.x = Art.HOME.x
+		m.y = Art.HOME.y
 		_prune_owned(m, run)
 	return super.enter(run, env)
 
@@ -317,17 +319,22 @@ func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 	var edge_catch: bool = m.phase == "lift" and m.get("edge_catch", false)
 	if edge_catch:
 		# Tip toward the chute first, then try another adjacent spot in a crowded bed.
-		var toward_chute := Vector2i.LEFT if start.x > 2 else Vector2i.DOWN
+		var toward_chute := Vector2i.LEFT if start.x > 2 or start.y == Art.HOME.y else Vector2i.DOWN
 		offsets.erase(toward_chute)
 		offsets[0] = toward_chute
 	elif m.phase == "lift":
 		# The carriage is still above the pickup point. The prize tips off to one side.
 		landing.x += -1 if int(m.slip_roll) % 2 == 0 else 1
 	else:
-		landing.x -= ceili((start.x - 1) * int(m.slip_roll) / 100.0)
-		landing.y += 1
+		# A loose prize keeps a little of the carriage's motion as it falls.
+		var gantry := Vector2(m.x, m.y)
+		var impact := Art.return_position(gantry, int(m.slip_roll) / 100.0 + 0.035) + (Vector2(start) - gantry)
+		if Art.chute_catches(impact): return Art.HOME
+		landing = Vector2i(impact.round())
 	for offset in offsets:
-		var cell: Vector2i = (landing + offset).clamp(Vector2i.ONE, Vector2i(10, 5))
+		var candidate: Vector2i = landing + offset
+		if m.phase == "lift" and Art.chute_catches(Vector2(candidate)): return Art.HOME
+		var cell := candidate.clamp(Vector2i.ONE, Vector2i(10, 5))
 		if edge_catch and cell == start: continue
 		var free := true
 		for other: Dictionary in m.stock:
@@ -341,25 +348,31 @@ func _will_slip(m: Dictionary) -> bool:
 	if m.phase == "lift": return bool(m.get("lift_slips", false))
 	return m.phase == "carry" and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus))
 
-func _finish(m: Dictionary, run: RunState, env: Dictionary, deltas: Dictionary, forfeit: bool) -> void:
-	if not forfeit and int(m.held) >= 0:
-		var i := int(m.held)
-		var p: Dictionary = m.stock[i]
-		var item := int(p.item)
-		if _will_slip(m):
-			var landing := _slip_cell(m, p)
-			p.x = landing.x
-			p.y = landing.y
-			p.turned = true
-			var slip_stage := " on the way up." if m.phase == "lift" else " on the way to the chute."
-			m.message = str(Prizes.ALL[item].name) + " slipped" + slip_stage + " Its grip is exposed."
-		elif m.phase == "carry":
-			m.stock.remove_at(i)
-			deltas.inventory_add = [Prizes.ALL[item].id]
-			m.message = str(Prizes.ALL[item].name) + " dropped through the chute. Added to inventory."
+func _land_prize(m: Dictionary, deltas: Dictionary) -> void:
+	var i := int(m.held)
+	if i < 0: return
+	var p: Dictionary = m.stock[i]
+	var prize: Dictionary = Prizes.ALL[int(p.item)]
+	var slipped := _will_slip(m)
+	var landing := _slip_cell(m, p) if slipped else Art.HOME
+	m.held = -1
+	if landing == Art.HOME:
+		m.stock.remove_at(i)
+		deltas.inventory_add = [prize.id]
+		m.message = str(prize.name) + (" slipped into the chute!" if slipped else " dropped through the chute.") + " Added to inventory."
+	else:
+		p.x = landing.x
+		p.y = landing.y
+		p.turned = true
+		var stage := " on the way up." if m.phase == "lift" else " on the way to the chute."
+		m.message = str(prize.name) + " slipped" + stage + " Its grip is exposed."
+
+func _finish(m: Dictionary, run: RunState, env: Dictionary, forfeit: bool) -> void:
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
+	m.x = Art.HOME.x
+	m.y = Art.HOME.y
 	m.held = -1
 	m.prompt = ""
 	m.due = 0
@@ -384,7 +397,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.slip_roll = roll.randi_range(30,80)
 			m.rise_roll = roll.randi_range(0,99)
 			_reset_controls()
-			m.merge({"phase":"aim","x":4.5,"y":5.25,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
+			m.merge({"phase":"aim","x":Art.HOME.x,"y":Art.HOME.y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
 			if m.phase != "aim" or m.prompt != "" and (int(m.due) == 0 or now < int(m.due)): return {"ok":false,"message":"Aim first."}
@@ -427,16 +440,22 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 		"claw_settle":
 			if m.phase not in ["lift","carry"] or now < int(m.due): return {"ok":false,"message":"The claw is still moving."}
 			m.prompt = ""
-			if m.phase == "lift" and int(m.held) >= 0 and not _will_slip(m):
-				if m.armed and not run.challenge_cheat_actions_disabled():
+			if m.phase == "lift":
+				if _will_slip(m):
+					_land_prize(m, deltas)
+				elif int(m.held) < 0:
+					m.message = "Empty grab. The claw is returning to the chute."
+				if int(m.held) >= 0 and m.armed and not run.challenge_cheat_actions_disabled():
 					m.phase = "choice"
 					m.due = now + RELAY_TIME_MSEC
 					m.message = "It lifted. Press CARRY, or flip the relay to risk a stronger grip."
 				else: _start_carry(m, now, 0)
-			else: _finish(m, run, env, deltas, false)
+			else:
+				_land_prize(m, deltas)
+				_finish(m, run, env, false)
 		"claw_forfeit":
 			if m.phase == "idle" or m.prompt != action: return {"ok":false}
-			_finish(m, run, env, deltas, true)
+			_finish(m, run, env, true)
 		_:
 			return {"ok":false}
 	var paid := action == "claw_play"
