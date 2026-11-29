@@ -1,5 +1,7 @@
 extends GameModule
 
+const Observer := preload("res://scripts/core/room_observer.gd")
+const CLERK := "cabinet_clerk"
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const IDS := ["roadside_map", "cheap_sunglasses", "thermos_black_coffee"]
 const NAMES := ["Roadside Map", "Cheap Sunglasses", "Thermos of Black Coffee"]
@@ -21,7 +23,7 @@ func generate_environment_state(run: RunState, _env: Dictionary, rng: RngStream)
 		if run.carries_item(IDS[i]) or not library.item_enabled_for_challenge(IDS[i], run.challenge_config):
 			continue
 		stock.append({"item": i, "x": START[i][0] + rng.randi_range(-1, 1), "y": START[i][1], "turned": false})
-	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "watch": 0, "attempt": 0,
+	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1, "selection": 0,
 		"due": 0, "armed": false, "cheated": false, "seed": rng.randi_range(1, 1000000000)}
 
@@ -36,6 +38,7 @@ func enter(run: RunState, env: Dictionary) -> Dictionary:
 		var states: Dictionary = env.get("game_states", {})
 		states[get_id()] = m
 		env["game_states"] = states
+	_observer(env, m)
 	if m.phase == "idle":
 		_prune_owned(m, run)
 	return super.enter(run, env)
@@ -46,12 +49,22 @@ func _prune_owned(m: Dictionary, run: RunState) -> void:
 			m.stock.remove_at(i)
 	m.selection = clampi(int(m.selection), 0, maxi(0, m.stock.size() - 1))
 
-func _heat(run: RunState, m: Dictionary, action: String) -> int:
-	var base := 14 if action == "claw_rock" else 24
-	return maxi(0, base + (8 if int(m.watch) > 0 else 0) + run.security_risk_bonus("cheat") + run.item_effect_total("cheat_suspicion_delta", get_family(), "cheat"))
+func uses_room_focus() -> bool:
+	return true
 
-func _project(run: RunState, m: Dictionary, action: String) -> int:
-	return mini(100, run.suspicion_level() + run.alcohol_adjusted_suspicion_delta(_heat(run, m, action)))
+
+func _observer(env: Dictionary, m: Dictionary) -> Dictionary:
+	var observer := Observer.bind_room(env, CLERK, int(m.seed), int(m.get("watch", 0)))
+	m.erase("watch")
+	return observer
+
+
+func _heat(run: RunState, watched: bool, action: String) -> int:
+	var base := 14 if action == "claw_rock" else 24
+	return maxi(0, base + (8 if watched else 0) + run.security_risk_bonus("cheat") + run.item_effect_total("cheat_suspicion_delta", get_family(), "cheat"))
+
+func _project(run: RunState, watched: bool, action: String) -> int:
+	return mini(100, run.suspicion_level() + run.alcohol_adjusted_suspicion_delta(_heat(run, watched, action)))
 
 func wager_cost_for_context(action_id: String, _stake: int, _run: RunState, _env: Dictionary, _ui: Dictionary = {}) -> int:
 	return FEE if action_id == "claw_play" else 0
@@ -213,7 +226,7 @@ func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 		if free: return cell
 	return start
 
-func _finish(m: Dictionary, run: RunState, deltas: Dictionary, forfeit: bool) -> void:
+func _finish(m: Dictionary, run: RunState, env: Dictionary, deltas: Dictionary, forfeit: bool) -> void:
 	if not forfeit and int(m.held) >= 0:
 		var i := int(m.held)
 		var p: Dictionary = m.stock[i]
@@ -229,7 +242,7 @@ func _finish(m: Dictionary, run: RunState, deltas: Dictionary, forfeit: bool) ->
 			p.turned = true
 			m.message = NAMES[item] + " slipped and landed closer. Its grip is exposed."
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
-	if not forfeit and not m.cheated: m.watch = maxi(0, int(m.watch) - 1)
+	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
 	m.held = -1
 	m.prompt = ""
@@ -262,15 +275,17 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			var rock := action == "claw_rock"
 			if m.cheated or run.challenge_cheat_actions_disabled() or m.prompt != action or m.phase != ("aim" if rock else "choice"):
 				return {"ok":false,"message":"That cheat is unavailable."}
-			var heat := _heat(run, m, action)
-			var projected := _project(run, m, action)
+			var observer := _observer(env, m)
+			var witnessed := Observer.witnessed(observer, now)
+			var heat := _heat(run, witnessed, action)
+			var projected := _project(run, witnessed, action)
 			var pressure := run.security_action_pressure("cheat", FEE, projected)
 			deltas.suspicion_delta = heat
 			deltas.bankroll_delta = int(pressure.get("bankroll_delta",0))
 			kind = "cheat"
 			var good := _dial(m, now) in [3,4]
 			m.cheated = true
-			m.watch = 2
+			Observer.alert(observer)
 			m.armed = false
 			m.prompt = ""
 			if rock:
@@ -296,10 +311,10 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 					m.due = 0
 					m.message = "It lifted. Press CARRY, or flip the relay to risk a stronger grip."
 				else: _start_carry(m, now, 0)
-			else: _finish(m, run, deltas, false)
+			else: _finish(m, run, env, deltas, false)
 		"claw_forfeit":
 			if m.phase == "idle" or m.prompt != action: return {"ok":false}
-			_finish(m, run, deltas, true)
+			_finish(m, run, env, deltas, true)
 		_:
 			return {"ok":false}
 	var paid := action == "claw_play"
@@ -358,10 +373,13 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 	var landing := Vector2i.ZERO
 	if m.phase == "carry" and int(m.held) >= 0 and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus)):
 		landing = _slip_cell(m, m.stock[int(m.held)])
-	return {"lever":Vector2(lever), "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
+	var observer := _observer(env, m)
+	var watched := Observer.witnessed(observer, _time(ui))
+	return {"room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
+		"lever":Vector2(lever), "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,
 		"claw":m.duplicate(true),"disabled_cheats":run.challenge_cheat_actions_disabled(),
-		"cash":run.bankroll,"shown_heat":run.suspicion_level(),"risk":_project(run,m,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,m,move))}
+		"cash":run.bankroll,"shown_heat":run.suspicion_level(),"risk":_project(run,watched,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,watched,move))}
 
 func draw_surface(surface, state: Dictionary, _context: Dictionary = {}) -> bool:
 	var drawn := Art.draw(surface, state)

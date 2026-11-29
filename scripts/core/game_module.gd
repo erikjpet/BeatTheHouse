@@ -224,6 +224,10 @@ func wager_activity_incomplete(_run_state: RunState, _environment: Dictionary, _
 # Optional game-owned renderer for the active surface. The shared UI canvas
 # passes itself in only as a draw/hit host; game-specific scene composition must
 # stay in the concrete game module.
+func uses_room_focus() -> bool:
+	return false
+
+
 func draw_surface(_surface_canvas, _surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	return false
 

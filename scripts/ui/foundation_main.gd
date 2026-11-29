@@ -815,6 +815,8 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
+const RoomFocusStage := preload("res://scripts/ui/room_focus_stage.gd")
+var room_focus_stage: RoomFocusStage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
 var run_layout_dirty := true
@@ -2129,6 +2131,7 @@ func _finish_chunked_game_exit() -> void:
 
 
 func _complete_back_to_environment() -> void:
+	var glide_back := current_game != null and current_game.uses_room_focus()
 	if _crt_practice_active():
 		_return_to_crt_selector()
 		return
@@ -2143,7 +2146,7 @@ func _complete_back_to_environment() -> void:
 	_clear_input_guard_modal_state()
 	_clear_selected_game_action()
 	_clear_selected_stake()
-	clear_interaction_focus()
+	clear_interaction_focus(glide_back)
 	if not pending_post_purchase_affinity_result.is_empty():
 		_focus_post_purchase_affinity(pending_post_purchase_affinity_result)
 		pending_post_purchase_affinity_result = {}
@@ -14807,8 +14810,12 @@ func _apply_focus_layout() -> void:
 	# save checkpoint cannot split the viewport with the previously active surface.
 	if environment_header != null:
 		environment_header.visible = not terminal_report
+	var room_focus := game_mode and current_game.uses_room_focus() and not terminal_report
+	if room_focus_stage != null:
+		room_focus_stage.visible = not terminal_report
+		room_focus_stage.focus("game:" + current_game_state_key if room_focus else "", _reduce_motion_enabled())
 	if environment_canvas != null:
-		environment_canvas.visible = not game_mode and not terminal_report
+		environment_canvas.visible = (not game_mode or room_focus) and not terminal_report
 		environment_canvas.custom_minimum_size = ENVIRONMENT_CANVAS_MIN_SIZE
 		environment_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if game_surface_canvas != null:
@@ -19290,8 +19297,10 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 	# Match _apply_focus_layout(): event/detail overlays retain the active table.
 	# Releasing its renderer while that canvas is visible exposed obsolete controls.
 	var game_visible := _is_game_focus_mode() and not terminal_report
-	var environment_visible := not terminal_report and not game_visible
+	var environment_visible := not terminal_report and (not game_visible or current_game.uses_room_focus())
 	var game_snapshot: Dictionary = _game_view_snapshot(true) if game_visible else {}
+	if environment_canvas != null:
+		environment_canvas.room_observer = game_snapshot.get("room_observer", {})
 	if environment_canvas != null and environment_visible:
 		if prepared_environment_snapshot.is_empty():
 			_render_environment_canvas_snapshot()
@@ -19356,6 +19365,8 @@ func _render_embedded_action_snapshot_patch() -> bool:
 	# One atomic canvas patch means one key walk, animation-channel sync, distortion
 	# update, and redraw request for the complete action+clock boundary.
 	game_surface_canvas.apply_surface_state_patch(combined_patch)
+	if environment_canvas != null and combined_patch.has("room_observer"):
+		environment_canvas.room_observer = combined_patch.room_observer
 	if debug_enabled:
 		debug_timing["refresh_snapshot_canvas_apply"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()

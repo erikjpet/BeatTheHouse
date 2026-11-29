@@ -1380,7 +1380,8 @@ func _draw() -> void:
 	active_design_offset = Vector2.ZERO
 	design_space_active = false
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+	if not state.has("room_focus_size"):
+		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
 	var board_size := _active_board_size()
 	var renderer_owns_board_background := uses_foundation_snapshot and bool(state.get("surface_renderer_opaque", false))
@@ -1657,6 +1658,7 @@ func _board_offset(scale: float) -> Vector2:
 
 
 func _active_board_size() -> Vector2:
+	if state.has("room_focus_size"): return state.room_focus_size
 	if _surface_renderer() == "slot_machine" or _surface_renderer() == "card_machine":
 		return SLOT_BOARD_SIZE
 	return Vector2(BOARD_SIZE)

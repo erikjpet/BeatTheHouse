@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const Observer := preload("res://scripts/core/room_observer.gd")
 var failures: Array[String] = []
 
 # Exercise the established Gas Station security rules in a Games practice session.
@@ -45,6 +46,13 @@ func _play(app, run: RunState) -> void:
 	var game: GameModule = app.current_game
 	var env: Dictionary = run.current_environment
 	var m: Dictionary = env.game_states.claw_machine
+	var clerk: Dictionary = env.room_observers.cabinet_clerk
+	check(app.environment_canvas.visible and app.game_surface_canvas.visible and app.room_focus_stage.object_id=="game:claw_machine","The playable cabinet shares the focused room")
+	var working := 13600-int(clerk.offset_msec)
+	var seen := working+9000
+	check(not Observer.witnessed(clerk,working) and Observer.witnessed(clerk,seen),"The room clerk looks away and watches without player input")
+	var away_heat := int(game.surface_state(run,env,{"surface_time_msec":working}).risk)
+	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
 	var before := run.bankroll
 	var turns := int(env.get("turns",0))
 	app._on_game_surface_action("claw_play",-1)
@@ -77,21 +85,22 @@ func _play(app, run: RunState) -> void:
 	check(m.phase=="choice" and int(m.held)>=0,"Armed relay offers a choice only after pickup")
 	game.surface_action_command("claw_hold",-1,false,ui,run,env)
 	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
-	check(run.suspicion_level()==38 and int(m.watch)==0,"Looking at the relay or canceling is free")
+	check(run.suspicion_level()==38 and int(clerk.alert_plays)==0,"Looking at the relay or canceling is free")
 	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	var projected := int(game.surface_state(run,env,{"surface_time_msec":app._environment_simulation_time_msec()}).risk)
 	app._on_game_surface_action("claw_confirm",-1)
-	check(int(m.watch)==2 and run.suspicion_level()==64 and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
+	check(int(clerk.alert_plays)==2 and run.suspicion_level()==projected and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
 	check(int(run.current_environment.get("turns",0))==turns+1,"One paid play advances one world turn")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())
 	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
-	check(int(restored_m.watch)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
+	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
 	_settle(game,run,env,rng)
-	check(run.inventory.has("roadside_map") and m.stock.size()==2 and int(m.watch)==2,"Chute delivery grants the visible run item once")
+	check(run.inventory.has("roadside_map") and m.stock.size()==2 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
 	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
 	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
 	game.enter(run,env)
-	check(int(m.watch)==2,"Returning to the cabinet preserves the cashier's attention")
+	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
 	for clean in 2:
 		_apply(game,run,env,rng,"claw_play",ui)
 		m.x = 10
@@ -99,7 +108,7 @@ func _play(app, run: RunState) -> void:
 		m.lift_roll = 99
 		_apply(game,run,env,rng,"claw_drop",ui)
 		_settle(game,run,env,rng)
-		check(int(m.watch)==1-clean and run.suspicion_level()==64,"Only completed clean plays count toward clearing attention")
+		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
 	# Revisit the captured pre-delivery save to exercise the dangerous branch.
 	var re: Dictionary = restored.current_environment
 	_settle(game,restored,re,restored.create_rng())
