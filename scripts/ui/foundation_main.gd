@@ -157,6 +157,9 @@ const ACCESSIBILITY_STYLEBOX_META_PREFIX := "accessibility_base_stylebox_"
 const DEFAULT_CONTROL_FONT_SIZE := 13
 const MIN_NATIVE_TOUCH_TARGET_HEIGHT := 40.0
 const EVENT_CHOICE_POPUP_BASE_SIZE := Vector2(460, 320)
+const CONFIRMATION_DIALOG_SIZE := Vector2i(704, 176)
+const CONFIRMATION_FRAME_HEADER := 82.0
+const CONFIRMATION_FRAME_FOOTER := 40.0
 const EVENT_CHOICE_TEXT_MAX_LINES := 2
 const EVENT_CHOICE_SUMMARY_MAX_LINES := 3
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
@@ -570,6 +573,7 @@ var delete_saved_run_button: Button
 var new_run_confirmation: ConfirmationDialog
 var first_lesson_choice: ConfirmationDialog
 var first_lesson_skip_button: Button
+var _confirmation_backdrop: ColorRect
 var _pending_new_run_start := Callable()
 var _pending_player_start := Callable()
 var _player_start_content_thread: Thread
@@ -13536,7 +13540,10 @@ func _build_run_menu_overlay() -> void:
 	tutorial_skip_dialog = ConfirmationDialog.new()
 	tutorial_skip_dialog.title = "Skip the lessons?"
 	tutorial_skip_dialog.dialog_text = "End this guided run? You can replay Lessons from the main menu."
+	tutorial_skip_dialog.ok_button_text = "Skip Lessons"
+	tutorial_skip_dialog.cancel_button_text = "Continue Lesson"
 	tutorial_skip_dialog.confirmed.connect(_confirm_skip_tutorial)
+	_style_confirmation_dialog(tutorial_skip_dialog)
 	add_child(tutorial_skip_dialog)
 	_layout_run_menu_panel()
 
@@ -20435,7 +20442,7 @@ func _open_first_lesson_choice() -> bool:
 	if first_lesson_choice.visible:
 		return true
 	var dialog := first_lesson_choice
-	dialog.popup_centered(Vector2i(650, 220))
+	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
 	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button(), first_lesson_skip_button]
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
@@ -20513,7 +20520,7 @@ func _request_new_run_start(action: Callable) -> bool:
 		return true
 	_pending_new_run_start = action
 	var dialog := new_run_confirmation
-	dialog.popup_centered(Vector2i(590, 210))
+	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
 	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
@@ -20581,7 +20588,7 @@ func request_delete_saved_run() -> void:
 		_show_message("There is no saved run to delete.")
 		return
 	if save_delete_confirmation != null:
-		save_delete_confirmation.popup_centered(Vector2i(470, 190))
+		save_delete_confirmation.popup_centered(CONFIRMATION_DIALOG_SIZE)
 
 
 func confirm_delete_saved_run() -> void:
@@ -20639,7 +20646,7 @@ func request_skip_tutorial() -> void:
 		return
 	if run_state == null or not run_state.is_tutorial_run() or tutorial_skip_dialog == null:
 		return
-	tutorial_skip_dialog.popup_centered(Vector2i(520, 190))
+	tutorial_skip_dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
 
 
 func _confirm_skip_tutorial() -> void:
@@ -21003,7 +21010,7 @@ func _show_leave_without_saving_confirmation(action: String) -> void:
 		var saved_at := FileAccess.get_modified_time(path) if not path.is_empty() else 0
 		if saved_at > 0:
 			dialog.dialog_text += "\nLast successful save: %s UTC." % Time.get_datetime_string_from_unix_time(saved_at).replace("T", " ")
-	dialog.popup_centered(Vector2i(590, 210))
+	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
 	# ConfirmationDialog is a Window; its button row is the Control root that
 	# the shared focus scope owns. Explicit controls keep both choices reachable.
 	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
@@ -26681,6 +26688,131 @@ func _main_menu_button(title: String, subtitle: String, callback: Callable) -> B
 	_set_control_font_color(button, VisualStyle.WHITE)
 	_apply_main_menu_button_styles(button)
 	return button
+
+
+func _style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
+	const TITLE_HEIGHT := 56
+	var dialog_theme := Theme.new()
+	var frame := StyleBoxTexture.new()
+	frame.texture = load("res://assets/art/ui/confirmation_frame.png") as Texture2D
+	dialog_theme.set_stylebox("embedded_border", "Window", frame)
+	dialog_theme.set_stylebox("embedded_unfocused_border", "Window", frame)
+	dialog_theme.set_color("title_color", "Window", Color("#fff0d5"))
+	dialog_theme.set_font_size("title_font_size", "Window", VisualStyle.TYPE_TITLE)
+	dialog_theme.set_constant("title_height", "Window", TITLE_HEIGHT)
+	var close_icon := UIArtScript.control_icon("close")
+	dialog_theme.set_icon("close", "Window", close_icon)
+	dialog_theme.set_icon("close_pressed", "Window", close_icon)
+	dialog_theme.set_constant("close_h_offset", "Window", close_icon.get_width() + 66)
+	dialog_theme.set_constant("close_v_offset", "Window", (TITLE_HEIGHT + close_icon.get_height()) >> 1)
+
+	var panel := StyleBoxEmpty.new()
+	panel.content_margin_left = 64
+	panel.content_margin_right = 64
+	panel.content_margin_bottom = VisualStyle.SPACE_8
+	dialog_theme.set_stylebox("panel", "AcceptDialog", panel)
+	dialog_theme.set_constant("buttons_min_width", "AcceptDialog", 126)
+	dialog_theme.set_constant("buttons_min_height", "AcceptDialog", 50)
+	dialog.theme = dialog_theme
+	dialog.transparent = true
+	dialog.transparent_bg = true
+	dialog.dialog_autowrap = true
+
+	var message := dialog.get_label()
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_set_control_font_size(message, VisualStyle.TYPE_HEADING)
+	_set_control_font_color(message, VisualStyle.SOFT)
+	var button_row := dialog.get_ok_button().get_parent() as Control
+	for child in button_row.get_children():
+		var button := child as Button
+		if button == null:
+			continue
+		_style_confirmation_button(button, button == dialog.get_ok_button(), destructive)
+	dialog.about_to_popup.connect(_apply_confirmation_dialog_text_scale.bind(message, button_row))
+	dialog.size_changed.connect(_fit_confirmation_frame.bind(dialog, frame))
+	_fit_confirmation_frame(dialog, frame)
+	dialog.visibility_changed.connect(_refresh_confirmation_backdrop)
+	if _confirmation_backdrop == null:
+		_confirmation_backdrop = ColorRect.new()
+		_confirmation_backdrop.color = Color("#080411", 0.73)
+		_confirmation_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_confirmation_backdrop.z_index = 128
+		_confirmation_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_confirmation_backdrop.hide()
+		add_child(_confirmation_backdrop)
+
+
+func _fit_confirmation_frame(dialog: ConfirmationDialog, frame: StyleBoxTexture) -> void:
+	var aspect := frame.texture.get_size().aspect()
+	var contents := Vector2(dialog.size)
+	var minimum_frame_height := contents.y + CONFIRMATION_FRAME_HEADER + CONFIRMATION_FRAME_FOOTER
+	var frame_width := maxf(contents.x, minimum_frame_height * aspect)
+	var side_extension := (frame_width - contents.x) / 2.0
+	var vertical_extension := (frame_width / aspect - minimum_frame_height) / 2.0
+	# Grow the artwork around the controls at the same scale on both axes.
+	frame.expand_margin_left = side_extension
+	frame.expand_margin_right = side_extension
+	frame.expand_margin_top = CONFIRMATION_FRAME_HEADER + vertical_extension
+	frame.expand_margin_bottom = CONFIRMATION_FRAME_FOOTER + vertical_extension
+
+
+func _refresh_confirmation_backdrop() -> void:
+	if not is_instance_valid(_confirmation_backdrop):
+		return
+	for dialog in [new_run_confirmation, first_lesson_choice, save_delete_confirmation, leave_without_saving_confirmation, tutorial_skip_dialog]:
+		if is_instance_valid(dialog) and dialog.visible:
+			_confirmation_backdrop.show()
+			return
+	_confirmation_backdrop.hide()
+
+
+func _style_confirmation_button(button: Button, primary: bool, destructive: bool) -> void:
+	var fill := Color("#2b2036")
+	var edge := Color("#665174")
+	var ink := Color("#fff0d5")
+	if primary:
+		fill = Color("#f3ba6c")
+		edge = Color("#ae6949")
+		ink = Color("#24122a")
+		if destructive:
+			fill = Color("#a03759")
+			edge = Color("#dd7991")
+			ink = Color("#fff0d5")
+	_set_control_font_size(button, VisualStyle.TYPE_SUBHEAD)
+	_set_control_font_color(button, ink)
+	for state in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, ink)
+	button.add_theme_stylebox_override("normal", _confirmation_button_plate(fill, edge))
+	button.add_theme_stylebox_override("hover", _confirmation_button_plate(fill.lightened(0.13), edge.lightened(0.10)))
+	button.add_theme_stylebox_override("pressed", _confirmation_button_plate(fill.darkened(0.12), edge))
+	var focus := _confirmation_button_plate(Color.TRANSPARENT, Color("#ffe9a8"))
+	focus.set_border_width_all(2)
+	focus.set_expand_margin_all(3)
+	focus.draw_center = false
+	focus.shadow_size = 0
+	button.add_theme_stylebox_override("focus", focus)
+
+
+func _confirmation_button_plate(fill: Color, edge: Color) -> StyleBoxFlat:
+	var style := VisualStyle.pixel_box(fill, edge)
+	style.set_corner_radius_all(7)
+	style.corner_detail = 1
+	style.border_width_bottom = 4
+	style.content_margin_left = VisualStyle.SPACE_6
+	style.content_margin_right = VisualStyle.SPACE_6
+	style.shadow_color = Color("#06040a", 0.8)
+	style.shadow_size = 2
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+
+func _apply_confirmation_dialog_text_scale(message: Label, button_row: Control) -> void:
+	var font_scale := _accessibility_font_scale()
+	_apply_accessibility_font(message, font_scale)
+	for child in button_row.get_children():
+		if child is Button:
+			_apply_accessibility_font(child, font_scale)
 
 
 func _apply_main_menu_button_styles(button: Button) -> void:

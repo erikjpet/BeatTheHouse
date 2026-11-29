@@ -14,6 +14,14 @@
     "size": [384, 192],
     "treatment": "nearest-neighbor downscale for a crisp nine-patch pixel marquee"
   },
+  "confirmation_frame": {
+    "origin": "Built-in ImageGen",
+    "source": "exec-ea7beaca-51d5-484c-a793-678713c04c37.png",
+    "export": "confirmation_frame.png",
+    "size": [1923, 818],
+    "treatment": "Original PNG with alpha, scaled by the dialog theme",
+    "prompt": "Use case: game UI sprite. Create a new, text-free pixel-art confirmation modal frame for Beat the House, a gritty 16-bit retro casino roguelike. This is the actual popup border and background art, not a title-screen mockup. One centered wide landscape plaque, near 2.35:1 border proportion, with a precise straight-on silhouette. The plaque has chunky stair-stepped clipped corners, dark aubergine and near-black lacquer, handcrafted beveled brass mounts at each corner, tiny warm lamp pixels, and broken-off restrained magenta and cyan neon inlays hugging the metal edges. Stylized gaming cabinet trim, richer than linework. Keep all patterned detail to the narrow perimeter, with no crest or center icon. The middle 78 percent in width and 70 percent in height is a clean continuous very dark plum display field (#100d21), intended to hold large legible game text and controls placed at runtime. Deliberate pixel clusters, compact consistent pixel grid, tightly controlled glows in a 1990s arcade pixel-art style. Entire exterior beyond the panel silhouette is true transparency, with a small transparent margin around the whole plaque. Use the available width. No lettering, no glyphs, no icon in the center, no buttons, no illustrations inside the content area, no scenery, no watermark, no checkerboard."
+  },
   "icon_grid": {
     "columns": 4,
     "rows": 3,

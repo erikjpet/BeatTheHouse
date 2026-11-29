@@ -250,18 +250,18 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 
 	host.new_run_confirmation = ConfirmationDialog.new()
 	host.new_run_confirmation.title = "Start a new run?"
-	host.new_run_confirmation.dialog_text = "Start a new run? Your saved run will be replaced."
+	host.new_run_confirmation.dialog_text = "Your current saved run will be replaced."
 	host.new_run_confirmation.ok_button_text = "Start new run"
 	host.new_run_confirmation.cancel_button_text = "Keep saved run"
 	host.new_run_confirmation.confirmed.connect(host._confirm_new_run_start)
 	host.new_run_confirmation.canceled.connect(host._cancel_new_run_start)
 	host.new_run_confirmation.window_input.connect(host._on_new_run_confirmation_input)
+	host._style_confirmation_dialog(host.new_run_confirmation)
 	host.add_child(host.new_run_confirmation)
 
 	host.first_lesson_choice = ConfirmationDialog.new()
 	host.first_lesson_choice.title = "Your first run"
 	host.first_lesson_choice.dialog_text = "Start the First Night lesson, or begin an ordinary run. You can replay Lessons later."
-	host.first_lesson_choice.dialog_autowrap = true
 	host.first_lesson_choice.ok_button_text = "Start Lesson"
 	host.first_lesson_choice.cancel_button_text = "Back"
 	host.first_lesson_choice.dialog_hide_on_ok = false
@@ -270,13 +270,15 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host.first_lesson_choice.canceled.connect(host._cancel_first_lesson_choice)
 	host.first_lesson_choice.custom_action.connect(host._on_first_lesson_custom_action)
 	host.first_lesson_choice.window_input.connect(host._on_first_lesson_choice_input)
+	host._style_confirmation_dialog(host.first_lesson_choice)
 	host.add_child(host.first_lesson_choice)
 
 	host.save_delete_confirmation = ConfirmationDialog.new()
 	host.save_delete_confirmation.title = "Delete saved run?"
-	host.save_delete_confirmation.dialog_text = "Delete the current saved run? This cannot be undone."
+	host.save_delete_confirmation.dialog_text = "This permanently deletes your current saved run."
 	host.save_delete_confirmation.ok_button_text = "Delete Run"
 	host.save_delete_confirmation.confirmed.connect(host.confirm_delete_saved_run)
+	host._style_confirmation_dialog(host.save_delete_confirmation, true)
 	host.add_child(host.save_delete_confirmation)
 
 	host.leave_without_saving_confirmation = ConfirmationDialog.new()
@@ -284,6 +286,7 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host.leave_without_saving_confirmation.confirmed.connect(host.confirm_leave_without_saving)
 	host.leave_without_saving_confirmation.canceled.connect(host.cancel_leave_without_saving)
 	host.leave_without_saving_confirmation.window_input.connect(host._on_leave_without_saving_input)
+	host._style_confirmation_dialog(host.leave_without_saving_confirmation)
 	host.add_child(host.leave_without_saving_confirmation)
 
 	if not host._defer_start_menu_secondary_panels():
