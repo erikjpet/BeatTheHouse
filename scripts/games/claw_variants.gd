@@ -47,7 +47,8 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 			cells.append(Vector2(x,y))
 	cells = rng.shuffled(cells)
 	var placement := rng.fork("orbit_distribution") if kind == ORBIT else rng
-	var layout := orbit_layout(placement) if kind == ORBIT else []
+	var layout: Array[Vector2] = []
+	if kind == ORBIT: layout = orbit_layout(placement)
 	var stock := []
 	for i in mini(14,picks.size()):
 		var p := {"item":Prizes.key_for(picks[i]), "turned":false}
