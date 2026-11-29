@@ -244,10 +244,20 @@ func release_cabinet_controls(env: Dictionary, now: int) -> Dictionary:
 	_reset_controls()
 	return {"lever":Vector2.ZERO, "gantry":Vector2(m.x,m.y), "swing":Motion.offset(m), "surface_realtime_state_refresh":m.phase == "aim"}
 
+func _can_add_play(m: Dictionary, run: RunState) -> bool:
+	# The active round is already paid. Leave the same cash reserve as a manual play.
+	return not m.stock.is_empty() and run.bankroll > FEE * (int(m.get("queued_plays",0)) + 1)
+
+
 func surface_action_command(action: String, index: int, _confirm: bool, ui: Dictionary, run: RunState, env: Dictionary) -> Dictionary:
 	var m := _machine(env)
 	if m.is_empty(): return {}
 	var now := _time(ui)
+	if action == "claw_play" and m.prompt == "" and (m.phase != "idle" or int(m.get("queued_plays",0)) > 0):
+		if not run.is_terminal() and _can_add_play(m,run):
+			m.queued_plays = int(m.get("queued_plays",0)) + 1
+			return _changed()
+		return {"handled":true}
 	if m.phase in ["aim", "choice"] and now >= int(m.due) and int(m.due) > 0:
 		return _direct(_timed_action(m))
 	if action in ["claw_dir", "claw_dir_up"] and index in range(4) and m.phase == "aim" and m.prompt in ["", "claw_rock"]:
@@ -419,6 +429,8 @@ func _finish(m: Dictionary, run: RunState, env: Dictionary, forfeit: bool) -> vo
 	m.prompt = ""
 	m.due = 0
 	_prune_owned(m, run)
+	if forfeit or m.stock.is_empty() or run.bankroll <= FEE:
+		m.erase("queued_plays")
 
 func resolve_with_context(action: String, _stake: int, run: RunState, env: Dictionary, rng: RngStream, ui: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
@@ -428,11 +440,19 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	if m.is_empty() or run.is_terminal(): return {"ok":false, "message":"The machine is closed."}
 	Prizes.prepare(m.stock,library)
 	Variants.sync_hour(m,run,now)
+	# If the round times out at the Leave prompt, finish it without buying another.
+	if m.prompt == "claw_forfeit" and action == _timed_action(m) and now >= int(m.due):
+		m.erase("queued_plays")
 	match action:
 		"claw_play":
 			if m.phase != "idle": return {"ok":false, "message":"Finish the current drop first."}
 			_prune_owned(m, run)
 			if m.stock.is_empty() or run.bankroll <= FEE: return {"ok":false, "message":"No eligible prize or insufficient cash to cover the play."}
+			var instruction := "Move the claw over a brass grip, then press DROP."
+			var waiting := int(m.get("queued_plays",0))
+			if waiting > 0:
+				m.queued_plays = waiting - 1
+				instruction = "%s Next play started." % m.message
 			m.attempt = int(m.attempt) + 1
 			var roll := RngStream.new()
 			roll.configure(RngStream.derive_seed(int(m.seed), int(m.attempt), "claw"))
@@ -441,7 +461,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.slip_roll = roll.randi_range(30,80)
 			m.rise_roll = roll.randi_range(0,99)
 			_reset_controls()
-			m.merge({"phase":"aim","x":Variants.home(m).x,"y":Variants.home(m).y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Move the claw over a brass grip, then press DROP."}, true)
+			m.merge({"phase":"aim","x":Variants.home(m).x,"y":Variants.home(m).y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":instruction}, true)
 			Motion.reset(m,now)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
@@ -538,6 +558,7 @@ func surface_auto_action_uses_lightweight_ui_state() -> bool: return true
 func surface_needs_auto_tick(ui: Dictionary, run: RunState, env: Dictionary) -> bool:
 	var m := _machine(env)
 	if m.is_empty(): return false
+	if m.phase == "idle" and int(m.get("queued_plays",0)) > 0: return true
 	var now := _time(ui)
 	_ensure_deadline(m, now)
 	if m.get("variant","") == Variants.COUNT and int(m.get("wheel_hour",-1)) != Variants.hour(run): return true
@@ -549,6 +570,12 @@ func surface_auto_action_command(ui: Dictionary, run: RunState, env: Dictionary,
 	if m.get("variant","") == Variants.COUNT and int(m.get("wheel_hour",-1)) != Variants.hour(run):
 		Variants.sync_hour(m,run,now)
 		return _changed()
+	if m.phase == "idle" and int(m.get("queued_plays",0)) > 0:
+		_prune_owned(m,run)
+		if run.is_terminal() or m.stock.is_empty() or run.bankroll <= FEE:
+			m.erase("queued_plays")
+			return _changed()
+		return _direct("claw_play")
 	if int(m.due) > 0 and now >= int(m.due): return _direct(_timed_action(m))
 	shown_seconds = _seconds_left(m, now)
 	return {"handled":true, "surface_state_patch":{"countdown_seconds":shown_seconds}}
@@ -573,7 +600,7 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(Variants.posed_stock(m,now),_hook(m)), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,
 		"claw":m.duplicate(true),"disabled_cheats":run.challenge_cheat_actions_disabled(),
-		"cash":run.bankroll,"shown_heat":run.suspicion_level(),"risk":_project(run,watched,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,watched,move))}
+		"cash":run.bankroll,"can_add_play":_can_add_play(m,run),"shown_heat":run.suspicion_level(),"risk":_project(run,watched,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,watched,move))}
 
 func draw_surface(surface, state: Dictionary, _context: Dictionary = {}) -> bool:
 	var drawn := Art.draw(surface, state)
@@ -611,6 +638,9 @@ func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 func request_exit(env: Dictionary) -> bool:
 	_reset_controls()
 	var m := _machine(env)
-	if m.is_empty() or m.phase == "idle": return true
+	if m.is_empty(): return true
+	if m.phase == "idle":
+		m.erase("queued_plays")
+		return true
 	m.prompt = "claw_forfeit"
 	return false

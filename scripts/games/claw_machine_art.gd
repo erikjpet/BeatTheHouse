@@ -689,8 +689,11 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	box(s,33,407,4,17,CHROME)
 	box(s,34,409,2,12,INK)
 	label(s,"$5",Rect2(45,402,47,16),13,CREAM)
-	label(s,"PLAY",Rect2(45,418,47,12),9,CREAM)
-	if m.phase=="idle" and not m.stock.is_empty() and int(state.cash)>5: hit(s,COIN,"claw_play")
+	var waiting := int(m.get("queued_plays",0))
+	var coin_label := "PLAY" if m.phase == "idle" else "+1 PLAY"
+	if waiting > 0: coin_label = "%d QUEUED" % waiting
+	label(s,coin_label,Rect2(44,418,50,12),9,TEAL if waiting > 0 else CREAM)
+	if not pending and state.can_add_play: hit(s,COIN,"claw_play")
 	plate(s,Rect2(105,401,127,32),skin.shadow,skin.metal)
 	plate(s,Rect2(110,404,117,25),INK,CHROME)
 	for i in 3: box(s,114,406+i*3,109,2,BLUE.darkened(i*0.13))
@@ -717,7 +720,8 @@ static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 		var direction: String = ["left","right","back","forward"][int(m.dir)]
 		text = ("%s • Heat %d to %d. " % ["Watching" if seen else "Looking away",state.shown_heat,risk]) + ("Rock "+direction+"?" if m.prompt=="claw_rock" else "Hold the relay?")
 		if risk==100: text += " Police at 100."
-	elif m.prompt=="claw_forfeit": text="Leave this paid play? Press FORFEIT to spend the $5 or CANCEL to stay."
+	elif m.prompt=="claw_forfeit":
+		text = "Forfeit this play and cancel queued plays?" if int(m.get("queued_plays",0)) > 0 else "Leave this paid play? Press FORFEIT to spend the $5 or CANCEL to stay."
 	elif m.phase=="idle" and m.stock.is_empty(): text="All eligible prizes collected."
 	elif m.phase=="idle" and int(state.cash)<=5: text="A drop costs $5. You need more than $5 to play."
 	var lines := PackedStringArray([""])

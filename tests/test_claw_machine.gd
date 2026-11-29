@@ -260,6 +260,7 @@ func _play(app, run: RunState) -> void:
 	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
 	var stock_before: int = m.stock.size()
 	_check_stock(game, run, env)
+	_check_queued_plays(game, run)
 	var before := run.bankroll
 	var turns := int(env.get("turns",0))
 	app._on_game_surface_action("claw_play",-1)
@@ -391,6 +392,50 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	_settle(game,restored,previous,rng)
 	_settle(game,restored,previous,rng)
 	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
+
+func _check_queued_plays(game, source: RunState) -> void:
+	var run := RunState.new()
+	run.from_dict(source.to_dict())
+	run.bankroll = 16
+	var env := run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var ui := {"surface_time_msec":1000}
+	var rng := run.create_rng()
+	_apply(game,run,env,rng,"claw_play",ui)
+	var first_deadline := int(m.due)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	check(int(m.get("queued_plays",0)) == 1 and int(m.due) == first_deadline, "Adding a play preserves the current aim and timer")
+	_apply(game,run,env,rng,"claw_drop",ui)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	game.surface_action_command("claw_play",-1,false,ui,run,env)
+	check(run.bankroll == 11 and m.queued_plays == 2 and m.attempt == 1,
+		"Coin presses during a drop queue only affordable future plays without charging or rerolling")
+	var saved := RunState.new()
+	saved.from_dict(run.to_dict())
+	env = saved.current_environment
+	m = env.game_states.claw_machine
+	rng = saved.create_rng()
+	for attempt in [2,3]:
+		_settle(game,saved,env,rng)
+		_settle(game,saved,env,rng)
+		ui.surface_time_msec += 20000
+		check(m.phase == "idle" and game.surface_needs_auto_tick(ui,saved,env), "A queued play waits for the empty carriage to park")
+		var auto: Dictionary = game.surface_auto_action_command(ui,saved,env)
+		check(auto.get("action_id") == "claw_play", "The queue starts the next ordinary paid play")
+		_apply(game,saved,env,rng,auto.get("action_id",""),ui)
+		check(m.phase == "aim" and m.attempt == attempt and m.queued_plays == 3-attempt
+			and saved.bankroll == 16-5*attempt and int(m.due) == int(ui.surface_time_msec)+game.AIM_TIME_MSEC
+			and Vector2(m.x,m.y) == Vector2(Variants.home(m)), "Each queued play gets one fee, a fresh timer and control at the chute")
+		_apply(game,saved,env,rng,"claw_drop",ui)
+	_settle(game,saved,env,rng)
+	_settle(game,saved,env,rng)
+	check(m.phase == "idle" and not game.surface_auto_action_command(ui,saved,env).has("action_id"), "The cabinet stops after the last requested play")
+	env = run.current_environment
+	m = env.game_states.claw_machine
+	game.request_exit(env)
+	_apply(game,run,env,run.create_rng(),"claw_forfeit",ui)
+	check(int(m.get("queued_plays",0)) == 0 and run.bankroll == 11, "Forfeiting cancels all unstarted plays for free")
+
 
 func _check_chute_release(m: Dictionary) -> void:
 	var opening := Art.grip_closure(m.phase, lerpf(Art.ARRIVED, 1.0, 0.5))
