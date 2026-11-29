@@ -130,9 +130,8 @@ var setup_close_button: Button
 var _host: Variant
 var _game_buttons: Dictionary = {}
 var _game_order: Array[String] = []
-var _game_grid: GridContainer
-var _heading: Label
-var _variant_panel: PanelContainer
+var _variant_tabs: TabContainer
+var _variant_choices := {}
 var _generation_panel: PanelContainer
 var _seed_input: LineEdit
 var _security: OptionButton
@@ -222,19 +221,19 @@ func _build_game_select() -> void:
 	title.size = Vector2(560, 60)
 	title.self_modulate.a = 0
 	_display_root.add_child(title)
-	_heading = _label("SELECT YOUR GAME", 19, VisualStyle.TEAL)
-	_heading.position = Vector2(40, 105)
-	_heading.size = Vector2(688, 30)
-	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_display_root.add_child(_heading)
-	_game_grid = GridContainer.new()
-	_game_grid.name = "GameSelectGrid"
-	_game_grid.position = Vector2(46, 154)
-	_game_grid.size = Vector2(676, 304)
-	_game_grid.columns = 4
-	_game_grid.add_theme_constant_override("h_separation", 8)
-	_game_grid.add_theme_constant_override("v_separation", 8)
-	_display_root.add_child(_game_grid)
+	var heading := _label("SELECT YOUR GAME", 19, VisualStyle.TEAL)
+	heading.position = Vector2(40, 105)
+	heading.size = Vector2(688, 30)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_display_root.add_child(heading)
+	var grid := GridContainer.new()
+	grid.name = "GameSelectGrid"
+	grid.position = Vector2(46, 154)
+	grid.size = Vector2(676, 304)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_display_root.add_child(grid)
 	for game_id_value in _host._implemented_game_ids():
 		var game_id := str(game_id_value)
 		var definition: Dictionary = _host.library.game(game_id)
@@ -261,7 +260,7 @@ func _build_game_select() -> void:
 		button.pressed.connect(_launch_game.bind(game_id))
 		button.focus_entered.connect(_remember_selection.bind(game_id))
 		button.mouse_entered.connect(_on_game_hovered.bind(game_id))
-		_game_grid.add_child(button)
+		grid.add_child(button)
 		var icon := TextureRect.new()
 		icon.name = "ExistingGameIcon"
 		icon.texture = button.icon
@@ -289,7 +288,7 @@ func _build_game_select() -> void:
 	cartridge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cartridge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cartridge.max_lines_visible = 2
-	_game_grid.add_child(cartridge)
+	grid.add_child(cartridge)
 	var seed_caption := _label("SEED", 13, VisualStyle.CYAN_2)
 	seed_caption.position = Vector2(50, 488)
 	seed_caption.size = Vector2(54, 28)
@@ -330,24 +329,33 @@ func _build_generation_panel() -> void:
 	_generation_panel.size = Vector2(668, 308)
 	_generation_panel.add_theme_stylebox_override("panel", VisualStyle.pixel_box(PANEL_FILL, VisualStyle.YELLOW, 3))
 	_display_root.add_child(_generation_panel)
-	var scroll := ScrollContainer.new()
-	scroll.name = "SetupScroll"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.follow_focus = true
-	_generation_panel.add_child(scroll)
-	var settings := VBoxContainer.new()
-	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings.add_theme_constant_override("separation", 7)
-	scroll.add_child(settings)
+	var panel_content := VBoxContainer.new()
+	_generation_panel.add_child(panel_content)
 	var header := HBoxContainer.new()
-	settings.add_child(header)
+	panel_content.add_child(header)
 	var label := _label("PRACTICE SETUP", 20, VisualStyle.YELLOW)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(label)
 	setup_close_button = _screen_button("DONE", "SetupDone", _close_generation)
 	setup_close_button.custom_minimum_size = Vector2(112, 42)
 	header.add_child(setup_close_button)
+	var scroll := ScrollContainer.new()
+	scroll.name = "SetupScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel_content.add_child(scroll)
+	var settings := VBoxContainer.new()
+	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings.add_theme_constant_override("separation", 7)
+	scroll.add_child(settings)
+	settings.add_child(_label("Machine variants", 15, VisualStyle.CYAN_2))
+	_variant_tabs = TabContainer.new()
+	_variant_tabs.name = "MachineVariants"
+	_host._set_control_font_size(_variant_tabs, 16)
+	_variant_tabs.add_theme_stylebox_override("panel", VisualStyle.pixel_box(PANEL_FILL, Color("#65527b"), 2))
+	settings.add_child(_variant_tabs)
 	var numeric_row := HBoxContainer.new()
 	numeric_row.add_theme_constant_override("separation", 10)
 	settings.add_child(numeric_row)
@@ -517,7 +525,6 @@ func _on_visibility_changed() -> void:
 	_touch_index = -1
 	_await_pointer_release = is_visible_in_tree() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if not is_visible_in_tree():
-		_close_variants(false)
 		_close_generation(false)
 		_display_viewport.gui_release_focus()
 		# Godot's input-disable transition already drops mouse focus and sends
@@ -698,7 +705,10 @@ func is_generation_open() -> bool:
 
 func _toggle_generation() -> void:
 	if generation_button.button_pressed:
-		_close_variants(false)
+		if _variant_tabs.get_tab_count() == 0:
+			_build_variant_tabs()
+		var selected_page := _variant_tabs.get_node_or_null(NodePath(selected_game_id))
+		if selected_page != null: _variant_tabs.current_tab = selected_page.get_index()
 		_generation_panel.visible = true
 		for button in _game_buttons.values():
 			button.focus_mode = Control.FOCUS_NONE
@@ -706,6 +716,40 @@ func _toggle_generation() -> void:
 		setup_close_button.grab_focus()
 	else:
 		_close_generation()
+
+
+# Populate the machine catalogs on the first visit to Setup.
+func _build_variant_tabs() -> void:
+	for game_id in _game_order:
+		var definition: Dictionary = _host.library.game(game_id)
+		if not str(definition.get("environment_prop", "")).contains("machine"): continue
+		var variants: Dictionary = _host.game_test_variants(game_id)
+		if variants.is_empty(): continue
+		var page := GridContainer.new()
+		page.name = game_id
+		page.columns = 2
+		page.add_theme_constant_override("h_separation", 6)
+		page.add_theme_constant_override("v_separation", 4)
+		_variant_tabs.add_child(page)
+		_variant_tabs.set_tab_title(page.get_index(), str(definition.display_name))
+		var group := ButtonGroup.new()
+		var labels := {"":"Use seed"}
+		labels.merge(variants)
+		for id: String in labels:
+			var button_name := "UseSeed" if id.is_empty() else "Variant_" + id.validate_node_name()
+			var button := _screen_button(str(labels[id]), button_name, _select_variant.bind(game_id, id))
+			button.toggle_mode = true
+			button.button_group = group
+			button.set_pressed_no_signal(id.is_empty())
+			button.custom_minimum_size.y = 38
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_color_override("font_pressed_color", VisualStyle.YELLOW)
+			page.add_child(button)
+
+
+func _select_variant(game_id: String, id: String) -> void:
+	if id.is_empty(): _variant_choices.erase(game_id)
+	else: _variant_choices[game_id] = id
 
 
 func _close_generation(restore_focus := true) -> void:
@@ -730,9 +774,6 @@ func consume_back() -> bool:
 	if _generation_panel.visible:
 		_close_generation()
 		return true
-	if _variant_panel != null:
-		_close_variants()
-		return true
 	return false
 
 
@@ -750,7 +791,7 @@ func _remember_selection(game_id: String, user_initiated: bool = true) -> void:
 
 func _on_game_hovered(game_id: String) -> void:
 	if not _forwarding_real_mouse_motion or not is_visible_in_tree() or _restoring_selection or _await_pointer_release \
-			or _variant_panel != null or (_generation_panel != null and _generation_panel.visible):
+			or (_generation_panel != null and _generation_panel.visible):
 		return
 	var button: Button = _game_buttons.get(game_id)
 	if button != null and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
@@ -762,83 +803,16 @@ func _on_game_hovered(game_id: String) -> void:
 
 func _launch_game(game_id: String) -> void:
 	var button: Button = _game_buttons.get(game_id)
-	if button == null or button.disabled or _variant_panel != null or _generation_panel.visible:
+	if button == null or button.disabled or _generation_panel.visible:
 		return
 	_remember_selection(game_id)
-	var variants: Dictionary = _host.game_test_variants(game_id)
-	if variants.is_empty():
-		_start_practice(game_id)
-	else:
-		_show_variants(game_id, variants)
-
-
-func _show_variants(game_id: String, variants: Dictionary) -> void:
-	_game_grid.hide()
-	_heading.text = "%s · CHOOSE A VARIANT" % str(_game_buttons[game_id].text).to_upper()
-	_variant_panel = PanelContainer.new()
-	_variant_panel.name = "PracticeVariants"
-	_variant_panel.position = Vector2(46, 150)
-	_variant_panel.size = Vector2(676, 308)
-	_variant_panel.add_theme_stylebox_override("panel", VisualStyle.pixel_box(PANEL_FILL, VisualStyle.TEAL, 3))
-	var page := VBoxContainer.new()
-	page.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_theme_constant_override("separation", 18)
-	_variant_panel.add_child(page)
-	var options := GridContainer.new()
-	options.columns = 2
-	options.add_theme_constant_override("h_separation", 8)
-	options.add_theme_constant_override("v_separation", 8)
-	page.add_child(options)
-	var controls: Array[Control] = []
-	for id: String in variants:
-		var button := _screen_button(str(variants[id]), "Variant_" + id.validate_node_name(), _start_practice.bind(game_id, id))
-		button.custom_minimum_size.y = 54
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		options.add_child(button)
-		controls.append(button)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
-	page.add_child(actions)
-	var seeded := _screen_button("USE SEED", "UseSeed", _start_practice.bind(game_id))
-	var back := _screen_button("BACK", "BackToGames", _close_variants)
-	for button: Button in [seeded, back]:
-		button.custom_minimum_size.y = 46
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		actions.add_child(button)
-		controls.append(button)
-	_display_root.add_child(_variant_panel)
-	# Keep Tab connected to the seed field and footer while the cartridge grid is hidden.
-	controls.append(_seed_input)
-	controls.append(generation_button)
-	controls.append(exit_button)
-	for i in controls.size():
-		var control := controls[i]
-		control.focus_next = control.get_path_to(controls[(i+1)%controls.size()])
-		control.focus_previous = control.get_path_to(controls[posmod(i-1,controls.size())])
-	controls[0].grab_focus()
-
-
-func _close_variants(restore_focus := true) -> void:
-	if _variant_panel == null: return
-	_display_root.remove_child(_variant_panel)
-	_variant_panel.queue_free()
-	_variant_panel = null
-	_heading.text = "SELECT YOUR GAME"
-	_game_grid.show()
-	_wire_game_navigation()
-	if restore_focus: _game_buttons[selected_game_id].grab_focus()
-
-
-func _start_practice(game_id: String, variant_id: String = "") -> void:
-	var result: Variant = _host.start_game_test_session(game_id, variant_id)
-	if typeof(result) == TYPE_DICTIONARY and typeof(result.get("ok", false)) == TYPE_BOOL \
-			and result.get("ok", false):
+	var result: Dictionary = _host.start_game_test_session(game_id, str(_variant_choices.get(game_id, "")))
+	if result.get("ok", false):
 		launch_accepted.emit(game_id)
 
 
 func focus_selected_game() -> void:
 	_restoring_selection = true
-	_close_variants(false)
 	_close_generation(false)
 	var button: Button = _game_buttons.get(selected_game_id)
 	if button == null and not _game_order.is_empty():

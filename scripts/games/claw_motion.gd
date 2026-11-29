@@ -4,6 +4,8 @@ extends RefCounted
 # The raised suspension has an approximately one-second free period.
 const OMEGA := 6.4
 const DAMPING := 1.65
+# Fraction of trolley velocity changes transmitted to the suspended head.
+const SWING_RESPONSE := 0.84
 const CONTACT_MS := 780
 const LIFT_MS := CONTACT_MS + 900
 # Keyframe where the fingers reach the bed on the authored animation curve.
@@ -47,10 +49,10 @@ static func advance_axis(pos: float, q: float, v: float, old_drive: float, drive
 	var travel := dt
 	if drive > 0: travel = clampf((hi-pos)/drive,0,dt)
 	elif drive < 0: travel = clampf((lo-pos)/drive,0,dt)
-	var swing := coast(q,v+old_drive-drive,travel)
+	var swing := coast(q,v+(old_drive-drive)*SWING_RESPONSE,travel)
 	pos = clampf(pos+drive*travel,lo,hi)
 	if (drive > 0 and pos >= hi) or (drive < 0 and pos <= lo):
-		swing = coast(swing.x,swing.y+drive,dt-travel)
+		swing = coast(swing.x,swing.y+drive*SWING_RESPONSE,dt-travel)
 		drive = 0.0
 	return Vector4(pos,swing.x,swing.y,drive)
 

@@ -2641,7 +2641,7 @@ func _measure_slot_autoplay() -> void:
 func _measure_pinball_feature() -> void:
 	if app == null:
 		return
-	app.start_game_test_session("slot")
+	app.start_game_test_session("slot", "slot")
 	await _wait_frames(12)
 	var prepared := _force_pinball_feature()
 	var prepared_evidence := _slot_perf06_phase_evidence()

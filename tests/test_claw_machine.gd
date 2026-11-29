@@ -36,7 +36,6 @@ func _run() -> void:
 	if tile != null:
 		app.game_test_seed_input.text = "PRACTICE"
 		tile.pressed.emit()
-		_press_menu_button(app, "UseSeed")
 		await process_frame
 		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
@@ -75,12 +74,16 @@ func _check_variant_buttons(app) -> void:
 		await process_frame
 		var game_id := str(choice[0])
 		var id := str(choice[1])
-		if not _press_menu_button(app,"Launch_" + game_id): return
-		if game_id == "claw_machine":
-			if not _press_menu_button(app,"BackToGames"): return
-			check(app.current_game == null,"Back from the cabinet picker returns to the cartridges")
-			if not _press_menu_button(app,"Launch_" + game_id): return
+		app.game_test_menu.generation_button.button_pressed = true
+		app.game_test_menu.generation_button.pressed.emit()
+		var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
+		var page := tabs.get_node(game_id)
+		tabs.current_tab = page.get_index()
 		if not _press_menu_button(app,"Variant_" + id.validate_node_name()): return
+		check(app.current_game == null and app.game_test_menu.is_generation_open(),
+			"Picking a cabinet changes Setup without starting a game")
+		if not _press_menu_button(app,"SetupDone"): return
+		if not _press_menu_button(app,"Launch_" + game_id): return
 		await process_frame
 		if app.current_game == null or app.current_game.get_id() != game_id:
 			check(false,"The named button opens its playable cabinet: " + id)
@@ -90,13 +93,27 @@ func _check_variant_buttons(app) -> void:
 		check(state.get(choice[2]) == choice[3] and (game_id != "slot" or key == id),
 			"The cabinet button selects the requested variant with the same seed: " + id)
 
+	# Reopen Setup and clear just the claw override; the same seed goes back to Last Stop.
+	app.back_to_environment()
+	await process_frame
+	app.game_test_menu.generation_button.button_pressed = true
+	app.game_test_menu.generation_button.pressed.emit()
+	var tabs: TabContainer = app.game_test_menu.find_child("MachineVariants",true,false)
+	tabs.current_tab = tabs.get_node("claw_machine").get_index()
+	var reset: Button = tabs.get_current_tab_control().get_node("UseSeed")
+	reset.pressed.emit()
+	_press_menu_button(app,"SetupDone")
+	_press_menu_button(app,"Launch_claw_machine")
+	await process_frame
+	check(app.run_state.current_environment.game_states.claw_machine.variant == Variants.LAST_STOP,
+		"Use seed restores the claw cartridge's seeded choice")
+
 func _check_variants(app, tile: Button) -> void:
 	var orbit_stock := []
 	for seed_text: String in ["3", "1", "3"]:
 		app.back_to_environment()
 		app.game_test_seed_input.text = seed_text
 		tile.pressed.emit()
-		_press_menu_button(app, "UseSeed")
 		await process_frame
 		var game: GameModule = app.current_game
 		if game == null or game.get_id() != "claw_machine":
@@ -534,7 +551,8 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 		crane.lift_roll = 0
 		crane.rise_roll = 0
 		game.resolve_with_context("claw_drop",5,run,attempt,run.create_rng(),{"surface_time_msec":t+450})
-	check(machine.held < 0 and leading.held == 0,"The actual descending head decides the catch when the trolley stops")
+	check((machine.held < 0 or machine.lift_slips) and leading.held == 0 and not leading.lift_slips,
+		"The actual descending head decides which grip holds when the trolley stops")
 	var cutoff_env := env.duplicate(true)
 	var cutoff: Dictionary = cutoff_env.game_states.claw_machine
 	cutoff.x = 5.0

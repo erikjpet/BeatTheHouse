@@ -545,6 +545,12 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 				var fixture_state_value: Variant = fixture_states.get(fixture_key_value)
 				if typeof(fixture_state_value) == TYPE_DICTIONARY and not (fixture_state_value as Dictionary).is_empty():
 					states[fixture_key] = (fixture_state_value as Dictionary).duplicate(true)
+					# Slot practice contains every model. Enter the one that the normal
+					# seeded generator rolled unless Setup selected a specific fixture.
+					if game_id == "slot" and variant_id.is_empty() \
+							and fixture_state_value.type_id == generated.type_id \
+							and fixture_state_value.format_id == generated.format_id:
+						environment.local_narrative_flags["practice_start_fixture"] = fixture_key
 		environment["game_states"] = states
 	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
 	return environment

@@ -22640,7 +22640,8 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		start_menu_intro.visible = true
 	if crt_practice_overlay != null:
 		crt_practice_overlay.visible = false
-	var state_key := variant_id if environment.game_states.has(variant_id) else game_id
+	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))
+	if environment.game_states.has(variant_id): state_key = variant_id
 	if not enter_game(game_id, state_key):
 		_restore_foundation_lifecycle_snapshot(rollback)
 		_return_to_crt_selector()

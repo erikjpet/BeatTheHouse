@@ -66,9 +66,31 @@ static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
 	for pit in [Vector2(168,109),Vector2(174,115),Vector2(175,104)]:
 		c.draw_rect(t*Rect2(pit,Vector2(3,2)),Color("#71899e"))
 
+# A circular wheel tilted back in its mounting. Height is perpendicular to the
+# wheel face, so the rim, recessed pockets and spindle share one perspective.
+const WHEEL_CENTER := Vector2(214,52)
+const WHEEL_RADIUS := 140.0
+const WHEEL_TILT := PI*0.26
+const BALL_ANGLE := PI/2
+
+static func wheel_point(point: Vector2, height: float) -> Vector2:
+	var depth := point.y*sin(WHEEL_TILT) + height*cos(WHEEL_TILT)
+	var scale := 800.0/(800.0-depth)
+	return WHEEL_CENTER + Vector2(point.x,point.y*cos(WHEEL_TILT)-height*sin(WHEEL_TILT))*scale
+
+static func wheel_arc(t: Transform2D, radius: float, height: float, start: float = 0, end: float = TAU, steps: int = 64) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps+1:
+		var direction := Vector2.from_angle(lerpf(start,end,float(i)/steps))
+		points.append(t*wheel_point(direction*radius,height))
+	return points
+
+static func wheel_disc(c: CanvasItem, t: Transform2D, radius: float, height: float, color: Color) -> void:
+	var points := wheel_arc(t,radius,height)
+	points.resize(points.size()-1)
+	c.draw_colored_polygon(points,color)
+
 static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
-	var center := Vector2(210,84)
-	var axes := Vector2(184,75)
 	var line := t.x.length()
 	c.draw_rect(t*Rect2(25,4,380,160),Color("#1f3a37"))
 	# Cabinetmaker's corner inlays surround the turned walnut frame.
@@ -79,41 +101,42 @@ static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
 			var at := Vector2(x,y)
 			c.draw_polyline(t*PackedVector2Array([at+Vector2(0,28*dy),at,at+Vector2(53*dx,0)]),Color("#9e794e"),maxf(1,line*2))
 			star(c,t,at+Vector2(10*dx,8*dy),4,Color("#d4b17d"))
-	oval(c,t,center+Vector2.DOWN*2,axes+Vector2(4,3),INK)
-	oval(c,t,center,axes,Color("#c19a60"))
-	oval(c,t,center,axes-Vector2(3,2),Color("#693e37"))
-	c.draw_polyline(ellipse(t,center,axes-Vector2(6,3),PI,TAU),Color("#b77652"),maxf(1,2*line))
-	oval(c,t,center,axes*0.92,Color("#e0bc7a"))
-	var outer := axes*0.90
-	var inner := axes*0.66
+	wheel_disc(c,t,WHEEL_RADIUS+2,-3,INK)
+	wheel_disc(c,t,WHEEL_RADIUS,1,Color("#835741"))
+	wheel_disc(c,t,WHEEL_RADIUS-1,5,Color("#cea76d"))
+	wheel_disc(c,t,WHEEL_RADIUS-4,5,Color("#653d33"))
+	c.draw_polyline(wheel_arc(t,WHEEL_RADIUS-6,5,PI,TAU,32),Color("#ae7450"),maxf(1,line*2))
+	var outer := WHEEL_RADIUS*0.90
+	var inner := WHEEL_RADIUS*0.67
+	wheel_disc(c,t,outer+2,2,Color("#debd83"))
 	for i in 36:
 		var a := phase+TAU*i/36
 		var b := a+TAU/36
-		var sector := ellipse(t,center,outer,a,b,3)
-		sector.append_array(ellipse(t,center,inner,b,a,3))
+		var sector := wheel_arc(t,outer,2,a,b,3)
+		sector.append_array(wheel_arc(t,inner,-3,b,a,3))
 		c.draw_colored_polygon(sector,Color("#ad4846") if i%2==0 else Color("#252930"))
-		var v := Vector2.from_angle(a)
-		c.draw_line(t*(center+inner*v),t*(center+outer*v),Color("#bb9c68"),maxf(0.6,line))
-	oval(c,t,center,inner,Color("#e3c28b"))
-	oval(c,t,center,axes*0.63,Color("#442d2c"))
-	oval(c,t,center+Vector2(0,1),axes*0.55,Color("#855542"))
-	c.draw_polyline(ellipse(t,center+Vector2(0,2),axes*0.51,0,PI),Color("#b87c51"),maxf(1,2*line))
+		c.draw_line(sector[0],sector[-1],Color("#bb9c68"),maxf(0.6,line))
+	wheel_disc(c,t,inner,-3,Color("#e3c28b"))
+	wheel_disc(c,t,inner-3,-3,Color("#4d332e"))
+	wheel_disc(c,t,WHEEL_RADIUS*0.58,-6,Color("#875a43"))
+	c.draw_polyline(wheel_arc(t,WHEEL_RADIUS*0.53,-6,0,PI,32),Color("#b87c51"),maxf(1,2*line))
 	for i in 8:
 		var v := Vector2.from_angle(phase+i*TAU/8)
-		star(c,t,center+v*axes*0.46,3,Color("#d7af79"))
-	oval(c,t,center+Vector2.DOWN*3,Vector2(30,10),Color("#493335"))
-	oval(c,t,center,Vector2(26,9),Color("#c49e66"))
-	var spindle := center-Vector2.DOWN*7
+		star(c,t,wheel_point(v*WHEEL_RADIUS*0.47,-5),3,Color("#d7af79"))
+	wheel_disc(c,t,19,-5,Color("#493335"))
+	wheel_disc(c,t,16,-2,Color("#c49e66"))
+	var spindle := wheel_point(Vector2.ZERO,12)
+	c.draw_line(t*wheel_point(Vector2.ZERO,-2),t*spindle,Color("#ab8454"),maxf(1,line*7))
 	for i in 4:
-		var arm := spindle+Vector2.from_angle(phase+i*PI/2)*Vector2(23,10)
+		var arm := wheel_point(Vector2.from_angle(phase+i*PI/2)*21,12)
 		c.draw_line(t*spindle,t*arm,Color("#e6c88e"),maxf(1,line*3))
-		oval(c,t,arm,Vector2(4,3),Color("#f6dc9c"))
-	oval(c,t,spindle-Vector2.DOWN*2,Vector2(7,6),Color("#f6d99a"))
-	# The fixed ivory ball marks the pocket that actually opens the chute.
-	var ball := center-Vector2(0,axes.y*0.78)
-	oval(c,t,ball+Vector2(2,2),Vector2(5,4),INK)
-	oval(c,t,ball,Vector2(4.5,4),Color("#fff0ce"))
+		oval(c,t,arm,Vector2(3,3),Color("#f6dc9c"))
+	oval(c,t,spindle,Vector2(6,6),Color("#f6d99a"))
+	var ball := wheel_point(Vector2.from_angle(BALL_ANGLE)*WHEEL_RADIUS*0.79,1)
+	oval(c,t,ball+Vector2(2,2),Vector2(5.5,5),INK)
+	oval(c,t,ball,Vector2(5,5),Color("#f2dfb7"))
+	oval(c,t,ball-Vector2(1.5,1.5),Vector2(2,2),Color("#fff6d9"))
 
 static func roulette_phase(m: Dictionary, now: int) -> float:
 	var progress := clampf((now-int(m.get("spin_started",-10000)))/1400.0,0,1)
-	return -PI/2-(int(m.get("wheel_pocket",0))+0.5)*TAU/36+TAU*3*pow(1-progress,2)
+	return BALL_ANGLE-(int(m.get("wheel_pocket",0))+0.5)*TAU/36+TAU*3*pow(1-progress,2)

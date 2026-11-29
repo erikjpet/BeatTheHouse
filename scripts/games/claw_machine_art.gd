@@ -471,7 +471,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		var drop_fraction := smoothstep(0,CONTACT,flight) if flight < CONTACT else 1.0-smoothstep(GRASPED,1,flight)
 		head.y = lowered.y + (head.y-raised_head(ground).y)*(1.0-drop_fraction)
 	elif m.phase == "idle" and not s.reduce_motion:
-		head.x += sin(now/420.0)*1.2
+		head.x += sin(now/420.0)
 	var order := range(stock.size())
 	order.sort_custom(func(a:int,b:int): return stock[a].y < stock[b].y)
 	for i in order:
