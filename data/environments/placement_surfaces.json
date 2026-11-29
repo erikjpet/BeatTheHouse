@@ -7752,6 +7752,8 @@
         "game:scratch_tickets": "floor_fixture",
         "game:coin_pusher": "floor_fixture",
         "game:claw_machine": "floor_fixture",
+        "game:lucky_orbit": "floor_fixture",
+        "game:count_room_claw": "floor_fixture",
         "game:pull_tabs": "floor_fixture",
         "event:parking_lot_tip": "ground_marker",
         "service:house_drink": "surface_item",
@@ -8609,6 +8611,8 @@
           "occupant_ids": [
             "game:coin_pusher",
             "game:claw_machine",
+            "game:lucky_orbit",
+            "game:count_room_claw",
             "game:slot",
             "game:video_poker"
           ],
@@ -9708,6 +9712,8 @@
         "service:house_drink": "fixed.service_house_drink",
         "game:coin_pusher": "fixed.random_game_1",
         "game:claw_machine": "fixed.random_game_1",
+        "game:lucky_orbit": "fixed.random_game_1",
+        "game:count_room_claw": "fixed.random_game_1",
         "game:slot": "fixed.random_game_1",
         "game:video_poker": "fixed.random_game_1"
       },
@@ -9746,6 +9752,8 @@
         "event:side_door": "event",
         "game:coin_pusher": "fixed",
         "game:claw_machine": "fixed",
+        "game:lucky_orbit": "fixed",
+        "game:count_room_claw": "fixed",
         "game:scratch_tickets": "fixed",
         "numbers:book": "fixed",
         "service:house_drink": "fixed",

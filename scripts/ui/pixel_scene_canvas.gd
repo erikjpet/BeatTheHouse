@@ -6674,7 +6674,7 @@ func _production_game_prop(object_data: Dictionary) -> String:
 	var authored := str(object_data.get("prop", "")).strip_edges().to_lower()
 	# Coin Pusher was authored with the historical slot_machine alias, which the
 	# room renderer did not implement and therefore drew as a card table.
-	if source_id == "claw_machine":
+	if authored == "claw_machine" or family == "claw_machine" or source_id == "claw_machine":
 		return "claw_machine"
 	if source_id == "coin_pusher" or family == "coin_pusher":
 		return "coin_pusher_room"

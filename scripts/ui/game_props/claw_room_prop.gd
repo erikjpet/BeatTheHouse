@@ -9,6 +9,10 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	var size := Vector2(height*0.84,height)
 	var rect := Rect2(Vector2(space.get_center().x-size.x/2,space.end.y-height).round(),size)
 	var ink := Color("#171622")
+	var kind := str(object.get("source_id",""))
+	var enamel := Color("#984451")
+	if kind == "lucky_orbit": enamel = Color("#454e81")
+	elif kind == "count_room_claw": enamel = Color("#30645c")
 	var cream := Color("#ffdfa4")
 	Kit.draw_base_shadow(c,rect,Color("#99715b"))
 	# Use the close-up's cabinet corners, simplified for the room's pixel density.
@@ -20,13 +24,25 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	var top := Cabinet.ROOF_Y
 	var glass := Cabinet.GLASS_TOP
 	c.draw_rect(view*Rect2(12,top,406,434-top),ink)
-	c.draw_rect(view*Rect2(17,top+6,396,428-(top+6)),Color("#984451"))
+	c.draw_rect(view*Rect2(17,top+6,396,428-(top+6)),enamel)
 	c.draw_rect(view*Rect2(25,glass-2,380,Cabinet.FLOOR_Y-(glass-2)),Color("#213a4b"))
 	var left := Vector2(Cabinet.GLASS_LEFT,Cabinet.FLOOR_Y)
 	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
 	c.draw_colored_polygon(view*Cabinet.panel(left,right,0,1),Color("#615b63"))
 	c.draw_colored_polygon(view*Cabinet.panel(Vector2(25,glass-1),left,0,1),Color("#334851"))
 	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,glass),Vector2(418,Cabinet.FLOOR_Y),0,1),Color("#2e4852"))
+	if kind == "lucky_orbit":
+		var disk := PackedVector2Array()
+		for i in 24:
+			var a := TAU*i/24
+			disk.append(view*Cabinet.project(Vector2(220+80*cos(a),Cabinet.FLOOR_Y),0.5+0.28*sin(a)))
+		c.draw_colored_polygon(disk,Color("#847996"))
+	elif kind == "count_room_claw":
+		var wheel := view*Vector2(188,137)
+		c.draw_circle(wheel,height*0.052,cream)
+		for i in 8:
+			var a := TAU*i/8
+			c.draw_colored_polygon(PackedVector2Array([wheel,wheel+Vector2.from_angle(a)*height*0.045,wheel+Vector2.from_angle(a+TAU/8)*height*0.045]),ink if i%2 else Color("#c75e60"))
 	for prize in [Vector2(117,0.27),Vector2(287,0.67)]:
 		var ground := Cabinet.project(Vector2(prize.x,Cabinet.FLOOR_Y),prize.y)
 		var dims := Vector2(37,27)*Cabinet.depth_scale(prize.y)

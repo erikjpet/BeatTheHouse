@@ -3880,6 +3880,144 @@
     ]
   },
   {
+    "id": "lucky_orbit",
+    "display_name": "Lucky Orbit",
+    "family": "claw_machine",
+    "content_groups": [
+      "claw_machine_pack"
+    ],
+    "gameplay_model": "full_simulation",
+    "module_path": "res://scripts/games/claw_machine.gd",
+    "asset_path": "res://assets/art/games/claw_room.png",
+    "environment_prop": "claw_machine",
+    "intro": "The star wheel turns beneath the brass claw.",
+    "description": "Lead the lucky charms on the turning wheel, or aim for a prize on its stationary rim.",
+    "legal_actions": [
+      {
+        "id": "claw_play",
+        "label": "Play $5",
+        "summary": "Play $5",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_drop",
+        "label": "Drop",
+        "summary": "Drop",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_carry",
+        "label": "Carry normally",
+        "summary": "Carry normally",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_settle",
+        "label": "Finish carry",
+        "summary": "Finish carry",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_forfeit",
+        "label": "Leave this play",
+        "summary": "Leave this play",
+        "win_chance": 0,
+        "payout_mult": 0
+      }
+    ],
+    "cheat_actions": [
+      {
+        "id": "claw_rock",
+        "label": "Rock the tray",
+        "summary": "Rock the tray",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 14
+      },
+      {
+        "id": "claw_hold",
+        "label": "Hold the relay",
+        "summary": "Hold the relay",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 24
+      }
+    ]
+  },
+  {
+    "id": "count_room_claw",
+    "display_name": "The Count Room",
+    "family": "claw_machine",
+    "content_groups": [
+      "claw_machine_pack"
+    ],
+    "gameplay_model": "full_simulation",
+    "module_path": "res://scripts/games/claw_machine.gd",
+    "asset_path": "res://assets/art/games/claw_room.png",
+    "environment_prop": "claw_machine",
+    "intro": "The hourly wheel lights one of two prize chutes.",
+    "description": "Win card, slot, and Grand Casino gear. Every game hour, roulette opens the red left or black right chute.",
+    "legal_actions": [
+      {
+        "id": "claw_play",
+        "label": "Play $5",
+        "summary": "Play $5",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_drop",
+        "label": "Drop",
+        "summary": "Drop",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_carry",
+        "label": "Carry normally",
+        "summary": "Carry normally",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_settle",
+        "label": "Finish carry",
+        "summary": "Finish carry",
+        "win_chance": 0,
+        "payout_mult": 0
+      },
+      {
+        "id": "claw_forfeit",
+        "label": "Leave this play",
+        "summary": "Leave this play",
+        "win_chance": 0,
+        "payout_mult": 0
+      }
+    ],
+    "cheat_actions": [
+      {
+        "id": "claw_rock",
+        "label": "Rock the tray",
+        "summary": "Rock the tray",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 14
+      },
+      {
+        "id": "claw_hold",
+        "label": "Hold the relay",
+        "summary": "Hold the relay",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 24
+      }
+    ]
+  },
+  {
     "id": "coin_pusher",
     "display_name": "Quarter Falls",
     "family": "coin_pusher",

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Variants := preload("res://scripts/games/claw_variants.gd")
+const Motion := preload("res://scripts/games/claw_motion.gd")
 const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
@@ -11,7 +13,7 @@ const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2)
 	Rect2(0,10,2,6),Rect2(0,2,2,6),Rect2(2,8,7,2)]
 const PRIZE_SCALE := 1.4
 const FINGER_REACH := 30.0
-const CONTACT := 0.38
+const CONTACT := Motion.CONTACT
 const GRASPED := 0.48
 const HOME := Vector2i(0, 5)
 const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
@@ -73,7 +75,7 @@ static func depth_panel(s, a: Vector2, b: Vector2, near: float, far: float, colo
 	s.draw_colored_polygon(Cabinet.panel(a,b,near,far),color)
 
 
-static func body(s) -> void:
+static func body(s, enamel: Color) -> void:
 	for x in [32,383]:
 		box(s,x,429,16,10,INK)
 		box(s,x+3,433,10,4,BLUE)
@@ -85,11 +87,11 @@ static func body(s) -> void:
 	for y in range(382,416,6):
 		var slot := Vector2(418,y)
 		s.draw_line(Cabinet.project(slot,0.18),Cabinet.project(slot,0.78),INK,2)
-	plate(s,Rect2(12,Cabinet.GLASS_TOP-5,406,434-(Cabinet.GLASS_TOP-5)),ENAMEL,BRASS)
+	plate(s,Rect2(12,Cabinet.GLASS_TOP-5,406,434-(Cabinet.GLASS_TOP-5)),enamel,BRASS)
 	box(s,19,434,390,2,BRASS)
 
 
-static func trim(s, t: float) -> void:
+static func trim(s, t: float, variant: String) -> void:
 	# The side glass and the front mullion sit in front of the mechanism.
 	var side_top := Vector2(418,Cabinet.GLASS_TOP)
 	var side_sill := Vector2(418,Cabinet.FLOOR_Y)
@@ -114,8 +116,13 @@ static func trim(s, t: float) -> void:
 		var lit := posmod(i-floori(t*3.2),5) in [0,1]
 		box(s,x,top,5,2,CREAM if lit else BRASS)
 		box(s,x,top+32,5,2,CREAM if lit else BRASS)
-	label(s,"LAST STOP",Rect2(34,top+3,100,28),17,CREAM)
-	label(s,"CLAW",Rect2(135,top,116,34),28,CREAM)
+	if variant == Variants.ORBIT:
+		label(s,"LUCKY ORBIT",Rect2(30,top,222,34),24,CREAM)
+	elif variant == Variants.COUNT:
+		label(s,"THE COUNT ROOM",Rect2(30,top,222,34),21,CREAM)
+	else:
+		label(s,"LAST STOP",Rect2(34,top+3,100,28),17,CREAM)
+		label(s,"CLAW",Rect2(135,top,116,34),28,CREAM)
 
 
 static func bed_plan(x: float, y: float) -> Vector2:
@@ -136,23 +143,76 @@ static func bed(x: float, y: float) -> Vector2:
 	return floor_point(bed_plan(x,y))
 
 
-static func chute_catches(impact: Vector2) -> bool:
-	return CHUTE_MOUTH.grow(CHUTE_LIP).has_point(bed_plan(impact.x, impact.y))
+static func mouth_for(home: Vector2i) -> Rect2:
+	return Rect2(341,267,46,32) if home == Variants.RIGHT else CHUTE_MOUTH
 
+static func chute_catches(impact: Vector2, home: Vector2i = HOME) -> bool:
+	return mouth_for(home).grow(CHUTE_LIP).has_point(bed_plan(impact.x, impact.y))
 
-static func draw_chute(s) -> void:
-	var left := Vector2(CHUTE_MOUTH.position.x, Cabinet.FLOOR_Y)
-	var right := Vector2(CHUTE_MOUTH.end.x, Cabinet.FLOOR_Y)
-	var near := floor_depth(CHUTE_MOUTH.end.y)
-	var far := floor_depth(CHUTE_MOUTH.position.y)
+static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
+	var mouth := mouth_for(home)
+	var left := Vector2(mouth.position.x, Cabinet.FLOOR_Y)
+	var right := Vector2(mouth.end.x, Cabinet.FLOOR_Y)
+	var near := floor_depth(mouth.end.y)
+	var far := floor_depth(mouth.position.y)
 	depth_panel(s,left,right,near,far,INK)
 	depth_panel(s,left+Vector2.RIGHT*2,right-Vector2.RIGHT*2,near+0.013,far-0.013,Color("#211e27"))
 	s.draw_line(Cabinet.project(left,far),Cabinet.project(right,far),BRASS,2)
 	s.draw_line(Cabinet.project(left,far),Cabinet.project(left,near),BLUE.darkened(0.2),2)
 	s.draw_line(Cabinet.project(left,near),Cabinet.project(right,near),CHROME.darkened(0.25),2)
 
+	if not open:
+		depth_panel(s,left,right,near,far,BLUE.darkened(0.4))
+		for i in range(1,6):
+			var at := left.lerp(right,i/6.0)
+			s.draw_line(Cabinet.project(at,near),Cabinet.project(at,far),CHROME.darkened(0.5),1)
+	if colored:
+		var lamp := Color("#dc6960") if home == HOME else Color("#25212b")
+		var lip := Cabinet.project(left.lerp(right,0.5),near)
+		plate(s,Rect2(lip-Vector2(16,2),Vector2(32,5)),lamp,CREAM if open else BRASS)
 
-static func window(s, t: float) -> void:
+static func wheel_bed(s, phase: float) -> void:
+	for i in 12:
+		var points := PackedVector2Array([bed(Variants.CENTER.x,Variants.CENTER.y)])
+		for j in 5:
+			var p := Variants.orbit_point(phase + TAU*(i+j/4.0)/12,1)
+			points.append(bed(p.x,p.y))
+		s.draw_colored_polygon(points,Color("#344461") if i % 2 else Color("#535779"))
+		s.draw_polyline(points.slice(1),BRASS,2)
+	var hub := bed(Variants.CENTER.x,Variants.CENTER.y)
+	s.draw_circle(hub,5,INK)
+	s.draw_circle(hub,3,BRASS)
+
+static func themed_mural(s, m: Dictionary, t: Transform2D, now: int) -> void:
+	if m.variant == Variants.ORBIT:
+		s.draw_rect(t*Rect2(25,60,380,104),Color("#212c4a"))
+		for i in 37:
+			var p := Vector2(32+posmod(i*89,362),66+posmod(i*31,90))
+			s.draw_rect(t*Rect2(p,Vector2(2,2)),CREAM if i%4==0 else CHROME)
+			if i%7==0: s.draw_rect(t*Rect2(p-Vector2(2,-1),Vector2(6,1)),BRASS)
+		s.draw_circle(t*Vector2(315,114),18,CREAM)
+		s.draw_circle(t*Vector2(323,108),17,Color("#212c4a"))
+	else:
+		s.draw_rect(t*Rect2(25,60,380,104),Color("#234e49"))
+		for i in 13:
+			var x := 27+i*30
+			s.draw_line(t*Vector2(x,163),t*Vector2(x+24,82),Color("#38605a"),2)
+		var c := t*Vector2(137,117)
+		s.draw_circle(c,27,BRASS)
+		var progress := clampf((now-int(m.get("spin_started",-10000)))/1400.0,0,1)
+		var spin := TAU*3*pow(1.0-progress,2)
+		var phase := -PI/2 - (int(m.wheel_pocket)+0.5)*TAU/36 + spin
+		for i in 36:
+			var a := phase + i*TAU/36
+			s.draw_colored_polygon(PackedVector2Array([c,c+Vector2.from_angle(a)*24,c+Vector2.from_angle(a+TAU/36)*24]),RED if i%2==0 else INK)
+		s.draw_circle(c,8,BRASS)
+		poly(s,[c+Vector2(-3,-29),c+Vector2(3,-29),c+Vector2(0,-21)],CREAM)
+		var black := bool(m.black_chute)
+		label(s,"BLACK  >  RIGHT" if black else "LEFT  <  RED",t*Rect2(183,94,195,24),15,CREAM)
+		label(s,"DRAWS ON THE HOUR",t*Rect2(183,119,195,17),10,CHROME)
+
+
+static func window(s, t: float, m: Dictionary, now: int) -> void:
 	var left := Vector2(Cabinet.GLASS_LEFT,Cabinet.FLOOR_Y)
 	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
 	var back_left := Cabinet.project(left,1)
@@ -163,16 +223,19 @@ static func window(s, t: float) -> void:
 
 	# The sunset is printed on the back wall and meets the rear edge of the bed.
 	var mural := Transform2D(0.0, Vector2.ONE*Cabinet.REAR_SCALE, 0.0, back_left - Vector2(Cabinet.GLASS_LEFT,164)*Cabinet.REAR_SCALE)
-	s.draw_rect(mural*Rect2(25,118,380,46),Color("#714953"))
-	s.draw_circle(mural*Vector2(312,111),23*Cabinet.REAR_SCALE,Color("#e9a566"))
-	for y in [114,121,128]: s.draw_rect(mural*Rect2(288,y,48,2),Color("#84535b"))
-	s.draw_colored_polygon(mural*PackedVector2Array([Vector2(25,150),Vector2(65,129),Vector2(107,144),Vector2(170,116),Vector2(211,139),Vector2(258,124),Vector2(305,145),Vector2(360,126),Vector2(405,145),Vector2(405,164),Vector2(25,164)]),Color("#444053"))
-	s.draw_colored_polygon(mural*PackedVector2Array([Vector2(25,157),Vector2(89,139),Vector2(135,158),Vector2(221,142),Vector2(281,160),Vector2(337,145),Vector2(405,158),Vector2(405,164),Vector2(25,164)]),Color("#363649"))
-	s.draw_rect(mural*Rect2(44,136,3,28),INK)
-	s.draw_rect(mural*Rect2(38,132,29,12),SHADE)
-	s.draw_rect(mural*Rect2(41,135,22,2),CREAM)
-	for i in 6: s.draw_rect(mural*Rect2(70+i*7,157,5,5),BRASS if i%2==0 else RED)
-	for i in 4: s.draw_rect(mural*Rect2(137+i*64,85+(i%2)*11,2,2),Color("#a5a4a0"))
+	if m.get("variant","") in [Variants.ORBIT,Variants.COUNT]:
+		themed_mural(s,m,mural,now)
+	else:
+		s.draw_rect(mural*Rect2(25,118,380,46),Color("#714953"))
+		s.draw_circle(mural*Vector2(312,111),23*Cabinet.REAR_SCALE,Color("#e9a566"))
+		for y in [114,121,128]: s.draw_rect(mural*Rect2(288,y,48,2),Color("#84535b"))
+		s.draw_colored_polygon(mural*PackedVector2Array([Vector2(25,150),Vector2(65,129),Vector2(107,144),Vector2(170,116),Vector2(211,139),Vector2(258,124),Vector2(305,145),Vector2(360,126),Vector2(405,145),Vector2(405,164),Vector2(25,164)]),Color("#444053"))
+		s.draw_colored_polygon(mural*PackedVector2Array([Vector2(25,157),Vector2(89,139),Vector2(135,158),Vector2(221,142),Vector2(281,160),Vector2(337,145),Vector2(405,158),Vector2(405,164),Vector2(25,164)]),Color("#363649"))
+		s.draw_rect(mural*Rect2(44,136,3,28),INK)
+		s.draw_rect(mural*Rect2(38,132,29,12),SHADE)
+		s.draw_rect(mural*Rect2(41,135,22,2),CREAM)
+		for i in 6: s.draw_rect(mural*Rect2(70+i*7,157,5,5),BRASS if i%2==0 else RED)
+		for i in 4: s.draw_rect(mural*Rect2(137+i*64,85+(i%2)*11,2,2),Color("#a5a4a0"))
 
 	# Through the front glass the inside of the left wall is visible.
 	s.draw_polygon(PackedVector2Array([left_top,back_top,back_left,left]),
@@ -193,7 +256,10 @@ static func window(s, t: float) -> void:
 	s.draw_line(back_left,back_right,INK,2)
 	s.draw_line(left,back_left,CHROME.darkened(0.35),2)
 	s.draw_line(right,back_right,BLUE,2)
-	draw_chute(s)
+	if m.get("variant","") == Variants.ORBIT: wheel_bed(s,Variants.angle(m,now))
+	var home := Variants.home(m)
+	draw_chute(s,HOME,home == HOME,m.get("variant","") == Variants.COUNT)
+	if m.get("variant","") == Variants.COUNT: draw_chute(s,Variants.RIGHT,home == Variants.RIGHT,true)
 	for x in [Cabinet.GLASS_LEFT+5, Cabinet.GLASS_RIGHT-5]:
 		var front := Cabinet.rail_point(x,0)
 		var back := Cabinet.rail_point(x,1)
@@ -207,18 +273,18 @@ static func window(s, t: float) -> void:
 	box(s,28,Cabinet.GLASS_TOP+2,374,1,Color(0.71,0.94,0.89,lamp))
 
 
-static func return_position(gantry: Vector2, progress: float) -> Vector2:
-	return gantry.lerp(Vector2(HOME), smoothstep(0, ARRIVED, progress))
+static func return_position(gantry: Vector2, progress: float, home: Vector2i = HOME) -> Vector2:
+	return gantry.lerp(Vector2(home), smoothstep(0, ARRIVED, progress))
 
 
-static func item_rect(id: int, at: Vector2, scale: float) -> Rect2:
-	var dims: Vector2 = (Prizes.ALL[id].sprite_size * PRIZE_SCALE * scale).round()
+static func item_rect(id: Variant, at: Vector2, scale: float) -> Rect2:
+	var dims: Vector2 = (Prizes.entry(id).sprite_size * PRIZE_SCALE * scale).round()
 	return Rect2((at - Vector2(dims.x * 0.5, dims.y * 0.64)).round(), dims)
 
 
-static func ink_rect(id: int, at: Vector2, size_scale: float) -> Rect2:
+static func ink_rect(id: Variant, at: Vector2, size_scale: float) -> Rect2:
 	var sprite := item_rect(id, at, size_scale)
-	var ink: Rect2 = Prizes.ALL[id].ink
+	var ink: Rect2 = Prizes.entry(id).ink
 	var scale := sprite.size / 32.0
 	return Rect2(sprite.position + ink.position * scale, ink.size * scale)
 
@@ -226,14 +292,14 @@ static func ink_rect(id: int, at: Vector2, size_scale: float) -> Rect2:
 static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
 	var point := bed(gantry.x, gantry.y)
 	var target := -1
-	var front_row := -1
+	var front_row := -INF
 	for i in stock.size():
 		var p: Dictionary = stock[i]
 		var grip := bed(p.x, p.y)
 		# A visible grip marker identifies its own prize even in an overlapping pile.
 		if grip.distance_squared_to(point) <= 36.0: return i
-		if int(p.y) >= front_row and ink_rect(int(p.item), grip, Cabinet.depth_scale(depth_at_floor(grip))).has_point(point):
-			front_row = int(p.y)
+		if float(p.y) >= front_row and ink_rect(p.item, grip, Cabinet.depth_scale(depth_at_floor(grip))).has_point(point):
+			front_row = p.y
 			target = i
 	return target
 
@@ -255,8 +321,7 @@ static func grip_closure(phase: String, progress: float) -> float:
 		_: return 0.0
 
 
-static func crane(s, head: Vector2, depth: float, closure: float) -> void:
-	var x := head.x
+static func crane(s, head: Vector2, depth: float, closure: float, x: float) -> void:
 	var left := Cabinet.rail_point(Cabinet.GLASS_LEFT+5,depth)
 	var right := Cabinet.rail_point(Cabinet.GLASS_RIGHT-5,depth)
 	var rail_y := left.y
@@ -271,8 +336,13 @@ static func crane(s, head: Vector2, depth: float, closure: float) -> void:
 		box(s,x+dx*scale,rail_y+4*scale,7*scale,6*scale,INK)
 		box(s,x+(dx+1)*scale,rail_y+4*scale,3*scale,2*scale,BRASS)
 	var cable_top := rail_y + 10*scale
-	box(s,x-3*scale,cable_top,6*scale,maxf(0,head.y-cable_top),INK)
-	for y in range(roundi(cable_top)+1,int(head.y)-4,5): box(s,x-2*scale,y,4*scale,2,CHROME)
+	var anchor := Vector2(x,cable_top)
+	s.draw_line(anchor,head,INK,6*scale)
+	s.draw_line(anchor,head,CHROME.darkened(0.35),2*scale)
+	var cable := head-anchor
+	for i in range(2,int(cable.length())-3,5):
+		var link := anchor+cable.normalized()*i
+		s.draw_rect(Rect2(link-Vector2(1,0),Vector2(3*scale,1)),CHROME)
 	plate(s,Rect2(head-Vector2(12,7)*scale,Vector2(24,15)*scale),BRASS,CREAM)
 	var elbow_width := lerpf(26, 13, closure)
 	var tip_width := lerpf(21, 4, closure)
@@ -307,16 +377,16 @@ static func falling_prize(release: Vector2, landing: Vector2, progress: float) -
 	return Vector2(lerpf(release.x, landing.x, fall), lerpf(release.y, landing.y, fall*fall) - 4*sin(bounce*PI))
 
 
-static func fall_into_chute(s, id: int, release: Vector2, scale: float, progress: float) -> void:
+static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, progress: float, home: Vector2i) -> void:
 	var fall := clampf(progress, 0, 1)
-	var mouth := floor_point(CHUTE_MOUTH.get_center())
-	var rim_y := floor_point(CHUTE_MOUTH.end).y
+	var mouth := floor_point(mouth_for(home).get_center())
+	var rim_y := floor_point(mouth_for(home).end).y
 	var bottom := rim_y + item_rect(id, Vector2.ZERO, scale).size.y
 	var at := Vector2(lerpf(release.x, mouth.x, smoothstep(0, 0.8, fall)), lerpf(release.y, bottom, fall*fall))
 	var sprite := item_rect(id, at, scale)
 	var visible_height := clampf(rim_y - sprite.position.y, 0, sprite.size.y)
 	if visible_height <= 0: return
-	var texture: Texture2D = Prizes.ALL[id].texture
+	var texture: Texture2D = Prizes.entry(id).texture
 	var source := Rect2(Vector2.ZERO, texture.get_size())
 	source.size.y *= visible_height / sprite.size.y
 	sprite.size.y = visible_height
@@ -326,45 +396,57 @@ static func fall_into_chute(s, id: int, release: Vector2, scale: float, progress
 
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
-	var origin := bed(gantry.x, gantry.y)
+	var home := Variants.home(m)
+	var stock := Variants.posed_stock(m,now)
 	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
-	var track := return_position(gantry, flight) if m.phase == "carry" else gantry
-	var ground := bed(track.x, track.y)
-	var depth := depth_at_floor(ground)
+	var track := return_position(gantry,flight,home) if m.phase == "carry" else gantry
+	var pivot_ground := bed(track.x,track.y)
+	var swing := Vector2.ZERO
+	if m.phase == "aim": swing = state.get("swing",Vector2.ZERO)
+	elif m.phase == "lift": swing = Motion.drop_offset(m,flight)
+	var hook := track+swing
+	var ground := bed(hook.x,hook.y)
+	var depth := depth_at_floor(pivot_ground)
 	var head := raised_head(ground)
+	head.y = raised_head(pivot_ground).y + (ground.y-pivot_ground.y)*0.65
 	var held := int(m.held)
 	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and flight>=CONTACT)
-	if m.phase=="lift":
-		head = lift_head(origin, flight)
+	if m.phase == "lift":
+		var lowered := lift_head(ground,flight)
+		var drop_fraction := smoothstep(0,CONTACT,flight) if flight < CONTACT else 1.0-smoothstep(GRASPED,1,flight)
+		head.y = lowered.y + (head.y-raised_head(ground).y)*(1.0-drop_fraction)
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)*1.2
-	for row in range(1,6):
-		for i in m.stock.size():
-			var p: Dictionary = m.stock[i]
-			if int(p.y)!=row or (lifted and i==held): continue
-			var pos := bed(int(p.x),row)
-			var scale := Cabinet.depth_scale(depth_at_floor(pos))
-			var sprite := item_rect(int(p.item),pos,scale)
-			box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
-			s.draw_texture_rect(Prizes.ALL[int(p.item)].texture,sprite,false)
-			if m.prompt=="claw_rock" and i==int(state.rock_target):
-				var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
-				var target := bed(clampi(int(p.x)+direction.x,1,10),clampi(row+direction.y,1,5))
-				s.draw_arc(target,8,0,TAU,12,CREAM,2)
-			if m.phase in ["idle","aim"] and m.prompt=="":
-				hit(s,ink_rect(int(p.item),pos,scale).grow(2),"claw_prize",i)
+	var order := range(stock.size())
+	order.sort_custom(func(a:int,b:int): return stock[a].y < stock[b].y)
+	for i in order:
+		var p: Dictionary = stock[i]
+		if lifted and i==held: continue
+		var pos := bed(p.x,p.y)
+		var scale := Cabinet.depth_scale(depth_at_floor(pos))
+		var sprite := item_rect(p.item,pos,scale)
+		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
+		s.draw_texture_rect(Prizes.entry(p.item).texture,sprite,false)
+		if m.prompt=="claw_rock" and i==int(state.rock_target):
+			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
+			var target := bed(clampi(int(p.x)+direction.x,1,10),clampi(roundi(p.y)+direction.y,1,5))
+			s.draw_arc(target,8,0,TAU,12,CREAM,2)
+		if m.phase in ["idle","aim"] and m.prompt=="":
+			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
 	var shadow_size := Vector2(54,21) * Cabinet.depth_scale(depth)
 	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
 	# Draw the brass pickup eyes last so the next row cannot hide a target.
-	for i in m.stock.size():
+	for i in stock.size():
 		if lifted and i==held: continue
-		var p: Dictionary = m.stock[i]
+		var p: Dictionary = stock[i]
 		grip_marker(s,bed(p.x,p.y),bool(p.turned))
-	var target := prize_under_hook(m.stock, gantry) if not lifted else held
+	var target := prize_under_hook(stock, hook) if not lifted else held
 	var attached := lifted and held>=0
 	if attached:
-		var prize: Dictionary = m.stock[held]
+		var prize: Dictionary = stock[held]
 		# Keep the point the fingers actually caught, including off-center catches.
+		var contact := gantry + Motion.drop_offset(m,CONTACT)
+		var origin := bed(contact.x,contact.y)
 		var catch_offset := (bed(prize.x, prize.y) - origin) / Cabinet.depth_scale(depth_at_floor(origin))
 		var prize_scale := Cabinet.depth_scale(depth)
 		var at := head + finger_offset(ground) + catch_offset * prize_scale
@@ -375,29 +457,30 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			var slip := int(m.slip_roll)/100.0
 			release = 0.56+0.19*slip if rising else slip
 		elif m.phase == "carry":
-			landing = HOME
+			landing = home
 		var entering_chute := false
-		var id := int(prize.item)
+		var id: Variant = prize.item
 		if landing != Vector2i.ZERO and flight >= release:
 			attached = false
 			target = -1
-			var release_track := gantry if rising else return_position(gantry, release)
+			var release_track := gantry if rising else return_position(gantry, release,home)
+			if rising: release_track += Motion.drop_offset(m,release)
 			var release_ground := bed(release_track.x, release_track.y)
-			var release_head := lift_head(origin, release) if rising else raised_head(release_ground)
+			var release_head := lift_head(release_ground, release) if rising else raised_head(release_ground)
 			var release_scale := Cabinet.depth_scale(depth_at_floor(release_ground))
 			var release_point := release_head + finger_offset(release_ground) + catch_offset * release_scale
 			var fall := (flight-release) / minf(0.32,1.0-release)
-			var landing_ground := floor_point(CHUTE_MOUTH.get_center()) if landing == HOME else bed(landing.x,landing.y)
+			var landing_ground := floor_point(mouth_for(home).get_center()) if landing == home else bed(landing.x,landing.y)
 			prize_scale = lerpf(release_scale, Cabinet.depth_scale(depth_at_floor(landing_ground)), clampf(fall,0,1))
-			entering_chute = landing == HOME
+			entering_chute = landing == home
 			if entering_chute:
-				fall_into_chute(s, id, release_point, prize_scale, fall)
+				fall_into_chute(s, id, release_point, prize_scale, fall,home)
 			else:
 				at = falling_prize(release_point, landing_ground, fall)
 		if not entering_chute:
-			s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at,prize_scale),false)
+			s.draw_texture_rect(Prizes.entry(id).texture,item_rect(id,at,prize_scale),false)
 			grip_marker(s,at,not attached)
-	crane(s,head,depth,grip_closure(m.phase, flight))
+	crane(s,head,depth,grip_closure(m.phase, flight),pivot_ground.x)
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)
@@ -408,7 +491,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 static func prize_tag(s, m: Dictionary, target: int) -> void:
 	plate(s,TAG,INK,BRASS)
 	label(s,"UNDER CLAW",Rect2(TAG.position + Vector2(3,1), Vector2(TAG.size.x-6,12)),9,TEAL)
-	var name_text: String = Prizes.ALL[int(m.stock[target].item)].name if target >= 0 else "—"
+	var name_text: String = Prizes.entry(m.stock[target].item).name if target >= 0 else "—"
 	label(s,name_text,Rect2(TAG.position + Vector2(3,13), Vector2(TAG.size.x-6,17)),11,CREAM)
 	if target >= 0 and m.phase in ["aim","idle"] and m.prompt == "":
 		hit(s,TAG,"claw_inspect")
@@ -569,10 +652,11 @@ static func draw(s, state: Dictionary) -> bool:
 	var now := int(s.surface_simulation_time_msec())
 	s.surface_begin_design_space(DESIGN)
 	var t := 0.0 if s.reduce_motion else now/1000.0
-	body(s)
-	window(s,t)
+	var kind := str(m.get("variant",""))
+	body(s,Color("#454e81") if kind == Variants.ORBIT else (Color("#30645c") if kind == Variants.COUNT else ENAMEL))
+	window(s,t,m,now)
 	var target := mechanism(s,state,m,now)
-	trim(s,t)
+	trim(s,t,kind)
 	prize_tag(s,m,target)
 	controls(s,state,m,now)
 	readout(s,state,m,now)

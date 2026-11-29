@@ -1,17 +1,18 @@
 extends GameModule
 
 const Observer := preload("res://scripts/core/room_observer.gd")
+const Variants := preload("res://scripts/games/claw_variants.gd")
+const Motion := preload("res://scripts/games/claw_motion.gd")
 const CLERK := "cabinet_clerk"
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 # The first catalog index introduced after each saved cabinet version.
-const STOCK_ADDITIONS := {1:3, 2:7}
-const STOCK_VERSION := 3
+const STOCK_ADDITIONS := {1:3, 2:7, 3:14}
+const STOCK_VERSION := 4
 var focused_control := ""
 var stick_bounds := Rect2()
 var lever := Vector2.ZERO
 var keys_down: Array[int] = []
-var last_motion_msec := 0
 var shown_seconds := -1
 
 const TRAVEL_SPEED := 2.8
@@ -20,20 +21,25 @@ const RAIL_MAX := Vector2(10.35, 5.35)
 # Grip tolerance in bed coordinates, independent of the cabinet framing.
 const GRIP_RADIUS := Vector2(0.105, 0.175)
 
-const AIM_TIME_MSEC := 20000
+const AIM_TIME_MSEC := 15000
 const RELAY_TIME_MSEC := 5000
 const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) -> Dictionary:
 	var stock := []
-	_append_prizes(stock, run, rng, 0)
+	if get_id() in [Variants.ORBIT, Variants.COUNT]:
+		stock = Variants.stock_cabinet(get_id(),run,library,rng)
+	else:
+		_append_prizes(stock, run, rng, 0)
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
-	return {"version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
+	var m := {"variant":get_id(), "version": STOCK_VERSION, "stock": stock, "phase": "idle", "x": Art.HOME.x, "y": Art.HOME.y, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
+	Variants.sync_hour(m,run,0)
+	return m
 
 func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> void:
 	var occupied := {}
@@ -72,17 +78,19 @@ func enter(run: RunState, env: Dictionary) -> Dictionary:
 		var states: Dictionary = env.get("game_states", {})
 		states[get_id()] = m
 		env["game_states"] = states
+	Prizes.prepare(m.stock,library)
+	Variants.sync_hour(m,run,0)
 	_observer(env, m)
 	if m.phase == "idle":
-		m.x = Art.HOME.x
-		m.y = Art.HOME.y
+		m.x = Variants.home(m).x
+		m.y = Variants.home(m).y
 		_prune_owned(m, run)
 	return super.enter(run, env)
 
 func _prune_owned(m: Dictionary, run: RunState) -> void:
 	_upgrade_stock(m, run)
 	for i in range(m.stock.size() - 1, -1, -1):
-		if run.carries_item(Prizes.ALL[int(m.stock[i].item)].id):
+		if run.carries_item(Prizes.entry(m.stock[i].item).id):
 			m.stock.remove_at(i)
 
 func uses_room_focus() -> bool:
@@ -135,12 +143,12 @@ func _direct(id: String) -> Dictionary:
 func _changed() -> Dictionary:
 	return {"handled": true, "environment_changed": true, "preserve_surface_ui_state": true}
 
-func _spot(m: Dictionary) -> int:
+func _spot(stock: Array, hook: Vector2) -> int:
 	var best := -1
 	var nearest := INF
-	for i in m.stock.size():
-		var p: Dictionary = m.stock[i]
-		var distance := _grip_distance(m, p)
+	for i in stock.size():
+		var p: Dictionary = stock[i]
+		var distance := _grip_distance(hook, p)
 		if distance < nearest:
 			best = i
 			nearest = distance
@@ -152,48 +160,42 @@ func _covered(stock: Array, p: Dictionary) -> bool:
 	var clearance := Rect2(grip - Vector2(7,7), Vector2(14,14))
 	for other: Dictionary in stock:
 		if other.item == p.item or other.y < p.y: continue
-		if clearance.intersects(Art.ink_rect(int(other.item), Art.bed_plan(other.x, other.y), 1.0)):
+		if clearance.intersects(Art.ink_rect(other.item, Art.bed_plan(other.x, other.y), 1.0)):
 			return true
 	return false
 
-func _move_parcel(m: Dictionary, p: Dictionary, step: Vector2i) -> void:
-	var x := clampi(int(p.x) + step.x, 1, 10)
-	var y := clampi(int(p.y) + step.y, 1, 5)
-	for other: Dictionary in m.stock:
-		if other.item != p.item and int(other.x) == x and int(other.y) == y:
-			return
-	p.x = x
-	p.y = y
+func _move_parcel(m: Dictionary, stock: Array, i: int, step: Vector2i, now: int) -> void:
+	var p: Dictionary = stock[i]
+	var cell := (Vector2(p.x,p.y).round()+Vector2(step)).clamp(Vector2.ONE,Vector2(10,5))
+	for other: Dictionary in stock:
+		if other.item != p.item and cell.distance_to(Vector2(other.x,other.y)) < 0.85: return
+	Variants.place(m.stock[i],cell,m,now)
 
-func _grip_distance(m: Dictionary, prize: Dictionary) -> float:
-	var offset := Vector2(m.x, m.y) - Vector2(prize.x, prize.y)
-	return (offset / GRIP_RADIUS).length()
+func _grip_distance(hook: Vector2, prize: Dictionary) -> float:
+	return ((hook - Vector2(prize.x, prize.y)) / GRIP_RADIUS).length()
 
 func _reset_controls() -> void:
 	keys_down.clear()
 	lever = Vector2.ZERO
-	last_motion_msec = 0
 
 func _advance_hook(m: Dictionary, now: int) -> void:
-	if lever == Vector2.ZERO or m.phase != "aim" or m.prompt != "": return
-	var until := mini(now, int(m.due))
-	if until <= last_motion_msec: return
-	var seconds := (until - last_motion_msec) / 1000.0
-	var current := Vector2(m.x, m.y)
-	var position := (current + lever * TRAVEL_SPEED * seconds).clamp(RAIL_MIN, RAIL_MAX)
-	m.x = position.x
-	m.y = position.y
-	last_motion_msec = until
+	if m.phase != "aim": return
+	var until := mini(now,int(m.due)) if int(m.due) > 0 else now
+	var drive := lever * TRAVEL_SPEED if m.prompt == "" else Vector2.ZERO
+	Motion.advance(m,until,drive,RAIL_MIN,RAIL_MAX)
+
+func _hook(m: Dictionary) -> Vector2:
+	return Vector2(m.x,m.y) + Motion.offset(m)
 
 func _set_lever(m: Dictionary, direction: Vector2, now: int) -> Dictionary:
 	_advance_hook(m, now)
 	lever = direction
-	last_motion_msec = now
+	_advance_hook(m, now)
 	if m.prompt == "claw_rock" and lever != Vector2.ZERO:
 		var axis := Vector2i(int(signf(lever.x)), 0) if absf(lever.x) >= absf(lever.y) else Vector2i(0, int(signf(lever.y)))
 		m.dir = DIRECTIONS.find(axis)
 	return {"handled":true, "surface_state_patch":{"lever":lever, "gantry":Vector2(m.x,m.y),
-		"surface_realtime_state_refresh":lever != Vector2.ZERO and m.prompt == "", "claw":m.duplicate(true)}}
+		"swing":Motion.offset(m), "surface_realtime_state_refresh":true, "claw":m.duplicate(true)}}
 
 func surface_pointer_command(action: String, _index: int, phase: String, point: Vector2, ui: Dictionary, _run: RunState, env: Dictionary) -> Dictionary:
 	if action != "claw_stick" or not stick_bounds.has_area(): return {}
@@ -212,14 +214,14 @@ func surface_realtime_patch_preserves_host_state() -> bool: return true
 func surface_realtime_state_patch(_run: RunState, env: Dictionary, ui: Dictionary, _state: Dictionary) -> Dictionary:
 	var m := _machine(env)
 	_advance_hook(m, _time(ui))
-	return {"gantry": Vector2(m.x, m.y)}
+	return {"gantry": Vector2(m.x, m.y), "swing":Motion.offset(m)}
 
 func release_cabinet_controls(env: Dictionary, now: int) -> Dictionary:
 	if lever == Vector2.ZERO and keys_down.is_empty(): return {}
 	var m := _machine(env)
 	_advance_hook(m, now)
 	_reset_controls()
-	return {"lever":Vector2.ZERO, "gantry":Vector2(m.x,m.y), "surface_realtime_state_refresh":false}
+	return {"lever":Vector2.ZERO, "gantry":Vector2(m.x,m.y), "swing":Motion.offset(m), "surface_realtime_state_refresh":m.phase == "aim"}
 
 func surface_action_command(action: String, index: int, _confirm: bool, ui: Dictionary, run: RunState, env: Dictionary) -> Dictionary:
 	var m := _machine(env)
@@ -249,12 +251,14 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 	if m.prompt != "":
 		return {"handled": true}
 	if action in ["claw_inspect", "claw_prize"] and m.phase in ["aim","idle"] and not m.stock.is_empty():
-		var target := index if action == "claw_prize" else Art.prize_under_hook(m.stock, Vector2(m.x, m.y))
+		_advance_hook(m,now)
+		var stock := Variants.posed_stock(m,now)
+		var target := index if action == "claw_prize" else Art.prize_under_hook(stock, _hook(m))
 		if target < 0 or target >= m.stock.size(): return {"handled":true}
-		var prize: Dictionary = m.stock[target]
-		var item := int(prize.item)
-		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
-		m.message = str(Prizes.ALL[item].name) + " · " + str(Prizes.ALL[item].guide) + " · " + grip
+		var prize: Dictionary = stock[target]
+		var item := Prizes.entry(prize.item)
+		var grip := "partly covered" if not prize.turned and _covered(stock, prize) else "grip clear"
+		m.message = str(item.name) + " · " + str(item.guide) + " · " + grip
 		return _changed()
 	if action in ["claw_play", "claw_drop", "claw_carry"]:
 		return _direct(action)
@@ -286,21 +290,27 @@ func _grab(m: Dictionary, now: int) -> void:
 	m.held = -1
 	m.lift_slips = false
 	m.edge_catch = false
-	var i := _spot(m)
+	# Stop the trolley at DROP, then predict only the descent to finger contact.
+	Motion.advance(m,int(m.get("motion_time",now)),Vector2.ZERO,RAIL_MIN,RAIL_MAX)
+	Motion.begin_drop(m)
+	m.contact_time = now + Motion.CONTACT_MS
+	var stock := Variants.posed_stock(m,int(m.contact_time))
+	var hook := Vector2(m.x,m.y) + Motion.drop_offset(m,Motion.CONTACT)
+	var i := _spot(stock,hook)
 	if i >= 0:
-		var p: Dictionary = m.stock[i]
-		var distance := _grip_distance(m, p)
+		var p: Dictionary = stock[i]
+		var distance := _grip_distance(hook, p)
 		var edge := distance > 0.7
-		var item := int(p.item)
-		var blocked := not bool(p.turned) and _covered(m.stock, p)
-		var lift := int(Prizes.ALL[item].lift) - 3 - (25 if edge else 0) - (20 if blocked else 0)
+		var item := Prizes.entry(p.item)
+		var blocked := not bool(p.turned) and _covered(stock, p)
+		var lift := int(item.lift) - 3 - (25 if edge else 0) - (20 if blocked else 0)
 		if distance <= 1.0 and int(m.lift_roll) < lift:
 			m.held = i
-			var rise_risk := 6 + roundi((90 - int(Prizes.ALL[item].carry)) * 0.18) + (8 if edge else 0) + (4 if blocked else 0)
+			var rise_risk := 6 + roundi((90 - int(item.carry)) * 0.18) + (8 if edge else 0) + (4 if blocked else 0)
 			m.lift_slips = int(m.get("rise_roll", 0)) >= 100 - rise_risk
 			m.message = "The fingers closed around the grip."
-			var far := int(p.x) + 5 - int(p.y)
-			m.hold_chance = int(Prizes.ALL[item].carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
+			var far := absf(float(p.x)-Variants.home(m).x) + 5 - float(p.y)
+			m.hold_chance = int(item.carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
 		elif distance <= 3.0:
 			m.held = i
 			m.edge_catch = true
@@ -310,17 +320,21 @@ func _grab(m: Dictionary, now: int) -> void:
 			m.message = "The fingers closed on air. Aim the claw over a brass grip."
 	m.phase = "lift"
 	m.started = now
-	m.due = now + 1450
+	m.due = now + Motion.LIFT_MS
 	m.prompt = ""
 
-func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
-	var start := Vector2i(int(p.x), int(p.y))
+func _slip_cell(m: Dictionary) -> Vector2i:
+	var home := Variants.home(m)
+	var snapshot := Variants.posed_stock(m,int(m.get("due",0)))
+	var p: Dictionary = snapshot[int(m.held)]
+	var start := Vector2i(Vector2(p.x,p.y).round())
 	var landing := start
 	var offsets := [Vector2i.ZERO, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT]
 	var edge_catch: bool = m.phase == "lift" and m.get("edge_catch", false)
 	if edge_catch:
 		# Tip toward the chute first, then try another adjacent spot in a crowded bed.
-		var toward_chute := Vector2i.LEFT if start.x > 2 or start.y == Art.HOME.y else Vector2i.DOWN
+		var side := Vector2i.LEFT if home == Art.HOME else Vector2i.RIGHT
+		var toward_chute := side if absi(start.x-home.x) > 2 or start.y == home.y else Vector2i.DOWN
 		offsets.erase(toward_chute)
 		offsets[0] = toward_chute
 	elif m.phase == "lift":
@@ -329,17 +343,17 @@ func _slip_cell(m: Dictionary, p: Dictionary) -> Vector2i:
 	else:
 		# A loose prize keeps a little of the carriage's motion as it falls.
 		var gantry := Vector2(m.x, m.y)
-		var impact := Art.return_position(gantry, int(m.slip_roll) / 100.0 + 0.035) + (Vector2(start) - gantry)
-		if Art.chute_catches(impact): return Art.HOME
+		var impact := Art.return_position(gantry, int(m.slip_roll) / 100.0 + 0.035,home) + (Vector2(p.x,p.y) - gantry - Motion.drop_offset(m,Motion.CONTACT))
+		if Art.chute_catches(impact,home): return home
 		landing = Vector2i(impact.round())
 	for offset in offsets:
 		var candidate: Vector2i = landing + offset
-		if m.phase == "lift" and Art.chute_catches(Vector2(candidate)): return Art.HOME
+		if m.phase == "lift" and Art.chute_catches(Vector2(candidate),home): return home
 		var cell := candidate.clamp(Vector2i.ONE, Vector2i(10, 5))
-		if edge_catch and cell == start: continue
+		if cell == home or (edge_catch and cell == start): continue
 		var free := true
-		for other: Dictionary in m.stock:
-			if other.item != p.item and cell == Vector2i(int(other.x), int(other.y)):
+		for other: Dictionary in snapshot:
+			if other.item != p.item and Vector2(cell).distance_to(Vector2(other.x,other.y)) < 0.85:
 				free = false
 		if free: return cell
 	return start
@@ -353,17 +367,16 @@ func _land_prize(m: Dictionary, deltas: Dictionary) -> void:
 	var i := int(m.held)
 	if i < 0: return
 	var p: Dictionary = m.stock[i]
-	var prize: Dictionary = Prizes.ALL[int(p.item)]
+	var prize: Dictionary = Prizes.entry(p.item)
 	var slipped := _will_slip(m)
-	var landing := _slip_cell(m, p) if slipped else Art.HOME
+	var landing := _slip_cell(m) if slipped else Variants.home(m)
 	m.held = -1
-	if landing == Art.HOME:
+	if landing == Variants.home(m):
 		m.stock.remove_at(i)
 		deltas.inventory_add = [prize.id]
 		m.message = str(prize.name) + (" slipped into the chute!" if slipped else " dropped through the chute.") + " Added to inventory."
 	else:
-		p.x = landing.x
-		p.y = landing.y
+		Variants.place(p,Vector2(landing),m,int(m.due))
 		p.turned = true
 		var stage := " on the way up." if m.phase == "lift" else " on the way to the chute."
 		m.message = str(prize.name) + " slipped" + stage + " Its grip is exposed."
@@ -372,8 +385,9 @@ func _finish(m: Dictionary, run: RunState, env: Dictionary, forfeit: bool) -> vo
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
-	m.x = Art.HOME.x
-	m.y = Art.HOME.y
+	Variants.sync_hour(m,run,int(m.due))
+	m.x = Variants.home(m).x
+	m.y = Variants.home(m).y
 	m.held = -1
 	m.prompt = ""
 	m.due = 0
@@ -385,6 +399,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	var deltas := {}
 	var kind := "legal"
 	if m.is_empty() or run.is_terminal(): return {"ok":false, "message":"The machine is closed."}
+	Variants.sync_hour(m,run,now)
 	match action:
 		"claw_play":
 			if m.phase != "idle": return {"ok":false, "message":"Finish the current drop first."}
@@ -398,12 +413,13 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.slip_roll = roll.randi_range(30,80)
 			m.rise_roll = roll.randi_range(0,99)
 			_reset_controls()
-			m.merge({"phase":"aim","x":Art.HOME.x,"y":Art.HOME.y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Move the claw over a brass grip, then press DROP."}, true)
+			m.merge({"phase":"aim","x":Variants.home(m).x,"y":Variants.home(m).y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Move the claw over a brass grip, then press DROP."}, true)
+			Motion.reset(m,now)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
 			if m.phase != "aim" or m.prompt != "" and (int(m.due) == 0 or now < int(m.due)): return {"ok":false,"message":"Aim first."}
 			var expired := int(m.due) > 0 and now >= int(m.due)
-			_grab(m, now)
+			_grab(m, int(m.due) if expired else now)
 			if expired: m.message = "Time's up! " + str(m.message)
 		"claw_rock","claw_hold":
 			var rock := action == "claw_rock"
@@ -424,11 +440,12 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.armed = false
 			m.prompt = ""
 			if rock:
-				var i := _spot(m)
+				var stock := Variants.posed_stock(m,now)
+				var i := _spot(stock,_hook(m))
 				if i >= 0:
 					var p: Dictionary = m.stock[i]
 					p.turned = not bool(p.turned)
-					if good: _move_parcel(m, p, DIRECTIONS[int(m.dir)])
+					if good: _move_parcel(m, stock, i, DIRECTIONS[int(m.dir)],now)
 				m.message = "The tray rocks. The cashier turns to watch your hands."
 			else:
 				_start_carry(m, now, 32 if good else 10)
@@ -484,16 +501,20 @@ func surface_uses_auto_tick() -> bool: return true
 
 func surface_auto_action_uses_lightweight_ui_state() -> bool: return true
 
-func surface_needs_auto_tick(ui: Dictionary, _run: RunState, env: Dictionary) -> bool:
+func surface_needs_auto_tick(ui: Dictionary, run: RunState, env: Dictionary) -> bool:
 	var m := _machine(env)
 	if m.is_empty(): return false
 	var now := _time(ui)
 	_ensure_deadline(m, now)
+	if m.get("variant","") == Variants.COUNT and int(m.get("wheel_hour",-1)) != Variants.hour(run): return true
 	return (int(m.get("due", 0)) > 0 and now >= int(m.due)) or _seconds_left(m, now) != shown_seconds
 
-func surface_auto_action_command(ui: Dictionary, _run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
+func surface_auto_action_command(ui: Dictionary, run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
 	var now := _time(ui)
+	if m.get("variant","") == Variants.COUNT and int(m.get("wheel_hour",-1)) != Variants.hour(run):
+		Variants.sync_hour(m,run,now)
+		return _changed()
 	if int(m.due) > 0 and now >= int(m.due): return _direct(_timed_action(m))
 	shown_seconds = _seconds_left(m, now)
 	return {"handled":true, "surface_state_patch":{"countdown_seconds":shown_seconds}}
@@ -504,15 +525,17 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 	_upgrade_stock(m, run)
 	var now := _time(ui)
 	_ensure_deadline(m, now)
+	Variants.sync_hour(m,run,now)
+	_advance_hook(m,now)
 	var move := "claw_rock" if m.phase == "aim" else "claw_hold"
 	var landing := Vector2i.ZERO
 	if _will_slip(m):
-		landing = _slip_cell(m, m.stock[int(m.held)])
+		landing = _slip_cell(m)
 	var observer := _observer(env, m)
 	var watched := Observer.witnessed(observer, _time(ui))
 	return {"countdown_seconds":_seconds_left(m, now), "room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
-		"surface_realtime_state_refresh":lever != Vector2.ZERO and m.phase == "aim" and m.prompt == "",
-		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
+		"surface_realtime_state_refresh":m.phase == "aim", "swing":Motion.offset(m),
+		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(Variants.posed_stock(m,now),_hook(m)), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,
 		"claw":m.duplicate(true),"disabled_cheats":run.challenge_cheat_actions_disabled(),
 		"cash":run.bankroll,"shown_heat":run.suspicion_level(),"risk":_project(run,watched,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,watched,move))}

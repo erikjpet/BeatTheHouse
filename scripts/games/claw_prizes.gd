@@ -86,5 +86,44 @@ const ALL := [
 		"start":Vector2i(9,5), "lift":65, "carry":65,
 		"texture":preload("res://assets/art/items/cold_quarters.png"),
 		"sprite_size":Vector2(25, 24), "ink":Rect2(1, 2, 31, 30),
+	},
+	{
+		"id":"payment_calendar", "name":"Payment Calendar", "guide":"Card edge · tracks payments",
+		"start":Vector2i(1,4), "lift":73, "carry":75,
+		"texture":preload("res://assets/art/items/payment_calendar.png"),
+		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),
+	},
+	{
+		"id":"pickled_olive_jar", "name":"Pickled Olive Jar", "guide":"Heavy glass · grip the lid",
+		"start":Vector2i(7,3), "lift":73, "carry":75,
+		"texture":preload("res://assets/art/items/flask_of_courage.png"),
+		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),
+	},
+	{
+		"id":"bag", "name":"Bag", "guide":"Canvas loop · carries travel supplies",
+		"start":Vector2i(4,1), "lift":73, "carry":75,
+		"texture":preload("res://assets/art/items/bag.png"),
+		"sprite_size":Vector2(29, 28), "ink":Rect2(1, 1, 30, 30),
 	}
 ]
+
+# Legacy parcels keep their numeric keys. New themed stock stores the inventory ID
+# so changing the order of the item database cannot change a saved prize.
+static var special := {}
+
+static func key_for(id: String) -> Variant:
+	for i in ALL.size():
+		if ALL[i].id == id: return i
+	return id
+
+static func prepare(stock: Array, library: ContentLibrary) -> void:
+	for parcel: Dictionary in stock:
+		var key: Variant = parcel.item
+		if key is not String or special.has(key): continue
+		var item := library.item(key)
+		special[key] = {"id":key, "name":item.display_name, "guide":item.description,
+			"lift":74, "carry":77, "sprite_size":Vector2(29,28), "ink":Rect2(1,1,30,30),
+			"texture":load(item.asset_path)}
+
+static func entry(key: Variant) -> Dictionary:
+	return special[key] if key is String else ALL[int(key)]

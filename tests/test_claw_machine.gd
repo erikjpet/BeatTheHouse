@@ -3,6 +3,8 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const Art := preload("res://scripts/games/claw_machine_art.gd")
+const Motion := preload("res://scripts/games/claw_motion.gd")
+const Variants := preload("res://scripts/games/claw_variants.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 var failures: Array[String] = []
 
@@ -37,12 +39,68 @@ func _run() -> void:
 			var run: RunState = app.run_state
 			run.add_suspicion("test_cashier_attention",38,"behavior",true)
 			_play(app, run)
+	_check_variants(app)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	print("Claw playtest assertions: ",failures)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_variants(app) -> void:
+	for id: String in [Variants.ORBIT,Variants.COUNT]:
+		var button: Button = app.game_test_menu.find_child("Launch_"+id,true,false)
+		check(button != null,"The cabinet appears in Games: "+id)
+		var run := RunState.new()
+		run.from_dict(app.run_state.to_dict())
+		run.bankroll = 80
+		var game = load("res://scripts/games/claw_machine.gd").new()
+		game.setup(app.library.game(id),app.library)
+		var env := {"id":"practice_"+id,"game_states":{}}
+		var rng := run.create_rng()
+		var m: Dictionary = game.generate_environment_state(run,env,rng)
+		env.game_states[id] = m
+		game.enter(run,env)
+		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
+		var t := 18000
+		if id == Variants.COUNT:
+			var repeated := false
+			var switched := false
+			for h in 24:
+				run.game_clock_minutes = 60*h
+				var previous: bool = m.black_chute
+				game.surface_state(run,env,{"surface_time_msec":t})
+				var color: bool = m.black_chute
+				if h > 0:
+					repeated = repeated or color == previous
+					switched = switched or color != previous
+				run.game_clock_minutes += 59
+				game.surface_state(run,env,{"surface_time_msec":t})
+				check(m.black_chute == color,"The gate stays put within an hour")
+				check(Art.chute_catches(Vector2(Variants.home(m)),Variants.home(m)), "The active inlet accepts a loose prize")
+			check(repeated and switched,"Hourly roulette can repeat or change color")
+		game.resolve_with_context("claw_play",5,run,env,rng,{"surface_time_msec":t})
+		check(int(m.due)-t == 15000,"Each cabinet gives fifteen seconds to aim")
+		var impact_stock := Variants.posed_stock(m,t+Motion.CONTACT_MS)
+		var prize: Dictionary = impact_stock[0]
+		if id == Variants.ORBIT:
+			var before := Variants.posed_stock(m,t)
+			check(before[0].x != prize.x and before.back().x == impact_stock.back().x,
+				"The wheel carries its prizes through descent while rim prizes stay put")
+		m.x = prize.x
+		m.y = prize.y
+		m.lift_roll = 0
+		m.rise_roll = 0
+		m.carry_roll = 0
+		var ui := {"surface_time_msec":t}
+		game.resolve_with_context("claw_drop",5,run,env,rng,ui)
+		check(m.held == 0 and not m.lift_slips,"Leading the contact position catches the visible item")
+		for stage in 2:
+			ui.surface_time_msec = m.due
+			var result: Dictionary = game.resolve_with_context("claw_settle",5,run,env,rng,ui)
+			GameModule.apply_result(run,result,rng)
+		check(run.carries_item(Prizes.entry(prize.item).id) and Vector2i(m.x,m.y) == Variants.home(m),
+			"The prize is delivered once at the active chute")
 
 func _play(app, run: RunState) -> void:
 	var game: GameModule = app.current_game
@@ -69,7 +127,7 @@ func _play(app, run: RunState) -> void:
 	var ui := {"surface_time_msec": clock}
 	_check_countdown(game, run, env, clock)
 	_check_tag(game, run, env, clock)
-	_check_aim(game, run, env, clock)
+	_check_aim(game, run, env.duplicate(true), clock)
 	_check_slips(game, run, clock)
 	_check_chute_catches(game, run, clock)
 	var spot: Dictionary = m.stock[0]
@@ -289,7 +347,7 @@ func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var m: Dictionary = fork.game_states.claw_machine
 	var paid_deadline := int(m.due)
 	var start: Dictionary = game.surface_state(run, fork, {"surface_time_msec":now})
-	check(paid_deadline > now and int(start.countdown_seconds) > 0, "Paying starts the cabinet countdown before any movement")
+	check(paid_deadline > now and int(start.countdown_seconds) == 15, "Paying starts the cabinet countdown before any movement")
 	var later := {"surface_time_msec":now + 2500}
 	check(game.surface_needs_auto_tick(later,run,fork), "A stationary claw refreshes its clock")
 	var tick: Dictionary = game.surface_auto_action_command(later,run,fork)
@@ -354,6 +412,10 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	var stopped := Vector2(m.x, m.y)
 	ui.surface_time_msec += 1000
 	check(game.surface_realtime_state_patch(run, env, ui, {}).gantry == stopped and stopped.x < frame.gantry.x, "Arrow release also stops fractional travel")
+	var disturbed: Dictionary = frame
+	check(Vector2(disturbed.swing).x < 0 and Vector2(disturbed.swing).y > 0, "Cable lags diagonal acceleration on both axes")
+	# Compare stationary precision after the suspended head settles.
+	Motion.reset(m,int(ui.surface_time_msec))
 	var prize: Dictionary = m.stock[0]
 	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15), Vector2(0.4, 0)]:
 		var fork := env.duplicate(true)
