@@ -237,7 +237,7 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		check(not game.resolve_with_context("claw_settle",5,saved,resumed,rng,{"surface_time_msec":clock}).get("ok",false), "A completed slip rejects a second settlement")
 
 func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
-	for stage in ["edge", "carry", "outside"]:
+	for stage: String in ["edge", "carry", "outside"]:
 		var copy := RunState.new()
 		copy.from_dict(run.to_dict())
 		var env: Dictionary = copy.current_environment
