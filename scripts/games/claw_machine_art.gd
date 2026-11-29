@@ -195,11 +195,12 @@ static func window(s, t: float) -> void:
 	s.draw_line(right,back_right,BLUE,2)
 	draw_chute(s)
 	for x in [Cabinet.GLASS_LEFT+5, Cabinet.GLASS_RIGHT-5]:
-		var rail := Vector2(x,Cabinet.RAIL_Y)
-		s.draw_line(rail,Cabinet.project(rail,1),INK,5)
-		s.draw_line(rail,Cabinet.project(rail,1),BLUE,2)
+		var front := Cabinet.rail_point(x,0)
+		var back := Cabinet.rail_point(x,1)
+		s.draw_line(front,back,INK,5)
+		s.draw_line(front,back,BLUE,2)
 		for depth in [0.04,0.5,0.96]:
-			var foot := Cabinet.project(rail,depth)
+			var foot := Cabinet.rail_point(x,depth)
 			s.draw_rect(Rect2(foot-Vector2(2,1),Vector2(4,3)),BRASS)
 	var lamp := 0.62+0.12*sin(t*2.0)
 	box(s,25,Cabinet.GLASS_TOP+1,380,3,INK)
@@ -256,8 +257,8 @@ static func grip_closure(phase: String, progress: float) -> float:
 
 static func crane(s, head: Vector2, depth: float, closure: float) -> void:
 	var x := head.x
-	var left := Cabinet.project(Vector2(Cabinet.GLASS_LEFT+5,Cabinet.RAIL_Y),depth)
-	var right := Cabinet.project(Vector2(Cabinet.GLASS_RIGHT-5,Cabinet.RAIL_Y),depth)
+	var left := Cabinet.rail_point(Cabinet.GLASS_LEFT+5,depth)
+	var right := Cabinet.rail_point(Cabinet.GLASS_RIGHT-5,depth)
 	var rail_y := left.y
 	var scale := Cabinet.depth_scale(depth)
 	box(s,left.x,rail_y-2,right.x-left.x,5*scale,INK)
@@ -290,8 +291,7 @@ static func finger_offset(ground: Vector2) -> Vector2:
 
 
 static func raised_head(ground: Vector2) -> Vector2:
-	var scale := Cabinet.depth_scale(depth_at_floor(ground))
-	return ground - Vector2.DOWN * (Cabinet.FLOOR_Y - Cabinet.RAIL_Y - 38.0) * scale
+	return Vector2(ground.x, Cabinet.raised_head_y(depth_at_floor(ground)))
 
 
 static func lift_head(origin: Vector2, progress: float) -> Vector2:

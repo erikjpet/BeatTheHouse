@@ -31,12 +31,13 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 		var ground := Cabinet.project(Vector2(prize.x,Cabinet.FLOOR_Y),prize.y)
 		var dims := Vector2(37,27)*Cabinet.depth_scale(prize.y)
 		c.draw_rect(view*Rect2(ground-dims*0.5,dims),cream if prize.x < 200 else Color("#84c2bb"))
-	var rail := Cabinet.project(Vector2(207+71*sin(time*0.65+Kit.phase(object)),Cabinet.RAIL_Y),0.54)
-	c.draw_line(view*Cabinet.project(Vector2(30,Cabinet.RAIL_Y),0.54),view*Cabinet.project(Vector2(400,Cabinet.RAIL_Y),0.54),Color("#698691"),maxf(1,height*0.007))
-	var head := rail + Vector2.DOWN*38*Cabinet.depth_scale(0.54)
+	var depth := 0.54
+	var rail := Cabinet.rail_point(207+71*sin(time*0.65+Kit.phase(object)),depth)
+	c.draw_line(view*Cabinet.rail_point(Cabinet.GLASS_LEFT+5,depth),view*Cabinet.rail_point(Cabinet.GLASS_RIGHT-5,depth),Color("#698691"),maxf(1,height*0.007))
+	var head := Vector2(rail.x,Cabinet.raised_head_y(depth))
 	c.draw_line(view*rail,view*head,cream,maxf(1,height*0.01))
 	for side in [-1,1]:
-		c.draw_line(view*head,view*(head+Vector2(side*23,28)*Cabinet.depth_scale(0.54)),cream,maxf(1,height*0.016))
+		c.draw_line(view*head,view*(head+Vector2(side*23,28)*Cabinet.depth_scale(depth)),cream,maxf(1,height*0.016))
 	c.draw_colored_polygon(view*Cabinet.panel(Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,1),Color("#61777c"))
 	c.draw_rect(view*Rect2(14,top-2,403,40),cream)
 	c.draw_rect(view*Rect2(22,top+3,386,29),Color("#214c52"))
