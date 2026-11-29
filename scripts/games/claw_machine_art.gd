@@ -17,8 +17,8 @@ const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
 const CHUTE_LIP := 4.0
 const ARRIVED := 0.82
 const DESIGN := Vector2(450,440)
-const STICK := Rect2(22,300,118,76)
-const PLUNGER := Rect2(330,314,75,56)
+const STICK := Rect2(13,298,132,66)
+const PLUNGER := Rect2(326,309,75,54)
 const COIN := Rect2(22,401,74,32)
 const METER := Rect2(145,323,108,36)
 const RELAY := Rect2(242,401,80,32)
@@ -347,27 +347,68 @@ static func countdown(s, seconds: int, phase: String) -> void:
 			s.draw_rect(Rect2(at+part.position,part.size), light if (mask & (1 << i)) != 0 else SHADE.darkened(0.35))
 
 
+static func control_shelf(s) -> void:
+	# The cabinet shows its right side. Both ends of the sloped deck project
+	# toward the viewer along the same vector; the right cheek joins it to the shell.
+	var front_left := Vector2(4,365)
+	var front_right := Vector2(400,365)
+	var setback := Vector2(18,-57)
+	var back_left := front_left + setback
+	var back_right := front_right + setback
+	var lip := Vector2(0,9)
+	var cheek_heel := Vector2(back_right.x, front_right.y-4)
+	poly(s,[front_right,back_right,cheek_heel,front_right+lip],SHADE)
+	s.draw_line(cheek_heel,front_right+lip,INK,2)
+	s.draw_line(back_right+Vector2(-2,8),front_right+Vector2(1,2),BRASS.darkened(0.32),2)
+	s.draw_polygon(PackedVector2Array([back_left,back_right,front_right,front_left]),
+			PackedColorArray([Color("#405c62"),Color("#344c55"),Color("#4b6970"),Color("#628184")]))
+	s.draw_line(back_left,back_right,INK,3)
+	s.draw_line(back_left+Vector2(2,4),back_right+Vector2(-3,4),BLUE,2)
+	s.draw_line(back_left+Vector2(2,5),front_left+Vector2(3,-2),CHROME.darkened(0.22),2)
+	s.draw_line(back_right,front_right,INK,2)
+	# The recessed speaker slots follow the rake of the panel.
+	for row in 4:
+		var slot := Vector2(174-row,328+row*5)
+		s.draw_line(slot+Vector2.DOWN*2,slot+Vector2(42,2),Color("#789094"),1)
+		s.draw_line(slot,slot+Vector2(42,0),Color("#2a4048"),2)
+	for x in [20,387]: rivet(s,x,358)
+	poly(s,[front_left,front_right,front_right+lip,front_left+lip],INK)
+	box(s,5,366,394,2,CHROME)
+	box(s,6,369,392,2,BLUE)
+	box(s,13,371,379,1,BRASS.darkened(0.33))
+
+
+static func deck_oval(s, center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 24:
+		points.append(center + Vector2.from_angle(TAU * i / 24.0) * radii)
+	s.draw_colored_polygon(points, color)
+
+
+static func joystick(s, lever: Vector2) -> void:
+	var home := STICK.get_center()
+	var mount := home + Vector2(2,19)
+	deck_oval(s,mount+Vector2(2,2),Vector2(32,11),Color("#314951"))
+	deck_oval(s,mount,Vector2(32,11),INK)
+	deck_oval(s,mount-Vector2(0,2),Vector2(30,9),CHROME)
+	deck_oval(s,mount-Vector2(0,3),Vector2(27,7),BLUE)
+	for dx in [-24,22]: rivet(s,roundi(mount.x)+dx,roundi(mount.y)-4)
+	deck_oval(s,mount-Vector2(0,4),Vector2(14,6),INK)
+	var knob := home + lever * Vector2(19,9)
+	s.draw_line(mount+Vector2(0,3),knob,INK,9)
+	s.draw_line(mount+Vector2(-1,2),knob-Vector2(1,0),CHROME,5)
+	s.draw_circle(knob,21,INK)
+	s.draw_circle(knob-Vector2(0,1),19,ENAMEL)
+	s.draw_circle(knob-Vector2(2,4),16,RED)
+	box(s,knob.x-10,knob.y-13,8,3,CREAM)
+
+
 static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var aim: bool = m.phase=="aim"
 	var pending: bool = m.prompt!=""
 	var cheat: bool = not state.disabled_cheats and not m.cheated
-	# The projecting shelf leaves thumb travel around the joystick in every direction.
-	poly(s,[Vector2(19,308),Vector2(408,308),Vector2(419,371),Vector2(8,371)],Color("#37545b"))
-	plate(s,Rect2(8,369,411,6),SHADE,CHROME)
-	for x in [19,406]: rivet(s,x,364)
-	var home := STICK.get_center()
-	var stick := home + Vector2(0,11)
-	s.draw_circle(stick,26,INK)
-	s.draw_arc(stick,23,0,TAU,32,BLUE,3)
-	for axis: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
-		s.draw_line(stick + axis*24, stick + axis*27, CHROME, 2)
-	var lever: Vector2 = state.get("lever",Vector2.ZERO)
-	var knob := home + lever*18
-	s.draw_line(stick+Vector2(1,3),knob,INK,8)
-	s.draw_line(stick,knob,CHROME,5)
-	s.draw_circle(knob,18,INK)
-	s.draw_circle(knob-Vector2(0,2),16,RED)
-	box(s,knob.x-8,knob.y-12,7,4,CREAM)
+	control_shelf(s)
+	joystick(s, state.get("lever",Vector2.ZERO))
 	if (aim and not pending) or m.prompt=="claw_rock":
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
 	countdown(s,int(state.countdown_seconds),str(m.phase))
@@ -385,9 +426,10 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	if pending: cap = {"claw_forfeit":"FORFEIT","claw_rock":"ROCK","claw_hold":"HOLD"}.get(m.prompt,"DROP")
 	elif m.phase=="choice": cap="CARRY"
 	var center := PLUNGER.get_center()
-	s.draw_circle(center+Vector2(0,3),23,INK)
-	s.draw_circle(center,21,BRASS)
-	s.draw_circle(center-Vector2(0,2),17,RED if action!="" else SHADE)
+	deck_oval(s,center+Vector2(1,7),Vector2(25,17),INK)
+	deck_oval(s,center+Vector2(0,4),Vector2(24,16),BRASS)
+	deck_oval(s,center+Vector2(0,2),Vector2(21,15),ENAMEL if action!="" else INK)
+	deck_oval(s,center-Vector2(0,1),Vector2(20,14),RED if action!="" else SHADE)
 	label(s,cap,PLUNGER,12,CREAM)
 	hit(s,PLUNGER,action)
 	plate(s,Rect2(4,156,16,79),SHADE,BRASS)
