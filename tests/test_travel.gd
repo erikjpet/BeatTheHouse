@@ -66,7 +66,7 @@ func _play_and_save(app) -> String:
 	if not travel_failure.is_empty():
 		return travel_failure
 	if not ResourceLoader.has_cached(GameModuleRegistry.SLOT_MODULE_PATH):
-		return "Travel must warm Slot before the player can open the room's cabinet."
+		return "Travel must warm Slot before opening it. Arrival games: %s." % str(app.run_state.current_environment.get("game_ids", []))
 	for game_id in ["scratch_tickets", "pull_tabs"]:
 		var opening_failure := await _check_staged_cabinet_entry(app, game_id)
 		if not opening_failure.is_empty():
@@ -236,11 +236,8 @@ func _check_roadside_map_scout(app) -> String:
 func _travel(app) -> String:
 	app.user_settings.reduce_motion = false
 	app.travel_transition_force_web_runtime_for_test = true
-	# This fixture exercises Slot prewarming. Pin the original cabinet pool
-	# through the same pack selection available in Run Setup.
-	app._ensure_full_content_library_loaded()
-	var groups: Array = app.library.default_content_group_ids()
-	groups.erase("claw_machine_pack")
+	# Require the three cabinets exercised below using ordinary Run Setup packs.
+	var groups := ["slot_pack", "pull_tabs_pack", "scratch_tickets_pack"]
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-0", {"modifiers": {"home_archetype_id": "back_alley", "content_groups": groups}}, false):
 		return "Could not start a fresh seeded travel run."
 	var run: RunState = app.run_state
