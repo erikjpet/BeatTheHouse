@@ -17,15 +17,18 @@ var next_stick_step := 0
 const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
-func generate_environment_state(run: RunState, _env: Dictionary, rng: RngStream) -> Dictionary:
+func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) -> Dictionary:
 	var stock := []
 	for i in IDS.size():
 		if run.carries_item(IDS[i]) or not library.item_enabled_for_challenge(IDS[i], run.challenge_config):
 			continue
 		stock.append({"item": i, "x": START[i][0] + rng.randi_range(-1, 1), "y": START[i][1], "turned": false})
+	var seed_value := rng.randi_range(1, 1000000000)
+	var clerk := Observer.bind_room(env, CLERK, seed_value)
+	clerk["anchor_id"] = "game:" + get_id()
 	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1, "selection": 0,
-		"due": 0, "armed": false, "cheated": false, "seed": rng.randi_range(1, 1000000000)}
+		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
 
 func _machine(env: Dictionary) -> Dictionary:
 	return env.get("game_states", {}).get(get_id(), {})
@@ -55,6 +58,7 @@ func uses_room_focus() -> bool:
 
 func _observer(env: Dictionary, m: Dictionary) -> Dictionary:
 	var observer := Observer.bind_room(env, CLERK, int(m.seed), int(m.get("watch", 0)))
+	observer["anchor_id"] = "game:" + get_id()
 	m.erase("watch")
 	return observer
 

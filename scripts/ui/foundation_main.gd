@@ -19300,7 +19300,9 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 	var environment_visible := not terminal_report and (not game_visible or current_game.uses_room_focus())
 	var game_snapshot: Dictionary = _game_view_snapshot(true) if game_visible else {}
 	if environment_canvas != null:
-		environment_canvas.room_observer = game_snapshot.get("room_observer", {})
+		var observers: Array = run_state.current_environment.get("room_observers", {}).values() if run_state != null else []
+		environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})
+		environment_canvas.focused_game_object = room_focus_stage.object_id if room_focus_stage != null and game_visible else ""
 	if environment_canvas != null and environment_visible:
 		if prepared_environment_snapshot.is_empty():
 			_render_environment_canvas_snapshot()

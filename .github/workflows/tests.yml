@@ -32,3 +32,38 @@ jobs:
       - name: Validate environment art packs when present
         if: ${{ hashFiles('tools/check_environment_art_pack.py') != '' }}
         run: python tools/check_environment_art_pack.py --all
+      - name: Export the CLAW channel game pack
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/claw-machine'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAW_NATIVE_SHA: 00b8c2a6c7891e18e3053f1366c638a805a7b540869142347adc68903bac9047
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/claw"
+          mkdir -p "$out" addons/coin_pusher_native/bin
+          native=coin_pusher_native_v3_10.web.template_release.wasm32.nothreads.wasm
+          # Godot exports the extension descriptor in the pack and serves the
+          # native library separately. The CLAW site keeps its pinned sidecar.
+          gh release download v0.6.2 -p '*-web-*.zip' -O "$RUNNER_TEMP/web-release.zip"
+          unzip -p "$RUNNER_TEMP/web-release.zip" "$native" > "addons/coin_pusher_native/bin/$native"
+          cp native/coin_pusher/coin_pusher_native.gdextension.template addons/coin_pusher_native/coin_pusher_native.gdextension
+          godot --headless --path . --import
+          jq -n \
+            --arg sha "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg engine "$(sha256sum "$(command -v godot)" | cut -d' ' -f1)" \
+            --arg preset "$(sha256sum export_presets.cfg | cut -d' ' -f1)" \
+            --arg native "$native" --arg native_sha "$CLAW_NATIVE_SHA" \
+            '{schema:"beat_the_house.build_manifest/v1",release_version:"0.6.2",
+              build_version:("0.6.2-claw+"+$sha[:12]),source_commit:$sha,source_tree:$tree,
+              source_dirty:false,dirty_state_digest:"a51a7c91930243bbc61ed7b8cea76c1e5db706ac82b1f5a92f8a5b1416fb2d7c",
+              platform:"web",engine_sha256:$engine,export_presets_sha256:$preset,
+              native_library_path:$native,native_library_sha256:$native_sha}' > build_manifest.json
+          godot --headless --path . --export-pack Web "$out/index.pck"
+          python tools/audit_pck_manifest.py "$out/index.pck"
+          cp build_manifest.json "$out/"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/claw-machine'
+        with:
+          name: claw-web-pack
+          path: ${{ runner.temp }}/claw/
+          retention-days: 3

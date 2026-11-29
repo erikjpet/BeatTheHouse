@@ -187,6 +187,7 @@ var use_external_background := false
 var flicker: float = 0.0
 var observer_clock: Callable
 var room_observer: Dictionary = {}
+var focused_game_object := ""
 var camera_zoom: float = 1.0
 var camera_offset: Vector2 = Vector2.ZERO
 var target_camera_zoom: float = 1.0
@@ -5063,7 +5064,15 @@ func _draw_room_observer() -> void:
 	var observer_id := str(room_observer.get("id", ""))
 	var gaze := preload("res://scripts/core/room_observer.gd").pose(room_observer, observer_clock.call())
 	# The final camera frustum is in board space. The actor pans with the floor.
-	var floor_view := _visible_board_rect_for_camera(target_camera_offset, target_camera_zoom)
+	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))
+	if anchor.is_empty() and focused_game_object.is_empty(): return
+	var offset := target_camera_offset
+	var zoom := target_camera_zoom
+	if focused_game_object.is_empty() and not anchor.is_empty():
+		var prop_rect := _natural_model_rect_for_object(anchor)
+		zoom = FOCUS_ZOOM
+		offset = _camera_offset_for_focus(prop_rect.get_center() / Vector2(BOARD_SIZE), zoom)
+	var floor_view := _visible_board_rect_for_camera(offset, zoom)
 	var foot := floor_view.position + floor_view.size * Vector2(0.845, 0.79)
 	var actor_scale := floor_view.size.y / 290.0
 	_scale_canvas()
@@ -5393,7 +5402,7 @@ func _draw_scene_objects() -> void:
 	for object_value in objects:
 		_draw_scene_object_adornments(object_value as Dictionary, low_detail)
 	_scale_canvas()
-	if room_observer.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
+	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
 
 
