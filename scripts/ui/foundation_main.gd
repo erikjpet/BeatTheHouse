@@ -3237,15 +3237,18 @@ func _advance_presented_bankroll() -> void:
 		# The accepted action already published the ordinary Blackjack table.
 		# When its cards finish, release the wallet without rebuilding the room
 		# catalog and all the surrounding views on the autosave's first frame.
-		if _presented_blackjack_release_is_financial_only():
+		if _can_reuse_blackjack_room_presentation():
 			_refresh_financial_hud_if_dirty()
 			return
 		_refresh_runtime_environment_views()
 
 
-func _presented_blackjack_release_is_financial_only() -> bool:
+func _can_reuse_blackjack_room_presentation() -> bool:
 	return (
-		current_game.get_id() == "blackjack"
+		current_screen == SCREEN_GAME
+		and current_game != null
+		and current_game.get_id() == "blackjack"
+		and run_state != null
 		and not run_state.is_terminal()
 		and not run_state.is_tutorial_run()
 		and not _all_in_result_terminal_check_is_pending()
@@ -13695,7 +13698,7 @@ func _refresh() -> void:
 	_refresh_foundation(0)
 
 
-func _refresh_foundation(parked_room_revision: int) -> void:
+func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only: bool = false) -> void:
 	if _crt_practice_active() and current_screen == SCREEN_CRT:
 		return
 	if not _rourke_resolution.is_empty() and not _rourke_resolution_dispatch_active:
@@ -13724,6 +13727,10 @@ func _refresh_foundation(parked_room_revision: int) -> void:
 	var room_unchanged := _refresh_run_boundary()
 	if not _event_response_transaction.is_empty() and int(_event_response_transaction.get("step", -1)) == 3:
 		_event_response_transaction["refresh_requested"] = true
+		return
+	if refresh_blackjack_table_only and room_unchanged and _can_reuse_blackjack_room_presentation():
+		_refresh_after_embedded_game_action(true)
+		_finish_run_refresh_controls()
 		return
 	# CRT practice and read-only cabinet entry can preserve a prepared room.
 	# Pending outcomes or a changed room still require ordinary preparation.
@@ -15814,10 +15821,7 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		debug_host_timing["host_autosave_prepare"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 		last_game_result["coin_pusher_debug_host_timing_usec"] = debug_host_timing
-	if bool(result.get("ok", false)) and _apply_post_action_environment_interrupt("game_action"):
-		if current_screen != SCREEN_GAME:
-			_sync_presented_bankroll_to_actual()
-		_refresh()
+	if bool(result.get("ok", false)) and _handle_game_action_interruption():
 		return
 	if debug_coin_pusher_host:
 		debug_host_timing["host_post_action_checks"] = Time.get_ticks_usec() - debug_host_stage_started_usec
@@ -15851,6 +15855,28 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	if debug_coin_pusher_host:
 		debug_host_timing["host_embedded_refresh"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_timing["host_total"] = Time.get_ticks_usec() - debug_host_started_usec
+
+
+func _handle_game_action_interruption() -> bool:
+	var interrupted_run := run_state
+	var interrupted_room := run_state.current_environment
+	var interrupted_session := game_surface_session_generation
+	var room_manifest := str(interrupted_room.get("object_manifest_digest", ""))
+	if not _apply_post_action_environment_interrupt("game_action"):
+		return false
+	if current_screen != SCREEN_GAME:
+		_sync_presented_bankroll_to_actual()
+	# Table talk and ordinary event popups can interrupt the visible table.
+	# Refresh that table and its overlays while the room remains parked.
+	if run_state == interrupted_run \
+			and is_same(run_state.current_environment, interrupted_room) \
+			and str(interrupted_room.get("object_manifest_digest", "")) == room_manifest \
+			and game_surface_session_generation == interrupted_session \
+			and _can_reuse_blackjack_room_presentation():
+		_refresh_foundation(0, true)
+	else:
+		_refresh()
+	return true
 
 
 func _refresh_after_embedded_autoplay_action(embeds_result_feedback: bool = false) -> void:

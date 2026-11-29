@@ -28,6 +28,8 @@ it into Now.
 
 ## Bugs
 
+- Blackjack at the Underground Casino can still hitch after a long session
+  that starts at 100% Drunk.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
 - 9 items promise an effect that never applies: Foil Sleeve and Mags' Lined

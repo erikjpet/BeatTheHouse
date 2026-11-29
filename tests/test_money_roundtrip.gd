@@ -12,6 +12,18 @@ const SEED := "CORE-MONEY"
 class TestHost extends MAIN:
 	var test_time := 100000
 	var test_game := ""
+	var simulate_table_interrupt := false
+	var room_preparation_count := 0
+
+	func _apply_post_action_environment_interrupt(source: String, forced_travel_just_armed: bool = false) -> bool:
+		if simulate_table_interrupt and source == "game_action":
+			simulate_table_interrupt = false
+			return true
+		return super._apply_post_action_environment_interrupt(source, forced_travel_just_armed)
+
+	func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) -> void:
+		room_preparation_count += 1
+		super._prepare_room_presentation_at_boundary(restored_scenario)
 
 	func _environment_simulation_time_msec() -> int:
 		return test_time
@@ -216,7 +228,12 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if position.x < 0 or position.y < 0 or canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "Deal did not become available after the payout")
 		return
+	var room_preparations := app.room_preparation_count
+	app.simulate_table_interrupt = true
 	canvas._activate_surface_at_position(position, false)
+	if app.simulate_table_interrupt or app.room_preparation_count != room_preparations:
+		_fail(GAME, "an interruption on the same Blackjack table replaced its published room")
+		return
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
 		_fail(GAME, "the next Deal did not open a live hand with exactly one wager debit")
