@@ -16,8 +16,8 @@ const WHEEL_SPEED := TAU / 24.0
 const CHARMS := ["creased_luck_card","lucky_bar_napkin","lucky_keychain","lucky_penny",
 	"lucky_ladies_compact","neon_players_charm","gold_tooth_token","lucky_reel_grease"]
 const GRAND_PACKS := ["blackjack_pack","baccarat_pack","video_poker_pack","slot_pack","roulette_pack","craps_pack","coin_pusher_pack"]
-const ORBIT_RIM := [Vector2(1,1), Vector2(5,0.7), Vector2(9,1), Vector2(10,3),
-	Vector2(9,5), Vector2(5,5.3), Vector2(2,5)]
+const ORBIT_RIM := [Vector2(0.85,1), Vector2(3.65,0.72), Vector2(8.65,0.95), Vector2(10.15,3),
+	Vector2(9.35,4.95), Vector2(7.25,5.33), Vector2(2.0,4.96)]
 const WHEEL_SLOTS := 7
 
 static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, rng: RngStream) -> Array:
@@ -46,7 +46,8 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 			if y == 5 and x in [1,10]: continue
 			cells.append(Vector2(x,y))
 	cells = rng.shuffled(cells)
-	var layout := orbit_layout(rng.fork("orbit_distribution")) if kind == ORBIT else []
+	var placement := rng.fork("orbit_distribution") if kind == ORBIT else rng
+	var layout := orbit_layout(placement) if kind == ORBIT else []
 	var stock := []
 	for i in mini(14,picks.size()):
 		var p := {"item":Prizes.key_for(picks[i]), "turned":false}
@@ -57,7 +58,7 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 				p.radius = layout[i].y
 				cell = orbit_point(p.orbit, p.radius)
 			else:
-				cell = ORBIT_RIM[i-WHEEL_SLOTS] + Vector2(rng.randi_range(-19,19),rng.randi_range(-12,12))*0.01
+				cell = ORBIT_RIM[i-WHEEL_SLOTS] + Vector2(placement.randi_range(-19,19),placement.randi_range(-12,12))*0.01
 				cell = cell.clamp(Vector2(0.65,0.65),Vector2(10.35,5.35))
 		p.x = cell.x
 		p.y = cell.y
