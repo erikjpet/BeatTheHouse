@@ -12,10 +12,6 @@
       "pack_surface_items": true,
       "pack_doorways": true,
       "object_slot_positions": {
-        "game:claw_machine": [
-          270,
-          366
-        ],
         "game:coin_pusher": [
           270,
           366
@@ -89,7 +85,6 @@
         "event:parking_lot_tip": "ground_marker",
         "event:scenario_aftermath_fence_offer": "standing_person",
         "event:town_rumor_staff": "behind_counter_person",
-        "game:claw_machine": "floor_fixture",
         "game:coin_pusher": "floor_fixture",
         "inventory_clerk": "standing_person",
         "lotto_regular": "standing_person",
@@ -889,10 +884,9 @@
             366.0
           ],
           "footprint_class": "floor_fixture",
-          "physical_role": "Random game",
+          "physical_role": "Coin pusher",
           "occupant_ids": [
-            "game:coin_pusher",
-            "game:claw_machine"
+            "game:coin_pusher"
           ],
           "runtime_reserve": false,
           "reserve_reason": "",
@@ -1544,7 +1538,6 @@
       ],
       "fixed_object_slot_ids": {
         "event:call_brother_in_law": "fixed.phone",
-        "game:claw_machine": "fixed.game_coin_pusher",
         "game:coin_pusher": "fixed.game_coin_pusher",
         "lender:the_crew": "fixed.crew_group",
         "shopkeeper:merchant": "fixed.staff_shopkeeper",
@@ -1589,7 +1582,6 @@
         "event:parking_lot_tip": "event",
         "event:scenario_aftermath_fence_offer": "scenario",
         "event:town_rumor_staff": "event",
-        "game:claw_machine": "fixed",
         "game:coin_pusher": "fixed",
         "item:bag": "fixed",
         "item:payment_calendar": "fixed",
@@ -7759,7 +7751,6 @@
         "gas_station_trucker_convoy_tail_rig": "ground_marker",
         "game:scratch_tickets": "floor_fixture",
         "game:coin_pusher": "floor_fixture",
-        "game:claw_machine": "floor_fixture",
         "game:pull_tabs": "floor_fixture",
         "event:parking_lot_tip": "ground_marker",
         "service:house_drink": "surface_item",
@@ -8616,7 +8607,6 @@
           "physical_role": "Random game",
           "occupant_ids": [
             "game:coin_pusher",
-            "game:claw_machine",
             "game:slot",
             "game:video_poker"
           ],
@@ -9715,7 +9705,6 @@
         "numbers:book": "fixed.numbers_book",
         "service:house_drink": "fixed.service_house_drink",
         "game:coin_pusher": "fixed.random_game_1",
-        "game:claw_machine": "fixed.random_game_1",
         "game:slot": "fixed.random_game_1",
         "game:video_poker": "fixed.random_game_1"
       },
@@ -9753,7 +9742,6 @@
         "event:scenario_trucker_convoy_route": "scenario",
         "event:side_door": "event",
         "game:coin_pusher": "fixed",
-        "game:claw_machine": "fixed",
         "game:scratch_tickets": "fixed",
         "numbers:book": "fixed",
         "service:house_drink": "fixed",

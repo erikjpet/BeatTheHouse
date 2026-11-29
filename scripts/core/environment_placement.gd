@@ -176,13 +176,32 @@ static func surface_map(environment: Dictionary) -> Dictionary:
 		_runtime_surface_maps.clear()
 		_runtime_surface_revision = authority_revision
 	var legacy_profile := GrandCoinPusherLayoutCompatibilityScript.profile_id(environment)
-	var cache_key := "%s|%s|%s|%s" % [DeveloperPlacementStoreScript.layout_id(environment), PracticeEnvironmentPlacementScript.profile_id(environment), legacy_profile, HomePracticeConsoleScript.profile_id(environment)]
+	var claw_slot := str(environment.get("archetype_id", "")) in ["corner_store", "gas_station_casino"] \
+		and (_array(environment.get("game_ids")).has("claw_machine") or _array(environment.get("scenario_sequence_base_game_ids")).has("claw_machine"))
+	var cache_key := "%s|%s|%s|%s|%s" % [DeveloperPlacementStoreScript.layout_id(environment), PracticeEnvironmentPlacementScript.profile_id(environment), legacy_profile, HomePracticeConsoleScript.profile_id(environment), claw_slot]
 	if _runtime_surface_maps.has(cache_key):
 		return _dict(_runtime_surface_maps.get(cache_key, {}))
 	var authored := GrandCoinPusherLayoutCompatibilityScript.surface_map(_shipping_surface_map(environment), legacy_profile)
+	if claw_slot:
+		authored = _with_claw_cabinet_slot(authored)
 	var practice := PracticeEnvironmentPlacementScript.surface_map(environment, authored)
 	var result := _with_runtime_slot_geometry(environment, HomePracticeConsoleScript.surface_map(environment, practice))
 	_runtime_surface_maps[cache_key] = result
+	return result
+
+
+static func _with_claw_cabinet_slot(surface: Dictionary) -> Dictionary:
+	# Existing saves authenticate the complete authored map. Only a room that
+	# actually rolled a claw needs an additional occupant on its cabinet mount.
+	var result := surface.duplicate(true)
+	var slot_id: String = result.fixed_object_slot_ids["game:coin_pusher"]
+	result.fixed_object_slot_ids["game:claw_machine"] = slot_id
+	result.object_family_ids["game:claw_machine"] = "fixed"
+	result.class_overrides["game:claw_machine"] = "floor_fixture"
+	for slot: Dictionary in result.fixed_slots:
+		if slot.id == slot_id:
+			slot.occupant_ids.append("game:claw_machine")
+			break
 	return result
 
 

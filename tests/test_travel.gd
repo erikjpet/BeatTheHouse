@@ -236,7 +236,9 @@ func _check_roadside_map_scout(app) -> String:
 func _travel(app) -> String:
 	app.user_settings.reduce_motion = false
 	app.travel_transition_force_web_runtime_for_test = true
-	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-0", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+	# This route tests cold Slot entry after travel. Select its three cabinets through Run Setup.
+	var groups := ["slot_pack", "pull_tabs_pack", "scratch_tickets_pack"]
+	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-0", {"modifiers": {"home_archetype_id": "back_alley", "content_groups": groups}}, false):
 		return "Could not start a fresh seeded travel run."
 	var run: RunState = app.run_state
 	var quote: Dictionary = app._travel_choice(DESTINATION)
