@@ -3,6 +3,7 @@ extends RefCounted
 const Style := preload("res://scripts/ui/visual_style.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
+const CLAW_SHADOW := preload("res://assets/art/games/claw_shadow.tres")
 const TAG := Rect2(266,11,136,31)
 const CLOCK := Rect2(263,321,58,41)
 const DIGIT_MASK := [0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
@@ -122,6 +123,12 @@ static func window(s, t: float) -> void:
 		box(s,x+1,73,1,82,Color(0.73,0.91,0.94,0.30))
 	var lamp := 0.62+0.12*sin(t*2.0)
 	box(s,32,69,365,2,Color(0.71,0.94,0.89,lamp))
+	# Fixed side rails show the path taken by the overhead bridge.
+	for side in [-1,1]:
+		var back := Vector2(215+side*174, 60)
+		var front := Vector2(215+side*186, 107)
+		s.draw_line(back,front,INK,5)
+		s.draw_line(back,front,BLUE,2)
 
 
 static func bed(x: float, y: float) -> Vector2:
@@ -170,14 +177,29 @@ static func grip_marker(s, at: Vector2, turned: bool) -> void:
 	s.draw_arc(at, 4, 0, TAU, 12, CREAM if turned else BRASS, 1.5)
 
 
-static func crane(s, head: Vector2, closed: bool) -> void:
+static func bridge_depth(ground: Vector2) -> float:
+	return clampf(inverse_lerp(163, 293, ground.y), 0, 1)
+
+
+static func bridge_height(depth: float) -> float:
+	return lerpf(60, 107, depth)
+
+
+static func crane(s, head: Vector2, depth: float, closed: bool) -> void:
 	var x := head.x
-	plate(s,Rect2(x-17,54,34,16),BLUE,CHROME)
+	var rail_y := bridge_height(depth)
+	var span := lerpf(174, 186, depth)
+	box(s,215-span,rail_y-2,span*2,5,INK)
+	box(s,215-span,rail_y-1,span*2,1,BLUE)
+	for side in [-1,1]:
+		box(s,212+side*span,rail_y-3,6,7,BLUE)
+		box(s,213+side*span,rail_y-2,3,2,BRASS)
+	plate(s,Rect2(x-17,rail_y-7,34,16),BLUE,CHROME)
 	for dx in [-13,9]:
-		box(s,x+dx,65,7,6,INK)
-		box(s,x+dx+1,65,3,2,BRASS)
-	box(s,x-3,71,6,maxf(0,head.y-70),INK)
-	for y in range(72,int(head.y)-4,5): box(s,x-2,y,4,2,CHROME)
+		box(s,x+dx,rail_y+4,7,6,INK)
+		box(s,x+dx+1,rail_y+4,3,2,BRASS)
+	box(s,x-3,rail_y+10,6,maxf(0,head.y-rail_y-10),INK)
+	for y in range(roundi(rail_y)+11,int(head.y)-4,5): box(s,x-2,y,4,2,CHROME)
 	plate(s,Rect2(head-Vector2(12,7),Vector2(24,15)),BRASS,CREAM)
 	var width := 13 if closed else 26
 	for side in [-1,1]:
@@ -191,7 +213,7 @@ static func crane(s, head: Vector2, closed: bool) -> void:
 
 
 static func raised_head(ground: Vector2) -> Vector2:
-	return Vector2(ground.x, 112 + (ground.y - CHUTE_MOUTH.get_center().y)*0.12)
+	return Vector2(ground.x, bridge_height(bridge_depth(ground)) + 38)
 
 
 static func lift_head(origin: Vector2, progress: float) -> Vector2:
@@ -231,14 +253,15 @@ static func fall_into_chute(s, id: int, release: Vector2, progress: float) -> vo
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var origin := bed(gantry.x, gantry.y)
-	var head := raised_head(origin)
 	var flight := clampf((now - int(m.get("started",now))) / maxf(1, int(m.due) - int(m.get("started",now))), 0, 1)
+	var track := return_position(gantry, flight) if m.phase == "carry" else gantry
+	var ground := bed(track.x, track.y)
+	var depth := bridge_depth(ground)
+	var head := raised_head(ground)
 	var held := int(m.held)
 	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and flight>=CONTACT)
 	if m.phase=="lift":
 		head = lift_head(origin, flight)
-	elif m.phase in ["carry","choice"]:
-		head = carry_head(gantry, flight if m.phase=="carry" else 0.0)
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)*1.2
 	for row in range(1,6):
@@ -255,6 +278,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 				s.draw_arc(target,8,0,TAU,12,CREAM,2)
 			if m.phase in ["idle","aim"] and m.prompt=="":
 				hit(s,ink_rect(int(p.item),pos).grow(2),"claw_prize",i)
+	var shadow_size := Vector2(40,15).lerp(Vector2(54,21), depth)
+	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
 	# Draw the brass pickup eyes last so the next row cannot hide a target.
 	for i in m.stock.size():
 		if lifted and i==held: continue
@@ -290,12 +315,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if not entering_chute:
 			s.draw_texture_rect(Prizes.ALL[id].texture,item_rect(id,at),false)
 			grip_marker(s,at,not attached)
-	if m.phase == "aim":
-		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			s.draw_line(origin + axis*4, origin + axis*10, INK, 3)
-			s.draw_line(origin + axis*4, origin + axis*10, TEAL, 1.5)
-		s.draw_circle(origin, 1.2, TEAL)
-	crane(s,head,attached)
+	crane(s,head,depth,attached)
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)

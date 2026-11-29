@@ -306,7 +306,7 @@ func _grab(m: Dictionary, now: int) -> void:
 			m.lift_slips = true
 			m.message = "One finger caught the edge. The grip is slipping."
 		else:
-			m.message = "The fingers closed on air. Center the crosshair on a brass grip."
+			m.message = "The fingers closed on air. Aim the claw over a brass grip."
 	m.phase = "lift"
 	m.started = now
 	m.due = now + 1450
@@ -397,7 +397,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.slip_roll = roll.randi_range(30,80)
 			m.rise_roll = roll.randi_range(0,99)
 			_reset_controls()
-			m.merge({"phase":"aim","x":Art.HOME.x,"y":Art.HOME.y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Ease the stick to aim. Center the crosshair on a brass grip, then DROP."}, true)
+			m.merge({"phase":"aim","x":Art.HOME.x,"y":Art.HOME.y,"due":now + AIM_TIME_MSEC,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"message":"Move the claw over a brass grip, then press DROP."}, true)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
 			if m.phase != "aim" or m.prompt != "" and (int(m.due) == 0 or now < int(m.due)): return {"ok":false,"message":"Aim first."}
