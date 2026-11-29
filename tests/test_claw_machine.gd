@@ -43,6 +43,16 @@ func _play(app, run: RunState) -> void:
 	if m.phase!="aim": return
 	var clock := 1000000
 	var ui := {"surface_time_msec": clock}
+	# A tap on the right gate moves one cell. Holding repeats until release.
+	game.set("stick_bounds", Rect2(0,0,100,100))
+	var start_x := int(m.x)
+	game.surface_pointer_command("claw_stick",-1,"begin",Vector2(84,50),ui,run,env)
+	check(int(m.x)==start_x+1,"The physical joystick moves the gantry on contact")
+	var held_clock := {"surface_time_msec":clock+300}
+	check(game.surface_needs_auto_tick(held_clock,run,env),"A held stick repeats without extra pointer moves")
+	game.surface_auto_action_command(held_clock,run,env)
+	game.surface_pointer_command("claw_stick",-1,"end",Vector2(84,50),held_clock,run,env)
+	check(int(m.x)==start_x+2 and not game.surface_needs_auto_tick({"surface_time_msec":clock+600},run,env),"Releasing the joystick stops repeat motion")
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
 	m.y = spot.y

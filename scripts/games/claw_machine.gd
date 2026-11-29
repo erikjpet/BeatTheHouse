@@ -3,13 +3,14 @@ extends GameModule
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const IDS := ["roadside_map", "cheap_sunglasses", "thermos_black_coffee"]
 const NAMES := ["Roadside Map", "Cheap Sunglasses", "Thermos of Black Coffee"]
-const GUIDE := ["Loop grip · helps scout the road", "Slim case · reduces cheat Heat", "Heavy tin · sobers you up"]
+const GUIDE := ["Loop grip Â· helps scout the road", "Slim case Â· reduces cheat Heat", "Heavy tin Â· sobers you up"]
 const LIFT := [80, 70, 60]
 const CARRY := [90, 70, 55]
 const START := [[3, 5], [6, 3], [9, 1]]
 var focused_control := ""
-var stick_origin := Vector2.ZERO
-var stick_cell := Vector2i.ZERO
+var stick_bounds := Rect2()
+var lever := Vector2i.ZERO
+var next_stick_step := 0
 
 const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
@@ -21,7 +22,7 @@ func generate_environment_state(run: RunState, _env: Dictionary, rng: RngStream)
 			continue
 		stock.append({"item": i, "x": START[i][0] + rng.randi_range(-1, 1), "y": START[i][1], "turned": false})
 	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "watch": 0, "attempt": 0,
-		"message": "Inspect a prize. One drop costs $5.", "prompt": "", "dir": 0, "held": -1, "selection": 0,
+		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1, "selection": 0,
 		"due": 0, "armed": false, "cheated": false, "seed": rng.randi_range(1, 1000000000)}
 
 func _machine(env: Dictionary) -> Dictionary:
@@ -94,19 +95,28 @@ func _move_parcel(m: Dictionary, p: Dictionary, step: Vector2i) -> void:
 	p.y = y
 
 func surface_pointer_command(action: String, _index: int, phase: String, point: Vector2, ui: Dictionary, _run: RunState, env: Dictionary) -> Dictionary:
+	if action != "claw_stick" or not stick_bounds.has_area(): return {}
 	var m := _machine(env)
-	if action != "claw_stick" or m.get("phase") != "aim" or m.prompt != "":
-		return {}
-	if phase == "begin":
-		stick_origin = point
-		stick_cell = Vector2i(int(m.x), int(m.y))
-	elif phase in ["move","end"]:
-		var displacement := Vector2i(((point - stick_origin) / 12.0).round())
-		var cell := (stick_cell + displacement).clamp(Vector2i.ONE, Vector2i(10, 5))
-		if cell != Vector2i(int(m.x), int(m.y)):
-			_move_hook(m, cell.x, cell.y, _time(ui))
-			return _changed()
-	return {"handled":true}
+	if phase in ["end","cancel"] or m.get("phase","")!="aim" or m.prompt not in ["","claw_rock"]:
+		lever = Vector2i.ZERO
+		next_stick_step = 0
+		return {"handled":true,"surface_state_patch":{"lever":Vector2.ZERO}}
+	var offset := (point - stick_bounds.get_center()) / (stick_bounds.size * 0.5)
+	var direction := Vector2i.ZERO
+	if offset.length() >= 0.20:
+		direction = Vector2i(signi(roundi(offset.x*100)),0) if absf(offset.x)>=absf(offset.y) else Vector2i(0,signi(roundi(offset.y*100)))
+	if direction == lever: return {"handled":true}
+	lever = direction
+	next_stick_step = 0
+	if lever == Vector2i.ZERO:
+		return {"handled":true,"surface_state_patch":{"lever":Vector2.ZERO}}
+	if m.prompt=="claw_rock":
+		m.dir = DIRECTIONS.find(lever)
+	else:
+		var now := _time(ui)
+		_move_hook(m,int(m.x)+lever.x,int(m.y)+lever.y,now)
+		next_stick_step = now+280
+	return _changed()
 
 func _move_hook(m: Dictionary, x: int, y: int, now: int) -> void:
 	if int(m.due) == 0: m.due = now + 20000
@@ -136,7 +146,7 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 		var prize: Dictionary = m.stock[int(m.selection)]
 		var item := int(prize.item)
 		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
-		m.message = NAMES[item] + " · " + GUIDE[item] + " · " + grip
+		m.message = NAMES[item] + " Â· " + GUIDE[item] + " Â· " + grip
 		return _changed()
 	if action in ["claw_play", "claw_drop", "claw_carry"]:
 		return _direct(action)
@@ -149,9 +159,6 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 		m.armed = not m.armed
 		return _changed()
 	if m.phase == "aim":
-		if action == "claw_grid" and index >= 0 and index < 50:
-			_move_hook(m, 1 + index % 10, 1 + floori(index / 10.0), now)
-			return _changed()
 		if action == "claw_dir" and index in range(4):
 			var d: Vector2i = DIRECTIONS[index]
 			_move_hook(m, int(m.x) + d.x, int(m.y) + d.y, now)
@@ -168,6 +175,8 @@ func _start_carry(m: Dictionary, now: int, bonus: int) -> void:
 	m.due = now + 1350
 
 func _grab(m: Dictionary, now: int) -> void:
+	lever = Vector2i.ZERO
+	next_stick_step = 0
 	m.held = -1
 	var i := _spot(m)
 	if i >= 0:
@@ -244,7 +253,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			m.lift_roll = roll.randi_range(0,99)
 			m.carry_roll = roll.randi_range(0,99)
 			m.slip_roll = roll.randi_range(30,80)
-			m.merge({"phase":"aim","x":3,"y":5,"due":0,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"moved":-1000,"message":"Aim at a grip, then Drop. Drag the stick, tap the bed or use arrows."}, true)
+			m.merge({"phase":"aim","x":3,"y":5,"due":0,"held":-1,"armed":false,"cheated":false,"prompt":"","step":-1,"moved":-1000,"message":"Move the stick over a grip. Press the lit DROP button."}, true)
 			deltas.bankroll_delta = -FEE
 		"claw_drop":
 			if m.phase != "aim" or m.prompt != "" and (int(m.due) == 0 or now < int(m.due)): return {"ok":false,"message":"Aim first."}
@@ -285,7 +294,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 				if m.armed and not run.challenge_cheat_actions_disabled():
 					m.phase = "choice"
 					m.due = 0
-					m.message = "It lifted. Let it ride, or risk the relay?"
+					m.message = "It lifted. Press CARRY, or flip the relay to risk a stronger grip."
 				else: _start_carry(m, now, 0)
 			else: _finish(m, run, deltas, false)
 		"claw_forfeit":
@@ -322,10 +331,25 @@ func surface_auto_action_uses_lightweight_ui_state() -> bool: return true
 
 func surface_needs_auto_tick(ui: Dictionary, _run: RunState, env: Dictionary) -> bool:
 	var m := _machine(env)
-	return int(m.get("due", 0)) > 0 and _time(ui) >= int(m.due) and m.get("prompt","") != "claw_forfeit"
+	var now := _time(ui)
+	if m.get("phase")=="aim" and m.prompt=="" and next_stick_step>0 and now>=next_stick_step: return true
+	return int(m.get("due", 0)) > 0 and now >= int(m.due) and m.get("prompt","") != "claw_forfeit"
 
-func surface_auto_action_command(_ui: Dictionary, _run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
-	return _direct("claw_drop" if _machine(env).phase == "aim" else "claw_settle")
+func surface_auto_action_command(ui: Dictionary, _run: RunState, env: Dictionary, _status: Dictionary = {}) -> Dictionary:
+	var m := _machine(env)
+	var now := _time(ui)
+	if m.phase == "aim" and m.prompt=="" and next_stick_step>0 and now<int(m.due):
+		next_stick_step = now + 145
+		var cell := Vector2i(int(m.x),int(m.y))
+		var target := (cell + lever).clamp(Vector2i.ONE,Vector2i(10,5))
+		if target==cell:
+			next_stick_step = 0
+			return {"handled":true}
+		_move_hook(m,target.x,target.y,now)
+		return _changed()
+	lever = Vector2i.ZERO
+	next_stick_step = 0
+	return _direct("claw_drop" if m.phase == "aim" else "claw_settle")
 
 func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
@@ -334,13 +358,15 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 	var landing := Vector2i.ZERO
 	if m.phase == "carry" and int(m.held) >= 0 and int(m.carry_roll) >= mini(95, int(m.hold_chance) + int(m.carry_bonus)):
 		landing = _slip_cell(m, m.stock[int(m.held)])
-	return {"slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
+	return {"lever":Vector2(lever), "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,
 		"claw":m.duplicate(true),"disabled_cheats":run.challenge_cheat_actions_disabled(),
 		"cash":run.bankroll,"shown_heat":run.suspicion_level(),"risk":_project(run,m,move),"stage_heat":run.alcohol_adjusted_suspicion_delta(_heat(run,m,move))}
 
 func draw_surface(surface, state: Dictionary, _context: Dictionary = {}) -> bool:
-	return Art.draw(surface, state)
+	var drawn := Art.draw(surface, state)
+	if drawn: stick_bounds = surface._design_rect_to_board(Art.STICK)
+	return drawn
 
 func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 	var m := _machine(env)
@@ -352,7 +378,7 @@ func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 	var actions: Array = []
 	for hit: Dictionary in canvas.hit_regions:
 		var id := str(hit.get("action",""))
-		if id not in ["claw_grid","claw_dir","claw_stick","claw_prize"] and not actions.has(id):
+		if id not in ["claw_dir","claw_stick","claw_prize"] and not actions.has(id):
 			actions.append(id)
 	if actions.is_empty(): return []
 	if key == KEY_TAB:
@@ -363,11 +389,14 @@ func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 		return ["focus", -1]
 	if key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 		var default_id := "claw_drop" if m.phase == "aim" else ("claw_play" if m.phase == "idle" else "claw_carry")
+		if m.prompt!="": default_id = "claw_confirm"
 		var selected := focused_control if actions.has(focused_control) else default_id
 		if actions.has(selected): return [selected,-1]
 	return []
 
 func request_exit(env: Dictionary) -> bool:
+	lever = Vector2i.ZERO
+	next_stick_step = 0
 	var m := _machine(env)
 	if m.is_empty() or m.phase == "idle": return true
 	m.prompt = "claw_forfeit"

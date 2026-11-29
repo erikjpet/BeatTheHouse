@@ -9679,8 +9679,14 @@ func _draw_game_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> vo
 	if prop != "street_craps_circle":
 		_draw_interactable_light(rect, accent, selected)
 	if prop == "claw_machine":
-		draw_texture_rect(preload("res://assets/art/games/claw_room.png"), rect, false)
-		draw_circle(rect.position + rect.size * Vector2(0.8, 0.04), 1.5, Color("#ffcc75").lerp(Color("#fff3bc"), flicker))
+		var side := minf(rect.size.x, rect.size.y)
+		var frame := Rect2(Vector2(rect.get_center().x - side * 0.5, rect.end.y - side).round(), Vector2(side, side))
+		draw_texture_rect(preload("res://assets/art/games/claw_room.png"), frame, false)
+		var kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
+		var pulse := kit.pulse(flicker, kit.phase(object_data), selected)
+		var lamp := Rect2(frame.position + frame.size * Vector2(0.75, 0.10), Vector2.ONE * maxf(1.0, side / 32.0))
+		draw_rect(lamp, C_AMBER.lerp(C_YELLOW, pulse))
+		kit.draw_state(self, frame.grow(-side / 16.0), selected, disabled)
 	elif prop == "coin_pusher_room":
 		CoinPusherRoomPropScript.draw(self, rect, object_data, accent, selected, disabled, flicker)
 	elif prop == "scratch_ticket_room":
