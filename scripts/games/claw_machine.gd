@@ -147,11 +147,12 @@ func _spot(m: Dictionary) -> int:
 	return best
 
 func _covered(stock: Array, p: Dictionary) -> bool:
-	var grip := Art.bed(p.x, p.y)
+	# Stock overlap is a property of the pile, measured in its original bed coordinates.
+	var grip := Art.bed_plan(p.x, p.y)
 	var clearance := Rect2(grip - Vector2(7,7), Vector2(14,14))
 	for other: Dictionary in stock:
 		if other.item == p.item or other.y < p.y: continue
-		if clearance.intersects(Art.ink_rect(int(other.item), Art.bed(other.x, other.y))):
+		if clearance.intersects(Art.ink_rect(int(other.item), Art.bed_plan(other.x, other.y), 1.0)):
 			return true
 	return false
 
