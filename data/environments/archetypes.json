@@ -337,7 +337,8 @@
       "stake_ceiling": 0
     },
     "game_pool": [
-      "coin_pusher"
+      "coin_pusher",
+      "claw_machine"
     ],
     "game_count": 1,
     "item_pool": [
@@ -1454,7 +1455,8 @@
       "video_poker",
       "pull_tabs",
       "scratch_tickets",
-      "coin_pusher"
+      "coin_pusher",
+      "claw_machine"
     ],
     "required_game_ids": [
       "pull_tabs",

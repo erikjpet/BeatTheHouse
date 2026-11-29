@@ -39,6 +39,7 @@ func _run() -> void:
 		await process_frame
 		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
+			_check_room_game_pools(app.library)
 			var run: RunState = app.run_state
 			var variant := str(run.current_environment.game_states.claw_machine.variant)
 			check(variant == Variants.LAST_STOP, "The PRACTICE seed generates Last Stop Claw")
@@ -53,6 +54,32 @@ func _run() -> void:
 	await process_frame
 	print("Claw playtest assertions: ",failures)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_room_game_pools(library: ContentLibrary) -> void:
+	for venue: String in ["corner_store", "gas_station_casino"]:
+		var archetype := library.environment_archetype(venue)
+		var slot := "fixed.game_coin_pusher" if venue == "corner_store" else "fixed.random_game_1"
+		var examples := {}
+		for seed_number in range(1, 65):
+			var rng := RngStream.new()
+			rng.configure(seed_number)
+			var room := EnvironmentInstance.from_archetype(archetype, 0, rng, library)
+			var claw := room.game_ids.has("claw_machine")
+			var optional_games := room.game_ids.duplicate()
+			if venue == "gas_station_casino":
+				for required: String in ["pull_tabs", "scratch_tickets"]:
+					check(optional_games.has(required), "Gas Casino retains " + required)
+					optional_games.erase(required)
+			check(optional_games.size() == 1, venue + " draws one random cabinet")
+			if optional_games.size() != 1: return
+			var game_id := str(optional_games[0])
+			var bindings: Dictionary = room.layout.get("slot_bindings", {})
+			check(bindings.get("game:" + game_id, {}).get("slot_id") == slot,
+				venue + " places the selected " + game_id + " in its cabinet slot")
+			check(bindings.has("game:claw_machine") == claw, venue + " shows the claw only when drawn")
+			if not examples.has(claw): examples[claw] = seed_number
+			if examples.size() == 2: break
+		check(examples.size() == 2, venue + " can generate with or without a claw")
 
 func _press_menu_button(app, node_name: String) -> bool:
 	var button: Button = app.game_test_menu.find_child(node_name, true, false)
