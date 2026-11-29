@@ -3,6 +3,12 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 var failures: Array[String] = []
 
+# Exercise the established Gas Station security rules in a Games practice session.
+class CashierPracticeHost extends FoundationMain:
+	func _game_test_archetype() -> Dictionary:
+		return library.environment_archetype("gas_station_casino")
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -13,16 +19,20 @@ func check(ok: bool, fact: String) -> void:
 
 func _run() -> void:
 	var app = MAIN.instantiate()
+	app.set_script(CashierPracticeHost)
 	root.add_child(app)
 	await process_frame
 	app.continuous_environment_clock_enabled = false
-	check(app.start_foundation_run("LAST-STOP-CLAW", {"id":"claw_playtest","exclude_profile_stats":true}, false), "Start CLAW run")
-	var run: RunState = app.run_state
-	if run != null:
-		check(run.current_world_node_id()=="gas_station_casino" and run.current_environment.game_ids.has("claw_machine"), "A new CLAW run starts at a stocked Gas Station")
-		check(app.enter_game("claw_machine"), "Enter the floor fixture")
+	app.game_library_button.pressed.emit()
+	var tile: Button = app.game_test_menu.find_child("Launch_claw_machine", true, false)
+	check(tile != null, "Games contains the Last Stop Claw cartridge")
+	if tile != null:
+		tile.pressed.emit()
+		await process_frame
+		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
-			await process_frame
+			var run: RunState = app.run_state
+			run.add_suspicion("test_cashier_attention",38,"behavior",true)
 			_play(app, run)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()

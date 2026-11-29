@@ -1526,8 +1526,6 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = profile_inventory.scratch_ticket_types_discovered.duplicate()
 	_apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
-	if resolved_challenge_config.get("id") == "claw_playtest":
-		starting_run.bankroll = 48
 	var starting_generator := RunGenerator.new(library)
 	_publish_cached_game_module_scripts_to_generator(starting_generator)
 	if player_request and current_screen == SCREEN_START and not OS.has_feature("web"):
@@ -1622,8 +1620,6 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	_reset_game_surface_runtime_state()
 	environment_clock_epoch_offset_msec = 0
 	run_state = starting_run
-	if run_state.challenge_config.get("id") == "claw_playtest":
-		run_state.add_suspicion("claw_playtest_arrival", 38, "behavior", true)
 	generator = starting_generator
 	_manual_save_error = ""
 	_bind_run_state_presentation_signals()
@@ -20505,8 +20501,6 @@ func start_or_continue_primary(player_request: bool = false) -> bool:
 		return _load_foundation_run_from_slot(true, true)
 	if _has_foundation_save():
 		return _load_foundation_run_from_slot(true, player_request)
-	if OS.has_feature("claw_playtest"):
-		return _begin_foundation_run("LAST-STOP-CLAW", {"id": "claw_playtest", "exclude_profile_stats": true}, false, player_request)
 	return _on_start_pressed(player_request)
 
 
@@ -22716,7 +22710,7 @@ func _refresh_start_screen() -> void:
 			start_status_label.text = "Choose Play, or open Run Setup for a custom seed."
 	if new_run_button != null:
 		new_run_button.disabled = false
-		new_run_button.text = "CONTINUE" if has_save else ("PLAY CLAW" if OS.has_feature("claw_playtest") else "PLAY")
+		new_run_button.text = "CONTINUE" if has_save else "PLAY"
 		new_run_button.tooltip_text = "Resume the current saved run." if has_save else "Begin a new run."
 		# The main-menu marquee owns its selected treatment. Reapplying the generic
 		# focus style here replaced the image plate with a plain rectangle.
