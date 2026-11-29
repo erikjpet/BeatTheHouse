@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
 var failures: Array[String] = []
@@ -55,6 +56,8 @@ func _play(app, run: RunState) -> void:
 	check(not Observer.witnessed(clerk,working) and Observer.witnessed(clerk,seen),"The room clerk looks away and watches without player input")
 	var away_heat := int(game.surface_state(run,env,{"surface_time_msec":working}).risk)
 	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
+	var stock_before: int = m.stock.size()
+	_check_stock(game, run, env)
 	var before := run.bankroll
 	var turns := int(env.get("turns",0))
 	app._on_game_surface_action("claw_play",-1)
@@ -99,7 +102,7 @@ func _play(app, run: RunState) -> void:
 	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
 	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
 	_settle(game,run,env,rng)
-	check(run.inventory.has("roadside_map") and m.stock.size()==2 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
+	check(run.inventory.has("roadside_map") and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
 	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
 	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
 	game.enter(run,env)
@@ -122,6 +125,48 @@ func _play(app, run: RunState) -> void:
 	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
 	_apply(game,restored,re,rng,"claw_hold",ui)
 	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+
+func _check_stock(game, run: RunState, env: Dictionary) -> void:
+	var ids: Array = []
+	for p: Dictionary in env.game_states.claw_machine.stock:
+		ids.append(Prizes.ALL[int(p.item)].id)
+	for id in ["lucky_keychain","pocket_watch","basic_strategy_card","lucky_penny"]:
+		check(ids.has(id), "Games practice stocks the " + id)
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var previous: Dictionary = restored.current_environment
+	var m: Dictionary = previous.game_states.claw_machine
+	m.version = 1
+	m.stock = [m.stock[0],m.stock[1]]
+	m.stock[0].x = 5
+	m.stock[0].y = 1
+	m.held = 1
+	m.phase = "carry"
+	game.enter(restored,previous)
+	check(m.stock.size()==2 and int(m.held)==1, "Existing paid carries keep their stock and held prize")
+	m.phase = "idle"
+	m.held = -1
+	var moved: Dictionary = m.stock[0].duplicate()
+	game.enter(restored,previous)
+	var upgraded_count: int = m.stock.size()
+	game.enter(restored,previous)
+	check(upgraded_count==6 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain the four new prizes exactly once and preserve moved stock")
+	var cells := {}
+	for prize: Dictionary in m.stock:
+		cells[Vector2i(prize.x,prize.y)] = true
+	check(cells.size()==upgraded_count,"New prizes each get a free position")
+	var keychain: Dictionary = m.stock[2]
+	var rng := restored.create_rng()
+	var ui := {"surface_time_msec":1000}
+	_apply(game,restored,previous,rng,"claw_play",ui)
+	m.x = keychain.x
+	m.y = keychain.y
+	m.lift_roll = 0
+	m.carry_roll = 0
+	_apply(game,restored,previous,rng,"claw_drop",ui)
+	_settle(game,restored,previous,rng)
+	_settle(game,restored,previous,rng)
+	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
 
 func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
@@ -160,7 +205,7 @@ func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
 		var target := Art.prize_under_hook(m.stock, Vector2(m.x,m.y))
 		check(target == i, "Hover identifies the prize body before a perfect grip")
 		game.surface_action_command("claw_inspect",-1,false,ui,run,fork)
-		check(str(m.message).contains(game.NAMES[int(prize.item)]), "Inspecting the tag describes the prize under the claw")
+		check(str(m.message).contains(game.library.item(Prizes.ALL[int(prize.item)].id).display_name), "Inspecting the tag describes the prize under the claw")
 	m.x = 1.0
 	m.y = 1.0
 	game.surface_action_command("claw_prize",0,false,ui,run,fork)

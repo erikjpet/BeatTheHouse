@@ -3,12 +3,8 @@ extends GameModule
 const Observer := preload("res://scripts/core/room_observer.gd")
 const CLERK := "cabinet_clerk"
 const Art := preload("res://scripts/games/claw_machine_art.gd")
-const IDS := ["roadside_map", "cheap_sunglasses", "thermos_black_coffee"]
-const NAMES := ["Roadside Map", "Cheap Sunglasses", "Thermos of Black Coffee"]
-const GUIDE := ["Loop grip · helps scout the road", "Slim case · reduces cheat Heat", "Heavy tin · sobers you up"]
-const LIFT := [80, 70, 60]
-const CARRY := [90, 70, 55]
-const START := [[3, 5], [6, 3], [9, 1]]
+const Prizes := preload("res://scripts/games/claw_prizes.gd")
+const ORIGINAL_PRIZE_COUNT := 3
 var focused_control := ""
 var stick_bounds := Rect2()
 var lever := Vector2.ZERO
@@ -16,10 +12,10 @@ var keys_down: Array[int] = []
 var last_motion_msec := 0
 var shown_seconds := -1
 
-const TRAVEL_SPEED := 3.2
+const TRAVEL_SPEED := 2.8
 const RAIL_MIN := Vector2(0.65, 0.65)
 const RAIL_MAX := Vector2(10.35, 5.35)
-# These radii project to roughly five horizontal and three depth pixels at the grip.
+# Grip tolerance in bed coordinates, independent of the cabinet framing.
 const GRIP_RADIUS := Vector2(0.115, 0.19)
 
 const AIM_TIME_MSEC := 20000
@@ -29,16 +25,37 @@ const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) -> Dictionary:
 	var stock := []
-	for i in IDS.size():
-		if run.carries_item(IDS[i]) or not library.item_enabled_for_challenge(IDS[i], run.challenge_config):
-			continue
-		stock.append({"item": i, "x": START[i][0] + rng.randi_range(-1, 1), "y": START[i][1], "turned": false})
+	_append_prizes(stock, run, rng, 0)
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
-	return {"version": 1, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
+	return {"version": 2, "stock": stock, "phase": "idle", "x": 4, "y": 5, "attempt": 0,
 		"message": "Touch a prize to inspect it. Insert $5 for one drop.", "prompt": "", "dir": 0, "held": -1,
 		"due": 0, "armed": false, "cheated": false, "seed": seed_value}
+
+func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> void:
+	var occupied := {}
+	for p: Dictionary in stock:
+		occupied[Vector2i(p.x, p.y)] = true
+	for i in range(first, Prizes.ALL.size()):
+		var prize: Dictionary = Prizes.ALL[i]
+		if run.carries_item(prize.id) or not library.item_enabled_for_challenge(prize.id, run.challenge_config):
+			continue
+		var cell: Vector2i = prize.start + Vector2i(rng.randi_range(-1, 1), 0)
+		# Previously played cabinets can already have a parcel in the new slot.
+		for step in 10:
+			if not occupied.has(cell):
+				stock.append({"item":i, "x":cell.x, "y":cell.y, "turned":false})
+				occupied[cell] = true
+				break
+			cell.x = 1 + posmod(cell.x, 10)
+
+func _upgrade_stock(m: Dictionary, run: RunState) -> void:
+	if int(m.get("version", 1)) >= 2 or m.phase != "idle": return
+	var rng := RngStream.new()
+	rng.configure(RngStream.derive_seed(int(m.seed), 0, "claw_extra_stock"))
+	_append_prizes(m.stock, run, rng, ORIGINAL_PRIZE_COUNT)
+	m.version = 2
 
 func _machine(env: Dictionary) -> Dictionary:
 	return env.get("game_states", {}).get(get_id(), {})
@@ -58,8 +75,9 @@ func enter(run: RunState, env: Dictionary) -> Dictionary:
 	return super.enter(run, env)
 
 func _prune_owned(m: Dictionary, run: RunState) -> void:
+	_upgrade_stock(m, run)
 	for i in range(m.stock.size() - 1, -1, -1):
-		if run.carries_item(IDS[int(m.stock[i].item)]):
+		if run.carries_item(Prizes.ALL[int(m.stock[i].item)].id):
 			m.stock.remove_at(i)
 
 func uses_room_focus() -> bool:
@@ -227,7 +245,7 @@ func surface_action_command(action: String, index: int, _confirm: bool, ui: Dict
 		var prize: Dictionary = m.stock[target]
 		var item := int(prize.item)
 		var grip := "partly covered" if not prize.turned and _covered(m.stock, prize) else "grip clear"
-		m.message = NAMES[item] + " · " + GUIDE[item] + " · " + grip
+		m.message = str(Prizes.ALL[item].name) + " · " + str(Prizes.ALL[item].guide) + " · " + grip
 		return _changed()
 	if action in ["claw_play", "claw_drop", "claw_carry"]:
 		return _direct(action)
@@ -264,12 +282,12 @@ func _grab(m: Dictionary, now: int) -> void:
 		var edge := distance > 0.7
 		var item := int(p.item)
 		var blocked := not bool(p.turned) and _covered(m.stock, p)
-		var lift := int(LIFT[item]) - (25 if edge else 0) - (20 if blocked else 0)
+		var lift := int(Prizes.ALL[item].lift) - (25 if edge else 0) - (20 if blocked else 0)
 		if distance <= 1.0 and int(m.lift_roll) < lift:
 			m.held = i
 			m.message = "The fingers closed around the grip."
 			var far := int(p.x) + 5 - int(p.y)
-			m.hold_chance = int(CARRY[item]) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
+			m.hold_chance = int(Prizes.ALL[item].carry) - (20 if far >= 11 else (10 if far >= 6 else 0)) - (15 if edge else 0)
 		elif distance <= 3.0:
 			p.turned = not bool(p.turned)
 			_move_parcel(m, p, Vector2i.LEFT if int(p.x) > 2 else Vector2i.DOWN)
@@ -300,14 +318,14 @@ func _finish(m: Dictionary, run: RunState, env: Dictionary, deltas: Dictionary, 
 		var item := int(p.item)
 		if int(m.carry_roll) < mini(95, int(m.hold_chance) + int(m.carry_bonus)):
 			m.stock.remove_at(i)
-			deltas.inventory_add = [IDS[item]]
-			m.message = NAMES[item] + " dropped through the chute. Added to inventory."
+			deltas.inventory_add = [Prizes.ALL[item].id]
+			m.message = str(Prizes.ALL[item].name) + " dropped through the chute. Added to inventory."
 		else:
 			var landing := _slip_cell(m, p)
 			p.x = landing.x
 			p.y = landing.y
 			p.turned = true
-			m.message = NAMES[item] + " slipped and landed closer. Its grip is exposed."
+			m.message = str(Prizes.ALL[item].name) + " slipped and landed closer. Its grip is exposed."
 	if forfeit: m.message = "Play forfeited. The $5 is spent."
 	if not forfeit and not m.cheated: Observer.clean_play(_observer(env, m))
 	m.phase = "idle"
@@ -433,6 +451,7 @@ func surface_auto_action_command(ui: Dictionary, _run: RunState, env: Dictionary
 func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dictionary:
 	var m := _machine(env)
 	if m.is_empty(): return {}
+	_upgrade_stock(m, run)
 	var now := _time(ui)
 	_ensure_deadline(m, now)
 	var move := "claw_rock" if m.phase == "aim" else "claw_hold"
@@ -441,7 +460,7 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 		landing = _slip_cell(m, m.stock[int(m.held)])
 	var observer := _observer(env, m)
 	var watched := Observer.witnessed(observer, _time(ui))
-	return {"prize_names":NAMES, "countdown_seconds":_seconds_left(m, now), "room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
+	return {"countdown_seconds":_seconds_left(m, now), "room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
 		"surface_realtime_state_refresh":lever != Vector2.ZERO and m.phase == "aim" and m.prompt == "",
 		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(m), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,

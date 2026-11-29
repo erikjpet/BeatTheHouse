@@ -3821,7 +3821,7 @@
     "module_path": "res://scripts/games/claw_machine.gd",
     "asset_path": "res://assets/art/games/claw_room.png",
     "environment_prop": "claw_machine",
-    "intro": "Three prizes in the glass. The cashier can see your hands.",
+    "intro": "The prize bed is lit. The cashier can see your hands.",
     "description": "Aim for a visible prize. Watch the cashier before touching the tray or relay.",
     "legal_actions": [
       {
