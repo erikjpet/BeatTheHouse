@@ -26,8 +26,13 @@ const RELAY_TIME_MSEC := 5000
 const FEE := 5
 const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
+func practice_variants() -> Dictionary:
+	return Variants.NAMES
+
 func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) -> Dictionary:
 	var variant := str(rng.pick(Variants.CABINET_ORDER, Variants.LAST_STOP))
+	var requested := configured_variation_id(env)
+	if Variants.CABINET_ORDER.has(requested): variant = requested
 	var stock := []
 	if variant in [Variants.ORBIT, Variants.COUNT]:
 		stock = Variants.stock_cabinet(variant,run,library,rng)

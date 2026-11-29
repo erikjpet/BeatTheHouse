@@ -232,6 +232,18 @@ func draw_surface(_surface_canvas, _surface_state: Dictionary, _render_context: 
 	return false
 
 
+# Named cabinet choices available on the practice cartridge.
+func practice_variants() -> Dictionary:
+	return {}
+
+
+func configured_variation_id(environment: Dictionary) -> String:
+	var modifiers: Variant = environment.get("scenario_game_modifiers", {})
+	if modifiers is not Dictionary: return ""
+	var settings: Variant = modifiers.get(get_id(), {})
+	return str(settings.get("variation_id", "")).strip_edges() if settings is Dictionary else ""
+
+
 # Optional game-specific state generated with an environment before the UI sees
 # it. This lets involved games own machine/table state without mutating on
 # selection or entry.

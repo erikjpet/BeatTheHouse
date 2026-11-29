@@ -36,6 +36,7 @@ func _run() -> void:
 	if tile != null:
 		app.game_test_seed_input.text = "PRACTICE"
 		tile.pressed.emit()
+		_press_menu_button(app, "UseSeed")
 		await process_frame
 		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
@@ -46,6 +47,7 @@ func _run() -> void:
 				run.add_suspicion("test_cashier_attention",38,"behavior",true)
 				_play(app, run)
 			await _check_variants(app,tile)
+			await _check_variant_buttons(app)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -53,12 +55,48 @@ func _run() -> void:
 	print("Claw playtest assertions: ",failures)
 	quit(0 if failures.is_empty() else 1)
 
+func _press_menu_button(app, node_name: String) -> bool:
+	var button: Button = app.game_test_menu.find_child(node_name, true, false)
+	if button == null or not button.is_visible_in_tree():
+		check(false, "Missing practice menu button: " + node_name)
+		return false
+	button.pressed.emit()
+	return true
+
+func _check_variant_buttons(app) -> void:
+	app.game_test_seed_input.text = "PRACTICE"
+	for choice in [
+		["claw_machine", Variants.COUNT, "variant", Variants.COUNT],
+		["video_poker", "double_deuces", "multi_hand_count", 2],
+		["slot", "slot:6", "type_id", "buffalo"],
+		["coin_pusher", "vault_drop", "variation_id", "vault_drop"],
+	]:
+		app.back_to_environment()
+		await process_frame
+		var game_id := str(choice[0])
+		var id := str(choice[1])
+		if not _press_menu_button(app,"Launch_" + game_id): return
+		if game_id == "claw_machine":
+			if not _press_menu_button(app,"BackToGames"): return
+			check(app.current_game == null,"Back from the cabinet picker returns to the cartridges")
+			if not _press_menu_button(app,"Launch_" + game_id): return
+		if not _press_menu_button(app,"Variant_" + id.validate_node_name()): return
+		await process_frame
+		if app.current_game == null or app.current_game.get_id() != game_id:
+			check(false,"The named button opens its playable cabinet: " + id)
+			return
+		var key := str(app.current_game_state_key)
+		var state: Dictionary = app.run_state.current_environment.game_states[key]
+		check(state.get(choice[2]) == choice[3] and (game_id != "slot" or key == id),
+			"The cabinet button selects the requested variant with the same seed: " + id)
+
 func _check_variants(app, tile: Button) -> void:
 	var orbit_stock := []
 	for seed_text: String in ["3", "1", "3"]:
 		app.back_to_environment()
 		app.game_test_seed_input.text = seed_text
 		tile.pressed.emit()
+		_press_menu_button(app, "UseSeed")
 		await process_frame
 		var game: GameModule = app.current_game
 		if game == null or game.get_id() != "claw_machine":

@@ -22546,7 +22546,14 @@ func open_practice_console() -> bool:
 	return _crt_practice_active() or _crt_entry_wait_run != null
 
 
-func start_game_test_session(game_id: String) -> Dictionary:
+func game_test_variants(game_id: String) -> Dictionary:
+	_ensure_full_content_library_loaded()
+	_settle_script_prewarm_before_runtime()
+	var source := _room_game_source_for_id(game_id)
+	return source.practice_variants() if source != null else {}
+
+
+func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
 	if not _crt_practice_active():
 		open_game_test_menu()
 	if not _crt_practice_active():
@@ -22566,14 +22573,16 @@ func start_game_test_session(game_id: String) -> Dictionary:
 		if game_test_status_label != null:
 			game_test_status_label.text = "Could not load %s." % game_id
 		return {"ok": false, "errors": ["Could not load %s." % game_id]}
+	if not variant_id.is_empty() and not game.practice_variants().has(variant_id):
+		return {"ok":false, "errors":["Unknown practice variant for %s." % game_id]}
 	var rollback := _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(rollback)
-	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback)
+	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback, variant_id)
 	_commit_foundation_coach_attention(rollback)
 	return result
 
 
-func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary) -> Dictionary:
+func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary, variant_id: String) -> Dictionary:
 	_release_crt_menu_music()
 	run_state = RunState.new()
 	run_state.start_new(_game_test_seed(game_id))
@@ -22587,7 +22596,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	if structured_hud != null:
 		structured_hud.reset_wallet_delta()
 	dev_game_test_mode = true
-	var environment := _game_test_environment(game_id, game)
+	var environment := _game_test_environment(game_id, game, variant_id)
 	environment_runtime_scheduler.clear()
 	_prepare_game_test_prerequisites(game_id, environment)
 	var installed := _install_lifecycle_environment(environment)
@@ -22631,7 +22640,8 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		start_menu_intro.visible = true
 	if crt_practice_overlay != null:
 		crt_practice_overlay.visible = false
-	if not enter_game(game_id):
+	var state_key := variant_id if environment.game_states.has(variant_id) else game_id
+	if not enter_game(game_id, state_key):
 		_restore_foundation_lifecycle_snapshot(rollback)
 		_return_to_crt_selector()
 		return {"ok": false, "errors": ["Could not enter the test game."]}
@@ -24198,8 +24208,8 @@ func _implemented_game_ids() -> Array:
 	return result
 
 
-func _game_test_environment(game_id: String, game: GameModule) -> Dictionary:
-	return FoundationActionViewModelScript.game_test_environment(self, game_id, game)
+func _game_test_environment(game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
+	return FoundationActionViewModelScript.game_test_environment(self, game_id, game, variant_id)
 
 
 func _game_test_archetype() -> Dictionary:

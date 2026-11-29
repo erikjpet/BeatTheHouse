@@ -453,7 +453,7 @@ static func surface_cast_for_renderer(host: Variant, renderer: String) -> String
 			return "none"
 
 
-static func game_test_environment(host: Variant, game_id: String, game: GameModule) -> Dictionary:
+static func game_test_environment(host: Variant, game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
 	var definition = host.library.game(game_id)
 	var archetype = host._game_test_archetype()
 	var visual_context = JsonCoerceScript._copy_dict(archetype.get("visual_context", {}))
@@ -515,6 +515,8 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 			[525, 150], [675, 150], [825, 150],
 		]
 		environment["layout"] = slot_layout
+	elif not variant_id.is_empty():
+		host._deep_merge_dict(environment, {"scenario_game_modifiers": {game_id: {"variation_id": variant_id}}})
 	var rng = host.run_state.create_rng("game_test_environment:%s" % game_id) if host.run_state != null else RngStream.new()
 	if rng.seed_value == 0:
 		rng.configure(1)
