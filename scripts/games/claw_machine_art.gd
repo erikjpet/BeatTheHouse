@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Variants := preload("res://scripts/games/claw_variants.gd")
-const Skin := preload("res://scripts/games/claw_cabinet_skin.gd")
+const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
 const Motion := preload("res://scripts/games/claw_motion.gd")
 const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 const Observer := preload("res://scripts/core/room_observer.gd")
@@ -77,7 +77,7 @@ static func depth_panel(s, a: Vector2, b: Vector2, near: float, far: float, colo
 
 
 static func body(s, kind: String) -> void:
-	var skin := Skin.palette(kind)
+	var skin := CabinetSkin.palette(kind)
 	for x in [32,383]:
 		box(s,x,429,16,10,INK)
 		box(s,x+3,433,10,4,BLUE)
@@ -95,7 +95,7 @@ static func body(s, kind: String) -> void:
 
 static func trim(s, t: float, variant: String) -> void:
 	# The side glass and the front mullion sit in front of the mechanism.
-	var skin := Skin.palette(variant)
+	var skin := CabinetSkin.palette(variant)
 	var themed := variant in [Variants.ORBIT,Variants.COUNT]
 	var side_top := Vector2(418,Cabinet.GLASS_TOP)
 	var side_sill := Vector2(418,Cabinet.FLOOR_Y)
@@ -128,7 +128,7 @@ static func trim(s, t: float, variant: String) -> void:
 		for x in [43,238]:
 			var badge := Vector2(x,top+17)
 			if variant == Variants.ORBIT:
-				Skin.star(s,Transform2D.IDENTITY,badge,7,skin.light)
+				CabinetSkin.star(s,Transform2D.IDENTITY,badge,7,skin.light)
 				s.draw_arc(badge,10,0.4,2.6,10,skin.metal,1)
 			else:
 				poly(s,[badge+Vector2.UP*8,badge+Vector2.RIGHT*5,badge+Vector2.DOWN*8,badge+Vector2.LEFT*5],skin.metal)
@@ -259,11 +259,11 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 	# The sunset is printed on the back wall and meets the rear edge of the bed.
 	var mural := Transform2D(0.0, Vector2.ONE*Cabinet.REAR_SCALE, 0.0, back_left - Vector2(Cabinet.GLASS_LEFT,164)*Cabinet.REAR_SCALE)
 	var kind := str(m.get("variant",""))
-	var skin := Skin.palette(kind)
+	var skin := CabinetSkin.palette(kind)
 	if kind == Variants.ORBIT:
-		Skin.space_wall(s,mural,t)
+		CabinetSkin.space_wall(s,mural,t)
 	elif kind == Variants.COUNT:
-		Skin.roulette_wall(s,mural,Skin.roulette_phase(m,now))
+		CabinetSkin.roulette_wall(s,mural,CabinetSkin.roulette_phase(m,now))
 	else:
 		s.draw_rect(mural*Rect2(25,118,380,46),Color("#714953"))
 		s.draw_circle(mural*Vector2(312,111),23*Cabinet.REAR_SCALE,Color("#e9a566"))
@@ -596,7 +596,7 @@ static func control_shelf(s, kind: String, skin: Dictionary) -> void:
 			var y := 315+i*7
 			s.draw_polyline(PackedVector2Array([Vector2(24,y),Vector2(104,y-1),Vector2(156,y+1),Vector2(247,y-2),Vector2(329,y),Vector2(399,y-1)]),Color("#795441"),1)
 		for y in [313,359]: s.draw_line(Vector2(23,y),Vector2(403,y),skin.metal,1)
-		for x in [132,234]: Skin.star(s,Transform2D.IDENTITY,Vector2(x,344),5,skin.light)
+		for x in [132,234]: CabinetSkin.star(s,Transform2D.IDENTITY,Vector2(x,344),5,skin.light)
 	s.draw_line(back_left,back_right,INK,3)
 	s.draw_line(back_left+Vector2(2,4),back_right+Vector2(-3,4),BLUE,2)
 	s.draw_line(back_left+Vector2(2,5),front_left+Vector2(3,-2),CHROME.darkened(0.22),2)
@@ -643,7 +643,7 @@ static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	var pending: bool = m.prompt!=""
 	var cheat: bool = not state.disabled_cheats and not m.cheated
 	var kind := str(m.get("variant",""))
-	var skin := Skin.palette(kind)
+	var skin := CabinetSkin.palette(kind)
 	control_shelf(s,kind,skin)
 	joystick(s,state.get("lever",Vector2.ZERO),skin)
 	if (aim and not pending) or m.prompt=="claw_rock":

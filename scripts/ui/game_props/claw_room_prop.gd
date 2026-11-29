@@ -3,7 +3,7 @@ extends RefCounted
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 
 const Variants := preload("res://scripts/games/claw_variants.gd")
-const Skin := preload("res://scripts/games/claw_cabinet_skin.gd")
+const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
 const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 
 static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool, disabled: bool, time: float) -> void:
@@ -13,7 +13,7 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	var ink := Color("#171622")
 	var visual: Dictionary = object.get("visual_state", {})
 	var kind := str(visual.get("variant", Variants.LAST_STOP))
-	var skin := Skin.palette(kind)
+	var skin := CabinetSkin.palette(kind)
 	var themed := kind in [Variants.ORBIT,Variants.COUNT]
 	var cream := Color("#ffdfa4")
 	Kit.draw_base_shadow(c,rect,Color("#99715b"))
@@ -33,12 +33,12 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	if themed:
 		var rear := view*Transform2D(0,Vector2.ONE*Cabinet.REAR_SCALE,0,Cabinet.project(left,1)-Vector2(25,164)*Cabinet.REAR_SCALE)
 		if kind == Variants.COUNT:
-			Skin.roulette_wall(c,rear,Skin.roulette_phase(visual,0))
+			CabinetSkin.roulette_wall(c,rear,CabinetSkin.roulette_phase(visual,0))
 		else:
 			c.draw_rect(rear*Rect2(25,6,380,158),Color("#20243e"))
-			Skin.oval(c,rear,Vector2(292,98),Vector2(29,26),Color("#d19a88"))
-			c.draw_polyline(Skin.ellipse(rear*Transform2D(-0.22,Vector2(292,98)),Vector2.ZERO,Vector2(54,9)),Color("#dfc097"),maxf(1,height*0.004))
-			for p in [Vector2(86,60),Vector2(122,118),Vector2(195,75),Vector2(345,138)]: Skin.star(c,rear,p,5,cream)
+			CabinetSkin.oval(c,rear,Vector2(292,98),Vector2(29,26),Color("#d19a88"))
+			c.draw_polyline(CabinetSkin.ellipse(rear*Transform2D(-0.22,Vector2(292,98)),Vector2.ZERO,Vector2(54,9)),Color("#dfc097"),maxf(1,height*0.004))
+			for p in [Vector2(86,60),Vector2(122,118),Vector2(195,75),Vector2(345,138)]: CabinetSkin.star(c,rear,p,5,cream)
 	var floor_color := Color("#615b63")
 	if kind == Variants.ORBIT: floor_color = Color("#414461")
 	elif kind == Variants.COUNT: floor_color = Color("#346051")
@@ -47,11 +47,11 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,glass),Vector2(418,Cabinet.FLOOR_Y),0,1),Color("#2e4852"))
 	if kind == Variants.ORBIT:
 		var hub := Vector2(241,239)
-		Skin.oval(c,view,hub,Vector2(122,52),Color("#333855"))
-		c.draw_polyline(Skin.ellipse(view,hub,Vector2(122,52)),skin.metal,maxf(1,height*0.006))
-		c.draw_polyline(Skin.ellipse(view,hub,Vector2(81,32)),Color("#787b99"),maxf(1,height*0.004))
-		Skin.star(c,view,hub,24,Color("#e9934c"))
-		Skin.oval(c,view,hub-Vector2.DOWN*3,Vector2(14,14),Color("#ffdc87"))
+		CabinetSkin.oval(c,view,hub,Vector2(122,52),Color("#333855"))
+		c.draw_polyline(CabinetSkin.ellipse(view,hub,Vector2(122,52)),skin.metal,maxf(1,height*0.006))
+		c.draw_polyline(CabinetSkin.ellipse(view,hub,Vector2(81,32)),Color("#787b99"),maxf(1,height*0.004))
+		CabinetSkin.star(c,view,hub,24,Color("#e9934c"))
+		CabinetSkin.oval(c,view,hub-Vector2.DOWN*3,Vector2(14,14),Color("#ffdc87"))
 	elif kind == Variants.COUNT:
 		for i in 2:
 			var x := Cabinet.GLASS_RIGHT-46 if i else 30.0
@@ -75,7 +75,7 @@ static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool
 	c.draw_rect(view*Rect2(22,top+3,386,29),skin.sign if themed else Color("#214c52"))
 	if themed:
 		for x in [56,236,360]:
-			Skin.star(c,view,Vector2(x,top+17),9,skin.light)
+			CabinetSkin.star(c,view,Vector2(x,top+17),9,skin.light)
 	c.draw_rect(view*Rect2(67,top+13,166,6),skin.light)
 
 	var near_left := Cabinet.SHELF_LEFT
