@@ -59,10 +59,11 @@ func _run() -> void:
 			await _check_variants(app,tile)
 			await _check_variant_buttons(app)
 			app.back_to_environment()
+			app.close_game_test_menu()
 			app.open_environment_test_menu()
 			app.environment_test_seed_input.text = "CABINET-ROW-11"
 			var room: Dictionary = app.start_environment_test_session()
-			check(room.get("ok", false), "The seeded Corner Store opens for cabinet inspection")
+			check(room.get("ok", false), "The seeded Corner Store opens for cabinet inspection: %s" % [room.get("errors", [])])
 			if room.get("ok", false):
 				var machine: Dictionary = app.run_state.current_environment.game_states.claw_machine
 				var floor_art: Dictionary = app._interactable_object("game:claw_machine").get("visual_state", {})
