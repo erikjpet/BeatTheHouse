@@ -1159,7 +1159,7 @@ static func restore_live_presentation_fields(projected_records: Array, live_reco
 			for field in LIVE_PRESENTATION_FIELDS + LIVE_AVAILABILITY_ACTION_FIELDS + LIVE_RENDER_FIELDS:
 				if live.has(field):
 					record[field] = _duplicate_variant(live.get(field))
-			_restore_live_slot_visual_state(record, live)
+			_restore_live_cabinet_state(record, live)
 			# Live base actions replace their stale sealed snapshot. Authenticated
 			# scenario augments remain additive and must still resolve by token.
 			if not scenario_augmented_inline_actions.is_empty():
@@ -1168,25 +1168,30 @@ static func restore_live_presentation_fields(projected_records: Array, live_reco
 	return result
 
 
-# Scenario semantics may add role/state/appearance to a base fixture, but those
-# generic fields cannot replace a Slot cabinet's public machine identity. Restore
-# only the bounded environment projection emitted by SlotGame; arbitrary visual
-# or runtime state remains outside the live-presentation allowlist.
-static func _restore_live_slot_visual_state(record: Dictionary, live: Dictionary) -> void:
-	if str(record.get("object_type", "")) != "game" or str(record.get("source_id", "")) != "slot":
+# Scenario roles can decorate a cabinet. Its game supplies the visible machine.
+static func _restore_live_cabinet_state(record: Dictionary, live: Dictionary) -> void:
+	if record.get("object_type") != "game":
 		return
-	var live_runtime := _dict(live.get("runtime_state", {}))
-	var restored_runtime := _dict(record.get("runtime_state", {})).duplicate(true)
-	for field in LIVE_SLOT_RUNTIME_STATE_FIELDS:
-		if live_runtime.has(field):
-			restored_runtime[field] = _duplicate_variant(live_runtime.get(field))
-	if not restored_runtime.is_empty():
-		record["runtime_state"] = restored_runtime
+	var visual_fields: Array
+	match record.get("source_id"):
+		"slot":
+			visual_fields = LIVE_SLOT_VISUAL_STATE_FIELDS
+			var live_runtime := _dict(live.get("runtime_state", {}))
+			var restored_runtime := _dict(record.get("runtime_state", {})).duplicate(true)
+			for field in LIVE_SLOT_RUNTIME_STATE_FIELDS:
+				if live_runtime.has(field):
+					restored_runtime[field] = _duplicate_variant(live_runtime.get(field))
+			if not restored_runtime.is_empty():
+				record["runtime_state"] = restored_runtime
+		"claw_machine":
+			visual_fields = ["variant", "prizes", "wheel_pocket", "orbit_phase", "legacy_orbit"]
+		_:
+			return
 	var live_visual := _dict(live.get("visual_state", {}))
 	if live_visual.is_empty():
 		return
 	var restored_visual := _dict(record.get("visual_state", {})).duplicate(true)
-	for field in LIVE_SLOT_VISUAL_STATE_FIELDS:
+	for field in visual_fields:
 		if live_visual.has(field):
 			restored_visual[field] = _duplicate_variant(live_visual.get(field))
 	record["visual_state"] = restored_visual

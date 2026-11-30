@@ -58,6 +58,17 @@ func _run() -> void:
 				_play(app, run)
 			await _check_variants(app,tile)
 			await _check_variant_buttons(app)
+			app.back_to_environment()
+			app.open_environment_test_menu()
+			app.environment_test_seed_input.text = "CABINET-ROW-11"
+			var room: Dictionary = app.start_environment_test_session()
+			check(room.get("ok", false), "The seeded Corner Store opens for cabinet inspection")
+			if room.get("ok", false):
+				var machine: Dictionary = app.run_state.current_environment.game_states.claw_machine
+				var floor_art: Dictionary = app._interactable_object("game:claw_machine").get("visual_state", {})
+				check(machine.variant == Variants.ORBIT and floor_art.get("variant") == machine.variant
+					and floor_art.get("prizes", []).size() == machine.stock.size(),
+					"The unopened scenario-floor cabinet shows the playable variant and its remaining stock")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()

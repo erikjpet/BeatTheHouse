@@ -81,7 +81,19 @@ func environment_object_state(run: RunState, env: Dictionary) -> Dictionary:
 	var machine := _machine(env)
 	if machine.is_empty(): return {}
 	var variant := str(machine.get("variant", Variants.LAST_STOP))
-	var visual := {"variant":variant}
+	var stock: Array = machine.get("stock", [])
+	Prizes.prepare(stock, library)
+	var prizes := []
+	for parcel: Dictionary in stock:
+		var preview := {"item":parcel.item, "x":parcel.x, "y":parcel.y}
+		if parcel.has("orbit"):
+			preview.orbit = parcel.orbit
+			preview.radius = parcel.radius
+		prizes.append(preview)
+	var visual := {"variant":variant, "prizes":prizes}
+	if variant == Variants.ORBIT:
+		visual.orbit_phase = Variants.angle(machine, 0)
+		visual.legacy_orbit = not machine.has("orbit_layout")
 	if variant == Variants.COUNT:
 		visual.wheel_pocket = Variants.pocket_for_hour(int(machine.seed),Variants.hour(run))
 	return {"display_name":Variants.NAMES.get(variant,"Last Stop Claw"),"visual_state":visual}

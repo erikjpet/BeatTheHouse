@@ -1,95 +1,179 @@
 extends RefCounted
 
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
-
 const Variants := preload("res://scripts/games/claw_variants.gd")
 const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
-const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
+const Prizes := preload("res://scripts/games/claw_prizes.gd")
+
+# A room-scale pixel drawing. The base and shadow use the original fixture bounds.
+const DESIGN := Vector2(54, 68)
+const INK := Color("#151622")
+const CHROME := Color("#bdc9be")
+const TITLES := {Variants.LAST_STOP:"LAST STOP", Variants.ORBIT:"LUCKY ORBIT", Variants.COUNT:"COUNT ROOM"}
 
 static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool, disabled: bool, time: float) -> void:
-	var height := minf(space.size.y,space.size.x*1.18)
-	var size := Vector2(height*0.84,height)
-	var rect := Rect2(Vector2(space.get_center().x-size.x/2,space.end.y-height).round(),size)
-	var ink := Color("#171622")
+	var height := minf(space.size.y, space.size.x * 1.18)
+	var size := Vector2(height * 0.84, height)
+	var bounds := Rect2(Vector2(space.get_center().x - size.x / 2, space.end.y - height).round(), size)
+	var t := Transform2D(0, size / DESIGN, 0, bounds.position)
 	var visual: Dictionary = object.get("visual_state", {})
 	var kind := str(visual.get("variant", Variants.LAST_STOP))
 	var skin := CabinetSkin.palette(kind)
-	var themed := kind in [Variants.ORBIT,Variants.COUNT]
-	var cream := Color("#ffdfa4")
-	Kit.draw_base_shadow(c,rect,Color("#99715b"))
-	# Use the close-up's cabinet corners, simplified for the room's pixel density.
-	# Fit the whole fixture in its room slot, including the roof above the close-up.
-	var roof_y := Cabinet.project(Cabinet.ROOF_LEFT,1).y
-	var full_scale := size / Vector2(Cabinet.DESIGN.x, Cabinet.DESIGN.y-roof_y)
-	var view := Transform2D(0.0, full_scale, 0.0, rect.position-Vector2(0,roof_y)*full_scale)
-	c.draw_colored_polygon(view*Cabinet.panel(Cabinet.ROOF_RIGHT,Vector2(418,434),0,1),skin.shadow if themed else Color("#432a37"))
-	var top := Cabinet.ROOF_Y
-	var glass := Cabinet.GLASS_TOP
-	c.draw_rect(view*Rect2(12,top,406,434-top),ink)
-	c.draw_rect(view*Rect2(17,top+6,396,428-(top+6)),skin.enamel)
-	c.draw_rect(view*Rect2(25,glass-2,380,Cabinet.FLOOR_Y-(glass-2)),Color("#213a4b"))
-	var left := Vector2(Cabinet.GLASS_LEFT,Cabinet.FLOOR_Y)
-	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
-	if themed:
-		var rear := view*Transform2D(0,Vector2.ONE*Cabinet.REAR_SCALE,0,Cabinet.project(left,1)-Vector2(25,164)*Cabinet.REAR_SCALE)
-		if kind == Variants.COUNT:
-			CabinetSkin.roulette_wall(c,rear,CabinetSkin.roulette_phase(visual,0))
-		else:
-			c.draw_rect(rear*Rect2(25,6,380,158),Color("#20243e"))
-			CabinetSkin.oval(c,rear,Vector2(292,98),Vector2(29,26),Color("#d19a88"))
-			c.draw_polyline(CabinetSkin.ellipse(rear*Transform2D(-0.22,Vector2(292,98)),Vector2.ZERO,Vector2(54,9)),Color("#dfc097"),maxf(1,height*0.004))
-			for p in [Vector2(86,60),Vector2(122,118),Vector2(195,75),Vector2(345,138)]: CabinetSkin.star(c,rear,p,5,cream)
-	var floor_color := Color("#615b63")
-	if kind == Variants.ORBIT: floor_color = Color("#414461")
-	elif kind == Variants.COUNT: floor_color = Color("#346051")
-	c.draw_colored_polygon(view*Cabinet.panel(left,right,0,1),floor_color)
-	c.draw_colored_polygon(view*Cabinet.panel(Vector2(25,glass-1),left,0,1),skin.shadow if themed else Color("#334851"))
-	c.draw_colored_polygon(view*Cabinet.panel(Vector2(418,glass),Vector2(418,Cabinet.FLOOR_Y),0,1),Color("#2e4852"))
-	if kind == Variants.ORBIT:
-		var hub := Vector2(241,239)
-		CabinetSkin.oval(c,view,hub,Vector2(122,52),Color("#333855"))
-		c.draw_polyline(CabinetSkin.ellipse(view,hub,Vector2(122,52)),skin.metal,maxf(1,height*0.006))
-		c.draw_polyline(CabinetSkin.ellipse(view,hub,Vector2(81,32)),Color("#787b99"),maxf(1,height*0.004))
-		CabinetSkin.star(c,view,hub,24,Color("#e9934c"))
-		CabinetSkin.oval(c,view,hub-Vector2.DOWN*3,Vector2(14,14),Color("#ffdc87"))
-	elif kind == Variants.COUNT:
-		for i in 2:
-			var x := Cabinet.GLASS_RIGHT-46 if i else 30.0
-			var a := Vector2(x,Cabinet.FLOOR_Y)
-			var b := Vector2(x+46,Cabinet.FLOOR_Y)
-			var opened := (int(visual.get("wheel_pocket",0))%2) == i
-			c.draw_colored_polygon(view*Cabinet.panel(a,b,0,0.21),ink if opened else skin.metal)
-	for prize in [Vector2(117,0.27),Vector2(287,0.67)]:
-		var ground := Cabinet.project(Vector2(prize.x,Cabinet.FLOOR_Y),prize.y)
-		var dims := Vector2(37,27)*Cabinet.depth_scale(prize.y)
-		c.draw_rect(view*Rect2(ground-dims*0.5,dims),cream if prize.x < 200 else Color("#84c2bb"))
-	var depth := 0.54
-	var rail := Cabinet.rail_point(207+71*sin(time*0.65+Kit.phase(object)),depth)
-	c.draw_line(view*Cabinet.rail_point(Cabinet.GLASS_LEFT+5,depth),view*Cabinet.rail_point(Cabinet.GLASS_RIGHT-5,depth),Color("#698691"),maxf(1,height*0.007))
-	var head := Vector2(rail.x,Cabinet.raised_head_y(depth))
-	c.draw_line(view*rail,view*head,cream,maxf(1,height*0.01))
-	for side in [-1,1]:
-		c.draw_line(view*head,view*(head+Vector2(side*23,28)*Cabinet.depth_scale(depth)),cream,maxf(1,height*0.016))
-	c.draw_colored_polygon(view*Cabinet.panel(Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,1),skin.metal if themed else Color("#61777c"))
-	c.draw_rect(view*Rect2(14,top-2,403,40),cream)
-	c.draw_rect(view*Rect2(22,top+3,386,29),skin.sign if themed else Color("#214c52"))
-	if themed:
-		for x in [56,236,360]:
-			CabinetSkin.star(c,view,Vector2(x,top+17),9,skin.light)
-	c.draw_rect(view*Rect2(67,top+13,166,6),skin.light)
+	Kit.draw_base_shadow(c, bounds, skin.shadow)
+	_shell(c, t, skin)
+	_glass(c, t, kind, skin, visual)
+	_stock(c, t, visual, time)
+	_gantry(c, t, time + Kit.phase(object))
+	_front(c, t, kind, skin, time)
+	Kit.draw_state(c, bounds, selected, disabled)
 
-	var near_left := Cabinet.SHELF_LEFT
-	var near_right := Cabinet.SHELF_RIGHT
-	var lip := Vector2.DOWN*9
-	c.draw_colored_polygon(view*PackedVector2Array([near_right,Cabinet.shelf_back(near_right),Cabinet.project(near_right+lip,Cabinet.SHELF_DEPTH),near_right+lip]),Color("#422635"))
-	c.draw_colored_polygon(view*PackedVector2Array([Cabinet.shelf_back(near_left),Cabinet.shelf_back(near_right),near_right,near_left]),skin.enamel if themed else Color("#527079"))
-	c.draw_rect(view*Rect2(near_left,Vector2(near_right.x-near_left.x,lip.y)),ink)
-	c.draw_line(view*near_left,view*near_right,Color("#b2c8c3"),maxf(1,height*0.006))
-	c.draw_rect(view*Rect2(50,347,61,6),ink)
-	c.draw_line(view*Vector2(80,350),view*Vector2(79,331),cream,maxf(1,height*0.012))
-	c.draw_circle(view*Vector2(79,330),height*0.035,skin.cap)
-	c.draw_rect(view*Rect2(344,334,39,12),cream)
-	c.draw_rect(view*Rect2(105,399,127,30),ink)
-	c.draw_rect(view*Rect2(110,402,117,7),Color("#66828a"))
-	for x in [32,383]: c.draw_rect(view*Rect2(x,429,16,10),ink)
-	Kit.draw_state(c,rect,selected,disabled)
+
+static func _box(c: CanvasItem, t: Transform2D, x: float, y: float, w: float, h: float, color: Color) -> void:
+	c.draw_rect(t * Rect2(x, y, w, h), color)
+
+
+static func _line(c: CanvasItem, t: Transform2D, points: PackedVector2Array, color: Color, width := 1.0) -> void:
+	c.draw_polyline(t * points, color, maxf(0.8, width * t.x.length()))
+
+
+static func _shell(c: CanvasItem, t: Transform2D, skin: Dictionary) -> void:
+	for x in [5, 41]:
+		_box(c, t, x, 63, 6, 4, INK)
+	_box(c, t, 2, 5, 46, 60, INK)
+	_box(c, t, 3, 6, 44, 57, skin.enamel)
+	c.draw_colored_polygon(t * PackedVector2Array([Vector2(48,5),Vector2(53,1),Vector2(53,58),Vector2(48,65)]), skin.shadow)
+	c.draw_colored_polygon(t * PackedVector2Array([Vector2(2,5),Vector2(7,1),Vector2(53,1),Vector2(48,5)]), skin.metal)
+	_line(c, t, [Vector2(7,1),Vector2(53,1),Vector2(53,58)], INK)
+	_line(c, t, [Vector2(6,4),Vector2(10,2),Vector2(48,2)], skin.light)
+	# Side window, above the kicked-out edge of the physical control deck.
+	c.draw_colored_polygon(t * PackedVector2Array([Vector2(49,13),Vector2(52,10),Vector2(52,43),Vector2(49,47)]), Color("#3d5964"))
+	_line(c, t, [Vector2(51,16),Vector2(51,31)], Color("#79a5a6"))
+	for y in [53,56,59]:
+		_line(c, t, [Vector2(49,y),Vector2(52,y-3)], INK)
+
+
+static func _glass(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary, visual: Dictionary) -> void:
+	_box(c, t, 4, 11, 43, 38, INK)
+	_box(c, t, 5, 12, 41, 35, Color("#253749"))
+	var floor_color := Color("#786773")
+	if kind == Variants.ORBIT:
+		_box(c, t, 8, 13, 38, 25, Color("#20233d"))
+		for p in [Vector2(12,20),Vector2(18,15),Vector2(29,23),Vector2(42,16),Vector2(23,30)]:
+			_box(c, t, p.x, p.y, 1, 1, CHROME)
+		var planet := t * Transform2D(-0.22, Vector2(36,24))
+		CabinetSkin.oval(c, planet, Vector2.ZERO, Vector2(4.4,4), Color("#cb9187"))
+		_line(c, planet, [Vector2(-3,-1),Vector2(3,-1)], Color("#f4bd91"))
+		c.draw_polyline(CabinetSkin.ellipse(planet, Vector2.ZERO, Vector2(7,1.6), 0, TAU, 18), Color("#edc892"), maxf(1,t.x.length()))
+		floor_color = Color("#4b4d72")
+	elif kind == Variants.COUNT:
+		_box(c, t, 8, 13, 38, 25, Color("#244039"))
+		# Keep the rim and fixed bottom ball readable at this scale.
+		var center := Vector2(29,24)
+		CabinetSkin.oval(c, t, center, Vector2(14,10), skin.metal)
+		# Group the wheel into legible sectors while keeping the rolled color under the ball.
+		var sector := TAU / 18
+		var phase := PI/2 - (int(visual.get("wheel_pocket",0)) + 0.5)*sector
+		for i in 18:
+			var points := CabinetSkin.ellipse(t, center, Vector2(12,8.5), phase+i*sector, phase+(i+1)*sector, 3)
+			points.append(t * center)
+			c.draw_colored_polygon(points, Color("#b34f4e") if i%2 == 0 else INK)
+		CabinetSkin.oval(c, t, center, Vector2(8,5.5), Color("#8c6247"))
+		_line(c, t, [center-Vector2(4,0),center+Vector2(4,0)], skin.light)
+		_box(c, t, center.x-1, center.y-3, 2, 5, skin.metal)
+		_box(c, t, center.x-1, center.y+7, 2, 2, Color("#fff2ce"))
+		floor_color = Color("#3c6859")
+	else:
+		_box(c, t, 8, 23, 38, 13, Color("#83515c"))
+		c.draw_circle(t * Vector2(36,25), 4*t.x.length(), Color("#f0b16c"))
+		_box(c, t, 31, 26, 10, 1, Color("#ad6970"))
+		c.draw_colored_polygon(t * PackedVector2Array([Vector2(8,31),Vector2(17,26),Vector2(24,30),Vector2(31,27),Vector2(40,30),Vector2(46,28),Vector2(46,37),Vector2(8,37)]), Color("#36374c"))
+	var bed := PackedVector2Array([Vector2(5,47),Vector2(11,34),Vector2(46,34),Vector2(46,47)])
+	c.draw_colored_polygon(t * bed, floor_color)
+	_line(c, t, [Vector2(5,47),Vector2(11,34),Vector2(46,34)], skin.metal)
+	if kind == Variants.ORBIT:
+		var hub := _bed_point(Variants.CENTER)
+		for radius in Variants.RING_RADII:
+			var points := PackedVector2Array()
+			for step in 25:
+				points.append(t * _bed_point(Variants.orbit_point(TAU*step/24, radius)))
+			c.draw_polyline(points, Color("#a3a7bf"), maxf(0.7,t.x.length()*0.55))
+		c.draw_circle(t * hub, 2.6*t.x.length(), Color("#ffc661"))
+		_box(c, t, hub.x-1, hub.y-1, 1.5, 1.5, Color("#fff0a7"))
+	var right_open := kind == Variants.COUNT and int(visual.get("wheel_pocket",0)) % 2 == 1
+	_box(c, t, 6, 44, 5, 3, skin.metal if right_open else INK)
+	if kind == Variants.COUNT:
+		_box(c, t, 41, 44, 5, 3, INK if right_open else skin.metal)
+
+
+# The back row is higher, narrower and offset into the right-hand side of the case.
+static func _bed_point(cell: Vector2) -> Vector2:
+	var depth := clampf(cell.y / 5.7, 0, 1)
+	return Vector2(lerpf(12,7,depth) + cell.x*lerpf(2.9,3.4,depth), 34.2 + depth*11.7)
+
+
+static func _stock(c: CanvasItem, t: Transform2D, visual: Dictionary, time: float) -> void:
+	for parcel: Dictionary in visual.get("prizes", []):
+		var cell := Vector2(parcel.x, parcel.y)
+		if parcel.has("orbit"):
+			var angle := float(parcel.orbit) + float(visual.orbit_phase) + time*Variants.WHEEL_SPEED
+			cell = Variants.orbit_point(angle, parcel.radius, visual.get("legacy_orbit",false))
+		var item := Prizes.entry(parcel.item)
+		var sprite: Texture2D = item.texture
+		var ink: Rect2 = item.ink
+		var size := ink.size / maxf(ink.size.x,ink.size.y) * lerpf(4.1,5.6,clampf(cell.y/5.7,0,1))
+		var base := _bed_point(cell)
+		_box(c, t, base.x-size.x*0.45, base.y-0.5, size.x, 1, Color("#30323d"))
+		c.draw_texture_rect_region(sprite, t * Rect2(base-Vector2(size.x/2,size.y),size), ink)
+
+
+static func _gantry(c: CanvasItem, t: Transform2D, time: float) -> void:
+	_line(c, t, [Vector2(6,15),Vector2(45,15)], Color("#6f838c"))
+	var x := 23.0 + 8.0*sin(time*0.65)
+	_box(c, t, x-3, 13.5, 6, 3, INK)
+	_box(c, t, x-2, 14, 4, 1.5, CHROME)
+	_box(c, t, x-0.6, 16.5, 1.2, 5.5, Color("#e5c698"))
+	_box(c, t, x-2, 21, 4, 3, Color("#d2a36c"))
+	for side in [-1,1]:
+		var arm := PackedVector2Array([Vector2(x+side,23),Vector2(x+side*4.6,26),Vector2(x+side*3.2,29)])
+		_line(c, t, arm, INK, 2.4)
+		_line(c, t, arm, CHROME, 1.1)
+
+
+static func _front(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary, time: float) -> void:
+	for x in [3,46]:
+		_box(c, t, x, 12, 1, 36, skin.metal)
+		_box(c, t, x, 13, 1, 12, CHROME)
+	_line(c, t, [Vector2(6,21),Vector2(9,16)], Color("#819aa180"))
+	_box(c, t, 2, 5, 46, 8, INK)
+	_box(c, t, 3, 5, 44, 7, skin.sign)
+	for x in [4,44]:
+		var light: Color = skin.light if sin(time*2+x) > -0.3 else skin.metal
+		_box(c, t, x, 7, 2, 3, light)
+	var font := ThemeDB.fallback_font
+	var title := str(TITLES.get(kind, "LAST STOP"))
+	var width := 36*t.x.length()
+	var font_size := maxi(1, roundi(t.y.length()*6.3))
+	while font_size > 1 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+		font_size -= 1
+	c.draw_string(font, t * Vector2(7,10.8), title, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, skin.light)
+	# The shelf projects forward of the glass. The coin slot and return sit below it.
+	c.draw_colored_polygon(t * PackedVector2Array([Vector2(4,48),Vector2(47,48),Vector2(46,53),Vector2(1,53)]), skin.metal)
+	c.draw_colored_polygon(t * PackedVector2Array([Vector2(5,48),Vector2(46,48),Vector2(45,52),Vector2(2,52)]), skin.sign.lightened(0.18))
+	_box(c, t, 1, 53, 45, 2, INK)
+	_box(c, t, 4, 53, 38, 0.8, CHROME)
+	_box(c, t, 7, 50, 7, 2, INK)
+	_box(c, t, 10, 47, 1.5, 4, CHROME)
+	c.draw_circle(t * Vector2(10.5,46.6), 2.6*t.x.length(), INK)
+	c.draw_circle(t * Vector2(10.5,46.2), 2*t.x.length(), skin.cap)
+	_box(c, t, 9.5, 45, 1.3, 1, skin.light)
+	_box(c, t, 29, 49, 5, 2, INK)
+	_box(c, t, 30, 50, 2, 0.7, skin.light)
+	_box(c, t, 37, 49, 6, 2.5, INK)
+	_box(c, t, 38, 48.5, 4, 2, skin.cap)
+	_box(c, t, 38, 48.5, 3, 0.7, skin.light)
+	_box(c, t, 7, 57, 4, 5, skin.metal)
+	_box(c, t, 8, 58, 1.2, 3, INK)
+	_box(c, t, 16, 56, 19, 6, skin.shadow)
+	_box(c, t, 17, 57, 17, 4, INK)
+	_box(c, t, 18, 57, 15, 1, CHROME.darkened(0.25))
+	_box(c, t, 4, 63, 42, 1, skin.metal)
