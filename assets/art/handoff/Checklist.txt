@@ -1,0 +1,54 @@
+BEAT THE HOUSE / BAR ART HANDOFF
+Source reference: main at d68ff0756
+
+
+USAGE
+Extract the ZIP and open Preview.html. 
+This opens webpage showcasing a preview of the room art, travel art, & map.
+Pressing "Refresh" with update the preview to the art contained within "Art" folder.
+
+All files contained within Art folder are of the needed dimensions & filetype.
+(im flexible if you run into issues, but this is just what the game currently uses.)
+"Use placeholders" button brings back the originals for comparison. 
+
+Room tab shows the background, counter and header title as they would appear in game. 
+Turn on "placement guide" to see where game objects may render.
+
+Travel tab previews the exterior art as iits rednered in game. 
+"Play arrival" / "Hold Door Open" showcases the pan & door opening as seen in game.
+
+Map tab shows the location icon on the city map, as seen in game.
+
+
+PNGS IN /ART
+Use 8 bits per channel and retain the listed pixel dimensions.
+
+[ ] background.png | 1800 x 860 px | opaque RGB PNG
+    Bar interior background.
+[ ] bar_main_counter.png | 1096 x 116 px | RGBA PNG
+    Bar counter covering the bottom of objects behind it.
+    Align to x=38..586 and y=176..234 on the board, with the top rail.
+[ ] bar-exterior.png | 1774 x 887 px | RGBA PNG
+    Bar facade & street
+[ ] bar-backdrop.png | 1774 x 887 px | opaque RGB PNG
+    Bar facade backdrop
+[ ] bar-doorway.png | 1024 x 1536 px | opaque RGB PNG
+    Inside doorway from facade view
+[ ] bar-map-icon.png | 32 x 32 px | RGBA PNG
+    Map icon for the bar location
+[ ] bar-title.png | 384 x 64 px | RGBA PNG
+    Title Card for bar.
+
+
+GAME COLOR PALETTE
+For REFERENCE, dont need to use these but other game assets do.
+
+Color	    Hex
+Cyan	    #00F5FF
+Hot pink	#FF2D78
+Violet	    #7B3CFF
+Orchid	    #C44DFF
+Rose pink	#FF6EB4
+Magenta	    #FF45CD
+Sky blue	#4CCAFF
+Mint	    #1DEEA4
