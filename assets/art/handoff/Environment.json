@@ -1,0 +1,128 @@
+{
+  "schema": "bth.art-preview/v1",
+  "id": "bar",
+  "name": "Bar",
+  "room": {
+    "board": [
+      900,
+      430
+    ],
+    "blurb": "Loose talk, strong pours, and warm neon."
+  },
+  "assets": [
+    {
+      "role": "background",
+      "label": "Room background",
+      "name": "background.png",
+      "size": [
+        1800,
+        860
+      ],
+      "opaque": true
+    },
+    {
+      "role": "counter",
+      "label": "Counter foreground",
+      "name": "bar_main_counter.png",
+      "size": [
+        1096,
+        116
+      ],
+      "rect": [
+        38,
+        176,
+        548,
+        58
+      ]
+    },
+    {
+      "role": "exterior",
+      "label": "Travel facade",
+      "name": "bar-exterior.png",
+      "size": [
+        1774,
+        887
+      ]
+    },
+    {
+      "role": "backdrop",
+      "label": "Travel backdrop",
+      "name": "bar-backdrop.png",
+      "size": [
+        1774,
+        887
+      ],
+      "opaque": true
+    },
+    {
+      "role": "doorway",
+      "label": "Doorway interior",
+      "name": "bar-doorway.png",
+      "size": [
+        1024,
+        1536
+      ],
+      "opaque": true
+    },
+    {
+      "role": "map",
+      "label": "Map icon",
+      "name": "bar-map-icon.png",
+      "size": [
+        32,
+        32
+      ]
+    },
+    {
+      "role": "title",
+      "label": "Room title",
+      "name": "bar-title.png",
+      "size": [
+        384,
+        64
+      ]
+    }
+  ],
+  "travel": {
+    "arrival_kind": "door",
+    "door_kind": "hinged",
+    "hinge_side": "left",
+    "door_polygon_uv": [
+      [
+        0.7209695603156708,
+        0.40586245772266066
+      ],
+      [
+        0.8331454340473506,
+        0.40586245772266066
+      ],
+      [
+        0.8331454340473506,
+        0.7406989853438557
+      ],
+      [
+        0.7209695603156708,
+        0.7406989853438557
+      ]
+    ],
+    "threshold_uv": [
+      0.7770574971815107,
+      0.7497181510710259
+    ],
+    "inside_uv": [
+      0.7770574971815107,
+      0.7316798196166855
+    ],
+    "sign_rect_uv": [
+      0.27677564825253664,
+      0.399098083427283,
+      0.11499436302142052,
+      0.09019165727170236
+    ],
+    "road_y_uv": 0.9503945885005637,
+    "source_width_uv": 0.8,
+    "backdrop_source_top_y_uv": 0.25,
+    "camera_end_uv": 0.18
+  },
+  "legacyEffects": "bar"
+}
