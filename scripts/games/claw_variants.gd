@@ -21,13 +21,16 @@ const GRAND_PACKS := ["blackjack_pack","baccarat_pack","video_poker_pack","slot_
 const ORBIT_RIM := [Vector2(0.85,1), Vector2(3.65,0.72), Vector2(8.65,0.95), Vector2(10.15,3),
 	Vector2(9.35,4.95), Vector2(7.25,5.33), Vector2(2.0,4.96)]
 const WHEEL_SLOTS := 7
+const MIN_STOCK := 5
+const MAX_STOCK := 9
 
 static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, rng: RngStream) -> Array:
+	var capacity := rng.randi_range(MIN_STOCK, MAX_STOCK)
 	var featured := []
 	var general := []
 	for item: Dictionary in library.items:
 		if run.carries_item(item.id) or not library.item_enabled_for_challenge(item.id, run.challenge_config): continue
-		var fits := CHARMS.has(item.id)
+		var fits := kind == ORBIT and CHARMS.has(item.id)
 		if kind == COUNT:
 			fits = item.id in ["ledger_pencil","creased_luck_card","mags_tuned_loupe"]
 			for group in item.get("content_groups", []):
@@ -38,44 +41,71 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 		elif Prizes.key_for(item.id) is int: general.append(item.id)
 	var ids := rng.shuffled(featured)
 	var filler := rng.shuffled(general)
-	var specialty_count := 11 if kind == COUNT else WHEEL_SLOTS
+	var wheel_count := mini(capacity-1, roundi(capacity*0.7))
+	var specialty_count := ceili(capacity*0.75) if kind == COUNT else wheel_count
 	var picks := ids.slice(0,specialty_count)
 	picks.append_array(filler)
 	picks.append_array(ids.slice(specialty_count))
-	var cells := []
-	for y in range(1,6):
-		for x in range(1,11):
-			if y == 5 and x in [1,10]: continue
-			cells.append(Vector2(x,y))
-	cells = rng.shuffled(cells)
-	var placement := rng.fork("orbit_distribution") if kind == ORBIT else rng
+	var count := mini(capacity, picks.size())
+	var placement := rng.fork("prize_placement")
+	var cells: Array = []
 	var layout: Array[Vector2] = []
-	if kind == ORBIT: layout = orbit_layout(placement)
+	if kind == ORBIT:
+		wheel_count = mini(wheel_count,count)
+		layout = orbit_layout(placement,wheel_count)
+		cells = placement.shuffled(ORBIT_RIM)
+	else:
+		cells = spaced_cells(placement, count, kind == COUNT)
 	var stock := []
-	for i in mini(14,picks.size()):
+	for i in count:
 		var p := {"item":Prizes.key_for(picks[i]), "turned":false}
-		var cell: Vector2 = cells[i]
+		var cell: Vector2
 		if kind == ORBIT:
-			if i < WHEEL_SLOTS:
+			if i < wheel_count:
 				p.orbit = layout[i].x
 				p.radius = layout[i].y
 				cell = orbit_point(p.orbit, p.radius)
 			else:
-				cell = ORBIT_RIM[i-WHEEL_SLOTS] + Vector2(placement.randi_range(-19,19),placement.randi_range(-12,12))*0.01
+				cell = cells[i-wheel_count] + Vector2(placement.randi_range(-19,19),placement.randi_range(-12,12))*0.01
 				cell = cell.clamp(Vector2(0.65,0.65),Vector2(10.35,5.35))
+		else:
+			cell = cells[i]
 		p.x = cell.x
 		p.y = cell.y
 		stock.append(p)
 	Prizes.prepare(stock, library)
 	return stock
 
-# Spread seven prizes over the three tracks. Only the angle varies within a sector.
-static func orbit_layout(rng: RngStream) -> Array[Vector2]:
-	var rings := rng.shuffled([0, 0, 1, 1, 2, 2, 2])
+static func spaced_cells(rng: RngStream, count: int, two_chutes: bool) -> Array:
+	var cells := []
+	for y in range(1,6):
+		for x in range(1,11):
+			if y >= 4 and (x <= 2 or (two_chutes and x >= 9)): continue
+			cells.append(Vector2(x,y))
+	cells = rng.shuffled(cells)
+	var chosen := []
+	for i in count:
+		var best := 0
+		var best_distance := -1.0
+		for j in cells.size():
+			var nearest := INF
+			for other: Vector2 in chosen:
+				nearest = minf(nearest, other.distance_squared_to(cells[j]))
+			if nearest > best_distance:
+				best = j
+				best_distance = nearest
+		chosen.append(cells.pop_at(best))
+	return chosen
+
+# The original seven-sector layout is also used to recover legacy orbit saves.
+static func orbit_layout(rng: RngStream, count: int = WHEEL_SLOTS) -> Array[Vector2]:
+	var ring_order := [0, 1, 2, 2, 1, 0, 2].slice(0,count)
+	ring_order.sort()
+	var rings := rng.shuffled(ring_order)
 	var offset := deg_to_rad(rng.randi_range(0,359))
 	var result: Array[Vector2] = []
-	for i in WHEEL_SLOTS:
-		var a := offset + (i + rng.randi_range(-17,17)*0.01)*TAU/WHEEL_SLOTS
+	for i in count:
+		var a := offset + (i + rng.randi_range(-17,17)*0.01)*TAU/count
 		result.append(Vector2(a, RING_RADII[rings[i]]))
 	return result
 

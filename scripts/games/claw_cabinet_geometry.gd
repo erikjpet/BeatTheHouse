@@ -3,6 +3,8 @@ extends RefCounted
 # Coordinates describe the front elevation. Depth runs from the front glass
 # at zero to the back wall at one, looking down and in from the player's right.
 const DESIGN := Vector2(450,440)
+const CLAW_SCALE := 1.15
+const PRIZE_ENLARGEMENT := 1.5
 const VANISHING_POINT := Vector2(562,-554)
 const REAR_SCALE := 0.85
 const FLOOR_Y := 303.0

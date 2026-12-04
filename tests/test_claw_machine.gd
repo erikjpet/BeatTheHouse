@@ -209,7 +209,7 @@ func _check_variants(app, tile: Button) -> void:
 			orbit_stock = m.stock.duplicate(true)
 			_check_orbit_tracks(m)
 		var rng := run.create_rng()
-		check(m.stock.size()==14,"The themed bed receives a full eligible stock")
+		check(m.stock.size() >= 5 and m.stock.size() <= 9,"The themed bed starts with five to nine prizes")
 		var t := 18000
 		if id == Variants.COUNT:
 			var repeated := false
@@ -229,6 +229,8 @@ func _check_variants(app, tile: Button) -> void:
 			check(repeated and switched,"Hourly roulette can repeat or change color")
 			check(Art.chute_catches(Vector2(11,5),Variants.RIGHT) and not Art.chute_catches(Vector2(11,5),Variants.LEFT),
 				"A loose prize at the far right wall can enter the black chute")
+			check(Art.chute_catches(Vector2(1.5,4.2),Variants.LEFT) and Art.chute_catches(Vector2(9.7,4.4),Variants.RIGHT),
+				"Loose prizes can enter the widened inside edge of either chute")
 		game.resolve_with_context("claw_play",5,run,env,rng,{"surface_time_msec":t})
 		check(int(m.due)-t == 15000,"Each cabinet gives fifteen seconds to aim")
 		var impact_stock := Variants.posed_stock(m,t+Motion.CONTACT_MS)
@@ -281,7 +283,7 @@ func _check_orbit_tracks(m: Dictionary) -> void:
 		check(is_equal_approx(prize.radius,track), "Every rotating prize starts on a marked ring")
 		ring_counts[track] = int(ring_counts.get(track,0))+1
 		rotating += 1
-	check(rotating == Variants.WHEEL_SLOTS and ring_counts.size() == 3, "All three rings carry prizes")
+	check(rotating < m.stock.size() and ring_counts.size() == 3, "All three rings carry prizes with some stock on the rim")
 
 	var period_ms := roundi(1000 * TAU / Variants.WHEEL_SPEED)
 	for step in range(9):
@@ -331,7 +333,7 @@ func _play(app, run: RunState) -> void:
 	var away_heat := int(game.surface_state(run,env,{"surface_time_msec":working}).risk)
 	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
 	var stock_before: int = m.stock.size()
-	_check_stock(game, run, env)
+	_check_stock(game, run)
 	_check_queued_plays(game, run)
 	var before := run.bankroll
 	var turns := int(env.get("turns",0))
@@ -384,7 +386,7 @@ func _play(app, run: RunState) -> void:
 	check(stored_room.get("room_observers") == restored.current_environment.room_observers, "A stored venue keeps the clerk's alertness")
 	_check_chute_release(restored_m)
 	_settle(game,run,env,rng)
-	check(run.inventory.has("roadside_map") and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
+	check(run.inventory.has(Prizes.entry(spot.item).id) and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
 	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
 	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
 	game.enter(run,env)
@@ -409,26 +411,34 @@ func _play(app, run: RunState) -> void:
 	_settle(game,restored,re,restored.create_rng())
 	_apply(game,restored,re,rng,"claw_play",ui)
 	restored_m.held = 0
+	var threatened_prize: String = Prizes.entry(restored_m.stock[0].item).id
 	restored_m.phase = "choice"
 	game.surface_action_command("claw_hold",-1,false,ui,restored,re)
 	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
 	_apply(game,restored,re,rng,"claw_hold",ui)
-	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has("cheap_sunglasses"),"Repeated witnessed cheat ends the run before delivery")
+	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),"Repeated witnessed cheat ends the run before delivery")
 
-func _check_stock(game, run: RunState, env: Dictionary) -> void:
-	var ids: Array = []
-	for p: Dictionary in env.game_states.claw_machine.stock:
-		ids.append(Prizes.ALL[int(p.item)].id)
-	for prize: Dictionary in Prizes.ALL:
-		if not run.carries_item(prize.id) and game.library.item_enabled_for_challenge(prize.id,run.challenge_config):
-			check(ids.has(prize.id), "Games practice stocks the " + str(prize.name))
-	check(ids.size() > 7, "The playable bed starts with a denser stock of distinct prizes")
+func _check_stock(game, run: RunState) -> void:
+	for kind: String in Variants.CABINET_ORDER:
+		var counts := {}
+		for seed_number in range(1,21):
+			var rng := RngStream.new()
+			rng.configure(seed_number)
+			var stock := Variants.stock_cabinet(kind,run,game.library,rng)
+			var unique := {}
+			for parcel: Dictionary in stock:
+				var id: String = Prizes.entry(parcel.item).id
+				unique[id] = true
+				check(not run.carries_item(id) and game.library.item_enabled_for_challenge(id,run.challenge_config), "Prize is eligible")
+			check(stock.size() == unique.size() and stock.size() >= 5 and stock.size() <= 9, "Each cabinet stocks five to nine distinct prizes")
+			counts[stock.size()] = true
+		check(counts.size() == 5, kind + " can roll every starting stock count")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())
 	var previous: Dictionary = restored.current_environment
 	var m: Dictionary = previous.game_states.claw_machine
 	m.version = 1
-	m.stock = [m.stock[0],m.stock[1]]
+	m.stock = [{"item":0,"x":3,"y":5,"turned":true},{"item":1,"x":6,"y":3,"turned":false}]
 	m.stock[0].x = 5
 	m.stock[0].y = 1
 	m.held = 1
@@ -441,7 +451,7 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	game.enter(restored,previous)
 	var upgraded_count: int = m.stock.size()
 	game.enter(restored,previous)
-	check(upgraded_count==ids.size()-1 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain the eligible new prizes exactly once and preserve moved stock")
+	check(upgraded_count==9 and m.stock.size()==upgraded_count and m.stock[0]==moved, "Old idle cabinets gain eligible new prizes up to capacity exactly once and preserve moved stock")
 	var cells := {}
 	for prize: Dictionary in m.stock:
 		cells[Vector2i(prize.x,prize.y)] = true
@@ -466,6 +476,24 @@ func _check_stock(game, run: RunState, env: Dictionary) -> void:
 	_settle(game,restored,previous,rng)
 	_settle(game,restored,previous,rng)
 	check(restored.carries_item("lucky_keychain") and m.stock.size()==upgraded_count-1, "A new prize travels through the chute into inventory")
+	m.version = 4
+	m.stock.clear()
+	for i in 14:
+		m.stock.append({"item":i, "x":1+i%7, "y":1+floori(i/7.0), "turned":i==13})
+	m.held = 13
+	m.phase = "carry"
+	var committed: Array = m.stock.duplicate(true)
+	game.enter(restored,previous)
+	check(m.stock == committed and m.held == 13, "An oversized saved cabinet completes a paid grab on its original prize")
+	m.phase = "idle"
+	m.held = -1
+	var preview: Dictionary = game.environment_object_state(restored,previous).visual_state
+	check(m.stock == committed and preview.prizes.size() == 9, "The room previews the smaller bed without mutating a save")
+	game.enter(restored,previous)
+	check(m.stock.size() <= 9 and m.stock.has(committed.back()), "The idle cabinet retains an exposed prize when reducing old stock")
+	m.stock.resize(2)
+	game.enter(restored,previous)
+	check(m.stock.size() == 2, "Re-entry never refills a depleted cabinet")
 
 func _check_queued_plays(game, source: RunState) -> void:
 	var run := RunState.new()
@@ -593,7 +621,8 @@ func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
 		var through := stage != "outside"
 		check((game.surface_state(copy,env,ui).slip_cell == Art.HOME) == through, "Only a loose prize landing at the mouth goes down the chute: " + stage)
 		_settle(game,copy,env,rng)
-		check(copy.carries_item("roadside_map") == through and m.stock.is_empty() == through, "The drawn landing decides the inventory award: " + stage)
+		var prize_id: String = Prizes.entry(p.item).id
+		check(copy.carries_item(prize_id) == through and m.stock.is_empty() == through, "The drawn landing decides the inventory award: " + stage)
 		if stage != "carry":
 			check(m.phase == "carry" and m.held == -1 and not game.resolve_with_context("claw_play",5,copy,env,rng,ui).get("ok",false), "The returning claw cannot start another paid play")
 			var saved := RunState.new()
@@ -603,7 +632,7 @@ func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
 			m = env.game_states.claw_machine
 			_settle(game,copy,env,copy.create_rng())
 		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME) and copy.bankroll == cash, "The carriage parks after a single paid attempt")
-		check(copy.inventory.count("roadside_map") == int(through) and not game.resolve_with_context("claw_settle",5,copy,env,rng,ui).get("ok",false), "Save and settlement preserve exactly one award for a chute catch")
+		check(copy.inventory.count(prize_id) == int(through) and not game.resolve_with_context("claw_settle",5,copy,env,rng,ui).get("ok",false), "Save and settlement preserve exactly one award for a chute catch")
 
 func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
@@ -680,6 +709,11 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	# Compare stationary precision after the suspended head settles.
 	Motion.reset(m,int(ui.surface_time_msec))
 	var prize: Dictionary = m.stock[0]
+	# This precision check uses the map's known lift/carry ratings.
+	prize.item = Prizes.key_for("roadside_map")
+	prize.x = 5
+	prize.y = 3
+	m.stock = [prize]
 	prize.turned = true
 	for offset: Vector2 in [Vector2(0.05, 0.08), Vector2(0.11, 0), Vector2(0.14, 0), Vector2(0, 0.23), Vector2(0.09, 0.15), Vector2(0.4, 0)]:
 		var fork := env.duplicate(true)

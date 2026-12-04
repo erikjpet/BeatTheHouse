@@ -8,7 +8,7 @@ const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 # The first catalog index introduced after each saved cabinet version.
 const STOCK_ADDITIONS := {1:3, 2:7, 3:14}
-const STOCK_VERSION := 4
+const STOCK_VERSION := 5
 var focused_control := ""
 var stick_bounds := Rect2()
 var lever := Vector2.ZERO
@@ -33,11 +33,7 @@ func generate_environment_state(run: RunState, env: Dictionary, rng: RngStream) 
 	var variant := str(rng.pick(Variants.CABINET_ORDER, Variants.LAST_STOP))
 	var requested := configured_variation_id(env)
 	if Variants.CABINET_ORDER.has(requested): variant = requested
-	var stock := []
-	if variant in [Variants.ORBIT, Variants.COUNT]:
-		stock = Variants.stock_cabinet(variant,run,library,rng)
-	else:
-		_append_prizes(stock, run, rng, 0)
+	var stock := Variants.stock_cabinet(variant,run,library,rng)
 	var seed_value := rng.randi_range(1, 1000000000)
 	var clerk := Observer.bind_room(env, CLERK, seed_value)
 	clerk["anchor_id"] = "game:" + get_id()
@@ -53,6 +49,7 @@ func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> 
 	for p: Dictionary in stock:
 		occupied[Vector2i(p.x, p.y)] = true
 	for i in range(first, Prizes.ALL.size()):
+		if stock.size() >= Variants.MAX_STOCK: break
 		var prize: Dictionary = Prizes.ALL[i]
 		if run.carries_item(prize.id) or not library.item_enabled_for_challenge(prize.id, run.challenge_config):
 			continue
@@ -69,9 +66,16 @@ func _upgrade_stock(m: Dictionary, run: RunState) -> void:
 	Variants.upgrade_orbit(m)
 	var version := int(m.get("version", 1))
 	if version >= STOCK_VERSION or m.phase != "idle": return
-	var rng := RngStream.new()
-	rng.configure(RngStream.derive_seed(int(m.seed), 0, "claw_extra_stock"))
-	_append_prizes(m.stock, run, rng, int(STOCK_ADDITIONS.get(version, 3)))
+	if STOCK_ADDITIONS.has(version):
+		var rng := RngStream.new()
+		rng.configure(RngStream.derive_seed(int(m.seed), 0, "claw_extra_stock"))
+		_append_prizes(m.stock, run, rng, STOCK_ADDITIONS[version])
+	# Retain exposed grips first when reducing an older, crowded idle cabinet.
+	for i in range(m.stock.size()-1, -1, -1):
+		if m.stock.size() <= Variants.MAX_STOCK: break
+		if not m.stock[i].get("turned",false): m.stock.remove_at(i)
+	if m.stock.size() > Variants.MAX_STOCK:
+		m.stock.resize(Variants.MAX_STOCK)
 	m.version = STOCK_VERSION
 
 func _machine(env: Dictionary) -> Dictionary:
@@ -80,6 +84,9 @@ func _machine(env: Dictionary) -> Dictionary:
 func environment_object_state(run: RunState, env: Dictionary) -> Dictionary:
 	var machine := _machine(env)
 	if machine.is_empty(): return {}
+	if int(machine.get("version",1)) < STOCK_VERSION and machine.phase == "idle":
+		machine = machine.duplicate(true)
+		_upgrade_stock(machine,run)
 	var variant := str(machine.get("variant", Variants.LAST_STOP))
 	var stock: Array = machine.get("stock", [])
 	Prizes.prepare(stock, library)

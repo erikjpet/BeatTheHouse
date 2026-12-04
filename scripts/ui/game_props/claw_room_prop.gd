@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
+const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
 const Variants := preload("res://scripts/games/claw_variants.gd")
 const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
@@ -100,9 +101,10 @@ static func _glass(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary
 		c.draw_circle(t * hub, 2.6*t.x.length(), Color("#ffc661"))
 		_box(c, t, hub.x-1, hub.y-1, 1.5, 1.5, Color("#fff0a7"))
 	var right_open := kind == Variants.COUNT and int(visual.get("wheel_pocket",0)) % 2 == 1
-	_box(c, t, 6, 44, 5, 3, skin.metal if right_open else INK)
+	var mouth := Vector2(5,3) * Cabinet.PRIZE_ENLARGEMENT
+	_box(c, t, 6, 47-mouth.y, mouth.x, mouth.y, skin.metal if right_open else INK)
 	if kind == Variants.COUNT:
-		_box(c, t, 41, 44, 5, 3, INK if right_open else skin.metal)
+		_box(c, t, 46-mouth.x, 47-mouth.y, mouth.x, mouth.y, INK if right_open else skin.metal)
 
 
 # The back row is higher, narrower and offset into the right-hand side of the case.
@@ -120,7 +122,7 @@ static func _stock(c: CanvasItem, t: Transform2D, visual: Dictionary, time: floa
 		var item := Prizes.entry(parcel.item)
 		var sprite: Texture2D = item.texture
 		var ink: Rect2 = item.ink
-		var size := ink.size / maxf(ink.size.x,ink.size.y) * lerpf(4.1,5.6,clampf(cell.y/5.7,0,1))
+		var size := ink.size / maxf(ink.size.x,ink.size.y) * lerpf(4.1,5.6,clampf(cell.y/5.7,0,1)) * Cabinet.PRIZE_ENLARGEMENT
 		var base := _bed_point(cell)
 		_box(c, t, base.x-size.x*0.45, base.y-0.5, size.x, 1, Color("#30323d"))
 		c.draw_texture_rect_region(sprite, t * Rect2(base-Vector2(size.x/2,size.y),size), ink)
@@ -132,11 +134,12 @@ static func _gantry(c: CanvasItem, t: Transform2D, time: float) -> void:
 	_box(c, t, x-3, 13.5, 6, 3, INK)
 	_box(c, t, x-2, 14, 4, 1.5, CHROME)
 	_box(c, t, x-0.6, 16.5, 1.2, 5.5, Color("#e5c698"))
-	_box(c, t, x-2, 21, 4, 3, Color("#d2a36c"))
+	var head := t * Transform2D(0, Vector2.ONE*Cabinet.CLAW_SCALE, 0, Vector2(x,21))
+	_box(c, head, -2, 0, 4, 3, Color("#d2a36c"))
 	for side in [-1,1]:
-		var arm := PackedVector2Array([Vector2(x+side,23),Vector2(x+side*4.6,26),Vector2(x+side*3.2,29)])
-		_line(c, t, arm, INK, 2.4)
-		_line(c, t, arm, CHROME, 1.1)
+		var arm := PackedVector2Array([Vector2(side,2),Vector2(side*4.6,5),Vector2(side*3.2,8)])
+		_line(c, head, arm, INK, 2.4)
+		_line(c, head, arm, CHROME, 1.1)
 
 
 static func _front(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary, time: float) -> void:

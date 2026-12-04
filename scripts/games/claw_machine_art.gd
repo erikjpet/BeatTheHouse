@@ -12,12 +12,13 @@ const CLOCK := Rect2(263,321,58,41)
 const DIGIT_MASK := [0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
 const SEGMENTS := [Rect2(2,0,7,2),Rect2(9,2,2,6),Rect2(9,10,2,6),Rect2(2,16,7,2),
 	Rect2(0,10,2,6),Rect2(0,2,2,6),Rect2(2,8,7,2)]
-const PRIZE_SCALE := 1.4
+const PRIZE_SCALE := 1.4 * Cabinet.PRIZE_ENLARGEMENT
 const FINGER_REACH := 30.0
 const CONTACT := Motion.CONTACT
 const GRASPED := 0.48
 const HOME := Vector2i(0, 5)
-const CHUTE_MOUTH := Rect2(30, 267, 46, 32)
+const CHUTE_SIZE := Vector2(46,32) * Cabinet.PRIZE_ENLARGEMENT
+const CHUTE_MOUTH := Rect2(Vector2(30,299-CHUTE_SIZE.y), CHUTE_SIZE)
 const CHUTE_LIP := 4.0
 const ARRIVED := Variants.ARRIVED
 const DESIGN := Cabinet.DESIGN
@@ -398,6 +399,7 @@ static func crane(s, head: Vector2, depth: float, closure: float, x: float) -> v
 	for i in range(2,int(cable.length())-3,5):
 		var link := anchor+cable.normalized()*i
 		s.draw_rect(Rect2(link-Vector2(1,0),Vector2(3*scale,1)),CHROME)
+	scale *= Cabinet.CLAW_SCALE
 	plate(s,Rect2(head-Vector2(12,7)*scale,Vector2(24,15)*scale),BRASS,CREAM)
 	var elbow_width := lerpf(26, 13, closure)
 	var tip_width := lerpf(21, 4, closure)
@@ -412,7 +414,7 @@ static func crane(s, head: Vector2, depth: float, closure: float, x: float) -> v
 
 
 static func finger_offset(ground: Vector2) -> Vector2:
-	return Vector2.DOWN * FINGER_REACH * Cabinet.depth_scale(depth_at_floor(ground))
+	return Vector2.DOWN * FINGER_REACH * Cabinet.CLAW_SCALE * Cabinet.depth_scale(depth_at_floor(ground))
 
 
 static func raised_head(ground: Vector2) -> Vector2:
@@ -491,7 +493,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if m.phase in ["idle","aim"] and m.prompt=="":
 			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
 	var shadow_scale := Cabinet.depth_scale(depth)
-	var shadow_size := Vector2(54,21) * shadow_scale
+	var shadow_size := Vector2(54,21) * shadow_scale * Cabinet.CLAW_SCALE
 	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
 	if m.phase in ["idle", "aim"]:
 		var guide := Color(CREAM, 0.30)
