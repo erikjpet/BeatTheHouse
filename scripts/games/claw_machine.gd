@@ -371,7 +371,7 @@ func _grab(m: Dictionary, now: int) -> void:
 			m.lift_slips = true
 			m.message = "One finger caught the edge. The grip is slipping."
 		else:
-			m.message = "The fingers closed on air. Aim the claw over a brass grip."
+			m.message = "The fingers closed on air. Aim for the center of a prize."
 	m.phase = "lift"
 	m.started = now
 	m.due = now + Motion.LIFT_MS
@@ -467,7 +467,7 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 			if m.phase != "idle": return {"ok":false, "message":"Finish the current drop first."}
 			_prune_owned(m, run)
 			if m.stock.is_empty() or run.bankroll <= FEE: return {"ok":false, "message":"No eligible prize or insufficient cash to cover the play."}
-			var instruction := "Move the claw over a brass grip, then press DROP."
+			var instruction := "Aim for the center of a prize, then press DROP."
 			var waiting := int(m.get("queued_plays",0))
 			if waiting > 0:
 				m.queued_plays = waiting - 1
@@ -616,7 +616,9 @@ func surface_state(run: RunState, env: Dictionary, ui: Dictionary = {}) -> Dicti
 		landing = _slip_cell(m)
 	var observer := _observer(env, m)
 	var watched := Observer.witnessed(observer, _time(ui))
+	var show_grip_markers := run.carries_item("xray_glasses") or run.carries_item("cheap_sunglasses") or run.carries_item("jazz_drummer_glasses")
 	return {"countdown_seconds":_seconds_left(m, now), "room_focus_size":Art.DESIGN, "room_observer":observer.duplicate(), "risk_away":_project(run,false,move), "risk_watched":_project(run,true,move),
+		"show_grip_markers":show_grip_markers,
 		"surface_realtime_state_refresh":m.phase == "aim", "swing":Motion.offset(m),
 		"gantry":Vector2(m.x,m.y), "lever":lever, "slip_cell":landing, "rock_target":_spot(Variants.posed_stock(m,now),_hook(m)), "surface_animates_idle":true, "surface_time_msec":_time(ui),
 		"surface_audio":{"profile_id":"coin_pusher"}, "cabinet_focus":focused_control,"game_id":get_id(),"surface_renderer":"claw_machine","surface_embeds_outcomes":true,"surface_renderer_opaque":true,

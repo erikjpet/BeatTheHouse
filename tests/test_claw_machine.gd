@@ -664,6 +664,15 @@ func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
 	var m: Dictionary = fork.game_states.claw_machine
 	var ui := {"surface_time_msec":now}
+	var viewer := RunState.new()
+	viewer.add_item("tab_detector")
+	viewer.set_active_item("tab_detector")
+	check(not game.surface_state(viewer,fork,ui).show_grip_markers, "Ordinary inventory leaves prize centers unmarked")
+	for glasses in ["xray_glasses", "cheap_sunglasses", "jazz_drummer_glasses"]:
+		viewer.add_item(glasses)
+		check(game.surface_state(viewer,fork,ui).show_grip_markers, "Carrying %s reveals the prize centers" % glasses)
+		viewer.remove_item(glasses)
+		check(not game.surface_state(viewer,fork,ui).show_grip_markers, "Removing the last pair hides the prize centers")
 	for i in m.stock.size():
 		var prize: Dictionary = m.stock[i]
 		m.x = prize.x + 0.15

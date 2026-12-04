@@ -352,7 +352,7 @@ static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
 	for i in stock.size():
 		var p: Dictionary = stock[i]
 		var grip := bed(p.x, p.y)
-		# A visible grip marker identifies its own prize even in an overlapping pile.
+		# Prefer the grip directly under the hook when prizes overlap.
 		if grip.distance_squared_to(point) <= 36.0: return i
 		if float(p.y) >= front_row and ink_rect(p.item, grip, Cabinet.depth_scale(depth_at_floor(grip))).has_point(point):
 			front_row = p.y
@@ -434,7 +434,7 @@ static func falling_prize(release: Vector2, landing: Vector2, progress: float) -
 	return Vector2(lerpf(release.x, landing.x, fall), lerpf(release.y, landing.y, fall*fall) - 4*sin(bounce*PI))
 
 
-static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, progress: float, home: Vector2i) -> void:
+static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, progress: float, home: Vector2i, show_grip_markers: bool) -> void:
 	var fall := clampf(progress, 0, 1)
 	var mouth := floor_point(mouth_for(home).get_center())
 	var rim_y := floor_point(mouth_for(home).end).y
@@ -448,10 +448,11 @@ static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, prog
 	source.size.y *= visible_height / sprite.size.y
 	sprite.size.y = visible_height
 	s.draw_texture_rect_region(texture, sprite, source)
-	if at.y + 4 < rim_y: grip_marker(s,at,true)
+	if show_grip_markers and at.y + 4 < rim_y: grip_marker(s,at,true)
 
 
 static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
+	var show_grip_markers := bool(state.get("show_grip_markers",false))
 	var gantry: Vector2 = state.get("gantry", Vector2(m.x, m.y))
 	var home := Variants.return_home(m)
 	var stock := Variants.posed_stock(m,now)
@@ -500,11 +501,12 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		for arm in [Vector2(9,0), Vector2(-9,0), Vector2(0,6), Vector2(0,-6)]:
 			var tip: Vector2 = arm * shadow_scale
 			s.draw_line(ground + tip*0.4, ground + tip, guide, 1.0)
-	# Draw the brass pickup eyes last so the next row cannot hide a target.
-	for i in stock.size():
-		if lifted and i==held: continue
-		var p: Dictionary = stock[i]
-		grip_marker(s,bed(p.x,p.y),bool(p.turned))
+	if show_grip_markers:
+		# Draw the eyes above the whole pile so an overlapping prize cannot hide one.
+		for i in stock.size():
+			if lifted and i==held: continue
+			var p: Dictionary = stock[i]
+			grip_marker(s,bed(p.x,p.y),bool(p.turned))
 	var target := prize_under_hook(stock, hook) if not lifted else held
 	var attached := lifted and held>=0
 	if attached:
@@ -540,12 +542,12 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			prize_scale = lerpf(release_scale, Cabinet.depth_scale(depth_at_floor(landing_ground)), clampf(fall,0,1))
 			entering_chute = landing == home
 			if entering_chute:
-				fall_into_chute(s, id, release_point, prize_scale, fall,home)
+				fall_into_chute(s, id, release_point, prize_scale, fall, home, show_grip_markers)
 			else:
 				at = falling_prize(release_point, landing_ground, fall)
 		if not entering_chute:
 			s.draw_texture_rect(Prizes.entry(id).texture,item_rect(id,at,prize_scale),false)
-			grip_marker(s,at,not attached)
+			if show_grip_markers: grip_marker(s,at,not attached)
 	crane(s,head,depth,grip_closure(m.phase, flight),pivot_ground.x)
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
