@@ -116,7 +116,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var dispensing := bool(surface.surface_animation_active(DISPENSE_CHANNEL))
 	var status := "LIFTING" if dispensing else "COLLECT" if tray_count > 0 else "SELECT"
 	var status_color := C_YELLOW if dispensing or tray_count > 0 else Color("#69efb3")
-	surface.surface_label_centered("CARD VAULT", Rect2(screen.position + Vector2(2, 7), Vector2(screen.size.x - 4, 9)), 6, Color("#b9f7ff"))
+	surface.surface_label_centered("VAN OUTSIDE" if state.get("delivery_van_visible", false) else "CARD VAULT", Rect2(screen.position + Vector2(2, 7), Vector2(screen.size.x - 4, 9)), 6, Color("#b9f7ff"))
 	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 23), Vector2(screen.size.x - 4, 17)), 10, status_color)
 	surface.surface_label_centered("%d TIX" % int(state.get("scratch_stock_available", 0)), Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 10)), 6, C_SOFT)
 	var line := str(state.get("line", ""))

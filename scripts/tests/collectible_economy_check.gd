@@ -28,7 +28,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, ProjectSettings.globalize_path("user://economy-check.json"))
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, ProjectSettings.globalize_path("user://economy-check-%d.json" % OS.get_process_id()))
 	var types := Catalog.ticket_types()
 	var resolver := CollectionItemResolver.new()
 	_test_terminal_cargo()
@@ -89,6 +89,15 @@ func _run() -> void:
 	app.ticket_desk.hide()
 	var entered: Dictionary = app._enter_meta_location("start_run")
 	check(entered.get("ok", false), "Home Start Run failed")
+	# A previous full run in the same disposable campaign leaves a continue slot.
+	if app.new_run_confirmation.visible:
+		var qa_root := OS.get_environment("BTH_QA_RUN_DIR").replace("\\", "/").simplify_path()
+		var save_dir := OS.get_user_data_dir().replace("\\", "/").simplify_path()
+		if qa_root.is_empty() or not save_dir.begins_with(qa_root + "/"):
+			check(false, "Existing save needs an isolated QA run directory")
+			quit(1)
+			return
+		app._confirm_new_run_start()
 	var run: RunState = app.run_state
 	check(run.meta_collection_enabled_for_run() and Paper.Trade.owned(run).has(id), "Home Start Run dropped the ticket")
 	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO, {})
@@ -105,6 +114,8 @@ func _run() -> void:
 	var period := int(Paper.Trade.set_for(run).period)
 	var cash := run.bankroll
 	app.back_to_environment()
+	if run.current_environment.get("current_layer_id") != "club":
+		check(app._enter_environment_layer("club"), "Cannot enter the Punchline comedy floor")
 	app._refresh()
 	if Paper.Trade.Market.elapsed_minutes(run) % 30 == 29:
 		run.advance_game_clock_minutes(1)
@@ -119,9 +130,9 @@ func _run() -> void:
 	app.ticket_desk.hide()
 	Cargo.sell(run, str(pack.instance_id), quote + 1, period, types, resolver)
 	check(run.bankroll == cash, "Stale sealed quote spent")
+	var sale_result := Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
 	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
-	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
-	check(run.bankroll == cash + quote and cargo.size() == 1, "Exact sealed sale failed or paid twice")
+	check(run.bankroll == cash + quote and cargo.size() == 1, "Sealed sale %s. Bid %d, cash %d to %d, %d in cargo." % [sale_result, quote, cash, run.bankroll, cargo.size()])
 	var absent_key := Catalog.instance_key(named.profile_namespace, pack.instance_id)
 	check(service.collectible_inventory().reservations.size() == 3, "Home snapshot advertised checked-out assets")
 	var live := service.collectible_inventory(run)

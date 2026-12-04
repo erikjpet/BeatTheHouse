@@ -115,6 +115,8 @@ func refresh() -> void:
 			_line("Collector wants %s. Next set: %s." % [_request_name(desk.want), _request_name(desk.next)])
 			var favorite := Trade.favorite(run)
 			_line("Gambler wants %s · Vince buys up to two copies per set" % _name_of(favorite))
+			if int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 and not run.narrative_flags.get("scratch_return_bid_used", false):
+				_line("The gambler pays 25% above market for one untouched ticket brought from home each run.")
 			for sale: Dictionary in run.narrative_flags.get("scratch_last_sales", {}).values():
 				_line("Last sale · %s · $%d" % [sale.label, sale.price])
 			_market_stock(run, Trade.owned(run), false)

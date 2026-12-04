@@ -142,10 +142,17 @@ static func _request(run: RunState, period: int) -> Dictionary:
 			candidates.append(ticket)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return copy_key(run, a) < copy_key(run, b))
 	var rng := run.create_rng("ticket-want/%d" % period)
-	if not candidates.is_empty():
+	# Some sets commission an available print. Other collectors arrive with their own list.
+	var market_version := int(run.narrative_flags.get("scratch_market_version", 1))
+	if not candidates.is_empty() and (market_version < 3 or rng.randi_range(0, 2) == 0):
 		var t: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
 		return {"type_id": t["type_id"], "edition": t.get("edition", "Original"), "digit": int(t.get("serial", 0)) % 10}
-	return {"type_id": TITLES[rng.randi_range(0, 1)], "edition": EDITIONS[rng.randi_range(0, 2)], "digit": rng.randi_range(0, 9)}
+	var titles := TITLES.duplicate()
+	if market_version >= 3:
+		for candidate: Dictionary in candidates:
+			if not titles.has(candidate.type_id):
+				titles.append(candidate.type_id)
+	return {"type_id": titles[rng.randi_range(0, titles.size() - 1)], "edition": EDITIONS[rng.randi_range(0, 2)], "digit": rng.randi_range(0, 9)}
 
 
 static func set_for(run: RunState) -> Dictionary:
@@ -158,6 +165,12 @@ static func set_for(run: RunState) -> Dictionary:
 	return desk
 
 
+static func visiting_print(run: RunState, ticket: Dictionary) -> bool:
+	return int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 \
+		and not run.narrative_flags.get("scratch_return_bid_used", false) \
+		and (run.narrative_flags.get("scratch_loans", []) as Array).has(copy_key(run, ticket))
+
+
 static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
 	if definition.is_empty() or condition(ticket) != "Untouched":
 		return 0
@@ -168,6 +181,8 @@ static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buy
 		"Vince":
 			return maxi(1, roundi(value * 0.8)) if used < 2 else 0
 		"Gambler":
+			if used == 0 and visiting_print(run, ticket):
+				return roundi(value * 1.25)
 			return roundi(value) if used == 0 and ticket["type_id"] == favorite(run) else 0
 		"Collector":
 			var want: Dictionary = desk.want
@@ -203,6 +218,8 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		ticket = take(run, id)
 		if ticket.is_empty():
 			return "That copy has already changed hands."
+		if buyer == "Gambler" and visiting_print(run, ticket):
+			run.narrative_flags["scratch_return_bid_used"] = true
 		desk.used[buyer] = int(desk.used.get(buyer, 0)) + 1
 		if buyer == "Vince":
 			lot(run, ticket)

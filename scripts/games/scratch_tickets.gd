@@ -11,6 +11,7 @@ const IconRendererScript := preload("res://scripts/games/scratch_ticket_icon_ren
 const FoilRendererScript := preload("res://scripts/games/scratch_ticket_foil_renderer.gd")
 const MaskScript := preload("res://scripts/games/scratch_ticket_mask.gd")
 const MachineRendererScript := preload("res://scripts/games/scratch_ticket_machine_renderer.gd")
+const DELIVERY_VAN_LEAD_MINUTES := 12
 const TicketMarket := preload("res://scripts/core/scratch_ticket_market.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE
@@ -172,6 +173,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_scalper_present": bool(machine.get("scalper_present", false)),
 		"line": str(machine.get("line", "")),
 		"last_delivery": str(machine.get("last_delivery", "")),
+		"delivery_van_visible": bool(machine.get("delivery_van_visible", false)),
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -2065,6 +2067,27 @@ func _stamp_roll(run: RunState, environment: Dictionary, slot: Dictionary, ticke
 	_stamp_ticket_origin(ticket, environment)
 
 
+func _update_delivery_van(run: RunState, environment: Dictionary, machine: Dictionary, at_cabinet: bool) -> bool:
+	var boundary := int(machine.get("next_restock_absolute_minute", -1))
+	var remaining := boundary - run.game_clock_minutes
+	var visible_now := false
+	if at_cabinet and int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 and remaining > 0 and remaining <= DELIVERY_VAN_LEAD_MINUTES:
+		# The driver follows the existing delivery roll. Checking the light cannot advance it.
+		if int(machine.get("van_checked_boundary", -1)) != boundary:
+			var delivery := run.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), boundary])
+			machine["van_has_delivery"] = restock_count_for_roll(delivery.randi_range(0, 99)) > 0
+			machine["van_checked_boundary"] = boundary
+		if machine.get("van_has_delivery", false):
+			for slot: Dictionary in machine.stock:
+				if int(slot.remaining) < int(slot.capacity):
+					visible_now = true
+					break
+	if visible_now == bool(machine.get("delivery_van_visible", false)):
+		return false
+	machine["delivery_van_visible"] = visible_now
+	return true
+
+
 func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> bool:
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	if machine.is_empty() or delta <= 0:
@@ -2076,6 +2099,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		changed = _advance_restock_schedule(run, environment, machine) or changed
 		if at_cabinet and int(machine.get("last_restock_stocked_count", 0)) > 0:
 			learn_schedule(run, environment, machine)
+	changed = _update_delivery_van(run, environment, machine, at_cabinet) or changed
 	var line := str(machine.get("line", ""))
 	if at_cabinet and not line.is_empty() and int(machine.get("delivery_boundary", -1)) > int(machine.get("observed_boundary", -1)):
 		learn_schedule(run, environment, machine)

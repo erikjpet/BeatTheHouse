@@ -52,6 +52,7 @@ opening. Punchline trades use run cash.
 [Full ticket journey check](scripts/tests/scratch_ticket_depth_check.gd) · [Seven-monitor check](scripts/tests/ticket_market_monitors_check.gd)
 
 - [x] Audited the original price and custody rules. Home Start Run carries the actual loadout. Sealed containers can travel to the Punchline, and the discovery album survives sales and retirement. The offline catalog has 162 draft definitions. [Economy audit and Steam handoff](docs/reports/collectible-economy-audit.md) · [Cross-run and pricing checks](scripts/tests/collectible_economy_check.gd)
+- [x] Balanced queue timing, scratching, Punchline bids and next-run carry across nine complete runs. [Playtest results](docs/reports/scratch-ticket-balance-playtest.md)
 - [ ] Before enabling Steam inventory, validate the private App ID catalog, authoritative grant and exchange operations, listing eligibility, and ownership reconciliation across devices. The audit defines acceptance cases.
 
 
