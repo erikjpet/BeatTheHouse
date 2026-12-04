@@ -130,7 +130,8 @@ const OBJECT_INFO_INLINE_ACTION_GAP := 5.0
 const OBJECT_INFO_INLINE_ACTION_MAX := 8
 const OBJECT_INFO_BOTTOM_PADDING := 8.0
 const OBJECT_INFO_ANIMATION_SPEED := 14.0
-const ITEM_INFO_REVEAL_SECONDS := 0.24
+const OBJECT_INFO_REVEAL_SECONDS := 0.18
+const OBJECT_INFO_REVEAL_OFFSET := 4.0
 const OBJECT_INFO_RECT_SNAP_EPSILON := 0.25
 const OBJECT_LABEL_MAX_WIDTH := 126.0
 const OBJECT_LABEL_HEIGHT := 15.0
@@ -232,7 +233,7 @@ var last_mouse_press_position: Vector2 = Vector2(-100000.0, -100000.0)
 var info_card_visual_rect: Rect2 = Rect2()
 var info_card_visual_object_id: String = ""
 var info_card_animating := false
-var item_info_reveal_elapsed := ITEM_INFO_REVEAL_SECONDS
+var object_info_reveal_elapsed := OBJECT_INFO_REVEAL_SECONDS
 var selected_info_badge_hit_entries: Array = []
 var selected_info_badge_hover_text := ""
 var selected_info_badge_hover_local_position := Vector2.ZERO
@@ -2022,9 +2023,8 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		selected_info_action_index = 0
 		selected_info_badge_hit_entries.clear()
 		selected_info_badge_hover_text = ""
-		var object_type := str(_scene_object(object_id).get("type", ""))
-		item_info_reveal_elapsed = 0.0 if not reduce_motion and object_type in ["item", "drink"] else ITEM_INFO_REVEAL_SECONDS
-		info_card_animating = item_info_reveal_elapsed < ITEM_INFO_REVEAL_SECONDS
+		object_info_reveal_elapsed = 0.0 if not reduce_motion and not object_id.is_empty() else OBJECT_INFO_REVEAL_SECONDS
+		info_card_animating = object_info_reveal_elapsed < OBJECT_INFO_REVEAL_SECONDS
 		_invalidate_camera_target()
 	_update_object_label_accessibility()
 	_update_camera_target_if_needed()
@@ -2233,7 +2233,7 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 	if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
 		return Vector2(-1.0, -1.0)
 	var card := _animated_info_card_rect(info)
-	return _board_to_local_position(_item_info_reveal_transform(info, card) * button_rect.get_center())
+	return _board_to_local_position(_object_info_reveal_transform(info, card) * button_rect.get_center())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -5612,12 +5612,8 @@ func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 	if not show_cues:
 		return
 	var object_type := str(object_data.get("type", "item"))
-	if disabled:
-		_draw_disabled_focus_mark(rect, true)
-	else:
-		_draw_selected_scene_mark(rect)
-		if object_type in ["item", "drink"]:
-			_draw_selected_item_frame(rect, object_type)
+	_draw_selected_scene_mark(rect)
+	_draw_selected_object_frame(rect, object_data)
 	_draw_object_label(rect, str(object_data.get("label", "")), object_type, disabled, true, object_data)
 
 
@@ -5705,7 +5701,8 @@ func _draw_selected_object_info() -> void:
 	var object_type := str(object_data.get("type", "item"))
 	var interaction_type := str(object_data.get("interaction_type", object_type))
 	var card := _animated_info_card_rect(info)
-	var reveal := _item_info_reveal_transform(info, card)
+	var opacity := _object_info_reveal_opacity()
+	var reveal := _object_info_reveal_transform(info, card)
 	if reveal != Transform2D.IDENTITY:
 		var base_scale := _board_base_scale()
 		var scale := base_scale * camera_zoom
@@ -5717,10 +5714,9 @@ func _draw_selected_object_info() -> void:
 	var header_color := C_WHITE if title.is_empty() else accent
 	# Room art and labels must not show through selected-object details, including
 	# shop cards brightened by a guided highlight.
-	draw_rect(card, Color(0.0, 0.0, 0.0, 1.0))
-	draw_rect(card, Color(accent.r, accent.g, accent.b, 0.30))
-	draw_rect(card, Color(accent.r, accent.g, accent.b, 0.82), false, 1)
-	draw_line(card.position + Vector2(0, OBJECT_INFO_HEADER_RULE_Y), Vector2(card.end.x, card.position.y + OBJECT_INFO_HEADER_RULE_Y), Color(accent.r, accent.g, accent.b, 0.34), 1)
+	draw_rect(card, Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, opacity))
+	draw_rect(card, Color(accent.r, accent.g, accent.b, 0.82 * opacity), false, 1)
+	draw_line(card.position + Vector2(0, OBJECT_INFO_HEADER_RULE_Y), Vector2(card.end.x, card.position.y + OBJECT_INFO_HEADER_RULE_Y), Color(accent.r, accent.g, accent.b, 0.34 * opacity), 1)
 	var font := get_theme_default_font()
 	var type_text := _player_facing_object_type(interaction_type)
 	var title_text := title if not title.is_empty() else type_text
@@ -5730,16 +5726,16 @@ func _draw_selected_object_info() -> void:
 		Vector2(OBJECT_INFO_STATUS_ICON_SIZE, OBJECT_INFO_STATUS_ICON_SIZE)
 	)
 	var title_width := maxf(20.0, status_icon_rect.position.x - card.position.x - OBJECT_INFO_PADDING_X - OBJECT_INFO_STATUS_ICON_GAP)
-	draw_string(font, card.position + Vector2(OBJECT_INFO_PADDING_X, OBJECT_INFO_HEADER_Y), _fit_draw_text(title_text, font, 11, title_width), HORIZONTAL_ALIGNMENT_LEFT, title_width, 11, header_color)
-	_draw_object_interaction_status_icon(status_icon_rect, _object_info_is_actionable(object_data))
-	draw_string(font, card.position + Vector2(card.size.x - OBJECT_INFO_PADDING_X - type_width, OBJECT_INFO_HEADER_Y), _fit_draw_text(type_text, font, 8, type_width), HORIZONTAL_ALIGNMENT_RIGHT, type_width, 8, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.82))
+	draw_string(font, card.position + Vector2(OBJECT_INFO_PADDING_X, OBJECT_INFO_HEADER_Y), _fit_draw_text(title_text, font, 11, title_width), HORIZONTAL_ALIGNMENT_LEFT, title_width, 11, Color(header_color, header_color.a * opacity))
+	_draw_object_interaction_status_icon(status_icon_rect, _object_info_is_actionable(object_data), opacity)
+	draw_string(font, card.position + Vector2(card.size.x - OBJECT_INFO_PADDING_X - type_width, OBJECT_INFO_HEADER_Y), _fit_draw_text(type_text, font, 8, type_width), HORIZONTAL_ALIGNMENT_RIGHT, type_width, 8, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.82 * opacity))
 	var y := card.position.y + OBJECT_INFO_BODY_Y
 	if lines.is_empty():
 		lines = [_fallback_object_description(object_data)]
 	var badges := _array_view(object_data.get("attribute_badges", []))
 	if expanded and not badges.is_empty():
 		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
-		var row_rect := AttributeBadgeRowScript.draw_canvas(self, badges, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y - OBJECT_INFO_BADGE_RAISE), card.size.x - OBJECT_INFO_PADDING_X * 2.0, 16)
+		var row_rect := AttributeBadgeRowScript.draw_canvas(self, badges, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y - OBJECT_INFO_BADGE_RAISE), card.size.x - OBJECT_INFO_PADDING_X * 2.0, 16, opacity)
 		for badge: Dictionary in badge_entries:
 			var badge_rect: Rect2 = badge.get("rect", Rect2())
 			badge["rect"] = reveal * badge_rect
@@ -5752,7 +5748,7 @@ func _draw_selected_object_info() -> void:
 	for line in lines:
 		if y > body_bottom:
 			break
-		draw_string(font, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y), _fit_draw_text(str(line), font, 9, card.size.x - OBJECT_INFO_PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - OBJECT_INFO_PADDING_X * 2.0, 9, C_SOFT)
+		draw_string(font, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y), _fit_draw_text(str(line), font, 9, card.size.x - OBJECT_INFO_PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - OBJECT_INFO_PADDING_X * 2.0, 9, Color(C_SOFT, C_SOFT.a * opacity))
 		y += OBJECT_INFO_LINE_HEIGHT
 	if _selected_info_has_action_button(object_data):
 		var mouse_board_position := reveal.affine_inverse() * _local_to_board_position(get_local_mouse_position())
@@ -5768,22 +5764,24 @@ func _draw_selected_object_info() -> void:
 				button_alpha = 0.30
 			if hovered:
 				button_alpha = 0.40
-			draw_rect(button_rect, Color(accent.r, accent.g, accent.b, button_alpha))
-			draw_rect(button_rect, C_WHITE if hovered else accent, false, 1)
+			draw_rect(button_rect, Color(accent.r, accent.g, accent.b, button_alpha * opacity))
+			var border := C_WHITE if hovered else accent
+			draw_rect(button_rect, Color(border, border.a * opacity), false, 1)
 			var label_font_size := 11 if bool(entry.get("inline", false)) else 9
 			var label_baseline := 13.0 if bool(entry.get("inline", false)) else 12.0
-			draw_string(font, button_rect.position + Vector2(0.0, label_baseline), _fit_draw_text(str(entry.get("label", "")), font, label_font_size, button_rect.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x, label_font_size, C_WHITE)
+			draw_string(font, button_rect.position + Vector2(0.0, label_baseline), _fit_draw_text(str(entry.get("label", "")), font, label_font_size, button_rect.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x, label_font_size, Color(C_WHITE, C_WHITE.a * opacity))
 			var detail := str(entry.get("detail", "")).strip_edges()
 			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
-				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 	if reveal != Transform2D.IDENTITY:
 		_scale_canvas()
-	_draw_selected_info_badge_hover_text(font)
+	_draw_selected_info_badge_hover_text(font, opacity)
 
 
-func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool) -> void:
+func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool, opacity: float) -> void:
 	var color := C_TEAL if actionable else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.66)
-	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.52))
+	color.a *= opacity
+	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.52 * opacity))
 	draw_rect(rect, color, false, 1.0)
 	if actionable:
 		var center := rect.get_center()
@@ -5797,7 +5795,7 @@ func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool) -> void
 		draw_line(Vector2(rect.end.x - 3.0, rect.position.y + 3.0), Vector2(rect.position.x + 3.0, rect.end.y - 3.0), color, 2.0)
 
 
-func _draw_selected_info_badge_hover_text(font: Font) -> void:
+func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
 	var text := selected_info_badge_hover_text.strip_edges()
 	if text.is_empty():
 		return
@@ -5808,15 +5806,15 @@ func _draw_selected_info_badge_hover_text(font: Font) -> void:
 		rect.position.x = maxf(4.0, BOARD_SIZE.x - 4.0 - rect.size.x)
 	if rect.end.y > BOARD_SIZE.y - 4.0:
 		rect.position.y = maxf(4.0, mouse_board_position.y - rect.size.y - 10.0)
-	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90))
-	draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.86), false, 1.0)
-	draw_string(font, rect.position + Vector2(5.0, 12.5), _fit_draw_text(text, font, 9, rect.size.x - 10.0), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10.0, 9, C_WHITE)
+	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90 * opacity))
+	draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.86 * opacity), false, 1.0)
+	draw_string(font, rect.position + Vector2(5.0, 12.5), _fit_draw_text(text, font, 9, rect.size.x - 10.0), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10.0, 9, Color(C_WHITE, C_WHITE.a * opacity))
 
 
 func _update_info_card_animation(delta: float) -> void:
 	var info := _selected_object_info()
 	if info.is_empty():
-		item_info_reveal_elapsed = ITEM_INFO_REVEAL_SECONDS
+		object_info_reveal_elapsed = OBJECT_INFO_REVEAL_SECONDS
 		info_card_visual_rect = Rect2()
 		info_card_visual_object_id = ""
 		info_card_animating = false
@@ -5825,8 +5823,8 @@ func _update_info_card_animation(delta: float) -> void:
 	var target_rect: Rect2 = info.get("rect", Rect2())
 	if target_rect.size.x <= 0.0 or target_rect.size.y <= 0.0:
 		return
-	item_info_reveal_elapsed = minf(ITEM_INFO_REVEAL_SECONDS, item_info_reveal_elapsed + delta)
-	var revealing := item_info_reveal_elapsed < ITEM_INFO_REVEAL_SECONDS
+	object_info_reveal_elapsed = minf(OBJECT_INFO_REVEAL_SECONDS, object_info_reveal_elapsed + delta)
+	var revealing := object_info_reveal_elapsed < OBJECT_INFO_REVEAL_SECONDS
 	if info_card_visual_object_id != object_id or info_card_visual_rect.size.x <= 0.0 or info_card_visual_rect.size.y <= 0.0:
 		info_card_visual_object_id = object_id
 		info_card_visual_rect = target_rect
@@ -5842,7 +5840,7 @@ func _update_info_card_animation(delta: float) -> void:
 
 
 func _snap_info_card_to_target() -> void:
-	item_info_reveal_elapsed = ITEM_INFO_REVEAL_SECONDS
+	object_info_reveal_elapsed = OBJECT_INFO_REVEAL_SECONDS
 	var info := _selected_object_info()
 	if info.is_empty():
 		info_card_visual_rect = Rect2()
@@ -5865,17 +5863,21 @@ func _animated_info_card_rect(info: Dictionary) -> Rect2:
 	return info_card_visual_rect
 
 
-# Scale the composed card as one unit; text and action geometry never reflow
-# through a narrow intermediate layout. Input uses the same transform.
-func _item_info_reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
-	if reduce_motion or item_info_reveal_elapsed >= ITEM_INFO_REVEAL_SECONDS:
+func _object_info_reveal_opacity() -> float:
+	if reduce_motion:
+		return 1.0
+	return smoothstep(0.0, 1.0, object_info_reveal_elapsed / OBJECT_INFO_REVEAL_SECONDS)
+
+
+# Keep the card full-sized. Only a slight shift toward the selected object
+# accompanies the fade, and input follows the same translation.
+func _object_info_reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
+	var opacity := _object_info_reveal_opacity()
+	if opacity >= 1.0:
 		return Transform2D.IDENTITY
-	var item_rect: Rect2 = info.get("object_rect", Rect2())
-	var progress := smoothstep(0.0, 1.0, item_info_reveal_elapsed / ITEM_INFO_REVEAL_SECONDS)
-	var scale := lerpf(0.18, 1.0, progress)
-	var card_center := card.get_center()
-	var center := item_rect.get_center().lerp(card_center, progress)
-	return Transform2D(0.0, Vector2(scale, scale), 0.0, center - card_center * scale)
+	var object_rect: Rect2 = info.get("object_rect", Rect2())
+	var toward_object := (object_rect.get_center() - card.get_center()).limit_length(OBJECT_INFO_REVEAL_OFFSET)
+	return Transform2D(0.0, toward_object * (1.0 - opacity))
 
 
 func _lerp_rect(from_rect: Rect2, to_rect: Rect2, weight: float) -> Rect2:
@@ -6829,7 +6831,7 @@ func _selected_object_info_snapshot() -> Dictionary:
 		"interaction_status": _object_info_interaction_status(object_data),
 		"interaction_icon": "action" if _object_info_is_actionable(object_data) else "view_only",
 		"rect": _rect_to_snapshot(info.get("rect", Rect2())),
-		"visual_rect": _rect_to_snapshot(_item_info_reveal_transform(info, visual_rect) * visual_rect),
+		"visual_rect": _rect_to_snapshot(_object_info_reveal_transform(info, visual_rect) * visual_rect),
 		"animating": info_card_animating,
 		"object_rect": _rect_to_snapshot(info.get("object_rect", Rect2())),
 		"visible_board_rect": _rect_to_snapshot(_visible_board_rect()),
@@ -7417,7 +7419,7 @@ func _selected_info_action_entry_at_local_position(local_position: Vector2) -> D
 	var visual_info := info.duplicate(false)
 	visual_info["rect"] = _animated_info_card_rect(info)
 	var card: Rect2 = visual_info["rect"]
-	var board_position := _item_info_reveal_transform(info, card).affine_inverse() * _local_to_board_position(local_position)
+	var board_position := _object_info_reveal_transform(info, card).affine_inverse() * _local_to_board_position(local_position)
 	for entry in _selected_info_action_entries_from_info(visual_info):
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -8124,7 +8126,7 @@ func _update_drunk_distortion_protected_rects() -> void:
 	if not selected_info.is_empty():
 		var card_rect := _animated_info_card_rect(selected_info)
 		if card_rect.size.x > 0.0 and card_rect.size.y > 0.0:
-			var visible_card := _item_info_reveal_transform(selected_info, card_rect) * card_rect
+			var visible_card := _object_info_reveal_transform(selected_info, card_rect) * card_rect
 			protected_rects.append(_board_rect_to_local_rect(visible_card.grow(4.0)))
 	for object_data in _active_scene_objects():
 		if typeof(object_data) != TYPE_DICTIONARY:
@@ -8962,24 +8964,19 @@ func _draw_selected_scene_mark(rect: Rect2) -> void:
 	_draw_prop_glints(rect, C_YELLOW, pulse)
 
 
-func _draw_selected_item_frame(rect: Rect2, object_type: String) -> void:
-	var color := _color_for_object_type(object_type)
+func _draw_selected_object_frame(rect: Rect2, object_data: Dictionary) -> void:
 	var frame := _clamp_board_rect(rect.grow(5.0))
-	draw_rect(frame, Color(color.r, color.g, color.b, 0.08))
-	draw_rect(frame, Color(color.r, color.g, color.b, 0.34), false, 1)
+	draw_rect(frame, Color(C_YELLOW, 0.08))
+	draw_rect(frame, Color(C_YELLOW, 0.34), false, 1)
+	var phase := _object_animation_phase(object_data)
+	var pulse := 0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36
+	_draw_legacy_icon_corners(frame, C_YELLOW, pulse, true)
 
 
 func _draw_disabled_scene_mark(rect: Rect2) -> void:
 	_draw_prop_underlight(rect, C_ORANGE, 0.28)
 	draw_line(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.72), rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.30), Color(0.0, 0.0, 0.0, 0.68), 4)
 	draw_line(rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.30), rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.72), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.45), 2)
-
-
-func _draw_disabled_focus_mark(rect: Rect2, selected: bool) -> void:
-	var color := C_ORANGE if selected else C_SOFT
-	var pulse := 0.36 + absf(sin(flicker * 4.0)) * 0.16
-	_draw_prop_underlight(rect, color, pulse * 0.75)
-	_draw_prop_glints(rect, color, pulse * 0.55)
 
 
 func _draw_object_label(rect: Rect2, label: String, object_type: String, disabled: bool, active: bool, object_data: Dictionary = {}) -> void:
@@ -9112,6 +9109,10 @@ func _draw_live_icon_overlay(icon_rect: Rect2, accent: Color, phase: float, sele
 		draw_rect(Rect2(icon_rect.position.x + 4.0, band_y, icon_rect.size.x - 8.0, 2.0), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.34))
 		draw_rect(Rect2(icon_rect.position.x + 6.0, band_y + 2.0, icon_rect.size.x - 14.0, 1.0), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.30))
 	var corner_alpha := (0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36) * alpha_scale
+	_draw_legacy_icon_corners(icon_rect, accent, corner_alpha, selected)
+
+
+func _draw_legacy_icon_corners(icon_rect: Rect2, accent: Color, corner_alpha: float, selected: bool) -> void:
 	draw_rect(Rect2(icon_rect.position + Vector2(4.0, 4.0), Vector2(7.0, 2.0)), Color(accent.r, accent.g, accent.b, corner_alpha))
 	draw_rect(Rect2(icon_rect.position + Vector2(4.0, 4.0), Vector2(2.0, 7.0)), Color(accent.r, accent.g, accent.b, corner_alpha))
 	draw_rect(Rect2(icon_rect.end - Vector2(11.0, 6.0), Vector2(7.0, 2.0)), Color(C_PINK.r, C_PINK.g, C_PINK.b, corner_alpha * (1.0 if selected else 0.72)))
@@ -9586,15 +9587,16 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 		return
 	var accent := C_YELLOW if selected else C_TEAL
 	_draw_interactable_light(rect, accent, selected)
-	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
-	if not selected and not _generic_prop_has_art(object_data):
-		# A slot without art still needs a visible click target. This outline
-		# is part of the prop, not the selection label, dots, or glow.
-		var outline := _clamp_board_rect(rect.grow(-1.0))
-		draw_rect(outline, Color(accent, 0.70), false, 2.0)
-		return
-	# The idle sprite sits on the fixture without moving or glowing.
 	var icon_rect := _centered_icon_rect(rect, 52.0, Vector2(0, -5))
+	if not selected and not _generic_prop_has_art(object_data):
+		# Restore the original two-tone icon frame as the artless placeholder,
+		# but leave out idle scanlines and pulsing selection lights.
+		_draw_item_surface(rect, surface, accent)
+		_draw_legacy_icon_corners(icon_rect, accent, 0.56, false)
+		draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent, 0.24))
+		return
+	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
+	# The idle sprite sits on the fixture without moving or glowing.
 	if not selected:
 		icon_rect.position.y = rect.position.y + rect.size.y * 0.72 - icon_rect.size.y
 	_draw_game_object_icon(object_data, icon_rect, accent, selected, bool(object_data.get("disabled", false)))

@@ -185,21 +185,20 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			or not canvas.tooltip_text.is_empty():
 			push_error("Selecting a world object did not reveal its cues and details.")
 			return false
-		if record == item:
-			if not canvas.get("info_card_animating"):
-				push_error("Item selection did not start an entrance.")
-				return false
-			canvas.call("_update_info_card_animation", 1.0)
-			if canvas.get("info_card_animating"):
-				push_error("Item entrance did not settle.")
-				return false
+		if not canvas.get("info_card_animating") or float(canvas.call("_object_info_reveal_opacity")) >= 1.0:
+			push_error("World object selection did not start a fade: " + str(offer["id"]))
+			return false
+		canvas.call("_update_info_card_animation", 1.0)
+		if canvas.get("info_card_animating") or float(canvas.call("_object_info_reveal_opacity")) < 1.0:
+			push_error("World object selection did not settle: " + str(offer["id"]))
+			return false
 		canvas.call("set_selected_object", "")
 		if canvas.call("_scene_object_cues_visible", offer):
 			push_error("Clearing selection did not remove world object cues.")
 			return false
 	canvas.set("reduce_motion", true)
 	canvas.call("set_selected_object", item["object_id"])
-	var snapped := not bool(canvas.get("info_card_animating"))
+	var snapped := not bool(canvas.get("info_card_animating")) and float(canvas.call("_object_info_reveal_opacity")) >= 1.0
 	canvas.call("set_selected_object", "")
 	canvas.set("reduce_motion", false)
 	if not snapped:

@@ -23,9 +23,9 @@ static func image(sprite: Dictionary, size: int = 32, accent: Color = VisualStyl
 	return image
 
 
-static func draw_canvas(canvas: CanvasItem, sprite: Dictionary, rect: Rect2, accent: Color = VisualStyleScript.CYAN) -> void:
+static func draw_canvas(canvas: CanvasItem, sprite: Dictionary, rect: Rect2, accent: Color = VisualStyleScript.CYAN, opacity: float = 1.0) -> void:
 	for shape in sprite.get("shapes", []):
-		_draw_canvas_shape(canvas, shape as Dictionary, rect, accent)
+		_draw_canvas_shape(canvas, shape as Dictionary, rect, accent, opacity)
 
 
 static func _draw_image_frame(image: Image, sprite: Dictionary, accent: Color) -> void:
@@ -62,10 +62,11 @@ static func _draw_image_shape(image: Image, shape: Dictionary, accent: Color) ->
 			)
 
 
-static func _draw_canvas_shape(canvas: CanvasItem, shape: Dictionary, rect: Rect2, accent: Color) -> void:
+static func _draw_canvas_shape(canvas: CanvasItem, shape: Dictionary, rect: Rect2, accent: Color, opacity: float) -> void:
 	var sx := rect.size.x / SPRITE_UNIT
 	var sy := rect.size.y / SPRITE_UNIT
 	var color := _color(shape.get("color", "accent"), accent)
+	color.a *= opacity
 	match str(shape.get("type", "rect")):
 		"circle":
 			var center := rect.position + Vector2(float(shape.get("cx", 16)) * sx, float(shape.get("cy", 16)) * sy)

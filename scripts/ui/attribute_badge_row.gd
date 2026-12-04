@@ -73,7 +73,7 @@ static func control_row(badges: Array, glyph_size: int = DEFAULT_GLYPH_SIZE) -> 
 	return row
 
 
-static func draw_canvas(canvas: CanvasItem, badges: Array, origin: Vector2, max_width: float = 180.0, glyph_size: int = 14) -> Rect2:
+static func draw_canvas(canvas: CanvasItem, badges: Array, origin: Vector2, max_width: float = 180.0, glyph_size: int = 14, opacity: float = 1.0) -> Rect2:
 	var control := canvas as Control
 	if control == null:
 		return Rect2(origin, Vector2.ZERO)
@@ -93,17 +93,17 @@ static func draw_canvas(canvas: CanvasItem, badges: Array, origin: Vector2, max_
 			break
 		var accent := _badge_color(badge)
 		var badge_rect := Rect2(Vector2(x, y), Vector2(badge_width, row_height))
-		canvas.draw_rect(badge_rect, Color(0.0, 0.0, 0.0, 0.76))
-		canvas.draw_rect(badge_rect, Color(accent.r, accent.g, accent.b, 0.22))
-		canvas.draw_rect(badge_rect, Color(accent.r, accent.g, accent.b, 0.88), false, 1.0)
+		canvas.draw_rect(badge_rect, Color(0.0, 0.0, 0.0, 0.76 * opacity))
+		canvas.draw_rect(badge_rect, Color(accent.r, accent.g, accent.b, 0.22 * opacity))
+		canvas.draw_rect(badge_rect, Color(accent.r, accent.g, accent.b, 0.88 * opacity), false, 1.0)
 		var icon_rect := Rect2(Vector2(x + 3.0, y + (row_height - float(glyph_size)) * 0.5), Vector2(glyph_size, glyph_size))
 		var texture := texture_for_badge(badge, glyph_size, false)
 		if texture != null:
-			canvas.draw_texture_rect(texture, icon_rect, false)
+			canvas.draw_texture_rect(texture, icon_rect, false, Color(1.0, 1.0, 1.0, opacity))
 		else:
 			var glyph := AttributeBadgesScript.glyph_definition(glyph_id)
 			var sprite: Dictionary = glyph.get("sprite", {}) if typeof(glyph.get("sprite", {})) == TYPE_DICTIONARY else {}
-			IconSpriteRendererScript.draw_canvas(canvas, sprite, icon_rect, accent)
+			IconSpriteRendererScript.draw_canvas(canvas, sprite, icon_rect, accent, opacity)
 		x += badge_width + 4.0
 		drawn_width += badge_width + 4.0
 	return Rect2(origin, Vector2(drawn_width, row_height))
