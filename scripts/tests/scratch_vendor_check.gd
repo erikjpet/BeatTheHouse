@@ -74,10 +74,13 @@ func _run() -> void:
 	var instance_count: int=run.narrative_flags[Trade.BINDER].size()
 	await settle(stage)
 	check(desk.table_view == fixture and stage.object_id == stage.TABLE and stage.soft_focus.visible and floor_view.visible and not desk.visible, "Table focus did not keep the live club beneath the blur")
+	check(floor_view.camera_zoom > floor_view.FOCUS_ZOOM and fixture.get_rect().is_equal_approx(floor_view._board_rect_to_local_rect(floor_view._ticket_furniture_rect())), "Table left its world-space footprint during inspection")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","1")
 	check(desk.page==1,"Binder corner did not turn the page")
+	await process_frame
+	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","-1")
 	check(run.narrative_flags[Trade.BINDER].size()==instance_count,"Paging changed the vendor stock")
 	await capture("vendor")
@@ -86,7 +89,10 @@ func _run() -> void:
 	click_prop(desk.table_view,"select",id)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click_prop(desk.table_view,"talk","")
+	check(app.talk_dock.visible and app.talk_dock.option.choices.any(func(r):return str(r.id).begins_with("trade/Ask/")), "Selecting a print did not offer its price in dialogue")
+	app.talk_dock._complete_body_reveal()
+	await capture("vendor-talk")
+	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
 	var entry:=run.pending_talk_event("vince_swap_offer")
 	check(not entry.is_empty() and app.talk_dock.visible,"Haggle did not enter the conversation interface")
 	app._on_talk_dock_choice_requested("vince_swap_offer","modest")
@@ -113,7 +119,8 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer",previous_choice)
 	check(run.bankroll==before and not Trade.owned(run).has(id),"Stale acceptance spent a new price")
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
-	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price,"Revised purchase did not settle exactly once")
+	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").context.page=="receipt","Revised purchase did not settle exactly once in conversation")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.open()
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -121,7 +128,7 @@ func _run() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"select",id)
-	click_prop(desk.table_view,"talk","")
+	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
 	entry=run.pending_talk_event("vince_swap_offer")
 	Trade.Market.record_glut(run,print_copy.type_id)
 	app._refresh_talk_dock()
@@ -131,18 +138,25 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(Trade.owned(run).has(id),"Walking away surrendered the ticket")
 	desk.open()
-	desk._start_haggle(id,"Vince")
+	desk._start_table_talk(id,"Vince","haggle")
 	entry=run.pending_talk_event("vince_swap_offer")
 	app._on_talk_dock_choice_requested("vince_swap_offer",desk.haggle_option(entry).choices[0].id)
 	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.open()
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
-	desk._buy_display(box,"Box",desk._quote(box,"Box"),Trade.set_for(run).period)
+	click_prop(fixture,"select",box)
+	var box_offer: Dictionary = app.talk_dock.option.choices[0]
+	check(str(box_offer.id).begins_with("trade/Box/"), "Sealed box missing its conversation price")
+	app._on_talk_dock_choice_requested("vince_swap_offer",box_offer.id)
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(run.narrative_flags[Stock.Cargo.CARGO].has(box),"Sealed purchase lost its wrapper")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
-	desk._buy_display(id,"Ask",desk._quote(id,"Ask"),Trade.set_for(run).period)
+	desk._start_table_talk(id,"Ask","item")
+	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	var sealed: Dictionary=Trade.owned(run)[id]
 	var face:=int(desk._definition(sealed.type_id).price)
 	before=run.bankroll
@@ -164,7 +178,9 @@ func _run() -> void:
 	desk.open()
 	check(run.bankroll==before+face and not Trade.owned(run).has(id),"Face-value sale failed or paid twice")
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
-	desk._buy_display(id,"Ask",desk._quote(id,"Ask"),Trade.set_for(run).period)
+	desk._start_table_talk(id,"Ask","item")
+	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.close_table()
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
@@ -239,7 +255,9 @@ func _run() -> void:
 	await settle(stage)
 	check(fixture.away and fixture.exit_fraction == 1.0 and fixture.hits.all(func(h): return h.kind != "talk"), "Departed Vince still offered a conversation")
 	await capture("vendor-away")
-	click_prop(fixture, "leave", "")
+	click_prop(fixture,"chair","")
+	check(app.talk_dock.visible and app.talk_dock.entry.speaker.name != "Vince", "An absent Vince spoke from the empty chair")
+	app._on_talk_dock_choice_requested("vince_swap_offer","exit")
 	await settle(stage)
 	check(not desk.table_open() and fixture.visible and fixture.away and not stage.soft_focus.visible and not floor_view.ticket_table_focused, "Stepping back lost the unattended table or retained focus")
 	await capture("vendor-floor-away")
@@ -247,7 +265,10 @@ func _run() -> void:
 	check(desk.table_open() and fixture.away, "Re-entering the unattended table reset Vince")
 	var unavailable: String=run.narrative_flags[Trade.BINDER].keys()[0]
 	before=run.bankroll
-	desk._buy_display(unavailable,"Ask",desk._quote(unavailable,"Ask"),Trade.set_for(run).period)
+	desk._start_table_talk(unavailable,"Ask","item")
+	check(not app.talk_dock.option.choices.any(func(o): return str(o.id).begins_with("trade/")), "A purchase was offered at the vacant table")
+	app._on_talk_dock_choice_requested("vince_swap_offer","trade/Ask/%d/%d" % [Trade.set_for(run).period,desk._quote(unavailable,"Ask")])
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(run.bankroll==before and not Trade.owned(run).has(unavailable),"Unattended case sold a ticket")
 	desk.close_table()
 	run.run_status=RunState.RUN_STATUS_ENDED
@@ -282,6 +303,9 @@ func _run() -> void:
 
 func settle(stage) -> void:
 	if stage.motion != null and stage.motion.is_running(): await stage.motion.finished
+	for i in 220:
+		if stage.room.camera_zoom == stage.room.target_camera_zoom and stage.room.camera_offset == stage.room.target_camera_offset: break
+		await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 

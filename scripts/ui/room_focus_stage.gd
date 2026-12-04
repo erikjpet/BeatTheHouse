@@ -5,7 +5,6 @@ extends Container
 const TABLE := "fixture:swap_table"
 const VendorDisplay := preload("res://scripts/ui/scratch_vendor_display.gd")
 var table: VendorDisplay
-var table_gliding := false
 var room: PixelSceneCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
@@ -38,7 +37,7 @@ func install_table(display: VendorDisplay) -> void:
 
 
 func _table_geometry_changed() -> void:
-	if table.visible: queue_sort()
+	if table.visible: fit_child_in_rect(table, room._board_rect_to_local_rect(room._ticket_furniture_rect()))
 
 
 func _redraw_table() -> void:
@@ -47,7 +46,6 @@ func _redraw_table() -> void:
 
 func focus(id: String, reduced_motion: bool) -> void:
 	if id == object_id: return
-	table_gliding = id == TABLE or (object_id == TABLE and id.is_empty())
 	object_id = id
 	if room.ticket_table_focused != (id == TABLE):
 		room.ticket_table_focused = id == TABLE
@@ -85,7 +83,6 @@ func _set_progress(value: float) -> void:
 	progress = value
 	soft_focus.visible = value > 0.01 and room.visible
 	soft_focus.material.set_shader_parameter("strength", value)
-	if object_id == "" and value <= 0.0: table_gliding = false
 	if not object_id.is_empty(): surface.modulate.a = smoothstep(0.0, 0.72, value)
 	else: surface.modulate.a = 1.0
 	queue_sort()
@@ -97,12 +94,7 @@ func _notification(what: int) -> void:
 	fit_child_in_rect(room, full)
 	fit_child_in_rect(soft_focus, full)
 	if is_instance_valid(table) and table.visible:
-		var floor_rect := room._board_rect_to_local_rect(room._ticket_furniture_rect())
-		var table_size := VendorDisplay.SIZE
-		var extent := table_size * minf(size.x * 0.94 / table_size.x, size.y * 0.98 / table_size.y)
-		var closeup := Rect2((size - extent) * 0.5, extent)
-		var weight := progress if table_gliding else 0.0
-		fit_child_in_rect(table, Rect2(floor_rect.position.lerp(closeup.position, weight), floor_rect.size.lerp(closeup.size, weight)))
+		fit_child_in_rect(table, room._board_rect_to_local_rect(room._ticket_furniture_rect()))
 	if object_id.is_empty() or object_id == TABLE:
 		fit_child_in_rect(surface, full)
 		return

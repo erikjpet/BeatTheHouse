@@ -4764,7 +4764,7 @@ func _draw_punchline_club() -> void:
 
 
 func _ticket_furniture_rect() -> Rect2:
-	return Rect2(42, 171, 160, 102.4) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
+	return Rect2(42, 183, 160, 83.2) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
 
 
 func place_ticket_shelf() -> void:
@@ -7887,8 +7887,11 @@ func _update_camera_target() -> void:
 		return
 	if ticket_table_focused:
 		camera_focus_active = true
-		camera_focus_point = _ticket_furniture_rect().get_center() / Vector2(BOARD_SIZE)
-		target_camera_zoom = FOCUS_ZOOM
+		# Frame the merchandise in world space. The cloth hem can extend below the camera.
+		var stand := _ticket_furniture_rect()
+		var frame := Rect2(stand.position + stand.size * Vector2(0.0, -0.006), stand.size * Vector2(1.0, 0.92))
+		camera_focus_point = frame.get_center() / Vector2(BOARD_SIZE)
+		target_camera_zoom = maxf(1.0, minf(size.x * 0.98 / frame.size.x, size.y / frame.size.y) / _board_base_scale())
 		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
 		return
 	var object_data := _scene_object(selected_object_id) if not selected_object_id.is_empty() else {}

@@ -5785,6 +5785,9 @@ func _refresh_talk_dock() -> void:
 	var option := _dialogue_option_for_entry(entry) if not dialogue_id.is_empty() else {}
 	if entry.get("context",{}).get("type") == "ticket_haggle" and ticket_desk != null:
 		option = ticket_desk.haggle_option(entry)
+		if MetaCollectionService.TicketCollection.Trade.Terms.trip(run_state) >= 0:
+			entry = entry.duplicate()
+			entry["speaker"] = {"name":"Floor regular","role":"patron","presentation":"animated_character_model"}
 	if option.is_empty() and _is_lender_conversation_entry(entry):
 		option = _lender_conversation_option(entry)
 	if option.is_empty():
