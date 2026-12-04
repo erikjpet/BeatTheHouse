@@ -5598,17 +5598,27 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 	return not object_id.is_empty() and object_id == selected_object_id
 
 
+func _scene_object_hover_underline_visible(object_data: Dictionary) -> bool:
+	var object_id := str(object_data.get("id", ""))
+	return object_labels_and_borders_enabled and not object_id.is_empty() \
+		and object_id == hovered_object_id and object_id != selected_object_id \
+		and _object_info_is_actionable(object_data)
+
+
 func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object:
 		return
 	var disabled := bool(object_data.get("disabled", false))
 	var show_cues := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
-	if not disabled and not show_cues:
+	var show_underline := _scene_object_hover_underline_visible(object_data)
+	if not disabled and not show_cues and not show_underline:
 		return
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
 	if disabled:
 		_draw_disabled_scene_mark(rect)
+	if show_underline:
+		_draw_scene_object_hover_underline(rect)
 	if not show_cues:
 		return
 	var object_type := str(object_data.get("type", "item"))
@@ -8956,6 +8966,15 @@ func _color_for_object_type(object_type: String) -> Color:
 			return C_PURPLE_2
 		_:
 			return C_CYAN
+
+
+func _draw_scene_object_hover_underline(rect: Rect2) -> void:
+	var width := clampf(rect.size.x * 0.36, 12.0, 46.0)
+	var y := clampf(rect.end.y + 2.0, 2.0, float(BOARD_SIZE.y) - 3.0)
+	var left := Vector2(rect.get_center().x - width * 0.5, y)
+	draw_rect(Rect2(left - Vector2(2.0, 1.0), Vector2(width + 4.0, 4.0)), Color(C_TEAL, 0.15))
+	draw_rect(Rect2(left, Vector2(width, 2.0)), Color(C_CYAN, 0.72))
+	draw_rect(Rect2(left + Vector2(width - 4.0, 0.0), Vector2(4.0, 2.0)), Color(C_PINK, 0.58))
 
 
 func _draw_selected_scene_mark(rect: Rect2) -> void:

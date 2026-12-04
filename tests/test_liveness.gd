@@ -153,7 +153,7 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 	var item := {"object_id": "item:fixture", "object_type": "item", "label": "Fixture", "asset_path": "res://assets/art/items/extra_ball_token.png", "focus_point": {"x": 0.3, "y": 0.65}}
 	var drink := {"object_id": "drink:fixture", "object_type": "drink", "label": "Fixture drink", "focus_point": {"x": 0.7, "y": 0.65}}
 	var machine := {"object_id": "game:fixture", "object_type": "game", "label": "Fixture cabinet", "focus_point": {"x": 0.5, "y": 0.3}}
-	var storage := {"object_id": "home_storage:place", "object_type": "home_storage", "label": "Storage Spot", "focus_point": {"x": 0.2, "y": 0.83}}
+	var storage := {"object_id": "home_storage:place", "object_type": "home_storage", "label": "Storage Spot", "enabled": false, "focus_point": {"x": 0.2, "y": 0.83}}
 	var rent := {"object_id": "home_tenure:status", "object_type": "home_tenure", "label": "Pay Rent", "focus_point": {"x": 0.8, "y": 0.83}}
 	var fixtures := [item, drink, machine, storage, rent]
 	canvas.call("render_environment_snapshot", {
@@ -171,12 +171,21 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			push_error("World object fixture was not composed.")
 			return false
 		canvas.call("set_selected_object", "")
+		if canvas.call("_scene_object_hover_underline_visible", offer):
+			push_error("An unhovered object showed a hover cue.")
+			return false
 		canvas.call("_set_hovered_object", offer["id"])
+		if bool(canvas.call("_scene_object_hover_underline_visible", offer)) != (record != storage):
+			push_error("Hover cue did not distinguish a selectable object from a disabled one.")
+			return false
 		if canvas.call("_scene_object_cues_visible", offer) or not canvas.call("_selected_object_info").is_empty() \
 			or not canvas.tooltip_text.is_empty():
 			push_error("Hover alone revealed world object cues.")
 			return false
 		canvas.call("set_selected_object", offer["id"])
+		if canvas.call("_scene_object_hover_underline_visible", offer):
+			push_error("Hover cue remained on a selected object.")
+			return false
 		var other_id: String = str(machine["object_id"] if record != machine else item["object_id"])
 		canvas.call("_set_hovered_object", other_id)
 		var info: Dictionary = canvas.call("_selected_object_info")
