@@ -5430,7 +5430,8 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_id := str(object_data.get("id", ""))
 	var object_type := str(object_data.get("type", "item"))
-	var active := object_labels_and_borders_enabled and (object_id == selected_object_id or object_id == hovered_object_id)
+	var active := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data) \
+		and (object_id == selected_object_id or object_id == hovered_object_id)
 	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
@@ -5596,6 +5597,16 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	return false
 
 
+# World inventory offers keep their physical surfaces and hit areas, but only an
+# explicit selection reveals their informational labels and effects.
+func _scene_object_cues_visible(object_data: Dictionary) -> bool:
+	match object_data.get("type", "item"):
+		"item", "drink":
+			var object_id := str(object_data.get("id", ""))
+			return not object_id.is_empty() and object_id == selected_object_id
+	return true
+
+
 func _draw_scene_object_adornments(object_data: Dictionary, low_detail: bool) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	_scale_canvas()
@@ -5607,7 +5618,7 @@ func _draw_scene_object_adornments(object_data: Dictionary, low_detail: bool) ->
 	var disabled := bool(object_data.get("disabled", false))
 	if disabled:
 		_draw_disabled_scene_mark(rect)
-	if not object_labels_and_borders_enabled:
+	if not object_labels_and_borders_enabled or not _scene_object_cues_visible(object_data):
 		return
 	if disabled and (selected or hovered):
 		_draw_disabled_focus_mark(rect, selected)
@@ -6828,7 +6839,7 @@ func _selected_object_info() -> Dictionary:
 	if object_id.is_empty():
 		return {}
 	var object_data := _scene_object(object_id)
-	if object_data.is_empty():
+	if object_data.is_empty() or not _scene_object_cues_visible(object_data):
 		return {}
 	var title := str(object_data.get("label", "")).strip_edges()
 	var expanded := not selected_object_id.is_empty() and object_id == selected_object_id
@@ -8606,7 +8617,7 @@ func _update_object_label_accessibility() -> void:
 	var focus_id := hovered_object_id if not hovered_object_id.is_empty() else selected_object_id
 	var object_data := _scene_object(focus_id)
 	var full_label := str(object_data.get("label", "")).strip_edges()
-	tooltip_text = full_label
+	tooltip_text = full_label if _scene_object_cues_visible(object_data) else ""
 	accessibility_name = full_label if not full_label.is_empty() else "Environment scene"
 
 
@@ -9607,9 +9618,13 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 	if prop == "bed":
 		_draw_bed_prop(rect, selected)
 		return
+	var show_cues := _scene_object_cues_visible(object_data)
 	var accent := C_YELLOW if selected else C_TEAL
-	_draw_interactable_light(rect, accent, selected)
-	_draw_item_surface(rect, surface, accent)
+	if show_cues:
+		_draw_interactable_light(rect, accent, selected)
+	_draw_item_surface(rect, surface, accent if show_cues else C_SOFT)
+	if not show_cues:
+		return
 	var icon_rect := _centered_icon_rect(rect, 52.0, Vector2(0, -5))
 	var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
 	if icon_texture != null:
@@ -10357,7 +10372,8 @@ func _draw_event_speech_bubble(position: Vector2, accent: Color) -> void:
 
 func _draw_drink_prop(rect: Rect2, selected: bool) -> void:
 	var accent := C_TEAL if selected else C_AMBER
-	_draw_interactable_light(rect, accent, selected)
+	if selected:
+		_draw_interactable_light(rect, accent, true)
 	draw_rect(Rect2(rect.position + Vector2(8, rect.size.y * 0.58), Vector2(rect.size.x - 16, 18)), Color("#3a1c16"))
 	for i in range(3):
 		var x := rect.position.x + 28 + i * 24

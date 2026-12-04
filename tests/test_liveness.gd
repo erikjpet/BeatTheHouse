@@ -40,6 +40,10 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if not _check_item_selection_cues(environment_canvas):
+		quit(1)
+		return
+
 	var game_canvas: Control = GameSurfaceCanvasScript.new()
 	game_canvas.size = Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 	root.add_child(game_canvas)
@@ -140,5 +144,36 @@ func _schedules_full_rate_idle(canvas: Control) -> bool:
 	for tick in range(1, 13):
 		var status: Dictionary = canvas.call("debug_advance_idle_liveness", 1.0 / 60.0)
 		if int(status.get("surface_animation_redraw_count", 0)) != tick:
+			return false
+	return true
+
+
+func _check_item_selection_cues(canvas: Control) -> bool:
+	canvas.call("set_developer_slot_placement_mode", false)
+	var item := {"object_id": "item:fixture", "object_type": "item", "label": "Fixture", "focus_point": {"x": 0.3, "y": 0.65}}
+	var drink := {"object_id": "drink:fixture", "object_type": "drink", "label": "Fixture drink", "focus_point": {"x": 0.7, "y": 0.65}}
+	canvas.call("render_environment_snapshot", {
+		"id": "world_item_cues",
+		"interactable_objects": [item, drink],
+	})
+	for record: Dictionary in [item, drink]:
+		var offer: Dictionary = canvas.call("_scene_object", record["object_id"])
+		if offer.is_empty():
+			push_error("World item fixture was not composed.")
+			return false
+		canvas.call("set_selected_object", "")
+		canvas.call("_set_hovered_object", offer["id"])
+		if canvas.call("_scene_object_cues_visible", offer) or not canvas.call("_selected_object_info").is_empty() \
+			or not canvas.tooltip_text.is_empty():
+			push_error("Hover alone revealed world item cues.")
+			return false
+		canvas.call("set_selected_object", offer["id"])
+		var info: Dictionary = canvas.call("_selected_object_info")
+		if not canvas.call("_scene_object_cues_visible", offer) or info.get("object_id") != offer["id"]:
+			push_error("Selecting a world item did not reveal its cues and details.")
+			return false
+		canvas.call("set_selected_object", "")
+		if canvas.call("_scene_object_cues_visible", offer):
+			push_error("Clearing selection did not remove world item cues.")
 			return false
 	return true
