@@ -53,6 +53,7 @@ static func record(profile: String, kind: String, asset: Dictionary, custody: St
 	var definition := ticket_definition(asset) if paper else wrapper_definition(asset) if kind == "container" else int(asset.get("itemdef_id", 0))
 	var key := instance_key(profile, asset.get("copy_id", "") if paper else asset.get("instance_id", 0), paper)
 	if kind=="container" and asset.has("vendor_key"): key=instance_key(profile,asset.vendor_key)
+	if kind == "item" and asset.has("wrapper_item_key"): key = instance_key(profile,asset.wrapper_item_key)
 	var props := {}
 	for field in ["type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
 		if asset.has(field):

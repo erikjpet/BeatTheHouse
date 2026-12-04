@@ -1,6 +1,7 @@
 extends AcceptDialog
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 var host
 var game: GameModule
 var surface := GameSurfaceCanvas.new()
@@ -9,6 +10,11 @@ var status := Label.new()
 var mat := {}
 var ui := {}
 var ids: Array[String] = []
+var wrappers := {}
+var selected_wrapper := ""
+var wrapper_generation := 0
+var unpack := Button.new()
+var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
 var home_copy := ""
@@ -20,7 +26,14 @@ func install(app) -> void:
 	get_ok_button().text = "Put away"
 	var body := VBoxContainer.new()
 	add_child(body)
-	body.add_child(selector)
+	var picker := HBoxContainer.new()
+	body.add_child(picker)
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selector.allow_reselect = true
+	picker.add_child(selector)
+	picker.add_child(unpack)
+	unpack.hide()
+	unpack.pressed.connect(func(): _open_wrapper(wrapper_generation))
 	selector.item_selected.connect(_select)
 	body.add_child(surface)
 	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -34,6 +47,7 @@ func open_mat() -> void:
 	if run == null or run.is_terminal(): return
 	home = host.meta_session_active
 	home_copy = ""
+	selected_wrapper = ""
 	if host.current_game!=null and host.current_game.get_id()=="scratch_tickets" and host.current_screen==host.SCREEN_GAME:
 		var machine: Dictionary = run.current_environment.get("game_states",{}).get("scratch_tickets",{})
 		if not machine.get("tray_stack",[]).is_empty():
@@ -62,7 +76,7 @@ func open_mat() -> void:
 		game.call("_write_machine_state",mat,local,run,false)
 	waiting_for_tray = not home and _pending_delivery(run)
 	_list()
-	if not ids.is_empty() and _active_id().is_empty(): _select(0)
+	if selected_wrapper.is_empty() and _active_id().is_empty() and (not ids.is_empty() or not wrappers.is_empty()): _select(0)
 	_render()
 	var extent: Vector2 = host.get_viewport_rect().size * 0.94
 	popup_centered(Vector2i(minf(extent.x,940),minf(extent.y,565)))
@@ -72,7 +86,7 @@ func _process(_delta: float) -> void:
 	if _pending_delivery(host.run_state): return
 	waiting_for_tray = false
 	_list()
-	if not ids.is_empty() and _active_id().is_empty(): _select(0)
+	if selected_wrapper.is_empty() and _active_id().is_empty() and (not ids.is_empty() or not wrappers.is_empty()): _select(0)
 	_render()
 
 func _pending_delivery(run: RunState) -> bool:
@@ -101,12 +115,43 @@ func _list() -> void:
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		selector.add_item(Trade.label(held[id]))
+	wrappers.clear()
+	var service: MetaCollectionService = host.meta_collection_service
+	if home:
+		var shelf := service.ticket_shelf()
+		for bag: Dictionary in service.unopened_bags():
+			var id := str(bag.instance_id)
+			if not Cargo.Paper.PRODUCTS.has(bag.get("product","")): continue
+			if not shelf.container_leases.has(id) and not shelf.container_packed.has(id): wrappers[id] = bag
+	else:
+		for id: String in run.narrative_flags.get(Cargo.CARGO,{}):
+			var bag := Cargo.carried_wrapper(service,run,id)
+			if Cargo.Paper.PRODUCTS.has(bag.get("product","")): wrappers[id] = bag
+	for id: String in wrappers:
+		selector.add_item(str(wrappers[id].display_name))
+		selector.set_item_metadata(selector.item_count-1,id)
+	if wrappers.has(selected_wrapper):
+		selector.select(ids.size()+wrappers.keys().find(selected_wrapper))
+		return
+	selected_wrapper = ""
 	var active := ids.find(_active_id())
 	if active >= 0: selector.select(active)
-	if ids.is_empty(): selector.add_item("No tickets to scratch")
+	if ids.is_empty() and wrappers.is_empty(): selector.add_item("No tickets or sealed packs")
 
 func _select(index: int) -> void:
-	if index < 0 or index >= ids.size() or ids[index] == _active_id(): return
+	if index < 0 or index >= selector.item_count: return
+	selector.select(index)
+	var wrapper_id: Variant = selector.get_item_metadata(index)
+	wrapper_generation += 1
+	if wrapper_id is String and wrappers.has(wrapper_id):
+		selected_wrapper = wrapper_id
+		status.text = ""
+		_render()
+		return
+	selected_wrapper = ""
+	if index >= ids.size() or ids[index] == _active_id():
+		_render()
+		return
 	var run: RunState = host.run_state
 	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies[ids[index]].duplicate(true) if home else Trade.take(run,ids[index])
 	if ticket.is_empty(): return
@@ -119,15 +164,49 @@ func _select(index: int) -> void:
 	_save("Scratch mat saved.")
 	_render()
 
+func _open_wrapper(generation: int) -> void:
+	if not visible or generation != wrapper_generation or not wrappers.has(selected_wrapper): return
+	var service: MetaCollectionService = host.meta_collection_service
+	var result := service.open_shelf_ticket_product(int(selected_wrapper)) if home else Cargo.open_product(service,host.run_state,selected_wrapper,resolver)
+	status.text = str(result.message)
+	if not result.ok: return
+	selected_wrapper = ""
+	wrapper_generation += 1
+	if not home: _save("Opened ticket wrapper.")
+	_list()
+	var child_index := -1
+	if not result.get("tickets",[]).is_empty():
+		child_index = ids.find(str(result.tickets[0].copy_id))
+	elif not result.get("packs",[]).is_empty():
+		var child: Dictionary = result.packs[0]
+		var key := str(child.instance_id) if home else str(child.vendor_key)
+		if wrappers.has(key): child_index = ids.size()+wrappers.keys().find(key)
+	if child_index >= 0: _select(child_index)
+	status.text = str(result.message)
+	_render()
+	host._refresh()
+
+
 func _render() -> void:
 	var state := game.surface_state(host.run_state,mat,ui)
 	state.game_id = "scratch_tickets"
+	unpack.visible = wrappers.has(selected_wrapper)
+	if unpack.visible:
+		var wrapper: Dictionary = wrappers[selected_wrapper]
+		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
+		unpack.text = "Open "+str(spec.name).to_lower()
+		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":wrapper.display_name}
+		state.wrapper_generation = wrapper_generation
 	surface.render_game_snapshot(state)
 
 func _action(action: String,index: int,confirm: bool) -> void:
 	if action=="surface_back":
 		hide()
 		return
+	if action == "open_scratch_wrapper":
+		_open_wrapper(index)
+		return
+	if not selected_wrapper.is_empty(): return
 	var run: RunState = host.run_state
 	if action=="cash_in_tickets":
 		if home or not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
@@ -145,6 +224,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	host._refresh()
 
 func _pointer(action: String,index: int,phase: String,position: Vector2) -> void:
+	if not selected_wrapper.is_empty(): return
 	ui["surface_time_msec"] = Time.get_ticks_msec()
 	var cmd := game.surface_pointer_command(action,index,phase,position,ui,host.run_state,mat)
 	_apply(cmd)

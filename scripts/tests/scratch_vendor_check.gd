@@ -171,6 +171,10 @@ func _run() -> void:
 	check(run.narrative_flags[Stock.Cargo.CARGO].has(box),"Sealed purchase lost its wrapper")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	var booster_id: String = run.narrative_flags[Stock.BOXES].keys()[0]
+	desk._start_table_talk(booster_id,"Box","item")
+	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
 	desk._start_table_talk(id,"Ask","item")
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
@@ -225,6 +229,33 @@ func _run() -> void:
 	Stock.shop_sale(run,id,definitions,true)
 	check(before==run.bankroll and Trade.owned(run).has(id),"Shop accepted a scratched print")
 	mat._action("scratch_file_ticket",0,false)
+	check(mat.wrappers.has(booster_id),"Purchased booster was missing from the portable mat")
+	var foil_pack := ""
+	if mat.wrappers.has(booster_id):
+		mat._select(mat.ids.size()+mat.wrappers.keys().find(booster_id))
+		check(mat.selected_wrapper==booster_id and mat.unpack.visible,"Selecting a booster did not lay out the sealed wrapper")
+		await capture("booster-mat",mat)
+		var generation: int = mat.wrapper_generation
+		var point: Vector2 = mat.surface.local_position_for_surface_action("open_scratch_wrapper",generation)
+		click_fixture_at(mat.surface.get_global_transform()*point,mat)
+		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
+		var packs: Array = cargo.keys().filter(func(key): return str(key).begins_with(booster_id+"/pack/"))
+		var loot: Array = run.inventory.filter(func(item): return item is Dictionary and item.has("wrapper_collectible"))
+		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
+		check(packs.has(mat.selected_wrapper),"Opening the box did not put a sealed pack on the mat")
+		mat.surface.surface_action.emit("open_scratch_wrapper",generation,false)
+		for key: String in packs:
+			if cargo[key].get("guaranteed_foil",false): foil_pack = key
+		check(not foil_pack.is_empty() and mat.wrappers.has(foil_pack),"Opening the booster lost its guaranteed foil pack")
+		if mat.wrappers.has(foil_pack):
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
+			mat.unpack.pressed.emit()
+			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
+			check(minted.size()==3 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce three untouched prints with its foil")
+			check(minted.any(func(t): return t.copy_id==mat._active_id()),"Pack opening did not focus a new ticket for scratching")
+			var continued := RunState.new()
+			continued.from_dict(run.to_dict())
+			check(not Stock.Cargo.open_product(app.meta_collection_service,continued,foil_pack,mat.resolver).ok and Trade.owned(continued).has(mat._active_id()),"Continue reopened a consumed wrapper or discarded its print")
 	mat.hide()
 	var gas:=EnvironmentInstance.from_archetype(app.library.environment_archetype("gas_station_casino"),0,run.create_rng("gas"),app.library,run.challenge_config).to_dict()
 	gas.world_node_id="gas_station_casino"
@@ -307,13 +338,11 @@ func _run() -> void:
 	var count: int=app.meta_collection_service.unopened_bags().size()
 	Stock.Cargo.settle(app.meta_collection_service,run)
 	check(count>0 and count==app.meta_collection_service.unopened_bags().size(),"Victory did not return exactly one sealed purchase")
+	var kept: Array = app.meta_collection_service.unopened_bags().filter(func(b): return str(b.get("vendor_key","")).begins_with(booster_id+"/pack/"))
+	var kept_loot: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(a): return a.asset_id==app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,booster_id+"/item"))
+	check(kept.size()==3 and kept_loot.size()==1,"Victory did not preserve the remaining sealed packs and collection item exactly once")
 	var wrappers: Array=app.meta_collection_service.unopened_bags().filter(func(b):return b.get("vendor_key","")==box)
 	check(wrappers.size()==1 and app.meta_collection_service.collectible_inventory().assets.any(func(r):return r.asset_id==asset_key),"Wrapper identity changed on extraction")
-	if wrappers.size()==1:
-		var opening: Dictionary=app.meta_collection_service.open_bag(wrappers[0].instance_id)
-		check(opening.get("ok",false) and not opening.get("packs",[]).is_empty(),"Purchased wrapper did not open into packs")
-		var children: Array=app.meta_collection_service.collectible_inventory().assets.filter(func(r):return r.parent_asset_id==asset_key)
-		check(children.size()==opening.get("packs",[]).size()+1,"Vendor wrapper lost its rolled item or pack lineage")
 	app.open_meta_home()
 	var shelf: Dictionary=app.meta_collection_service.ticket_shelf()
 	var specimen: Dictionary=sealed.duplicate(true)
@@ -321,6 +350,25 @@ func _run() -> void:
 	shelf.copies[specimen.copy_id]=specimen
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
+	if wrappers.size()==1:
+		var bundle_id := str(wrappers[0].instance_id)
+		check(mat.wrappers.has(bundle_id),"Home mat did not offer the extracted bundle")
+		if mat.wrappers.has(bundle_id):
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
+			await capture("bundle-mat",mat)
+			mat.unpack.pressed.emit()
+			var children: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(r): return r.parent_asset_id==asset_key)
+			check(children.size()==3 and children.filter(func(r): return r.kind=="container").size()==2 and not mat.wrappers.has(bundle_id),"Home mat lost the bundle's two sealed packs or rolled item")
+	if not kept.is_empty():
+		var kept_id := str(kept[0].instance_id)
+		check(mat.wrappers.has(kept_id),"Returned pack was missing from the home scratch mat")
+		if mat.wrappers.has(kept_id):
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
+			mat.unpack.pressed.emit()
+			var home_print := str(mat._active_id())
+			app.meta_collection_service.load()
+			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies
+			check(app.meta_collection_service.sealed_container(int(kept_id)).is_empty() and copies.has(home_print) and copies.values().filter(func(t): return t.get("source_vendor_key","")==kept[0].vendor_key).size()==3,"Home opening did not persist exactly three copies and consume the pack")
 	var index: int=mat.ids.find(specimen.copy_id)
 	check(mat.visible and index>=0,"Home inventory could not inspect a shelf print")
 	if index>=0:
@@ -329,7 +377,19 @@ func _run() -> void:
 		mat.hide()
 		app.meta_collection_service.load()
 		check(Trade.condition(app.meta_collection_service.ticket_shelf().copies[specimen.copy_id])!="Untouched","Home shelf lost the scratched foil on reload")
-	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil and sealed ownership")
+	if kept.size()>1:
+		var packed: Dictionary = kept[1]
+		app.meta_collection_service.pack_container(int(packed.instance_id))
+		var next := RunState.new()
+		next.start_new("MAT-NEXT")
+		next.narrative_flags.scratch_run_token = "MAT-NEXT"
+		Stock.Cargo.check_out(app.meta_collection_service,next,1)
+		var opening := Stock.Cargo.open_product(app.meta_collection_service,next,str(packed.instance_id),mat.resolver)
+		check(opening.ok and opening.get("tickets",[]).size()==3 and not Stock.Cargo.open_product(app.meta_collection_service,next,str(packed.instance_id),mat.resolver).ok,"Next run could not open the packed shelf copy exactly once")
+		next.run_status=RunState.RUN_STATUS_ENDED
+		Stock.Cargo.settle(app.meta_collection_service,next)
+		check(app.meta_collection_service.sealed_container(int(packed.instance_id)).is_empty(),"Opened loan remained sealed at home")
+	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil, mat unpacking, save and next-run ownership")
 	quit(1 if failures else 0)
 
 func settle(stage) -> void:
@@ -340,26 +400,27 @@ func settle(stage) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 
-func capture(stem: String) -> void:
+func capture(stem: String, viewport: Viewport = null) -> void:
 	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless":return
 	await process_frame
 	await RenderingServer.frame_post_draw
-	var img:=root.get_texture().get_image()
+	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
 
 func click_fixture(view: Control) -> void:
 	click_fixture_at(view.get_global_rect().get_center())
 
-func click_fixture_at(point: Vector2) -> void:
+func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
+	var target := viewport if viewport else root
 	var button := InputEventMouseButton.new()
 	button.position = point
 	button.button_index = MOUSE_BUTTON_LEFT
 	button.pressed = true
-	root.push_input(button, true)
+	target.push_input(button, true)
 	button = button.duplicate()
 	button.pressed = false
-	root.push_input(button, true)
+	target.push_input(button, true)
 
 func click_prop(view: Control,kind: String,id: String) -> void:
 	for hit: Dictionary in view.hits:

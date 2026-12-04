@@ -3,6 +3,8 @@ extends RefCounted
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const CARGO := "sealed_container_cargo"
+const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const OPENED := "opened_ticket_wrappers"
 const LOANS := "sealed_container_loans"
 
 
@@ -27,6 +29,51 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 	run.narrative_flags[LOANS] = loans
 
 
+static func carried_wrapper(service: MetaCollectionService, run: RunState, id: String) -> Dictionary:
+	var cargo: Dictionary = run.narrative_flags.get(CARGO,{})
+	var bag: Dictionary = cargo.get(id,{})
+	if bag.is_empty(): return {}
+	var shelf := service.ticket_shelf()
+	if str(bag.get("vendor_key","")) == id:
+		return {} if shelf.container_returns.has(id) else bag
+	var token: String = run.narrative_flags.get("scratch_run_token","")
+	if token.is_empty() or shelf.container_leases.get(id,"") != token: return {}
+	return service.sealed_container(int(id))
+
+
+static func open_product(service: MetaCollectionService, run: RunState, id: String, resolver: CollectionItemResolver) -> Dictionary:
+	var bag := carried_wrapper(service,run,id)
+	if run.is_terminal() or not Paper.PRODUCTS.has(bag.get("product","")):
+		return {"ok":false,"message":"That wrapper is unavailable."}
+	var cargo: Dictionary = run.narrative_flags[CARGO]
+	var result := {"ok":true,"tickets":[],"packs":[]}
+	if bag.product == "pack":
+		var tickets := Paper.mint_pack(bag)
+		if tickets.size() != 3: return {"ok":false,"message":"The ticket edition is unavailable."}
+		for ticket: Dictionary in tickets: Trade.pocket(run,ticket)
+		result.tickets = tickets
+		result.message = "Opened three untouched tickets."
+	else:
+		var contents := Paper.roll_contents(bag,resolver,RngStream.new(),true)
+		if contents.is_empty(): return {"ok":false,"message":"The box edition is unavailable."}
+		var bonus: Dictionary = contents.item
+		var gear := resolver.resolve_run_item(bonus)
+		gear.id = "wrapped/"+str(bonus.wrapper_item_key)
+		gear.wrapper_collectible = bonus
+		run.inventory.append(gear)
+		run.invalidate_inventory_effect_cache()
+		for child: Dictionary in contents.packs:
+			cargo[child.vendor_key] = child
+		result.packs = contents.packs
+		result.message = "%s and %d sealed packs." % [gear.display_name,contents.packs.size()]
+	cargo.erase(id)
+	if bag.get("vendor_key","") == id:
+		var opened: Dictionary = run.narrative_flags.get(OPENED,{})
+		opened[id] = true
+		run.narrative_flags[OPENED] = opened
+	return result
+
+
 static func reconcile(service: MetaCollectionService, run: RunState) -> bool:
 	var shelf := service.ticket_shelf()
 	var token: String = run.narrative_flags.scratch_run_token
@@ -36,6 +83,14 @@ static func reconcile(service: MetaCollectionService, run: RunState) -> bool:
 		if cargo[key].has("vendor_key") and shelf.container_returns.has(str(key)):
 			cargo.erase(key)
 			changed = true
+	var removed_gear := false
+	for gear in run.inventory.duplicate():
+		if gear is Dictionary and gear.has("wrapper_collectible") and shelf.container_returns.has(gear.wrapper_collectible.wrapper_item_key):
+			run.inventory.erase(gear)
+			removed_gear = true
+	if removed_gear:
+		run.invalidate_inventory_effect_cache()
+		changed = true
 	for id: String in run.narrative_flags.get(LOANS, []):
 		if shelf.container_leases.get(id, "") == token:
 			continue
@@ -53,7 +108,19 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
 	var token := str(run.narrative_flags.get("scratch_run_token", ""))
 	var changed := false
+	for id in run.narrative_flags.get(OPENED,{}):
+		if not shelf.container_returns.has(id):
+			shelf.container_returns[id] = true
+			changed = true
 	if run.run_status == RunState.RUN_STATUS_ENDED:
+		for gear in run.inventory:
+			if not gear is Dictionary or not gear.has("wrapper_collectible"): continue
+			var bonus: Dictionary = gear.wrapper_collectible
+			var key := str(bonus.wrapper_item_key)
+			if shelf.container_returns.has(key): continue
+			if not service.grant_instance(bonus).is_empty():
+				shelf.container_returns[key] = true
+				changed = true
 		for id in cargo:
 			var box: Dictionary = cargo[id]
 			if str(box.get("vendor_key",""))!=str(id) or shelf.container_returns.has(str(id)): continue

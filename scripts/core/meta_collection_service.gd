@@ -233,12 +233,14 @@ func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {})
 	if not receipt.is_empty() and ticket_shelf().reward_receipts.has(receipt):
 		return ticket_shelf().reward_receipts[receipt].duplicate(true)
 	var bag := metadata.duplicate(true)
+	if bag.has("vendor_key") and not bag.has("instance_id"):
+		bag["roll_instance"] = TicketCollection.roll_instance(bag)
 	bag["schema_version"] = SCHEMA_VERSION
 	bag["instance_id"] = _take_next_instance_id()
 	bag["bagdef_id"] = bagdef_id
 	bag["rng_seed"] = rng_seed
 	if bag.has("product") and not bag.has("opening_seed"):
-		bag["opening_seed"] = "%s/%d" % [rng_seed, int(bag.instance_id)]
+		bag["opening_seed"] = "%s/%d" % [rng_seed, TicketCollection.roll_instance(bag)]
 	var asset_def := Collectibles.wrapper_definition(bag)
 	if asset_def > 0:
 		ticket_shelf().discovered_assets[str(asset_def)] = true
@@ -360,6 +362,12 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 		var bag: Dictionary = cargo[key]
 		if str(bag.get("vendor_key",""))==str(key) and not shelf.container_returns.has(str(key)):
 			assets.append(Collectibles.record(profile,"container",bag,"in_run"))
+	if active_run != null:
+		for gear in active_run.inventory:
+			if gear is Dictionary and gear.has("wrapper_collectible"):
+				var bonus: Dictionary = gear.wrapper_collectible
+				if not shelf.container_returns.has(str(bonus.wrapper_item_key)):
+					assets.append(Collectibles.record(profile,"item",bonus,"in_run"))
 	for key in owned:
 		if not shelf.copies.has(key):
 			assets.append(Collectibles.record(profile,"ticket",owned[key],"in_run"))
@@ -489,44 +497,18 @@ func open_bag(instance_id: int) -> Dictionary:
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
 	if child_count > 0 and bags.size() - 1 + child_count > maxi(12, ticket_capacity()):
 		return {"ok": false, "message": "Make room on the Bag Shelf for %d packs." % child_count}
-	var resolver: Variant = _collection_resolver()
-	var options: Array = resolver.bag_item_options_for_bag(int(bag.get("bagdef_id", -1)))
-	if options.is_empty():
-		return {"ok": false, "message": "That bag definition has no item options."}
+	var resolver := _collection_resolver()
 	var rng := _meta_rng()
-	if child_count > 0:
-		rng.configure(RunState.text_to_seed("wrapped-item/%s/%d" % [bag.rng_seed, instance_id]))
-	var option_index := rng.randi_range(0, options.size() - 1)
-	var definition := JsonCoerceScript._copy_dict(options[option_index])
-	var reveal_seed := "%s|bag:%d|itemdef:%d|state:%d" % [
-		str(bag.get("rng_seed", "meta")),
-		instance_id,
-		int(definition.get("itemdef_id", 0)),
-		rng.state_value,
-	]
+	var contents := TicketCollection.roll_contents(bag,resolver,rng)
+	if contents.is_empty(): return {"ok":false,"message":"That bag definition has no item options."}
+	var definition: Dictionary = contents.definition
 	bags.remove_at(bag_index)
 	_store["unopened_bags"] = bags
-	if child_count == 0:
-		_store["meta_rng"] = rng.snapshot()
-	var rolled: Dictionary = resolver.roll_instance(int(definition.get("itemdef_id", -1)), reveal_seed)
-	rolled["source"] = str(bag.get("source", "bag"))
-	rolled["source_id"] = str(bag.get("source_id", ""))
-	rolled["source_bag_instance_id"] = instance_id
-	if bag.has("vendor_key"): rolled["source_vendor_key"]=bag.vendor_key
-	rolled["source_rng_seed"] = str(bag.get("rng_seed", ""))
-	var granted := grant_instance(rolled)
+	if child_count == 0: _store["meta_rng"] = rng.snapshot()
+	var granted := grant_instance(contents.item)
 	var children := []
-	for i in child_count:
-		var key := "%s/%d/pack%d" % [bag.rng_seed, instance_id, i]
-		var wrapper := TicketCollection.metadata("pack", key, bag.edition)
-		wrapper["source"] = bag.display_name
-		wrapper["source_bag_instance_id"] = instance_id
-		if bag.has("vendor_key"): wrapper["source_vendor_key"]=bag.vendor_key
-		wrapper["opening_seed"] = "%s/pack%d" % [bag.get("opening_seed", "%s/%d" % [bag.rng_seed, instance_id]), i]
-		wrapper["guaranteed_foil"] = product == "booster" and i == RunState.text_to_seed(str(bag.rng_seed) + "/foil") % child_count
-		if wrapper.guaranteed_foil:
-			wrapper.contents += " · 1 guaranteed foil"
-		children.append(grant_bag(int(bag.bagdef_id), key, wrapper))
+	for wrapper: Dictionary in contents.packs:
+		children.append(grant_bag(int(bag.bagdef_id),wrapper.rng_seed,wrapper))
 	var run_item: Dictionary = resolver.resolve_run_item(granted)
 	var reveal := {
 		"bag": bag.duplicate(true),
@@ -545,6 +527,19 @@ func open_bag(instance_id: int) -> Dictionary:
 		"run_item": run_item,
 		"reveal": reveal,
 	}
+
+
+func open_shelf_ticket_product(id: int) -> Dictionary:
+	if not TicketCollection.PRODUCTS.has(sealed_container(id).get("product","")):
+		return {"ok":false,"message":"That wrapper is unavailable."}
+	var before := snapshot()
+	var result := open_bag(id)
+	if result.ok and save() != OK:
+		_store = before
+		_rebuild_owned_instance_index()
+		_state_revision += 1
+		return {"ok":false,"message":"Could not save the opening. The wrapper is still sealed."}
+	return result
 
 
 func housing_tier() -> String:

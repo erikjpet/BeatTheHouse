@@ -50,7 +50,7 @@ static func buy_box(run: RunState,id: String,displayed: int,period: int,definiti
 	boxes.erase(id)
 	run.narrative_flags[Cargo.CARGO] = cargo
 	run.change_bankroll(-price)
-	return "Bought sealed for $%d. Bring it home with a win." % price
+	return "Bought sealed for $%d. Open it on your scratch mat or bring it home with a win." % price
 
 static func shop_sale(run: RunState, id: String, definitions: Array, merchant_available: bool) -> String:
 	if not merchant_available or run.is_terminal(): return "Find an open shop counter."

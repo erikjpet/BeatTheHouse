@@ -284,6 +284,13 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 			surface.surface_label_centered("Cash filed winners",cash_rect,11,C_WHITE)
 			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
 		return true
+	if state.has("scratch_wrapper"):
+		var counter := Rect2(Vector2(12,14),SURFACE_DESIGN_SIZE-Vector2(24,28))
+		_draw_counter_mat(surface,counter)
+		var bounds := counter.grow_individual(-64,-36,-64,-32)
+		var art: Rect2 = preload("res://scripts/ui/scratch_vendor_item_art.gd").draw(surface,state.scratch_wrapper,bounds,false)
+		surface.surface_add_hit(art,"open_scratch_wrapper",int(state.wrapper_generation))
+		return true
 	surface.surface_label("TICKET WALLET",Vector2(50,125),18,C_YELLOW)
 	surface.surface_label("Scrub the foil or clear all.",Vector2(50,158),10,C_WHITE)
 	surface.surface_label("Click a revealed print to file it.",Vector2(50,179),10,C_SOFT)
@@ -1902,12 +1909,12 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 		surface.surface_add_drag_hit(art_frame.grow(2), SCRUB_ACTION, 0)
 
 
-func _draw_counter_mat(surface) -> void:
-	surface.draw_rect(PLAY_SURFACE_RECT, Color("#201a17"))
+func _draw_counter_mat(surface, rect: Rect2 = PLAY_SURFACE_RECT) -> void:
+	surface.draw_rect(rect, Color("#201a17"))
 	for stripe in range(11):
-		var y := PLAY_SURFACE_RECT.position.y + 10.0 + float(stripe) * 34.0
-		surface.draw_line(Vector2(PLAY_SURFACE_RECT.position.x + 6, y), Vector2(PLAY_SURFACE_RECT.end.x - 6, y), Color(0.50, 0.36, 0.25, 0.09), 1)
-	surface.draw_rect(PLAY_SURFACE_RECT, Color("#6f5641"), false, 2)
+		var y := rect.position.y + 10.0 + float(stripe) * 34.0
+		surface.draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(0.50, 0.36, 0.25, 0.09), 1)
+	surface.draw_rect(rect, Color("#6f5641"), false, 2)
 
 
 func _draw_queue_stack(surface, state: Dictionary) -> void:
@@ -1995,6 +2002,8 @@ func _draw_surface_hud(surface, state: Dictionary) -> void:
 
 
 func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: float) -> void:
+	if not str(ticket.get("type_id","")).is_empty():
+		rect = _ticket_art_frame(ticket,rect)
 	var face := _dict_ref(ticket.get("face", {}))
 	var palette := _dict_ref(face.get("palette", ticket.get("palette", {})))
 	var paper := Color(str(palette.get("paper", "#fff2c7")))

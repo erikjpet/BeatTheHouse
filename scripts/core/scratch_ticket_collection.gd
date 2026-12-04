@@ -75,11 +75,51 @@ static func remember(shelf: Dictionary, id: String, ticket: Dictionary) -> void:
 	shelf.discoveries["%s/%s/%s" % [ticket.type_id, ticket.edition, bool(ticket.get("foil", false))]] = true
 
 
+# A run purchase has a stable wrapper key before it receives a shelf instance number.
+static func roll_instance(bag: Dictionary) -> int:
+	return int(bag.get("roll_instance", bag.get("instance_id", 0)))
+
+
+static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng: RngStream, in_run: bool = false) -> Dictionary:
+	var options := resolver.bag_item_options_for_bag(int(bag.bagdef_id))
+	if options.is_empty(): return {}
+	var seed := str(bag.get("rng_seed","meta"))
+	var number := roll_instance(bag)
+	var seed_text := "%s/%d" % [seed,number]
+	var count := int(PRODUCTS.get(bag.get("product",""),{}).get("packs",0))
+	if count > 0: rng.configure(RunState.text_to_seed("wrapped-item/"+seed_text))
+	var definition: Dictionary = options[rng.randi_range(0,options.size()-1)]
+	var reveal_seed := "%s|bag:%d|itemdef:%d|state:%d" % [seed,number,definition.itemdef_id,rng.state_value]
+	var rolled := resolver.roll_instance(int(definition.itemdef_id),reveal_seed)
+	rolled.merge({"source":bag.get("source","bag"),"source_id":bag.get("source_id",""),
+		"source_bag_instance_id":int(bag.get("instance_id",0)),"source_rng_seed":seed},true)
+	if bag.has("vendor_key"): rolled.source_vendor_key = bag.vendor_key
+	var parent := str(bag.get("vendor_key",bag.get("instance_id",0)))
+	var stable_keys := in_run or bag.has("vendor_key")
+	if count > 0 and stable_keys: rolled.wrapper_item_key = parent+"/item"
+	var children := []
+	for i in count:
+		var key := "%s/pack%d" % [seed_text,i]
+		var child := metadata("pack",key,bag.edition)
+		child.merge({"rng_seed":key,"bagdef_id":bag.bagdef_id,"source":bag.display_name,
+			"source_bag_instance_id":int(bag.get("instance_id",0)),
+			"opening_seed":"%s/pack%d" % [bag.get("opening_seed",seed_text),i]})
+		if stable_keys:
+			child.vendor_key = "%s/pack/%d" % [parent,i]
+			child.roll_instance = 0
+		if bag.has("vendor_key"): child.source_vendor_key = bag.vendor_key
+		child.guaranteed_foil = bag.product == "booster" and i == RunState.text_to_seed(str(seed)+"/foil") % count
+		if child.guaranteed_foil: child.contents += " · 1 guaranteed foil"
+		children.append(child)
+	return {"definition":definition,"item":rolled,"packs":children}
+
+
 static func mint_pack(bag: Dictionary) -> Array:
 	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_tickets.json"))
 	var module: Variant = load("res://scripts/games/scratch_tickets.gd").new()
 	var result := []
-	var seed_key := "%s/%d" % [bag.rng_seed, bag.instance_id]
+	var number := roll_instance(bag)
+	var seed_key := "%s/%d" % [bag.rng_seed, number]
 	var roll_key := str(bag.get("opening_seed", seed_key))
 	var foil_index := RunState.text_to_seed(roll_key + "/foil") % 3
 	for i in 3:
@@ -96,8 +136,9 @@ static func mint_pack(bag: Dictionary) -> Array:
 		var rng := RngStream.new()
 		rng.configure(RunState.text_to_seed(roll + "/prize"))
 		var ticket: Dictionary = module._roll_ticket(definition, rng, 0, id, false)
-		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + int(bag.instance_id) * 3 + i,
-			"collection": "Roadside Lottery", "source": bag.display_name, "source_bag_instance_id": int(bag.instance_id), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
+		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
+			"collection": "Roadside Lottery", "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
+		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
 		result.append(ticket)
 	return result
 

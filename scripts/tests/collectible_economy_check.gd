@@ -119,10 +119,10 @@ func _run() -> void:
 	app._refresh()
 	app.ticket_desk.open()
 	var previous_table: Control = app.ticket_desk.table_view
-	var old_text: String = previous_table.clock_text
+	var old_text: String = app.ticket_desk._market_clock_text(run)
 	run.advance_game_clock_minutes(1)
 	app.ticket_desk.tick_market(run)
-	check(app.ticket_desk.table_view == previous_table and previous_table.clock_text != old_text, "An unchanged bid replaced the focused trading controls")
+	check(app.ticket_desk.table_open() and app.ticket_desk.table_view == previous_table and app.ticket_desk._market_clock_text(run) != old_text, "An unchanged bid replaced the focused trading controls")
 	app.ticket_desk.close_table()
 	var quote := int(app.ticket_desk.table_items[str(pack.instance_id)].price)
 	var period := int(Paper.Trade.set_for(run).period)

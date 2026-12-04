@@ -36,10 +36,11 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 Offer packs alongside bags in the existing victory reward choice. Weight bundles
 and boxes toward rarer reward tiers. Add limited sealed stock at Sal's for gold
-and a gold quote for selling unopened products. Use the Bag Shelf and opening
-reel for all four. Opening a box reveals its item and packs. Each pack can be
-opened later or sold sealed. Show the edition, pack count, and guarantees before
-opening. Punchline trades use run cash.
+and a gold quote for selling unopened products. Open a bundle or booster on the
+inventory scratch mat in a run or at home to reveal its item and sealed packs.
+Sell a pack sealed or open it on the mat to scratch its three tickets. The Bag
+Shelf and opening reel also accept these products. Show the edition, pack count,
+and guarantees before opening. Punchline trades use run cash.
 
 ### Implementation
 
