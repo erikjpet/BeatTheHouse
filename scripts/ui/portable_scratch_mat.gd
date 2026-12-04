@@ -1,4 +1,7 @@
-extends AcceptDialog
+extends Window
+
+const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
+const Art := preload("res://scripts/ui/ui_art.gd")
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
@@ -13,34 +16,111 @@ var ids: Array[String] = []
 var wrappers := {}
 var selected_wrapper := ""
 var wrapper_generation := 0
-var unpack := Button.new()
+var primary_button := Button.new()
 var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
 var home_copy := ""
 
+var cash := Button.new()
+var heading := Label.new()
+var put_away := Button.new()
+var primary_action := ""
+var last_hint := ""
+
 func install(app) -> void:
 	host = app
+	visible = false
+	borderless = true
+	transient = true
+	exclusive = true
+	unresizable = true
+	title = "Scratch mat"
 	app.add_child(self)
-	title = "Inventory · Scratch tickets"
-	get_ok_button().text = "Put away"
+	var panel := PanelContainer.new()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := VisualStyle.pixel_box(VisualStyle.DARK_2,VisualStyle.AMBER,1)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: frame.set_content_margin(side,10)
+	panel.add_theme_stylebox_override("panel",frame)
 	var body := VBoxContainer.new()
-	add_child(body)
+	body.add_theme_constant_override("separation",8)
+	panel.add_child(body)
 	var picker := HBoxContainer.new()
+	picker.add_theme_constant_override("separation",10)
 	body.add_child(picker)
+	var emblem := TextureRect.new()
+	emblem.texture = Art.icon("wallet")
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.custom_minimum_size.x = 32
+	picker.add_child(emblem)
+	heading.text = title
+	heading.add_theme_color_override("font_color",VisualStyle.color("yellow"))
+	heading.add_theme_font_size_override("font_size",VisualStyle.TYPE_TITLE)
+	picker.add_child(heading)
 	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selector.fit_to_longest_item = false
+	selector.clip_text = true
 	selector.allow_reselect = true
+	selector.accessibility_name = "Choose a ticket or sealed product"
+	MatStyle.button(selector)
+	selector.get_popup().add_theme_stylebox_override("panel",VisualStyle.state_box("normal"))
+	selector.get_popup().add_theme_stylebox_override("hover",VisualStyle.state_box("selected"))
 	picker.add_child(selector)
-	picker.add_child(unpack)
-	unpack.hide()
-	unpack.pressed.connect(func(): _open_wrapper(wrapper_generation))
 	selector.item_selected.connect(_select)
+	MatStyle.button(put_away)
+	Art.apply_control_icon(put_away,"close","Put away scratch mat",20,true)
+	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
+	put_away.pressed.connect(hide)
+	picker.add_child(put_away)
 	body.add_child(surface)
 	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
-	body.add_child(status)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation",10)
+	body.add_child(footer)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_font_size_override("font_size",VisualStyle.TYPE_BODY_LARGE)
+	status.add_theme_color_override("font_color",VisualStyle.SOFT)
+	footer.add_child(status)
+	MatStyle.button(cash)
+	cash.text = "Cash in winners"
+	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
+	footer.add_child(cash)
+	MatStyle.button(primary_button,true)
+	primary_button.pressed.connect(_primary_pressed)
+	footer.add_child(primary_button)
+	close_requested.connect(hide)
+	window_input.connect(_window_input)
+	app.get_viewport().size_changed.connect(_resize_if_open)
 	visibility_changed.connect(_visibility)
+
+
+func _window_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not selector.get_popup().visible:
+		set_input_as_handled()
+		hide()
+
+
+func _resize_if_open() -> void:
+	if visible: _fit_window()
+
+
+func _fit_window() -> void:
+	var extent: Vector2 = host.get_viewport_rect().size * 0.96
+	heading.visible = extent.x >= 530
+	size = Vector2i(minf(extent.x,1050),minf(extent.y,610))
+	move_to_center()
+
+
+func _primary_pressed() -> void:
+	if primary_action == "open_scratch_wrapper":
+		_open_wrapper(wrapper_generation)
+	elif not primary_action.is_empty():
+		_action(primary_action,0,false)
 
 func open_mat() -> void:
 	var run: RunState = host.run_state
@@ -78,8 +158,9 @@ func open_mat() -> void:
 	_list()
 	if selected_wrapper.is_empty() and _active_id().is_empty() and (not ids.is_empty() or not wrappers.is_empty()): _select(0)
 	_render()
-	var extent: Vector2 = host.get_viewport_rect().size * 0.94
-	popup_centered(Vector2i(minf(extent.x,940),minf(extent.y,565)))
+	_fit_window()
+	popup_centered(size)
+	selector.grab_focus()
 
 func _process(_delta: float) -> void:
 	if not visible or not waiting_for_tray: return
@@ -141,11 +222,11 @@ func _list() -> void:
 func _select(index: int) -> void:
 	if index < 0 or index >= selector.item_count: return
 	selector.select(index)
+	status.text = ""
 	var wrapper_id: Variant = selector.get_item_metadata(index)
 	wrapper_generation += 1
 	if wrapper_id is String and wrappers.has(wrapper_id):
 		selected_wrapper = wrapper_id
-		status.text = ""
 		_render()
 		return
 	selected_wrapper = ""
@@ -182,7 +263,7 @@ func _open_wrapper(generation: int) -> void:
 		var key := str(child.instance_id) if home else str(child.vendor_key)
 		if wrappers.has(key): child_index = ids.size()+wrappers.keys().find(key)
 	if child_index >= 0: _select(child_index)
-	status.text = str(result.message)
+	status.text = "Opened three tickets." if not result.get("tickets",[]).is_empty() else str(result.message)
 	_render()
 	host._refresh()
 
@@ -190,13 +271,34 @@ func _open_wrapper(generation: int) -> void:
 func _render() -> void:
 	var state := game.surface_state(host.run_state,mat,ui)
 	state.game_id = "scratch_tickets"
-	unpack.visible = wrappers.has(selected_wrapper)
-	if unpack.visible:
+	state.surface_controls_native = false
+	state.surface_renderer_opaque = true
+	state.scratch_mat_print_count = ids.size()
+	state.scratch_mat_sealed_count = wrappers.size()
+	var ticket: Dictionary = state.get("scratch_ticket",{})
+	primary_action = ""
+	var tip := "Choose a ticket or sealed pack from your inventory."
+	if wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
-		unpack.text = "Open "+str(spec.name).to_lower()
-		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":wrapper.display_name}
+		primary_button.text = "Open "+str(spec.name).to_lower()
+		primary_action = "open_scratch_wrapper"
+		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,
+			"edition":wrapper.get("edition","Original"),"contents":wrapper.get("contents",spec.contents)}
 		state.wrapper_generation = wrapper_generation
+		tip = "Click the wrapper to open it."
+	elif not ticket.is_empty():
+		var ready := bool(ticket.get("result_ready",false))
+		primary_action = "scratch_file_ticket" if ready else "scratch_all"
+		primary_button.text = "File ticket" if ready else "Clear all"
+		tip = "Click the ticket to file it." if ready else "Drag across the foil to scratch."
+	elif ids.is_empty() and wrappers.is_empty():
+		tip = "Tickets and sealed packs you collect appear here."
+	primary_button.visible = not primary_action.is_empty()
+	cash.visible = selected_wrapper.is_empty() and int(state.scratch_winner_count)>0
+	if status.text.is_empty() or status.text == last_hint:
+		status.text = tip
+	last_hint = tip
 	surface.render_game_snapshot(state)
 
 func _action(action: String,index: int,confirm: bool) -> void:

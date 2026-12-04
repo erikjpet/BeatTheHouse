@@ -9,6 +9,7 @@ const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_mo
 const BackgroundRendererScript := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 const IconRendererScript := preload("res://scripts/games/scratch_ticket_icon_renderer.gd")
 const FoilRendererScript := preload("res://scripts/games/scratch_ticket_foil_renderer.gd")
+const MatRenderer := preload("res://scripts/games/scratch_mat_renderer.gd")
 const MaskScript := preload("res://scripts/games/scratch_ticket_mask.gd")
 const MachineRendererScript := preload("res://scripts/games/scratch_ticket_machine_renderer.gd")
 const DELIVERY_VAN_LEAD_MINUTES := 12
@@ -41,8 +42,8 @@ const MACHINE_RECT := Rect2(18, 13, 278, 404)
 const PLAY_SURFACE_RECT := Rect2(306, 48, 586, 370)
 const DEFAULT_TICKET_RECT := Rect2(422, 54, 354, 356)
 const STATUS_HUD_RECT := Rect2(306, 8, 460, 34)
-const WIN_PILE_RECT := Rect2(318, 184, 82, 54)
-const LOSS_PILE_RECT := Rect2(318, 292, 82, 54)
+const WIN_PILE_RECT := Rect2(33, 331, 82, 56)
+const LOSS_PILE_RECT := Rect2(131, 331, 82, 56)
 const BIG_WIN_THRESHOLD := 100
 const COLLECTION_TOTAL := 7
 const DEFAULT_BRUSH_RADIUS := 15.0
@@ -284,21 +285,14 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 			surface.surface_label_centered("Cash filed winners",cash_rect,11,C_WHITE)
 			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
 		return true
+	MatRenderer.draw_counter(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE))
 	if state.has("scratch_wrapper"):
-		var counter := Rect2(Vector2(12,14),SURFACE_DESIGN_SIZE-Vector2(24,28))
-		_draw_counter_mat(surface,counter)
-		var bounds := counter.grow_individual(-64,-36,-64,-32)
-		var art: Rect2 = preload("res://scripts/ui/scratch_vendor_item_art.gd").draw(surface,state.scratch_wrapper,bounds,false)
-		surface.surface_add_hit(art,"open_scratch_wrapper",int(state.wrapper_generation))
+		MatRenderer.wrapper(surface,state)
 		return true
-	surface.surface_label("TICKET WALLET",Vector2(50,125),18,C_YELLOW)
-	surface.surface_label("Scrub the foil or clear all.",Vector2(50,158),10,C_WHITE)
-	surface.surface_label("Click a revealed print to file it.",Vector2(50,179),10,C_SOFT)
-	var bin := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
-	surface.draw_rect(bin,Color("#392b32"))
-	surface.surface_label_centered("DISCARD",bin,8,C_SOFT)
+	var ticket := _dict_ref(state.get("scratch_ticket",{}))
+	MatRenderer.ticket_slip(surface,state,_ticket_play_label(str(ticket.get("type_id","")),{}))
+	MatRenderer.discard(surface,MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT),bool(state.get("scratch_trash_armed",false)))
 	_draw_ticket(surface,state,render_context)
-	_draw_surface_hud(surface,state)
 	_draw_file_animation(surface,state)
 	return true
 
@@ -1880,7 +1874,6 @@ func _draw_compact_tab(surface, rect: Rect2, label: String, action: String, sele
 func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -> void:
 	var ticket := _dict_ref(state.get("scratch_ticket", {}))
 	_configure_active_ticket_layout(ticket, bool(state.get("scratch_compact_mode", false)))
-	_draw_counter_mat(surface)
 	_draw_result_piles(surface, state)
 	_draw_queue_stack(surface, state)
 	if ticket.is_empty():
@@ -1903,18 +1896,9 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
 	if bool(ticket.get("result_ready", false)):
-		surface.surface_draw_ready_badge(art_frame, "CLICK TO FILE")
 		surface.surface_add_exact_invisible_hit(art_frame, FILE_TICKET_ACTION, 0)
 	else:
 		surface.surface_add_drag_hit(art_frame.grow(2), SCRUB_ACTION, 0)
-
-
-func _draw_counter_mat(surface, rect: Rect2 = PLAY_SURFACE_RECT) -> void:
-	surface.draw_rect(rect, Color("#201a17"))
-	for stripe in range(11):
-		var y := rect.position.y + 10.0 + float(stripe) * 34.0
-		surface.draw_line(Vector2(rect.position.x + 6, y), Vector2(rect.end.x - 6, y), Color(0.50, 0.36, 0.25, 0.09), 1)
-	surface.draw_rect(rect, Color("#6f5641"), false, 2)
 
 
 func _draw_queue_stack(surface, state: Dictionary) -> void:
@@ -1933,72 +1917,23 @@ func _draw_queue_stack(surface, state: Dictionary) -> void:
 
 
 func _draw_result_piles(surface, state: Dictionary) -> void:
-	var winners := _array_ref(state.get("scratch_winner_pile", []))
-	var winner_count := int(state.get("scratch_winner_count", winners.size()))
-	_draw_result_pile(surface, winners, WIN_PILE_RECT, true, winner_count)
-	var cash_in_rect := Rect2(WIN_PILE_RECT.position - Vector2(2, 36), Vector2(WIN_PILE_RECT.size.x + 4, 30))
-	surface.draw_rect(cash_in_rect, Color("#17644c") if winner_count > 0 else Color("#252a2f"))
-	surface.draw_rect(cash_in_rect, Color("#69efb3") if winner_count > 0 else Color("#586260"), false, 2)
-	surface.surface_label_centered("CASH IN TICKETS", cash_in_rect, 8, C_WHITE if winner_count > 0 else C_SOFT)
-	if winner_count > 0:
-		surface.surface_add_hit(cash_in_rect, "cash_in_tickets", 0)
-	_draw_result_pile(surface, _array_ref(state.get("scratch_loser_pile", [])), LOSS_PILE_RECT, false, int(state.get("scratch_loser_count", -1)))
-
-
-func _draw_result_pile(surface, tickets: Array, rect: Rect2, winner: bool, total_count: int = -1) -> void:
-	var accent := Color("#62e3a2") if winner else Color("#c6cdd3")
-	var backing := Color("#102a20") if winner else Color("#262b30")
-	surface.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.18))
-	surface.draw_rect(rect, accent, false, 2)
-	var shown := mini(3, tickets.size())
-	for offset in range(shown):
-		var ticket_index := tickets.size() - shown + offset
-		var ticket: Dictionary = tickets[ticket_index] if typeof(tickets[ticket_index]) == TYPE_DICTIONARY else {}
-		_draw_mini_scratch_ticket(surface, ticket, Rect2(rect.position + Vector2(5.0 + offset * 4.0, 5.0 + offset * 3.0), Vector2(66, 38)), 0.90)
-	var badge := Rect2(rect.position + Vector2(-2, rect.size.y + 3), Vector2(rect.size.x + 4, 19))
-	surface.draw_rect(badge, backing)
-	surface.draw_rect(badge, accent, false, 2)
-	var count := tickets.size() if total_count < 0 else maxi(0, total_count)
-	var label := "%d WIN%s" % [count, "" if count == 1 else "S"] if winner else "%d DUD%s" % [count, "" if count == 1 else "S"]
-	surface.surface_label_centered(label, badge, 7, C_WHITE)
+	var winners := int(state.get("scratch_winner_count",0))
+	var due := int(state.get("scratch_current_winnings",0))
+	surface.surface_label("Filed tickets",Vector2(34,292),17,MatRenderer.GOLD)
+	if due > 0:
+		surface.surface_label("$%d due" % due,Vector2(151,292),13,Color("#bee7c9"))
+	MatRenderer.pocket(surface,WIN_PILE_RECT,winners,true,_array_ref(state.get("scratch_winner_pile",[])))
+	MatRenderer.pocket(surface,LOSS_PILE_RECT,int(state.get("scratch_loser_count",0)),false,_array_ref(state.get("scratch_loser_pile",[])))
+	if winners>0: surface.surface_add_hit(WIN_PILE_RECT,"cash_in_tickets",0)
 
 
 func _draw_empty_ticket_outline(surface, state: Dictionary) -> void:
-	surface.draw_rect(active_ticket_rect, Color(0.0, 0.0, 0.0, 0.16))
-	surface.draw_rect(active_ticket_rect, Color("#7d6249"), false, 2)
-	var tray_count := int(state.get("scratch_tray_count", 0))
-	var copy := "CLICK THE MACHINE TRAY" if tray_count > 0 else "SELECT A STOCKED ROW"
-	surface.surface_label_centered(copy, active_ticket_rect, 11, C_YELLOW if tray_count > 0 else C_SOFT)
-
-
-func _draw_surface_hud(surface, state: Dictionary) -> void:
-	var ticket := _dict_ref(state.get("scratch_ticket", {}))
-	var pending := int(state.get("scratch_current_winnings", 0))
-	surface.draw_rect(STATUS_HUD_RECT, Color("#171313"))
-	surface.draw_rect(STATUS_HUD_RECT, Color("#7d6249"), false, 2)
-	var name := str(ticket.get("display_name", "SELECT A TICKET")).to_upper()
-	if bool(ticket.get("result_ready", false)):
-		name = str(state.get("scratch_result_summary", "RESULT READY")).to_upper()
-	surface.surface_label(name.left(21), STATUS_HUD_RECT.position + Vector2(9, 22), 8, C_WHITE)
-	surface.surface_label("$%d" % int(ticket.get("price", 0)) if not ticket.is_empty() else "--", STATUS_HUD_RECT.position + Vector2(133, 22), 8, C_YELLOW)
-	surface.surface_label("DUE $%d" % pending, STATUS_HUD_RECT.position + Vector2(177, 22), 8, Color("#62e3a2") if pending > 0 else C_SOFT)
-	surface.surface_label("Q %d" % int(state.get("scratch_queue_count", 0)), STATUS_HUD_RECT.position + Vector2(244, 22), 8, C_YELLOW)
-	if ticket.is_empty():
-		return
-	if bool(ticket.get("result_ready", false)):
-		var won := int(ticket.get("payout", 0)) > 0
-		var instruction_rect := Rect2(STATUS_HUD_RECT.position + Vector2(306, 5), Vector2(148, 24))
-		surface.surface_label_centered("CLICK TICKET  $%d" % int(ticket.get("payout", 0)) if won else "CLICK TICKET", instruction_rect, 7, Color("#69efb3") if won else C_SOFT)
-		return
-	var all_rect := Rect2(STATUS_HUD_RECT.position + Vector2(306, 5), Vector2(70, 24))
-	surface.draw_rect(all_rect, Color("#17644c") if bool(state.get("scratch_reduce_motion", false)) else Color("#613047"))
-	surface.draw_rect(all_rect, Color("#69efb3") if bool(state.get("scratch_reduce_motion", false)) else C_PINK, false, 2)
-	surface.surface_label_centered("CLEAR ALL", all_rect, 7, C_WHITE)
-	surface.surface_add_hit(all_rect, SCRATCH_ALL_ACTION, 0)
-	var drag_hint := Rect2(STATUS_HUD_RECT.position + Vector2(382, 5), Vector2(72, 24))
-	surface.draw_rect(drag_hint, Color("#252a2f"))
-	surface.draw_rect(drag_hint, Color("#7f8991"), false, 1)
-	surface.surface_label_centered("DRAG TO BIN", drag_hint, 6, C_SOFT)
+	var rect := Rect2(active_ticket_rect.get_center()-Vector2(90,115),Vector2(180,230))
+	surface.draw_dashed_line(rect.position,Vector2(rect.end.x,rect.position.y),Color("#63877a"),1,5)
+	surface.draw_dashed_line(Vector2(rect.end.x,rect.position.y),rect.end,Color("#63877a"),1,5)
+	surface.draw_dashed_line(rect.end,Vector2(rect.position.x,rect.end.y),Color("#63877a"),1,5)
+	surface.draw_dashed_line(Vector2(rect.position.x,rect.end.y),rect.position,Color("#63877a"),1,5)
+	surface.surface_label_centered("Awaiting delivery" if int(state.get("scratch_tray_count",0))>0 else "No ticket selected",rect,14,Color("#c2d4ba"))
 
 
 func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: float) -> void:
@@ -2470,8 +2405,8 @@ func _ticket_rect_for_size(size_id: String, _compact: bool = false) -> Rect2:
 		"medium_square": size = Vector2(354, 356)
 		"large_rectangle": size = Vector2(548, 356)
 		"tall": size = Vector2(292, 366)
-	# Keep wide tickets and their scratch hit regions clear of the wins pile.
-	var ticket_left := WIN_PILE_RECT.end.x + 12.0
+	# Keep the same printed size and scrub coordinates as the original counter.
+	var ticket_left := PLAY_SURFACE_RECT.position.x + 106.0
 	size.x = minf(size.x, PLAY_SURFACE_RECT.end.x - 8.0 - ticket_left)
 	var origin := PLAY_SURFACE_RECT.get_center() - size * 0.5
 	origin.x = maxf(origin.x, ticket_left)

@@ -208,7 +208,7 @@ func _run() -> void:
 	app.run_inventory_screen.scratch_requested.emit(false)
 	var mat=desk.mat
 	check(mat.visible and mat._active_id()==id,"Portable mat did not load the held print away from its origin")
-	await capture("mat")
+	await capture("mat",mat)
 	var scratch: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
 	module.call("_ensure_ticket_regions",scratch)
 	var sample: int=(scratch.latex_mask as Array).find(255)
@@ -221,19 +221,21 @@ func _run() -> void:
 		mat._pointer("scratch_scrub",0,"move",point+Vector2(7,2))
 		mat._pointer("scratch_scrub",0,"end",point+Vector2(7,2))
 		check(Trade.condition(Trade.owned(run)[id])=="Partly scratched","Inventory drag did not persist the foil mask")
-	mat._action("scratch_all",0,false)
+	mat.primary_button.pressed.emit()
+	check(mat.primary_action=="scratch_file_ticket","Clear all did not switch to the filing action")
+	await capture("mat-result",mat)
 	var save:=RunState.new()
 	save.from_dict(run.to_dict())
 	check(Trade.condition(Trade.owned(save)[id])!="Untouched","Save discarded foil progress")
 	before=run.bankroll
 	Stock.shop_sale(run,id,definitions,true)
 	check(before==run.bankroll and Trade.owned(run).has(id),"Shop accepted a scratched print")
-	mat._action("scratch_file_ticket",0,false)
+	mat.primary_button.pressed.emit()
 	check(mat.wrappers.has(booster_id),"Purchased booster was missing from the portable mat")
 	var foil_pack := ""
 	if mat.wrappers.has(booster_id):
 		mat._select(mat.ids.size()+mat.wrappers.keys().find(booster_id))
-		check(mat.selected_wrapper==booster_id and mat.unpack.visible,"Selecting a booster did not lay out the sealed wrapper")
+		check(mat.selected_wrapper==booster_id and mat.primary_button.visible,"Selecting a booster did not lay out the sealed wrapper")
 		await capture("booster-mat",mat)
 		var generation: int = mat.wrapper_generation
 		var point: Vector2 = mat.surface.local_position_for_surface_action("open_scratch_wrapper",generation)
@@ -243,20 +245,33 @@ func _run() -> void:
 		var loot: Array = run.inventory.filter(func(item): return item is Dictionary and item.has("wrapper_collectible"))
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
 		check(packs.has(mat.selected_wrapper),"Opening the box did not put a sealed pack on the mat")
+		await capture("pack-mat",mat)
 		mat.surface.surface_action.emit("open_scratch_wrapper",generation,false)
 		for key: String in packs:
 			if cargo[key].get("guaranteed_foil",false): foil_pack = key
 		check(not foil_pack.is_empty() and mat.wrappers.has(foil_pack),"Opening the booster lost its guaranteed foil pack")
 		if mat.wrappers.has(foil_pack):
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
-			mat.unpack.pressed.emit()
+			mat.primary_button.pressed.emit()
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
 			check(minted.size()==3 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce three untouched prints with its foil")
 			check(minted.any(func(t): return t.copy_id==mat._active_id()),"Pack opening did not focus a new ticket for scratching")
 			var continued := RunState.new()
 			continued.from_dict(run.to_dict())
 			check(not Stock.Cargo.open_product(app.meta_collection_service,continued,foil_pack,mat.resolver).ok and Trade.owned(continued).has(mat._active_id()),"Continue reopened a consumed wrapper or discarded its print")
-	mat.hide()
+	await process_frame
+	# Deliver the close click via the main window, as the window manager does for
+	# embedded dialogs. Both transforms include the event viewport's content scale.
+	var button_rect: Rect2 = mat.put_away.get_global_rect()
+	var close_point: Vector2 = root.get_screen_transform().affine_inverse() * mat.put_away.get_screen_transform() * (mat.put_away.size * 0.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = close_point
+	motion.global_position = close_point
+	root.push_input(motion,true)
+	click_fixture_at(close_point)
+	await process_frame
+	if mat.visible:
+		check(false,"Put away remained open (rect %s, root point %s, window %s at %s, local mouse %s, popup %s)." % [button_rect,close_point,mat.size,mat.position,mat.get_mouse_position(),mat.selector.get_popup().visible])
 	var gas:=EnvironmentInstance.from_archetype(app.library.environment_archetype("gas_station_casino"),0,run.create_rng("gas"),app.library,run.challenge_config).to_dict()
 	gas.world_node_id="gas_station_casino"
 	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+5-run.game_clock_minutes,Trade.Terms.PERIOD))
@@ -356,7 +371,7 @@ func _run() -> void:
 		if mat.wrappers.has(bundle_id):
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
 			await capture("bundle-mat",mat)
-			mat.unpack.pressed.emit()
+			mat.primary_button.pressed.emit()
 			var children: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(r): return r.parent_asset_id==asset_key)
 			check(children.size()==3 and children.filter(func(r): return r.kind=="container").size()==2 and not mat.wrappers.has(bundle_id),"Home mat lost the bundle's two sealed packs or rolled item")
 	if not kept.is_empty():
@@ -364,7 +379,7 @@ func _run() -> void:
 		check(mat.wrappers.has(kept_id),"Returned pack was missing from the home scratch mat")
 		if mat.wrappers.has(kept_id):
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
-			mat.unpack.pressed.emit()
+			mat.primary_button.pressed.emit()
 			var home_print := str(mat._active_id())
 			app.meta_collection_service.load()
 			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies
@@ -373,7 +388,7 @@ func _run() -> void:
 	check(mat.visible and index>=0,"Home inventory could not inspect a shelf print")
 	if index>=0:
 		mat._select(index)
-		mat._action("scratch_all",0,false)
+		mat.primary_button.pressed.emit()
 		mat.hide()
 		app.meta_collection_service.load()
 		check(Trade.condition(app.meta_collection_service.ticket_shelf().copies[specimen.copy_id])!="Untouched","Home shelf lost the scratched foil on reload")
@@ -415,6 +430,7 @@ func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 	var target := viewport if viewport else root
 	var button := InputEventMouseButton.new()
 	button.position = point
+	button.global_position = point
 	button.button_index = MOUSE_BUTTON_LEFT
 	button.pressed = true
 	target.push_input(button, true)

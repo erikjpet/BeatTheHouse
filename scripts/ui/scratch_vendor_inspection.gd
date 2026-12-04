@@ -5,7 +5,9 @@ signal discuss
 signal other_buyers
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
-const INK := Color("#2e2629")
+const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
+const INK := MatStyle.INK
 const MUTED := Color("#66554d")
 var item := {}
 var slip := PanelContainer.new()
@@ -26,7 +28,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color("#ebdfc9")
+	paper.bg_color = MatStyle.PAPER
+	paper.border_color = MatStyle.WINE
+	paper.border_width_top = 5
 	paper.shadow_size = 5
 	paper.shadow_color = Color(0.05,0.03,0.03,0.45)
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: paper.set_content_margin(side, 15)
@@ -43,7 +47,10 @@ func _ready() -> void:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation",6)
 	scroll.add_child(text)
-	_add_label(text,title,23,INK)
+	var letterhead := Label.new()
+	letterhead.text = "PUNCHLINE SWAP TABLE"
+	_add_label(text,letterhead,12,MatStyle.WINE)
+	_add_label(text,title,24,INK)
 	_add_label(text,price,19,Color("#74412d"))
 	var rule := ColorRect.new()
 	rule.color = Color("#b2a38d")
@@ -54,8 +61,7 @@ func _ready() -> void:
 	visitors.text = "Check other bids"
 	back.text = "Put back"
 	for button: Button in [talk,visitors,back]:
-		button.custom_minimum_size.y = 34
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		MatStyle.button(button,button == talk)
 		column.add_child(button)
 	talk.pressed.connect(func(): discuss.emit())
 	visitors.pressed.connect(func(): other_buyers.emit())
@@ -93,9 +99,11 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	price.text = ("%s  $%d" % ["Vendor bid" if selling else "Asking price",quote]) if quote > 0 else "No current bid"
 	var lines := PackedStringArray()
 	if row.get("box",false):
-		lines.append("Sealed  ·  %s" % row.grade if not str(row.grade).is_empty() else "Sealed")
-		lines.append(row.contents)
+		var spec: Dictionary = Paper.PRODUCTS.get(row.get("product",""),{})
+		if not spec.is_empty(): title.text = spec.name
 		if not str(row.edition).is_empty(): lines.append("%s edition" % row.edition)
+		if not str(row.grade).is_empty(): lines.append("%s item tier" % row.grade)
+		lines.append(str(row.contents).replace("rolled item","mystery collectible"))
 	else:
 		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
 		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])

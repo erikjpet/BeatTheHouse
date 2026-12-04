@@ -2,7 +2,8 @@ extends RefCounted
 
 const Background := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 const Regions := Background.RegionModelScript
-const PACKAGE_ART := {"bundle":preload("res://assets/art/scratch_tickets/pack_bundle.webp"),
+const PACKAGE_ART := {"pack":preload("res://assets/art/scratch_tickets/ticket_pack.webp"),
+	"bundle":preload("res://assets/art/scratch_tickets/pack_bundle.webp"),
 	"booster":preload("res://assets/art/scratch_tickets/booster_box.webp")}
 static var textures := {}
 static var sealed_regions := {}
@@ -12,7 +13,8 @@ static func physical_size(item: Dictionary) -> Vector2:
 		var product := str(item.get("product",""))
 		if PACKAGE_ART.has(product):
 			var texture: Texture2D = PACKAGE_ART[product]
-			return texture.get_size() * (105.0 if product == "booster" else 85.0) / texture.get_width()
+			var long_edge := 64.0 if product == "pack" else 105.0 if product == "booster" else 85.0
+			return texture.get_size() * long_edge / maxf(texture.get_width(),texture.get_height())
 		return Vector2(64,49)
 	var dimensions := Regions.art_size(str(item.get("type_id", "")))
 	# Preserve the printed proportions at every viewing distance.
@@ -34,7 +36,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
 	if boxed:
-		_draw_wrapper(surface, fitted, item)
+		_draw_wrapper(surface, fitted)
 		return fitted
 	var type_id := str(item.get("type_id", ""))
 	if not textures.has(type_id) and Background.BACKGROUND_PATHS.has(type_id):
@@ -59,9 +61,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	return fitted
 
 
-static func _draw_wrapper(surface: CanvasItem, rect: Rect2, item: Dictionary) -> void:
-	var product := str(item.get("product",""))
-	var pack := product == "pack"
+static func _draw_wrapper(surface: CanvasItem, rect: Rect2) -> void:
 	var ink := Color("#572f46")
 	var foil := Color("#d9a3a7")
 	var depth := Vector2(0.095,0.12) * rect.size
@@ -76,10 +76,9 @@ static func _draw_wrapper(surface: CanvasItem, rect: Rect2, item: Dictionary) ->
 	var seal := Rect2(lid.position+lid.size*Vector2(0.71,0),lid.size*Vector2(0.09,1))
 	surface.draw_rect(seal, Color(0.90,0.86,0.69,0.72))
 	surface.draw_colored_polygon(PackedVector2Array([Vector2(seal.position.x,lid.end.y),seal.end,seal.end+depth,Vector2(seal.position.x,lid.end.y)+depth]),foil.darkened(0.24))
-	var word := "PACK" if pack else "SEALED"
 	var font := ThemeDB.fallback_font
 	var type_area := lid.size.x * 0.60
-	surface.draw_string(font,lid.position+lid.size*Vector2(0.046,0.20),"ROADSIDE LOTTERY" if pack else "COLLECTION",HORIZONTAL_ALIGNMENT_CENTER,type_area,maxi(3,roundi(5.0*unit)),foil)
+	surface.draw_string(font,lid.position+lid.size*Vector2(0.046,0.20),"COLLECTION",HORIZONTAL_ALIGNMENT_CENTER,type_area,maxi(3,roundi(5.0*unit)),foil)
 	var center := lid.position + lid.size*Vector2(0.34,0.40)
 	var radius := minf(lid.size.x,lid.size.y)*0.12
 	surface.draw_colored_polygon(PackedVector2Array([center-Vector2(0,radius),center+Vector2(radius*1.25,0),center+Vector2(0,radius),center-Vector2(radius*1.25,0)]),foil)
@@ -90,7 +89,7 @@ static func _draw_wrapper(surface: CanvasItem, rect: Rect2, item: Dictionary) ->
 			var line_start := center+Vector2(side*(12+i*1.5)*unit,(i-1)*2.1*unit)
 			surface.draw_line(line_start,line_start+Vector2(side*(10-i*2)*unit,0),foil,unit*0.58)
 	var font_size := maxi(6,roundi(11*unit))
-	surface.draw_string(font,lid.position+lid.size*Vector2(0.045,0.77),word,HORIZONTAL_ALIGNMENT_CENTER,lid.size.x*0.59,font_size,foil)
+	surface.draw_string(font,lid.position+lid.size*Vector2(0.045,0.77),"SEALED",HORIZONTAL_ALIGNMENT_CENTER,lid.size.x*0.59,font_size,foil)
 
 	for i in 5:
 		var top := right+depth*(0.24+0.10*i)+Vector2(0,lid.size.y*0.63)
