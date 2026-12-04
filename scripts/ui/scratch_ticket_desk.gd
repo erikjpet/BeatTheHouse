@@ -5,6 +5,8 @@ const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/scratch_vendor_display.gd")
 var mat
+const Inspection := preload("res://scripts/ui/scratch_vendor_inspection.gd")
+var inspection: Inspection
 var table_view: Display
 var displayed_run: RunState
 var table_items := {}
@@ -432,6 +434,10 @@ func _install_table() -> void:
 	table_view.vendor_character = host.library.character("vince_ticket_scalper")
 	host.room_focus_stage.install_table(table_view)
 	table_view.touch.connect(_table_touch)
+	inspection = host.room_focus_stage.inspection
+	inspection.put_back.connect(step_back)
+	inspection.discuss.connect(_discuss_inspected.bind(false))
+	inspection.other_buyers.connect(_discuss_inspected.bind(true))
 
 
 func sync_vendor_trip(run: RunState) -> void:
@@ -446,8 +452,28 @@ func table_open() -> bool:
 	return table_view != null and table_view.browsing
 
 
+func step_back() -> void:
+	if inspection != null and inspection.visible:
+		inspection.clear()
+		table_view.grab_focus()
+	else:
+		close_table()
+
+
+func _discuss_inspected(visitors: bool) -> void:
+	if not table_open() or not inspection.visible: return
+	var item: Dictionary = table_items.get(inspection.item.id, {})
+	if item.is_empty() or item.side != inspection.item.side: return
+	if visitors:
+		if item.side != "Vince": return
+	elif Trade.Terms.trip(host.run_state) >= 0: return
+	_start_table_talk(item.id,item.side,"visitors" if visitors else "item")
+	if not host.run_state.pending_talk_event("vince_swap_offer").is_empty(): inspection.clear()
+
+
 func close_table() -> void:
 	if not table_open(): return
+	inspection.clear()
 	table_view.set_browsing(false)
 	host._apply_focus_layout()
 
@@ -466,6 +492,7 @@ func open_table() -> void:
 
 func _stock_table(run: RunState) -> void:
 	if displayed_run != run:
+		inspection.clear()
 		displayed_run = run
 		wallet_open = false
 		page = 0
@@ -492,6 +519,7 @@ func _vendor_display(run: RunState) -> void:
 	for id: String in boxes:
 		var box: Dictionary=boxes[id]
 		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box")}
+		_box_attributes(row,box)
 		glass.append(row)
 		table_items[id]=row
 	var owned:=Trade.owned(run)
@@ -504,6 +532,9 @@ func _vendor_display(run: RunState) -> void:
 			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
 			var side:="Vince" if player_owned else "Ask"
 			var row:={"id":id,"name":ticket.display_name,"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
+			row.merge({"edition":ticket.get("edition","Original"),"serial":ticket.get("serial",0),
+				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
+				"condition":Trade.condition(ticket),"face":def.price})
 			var odds := Trade.Market.payout_stats(def)
 			var last: Dictionary=run.narrative_flags.get("scratch_last_sales",{}).get(ticket.type_id,{})
 			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [Trade.Market.outlook(run,ticket.type_id),odds.blank_percent,odds.mean]
@@ -522,10 +553,11 @@ func _vendor_display(run: RunState) -> void:
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
 		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":0 if desk.used.has("sealed") else Stock.Cargo.bid(run,box,host.library.scratch_ticket_types,resolver)}
+		_box_attributes(row,box)
 		table_items[id]=row
 		wallet.append(row)
 	binder.sort_custom(func(a,b):return RunState.text_to_seed(a.id+"/sleeve")<RunState.text_to_seed(b.id+"/sleeve"))
-	page=clampi(page,0,maxi(0,ceili(binder.size()/6.0)-1))
+	page=clampi(page,0,maxi(0,ceili(float(binder.size()) / Display.BINDER_CAPACITY)-1))
 	wallet_page=clampi(wallet_page,0,maxi(0,ceili(wallet.size()/6.0)-1))
 	table_view.glass=glass
 	table_view.sleeves=binder
@@ -534,11 +566,29 @@ func _vendor_display(run: RunState) -> void:
 	table_view.wallet_open=wallet_open
 	table_view.wallet_page=wallet_page
 	table_view.queue_redraw()
+	if inspection.visible:
+		var updated: Dictionary = table_items.get(inspection.item.id,{})
+		if updated.is_empty() or updated.side != inspection.item.side: step_back()
+		else: inspection.update_item(updated,away)
+
+
+func _box_attributes(row: Dictionary, box: Dictionary) -> void:
+	var wrapper := box
+	if box.has("instance_id"):
+		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
+		if not held.is_empty(): wrapper = held
+	var product: Dictionary = Collection.PRODUCTS.get(row.product,{})
+	row.contents = wrapper.get("contents",product.get("contents","One rolled collection item"))
+	row.edition = wrapper.get("edition","")
+	row.grade = str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
+	if wrapper.get("guaranteed_foil",false) and not str(row.contents).contains("guaranteed foil"):
+		row.contents += " · 1 guaranteed foil"
+
 
 func _turn_page(delta: int) -> void:
 	if wallet_open:wallet_page+=delta
 	else:
-		var new_page := clampi(page+delta,0,maxi(0,ceili(table_view.sleeves.size()/6.0)-1))
+		var new_page := clampi(page+delta,0,maxi(0,ceili(float(table_view.sleeves.size()) / Display.BINDER_CAPACITY)-1))
 		if new_page != page: table_view.turn_sheet(delta)
 		page=new_page
 	_vendor_display(host.run_state)
@@ -548,15 +598,16 @@ func _table_touch(kind: String,id: String) -> void:
 		open_table()
 		return
 	if not table_open() or not host.run_state.pending_talk_event("vince_swap_offer").is_empty(): return
+	if inspection.visible: return
 	match kind:
-		"leave": close_table()
+		"leave": step_back()
 		"page", "wallet_page": _turn_page(int(id))
 		"wallet":
 			wallet_open = not wallet_open
 			_vendor_display(host.run_state)
 		"select":
 			var item: Dictionary = table_items.get(id, {})
-			if not item.is_empty(): _start_table_talk(id, item.side, "item")
+			if not item.is_empty(): inspection.inspect(item,table_view.global_item_rect(id),Trade.Terms.trip(host.run_state) >= 0,host._reduce_motion_enabled())
 		"talk", "chair": _start_table_talk("", "", "stand")
 
 

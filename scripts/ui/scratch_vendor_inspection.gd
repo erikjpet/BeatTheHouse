@@ -1,0 +1,162 @@
+extends Control
+
+signal put_back
+signal discuss
+signal other_buyers
+
+const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+const INK := Color("#2e2629")
+const MUTED := Color("#66554d")
+var item := {}
+var slip := PanelContainer.new()
+var title := Label.new()
+var price := Label.new()
+var attributes := Label.new()
+var talk := Button.new()
+var visitors := Button.new()
+var back := Button.new()
+var source := Rect2()
+var target := Rect2()
+var progress := 1.0
+var lift: Tween
+
+
+func _ready() -> void:
+	hide()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("#ebdfc9")
+	paper.shadow_size = 5
+	paper.shadow_color = Color(0.05,0.03,0.03,0.45)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: paper.set_content_margin(side, 15)
+	slip.add_theme_stylebox_override("panel",paper)
+	add_child(slip)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",7)
+	slip.add_child(column)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation",6)
+	scroll.add_child(text)
+	_add_label(text,title,23,INK)
+	_add_label(text,price,19,Color("#74412d"))
+	var rule := ColorRect.new()
+	rule.color = Color("#b2a38d")
+	rule.custom_minimum_size.y = 1
+	text.add_child(rule)
+	_add_label(text,attributes,16,MUTED)
+	talk.text = "Talk to Vince"
+	visitors.text = "Check other bids"
+	back.text = "Put back"
+	for button: Button in [talk,visitors,back]:
+		button.custom_minimum_size.y = 34
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		column.add_child(button)
+	talk.pressed.connect(func(): discuss.emit())
+	visitors.pressed.connect(func(): other_buyers.emit())
+	back.pressed.connect(func(): put_back.emit())
+	resized.connect(_layout)
+
+
+func _add_label(parent: Control, label: Label, pixels: int, color: Color) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size",pixels)
+	label.add_theme_color_override("font_color",color)
+	parent.add_child(label)
+
+
+func inspect(row: Dictionary, from_global: Rect2, absent: bool, reduce_motion: bool) -> void:
+	source = get_global_transform().affine_inverse() * from_global
+	show()
+	update_item(row, absent)
+	_layout()
+	if lift: lift.kill()
+	progress = 1.0 if reduce_motion or not source.has_area() else 0.0
+	if progress == 0.0:
+		lift = create_tween()
+		lift.tween_method(_set_progress, 0.0, 1.0, 0.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_set_progress(progress)
+	if absent: back.grab_focus()
+	else: talk.grab_focus()
+
+
+func update_item(row: Dictionary, absent: bool) -> void:
+	item = row
+	title.text = row.name
+	var selling := bool(row.get("owned",false))
+	var quote := int(row.price)
+	price.text = ("%s  $%d" % ["Vendor bid" if selling else "Asking price",quote]) if quote > 0 else "No current bid"
+	var lines := PackedStringArray()
+	if row.get("box",false):
+		lines.append("Sealed  ·  %s" % row.grade if not str(row.grade).is_empty() else "Sealed")
+		lines.append(row.contents)
+		if not str(row.edition).is_empty(): lines.append("%s edition" % row.edition)
+	else:
+		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
+		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])
+		if row.misprint: lines.append("Double-struck misprint")
+		lines.append(row.collection)
+		if row.condition == "Untouched":
+			lines.append("Face $%d  ·  Market $%d" % [row.face,row.value])
+		else:
+			lines.append("Face $%d" % row.face)
+	attributes.text = "\n".join(lines)
+	talk.disabled = absent
+	talk.text = "Vince is away" if absent else "Talk to Vince"
+	visitors.visible = absent and row.side == "Vince"
+	var first := visitors if visitors.visible else back if absent else talk
+	first.focus_next = first.get_path_to(back)
+	first.focus_previous = first.focus_next
+	back.focus_next = back.get_path_to(first)
+	back.focus_previous = back.focus_next
+	if absent and talk.has_focus(): back.grab_focus()
+	queue_redraw()
+
+
+func clear() -> void:
+	if lift: lift.kill()
+	hide()
+	item = {}
+
+
+func _set_progress(value: float) -> void:
+	progress = value
+	slip.modulate.a = smoothstep(0.15, 0.9, value)
+	queue_redraw()
+
+
+func _layout() -> void:
+	if size.x < 1 or size.y < 1: return
+	var narrow := size.x < 600 and size.y > size.x
+	if narrow:
+		var h := minf(305, size.y*0.54)
+		slip.size = Vector2(minf(400,size.x-24), h)
+		slip.position = Vector2((size.x-slip.size.x)*0.5,size.y-h-10)
+		target = Rect2(Vector2(20,12),Vector2(size.x-40,maxf(1,slip.position.y-24)))
+	else:
+		var width := minf(900, size.x*0.94)
+		var left := (size.x-width)*0.5
+		var paper_width := minf(345,width*0.49)
+		slip.size = Vector2(paper_width,minf(348,size.y-16))
+		slip.position = Vector2(left+width-paper_width,(size.y-slip.size.y)*0.5)
+		var height := minf(370,size.y*0.82)
+		target = Rect2(left,(size.y-height)*0.5,width-paper_width-24,height)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if item.is_empty(): return
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.045,0.035,0.065,0.72*progress))
+	var frame := Rect2(source.position.lerp(target.position,progress), source.size.lerp(target.size,progress))
+	ItemArt.draw(self,item,frame,false)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		if not target.has_point(event.position): put_back.emit()

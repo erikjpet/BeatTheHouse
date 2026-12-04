@@ -81,12 +81,24 @@ func _run() -> void:
 	check(desk.page==1,"Binder corner did not turn the page")
 	await process_frame
 	await RenderingServer.frame_post_draw
+	var sleeve: Dictionary = fixture.sleeves[fixture.BINDER_CAPACITY]
+	click_fixture_at(fixture.global_item_rect(sleeve.id).get_center())
+	var inspect = desk.inspection
+	check(inspect.visible and inspect.item.id == sleeve.id and not app.talk_dock.visible, "Binder item skipped inspection")
+	check(inspect.price.text.contains("$%d" % desk._quote(sleeve.id,"Ask")) and inspect.attributes.text.contains("#%03d" % sleeve.serial), "Binder price or serial was missing")
+	check(app._route_topmost_modal_cancel() and desk.page == 1 and desk.table_open() and not inspect.visible, "Back did not return to the same binder page")
+	await process_frame
+	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","-1")
 	check(run.narrative_flags[Trade.BINDER].size()==instance_count,"Paging changed the vendor stock")
 	await capture("vendor")
 	var id: String=desk.table_view.glass.back().id
 	var before:=run.bankroll
-	click_prop(desk.table_view,"select",id)
+	click_fixture_at(fixture.global_item_rect(id).get_center())
+	check(inspect.visible and inspect.item.id == id and run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll == before, "Case inspection changed cash or opened a conversation")
+	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
+	await capture("vendor-inspect")
+	click_fixture(inspect.talk)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	check(app.talk_dock.visible and app.talk_dock.option.choices.any(func(r):return str(r.id).begins_with("trade/Ask/")), "Selecting a print did not offer its price in dialogue")
@@ -128,6 +140,8 @@ func _run() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"select",id)
+	check(inspect.visible and inspect.price.text.contains("Vendor bid"),"Wallet selection missed the sale price")
+	click_fixture(inspect.talk)
 	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
 	entry=run.pending_talk_event("vince_swap_offer")
 	Trade.Market.record_glut(run,print_copy.type_id)
@@ -146,6 +160,10 @@ func _run() -> void:
 	desk.open()
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
 	click_prop(fixture,"select",box)
+	check(inspect.visible and inspect.attributes.text.contains("sealed packs") and inspect.price.text.contains("$%d" % desk._quote(box,"Box")), "Box inspection lost sealed contents or price")
+	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
+	await capture("vendor-box")
+	click_fixture(inspect.talk)
 	var box_offer: Dictionary = app.talk_dock.option.choices[0]
 	check(str(box_offer.id).begins_with("trade/Box/"), "Sealed box missing its conversation price")
 	app._on_talk_dock_choice_requested("vince_swap_offer",box_offer.id)
@@ -255,6 +273,19 @@ func _run() -> void:
 	await settle(stage)
 	check(fixture.away and fixture.exit_fraction == 1.0 and fixture.hits.all(func(h): return h.kind != "talk"), "Departed Vince still offered a conversation")
 	await capture("vendor-away")
+	var away_item: Dictionary = fixture.glass.filter(func(row): return not row.get("box",false)).front()
+	click_prop(fixture,"select",away_item.id)
+	check(inspect.visible and inspect.item.id == away_item.id and inspect.talk.disabled and not app.talk_dock.visible,"Unattended stock did not allow view-only inspection")
+	var first_mark := int(away_item.price)
+	Trade.Market.record_public_win(run,away_item.type_id)
+	for i in 6:
+		if desk._quote(away_item.id,"Ask") != first_mark: break
+		Trade.Market.record_trade(run,{"copy_id":"floor-sale-%d" % i,"type_id":away_item.type_id},first_mark,"Collector")
+	desk.tick_market(run)
+	var current_mark: int = desk._quote(away_item.id,"Ask")
+	check(inspect.visible and inspect.item.id == away_item.id and current_mark != first_mark and inspect.price.text.contains("$%d" % current_mark), "An open inspection held a stale price after a market move")
+	click_fixture(inspect.back)
+	check(not inspect.visible and desk.table_open(),"Putting back an unattended item left the table")
 	click_prop(fixture,"chair","")
 	check(app.talk_dock.visible and app.talk_dock.entry.speaker.name != "Vince", "An absent Vince spoke from the empty chair")
 	app._on_talk_dock_choice_requested("vince_swap_offer","exit")
@@ -318,8 +349,11 @@ func capture(stem: String) -> void:
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
 
 func click_fixture(view: Control) -> void:
+	click_fixture_at(view.get_global_rect().get_center())
+
+func click_fixture_at(point: Vector2) -> void:
 	var button := InputEventMouseButton.new()
-	button.position = view.get_global_rect().get_center()
+	button.position = point
 	button.button_index = MOUSE_BUTTON_LEFT
 	button.pressed = true
 	root.push_input(button, true)

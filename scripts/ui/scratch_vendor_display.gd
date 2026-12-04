@@ -1,9 +1,13 @@
 extends Control
 
 signal touch(kind: String, id: String)
-const Art := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
-const SIZE := Vector2(1000,520)
-var portraits := {}
+const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+const SIZE := Vector2(1000,600)
+const TOP_MARGIN := 80.0
+const BINDER_CAPACITY := 8
+const CHAIR := Rect2(444,60,190,145)
+const VENDOR_SCALE := 4.1
+const VENDOR_FOOT := Vector2(539,273)
 var room: PixelSceneCanvas
 var vendor_character: Dictionary
 var browsing := false
@@ -25,7 +29,7 @@ var _scale := 1.0
 
 func _ready() -> void:
 	set_browsing(false)
-	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	resized.connect(queue_redraw)
 	mouse_exited.connect(func():hover=-1;queue_redraw())
 
@@ -42,17 +46,16 @@ func set_browsing(value: bool) -> void:
 # All coordinates describe physical pieces of the one floor fixture.
 func _draw() -> void:
 	_scale = minf(size.x / SIZE.x, size.y / SIZE.y)
-	_origin = (size - SIZE * _scale) * 0.5
+	_origin = (size - SIZE * _scale) * 0.5 + Vector2.DOWN * TOP_MARGIN * _scale
 	draw_set_transform(_origin, 0, Vector2.ONE * _scale)
 	hits.clear()
-	draw_rect(Rect2(483,91,111,108), Color("#32232d"))
-	draw_rect(Rect2(489,96,99,75), Color("#744458"))
-	var foot := Vector2(538,182)
+	draw_rect(CHAIR,Color("#32232d"))
+	draw_rect(CHAIR.grow(-7),Color("#744458"))
+	var foot := VENDOR_FOOT
 	if away: foot += Vector2(383,-13) * exit_fraction
 	if not away or exit_fraction < 1.0:
-		room._draw_character_actor_member({"id":"fixture:swap_table"}, {}, vendor_character, 0, false, foot, 2.15, self)
-	if browsing:
-		_hit(Rect2(478,17,122,151), "chair" if away else "talk", "")
+		room._draw_character_actor_member({"id":"fixture:swap_table"}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, self)
+	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
 	_cloth()
 	_case()
 	_binder()
@@ -116,13 +119,14 @@ func _binder() -> void:
 	_shape([Vector2(581,174),Vector2(741,166),Vector2(748,175),Vector2(747,343),Vector2(571,353)],Color("#3f414d"))
 	_shape([Vector2(765,173),Vector2(906,166),Vector2(935,340),Vector2(762,347)],Color("#4c4b58"))
 	draw_line(Vector2(751,175),Vector2(754,346),Color("#211f29"),7)
-	for i in 6:
-		var row := floori(i/2.0)
-		var right := i%2 == 1
-		var pocket := Rect2((776+row*4 if right else 589-row*3),180+row*51,126,45)
+	for i in BINDER_CAPACITY:
+		var leaf := floori(i / 4.0)
+		var row := floori((i % 4) / 2.0)
+		var x := 582 - row*3 if leaf == 0 else 771 + row*3
+		var pocket := Rect2(x + (i%2)*77,181+row*74,69,67)
 		draw_rect(pocket.grow(2),Color("#697079"))
 		draw_rect(pocket,Color("#363944"))
-		var index := page*6 + i
+		var index := page*BINDER_CAPACITY + i
 		if index < sleeves.size() and not (browsing and wallet_open): _item(sleeves[index], pocket.grow(-3))
 		# The clear sleeve crosses the paper; the opening catches the overhead light.
 		_shape([pocket.position+Vector2(3,1),pocket.position+Vector2(18,1),pocket.position+Vector2(3,17)],Color(0.84,0.88,0.91,0.22))
@@ -137,15 +141,15 @@ func _binder() -> void:
 		draw_arc(Vector2(753,y),9,PI*0.92,TAU*1.02,12,Color("#24222b"),5)
 		draw_arc(Vector2(753,y-1),9,PI,TAU,12,Color("#c2b9ac"),3)
 	if browsing and not wallet_open:
-		_page_corners(page,sleeves.size(),"page",Rect2(569,326,359,29))
+		_page_corners(page,sleeves.size(),"page",Rect2(569,326,359,29),BINDER_CAPACITY)
 
 
-func _page_corners(current: int, count: int, kind: String, strip: Rect2) -> void:
+func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_page := 6) -> void:
 	if current > 0:
 		var left := strip.position
 		_shape([left+Vector2(0,strip.size.y),left+Vector2(22,strip.size.y-1),left+Vector2(1,4)],Color("#d0bfa5"))
 		_hit(Rect2(left-Vector2(3,1),Vector2(69,36)),kind,"-1")
-	if (current + 1)*6 < count:
+	if (current + 1)*per_page < count:
 		var right := strip.end
 		_shape([right,right-Vector2(26,-1),right-Vector2(3,22)],Color("#e7d8b9"))
 		_hit(Rect2(right-Vector2(65,28),Vector2(70,36)),kind,"1")
@@ -161,36 +165,34 @@ func _wallet() -> void:
 			if index<wallet.size(): _item(wallet[index],pocket.grow(-4))
 			draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#b29373"),2)
 		_page_corners(wallet_page,wallet.size(),"wallet_page",Rect2(569,328,359,30))
-	var purse := Rect2(730,366,133,40)
-	draw_rect(Rect2(741,359,47,18),Color("#d4bd88"))
-	draw_rect(Rect2(750,357,42,15),Color("#839b93"))
-	_shape([purse.position+Vector2(6,0),purse.position+Vector2(123,-3),purse.end+Vector2(3,-4),purse.end-Vector2(4,0),purse.end-Vector2(129,-3),purse.position+Vector2(-2,4)],Color("#785343"))
-	draw_line(purse.position+Vector2(6,6),purse.position+Vector2(119,3),Color("#c59c79"),2)
-	draw_rect(Rect2(830,376,26,12),Color("#4c322d"))
-	draw_circle(Vector2(847,382),3,Color("#c8a268"))
+	var purse := Rect2(757,364,96,35)
+	draw_rect(Rect2(765,360,39,13),Color("#d4bd88"))
+	draw_rect(Rect2(775,357,31,14),Color("#839b93"))
+	_shape([purse.position+Vector2(4,1),purse.position+Vector2(90,-2),purse.end+Vector2(2,-5),purse.end-Vector2(3,0),purse.end-Vector2(92,-2),purse.position+Vector2(-2,4)],Color("#785343"))
+	draw_line(purse.position+Vector2(4,5),purse.position+Vector2(87,2),Color("#c59c79"),2)
+	draw_rect(Rect2(830,374,18,9),Color("#4c322d"))
+	draw_circle(Vector2(842,379),2.5,Color("#c8a268"))
 	if browsing: _hit(purse.grow(5),"wallet","")
 
 
-func _item(item: Dictionary, rect: Rect2) -> void:
-	var type_id := str(item.get("type_id","golden_vault" if item.get("product")=="booster" else "two_fer"))
-	if not portraits.has(type_id) and Art.BACKGROUND_PATHS.has(type_id):
-		portraits[type_id] = load(Art.BACKGROUND_PATHS[type_id])
-	var paper := rect.grow(-2)
-	var boxed := bool(item.get("box",false))
-	if boxed:
-		paper.size -= Vector2(6,6)
-		_shape([paper.position+Vector2(paper.size.x,0),paper.position+Vector2(paper.size.x+7,5),paper.end+Vector2(7,6),paper.end],Color("#826b49"))
-		_shape([paper.position+Vector2(0,paper.size.y),paper.end,paper.end+Vector2(7,6),paper.end-Vector2(paper.size.x-6,-6)],Color("#a98e64"))
-	draw_rect(paper.grow(1.3),Color("#ab9b7b"))
-	var art: Texture2D = portraits.get(type_id)
-	if art: draw_texture_rect(art,paper,false)
-	if boxed:
-		var band_x := paper.position.x + paper.size.x * 0.81
-		draw_rect(Rect2(band_x,paper.position.y,6,paper.size.y),Color(0.82,0.86,0.84,0.34))
-		draw_line(paper.end-Vector2(paper.size.x-2,0),paper.end-Vector2(1,0),Color("#e4d3a4"),1.6)
-		draw_line(paper.position+Vector2(1,1),paper.position+Vector2(16,6),Color("#d7c7a1"),1.4)
-	if item.get("foil",false): draw_line(paper.position+Vector2(3,5),paper.position+Vector2(paper.size.x*0.62,paper.size.y-4),Color(0.67,0.96,0.86,0.58),2)
-	if browsing: _hit(rect,"select",item.id)
+func _item(item: Dictionary, slot: Rect2) -> void:
+	var art_rect := ItemArt.draw(self,item,slot.grow(-2),true)
+	if browsing:
+		_hit(slot,"select",item.id)
+		hits.back().art_rect = art_rect
+
+
+func global_item_rect(id: String) -> Rect2:
+	for hit: Dictionary in hits:
+		if hit.kind == "select" and hit.id == id:
+			var rect: Rect2 = hit.art_rect
+			return get_global_transform() * Rect2(_origin+rect.position*_scale,rect.size*_scale)
+	return Rect2()
+
+
+func _seat_hit() -> Rect2:
+	if away: return CHAIR
+	return Rect2(VENDOR_FOOT + Vector2(-43,-79)*VENDOR_SCALE, Vector2(86*VENDOR_SCALE,153 - (VENDOR_FOOT.y-79*VENDOR_SCALE)))
 
 
 func _hit(rect: Rect2, kind: String, id: String) -> void:
@@ -201,9 +203,9 @@ func _hit(rect: Rect2, kind: String, id: String) -> void:
 
 func _has_point(local: Vector2) -> bool:
 	var point := (local - _origin) / maxf(0.001,_scale)
-	if not Rect2(Vector2.ZERO, SIZE).has_point(point): return false
+	if not Rect2(Vector2(0,-TOP_MARGIN), SIZE).has_point(point): return false
 	if Rect2(20,153,967,283).has_point(point): return true
-	return Rect2(478,17 if not away else 91,122,150 if not away else 71).has_point(point)
+	return _seat_hit().has_point(point)
 
 
 func turn_sheet(direction: int) -> void:
@@ -223,7 +225,10 @@ func _draw_page_turn() -> void:
 	var spine := 752.0
 	var edge := spine + 169.0 * cos(t * PI) * turn_direction
 	var lift := sin(t * PI)
-	var fold := PackedVector2Array([Vector2(spine,174),Vector2(edge,181-30*lift),Vector2(edge+7,357-19*lift),Vector2(spine,350)])
+	# At its midpoint the sheet is edge-on. Keep both corners on the same side of the rings.
+	if absf(edge-spine) < 0.5: return
+	var outer_bottom := spine + (edge-spine)*1.04
+	var fold := PackedVector2Array([Vector2(spine,174),Vector2(edge,181-30*lift),Vector2(outer_bottom,357-19*lift),Vector2(spine,350)])
 	draw_colored_polygon(fold,Color(0.23,0.22,0.24,lift*0.88))
 	draw_line(fold[1],fold[2],Color(0.85,0.82,0.75,lift),2)
 

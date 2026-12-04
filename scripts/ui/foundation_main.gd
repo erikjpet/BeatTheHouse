@@ -16970,7 +16970,7 @@ func _route_topmost_modal_cancel() -> bool:
 		close_run_menu()
 		return true
 	if run_state != null and current_screen == SCREEN_ENVIRONMENT and ticket_desk != null and ticket_desk.table_open() and run_state.pending_talk_event("vince_swap_offer").is_empty():
-		ticket_desk.close_table()
+		ticket_desk.step_back()
 		return true
 	return false
 

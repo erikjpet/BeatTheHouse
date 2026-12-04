@@ -5,6 +5,8 @@ extends Container
 const TABLE := "fixture:swap_table"
 const VendorDisplay := preload("res://scripts/ui/scratch_vendor_display.gd")
 var table: VendorDisplay
+const Inspection := preload("res://scripts/ui/scratch_vendor_inspection.gd")
+var inspection: Inspection
 var room: PixelSceneCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
@@ -32,6 +34,8 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 func install_table(display: VendorDisplay) -> void:
 	table = display
 	add_child(table)
+	inspection = Inspection.new()
+	add_child(inspection)
 	room.view_geometry_changed.connect(_table_geometry_changed)
 	room.draw.connect(_redraw_table)
 
@@ -91,6 +95,7 @@ func _set_progress(value: float) -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_SORT_CHILDREN or not is_instance_valid(surface): return
 	var full := Rect2(Vector2.ZERO, size)
+	if inspection != null: fit_child_in_rect(inspection, full)
 	fit_child_in_rect(room, full)
 	fit_child_in_rect(soft_focus, full)
 	if is_instance_valid(table) and table.visible:
