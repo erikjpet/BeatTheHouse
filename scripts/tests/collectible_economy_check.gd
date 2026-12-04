@@ -123,7 +123,7 @@ func _run() -> void:
 	run.advance_game_clock_minutes(1)
 	app.ticket_desk.tick_market(run)
 	check(app.ticket_desk.table_view == previous_table and previous_table.clock_text != old_text, "An unchanged bid replaced the focused trading controls")
-	app.ticket_desk.table_window.hide()
+	app.ticket_desk.close_table()
 	var quote := int(app.ticket_desk.table_items[str(pack.instance_id)].price)
 	var period := int(Paper.Trade.set_for(run).period)
 	var cash := run.bankroll

@@ -6,8 +6,9 @@ const SIZE := Vector2(1000,640)
 const PAPER := Color("#f3e0b6")
 const INK := Color("#32251e")
 var portraits := {}
-var backdrop: Texture2D
-var vendor: Texture2D
+var room: PixelSceneCanvas
+var vendor_character: Dictionary
+var browsing := false
 var props: Texture2D
 var glass: Array = []
 var sleeves: Array = []
@@ -32,40 +33,65 @@ var _origin := Vector2.ZERO
 var _scale := 1.0
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	focus_mode=Control.FOCUS_ALL
-	mouse_filter=Control.MOUSE_FILTER_STOP
+	set_browsing(false)
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	backdrop=load("res://assets/art/environments/punchline_vendor_counter.png")
 	props=load("res://assets/art/environments/swap_case_and_binder.png")
-	vendor=load("res://assets/art/environments/vince_swap_vendor.png")
 	resized.connect(queue_redraw)
 	mouse_exited.connect(func():hover=-1;queue_redraw())
 
+func set_browsing(value: bool) -> void:
+	browsing = value
+	focus_mode = Control.FOCUS_ALL
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if value else Control.CURSOR_POINTING_HAND
+	hover = -1
+	if not value: turn_direction = 0
+	queue_redraw()
+
+
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#100e12"))
-	_scale=minf(size.x/SIZE.x,size.y/SIZE.y)
-	_origin=(size-SIZE*_scale)*0.5
-	draw_set_transform(_origin,0,Vector2.ONE*_scale)
+	_scale = minf(size.x / SIZE.x, size.y / SIZE.y)
+	_origin = (size - SIZE * _scale) * 0.5
+	draw_set_transform(_origin, 0, Vector2.ONE * _scale)
 	hits.clear()
-	if backdrop!=null:draw_texture_rect(backdrop,Rect2(Vector2.ZERO,SIZE),false)
-	_plaque(Rect2(32,35,233,47),"VINCE’S TICKET EXCHANGE",15)
-	_label(clock_text,Vector2(37,103),PAPER,14)
-	var wanted := Rect2(684,52,284,66)
-	draw_rect(wanted,Color("#d6c49e"))
-	_label(gambler_note,wanted.position+Vector2(10,22),INK,14)
-	_label("Vince buys two prints per set.",wanted.position+Vector2(10,40),INK,12)
-	if return_bid: _label("From home: gambler pays 25% extra once.",wanted.position+Vector2(10,56),INK,11)
-	if vendor!=null and (not away or exit_fraction<1):
-		var x:=455.0+(230*exit_fraction if away else 0.0)
-		# Crop his lower body at the far edge of the table.
-		draw_texture_rect_region(vendor,Rect2(x-82,12,190,191),Rect2(Vector2.ZERO,Vector2(vendor.get_width(),vendor.get_height()*0.94)))
-		_hit(Rect2(x-71,22,165,170),"talk","")
-	if away: _paper(Rect2(422,151,183,43),"BACK AFTER THE GAS RUN",11)
+	# One transparent fixture at either distance. The room paints behind it.
+	draw_rect(Rect2(528,89,134,128), Color("#211821"))
+	draw_rect(Rect2(534,95,122,93), Color("#704951"))
+	draw_rect(Rect2(538,99,114,85), Color("#48343e"))
+	if not away or exit_fraction < 1.0:
+		var foot := Vector2(595, 203)
+		if away: foot += Vector2(340, -19) * exit_fraction
+		room._draw_character_actor_member({"id":"fixture:swap_table"}, {}, vendor_character, 0, false, foot, 2.47, self)
+		if browsing and not away: _hit(Rect2(foot - Vector2(82,194),Vector2(164,170)), "talk", "")
+	_tablecloth()
 	_case()
 	_book()
-	_draw_page_turn()
-	_counter()
+	if browsing:
+		_draw_page_turn()
+		_counter()
+		var wanted := Rect2(691,119,277,63)
+		draw_rect(Rect2(706,177,5,29), Color("#684e3d"))
+		draw_rect(Rect2(951,177,5,29), Color("#684e3d"))
+		draw_rect(wanted, Color("#d6c49e"))
+		_label(gambler_note, wanted.position+Vector2(10,21), INK, 14)
+		_label("Vince buys two prints per set.", wanted.position+Vector2(10,39), INK, 12)
+		if return_bid: _label("From home: gambler pays 25% extra once.", wanted.position+Vector2(10,55), INK, 11)
+		if away: _paper(Rect2(518,150,189,33),"BACK AFTER THE GAS RUN",11)
+	else:
+		_plaque(Rect2(127,480,746,107),"BACK SOON" if away else "VINCE’S SWAP TABLE",58)
+
+
+func _tablecloth() -> void:
+	var top := PackedVector2Array([Vector2(48,187),Vector2(951,187),Vector2(997,467),Vector2(3,467)])
+	draw_colored_polygon(top, Color("#35303c"))
+	draw_rect(Rect2(26,619,22,20), Color("#17171d"))
+	draw_rect(Rect2(954,619,22,20), Color("#17171d"))
+	draw_rect(Rect2(3,464,994,165), Color("#211e29"))
+	draw_rect(Rect2(3,464,994,8), Color("#574654"))
+	for x in [12,246,595,983]:
+		draw_line(Vector2(x,474), Vector2(x-3,629), Color("#302a37"), 3)
+	draw_line(Vector2(4,629), Vector2(996,629), Color("#4d3b49"), 3)
+
 
 # Source coordinates are measured on the artist's 730 by 365 reference grid.
 func _prop(source: Rect2, target: Rect2) -> void:
@@ -79,7 +105,8 @@ func _case() -> void:
 		var row := floori(index/3.0)
 		var rect := Rect2(87+(index%3)*144-row*10,206+row*78,116+row*7,70)
 		_item(glass[index],rect)
-	_plaque(Rect2(217,401,151,24),"UNDER GLASS",12)
+	if browsing:
+		_plaque(Rect2(217,401,151,24),"UNDER GLASS",12)
 
 func _book() -> void:
 	# Preserve the leather edges, spine and steel rings around six wide ticket sleeves.
@@ -98,6 +125,7 @@ func _book() -> void:
 		var rect := Rect2(628+column*183,224+row*71,123,59)
 		var index := page*6+i
 		if index<sleeves.size(): _item(sleeves[index],rect)
+	if not browsing: return
 	_paper(Rect2(627,437,96,24),"‹  PREVIOUS",10)
 	_hit(Rect2(593,430,150,42),"page", "-1")
 	_paper(Rect2(853,437,84,24),"TURN  ›",11)
@@ -141,6 +169,7 @@ func _item(item: Dictionary, rect: Rect2) -> void:
 		draw_rect(Rect2(paper.position+Vector2(0,paper.size.y-15),Vector2(paper.size.x,15)),Color("#2d2820"))
 		_label("BOOSTER BOX" if item.get("product")=="booster" else "PACK BUNDLE",paper.end-Vector2(paper.size.x-4,3),PAPER,10)
 	if item.get("foil",false):draw_line(paper.position+Vector2(3,5),paper.position+Vector2(paper.size.x*0.66,paper.size.y-5),Color(0.67,0.96,0.86,0.58),2)
+	if not browsing: return
 	_paper(Rect2(rect.end-Vector2(35,16),Vector2(39,16)),"$%d"%item.price,11)
 	if selected.get("id")==item.id:draw_rect(rect.grow(3),Color("#eab86f"),false,2)
 	_hit(rect.grow(3),"select",item.id)
@@ -168,7 +197,9 @@ func _counter() -> void:
 	var slip:=Rect2(32,472,557,119)
 	draw_rect(slip.grow(2),Color("#462f25"))
 	draw_rect(slip,Color("#e2d2ad"))
-	if selected.is_empty():_label("Choose a print under the glass or in a sleeve.",Vector2(49,522),INK,17)
+	if selected.is_empty():
+		_label("VINCE’S SWAP TABLE", Vector2(49,503), INK,15)
+		_label("Choose a print under the glass or in a sleeve.",Vector2(49,531),INK,17)
 	else:
 		_label(str(selected.get("label",selected.name)),Vector2(49,499),INK,17)
 		_label(str(selected.get("detail","")),Vector2(49,523),INK,13)
@@ -190,6 +221,7 @@ func _counter() -> void:
 			_paper(note,"%s  $%d" % [buyer,offer],12)
 			_hit(note,"visitor",buyer)
 			offset+=1
+	_label(clock_text,Vector2(38,588),INK,11,540)
 	_label(market_note,Vector2(38,615),PAPER,12)
 	if not notice.is_empty():_label(notice,Vector2(604,521),Color("#ffe4a5"),12,155)
 	_plaque(Rect2(851,599,119,31),"STEP BACK",13)
@@ -215,7 +247,23 @@ func _hit(rect: Rect2,kind: String,id: String) -> void:
 
 var _drawing_wallet := false
 
+func _has_point(local: Vector2) -> bool:
+	var point := (local - _origin) / maxf(0.001, _scale)
+	if not Rect2(Vector2.ZERO, SIZE).has_point(point): return false
+	# Keep the visible room around the upright glass, Vince and the signs clickable.
+	if point.y >= 188: return true
+	if Rect2(12,110,560,82).has_point(point) or Rect2(528,89,134,115).has_point(point): return true
+	if browsing and Rect2(691,119,277,69).has_point(point): return true
+	var foot := Vector2(595,203) + (Vector2(340,-19) * exit_fraction if away else Vector2.ZERO)
+	return (not away or exit_fraction < 1.0) and Rect2(foot - Vector2(82,194),Vector2(164,190)).has_point(point)
+
+
 func _gui_input(event: InputEvent) -> void:
+	if not browsing:
+		if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or event.is_action_pressed("ui_accept"):
+			accept_event()
+			touch.emit("browse","")
+		return
 	if event is InputEventMouse:
 		var point: Vector2=(event.position-_origin)/maxf(0.001,_scale)
 		hover=-1

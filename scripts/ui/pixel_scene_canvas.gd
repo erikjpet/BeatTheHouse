@@ -11,8 +11,7 @@ signal object_hovered(object_id: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested
 var ticket_desk_mode := ""
-var ticket_vendor_away := false
-var ticket_vendor_exit := 1.0
+var ticket_table_focused := false
 var ticket_frames: Array = []
 var _ticket_shelf_rect := Rect2(546, 114, 149, 70)
 var ticket_monitors: TicketMarketMonitors
@@ -4753,11 +4752,9 @@ func _draw_punchline_club() -> void:
 	draw_line(Vector2(450, 120), Vector2(450, 192), C_SOFT, 3)
 	draw_circle(Vector2(450, 116), 8, C_SHADOW)
 	_neon_text("THE PUNCHLINE", Vector2(319, 42), 24, C_YELLOW)
-	_draw_punchline_table(Vector2(108, 194))
 	_draw_punchline_table(Vector2(202, 222))
 	_draw_punchline_table(Vector2(704, 194))
 	_draw_punchline_table(Vector2(790, 222))
-	_silhouette(Vector2(122, 168), 0.72, C_SHADOW)
 	_silhouette(Vector2(716, 166), 0.78, C_SHADOW)
 	_silhouette(Vector2(798, 192), 0.66, C_SHADOW)
 	draw_rect(Rect2(814, 78, 64, 164), Color("#17121d"))
@@ -4767,7 +4764,7 @@ func _draw_punchline_club() -> void:
 
 
 func _ticket_furniture_rect() -> Rect2:
-	return Rect2(64, 155, 136, 63) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
+	return Rect2(42, 171, 160, 102.4) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
 
 
 func place_ticket_shelf() -> void:
@@ -4797,29 +4794,9 @@ func place_ticket_shelf() -> void:
 
 
 func _draw_ticket_furniture() -> void:
-	if ticket_desk_mode not in ["Ticket Shelf", "Swap Table"]:
+	if ticket_desk_mode != "Ticket Shelf":
 		return
 	var r := _ticket_furniture_rect()
-	if ticket_desk_mode == "Swap Table":
-		var top := r.position
-		draw_rect(Rect2(top+Vector2(64,-7),Vector2(17,24)),Color("#4d3632"))
-		if not ticket_vendor_away or ticket_vendor_exit < 1.0:
-			var pos := top+Vector2(70,-4)+Vector2(76,-10)*ticket_vendor_exit if ticket_vendor_away else top+Vector2(70,-4)
-			_silhouette(pos,0.62,Color("#665248"))
-			draw_rect(Rect2(pos+Vector2(-6,-14),Vector2(14,3)),Color("#394e42"))
-			draw_rect(Rect2(pos+Vector2(6,0),Vector2(8,9)),Color("#aa8052"))
-		draw_colored_polygon(PackedVector2Array([top+Vector2(9,9),top+Vector2(122,9),top+Vector2(136,38),top+Vector2(0,38)]),Color("#282729"))
-		draw_rect(Rect2(top+Vector2(1,37),Vector2(134,24)),Color("#1b1c21"))
-		draw_rect(Rect2(top+Vector2(12,13),Vector2(64,22)),Color("#617377"))
-		draw_rect(Rect2(top+Vector2(14,15),Vector2(60,18)),Color("#172227"))
-		for i in 6:
-			draw_rect(Rect2(top+Vector2(17+(i%3)*18,17+floori(i/3.0)*8),Vector2(14,6)),[C_YELLOW,C_PINK,C_CYAN][i%3])
-		draw_line(top+Vector2(20,31),top+Vector2(36,15),Color("#a8cbcb"),1)
-		draw_rect(Rect2(top+Vector2(84,14),Vector2(36,21)),Color("#784344"))
-		for i in 6:
-			draw_rect(Rect2(top+Vector2(87+(i%3)*10,17+floori(i/3.0)*8),Vector2(8,6)),Color("#bbb09d"))
-		_neon_text("BACK SOON" if ticket_vendor_away else "VINCE'S SWAP TABLE",top+Vector2(11,52),8,C_YELLOW)
-		return
 	draw_rect(r, Color("#322427"))
 	draw_rect(r, Color("#997544"), false, 2)
 	_neon_text(ticket_desk_mode.to_upper(), r.position + Vector2(8, 13), 10, C_YELLOW)
@@ -7908,6 +7885,12 @@ func _update_camera_target() -> void:
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
 		return
+	if ticket_table_focused:
+		camera_focus_active = true
+		camera_focus_point = _ticket_furniture_rect().get_center() / Vector2(BOARD_SIZE)
+		target_camera_zoom = FOCUS_ZOOM
+		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
+		return
 	var object_data := _scene_object(selected_object_id) if not selected_object_id.is_empty() else {}
 	if object_data.is_empty():
 		camera_focus_active = false
@@ -8139,7 +8122,7 @@ func _set_hovered_object(object_id: String) -> void:
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
-	if (ticket_desk_mode=="Swap Table" or object_ids.is_empty() and ticket_desk_mode=="Ticket Shelf") and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
+	if object_ids.is_empty() and ticket_desk_mode=="Ticket Shelf" and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
 		ticket_desk_requested.emit()
 		return
 	if object_ids.is_empty() and environment_id == "punchline_back_room" and TicketMarketMonitors.WALL.has_point(_local_to_board_position(local_position)):
@@ -9687,10 +9670,10 @@ func _character_actor_member_idle_state(object_data: Dictionary, actor: Dictiona
 	return idle_state
 
 
-func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float) -> void:
+func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: CanvasItem = null) -> void:
 	var idle_state := _character_actor_member_idle_state(object_data, actor, member, member_index, flicker)
 	var animated_foot := foot + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
-	TableGameVisualsScript._draw_table_character(self, _character_actor_style(member, actor, faceless, idle_state), animated_foot, scale_value, flicker)
+	TableGameVisualsScript._draw_table_character(self if target == null else target, _character_actor_style(member, actor, faceless, idle_state), animated_foot, scale_value, flicker)
 
 
 func _character_actor_style(member: Dictionary, actor: Dictionary, faceless: bool, idle_state: Dictionary) -> Dictionary:

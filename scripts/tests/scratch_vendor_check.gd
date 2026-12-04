@@ -18,6 +18,7 @@ func _run() -> void:
 	var app=Main.instantiate()
 	root.add_child(app)
 	app.continuous_environment_clock_enabled=false
+	app.user_settings.coach_tips_enabled = false
 	app.start_foundation_run("VENDOR-MAT")
 	var run: RunState=app.run_state
 	var module: GameModule=app._game_module_for_id("scratch_tickets")
@@ -59,7 +60,11 @@ func _run() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var floor_view = app.environment_canvas
-	floor_view._focus_object_at_local_position(floor_view._board_to_local_position(floor_view._ticket_furniture_rect().get_center()))
+	var stage = app.room_focus_stage
+	var fixture = app.ticket_desk.table_view
+	check(fixture.visible and not fixture.browsing and not fixture.away and fixture.get_parent() == stage, "Vince's attended table missing from the club")
+	await capture("vendor-floor")
+	click_fixture(fixture)
 	var desk=app.ticket_desk
 	check(desk.screen_mode=="Swap Table" and run.narrative_flags[Trade.BINDER].size()==13,"Case and binder did not open")
 	if not desk.table_open():
@@ -67,7 +72,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var instance_count: int=run.narrative_flags[Trade.BINDER].size()
-	check(desk.table_open() and not desk.visible,"Vendor displayed a menu instead of the table")
+	await settle(stage)
+	check(desk.table_view == fixture and stage.object_id == stage.TABLE and stage.soft_focus.visible and floor_view.visible and not desk.visible, "Table focus did not keep the live club beneath the blur")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","1")
@@ -142,7 +148,7 @@ func _run() -> void:
 	before=run.bankroll
 	Stock.shop_sale(run,id,definitions,false)
 	check(run.bankroll==before and Trade.owned(run).has(id),"Remote merchant sale")
-	desk.table_window.hide()
+	desk.close_table()
 	var shop:=EnvironmentInstance.from_archetype(app.library.environment_archetype("corner_store"),0,run.create_rng("shop"),app.library,run.challenge_config).to_dict()
 	run.set_environment(shop)
 	app.back_to_environment()
@@ -159,7 +165,7 @@ func _run() -> void:
 	check(run.bankroll==before+face and not Trade.owned(run).has(id),"Face-value sale failed or paid twice")
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
 	desk._buy_display(id,"Ask",desk._quote(id,"Ask"),Trade.set_for(run).period)
-	desk.table_window.hide()
+	desk.close_table()
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
 	var mat=desk.mat
@@ -227,11 +233,23 @@ func _run() -> void:
 	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
 	desk.open()
 	check(desk.table_view.away and Trade.Terms.trip(run)==boundary,"Vince appeared at the table while queuing at the gas station")
+	run.advance_game_clock_minutes(5)
+	desk.sync_vendor_trip(run)
+	desk.tick_market(run)
+	await settle(stage)
+	check(fixture.away and fixture.exit_fraction == 1.0 and fixture.hits.all(func(h): return h.kind != "talk"), "Departed Vince still offered a conversation")
+	await capture("vendor-away")
+	click_prop(fixture, "leave", "")
+	await settle(stage)
+	check(not desk.table_open() and fixture.visible and fixture.away and not stage.soft_focus.visible and not floor_view.ticket_table_focused, "Stepping back lost the unattended table or retained focus")
+	await capture("vendor-floor-away")
+	click_fixture(fixture)
+	check(desk.table_open() and fixture.away, "Re-entering the unattended table reset Vince")
 	var unavailable: String=run.narrative_flags[Trade.BINDER].keys()[0]
 	before=run.bankroll
 	desk._buy_display(unavailable,"Ask",desk._quote(unavailable,"Ask"),Trade.set_for(run).period)
 	check(run.bankroll==before and not Trade.owned(run).has(unavailable),"Unattended case sold a ticket")
-	desk.table_window.hide()
+	desk.close_table()
 	run.run_status=RunState.RUN_STATUS_ENDED
 	Stock.Cargo.settle(app.meta_collection_service,run)
 	var count: int=app.meta_collection_service.unopened_bags().size()
@@ -262,6 +280,11 @@ func _run() -> void:
 	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil and sealed ownership")
 	quit(1 if failures else 0)
 
+func settle(stage) -> void:
+	if stage.motion != null and stage.motion.is_running(): await stage.motion.finished
+	await process_frame
+	await RenderingServer.frame_post_draw
+
 func capture(stem: String) -> void:
 	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless":return
@@ -269,6 +292,16 @@ func capture(stem: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img:=root.get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
+
+func click_fixture(view: Control) -> void:
+	var button := InputEventMouseButton.new()
+	button.position = view.get_global_rect().get_center()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	root.push_input(button, true)
+	button = button.duplicate()
+	button.pressed = false
+	root.push_input(button, true)
 
 func click_prop(view: Control,kind: String,id: String) -> void:
 	for hit: Dictionary in view.hits:

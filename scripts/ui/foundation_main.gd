@@ -1032,11 +1032,8 @@ func _advance_run_game_clock(delta: float) -> void:
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
-	if environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table":
-		var trip := MetaCollectionService.TicketCollection.Trade.Terms.trip(run_state)
-		environment_canvas.ticket_vendor_away = trip >= 0
-		environment_canvas.ticket_vendor_exit = clampf(float(run_state.game_clock_minutes-trip+MetaCollectionService.TicketCollection.Trade.Terms.LEAD)/4.0,0,1) if trip>=0 else 0.0
-		environment_canvas.queue_redraw()
+	if ticket_desk != null and environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table":
+		ticket_desk.sync_vendor_trip(run_state)
 	if ticket_desk != null and ticket_desk.table_open():
 		ticket_desk.tick_market(run_state)
 	if not run_state.pending_talk_event("vince_swap_offer").is_empty():
@@ -15016,7 +15013,10 @@ func _apply_focus_layout() -> void:
 	var room_focus := game_mode and current_game.uses_room_focus() and not terminal_report
 	if room_focus_stage != null:
 		room_focus_stage.visible = not terminal_report
-		room_focus_stage.focus("game:" + current_game_state_key if room_focus else "", _reduce_motion_enabled())
+		var target := "game:" + current_game_state_key if room_focus else ""
+		if current_screen == SCREEN_ENVIRONMENT and ticket_desk != null and ticket_desk.table_open() and ticket_desk.location() == "Swap Table":
+			target = RoomFocusStage.TABLE
+		room_focus_stage.focus(target, _reduce_motion_enabled())
 	if environment_canvas != null:
 		environment_canvas.visible = (not game_mode or room_focus) and not terminal_report
 		environment_canvas.custom_minimum_size = ENVIRONMENT_CANVAS_MIN_SIZE
@@ -16965,6 +16965,9 @@ func _route_topmost_modal_cancel() -> bool:
 		return true
 	if _run_menu_is_visible():
 		close_run_menu()
+		return true
+	if run_state != null and current_screen == SCREEN_ENVIRONMENT and ticket_desk != null and ticket_desk.table_open() and run_state.pending_talk_event("vince_swap_offer").is_empty():
+		ticket_desk.close_table()
 		return true
 	return false
 

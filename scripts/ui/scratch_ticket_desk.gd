@@ -5,8 +5,8 @@ const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/scratch_vendor_display.gd")
 var mat
-var table_window: Window
-var table_view
+var table_view: Display
+var displayed_run: RunState
 var table_items := {}
 var wallet_page := 0
 var wallet_open := false
@@ -82,14 +82,20 @@ func sync_entry() -> void:
 	entry.visible = not mode.is_empty() and mode not in ["Take tickets home","Swap Table","Scratch mat"]
 	if host.run_report_screen != null and host.run_report_screen.ticket_button != null:
 		host.run_report_screen.ticket_button.visible = mode == "Take tickets home"
-	if table_open() and mode!="Swap Table": table_window.hide()
+	if mode == "Swap Table":
+		_install_table()
+	if table_view != null:
+		if table_open() and mode != "Swap Table": close_table()
+		var arriving: bool = mode == "Swap Table" and (not table_view.visible or displayed_run != host.run_state)
+		table_view.visible = mode == "Swap Table"
+		if arriving: _stock_table(host.run_state)
+		if table_view.visible: sync_vendor_trip(host.run_state)
 	if visible and screen_mode == "Shop tickets" and host._shopkeeper_available(): return
 	if visible and screen_mode != mode:
 		hide()
 	var canvas = host.environment_canvas
 	if canvas != null:
 		canvas.ticket_desk_mode = mode
-		canvas.ticket_vendor_away = mode == "Swap Table" and Trade.Terms.trip(host.run_state) >= 0
 		canvas.ticket_frames = []
 		if mode == "Ticket Shelf":
 			canvas.place_ticket_shelf()
@@ -205,8 +211,6 @@ func tick_market(run: RunState) -> void:
 		_vendor_display(run)
 	else:
 		table_view.clock_text=_market_clock_text(run)
-		var trip:=Trade.Terms.trip(run)
-		table_view.exit_fraction=clampf(float(run.game_clock_minutes-trip+Trade.Terms.LEAD)/4.0,0,1) if trip>=0 else 0.0
 		table_view.queue_redraw()
 
 
@@ -413,7 +417,7 @@ func _trade(id: String, buyer: String, price: int, period: int) -> void:
 
 
 func open_inventory(merchant: bool) -> void:
-	if table_open():table_window.hide()
+	if table_open(): close_table()
 	if host.run_state == null or host.run_state.is_terminal(): return
 	if merchant:
 		if host.meta_session_active or not host._shopkeeper_available(): return
@@ -441,34 +445,58 @@ func _definition(type_id: String) -> Dictionary:
 		if row.id==type_id: return row
 	return {}
 
+func _install_table() -> void:
+	if table_view != null: return
+	table_view = Display.new()
+	table_view.hide()
+	table_view.room = host.environment_canvas
+	table_view.vendor_character = host.library.character("vince_ticket_scalper")
+	host.room_focus_stage.install_table(table_view)
+	table_view.touch.connect(_table_touch)
+
+
+func sync_vendor_trip(run: RunState) -> void:
+	if table_view == null: return
+	var trip := Trade.Terms.trip(run)
+	table_view.away = trip >= 0
+	table_view.exit_fraction = clampf(float(run.game_clock_minutes - trip + Trade.Terms.LEAD) / 4.0, 0, 1) if trip >= 0 else 0.0
+	table_view.queue_redraw()
+
+
 func table_open() -> bool:
-	return table_window!=null and table_window.visible
+	return table_view != null and table_view.browsing
+
+
+func close_table() -> void:
+	if not table_open(): return
+	table_view.set_browsing(false)
+	host._apply_focus_layout()
+
 
 func open_table() -> void:
-	if location()!="Swap Table":return
-	if table_window==null:
-		table_window=Window.new()
-		table_window.title="Vince’s swap table"
-		table_window.borderless=true
-		table_window.transient=true
-		table_window.exclusive=true
-		table_window.visible=false
-		host.add_child(table_window)
-		table_view=Display.new()
-		table_window.add_child(table_view)
-		table_view.touch.connect(_table_touch)
-		table_window.close_requested.connect(table_window.hide)
-		host.get_viewport().size_changed.connect(_fit_table)
-	screen_mode="Swap Table"
-	if not host.run_state.narrative_flags.has(Stock.BOXES):
-		Stock.prepare(host.run_state,host._game_module_for_id("scratch_tickets"),host.library.scratch_ticket_types)
-		host._autosave_foundation_run("Vince’s stock saved.")
-	_vendor_display(host.run_state)
-	table_window.popup(Rect2i(Vector2i.ZERO,Vector2i(host.get_viewport_rect().size)))
+	if location() != "Swap Table": return
+	_install_table()
+	screen_mode = "Swap Table"
+	_stock_table(host.run_state)
+	sync_vendor_trip(host.run_state)
+	table_view.show()
+	table_view.set_browsing(true)
+	host._apply_focus_layout()
 	table_view.grab_focus()
 
-func _fit_table() -> void:
-	if table_open():table_window.size=Vector2i(host.get_viewport_rect().size)
+
+func _stock_table(run: RunState) -> void:
+	if displayed_run != run:
+		displayed_run = run
+		selected_stock = ""
+		wallet_open = false
+		page = 0
+		wallet_page = 0
+	if not run.narrative_flags.has(Stock.BOXES):
+		Stock.prepare(run, host._game_module_for_id("scratch_tickets"), host.library.scratch_ticket_types)
+		host._autosave_foundation_run("Vince’s stock saved.")
+	_vendor_display(run)
+
 
 func _vendor_display(run: RunState) -> void:
 	if table_view==null:return
@@ -534,7 +562,6 @@ func _vendor_display(run: RunState) -> void:
 	table_view.page=page
 	table_view.wallet_open=wallet_open
 	table_view.wallet_page=wallet_page
-	table_view.away=away
 	table_view.selected=table_items.get(selected_stock,{})
 	table_view.clock_text=_market_clock_text(run)
 	table_view.market_note="Collector seeks %s   ·   Next: %s" % [_request_name(desk.want),_request_name(desk.next)]
@@ -552,11 +579,14 @@ func _turn_page(delta: int) -> void:
 	_vendor_display(host.run_state)
 
 func _table_touch(kind: String,id: String) -> void:
-	if not table_open():return
+	if kind == "browse":
+		open_table()
+		return
+	if not table_open() or not host.run_state.pending_talk_event("vince_swap_offer").is_empty(): return
 	var row: Dictionary=table_items.get(selected_stock,{})
 	table_view.notice=""
 	match kind:
-		"leave":table_window.hide()
+		"leave": close_table()
 		"select":selected_stock=id
 		"page","wallet_page":
 			_turn_page(int(id))
@@ -604,7 +634,6 @@ func _start_haggle(id: String,side: String) -> void:
 	var context := {"type":"ticket_haggle", "source":"event_object", "id":id, "side":side, "period":int(Trade.set_for(run).period),
 		"listed":_quote(id,side,true), "market":_reference(id, side, minute), "minute":minute, "summary_tracks_live_conditions":true}
 	if not run.enqueue_triggered_event("vince_swap_offer","vendor",context,{"presentation":"talk","speaker":host._resolve_character_speaker({"role":"vendor","name":"Vince","character_id":"vince_ticket_scalper","silhouette":"hoodie","presentation":"animated_character_model"},"vince_swap_offer")}):return
-	if table_open():table_window.hide()
 	hide()
 	host._refresh_talk_dock()
 	host._autosave_foundation_run("Offer saved.")

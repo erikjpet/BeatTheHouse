@@ -182,7 +182,7 @@ func test_market(app, run: RunState, id: String) -> void:
 	app.ticket_desk.open()
 	check(app.ticket_desk.table_open() and not app.ticket_desk.table_view.glass.is_empty(), "Swap Table presentation")
 	await _capture("swap-table")
-	app.ticket_desk.table_window.hide()
+	app.ticket_desk.close_table()
 	var ticket: Dictionary = Trade.owned(run).get(id, {})
 	check(not ticket.is_empty(), "Exact purchased copy missing from collection")
 	if ticket.is_empty(): return
