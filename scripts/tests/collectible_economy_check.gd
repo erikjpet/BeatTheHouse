@@ -113,17 +113,10 @@ func _run() -> void:
 	var token: String = run.narrative_flags.scratch_run_token
 	var backup := RunState.new()
 	backup.from_dict(run.to_dict())
-	var quote := Cargo.bid(run, cargo[str(pack.instance_id)], types, resolver)
-	var period := int(Paper.Trade.set_for(run).period)
-	var cash := run.bankroll
 	app.back_to_environment()
 	if run.current_environment.get("current_layer_id") != "club":
 		check(app._enter_environment_layer("club"), "Cannot enter the Punchline comedy floor")
 	app._refresh()
-	if Paper.Trade.Market.elapsed_minutes(run) % 30 == 29:
-		run.advance_game_clock_minutes(1)
-		period = int(Paper.Trade.set_for(run).period)
-		quote = Cargo.bid(run, cargo[str(pack.instance_id)], types, resolver)
 	app.ticket_desk.open()
 	var previous_table: Control = app.ticket_desk.table_view
 	var old_text: String = previous_table.clock_text
@@ -131,11 +124,15 @@ func _run() -> void:
 	app.ticket_desk.tick_market(run)
 	check(app.ticket_desk.table_view == previous_table and previous_table.clock_text != old_text, "An unchanged bid replaced the focused trading controls")
 	app.ticket_desk.table_window.hide()
+	var quote := int(app.ticket_desk.table_items[str(pack.instance_id)].price)
+	var period := int(Paper.Trade.set_for(run).period)
+	var cash := run.bankroll
 	Cargo.sell(run, str(pack.instance_id), quote + 1, period, types, resolver)
 	check(run.bankroll == cash, "Stale sealed quote spent")
 	var sale_result := Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
 	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
-	check(run.bankroll == cash + quote and cargo.size() == 1, "Sealed sale %s. Bid %d, cash %d to %d, %d in cargo." % [sale_result, quote, cash, run.bankroll, cargo.size()])
+	cargo = run.narrative_flags[Cargo.CARGO]
+	check(run.bankroll == cash + quote and cargo.size() == 1 and cargo.has(str(ordinary.instance_id)), "Sealed sale %s. Bid %d, cash %d to %d, %d in cargo." % [sale_result, quote, cash, run.bankroll, cargo.size()])
 	var absent_key := Catalog.instance_key(named.profile_namespace, pack.instance_id)
 	check(service.collectible_inventory().reservations.size() == 3, "Home snapshot advertised checked-out assets")
 	var live := service.collectible_inventory(run)
