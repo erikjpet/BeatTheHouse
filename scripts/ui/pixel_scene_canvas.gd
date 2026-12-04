@@ -8,6 +8,13 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 # developer placement overlay, but consumes sealed room geometry from core.
 
 signal object_hovered(object_id: String)
+const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
+signal ticket_desk_requested
+var ticket_desk_mode := ""
+var ticket_frames: Array = []
+var _ticket_shelf_rect := Rect2(546, 114, 149, 70)
+var ticket_monitors: TicketMarketMonitors
+var _monitor_button: Button
 signal object_focused(object_id: String)
 signal object_activated(object_id: String)
 signal view_geometry_changed
@@ -1679,6 +1686,45 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_render_owned_environment_snapshot(snapshot)
 
 
+func attach_ticket_monitor_button(header: HBoxContainer) -> void:
+	_monitor_button = Button.new()
+	_monitor_button.text = "Ticket monitors"
+	_monitor_button.tooltip_text = "Inspect all seven ticket prices since the start of the run"
+	_monitor_button.hide()
+	header.add_child(_monitor_button)
+	_monitor_button.pressed.connect(_toggle_ticket_monitors)
+	visibility_changed.connect(_sync_ticket_monitor_access)
+
+
+func _sync_ticket_monitor_access() -> void:
+	var available := environment_id == "punchline_back_room" and is_visible_in_tree()
+	if _monitor_button != null:
+		_monitor_button.visible = available
+	if not available and ticket_monitors != null:
+		ticket_monitors.hide()
+		if _monitor_button != null:
+			_monitor_button.text = "Ticket monitors"
+
+
+func update_ticket_monitors(run: RunState, definitions: Array) -> void:
+	if environment_id != "punchline_back_room" or run == null:
+		return
+	if ticket_monitors == null:
+		ticket_monitors = TicketMarketMonitors.new()
+		add_child(ticket_monitors)
+		ticket_monitors.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ticket_monitors.hide()
+	ticket_monitors.update_quotes(run, definitions)
+
+
+func _toggle_ticket_monitors() -> void:
+	if ticket_monitors == null or environment_id != "punchline_back_room":
+		return
+	ticket_monitors.visible = not ticket_monitors.visible
+	if _monitor_button != null:
+		_monitor_button.text = "Back to room" if ticket_monitors.visible else "Ticket monitors"
+
+
 func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	# Re-arm presentation processing at every live-content boundary. This repairs
 	# a canvas disabled by a prior lifecycle/test owner without waiting for input.
@@ -1703,6 +1749,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var visual_context: Dictionary = foundation_snapshot.get("visual_context", {}) if typeof(foundation_snapshot.get("visual_context", {})) == TYPE_DICTIONARY else {}
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
+	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
 	if texture_scope_key.is_empty():
 		texture_scope_key = environment_id
@@ -3947,6 +3994,9 @@ func _draw() -> void:
 	# same routine is replayed after live behind-counter bodies, so occlusion
 	# cannot recolor or approximate the original counter.
 	_draw_authored_counter_foregrounds()
+	_draw_ticket_furniture()
+	if environment_id == "punchline_back_room" and ticket_monitors != null:
+		ticket_monitors.draw_wall(self)
 	_draw_scenario_palette()
 	_draw_scene_life()
 	_draw_focus_dim_overlay()
@@ -4714,6 +4764,71 @@ func _draw_punchline_club() -> void:
 	_floor_reflections()
 
 
+func _ticket_furniture_rect() -> Rect2:
+	return Rect2(64, 155, 136, 63) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
+
+
+func place_ticket_shelf() -> void:
+	var anchor := _scene_object("meta_bags:all")
+	if anchor.is_empty():
+		for record: Dictionary in _active_scene_objects():
+			var id := str(record.get("id", ""))
+			if id.begins_with("meta_bag:") or (anchor.is_empty() and id.begins_with("meta_container:")):
+				anchor = record
+	if anchor.is_empty():
+		return
+	var bag := _board_rect_for_object(anchor)
+	var extent := Vector2(149, 70)
+	var candidates := [Vector2(bag.end.x + 10, bag.position.y), Vector2(bag.position.x - extent.x - 10, bag.position.y),
+		Vector2(bag.position.x, bag.position.y - extent.y - 14), Vector2(bag.position.x, bag.end.y + 14)]
+	var least_overlap := INF
+	for point: Vector2 in candidates:
+		var rect := _clamp_board_rect(Rect2(point, extent))
+		var overlap := 0.0
+		for record: Dictionary in _active_scene_objects():
+			overlap += rect.intersection(_board_rect_for_object(record).grow(5)).get_area()
+		if overlap < least_overlap:
+			least_overlap = overlap
+			_ticket_shelf_rect = rect
+		if is_zero_approx(overlap):
+			break
+
+
+func _draw_ticket_furniture() -> void:
+	if ticket_desk_mode not in ["Ticket Shelf", "Swap Table"]:
+		return
+	var r := _ticket_furniture_rect()
+	if ticket_desk_mode == "Swap Table":
+		var top := r.position
+		draw_rect(Rect2(top + Vector2(9, 38), Vector2(5, 27)), Color("#553738"))
+		draw_rect(Rect2(top + Vector2(114, 38), Vector2(5, 27)), Color("#553738"))
+		draw_colored_polygon(PackedVector2Array([top + Vector2(13, 11), top + Vector2(119, 11), top + Vector2(135, 39), top + Vector2(0, 39)]), Color("#82634c"))
+		draw_rect(Rect2(top + Vector2(2, 39), Vector2(131, 14)), Color("#40282c"))
+		for i in 3:
+			var page := Rect2(top + Vector2(25 + 22 * i, 15), Vector2(19, 18))
+			draw_rect(page, Color("#ead2a8"))
+			draw_rect(Rect2(page.position + Vector2(1, 2), Vector2(16, 5)), [C_PINK, C_CYAN, C_YELLOW][i])
+		_neon_text("SWAP TABLE", top + Vector2(23, 50), 9, C_YELLOW)
+		return
+	draw_rect(r, Color("#322427"))
+	draw_rect(r, Color("#997544"), false, 2)
+	_neon_text(ticket_desk_mode.to_upper(), r.position + Vector2(8, 13), 10, C_YELLOW)
+	for index in 3:
+		var frame := Rect2(r.position + Vector2(8 + index * 42, 21), Vector2(36, 34))
+		draw_rect(frame, Color("#755940"))
+		if index >= ticket_frames.size():
+			draw_rect(frame.grow(-3), Color("#25202a"))
+			continue
+		var ticket: Dictionary = ticket_frames[index]
+		var palette: Dictionary = ticket.get("face", {}).get("palette", {})
+		draw_rect(frame.grow(-3), Color(str(palette.get("paper", "#e7cfac"))))
+		draw_rect(Rect2(frame.position + Vector2(3, 3), Vector2(frame.size.x - 6, 9)), Color(str(palette.get("accent", "#bb516c"))))
+		_neon_text("#%03d" % int(ticket.get("serial", 0)), frame.position + Vector2(4, 22), 7, Color("#332631"))
+		if ticket.get("paid", false) or ticket.get("foil", false):
+			_neon_text("PAID" if ticket.get("paid", false) else "FOIL", frame.position + Vector2(4, 30), 6, Color("#67404c"))
+	draw_rect(Rect2(r.position + Vector2(-3, r.size.y - 4), Vector2(r.size.x + 6, 8)), Color("#97734f"))
+
+
 func _draw_punchline_table(position: Vector2) -> void:
 	draw_circle(position, 28, Color("#241628"))
 	draw_circle(position, 20, Color("#563247"))
@@ -4726,7 +4841,7 @@ func _draw_punchline_back_room() -> void:
 	for x in range(0, 900, 76):
 		draw_rect(Rect2(x, 0, 38, 245), Color("#10151d"))
 		draw_rect(Rect2(x + 38, 0, 38, 245), Color("#0c1117"))
-	_neon_text("THE BACK ROOM", Vector2(326, 34), 22, C_PINK)
+	_neon_text("THE BACK ROOM", Vector2(682, 23), 15, C_PINK)
 	# Job board and pinned cards.
 	draw_rect(Rect2(42, 54, 170, 104), Color("#402c20"))
 	draw_rect(Rect2(49, 61, 156, 90), Color("#6b4a2d"))
@@ -8014,6 +8129,12 @@ func _set_hovered_object(object_id: String) -> void:
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
+	if object_ids.is_empty() and ticket_desk_mode in ["Ticket Shelf", "Swap Table"] and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
+		ticket_desk_requested.emit()
+		return
+	if object_ids.is_empty() and environment_id == "punchline_back_room" and TicketMarketMonitors.WALL.has_point(_local_to_board_position(local_position)):
+		_toggle_ticket_monitors()
+		return
 	var object_id := ""
 	if not object_ids.is_empty():
 		object_id = object_ids[0]

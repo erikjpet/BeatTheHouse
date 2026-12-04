@@ -660,6 +660,14 @@ func surface_begin_design_space_inset(design_size: Vector2, inset: Vector2) -> v
 	draw_set_transform(transform.get("position", Vector2.ZERO), 0.0, transform.get("scale", Vector2.ONE))
 
 
+func surface_focus_design_space(anchor: Vector2, zoom: float, shake: Vector2) -> void:
+	# Start from the active design transform. Hit registration shares these
+	# values so the enlarged cabinet slots retain their exact click targets.
+	active_design_offset += (anchor * (1.0 - zoom) + shake) * active_design_scale
+	active_design_scale *= zoom
+	surface_set_design_space_local_offset(Vector2.ZERO)
+
+
 func surface_set_design_space_local_offset(local_offset: Vector2) -> void:
 	if not design_space_active:
 		return

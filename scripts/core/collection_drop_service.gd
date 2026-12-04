@@ -49,8 +49,12 @@ func stock_sal_after_success(run_state: RunState, meta_collection_service: Varia
 			"summary_line": str(run_state.narrative_flags.get(SAL_STOCK_SUMMARY_FLAG, "")),
 		}
 	var receipt := str(run_state.narrative_flags.get(SAL_STOCK_RECEIPT_FLAG, "")).strip_edges()
+	var token := str(run_state.narrative_flags.get("scratch_run_token", ""))
+	if not token.is_empty() and meta_collection_service.ticket_shelf().stocked_runs.has(token):
+		run_state.narrative_flags[SAL_STOCK_PROCESSED_FLAG] = true
+		return {"ok": true, "stocked": false, "recovered": true, "receipt": receipt}
 	if receipt.is_empty():
-		receipt = meta_collection_service.allocate_sal_run_receipt(run_state.seed_text)
+		receipt = "sal/" + token if not token.is_empty() else meta_collection_service.allocate_sal_run_receipt(run_state.seed_text)
 		run_state.narrative_flags[SAL_STOCK_RECEIPT_FLAG] = receipt
 	if meta_collection_service.sal_run_receipt_processed(receipt):
 		run_state.narrative_flags[SAL_STOCK_PROCESSED_FLAG] = true
@@ -59,6 +63,8 @@ func stock_sal_after_success(run_state: RunState, meta_collection_service: Varia
 	var result: Dictionary = meta_collection_service.generate_and_insert_sal_stock(receipt)
 	if not bool(result.get("stocked", false)):
 		return result
+	if not token.is_empty():
+		meta_collection_service.ticket_shelf().stocked_runs[token] = true
 	var save_error: Error = meta_collection_service.save()
 	if save_error != OK:
 		meta_collection_service.load()
@@ -234,6 +240,15 @@ func ensure_run_end_pending_bags(run_state: RunState, profile_inventory: Variant
 			var roll := rng.randi_range(1, 100)
 			if roll <= HIGH_HEAT_CLEAN_ESCAPE_CHANCE_PERCENT:
 				markers.append(_roll_bag_marker(run_state, "high_heat_clean_escape", "heat_%d" % run_state.suspicion_level(), rng))
+	if not markers.is_empty():
+		var wrapped: Dictionary = markers[0].duplicate(true)
+		var tier := str(wrapped.get("tier", "blue"))
+		var roll := rng.randi_range(0, 99)
+		var rare := tier in ["pink", "red", "gold"]
+		var product := "booster" if roll < (30 if rare else 5) else "bundle" if roll < (75 if rare else 25) else "pack"
+		wrapped.merge(MetaCollectionService.TicketCollection.metadata(product, str(wrapped.rng_seed)), true)
+		wrapped["rng_seed"] = str(wrapped.rng_seed) + "/" + product
+		markers.append(_enriched_marker(wrapped))
 	for marker_value in markers:
 		var marker := JsonCoerceScript._copy_dict(marker_value)
 		if not marker.is_empty():
@@ -522,6 +537,8 @@ func _enriched_marker(marker: Dictionary) -> Dictionary:
 		int(enriched.get("bagdef_id", -1)),
 		str(enriched.get("rng_seed", "")),
 	]
+	if enriched.has("product"):
+		enriched.merge(MetaCollectionService.TicketCollection.metadata(enriched.product, enriched.rng_seed, enriched.edition), true)
 	return enriched
 
 

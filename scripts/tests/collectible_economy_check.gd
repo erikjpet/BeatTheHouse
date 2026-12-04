@@ -1,0 +1,249 @@
+extends SceneTree
+
+const Main := preload("res://scenes/main.tscn")
+const Catalog := preload("res://scripts/core/collectible_catalog.gd")
+const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+var failures := 0
+
+
+class FailingProfile extends MetaCollectionService:
+	var reject_next := false
+
+	func save() -> Error:
+		if reject_next:
+			reject_next = false
+			return ERR_CANT_CREATE
+		return super.save()
+
+
+func check(value: bool, message: String) -> void:
+	if not value:
+		failures += 1
+		push_error(message)
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, ProjectSettings.globalize_path("user://economy-check.json"))
+	var types := Catalog.ticket_types()
+	var resolver := CollectionItemResolver.new()
+	_test_terminal_cargo()
+	_test_reward_save_retry()
+	var economy := _measure_quotes(types)
+	var defs := Catalog.itemdefs(resolver, types)
+	var ids := {}
+	for row: Dictionary in defs:
+		check(row.itemdefid > 0 and not ids.has(row.itemdefid) and not row.marketable and not row.tradable, "Definition collision or external listing")
+		ids[row.itemdefid] = true
+	var app = Main.instantiate()
+	root.add_child(app)
+	app.continuous_environment_clock_enabled = false
+	app.open_meta_home()
+	var service: MetaCollectionService = app.meta_collection_service
+	var second := MetaCollectionService.new()
+	check(second.ticket_shelf().profile_namespace != service.ticket_shelf().profile_namespace, "Profiles share an instance namespace")
+	var box := service.grant_bag(9000, "economy-box", Paper.metadata("booster", "economy-box", "Ivory"))
+	var pack := service.grant_bag(9000, "economy-pack", Paper.metadata("pack", "economy-pack", "Blue"))
+	var ordinary := service.grant_bag(9000, "ordinary")
+	var opened := service.open_bag(box.instance_id)
+	check(opened.get("ok", false), "Cannot open booster")
+	if not opened.get("ok", false):
+		quit(1)
+		return
+	var child: Dictionary = opened.packs[0]
+	var prints: Array = service.open_bag(child.instance_id).tickets
+	var same_pack := child.duplicate(true)
+	same_pack.instance_id = 2000
+	var replay := Paper.mint_pack(same_pack)
+	for i in prints.size():
+		check(prints[i].payout == replay[i].payout and prints[i].foil == replay[i].foil and prints[i].type_id == replay[i].type_id, "Opening order changed committed contents")
+	var named := service.collectible_inventory()
+	var identity := Catalog.instance_key(named.profile_namespace, child.instance_id)
+	var item_assets := 0
+	var child_tickets := 0
+	for asset: Dictionary in named.assets:
+		check(ids.has(asset.itemdefid) and asset.authority == "local" and not asset.properties.has("payout"), "Invalid public collectible")
+		if asset.parent_asset_id == identity:
+			child_tickets += 1
+		elif asset.parent_asset_id == Catalog.instance_key(named.profile_namespace, box.instance_id):
+			item_assets += 1
+	check(child_tickets == 3 and item_assets == 4, "Lost parent box or sealed pack provenance")
+	var id: String = prints[0].copy_id
+	var retired: String = prints[1].copy_id
+	check(service.release_shelf_copy(retired).begins_with("Copy retired") and not service.ticket_shelf().copies.has(retired), "Retirement cannot free shelf space")
+	service.add_gold(200)
+	service.purchase_housing_upgrade()
+	Paper.toggle(service.ticket_shelf(), id, "packed", service.available_ticket_slots())
+	service.pack_container(pack.instance_id)
+	service.pack_container(ordinary.instance_id)
+	check(service.save() == OK, "Profile commit")
+	service.load()
+	check(not service.open_bag(pack.instance_id).ok and not service.sale_quote("bag", ordinary.instance_id).ok, "Packed wrappers spendable at home")
+	app.ticket_desk.open()
+	app.ticket_desk._toggle_album()
+	check(app.ticket_desk.rows.get_child_count() > 3, "Collection album did not display discoveries")
+	app.ticket_desk.hide()
+	var entered: Dictionary = app._enter_meta_location("start_run")
+	check(entered.get("ok", false), "Home Start Run failed")
+	var run: RunState = app.run_state
+	check(run.meta_collection_enabled_for_run() and Paper.Trade.owned(run).has(id), "Home Start Run dropped the ticket")
+	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO, {})
+	check(cargo.size() == 2 and service.ticket_shelf().container_leases.size() == 2, "Actual Home Start Run dropped sealed containers")
+	if cargo.size() != 2:
+		quit(1)
+		return
+	var env := EnvironmentInstance.from_archetype(app.library.environment_archetype("small_underground_casino"), 0, run.create_rng("economy-club"), app.library, run.challenge_config).to_dict()
+	run.set_environment(env)
+	var token: String = run.narrative_flags.scratch_run_token
+	var backup := RunState.new()
+	backup.from_dict(run.to_dict())
+	var quote := Cargo.bid(run, cargo[str(pack.instance_id)], types, resolver)
+	var period := int(Paper.Trade.set_for(run).period)
+	var cash := run.bankroll
+	app.back_to_environment()
+	app._refresh()
+	if Paper.Trade.Market.elapsed_minutes(run) % 30 == 29:
+		run.advance_game_clock_minutes(1)
+		period = int(Paper.Trade.set_for(run).period)
+		quote = Cargo.bid(run, cargo[str(pack.instance_id)], types, resolver)
+	app.ticket_desk.open()
+	var previous_clock: Label = app.ticket_desk.market_clock
+	var old_text := previous_clock.text
+	run.advance_game_clock_minutes(1)
+	app.ticket_desk.tick_market(run)
+	check(app.ticket_desk.market_clock == previous_clock and previous_clock.text != old_text, "An unchanged bid replaced the focused trading controls")
+	app.ticket_desk.hide()
+	Cargo.sell(run, str(pack.instance_id), quote + 1, period, types, resolver)
+	check(run.bankroll == cash, "Stale sealed quote spent")
+	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
+	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
+	check(run.bankroll == cash + quote and cargo.size() == 1, "Exact sealed sale failed or paid twice")
+	var absent_key := Catalog.instance_key(named.profile_namespace, pack.instance_id)
+	check(service.collectible_inventory().reservations.size() == 3, "Home snapshot advertised checked-out assets")
+	var live := service.collectible_inventory(run)
+	check(live.reservations.is_empty() and not live.assets.any(func(row): return row.asset_id == absent_key), "Active inventory advertised a sold container")
+	check(app.save_service.save_run(run, app.autosave_slot_id) == OK, "Cannot save consignment")
+	app.open_meta_home()
+	app.confirm_delete_saved_run()
+	service.load()
+	check(service.sealed_container(pack.instance_id).is_empty() and not service.sealed_container(ordinary.instance_id).is_empty(), "Deleting or replacing lost an unsold copy or recreated a sold one")
+	check(service.ticket_shelf().leases.is_empty() and service.ticket_shelf().copies.has(id), "Delete left packed ticket stranded")
+	Cargo.reconcile(service, backup)
+	Paper.reconcile_loans(service.ticket_shelf(), backup)
+	check(backup.narrative_flags[Cargo.CARGO].is_empty() and not Paper.Trade.owned(backup).has(id), "Restoring an earlier run duplicated settled assets")
+	backup.run_status = RunState.RUN_STATUS_ENDED
+	var drops := CollectionDropService.new()
+	var sibling := RunState.new()
+	sibling.from_dict(backup.to_dict())
+	var first := drops.stock_sal_after_success(backup, service)
+	var again := drops.stock_sal_after_success(sibling, service)
+	check(first.get("stocked", false) and again.get("recovered", false) and service.ticket_shelf().stocked_runs.has(token), "Rewinding restocked twice")
+	var missing_id: String = prints[2].copy_id
+	service.ticket_shelf().leases[missing_id] = "missing-slot"
+	service.retire_missing_loan("ticket", missing_id, "missing-slot")
+	check(service.ticket_shelf().copies.has(missing_id), "Recoverable loan retired")
+	service.retire_missing_loan("ticket", missing_id, "")
+	check(not service.ticket_shelf().copies.has(missing_id) and service.ticket_shelf().receipts.has("missing-slot/" + missing_id), "Missing checkout cannot be retired safely")
+	var evidence := OS.get_environment("BTH_QA_EVIDENCE_DIR")
+	if not evidence.is_empty():
+		var measurements := FileAccess.open(evidence.path_join("ticket-prices.json"), FileAccess.WRITE)
+		check(measurements != null, "Cannot write price measurements")
+		if measurements != null:
+			measurements.store_string(JSON.stringify(economy, "  "))
+			measurements.close()
+		var file := FileAccess.open(evidence.path_join("inventory-itemdefs.json"), FileAccess.WRITE)
+		check(file != null, "Cannot write inventory draft")
+		if file != null:
+			file.store_string(JSON.stringify({"items": defs}, "  "))
+			file.close()
+	if failures == 0:
+		print("PASS %d unique definitions, durable parentage, collection album, home entry, consignment, slot deletion, rewind and restock" % defs.size())
+	quit(1 if failures else 0)
+
+
+func _measure_quotes(types: Array) -> Dictionary:
+	var observations := []
+	var directions := {}
+	var changed_within_run := false
+	for seed_index in 64:
+		var run := RunState.new()
+		run.start_new("ECONOMY-%d" % seed_index)
+		var quote_copy := {"type_id": "lucky_7s", "copy_id": "benchmark-blue-017", "edition": "Blue", "serial": 17, "foil": false}
+		var last := 0
+		for period in 8:
+			var value := Paper.Trade.Market.current_quote(run, types[1])
+			var print_bid := Paper.Trade.Market.print_price(run, quote_copy, value, period * 30)
+			observations.append({"title": value, "market": print_bid, "vince": maxi(1, roundi(print_bid * 0.8)), "collector": roundi(print_bid * 2.15)})
+			quote_copy["payout"] = 100000
+			check(Paper.Trade.Market.print_price(run, quote_copy, value, period * 30) == print_bid, "Sealed quote exposed hidden prize")
+			directions[Paper.Trade.Market.outlook(run, "lucky_7s")] = true
+			if last > 0 and last != print_bid:
+				changed_within_run = true
+			last = print_bid
+			run.advance_game_clock_minutes(30)
+		var modern := Paper.Trade.Market.histories(run, types)
+		var saved := RunState.new()
+		saved.from_dict(run.to_dict())
+		check(Paper.Trade.Market.histories(saved, types) == modern, "Trend history changed on load")
+		run.narrative_flags.erase("scratch_market_version")
+		saved.from_dict(run.to_dict())
+		check(not saved.narrative_flags.has("scratch_market_version") and Paper.Trade.Market.histories(saved, types) == Paper.Trade.Market.histories(run, types), "Legacy price series changed on load")
+	check(directions.size() == 3 and changed_within_run, "Missing market directions")
+	var report := {"seeds": 64, "sets_per_seed": 8, "copy": "Lucky 7s Blue #017, ordinary", "observations": observations.size()}
+	for series: String in ["title", "market", "vince", "collector"]:
+		var values := observations.map(func(row: Dictionary): return row[series])
+		values.sort()
+		report[series] = {"min": values.front(), "median": values[values.size() / 2], "max": values.back()}
+	return report
+
+
+func _test_terminal_cargo() -> void:
+	for status in [RunState.RUN_STATUS_FAILED, RunState.RUN_STATUS_ENDED]:
+		var service := MetaCollectionService.new()
+		var run := RunState.new()
+		run.start_new("same seed")
+		run.narrative_flags.scratch_run_token = "terminal/" + str(status)
+		var kept := service.grant_bag(9000, "kept")
+		var sold := service.grant_bag(9000, "sold")
+		service.pack_container(kept.instance_id)
+		service.pack_container(sold.instance_id)
+		Cargo.check_out(service, run, 2)
+		var shelf := service.ticket_shelf()
+		check(not service.open_bag(kept.instance_id).ok and not service.sale_quote("bag", sold.instance_id).ok, "Loan spent at home")
+		run.narrative_flags[Cargo.CARGO].erase(str(sold.instance_id))
+		run.run_status = status
+		check(Cargo.settle(service, run) and not Cargo.settle(service, run), "Terminal cargo settlement repeated")
+		check(shelf.container_leases.is_empty() and service.sealed_container(sold.instance_id).is_empty() and service.sealed_container(kept.instance_id).rng_seed == "kept", "Terminal cargo changed identity or returned a sale")
+
+
+func _test_reward_save_retry() -> void:
+	var original_path := OS.get_environment(MetaCollectionService.STORE_PATH_ENV)
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, ProjectSettings.globalize_path("user://economy-reward-retry.json"))
+	var profile := FailingProfile.new()
+	check(profile.save() == OK, "Cannot create reward fixture")
+	var run := RunState.new()
+	run.start_new("reward persistence")
+	run.narrative_flags.scratch_run_token = "retry-victory"
+	run.challenge_config = {"mode": "standard", "modifiers": {"meta_collection_enabled": true}}
+	run.run_status = RunState.RUN_STATUS_ENDED
+	var drops := CollectionDropService.new()
+	drops.stock_sal_after_success(run, profile)
+	var choices := drops.ensure_run_end_pending_bags(run)
+	if choices.size() < 2:
+		check(false, "Missing victory choices")
+		OS.set_environment(MetaCollectionService.STORE_PATH_ENV, original_path)
+		return
+	var before := RunState.new()
+	before.from_dict(run.to_dict())
+	profile.reject_next = true
+	var rejected := drops.flush_selected_pending_bag(run, profile, choices[1].marker_id)
+	check(not rejected.ok and profile.unopened_bags().is_empty() and not run.pending_bag_markers().is_empty(), "Write failure removed reward or allowed a phantom grant")
+	var retry := drops.flush_selected_pending_bag(run, profile, choices[1].marker_id)
+	profile.load()
+	var repeated := drops.flush_selected_pending_bag(before, profile, choices[0].marker_id)
+	check(retry.ok and repeated.ok and profile.unopened_bag_count() == 1 and before.narrative_flags[drops.SELECTED_FLAG] == choices[1].marker_id, "Restored report granted a different choice")
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, original_path)

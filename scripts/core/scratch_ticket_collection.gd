@@ -1,0 +1,206 @@
+extends RefCounted
+
+const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const PRODUCTS := {
+	"pack": {"name": "Ticket pack", "contents": "3 untouched tickets", "price": 4, "packs": 0},
+	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
+	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 22, "packs": 4},
+}
+
+static func normalized(value: Variant) -> Dictionary:
+	var shelf: Dictionary = value if value is Dictionary else {}
+	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns"]:
+		if not shelf.get(key) is Dictionary:
+			shelf[key] = {}
+	if str(shelf.get("profile_namespace", "")).is_empty():
+		shelf["profile_namespace"] = Crypto.new().generate_random_bytes(16).hex_encode()
+	for key in ["frames", "packed", "container_packed"]:
+		if not shelf.get(key) is Array:
+			shelf[key] = []
+	if not shelf.get("sal") is Dictionary:
+		shelf["sal"] = {"pack": 2, "bundle": 1, "booster": 1}
+	for ticket: Dictionary in shelf.copies.values():
+		if ticket.has("foil_mask_deflate"):
+			var packed := Marshalls.base64_to_raw(str(ticket.foil_mask_deflate))
+			var expected := int(ticket.get("foil_mask_size", 0))
+			if expected > 0 and expected <= 49152:
+				var bytes := packed.decompress(expected, FileAccess.COMPRESSION_DEFLATE)
+				if bytes.size() == expected:
+					ticket["latex_mask"] = Array(bytes)
+					ticket.erase("foil_mask_deflate")
+					ticket.erase("foil_mask_size")
+	for product in PRODUCTS:
+		shelf.sal[product] = maxi(0, int(shelf.sal.get(product, 0)))
+	return shelf
+
+
+static func for_storage(shelf: Dictionary) -> Dictionary:
+	var saved := shelf.duplicate(false)
+	var copies: Dictionary = shelf.copies.duplicate(false)
+	for id in copies:
+		var ticket: Dictionary = copies[id]
+		var mask: Array = ticket.get("latex_mask", [])
+		if mask.is_empty() or mask.size() > 49152:
+			continue
+		var compact := ticket.duplicate(false)
+		compact.erase("latex_mask")
+		compact["foil_mask_size"] = mask.size()
+		compact["foil_mask_deflate"] = Marshalls.raw_to_base64(PackedByteArray(mask).compress(FileAccess.COMPRESSION_DEFLATE))
+		copies[id] = compact
+	saved.copies = copies
+	return saved
+
+
+static func metadata(product: String, seed_text: String, edition: String = "") -> Dictionary:
+	var spec: Dictionary = PRODUCTS[product]
+	if edition.is_empty():
+		edition = Trade.EDITIONS[RunState.text_to_seed(seed_text + "/edition") % Trade.EDITIONS.size()]
+	var contents := str(spec.contents)
+	if product == "pack":
+		contents += " · 2-fer or Lucky 7s"
+	return {"product": product, "edition": edition, "display_name": "%s %s" % [edition, spec.name], "contents": contents}
+
+
+static func merge_discoveries(shelf: Dictionary, run: RunState) -> bool:
+	var changed := false
+	for key in run.narrative_flags.get("scratch_owned_prints", {}):
+		if not shelf.discoveries.has(key):
+			shelf.discoveries[key] = true
+			changed = true
+	return changed
+
+
+static func remember(shelf: Dictionary, id: String, ticket: Dictionary) -> void:
+	shelf.copies[id] = ticket.duplicate(true)
+	shelf.discoveries["%s/%s/%s" % [ticket.type_id, ticket.edition, bool(ticket.get("foil", false))]] = true
+
+
+static func mint_pack(bag: Dictionary) -> Array:
+	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_tickets.json"))
+	var module: Variant = load("res://scripts/games/scratch_tickets.gd").new()
+	var result := []
+	var seed_key := "%s/%d" % [bag.rng_seed, bag.instance_id]
+	var roll_key := str(bag.get("opening_seed", seed_key))
+	var foil_index := RunState.text_to_seed(roll_key + "/foil") % 3
+	for i in 3:
+		var id := "pack/%s/%d" % [seed_key, i]
+		var roll := "pack/%s/%d" % [roll_key, i]
+		var title: String = Trade.TITLES[RunState.text_to_seed(roll + "/title") % Trade.TITLES.size()]
+		var definition: Dictionary = {}
+		for row: Dictionary in catalog:
+			if row.id == title:
+				definition = row
+				break
+		if definition.is_empty():
+			return []
+		var rng := RngStream.new()
+		rng.configure(RunState.text_to_seed(roll + "/prize"))
+		var ticket: Dictionary = module._roll_ticket(definition, rng, 0, id, false)
+		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + int(bag.instance_id) * 3 + i,
+			"collection": "Roadside Lottery", "source": bag.display_name, "source_bag_instance_id": int(bag.instance_id), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
+		result.append(ticket)
+	return result
+
+
+static func toggle(shelf: Dictionary, id: String, field: String, capacity: int) -> String:
+	if not shelf.copies.has(id) or shelf.leases.has(id) or field not in ["frames", "packed"]:
+		return "That copy is away from home."
+	var entries: Array = shelf[field]
+	if entries.has(id):
+		entries.erase(id)
+		return "Removed from frame." if field == "frames" else "Unpacked."
+	if entries.size() >= capacity:
+		return "All three frames are occupied." if field == "frames" else "Your loadout is full."
+	entries.append(id)
+	shelf["packed" if field == "frames" else "frames"].erase(id)
+	return "Framed." if field == "frames" else "Packed for the next run."
+
+
+static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
+	var token := str(run.narrative_flags.scratch_run_token)
+	var loans := []
+	for key in shelf.packed.duplicate():
+		if loans.size() >= room:
+			break
+		if shelf.leases.has(key) or not shelf.copies.has(key):
+			continue
+		Trade.pocket(run, shelf.copies[key].duplicate(true))
+		shelf.leases[key] = token
+		shelf.packed.erase(key)
+		loans.append(key)
+	run.narrative_flags["scratch_loans"] = loans
+
+
+static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
+	var token := str(run.narrative_flags.get("scratch_run_token", ""))
+	var changed := false
+	for id in run.narrative_flags.get("scratch_loans", []):
+		if shelf.leases.get(id, "") == token:
+			continue
+		if shelf.receipts.has("%s/%s" % [token, id]) or shelf.leases.has(id) or not shelf.copies.has(id):
+			# A restored backup may predate the transfer recorded by the profile.
+			if not run.is_terminal():
+				Trade.take(run, id)
+			continue
+		shelf.leases[id] = token
+		shelf.packed.erase(id)
+		changed = true
+	return changed
+
+
+static func remove_returned_copies(shelf: Dictionary, run: RunState) -> bool:
+	if shelf.receipts.is_empty():
+		return false
+	var token := str(run.narrative_flags.get("scratch_run_token", run.seed_text))
+	var returned: Dictionary = run.narrative_flags.get("scratch_returns", {})
+	var changed := false
+	var binder: Dictionary = run.narrative_flags.get(Trade.BINDER, {})
+	for id in binder.keys():
+		if shelf.receipts.has("%s/%s" % [token, id]) and shelf.copies.has(id):
+			binder.erase(id)
+			changed = true
+	for id in Trade.owned(run):
+		if not shelf.receipts.has("%s/%s" % [token, id]):
+			continue
+		var copy := Trade.take(run, id)
+		if not copy.is_empty():
+			returned[id] = Trade.label(copy)
+			# Filed losers can have both a compact counter receipt and a keepsake.
+			if Trade.condition(copy) == "No prize":
+				Trade.take(run, id)
+			changed = true
+	if changed:
+		run.narrative_flags["scratch_returns"] = returned
+	return changed
+
+
+static func settle(shelf: Dictionary, run: RunState) -> bool:
+	var changed := false
+	var owned := Trade.owned(run)
+	for id in run.narrative_flags.get("scratch_loans", []):
+		if shelf.leases.get(id, "") != run.narrative_flags.get("scratch_run_token", ""):
+			continue
+		if owned.has(id):
+			remember(shelf, id, owned[id])
+		else:
+			shelf.copies.erase(id)
+		shelf.leases.erase(id)
+		shelf.receipts["%s/%s" % [run.narrative_flags.scratch_run_token, id]] = true
+		changed = true
+	return changed
+
+
+static func extract(shelf: Dictionary, run: RunState, id: String, capacity: int) -> String:
+	if run.run_status != RunState.RUN_STATUS_ENDED or not run.meta_collection_enabled_for_run():
+		return "Take tickets home after a successful run."
+	var receipt := "%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), id]
+	if shelf.receipts.has(receipt) or shelf.copies.has(id):
+		return "This copy has already returned home."
+	if shelf.copies.size() >= capacity:
+		return "The Ticket Shelf is full."
+	var ticket: Dictionary = Trade.owned(run).get(id, {})
+	if ticket.is_empty():
+		return "That copy has changed hands."
+	remember(shelf, id, Trade.identify(run, ticket))
+	shelf.receipts[receipt] = true
+	return "On your Ticket Shelf."

@@ -119,12 +119,13 @@ func unopened_bag_rows(limit: int = -1) -> Array:
 		rows.append({
 			"instance_id": int(bag.get("instance_id", 0)),
 			"bagdef_id": int(bag.get("bagdef_id", -1)),
-			"display_name": str(definition.get("display_name", bag.get("display_name", "Collection Bag"))),
+			"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),
 			"collection_id": str(definition.get("collection_id", bag.get("collection_id", ""))),
 			"collection_display_name": str(collection.get("display_name", bag.get("collection_display_name", "Collection"))),
 			"tier": tier,
 			"tier_label": tier.capitalize(),
 			"icon_key": str(definition.get("icon_key", bag.get("icon_key", ""))),
+			"contents": str(bag.get("contents", "")),
 			"source": str(bag.get("source", "")),
 			"source_id": str(bag.get("source_id", "")),
 			"tier_badges": [{
@@ -209,8 +210,8 @@ func sale_rows() -> Array:
 		rows.append({
 			"kind": MetaCollectionServiceScript.SALE_KIND_BAG,
 			"instance_id": instance_id,
-			"display_name": str(definition.get("display_name", "Collection Bag")),
-			"detail": "%s unopened bag." % str(collection.get("display_name", "Collection")),
+			"display_name": str(quote.display_name),
+			"detail": str(bag.get("contents", "%s unopened bag." % str(collection.get("display_name", "Collection")))),
 			"price": int(quote.get("price", 0)),
 		})
 	return rows
@@ -584,7 +585,7 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"layout_index": index,
 			"source_id": str(bag_id),
 			"label": str(bag.get("display_name", "Collection Bag")),
-			"short_description": str(bag.get("collection_display_name", "Unopened collection bag")),
+			"short_description": str(bag.get("contents", bag.get("collection_display_name", "Unopened collection bag"))),
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": true,
@@ -599,7 +600,6 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"focus_rect": _interaction_rect_for_object(run_state, "meta_bag:%d" % bag_id, CONTEXT_MODE_META_BAG, index),
 		}, hover_target_id, focus_target_id, selected_object_id))
 	if bag_count > bags.size():
-		var hidden_bag_count := bag_count - bags.size()
 		objects.append(_make_interactable_object({
 			"object_id": "meta_bags:all",
 			"object_type": CONTEXT_MODE_META_BAG,
@@ -609,12 +609,12 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"layout_index": bags.size(),
 			"source_id": "0",
 			"label": "Bag Shelf",
-			"short_description": "%d unopened bags are stored here." % bag_count,
+			"short_description": "%d sealed bags, packs and boxes are stored here." % bag_count,
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": true,
-			"action_summary": "Browse every unopened bag.",
-			"status_summary": "+%d more" % hidden_bag_count,
+			"action_summary": "Browse sealed containers.",
+			"status_summary": "%d sealed" % bag_count,
 			"visual_key": "meta_bag",
 			"prop": "paper_bag",
 			"icon_key": "cashout_envelope",

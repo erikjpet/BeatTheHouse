@@ -11,6 +11,7 @@ const IconRendererScript := preload("res://scripts/games/scratch_ticket_icon_ren
 const FoilRendererScript := preload("res://scripts/games/scratch_ticket_foil_renderer.gd")
 const MaskScript := preload("res://scripts/games/scratch_ticket_mask.gd")
 const MachineRendererScript := preload("res://scripts/games/scratch_ticket_machine_renderer.gd")
+const TicketMarket := preload("res://scripts/core/scratch_ticket_market.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
@@ -42,7 +43,7 @@ const STATUS_HUD_RECT := Rect2(306, 8, 460, 34)
 const WIN_PILE_RECT := Rect2(318, 184, 82, 54)
 const LOSS_PILE_RECT := Rect2(318, 292, 82, 54)
 const BIG_WIN_THRESHOLD := 100
-const COLLECTION_TOTAL := 6
+const COLLECTION_TOTAL := 7
 const DEFAULT_BRUSH_RADIUS := 15.0
 const DEFAULT_SWEEP_THRESHOLD := 0.80
 const DISCARD_ARM_DISTANCE := 120.0
@@ -97,7 +98,7 @@ func gameplay_model() -> String:
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _ensure_machine_state(run_state, environment, true)
 	var stock := _stock_view(machine)
 	# Warm the layouts a player can buy before the dispense animation starts.
 	for slot_value in stock:
@@ -130,6 +131,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var dispense_events := _scratch_dispense_event_array(machine.get("last_dispense_events", []))
 	var dispense_duration_msec := _scratch_dispense_duration_msec(dispense_events)
 	var dispense_can_animate := _scratch_dispense_can_animate(machine, ui_state)
+	var dispense_start := int(machine.get("dispense_started_msec", 0))
+	var dispense_offset := 0
+	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty() or machine.get("line", "") == "checkout":
+		var remaining := float(machine.get("vince_seconds", 0)) if machine.has("vince_ticket") else float(machine.get("checkout_seconds", 0))
+		dispense_offset = clampi(dispense_duration_msec - roundi(remaining * 1000), 0, dispense_duration_msec)
+		dispense_start = GameModule.deterministic_time_msec(run_state, ui_state)
 	var last_file_id := str(machine.get("last_file_id", ""))
 	var reduce_motion := _reduce_motion_enabled(ui_state)
 	var compact_mode := _small_screen_enabled(ui_state)
@@ -141,6 +148,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var result_ready := bool(active_ticket.get("result_ready", false))
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
 	return GameModule.surface_spec({
+		"print_label": TicketTrade.label(active_ticket) if not active_ticket.is_empty() else "",
 		"surface_renderer": "scratch_tickets",
 		"surface_life": "scratch_vending_machine",
 		"surface_cast": "counter_staff_and_machine",
@@ -162,6 +170,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_restock_interval_minutes": RESTOCK_INTERVAL_MINUTES,
 		"scratch_restock_schedule_public": false,
 		"scratch_scalper_present": bool(machine.get("scalper_present", false)),
+		"line": str(machine.get("line", "")),
+		"last_delivery": str(machine.get("last_delivery", "")),
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -217,7 +227,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_penalty_shields": int(machine.get("penalty_shields_remaining", 0)),
 		"scratch_rules": "%s Winners wait for the sales counter." % _ticket_play_label(str(active_ticket.get("type_id", "")), _dict_ref(active_ticket.get("mechanic", {}))) if not active_ticket.is_empty() else _machine_empty_rules(machine, stock),
 		"surface_animation_channels": [
-			GameModule.surface_animation_channel(DISPENSE_CHANNEL, last_dispense_id, dispense_duration_msec, int(machine.get("dispense_started_msec", 0)), {"active": dispense_can_animate, "clock_source": "presentation", "metadata": {"event_count": dispense_events.size(), "ticket_id": str(machine.get("last_ticket_id", "")), "slot": int(machine.get("last_dispense_slot", 0))}}),
+			GameModule.surface_animation_channel(DISPENSE_CHANNEL, last_dispense_id, dispense_duration_msec, dispense_start, {"active": dispense_can_animate or not (machine.get("vince_ticket", {}) as Dictionary).is_empty() or machine.get("line", "") == "checkout", "clock_source": "presentation", "elapsed_offset_msec": dispense_offset, "metadata": {"event_count": dispense_events.size(), "ticket_id": str(machine.get("last_ticket_id", "")), "slot": int(machine.get("last_dispense_slot", 0))}}),
 			GameModule.surface_animation_channel(FILE_CHANNEL, last_file_id, FILE_DURATION_MSEC, int(machine.get("file_started_msec", 0)), {"metadata": {"pile": str(machine.get("last_settled_pile", ""))}}),
 			GameModule.surface_animation_channel(SWEEP_CHANNEL, str(machine.get("last_sweep_id", "")), sweep_duration, int(machine.get("sweep_started_msec", 0)), {"metadata": {"region": str(machine.get("last_sweep_section", ""))}}),
 		],
@@ -263,6 +273,10 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 		_draw_ticket(surface, state, render_context)
 		_draw_surface_hud(surface, state)
 		_draw_file_animation(surface, state)
+	if not str(state.get("last_delivery", "")).is_empty():
+		surface.surface_label(str(state.last_delivery), Vector2(22, 420), 8, Color("#80efba"))
+	if not str(state.get("print_label", "")).is_empty():
+		surface.surface_label(str(state.print_label), Vector2(370, 420), 8, C_WHITE)
 	return true
 
 
@@ -280,7 +294,17 @@ func _ticket_foil_style_id(ticket: Dictionary) -> String:
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
+	if _vince_first(machine) and surface_action not in ["scratch_wait", "scratch_compact_machine", "scratch_compact_ticket"]:
+		return GameModule.surface_command({"message": "Vince has the machine. Wait behind him or leave."})
 	match surface_action:
+		"scratch_wait":
+			var position := str(machine.get("line", ""))
+			if position == "checkout":
+				return GameModule.surface_command({"message": "Collect your tickets from the tray."})
+			machine["observed_boundary"] = int(machine.get("delivery_boundary", -1))
+			machine["line"] = ("behind" if _vince_first(machine) else "front") if position.is_empty() else ""
+			_write_machine_state(environment, machine, run_state, false)
+			return GameModule.surface_command({"environment_changed": true, "message": "Left the line." if machine.line == "" else "Waiting behind Vince · +1 Heat/sec" if machine.line == "behind" else "First in line · +1 Heat/sec"})
 		"scratch_compact_machine", "scratch_compact_ticket":
 			var tab_state := ui_state.duplicate(false)
 			tab_state["scratch_compact_tab"] = "machine" if surface_action.ends_with("machine") else "ticket"
@@ -315,6 +339,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			var active_ticket := _dict_ref(machine.get("active_ticket", {}))
 			if active_ticket.is_empty():
 				return GameModule.surface_command({"message": "Buy a ticket first."})
+			TicketMarket.register_copy(run_state, TicketTrade.identify(run_state, active_ticket), true)
 			_reveal_all(machine)
 			_write_machine_state(environment, machine, run_state)
 			return GameModule.surface_command({
@@ -357,6 +382,8 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		return {"handled": false}
 	var next_state := ui_state
 	var machine := _machine_state_for_pointer(run_state, environment)
+	if _vince_first(machine):
+		return GameModule.surface_command({"message": "Vince has the machine."})
 	if phase == "begin":
 		next_state["scratch_drag_active"] = true
 		next_state["scratch_drag_moved"] = false
@@ -410,6 +437,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 	var scratch_result := _scratch_segment(machine, previous, board_position)
 	if int(scratch_result.get("erased_samples", 0)) <= 0:
 		return _scratch_pointer_surface_command(machine, next_state, {"surface_audio_loop_stop": SCRATCH_AUDIO_LOOP})
+	TicketMarket.register_copy(run_state, TicketTrade.identify(run_state, active_ticket), true)
 	var reduce_motion := _reduce_motion_enabled(next_state)
 	next_state["scratch_crumbs"] = [] if reduce_motion else _crumbs_for_segment(previous, board_position, int(scratch_result.get("erased_samples", 0)))
 	var swept_sections: Array = scratch_result.get("swept_sections", []) if typeof(scratch_result.get("swept_sections", [])) == TYPE_ARRAY else []
@@ -579,6 +607,7 @@ func resolve_scalper_gift(run_state: RunState, environment: Dictionary, rng: Rng
 	machine["scalper_last_gift_ticket_id"] = str(consumed.get("id", ""))
 	machine["scalper_last_gift_reward_item_id"] = reward_item_id
 	_write_machine_state(environment, machine, run_state, false)
+	TicketTrade.lot(run_state, consumed)
 	var ticket_name := str(consumed.get("display_name", "scratch ticket"))
 	var message := "Vince pockets your untouched %s. Heat drops by %d." % [ticket_name, SCALPER_GIFT_HEAT_REDUCTION]
 	if reward_item_id.is_empty():
@@ -686,6 +715,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var stock := _dictionary_array(machine.get("stock", []))
 	var stock_index := int(ui_state.get("scratch_stock_index", 0))
+	if _vince_first(machine) or machine.get("line", "") == "checkout":
+		return _scratch_empty_result(BUY_ACTION, environment, "Wait for the current checkout.")
 	var quantity := maxi(1, int(ui_state.get("scratch_buy_quantity", 1)))
 	if stock_index < 0 or stock_index >= stock.size():
 		return _scratch_empty_result(BUY_ACTION, environment, "That vending slot is empty.")
@@ -710,7 +741,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		var purchase_number := first_purchase_number + offset
 		var ticket_rng := rng if quantity == 1 and rng != null else (rng.fork("scratch-purchase:%d" % purchase_number) if rng != null else _seeded_rng("scratch-purchase:%d" % purchase_number))
 		var ticket := _roll_ticket(ticket_type, ticket_rng, luck, "%s:%d" % [str(environment.get("id", "room")), purchase_number], false)
-		_stamp_ticket_origin(ticket, environment)
+		_stamp_roll(run_state, environment, slot, ticket)
+		TicketTrade.discover(run_state, ticket)
 		if xray_capacity > 0:
 			ticket["xray_peeks"] = _xray_peeks(ticket, mini(xray_capacity, ticket_rng.randi_range(2, 3)), ticket_rng)
 		if tarot_strength > 0:
@@ -725,6 +757,10 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	stock[stock_index] = slot
 	machine["stock"] = stock
 	machine["tray_stack"] = tray
+	machine["player_pickup_priority"] = true
+	if machine.get("line", "") == "front":
+		machine["line"] = "checkout"
+		machine["checkout_seconds"] = quantity * DISPENSE_DURATION_MSEC / 1000.0
 	machine["purchased_count"] = first_purchase_number + quantity - 1
 	var first_ticket: Dictionary = purchased_tickets[0] if not purchased_tickets.is_empty() else {}
 	machine["last_ticket_id"] = str(first_ticket.get("id", ""))
@@ -745,6 +781,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	}
 	_write_machine_state(environment, machine, run_state, false)
 	var message := "%s%s paid for. Let the lift finish, then click the delivery tray." % [str(first_ticket.get("display_name", "A scratch ticket")), " x%d" % quantity if quantity > 1 else ""]
+	message += " %s · market $%d untouched." % [TicketTrade.label(first_ticket), TicketMarket.print_price(run_state, first_ticket, TicketMarket.current_quote(run_state, ticket_type), TicketMarket.elapsed_minutes(run_state))]
 	if not _dictionary_array(first_ticket.get("xray_peeks", [])).is_empty():
 		message += " X-Ray Glasses ghost %d symbols through the coating." % _dictionary_array(first_ticket.get("xray_peeks", [])).size()
 	if not str(first_ticket.get("fortune_tier", "")).is_empty():
@@ -829,6 +866,11 @@ func _collect_scratch_tray(machine: Dictionary, ui_state: Dictionary, run_state:
 		return GameModule.surface_command({"message": "The delivery tray is empty."})
 	var queue := _dictionary_array(machine.get("pending_queue", []))
 	var active := _dict_ref(machine.get("active_ticket", {}))
+	if machine.get("line", "") == "checkout":
+		if float(machine.get("checkout_seconds", 0.0)) > 0.001:
+			return GameModule.surface_command({"message": "The lift is still dispensing your order."})
+		machine["line"] = ""
+	machine["player_pickup_priority"] = false
 	var collected_count := tray.size()
 	if active.is_empty():
 		active = tray.pop_front()
@@ -865,6 +907,7 @@ func _resolve_reveal(run_state: RunState, environment: Dictionary, rng: RngStrea
 	if settle:
 		if not _ticket_complete(ticket) and not discard_unfinished:
 			return _scratch_empty_result(SETTLE_ACTION, environment, "Some latex still covers this ticket.")
+		TicketMarket.register_copy(run_state, TicketTrade.identify(run_state, ticket), true)
 		ticket["settled"] = true
 		ticket["result_ready"] = true
 		ticket["discarded_unfinished"] = discard_unfinished
@@ -872,6 +915,8 @@ func _resolve_reveal(run_state: RunState, environment: Dictionary, rng: RngStrea
 		var pile_name := "winner_pile" if payout > 0 else "loser_pile"
 		var pile := _dictionary_array(machine.get(pile_name, []))
 		pile.append(ticket)
+		if payout == 0:
+			TicketTrade.pocket(run_state, ticket.duplicate(true))
 		machine[pile_name] = pile
 		var queue := _dictionary_array(machine.get("pending_queue", []))
 		var next_ticket := {}
@@ -949,10 +994,18 @@ func _resolve_redemption(run_state: RunState, environment: Dictionary, rng: RngS
 		return _scratch_empty_result(REDEEM_ACTION_ID, environment, "%s has no winning scratchers to cash." % _redeemer_label(environment))
 	var payout := 0
 	var big_wins := 0
-	for ticket_value in winners:
-		var ticket: Dictionary = ticket_value
+	for index in winners.size():
+		var ticket: Dictionary = winners[index]
+		if str(ticket.get("id", "")).is_empty():
+			ticket["id"] = "%s/receipt/%d" % [_machine_identity(environment), int(machine.get("redeemed_count", 0)) + index]
 		var ticket_payout := maxi(0, int(ticket.get("payout", 0)))
+		if ticket.get("paid", false):
+			continue
+		ticket["paid"] = true
+		TicketTrade.pocket(run_state, ticket.duplicate(true))
 		payout += ticket_payout
+		if ticket_payout >= 10 * maxi(1, int(ticket.get("price", 1))) and not _is_practice_environment(environment):
+			TicketMarket.record_public_win(run_state, str(ticket.get("type_id", "")))
 		if ticket_payout >= BIG_WIN_THRESHOLD:
 			big_wins += 1
 	var heat := big_wins * 4
@@ -1997,6 +2050,119 @@ func _machine_empty_rules(machine: Dictionary, stock: Array) -> String:
 
 static func scalper_gift_reward_for_roll(roll: int) -> bool:
 	return posmod(roll, 100) < SCALPER_GIFT_REWARD_CHANCE_PERCENT
+
+
+func _stamp_roll(run: RunState, environment: Dictionary, slot: Dictionary, ticket: Dictionary) -> void:
+	var serial := int(slot.get("next_serial", 1))
+	slot["next_serial"] = serial + 1
+	ticket["edition"] = slot.get("edition", "Original")
+	ticket["serial"] = serial
+	ticket["copy_id"] = "%s/%s/%s/%d" % [run.narrative_flags.get("scratch_run_token", run.seed_text), _machine_identity(environment), slot.type_id, serial]
+	ticket["foil"] = RunState.text_to_seed(ticket.copy_id + "/ink") % 40 == 0
+	ticket["source"] = str(environment.get("display_name", "Vending machine"))
+	TicketTrade.identify(run, ticket)
+	TicketMarket.register_copy(run, ticket)
+	_stamp_ticket_origin(ticket, environment)
+
+
+func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> bool:
+	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
+	if machine.is_empty() or delta <= 0:
+		return false
+	var changed := false
+	if _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
+		changed = _refresh_scalper_for_visit(run, environment, machine)
+	if run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647)):
+		changed = _advance_restock_schedule(run, environment, machine) or changed
+		if at_cabinet and int(machine.get("last_restock_stocked_count", 0)) > 0:
+			learn_schedule(run, environment, machine)
+	var line := str(machine.get("line", ""))
+	if at_cabinet and not line.is_empty() and int(machine.get("delivery_boundary", -1)) > int(machine.get("observed_boundary", -1)):
+		learn_schedule(run, environment, machine)
+		machine["observed_boundary"] = machine.delivery_boundary
+		changed = true
+	if not at_cabinet and machine.get("player_pickup_priority", false):
+		machine["player_pickup_priority"] = false
+	if not at_cabinet and not line.is_empty():
+		machine["line"] = ""
+		line = ""
+	if line in ["front", "behind"]:
+		var seconds := float(machine.get("wait_fraction", 0.0)) + delta
+		var whole := floori(seconds + 0.000001)
+		machine["wait_fraction"] = maxf(0, seconds - whole)
+		if whole > 0:
+			run.add_suspicion("scratch_wait", whole, "behavior", false, {"source_id": "scratch_queue"})
+			changed = true
+	if line == "checkout":
+		machine["checkout_seconds"] = maxf(0, float(machine.get("checkout_seconds", 0.0)) - delta)
+	if not _vince_first(machine):
+		return changed
+	while delta > 0.000001:
+		var ticket: Dictionary = machine.get("vince_ticket", {})
+		if ticket.is_empty():
+			var index := -1
+			for i in machine.stock.size():
+				var row: Dictionary = machine.stock[i]
+				if int(row.remaining) > 0:
+					index = i
+					break
+			if index == -1:
+				var left := float(machine.get("vince_leave_seconds", 2.0)) - delta
+				machine["vince_leave_seconds"] = maxf(0, left)
+				if left <= 0.000001:
+					machine["departed_visit"] = machine.get("scalper_visit_token", "")
+					machine["scalper_present"] = false
+					machine["scalper_knows_schedule"] = false
+					if line == "behind":
+						machine["line"] = "front"
+					if is_same(environment, run.current_environment):
+						_reconcile_scalper_membership(environment, run)
+					changed = true
+				break
+			var slot: Dictionary = machine.stock[index]
+			var key := "vince/%s/%s/%s" % [_machine_identity(environment), slot.type_id, slot.get("next_serial", 1)]
+			ticket = _roll_ticket(_ticket_type(slot.type_id), run.create_rng(key), 0, key, false)
+			_stamp_roll(run, environment, slot, ticket)
+			slot.remaining = int(slot.remaining) - 1
+			machine["vince_ticket"] = ticket
+			machine["vince_seconds"] = DISPENSE_DURATION_MSEC / 1000.0
+			machine["vince_leave_seconds"] = 2.0
+			machine["last_dispense_id"] = ticket.copy_id
+			machine["last_dispense_slot"] = index
+			machine["dispense_started_msec"] = now_msec
+			machine["last_dispense_events"] = _scratch_dispense_events_for_tickets([ticket], index)
+			changed = true
+		var spent := minf(delta, float(machine.vince_seconds))
+		delta -= spent
+		machine.vince_seconds = float(machine.vince_seconds) - spent
+		if float(machine.vince_seconds) <= 0.000001:
+			TicketTrade.lot(run, ticket)
+			machine.erase("vince_ticket")
+			machine["last_dispense_id"] = ""
+			machine["scalper_cleared_count"] = int(machine.get("scalper_cleared_count", 0)) + 1
+			changed = true
+	return changed
+
+
+func play_pocket_copy(run: RunState, id: String) -> bool:
+	var wallet: Dictionary = run.narrative_flags.get(TicketTrade.WALLET, {})
+	if not wallet.has(id):
+		return false
+	var machine := _ensure_machine_state(run, run.current_environment, true)
+	if _vince_first(machine):
+		return false
+	var ticket: Dictionary = wallet[id]
+	if ticket.get("paid", false) or TicketTrade.condition(ticket) == "No prize":
+		return false
+	wallet.erase(id)
+	if ticket.get("settled", false):
+		machine.winner_pile.append(ticket)
+	elif (machine.active_ticket as Dictionary).is_empty():
+		machine.active_ticket = ticket
+	else:
+		machine.pending_queue.append(ticket)
+	_write_machine_state(run.current_environment, machine, run)
+	return true
 
 
 func _eligible_scalper_gift_ticket(machine: Dictionary) -> Dictionary:

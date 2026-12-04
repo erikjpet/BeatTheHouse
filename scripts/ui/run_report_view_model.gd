@@ -427,6 +427,7 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 			"marker_id": marker_id,
 			"display_name": display_name,
 			"collection_name": collection_name,
+			"contents": marker.get("contents", ""),
 			"tier_label": tier_label,
 		})
 	var summary_lines := JsonCoerceScript._string_array(flags.get(BAG_GRANTS_FLAG, []))

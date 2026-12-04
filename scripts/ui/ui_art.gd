@@ -35,6 +35,7 @@ const ICON_IDS := [
 	"home",
 	"save",
 	"time",
+	"ticket_clock",
 	"luck",
 	"cheat",
 	"danger",

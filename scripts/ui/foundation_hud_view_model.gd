@@ -32,6 +32,20 @@ static func clock_model(run_state: RunState) -> Dictionary:
 	}
 
 
+static func ticket_schedule(run: RunState) -> Dictionary:
+	var rows := []
+	for schedule: Dictionary in run.narrative_flags.get("scratch_schedules", {}).values():
+		var minute := run.game_clock_minutes + 1 + posmod(int(schedule.phase) - run.game_clock_minutes - 1, 180)
+		rows.append({"minute": minute, "name": schedule.name})
+	if rows.is_empty():
+		return {}
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.minute) < int(b.minute))
+	var lines: Array[String] = []
+	for row: Dictionary in rows:
+		lines.append("%s · Next restock window %s" % [row.name, PlayerTextScript.format_game_clock(row.minute, true)])
+	return {"id": "ticket_clock", "icon": "ticket_clock", "label": PlayerTextScript.format_time_of_day(rows[0].minute), "tooltip": "\n".join(lines)}
+
+
 static func run_status_model(run_state: RunState, data: Dictionary) -> Dictionary:
 	if run_state == null:
 		return {}
@@ -104,6 +118,9 @@ static func run_status_model(run_state: RunState, data: Dictionary) -> Dictionar
 		status_icons.append(save_status_icon(true, save_text))
 	if not debt_items.is_empty():
 		status_icons.append({"id": "debt", "icon": "debt", "label": "Debt", "tooltip": hud_debt_tooltip(debt_items, player_text)})
+	var schedule := ticket_schedule(run_state)
+	if not schedule.is_empty():
+		status_icons.append(schedule)
 	if not home_text.is_empty():
 		status_icons.append({"id": "home", "icon": "home", "label": "Home", "tooltip": home_text})
 	if bool(pit_boss.get("active", false)):

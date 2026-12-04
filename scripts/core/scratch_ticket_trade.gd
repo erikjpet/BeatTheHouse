@@ -1,0 +1,214 @@
+extends RefCounted
+
+const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const EDITIONS := ["Blue", "Copper", "Ivory"]
+const TITLES := ["two_fer", "lucky_7s"]
+const WALLET := "scratch_ticket_wallet"
+const BINDER := "scratch_vince_binder"
+
+
+static func copy_key(run: RunState, ticket: Dictionary) -> String:
+	return str(ticket.get("copy_id", "%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), ticket.get("id", "")]))
+
+
+static func identify(run: RunState, ticket: Dictionary) -> Dictionary:
+	if not ticket.has("copy_id"):
+		ticket["copy_id"] = copy_key(run, ticket)
+	if not ticket.has("edition"):
+		ticket["edition"] = "Original"
+		ticket["serial"] = 1 + RunState.text_to_seed(str(ticket["id"])) % 999
+	if not ticket.has("type_id"):
+		ticket["type_id"] = "unknown_print"
+	if not ticket.has("collection"):
+		ticket["collection"] = "Roadside Lottery"
+	return ticket
+
+
+static func label(ticket: Dictionary) -> String:
+	return "%s · %s #%03d%s" % [ticket.get("display_name", "Ticket"), ticket.get("edition", "Original"),
+		int(ticket.get("serial", 0)), " · Foil" if ticket.get("foil", false) else ""]
+
+
+static func condition(ticket: Dictionary) -> String:
+	if ticket.get("paid", false):
+		return "Paid $%d" % int(ticket.get("payout", 0))
+	if ticket.get("settled", false) or ticket.get("result_ready", false) or ticket.get("mask_compacted", false):
+		return "Winner $%d" % int(ticket["payout"]) if int(ticket.get("payout", 0)) > 0 else "No prize"
+	for region: Dictionary in ticket.get("scratch_regions", []):
+		if region.get("revealed", false) or float(region.get("coverage", 0)) > 0 or int(region.get("mask_remaining_units", int(region.get("sample_total", 0)) * 255)) < int(region.get("sample_total", 0)) * 255:
+			return "Partly scratched"
+	return "Untouched"
+
+
+static func owned(run: RunState) -> Dictionary:
+	var result: Dictionary = {}
+	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
+	for origin in origins:
+		var pile: Dictionary = origins[origin]
+		for field in ["active_ticket", "pending_queue", "tray_stack", "winner_pile", "loser_pile"]:
+			var list: Array = [pile.get(field, {})] if field == "active_ticket" else pile.get(field, [])
+			for ticket: Dictionary in list:
+				if not str(ticket.get("id", "")).is_empty():
+					result[copy_key(run, ticket)] = ticket
+	result.merge(run.narrative_flags.get(WALLET, {}), true)
+	return result
+
+
+static func discover(run: RunState, ticket: Dictionary) -> void:
+	var found: Dictionary = run.narrative_flags.get("scratch_owned_prints", {})
+	var key := "%s/%s/%s" % [ticket.type_id, ticket.edition, bool(ticket.get("foil", false))]
+	found[key] = {"type_id": ticket.type_id, "edition": ticket.edition, "foil": bool(ticket.get("foil", false))}
+	run.narrative_flags["scratch_owned_prints"] = found
+
+
+static func register_surviving_copies(run: RunState) -> void:
+	for ticket: Dictionary in owned(run).values():
+		identify(run, ticket)
+		discover(run, ticket)
+		Market.register_copy(run, ticket, condition(ticket) != "Untouched")
+
+
+static func pocket(run: RunState, ticket: Dictionary) -> void:
+	identify(run, ticket)
+	discover(run, ticket)
+	Market.register_copy(run, ticket, condition(ticket) != "Untouched")
+	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
+	wallet[ticket["copy_id"]] = ticket
+	run.narrative_flags[WALLET] = wallet
+
+
+static func take(run: RunState, id: String) -> Dictionary:
+	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
+	if wallet.has(id):
+		var ticket: Dictionary = wallet[id]
+		wallet.erase(id)
+		return identify(run, ticket)
+	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
+	for origin in origins:
+		var pile: Dictionary = origins[origin]
+		for field in ["tray_stack", "pending_queue", "active_ticket", "winner_pile", "loser_pile"]:
+			var list: Array = [pile.get(field, {})] if field == "active_ticket" else pile.get(field, [])
+			for index in list.size():
+				var ticket: Dictionary = list[index]
+				if ticket.is_empty() or copy_key(run, ticket) != id:
+					continue
+				if field == "active_ticket":
+					var waiting: Array = pile.get("pending_queue", [])
+					pile[field] = {} if waiting.is_empty() else waiting.pop_front()
+				else:
+					list.remove_at(index)
+				var location := {"world_node_id": pile.get("origin_world_node_id", ""), "id": pile.get("origin_environment_id", ""),
+					"archetype_id": pile.get("origin_archetype_id", ""), "display_name": pile.get("origin_name", "")}
+				run.remember_portable_ticket_state("scratch_tickets", location, pile)
+				run.restore_portable_ticket_piles_to_environment(run.current_environment)
+				return identify(run, ticket)
+	return {}
+
+
+static func lot(run: RunState, ticket: Dictionary) -> void:
+	identify(run, ticket)
+	Market.register_copy(run, ticket)
+	var binder: Dictionary = run.narrative_flags.get(BINDER, {})
+	binder[ticket["copy_id"]] = ticket
+	run.narrative_flags[BINDER] = binder
+	var copies := 0
+	for stock: Dictionary in binder.values():
+		if stock["type_id"] == ticket["type_id"]:
+			copies += 1
+	if copies >= 3:
+		Market.record_glut(run, ticket["type_id"])
+
+
+static func favorite(run: RunState) -> String:
+	return str(run.narrative_flags.get("scratch_market_favorite", TITLES[RunState.text_to_seed(run.seed_text) % TITLES.size()]))
+
+
+static func choose_favorite(run: RunState, discoveries: Array, definitions: Array) -> void:
+	if int(run.narrative_flags.get("scratch_market_version", 1)) < 2 or run.narrative_flags.has("scratch_market_favorite"):
+		return
+	var pool := TITLES.duplicate()
+	for definition: Dictionary in definitions:
+		if discoveries.has(definition.id) and not pool.has(definition.id):
+			pool.append(definition.id)
+	run.narrative_flags["scratch_market_favorite"] = pool[RunState.text_to_seed(run.seed_text) % pool.size()]
+
+
+static func _request(run: RunState, period: int) -> Dictionary:
+	var pool := owned(run).values()
+	pool.append_array((run.narrative_flags.get(BINDER, {}) as Dictionary).values())
+	var candidates := []
+	for ticket: Dictionary in pool:
+		if condition(ticket) == "Untouched":
+			candidates.append(ticket)
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return copy_key(run, a) < copy_key(run, b))
+	var rng := run.create_rng("ticket-want/%d" % period)
+	if not candidates.is_empty():
+		var t: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+		return {"type_id": t["type_id"], "edition": t.get("edition", "Original"), "digit": int(t.get("serial", 0)) % 10}
+	return {"type_id": TITLES[rng.randi_range(0, 1)], "edition": EDITIONS[rng.randi_range(0, 2)], "digit": rng.randi_range(0, 9)}
+
+
+static func set_for(run: RunState) -> Dictionary:
+	var period := Market.elapsed_minutes(run) / Market.SET_MINUTES
+	var desk: Dictionary = run.narrative_flags.get("scratch_swap_set", {})
+	if int(desk.get("period", -1)) != period:
+		var current: Dictionary = desk["next"] if int(desk.get("period", -2)) == period - 1 else _request(run, period)
+		desk = {"period": period, "want": current, "next": _request(run, period + 1), "used": {}}
+		run.narrative_flags["scratch_swap_set"] = desk
+	return desk
+
+
+static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
+	if definition.is_empty() or condition(ticket) != "Untouched":
+		return 0
+	var value := Market.print_price(run, ticket, Market.current_quote(run, definition), Market.elapsed_minutes(run))
+	var desk := set_for(run)
+	var used := int(desk.used.get(buyer, 0))
+	match buyer:
+		"Vince":
+			return maxi(1, roundi(value * 0.8)) if used < 2 else 0
+		"Gambler":
+			return roundi(value) if used == 0 and ticket["type_id"] == favorite(run) else 0
+		"Collector":
+			var want: Dictionary = desk.want
+			return roundi(value * 2.15) if used == 0 and ticket["type_id"] == want.type_id and ticket.get("edition", "Original") == want.edition and int(ticket.get("serial", 0)) % 10 == int(want.digit) else 0
+		"Ask":
+			return ceili(value * 1.2)
+	return 0
+
+
+static func transact(run: RunState, id: String, buyer: String, displayed: int, period: int, definitions: Array) -> String:
+	if run.is_terminal() or run.current_environment.get("archetype_id") != "small_underground_casino" or run.current_environment.get("current_layer_id") != "club":
+		return "The Swap Table is on the Punchline comedy floor."
+	var desk := set_for(run)
+	var binder: Dictionary = run.narrative_flags.get(BINDER, {})
+	var stock: Dictionary = binder if buyer == "Ask" else owned(run)
+	var ticket: Dictionary = stock.get(id, {})
+	if ticket.is_empty() or int(desk.period) != period:
+		return "That offer expired."
+	var price := 0
+	for definition: Dictionary in definitions:
+		if definition.id == ticket.type_id:
+			price = offer(run, ticket, definition, buyer)
+			break
+	if price <= 0 or price != displayed:
+		return "That quote has changed."
+	if buyer == "Ask":
+		if run.bankroll < price:
+			return "Not enough cash."
+		binder.erase(id)
+		pocket(run, ticket)
+		run.change_bankroll(-price)
+	else:
+		ticket = take(run, id)
+		if ticket.is_empty():
+			return "That copy has already changed hands."
+		desk.used[buyer] = int(desk.used.get(buyer, 0)) + 1
+		if buyer == "Vince":
+			lot(run, ticket)
+		run.change_bankroll(price)
+	Market.record_trade(run, identify(run, ticket), price, buyer)
+	var sales: Dictionary = run.narrative_flags.get("scratch_last_sales", {})
+	sales[ticket.type_id] = {"label": label(ticket), "price": price}
+	run.narrative_flags["scratch_last_sales"] = sales
+	return "%s traded for $%d." % [label(ticket), price]

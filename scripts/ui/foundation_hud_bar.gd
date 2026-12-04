@@ -59,6 +59,7 @@ var _money_feedback_elapsed_sec := MONEY_FEEDBACK_DURATION_SEC
 var _money_feedback_presentations := 0
 var _money_feedback_entries: Array = []
 var _has_rendered := false
+var _last_statuses: Array = []
 var _status_icons_key := ""
 var _heat_feedback_elapsed_sec := HeatFeedbackVisualsScript.GAIN_DURATION_SEC
 var _heat_feedback_amount := 0
@@ -738,6 +739,7 @@ func _render_status_icons(statuses_value: Variant) -> void:
 		status_button.text = "Info"
 		return
 	var statuses: Array = statuses_value
+	_last_statuses = statuses.duplicate()
 	var key_parts: Array[String] = []
 	for status_value in statuses:
 		if typeof(status_value) != TYPE_DICTIONARY:
@@ -770,10 +772,29 @@ func _render_status_icons(statuses_value: Variant) -> void:
 		icon_rect.tooltip_text = str(status.get("tooltip", status.get("label", "")))
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		status_tray.add_child(icon_rect)
+		if status.get("id") == "ticket_clock":
+			var time := Label.new()
+			time.text = str(status.label)
+			time.tooltip_text = str(status.tooltip)
+			time.mouse_filter = Control.MOUSE_FILTER_STOP
+			status_tray.add_child(time)
 	status_button.text = "Info" if _status_details.is_empty() else ""
 	var save_warning := not _status_details.is_empty() and str(_status_details[0].get("id", "")) == "save" and str(_status_details[0].get("icon", "")) == "danger"
 	status_button.tooltip_text = str(_status_details[0].get("tooltip", "")) if save_warning else "Run details: %d status effects. Read all exact values and effects." % _status_details.size()
 	status_button.accessibility_name = "Run details, %d status effects" % _status_details.size()
+
+
+func update_ticket_schedule(schedule: Dictionary) -> void:
+	var statuses := _last_statuses.duplicate()
+	for i in statuses.size():
+		if statuses[i].get("id") == "ticket_clock":
+			if statuses[i] == schedule:
+				return
+			statuses.remove_at(i)
+			break
+	if not schedule.is_empty():
+		statuses.insert(1 if not statuses.is_empty() and statuses[0].get("id") == "debt" else 0, schedule)
+	_render_status_icons(statuses)
 
 
 func _on_time_pressed() -> void:

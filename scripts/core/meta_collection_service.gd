@@ -8,6 +8,9 @@ signal gold_delta_applied(amount: int)
 # Owns profile collection persistence and mutations: item instances, bags,
 # containers, housing/loadouts, trade-ups, pawn sales, and special rewards.
 
+const ContainerCarry := preload("res://scripts/core/sealed_container_carry.gd")
+const Collectibles := preload("res://scripts/core/collectible_catalog.gd")
+const TicketCollection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
@@ -54,6 +57,7 @@ const STORE_STORAGE_KEYS := [
 	"sale_history", "pending_sale", "pending_trade_up", "meta_rng",
 	"next_instance_id", "sal_resale", "terminal_bag_claims", "terminal_container_claims",
 	"terminal_special_outcomes", "next_terminal_special_receipt_id",
+	"ticket_shelf",
 ]
 
 const FIXTURE_PROVENANCE_TOKENS := [
@@ -100,8 +104,10 @@ func load() -> Dictionary:
 	_store = JsonCoerceScript._copy_dict(migration.get("store", {}))
 	_rebuild_owned_instance_index()
 	_state_revision += 1
-	if bool(migration.get("migrated", false)):
-		save()
+	if bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
+		var migration_error := save()
+		if migration_error != OK:
+			last_load_outcome["migration_save_error"] = migration_error
 	return snapshot()
 
 
@@ -109,7 +115,9 @@ func save() -> Error:
 	_store = _normalize_store(_store)
 	_rebuild_owned_instance_index()
 	_state_revision += 1
-	var result := DurableStoreScript.write_json(store_path(), _store, Callable(self, "_meta_payload_valid"))
+	var payload := _store.duplicate(false)
+	payload.ticket_shelf = TicketCollection.for_storage(_store.ticket_shelf)
+	var result := DurableStoreScript.write_json(store_path(), payload, Callable(self, "_meta_payload_valid"))
 	return int(result.get("error", FAILED))
 
 
@@ -131,6 +139,7 @@ func grant_instance(instance: Dictionary) -> Dictionary:
 	var instances := JsonCoerceScript._copy_array(_store.get("owned_instances", []))
 	instances.append(normalized)
 	_store["owned_instances"] = instances
+	ticket_shelf().discovered_assets[str(normalized.itemdef_id)] = true
 	_owned_instance_index[instance_id] = normalized
 	_owned_instance_index_source_count = instances.size()
 	return normalized.duplicate(true)
@@ -220,11 +229,19 @@ func mint_grand_casino_chip_stack(chip_amount: int, instance_data: Dictionary = 
 
 func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {}) -> Dictionary:
 	_ensure_store_ready()
+	var receipt := str(metadata.get("ticket_reward_receipt", ""))
+	if not receipt.is_empty() and ticket_shelf().reward_receipts.has(receipt):
+		return ticket_shelf().reward_receipts[receipt].duplicate(true)
 	var bag := metadata.duplicate(true)
 	bag["schema_version"] = SCHEMA_VERSION
 	bag["instance_id"] = _take_next_instance_id()
 	bag["bagdef_id"] = bagdef_id
 	bag["rng_seed"] = rng_seed
+	if bag.has("product") and not bag.has("opening_seed"):
+		bag["opening_seed"] = "%s/%d" % [rng_seed, int(bag.instance_id)]
+	var asset_def := Collectibles.wrapper_definition(bag)
+	if asset_def > 0:
+		ticket_shelf().discovered_assets[str(asset_def)] = true
 	if not bag.has("source"):
 		bag["source"] = "grant"
 	if not bag.has("source_id"):
@@ -234,6 +251,8 @@ func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {})
 	_store["unopened_bags"] = bags
 	_unopened_bag_index[int(bag.get("instance_id", 0))] = bag
 	_unopened_bag_index_source_count = bags.size()
+	if not receipt.is_empty():
+		ticket_shelf().reward_receipts[receipt] = bag.duplicate(true)
 	return bag.duplicate(true)
 
 
@@ -313,10 +332,122 @@ func legacy_terminal_bag_claim(run_receipt: String, markers: Array) -> Dictionar
 	return {"ok": true, "bag": bag}
 
 
+func ticket_shelf() -> Dictionary:
+	_ensure_store_ready()
+	return _store.ticket_shelf
+
+
+func collectible_inventory(active_run: RunState = null) -> Dictionary:
+	var shelf := ticket_shelf()
+	var assets: Array = []
+	var reservations: Array = []
+	var profile: String = shelf.profile_namespace
+	var packed_items := carried_instance_ids()
+	var token := str(active_run.narrative_flags.get("scratch_run_token", "")) if active_run != null else ""
+	var cargo: Dictionary = active_run.narrative_flags.get(ContainerCarry.CARGO, {}) if active_run != null else {}
+	var owned: Dictionary = TicketCollection.Trade.owned(active_run) if active_run != null else {}
+	for bag: Dictionary in unopened_bags():
+		var id := str(int(bag.instance_id))
+		if shelf.container_leases.has(id):
+			if shelf.container_leases[id] != token:
+				reservations.append(Collectibles.instance_key(profile, bag.instance_id))
+			elif cargo.has(id):
+				assets.append(Collectibles.record(profile, "container", bag, "in_run"))
+		else:
+			var place := "packed" if shelf.container_packed.has(id) else "sealed"
+			assets.append(Collectibles.record(profile, "container", bag, place))
+	for item: Dictionary in owned_instances():
+		var place := "loadout" if packed_items.has(int(item.instance_id)) else "home"
+		assets.append(Collectibles.record(profile, "item", item, place))
+	for id in shelf.copies:
+		if shelf.leases.has(id):
+			if shelf.leases[id] != token:
+				reservations.append(Collectibles.instance_key(profile, id, true))
+			elif owned.has(id):
+				assets.append(Collectibles.record(profile, "ticket", owned[id], "in_run"))
+		else:
+			var place := "framed" if shelf.frames.has(id) else "packed" if shelf.packed.has(id) else "home"
+			assets.append(Collectibles.record(profile, "ticket", shelf.copies[id], place))
+	return {"version": 1, "profile_namespace": profile, "assets": assets, "reservations": reservations}
+
+
+func sealed_container(id: int) -> Dictionary:
+	_ensure_store_ready()
+	return JsonCoerceScript._copy_dict(_unopened_bag_index.get(id, {}))
+
+
+func available_ticket_slots() -> int:
+	return maxi(0, carry_capacity() - carried_instance_ids().size() - ticket_shelf().container_packed.size())
+
+
+func pack_container(id: int) -> String:
+	var shelf := ticket_shelf()
+	var key := str(id)
+	if sealed_container(id).is_empty() or shelf.container_leases.has(key):
+		return "That container is away from home."
+	if shelf.container_packed.has(key):
+		shelf.container_packed.erase(key)
+		return "Container unpacked."
+	if shelf.packed.size() >= available_ticket_slots():
+		return "Your loadout is full."
+	shelf.container_packed.append(key)
+	return "Packed for the Punchline. Unopened containers return home."
+
+
+func retire_missing_loan(kind: String, id: String, resumable_token: String) -> String:
+	if kind not in ["ticket", "container"]:
+		return "Unknown collectible."
+	var shelf := ticket_shelf()
+	var paper := kind == "ticket"
+	var leases: Dictionary = shelf.leases if paper else shelf.container_leases
+	var token := str(leases.get(id, ""))
+	if token.is_empty() or token == resumable_token:
+		return "Resume this run to return the asset normally."
+	if paper:
+		shelf.receipts[token + "/" + id] = true
+		shelf.copies.erase(id)
+	else:
+		shelf.container_returns[token + "/" + id] = true
+		_remove_bag(int(id))
+	leases.erase(id)
+	return "Missing copy retired. Your discovery stays in the album."
+
+
+func release_shelf_copy(id: String) -> String:
+	var shelf := ticket_shelf()
+	if not shelf.copies.has(id) or shelf.leases.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
+		return "Unpack and unframe this copy at home first."
+	shelf.copies.erase(id)
+	return "Copy retired. Your discovery stays in the album."
+
+
+func ticket_capacity() -> int:
+	return 12 + storage_slots()
+
+
+func buy_ticket_product(product: String) -> String:
+	var shelf := ticket_shelf()
+	if not TicketCollection.PRODUCTS.has(product) or int(shelf.sal.get(product, 0)) < 1:
+		return "Sold out."
+	var price := int(TicketCollection.PRODUCTS[product].price)
+	if int(_store.gold_balance) < price:
+		return "Not enough gold."
+	var options := _collection_resolver().bag_item_definitions("", "blue")
+	if options.is_empty():
+		return "Sal has no stock."
+	var seed_key := "sal/%d" % int(_store.next_instance_id)
+	var wrapper := TicketCollection.metadata(product, seed_key)
+	wrapper["source"] = "Sal"
+	grant_bag(int(options[0].itemdef_id), seed_key, wrapper)
+	shelf.sal[product] = int(shelf.sal[product]) - 1
+	add_gold(-price)
+	return "%s added to your Bag Shelf." % wrapper.display_name
+
+
 func open_bag(instance_id: int) -> Dictionary:
 	_ensure_store_ready()
-	if not can_accept_owned_instance():
-		return {"ok": false, "message": "No room for another collection item."}
+	if ticket_shelf().container_leases.has(str(instance_id)) or ticket_shelf().container_packed.has(str(instance_id)):
+		return {"ok": false, "message": "Unpack this container at home before opening it."}
 	var bags := JsonCoerceScript._copy_array(_store.get("unopened_bags", []))
 	var bag_index := -1
 	var bag: Dictionary = {}
@@ -328,11 +459,36 @@ func open_bag(instance_id: int) -> Dictionary:
 			break
 	if bag_index < 0:
 		return {"ok": false, "message": "That bag is no longer unopened."}
+	var product := str(bag.get("product", ""))
+	var shelf := ticket_shelf()
+	if bag.has("product") and not TicketCollection.PRODUCTS.has(product):
+		return {"ok": false, "message": "This sealed product needs a newer catalog."}
+	if product == "pack":
+		if shelf.copies.size() + 3 > ticket_capacity():
+			return {"ok": false, "message": "Make room for three copies on the Ticket Shelf."}
+		var prints := TicketCollection.mint_pack(bag)
+		if prints.size() != 3:
+			return {"ok": false, "message": "The ticket edition is unavailable."}
+		var names: Array[String] = []
+		for ticket: Dictionary in prints:
+			TicketCollection.remember(shelf, ticket.copy_id, ticket)
+			names.append(TicketCollection.Trade.label(ticket))
+		bags.remove_at(bag_index)
+		_store.unopened_bags = bags
+		_rebuild_owned_instance_index()
+		return {"ok": true, "bag": bag, "tickets": prints, "definition": {"display_name": str(bag.edition) + " ticket pack", "tier": "blue"}, "message": "\n".join(names)}
+	if not can_accept_owned_instance():
+		return {"ok": false, "message": "No room for another collection item."}
+	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
+	if child_count > 0 and bags.size() - 1 + child_count > maxi(12, ticket_capacity()):
+		return {"ok": false, "message": "Make room on the Bag Shelf for %d packs." % child_count}
 	var resolver: Variant = _collection_resolver()
 	var options: Array = resolver.bag_item_options_for_bag(int(bag.get("bagdef_id", -1)))
 	if options.is_empty():
 		return {"ok": false, "message": "That bag definition has no item options."}
 	var rng := _meta_rng()
+	if child_count > 0:
+		rng.configure(RunState.text_to_seed("wrapped-item/%s/%d" % [bag.rng_seed, instance_id]))
 	var option_index := rng.randi_range(0, options.size() - 1)
 	var definition := JsonCoerceScript._copy_dict(options[option_index])
 	var reveal_seed := "%s|bag:%d|itemdef:%d|state:%d" % [
@@ -343,13 +499,25 @@ func open_bag(instance_id: int) -> Dictionary:
 	]
 	bags.remove_at(bag_index)
 	_store["unopened_bags"] = bags
-	_store["meta_rng"] = rng.snapshot()
+	if child_count == 0:
+		_store["meta_rng"] = rng.snapshot()
 	var rolled: Dictionary = resolver.roll_instance(int(definition.get("itemdef_id", -1)), reveal_seed)
 	rolled["source"] = str(bag.get("source", "bag"))
 	rolled["source_id"] = str(bag.get("source_id", ""))
 	rolled["source_bag_instance_id"] = instance_id
 	rolled["source_rng_seed"] = str(bag.get("rng_seed", ""))
 	var granted := grant_instance(rolled)
+	var children := []
+	for i in child_count:
+		var key := "%s/%d/pack%d" % [bag.rng_seed, instance_id, i]
+		var wrapper := TicketCollection.metadata("pack", key, bag.edition)
+		wrapper["source"] = bag.display_name
+		wrapper["source_bag_instance_id"] = instance_id
+		wrapper["opening_seed"] = "%s/pack%d" % [bag.get("opening_seed", "%s/%d" % [bag.rng_seed, instance_id]), i]
+		wrapper["guaranteed_foil"] = product == "booster" and i == RunState.text_to_seed(str(bag.rng_seed) + "/foil") % child_count
+		if wrapper.guaranteed_foil:
+			wrapper.contents += " · 1 guaranteed foil"
+		children.append(grant_bag(int(bag.bagdef_id), key, wrapper))
 	var run_item: Dictionary = resolver.resolve_run_item(granted)
 	var reveal := {
 		"bag": bag.duplicate(true),
@@ -360,7 +528,9 @@ func open_bag(instance_id: int) -> Dictionary:
 	}
 	return {
 		"ok": true,
-		"message": "Opened %s." % str(bag.get("display_name", "bag")),
+		"message": "%s and %d sealed %s packs." % [definition.display_name, child_count, bag.edition] if child_count > 0 else "Opened %s." % str(bag.get("display_name", "bag")),
+		"packs": children,
+		"definition": definition,
 		"bag": bag.duplicate(true),
 		"item": granted.duplicate(true),
 		"run_item": run_item,
@@ -443,7 +613,8 @@ func total_owned_capacity() -> int:
 func can_accept_owned_instance() -> bool:
 	_ensure_store_ready()
 	var capacity := total_owned_capacity()
-	return capacity <= 0 or owned_instances().size() < capacity
+	var reserved: int = ticket_shelf().packed.size() + ticket_shelf().container_packed.size() if housing_tier() == HOUSING_BACK_ALLEY else 0
+	return capacity <= 0 or owned_instances().size() + reserved < capacity
 
 
 func trade_up_unlocked() -> bool:
@@ -504,7 +675,7 @@ func pack_instance(instance_id: int) -> Dictionary:
 	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
 	if loadout.has(instance_id):
 		return {"ok": true, "message": "Item is already packed.", "packed_instance_ids": loadout}
-	if loadout.size() >= carry_capacity():
+	if loadout.size() + ticket_shelf().packed.size() + ticket_shelf().container_packed.size() >= carry_capacity():
 		return {"ok": false, "message": "No carry space remains."}
 	loadout.append(instance_id)
 	_store["loadout"] = loadout
@@ -963,6 +1134,9 @@ func generate_and_insert_sal_stock(run_receipt: String) -> Dictionary:
 		slot_index = int(eligible[replacement_rng.randi_range(0, eligible.size() - 1)])
 		streams["sal_resale_replacement"] = replacement_rng.snapshot()
 		replaced = JsonCoerceScript._copy_dict(slots[slot_index])
+	var sealed_stock: Dictionary = ticket_shelf().sal
+	var restock: String = TicketCollection.PRODUCTS.keys()[RunState.text_to_seed(receipt) % 3]
+	sealed_stock[restock] = mini(3, int(sealed_stock.get(restock, 0)) + 1)
 	listing["slot_index"] = slot_index
 	slots[slot_index] = listing
 	resale["slots"] = slots
@@ -1048,6 +1222,7 @@ func confirm_sal_shelf_purchase(token: String) -> Dictionary:
 	_set_gold_balance(gold - price)
 	var owned := JsonCoerceScript._copy_array(_store.get("owned_instances", []))
 	owned.append(item.duplicate(true))
+	ticket_shelf().discovered_assets[str(item.itemdef_id)] = true
 	_store["owned_instances"] = owned
 	slots[slot_index] = _empty_sal_slot(slot_index)
 	resale["slots"] = slots
@@ -1476,9 +1651,18 @@ func _rebuild_owned_instance_index() -> void:
 
 func _normalize_store(data: Dictionary) -> Dictionary:
 	var normalized := data.duplicate(true)
+	normalized["ticket_shelf"] = TicketCollection.normalized(normalized.get("ticket_shelf", {}))
 	normalized["schema_version"] = SCHEMA_VERSION
 	normalized["owned_instances"] = _normalized_instances(normalized.get("owned_instances", []))
 	normalized["unopened_bags"] = _normalized_bags(normalized.get("unopened_bags", []))
+	# Backfill known legacy assets from existing records. The album survives disposal.
+	var album: Dictionary = normalized.ticket_shelf.discovered_assets
+	for item: Dictionary in normalized.owned_instances:
+		album[str(item.itemdef_id)] = true
+	for bag: Dictionary in normalized.unopened_bags:
+		var definition := Collectibles.wrapper_definition(bag)
+		if definition > 0:
+			album[str(definition)] = true
 	normalized["gold_balance"] = maxi(0, int(normalized.get("gold_balance", 0)))
 	normalized["housing_tier"] = _normalize_housing_tier(str(normalized.get("housing_tier", JsonCoerceScript._copy_dict(normalized.get("meta_home", {})).get("housing_tier", HOUSING_BACK_ALLEY))))
 	normalized["owned_containers"] = _normalized_containers(normalized.get("owned_containers", []))
@@ -2057,6 +2241,8 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 
 func _bag_sale_quote(instance_id: int) -> Dictionary:
 	_ensure_store_ready()
+	if ticket_shelf().container_leases.has(str(instance_id)) or ticket_shelf().container_packed.has(str(instance_id)):
+		return {"ok": false, "message": "Unpack this container at home before selling it."}
 	var bag := JsonCoerceScript._copy_dict(_unopened_bag_index.get(instance_id, {}))
 	if bag.is_empty():
 		return {"ok": false, "message": "That bag is not unopened."}
@@ -2068,8 +2254,8 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 		"ok": true,
 		"kind": SALE_KIND_BAG,
 		"instance_id": instance_id,
-		"price": maxi(1, int(prices.get(tier, 1))),
-		"display_name": str(definition.get("display_name", bag.get("display_name", "Collection Bag"))),
+		"price": maxi(1, int(TicketCollection.PRODUCTS[bag.product].price) / 2) if TicketCollection.PRODUCTS.has(bag.get("product", "")) else maxi(1, int(prices.get(tier, 1))),
+		"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),
 		"tier": tier,
 	}
 

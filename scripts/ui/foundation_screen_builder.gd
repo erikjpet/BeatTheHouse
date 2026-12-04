@@ -656,6 +656,11 @@ static func build_run_screen(host: Variant) -> void:
 	host.room_focus_stage = host.RoomFocusStage.new()
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
+	host.environment_canvas.attach_ticket_monitor_button(compact_environment_row)
+	host.ticket_desk = preload("res://scripts/ui/scratch_ticket_desk.gd").new()
+	host.ticket_desk.install(host, compact_environment_row)
+	host.environment_canvas.ticket_desk_requested.connect(host.ticket_desk.open)
+	host.run_report_screen.ticket_shelf_requested.connect(host.ticket_desk.open)
 	host.game_surface_canvas = host.GameSurfaceCanvasScript.new()
 	if host.game_surface_canvas.has_method("bind_surface_audio_authority"):
 		host.game_surface_canvas.call("bind_surface_audio_authority", host._game_surface_audio_authority)

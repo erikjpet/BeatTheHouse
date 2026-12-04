@@ -26,8 +26,18 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 	if definition.is_empty() and int(item.get("itemdef_id", -1)) >= 0:
 		var resolver: Variant = CollectionItemResolverScript.new()
 		definition = resolver.item_definition(int(item.get("itemdef_id", -1)))
+	if bag.get("product", "") == "pack":
+		possible_definitions = []
+		for ticket: Dictionary in open_result.get("tickets", []):
+			possible_definitions.append({"display_name": MetaCollectionService.TicketCollection.Trade.label(ticket), "tier": "gold" if ticket.get("foil", false) else "blue"})
+		if not possible_definitions.is_empty():
+			definition = possible_definitions[0]
 	var winning_card := _item_card(definition, item)
 	var contents := _showcase_cards(possible_definitions)
+	if not open_result.get("packs", []).is_empty():
+		contents = [winning_card]
+		for child: Dictionary in open_result.packs:
+			contents.append(_item_card({"display_name": child.display_name, "tier": "blue", "icon_key": "cashout_envelope"}, child))
 	var sequence := _reel_sequence(possible_definitions, winning_card, item, bag, seed_key)
 	return {
 		"schema_version": 1,
@@ -40,7 +50,7 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		"won_display_name": str(definition.get("display_name", run_item.get("display_name", "Collection Item"))),
 		"won_rarity": str(definition.get("tier", "")),
 		"won_condition": str(open_result.get("condition_band", JsonCoerceScript._copy_dict(run_item.get("meta_collection", {})).get("condition_band", ""))),
-		"message": "Won %s. It is already in your collection." % str(definition.get("display_name", "Collection Item")),
+		"message": str(open_result.message) if bag.has("product") else "Won %s. It is already in your collection." % str(definition.get("display_name", "Collection Item")),
 		"sequence": sequence,
 		"landing_index": LANDING_INDEX,
 		"card_width": CARD_WIDTH,
@@ -48,6 +58,9 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		"spin_duration_sec": 0.0 if reduce_motion else SPIN_DURATION_SEC,
 		"reduce_motion": reduce_motion,
 		"contents": contents,
+		"product": bag.get("product", ""),
+		"contents_label": "Opened contents" if bag.has("product") else "Full possible contents",
+		"product_summary": str(bag.get("contents", "")),
 		"rarity_colors": _rarity_color_map(),
 	}
 static func landing_card(model: Dictionary) -> Dictionary:

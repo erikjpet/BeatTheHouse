@@ -8,6 +8,8 @@ signal new_run_requested
 signal home_requested
 signal main_menu_requested
 signal copy_seed_requested(seed: String)
+signal ticket_shelf_requested
+var ticket_button: Button
 signal bag_claim_requested(marker_id: String)
 signal take_home_item_claim_requested(item_id: String)
 
@@ -333,11 +335,15 @@ func _build() -> void:
 	take_home_item_claim_button.custom_minimum_size.x = 96
 	take_home_item_claim_button.pressed.connect(_on_take_home_item_claim_pressed)
 	take_home_item_reward_row.add_child(take_home_item_claim_button)
+	ticket_button = _action_button("Take tickets home")
+	ticket_button.hide()
+	ticket_button.pressed.connect(func(): ticket_shelf_requested.emit())
+	item_stack.add_child(ticket_button)
 	bag_reward_row = VBoxContainer.new()
 	bag_reward_row.add_theme_constant_override("separation", 5)
 	bag_reward_row.visible = false
 	item_stack.add_child(bag_reward_row)
-	bag_reward_label = _label("Choose one earned bag", 10, VisualStyle.YELLOW)
+	bag_reward_label = _label("Choose one sealed reward", 10, VisualStyle.YELLOW)
 	bag_reward_label.custom_minimum_size = Vector2(118, 0)
 	bag_reward_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bag_reward_row.add_child(bag_reward_label)
@@ -613,7 +619,7 @@ func _render_bag_reward(reward: Dictionary) -> void:
 		var index := bag_reward_selector.item_count - 1
 		bag_reward_selector.set_item_metadata(index, marker_id)
 		var detail_parts: Array[String] = []
-		for detail_key in ["collection_name", "tier_label"]:
+		for detail_key in ["collection_name", "tier_label", "contents"]:
 			var detail := str(choice.get(detail_key, "")).strip_edges()
 			if not detail.is_empty() and not detail_parts.has(detail):
 				detail_parts.append(detail)
@@ -623,8 +629,8 @@ func _render_bag_reward(reward: Dictionary) -> void:
 	bag_reward_selector.visible = pending
 	bag_claim_button.visible = pending
 	if pending:
-		bag_reward_label.text = "Choose one earned bag"
-		bag_reward_label.tooltip_text = "Choose one earned collection bag before leaving this report."
+		bag_reward_label.text = "Choose one sealed reward"
+		bag_reward_label.tooltip_text = "Choose a sealed reward to bring home."
 	else:
 		var summary_lines: Array = reward.get("summary_lines", []) if typeof(reward.get("summary_lines", [])) == TYPE_ARRAY else []
 		bag_reward_label.text = "Stored: %s" % str(summary_lines[0]) if not summary_lines.is_empty() else "Collection bag stored"

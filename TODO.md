@@ -1,5 +1,60 @@
 # Beat the House - TODO
 
+## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+[Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
+
+Buy a ticket, then decide what the paper is worth to you. Scratch for a prize,
+sell it untouched at the Punchline, or bring the exact copy home to frame.
+
+![Gameplay loop from a vending machine or pack through scratching, trading, framing, and packing for another run](docs/plans/scratch-ticket-gameplay-loop.png)
+
+### How it plays
+
+- **At the machine**, show the edition on the slot and the serial on the dispensed ticket. Start with 2-fer and Lucky 7s. The next ticket on a roll has the next serial.
+- **At the Punchline**, put a Swap Table by the bar on the public Comedy Club floor. Vince sells copies he picked up. A gambler buys the popular title. A collector posts a request one 30-minute set ahead and buys one matching copy. Show the last sale and the cash offered for the player's copy. Pick a favorite title each run. A public win draws buyers for one set. When Vince lists a stack, bids for that title fall.
+- **Opening or selling** is a real choice. A $5 Lucky 7s pays $20.20 on average at neutral luck, and 51% pay zero. Try a $12 ordinary bid and a $26 collector bid for Blue #017. The first scratch ends sealed resale. The printed prize belongs to whoever holds the ticket and pays once.
+- **At home**, add a Ticket Shelf beside the Bag Shelf. On the victory summary, let the player select tickets to bring home. The shelf lets them inspect their copies, frame three favorites, and pack a copy for a later run using the usual carry rules. Keep its title, collection, edition, serial, source, scratch progress, and redemption status. A redeemed winner can be displayed with its prize stamped **Paid**. Collection discoveries survive a sale. Proposed loss rule: a bust grants no newly found tickets and returns previously packed copies still held in their latest state.
+
+### Wait in line at the machine
+
+- Put **Wait in line · +1 Heat/sec** on the cabinet. Joining focuses the view on the machine with a slight zoom and an occasional one-pixel tremor. Keep the controls and HUD steady. Reduce Motion uses a steady close-up. Show **First in line** or **Behind Vince** and a **Leave line** button.
+- **Player first.** Vince takes the spot behind you and waits without confronting you. When stock lands, you get first choice of the tickets and quantity. Keep your place through dispensing and pickup. After your order, Vince can buy what's left. Walking away gives up your spot.
+- **Vince first.** The only machine action is **Wait behind Vince** while he has the front. Waiting uses the same view and Heat rate. Let him run each ticket through the player's full lift, dispense, and tray pickup sequence. Each collected copy goes into his resale stock. Proposed departure delay is two seconds after the last pickup, or after he finds the machine empty. Anyone waiting behind him moves to the front automatically, even if the machine is now empty.
+- Charge **one point of local Heat per full second of active waiting** in either position, including time spent deciding whether to buy after a restock. Stop the charge on checkout, leaving, or interruption. Pause with the game. Carry fractional wait time across brief exits and reloads so tapping the button cannot erase the cost. At today's clock speed a full three-hour restock cycle takes 120 real seconds. Knowing when to join can save most of that Heat.
+- **Restock tell.** When stock actually lands, light the affected slot and leave a readable **Restocked · +2 Lucky 7s** notice on the cabinet. A player behind Vince sees the same delivery and the count falling as he buys. A scheduled check that adds zero tickets leaves the sold-out state intact.
+- **Remember the time.** Witnessing a delivery or hearing the exact schedule from an informed Vince adds a ticket-and-clock icon beside Debt in the top run details. Show the next known time there and the machine name on inspection, for example **Gas Station · Next restock window 8:40 PM**. If several schedules are known, lead with the soonest and list the others on inspection. Keep learned times through travel and reload, roll them forward on the machine's existing three-hour schedule, and clear them for a new run. An empty slot or vague tip reveals no time.
+
+### Bags, packs, and boxes
+
+| Sealed product | What opening it gives you |
+| --- | --- |
+| Item bag | One collection item with its existing rolled attributes. |
+| Ticket pack | Three untouched tickets from the edition printed on the wrapper. |
+| Pack bundle | Two sealed packs and one collection item with rolled attributes. |
+| Booster box | Four sealed packs and one collection item with rolled attributes. One pack includes a foil print. The foil changes collector demand and uses the ordinary prize odds. |
+
+Offer packs alongside bags in the existing victory reward choice. Weight bundles
+and boxes toward rarer reward tiers. Add limited sealed stock at Sal's for gold
+and a gold quote for selling unopened products. Use the Bag Shelf and opening
+reel for all four. Opening a box reveals its item and packs. Each pack can be
+opened later or sold sealed. Show the edition, pack count, and guarantees before
+opening. Punchline trades use run cash.
+
+### Implementation
+
+- [x] **Tickets and trading.** Each physical copy has an edition, serial, source and fixed prize. The Punchline Swap Table has three buyers, limited orders, resale stock and last-sale prices.
+- [x] **Seven monitors.** Each title has a live chart from the start of the run. Choose an issued copy to see its individual price history from issuance. Scratching closes its sealed market.
+- [x] **The machine line.** Queue order, fractional Heat, active dispensing and learned schedules survive saving. A real delivery lights the affected slot and posts its title and quantity.
+- [x] **The home Ticket Shelf.** Choose copies on victory, frame three and pack individual tickets into normal carry slots. A bust returns surviving borrowed copies. The starter shelf holds 12 tickets and grows with housing storage.
+- [x] **Sealed rewards.** Victory rewards and Sal’s stock share the Bag Shelf and opening reel. Packs contain three tickets, bundles add two packs and a rolled item, and booster boxes add four packs and a rolled item with a guaranteed foil among the tickets.
+
+[Full ticket journey check](scripts/tests/scratch_ticket_depth_check.gd) · [Seven-monitor check](scripts/tests/ticket_market_monitors_check.gd)
+
+- [x] Audited the original price and custody rules. Home Start Run carries the actual loadout. Sealed containers can travel to the Punchline, and the discovery album survives sales and retirement. The offline catalog has 162 draft definitions. [Economy audit and Steam handoff](docs/reports/collectible-economy-audit.md) · [Cross-run and pricing checks](scripts/tests/collectible_economy_check.gd)
+- [ ] Before enabling Steam inventory, validate the private App ID catalog, authoritative grant and exchange operations, listing eligibility, and ownership reconciliation across devices. The audit defines acceptance cases.
+
+
 The only task list for this project. Erik owns it.
 
 Phase: refinement. The game is close to feature-complete. Work improves

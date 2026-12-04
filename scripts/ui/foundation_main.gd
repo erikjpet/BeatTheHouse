@@ -445,6 +445,7 @@ var financial_hud_refresh_callable: Callable
 # idle frame free of Callable allocations when telemetry is disabled.
 var _process_frame_delta := 0.0
 var _apply_run_screen_layout_callable: Callable
+var ticket_desk
 var _advance_run_game_clock_callable: Callable
 var _scenario_cycle_publication_failed := false
 var _advance_game_surface_frame_callable: Callable
@@ -995,6 +996,19 @@ func _advance_run_game_clock(delta: float) -> void:
 	var tree_paused := is_inside_tree() and get_tree().paused
 	if _simulation_progression_paused() or tree_paused:
 		return
+	var scratch_env := run_state.current_environment
+	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
+	var at_cabinet := current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets"
+	if not scratch_machine.is_empty():
+		var game := _game_module_for_id("scratch_tickets")
+		var old_collected := int(scratch_machine.get("scalper_cleared_count", 0))
+		var old_delivery := int(scratch_machine.get("restock_event_count", 0))
+		var old_line := str(scratch_machine.get("line", ""))
+		if game != null and game.call("advance_line", run_state, scratch_env, delta, at_cabinet, _current_game_surface_input_time_msec() if at_cabinet else 0):
+			if old_collected != int(scratch_machine.get("scalper_cleared_count", 0)) or old_delivery != int(scratch_machine.get("restock_event_count", 0)) or old_line != str(scratch_machine.get("line", "")) or (at_cabinet and run_state.suspicion_level() % 5 == 0):
+				_autosave_foundation_run("Ticket machine saved.")
+			if at_cabinet or current_screen == SCREEN_ENVIRONMENT:
+				_refresh()
 	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
 	if elapsed_minutes <= 0:
@@ -1004,6 +1018,20 @@ func _advance_run_game_clock(delta: float) -> void:
 	if not bool(clock_result.get("ok", false)):
 		return
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
+	for node: Dictionary in run_state.world_map.get("nodes", []):
+		var stored: Dictionary = node.get("environment", {})
+		if stored.get("id", "") == scratch_env.get("id", "") or not stored.get("game_states", {}).has("scratch_tickets"):
+			continue
+		var scratch_game := _game_module_for_id("scratch_tickets")
+		if scratch_game != null:
+			scratch_game.call("advance_line", run_state, stored, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND, false, 0)
+	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
+		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
+
+	if ticket_desk != null and ticket_desk.visible and ticket_desk.screen_mode == "Swap Table":
+		ticket_desk.tick_market(run_state)
+	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
+		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
 	var scenario_cycle_changed := _refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		_autosave_foundation_run("Venue situation changed.")
@@ -1535,8 +1563,10 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 	var resolved_challenge_config := _challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
 	var starting_run := RunState.new()
 	starting_run.start_new(resolved_seed, resolved_challenge_config)
+	starting_run.narrative_flags["scratch_run_token"] = Crypto.new().generate_random_bytes(16).hex_encode()
 	if profile_inventory != null:
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = profile_inventory.scratch_ticket_types_discovered.duplicate()
+	MetaCollectionService.TicketCollection.Trade.choose_favorite(starting_run, starting_run.narrative_flags.get("scratch_ticket_types_discovered", []), library.scratch_ticket_types)
 	_apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
 	var starting_generator := RunGenerator.new(library)
@@ -1547,13 +1577,13 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 		# model handoff so they cannot enter generation's shared data caches.
 		if _start_player_room_worker(
 			starting_generator.next_environment.bind(starting_run),
-			_complete_generated_first_room.bind(starting_run, starting_generator, finished)
+			_complete_generated_first_room.bind(starting_run, starting_generator, finished, include_meta_home_modifiers)
 		):
 			if start_status_label != null:
 				start_status_label.text = "Preparing the first room..."
 			return true
 	starting_generator.next_environment(starting_run)
-	return _accept_foundation_run_start(starting_run, starting_generator, player_request and current_screen == SCREEN_START, finished)
+	return _accept_foundation_run_start(starting_run, starting_generator, player_request and current_screen == SCREEN_START, finished, include_meta_home_modifiers)
 
 
 func _start_player_room_worker(work: Callable, completed: Callable) -> bool:
@@ -1575,14 +1605,14 @@ func _advance_player_start_room(wait: bool = false) -> void:
 	completed.call(loaded)
 
 
-func _complete_generated_first_room(_result: Variant, starting_run: RunState, starting_generator: RunGenerator, finished: Callable) -> void:
-	_accept_foundation_run_start(starting_run, starting_generator, true, finished)
+func _complete_generated_first_room(_result: Variant, starting_run: RunState, starting_generator: RunGenerator, finished: Callable, include_meta_home_modifiers: bool) -> void:
+	_accept_foundation_run_start(starting_run, starting_generator, true, finished, include_meta_home_modifiers)
 
 
-func _accept_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable) -> bool:
+func _accept_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool) -> bool:
 	if staged and start_status_label != null:
 		start_status_label.text = "Preparing the first room..."
-	var accepted := _finish_foundation_run_start(starting_run, starting_generator, staged)
+	var accepted := _finish_foundation_run_start(starting_run, starting_generator, staged, include_meta_home_modifiers)
 	if accepted and staged:
 		_player_start_finished = finished
 		return true
@@ -1600,7 +1630,9 @@ func _discard_player_start_room() -> void:
 	_player_start_room_completed = Callable()
 
 
-func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool) -> bool:
+func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, include_meta_home_modifiers: bool) -> bool:
+	if not _settle_replaced_ticket_loans(run_state):
+		return false
 	_clear_run_audio_caches()
 	_finish_conclusion_animation()
 	if structured_hud != null:
@@ -1675,6 +1707,27 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	if environment_canvas != null:
 		environment_canvas.settle_person_transits()
 		environment_canvas.set_selected_object("", true)
+	if include_meta_home_modifiers and run_state.meta_collection_enabled_for_run() and meta_collection_service != null:
+		var shelf: Dictionary = meta_collection_service.ticket_shelf()
+		if not shelf.packed.is_empty() or not shelf.container_packed.is_empty():
+			MetaCollectionService.TicketCollection.check_out(shelf, run_state, maxi(0, meta_collection_service.carry_capacity() - meta_collection_service.carried_instance_ids().size()))
+			var remaining := meta_collection_service.carry_capacity() - meta_collection_service.carried_instance_ids().size() - int(run_state.narrative_flags.scratch_loans.size())
+			MetaCollectionService.ContainerCarry.check_out(meta_collection_service, run_state, remaining)
+			if not run_state.narrative_flags.scratch_loans.is_empty() or not run_state.narrative_flags.sealed_container_loans.is_empty():
+				if save_service.save_run(run_state, autosave_slot_id) != OK:
+					for id in run_state.narrative_flags.scratch_loans:
+						run_state.narrative_flags.scratch_ticket_wallet.erase(id)
+					run_state.narrative_flags.scratch_loans = []
+					run_state.narrative_flags.sealed_container_loans = []
+					run_state.narrative_flags.sealed_container_cargo = {}
+					meta_collection_service.load()
+				elif meta_collection_service.save() != OK:
+					meta_collection_service.load()
+					run_state = null
+					_set_current_screen(SCREEN_START)
+					_show_message("The run was saved. Continue to finish checking out your tickets.")
+					_refresh()
+					return false
 	_show_message("The run begins.")
 	_autosave_foundation_run("Autosaved.")
 	if staged:
@@ -5889,6 +5942,12 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 		_show_message("Conversation is already queued.")
 		_refresh()
 		return false
+	if clean_id == "scratch_ticket_scalper_knows":
+		var scratch := _scratch_scalper_game_module()
+		if scratch != null:
+			var machine: Dictionary = scratch.call("_ensure_machine_state", run_state, run_state.current_environment, true)
+			if machine.get("scalper_knows_schedule", false):
+				scratch.call("learn_schedule", run_state, run_state.current_environment, machine)
 	_refresh_talk_dock()
 	_show_message("Talking to %s." % str(speaker.get("name", dialogue.get("display_name", "the room"))))
 	_autosave_foundation_run("Autosaved.")
@@ -8131,9 +8190,22 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 	environment_runtime_state_key_cache.clear()
 	environment_runtime_active_keys_scratch.clear()
 	environment_runtime_scheduler.clear()
+	if not loaded.narrative_flags.has("scratch_run_token"):
+		loaded.narrative_flags["scratch_run_token"] = "legacy-%s" % str(loaded.seed_text + "/" + autosave_slot_id).sha256_text()
+	if meta_collection_service != null:
+		var cargo_changed := MetaCollectionService.ContainerCarry.reconcile(meta_collection_service, loaded)
+		if MetaCollectionService.TicketCollection.reconcile_loans(meta_collection_service.ticket_shelf(), loaded) or cargo_changed:
+			if meta_collection_service.save() != OK:
+				meta_collection_service.load()
+				_show_message("Could not reserve the packed tickets. Retry loading the run.")
+				return false
 	run_state = loaded
 	_manual_save_error = ""
 	environment_clock_epoch_offset_msec = 0
+	if meta_collection_service != null:
+		MetaCollectionService.TicketCollection.remove_returned_copies(meta_collection_service.ticket_shelf(), run_state)
+	MetaCollectionService.TicketCollection.Trade.register_surviving_copies(run_state)
+	var saved_line := str(loaded.current_environment.get("game_states", {}).get("scratch_tickets", {}).get("line", ""))
 	var loaded_terminal := run_state.is_terminal()
 	var recovered_broken_environment := false
 	var broken_environment_requires_map := false
@@ -8203,6 +8275,8 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		_queue_room_publication_check()
 	_set_current_screen(SCREEN_TRAVEL if broken_environment_requires_map else SCREEN_ENVIRONMENT)
 	if broken_environment_requires_map:
+		saved_line = ""
+	if broken_environment_requires_map:
 		_show_message("That saved room was incomplete. Choose a safe destination on the map.")
 	else:
 		_show_message("Recovered an incomplete saved room: %s." % str(run_state.current_environment.get("display_name", "Environment")) if recovered_broken_environment else "%s: %s." % ["Recovered run from backup" if loaded_from_backup else "Run loaded", str(run_state.current_environment.get("display_name", "Environment"))])
@@ -8221,19 +8295,25 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 	if staged and not travel_presentation_active:
 		if start_status_label != null:
 			start_status_label.text = "Restoring the room..."
-		_player_start_finished = _complete_loaded_foundation_presentation
+		_player_start_finished = _complete_loaded_foundation_presentation.bind(saved_line)
 		_player_start_presentation_stage = 0
 		return true
 	if staged:
 		_bind_run_state_presentation_signals()
 	_refresh()
-	return _complete_loaded_foundation_presentation(true)
+	return _complete_loaded_foundation_presentation(true, saved_line)
 
 
-func _complete_loaded_foundation_presentation(_accepted: bool) -> bool:
+func _complete_loaded_foundation_presentation(_accepted: bool, saved_line: String = "") -> bool:
 	# Room verification/rebuilding can take longer than a short timing window.
 	# Resume its saved epoch only once Continue has published the playable room.
 	_restore_loaded_surface_clock_epoch()
+	var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
+	if saved_line in ["front", "behind", "checkout"] and not machine.is_empty() and current_screen == SCREEN_ENVIRONMENT:
+		machine["line"] = saved_line
+		if enter_game("scratch_tickets"):
+			return true
+		machine["line"] = ""
 	if run_state.grand_casino_duel_active(run_state.current_environment):
 		if _enter_grand_casino_duel_surface():
 			return true
@@ -10811,6 +10891,15 @@ func _meta_store_save_recovered() -> void:
 			event_choice_popup_summary_label.text = summary
 	_refresh_meta_item_interaction()
 	_refresh_environment_result_feedback()
+
+
+func _save_new_print_discoveries() -> void:
+	if run_state == null or not run_state.meta_collection_enabled_for_run() or meta_collection_service == null:
+		return
+	if MetaCollectionService.TicketCollection.merge_discoveries(meta_collection_service.ticket_shelf(), run_state):
+		if meta_collection_service.save() != OK:
+			meta_collection_service.load()
+			save_status_message = "Print discoveries will retry at the end of the run."
 
 
 func _record_scratch_ticket_discovery(type_id: String) -> Dictionary:
@@ -13634,6 +13723,13 @@ func _room_action_authority_available() -> bool:
 
 
 func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) -> void:
+	if run_state != null and library != null and _is_meta_session():
+		_room_catalog_publication = _meta_interactable_object_view_list()
+		interactable_object_catalog_cache = _room_catalog_publication.duplicate(true)
+		interactable_object_catalog_cache_key = _interactable_object_cache_key()
+		interactable_object_catalog_cache_valid = true
+		interactable_object_view_cache_valid = false
+		return
 	if _prepare_room_presentation_sources(restored_scenario) and _prepare_room_presentation_game_sources():
 		_publish_room_presentation_catalog()
 
@@ -13841,6 +13937,8 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 
 
 func _finish_run_refresh_controls() -> void:
+	if ticket_desk != null:
+		ticket_desk.sync_entry()
 	_check_published_room_once()
 	_refresh_room_recovery_map_control()
 	_refresh_crew_room_recovery_control()
@@ -14385,6 +14483,12 @@ func _world_object_summary_text(object_data: Dictionary) -> String:
 
 func _set_current_screen(screen_id: String) -> void:
 	var previous_screen := current_screen
+	if previous_screen == SCREEN_GAME and screen_id != SCREEN_GAME and run_state != null:
+		var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
+		if machine.has("player_pickup_priority"):
+			machine["player_pickup_priority"] = false
+		if machine.has("line"):
+			machine["line"] = ""
 	current_screen = screen_id
 	if previous_screen != screen_id:
 		_invalidate_run_screen_layout()
@@ -15767,6 +15871,8 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		foreground_game_action_runtime_quiet_pending = true
 		_note_web_blackjack_presentation_work()
 	if bool(result.get("ok", false)):
+		if result.get("game_id") == "scratch_tickets" and result.get("action_id") == "buy_scratch_ticket":
+			_save_new_print_discoveries()
 		var scratch_completion: Dictionary = _record_scratch_ticket_discovery(str(result.get("scratch_discovered_type_id", "")))
 		if not scratch_completion.is_empty():
 			var completion_message := str(scratch_completion.get("message", "")).strip_edges()
@@ -19513,6 +19619,8 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 		environment_canvas.set_selected_object(environment_canvas.focused_game_object, false)
 	if _travel_destination_preparation_matches_room():
 		travel_destination_preparation["canvas_publications"] = int(travel_destination_preparation.get("canvas_publications", 0)) + 1
+	if environment_canvas.environment_id == "punchline_back_room":
+		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
 	rendered_environment_snapshot_signature = _environment_snapshot_signature()
 	rendered_character_offer_presence_stamp = _character_offer_visible_cache_stamp()
 
@@ -20626,8 +20734,29 @@ func request_delete_saved_run() -> void:
 		save_delete_confirmation.popup_centered(CONFIRMATION_DIALOG_SIZE)
 
 
+func _settle_replaced_ticket_loans(previous: RunState) -> bool:
+	if meta_collection_service == null or save_service == null:
+		return true
+	var shelf: Dictionary = meta_collection_service.ticket_shelf()
+	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
+		return true
+	# Home has its own temporary RunState. Use the actual resume slot in that case.
+	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
+		previous = save_service.load_run(autosave_slot_id)
+	if previous == null:
+		return true
+	var cargo_changed := MetaCollectionService.ContainerCarry.settle(meta_collection_service, previous)
+	if not MetaCollectionService.TicketCollection.settle(shelf, previous) and not cargo_changed:
+		return true
+	if meta_collection_service.save() == OK:
+		return true
+	meta_collection_service.load()
+	_show_message("Could not return the packed tickets. The saved run is still available.")
+	return false
+
+
 func confirm_delete_saved_run() -> void:
-	if save_service == null:
+	if save_service == null or not _settle_replaced_ticket_loans(run_state):
 		return
 	if not _settle_terminal_meta_before_replacement():
 		return
@@ -22190,7 +22319,7 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 		return
 	selected_meta_item_key = "meta:item:%d" % int(revealed_item.get("instance_id", 0))
 	meta_trade_selected_instance_ids.clear()
-	meta_last_panel_message = _collection_reveal_text(result)
+	meta_last_panel_message = str(result.message) if result.get("bag", {}).has("product") else _collection_reveal_text(result)
 	_open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key)
 	_open_bag_reel(result)
 	_show_message(meta_last_panel_message)
@@ -23715,6 +23844,17 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 		return true
 	if meta_collection_service == null or collection_drop_service == null:
 		_initialize_meta_collection()
+	if target.meta_collection_enabled_for_run():
+		var shelf: Dictionary = meta_collection_service.ticket_shelf()
+		var changed := MetaCollectionService.ContainerCarry.settle(meta_collection_service, target)
+		changed = MetaCollectionService.TicketCollection.merge_discoveries(shelf, target) or changed
+		if MetaCollectionService.TicketCollection.settle(shelf, target) or changed:
+			if meta_collection_service.save() != OK:
+				meta_collection_service.load()
+				save_status_message = "Could not save returning tickets. Reopen this run to retry."
+				return false
+			else:
+				MetaCollectionService.TicketCollection.remove_returned_copies(meta_collection_service.ticket_shelf(), target)
 	# Stock keeps its original position before card/chip allocation on every
 	# entry, including direct Save and cold-menu replacement of a terminal run.
 	var sal_stock: Dictionary = collection_drop_service.stock_sal_after_success(target, meta_collection_service)

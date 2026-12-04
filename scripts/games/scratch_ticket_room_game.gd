@@ -1,5 +1,7 @@
 extends GameModule
 
+const TicketTrade := preload("res://scripts/core/scratch_ticket_trade.gd")
+
 # Seeded stock and state shared by venue presentation and the playable cabinet.
 
 const MaskSchemaScript := preload("res://scripts/games/scratch_ticket_mask_schema.gd")
@@ -62,6 +64,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			sold_out_count += 1
 		public_rows.append({
 			"type_id": str(row.get("type_id", "ticket")),
+			"edition": str(row.get("edition", "Original")),
 			"remaining": remaining,
 			"capacity": maxi(1, int(row.get("capacity", 1))),
 			"paper_color": Color(str(palette.get("paper", "#fff2c7"))),
@@ -123,11 +126,11 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 			"id": SCALPER_HOOK_ID,
 			"object_id": "dialogue:%s" % SCALPER_HOOK_ID,
 			"label": "Scalper",
-			"short_description": "A reseller camps beside the empty scratch-ticket machine.",
+			"short_description": "Vince is in line at the scratch-ticket machine.",
 			"enabled": true,
 			"action_summary": "Ask about the machine's restock.",
 			"effect_summary": "He may know the next release time-or pretend he does not.",
-			"risk_summary": "Every slot is empty while he is watching it.",
+			"risk_summary": "Vince buys one ticket at a time when he reaches the front.",
 			"cost_summary": "",
 			"dialogue_id": dialogue_id,
 			"dialogue_summary": _scalper_dialogue_summary(machine, knows_schedule),
@@ -229,6 +232,8 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 		var remaining := PRACTICE_STOCK_COUNT if practice_session else (0 if stock_roll < 15 else mini(maximum, stock_roll - 14))
 		stock.append({
 			"type_id": str(ticket_type.get("id", "")),
+			"edition": TicketTrade.EDITIONS[RunState.text_to_seed(stream_key + str(ticket_type.id)) % 3],
+			"next_serial": 1 + RunState.text_to_seed(stream_key + str(ticket_type.id) + "roll") % 90,
 			"display_name": str(ticket_type.get("display_name", "Ticket")),
 			"price": maxi(1, int(ticket_type.get("price", 1))),
 			"remaining": remaining,
@@ -320,6 +325,16 @@ func _ensure_ticket_regions(ticket: Dictionary) -> void:
 	_legacy_mask_script.call("ensure", ticket)
 
 
+func _vince_first(machine: Dictionary) -> bool:
+	return machine.get("scalper_present", false) and not machine.get("player_pickup_priority", false) and machine.get("line", "") not in ["front", "checkout"]
+
+
+func learn_schedule(run: RunState, environment: Dictionary, machine: Dictionary) -> void:
+	var schedules: Dictionary = run.narrative_flags.get("scratch_schedules", {})
+	schedules[_machine_identity(environment)] = {"name": environment.get("display_name", "Ticket machine"), "phase": machine.get("restock_phase_minute", 0)}
+	run.narrative_flags["scratch_schedules"] = schedules
+
+
 func _stock_view(machine: Dictionary) -> Array:
 	var result: Array = []
 	var stock := _dictionary_array(machine.get("stock", []))
@@ -327,6 +342,8 @@ func _stock_view(machine: Dictionary) -> Array:
 		var value: Dictionary = stock[index]
 		var view := value.duplicate(true)
 		view["source_stock_index"] = index
+		view["recent_delivery"] = not str(machine.get("last_delivery", "")).is_empty() and int(view.get("delivery_boundary", -2)) == int(machine.get("delivery_boundary", -1))
+		view["blocked"] = _vince_first(machine) or machine.get("line", "") == "checkout"
 		result.append(view)
 	return result
 
@@ -374,15 +391,26 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 	while next_boundary <= now:
 		var rng := run_state.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), next_boundary])
 		var scheduled_count := restock_count_for_roll(rng.randi_range(0, 99))
-		var stocked_count := 0
+		var before := []
+		for slot: Dictionary in machine.stock:
+			before.append(int(slot.remaining))
+		var stocked_count := _add_restock_tickets(machine, scheduled_count, rng)
+		var parts: Array[String] = []
+		for index in before.size():
+			var slot: Dictionary = machine.stock[index]
+			var added := int(slot.remaining) - int(before[index])
+			if added > 0:
+				parts.append("+%d %s" % [added, slot.display_name])
+				slot["delivery_boundary"] = next_boundary
+		machine["last_delivery"] = "" if parts.is_empty() else "Restocked · " + ", ".join(parts)
+		if stocked_count > 0:
+			machine["delivery_boundary"] = next_boundary
 		var scalper_was_present := bool(machine.get("scalper_present", false))
-		if scalper_was_present:
-			machine["scalper_intercepted_restock_count"] = int(machine.get("scalper_intercepted_restock_count", 0)) + scheduled_count
-		else:
-			stocked_count = _add_restock_tickets(machine, scheduled_count, rng)
+		if not scalper_was_present:
 			if not _is_practice_environment(environment) and not run_state.is_tutorial_run():
 				var arrival_rng := run_state.create_rng("scratch-restock-scalper-arrival:%s:%d" % [_machine_identity(environment), next_boundary])
 				if scalper_restock_arrives_for_roll(arrival_rng.randi_range(0, 99)):
+					machine["vince_leave_seconds"] = 2.0
 					machine["scalper_present"] = true
 					machine["scalper_knows_schedule"] = scalper_knows_for_roll(arrival_rng.randi_range(0, 99))
 					machine["scalper_visit_token"] = _scratch_visit_token(run_state, environment)
@@ -453,17 +481,20 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 			_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
 		return tutorial_changed
 	var same_visit := visit_token == str(machine.get("scalper_visit_token", ""))
-	if same_visit and (bool(machine.get("scalper_present", false)) or _stock_total(machine) > 0):
+	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty():
+		return false
+	if same_visit and (scalper_was_present or _stock_total(machine) > 0 or machine.get("departed_visit", "") == visit_token):
 		return false
 	machine["scalper_visit_token"] = visit_token
 	var rng := run_state.create_rng("scratch-scalper:%s:%s" % [_machine_identity(environment), visit_token])
 	# Empty-on-arrival is the encounter condition itself. The percentage roll is
-	# only needed when a stocked machine may be intercepted and cleared.
+	# only needed to decide whether Vince joins a stocked machine.
 	var present := _stock_total(machine) <= 0 or scalper_present_for_roll(rng.randi_range(0, 99))
 	var knows_schedule := present and scalper_knows_for_roll(rng.randi_range(0, 99))
 	machine["scalper_present"] = present
 	machine["scalper_knows_schedule"] = knows_schedule
-	machine["scalper_cleared_count"] = _clear_machine_stock(machine) if present else 0
+	machine["scalper_cleared_count"] = 0
+	machine["vince_leave_seconds"] = 2.0
 	if reconcile_membership:
 		_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
 	return true
@@ -496,7 +527,7 @@ func _stock_total_from_rows(stock: Array) -> int:
 
 
 func _scratch_visit_token(run_state: RunState, environment: Dictionary) -> String:
-	var entered_at := maxi(0, int(environment.get("entered_game_clock_minutes", run_state.game_clock_minutes if run_state != null else 0)))
+	var entered_at := maxi(0, int(environment.get("entered_game_clock_minutes", 0)))
 	return "%s@%d" % [_machine_identity(environment), entered_at]
 
 

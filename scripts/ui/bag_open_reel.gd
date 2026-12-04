@@ -186,11 +186,14 @@ func _draw_result() -> void:
 	draw_rect(result_rect, outline, false, 2.0)
 	var prefix := "REVEALED" if _spin_complete else "OPENING"
 	_draw_label("%s: %s" % [prefix, str(_model.get("won_display_name", "Collection Item"))], result_rect.position + Vector2(14, 24), 18, VisualStyle.color("white", VisualStyle.WHITE))
-	_draw_label("%s rarity  •  %s" % [str(_model.get("won_rarity", "")).to_upper(), str(_model.get("won_condition", "in collection"))], result_rect.position + Vector2(14, 47), 11, outline)
+	var detail := str(_model.get("product_summary", ""))
+	if detail.is_empty():
+		detail = "%s rarity  •  %s" % [str(_model.get("won_rarity", "")).to_upper(), str(_model.get("won_condition", "in collection"))]
+	_draw_label(detail, result_rect.position + Vector2(14, 47), 11, outline)
 
 
 func _draw_showcase() -> void:
-	_draw_label("Full possible contents", _showcase_rect.position + Vector2(0, -12), 14, VisualStyle.color("cyan", VisualStyle.CYAN))
+	_draw_label(str(_model.get("contents_label", "Full possible contents")), _showcase_rect.position + Vector2(0, -12), 14, VisualStyle.color("cyan", VisualStyle.CYAN))
 	draw_rect(_showcase_rect, Color("#060817"), true)
 	draw_rect(_showcase_rect, VisualStyle.color("purple", VisualStyle.PURPLE), false, 1.0)
 	var x := _showcase_rect.position.x + 10.0

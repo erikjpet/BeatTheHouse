@@ -323,6 +323,7 @@ const PORTABLE_PULL_TAB_RECEIPT_FIELDS := [
 ]
 const PORTABLE_SCRATCH_RECEIPT_FIELDS := [
 	"id", "type_id", "size_id", "display_name", "price", "payout", "outcome_id",
+	"copy_id", "edition", "serial", "collection", "foil", "paid", "source",
 	"fortune_tier", "face", "palette", "result_ready", "settled",
 	"discarded_unfinished", "mask_compacted", "origin_key", "origin_name",
 	"origin_environment_id", "origin_world_node_id", "origin_archetype_id",
@@ -666,7 +667,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	environment_history_archive_count = 0
 	travel_journey_receipt = {}
 	unlocked_travel = []
-	narrative_flags = {"crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
+	narrative_flags = {"scratch_market_version": 2, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
 	story_flags = {}
 	story_log = []
 	story_log_archive_count = 0
@@ -7033,7 +7034,7 @@ func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior",
 	var base_level := suspicion_level()
 	if not location_id.is_empty():
 		base_level = int(levels.get(location_id, base_level if location_id == current_location_id or current_location_id.is_empty() else 0))
-	var adjusted_amount := alcohol_adjusted_suspicion_delta(amount)
+	var adjusted_amount := amount if cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
 	if _consume_grand_casino_linda_look_away(adjusted_amount, context):
 		adjusted_amount = 0
 	var active_location := location_id.is_empty() or location_id == current_location_id or current_location_id.is_empty()
@@ -17688,7 +17689,7 @@ static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
 	var marker_id := str(source.get("marker_id", "")).strip_edges()
 	if marker_id.is_empty():
 		marker_id = "%s:%s:%d:%s" % [source_type, source_id, bagdef_id, rng_seed]
-	return {
+	var normalized := {
 		"schema_version": int(source.get("schema_version", 1)),
 		"bagdef_id": bagdef_id,
 		"collection_id": str(source.get("collection_id", "")).strip_edges(),
@@ -17704,6 +17705,11 @@ static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
 		"rng_seed": rng_seed,
 		"marker_id": marker_id,
 	}
+	if source.get("product", "") in ["pack", "bundle", "booster"]:
+		for key in ["product", "edition", "contents"]:
+			normalized[key] = str(source.get(key, ""))
+	return normalized
+
 
 
 func _drunk_luck_bonus() -> int:

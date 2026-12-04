@@ -1,0 +1,1300 @@
+{
+  "items": [
+    {
+      "auto_stack": false,
+      "itemdefid": 1000,
+      "marketable": false,
+      "name": "Creased Luck Card",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1001,
+      "marketable": false,
+      "name": "Instant Coffee Packet",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1002,
+      "marketable": false,
+      "name": "Ledger Pencil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1003,
+      "marketable": false,
+      "name": "Cashout Envelope",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1004,
+      "marketable": false,
+      "name": "Lucky Bar Napkin",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1005,
+      "marketable": false,
+      "name": "Roadside Map",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1006,
+      "marketable": false,
+      "name": "Payment Calendar",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1007,
+      "marketable": false,
+      "name": "Pawn Receipt Sleeve",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1008,
+      "marketable": false,
+      "name": "Lucky Keychain",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1009,
+      "marketable": false,
+      "name": "Rabbit's Foot",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1010,
+      "marketable": false,
+      "name": "Neon Player Charm",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1011,
+      "marketable": false,
+      "name": "High Roller Watch",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1012,
+      "marketable": false,
+      "name": "Feature Magnet",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 1013,
+      "marketable": false,
+      "name": "Golden Motel Token",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2000,
+      "marketable": false,
+      "name": "Cheap Sunglasses",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2001,
+      "marketable": false,
+      "name": "Scratch Pad",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2002,
+      "marketable": false,
+      "name": "Side Bet Chart",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2003,
+      "marketable": false,
+      "name": "Payout Pamphlet",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2004,
+      "marketable": false,
+      "name": "Marked Cards",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2005,
+      "marketable": false,
+      "name": "Edge-Sort Loupe",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2006,
+      "marketable": false,
+      "name": "Timing Bracelet",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2007,
+      "marketable": false,
+      "name": "Cold Quarters",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2008,
+      "marketable": false,
+      "name": "Holdout Wax",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2009,
+      "marketable": false,
+      "name": "Split Reel Note",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2010,
+      "marketable": false,
+      "name": "Weighted Keyring",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2011,
+      "marketable": false,
+      "name": "Holdout Rig",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2012,
+      "marketable": false,
+      "name": "Cooler's Cufflinks",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 2013,
+      "marketable": false,
+      "name": "Velvet Table Key",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9500,
+      "marketable": false,
+      "name": "Grand Casino Players Card",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9501,
+      "marketable": false,
+      "name": "Grand Casino Chips",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9000,
+      "marketable": false,
+      "name": "Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9001,
+      "marketable": false,
+      "name": "Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9002,
+      "marketable": false,
+      "name": "Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9003,
+      "marketable": false,
+      "name": "Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9004,
+      "marketable": false,
+      "name": "Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9010,
+      "marketable": false,
+      "name": "House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9011,
+      "marketable": false,
+      "name": "House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9012,
+      "marketable": false,
+      "name": "House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9013,
+      "marketable": false,
+      "name": "House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 9014,
+      "marketable": false,
+      "name": "House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120000,
+      "marketable": false,
+      "name": "Original 2-fer",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120001,
+      "marketable": false,
+      "name": "Original 2-fer Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120002,
+      "marketable": false,
+      "name": "Blue 2-fer",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120003,
+      "marketable": false,
+      "name": "Blue 2-fer Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120004,
+      "marketable": false,
+      "name": "Copper 2-fer",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120005,
+      "marketable": false,
+      "name": "Copper 2-fer Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120006,
+      "marketable": false,
+      "name": "Ivory 2-fer",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120007,
+      "marketable": false,
+      "name": "Ivory 2-fer Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120100,
+      "marketable": false,
+      "name": "Original Lucky 7s",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120101,
+      "marketable": false,
+      "name": "Original Lucky 7s Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120102,
+      "marketable": false,
+      "name": "Blue Lucky 7s",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120103,
+      "marketable": false,
+      "name": "Blue Lucky 7s Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120104,
+      "marketable": false,
+      "name": "Copper Lucky 7s",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120105,
+      "marketable": false,
+      "name": "Copper Lucky 7s Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120106,
+      "marketable": false,
+      "name": "Ivory Lucky 7s",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120107,
+      "marketable": false,
+      "name": "Ivory Lucky 7s Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120200,
+      "marketable": false,
+      "name": "Original Tic Tac Gold",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120201,
+      "marketable": false,
+      "name": "Original Tic Tac Gold Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120202,
+      "marketable": false,
+      "name": "Blue Tic Tac Gold",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120203,
+      "marketable": false,
+      "name": "Blue Tic Tac Gold Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120204,
+      "marketable": false,
+      "name": "Copper Tic Tac Gold",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120205,
+      "marketable": false,
+      "name": "Copper Tic Tac Gold Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120206,
+      "marketable": false,
+      "name": "Ivory Tic Tac Gold",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120207,
+      "marketable": false,
+      "name": "Ivory Tic Tac Gold Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120300,
+      "marketable": false,
+      "name": "Original Crossword Corner",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120301,
+      "marketable": false,
+      "name": "Original Crossword Corner Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120302,
+      "marketable": false,
+      "name": "Blue Crossword Corner",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120303,
+      "marketable": false,
+      "name": "Blue Crossword Corner Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120304,
+      "marketable": false,
+      "name": "Copper Crossword Corner",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120305,
+      "marketable": false,
+      "name": "Copper Crossword Corner Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120306,
+      "marketable": false,
+      "name": "Ivory Crossword Corner",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120307,
+      "marketable": false,
+      "name": "Ivory Crossword Corner Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120400,
+      "marketable": false,
+      "name": "Original Bonus Bingo",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120401,
+      "marketable": false,
+      "name": "Original Bonus Bingo Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120402,
+      "marketable": false,
+      "name": "Blue Bonus Bingo",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120403,
+      "marketable": false,
+      "name": "Blue Bonus Bingo Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120404,
+      "marketable": false,
+      "name": "Copper Bonus Bingo",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120405,
+      "marketable": false,
+      "name": "Copper Bonus Bingo Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120406,
+      "marketable": false,
+      "name": "Ivory Bonus Bingo",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120407,
+      "marketable": false,
+      "name": "Ivory Bonus Bingo Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120500,
+      "marketable": false,
+      "name": "Original High Roller Hold'em",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120501,
+      "marketable": false,
+      "name": "Original High Roller Hold'em Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120502,
+      "marketable": false,
+      "name": "Blue High Roller Hold'em",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120503,
+      "marketable": false,
+      "name": "Blue High Roller Hold'em Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120504,
+      "marketable": false,
+      "name": "Copper High Roller Hold'em",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120505,
+      "marketable": false,
+      "name": "Copper High Roller Hold'em Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120506,
+      "marketable": false,
+      "name": "Ivory High Roller Hold'em",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120507,
+      "marketable": false,
+      "name": "Ivory High Roller Hold'em Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120600,
+      "marketable": false,
+      "name": "Original The Golden Vault",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120601,
+      "marketable": false,
+      "name": "Original The Golden Vault Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120602,
+      "marketable": false,
+      "name": "Blue The Golden Vault",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120603,
+      "marketable": false,
+      "name": "Blue The Golden Vault Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120604,
+      "marketable": false,
+      "name": "Copper The Golden Vault",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120605,
+      "marketable": false,
+      "name": "Copper The Golden Vault Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120606,
+      "marketable": false,
+      "name": "Ivory The Golden Vault",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 120607,
+      "marketable": false,
+      "name": "Ivory The Golden Vault Foil",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130002,
+      "marketable": false,
+      "name": "Blue ticket pack",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130003,
+      "marketable": false,
+      "name": "Blue ticket pack (guaranteed foil)",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130004,
+      "marketable": false,
+      "name": "Copper ticket pack",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130005,
+      "marketable": false,
+      "name": "Copper ticket pack (guaranteed foil)",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130006,
+      "marketable": false,
+      "name": "Ivory ticket pack",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 130007,
+      "marketable": false,
+      "name": "Ivory ticket pack (guaranteed foil)",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131002,
+      "marketable": false,
+      "name": "Blue pack bundle · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131004,
+      "marketable": false,
+      "name": "Copper pack bundle · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131006,
+      "marketable": false,
+      "name": "Ivory pack bundle · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131034,
+      "marketable": false,
+      "name": "Blue pack bundle · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131036,
+      "marketable": false,
+      "name": "Copper pack bundle · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131038,
+      "marketable": false,
+      "name": "Ivory pack bundle · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131066,
+      "marketable": false,
+      "name": "Blue pack bundle · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131068,
+      "marketable": false,
+      "name": "Copper pack bundle · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131070,
+      "marketable": false,
+      "name": "Ivory pack bundle · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131098,
+      "marketable": false,
+      "name": "Blue pack bundle · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131100,
+      "marketable": false,
+      "name": "Copper pack bundle · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131102,
+      "marketable": false,
+      "name": "Ivory pack bundle · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131130,
+      "marketable": false,
+      "name": "Blue pack bundle · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131132,
+      "marketable": false,
+      "name": "Copper pack bundle · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131134,
+      "marketable": false,
+      "name": "Ivory pack bundle · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131162,
+      "marketable": false,
+      "name": "Blue pack bundle · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131164,
+      "marketable": false,
+      "name": "Copper pack bundle · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131166,
+      "marketable": false,
+      "name": "Ivory pack bundle · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131194,
+      "marketable": false,
+      "name": "Blue pack bundle · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131196,
+      "marketable": false,
+      "name": "Copper pack bundle · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131198,
+      "marketable": false,
+      "name": "Ivory pack bundle · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131226,
+      "marketable": false,
+      "name": "Blue pack bundle · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131228,
+      "marketable": false,
+      "name": "Copper pack bundle · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131230,
+      "marketable": false,
+      "name": "Ivory pack bundle · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131258,
+      "marketable": false,
+      "name": "Blue pack bundle · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131260,
+      "marketable": false,
+      "name": "Copper pack bundle · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131262,
+      "marketable": false,
+      "name": "Ivory pack bundle · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131290,
+      "marketable": false,
+      "name": "Blue pack bundle · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131292,
+      "marketable": false,
+      "name": "Copper pack bundle · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 131294,
+      "marketable": false,
+      "name": "Ivory pack bundle · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132002,
+      "marketable": false,
+      "name": "Blue booster box · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132004,
+      "marketable": false,
+      "name": "Copper booster box · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132006,
+      "marketable": false,
+      "name": "Ivory booster box · Roadside Luck Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132034,
+      "marketable": false,
+      "name": "Blue booster box · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132036,
+      "marketable": false,
+      "name": "Copper booster box · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132038,
+      "marketable": false,
+      "name": "Ivory booster box · Roadside Luck Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132066,
+      "marketable": false,
+      "name": "Blue booster box · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132068,
+      "marketable": false,
+      "name": "Copper booster box · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132070,
+      "marketable": false,
+      "name": "Ivory booster box · Roadside Luck Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132098,
+      "marketable": false,
+      "name": "Blue booster box · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132100,
+      "marketable": false,
+      "name": "Copper booster box · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132102,
+      "marketable": false,
+      "name": "Ivory booster box · Roadside Luck Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132130,
+      "marketable": false,
+      "name": "Blue booster box · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132132,
+      "marketable": false,
+      "name": "Copper booster box · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132134,
+      "marketable": false,
+      "name": "Ivory booster box · Roadside Luck Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132162,
+      "marketable": false,
+      "name": "Blue booster box · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132164,
+      "marketable": false,
+      "name": "Copper booster box · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132166,
+      "marketable": false,
+      "name": "Ivory booster box · House Edge Blue Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132194,
+      "marketable": false,
+      "name": "Blue booster box · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132196,
+      "marketable": false,
+      "name": "Copper booster box · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132198,
+      "marketable": false,
+      "name": "Ivory booster box · House Edge Purple Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132226,
+      "marketable": false,
+      "name": "Blue booster box · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132228,
+      "marketable": false,
+      "name": "Copper booster box · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132230,
+      "marketable": false,
+      "name": "Ivory booster box · House Edge Pink Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132258,
+      "marketable": false,
+      "name": "Blue booster box · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132260,
+      "marketable": false,
+      "name": "Copper booster box · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132262,
+      "marketable": false,
+      "name": "Ivory booster box · House Edge Red Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132290,
+      "marketable": false,
+      "name": "Blue booster box · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132292,
+      "marketable": false,
+      "name": "Copper booster box · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    },
+    {
+      "auto_stack": false,
+      "itemdefid": 132294,
+      "marketable": false,
+      "name": "Ivory booster box · House Edge Gold Bag",
+      "tradable": false,
+      "type": "item"
+    }
+  ]
+}
