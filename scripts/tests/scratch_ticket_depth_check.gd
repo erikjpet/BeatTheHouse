@@ -16,6 +16,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var profile_path := ProjectSettings.globalize_path("user://scratch-depth-%d.json" % OS.get_process_id())
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, profile_path)
 	var app = Main.instantiate()
 	root.add_child(app)
 	app.continuous_environment_clock_enabled = false
