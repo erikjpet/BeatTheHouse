@@ -130,6 +130,7 @@ const OBJECT_INFO_INLINE_ACTION_GAP := 5.0
 const OBJECT_INFO_INLINE_ACTION_MAX := 8
 const OBJECT_INFO_BOTTOM_PADDING := 8.0
 const OBJECT_INFO_ANIMATION_SPEED := 14.0
+const ITEM_INFO_REVEAL_SECONDS := 0.24
 const OBJECT_INFO_RECT_SNAP_EPSILON := 0.25
 const OBJECT_LABEL_MAX_WIDTH := 126.0
 const OBJECT_LABEL_HEIGHT := 15.0
@@ -231,6 +232,7 @@ var last_mouse_press_position: Vector2 = Vector2(-100000.0, -100000.0)
 var info_card_visual_rect: Rect2 = Rect2()
 var info_card_visual_object_id: String = ""
 var info_card_animating := false
+var item_info_reveal_elapsed := ITEM_INFO_REVEAL_SECONDS
 var selected_info_badge_hit_entries: Array = []
 var selected_info_badge_hover_text := ""
 var selected_info_badge_hover_local_position := Vector2.ZERO
@@ -2013,15 +2015,16 @@ func _normalized_drunk_effect_mode(value: String) -> String:
 func set_selected_object(object_id: String, snap_to_target: bool = true) -> void:
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
-	# Selection and hover share the inspection card. Tutorial focus can move to
-	# another authored target while the pointer is still resting over the prior
-	# one; clearing only the selection would therefore leave that stale hover
-	# card rendered over the new target until the player moved the mouse.
 	if object_id.is_empty() and not hovered_object_id.is_empty():
 		_set_hovered_object("")
 	if selected_object_id != object_id:
 		selected_object_id = object_id
 		selected_info_action_index = 0
+		selected_info_badge_hit_entries.clear()
+		selected_info_badge_hover_text = ""
+		var object_type := str(_scene_object(object_id).get("type", ""))
+		item_info_reveal_elapsed = 0.0 if not reduce_motion and object_type in ["item", "drink"] else ITEM_INFO_REVEAL_SECONDS
+		info_card_animating = item_info_reveal_elapsed < ITEM_INFO_REVEAL_SECONDS
 		_invalidate_camera_target()
 	_update_object_label_accessibility()
 	_update_camera_target_if_needed()
@@ -2229,7 +2232,8 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 	var button_rect: Rect2 = (entries[action_index] as Dictionary).get("button_rect", Rect2())
 	if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
 		return Vector2(-1.0, -1.0)
-	return _board_to_local_position(button_rect.get_center())
+	var card := _animated_info_card_rect(info)
+	return _board_to_local_position(_item_info_reveal_transform(info, card) * button_rect.get_center())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -5701,6 +5705,12 @@ func _draw_selected_object_info() -> void:
 	var object_type := str(object_data.get("type", "item"))
 	var interaction_type := str(object_data.get("interaction_type", object_type))
 	var card := _animated_info_card_rect(info)
+	var reveal := _item_info_reveal_transform(info, card)
+	if reveal != Transform2D.IDENTITY:
+		var base_scale := _board_base_scale()
+		var scale := base_scale * camera_zoom
+		var board_transform := Transform2D(0.0, Vector2(scale, scale), 0.0, _board_base_offset(base_scale) + camera_offset)
+		draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
 	var accent := _color_for_object_type(object_type)
@@ -5730,6 +5740,9 @@ func _draw_selected_object_info() -> void:
 	if expanded and not badges.is_empty():
 		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
 		var row_rect := AttributeBadgeRowScript.draw_canvas(self, badges, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y - OBJECT_INFO_BADGE_RAISE), card.size.x - OBJECT_INFO_PADDING_X * 2.0, 16)
+		for badge: Dictionary in badge_entries:
+			var badge_rect: Rect2 = badge.get("rect", Rect2())
+			badge["rect"] = reveal * badge_rect
 		selected_info_badge_hit_entries = badge_entries
 		y += row_rect.size.y + 4.0
 	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - OBJECT_INFO_PADDING_X * 2.0) if expanded else 0.0
@@ -5742,7 +5755,7 @@ func _draw_selected_object_info() -> void:
 		draw_string(font, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y), _fit_draw_text(str(line), font, 9, card.size.x - OBJECT_INFO_PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - OBJECT_INFO_PADDING_X * 2.0, 9, C_SOFT)
 		y += OBJECT_INFO_LINE_HEIGHT
 	if _selected_info_has_action_button(object_data):
-		var mouse_board_position := _local_to_board_position(get_local_mouse_position())
+		var mouse_board_position := reveal.affine_inverse() * _local_to_board_position(get_local_mouse_position())
 		for entry in _selected_info_action_entries_for_rect(info, card):
 			var button_rect: Rect2 = entry.get("button_rect", Rect2())
 			if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
@@ -5763,6 +5776,8 @@ func _draw_selected_object_info() -> void:
 			var detail := str(entry.get("detail", "")).strip_edges()
 			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
 				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	if reveal != Transform2D.IDENTITY:
+		_scale_canvas()
 	_draw_selected_info_badge_hover_text(font)
 
 
@@ -5801,6 +5816,7 @@ func _draw_selected_info_badge_hover_text(font: Font) -> void:
 func _update_info_card_animation(delta: float) -> void:
 	var info := _selected_object_info()
 	if info.is_empty():
+		item_info_reveal_elapsed = ITEM_INFO_REVEAL_SECONDS
 		info_card_visual_rect = Rect2()
 		info_card_visual_object_id = ""
 		info_card_animating = false
@@ -5809,21 +5825,24 @@ func _update_info_card_animation(delta: float) -> void:
 	var target_rect: Rect2 = info.get("rect", Rect2())
 	if target_rect.size.x <= 0.0 or target_rect.size.y <= 0.0:
 		return
+	item_info_reveal_elapsed = minf(ITEM_INFO_REVEAL_SECONDS, item_info_reveal_elapsed + delta)
+	var revealing := item_info_reveal_elapsed < ITEM_INFO_REVEAL_SECONDS
 	if info_card_visual_object_id != object_id or info_card_visual_rect.size.x <= 0.0 or info_card_visual_rect.size.y <= 0.0:
 		info_card_visual_object_id = object_id
 		info_card_visual_rect = target_rect
-		info_card_animating = false
+		info_card_animating = revealing
 		return
 	var weight := _camera_lerp_weight(delta, OBJECT_INFO_ANIMATION_SPEED)
 	info_card_visual_rect = _lerp_rect(info_card_visual_rect, target_rect, weight)
 	if _rect_nearly_equal(info_card_visual_rect, target_rect, OBJECT_INFO_RECT_SNAP_EPSILON):
 		info_card_visual_rect = target_rect
-		info_card_animating = false
+		info_card_animating = revealing
 	else:
 		info_card_animating = true
 
 
 func _snap_info_card_to_target() -> void:
+	item_info_reveal_elapsed = ITEM_INFO_REVEAL_SECONDS
 	var info := _selected_object_info()
 	if info.is_empty():
 		info_card_visual_rect = Rect2()
@@ -5844,6 +5863,19 @@ func _animated_info_card_rect(info: Dictionary) -> Rect2:
 	if info_card_visual_rect.size.x <= 0.0 or info_card_visual_rect.size.y <= 0.0:
 		return target_rect
 	return info_card_visual_rect
+
+
+# Scale the composed card as one unit; text and action geometry never reflow
+# through a narrow intermediate layout. Input uses the same transform.
+func _item_info_reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
+	if reduce_motion or item_info_reveal_elapsed >= ITEM_INFO_REVEAL_SECONDS:
+		return Transform2D.IDENTITY
+	var item_rect: Rect2 = info.get("object_rect", Rect2())
+	var progress := smoothstep(0.0, 1.0, item_info_reveal_elapsed / ITEM_INFO_REVEAL_SECONDS)
+	var scale := lerpf(0.18, 1.0, progress)
+	var card_center := card.get_center()
+	var center := item_rect.get_center().lerp(card_center, progress)
+	return Transform2D(0.0, Vector2(scale, scale), 0.0, center - card_center * scale)
 
 
 func _lerp_rect(from_rect: Rect2, to_rect: Rect2, weight: float) -> Rect2:
@@ -6797,7 +6829,7 @@ func _selected_object_info_snapshot() -> Dictionary:
 		"interaction_status": _object_info_interaction_status(object_data),
 		"interaction_icon": "action" if _object_info_is_actionable(object_data) else "view_only",
 		"rect": _rect_to_snapshot(info.get("rect", Rect2())),
-		"visual_rect": _rect_to_snapshot(visual_rect),
+		"visual_rect": _rect_to_snapshot(_item_info_reveal_transform(info, visual_rect) * visual_rect),
 		"animating": info_card_animating,
 		"object_rect": _rect_to_snapshot(info.get("object_rect", Rect2())),
 		"visible_board_rect": _rect_to_snapshot(_visible_board_rect()),
@@ -7384,7 +7416,8 @@ func _selected_info_action_entry_at_local_position(local_position: Vector2) -> D
 		return {}
 	var visual_info := info.duplicate(false)
 	visual_info["rect"] = _animated_info_card_rect(info)
-	var board_position := _local_to_board_position(local_position)
+	var card: Rect2 = visual_info["rect"]
+	var board_position := _item_info_reveal_transform(info, card).affine_inverse() * _local_to_board_position(local_position)
 	for entry in _selected_info_action_entries_from_info(visual_info):
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -8091,7 +8124,8 @@ func _update_drunk_distortion_protected_rects() -> void:
 	if not selected_info.is_empty():
 		var card_rect := _animated_info_card_rect(selected_info)
 		if card_rect.size.x > 0.0 and card_rect.size.y > 0.0:
-			protected_rects.append(_board_rect_to_local_rect(card_rect.grow(4.0)))
+			var visible_card := _item_info_reveal_transform(selected_info, card_rect) * card_rect
+			protected_rects.append(_board_rect_to_local_rect(visible_card.grow(4.0)))
 	for object_data in _active_scene_objects():
 		if typeof(object_data) != TYPE_DICTIONARY:
 			continue
@@ -9553,11 +9587,24 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 	var accent := C_YELLOW if selected else C_TEAL
 	_draw_interactable_light(rect, accent, selected)
 	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
+	if not selected and not _generic_prop_has_art(object_data):
+		# A slot without art still needs a visible click target. This outline
+		# is part of the prop, not the selection label, dots, or glow.
+		var outline := _clamp_board_rect(rect.grow(-1.0))
+		draw_rect(outline, Color(accent, 0.70), false, 2.0)
+		return
 	# The idle sprite sits on the fixture without moving or glowing.
 	var icon_rect := _centered_icon_rect(rect, 52.0, Vector2(0, -5))
 	if not selected:
 		icon_rect.position.y = rect.position.y + rect.size.y * 0.72 - icon_rect.size.y
 	_draw_game_object_icon(object_data, icon_rect, accent, selected, bool(object_data.get("disabled", false)))
+
+
+func _generic_prop_has_art(object_data: Dictionary) -> bool:
+	if _texture_for_asset_path(str(object_data.get("asset_path", ""))) != null:
+		return true
+	var sprite: Dictionary = object_data.get("icon_sprite", {})
+	return not (sprite.get("shapes", []) as Array).is_empty()
 
 
 func _draw_bed_prop(rect: Rect2, selected: bool) -> void:

@@ -150,14 +150,22 @@ func _schedules_full_rate_idle(canvas: Control) -> bool:
 
 func _check_world_selection_cues(canvas: Control) -> bool:
 	canvas.call("set_developer_slot_placement_mode", false)
-	var item := {"object_id": "item:fixture", "object_type": "item", "label": "Fixture", "focus_point": {"x": 0.3, "y": 0.65}}
+	var item := {"object_id": "item:fixture", "object_type": "item", "label": "Fixture", "asset_path": "res://assets/art/items/extra_ball_token.png", "focus_point": {"x": 0.3, "y": 0.65}}
 	var drink := {"object_id": "drink:fixture", "object_type": "drink", "label": "Fixture drink", "focus_point": {"x": 0.7, "y": 0.65}}
 	var machine := {"object_id": "game:fixture", "object_type": "game", "label": "Fixture cabinet", "focus_point": {"x": 0.5, "y": 0.3}}
+	var storage := {"object_id": "home_storage:place", "object_type": "home_storage", "label": "Storage Spot", "focus_point": {"x": 0.2, "y": 0.83}}
+	var rent := {"object_id": "home_tenure:status", "object_type": "home_tenure", "label": "Pay Rent", "focus_point": {"x": 0.8, "y": 0.83}}
+	var fixtures := [item, drink, machine, storage, rent]
 	canvas.call("render_environment_snapshot", {
 		"id": "world_selection_cues",
-		"interactable_objects": [item, drink, machine],
+		"interactable_objects": fixtures,
 	})
-	for record: Dictionary in [item, drink, machine]:
+	if not canvas.call("_generic_prop_has_art", canvas.call("_scene_object", item["object_id"])) \
+			or canvas.call("_generic_prop_has_art", canvas.call("_scene_object", storage["object_id"])) \
+			or canvas.call("_generic_prop_has_art", canvas.call("_scene_object", rent["object_id"])):
+		push_error("Artwork-backed items and untextured home spots were not distinguished.")
+		return false
+	for record: Dictionary in fixtures:
 		var offer: Dictionary = canvas.call("_scene_object", record["object_id"])
 		if offer.is_empty():
 			push_error("World object fixture was not composed.")
@@ -177,8 +185,23 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			or not canvas.tooltip_text.is_empty():
 			push_error("Selecting a world object did not reveal its cues and details.")
 			return false
+		if record == item:
+			if not canvas.get("info_card_animating"):
+				push_error("Item selection did not start an entrance.")
+				return false
+			canvas.call("_update_info_card_animation", 1.0)
+			if canvas.get("info_card_animating"):
+				push_error("Item entrance did not settle.")
+				return false
 		canvas.call("set_selected_object", "")
 		if canvas.call("_scene_object_cues_visible", offer):
 			push_error("Clearing selection did not remove world object cues.")
 			return false
-	return true
+	canvas.set("reduce_motion", true)
+	canvas.call("set_selected_object", item["object_id"])
+	var snapped := not bool(canvas.get("info_card_animating"))
+	canvas.call("set_selected_object", "")
+	canvas.set("reduce_motion", false)
+	if not snapped:
+		push_error("Reduce Motion did not bypass the item entrance.")
+	return snapped
