@@ -2296,9 +2296,6 @@ func _gui_input(event: InputEvent) -> void:
 			if _activate_selected_info_action_at_local_position(mouse_event.position):
 				accept_event()
 				return
-			if _focus_hovered_info_at_local_position(mouse_event.position):
-				accept_event()
-				return
 			if mouse_event.double_click:
 				_activate_object_at_local_position(mouse_event.position)
 			else:
@@ -2313,9 +2310,6 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			_remember_touch_press(touch_event.position)
 			if _activate_selected_info_action_at_local_position(touch_event.position):
-				accept_event()
-				return
-			if _focus_hovered_info_at_local_position(touch_event.position):
 				accept_event()
 				return
 			if touch_event.double_tap:
@@ -5292,9 +5286,9 @@ func _character_style(id: String) -> Dictionary:
 		_:
 			return {"skin": Color("#d9a36a"), "hair": Color("#271018"), "jacket": Color("#24404a"), "accent": C_CYAN, "tempo": 1.0, "phase": 0.2, "idle_primary": "counter_tap", "idle_secondary": "lookaround"}
 func _draw_interactable_light(rect: Rect2, accent: Color, selected: bool) -> void:
-	var alpha := 0.14 + absf(sin(flicker * 2.4 + rect.position.x * 0.02)) * 0.08
-	if selected:
-		alpha += 0.16
+	if not selected:
+		return
+	var alpha := 0.30 + absf(sin(flicker * 2.4 + rect.position.x * 0.02)) * 0.08
 	var cone_top := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.05)
 	var left := rect.position + Vector2(rect.size.x * 0.04, rect.size.y * 0.82)
 	var right := rect.position + Vector2(rect.size.x * 0.96, rect.size.y * 0.82)
@@ -5383,7 +5377,6 @@ func _draw_string_lights() -> void:
 
 func _draw_scene_objects() -> void:
 	# Interactable props are rendered here; transparent buttons only provide hit testing.
-	var low_detail := _grand_casino_web_low_detail()
 	var objects := _active_scene_objects()
 	# Static rooms retain the layout built with their scene cache. Only authored
 	# live routes need a global relayout each frame; placement previews resolve the
@@ -5415,7 +5408,7 @@ func _draw_scene_objects() -> void:
 		_draw_scene_object_body(object_value as Dictionary)
 	# Labels and focus affordances stay above fixtures and remain fully usable.
 	for object_value in objects:
-		_draw_scene_object_adornments(object_value as Dictionary, low_detail)
+		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
 	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
@@ -5428,10 +5421,8 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 	# leak a local transform into the next object's body or label.
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
-	var object_id := str(object_data.get("id", ""))
 	var object_type := str(object_data.get("type", "item"))
-	var active := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data) \
-		and (object_id == selected_object_id or object_id == hovered_object_id)
+	var active := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
 	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
@@ -5597,40 +5588,33 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	return false
 
 
-# World inventory offers keep their physical surfaces and hit areas, but only an
-# explicit selection reveals their informational labels and effects.
+# Physical props render independently; only the focused object gets UI cues.
 func _scene_object_cues_visible(object_data: Dictionary) -> bool:
-	match object_data.get("type", "item"):
-		"item", "drink":
-			var object_id := str(object_data.get("id", ""))
-			return not object_id.is_empty() and object_id == selected_object_id
-	return true
+	var object_id := str(object_data.get("id", ""))
+	return not object_id.is_empty() and object_id == selected_object_id
 
 
-func _draw_scene_object_adornments(object_data: Dictionary, low_detail: bool) -> void:
-	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
+func _draw_scene_object_adornments(object_data: Dictionary) -> void:
+	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object:
+		return
+	var disabled := bool(object_data.get("disabled", false))
+	var show_cues := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
+	if not disabled and not show_cues:
+		return
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
-	var object_id := str(object_data.get("id", ""))
-	var object_type := str(object_data.get("type", "item"))
-	var selected := object_id == selected_object_id
-	var hovered := object_id == hovered_object_id
-	var disabled := bool(object_data.get("disabled", false))
 	if disabled:
 		_draw_disabled_scene_mark(rect)
-	if not object_labels_and_borders_enabled or not _scene_object_cues_visible(object_data):
+	if not show_cues:
 		return
-	if disabled and (selected or hovered):
-		_draw_disabled_focus_mark(rect, selected)
-	elif selected:
+	var object_type := str(object_data.get("type", "item"))
+	if disabled:
+		_draw_disabled_focus_mark(rect, true)
+	else:
 		_draw_selected_scene_mark(rect)
 		if object_type in ["item", "drink"]:
 			_draw_selected_item_frame(rect, object_type)
-	elif hovered:
-		_draw_hover_scene_mark(rect)
-	elif should_draw_hotspot_hint(object_data, low_detail):
-		_draw_hotspot_hint(rect, object_type)
-	_draw_object_label(rect, str(object_data.get("label", "")), object_type, disabled, selected or hovered, object_data)
+	_draw_object_label(rect, str(object_data.get("label", "")), object_type, disabled, true, object_data)
 
 
 func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> void:
@@ -6473,10 +6457,6 @@ static func _composed_z_order(value: Dictionary) -> int:
 	return int(round(float((position_value as Vector2).y) * BOARD_SIZE.y))
 
 
-static func should_draw_hotspot_hint(object_data: Dictionary, low_detail: bool) -> bool:
-	return bool(object_data.get("interactive", true)) and not bool(object_data.get("disabled", false)) and not low_detail
-
-
 func _reserved_overlay_local_rect() -> Rect2:
 	if reserved_overlay_global_rect.size.x <= 0.0 or reserved_overlay_global_rect.size.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
 		return Rect2()
@@ -6835,15 +6815,13 @@ func _selected_object_info_snapshot() -> Dictionary:
 func _selected_object_info() -> Dictionary:
 	var object_id := selected_object_id
 	if object_id.is_empty():
-		object_id = hovered_object_id
-	if object_id.is_empty():
 		return {}
 	var object_data := _scene_object(object_id)
 	if object_data.is_empty() or not _scene_object_cues_visible(object_data):
 		return {}
 	var title := str(object_data.get("label", "")).strip_edges()
-	var expanded := not selected_object_id.is_empty() and object_id == selected_object_id
-	var lines := _object_info_lines(object_data) if expanded else _hover_object_info_lines(object_data)
+	var expanded := true
+	var lines := _object_info_lines(object_data)
 	if title.is_empty() and lines.is_empty():
 		return {}
 	var object_rect := _natural_model_rect_for_object(object_data)
@@ -6856,19 +6834,6 @@ func _selected_object_info() -> Dictionary:
 		"rect": _object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data, expanded),
 		"object_rect": object_rect,
 	}
-
-
-func _hover_object_info_lines(object_data: Dictionary) -> Array:
-	var full_lines := _object_info_lines(object_data)
-	var lines: Array = []
-	if not full_lines.is_empty():
-		lines.append(full_lines[0])
-	else:
-		var fallback := _fallback_object_description(object_data).strip_edges()
-		if not fallback.is_empty():
-			lines.append(fallback)
-	lines.append("Interactive - click for details." if _object_info_is_actionable(object_data) else "View only - click for details.")
-	return lines
 
 
 func _object_info_is_actionable(object_data: Dictionary) -> bool:
@@ -7531,20 +7496,6 @@ func _cycle_interactive_object(direction: int) -> bool:
 	var object_id := str(ids[current_index])
 	set_selected_object(object_id)
 	object_focused.emit(object_id)
-	return true
-
-
-func _focus_hovered_info_at_local_position(local_position: Vector2) -> bool:
-	if not selected_object_id.is_empty() or hovered_object_id.is_empty():
-		return false
-	var info := _selected_object_info()
-	if info.is_empty():
-		return false
-	var info_rect := _animated_info_card_rect(info)
-	if not info_rect.has_point(_local_to_board_position(local_position)):
-		return false
-	set_selected_object(hovered_object_id)
-	object_focused.emit(hovered_object_id)
 	return true
 
 
@@ -8947,20 +8898,6 @@ func _draw_counter_foreground_art(counter: Dictionary) -> bool:
 	return true
 
 
-func _draw_hotspot_hint(rect: Rect2, object_type: String) -> void:
-	var color := _color_for_object_type(object_type)
-	var pulse: float = 0.22 + absf(sin(flicker * 2.8 + rect.position.x * 0.03)) * 0.16
-	var base_y := rect.position.y + rect.size.y * 0.76
-	for point in [
-		rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.24),
-		rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.30),
-		rect.position + Vector2(rect.size.x * 0.50, rect.size.y * 0.88),
-	]:
-		draw_circle(point, 3.0, Color(color.r, color.g, color.b, pulse * 0.72))
-		draw_circle(point, 7.0, Color(color.r, color.g, color.b, pulse * 0.12))
-	draw_line(Vector2(rect.position.x + rect.size.x * 0.28, base_y), Vector2(rect.position.x + rect.size.x * 0.72, base_y), Color(color.r, color.g, color.b, pulse * 0.70), 2)
-
-
 func _color_for_object_type(object_type: String) -> Color:
 	match object_type:
 		"event":
@@ -8983,12 +8920,6 @@ func _color_for_object_type(object_type: String) -> Color:
 			return C_PURPLE_2
 		_:
 			return C_CYAN
-
-
-func _draw_hover_scene_mark(rect: Rect2) -> void:
-	var pulse := 0.48 + absf(sin(flicker * 5.0)) * 0.22
-	_draw_prop_underlight(rect, C_CYAN, pulse * 0.95)
-	_draw_prop_glints(rect, C_CYAN, pulse)
 
 
 func _draw_selected_scene_mark(rect: Rect2) -> void:
@@ -9509,11 +9440,12 @@ func _draw_character_actor(rect: Rect2, object_data: Dictionary) -> void:
 	_draw_character_actor_member(object_data, actor, lead_member, 0, faceless, Vector2(rect.position.x + rect.size.x * 0.50, foot_y), float(member_scales[0]))
 	# Talk events keep their person in the room while the authored event badge
 	# identifies why that person is selectable (rumor, offer, warning, and so on).
-	var event_icon := _texture_for_asset_path(str(object_data.get("asset_path", "")))
+	var show_badge := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
+	var event_icon := _texture_for_asset_path(str(object_data.get("asset_path", ""))) if show_badge else null
 	if event_icon != null:
 		var icon_size := clampf(minf(rect.size.x, rect.size.y) * 0.30, 22.0, 32.0)
 		var icon_rect := Rect2(rect.end - Vector2(icon_size + 3.0, icon_size + 3.0), Vector2(icon_size, icon_size))
-		_draw_live_texture_icon(event_icon, icon_rect, object_data, C_CYAN_2, object_labels_and_borders_enabled and str(object_data.get("id", "")) == selected_object_id, bool(object_data.get("disabled", false)))
+		_draw_live_texture_icon(event_icon, icon_rect, object_data, C_CYAN_2, true, bool(object_data.get("disabled", false)))
 
 
 func _character_actor_member_scales(rect: Rect2, object_data: Dictionary, actor: Dictionary) -> Array:
@@ -9618,20 +9550,14 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 	if prop == "bed":
 		_draw_bed_prop(rect, selected)
 		return
-	var show_cues := _scene_object_cues_visible(object_data)
 	var accent := C_YELLOW if selected else C_TEAL
-	if show_cues:
-		_draw_interactable_light(rect, accent, selected)
-	_draw_item_surface(rect, surface, accent if show_cues else C_SOFT)
-	if not show_cues:
-		return
+	_draw_interactable_light(rect, accent, selected)
+	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
+	# The idle sprite sits on the fixture without moving or glowing.
 	var icon_rect := _centered_icon_rect(rect, 52.0, Vector2(0, -5))
-	var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
-	if icon_texture != null:
-		var disabled := bool(object_data.get("disabled", false))
-		_draw_live_texture_icon(icon_texture, icon_rect, object_data, accent, selected, disabled)
-	else:
-		_draw_live_sprite_icon(object_data.get("icon_sprite", {}), icon_rect, object_data, accent, selected, bool(object_data.get("disabled", false)))
+	if not selected:
+		icon_rect.position.y = rect.position.y + rect.size.y * 0.72 - icon_rect.size.y
+	_draw_game_object_icon(object_data, icon_rect, accent, selected, bool(object_data.get("disabled", false)))
 
 
 func _draw_bed_prop(rect: Rect2, selected: bool) -> void:
@@ -9702,10 +9628,19 @@ func _remember_item_icon_texture(path: String, texture: Texture2D) -> void:
 
 func _draw_game_object_icon(object_data: Dictionary, icon_rect: Rect2, accent: Color, selected: bool, disabled: bool = false) -> void:
 	var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
+	var icon_sprite: Dictionary = object_data.get("icon_sprite", {})
+	if selected:
+		if icon_texture != null:
+			_draw_live_texture_icon(icon_texture, icon_rect, object_data, accent, true, disabled)
+		else:
+			_draw_live_sprite_icon(icon_sprite, icon_rect, object_data, accent, true, disabled)
+		return
+	if icon_texture == null:
+		icon_texture = _texture_for_icon_sprite(icon_sprite, object_data, accent, maxi(1, roundi(maxf(icon_rect.size.x, icon_rect.size.y))))
 	if icon_texture != null:
-		_draw_live_texture_icon(icon_texture, icon_rect, object_data, accent, selected, disabled)
+		draw_texture_rect(icon_texture, icon_rect, false, Color(1.0, 1.0, 1.0, 0.46 if disabled else 1.0))
 	else:
-		_draw_live_sprite_icon(object_data.get("icon_sprite", {}), icon_rect, object_data, accent, selected, disabled)
+		IconSpriteRendererScript.draw_canvas(self, icon_sprite, icon_rect, accent)
 
 
 func _draw_item_surface(rect: Rect2, surface: String, accent: Color) -> void:
@@ -10115,9 +10050,10 @@ func _draw_event_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> v
 			_draw_scenario_hazard_prop(rect, accent)
 		_:
 			_draw_event_patron_prop(rect, accent)
-	var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
-	if icon_texture != null:
-		_draw_live_texture_icon(icon_texture, _event_icon_rect(rect, prop), object_data, accent, selected, bool(object_data.get("disabled", false)))
+	if selected:
+		var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
+		if icon_texture != null:
+			_draw_live_texture_icon(icon_texture, _event_icon_rect(rect, prop), object_data, accent, true, bool(object_data.get("disabled", false)))
 
 
 func _event_prop_accent(prop: String, selected: bool) -> Color:

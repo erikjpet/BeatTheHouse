@@ -40,7 +40,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not _check_item_selection_cues(environment_canvas):
+	if not _check_world_selection_cues(environment_canvas):
 		quit(1)
 		return
 
@@ -148,32 +148,37 @@ func _schedules_full_rate_idle(canvas: Control) -> bool:
 	return true
 
 
-func _check_item_selection_cues(canvas: Control) -> bool:
+func _check_world_selection_cues(canvas: Control) -> bool:
 	canvas.call("set_developer_slot_placement_mode", false)
 	var item := {"object_id": "item:fixture", "object_type": "item", "label": "Fixture", "focus_point": {"x": 0.3, "y": 0.65}}
 	var drink := {"object_id": "drink:fixture", "object_type": "drink", "label": "Fixture drink", "focus_point": {"x": 0.7, "y": 0.65}}
+	var machine := {"object_id": "game:fixture", "object_type": "game", "label": "Fixture cabinet", "focus_point": {"x": 0.5, "y": 0.3}}
 	canvas.call("render_environment_snapshot", {
-		"id": "world_item_cues",
-		"interactable_objects": [item, drink],
+		"id": "world_selection_cues",
+		"interactable_objects": [item, drink, machine],
 	})
-	for record: Dictionary in [item, drink]:
+	for record: Dictionary in [item, drink, machine]:
 		var offer: Dictionary = canvas.call("_scene_object", record["object_id"])
 		if offer.is_empty():
-			push_error("World item fixture was not composed.")
+			push_error("World object fixture was not composed.")
 			return false
 		canvas.call("set_selected_object", "")
 		canvas.call("_set_hovered_object", offer["id"])
 		if canvas.call("_scene_object_cues_visible", offer) or not canvas.call("_selected_object_info").is_empty() \
 			or not canvas.tooltip_text.is_empty():
-			push_error("Hover alone revealed world item cues.")
+			push_error("Hover alone revealed world object cues.")
 			return false
 		canvas.call("set_selected_object", offer["id"])
+		var other_id: String = str(machine["object_id"] if record != machine else item["object_id"])
+		canvas.call("_set_hovered_object", other_id)
 		var info: Dictionary = canvas.call("_selected_object_info")
-		if not canvas.call("_scene_object_cues_visible", offer) or info.get("object_id") != offer["id"]:
-			push_error("Selecting a world item did not reveal its cues and details.")
+		if not canvas.call("_scene_object_cues_visible", offer) or info.get("object_id") != offer["id"] \
+			or canvas.call("_scene_object_cues_visible", canvas.call("_scene_object", other_id)) \
+			or not canvas.tooltip_text.is_empty():
+			push_error("Selecting a world object did not reveal its cues and details.")
 			return false
 		canvas.call("set_selected_object", "")
 		if canvas.call("_scene_object_cues_visible", offer):
-			push_error("Clearing selection did not remove world item cues.")
+			push_error("Clearing selection did not remove world object cues.")
 			return false
 	return true
