@@ -33,7 +33,7 @@ func _run() -> void:
 	check(news_price > first, "A public Lucky 7s win must lift the live quote.")
 	run.advance_game_clock_minutes(5)
 	Market.record_public_win(run, definitions[1]["id"])
-	check(Market.histories(run, definitions)[1].samples.size() == 2, "A second redemption in the same set must not duplicate the change.")
+	check(run.narrative_flags[Market.NEWS_KEY][definitions[1].id] == [13], "The same news was priced twice in a set.")
 	Market.record_trade(run, proof_copy, 26, "Collector")
 	run.advance_game_clock_minutes(671)
 	var restored := RunState.new()
@@ -42,15 +42,67 @@ func _run() -> void:
 	check(history == Market.histories(run, definitions), "Reopening and loading must preserve historical prices.")
 	for i in definitions.size():
 		check(history[i].samples[-1].y == Market.current_quote(run, definitions[i]), "Current quote and chart endpoint disagree.")
-	check(history[1].samples[1] == Vector2(13, news_price), "The public price change must keep the actual timestamp.")
+	check((history[1].samples as PackedVector2Array).has(Vector2(13, news_price)), "The public price change must keep the actual timestamp.")
 	var rect := Rect2(0, 0, 270, 140)
 	var before := Monitors._panel(opening[1], 0, rect, false)
 	var after := Monitors._panel(history[1], 689, rect, false)
 	check(after.executions.size() == 1 and after.high > 26 and after.plot.has_point(after.executions[0]), "Executed sale clipped from live price plot")
-	check(before.points.size() == 1 and before.high > before.low, "Opening quote should be a single point on a nonzero scale.")
-	check(after.points[0].x == after.plot.position.x and after.points[-1].x == after.plot.end.x, "Time axis must cover the entire run.")
+	check(before.bars.size() == 1 and before.high > before.low, "Missing opening candle")
+	check(history[1].bars.size() == 46 and history[1].bars[0].minute == 0 and history[1].bars[-1].minute == 675, "Missing quarter-hour candles across travel")
 	for sample: Vector2 in history[1].samples:
 		check(after.low < sample.y and sample.y < after.high, "The price scale clipped historical extrema.")
+
+	var rallies := 0
+	var selloffs := 0
+	var wicks := 0
+	var all_up := 0
+	var all_down := 0
+	for tick in range(1, history[0].bars.size()):
+		var up := 0
+		var down := 0
+		for row in history:
+			var bar: Dictionary = row.bars[tick]
+			var minimum := int(bar.open)
+			var maximum := minimum
+			var last := minimum
+			for mark: Vector2 in row.samples:
+				if mark.x >= bar.minute and mark.x < bar.minute + Market.BAR_MINUTES:
+					minimum = mini(minimum, int(mark.y))
+					maximum = maxi(maximum, int(mark.y))
+					last = int(mark.y)
+			check(bar.open == row.bars[tick-1].close and bar.close == last and bar.low == minimum and bar.high == maximum, "Candle disagrees with live mark history")
+			up += int(bar.close > bar.open)
+			down += int(bar.close < bar.open)
+			wicks += int(bar.high > maxi(bar.open,bar.close) or bar.low < mini(bar.open,bar.close))
+		all_up += int(up == history.size())
+		all_down += int(down == history.size())
+		rallies += int(up >= 5)
+		selloffs += int(down >= 5)
+	check(rallies > 0 and selloffs > 0 and wicks > 0, "No broad market rotations or observable intrabar reversals")
+	# Ordinary gameplay can change its RNG without changing a single earlier candle.
+	restored.rng_state = 301
+	restored.ticket_exchange_cache.clear()
+	check(Market.histories(restored, definitions) == history, "Gameplay RNG rewrote the market")
+	# Same-side executions contribute to the next board auction, including other titles.
+	var crowded := RunState.new()
+	crowded.start_new("ORDER-FLOW")
+	var quiet := RunState.new()
+	quiet.start_new("ORDER-FLOW")
+	for i in 10: Market.record_trade(crowded,proof_copy,20,"Ask")
+	crowded.advance_game_clock_minutes(15)
+	quiet.advance_game_clock_minutes(15)
+	check(Market.Exchange.board(crowded,1).risk > Market.Exchange.board(quiet,1).risk, "Board ignored aggregate buying")
+	var legacy := RunState.new()
+	legacy.start_new("LEGACY-EXCHANGE")
+	legacy.narrative_flags.scratch_market_version = 3
+	legacy.advance_game_clock_minutes(38)
+	var older := Market.histories(legacy,definitions)
+	var migrated := RunState.new()
+	migrated.from_dict(legacy.to_dict())
+	check(Market.histories(migrated,definitions) == older, "Migration changed completed history or the outstanding quote")
+	migrated.advance_game_clock_minutes(22)
+	check(Market.Exchange.start(migrated)==45 and Market.histories(migrated,definitions)[1].bars.size()==5,"Old run did not join the next quarter-hour auction")
+	print("MARKET %d broad advances (%d unanimous), %d broad declines (%d unanimous), %d intrabar reversals" % [rallies,all_up,selloffs,all_down,wicks])
 
 	var app = MainScene.instantiate()
 	root.add_child(app)

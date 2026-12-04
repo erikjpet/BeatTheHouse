@@ -34,10 +34,10 @@ static func prepare(run: RunState, game: GameModule, definitions: Array) -> void
 		boxes[id] = box
 	run.narrative_flags[BOXES] = boxes
 
-static func box_price(run: RunState, id: String, definitions: Array, resolver: CollectionItemResolver) -> int:
+static func box_price(run: RunState, id: String, definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
-	return ceili(Cargo.bid(run,box,definitions,resolver)*1.2)
+	return ceili(Cargo.bid(run,box,definitions,resolver,minute)*1.2)
 
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."

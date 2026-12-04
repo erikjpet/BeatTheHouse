@@ -21,6 +21,7 @@ var notice := Label.new()
 var resolver := CollectionItemResolver.new()
 var screen_mode := ""
 var market_period := -1
+var quote_step := -1
 var market_revision := -1
 var show_album := false
 var retire_id := ""
@@ -200,7 +201,7 @@ func _market_clock_text(run: RunState) -> String:
 
 func tick_market(run: RunState) -> void:
 	if not table_open(): return
-	if away != (Trade.Terms.trip(run)>=0) or market_period != Trade.Market.elapsed_minutes(run)/Trade.Market.SET_MINUTES or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
+	if away != (Trade.Terms.trip(run)>=0) or quote_step != Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
 		_vendor_display(run)
 	else:
 		table_view.clock_text=_market_clock_text(run)
@@ -473,6 +474,7 @@ func _vendor_display(run: RunState) -> void:
 	if table_view==null:return
 	var desk:=Trade.set_for(run)
 	market_period=int(desk.period)
+	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0
 	var glass: Array=[]
@@ -598,7 +600,9 @@ func _buy_display(id: String,side: String,price: int,period: int) -> void:
 func _start_haggle(id: String,side: String) -> void:
 	var run: RunState=host.run_state
 	if not Trade.Terms.at_table(run) or Trade.Terms.trip(run)>=0 or _quote(id,side,true)<=0:return
-	var context:={"type":"ticket_haggle","source":"event_object","id":id,"side":side,"period":int(Trade.set_for(run).period),"listed":_quote(id,side,true)}
+	var minute := Trade.Market.elapsed_minutes(run)
+	var context := {"type":"ticket_haggle", "source":"event_object", "id":id, "side":side, "period":int(Trade.set_for(run).period),
+		"listed":_quote(id,side,true), "market":_reference(id, side, minute), "minute":minute, "summary_tracks_live_conditions":true}
 	if not run.enqueue_triggered_event("vince_swap_offer","vendor",context,{"presentation":"talk","speaker":host._resolve_character_speaker({"role":"vendor","name":"Vince","character_id":"vince_ticket_scalper","silhouette":"hoodie","presentation":"animated_character_model"},"vince_swap_offer")}):return
 	if table_open():table_window.hide()
 	hide()
@@ -606,40 +610,103 @@ func _start_haggle(id: String,side: String) -> void:
 	host._autosave_foundation_run("Offer saved.")
 	host._refresh()
 
-func haggle_option(entry: Dictionary) -> Dictionary:
-	var c: Dictionary=entry.context
-	var run: RunState=host.run_state
-	var valid:=Trade.Terms.at_table(run) and Trade.Terms.trip(run)<0 and int(Trade.set_for(run).period)==int(c.period) and _quote(c.id,c.side,true)==int(c.listed)
-	var deal:=Trade.Terms.receipt(run,c.id,c.side,c.period)
-	var choices: Array=[]
-	var summary:="My sticker is $%d. What are you thinking?" % c.listed if c.side!="Vince" else "I can give you $%d for your print. What did you have in mind?" % c.listed
-	if not valid: summary="That offer has closed."
-	elif deal.is_empty():
-		for bold: bool in [false,true]:
-			var change:=maxi(1,roundi(int(c.listed)*(0.15 if bold else 0.08)))
-			var proposed:=maxi(1,int(c.listed)+(change if c.side=="Vince" else -change))
-			choices.append({"id":"bold" if bold else "modest","label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed,"enabled":true})
-	else:
-		summary="All right. We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
-		choices.append({"id":"deal","label":"Take $%d" % deal.price if c.side=="Vince" else "Pay $%d" % deal.price,"enabled":c.side=="Vince" or run.bankroll>=int(deal.price)})
-	choices.append({"id":"leave","label":"Walk away","enabled":true})
-	return {"id":entry.event_id,"display_name":"Vince · Swap table","summary":summary,"choices":choices}
+func _reference(id: String, side: String, minute: int) -> int:
+	var run: RunState = host.run_state
+	if side == "Box":
+		return Stock.box_price(run, id, host.library.scratch_ticket_types, resolver, minute)
+	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})
+	var ticket: Dictionary = catalog.get(id, {})
+	if ticket.is_empty():
+		var stock: Dictionary = run.narrative_flags.get(Trade.BINDER,{}) if side == "Ask" else Trade.owned(run)
+		ticket = stock.get(id,{})
+	if ticket.is_empty(): return 0
+	minute = maxi(minute, int(ticket.get("first", 0)))
+	var definition := _definition(ticket.type_id)
+	return Trade.Market.print_price(run, ticket, Trade.Market.quote_at(run, definition, minute), minute)
 
-func resolve_haggle(entry: Dictionary,choice: String) -> void:
-	var c: Dictionary=entry.context
-	var run: RunState=host.run_state
-	var option:=haggle_option(entry)
-	if not option.choices.any(func(row):return row.id==choice and row.enabled):return
-	if choice in ["bold","modest"]:
-		Trade.Terms.negotiate(run,c.id,c.side,c.period,c.listed,choice=="bold")
-	else:
-		run.complete_talk_event_resolution(entry.event_id)
-		if choice=="deal":
-			var price:=_quote(c.id,c.side)
-			if c.side=="Box": host._show_message(Stock.buy_box(run,c.id,price,c.period,host.library.scratch_ticket_types,resolver))
-			else: host._show_message(Trade.transact(run,c.id,c.side,price,c.period,host.library.scratch_ticket_types))
+
+func _live_offer(c: Dictionary) -> Dictionary:
+	var run: RunState = host.run_state
+	var minute := Trade.Market.elapsed_minutes(run)
+	var listed := _quote(c.id, c.side, true)
+	if listed <= 0 or not Trade.Terms.at_table(run) or Trade.Terms.trip(run) >= 0: return {}
+	var now := _reference(c.id, c.side, minute)
+	var previous := _reference(c.id, c.side, maxi(0, minute - Trade.Market.BAR_MINUTES))
+	var recent := float(now - previous) / maxi(1, previous)
+	var opening := int(c.get("market", now))
+	var during := float(now - opening) / maxi(1, opening)
+	var since_offer := absf(during) >= 0.12
+	return {"listed": listed, "period": int(Trade.set_for(run).period), "move": during if since_offer else recent,
+		"window": "while we’ve been talking" if since_offer else "in the last fifteen minutes"}
+
+
+func _price_talk(c: Dictionary, live: Dictionary) -> String:
+	var amount := absi(roundi(100 * live.move))
+	if live.move >= 0.30 and c.side != "Vince":
+		return "Up %d%% %s. I’ll have to mark this one up if we’re talking price." % [amount, live.window]
+	if live.move >= 0.12:
+		return "Up %d%% %s. Buyers keep coming in." % [amount, live.window]
+	if live.move <= -0.12:
+		return "Down %d%% %s. I can work with you." % [amount, live.window] if c.side != "Vince" else "Down %d%% %s. I’m taking a risk buying yours." % [amount, live.window]
+	return ""
+
+
+func haggle_option(entry: Dictionary) -> Dictionary:
+	var c: Dictionary = entry.context
+	var run: RunState = host.run_state
+	var live := _live_offer(c)
+	var choices: Array = []
+	var summary := "I’m off the table on that one."
+	if not live.is_empty():
+		var prior := Trade.Terms.receipt(run, c.id, c.side, live.period)
+		var style := str(c.get("offer_style", ""))
+		if style.is_empty() and not prior.is_empty(): style = "bold" if prior.get("bold", false) else "modest"
+		if style.is_empty():
+			summary = "I’m asking $%d." % live.listed if c.side != "Vince" else "I can give you $%d for yours." % live.listed
+			for bold: bool in [false, true]:
+				var change := maxi(1, roundi(int(live.listed) * (0.15 if bold else 0.08)))
+				var proposed := maxi(1, int(live.listed) + (change if c.side == "Vince" else -change))
+				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
+		else:
+			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
+			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side != "Vince" else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
+			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side == "Vince" else "Pay $%d" % deal.price, "enabled":c.side == "Vince" or run.bankroll >= int(deal.price)})
+		var movement := _price_talk(c, live)
+		if not movement.is_empty(): summary = movement + " " + summary
+	choices.append({"id":"leave", "label":"Walk away", "enabled":true})
+	return {"id":entry.event_id, "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
+
+
+func resolve_haggle(entry: Dictionary, choice: String) -> void:
+	var c: Dictionary = entry.context
+	var run: RunState = host.run_state
+	var option := haggle_option(entry)
+	if not option.choices.any(func(row): return row.id == choice and row.enabled):
+		host._refresh_talk_dock()
+		return
+	var live := _live_offer(c)
+	var accepting := choice.begins_with("deal/")
+	if not live.is_empty():
+		var prior := Trade.Terms.receipt(run, c.id, c.side, live.period)
+		var style := str(c.get("offer_style", ""))
+		if style.is_empty() and not prior.is_empty(): style = "bold" if prior.get("bold", false) else "modest"
+		if choice in ["bold", "modest"]: style = choice
+		var deal := {}
+		if not style.is_empty():
+			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
+			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
+		if accepting:
+			var message := Stock.buy_box(run, c.id, deal.price, live.period, host.library.scratch_ticket_types, resolver) if c.side == "Box" else Trade.transact(run, c.id, c.side, deal.price, live.period, host.library.scratch_ticket_types)
+			host._show_message(message)
 			host._save_new_print_discoveries()
+		elif choice != "leave":
+			for pending: Dictionary in run.pending_triggered_events:
+				if pending.get("event_id") == entry.event_id:
+					pending.context["offer_style"] = style
+					break
+	var finished := choice == "leave" or choice.begins_with("deal/")
+	if finished: run.complete_talk_event_resolution(entry.event_id)
 	host._autosave_foundation_run("Negotiation saved.")
 	host._refresh_talk_dock()
 	host._refresh()
-	if choice in ["leave","deal"] and location()=="Swap Table":open_table()
+	if finished and location() == "Swap Table": open_table()

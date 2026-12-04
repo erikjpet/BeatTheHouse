@@ -72,11 +72,11 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	return changed
 
 
-static func bid(run: RunState, bag: Dictionary, definitions: Array, resolver: CollectionItemResolver) -> int:
+static func bid(run: RunState, bag: Dictionary, definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var paper := 0
 	for definition: Dictionary in definitions:
 		if str(definition.id) in Trade.TITLES:
-			paper += Market.current_quote(run, definition)
+			paper += Market.quote_at(run, definition, minute if minute >= 0 else Market.elapsed_minutes(run))
 	var pack := maxi(1, roundi(3.0 * paper / Trade.TITLES.size()))
 	var pool := resolver.bag_definition(int(bag.bagdef_id))
 	if pool.is_empty():

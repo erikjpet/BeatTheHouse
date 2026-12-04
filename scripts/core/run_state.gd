@@ -436,6 +436,8 @@ var environment_history_archive_count: int = 0
 var travel_journey_receipt: Dictionary = {}
 var unlocked_travel: Array = []
 var narrative_flags: Dictionary = {}
+# Derived from the seed and the saved public order tape. Never serialized.
+var ticket_exchange_cache: Dictionary = {}
 var story_flags: Dictionary = {}
 var story_log: Array = []
 var story_log_archive_count: int = 0
@@ -667,7 +669,8 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	environment_history_archive_count = 0
 	travel_journey_receipt = {}
 	unlocked_travel = []
-	narrative_flags = {"scratch_market_version": 3, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
+	ticket_exchange_cache = {}
+	narrative_flags = {"scratch_market_version": 4, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
 	story_flags = {}
 	story_log = []
 	story_log_archive_count = 0
@@ -16275,6 +16278,10 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	# Restore the authoritative clock before synthesizing any missing timeline
 	# sample. Older saves without heat history must not receive a fake Day-1 row.
 	game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", GAME_CLOCK_START_MINUTE)))
+	ticket_exchange_cache = {}
+	if int(narrative_flags.get("scratch_market_version", 1)) < 4 and not narrative_flags.has("scratch_exchange_start"):
+		var elapsed := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
+		narrative_flags["scratch_exchange_start"] = (elapsed / 15 + 1) * 15
 	_delivery_run_facade.bind(self)
 	_delivery_run_facade.delivery_migrate_crew_window()
 	_migrate_crew_delivery_obligations()

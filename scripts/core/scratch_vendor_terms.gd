@@ -45,22 +45,34 @@ static func receipt(run: RunState, id: String, side: String, period: int) -> Dic
 	if int(book.get("period", -1)) != period: return {}
 	return book.get("offers", {}).get(side + "/" + id, {})
 
-static func negotiate(run: RunState, id: String, side: String, period: int, listed: int, bold: bool) -> Dictionary:
-	if not at_table(run) or trip(run) >= 0 or listed < 1: return {}
-	var previous := receipt(run, id, side, period)
-	if not previous.is_empty(): return previous
-	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
-	if int(book.get("period", -1)) != period: book = {"period":period,"offers":{}}
-	var rng := run.create_rng("swap/haggle/%d/%s/%s" % [period,side,id])
-	var accepted := rng.randi_range(0,99) < (32 if bold else 72)
-	var amount := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
-	var buying := side in ["Ask","Box"]
-	var price := maxi(1, listed + (-amount if buying else amount)) if accepted else listed
-	var deal := {"listed":listed,"price":price,"accepted":accepted}
-	book.offers[side + "/" + id] = deal
-	run.narrative_flags["scratch_negotiations"] = book
-	return deal
-
 static func price(run: RunState, id: String, side: String, period: int, listed: int) -> int:
 	var deal := receipt(run,id,side,period)
 	return int(deal.price) if listed > 0 and int(deal.get("listed",-1)) == listed else listed
+
+static func counter(run: RunState, id: String, side: String, period: int, listed: int, bold: bool, move: float, marked: int) -> Dictionary:
+	var buying := side in ["Ask", "Box"]
+	var stance := 2 if move >= 0.30 else 1 if move >= 0.12 else -1 if move <= -0.12 else 0
+	var old := receipt(run, id, side, period)
+	if not old.is_empty() and old.get("listed") == listed and int(old.get("stance", 0)) == stance:
+		return old
+	var rng := RngStream.new()
+	rng.configure(RunState.text_to_seed("%s/swap/%d/%s/%s" % [run.seed_text, period, side, id]))
+	var odds := 32 if bold else 72
+	odds += (-stance if buying else stance) * 16
+	var accepted := rng.randi_range(0, 99) < odds
+	var change := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
+	var price := maxi(1, listed + (-change if buying else change)) if accepted else listed
+	if buying and stance == 2:
+		# The sticker stays a bargain on a misfiled foil. Vince only reprices
+		# the sticker's movement, never its hidden collector premium.
+		price = maxi(ceili(listed * 1.04), ceili(marked * 1.08))
+		accepted = false
+	return {"listed": listed, "price": price, "bold": bold, "stance": stance, "accepted": accepted}
+
+
+static func save_counter(run: RunState, id: String, side: String, period: int, deal: Dictionary) -> void:
+	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
+	if int(book.get("period", -1)) != period:
+		book = {"period": period, "offers": {}}
+	book.offers[side + "/" + id] = deal
+	run.narrative_flags["scratch_negotiations"] = book

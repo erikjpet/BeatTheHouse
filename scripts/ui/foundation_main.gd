@@ -1039,6 +1039,8 @@ func _advance_run_game_clock(delta: float) -> void:
 		environment_canvas.queue_redraw()
 	if ticket_desk != null and ticket_desk.table_open():
 		ticket_desk.tick_market(run_state)
+	if not run_state.pending_talk_event("vince_swap_offer").is_empty():
+		_refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
 		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
 	var scenario_cycle_changed := _refresh_venue_scenario_cycle_at_boundary()
@@ -5819,7 +5821,7 @@ func _refresh_talk_dock() -> void:
 	var pushy_crew_request := event_id == "crew_favor_delivery" and bool(run_state.narrative_flags.get("crew_delivery_post_miss", false))
 	# A dialogue node is the authored answer to the selected question. Character
 	# barks are a fallback, never a replacement for that answer (or its greeting).
-	var authored_dialogue_summary := not dialogue_id.is_empty() and not str(option.get("summary", "")).strip_edges().is_empty()
+	var authored_dialogue_summary: bool = (not dialogue_id.is_empty() or entry_context.get("type") == "ticket_haggle") and not str(option.get("summary", "")).strip_edges().is_empty()
 	if not voice_line.is_empty() and not authored_guide_dialogue and not authored_dialogue_summary and not pushy_crew_request and summary_override.is_empty():
 		option = option.duplicate(true)
 		var voice_name := str(entry_speaker.get("speaking_character_name", "")).strip_edges()

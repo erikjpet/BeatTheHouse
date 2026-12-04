@@ -87,8 +87,27 @@ func _run() -> void:
 	var deal:=Trade.Terms.receipt(run,id,"Ask",int(Trade.set_for(run).period))
 	check(not deal.is_empty(),"Conversation did not produce terms")
 	if deal.is_empty():quit(1);return
-	app._on_talk_dock_choice_requested("vince_swap_offer","deal")
-	check(Trade.owned(run).has(id) and run.bankroll==before-int(deal.price),"Negotiated purchase did not settle exactly once")
+	var previous_choice := "deal/%d" % deal.price
+	var print_copy: Dictionary = run.narrative_flags[Trade.BINDER][id]
+	Trade.Market.record_public_win(run, print_copy.type_id)
+	for i in 6:
+		if desk._live_offer(entry.context).move >= 0.30: break
+		Trade.Market.record_trade(run, {"copy_id":"other-%d" % i,"type_id":print_copy.type_id}, int(deal.listed), "Collector")
+	app._refresh_talk_dock()
+	entry = run.pending_talk_event("vince_swap_offer")
+	var revised: Dictionary = desk.haggle_option(entry)
+	var revised_id: String = revised.choices[0].id
+	var revised_price := int(revised_id.get_slice("/",1))
+	check(desk._live_offer(entry.context).move>=0.30 and revised_price>int(entry.context.listed) and app.talk_dock.option.summary==revised.summary and revised.summary.contains("%"), "Vince failed to explain and raise a hot counteroffer")
+	var saved_offer := RunState.new()
+	saved_offer.from_dict(run.to_dict())
+	check(saved_offer.pending_talk_event("vince_swap_offer").context == entry.context, "Reload lost the opening mark or counteroffer")
+	var underlying: Dictionary = desk._definition(print_copy.type_id)
+	check(Trade.Market.current_quote(saved_offer,underlying)==Trade.Market.current_quote(run,underlying),"Reload repriced Vince’s counteroffer")
+	app._on_talk_dock_choice_requested("vince_swap_offer",previous_choice)
+	check(run.bankroll==before and not Trade.owned(run).has(id),"Stale acceptance spent a new price")
+	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
+	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price,"Revised purchase did not settle exactly once")
 	desk.open()
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -97,12 +116,18 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"select",id)
 	click_prop(desk.table_view,"talk","")
+	entry=run.pending_talk_event("vince_swap_offer")
+	Trade.Market.record_glut(run,print_copy.type_id)
+	app._refresh_talk_dock()
+	var weak_bid: Dictionary=desk._live_offer(entry.context)
+	check(weak_bid.move<=-0.12 and weak_bid.listed<entry.context.listed and app.talk_dock.option.summary.contains("Down"),"Vince missed a selloff while bidding on the player’s copy")
 	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(Trade.owned(run).has(id),"Walking away surrendered the ticket")
 	desk.open()
 	desk._start_haggle(id,"Vince")
-	app._on_talk_dock_choice_requested("vince_swap_offer","deal")
+	entry=run.pending_talk_event("vince_swap_offer")
+	app._on_talk_dock_choice_requested("vince_swap_offer",desk.haggle_option(entry).choices[0].id)
 	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
 	desk.open()
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]

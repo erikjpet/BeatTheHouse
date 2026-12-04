@@ -3,6 +3,8 @@ extends RefCounted
 # Quotes are set in whole dollars for each title. The run seed fixes ordinary
 # demand. Only public redemptions add news, so inspecting a quote reveals
 # nothing about the prize beneath an individual ticket.
+const Exchange := preload("res://scripts/core/ticket_exchange.gd")
+const BAR_MINUTES := Exchange.BAR
 const SET_MINUTES := 30
 const PRINTS := "scratch_market_prints"
 const NEWS_KEY := "scratch_market_public_wins"
@@ -26,6 +28,7 @@ static func record_trade(run: RunState, ticket: Dictionary, price: int, buyer: S
 	var tape: Dictionary = run.narrative_flags.get(TRADES, {})
 	var sales: Array = tape.get(ticket.type_id, [])
 	sales.append({"minute": elapsed_minutes(run), "price": price, "copy_id": ticket.copy_id, "buyer": buyer})
+	Exchange.record(run, ticket.type_id, elapsed_minutes(run), buyer)
 	tape[ticket.type_id] = sales
 	run.narrative_flags[TRADES] = tape
 	run.narrative_flags["scratch_market_revision"] = int(run.narrative_flags.get("scratch_market_revision", 0)) + 1
@@ -47,6 +50,7 @@ static func _record(run: RunState, title: String, flag: String) -> void:
 	var minute := elapsed_minutes(run)
 	if not times.is_empty() and int(times.back()) / SET_MINUTES == minute / SET_MINUTES:
 		return
+	Exchange.record(run, title, minute, "win" if flag == NEWS_KEY else "supply")
 	times.append(minute)
 	news[title] = times
 	run.narrative_flags[flag] = news
@@ -77,7 +81,10 @@ static func outlook(run: RunState, title: String) -> String:
 	var minute := elapsed_minutes(run)
 	var period := minute / SET_MINUTES
 	var signals: Array[String] = []
-	if int(run.narrative_flags.get("scratch_market_version", 1)) >= 2:
+	if Exchange.start(run) >= 0 and minute >= Exchange.start(run):
+		var direction := int(Exchange.board(run, minute / BAR_MINUTES).direction)
+		signals.append(Exchange.REGIMES[direction + 1])
+	elif int(run.narrative_flags.get("scratch_market_version", 1)) >= 2:
 		var direction := _direction("%s/%s" % [run.seed_text, title], period)
 		signals.append(["Cooling demand", "Steady demand", "Building demand"][direction + 1])
 	for flag: String in [NEWS_KEY, SUPPLY_KEY]:
@@ -123,64 +130,128 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 
 
 static func print_price(run: RunState, ticket: Dictionary, reference: int, minute: int) -> int:
-	var period := minute / SET_MINUTES
+	var start := Exchange.start(run)
+	# Keep each print’s edition and serial premium. Changes in demand flow through its title.
+	var premium_minute := maxi(0, start - 1) if start >= 0 and minute >= start else minute
+	var period := premium_minute / SET_MINUTES
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("edition", "Original"), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
 	var multiplier := (100 + edition_demand + serial_demand) * 0.01
 	return maxi(1, roundi(reference * multiplier * (1.25 if ticket.get("foil", false) else 1.0) * (2.4 if ticket.get("misprint", false) else 1.0)))
 
 
-static func print_history(run: RunState, ticket: Dictionary, title_row: Dictionary) -> Dictionary:
-	var first := int(ticket.get("first", 0))
-	var end := elapsed_minutes(run)
-	var ticks: Array = [first]
-	for minute in range((first / SET_MINUTES + 1) * SET_MINUTES, end + 1, SET_MINUTES):
-		ticks.append(minute)
-	var reference: PackedVector2Array = title_row.samples
-	for point in reference:
-		if point.x >= first:
-			ticks.append(int(point.x))
-	var closed := int(ticket.get("opened", -1))
-	if closed >= 0:
-		ticks.append(closed)
-	ticks.sort()
-	var samples := PackedVector2Array()
-	var cursor := 0
-	for minute: int in ticks:
-		while cursor + 1 < reference.size() and reference[cursor + 1].x <= minute:
-			cursor += 1
-		var price := 0 if closed >= 0 and minute >= closed else print_price(run, ticket, int(reference[cursor].y), minute)
-		if samples.is_empty() or int(samples[-1].y) != price:
-			samples.append(Vector2(minute, price))
-	return {"id": ticket.copy_id, "name": title_row.name, "samples": samples, "trades": traded_prices(run, ticket.type_id, ticket.copy_id)}
+static func _legacy(run: RunState, definition: Dictionary, minute: int) -> int:
+	var title: String = definition.id
+	return _quote(_basis(definition), "%s/%s" % [run.seed_text, title], minute,
+		run.narrative_flags.get(NEWS_KEY, {}).get(title, []), run.narrative_flags.get(SUPPLY_KEY, {}).get(title, []),
+		int(run.narrative_flags.get("scratch_market_version", 1)))
+
+
+static func _book(run: RunState, definition: Dictionary, minute: int) -> Dictionary:
+	var start := Exchange.start(run)
+	var title: String = definition.id
+	var cache: Dictionary = run.ticket_exchange_cache.get("titles", {})
+	if cache.has(title):
+		return Exchange.series(run, title, minute, cache[title].fair, 0)
+	var fair := maxf(1.0, _basis(definition))
+	var opening := fair * (0.85 + (RunState.text_to_seed(run.seed_text + "/" + title) % 31) / 100.0)
+	if start > 0:
+		opening = _legacy(run, definition, start - 1)
+	return Exchange.series(run, title, minute, fair, opening)
+
+
+static func quote_at(run: RunState, definition: Dictionary, minute: int) -> int:
+	minute = clampi(minute, 0, elapsed_minutes(run))
+	var start := Exchange.start(run)
+	if start < 0 or minute < start:
+		return _legacy(run, definition, minute)
+	var book := _book(run, definition, minute)
+	var index := (book.times as PackedInt32Array).bsearch(minute, false) - 1
+	return maxi(1, roundi(book.marks[index]))
 
 
 static func current_quote(run: RunState, definition: Dictionary) -> int:
-	var title: String = definition["id"]
-	var news: Dictionary = run.narrative_flags.get(NEWS_KEY, {})
-	return _quote(_basis(definition), "%s/%s" % [run.seed_text, title], elapsed_minutes(run), news.get(title, []), run.narrative_flags.get(SUPPLY_KEY, {}).get(title, []), int(run.narrative_flags.get("scratch_market_version", 1)))
+	return quote_at(run, definition, elapsed_minutes(run))
 
 
 static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	var elapsed := elapsed_minutes(run)
-	var all_news: Dictionary = run.narrative_flags.get(NEWS_KEY, {})
+	var end := elapsed_minutes(run)
+	var start := Exchange.start(run)
 	for definition: Dictionary in definitions:
-		var title: String = definition["id"]
-		var key := "%s/%s" % [run.seed_text, title]
-		var news: Array = all_news.get(title, [])
-		var basis := _basis(definition)
+		var title: String = definition.id
 		var samples := PackedVector2Array()
-		var supply: Array = run.narrative_flags.get(SUPPLY_KEY, {}).get(title, [])
-		var ticks := range(0, elapsed + 1, SET_MINUTES)
-		ticks.append_array(news)
-		ticks.append_array(supply)
-		ticks.sort()
-		for minute in ticks:
-			if int(minute) > elapsed:
-				break
-			var price := _quote(basis, key, minute, news, supply, int(run.narrative_flags.get("scratch_market_version", 1)))
-			if samples.is_empty() or int(samples[-1].y) != price:
-				samples.append(Vector2(minute, price))
-		rows.append({"id": title, "name": definition["display_name"], "samples": samples, "trades": traded_prices(run, title)})
+		var volume := {}
+		var trades := traded_prices(run, title)
+		var legacy_end := end if start < 0 else mini(end, start - 1)
+		if legacy_end >= 0:
+			var ticks := range(0, legacy_end + 1, SET_MINUTES)
+			for key in [NEWS_KEY, SUPPLY_KEY]:
+				ticks.append_array(run.narrative_flags.get(key, {}).get(title, []))
+			ticks.sort()
+			for minute: int in ticks:
+				if minute > legacy_end: break
+				if samples.is_empty() or samples[-1].x != minute:
+					samples.append(Vector2(minute, _legacy(run, definition, minute)))
+			for sale in trades:
+				if sale.x <= legacy_end:
+					var bar := floori(sale.x / BAR_MINUTES)
+					volume[bar] = int(volume.get(bar, 0)) + 1
+		if start >= 0 and end >= start:
+			var book := _book(run, definition, end)
+			for i in book.times.size():
+				var minute: int = book.times[i]
+				if minute > end: break
+				var price := maxi(1, roundi(book.marks[i]))
+				if samples.is_empty() or samples[-1].y != price:
+					samples.append(Vector2(minute, price))
+				var bar := minute / BAR_MINUTES
+				volume[bar] = int(volume.get(bar, 0)) + int(book.lots[i])
+		rows.append({"id": title, "name": definition.display_name, "samples": samples, "trades": trades,
+			"bars": candles(samples, volume, end), "outlook": outlook(run, title)})
 	return rows
+
+
+static func candles(samples: PackedVector2Array, volume: Dictionary, end: int) -> Array[Dictionary]:
+	var bars: Array[Dictionary] = []
+	if samples.is_empty(): return bars
+	var price := int(samples[0].y)
+	var cursor := 0
+	for tick in range(int(samples[0].x) / BAR_MINUTES, end / BAR_MINUTES + 1):
+		var bar := {"minute": tick * BAR_MINUTES, "open": price, "high": price, "low": price, "close": price, "volume": int(volume.get(tick, 0))}
+		while cursor < samples.size() and samples[cursor].x < (tick + 1) * BAR_MINUTES:
+			price = int(samples[cursor].y)
+			if price > 0:
+				bar.high = maxi(bar.high, price)
+				bar.low = mini(bar.low, price)
+				bar.close = price
+			cursor += 1
+		bars.append(bar)
+	return bars
+
+
+static func print_history(run: RunState, ticket: Dictionary, title_row: Dictionary) -> Dictionary:
+	var first := int(ticket.get("first", 0))
+	var closed := int(ticket.get("opened", -1))
+	var end := elapsed_minutes(run) if closed < 0 else mini(closed, elapsed_minutes(run))
+	var reference: PackedVector2Array = title_row.samples
+	var cursor := 0
+	while cursor + 1 < reference.size() and reference[cursor + 1].x <= first:
+		cursor += 1
+	var samples := PackedVector2Array([Vector2(first, print_price(run, ticket, int(reference[cursor].y), first))])
+	for i in range(cursor + 1, reference.size()):
+		var minute := int(reference[i].x)
+		if minute > end: break
+		var price := print_price(run, ticket, int(reference[i].y), minute)
+		if samples[-1].y != price:
+			samples.append(Vector2(minute, price))
+	var tape := traded_prices(run, ticket.type_id, ticket.copy_id)
+	var volume := {}
+	for sale in tape:
+		var tick := floori(sale.x / BAR_MINUTES)
+		volume[tick] = int(volume.get(tick, 0)) + 1
+	var bars := candles(samples, volume, end)
+	if closed >= 0:
+		samples.append(Vector2(end, 0))
+	return {"id": ticket.copy_id, "name": title_row.name, "samples": samples, "trades": tape,
+		"bars": bars, "closed": closed >= 0, "outlook": title_row.outlook}
