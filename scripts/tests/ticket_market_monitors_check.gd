@@ -139,6 +139,11 @@ func _run() -> void:
 	selector.select(1)
 	selector.item_selected.emit(1)
 	await process_frame
+	var instrument: Control = room.ticket_monitors._grid.get_child(1)
+	var motion := InputEventMouseMotion.new()
+	motion.position = (instrument.get_meta("price_plot") as Rect2).get_center()
+	instrument.gui_input.emit(motion)
+	check(room.ticket_monitors._inspected.has(1), "Historical candle inspection failed")
 	await _capture("ticket-monitors")
 	Market.register_copy(live_run, proof_copy, true)
 	room.update_ticket_monitors(live_run, definitions)

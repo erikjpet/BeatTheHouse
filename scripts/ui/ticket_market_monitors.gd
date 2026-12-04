@@ -17,6 +17,7 @@ var elapsed := -1
 var _live_run: RunState
 var _print_count := -1
 var _selection: Dictionary = {}
+var _inspected: Dictionary = {}
 var _print_rows: Dictionary = {}
 var _seed := ""
 var _revision := -1
@@ -64,6 +65,7 @@ func update_quotes(run: RunState, definitions: Array) -> void:
 	var revision := int(run.narrative_flags.get("scratch_market_revision", 0))
 	if _live_run != run:
 		_selection.clear()
+		_inspected.clear()
 		_seed = ""
 	_live_run = run
 	var catalog: Dictionary = run.narrative_flags.get(Market.PRINTS, {})
@@ -96,7 +98,9 @@ func update_quotes(run: RunState, definitions: Array) -> void:
 		_wall_panels.append(_panel(row, elapsed, rect, true))
 		if index >= _grid.get_child_count():
 			var screen := Control.new()
-			screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			screen.mouse_filter = Control.MOUSE_FILTER_PASS
+			screen.gui_input.connect(_inspect_bar.bind(screen, index))
+			screen.mouse_exited.connect(_clear_inspection.bind(screen, index))
 			_grid.add_child(screen)
 			screen.draw.connect(_draw_detail.bind(screen, index))
 			var selector := OptionButton.new()
@@ -142,10 +146,40 @@ func _draw_detail(screen: Control, index: int) -> void:
 		if not _print_rows.has(id):
 			_print_rows[id] = Market.print_history(_live_run, _live_run.narrative_flags[Market.PRINTS][id], row)
 		row = _print_rows[id]
-	_draw_panel(screen, _panel(row, elapsed, Rect2(Vector2.ZERO, screen.size), false), false)
+	var panel := _panel(row, elapsed, Rect2(Vector2.ZERO, screen.size), false)
+	screen.set_meta("price_plot", panel.plot)
+	if _inspected.has(index):
+		var tick := int(_inspected[index])
+		var source: Array = row.bars
+		var offset := tick - int(source[0].minute) / Market.BAR_MINUTES
+		if offset >= 0 and offset < source.size():
+			panel["inspected"] = source[offset]
+	_draw_panel(screen, panel, false)
+
+
+func _inspect_bar(event: InputEvent, screen: Control, index: int) -> void:
+	var position: Vector2
+	if event is InputEventMouseMotion or (event is InputEventScreenTouch and event.pressed):
+		position = event.position
+	else:
+		return
+	var plot: Rect2 = screen.get_meta("price_plot", Rect2())
+	if not plot.has_point(position):
+		_clear_inspection(screen, index)
+		return
+	var minute := floori((position.x - plot.position.x) / plot.size.x * elapsed)
+	var tick := minute / Market.BAR_MINUTES
+	if _inspected.get(index, -1) != tick:
+		_inspected[index] = tick
+		screen.queue_redraw()
+
+
+func _clear_inspection(screen: Control, index: int) -> void:
+	if _inspected.erase(index): screen.queue_redraw()
 
 
 func _select_print(item: int, index: int, selector: OptionButton) -> void:
+	_inspected.erase(index)
 	_selection[index] = str(selector.get_item_metadata(item))
 	_grid.get_child(index).queue_redraw()
 
@@ -265,8 +299,16 @@ static func _draw_panel(surface: Control, panel: Dictionary, compact: bool) -> v
 	if compact: return
 	var x0 := rect.position.x + 8
 	var bottom := rect.end.y
+	var readout: Dictionary = panel.get("inspected", last)
+	var caption := str(panel.driver)
+	if panel.has("inspected"):
+		var begin := maxi(panel.first, readout.minute)
+		var end := mini(panel.last_mark, int(readout.minute) + Market.BAR_MINUTES)
+		var x := plot.position.x + (begin + end) * 0.5 * per_minute
+		surface.draw_dashed_line(Vector2(x,plot.position.y), Vector2(x,plot.end.y), DIM, 1, 3)
+		caption = "%s – %s   /   run time" % [_duration(begin), _duration(end)]
 	surface.draw_string(font, Vector2(plot.position.x, bottom - 32), "0m", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, DIM)
 	surface.draw_string(font, Vector2(plot.position.x, bottom - 32), _duration(panel.minutes), HORIZONTAL_ALIGNMENT_RIGHT, plot.size.x, 9, DIM)
-	var ohlc := "O %d   H %d   L %d   C %d   Vol %d" % [last.open, last.high, last.low, last.close, last.volume]
+	var ohlc := "O %d   H %d   L %d   C %d   Vol %d" % [readout.open, readout.high, readout.low, readout.close, readout.volume]
 	surface.draw_string(font, Vector2(x0, bottom - 19), ohlc, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 14, 10, INK)
-	surface.draw_string(font, Vector2(x0, bottom - 6), panel.driver, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 15, 10, DIM)
+	surface.draw_string(font, Vector2(x0, bottom - 6), caption, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 15, 10, DIM)
