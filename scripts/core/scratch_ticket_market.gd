@@ -113,7 +113,7 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 		changed = true
 		catalog[id] = {"copy_id": id, "type_id": ticket.type_id, "display_name": ticket.get("display_name", "Ticket"),
 			"edition": ticket.get("edition", "Original"), "serial": int(ticket.get("serial", 0)),
-			"foil": ticket.get("foil", false), "first": elapsed_minutes(run)}
+			"foil": ticket.get("foil", false), "misprint": ticket.get("misprint",false), "first": elapsed_minutes(run)}
 	if opened and not catalog[id].has("opened"):
 		catalog[id]["opened"] = elapsed_minutes(run)
 		changed = true
@@ -127,7 +127,7 @@ static func print_price(run: RunState, ticket: Dictionary, reference: int, minut
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("edition", "Original"), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
 	var multiplier := (100 + edition_demand + serial_demand) * 0.01
-	return maxi(1, roundi(reference * multiplier * (1.25 if ticket.get("foil", false) else 1.0)))
+	return maxi(1, roundi(reference * multiplier * (1.25 if ticket.get("foil", false) else 1.0) * (2.4 if ticket.get("misprint", false) else 1.0)))
 
 
 static func print_history(run: RunState, ticket: Dictionary, title_row: Dictionary) -> Dictionary:

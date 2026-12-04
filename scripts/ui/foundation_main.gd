@@ -1020,6 +1020,10 @@ func _advance_run_game_clock(delta: float) -> void:
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
 	for node: Dictionary in run_state.world_map.get("nodes", []):
 		var stored: Dictionary = node.get("environment", {})
+		if node.get("id")=="gas_station_casino" and scratch_env.get("archetype_id")!="gas_station_casino" and not stored.get("game_states",{}).has("scratch_tickets"):
+			var gas_game := _game_module_for_id("scratch_tickets")
+			if gas_game!=null: gas_game.call("advance_unvisited_gas",run_state,elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+			continue
 		if stored.get("id", "") == scratch_env.get("id", "") or not stored.get("game_states", {}).has("scratch_tickets"):
 			continue
 		var scratch_game := _game_module_for_id("scratch_tickets")
@@ -1028,7 +1032,12 @@ func _advance_run_game_clock(delta: float) -> void:
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
-	if ticket_desk != null and ticket_desk.visible and ticket_desk.screen_mode == "Swap Table":
+	if environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table":
+		var trip := MetaCollectionService.TicketCollection.Trade.Terms.trip(run_state)
+		environment_canvas.ticket_vendor_away = trip >= 0
+		environment_canvas.ticket_vendor_exit = clampf(float(run_state.game_clock_minutes-trip+MetaCollectionService.TicketCollection.Trade.Terms.LEAD)/4.0,0,1) if trip>=0 else 0.0
+		environment_canvas.queue_redraw()
+	if ticket_desk != null and ticket_desk.table_open():
 		ticket_desk.tick_market(run_state)
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
 		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
@@ -2195,6 +2204,11 @@ func _finish_chunked_game_exit() -> void:
 
 
 func _complete_back_to_environment() -> void:
+	if current_game != null and current_game.get_id()=="scratch_tickets" and run_state != null:
+		var machine: Dictionary = run_state.current_environment.get("game_states",{}).get("scratch_tickets",{})
+		machine["line"] = ""
+		machine["player_pickup_priority"] = false
+		if not machine.get("tray_stack",[]).is_empty(): machine["deliver_to_wallet"] = true
 	var glide_back := current_game != null and current_game.uses_room_focus()
 	if _crt_practice_active():
 		_return_to_crt_selector()
@@ -2448,6 +2462,11 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 
 
 func _on_game_surface_action(action: String, index: int, confirm_requested: bool = false) -> void:
+	if current_game != null and current_game.get_id()=="scratch_tickets" and action in ["open_inventory_scratch","scratch_wait"]:
+		if _guard_blocking_decision_or_transition(): return
+		if action=="open_inventory_scratch": ticket_desk.open_inventory(false)
+		else: back_to_environment()
+		return
 	if current_game == null:
 		_show_message("Choose a game first.")
 		_refresh()
@@ -4933,6 +4952,9 @@ func _on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void
 		_acknowledge_closing_time_talk(choice_id)
 		return
 	var lender_entry := _pending_talk_event_entry(event_id)
+	if lender_entry.get("context",{}).get("type") == "ticket_haggle":
+		ticket_desk.resolve_haggle(lender_entry,choice_id)
+		return
 	if _is_lender_conversation_entry(lender_entry):
 		_resolve_lender_conversation_choice(lender_entry, choice_id)
 		return
@@ -5762,6 +5784,8 @@ func _refresh_talk_dock() -> void:
 		talk_dock.clear_entry()
 		return
 	var option := _dialogue_option_for_entry(entry) if not dialogue_id.is_empty() else {}
+	if entry.get("context",{}).get("type") == "ticket_haggle" and ticket_desk != null:
+		option = ticket_desk.haggle_option(entry)
 	if option.is_empty() and _is_lender_conversation_entry(entry):
 		option = _lender_conversation_option(entry)
 	if option.is_empty():
@@ -12042,6 +12066,8 @@ func _build_conclusion_animation_overlay() -> void:
 func _build_run_inventory_overlay() -> void:
 	run_inventory_screen = RunInventoryScreenScript.new()
 	run_inventory_screen.configure(Callable(self, "_run_item_texture_for_asset_path"), modal_focus_scope)
+	run_inventory_screen.scratch_requested.connect(func(merchant: bool):
+		if ticket_desk != null: ticket_desk.open_inventory(merchant))
 	run_inventory_screen.close_requested.connect(Callable(self, "close_run_inventory"))
 	run_inventory_screen.item_selected.connect(Callable(self, "_on_run_inventory_screen_item_selected"))
 	run_inventory_screen.set_active_requested.connect(Callable(self, "select_active_inventory_item"))

@@ -11,6 +11,8 @@ signal object_hovered(object_id: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested
 var ticket_desk_mode := ""
+var ticket_vendor_away := false
+var ticket_vendor_exit := 1.0
 var ticket_frames: Array = []
 var _ticket_shelf_rect := Rect2(546, 114, 149, 70)
 var ticket_monitors: TicketMarketMonitors
@@ -4800,15 +4802,23 @@ func _draw_ticket_furniture() -> void:
 	var r := _ticket_furniture_rect()
 	if ticket_desk_mode == "Swap Table":
 		var top := r.position
-		draw_rect(Rect2(top + Vector2(9, 38), Vector2(5, 27)), Color("#553738"))
-		draw_rect(Rect2(top + Vector2(114, 38), Vector2(5, 27)), Color("#553738"))
-		draw_colored_polygon(PackedVector2Array([top + Vector2(13, 11), top + Vector2(119, 11), top + Vector2(135, 39), top + Vector2(0, 39)]), Color("#82634c"))
-		draw_rect(Rect2(top + Vector2(2, 39), Vector2(131, 14)), Color("#40282c"))
-		for i in 3:
-			var page := Rect2(top + Vector2(25 + 22 * i, 15), Vector2(19, 18))
-			draw_rect(page, Color("#ead2a8"))
-			draw_rect(Rect2(page.position + Vector2(1, 2), Vector2(16, 5)), [C_PINK, C_CYAN, C_YELLOW][i])
-		_neon_text("SWAP TABLE", top + Vector2(23, 50), 9, C_YELLOW)
+		draw_rect(Rect2(top+Vector2(64,-7),Vector2(17,24)),Color("#4d3632"))
+		if not ticket_vendor_away or ticket_vendor_exit < 1.0:
+			var pos := top+Vector2(70,-4)+Vector2(76,-10)*ticket_vendor_exit if ticket_vendor_away else top+Vector2(70,-4)
+			_silhouette(pos,0.62,Color("#665248"))
+			draw_rect(Rect2(pos+Vector2(-6,-14),Vector2(14,3)),Color("#394e42"))
+			draw_rect(Rect2(pos+Vector2(6,0),Vector2(8,9)),Color("#aa8052"))
+		draw_colored_polygon(PackedVector2Array([top+Vector2(9,9),top+Vector2(122,9),top+Vector2(136,38),top+Vector2(0,38)]),Color("#282729"))
+		draw_rect(Rect2(top+Vector2(1,37),Vector2(134,24)),Color("#1b1c21"))
+		draw_rect(Rect2(top+Vector2(12,13),Vector2(64,22)),Color("#617377"))
+		draw_rect(Rect2(top+Vector2(14,15),Vector2(60,18)),Color("#172227"))
+		for i in 6:
+			draw_rect(Rect2(top+Vector2(17+(i%3)*18,17+floori(i/3.0)*8),Vector2(14,6)),[C_YELLOW,C_PINK,C_CYAN][i%3])
+		draw_line(top+Vector2(20,31),top+Vector2(36,15),Color("#a8cbcb"),1)
+		draw_rect(Rect2(top+Vector2(84,14),Vector2(36,21)),Color("#784344"))
+		for i in 6:
+			draw_rect(Rect2(top+Vector2(87+(i%3)*10,17+floori(i/3.0)*8),Vector2(8,6)),Color("#bbb09d"))
+		_neon_text("BACK SOON" if ticket_vendor_away else "VINCE'S SWAP TABLE",top+Vector2(11,52),8,C_YELLOW)
 		return
 	draw_rect(r, Color("#322427"))
 	draw_rect(r, Color("#997544"), false, 2)
@@ -8129,7 +8139,7 @@ func _set_hovered_object(object_id: String) -> void:
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
-	if object_ids.is_empty() and ticket_desk_mode in ["Ticket Shelf", "Swap Table"] and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
+	if (ticket_desk_mode=="Swap Table" or object_ids.is_empty() and ticket_desk_mode=="Ticket Shelf") and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
 		ticket_desk_requested.emit()
 		return
 	if object_ids.is_empty() and environment_id == "punchline_back_room" and TicketMarketMonitors.WALL.has_point(_local_to_board_position(local_position)):

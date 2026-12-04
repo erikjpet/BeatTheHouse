@@ -100,6 +100,9 @@ func gameplay_model() -> String:
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
+	if str(machine.get("line","")).is_empty():
+		machine.line = "behind" if _vince_first(machine) else "front"
+		if not (machine.tray_stack as Array).is_empty(): machine.line = "checkout"
 	var stock := _stock_view(machine)
 	# Warm the layouts a player can buy before the dispense animation starts.
 	for slot_value in stock:
@@ -107,7 +110,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 		if int(slot.get("remaining", 0)) > 0:
 			MaskScript.prime(_ticket_type(str(slot.get("type_id", ""))))
 	var result := super.enter(run_state, environment)
-	result["message"] = "The scratcher vending machine hums beside %s's sales counter. Stock releases in small unposted batches; pick a live slot, then drag across the latex." % _redeemer_label(environment)
+	result["message"] = "The scratcher vending machine hums beside %s's sales counter. Every second in line adds Heat. Take your order to the inventory mat to scratch it." % _redeemer_label(environment)
 	result["scratch_stock_count"] = stock.size()
 	result["scratch_stock_available"] = _stock_total(machine)
 	result["scratch_scalper_present"] = bool(machine.get("scalper_present", false))
@@ -149,6 +152,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var result_ready := bool(active_ticket.get("result_ready", false))
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
 	return GameModule.surface_spec({
+		"inventory_mat": bool(environment.get("inventory_mat",false)),
 		"print_label": TicketTrade.label(active_ticket) if not active_ticket.is_empty() else "",
 		"surface_renderer": "scratch_tickets",
 		"surface_life": "scratch_vending_machine",
@@ -261,24 +265,34 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 	if str(state.get("surface_renderer", "")) != "scratch_tickets":
 		return false
 	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
-	if bool(state.get("scratch_compact_mode", false)):
-		var compact_tab := str(state.get("scratch_compact_tab", "machine"))
-		_draw_compact_tabs(surface, compact_tab)
-		if compact_tab == "machine":
-			MachineRendererScript.draw(surface, state, MACHINE_RECT)
-		else:
-			_draw_ticket(surface, state, render_context)
-			_draw_surface_hud(surface, state)
-			_draw_file_animation(surface, state)
-	else:
-		MachineRendererScript.draw(surface, state, MACHINE_RECT)
-		_draw_ticket(surface, state, render_context)
-		_draw_surface_hud(surface, state)
-		_draw_file_animation(surface, state)
-	if not str(state.get("last_delivery", "")).is_empty():
-		surface.surface_label(str(state.last_delivery), Vector2(22, 420), 8, Color("#80efba"))
-	if not str(state.get("print_label", "")).is_empty():
-		surface.surface_label(str(state.print_label), Vector2(370, 420), 8, C_WHITE)
+	if not state.get("inventory_mat",false):
+		var cabinet := Rect2(116,13,278,404)
+		MachineRendererScript.draw(surface,state,cabinet)
+		surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
+		var position := str(state.get("line",""))
+		surface.surface_label("HIGHWAY TICKET MACHINE",Vector2(430,104),16,C_YELLOW)
+		surface.surface_label("Behind Vince" if position=="behind" else "At the machine",Vector2(430,149),14,C_WHITE)
+		surface.surface_label("+1 Heat per second",Vector2(430,175),11,C_PINK)
+		surface.surface_label(str(state.get("last_delivery","")),Vector2(430,210),9,Color("#80efba"))
+		var open_rect := Rect2(428,251,215,40)
+		surface.draw_rect(open_rect,Color("#393146"))
+		surface.surface_label_centered("Open scratch mat",open_rect,13,C_WHITE)
+		surface.surface_add_hit(open_rect,"open_inventory_scratch",0)
+		var cash_rect := Rect2(428,310,215,33)
+		if int(state.get("scratch_winner_count",0))>0:
+			surface.draw_rect(cash_rect,Color("#215640"))
+			surface.surface_label_centered("Cash filed winners",cash_rect,11,C_WHITE)
+			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
+		return true
+	surface.surface_label("TICKET WALLET",Vector2(50,125),18,C_YELLOW)
+	surface.surface_label("Scrub the foil or clear all.",Vector2(50,158),10,C_WHITE)
+	surface.surface_label("Click a revealed print to file it.",Vector2(50,179),10,C_SOFT)
+	var bin := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
+	surface.draw_rect(bin,Color("#392b32"))
+	surface.surface_label_centered("DISCARD",bin,8,C_SOFT)
+	_draw_ticket(surface,state,render_context)
+	_draw_surface_hud(surface,state)
+	_draw_file_animation(surface,state)
 	return true
 
 
@@ -871,7 +885,7 @@ func _collect_scratch_tray(machine: Dictionary, ui_state: Dictionary, run_state:
 	if machine.get("line", "") == "checkout":
 		if float(machine.get("checkout_seconds", 0.0)) > 0.001:
 			return GameModule.surface_command({"message": "The lift is still dispensing your order."})
-		machine["line"] = ""
+		machine["line"] = "front"
 	machine["player_pickup_priority"] = false
 	var collected_count := tray.size()
 	if active.is_empty():
@@ -2088,12 +2102,25 @@ func _update_delivery_van(run: RunState, environment: Dictionary, machine: Dicti
 	return true
 
 
+# Vince uses the normal cabinet motor even before the player first visits Gas Station.
+# On first arrival the room generator takes over this exact stock and any ticket in the lift.
+func advance_unvisited_gas(run: RunState, seconds: float) -> void:
+	if not run.narrative_flags.has(VendorTerms.UNVISITED) and VendorTerms.trip(run)<0: return
+	var room := {"id":VendorTerms.GAS,"world_node_id":VendorTerms.GAS,"archetype_id":VendorTerms.GAS,"display_name":"Gas Station","vendor_projection":true,"game_states":{}}
+	var cabinet: Dictionary = run.narrative_flags.get(VendorTerms.UNVISITED,{})
+	if cabinet.is_empty(): cabinet=_generate_machine_state(run,room,run.create_rng("gas-vendor-stock"))
+	room.game_states[get_id()]=cabinet
+	run.narrative_flags[VendorTerms.UNVISITED]=cabinet
+	advance_line(run,room,seconds,false,0)
+
 func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> bool:
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	if machine.is_empty() or delta <= 0:
 		return false
+	if environment.get("archetype_id")==VendorTerms.GAS and not environment.get("vendor_projection",false) and not _is_practice_environment(environment):
+		run.narrative_flags.erase(VendorTerms.UNVISITED)
 	var changed := false
-	if _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
+	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
 	if run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647)):
 		changed = _advance_restock_schedule(run, environment, machine) or changed
@@ -2110,16 +2137,28 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 	if not at_cabinet and not line.is_empty():
 		machine["line"] = ""
 		line = ""
-	if line in ["front", "behind"]:
+	if line in ["front", "behind", "checkout"]:
 		var seconds := float(machine.get("wait_fraction", 0.0)) + delta
 		var whole := floori(seconds + 0.000001)
 		machine["wait_fraction"] = maxf(0, seconds - whole)
 		if whole > 0:
 			run.add_suspicion("scratch_wait", whole, "behavior", false, {"source_id": "scratch_queue"})
 			changed = true
-	if line == "checkout":
+	if float(machine.get("checkout_seconds",0.0)) > 0.0:
 		machine["checkout_seconds"] = maxf(0, float(machine.get("checkout_seconds", 0.0)) - delta)
+	if machine.get("deliver_to_wallet",false) and float(machine.get("checkout_seconds",0.0)) <= 0.001:
+		for print_copy: Dictionary in machine.tray_stack: TicketTrade.pocket(run,print_copy)
+		machine.tray_stack = []
+		machine.erase("deliver_to_wallet")
+		machine.player_pickup_priority = false
+		_write_machine_state(environment,machine,run,false)
+		changed = true
+	if line == "behind" and not machine.get("scalper_present",false):
+		machine.line = "front"
+		changed = true
 	if not _vince_first(machine):
+		return changed
+	if environment.get("archetype_id") == VendorTerms.GAS and VendorTerms.trip(run) > run.game_clock_minutes:
 		return changed
 	while delta > 0.000001:
 		var ticket: Dictionary = machine.get("vince_ticket", {})
@@ -2135,6 +2174,10 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 				machine["vince_leave_seconds"] = maxf(0, left)
 				if left <= 0.000001:
 					machine["departed_visit"] = machine.get("scalper_visit_token", "")
+					if environment.get("archetype_id")==VendorTerms.GAS:
+						machine["vince_finished_trip"] = VendorTerms.trip(run)
+						run.narrative_flags["vince_gas_finished"] = machine.vince_finished_trip
+						run.narrative_flags["vince_gas_back_at"] = run.game_clock_minutes + 2
 					machine["scalper_present"] = false
 					machine["scalper_knows_schedule"] = false
 					if line == "behind":

@@ -6,6 +6,9 @@ extends Control
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+signal scratch_requested(merchant: bool)
+var scratch_button: Button
+
 signal close_requested
 signal item_selected(item_id: String, source: String)
 signal set_active_requested(item_id: String)
@@ -253,6 +256,8 @@ func _build() -> void:
 	FoundationWidgets.set_control_font_color(_title_label, VisualStyle.YELLOW)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
+	scratch_button = FoundationWidgets.button("Scratch tickets", func(): scratch_requested.emit(_mode()=="merchant_sale"))
+	header.add_child(scratch_button)
 	_close_button = FoundationWidgets.button("Close", Callable(self, "_emit_close_requested"))
 	_close_button.custom_minimum_size = Vector2(88, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(_close_button)
@@ -370,6 +375,8 @@ func _render() -> void:
 	if _detail_box != null:
 		FoundationWidgets.clear(_detail_box)
 	var mode := _mode()
+	scratch_button.visible = mode in ["inspect","merchant_sale"]
+	scratch_button.text = "Sell sealed tickets" if mode == "merchant_sale" else "Scratch tickets"
 	var merchant_mode := mode == "merchant_sale" or mode == "pawn_counter"
 	if _title_label != null:
 		_title_label.text = str(_model.get("title", "Inventory"))

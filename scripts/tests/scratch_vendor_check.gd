@@ -1,0 +1,257 @@
+extends SceneTree
+
+const Main := preload("res://scenes/main.tscn")
+const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+const Trade := Stock.Trade
+var failures := 0
+
+func check(value: bool,msg: String) -> void:
+	if not value:
+		failures+=1
+		push_error(msg)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV,ProjectSettings.globalize_path("user://vendor-check.json"))
+	var app=Main.instantiate()
+	root.add_child(app)
+	app.continuous_environment_clock_enabled=false
+	app.start_foundation_run("VENDOR-MAT")
+	var run: RunState=app.run_state
+	var module: GameModule=app._game_module_for_id("scratch_tickets")
+	var definitions: Array=app.library.scratch_ticket_types
+	var rare_run := RunState.new()
+	var examples := 0
+	for seed_index in 100:
+		rare_run.start_new("BINDER-%d" % seed_index)
+		if rare_run.create_rng("punchline/binder").randi_range(0,9)!=0:continue
+		examples+=1
+		if examples!=1:continue
+		Stock.prepare(rare_run,module,definitions)
+		var lots: Array=rare_run.narrative_flags[Trade.BINDER].values()
+		var anomalies:=lots.filter(func(item):return item.get("misprint",false))
+		check(anomalies.size()==1,"Binder failed to issue exactly one misprint")
+		if anomalies.size()==1:
+			var rare: Dictionary=anomalies[0]
+			var def: Dictionary=definitions.filter(func(d):return d.id==rare.type_id)[0]
+			check(Trade.offer(rare_run,rare,def,"Ask")<Trade.Market.print_price(rare_run,rare,Trade.Market.current_quote(rare_run,def),0),"Misprint lost its binder sticker")
+	check(examples>0 and examples<26,"Misprints did not stay uncommon")
+	var visitor := RunState.new()
+	visitor.start_new("VINCE-FIRST-VISIT")
+	var delivery := visitor.game_clock_minutes+posmod(Trade.Terms.gas_phase(visitor)-visitor.game_clock_minutes,Trade.Terms.PERIOD)
+	while delivery-Trade.Terms.LEAD<visitor.game_clock_minutes or not Trade.Terms.delivery(visitor,delivery): delivery+=Trade.Terms.PERIOD
+	visitor.advance_game_clock_minutes(delivery-Trade.Terms.LEAD-visitor.game_clock_minutes)
+	module.call("advance_unvisited_gas",visitor,0.5)
+	visitor.advance_game_clock_minutes(Trade.Terms.LEAD)
+	module.call("advance_unvisited_gas",visitor,30.0)
+	var cabinet: Dictionary=visitor.narrative_flags[Trade.Terms.UNVISITED]
+	var arrived: Dictionary=module.generate_environment_state(visitor,{"id":"real-gas","world_node_id":Trade.Terms.GAS,"archetype_id":Trade.Terms.GAS},visitor.create_rng("visit"))
+	check(not visitor.narrative_flags.get(Trade.BINDER,{}).is_empty() and arrived.stock==cabinet.stock and arrived.vince_finished_trip==delivery,"First gas visit replaced stock Vince had already bought")
+	var env:=EnvironmentInstance.from_archetype(app.library.environment_archetype("small_underground_casino"),0,run.create_rng("club"),app.library,run.challenge_config).to_dict()
+	run.set_environment(env)
+	app.back_to_environment()
+	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
+	if Trade.Terms.trip(run)>=0: run.advance_game_clock_minutes(32)
+	run.bankroll=2000
+	app._refresh()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var floor_view = app.environment_canvas
+	floor_view._focus_object_at_local_position(floor_view._board_to_local_position(floor_view._ticket_furniture_rect().get_center()))
+	var desk=app.ticket_desk
+	check(desk.screen_mode=="Swap Table" and run.narrative_flags[Trade.BINDER].size()==13,"Case and binder did not open")
+	if not desk.table_open():
+		push_error("Physical entry failed for %s at %s (mode %s)." % [floor_view.ticket_desk_mode,desk.location(),desk.screen_mode])
+		quit(1)
+		return
+	var instance_count: int=run.narrative_flags[Trade.BINDER].size()
+	check(desk.table_open() and not desk.visible,"Vendor displayed a menu instead of the table")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(desk.table_view,"page","1")
+	check(desk.page==1,"Binder corner did not turn the page")
+	click_prop(desk.table_view,"page","-1")
+	check(run.narrative_flags[Trade.BINDER].size()==instance_count,"Paging changed the vendor stock")
+	await capture("vendor")
+	var id: String=desk.table_view.glass.back().id
+	var before:=run.bankroll
+	click_prop(desk.table_view,"select",id)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(desk.table_view,"talk","")
+	var entry:=run.pending_talk_event("vince_swap_offer")
+	check(not entry.is_empty() and app.talk_dock.visible,"Haggle did not enter the conversation interface")
+	app._on_talk_dock_choice_requested("vince_swap_offer","modest")
+	var deal:=Trade.Terms.receipt(run,id,"Ask",int(Trade.set_for(run).period))
+	check(not deal.is_empty(),"Conversation did not produce terms")
+	if deal.is_empty():quit(1);return
+	app._on_talk_dock_choice_requested("vince_swap_offer","deal")
+	check(Trade.owned(run).has(id) and run.bankroll==before-int(deal.price),"Negotiated purchase did not settle exactly once")
+	desk.open()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(desk.table_view,"wallet","")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(desk.table_view,"select",id)
+	click_prop(desk.table_view,"talk","")
+	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	check(Trade.owned(run).has(id),"Walking away surrendered the ticket")
+	desk.open()
+	desk._start_haggle(id,"Vince")
+	app._on_talk_dock_choice_requested("vince_swap_offer","deal")
+	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
+	desk.open()
+	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
+	desk._buy_display(box,"Box",desk._quote(box,"Box"),Trade.set_for(run).period)
+	check(run.narrative_flags[Stock.Cargo.CARGO].has(box),"Sealed purchase lost its wrapper")
+	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
+	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	id=run.narrative_flags[Trade.BINDER].keys()[0]
+	desk._buy_display(id,"Ask",desk._quote(id,"Ask"),Trade.set_for(run).period)
+	var sealed: Dictionary=Trade.owned(run)[id]
+	var face:=int(desk._definition(sealed.type_id).price)
+	before=run.bankroll
+	Stock.shop_sale(run,id,definitions,false)
+	check(run.bankroll==before and Trade.owned(run).has(id),"Remote merchant sale")
+	desk.table_window.hide()
+	var shop:=EnvironmentInstance.from_archetype(app.library.environment_archetype("corner_store"),0,run.create_rng("shop"),app.library,run.challenge_config).to_dict()
+	run.set_environment(shop)
+	app.back_to_environment()
+	check(app.open_shopkeeper_sale_page(),"Merchant sale entry was unavailable")
+	app.run_inventory_screen.scratch_requested.emit(true)
+	check(desk.visible and desk.screen_mode=="Shop tickets","Shop inventory did not open the ticket counter")
+	desk._shop_sale(id)
+	desk._shop_sale(id)
+	desk.hide()
+	run.set_environment(env)
+	app.back_to_environment()
+	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
+	desk.open()
+	check(run.bankroll==before+face and not Trade.owned(run).has(id),"Face-value sale failed or paid twice")
+	id=run.narrative_flags[Trade.BINDER].keys()[0]
+	desk._buy_display(id,"Ask",desk._quote(id,"Ask"),Trade.set_for(run).period)
+	desk.table_window.hide()
+	app.open_run_inventory()
+	app.run_inventory_screen.scratch_requested.emit(false)
+	var mat=desk.mat
+	check(mat.visible and mat._active_id()==id,"Portable mat did not load the held print away from its origin")
+	await capture("mat")
+	var scratch: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
+	module.call("_ensure_ticket_regions",scratch)
+	var sample: int=(scratch.latex_mask as Array).find(255)
+	check(sample>=0,"Inventory print had no intact foil")
+	if sample>=0:
+		var frame: Rect2=module.call("_ticket_scratch_rect",scratch)
+		var cell:=Vector2(sample%int(scratch.scratch.mask_columns),floori(float(sample)/int(scratch.scratch.mask_columns)))+Vector2(0.5,0.5)
+		var point:=frame.position+cell/Vector2(scratch.scratch.mask_columns,scratch.scratch.mask_rows)*frame.size
+		mat._pointer("scratch_scrub",0,"begin",point)
+		mat._pointer("scratch_scrub",0,"move",point+Vector2(7,2))
+		mat._pointer("scratch_scrub",0,"end",point+Vector2(7,2))
+		check(Trade.condition(Trade.owned(run)[id])=="Partly scratched","Inventory drag did not persist the foil mask")
+	mat._action("scratch_all",0,false)
+	var save:=RunState.new()
+	save.from_dict(run.to_dict())
+	check(Trade.condition(Trade.owned(save)[id])!="Untouched","Save discarded foil progress")
+	before=run.bankroll
+	Stock.shop_sale(run,id,definitions,true)
+	check(before==run.bankroll and Trade.owned(run).has(id),"Shop accepted a scratched print")
+	mat._action("scratch_file_ticket",0,false)
+	mat.hide()
+	var gas:=EnvironmentInstance.from_archetype(app.library.environment_archetype("gas_station_casino"),0,run.create_rng("gas"),app.library,run.challenge_config).to_dict()
+	gas.world_node_id="gas_station_casino"
+	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+5-run.game_clock_minutes,Trade.Terms.PERIOD))
+	run.set_environment(gas)
+	app.back_to_environment()
+	app.enter_game("scratch_tickets")
+	var machine: Dictionary=run.current_environment.game_states.scratch_tickets
+	check(machine.line=="front","First arrival did not automatically take the front of the queue")
+	var heat:=run.suspicion_level()
+	module.call("advance_line",run,run.current_environment,2.0,true,2000)
+	check(run.suspicion_level()==heat+2,"Cabinet queue did not charge Heat")
+	var ordered := ""
+	if machine.line=="front":
+		machine.stock[0].remaining=2
+		module.call("_resolve_purchase",int(machine.stock[0].price),run,run.current_environment,run.create_rng("mat-order"),{"scratch_stock_index":0,"scratch_buy_quantity":1})
+		machine=run.current_environment.game_states.scratch_tickets
+		check(machine.tray_stack.size()==1,"Paid order missed its lift")
+		if not machine.tray_stack.is_empty(): ordered=machine.tray_stack[0].copy_id
+	app._on_game_surface_action("open_inventory_scratch",0,false)
+	check(mat.visible and machine.line=="","Opening the mat retained queue priority")
+	heat=run.suspicion_level()
+	module.call("advance_line",run,run.current_environment,2.0,false,4000)
+	check(run.suspicion_level()==heat,"Portable scratching charged queue Heat")
+	if not ordered.is_empty():
+		mat._process(0)
+		check(Trade.owned(run).has(ordered) and mat.ids.has(ordered),"Leaving mid-dispense lost the ordered copy or failed to deliver it to the open mat")
+	mat.hide()
+	machine = run.current_environment.game_states.scratch_tickets
+	var boundary:=int(machine.next_restock_absolute_minute)
+	while boundary-Trade.Terms.LEAD<run.game_clock_minutes or not Trade.Terms.delivery(run,boundary): boundary+=Trade.Terms.PERIOD
+	run.advance_game_clock_minutes(boundary-Trade.Terms.LEAD-run.game_clock_minutes)
+	module.call("advance_line",run,run.current_environment,0.1,false,5000)
+	check(Trade.Terms.trip(run)==boundary and machine.scalper_present,"Gas trip %d, now %d, expected %d, actual phase %d, vendor %s." % [Trade.Terms.trip(run),run.game_clock_minutes,boundary,machine.restock_phase_minute,machine.scalper_present])
+	var reloaded:=RunState.new()
+	reloaded.from_dict(run.to_dict())
+	check(Trade.Terms.trip(reloaded)==boundary and reloaded.narrative_flags[Stock.Cargo.CARGO].has(box),"Vendor trip or purchased box did not survive reload")
+	run.set_environment(env)
+	app.back_to_environment()
+	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
+	desk.open()
+	check(desk.table_view.away and Trade.Terms.trip(run)==boundary,"Vince appeared at the table while queuing at the gas station")
+	var unavailable: String=run.narrative_flags[Trade.BINDER].keys()[0]
+	before=run.bankroll
+	desk._buy_display(unavailable,"Ask",desk._quote(unavailable,"Ask"),Trade.set_for(run).period)
+	check(run.bankroll==before and not Trade.owned(run).has(unavailable),"Unattended case sold a ticket")
+	desk.table_window.hide()
+	run.run_status=RunState.RUN_STATUS_ENDED
+	Stock.Cargo.settle(app.meta_collection_service,run)
+	var count: int=app.meta_collection_service.unopened_bags().size()
+	Stock.Cargo.settle(app.meta_collection_service,run)
+	check(count>0 and count==app.meta_collection_service.unopened_bags().size(),"Victory did not return exactly one sealed purchase")
+	var wrappers: Array=app.meta_collection_service.unopened_bags().filter(func(b):return b.get("vendor_key","")==box)
+	check(wrappers.size()==1 and app.meta_collection_service.collectible_inventory().assets.any(func(r):return r.asset_id==asset_key),"Wrapper identity changed on extraction")
+	if wrappers.size()==1:
+		var opening: Dictionary=app.meta_collection_service.open_bag(wrappers[0].instance_id)
+		check(opening.get("ok",false) and not opening.get("packs",[]).is_empty(),"Purchased wrapper did not open into packs")
+		var children: Array=app.meta_collection_service.collectible_inventory().assets.filter(func(r):return r.parent_asset_id==asset_key)
+		check(children.size()==opening.get("packs",[]).size()+1,"Vendor wrapper lost its rolled item or pack lineage")
+	app.open_meta_home()
+	var shelf: Dictionary=app.meta_collection_service.ticket_shelf()
+	var specimen: Dictionary=sealed.duplicate(true)
+	specimen.copy_id="home-mat-test"
+	shelf.copies[specimen.copy_id]=specimen
+	app.open_run_inventory()
+	app.run_inventory_screen.scratch_requested.emit(false)
+	var index: int=mat.ids.find(specimen.copy_id)
+	check(mat.visible and index>=0,"Home inventory could not inspect a shelf print")
+	if index>=0:
+		mat._select(index)
+		mat._action("scratch_all",0,false)
+		mat.hide()
+		app.meta_collection_service.load()
+		check(Trade.condition(app.meta_collection_service.ticket_shelf().copies[specimen.copy_id])!="Untouched","Home shelf lost the scratched foil on reload")
+	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil and sealed ownership")
+	quit(1 if failures else 0)
+
+func capture(stem: String) -> void:
+	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
+	if dir.is_empty() or DisplayServer.get_name()=="headless":return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var img:=root.get_texture().get_image()
+	if img!=null: img.save_png(dir.path_join(stem+".png"))
+
+func click_prop(view: Control,kind: String,id: String) -> void:
+	for hit: Dictionary in view.hits:
+		if hit.kind!=kind or hit.id!=id:continue
+		var mouse:=InputEventMouseButton.new()
+		mouse.button_index=MOUSE_BUTTON_LEFT
+		mouse.pressed=true
+		mouse.position=view._origin+(hit.rect as Rect2).get_center()*view._scale
+		view._gui_input(mouse)
+		return
+	check(false,"Missing table prop "+kind)

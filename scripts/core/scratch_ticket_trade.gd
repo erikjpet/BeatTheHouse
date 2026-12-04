@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const EDITIONS := ["Blue", "Copper", "Ivory"]
 const TITLES := ["two_fer", "lucky_7s"]
 const WALLET := "scratch_ticket_wallet"
@@ -25,8 +26,8 @@ static func identify(run: RunState, ticket: Dictionary) -> Dictionary:
 
 
 static func label(ticket: Dictionary) -> String:
-	return "%s · %s #%03d%s" % [ticket.get("display_name", "Ticket"), ticket.get("edition", "Original"),
-		int(ticket.get("serial", 0)), " · Foil" if ticket.get("foil", false) else ""]
+	return "%s · %s #%03d%s%s" % [ticket.get("display_name", "Ticket"), ticket.get("edition", "Original"),
+		int(ticket.get("serial", 0)), " · Foil" if ticket.get("foil", false) else "", " · Double-struck" if ticket.get("misprint", false) else ""]
 
 
 static func condition(ticket: Dictionary) -> String:
@@ -138,7 +139,7 @@ static func _request(run: RunState, period: int) -> Dictionary:
 	pool.append_array((run.narrative_flags.get(BINDER, {}) as Dictionary).values())
 	var candidates := []
 	for ticket: Dictionary in pool:
-		if condition(ticket) == "Untouched":
+		if condition(ticket) == "Untouched" and not ticket.get("stand_stock",false):
 			candidates.append(ticket)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return copy_key(run, a) < copy_key(run, b))
 	var rng := run.create_rng("ticket-want/%d" % period)
@@ -172,6 +173,11 @@ static func visiting_print(run: RunState, ticket: Dictionary) -> bool:
 
 
 static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
+	var price := listed_price(run, ticket, definition, buyer)
+	return Terms.price(run, copy_key(run, ticket), buyer, int(set_for(run).period), price)
+
+
+static func listed_price(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
 	if definition.is_empty() or condition(ticket) != "Untouched":
 		return 0
 	var value := Market.print_price(run, ticket, Market.current_quote(run, definition), Market.elapsed_minutes(run))
@@ -188,7 +194,7 @@ static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buy
 			var want: Dictionary = desk.want
 			return roundi(value * 2.15) if used == 0 and ticket["type_id"] == want.type_id and ticket.get("edition", "Original") == want.edition and int(ticket.get("serial", 0)) % 10 == int(want.digit) else 0
 		"Ask":
-			return ceili(value * 1.2)
+			return int(ticket.get("binder_sticker", ceili(value * 1.2)))
 	return 0
 
 
@@ -196,6 +202,8 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 	if run.is_terminal() or run.current_environment.get("archetype_id") != "small_underground_casino" or run.current_environment.get("current_layer_id") != "club":
 		return "The Swap Table is on the Punchline comedy floor."
 	var desk := set_for(run)
+	if buyer in ["Vince", "Ask"] and Terms.trip(run) >= 0:
+		return "Vince has stepped out."
 	var binder: Dictionary = run.narrative_flags.get(BINDER, {})
 	var stock: Dictionary = binder if buyer == "Ask" else owned(run)
 	var ticket: Dictionary = stock.get(id, {})
@@ -212,6 +220,8 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		if run.bankroll < price:
 			return "Not enough cash."
 		binder.erase(id)
+		ticket.erase("binder_sticker")
+		ticket.erase("stand_stock")
 		pocket(run, ticket)
 		run.change_bankroll(-price)
 	else:

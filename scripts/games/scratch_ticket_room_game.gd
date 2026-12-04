@@ -12,7 +12,8 @@ const SCALPER_HOOK_ID := "scratch_ticket_scalper"
 const SCALPER_DIALOGUE_KNOWS_ID := "scratch_ticket_scalper_knows"
 const SCALPER_DIALOGUE_OBLIVIOUS_ID := "scratch_ticket_scalper_oblivious"
 const RESTOCK_INTERVAL_MINUTES := 180
-const RESTOCK_ZERO_PERCENT := 50
+const VendorTerms := preload("res://scripts/core/scratch_vendor_terms.gd")
+const RESTOCK_ZERO_PERCENT := VendorTerms.DRY_PERCENT
 const RESTOCK_ONE_PERCENT := 40
 const SCALPER_VISIT_CHANCE_PERCENT := 30
 const SCALPER_KNOWS_CHANCE_PERCENT := 50
@@ -214,12 +215,16 @@ func _is_practice_environment(environment: Dictionary) -> bool:
 
 
 func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
+	if run_state!=null and environment.get("archetype_id")==VendorTerms.GAS and not _is_practice_environment(environment) and not environment.get("vendor_projection",false) and run_state.narrative_flags.has(VendorTerms.UNVISITED):
+		return run_state.narrative_flags[VendorTerms.UNVISITED].duplicate(true)
 	var day_key := int(environment.get("generated_day", environment.get("day", 0)))
 	var stream_key := "scratch-stock:%s:day:%d" % [str(environment.get("id", "room")), day_key]
 	var root_rng := rng if rng != null else _seeded_rng("scratch-stock-root:%s" % str(environment.get("id", "room")))
 	var machine_rng := root_rng.fork(stream_key)
 	var current_absolute_minute := maxi(0, run_state.game_clock_minutes) if run_state != null else maxi(0, day_key * 1440)
 	var restock_phase_minute := machine_rng.randi_range(0, RESTOCK_INTERVAL_MINUTES - 1)
+	if run_state != null and environment.get("archetype_id") == VendorTerms.GAS and not _is_practice_environment(environment):
+		restock_phase_minute = VendorTerms.gas_phase(run_state)
 	var practice_session := _is_practice_environment(environment)
 	var stock: Array = []
 	for ticket_type_value in _ticket_types():
@@ -246,6 +251,9 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	var initially_empty := _stock_total_from_rows(stock) <= 0
 	var initial_scalper_present := initially_empty and run_state != null and not run_state.is_tutorial_run()
 	var initial_scalper_knows := initial_scalper_present and scalper_knows_for_roll(machine_rng.randi_range(0, 99))
+	if environment.get("archetype_id")==VendorTerms.GAS and not practice_session:
+		initial_scalper_present = VendorTerms.trip(run_state)>=0
+		initial_scalper_knows = initial_scalper_present
 	var initial_visit_token := _scratch_visit_token(run_state, environment) if initial_scalper_present else ""
 	return {
 		"schema": "scratch_ticket_machine_state",
@@ -265,8 +273,6 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 		"scalper_visit_chance_percent": SCALPER_VISIT_CHANCE_PERCENT,
 		"scalper_restock_arrival_chance_percent": SCALPER_RESTOCK_ARRIVAL_CHANCE_PERCENT,
 		"scalper_gift_reward_chance_percent": SCALPER_GIFT_REWARD_CHANCE_PERCENT,
-		# A machine generated with no sellable tickets always has a scalper already
-		# camping it. Stocked machines keep the normal seeded visit chance below.
 		"scalper_present": initial_scalper_present,
 		"scalper_knows_schedule": initial_scalper_knows,
 		"scalper_visit_token": initial_visit_token,
@@ -409,7 +415,7 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 		if not scalper_was_present:
 			if not _is_practice_environment(environment) and not run_state.is_tutorial_run():
 				var arrival_rng := run_state.create_rng("scratch-restock-scalper-arrival:%s:%d" % [_machine_identity(environment), next_boundary])
-				if scalper_restock_arrives_for_roll(arrival_rng.randi_range(0, 99)):
+				if (VendorTerms.trip(run_state)==next_boundary if environment.get("archetype_id")==VendorTerms.GAS else scalper_restock_arrives_for_roll(arrival_rng.randi_range(0,99))):
 					machine["vince_leave_seconds"] = 2.0
 					machine["scalper_present"] = true
 					machine["scalper_knows_schedule"] = scalper_knows_for_roll(arrival_rng.randi_range(0, 99))
@@ -480,6 +486,18 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 		if reconcile_membership:
 			_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
 		return tutorial_changed
+	if environment.get("archetype_id") == VendorTerms.GAS:
+		run_state.narrative_flags["vince_gas_phase"] = int(machine.restock_phase_minute)
+		var trip := VendorTerms.trip(run_state)
+		var present := trip >= 0 and int(machine.get("vince_finished_trip", -2)) != trip
+		if present and reconcile_membership: run_state.narrative_flags["vince_gas_visiting"] = trip
+		if not (machine.get("vince_ticket", {}) as Dictionary).is_empty(): present = true
+		machine.scalper_present = present
+		machine.scalper_knows_schedule = present
+		machine.scalper_visit_token = visit_token
+		if reconcile_membership:
+			_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
+		return present != scalper_was_present
 	var same_visit := visit_token == str(machine.get("scalper_visit_token", ""))
 	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty():
 		return false
@@ -673,6 +691,16 @@ func _ticket_region_upgrade_needed(ticket: Dictionary) -> bool:
 func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, reconcile_membership: bool = true) -> Dictionary:
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
+	if environment.get("inventory_mat", false):
+		var mat: Dictionary = states.get(get_id(), {})
+		if mat.is_empty():
+			mat = _generate_machine_state(run_state, environment, null)
+			mat.scalper_present = false
+			states[get_id()] = mat
+			environment.game_states = states
+		var portable := run_state.portable_ticket_state(get_id(), environment)
+		if not portable.is_empty(): RunState._apply_portable_ticket_state_to_machine(get_id(),portable,mat)
+		return mat
 	var value: Variant = states.get(get_id(), {})
 	if typeof(value) == TYPE_DICTIONARY and not (value as Dictionary).is_empty():
 		var machine := value as Dictionary if persist else (value as Dictionary).duplicate(true)
@@ -705,7 +733,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 
 
 func _reconcile_persisted_scalper_transition(environment: Dictionary, machine: Dictionary, run_state: RunState, prior_present: bool) -> void:
-	if run_state == null or prior_present == bool(machine.get("scalper_present", false)):
+	if run_state == null or environment.get("vendor_projection",false) or prior_present == bool(machine.get("scalper_present", false)):
 		return
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:

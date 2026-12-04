@@ -2,6 +2,18 @@ extends AcceptDialog
 
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+const Display := preload("res://scripts/ui/scratch_vendor_display.gd")
+var mat
+var table_window: Window
+var table_view
+var table_items := {}
+var wallet_page := 0
+var wallet_open := false
+var page := 0
+var selected_stock := ""
+var select_new_page := false
+var away := false
 var host
 var entry := Button.new()
 var rows := VBoxContainer.new()
@@ -10,8 +22,6 @@ var resolver := CollectionItemResolver.new()
 var screen_mode := ""
 var market_period := -1
 var market_revision := -1
-var binder_count := -1
-var market_clock: Label
 var show_album := false
 var retire_id := ""
 
@@ -52,7 +62,7 @@ func location() -> String:
 	if host.current_screen == host.SCREEN_VICTORY and run.meta_collection_enabled_for_run():
 		return "Take tickets home"
 	if host.current_screen == host.SCREEN_GAME and host.current_game != null and host.current_game.get_id() == "scratch_tickets":
-		return "Ticket pile"
+		return "Scratch mat"
 	if host.current_screen != host.SCREEN_ENVIRONMENT:
 		return ""
 	if host.meta_session_active:
@@ -68,14 +78,17 @@ func location() -> String:
 func sync_entry() -> void:
 	var mode := location()
 	entry.text = mode
-	entry.visible = not mode.is_empty() and mode != "Take tickets home"
+	entry.visible = not mode.is_empty() and mode not in ["Take tickets home","Swap Table","Scratch mat"]
 	if host.run_report_screen != null and host.run_report_screen.ticket_button != null:
 		host.run_report_screen.ticket_button.visible = mode == "Take tickets home"
+	if table_open() and mode!="Swap Table": table_window.hide()
+	if visible and screen_mode == "Shop tickets" and host._shopkeeper_available(): return
 	if visible and screen_mode != mode:
 		hide()
 	var canvas = host.environment_canvas
 	if canvas != null:
 		canvas.ticket_desk_mode = mode
+		canvas.ticket_vendor_away = mode == "Swap Table" and Trade.Terms.trip(host.run_state) >= 0
 		canvas.ticket_frames = []
 		if mode == "Ticket Shelf":
 			canvas.place_ticket_shelf()
@@ -88,6 +101,12 @@ func sync_entry() -> void:
 
 func open() -> void:
 	screen_mode = location()
+	if screen_mode == "Swap Table":
+		open_table()
+		return
+	if screen_mode == "Scratch mat":
+		open_inventory(false)
+		return
 	show_album = false
 	retire_id = ""
 	if screen_mode.is_empty():
@@ -96,7 +115,7 @@ func open() -> void:
 	notice.text = ""
 	refresh()
 	var viewport_size: Vector2 = host.get_viewport_rect().size
-	popup_centered(Vector2i(minf(700, viewport_size.x * 0.93), minf(510, viewport_size.y * 0.84)))
+	popup_centered(Vector2i(minf(700, viewport_size.x * 0.93), minf(510, viewport_size.y * 0.88)))
 
 
 func refresh() -> void:
@@ -106,29 +125,16 @@ func refresh() -> void:
 	var run: RunState = host.run_state
 	var service: MetaCollectionService = host.meta_collection_service
 	match screen_mode:
-		"Swap Table":
-			var desk := Trade.set_for(run)
-			market_period = int(desk.period)
-			market_revision = int(run.narrative_flags.get("scratch_market_revision", 0))
-			binder_count = run.narrative_flags.get(Trade.BINDER, {}).size()
-			market_clock = _line(_market_clock_text(run))
-			_line("Collector wants %s. Next set: %s." % [_request_name(desk.want), _request_name(desk.next)])
-			var favorite := Trade.favorite(run)
-			_line("Gambler wants %s · Vince buys up to two copies per set" % _name_of(favorite))
-			if int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 and not run.narrative_flags.get("scratch_return_bid_used", false):
-				_line("The gambler pays 25% above market for one untouched ticket brought from home each run.")
-			for sale: Dictionary in run.narrative_flags.get("scratch_last_sales", {}).values():
-				_line("Last sale · %s · $%d" % [sale.label, sale.price])
-			_market_stock(run, Trade.owned(run), false)
-			_market_stock(run, run.narrative_flags.get(Trade.BINDER, {}), true)
-			var cargo: Dictionary = run.narrative_flags.get(service.ContainerCarry.CARGO, {})
-			if not cargo.is_empty():
-				_line("Sealed containers · one order per set")
-			for id in cargo:
-				var bid := service.ContainerCarry.bid(run, cargo[id], host.library.scratch_ticket_types, resolver)
-				_button(_actions(), "Sell %s · $%d" % [service.Collectibles.container_label(cargo[id], resolver), bid], _sell_cargo.bind(id, bid, market_period), desk.used.has("sealed") or bid <= 0)
+		"Shop tickets":
+			_line("The counter pays the printed face value for untouched tickets.")
+			for id: String in Trade.owned(run):
+				var ticket: Dictionary = Trade.owned(run)[id]
+				if Trade.condition(ticket) != "Untouched": continue
+				var definition := _definition(ticket.type_id)
+				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
 			var shelf := service.ticket_shelf()
+			_button(_actions(),"Open scratch mat",open_inventory.bind(false))
 			_line("%d / %d tickets · %d / 3 framed · %d packed" % [shelf.copies.size(), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size()])
 			_button(_actions(), "Back to shelf" if show_album else "Collection album", _toggle_album)
 			if show_album:
@@ -186,39 +192,6 @@ func refresh() -> void:
 					var quote := service.sale_quote("bag", int(bag.instance_id))
 					if quote.get("ok", false):
 						_button(_actions(), "Sell %s · %d gold" % [service.Collectibles.container_label(bag, resolver), quote.price], _sell_product.bind(int(bag.instance_id)))
-		"Ticket pile":
-			var wallet: Dictionary = run.narrative_flags.get(Trade.WALLET, {})
-			if wallet.is_empty():
-				_line("Packed and traded tickets appear here. Machine purchases land in the delivery tray.")
-			for id in wallet:
-				var ticket: Dictionary = wallet[id]
-				_ticket_line(ticket)
-				if not ticket.get("paid", false) and Trade.condition(ticket) != "No prize":
-					_button(_actions(), "Put on counter", _play.bind(id))
-
-
-func _market_stock(run: RunState, stock: Dictionary, selling: bool) -> void:
-	_line("Vince’s binder" if selling else "Your tickets")
-	if stock.is_empty():
-		_line("No copies available.")
-	for id in stock:
-		var ticket := Trade.identify(run, stock[id])
-		_ticket_line(ticket)
-		var definition: Dictionary = {}
-		for item: Dictionary in host.library.scratch_ticket_types:
-			if item.id == ticket.type_id:
-				definition = item
-				break
-		if not definition.is_empty() and Trade.condition(ticket) == "Untouched":
-			var market_price := Trade.Market.print_price(run, ticket, Trade.Market.current_quote(run, definition), Trade.Market.elapsed_minutes(run))
-			var odds := Trade.Market.payout_stats(definition)
-			_line("Market $%d · %s" % [market_price, Trade.Market.outlook(run, ticket.type_id)])
-			_line("Neutral scratch odds · %.1f%% blank · $%.2f average prize" % [odds.blank_percent, odds.mean])
-		var actions := _actions()
-		for buyer in (["Ask"] if selling else ["Vince", "Gambler", "Collector"]):
-			var quote := Trade.offer(run, ticket, definition, buyer)
-			if quote > 0:
-				_button(actions, "%s $%d" % ["Buy for" if selling else buyer, quote], _trade.bind(id, buyer, quote, market_period))
 
 
 func _market_clock_text(run: RunState) -> String:
@@ -226,10 +199,14 @@ func _market_clock_text(run: RunState) -> String:
 
 
 func tick_market(run: RunState) -> void:
-	if market_period != Trade.Market.elapsed_minutes(run) / Trade.Market.SET_MINUTES or market_revision != int(run.narrative_flags.get("scratch_market_revision", 0)) or binder_count != run.narrative_flags.get(Trade.BINDER, {}).size():
-		refresh()
-	elif is_instance_valid(market_clock):
-		market_clock.text = _market_clock_text(run)
+	if not table_open(): return
+	if away != (Trade.Terms.trip(run)>=0) or market_period != Trade.Market.elapsed_minutes(run)/Trade.Market.SET_MINUTES or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
+		_vendor_display(run)
+	else:
+		table_view.clock_text=_market_clock_text(run)
+		var trip:=Trade.Terms.trip(run)
+		table_view.exit_fraction=clampf(float(run.game_clock_minutes-trip+Trade.Terms.LEAD)/4.0,0,1) if trip>=0 else 0.0
+		table_view.queue_redraw()
 
 
 func _request_name(request: Dictionary) -> String:
@@ -434,11 +411,235 @@ func _trade(id: String, buyer: String, price: int, period: int) -> void:
 		refresh()
 
 
-func _play(id: String) -> void:
-	if location() != "Ticket pile": return
-	if host.current_game.play_pocket_copy(host.run_state, id):
-		hide()
-		host._autosave_foundation_run("Ticket placed on the counter.")
-		host._refresh()
+func open_inventory(merchant: bool) -> void:
+	if table_open():table_window.hide()
+	if host.run_state == null or host.run_state.is_terminal(): return
+	if merchant:
+		if host.meta_session_active or not host._shopkeeper_available(): return
+		host.close_run_inventory()
+		screen_mode = "Shop tickets"
+		title = screen_mode
+		notice.text = ""
+		refresh()
+		popup_centered_clamped(Vector2i(600,430),0.92)
+		return
+	hide()
+	if mat == null:
+		mat = preload("res://scripts/ui/portable_scratch_mat.gd").new()
+		mat.install(host)
+	mat.open_mat()
+
+func _shop_sale(id: String) -> void:
+	notice.text = Stock.shop_sale(host.run_state,id,host.library.scratch_ticket_types,host._shopkeeper_available() and screen_mode=="Shop tickets")
+	host._autosave_foundation_run("Counter sale saved.")
+	host._refresh()
+	refresh()
+
+func _definition(type_id: String) -> Dictionary:
+	for row: Dictionary in host.library.scratch_ticket_types:
+		if row.id==type_id: return row
+	return {}
+
+func table_open() -> bool:
+	return table_window!=null and table_window.visible
+
+func open_table() -> void:
+	if location()!="Swap Table":return
+	if table_window==null:
+		table_window=Window.new()
+		table_window.title="Vince’s swap table"
+		table_window.borderless=true
+		table_window.transient=true
+		table_window.exclusive=true
+		table_window.visible=false
+		host.add_child(table_window)
+		table_view=Display.new()
+		table_window.add_child(table_view)
+		table_view.touch.connect(_table_touch)
+		table_window.close_requested.connect(table_window.hide)
+		host.get_viewport().size_changed.connect(_fit_table)
+	screen_mode="Swap Table"
+	if not host.run_state.narrative_flags.has(Stock.BOXES):
+		Stock.prepare(host.run_state,host._game_module_for_id("scratch_tickets"),host.library.scratch_ticket_types)
+		host._autosave_foundation_run("Vince’s stock saved.")
+	_vendor_display(host.run_state)
+	table_window.popup(Rect2i(Vector2i.ZERO,Vector2i(host.get_viewport_rect().size)))
+	table_view.grab_focus()
+
+func _fit_table() -> void:
+	if table_open():table_window.size=Vector2i(host.get_viewport_rect().size)
+
+func _vendor_display(run: RunState) -> void:
+	if table_view==null:return
+	var desk:=Trade.set_for(run)
+	market_period=int(desk.period)
+	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
+	away=Trade.Terms.trip(run)>=0
+	var glass: Array=[]
+	var binder: Array=[]
+	var wallet: Array=[]
+	var singles: Array=[]
+	table_items.clear()
+	var tickets: Dictionary=run.narrative_flags.get(Trade.BINDER,{})
+	var boxes: Dictionary=run.narrative_flags.get(Stock.BOXES,{})
+	for id: String in boxes:
+		var box: Dictionary=boxes[id]
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box")}
+		glass.append(row)
+		table_items[id]=row
+	var owned:=Trade.owned(run)
+	for pool: Dictionary in [tickets,owned]:
+		var player_owned:=is_same(pool,owned)
+		for id: String in pool:
+			var ticket: Dictionary=pool[id]
+			var def:=_definition(ticket.type_id)
+			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
+			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+			var side:="Vince" if player_owned else "Ask"
+			var row:={"id":id,"name":ticket.display_name,"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
+			var odds := Trade.Market.payout_stats(def)
+			var last: Dictionary=run.narrative_flags.get("scratch_last_sales",{}).get(ticket.type_id,{})
+			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [Trade.Market.outlook(run,ticket.type_id),odds.blank_percent,odds.mean]
+			if not last.is_empty(): row.info += " · Last sale $%d" % last.price
+			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
+			table_items[id]=row
+			if player_owned:
+				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
+				wallet.append(row)
+			elif ticket.has("binder_sticker"):binder.append(row)
+			else:singles.append(row)
+	singles.sort_custom(func(a,b):return a.value>b.value if a.value!=b.value else a.id<b.id)
+	for row in singles:
+		if glass.size()<6:glass.append(row)
+		else:binder.append(row)
+	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
+		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":0 if desk.used.has("sealed") else Stock.Cargo.bid(run,box,host.library.scratch_ticket_types,resolver)}
+		table_items[id]=row
+		wallet.append(row)
+	binder.sort_custom(func(a,b):return RunState.text_to_seed(a.id+"/sleeve")<RunState.text_to_seed(b.id+"/sleeve"))
+	page=clampi(page,0,maxi(0,ceili(binder.size()/6.0)-1))
+	wallet_page=clampi(wallet_page,0,maxi(0,ceili(wallet.size()/6.0)-1))
+	if not table_items.has(selected_stock): selected_stock=""
+	if select_new_page:
+		var source:=wallet if wallet_open else binder
+		var index:=(wallet_page if wallet_open else page)*6
+		selected_stock=str(source[index].id) if index<source.size() else ""
+	select_new_page=false
+	table_view.glass=glass
+	table_view.sleeves=binder
+	table_view.wallet=wallet
+	table_view.page=page
+	table_view.wallet_open=wallet_open
+	table_view.wallet_page=wallet_page
+	table_view.away=away
+	table_view.selected=table_items.get(selected_stock,{})
+	table_view.clock_text=_market_clock_text(run)
+	table_view.market_note="Collector seeks %s   ·   Next: %s" % [_request_name(desk.want),_request_name(desk.next)]
+	table_view.gambler_note = "Gambler wants %s" % _name_of(Trade.favorite(run))
+	table_view.return_bid = int(run.narrative_flags.get("scratch_market_version",1))>=3 and not run.narrative_flags.get("scratch_return_bid_used",false)
+	table_view.queue_redraw()
+
+func _turn_page(delta: int) -> void:
+	if wallet_open:wallet_page+=delta
 	else:
-		notice.text = "Wait for the counter to clear."
+		var new_page := clampi(page+delta,0,maxi(0,ceili(table_view.sleeves.size()/6.0)-1))
+		if new_page != page: table_view.turn_sheet(delta)
+		page=new_page
+	select_new_page=true
+	_vendor_display(host.run_state)
+
+func _table_touch(kind: String,id: String) -> void:
+	if not table_open():return
+	var row: Dictionary=table_items.get(selected_stock,{})
+	table_view.notice=""
+	match kind:
+		"leave":table_window.hide()
+		"select":selected_stock=id
+		"page","wallet_page":
+			_turn_page(int(id))
+			return
+		"wallet":
+			wallet_open=not wallet_open
+			select_new_page=true
+		"talk":
+			if row.is_empty():
+				table_view.notice="Put a print on the counter."
+			elif not away and not row.get("cargo",false):_start_haggle(selected_stock,row.side)
+		"trade","visitor":
+			if row.is_empty():return
+			var side:=id if kind=="visitor" else str(row.side)
+			var price:=int(row.get(id,0)) if kind=="visitor" else int(row.price)
+			if side=="Box":_buy_display(selected_stock,side,price,market_period)
+			elif side=="Cargo":_sell_cargo(selected_stock,price,market_period)
+			else:_trade(selected_stock,side,price,market_period)
+			table_view.notice=notice.text
+	if table_open():_vendor_display(host.run_state)
+
+func _quote(id: String,side: String,base: bool=false) -> int:
+	var run: RunState=host.run_state
+	if side=="Box":
+		var listed:=Stock.box_price(run,id,host.library.scratch_ticket_types,resolver)
+		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
+	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
+	var ticket: Dictionary=pool.get(id,{})
+	if ticket.is_empty():return 0
+	var def:=_definition(ticket.type_id)
+	return Trade.listed_price(run,ticket,def,side) if base else Trade.offer(run,ticket,def,side)
+
+func _buy_display(id: String,side: String,price: int,period: int) -> void:
+	if side=="Box":
+		notice.text=Stock.buy_box(host.run_state,id,price,period,host.library.scratch_ticket_types,resolver)
+		host._autosave_foundation_run("Sealed purchase saved.")
+		host._refresh()
+		refresh()
+	else: _trade(id,side,price,period)
+
+func _start_haggle(id: String,side: String) -> void:
+	var run: RunState=host.run_state
+	if not Trade.Terms.at_table(run) or Trade.Terms.trip(run)>=0 or _quote(id,side,true)<=0:return
+	var context:={"type":"ticket_haggle","source":"event_object","id":id,"side":side,"period":int(Trade.set_for(run).period),"listed":_quote(id,side,true)}
+	if not run.enqueue_triggered_event("vince_swap_offer","vendor",context,{"presentation":"talk","speaker":host._resolve_character_speaker({"role":"vendor","name":"Vince","character_id":"vince_ticket_scalper","silhouette":"hoodie","presentation":"animated_character_model"},"vince_swap_offer")}):return
+	if table_open():table_window.hide()
+	hide()
+	host._refresh_talk_dock()
+	host._autosave_foundation_run("Offer saved.")
+	host._refresh()
+
+func haggle_option(entry: Dictionary) -> Dictionary:
+	var c: Dictionary=entry.context
+	var run: RunState=host.run_state
+	var valid:=Trade.Terms.at_table(run) and Trade.Terms.trip(run)<0 and int(Trade.set_for(run).period)==int(c.period) and _quote(c.id,c.side,true)==int(c.listed)
+	var deal:=Trade.Terms.receipt(run,c.id,c.side,c.period)
+	var choices: Array=[]
+	var summary:="My sticker is $%d. What are you thinking?" % c.listed if c.side!="Vince" else "I can give you $%d for your print. What did you have in mind?" % c.listed
+	if not valid: summary="That offer has closed."
+	elif deal.is_empty():
+		for bold: bool in [false,true]:
+			var change:=maxi(1,roundi(int(c.listed)*(0.15 if bold else 0.08)))
+			var proposed:=maxi(1,int(c.listed)+(change if c.side=="Vince" else -change))
+			choices.append({"id":"bold" if bold else "modest","label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed,"enabled":true})
+	else:
+		summary="All right. We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
+		choices.append({"id":"deal","label":"Take $%d" % deal.price if c.side=="Vince" else "Pay $%d" % deal.price,"enabled":c.side=="Vince" or run.bankroll>=int(deal.price)})
+	choices.append({"id":"leave","label":"Walk away","enabled":true})
+	return {"id":entry.event_id,"display_name":"Vince · Swap table","summary":summary,"choices":choices}
+
+func resolve_haggle(entry: Dictionary,choice: String) -> void:
+	var c: Dictionary=entry.context
+	var run: RunState=host.run_state
+	var option:=haggle_option(entry)
+	if not option.choices.any(func(row):return row.id==choice and row.enabled):return
+	if choice in ["bold","modest"]:
+		Trade.Terms.negotiate(run,c.id,c.side,c.period,c.listed,choice=="bold")
+	else:
+		run.complete_talk_event_resolution(entry.event_id)
+		if choice=="deal":
+			var price:=_quote(c.id,c.side)
+			if c.side=="Box": host._show_message(Stock.buy_box(run,c.id,price,c.period,host.library.scratch_ticket_types,resolver))
+			else: host._show_message(Trade.transact(run,c.id,c.side,price,c.period,host.library.scratch_ticket_types))
+			host._save_new_print_discoveries()
+	host._autosave_foundation_run("Negotiation saved.")
+	host._refresh_talk_dock()
+	host._refresh()
+	if choice in ["leave","deal"] and location()=="Swap Table":open_table()

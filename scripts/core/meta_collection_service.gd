@@ -350,12 +350,19 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 		var id := str(int(bag.instance_id))
 		if shelf.container_leases.has(id):
 			if shelf.container_leases[id] != token:
-				reservations.append(Collectibles.instance_key(profile, bag.instance_id))
+				reservations.append(Collectibles.instance_key(profile, bag.get("vendor_key",bag.instance_id)))
 			elif cargo.has(id):
 				assets.append(Collectibles.record(profile, "container", bag, "in_run"))
 		else:
 			var place := "packed" if shelf.container_packed.has(id) else "sealed"
 			assets.append(Collectibles.record(profile, "container", bag, place))
+	for key in cargo:
+		var bag: Dictionary = cargo[key]
+		if str(bag.get("vendor_key",""))==str(key) and not shelf.container_returns.has(str(key)):
+			assets.append(Collectibles.record(profile,"container",bag,"in_run"))
+	for key in owned:
+		if not shelf.copies.has(key):
+			assets.append(Collectibles.record(profile,"ticket",owned[key],"in_run"))
 	for item: Dictionary in owned_instances():
 		var place := "loadout" if packed_items.has(int(item.instance_id)) else "home"
 		assets.append(Collectibles.record(profile, "item", item, place))
@@ -505,6 +512,7 @@ func open_bag(instance_id: int) -> Dictionary:
 	rolled["source"] = str(bag.get("source", "bag"))
 	rolled["source_id"] = str(bag.get("source_id", ""))
 	rolled["source_bag_instance_id"] = instance_id
+	if bag.has("vendor_key"): rolled["source_vendor_key"]=bag.vendor_key
 	rolled["source_rng_seed"] = str(bag.get("rng_seed", ""))
 	var granted := grant_instance(rolled)
 	var children := []
@@ -513,6 +521,7 @@ func open_bag(instance_id: int) -> Dictionary:
 		var wrapper := TicketCollection.metadata("pack", key, bag.edition)
 		wrapper["source"] = bag.display_name
 		wrapper["source_bag_instance_id"] = instance_id
+		if bag.has("vendor_key"): wrapper["source_vendor_key"]=bag.vendor_key
 		wrapper["opening_seed"] = "%s/pack%d" % [bag.get("opening_seed", "%s/%d" % [bag.rng_seed, instance_id]), i]
 		wrapper["guaranteed_foil"] = product == "booster" and i == RunState.text_to_seed(str(bag.rng_seed) + "/foil") % child_count
 		if wrapper.guaranteed_foil:

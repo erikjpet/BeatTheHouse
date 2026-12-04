@@ -27,6 +27,10 @@ func _run() -> void:
 	var env := {"id": "test_machine", "world_node_id": "gas_station_casino", "display_name": "Gas Station", "archetype_id": "gas_station_casino", "entered_game_clock_minutes": 720, "game_states": {}, "game_ids": ["scratch_tickets"]}
 	run.current_environment = env
 	var machine: Dictionary = game.generate_environment_state(run, env, run.create_rng("stock"))
+	var boundary := int(machine.next_restock_absolute_minute)
+	while boundary-Trade.Terms.LEAD-1<run.game_clock_minutes or not Trade.Terms.delivery(run,boundary): boundary+=Trade.Terms.PERIOD
+	run.advance_game_clock_minutes(boundary-Trade.Terms.LEAD-1-run.game_clock_minutes)
+	machine.next_restock_absolute_minute=boundary
 	for row: Dictionary in machine.stock:
 		row.remaining = 0
 	machine.stock[1].remaining = 5
@@ -47,7 +51,7 @@ func _run() -> void:
 	machine.scalper_present = false
 	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
 	machine = env.game_states.scratch_tickets
-	machine.scalper_present = true
+	run.advance_game_clock_minutes(1)
 	game.advance_line(run, env, 0.3, true, 0)
 	check(run.suspicion_level() - heat == 10 and machine.stock[1].remaining == 5, "Front of line lost priority or ten-second Heat rate")
 	game._resolve_purchase(10, run, env, run.create_rng("order"), {"scratch_stock_index": 1, "scratch_buy_quantity": 2})
@@ -61,6 +65,13 @@ func _run() -> void:
 	check(env.game_states.scratch_tickets.tray_stack.size() == 2, "Early pickup")
 	game.advance_line(run, env, 0.01, true, 3000)
 	game.surface_action_command("scratch_collect_tray", 0, false, {}, run, env)
+	run.advance_game_clock_minutes(Trade.Terms.LEAD)
+	game.advance_line(run,env,0.001,true,3000)
+	machine=env.game_states.scratch_tickets
+	# Leave exactly three prints on the shelf to measure three complete lifts.
+	for row: Dictionary in machine.stock: row.remaining=0
+	machine.stock[1].remaining=3
+	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
 	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
 	machine = env.game_states.scratch_tickets
 	check(machine.line == "behind", "Vince should lead after checkout")
@@ -167,11 +178,11 @@ func test_market(app, run: RunState, id: String) -> void:
 	app.run_state = run
 	app.back_to_environment()
 	app._refresh()
-	check(app.ticket_desk.location() == "Swap Table" and app.ticket_desk.entry.visible, "Public-floor Swap Table access")
+	check(app.ticket_desk.location() == "Swap Table" and app.environment_canvas.ticket_desk_mode == "Swap Table", "Public-floor Swap Table access")
 	app.ticket_desk.open()
-	check(app.ticket_desk.visible and app.ticket_desk.rows.get_child_count() > 5, "Swap Table presentation")
+	check(app.ticket_desk.table_open() and not app.ticket_desk.table_view.glass.is_empty(), "Swap Table presentation")
 	await _capture("swap-table")
-	app.ticket_desk.hide()
+	app.ticket_desk.table_window.hide()
 	var ticket: Dictionary = Trade.owned(run).get(id, {})
 	check(not ticket.is_empty(), "Exact purchased copy missing from collection")
 	if ticket.is_empty(): return
@@ -191,7 +202,9 @@ func test_market(app, run: RunState, id: String) -> void:
 	run.advance_game_clock_minutes(30)
 	check(Trade.set_for(run).want == next, "Posted collector request changed")
 	var actual: Dictionary = run.narrative_flags[Trade.BINDER].values()[0]
-	var ask := Trade.offer(run, actual, app.library.scratch_ticket_types[1], "Ask")
+	if Trade.Terms.trip(run)>=0: run.advance_game_clock_minutes(Trade.Terms.PERIOD+Trade.Terms.RETURN+1)
+	var definition: Dictionary = app.library.scratch_ticket_types.filter(func(row):return row.id==actual.type_id)[0]
+	var ask := Trade.offer(run, actual, definition, "Ask")
 	Trade.transact(run, actual.copy_id, "Ask", ask, int(Trade.set_for(run).period), app.library.scratch_ticket_types)
 	check(Trade.owned(run).has(actual.copy_id) and not run.narrative_flags[Trade.BINDER].has(actual.copy_id), "Binder sale fabricated a copy")
 
@@ -295,10 +308,10 @@ func test_live_machine(app) -> void:
 	machine.stock[0].remaining = 2
 	machine.scalper_visit_token = game._scratch_visit_token(run, run.current_environment)
 	machine.scalper_present = false
+	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+2-run.game_clock_minutes,Trade.Terms.PERIOD))
 	check(app.enter_game("scratch_tickets"), "Could not open live cabinet")
-	app._on_game_surface_action("scratch_wait", 0, false)
 	machine = run.current_environment.game_states.scratch_tickets
-	check(machine.get("line") == "front", "Wait action not routed through host")
+	check(machine.get("line") == "front", "Opening the cabinet did not join the line")
 	app.continuous_environment_clock_enabled = true
 	var start := run.suspicion_level()
 	# The off-screen graphics worker simulates a foreground window for this clock test.

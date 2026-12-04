@@ -107,6 +107,9 @@ func _run() -> void:
 		return
 	var env := EnvironmentInstance.from_archetype(app.library.environment_archetype("small_underground_casino"), 0, run.create_rng("economy-club"), app.library, run.challenge_config).to_dict()
 	run.set_environment(env)
+	# Schedule the consignment while Vince is at his table for the next two minutes.
+	var hours := Paper.Trade.Terms
+	run.advance_game_clock_minutes(posmod(hours.gas_phase(run)+hours.RETURN-run.game_clock_minutes,hours.PERIOD))
 	var token: String = run.narrative_flags.scratch_run_token
 	var backup := RunState.new()
 	backup.from_dict(run.to_dict())
@@ -122,12 +125,12 @@ func _run() -> void:
 		period = int(Paper.Trade.set_for(run).period)
 		quote = Cargo.bid(run, cargo[str(pack.instance_id)], types, resolver)
 	app.ticket_desk.open()
-	var previous_clock: Label = app.ticket_desk.market_clock
-	var old_text := previous_clock.text
+	var previous_table: Control = app.ticket_desk.table_view
+	var old_text: String = previous_table.clock_text
 	run.advance_game_clock_minutes(1)
 	app.ticket_desk.tick_market(run)
-	check(app.ticket_desk.market_clock == previous_clock and previous_clock.text != old_text, "An unchanged bid replaced the focused trading controls")
-	app.ticket_desk.hide()
+	check(app.ticket_desk.table_view == previous_table and previous_table.clock_text != old_text, "An unchanged bid replaced the focused trading controls")
+	app.ticket_desk.table_window.hide()
 	Cargo.sell(run, str(pack.instance_id), quote + 1, period, types, resolver)
 	check(run.bankroll == cash, "Stale sealed quote spent")
 	var sale_result := Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)

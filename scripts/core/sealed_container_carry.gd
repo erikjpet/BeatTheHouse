@@ -32,6 +32,10 @@ static func reconcile(service: MetaCollectionService, run: RunState) -> bool:
 	var token: String = run.narrative_flags.scratch_run_token
 	var changed := false
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
+	for key in cargo.keys():
+		if cargo[key].has("vendor_key") and shelf.container_returns.has(str(key)):
+			cargo.erase(key)
+			changed = true
 	for id: String in run.narrative_flags.get(LOANS, []):
 		if shelf.container_leases.get(id, "") == token:
 			continue
@@ -49,6 +53,14 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
 	var token := str(run.narrative_flags.get("scratch_run_token", ""))
 	var changed := false
+	if run.run_status == RunState.RUN_STATUS_ENDED:
+		for id in cargo:
+			var box: Dictionary = cargo[id]
+			if str(box.get("vendor_key",""))!=str(id) or shelf.container_returns.has(str(id)): continue
+			var grant := service.grant_bag(int(box.bagdef_id),str(box.rng_seed),box)
+			if not grant.is_empty():
+				shelf.container_returns[str(id)] = true
+				changed = true
 	for id: String in run.narrative_flags.get(LOANS, []):
 		if shelf.container_leases.get(id, "") != token:
 			continue
@@ -82,6 +94,7 @@ static func bid(run: RunState, bag: Dictionary, definitions: Array, resolver: Co
 static func sell(run: RunState, id: String, displayed: int, period: int, definitions: Array, resolver: CollectionItemResolver) -> String:
 	if run.is_terminal() or run.current_environment.get("archetype_id") != "small_underground_casino" or run.current_environment.get("current_layer_id") != "club":
 		return "Bring the container to the Punchline Swap Table."
+	if Trade.Terms.trip(run)>=0: return "Vince has stepped out."
 	var desk := Trade.set_for(run)
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
 	if not cargo.has(id) or period != int(desk.period) or desk.used.has("sealed"):

@@ -52,15 +52,16 @@ static func record(profile: String, kind: String, asset: Dictionary, custody: St
 	var paper := kind == "ticket"
 	var definition := ticket_definition(asset) if paper else wrapper_definition(asset) if kind == "container" else int(asset.get("itemdef_id", 0))
 	var key := instance_key(profile, asset.get("copy_id", "") if paper else asset.get("instance_id", 0), paper)
+	if kind=="container" and asset.has("vendor_key"): key=instance_key(profile,asset.vendor_key)
 	var props := {}
-	for field in ["type_id", "edition", "serial", "foil", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
+	for field in ["type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
 		if asset.has(field):
 			props[field] = asset[field]
 	if paper:
 		props["paper_condition"] = preload("res://scripts/core/scratch_ticket_trade.gd").condition(asset)
-	var parent := int(asset.get("source_bag_instance_id", 0))
+	var parent := str(asset.get("source_vendor_key",asset.get("source_bag_instance_id","")))
 	return {"asset_id": key, "itemdefid": definition, "kind": kind, "custody": custody,
-		"quantity": 1, "authority": "local", "parent_asset_id": instance_key(profile, parent) if parent > 0 else "",
+		"quantity": 1, "authority": "local", "parent_asset_id": instance_key(profile, parent) if not parent.is_empty() and parent!="0" else "",
 		"properties": props}
 
 
