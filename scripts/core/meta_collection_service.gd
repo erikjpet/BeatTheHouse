@@ -440,9 +440,10 @@ func ticket_capacity() -> int:
 	return 12 + storage_slots()
 
 
-func buy_ticket_product(product: String) -> String:
+func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	var shelf := ticket_shelf()
-	if not TicketCollection.PRODUCTS.has(product) or int(shelf.sal.get(product, 0)) < 1:
+	var sku := series + "/" + product
+	if not TicketCollection.Series.SETS.has(series) or not TicketCollection.PRODUCTS.has(product) or int(shelf.sal.get(sku, 0)) < 1:
 		return "Sold out."
 	var price := int(TicketCollection.PRODUCTS[product].price)
 	if int(_store.gold_balance) < price:
@@ -451,10 +452,10 @@ func buy_ticket_product(product: String) -> String:
 	if options.is_empty():
 		return "Sal has no stock."
 	var seed_key := "sal/%d" % int(_store.next_instance_id)
-	var wrapper := TicketCollection.metadata(product, seed_key)
+	var wrapper := TicketCollection.metadata(product, seed_key,"",series)
 	wrapper["source"] = "Sal"
 	grant_bag(int(options[0].itemdef_id), seed_key, wrapper)
-	shelf.sal[product] = int(shelf.sal[product]) - 1
+	shelf.sal[sku] = int(shelf.sal[sku]) - 1
 	add_gold(-price)
 	return "%s added to your Bag Shelf." % wrapper.display_name
 
@@ -479,10 +480,10 @@ func open_bag(instance_id: int) -> Dictionary:
 	if bag.has("product") and not TicketCollection.PRODUCTS.has(product):
 		return {"ok": false, "message": "This sealed product needs a newer catalog."}
 	if product == "pack":
-		if shelf.copies.size() + 3 > ticket_capacity():
-			return {"ok": false, "message": "Make room for three copies on the Ticket Shelf."}
+		if shelf.copies.size() + TicketCollection.Series.PACK_SIZE > ticket_capacity():
+			return {"ok": false, "message": "Make room for two copies on the Ticket Shelf."}
 		var prints := TicketCollection.mint_pack(bag)
-		if prints.size() != 3:
+		if prints.size() != TicketCollection.Series.PACK_SIZE:
 			return {"ok": false, "message": "The ticket edition is unavailable."}
 		var names: Array[String] = []
 		for ticket: Dictionary in prints:
@@ -491,7 +492,7 @@ func open_bag(instance_id: int) -> Dictionary:
 		bags.remove_at(bag_index)
 		_store.unopened_bags = bags
 		_rebuild_owned_instance_index()
-		return {"ok": true, "bag": bag, "tickets": prints, "definition": {"display_name": str(bag.edition) + " ticket pack", "tier": "blue"}, "message": "\n".join(names)}
+		return {"ok": true, "bag": bag, "tickets": prints, "definition": {"display_name": bag.display_name, "tier": "blue"}, "message": "\n".join(names)}
 	if not can_accept_owned_instance():
 		return {"ok": false, "message": "No room for another collection item."}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
@@ -1139,7 +1140,8 @@ func generate_and_insert_sal_stock(run_receipt: String) -> Dictionary:
 		streams["sal_resale_replacement"] = replacement_rng.snapshot()
 		replaced = JsonCoerceScript._copy_dict(slots[slot_index])
 	var sealed_stock: Dictionary = ticket_shelf().sal
-	var restock: String = TicketCollection.PRODUCTS.keys()[RunState.text_to_seed(receipt) % 3]
+	var listings := sealed_stock.keys()
+	var restock: String = listings[RunState.text_to_seed(receipt) % listings.size()]
 	sealed_stock[restock] = mini(3, int(sealed_stock.get(restock, 0)) + 1)
 	listing["slot_index"] = slot_index
 	slots[slot_index] = listing
@@ -1659,6 +1661,7 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	normalized["schema_version"] = SCHEMA_VERSION
 	normalized["owned_instances"] = _normalized_instances(normalized.get("owned_instances", []))
 	normalized["unopened_bags"] = _normalized_bags(normalized.get("unopened_bags", []))
+	for bag: Dictionary in normalized.unopened_bags: TicketCollection.refresh_legacy(bag)
 	# Backfill known legacy assets from existing records. The album survives disposal.
 	var album: Dictionary = normalized.ticket_shelf.discovered_assets
 	for item: Dictionary in normalized.owned_instances:

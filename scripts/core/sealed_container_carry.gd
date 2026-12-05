@@ -23,6 +23,7 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 		shelf.container_leases[id] = run.narrative_flags.scratch_run_token
 		shelf.container_packed.erase(entry)
 		cargo[id] = {"instance_id": int(id), "display_name": bag.get("display_name", "Collection bag"),
+			"series":bag.get("series",Paper.Series.LEGACY), "edition":bag.get("edition",""),
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
 		loans.append(id)
 	run.narrative_flags[CARGO] = cargo
@@ -35,6 +36,7 @@ static func carried_wrapper(service: MetaCollectionService, run: RunState, id: S
 	if bag.is_empty(): return {}
 	var shelf := service.ticket_shelf()
 	if str(bag.get("vendor_key","")) == id:
+		Paper.refresh_legacy(bag)
 		return {} if shelf.container_returns.has(id) else bag
 	var token: String = run.narrative_flags.get("scratch_run_token","")
 	if token.is_empty() or shelf.container_leases.get(id,"") != token: return {}
@@ -49,10 +51,10 @@ static func open_product(service: MetaCollectionService, run: RunState, id: Stri
 	var result := {"ok":true,"tickets":[],"packs":[]}
 	if bag.product == "pack":
 		var tickets := Paper.mint_pack(bag)
-		if tickets.size() != 3: return {"ok":false,"message":"The ticket edition is unavailable."}
+		if tickets.size() != Paper.Series.PACK_SIZE: return {"ok":false,"message":"The ticket edition is unavailable."}
 		for ticket: Dictionary in tickets: Trade.pocket(run,ticket)
 		result.tickets = tickets
-		result.message = "Opened three untouched tickets."
+		result.message = "Opened two untouched tickets."
 	else:
 		var contents := Paper.roll_contents(bag,resolver,RngStream.new(),true)
 		if contents.is_empty(): return {"ok":false,"message":"The box edition is unavailable."}
@@ -141,12 +143,13 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	return changed
 
 
-static func bid(run: RunState, bag: Dictionary, definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var paper := 0
-	for definition: Dictionary in definitions:
-		if str(definition.id) in Trade.TITLES:
-			paper += Market.quote_at(run, definition, minute if minute >= 0 else Market.elapsed_minutes(run))
-	var pack := maxi(1, roundi(3.0 * paper / Trade.TITLES.size()))
+	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
+	for title: String in titles:
+		var definition := Paper.Series.definition(title)
+		paper += Market.quote_at(run, definition, minute if minute >= 0 else Market.elapsed_minutes(run))
+	var pack := maxi(1, roundi(float(Paper.Series.PACK_SIZE * paper) / maxi(1,titles.size())))
 	var pool := resolver.bag_definition(int(bag.bagdef_id))
 	if pool.is_empty():
 		return 0

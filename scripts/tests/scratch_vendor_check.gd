@@ -109,7 +109,14 @@ func _run() -> void:
 	var inspect = desk.inspection
 	check(inspect.visible and inspect.item.id == sleeve.id and not app.talk_dock.visible, "Binder item skipped inspection")
 	check(inspect.price.text.contains("$%d" % desk._quote(sleeve.id,"Ask")) and inspect.attributes.text.contains("#%03d" % sleeve.serial), "Binder price or serial was missing")
-	check(app._route_topmost_modal_cancel() and desk.page == 1 and desk.table_open() and not inspect.visible, "Back did not return to the same binder page")
+	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_fixture_at(inspect.get_global_transform()*inspect.highlighted.get_center())
+	check(inspect.visible,"Pressing the highlighted ticket put it back")
+	var margin: Vector2 = inspect.get_global_transform()*(inspect.highlighted.position-Vector2(8,8))
+	click_fixture_at(margin)
+	check(desk.page == 1 and desk.table_open() and not inspect.visible,"Pressing beside a print did not return to its binder page")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","-1")
@@ -125,6 +132,16 @@ func _run() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	check(app.talk_dock.visible and app.talk_dock.option.choices.any(func(r):return str(r.id).begins_with("trade/Ask/")), "Selecting a print did not offer its price in dialogue")
+	var dock: Control = app.talk_dock
+	var outside := dock.get_global_rect().position+Vector2(5,5)
+	if dock.occupied_global_rect().has_point(outside): outside = dock.get_global_rect().end-Vector2(5,5)
+	click_fixture_at(outside)
+	check(run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll==before and desk.table_open(),"Pressing outside an offer must leave the table open without trading")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_fixture_at(fixture.global_item_rect(id).get_center())
+	click_fixture(inspect.talk)
+	await process_frame
 	app.talk_dock._complete_body_reveal()
 	await capture("vendor-talk")
 	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
@@ -181,6 +198,12 @@ func _run() -> void:
 	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.open()
+	for series: String in ["sunday","neon","roadside"]:
+		click_prop(fixture,"case_series",series)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var listings: Array = fixture.glass.filter(func(row):return row.get("box",false))
+		check(listings.size()==3 and listings.all(func(row):return row.series==series),"Case drawer did not display all three matching wrappers")
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
 	click_prop(fixture,"select",box)
 	check(inspect.visible and inspect.attributes.text.contains("sealed packs") and inspect.price.text.contains("$%d" % desk._quote(box,"Box")), "Box inspection lost sealed contents or price")
@@ -304,15 +327,15 @@ func _run() -> void:
 			await capture("pack-mat",mat)
 			mat.primary_button.pressed.emit()
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
-			check(minted.size()==3 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce three untouched prints with its foil")
-			check(mat.opening.product=="pack" and mat.opening.rewards.size()==3 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
+			check(minted.size()==2 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce two untouched prints with its foil")
+			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
 			if not mat.opening.complete:
 				while mat.opening.motion and mat.opening.progress<0.42: await process_frame
 				await capture("pack-opening",mat)
 				mat.primary_button.pressed.emit()
 			await capture("pack-contents",mat)
 			mat.primary_button.pressed.emit()
-			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal all three prints into the hand")
+			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
 			await capture("mat-hand",mat)
 			var continued := RunState.new()
@@ -324,6 +347,12 @@ func _run() -> void:
 			await process_frame
 			await RenderingServer.frame_post_draw
 			var paper: Rect2 = module.call("_ticket_scratch_rect",copy)
+			var outside_paper: Vector2 = mat.surface.get_global_transform()*mat.surface._board_to_screen(paper.position-Vector2(12,12))
+			click_fixture_at(outside_paper,mat)
+			check(mat.browsing_hand and mat.ids.has(brush_id),"Felt press lost the ticket or failed to return to the hand")
+			mat._select(mat.ids.find(brush_id))
+			await process_frame
+			await RenderingServer.frame_post_draw
 			# Use ordinary brush strokes across the physical print, including the
 			# pointer release that arrives after the final patch has auto-filed.
 			var y := paper.position.y+2.0
@@ -375,6 +404,7 @@ func _run() -> void:
 	var reloaded:=RunState.new()
 	reloaded.from_dict(run.to_dict())
 	check(Trade.Terms.trip(reloaded)==boundary and reloaded.narrative_flags[Stock.Cargo.CARGO].has(box),"Vendor trip or purchased box did not survive reload")
+	var visited_gas := run.current_environment
 	run.set_environment(env)
 	app.back_to_environment()
 	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
@@ -386,15 +416,17 @@ func _run() -> void:
 	await settle(stage)
 	check(fixture.away and fixture.exit_fraction == 1.0 and fixture.hits.all(func(h): return h.kind != "talk"), "Departed Vince still offered a conversation")
 	await capture("vendor-away")
-	var away_item: Dictionary = fixture.glass.filter(func(row): return not row.get("box",false)).front()
+	var away_item: Dictionary = fixture.glass.filter(func(row): return not row.is_empty() and not row.get("box",false)).front()
 	click_prop(fixture,"select",away_item.id)
 	check(inspect.visible and inspect.item.id == away_item.id and inspect.talk.disabled and not app.talk_dock.visible,"Unattended stock did not allow view-only inspection")
+	var parked: Dictionary = run.narrative_flags[Stock.Layout.KEY].duplicate(true)
 	var first_mark := int(away_item.price)
 	Trade.Market.record_public_win(run,away_item.type_id)
 	for i in 6:
 		if desk._quote(away_item.id,"Ask") != first_mark: break
 		Trade.Market.record_trade(run,{"copy_id":"floor-sale-%d" % i,"type_id":away_item.type_id},first_mark,"Collector")
 	desk.tick_market(run)
+	check(run.narrative_flags[Stock.Layout.KEY] == parked,"A market tick moved stock while Vince was away")
 	var current_mark: int = desk._quote(away_item.id,"Ask")
 	check(inspect.visible and inspect.item.id == away_item.id and current_mark != first_mark and inspect.price.text.contains("$%d" % current_mark), "An open inspection held a stale price after a market move")
 	click_fixture(inspect.back)
@@ -414,6 +446,34 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer","trade/Ask/%d/%d" % [Trade.set_for(run).period,desk._quote(unavailable,"Ask")])
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(run.bankroll==before and not Trade.owned(run).has(unavailable),"Unattended case sold a ticket")
+	run.advance_game_clock_minutes(boundary-run.game_clock_minutes)
+	module.call("advance_line",run,visited_gas,240.0,false,8000)
+	var due := int(run.narrative_flags.get("vince_gas_back_at",-1))
+	var purchases: Array = run.narrative_flags[Trade.BINDER].values().filter(func(t):return t.get("vendor_trip",-1)==boundary)
+	check(due>run.game_clock_minutes and not purchases.is_empty(),"Vince did not buy tickets and start his return trip")
+	if purchases.is_empty(): quit(1); return
+	var return_id := str(purchases[0].copy_id)
+	desk.receive_vendor_return(run,true)
+	check(run.narrative_flags[Stock.Layout.KEY]==parked and not Stock.Layout.on_display(run,return_id),"Machine stock appeared before Vince returned")
+	run.advance_game_clock_minutes(due-run.game_clock_minutes)
+	desk.sync_vendor_trip(run)
+	desk.receive_vendor_return(run,true)
+	var restock: Dictionary = run.narrative_flags[Stock.Layout.KEY]
+	var arrival_count: int = restock.placing.size()
+	check(arrival_count>0 and restock.placing.has(return_id) and not Stock.Layout.on_display(run,return_id),"Returning stock skipped the placement queue")
+	var resumed := RunState.new()
+	resumed.from_dict(run.to_dict())
+	check(resumed.narrative_flags[Stock.Layout.KEY]==restock and not Stock.receive_return(resumed,true),"Continue duplicated a delivery or forgot its placement progress")
+	fixture.reduced_motion = false
+	fixture._process(0.4)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await capture("vince-restocking")
+	for i in arrival_count: fixture._process(fixture.PLACE_SECONDS)
+	check(restock.placing.is_empty() and Stock.Layout.on_display(run,return_id) and not Stock.receive_return(run,true),"Vince failed to finish one placement per delivered item")
+	for section in ["glass","binder"]:
+		for slot in parked[section].size():
+			if not str(parked[section][slot]).is_empty(): check(restock[section][slot]==parked[section][slot],"Restock displaced an unsold ticket")
 	desk.close_table()
 	run.run_status=RunState.RUN_STATUS_ENDED
 	Stock.Cargo.settle(app.meta_collection_service,run)
@@ -455,7 +515,7 @@ func _run() -> void:
 			mat.size = Vector2i(470,425)
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
 			mat.primary_button.pressed.emit()
-			check(mat.opening.complete and mat.opening.product=="pack" and mat.opening.rewards.size()==3,"Reduced motion did not go straight to the awarded prints")
+			check(mat.opening.complete and mat.opening.product=="pack" and mat.opening.rewards.size()==2,"Reduced motion did not go straight to the awarded prints")
 			await process_frame
 			await capture("pack-compact",mat)
 			var home_print := str(mat.opening.rewards[1].print_data.key)
@@ -464,7 +524,7 @@ func _run() -> void:
 			mat.show_hand.pressed.emit()
 			app.meta_collection_service.load()
 			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies
-			check(app.meta_collection_service.sealed_container(int(kept_id)).is_empty() and copies.has(home_print) and copies.values().filter(func(t): return t.get("source_vendor_key","")==kept[0].vendor_key).size()==3,"Home opening did not persist exactly three copies and consume the pack")
+			check(app.meta_collection_service.sealed_container(int(kept_id)).is_empty() and copies.has(home_print) and copies.values().filter(func(t): return t.get("source_vendor_key","")==kept[0].vendor_key).size()==2,"Home opening did not persist exactly two copies and consume the pack")
 	var index: int=mat.ids.find(specimen.copy_id)
 	check(mat.visible and index>=0,"Home inventory could not inspect a shelf print")
 	if index>=0:
@@ -481,7 +541,7 @@ func _run() -> void:
 		next.narrative_flags.scratch_run_token = "MAT-NEXT"
 		Stock.Cargo.check_out(app.meta_collection_service,next,1)
 		var opening := Stock.Cargo.open_product(app.meta_collection_service,next,str(packed.instance_id),mat.resolver)
-		check(opening.ok and opening.get("tickets",[]).size()==3 and not Stock.Cargo.open_product(app.meta_collection_service,next,str(packed.instance_id),mat.resolver).ok,"Next run could not open the packed shelf copy exactly once")
+		check(opening.ok and opening.get("tickets",[]).size()==2 and not Stock.Cargo.open_product(app.meta_collection_service,next,str(packed.instance_id),mat.resolver).ok,"Next run could not open the packed shelf copy exactly once")
 		next.run_status=RunState.RUN_STATUS_ENDED
 		Stock.Cargo.settle(app.meta_collection_service,next)
 		check(app.meta_collection_service.sealed_container(int(packed.instance_id)).is_empty(),"Opened loan remained sealed at home")

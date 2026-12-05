@@ -448,8 +448,8 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	# A semantic walk pose already exists in room callers. Only consumers that
 	# explicitly provide the stride opt into the new full-body arm animation.
 	var walk_enabled := style.has("walk_stride")
-	_draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
-	_draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
+	if pose != "stock_left": _draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
+	if pose != "stock_right": _draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
 	surface.draw_rect(head, hair if bool(style.get("facing_away", false)) else skin)
 	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
 	if not faceless and not bool(style.get("facing_away", false)):

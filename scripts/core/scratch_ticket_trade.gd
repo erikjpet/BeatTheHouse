@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const EDITIONS := ["Blue", "Copper", "Ivory"]
 const TITLES := ["two_fer", "lucky_7s"]
@@ -180,6 +181,7 @@ static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buy
 static func listed_price(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
 	if definition.is_empty() or condition(ticket) != "Untouched":
 		return 0
+	if buyer=="Ask" and not Layout.on_display(run,copy_key(run,ticket)): return 0
 	var value := Market.print_price(run, ticket, Market.current_quote(run, definition), Market.elapsed_minutes(run))
 	var desk := set_for(run)
 	var used := int(desk.used.get(buyer, 0))
@@ -220,6 +222,7 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		if run.bankroll < price:
 			return "Not enough cash."
 		binder.erase(id)
+		Layout.remove_print(run,id)
 		ticket.erase("binder_sticker")
 		ticket.erase("stand_stock")
 		pocket(run, ticket)

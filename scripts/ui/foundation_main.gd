@@ -1032,8 +1032,10 @@ func _advance_run_game_clock(delta: float) -> void:
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
-	if ticket_desk != null and environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table":
-		ticket_desk.sync_vendor_trip(run_state)
+	if ticket_desk != null:
+		var watching_table := environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table"
+		ticket_desk.receive_vendor_return(run_state,watching_table)
+		if watching_table: ticket_desk.sync_vendor_trip(run_state)
 	if ticket_desk != null and ticket_desk.table_open():
 		ticket_desk.tick_market(run_state)
 	if not run_state.pending_talk_event("vince_swap_offer").is_empty():

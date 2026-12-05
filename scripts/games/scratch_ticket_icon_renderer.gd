@@ -73,7 +73,7 @@ static func _paint_validation_result(surface, ticket: Dictionary, art_frame: Rec
 
 
 static func _paint_result_icon(surface, type_id: String, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, trim: Color) -> void:
-	match type_id:
+	match preload("res://scripts/core/scratch_pack_series.gd").layout(type_id):
 		"two_fer":
 			_paint_two_fer_symbol(surface, str(spot.get("symbol", "")), rect, ink, accent, trim)
 		"lucky_7s":

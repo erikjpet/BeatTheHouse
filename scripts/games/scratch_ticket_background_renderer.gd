@@ -4,6 +4,7 @@ extends RefCounted
 # Paints ticket paper, panels, labels, and authored background regions beneath
 # symbols and foil without reading hidden prize authority.
 
+const SeriesFace := preload("res://scripts/games/scratch_series_face.gd")
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
 const CROSSWORD_GRID_RECT := Rect2(0.06, 0.32, 0.50, 0.48)
 const CROSSWORD_GRID_COLUMNS := 11
@@ -26,6 +27,9 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 	if ticket.is_empty():
 		return
 	var type_id := str(ticket.get("type_id", ""))
+	if SeriesFace.Series.PRINTS.has(type_id):
+		SeriesFace.draw(surface,type_id,art_frame)
+		return
 	# Decode each authored background the first time its ticket is painted.
 	# An empty cabinet can finish loading without decoding its ticket art.
 	if not _backgrounds.has(type_id) and BACKGROUND_PATHS.has(type_id):

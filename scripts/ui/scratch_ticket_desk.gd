@@ -12,6 +12,7 @@ var displayed_run: RunState
 var table_items := {}
 var wallet_page := 0
 var wallet_open := false
+var case_series := "roadside"
 var page := 0
 var away := false
 var host
@@ -191,11 +192,13 @@ func refresh() -> void:
 		"Sealed stock":
 			var shelf := service.ticket_shelf()
 			_line("Sal’s sealed stock · %d gold" % int(service.presentation_snapshot().gold_balance))
-			for product in Collection.PRODUCTS:
-				var spec: Dictionary = Collection.PRODUCTS[product]
-				var meta := Collection.metadata(product, "sal/%d" % int(service.presentation_snapshot().next_instance_id))
-				_line("%s · %s · %d left" % [meta.display_name, meta.contents, shelf.sal.get(product, 0)])
-				_button(_actions(), "Buy · %d gold" % int(spec.price), _buy.bind(product), int(shelf.sal.get(product, 0)) <= 0)
+			for series: String in Collection.Series.SETS:
+				_line("%s · %s" % [Collection.Series.name_of(series),Collection.lineup(series)])
+				for product: String in Collection.PRODUCTS:
+					var spec: Dictionary = Collection.PRODUCTS[product]
+					var remaining := int(shelf.sal.get(series + "/" + product,0))
+					_line("%s · %s · %d left" % [spec.name,spec.contents,remaining])
+					_button(_actions(),"Buy · %d gold" % int(spec.price),_buy.bind(product,series),remaining <= 0)
 			for bag: Dictionary in service.unopened_bags():
 				if bag.has("product"):
 					var quote := service.sale_quote("bag", int(bag.instance_id))
@@ -219,7 +222,7 @@ func _request_name(request: Dictionary) -> String:
 
 
 func _name_of(id: String) -> String:
-	for definition: Dictionary in host.library.scratch_ticket_types:
+	for definition: Dictionary in Collection.Series.catalog():
 		if definition.id == id:
 			return str(definition.display_name)
 	return id
@@ -307,14 +310,17 @@ func _album(service: MetaCollectionService) -> void:
 			discovered += 1
 	_line("%d discoveries · %d at home · %d checked out" % [discovered, inventory.assets.size(), inventory.reservations.size()])
 	_line("Current print sets · three editions, each with a foil")
-	for title: Dictionary in service.Collectibles.ticket_types():
-		var parts: Array[String] = []
-		for edition: String in Trade.EDITIONS:
-			var base := service.Collectibles.ticket_definition({"type_id": title.id, "edition": edition})
-			var plain := seen.has(str(base))
-			var foil := seen.has(str(base + 1))
-			parts.append("%s %d/2" % [edition, int(plain) + int(foil)])
-		_line("%s · %s" % [title.display_name, " · ".join(parts)])
+	for series: String in Collection.Series.SETS:
+		_line(Collection.Series.name_of(series))
+		for id: String in Collection.Series.titles(series):
+			var title := Collection.Series.definition(id)
+			var parts: Array[String] = []
+			for edition: String in Trade.EDITIONS:
+				var base := service.Collectibles.ticket_definition({"type_id": title.id, "edition": edition})
+				var plain := seen.has(str(base))
+				var foil := seen.has(str(base + 1))
+				parts.append("%s %d/2" % [edition, int(plain) + int(foil)])
+			_line("%s · %s" % [title.display_name, " · ".join(parts)])
 	_line("Discovered inventory")
 	for definition: Dictionary in definitions:
 		if seen.has(str(definition.itemdefid)):
@@ -381,9 +387,9 @@ func _pack_container(id: int) -> void:
 		_saved(host.meta_collection_service.pack_container(id))
 
 
-func _buy(product: String) -> void:
+func _buy(product: String, series: String) -> void:
 	if location() == "Sealed stock":
-		_saved(host.meta_collection_service.buy_ticket_product(product))
+		_saved(host.meta_collection_service.buy_ticket_product(product,series))
 
 
 func _sell_product(id: int) -> void:
@@ -419,15 +425,13 @@ func open_inventory(merchant: bool) -> void:
 	mat.open_mat()
 
 func _shop_sale(id: String) -> void:
-	notice.text = Stock.shop_sale(host.run_state,id,host.library.scratch_ticket_types,host._shopkeeper_available() and screen_mode=="Shop tickets")
+	notice.text = Stock.shop_sale(host.run_state,id,Collection.Series.catalog(),host._shopkeeper_available() and screen_mode=="Shop tickets")
 	host._autosave_foundation_run("Counter sale saved.")
 	host._refresh()
 	refresh()
 
 func _definition(type_id: String) -> Dictionary:
-	for row: Dictionary in host.library.scratch_ticket_types:
-		if row.id==type_id: return row
-	return {}
+	return Collection.Series.definition(type_id)
 
 func _install_table() -> void:
 	if table_view != null: return
@@ -437,16 +441,34 @@ func _install_table() -> void:
 	table_view.vendor_character = host.library.character("vince_ticket_scalper")
 	host.room_focus_stage.install_table(table_view)
 	table_view.touch.connect(_table_touch)
+	table_view.item_placed.connect(_placed)
 	inspection = host.room_focus_stage.inspection
 	inspection.put_back.connect(step_back)
 	inspection.discuss.connect(_discuss_inspected.bind(false))
 	inspection.other_buyers.connect(_discuss_inspected.bind(true))
 
 
+func receive_vendor_return(run: RunState, watching: bool) -> void:
+	if Stock.receive_return(run,watching):
+		if watching: _vendor_display(run)
+		host._autosave_foundation_run("Vince returned from the machine.")
+
+
+func _placed(id: String) -> void:
+	var run: RunState = host.run_state
+	if run != displayed_run or not run.narrative_flags.has(Stock.Layout.KEY): return
+	var queue: Array = run.narrative_flags[Stock.Layout.KEY].placing
+	if queue.is_empty() or queue.front() != id: return
+	queue.pop_front()
+	_vendor_display(run)
+	if queue.is_empty(): host._autosave_foundation_run("Vince finished stocking the table.")
+
+
 func sync_vendor_trip(run: RunState) -> void:
 	if table_view == null: return
 	var trip := Trade.Terms.trip(run)
 	table_view.away = trip >= 0
+	table_view.reduced_motion = host._reduce_motion_enabled()
 	table_view.exit_fraction = clampf(float(run.game_clock_minutes - trip + Trade.Terms.LEAD) / 4.0, 0, 1) if trip >= 0 else 0.0
 	table_view.queue_redraw()
 
@@ -499,12 +521,15 @@ func _stock_table(run: RunState) -> void:
 	if displayed_run != run:
 		inspection.clear()
 		displayed_run = run
+		case_series = "roadside"
 		wallet_open = false
 		page = 0
 		wallet_page = 0
-	if not run.narrative_flags.has(Stock.BOXES):
+	if not run.narrative_flags.get("scratch_vendor_series",false):
 		Stock.prepare(run, host._game_module_for_id("scratch_tickets"), host.library.scratch_ticket_types)
 		host._autosave_foundation_run("Vince’s stock saved.")
+	if Stock.arrange_first_display(run): host._autosave_foundation_run("Vince’s display saved.")
+	receive_vendor_return(run,true)
 	_vendor_display(run)
 
 
@@ -514,10 +539,11 @@ func _vendor_display(run: RunState) -> void:
 	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0
-	var glass: Array=[]
+	var glass: Array=[{},{},{}]
 	var binder: Array=[]
 	var wallet: Array=[]
-	var singles: Array=[]
+	var layout: Dictionary = run.narrative_flags.get(Stock.Layout.KEY,{})
+	if layout.is_empty(): return
 	table_items.clear()
 	var tickets: Dictionary=run.narrative_flags.get(Trade.BINDER,{})
 	var boxes: Dictionary=run.narrative_flags.get(Stock.BOXES,{})
@@ -525,7 +551,8 @@ func _vendor_display(run: RunState) -> void:
 		var box: Dictionary=boxes[id]
 		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box")}
 		_box_attributes(row,box)
-		glass.append(row)
+		if row.series == case_series or (row.series == Collection.Series.LEGACY and case_series == "roadside"):
+			glass[Stock.FORMATS.find(row.product)] = row
 		table_items[id]=row
 	var owned:=Trade.owned(run)
 	for pool: Dictionary in [tickets,owned]:
@@ -549,21 +576,20 @@ func _vendor_display(run: RunState) -> void:
 			if player_owned:
 				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
 				wallet.append(row)
-			elif ticket.has("binder_sticker"):binder.append(row)
-			else:singles.append(row)
-	singles.sort_custom(func(a,b):return a.value>b.value if a.value!=b.value else a.id<b.id)
-	for row in singles:
-		if glass.size()<6:glass.append(row)
-		else:binder.append(row)
+	for id: String in layout.glass:
+		glass.append(table_items.get(id,{}) if tickets.has(id) else {})
+	for id: String in layout.binder:
+		binder.append(table_items.get(id,{}) if tickets.has(id) else {})
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
-		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":0 if desk.used.has("sealed") else Stock.Cargo.bid(run,box,host.library.scratch_ticket_types,resolver)}
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":0 if desk.used.has("sealed") else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)}
 		_box_attributes(row,box)
 		table_items[id]=row
 		wallet.append(row)
-	binder.sort_custom(func(a,b):return RunState.text_to_seed(a.id+"/sleeve")<RunState.text_to_seed(b.id+"/sleeve"))
+	table_view.set_restock(run,layout.placing,table_items)
 	page=clampi(page,0,maxi(0,ceili(float(binder.size()) / Display.BINDER_CAPACITY)-1))
 	wallet_page=clampi(wallet_page,0,maxi(0,ceili(wallet.size()/6.0)-1))
+	table_view.case_series=case_series
 	table_view.glass=glass
 	table_view.sleeves=binder
 	table_view.wallet=wallet
@@ -583,6 +609,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
 		if not held.is_empty(): wrapper = held
 	var product: Dictionary = Collection.PRODUCTS.get(row.product,{})
+	row.series = wrapper.get("series",Collection.Series.LEGACY)
 	row.contents = wrapper.get("contents",product.get("contents","One rolled collection item"))
 	row.edition = wrapper.get("edition","")
 	row.grade = str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
@@ -605,6 +632,10 @@ func _table_touch(kind: String,id: String) -> void:
 	if not table_open() or not host.run_state.pending_talk_event("vince_swap_offer").is_empty(): return
 	if inspection.visible: return
 	match kind:
+		"case_series":
+			if Collection.Series.SETS.has(id):
+				case_series = id
+				_vendor_display(host.run_state)
 		"leave": step_back()
 		"page", "wallet_page": _turn_page(int(id))
 		"wallet":
@@ -619,7 +650,7 @@ func _table_touch(kind: String,id: String) -> void:
 func _quote(id: String,side: String,base: bool=false) -> int:
 	var run: RunState=host.run_state
 	if side=="Box":
-		var listed:=Stock.box_price(run,id,host.library.scratch_ticket_types,resolver)
+		var listed:=Stock.box_price(run,id,Collection.Series.catalog(),resolver)
 		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
 	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
 	var ticket: Dictionary=pool.get(id,{})
@@ -649,7 +680,7 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 func _reference(id: String, side: String, minute: int) -> int:
 	var run: RunState = host.run_state
 	if side == "Box":
-		return Stock.box_price(run, id, host.library.scratch_ticket_types, resolver, minute)
+		return Stock.box_price(run, id, Collection.Series.catalog(), resolver, minute)
 	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})
 	var ticket: Dictionary = catalog.get(id, {})
 	if ticket.is_empty():
@@ -698,7 +729,7 @@ func _direct_quote(id: String, side: String) -> int:
 	if side == "Cargo":
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO, {}).get(id, {})
 		if box.is_empty() or Trade.set_for(run).used.has("sealed"): return 0
-		return Stock.Cargo.bid(run, box, host.library.scratch_ticket_types, resolver)
+		return Stock.Cargo.bid(run, box, Collection.Series.catalog(), resolver)
 	return _quote(id,side)
 
 
@@ -761,7 +792,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			choices.append(_response("details","Inspect the item"))
 			if c.side == "Vince": choices.append(_response("visitors","Check other bids"))
 	if choices.size() < 4: choices.append(_response("leave","Keep browsing"))
-	return {"id":"vince_swap_offer","display_name":"Swap table","summary":summary,"choices":choices}
+	return {"id":"vince_swap_offer","background_choice":"leave" if not str(c.get("id","")).is_empty() else "","display_name":"Swap table","summary":summary,"choices":choices}
 
 
 func haggle_option(entry: Dictionary) -> Dictionary:
@@ -788,14 +819,14 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 		var movement := _price_talk(c, live)
 		if not movement.is_empty(): summary = movement + " " + summary
 	choices.append({"id":"leave", "label":"Walk away", "enabled":true})
-	return {"id":entry.event_id, "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
+	return {"id":entry.event_id, "background_choice":"leave" if not str(c.get("id","")).is_empty() else "", "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
 
 
 func resolve_haggle(entry: Dictionary, choice: String) -> void:
 	var c: Dictionary = entry.context
 	var run: RunState = host.run_state
 	var option := haggle_option(entry)
-	if not option.choices.any(func(row): return row.id == choice and row.enabled):
+	if choice != option.get("background_choice",null) and not option.choices.any(func(row): return row.id == choice and row.enabled):
 		host._refresh_talk_dock()
 		return
 	if choice in ["leave", "exit"]:
@@ -813,9 +844,9 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var price := int(choice.get_slice("/",3))
 		var result: String
 		match side:
-			"Box": result = Stock.buy_box(run,c.id,price,period,host.library.scratch_ticket_types,resolver)
-			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,host.library.scratch_ticket_types,resolver)
-			_: result = Trade.transact(run,c.id,side,price,period,host.library.scratch_ticket_types)
+			"Box": result = Stock.buy_box(run,c.id,price,period,Collection.Series.catalog(),resolver)
+			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,Collection.Series.catalog(),resolver)
+			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
 		_trade_receipt(run,result)
 		return
 	var live := _live_offer(c)
@@ -830,7 +861,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
 			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
 		if accepting:
-			var message := Stock.buy_box(run, c.id, deal.price, live.period, host.library.scratch_ticket_types, resolver) if c.side == "Box" else Trade.transact(run, c.id, c.side, deal.price, live.period, host.library.scratch_ticket_types)
+			var message := Stock.buy_box(run, c.id, deal.price, live.period, Collection.Series.catalog(), resolver) if c.side == "Box" else Trade.transact(run, c.id, c.side, deal.price, live.period, Collection.Series.catalog())
 			_trade_receipt(run,message)
 			return
 		else:

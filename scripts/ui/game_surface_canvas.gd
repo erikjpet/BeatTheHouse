@@ -1211,6 +1211,12 @@ func _activate_surface_at_position(position: Vector2, confirm_requested: bool) -
 			accept_event()
 			return
 
+	# Only a new press that missed the physical print can put it back. Drag releases
+	# stay with the foil, including when a stroke ends in the letterbox.
+	if state.get("scratch_single_focus",false):
+		accept_event()
+		surface_action.emit("unfocus_scratch_item",0,false)
+
 
 func _emit_captured_surface_pointer(phase: String, screen_position: Vector2) -> void:
 	if captured_surface_action.is_empty():

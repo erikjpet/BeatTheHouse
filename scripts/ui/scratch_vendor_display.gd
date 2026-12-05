@@ -1,6 +1,7 @@
 extends Control
 
 signal touch(kind: String, id: String)
+signal item_placed(id: String)
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const SIZE := Vector2(1000,600)
 const TOP_MARGIN := 80.0
@@ -11,6 +12,9 @@ const VENDOR_FOOT := Vector2(539,273)
 var room: PixelSceneCanvas
 var vendor_character: Dictionary
 var browsing := false
+const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
+var case_series := "roadside"
 var glass: Array = []
 var sleeves: Array = []
 var wallet: Array = []
@@ -21,6 +25,15 @@ var away := false
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
+var restock_run: RunState
+var placement_queue: Array = []
+var stock_items := {}
+var destinations := {}
+var held_id := ""
+var placing_time := 0.0
+var reduced_motion := false
+const PLACE_SECONDS := 1.12
+const STOCK_PILE := Vector2(525,171)
 var turn_direction := 0
 var turn_elapsed := 0.0
 const TURN_SECONDS := 0.24
@@ -53,14 +66,21 @@ func _draw() -> void:
 	draw_rect(CHAIR.grow(-7),Color("#744458"))
 	var foot := VENDOR_FOOT
 	if away: foot += Vector2(383,-13) * exit_fraction
+	var stocking := not away and not placement_queue.is_empty()
+	var pose := "idle"
+	if stocking:
+		pose = "stock_left" if _into_case(str(placement_queue.front())) else "stock_right"
+		foot += _reach_offset()
 	if not away or exit_fraction < 1.0:
-		room._draw_character_actor_member({"id":"fixture:swap_table"}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, self)
+		room._draw_character_actor_member({"id":"fixture:swap_table","pose":pose}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, self)
+	destinations.clear()
 	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
 	_cloth()
 	_case()
 	_binder()
 	_draw_page_turn()
 	_wallet()
+	_draw_placement()
 	if not browsing and room.room_guides_visible():
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
@@ -113,6 +133,15 @@ func _case() -> void:
 		draw_rect(Rect2(x,y,20,17),Color("#302e34"))
 		draw_rect(Rect2(x+3,y,14,11),Color("#bdaf93"))
 		draw_rect(Rect2(x+7,y+4,6,5),Color("#58515a"))
+
+	if browsing:
+		var x := 58.0
+		for id: String in Series.SETS:
+			var tab := Rect2(x,352,148,22)
+			draw_rect(tab,Series.SETS[id].tint.darkened(0.08 if id == case_series else 0.58))
+			draw_string(ThemeDB.fallback_font,tab.position+Vector2(0,16),Series.name_of(id),HORIZONTAL_ALIGNMENT_CENTER,tab.size.x,14,Color("#22212b") if id == case_series else Color("#fff2d6"))
+			_hit(tab,"case_series",id)
+			x += 152
 
 
 func _binder() -> void:
@@ -180,6 +209,9 @@ func _wallet() -> void:
 
 
 func _item(item: Dictionary, slot: Rect2) -> void:
+	if item.is_empty(): return
+	destinations[item.id] = slot
+	if placement_queue.has(item.id): return
 	var art_rect := ItemArt.draw(self,item,slot.grow(-2),true)
 	if browsing:
 		_hit(slot,"select",item.id)
@@ -217,11 +249,85 @@ func turn_sheet(direction: int) -> void:
 	turn_elapsed = 0.0
 	queue_redraw()
 
+func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
+	if restock_run != run or not queue.has(held_id):
+		held_id = ""
+		placing_time = 0.0
+	restock_run = run
+	placement_queue = queue
+	stock_items = items
+
+
 func _process(delta: float) -> void:
-	if turn_direction == 0: return
-	turn_elapsed += delta
-	if turn_elapsed >= TURN_SECONDS: turn_direction = 0
+	if turn_direction != 0:
+		turn_elapsed += delta
+		if turn_elapsed >= TURN_SECONDS: turn_direction = 0
+		queue_redraw()
+	if placement_queue.is_empty() or away: return
+	var id := str(placement_queue.front())
+	if held_id != id:
+		held_id = id
+		placing_time = 0.0
+	placing_time += delta
+	var duration := 0.18 if reduced_motion else PLACE_SECONDS
+	if placing_time >= duration:
+		held_id = ""
+		placing_time = 0.0
+		item_placed.emit(id)
 	queue_redraw()
+
+
+func _into_case(id: String) -> bool:
+	return stock_items.get(id,{}).get("box",false) or (restock_run.narrative_flags[Layout.KEY].glass as Array).has(id)
+
+
+func _stock_slot(id: String) -> Rect2:
+	var edge := Vector2(438,164) if _into_case(id) else Vector2(729,173)
+	return destinations.get(id,Rect2(edge,Vector2(50,40)))
+
+
+func _reach_offset() -> Vector2:
+	if placement_queue.is_empty() or reduced_motion: return Vector2.ZERO
+	var t := clampf(placing_time/PLACE_SECONDS,0,1)
+	var reach := smoothstep(0.20,0.75,t)*(1.0-smoothstep(0.75,1.0,t))
+	var to := _stock_slot(str(placement_queue.front())).get_center()-STOCK_PILE
+	return Vector2(clampf(to.x*0.57,-188,165),clampf(to.y*0.22,0,32))*reach
+
+
+func _draw_placement() -> void:
+	if away or placement_queue.is_empty(): return
+	var id := str(placement_queue.front())
+	var item: Dictionary = stock_items.get(id,{})
+	if item.is_empty(): return
+	var shoulder := VENDOR_FOOT + _reach_offset() + Vector2(-24 if _into_case(id) else 24,-45)*VENDOR_SCALE
+	var home := shoulder + Vector2(6,68)
+	var pile := STOCK_PILE
+	# Off-page sheets and the other case drawers receive their paper at the opening.
+	var slot := _stock_slot(id)
+	var end := slot.get_center()
+	var t := clampf(placing_time / (0.18 if reduced_motion else PLACE_SECONDS),0,1)
+	var travel := smoothstep(0.20,0.75,t)
+	var pos := pile.lerp(end,travel)
+	if not reduced_motion: pos.y -= sin(travel*PI)*38
+	for layer in mini(3,placement_queue.size()):
+		draw_rect(Rect2(pile+Vector2(-17+layer,2-layer*2),Vector2(33,9)),Color("#eadabe").darkened(layer*0.10))
+	var wrist := home.lerp(pile,smoothstep(0.0,0.20,t)) if t<0.20 else pos if t<0.75 else end.lerp(home,smoothstep(0.75,1.0,t))
+	var elbow := shoulder.lerp(wrist,0.52)+Vector2(8,18)
+	var model: Dictionary = vendor_character.get("model",{})
+	var jacket := Color(str(model.get("jacket_color","#25223d")))
+	var skin := Color(str(model.get("skin_color","#9b684f")))
+	var seam := Color(str(model.get("accent_color","#ef476f"))).darkened(0.55)
+	var arm := PackedVector2Array([shoulder,elbow,wrist])
+	draw_polyline(arm,VisualStyle.DARK,20,true)
+	draw_polyline(arm,jacket,15,true)
+	draw_polyline(arm,seam,4,true)
+	var physical := ItemArt.physical_size(item)
+	var fitted := ItemArt.Regions.art_frame(slot.grow(-2),physical)
+	var draw_size := (physical*0.62).lerp(fitted.size.min(physical),travel)
+	ItemArt.draw(self,item,Rect2(pos-draw_size*0.5,draw_size),false)
+	draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
+	draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))
+
 
 func _draw_page_turn() -> void:
 	if turn_direction == 0 or wallet_open: return

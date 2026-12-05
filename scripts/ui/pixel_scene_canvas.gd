@@ -9256,11 +9256,9 @@ func _color_for_object_type(object_type: String) -> Color:
 
 func _draw_selected_object_frame(rect: Rect2, object_data: Dictionary) -> void:
 	var frame := _clamp_board_rect(rect.grow(5.0))
-	draw_rect(frame, Color(C_YELLOW, 0.08))
-	draw_rect(frame, Color(C_YELLOW, 0.34), false, 1)
 	var phase := _object_animation_phase(object_data)
 	var pulse := 0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36
-	_draw_legacy_icon_corners(frame, C_YELLOW, pulse, true)
+	VisualStyleScript.draw_object_focus(self,frame,pulse)
 
 
 func _draw_object_label(rect: Rect2, label: String, object_type: String, disabled: bool, active: bool, object_data: Dictionary = {}) -> void:
@@ -9397,10 +9395,7 @@ func _draw_live_icon_overlay(icon_rect: Rect2, accent: Color, phase: float, sele
 
 
 func _draw_legacy_icon_corners(icon_rect: Rect2, accent: Color, corner_alpha: float, selected: bool) -> void:
-	draw_rect(Rect2(icon_rect.position + Vector2(4.0, 4.0), Vector2(7.0, 2.0)), Color(accent.r, accent.g, accent.b, corner_alpha))
-	draw_rect(Rect2(icon_rect.position + Vector2(4.0, 4.0), Vector2(2.0, 7.0)), Color(accent.r, accent.g, accent.b, corner_alpha))
-	draw_rect(Rect2(icon_rect.end - Vector2(11.0, 6.0), Vector2(7.0, 2.0)), Color(C_PINK.r, C_PINK.g, C_PINK.b, corner_alpha * (1.0 if selected else 0.72)))
-	draw_rect(Rect2(icon_rect.end - Vector2(6.0, 11.0), Vector2(2.0, 7.0)), Color(C_PINK.r, C_PINK.g, C_PINK.b, corner_alpha * (1.0 if selected else 0.72)))
+	VisualStyleScript.draw_focus_corners(self,icon_rect,accent,corner_alpha,selected)
 
 
 func _icon_glitch_active(phase: float) -> bool:

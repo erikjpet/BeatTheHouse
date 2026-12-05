@@ -27,10 +27,14 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
+- [x] Vince keeps each display slot until its item sells. On returning from the gas machine he places stock into empty slots, with each item available after placement.
+- [x] Focused tickets use the room’s selection frame and information card. Press the felt to return to the hand, or the table outside an inspected ticket to put it back.
+- [x] Roadside Lottery, Neon Nights, and Sunday Edition each have four exclusive titles and come in packs, bundles, and booster boxes.
+
 | Sealed product | What opening it gives you |
 | --- | --- |
 | Item bag | One collection item with its existing rolled attributes. |
-| Ticket pack | Three untouched tickets from the edition printed on the wrapper. |
+| Ticket pack | Two different untouched tickets from the four titles in the printed collection. |
 | Pack bundle | Two sealed packs and one collection item with rolled attributes. |
 | Booster box | Four sealed packs and one collection item with rolled attributes. One pack includes a foil print. The foil changes collector demand and uses the ordinary prize odds. |
 
@@ -39,7 +43,7 @@ and boxes toward rarer reward tiers. Add limited sealed stock at Sal's for gold
 and a gold quote for selling unopened products. The scratch mat shows the
 edition and advertised contents on a printed slip. Open a bundle or booster on
 the mat in a run or at home to reveal its item and sealed packs.
-Sell a pack sealed or open it on the mat to scratch its three tickets. The Bag
+Sell a pack sealed or open it on the mat to scratch its two tickets. The Bag
 Shelf uses the same opening animation as the mat. Show the edition, pack count,
 and guarantees before opening. Punchline trades use run cash.
 
@@ -49,7 +53,7 @@ and guarantees before opening. Punchline trades use run cash.
 - [x] **Seven monitors.** Each title has 15-minute price candles, volume, a four-candle moving average and actual sale markers. Choose an issued copy for its history. Broad buying and selling move all seven markets, while winners and dealer inventory affect the individual title. Vince watches the same prices and can mark up a ticket that rises 30% during bargaining. Scratching closes its sealed market.
 - [x] **The machine line.** Queue order, fractional Heat, active dispensing and learned schedules survive saving. A real delivery lights the affected slot and posts its title and quantity.
 - [x] **The home Ticket Shelf.** Choose copies on victory, frame three and pack individual tickets into normal carry slots. A bust returns surviving borrowed copies. The starter shelf holds 12 tickets and grows with housing storage.
-- [x] **Sealed rewards.** Victory rewards and Sal’s stock share the Bag Shelf. Foil packs tear, bundle bands peel away, and booster lids lift. The contents stay on the felt until the player chooses a print, inspects a sealed pack, or returns to their hand. Packs contain three tickets, bundles add two packs and a rolled item, and booster boxes add four packs and a rolled item with a guaranteed foil among the tickets.
+- [x] **Sealed rewards.** Victory rewards and Sal’s stock share the Bag Shelf. Foil packs tear, bundle bands peel away, and booster lids lift. The contents stay on the felt until the player chooses a print, inspects a sealed pack, or returns to their hand. Packs contain two different tickets, bundles add two packs and a rolled item, and booster boxes add four packs and a rolled item with a guaranteed foil among the tickets.
 
 [Full ticket journey check](scripts/tests/scratch_ticket_depth_check.gd) · [Seven-monitor check](scripts/tests/ticket_market_monitors_check.gd)
 

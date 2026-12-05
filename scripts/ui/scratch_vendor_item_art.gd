@@ -1,10 +1,14 @@
 extends RefCounted
 
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Background := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 const Regions := Background.RegionModelScript
 const PACKAGE_ART := {"pack":preload("res://assets/art/scratch_tickets/ticket_pack.webp"),
 	"bundle":preload("res://assets/art/scratch_tickets/pack_bundle.webp"),
 	"booster":preload("res://assets/art/scratch_tickets/booster_box.webp")}
+const SEALS := {"roadside":preload("res://assets/art/scratch_tickets/roadside_seal.svg"),
+	"neon":preload("res://assets/art/scratch_tickets/neon_seal.svg"),
+	"sunday":preload("res://assets/art/scratch_tickets/sunday_seal.svg")}
 static var textures := {}
 static var sealed_regions := {}
 
@@ -31,7 +35,8 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		var extent := fitted.size.min(dimensions)
 		fitted = Rect2(bounds.get_center() - extent * 0.5, extent)
 	if boxed and PACKAGE_ART.has(str(item.get("product",""))):
-		surface.draw_texture_rect(PACKAGE_ART[item.product],fitted,false)
+		surface.draw_texture_rect(PACKAGE_ART[item.product],fitted,false,Series.tint(item))
+		stamp(surface,item.product,item.get("series",""),fitted)
 		return fitted
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
@@ -43,7 +48,8 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		textures[type_id] = load(Background.BACKGROUND_PATHS[type_id])
 	var texture: Texture2D = textures.get(type_id)
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
-	if texture: surface.draw_texture_rect(texture, fitted, false)
+	if Series.PRINTS.has(type_id): Background.SeriesFace.draw(surface,type_id,fitted)
+	elif texture: surface.draw_texture_rect(texture, fitted, false)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
 			var spots: Array[Rect2] = []
@@ -59,6 +65,23 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		surface.draw_line(start, start+Vector2(fitted.size.x*0.46,0), Color("#afeed5"),maxf(0.85,unit*0.65))
 		surface.draw_line(start, start+Vector2(0,fitted.size.y*0.57), Color("#b8c9df"),maxf(0.85,unit*0.65))
 	return fitted
+
+
+# The seal is printed on the pack body, bundle sleeve or front of the carton.
+static func stamp(canvas: CanvasItem, product: String, series: String, frame: Rect2, alpha := 1.0,
+		shift := Vector2.ZERO, angle := 0.0, stretch := Vector2.ONE, pivot := Vector2(0.5,0.5)) -> void:
+	if not SEALS.has(series): return
+	var corners: PackedVector2Array
+	match product:
+		"pack": corners = PackedVector2Array([Vector2(0.10,0.186),Vector2(0.91,0.18),Vector2(0.91,0.315),Vector2(0.10,0.321)])
+		"bundle": corners = PackedVector2Array([Vector2(0.31,0.38),Vector2(0.67,0.34),Vector2(0.68,0.55),Vector2(0.32,0.59)])
+		"booster": corners = PackedVector2Array([Vector2(0.36,0.76),Vector2(0.90,0.704),Vector2(0.90,0.865),Vector2(0.36,0.922)])
+		_: return
+	var points := PackedVector2Array()
+	var anchor := frame.position+(pivot+shift)*frame.size
+	for corner in corners:
+		points.append(anchor+((corner-pivot)*frame.size*stretch).rotated(angle))
+	canvas.draw_colored_polygon(points,Color(1,1,1,alpha),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),SEALS[series])
 
 
 static func _draw_wrapper(surface: CanvasItem, rect: Rect2) -> void:

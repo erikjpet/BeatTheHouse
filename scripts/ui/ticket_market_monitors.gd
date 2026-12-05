@@ -1,5 +1,7 @@
 extends ScrollContainer
 
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
+
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
 const WALL := Rect2(232, 3, 432, 70)
 const CASE := Color("#343e41")
@@ -120,11 +122,18 @@ func update_quotes(run: RunState, definitions: Array) -> void:
 			selector.clear()
 			selector.add_item("Title price")
 			selector.set_item_metadata(0, "")
+			for title: String in Series.PRINTS:
+				if Series.layout(title) != row.id: continue
+				var key := "title/" + title
+				selector.add_item(str(Series.PRINTS[title].name) + " · title")
+				selector.set_item_metadata(selector.item_count-1,key)
+				if _selection.get(index,"") == key: selector.select(selector.item_count-1)
 			for id in catalog:
 				var copy: Dictionary = catalog[id]
-				if copy.type_id != row.id:
+				if Series.layout(copy.type_id) != row.id:
 					continue
-				selector.add_item("%s #%03d%s%s" % [copy.edition, int(copy.serial), " Foil" if copy.foil else "", " Misprint" if copy.get("misprint", false) else ""])
+				var title_prefix := str(Series.definition(copy.type_id).display_name) + " · " if copy.type_id != row.id else ""
+				selector.add_item(title_prefix + "%s #%03d%s%s" % [copy.edition, int(copy.serial), " Foil" if copy.foil else "", " Misprint" if copy.get("misprint", false) else ""])
 				selector.set_item_metadata(selector.item_count - 1, id)
 				if _selection.get(index, "") == id:
 					selector.select(selector.item_count - 1)
@@ -142,9 +151,15 @@ func draw_wall(surface: Control) -> void:
 func _draw_detail(screen: Control, index: int) -> void:
 	var row := rows[index]
 	var id := str(_selection.get(index, ""))
-	if not id.is_empty() and _live_run.narrative_flags.get(Market.PRINTS, {}).has(id):
+	if id.begins_with("title/"):
 		if not _print_rows.has(id):
-			_print_rows[id] = Market.print_history(_live_run, _live_run.narrative_flags[Market.PRINTS][id], row)
+			_print_rows[id] = Market.histories(_live_run,[Series.definition(id.trim_prefix("title/"))])[0]
+		row = _print_rows[id]
+	elif not id.is_empty() and _live_run.narrative_flags.get(Market.PRINTS, {}).has(id):
+		if not _print_rows.has(id):
+			var copy: Dictionary = _live_run.narrative_flags[Market.PRINTS][id]
+			var title_row := row if copy.type_id == row.id else Market.histories(_live_run,[Series.definition(copy.type_id)])[0]
+			_print_rows[id] = Market.print_history(_live_run, copy, title_row)
 		row = _print_rows[id]
 	var panel := _panel(row, elapsed, Rect2(Vector2.ZERO, screen.size), false)
 	screen.set_meta("price_plot", panel.plot)

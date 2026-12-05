@@ -7,8 +7,8 @@ signal other_buyers
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
-const INK := MatStyle.INK
-const MUTED := Color("#66554d")
+const INK := VisualStyle.WHITE
+const MUTED := VisualStyle.SOFT
 var item := {}
 var slip := PanelContainer.new()
 var title := Label.new()
@@ -19,6 +19,7 @@ var visitors := Button.new()
 var back := Button.new()
 var source := Rect2()
 var target := Rect2()
+var highlighted := Rect2()
 var progress := 1.0
 var lift: Tween
 
@@ -28,9 +29,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = MatStyle.PAPER
-	paper.border_color = MatStyle.WINE
-	paper.border_width_top = 5
+	paper.bg_color = Color(VisualStyle.DARK_2,0.97)
+	paper.border_color = Color(VisualStyle.CYAN,0.82)
+	paper.set_border_width_all(1)
 	paper.shadow_size = 5
 	paper.shadow_color = Color(0.05,0.03,0.03,0.45)
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: paper.set_content_margin(side, 15)
@@ -49,11 +50,11 @@ func _ready() -> void:
 	scroll.add_child(text)
 	var letterhead := Label.new()
 	letterhead.text = "PUNCHLINE SWAP TABLE"
-	_add_label(text,letterhead,12,MatStyle.WINE)
+	_add_label(text,letterhead,12,VisualStyle.CYAN)
 	_add_label(text,title,24,INK)
-	_add_label(text,price,19,Color("#74412d"))
+	_add_label(text,price,19,VisualStyle.YELLOW)
 	var rule := ColorRect.new()
-	rule.color = Color("#b2a38d")
+	rule.color = Color(VisualStyle.CYAN,0.35)
 	rule.custom_minimum_size.y = 1
 	text.add_child(rule)
 	_add_label(text,attributes,16,MUTED)
@@ -100,7 +101,8 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	var lines := PackedStringArray()
 	if row.get("box",false):
 		var spec: Dictionary = Paper.PRODUCTS.get(row.get("product",""),{})
-		if not spec.is_empty(): title.text = spec.name
+		if not spec.is_empty(): title.text = row.name
+		if Paper.Series.SETS.has(row.get("series","")): lines.append(Paper.lineup(row.series))
 		if not str(row.edition).is_empty(): lines.append("%s edition" % row.edition)
 		if not str(row.grade).is_empty(): lines.append("%s item tier" % row.grade)
 		lines.append(str(row.contents).replace("rolled item","mystery collectible"))
@@ -161,10 +163,14 @@ func _draw() -> void:
 	if item.is_empty(): return
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.045,0.035,0.065,0.72*progress))
 	var frame := Rect2(source.position.lerp(target.position,progress), source.size.lerp(target.size,progress))
-	ItemArt.draw(self,item,frame,false)
+	highlighted = ItemArt.draw(self,item,frame,false)
+	VisualStyle.draw_object_focus(self,highlighted.grow(5))
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	var clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.canceled
+	var tapped: bool = event is InputEventScreenTouch and event.pressed and not event.canceled
+	if clicked or tapped:
 		accept_event()
-		if not target.has_point(event.position): put_back.emit()
+		if not highlighted.grow(5).has_point(event.position) and not slip.get_rect().has_point(event.position):
+			put_back.emit()

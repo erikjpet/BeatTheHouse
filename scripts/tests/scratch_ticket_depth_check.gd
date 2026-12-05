@@ -161,7 +161,7 @@ func test_products(app) -> void:
 	var guaranteed: Array = opened.packs.filter(func(p: Dictionary): return p.guaranteed_foil)
 	check(guaranteed.size() == 1, "Exactly one guaranteed pack")
 	var foil_pack := service.open_bag(int(guaranteed[0].instance_id))
-	check(foil_pack.tickets.size() == 3 and foil_pack.tickets.any(func(t: Dictionary): return t.foil), "Foil missing")
+	check(foil_pack.tickets.size() == 2 and foil_pack.tickets.any(func(t: Dictionary): return t.foil), "Foil missing")
 	check(foil_pack.tickets.all(func(t: Dictionary): return t.edition == box.edition and Trade.condition(t) == "Untouched"), "Wrapper edition or pre-scratched contents")
 	var shelf := service.ticket_shelf()
 	for index in service.ticket_capacity():

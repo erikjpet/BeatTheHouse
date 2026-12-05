@@ -268,7 +268,7 @@ func _list() -> void:
 			if Cargo.Paper.PRODUCTS.has(bag.get("product","")): wrappers[id] = bag
 	for id: String in wrappers:
 		var bag: Dictionary = wrappers[id]
-		cards.append({"id":id,"label":bag.display_name,"box":true,"product":bag.product})
+		cards.append({"id":id,"label":bag.display_name,"box":true,"product":bag.product,"series":bag.get("series","")})
 	hand.present(cards,selected_copy)
 
 
@@ -395,10 +395,10 @@ func _render() -> void:
 	elif wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
-		heading.text = str(spec.name)
+		heading.text = str(wrapper.display_name)
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
-		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,
+		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
 			"edition":wrapper.get("edition","Original"),"contents":wrapper.get("contents",spec.contents)}
 		state.wrapper_generation = wrapper_generation
 		tip = "Click the wrapper to open it."
@@ -418,6 +418,9 @@ func _render() -> void:
 
 func _action(action: String,index: int,confirm: bool) -> void:
 	if opening_scroll.visible: return
+	if action=="unfocus_scratch_item":
+		if not browsing_hand: _return_to_hand()
+		return
 	if action=="surface_back":
 		hide()
 		return

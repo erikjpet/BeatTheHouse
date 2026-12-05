@@ -278,3 +278,18 @@ static func _colors_match(a: Color, b: Color) -> bool:
 		and absf(a.b - b.b) <= 0.001
 		and absf(a.a - b.a) <= 0.001
 	)
+
+# The room and inventory use the same selected-object brackets.
+static func draw_focus_corners(canvas: CanvasItem, rect: Rect2, accent: Color, alpha: float, selected: bool) -> void:
+	var top := Color(accent,alpha)
+	var bottom := Color(PINK,alpha*(1.0 if selected else 0.72))
+	canvas.draw_rect(Rect2(rect.position+Vector2(4,4),Vector2(7,2)),top)
+	canvas.draw_rect(Rect2(rect.position+Vector2(4,4),Vector2(2,7)),top)
+	canvas.draw_rect(Rect2(rect.end-Vector2(11,6),Vector2(7,2)),bottom)
+	canvas.draw_rect(Rect2(rect.end-Vector2(6,11),Vector2(2,7)),bottom)
+
+
+static func draw_object_focus(canvas: CanvasItem, frame: Rect2, strength: float = 0.82) -> void:
+	canvas.draw_rect(frame,Color(YELLOW,0.08))
+	canvas.draw_rect(frame,Color(YELLOW,0.34),false,1)
+	draw_focus_corners(canvas,frame,YELLOW,strength,true)

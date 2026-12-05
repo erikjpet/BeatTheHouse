@@ -1,8 +1,10 @@
 extends RefCounted
 
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
+
 # These numeric codes are durable. Append new codes without renumbering existing prints.
 const TITLES := {"two_fer": 0, "lucky_7s": 1, "tic_tac_gold": 2, "crossword_corner": 3,
-	"bonus_bingo": 4, "high_roller_holdem": 5, "golden_vault": 6}
+	"bonus_bingo": 4, "high_roller_holdem": 5, "golden_vault": 6, "mile_marker": 7, "pit_stop_gold": 8, "neon_sevens": 9, "last_call": 10, "double_feature": 11}
 const EDITIONS := {"Original": 0, "Blue": 1, "Copper": 2, "Ivory": 3}
 const PRODUCTS := {"pack": 0, "bundle": 1, "booster": 2}
 const BAG_POOLS := [9000, 9001, 9002, 9003, 9004, 9010, 9011, 9012, 9013, 9014]
@@ -19,7 +21,7 @@ static func container_label(bag: Dictionary, resolver: CollectionItemResolver) -
 
 
 static func ticket_types() -> Array:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_tickets.json"))
+	return Series.catalog()
 
 
 static func ticket_definition(ticket: Dictionary) -> int:
@@ -41,7 +43,10 @@ static func wrapper_definition(bag: Dictionary) -> int:
 	# Loose packs have identical ticket odds across item pools. Bundles and boxes
 	# also contain a rolled item, so their collection/tier pool is part of the SKU.
 	var pool_code := 0 if product == "pack" else BAG_POOLS.find(pool)
-	return 130000 + 1000 * int(PRODUCTS[product]) + 32 * pool_code + 2 * int(EDITIONS[edition]) + int(bool(bag.get("guaranteed_foil", false)))
+	var series := str(bag.get("series",Series.LEGACY))
+	if series != Series.LEGACY and not Series.SETS.has(series): return 0
+	var series_code := int(Series.SETS.get(series,{}).get("code",0))
+	return 130000 + 10000 * series_code + 1000 * int(PRODUCTS[product]) + 32 * pool_code + 2 * int(EDITIONS[edition]) + int(bool(bag.get("guaranteed_foil", false)))
 
 
 static func instance_key(profile: String, id: Variant, paper: bool = false) -> String:
@@ -55,7 +60,7 @@ static func record(profile: String, kind: String, asset: Dictionary, custody: St
 	if kind=="container" and asset.has("vendor_key"): key=instance_key(profile,asset.vendor_key)
 	if kind == "item" and asset.has("wrapper_item_key"): key = instance_key(profile,asset.wrapper_item_key)
 	var props := {}
-	for field in ["type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
+	for field in ["series", "collection", "type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
 		if asset.has(field):
 			props[field] = asset[field]
 	if paper:
@@ -77,14 +82,16 @@ static func itemdefs(resolver: CollectionItemResolver, ticket_types: Array) -> A
 				var id := ticket_definition({"type_id": title.id, "edition": edition, "foil": foil})
 				if id > 0:
 					rows.append(_definition(id, "%s %s%s" % [edition, title.display_name, " Foil" if foil else ""]))
-	for product: String in PRODUCTS:
-		for pool: int in ([9000] if product == "pack" else BAG_POOLS):
-			for edition: String in ["Blue", "Copper", "Ivory"]:
-				for guarantee in ([false, true] if product == "pack" else [false]):
-					var id := wrapper_definition({"bagdef_id": pool, "product": product, "edition": edition, "guaranteed_foil": guarantee})
-					var label := str({"pack": "ticket pack", "bundle": "pack bundle", "booster": "booster box"}[product])
-					var contents := " · " + str(resolver.bag_definition(pool).get("display_name", "")) if product != "pack" else ""
-					rows.append(_definition(id, "%s %s%s%s" % [edition, label, " (guaranteed foil)" if guarantee else "", contents]))
+	for series: String in [Series.LEGACY] + Series.SETS.keys():
+		var prefix := "" if series == Series.LEGACY else Series.name_of(series) + " · "
+		for product: String in PRODUCTS:
+			for pool: int in ([9000] if product == "pack" else BAG_POOLS):
+				for edition: String in ["Blue", "Copper", "Ivory"]:
+					for guarantee in ([false, true] if product == "pack" else [false]):
+						var id := wrapper_definition({"series":series, "bagdef_id": pool, "product": product, "edition": edition, "guaranteed_foil": guarantee})
+						var label := str({"pack": "ticket pack", "bundle": "pack bundle", "booster": "booster box"}[product])
+						var contents := " · " + str(resolver.bag_definition(pool).get("display_name", "")) if product != "pack" else ""
+						rows.append(_definition(id, prefix + "%s %s%s%s" % [edition, label, " (guaranteed foil)" if guarantee else "", contents]))
 	return rows
 
 

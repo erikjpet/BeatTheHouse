@@ -12,7 +12,7 @@ static func draw_counter(surface: Control, bounds: Rect2) -> void:
 	surface.draw_texture_rect(Felt, bounds, false)
 
 
-static func slip(surface: Control, box: bool) -> void:
+static func slip(surface: Control, box: bool, collection: String = "Roadside Lottery") -> void:
 	var paper := Rect2(30, 79 if box else 28, 258, 249 if box else 221)
 	var origin := paper.position
 	surface.draw_rect(Rect2(origin+Vector2(4, 5), paper.size), Color("#12201edb"))
@@ -21,7 +21,7 @@ static func slip(surface: Control, box: bool) -> void:
 		var x := origin.x + tooth*10
 		surface.draw_colored_polygon(PackedVector2Array([Vector2(x, paper.end.y), Vector2(x+8, paper.end.y), Vector2(x+4, paper.end.y+4)]), MatStyle.PAPER)
 	surface.draw_rect(Rect2(origin+Vector2(0, 0), Vector2(paper.size.x, 5)), MatStyle.WINE)
-	surface.draw_string(surface.get_theme_default_font(), origin+Vector2(18, 37), "ROADSIDE LOTTERY", HORIZONTAL_ALIGNMENT_LEFT, 205, 14, MatStyle.WINE)
+	surface.draw_string(surface.get_theme_default_font(), origin+Vector2(18, 37), collection.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 205, 14, MatStyle.WINE)
 	var star := origin+Vector2(228, 29)
 	surface.draw_colored_polygon(PackedVector2Array([star+Vector2(0, -8), star+Vector2(2, -2), star+Vector2(8, 0), star+Vector2(2, 2), star+Vector2(0, 8), star+Vector2(-2, 2), star+Vector2(-8, 0), star+Vector2(-2, -2)]), MatStyle.WINE)
 	surface.draw_line(origin+Vector2(18, 51), origin+Vector2(240, 51), SEAM, 1)
@@ -38,7 +38,7 @@ static func paragraph(surface: Control, position: Vector2, text: String, pixels:
 
 static func wrapper(surface, state: Dictionary) -> void:
 	var item: Dictionary = state.scratch_wrapper
-	slip(surface, true)
+	slip(surface, true, ItemArt.Series.name_of(item.series))
 	text_line(surface, Vector2(48, 169), str(item.name), 27, MatStyle.INK)
 	text_line(surface, Vector2(48, 196), "%s edition" % item.edition, 16, MUTED)
 	text_line(surface, Vector2(48, 240), "FACTORY SEALED", 13, MatStyle.WINE)
@@ -47,9 +47,27 @@ static func wrapper(surface, state: Dictionary) -> void:
 	surface.surface_add_hit(frame, "open_scratch_wrapper", int(state.wrapper_generation))
 
 
+static func focus_ticket(surface: Control, frame: Rect2, ticket: Dictionary, board: Vector2) -> void:
+	VisualStyle.draw_object_focus(surface,frame.grow(5))
+	var width := minf(178,frame.position.x-24)
+	if width < 90: return
+	var card := Rect2(frame.position.x-width-12,clampf(frame.position.y+10,8,board.y-94),width,82)
+	surface.draw_rect(card,Color(VisualStyle.DARK_2,0.96))
+	surface.draw_rect(card,Color(VisualStyle.CYAN,0.82),false,1)
+	var font := surface.get_theme_default_font()
+	var pos := card.position+Vector2(8,17)
+	surface.draw_string(font,pos,str(ticket.display_name),HORIZONTAL_ALIGNMENT_LEFT,width-15,13,VisualStyle.WHITE)
+	surface.draw_line(card.position+Vector2(0,24),card.position+Vector2(width,24),Color(VisualStyle.CYAN,0.34))
+	var finish := "Foil" if ticket.get("foil",false) else "Standard"
+	var detail := "%s · %s" % [ticket.get("edition","Original"),finish]
+	surface.draw_string(font,pos+Vector2(0,24),detail,HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.SOFT)
+	surface.draw_string(font,pos+Vector2(0,40),"#%03d  ·  $%d face" % [ticket.get("serial",0),ticket.price],HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.YELLOW)
+	surface.draw_string(font,pos+Vector2(0,56),"Press felt to put back",HORIZONTAL_ALIGNMENT_LEFT,width-15,10,VisualStyle.SOFT)
+
+
 static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> void:
 	var ticket: Dictionary = state.get("scratch_ticket", {})
-	slip(surface, false)
+	slip(surface, false,ticket.get("collection","Roadside Lottery"))
 	if ticket.is_empty():
 		text_line(surface, Vector2(48, 115), "Ticket wallet", 25, MatStyle.INK)
 		text_line(surface, Vector2(48, 145), "%d of %d prints found" % [state.scratch_collection_count, state.scratch_collection_total], 15, MUTED)

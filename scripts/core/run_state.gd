@@ -323,7 +323,7 @@ const PORTABLE_PULL_TAB_RECEIPT_FIELDS := [
 ]
 const PORTABLE_SCRATCH_RECEIPT_FIELDS := [
 	"id", "type_id", "size_id", "display_name", "price", "payout", "outcome_id",
-	"copy_id", "edition", "serial", "collection", "foil", "paid", "source",
+	"copy_id", "edition", "serial", "collection", "series", "foil", "paid", "source", "source_bag_instance_id", "source_vendor_key",
 	"fortune_tier", "face", "palette", "result_ready", "settled",
 	"discarded_unfinished", "mask_compacted", "origin_key", "origin_name",
 	"origin_environment_id", "origin_world_node_id", "origin_archetype_id",
@@ -17713,6 +17713,7 @@ static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
 		"marker_id": marker_id,
 	}
 	if source.get("product", "") in ["pack", "bundle", "booster"]:
+		if source.has("series"): normalized["series"] = str(source.series)
 		for key in ["product", "edition", "contents"]:
 			normalized[key] = str(source.get(key, ""))
 	return normalized

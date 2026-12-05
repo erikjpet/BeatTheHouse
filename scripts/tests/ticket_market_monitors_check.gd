@@ -135,9 +135,12 @@ func _run() -> void:
 	await process_frame
 	room.update_ticket_monitors(live_run, definitions)
 	var selector: OptionButton = room.ticket_monitors._grid.get_child(1).get_node("Print")
-	check(selector.visible and selector.item_count == 2, "Every issued copy must be selectable on its title monitor.")
-	selector.select(1)
-	selector.item_selected.emit(1)
+	var entries := []
+	for index in selector.item_count: entries.append(selector.get_item_metadata(index))
+	check(selector.visible and entries.has("title/neon_sevens") and entries.has("monitor-proof"),"Pack title or issued copy missing from its monitor")
+	var selected := entries.find("monitor-proof")
+	selector.select(selected)
+	selector.item_selected.emit(selected)
 	await process_frame
 	var instrument: Control = room.ticket_monitors._grid.get_child(1)
 	var motion := InputEventMouseMotion.new()

@@ -294,6 +294,7 @@ var choice_list: GridContainer
 var urgency_bar: ProgressBar
 var badge_label: Label
 var urgency_label: Label
+var outside_press := Control.new()
 var rendered_response_icon_kinds: Array[String] = []
 
 
@@ -332,6 +333,17 @@ func _input(event: InputEvent) -> void:
 				child.set_meta("package_touch_cancelled", true)
 
 
+func _outside_pressed(event: InputEvent) -> void:
+	var clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.canceled
+	var tapped: bool = event is InputEventScreenTouch and event.pressed and not event.canceled
+	if not (clicked or tapped): return
+	outside_press.accept_event()
+	var point: Vector2 = outside_press.get_global_transform() * event.position
+	if occupied_global_rect().has_point(point): return
+	var choice := str(option.get("background_choice",""))
+	if not choice.is_empty(): choice_requested.emit(str(option.id),choice)
+
+
 func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count: int) -> void:
 	var next_key := JSON.stringify({
 		"entry": next_entry,
@@ -342,6 +354,7 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 		return
 	entry = next_entry.duplicate(true)
 	option = next_option.duplicate(true)
+	outside_press.visible = not str(option.get("background_choice","")).is_empty()
 	queue_count = maxi(0, next_queue_count)
 	if entry.is_empty() or option.is_empty():
 		clear_entry()
@@ -664,6 +677,10 @@ func _notification(what: int) -> void:
 
 
 func _build() -> void:
+	add_child(outside_press)
+	outside_press.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outside_press.hide()
+	outside_press.gui_input.connect(_outside_pressed)
 	panel = FoundationWidgets.panel_container(Color(VisualStyle.role("surface_overlay"), 0.98), VisualStyle.role("danger"))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.clip_contents = true

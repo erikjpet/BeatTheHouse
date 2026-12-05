@@ -1903,6 +1903,8 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 		IconRendererScript.draw(surface, ticket, art_frame)
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
+	if state.get("scratch_single_focus",false) and not state.get("scratch_drag_active",false):
+		MatRenderer.focus_ticket(surface,art_frame,ticket,SURFACE_DESIGN_SIZE)
 	if bool(ticket.get("result_ready", false)):
 		surface.surface_add_exact_invisible_hit(art_frame, FILE_TICKET_ACTION, 0)
 	else:
@@ -2155,6 +2157,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		delta -= spent
 		machine.vince_seconds = float(machine.vince_seconds) - spent
 		if float(machine.vince_seconds) <= 0.000001:
+			if environment.get("archetype_id")==VendorTerms.GAS: ticket.vendor_trip = VendorTerms.trip(run)
 			TicketTrade.lot(run, ticket)
 			machine.erase("vince_ticket")
 			machine["last_dispense_id"] = ""
@@ -2263,7 +2266,7 @@ static func _ticket_is_unscratched(ticket: Dictionary) -> bool:
 
 
 func _ticket_play_label(type_id: String, _mechanic: Dictionary) -> String:
-	match type_id:
+	match RegionModelScript.Series.layout(type_id):
 		"two_fer": return "Match any two symbols."
 		"lucky_7s": return "Match a winning number; every 7 has power."
 		"tic_tac_gold": return "Complete win lines and check the bonus."
@@ -2333,7 +2336,7 @@ func _ticket_win_reason(ticket: Dictionary) -> String:
 		return ""
 	var result := _dict_ref(ticket.get("mechanic_result", {}))
 	var payout := maxi(0, int(ticket.get("payout", 0)))
-	match str(ticket.get("type_id", "")):
+	match RegionModelScript.Series.layout(str(ticket.get("type_id", ""))):
 		"two_fer":
 			var symbols: Array = result.get("symbols", []) if typeof(result.get("symbols", [])) == TYPE_ARRAY else []
 			for symbol_value in symbols:

@@ -61,6 +61,7 @@ class Reward extends Button:
 
 
 var product := ""
+var series := ""
 var rewards: Array[Reward] = []
 var progress := 0.0
 var complete := false
@@ -74,6 +75,7 @@ func _ready() -> void:
 func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool) -> void:
 	clear()
 	product = bag.product
+	series = bag.get("series","")
 	for ticket: Dictionary in result.get("tickets",[]):
 		var foil := bool(ticket.get("foil",false))
 		var detail := "%s #%03d" % [ticket.edition,ticket.serial]
@@ -81,8 +83,8 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 			"foil":foil,"detail":detail+(" · Foil" if foil else "")})
 	for pack: Dictionary in result.get("packs",[]):
 		var guaranteed := bool(pack.get("guaranteed_foil",false))
-		_add_reward({"key":str(pack.instance_id) if home else str(pack.vendor_key),"box":true,"product":"pack",
-			"title":str(pack.display_name),"detail":"Sealed · Guaranteed foil" if guaranteed else "Sealed · 3 tickets","foil":guaranteed})
+		_add_reward({"key":str(pack.instance_id) if home else str(pack.vendor_key),"box":true,"product":"pack","series":pack.get("series",""),
+			"title":str(pack.display_name),"detail":"Sealed · Guaranteed foil" if guaranteed else "Sealed · 2 tickets","foil":guaranteed})
 	var gear: Dictionary = result.get("run_item",{})
 	if not gear.is_empty():
 		var meta: Dictionary = gear.meta_collection
@@ -181,4 +183,4 @@ func _draw() -> void:
 	draw_texture_rect(Felt,Rect2(Vector2.ZERO,size),false)
 	if product.is_empty() or progress>=0.84: return
 	var extent := _wrapper_extent()
-	Wrapper.draw(self,product,Rect2(_opening_center()-extent*0.5,extent),progress)
+	Wrapper.draw(self,product,Rect2(_opening_center()-extent*0.5,extent),progress,series)

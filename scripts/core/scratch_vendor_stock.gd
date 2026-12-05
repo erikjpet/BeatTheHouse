@@ -3,11 +3,16 @@ extends RefCounted
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
+const FORMATS := ["bundle","booster","pack"]
 const Terms := Trade.Terms
 const BOXES := "scratch_vendor_boxes"
 
 static func prepare(run: RunState, game: GameModule, definitions: Array) -> void:
-	if run.narrative_flags.has(BOXES) or definitions.is_empty(): return
+	if definitions.is_empty(): return
+	if run.narrative_flags.has(BOXES):
+		prepare_wrappers(run)
+		return
 	var token := str(run.narrative_flags.get("scratch_run_token", run.seed_text))
 	var rng := run.create_rng("punchline/binder")
 	var surprise := rng.randi_range(0, 9) == 0
@@ -26,13 +31,84 @@ static func prepare(run: RunState, game: GameModule, definitions: Array) -> void
 		stock[id] = ticket
 		Trade.Market.register_copy(run, Trade.identify(run,ticket))
 	run.narrative_flags[Trade.BINDER] = stock
-	var boxes := {}
-	for product: String in ["bundle","booster"]:
-		var id := token + "/stand/" + product
-		var box := Paper.metadata(product,id)
-		box.merge({"bagdef_id":9000,"vendor_key":id,"rng_seed":id,"source":"Vince’s swap table"},true)
-		boxes[id] = box
+	prepare_wrappers(run)
+
+
+static func prepare_wrappers(run: RunState) -> void:
+	if run.narrative_flags.get("scratch_vendor_series",false): return
+	var token := str(run.narrative_flags.get("scratch_run_token",run.seed_text))
+	var upgrading := run.narrative_flags.has(BOXES)
+	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
+	for bag: Dictionary in boxes.values(): Paper.refresh_legacy(bag)
+	for series: String in Paper.Series.SETS:
+		for product: String in FORMATS:
+			# Existing runs retain their original listings and any completed purchases.
+			if upgrading and series == "roadside" and product != "pack": continue
+			var id := "%s/stand/%s/%s" % [token,series,product]
+			boxes[id] = _wrapper(product,series,id)
 	run.narrative_flags[BOXES] = boxes
+	run.narrative_flags["scratch_vendor_series"] = true
+
+
+static func _wrapper(product: String, series: String, id: String) -> Dictionary:
+	var box := Paper.metadata(product,id,"",series)
+	box.merge({"bagdef_id":9000,"vendor_key":id,"rng_seed":id,"source":"Vince’s swap table"},true)
+	return box
+
+
+static func arrange_first_display(run: RunState) -> bool:
+	if run.narrative_flags.has(Layout.KEY): return false
+	var layout := {"glass":["","",""],"binder":[],"placing":[],"last_return":-1}
+	var ranked := []
+	var stock: Dictionary = run.narrative_flags.get(Trade.BINDER,{})
+	for id: String in stock:
+		var ticket: Dictionary = stock[id]
+		if ticket.has("vendor_trip") or Trade.condition(ticket)!="Untouched": continue
+		var def := Paper.Series.definition(ticket.type_id)
+		if def.is_empty(): continue
+		var value := Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+		ranked.append({"id":id,"value":value,"sticker":ticket.has("binder_sticker")})
+	ranked.sort_custom(func(a,b): return a.value > b.value if a.value != b.value else a.id < b.id)
+	for row: Dictionary in ranked:
+		if not row.sticker and layout.glass.has(""): Layout.place(layout.glass,row.id)
+		else: layout.binder.append(row.id)
+	layout.binder.sort_custom(func(a,b):return RunState.text_to_seed(a+"/sleeve") < RunState.text_to_seed(b+"/sleeve"))
+	run.narrative_flags[Layout.KEY] = layout
+	return true
+
+
+static func receive_return(run: RunState, animate: bool) -> bool:
+	var layout: Dictionary = run.narrative_flags.get(Layout.KEY,{})
+	var trip := int(run.narrative_flags.get("vince_gas_finished",-1))
+	var back_at := int(run.narrative_flags.get("vince_gas_back_at",-1))
+	if layout.is_empty() or trip <= int(layout.last_return) or back_at < 0 or run.game_clock_minutes < back_at: return false
+	var arrivals := []
+	var stock: Dictionary = run.narrative_flags.get(Trade.BINDER,{})
+	for id: String in stock:
+		if layout.glass.has(id) or layout.binder.has(id): continue
+		var ticket: Dictionary = stock[id]
+		if int(ticket.get("vendor_trip",-1)) > trip or Trade.condition(ticket)!="Untouched": continue
+		var premium := bool(ticket.get("foil",false)) or int(ticket.get("price",0))>=15
+		var slots: Array = layout.glass if premium and not ticket.has("binder_sticker") and layout.glass.has("") else layout.binder
+		Layout.place(slots,id)
+		arrivals.append(id)
+	var boxes: Dictionary = run.narrative_flags[BOXES]
+	var filled := {}
+	for box: Dictionary in boxes.values():
+		var series := str(box.get("series",Paper.Series.LEGACY))
+		filled[("roadside" if series==Paper.Series.LEGACY else series)+"/"+box.product] = true
+	var token := str(run.narrative_flags.get("scratch_run_token",run.seed_text))
+	for series: String in Paper.Series.SETS:
+		for product: String in FORMATS:
+			if filled.has(series+"/"+product): continue
+			var id := "%s/stand/%s/%s/trip/%d" % [token,series,product,trip]
+			boxes[id] = _wrapper(product,series,id)
+			arrivals.append(id)
+	layout.last_return = trip
+	if animate: layout.placing.append_array(arrivals)
+	else: layout.placing.clear()
+	return true
+
 
 static func box_price(run: RunState, id: String, definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
@@ -42,6 +118,7 @@ static func box_price(run: RunState, id: String, definitions: Array, resolver: C
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
+	if (run.narrative_flags.get(Layout.KEY,{}).get("placing",[]) as Array).has(id): return "Vince is putting that away."
 	if not boxes.has(id) or int(Trade.set_for(run).period)!=period: return "That offer expired."
 	var price := Terms.price(run,id,"Box",period,box_price(run,id,definitions,resolver))
 	if displayed != price or price<=0 or run.bankroll<price: return "Check the price and your cash."

@@ -1,8 +1,9 @@
 extends RefCounted
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const PRODUCTS := {
-	"pack": {"name": "Ticket pack", "contents": "3 untouched tickets", "price": 4, "packs": 0},
+	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
 	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
 	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 22, "packs": 4},
 }
@@ -18,7 +19,15 @@ static func normalized(value: Variant) -> Dictionary:
 		if not shelf.get(key) is Array:
 			shelf[key] = []
 	if not shelf.get("sal") is Dictionary:
-		shelf["sal"] = {"pack": 2, "bundle": 1, "booster": 1}
+		shelf.sal = {}
+	if not shelf.get("series_stock", false):
+		for series: String in Series.SETS:
+			for product: String in PRODUCTS:
+				var initial := 2 if product == "pack" else 1
+				if series == "roadside": initial = maxi(0, int(shelf.sal.get(product,initial)))
+				shelf.sal[series + "/" + product] = initial
+		for product in PRODUCTS: shelf.sal.erase(product)
+		shelf.series_stock = true
 	for ticket: Dictionary in shelf.copies.values():
 		if ticket.has("foil_mask_deflate"):
 			var packed := Marshalls.base64_to_raw(str(ticket.foil_mask_deflate))
@@ -29,8 +38,6 @@ static func normalized(value: Variant) -> Dictionary:
 					ticket["latex_mask"] = Array(bytes)
 					ticket.erase("foil_mask_deflate")
 					ticket.erase("foil_mask_size")
-	for product in PRODUCTS:
-		shelf.sal[product] = maxi(0, int(shelf.sal.get(product, 0)))
 	return shelf
 
 
@@ -51,14 +58,27 @@ static func for_storage(shelf: Dictionary) -> Dictionary:
 	return saved
 
 
-static func metadata(product: String, seed_text: String, edition: String = "") -> Dictionary:
-	var spec: Dictionary = PRODUCTS[product]
+static func metadata(product: String, seed_text: String, edition: String = "", series: String = "") -> Dictionary:
+	if series.is_empty():
+		series = Series.SETS.keys()[RunState.text_to_seed(seed_text + "/series") % Series.SETS.size()]
 	if edition.is_empty():
 		edition = Trade.EDITIONS[RunState.text_to_seed(seed_text + "/edition") % Trade.EDITIONS.size()]
-	var contents := str(spec.contents)
-	if product == "pack":
-		contents += " · 2-fer or Lucky 7s"
-	return {"product": product, "edition": edition, "display_name": "%s %s" % [edition, spec.name], "contents": contents}
+	var name := str(PRODUCTS[product].name)
+	var label := "%s %s" % [edition,name] if series == Series.LEGACY else "%s · %s %s" % [Series.name_of(series),edition,name]
+	return {"product":product, "series":series, "edition":edition, "display_name":label, "contents":PRODUCTS[product].contents}
+
+
+static func lineup(series: String) -> String:
+	var names := PackedStringArray()
+	for title: String in Series.titles(series):
+		names.append(str(Series.definition(title).display_name))
+	return ", ".join(names)
+
+
+static func refresh_legacy(bag: Dictionary) -> void:
+	if PRODUCTS.has(bag.get("product","")) and not bag.has("series"):
+		bag.merge(metadata(bag.product, str(bag.get("rng_seed","")), str(bag.get("edition","Original")), Series.LEGACY),true)
+		if bag.get("guaranteed_foil",false): bag.contents += " · 1 guaranteed foil"
 
 
 static func merge_discoveries(shelf: Dictionary, run: RunState) -> bool:
@@ -100,7 +120,7 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 	var children := []
 	for i in count:
 		var key := "%s/pack%d" % [seed_text,i]
-		var child := metadata("pack",key,bag.edition)
+		var child := metadata("pack",key,bag.edition,bag.get("series",Series.LEGACY))
 		child.merge({"rng_seed":key,"bagdef_id":bag.bagdef_id,"source":bag.display_name,
 			"source_bag_instance_id":int(bag.get("instance_id",0)),
 			"opening_seed":"%s/pack%d" % [bag.get("opening_seed",seed_text),i]})
@@ -115,29 +135,28 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 
 
 static func mint_pack(bag: Dictionary) -> Array:
-	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_tickets.json"))
+	var series := str(bag.get("series",Series.LEGACY))
+	var pool := Series.titles(series).duplicate()
+	if pool.size() < Series.PACK_SIZE: return []
 	var module: Variant = load("res://scripts/games/scratch_tickets.gd").new()
 	var result := []
 	var number := roll_instance(bag)
 	var seed_key := "%s/%d" % [bag.rng_seed, number]
 	var roll_key := str(bag.get("opening_seed", seed_key))
-	var foil_index := RunState.text_to_seed(roll_key + "/foil") % 3
-	for i in 3:
+	var foil_index := RunState.text_to_seed(roll_key + "/foil") % Series.PACK_SIZE
+	for i in Series.PACK_SIZE:
 		var id := "pack/%s/%d" % [seed_key, i]
 		var roll := "pack/%s/%d" % [roll_key, i]
-		var title: String = Trade.TITLES[RunState.text_to_seed(roll + "/title") % Trade.TITLES.size()]
-		var definition: Dictionary = {}
-		for row: Dictionary in catalog:
-			if row.id == title:
-				definition = row
-				break
-		if definition.is_empty():
-			return []
+		var index := RunState.text_to_seed(roll + "/title") % pool.size()
+		var definition := Series.definition(str(pool[index]))
+		if series != Series.LEGACY: pool.remove_at(index)
+		if definition.is_empty(): return []
 		var rng := RngStream.new()
 		rng.configure(RunState.text_to_seed(roll + "/prize"))
 		var ticket: Dictionary = module._roll_ticket(definition, rng, 0, id, false)
+		# Keep serials in the original three-number blocks for saved wrapper identities.
 		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
-			"collection": "Roadside Lottery", "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
+			"series": series, "collection": Series.name_of(series), "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
 		result.append(ticket)
 	return result

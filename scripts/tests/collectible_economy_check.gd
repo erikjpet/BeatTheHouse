@@ -33,6 +33,7 @@ func _run() -> void:
 	var resolver := CollectionItemResolver.new()
 	_test_terminal_cargo()
 	_test_reward_save_retry()
+	_test_series()
 	var economy := _measure_quotes(types)
 	var defs := Catalog.itemdefs(resolver, types)
 	var ids := {}
@@ -71,7 +72,7 @@ func _run() -> void:
 			child_tickets += 1
 		elif asset.parent_asset_id == Catalog.instance_key(named.profile_namespace, box.instance_id):
 			item_assets += 1
-	check(child_tickets == 3 and item_assets == 4, "Lost parent box or sealed pack provenance")
+	check(child_tickets == 2 and item_assets == 4, "Lost parent box or sealed pack provenance")
 	var id: String = prints[0].copy_id
 	var retired: String = prints[1].copy_id
 	check(service.release_shelf_copy(retired).begins_with("Copy retired") and not service.ticket_shelf().copies.has(retired), "Retirement cannot free shelf space")
@@ -153,7 +154,8 @@ func _run() -> void:
 	var first := drops.stock_sal_after_success(backup, service)
 	var again := drops.stock_sal_after_success(sibling, service)
 	check(first.get("stocked", false) and again.get("recovered", false) and service.ticket_shelf().stocked_runs.has(token), "Rewinding restocked twice")
-	var missing_id: String = prints[2].copy_id
+	var spare_pack: Dictionary = opened.packs[1]
+	var missing_id: String = service.open_bag(spare_pack.instance_id).tickets[0].copy_id
 	service.ticket_shelf().leases[missing_id] = "missing-slot"
 	service.retire_missing_loan("ticket", missing_id, "missing-slot")
 	check(service.ticket_shelf().copies.has(missing_id), "Recoverable loan retired")
@@ -174,6 +176,50 @@ func _run() -> void:
 	if failures == 0:
 		print("PASS %d unique definitions, durable parentage, collection album, home entry, consignment, slot deletion, rewind and restock" % defs.size())
 	quit(1 if failures else 0)
+
+
+func _test_series() -> void:
+	var titles := {}
+	var formats := {}
+	for series: String in Paper.Series.SETS:
+		var seen := {}
+		for product: String in Paper.PRODUCTS:
+			var service := MetaCollectionService.new()
+			service.add_gold(50)
+			service.buy_ticket_product(product,series)
+			var bag: Dictionary = service.unopened_bags().back()
+			check(bag.product == product and bag.series == series,"Sal sold a different series or format")
+			formats[Catalog.wrapper_definition(bag)] = true
+			var marker := RunState._normalize_pending_bag_marker(bag)
+			check(marker.get("series","")==series,"Victory reward lost its series during save normalization")
+			var opened := service.open_bag(bag.instance_id)
+			check(opened.ok,"%s %s: %s" % [series,product,opened.get("message","")])
+			for pack: Dictionary in opened.get("packs",[]):
+				check(pack.series == series and pack.edition == bag.edition,"Child pack lost its printed series or edition")
+				var pair := Paper.mint_pack(pack)
+				check(pair.size() == 2 and pair[0].type_id != pair[1].type_id,"Invalid child pack collation")
+			if product == "pack":
+				check(opened.tickets.size() == 2,"Loose pack did not award two tickets")
+		for i in 24:
+			var key := "%s/%d" % [series,i]
+			var bag := Paper.metadata("pack",key,"Blue",series)
+			bag.rng_seed = key
+			var pair := Paper.mint_pack(bag)
+			check(pair.size()==2 and pair[0].type_id!=pair[1].type_id,"Duplicate or missing title in a pack")
+			for ticket: Dictionary in pair:
+				check(Paper.Series.titles(series).has(ticket.type_id) and ticket.series == series,"Out-of-series print")
+				if not seen.has(ticket.type_id):
+					var regions := preload("res://scripts/games/scratch_ticket_region_model.gd").build(ticket)
+					check(not regions.is_empty() and regions.size()==ticket.spots.size(),"Print lost its scratch regions")
+					check(not titles.has(ticket.type_id) and Catalog.ticket_definition(ticket)>0,"Title shared across series or missing its item definition")
+					titles[ticket.type_id] = true
+					seen[ticket.type_id] = true
+		check(seen.size()==4,"A collection title could not be pulled")
+	check(titles.size()==12 and formats.size()==9,"Expected twelve distinct titles and nine sealed products")
+	var legacy := {"product":"pack","edition":"Blue","rng_seed":"previous","display_name":"Blue Ticket pack","bagdef_id":9000}
+	var old_def := Catalog.wrapper_definition(legacy)
+	Paper.refresh_legacy(legacy)
+	check(Catalog.wrapper_definition(legacy)==old_def and Paper.mint_pack(legacy).size()==2,"Existing wrapper could not open under its original collectible ID")
 
 
 func _measure_quotes(types: Array) -> Dictionary:

@@ -4,6 +4,7 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const MaskSchemaScript := preload("res://scripts/games/scratch_ticket_mask_schema.gd")
 
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const LAYOUT_VERSION := MaskSchemaScript.REGION_LAYOUT_VERSION
 const REGION_DATA_PATH := "res://data/games/scratch_ticket_regions.json"
 const MECHANIC_INSET_CELLS := 1.0
@@ -58,7 +59,7 @@ static func _build_from_spots(spots: Array, definitions: Array) -> Array:
 
 
 static func _definitions(type_id: String) -> Array:
-	return JsonCoerceScript._dictionary_array(_data().get("regions", {}).get(type_id, []))
+	return JsonCoerceScript._dictionary_array(_data().get("regions", {}).get(Series.layout(type_id), []))
 
 
 static func rect_for(region: Dictionary, art_frame: Rect2, field: String = "art_rect") -> Rect2:
@@ -70,10 +71,10 @@ static func rect_for(region: Dictionary, art_frame: Rect2, field: String = "art_
 
 
 static func art_size(type_id: String) -> Vector2:
-	var source: Dictionary = _data().get("source_art", {}).get(type_id, {})
+	var source: Dictionary = _data().get("source_art", {}).get(Series.layout(type_id), {})
 	return Vector2(float(source.get("w", 1)), float(source.get("h", 1)))
 static func source_sha256(type_id: String) -> String:
-	return str(_data().get("source_art", {}).get(type_id, {}).get("sha256", ""))
+	return str(_data().get("source_art", {}).get(Series.layout(type_id), {}).get("sha256", ""))
 
 
 static func art_frame(ticket_rect: Rect2, art_dimensions: Vector2) -> Rect2:
