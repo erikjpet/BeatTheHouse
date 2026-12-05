@@ -295,6 +295,8 @@ var urgency_bar: ProgressBar
 var badge_label: Label
 var urgency_label: Label
 var outside_press := Control.new()
+var outside_click := preload("res://scripts/ui/table_click.gd").new()
+var vendor_controls_key := ""
 var rendered_response_icon_kinds: Array[String] = []
 
 
@@ -334,14 +336,17 @@ func _input(event: InputEvent) -> void:
 
 
 func _outside_pressed(event: InputEvent) -> void:
-	var clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.canceled
-	var tapped: bool = event is InputEventScreenTouch and event.pressed and not event.canceled
-	if not (clicked or tapped): return
+	# Primary touch already arrives as a mouse gesture here. Close only on a
+	# completed click that began on the backdrop of this same conversation.
+	if event is InputEventMouseMotion:
+		outside_click.completed(event)
+		return
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
 	outside_press.accept_event()
-	var point: Vector2 = outside_press.get_global_transform() * event.position
-	if occupied_global_rect().has_point(point): return
-	var choice := str(option.get("background_choice",""))
-	if not choice.is_empty(): choice_requested.emit(str(option.id),choice)
+	var outside := not occupied_global_rect().has_point(outside_press.get_global_transform()*event.position)
+	if outside_click.completed(event,"back" if outside else ""):
+		var choice := str(option.get("background_choice",""))
+		if not choice.is_empty(): choice_requested.emit(str(option.id),choice)
 
 
 func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count: int) -> void:
@@ -352,6 +357,7 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 	})
 	if visible and next_key == rendered_entry_key:
 		return
+	var same_offer_page: bool = visible and next_option.get("id","")=="vince_swap_offer" and option.get("id","")=="vince_swap_offer" and _offer_page(next_entry)==_offer_page(entry)
 	entry = next_entry.duplicate(true)
 	option = next_option.duplicate(true)
 	outside_press.visible = not str(option.get("background_choice","")).is_empty()
@@ -361,7 +367,7 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 		return
 	expanded = true
 	armed_choice_id = ""
-	entry_open_input_frame = Engine.get_process_frames()
+	if not same_offer_page: entry_open_input_frame = Engine.get_process_frames()
 	rendered_entry_key = next_key
 	visible = true
 	conversation_active = true
@@ -373,7 +379,14 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 	_play_attention_animation()
 
 
+func _offer_page(offer: Dictionary) -> Array:
+	var c: Dictionary = offer.get("context",{})
+	return [c.get("id",""),c.get("side",""),c.get("page",""),c.get("pile",[])]
+
+
 func clear_entry() -> void:
+	vendor_controls_key = ""
+	outside_click.reset()
 	entry = {}
 	option = {}
 	queue_count = 0
@@ -880,7 +893,22 @@ func _on_body_gui_input(event: InputEvent) -> void:
 
 
 func _render_choices() -> void:
-	FoundationWidgets.clear(choice_list)
+	var vendor: bool = option.get("id","")=="vince_swap_offer"
+	var owner := get_viewport().gui_get_focus_owner()
+	var restore := str(owner.get_meta("choice_id","")) if vendor and owner and choice_list.is_ancestor_of(owner) else ""
+	var responses: Array[Button] = []
+	if vendor:
+		# A live price comment may update mid-click. Keep the same buttons while
+		# their offers still match. Changed prices carry distinct choice IDs.
+		var key := JSON.stringify([_offer_page(entry),_choices(),expanded,armed_choice_id,size.x,_compact_layout_enabled()])
+		if key==vendor_controls_key: return
+		vendor_controls_key = key
+		for old in choice_list.get_children():
+			choice_list.remove_child(old)
+			old.queue_free()
+	else:
+		vendor_controls_key = ""
+		FoundationWidgets.clear(choice_list)
 	rendered_response_icon_kinds.clear()
 	_render_package_terms()
 	if not expanded:
@@ -915,7 +943,7 @@ func _render_choices() -> void:
 		var button := FoundationWidgets.button(label, Callable(self, "_on_choice_pressed").bind(choice_id))
 		button.set_meta("event_id", str(entry.get("event_id", "")).strip_edges())
 		button.set_meta("choice_id", choice_id)
-		button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE if vendor else BaseButton.ACTION_MODE_BUTTON_PRESS
 		if not _package_offer_terms().is_empty():
 			# A scroll beginning over Confirm must be cancellable before release.
 			button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
@@ -939,6 +967,17 @@ func _render_choices() -> void:
 		button.tooltip_text = disabled_reason if not enabled else _response_icon_descriptions(icon_kinds)
 		response.add_child(button)
 		choice_list.add_child(response)
+		if vendor and enabled: responses.append(button)
+	for i in responses.size():
+		var button := responses[i]
+		button.focus_next = button.get_path_to(responses[(i+1)%responses.size()])
+		button.focus_previous = button.get_path_to(responses[posmod(i-1,responses.size())])
+		button.focus_neighbor_left = button.focus_previous
+		button.focus_neighbor_right = button.focus_next
+		var stride := mini(choice_list.columns,maxi(1,responses.size()-1))
+		button.focus_neighbor_top = button.get_path_to(responses[posmod(i-stride,responses.size())])
+		button.focus_neighbor_bottom = button.get_path_to(responses[(i+stride)%responses.size()])
+	if not restore.is_empty(): focus_vendor_response(restore)
 	var reserve_width := SMALL_SCREEN_PANEL_WIDTH if _compact_layout_enabled() else EXPANDED_PANEL_WIDTH
 	var reserve_columns := 1 if _compact_layout_enabled() else 2
 	reserved_choice_grid_height = maxf(
@@ -1021,6 +1060,19 @@ func _estimated_choice_grid_height(panel_width: float, columns: int, reserve_max
 			row_height = maxf(row_height, _choice_button_minimum_height(label, _response_icon_kinds(choice_data).size(), panel_width, clean_columns))
 		grid_height += row_height
 	return grid_height
+
+
+func focus_vendor_response(preferred := "") -> void:
+	if not is_visible_in_tree() or option.get("id","")!="vince_swap_offer": return
+	var first: Button
+	for response in choice_list.get_children():
+		for control in response.get_children():
+			if not control is Button or control.disabled: continue
+			if first==null: first = control
+			if control.get_meta("choice_id","")==preferred:
+				control.grab_focus()
+				return
+	if first: first.grab_focus()
 
 
 func _rendered_choice_button_height() -> float:

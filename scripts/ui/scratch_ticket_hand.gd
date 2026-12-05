@@ -17,6 +17,7 @@ var motion: Tween
 var viewport_width := 0.0
 var hand_scroll: ScrollContainer
 var focused_index := -1
+var hover_anchor := Vector2.INF
 var focus_motion: Tween
 var reduce_motion := false
 var focus_from: Array[Vector2] = []
@@ -67,6 +68,7 @@ func present(cards: Array[Dictionary], selected_id: String) -> void:
 	if focus_motion: focus_motion.kill()
 	items = cards
 	focused_index = -1
+	hover_anchor = Vector2.INF
 	plate.hide()
 	focus_from.resize(items.size())
 	focus_from.fill(Vector2.ZERO)
@@ -120,6 +122,7 @@ func _focus_item(index: int) -> void:
 	if focus_motion: focus_motion.kill()
 	var previous := focused_index
 	focused_index = index
+	if index<0: hover_anchor = Vector2.INF
 	for i in items.size():
 		focus_from[i] = focus_from[i].lerp(focus_to[i],mix)
 		var distance := i-index
@@ -205,6 +208,10 @@ func _draw() -> void:
 
 func _hit(point: Vector2) -> int:
 	if items.is_empty(): return -1
+	# The plate is drawn above the fan. Keep the original hover point active
+	# while its print lifts away from the pointer.
+	if focused_index>=0 and (plate.get_rect().has_point(point) or point.distance_to(hover_anchor)<=8.0):
+		return focused_index
 	var top := focused_index if focused_index>=0 else items.size()/2
 	if _bounds(top).has_point(_pose(top).affine_inverse()*point): return top
 	for i in range(top+1,items.size()):
@@ -240,7 +247,9 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 			return
 		var index := _hit(event.position)
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if index>=0 else CURSOR_ARROW
 		if index>=0:
+			if index!=focused_index: hover_anchor = event.position
 			_focus_item(index)
 		elif focused_index>=0 and not plate.get_rect().has_point(event.position):
 			var pose := _pose(focused_index)
@@ -248,9 +257,13 @@ func _gui_input(event: InputEvent) -> void:
 			if not _bounds(focused_index).grow(margin).has_point(pose.affine_inverse()*event.position):
 				_focus_item(-1)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.canceled:
+			pressed_index = -1
+			accept_event()
+			return
 		if event.pressed:
 			pressed_index = _hit(event.position)
-			if pressed_index>=0: _focus_item(pressed_index)
+			_focus_item(pressed_index)
 			press_position = event.global_position
 			press_scroll = hand_scroll.scroll_horizontal
 		else:
@@ -270,6 +283,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_home"): highlighted = 0
 		elif event.is_action_pressed("ui_end"): highlighted = items.size()-1
 		else: highlighted = clampi(highlighted + (1 if event.is_action_pressed("ui_right",true) else -1),0,items.size()-1)
+		hover_anchor = Vector2.INF
 		_focus_item(highlighted)
 		_reveal_highlight()
 		_describe()

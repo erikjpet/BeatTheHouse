@@ -24,6 +24,7 @@ var target := Rect2()
 var highlighted := Rect2()
 var progress := 1.0
 var lift: Tween
+var click := preload("res://scripts/ui/table_click.gd").new()
 
 
 func _ready() -> void:
@@ -129,12 +130,17 @@ func update_item(row: Dictionary, absent: bool) -> void:
 		var button: Button = controls[i]
 		button.focus_next = button.get_path_to(controls[(i+1)%controls.size()])
 		button.focus_previous = button.get_path_to(controls[posmod(i-1,controls.size())])
+		button.focus_neighbor_top = button.focus_previous
+		button.focus_neighbor_bottom = button.focus_next
+		button.focus_neighbor_left = button.get_path_to(button)
+		button.focus_neighbor_right = button.focus_neighbor_left
 	if absent and talk.has_focus(): back.grab_focus()
 	queue_redraw()
 
 
 func clear() -> void:
 	if lift: lift.kill()
+	click.reset()
 	hide()
 	item = {}
 
@@ -172,10 +178,16 @@ func _draw() -> void:
 	VisualStyle.draw_object_focus(self,highlighted.grow(5))
 
 
+func _get_tooltip(at_position: Vector2) -> String:
+	return "Put back" if highlighted.grow(5).has_point(at_position) else ""
+
+
 func _gui_input(event: InputEvent) -> void:
-	var clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.canceled
-	var tapped: bool = event is InputEventScreenTouch and event.pressed and not event.canceled
-	if clicked or tapped:
-		accept_event()
-		if not highlighted.grow(5).has_point(event.position) and not slip.get_rect().has_point(event.position):
-			put_back.emit()
+	if event is InputEventMouseMotion:
+		click.completed(event)
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if highlighted.grow(5).has_point(event.position) else CURSOR_ARROW
+		return
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	accept_event()
+	var on_mat := not slip.get_rect().has_point(event.position)
+	if click.completed(event,"back" if on_mat else ""): put_back.emit()

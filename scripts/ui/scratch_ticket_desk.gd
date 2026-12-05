@@ -484,6 +484,12 @@ func table_open() -> bool:
 func step_back() -> void:
 	if inspection != null and inspection.visible:
 		inspection.clear()
+		table_view.resume_browsing()
+	elif wallet_open:
+		wallet_open = false
+		reviewing_pile = false
+		wallet_page = 0
+		_vendor_display(host.run_state)
 		table_view.grab_focus()
 	else:
 		close_table()
@@ -517,6 +523,9 @@ func _discuss_inspected(visitors: bool) -> void:
 func close_table() -> void:
 	if not table_open(): return
 	inspection.clear()
+	wallet_open = false
+	reviewing_pile = false
+	wallet_page = 0
 	table_view.set_browsing(false)
 	host._apply_focus_layout()
 
@@ -710,6 +719,7 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	var speaker: Dictionary = host._resolve_character_speaker({"role":"vendor","name":"Vince","character_id":"vince_ticket_scalper","silhouette":"hoodie","presentation":"animated_character_model"},"vince_swap_offer")
 	if not run.enqueue_triggered_event("vince_swap_offer","vendor",context,{"presentation":"talk","speaker":speaker}): return
 	host._refresh_talk_dock()
+	if table_open(): host.talk_dock.focus_vendor_response()
 	host._autosave_foundation_run("Offer saved.")
 
 
@@ -838,7 +848,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			choices.append(_response("details","Inspect the item"))
 			if c.side == "Vince": choices.append(_response("visitors","Check other bids"))
 	if choices.size() < 4: choices.append(_response("leave","Keep browsing"))
-	return {"id":"vince_swap_offer","background_choice":"leave" if not str(c.get("id","")).is_empty() else "","display_name":"Swap table","summary":summary,"choices":choices}
+	return {"id":"vince_swap_offer","background_choice":"leave","display_name":"Swap table","summary":summary,"choices":choices}
 
 
 func haggle_option(entry: Dictionary) -> Dictionary:
@@ -865,7 +875,7 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 		var movement := _price_talk(c, live)
 		if not movement.is_empty(): summary = movement + " " + summary
 	choices.append({"id":"leave", "label":"Walk away", "enabled":true})
-	return {"id":entry.event_id, "background_choice":"leave" if not str(c.get("id","")).is_empty() else "", "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
+	return {"id":entry.event_id, "background_choice":"leave", "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
 
 
 func resolve_haggle(entry: Dictionary, choice: String) -> void:
@@ -879,6 +889,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		run.complete_talk_event_resolution(entry.event_id)
 		host._refresh_talk_dock()
 		if choice == "exit": close_table()
+		elif table_open() and not host.talk_dock.visible: table_view.resume_browsing()
 		host._autosave_foundation_run("Conversation closed.")
 		return
 	if choice == "price_pile":

@@ -11,6 +11,7 @@ var room: PixelSceneCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
 var soft_focus := ColorRect.new()
+var table_back := preload("res://scripts/ui/table_click.gd").new()
 var object_id := ""
 var progress := 0.0
 var motion: Tween
@@ -50,6 +51,7 @@ func _redraw_table() -> void:
 
 func focus(id: String, reduced_motion: bool) -> void:
 	if id == object_id: return
+	table_back.reset()
 	object_id = id
 	if room.ticket_table_focused != (id == TABLE):
 		room.ticket_table_focused = id == TABLE
@@ -75,12 +77,16 @@ func _process(_delta: float) -> void:
 
 func _outside_cabinet_input(event: InputEvent) -> void:
 	if object_id.is_empty() or (object_id != TABLE and not surface.visible): return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if object_id == TABLE and event is InputEventMouseMotion:
+		table_back.completed(event)
+		return
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	if object_id == TABLE:
 		soft_focus.accept_event()
-		if object_id == TABLE:
-			table.emit_signal("touch", "leave", "")
-		else:
-			surface.emit_signal("surface_action", "surface_back", -1, false)
+		if table_back.completed(event,"back"): table.touch.emit("leave","")
+	elif event.pressed:
+		soft_focus.accept_event()
+		surface.emit_signal("surface_action","surface_back",-1,false)
 
 
 func _set_progress(value: float) -> void:

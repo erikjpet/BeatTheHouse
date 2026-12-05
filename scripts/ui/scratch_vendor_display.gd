@@ -26,6 +26,8 @@ var away := false
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
+var click := preload("res://scripts/ui/table_click.gd").new()
+var last_prop := {}
 var restock_run: RunState
 var placement_queue: Array = []
 var stock_items := {}
@@ -53,6 +55,8 @@ func set_browsing(value: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if value else Control.CURSOR_POINTING_HAND
 	hover = -1
+	click.reset()
+	last_prop = {}
 	if not value: turn_direction = 0
 	queue_redraw()
 
@@ -83,6 +87,9 @@ func _draw() -> void:
 	_wallet()
 	_trade_pile()
 	_draw_placement()
+	if browsing and hover >= 0 and hover < hits.size():
+		var hit: Dictionary = hits[hover]
+		VisualStyle.draw_object_focus(self,hit.get("art_rect",hit.rect).grow(2))
 	if not browsing and room.room_guides_visible():
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
@@ -266,8 +273,6 @@ func _seat_hit() -> Rect2:
 
 func _hit(rect: Rect2, kind: String, id: String) -> void:
 	hits.append({"rect":rect,"kind":kind,"id":id})
-	if hits.size()-1 == hover:
-		draw_line(rect.position+Vector2(1,1),rect.position+Vector2(minf(18,rect.size.x),1),Color("#f1d398"),2)
 
 
 func _has_point(local: Vector2) -> bool:
@@ -392,36 +397,110 @@ func _draw_page_turn() -> void:
 	draw_line(fold[1],fold[2],Color(0.85,0.82,0.75,lift),2)
 
 
+func _target_at(local: Vector2) -> int:
+	var point := (local-_origin)/maxf(0.001,_scale)
+	for i in range(hits.size()-1,-1,-1):
+		if hits[i].rect.has_point(point): return i
+	return -1
+
+
+func _prop_at(local: Vector2) -> Dictionary:
+	if not _has_point(local): return {}
+	if not browsing: return {"kind":"browse","id":""}
+	var i := _target_at(local)
+	if i>=0: return hits[i]
+	return {}
+
+
+func _same_prop(a: Dictionary, b: Dictionary) -> bool:
+	return not a.is_empty() and a.kind==b.get("kind","") and a.id==b.get("id","")
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	var prop := _prop_at(at_position)
+	match prop.get("kind",""):
+		"browse": return "Browse the swap table"
+		"select": return str(stock_items.get(prop.id,{}).get("name","Inspect item"))
+		"talk": return "Talk to Vince"
+		"chair": return "Check Vince’s chair"
+		"page", "wallet_page": return "Previous page" if prop.id=="-1" else "Next page"
+		"wallet": return "Your wallet"
+		"pile": return "Review trade pile"
+		"offer_pile": return "Ask Vince about the pile"
+	return ""
+
+
+func resume_browsing() -> void:
+	grab_focus()
+	hover = -1
+	if not hits.is_empty(): hover = _keyboard_start()
+	queue_redraw()
+
+
+func _keyboard_start() -> int:
+	if hover>=0 and hover<hits.size(): return hover
+	var first := -1
+	for i in hits.size():
+		if _same_prop(last_prop,hits[i]): return i
+		if first<0 and hits[i].kind=="select": first=i
+	return maxi(0,first)
+
+
+func _neighbor(start: int, direction: Vector2) -> int:
+	var origin: Vector2 = hits[start].rect.get_center()
+	var best := start
+	var best_score := INF
+	for i in hits.size():
+		var offset: Vector2 = hits[i].rect.get_center()-origin
+		var forward := offset.dot(direction)
+		if forward<=1: continue
+		var score := forward + 3.0*absf(offset.cross(direction))
+		if score<best_score:
+			best_score = score
+			best = i
+	return best
+
+
 func _gui_input(event: InputEvent) -> void:
-	if not browsing:
-		if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or event.is_action_pressed("ui_accept"):
+	# The project maps the primary touch to a mouse click. One pointer stream
+	# and one release own each gesture, including when it opens another layer.
+	if event is InputEventMouseMotion:
+		click.completed(event)
+		hover = _target_at(event.position) if browsing else -1
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if not browsing or hover>=0 else CURSOR_ARROW
+		queue_redraw()
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		accept_event()
+		var prop := _prop_at(event.position)
+		var key := "%s/%s" % [prop.kind,prop.id] if not prop.is_empty() else ""
+		if click.completed(event,key):
+			last_prop = prop
+			touch.emit(prop.kind,prop.id)
+	elif not browsing:
+		if event.is_action_pressed("ui_accept"):
 			accept_event()
 			touch.emit("browse","")
-		return
-	if event is InputEventMouse:
-		var point: Vector2 = (event.position-_origin)/maxf(0.001,_scale)
-		var target := -1
-		for index in range(hits.size()-1,-1,-1):
-			if hits[index].rect.has_point(point):
-				target = index
-				break
-		# Cursor changes may synchronously update hover. Dispatch the pressed prop first.
-		hover = target
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and target>=0:
-			_activate(target)
-			return
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if target>=0 else Control.CURSOR_ARROW
-		queue_redraw()
 	elif event.is_action_pressed("ui_cancel"):
+		accept_event()
 		touch.emit("leave","")
+	elif not hits.is_empty():
+		var start := _keyboard_start()
+		if event.is_action_pressed("ui_accept"):
+			accept_event()
+			last_prop = hits[start]
+			touch.emit(last_prop.kind,last_prop.id)
+			return
+		if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
+			var delta := -1 if event.is_action_pressed("ui_focus_prev") else 1
+			hover = posmod(start+delta,hits.size()) if hover>=0 or not last_prop.is_empty() else start
+		else:
+			var direction := Vector2.ZERO
+			if event.is_action_pressed("ui_left"): direction=Vector2.LEFT
+			elif event.is_action_pressed("ui_right"): direction=Vector2.RIGHT
+			elif event.is_action_pressed("ui_up"): direction=Vector2.UP
+			elif event.is_action_pressed("ui_down"): direction=Vector2.DOWN
+			else: return
+			hover = _neighbor(start,direction) if hover>=0 or not last_prop.is_empty() else start
+		last_prop = hits[hover]
 		accept_event()
-	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_focus_next"):
-		hover=posmod(hover+(-1 if event.is_action_pressed("ui_left") else 1),maxi(1,hits.size()))
 		queue_redraw()
-		accept_event()
-	elif event.is_action_pressed("ui_accept") and hover>=0 and hover<hits.size():_activate(hover)
-
-func _activate(index: int) -> void:
-	var target: Dictionary=hits[index]
-	accept_event()
-	touch.emit(target.kind,target.id)

@@ -27,6 +27,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
+- [x] Fix missed clicks and taps at the case, binder, wallet and scratch hand. Support selecting a hand item by its attribute card and backing out of each table interaction.
+
 - [x] Show the printed prize and slide the finished ticket into Wins or Duds before reopening the hand. Hover or focus a hand item to spread its neighbors and read its attributes.
 - [x] Show all three sealed collections together under glass, with paper dividers and fixed places. On a return to a full case, Vince can sleeve one featured print for a new arrival worth at least 25% more.
 - [x] Stage untouched wallet tickets and sealed items in a trade pile. Vince offers 95% of his combined regular bids, rounded to whole dollars. The entire pile changes hands on acceptance.

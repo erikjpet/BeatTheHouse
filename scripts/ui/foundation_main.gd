@@ -16969,8 +16969,11 @@ func _route_topmost_modal_cancel() -> bool:
 	if _run_menu_is_visible():
 		close_run_menu()
 		return true
-	if run_state != null and ticket_desk != null and ticket_desk.table_open() and run_state.pending_talk_event("vince_swap_offer").is_empty():
-		ticket_desk.step_back()
+	if run_state != null and ticket_desk != null and ticket_desk.table_open():
+		var offer := run_state.pending_talk_event("vince_swap_offer")
+		if offer.is_empty(): ticket_desk.step_back()
+		elif talk_dock.visible and talk_dock.option.get("id","")=="vince_swap_offer": ticket_desk.resolve_haggle(offer,"leave")
+		else: return false
 		return true
 	return false
 

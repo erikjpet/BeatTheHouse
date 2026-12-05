@@ -105,18 +105,36 @@ func _run() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var sleeve: Dictionary = fixture.sleeves[fixture.BINDER_CAPACITY]
-	click_fixture_at(fixture.global_item_rect(sleeve.id).get_center())
 	var inspect = desk.inspection
+	var sleeve_point: Vector2 = fixture.global_item_rect(sleeve.id).get_center()
+	await table_gesture(sleeve_point,false,true)
+	check(not inspect.visible and desk.table_open(),"A canceled press opened a binder item")
+	await table_gesture(sleeve_point,false)
 	check(inspect.visible and inspect.item.id == sleeve.id and not app.talk_dock.visible, "Binder item skipped inspection")
+	if not inspect.visible: quit(1); return
 	check(inspect.price.text.contains("$%d" % desk._quote(sleeve.id,"Ask")) and inspect.attributes.text.contains("#%03d" % sleeve.serial), "Binder price or serial was missing")
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click_fixture_at(inspect.get_global_transform()*inspect.highlighted.get_center())
-	check(inspect.visible,"Pressing the highlighted ticket put it back")
+	await table_gesture(inspect.get_global_transform()*inspect.highlighted.get_center(),false)
+	check(not inspect.visible and desk.table_open(),"Clicking the lifted ticket did not put it back")
+	if inspect.visible: quit(1); return
+	await table_gesture(fixture.global_item_rect(sleeve.id).get_center(),true)
+	check(inspect.visible and inspect.item.id==sleeve.id,"A single touch failed to lift exactly one binder ticket")
+	if not inspect.visible: quit(1); return
+	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
+	await RenderingServer.frame_post_draw
 	var margin: Vector2 = inspect.get_global_transform()*(inspect.highlighted.position-Vector2(8,8))
-	click_fixture_at(margin)
-	check(desk.page == 1 and desk.table_open() and not inspect.visible,"Pressing beside a print did not return to its binder page")
+	await table_gesture(margin,true)
+	check(desk.page == 1 and desk.table_open() and not inspect.visible,"Tapping beside a print did not return to its binder page")
+	table_key(KEY_ENTER)
+	check(inspect.visible and inspect.item.id==sleeve.id,"Confirm after putting a print back did not inspect it again")
+	table_key(KEY_ESCAPE)
+	check(desk.table_open() and not inspect.visible,"Escape from inspection skipped a layer")
+	table_key(KEY_LEFT)
+	table_key(KEY_ENTER)
+	check(inspect.visible and inspect.item.id!=sleeve.id,"Directional browsing could not select the neighboring item")
+	table_key(KEY_ESCAPE)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"page","-1")
@@ -125,7 +143,7 @@ func _run() -> void:
 	test_case_exchange(run)
 	var id: String=desk.table_view.glass.back().id
 	var before:=run.bankroll
-	click_fixture_at(fixture.global_item_rect(id).get_center())
+	await table_gesture(fixture.global_item_rect(id).get_center(),true)
 	check(inspect.visible and inspect.item.id == id and run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll == before, "Case inspection changed cash or opened a conversation")
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
 	await capture("vendor-inspect")
@@ -134,9 +152,15 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	check(app.talk_dock.visible and app.talk_dock.option.choices.any(func(r):return str(r.id).begins_with("trade/Ask/")), "Selecting a print did not offer its price in dialogue")
 	var dock: Control = app.talk_dock
+	var response_focus := root.gui_get_focus_owner()
+	check(response_focus!=null and dock.is_ancestor_of(response_focus),"Opening Vince’s offer left keyboard focus on the table")
+	var refreshed: Dictionary = dock.option.duplicate(true)
+	refreshed.summary = str(refreshed.summary)+" Still the same price."
+	dock.set_entry(dock.entry,refreshed,dock.queue_count)
+	check(root.gui_get_focus_owner()==response_focus and is_instance_valid(response_focus),"A live comment replaced an unchanged response")
 	var outside := dock.get_global_rect().position+Vector2(5,5)
 	if dock.occupied_global_rect().has_point(outside): outside = dock.get_global_rect().end-Vector2(5,5)
-	click_fixture_at(outside)
+	await table_gesture(outside,true)
 	check(run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll==before and desk.table_open(),"Pressing outside an offer must leave the table open without trading")
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -265,7 +289,10 @@ func _run() -> void:
 	if mat.hand.focus_motion and mat.hand.focus_motion.is_running(): await mat.hand.focus_motion.finished
 	check(mat.hand.focused_index==ticket_index and mat.hand.plate.visible and mat.hand.note.text.contains("face"),"Hand hover: expected %s, got %s, control %s, plate %s" % [ticket_index,mat.hand.focused_index,mat.gui_get_hovered_control(),mat.hand.note.text])
 	await capture("mat-hover",mat)
-	click_fixture_at(mat.hand.get_global_transform()*mat.hand._pose(ticket_index).origin,mat)
+	var plate_point: Vector2 = root.get_screen_transform().affine_inverse()*mat.hand.plate.get_screen_transform()*(mat.hand.plate.size*0.5)
+	await table_gesture(plate_point,false,true)
+	check(mat.browsing_hand,"A canceled press on the hand opened a ticket")
+	await table_gesture(plate_point,false)
 	check(not mat.browsing_hand and mat.surface.visible and not mat.hand_scroll.visible and mat._active_id()==id,"Selecting a fanned ticket did not focus its print")
 	await capture("mat",mat)
 	var scratch: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
@@ -278,7 +305,8 @@ func _run() -> void:
 		var point:=frame.position+cell/Vector2(scratch.scratch.mask_columns,scratch.scratch.mask_rows)*frame.size
 		brush_stroke(mat,point,point+Vector2(7,2))
 		check(Trade.condition(Trade.owned(run)[id])=="Partly scratched","Inventory drag did not persist the foil mask")
-	mat.show_hand.pressed.emit()
+	var felt: Vector2 = root.get_screen_transform().affine_inverse()*mat.surface.get_screen_transform()*Vector2(5,5)
+	await table_gesture(felt,true)
 	check(mat.browsing_hand and mat.ids.has(id),"Returning to the hand lost the partial ticket")
 	mat._select(mat.ids.find(id))
 	check(Trade.condition(mat.mat.game_states.scratch_tickets.active_ticket)=="Partly scratched","Reselecting the print reset its foil")
@@ -655,6 +683,13 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	await capture("trade-pile")
+	table_key(KEY_ESCAPE)
+	check(desk.table_open() and not desk.wallet_open and display.pile.size()==2,"Escape from the wallet lost the pile or left the table")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(display,"offer_pile","")
+	table_key(KEY_ESCAPE)
+	check(run.pending_talk_event("vince_swap_offer").is_empty() and desk.table_open() and display.pile.size()==2,"Escape from a bulk offer failed to return to the same table")
 	click_prop(display,"talk","")
 	app._on_talk_dock_choice_requested("vince_swap_offer","price_pile")
 	var entry := run.pending_talk_event("vince_swap_offer")
@@ -728,6 +763,39 @@ func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
 	button.global_position = to
 	button.pressed = false
 	mat.push_input(button,true)
+
+
+# Route physical events through Input so Godot also delivers the project's
+# emulated mouse/touch partner. Viewport.push_input alone bypasses that path.
+func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
+	var screen := root.get_final_transform()*point
+	for down in [true,false]:
+		var event: InputEvent
+		if touch:
+			var tap := InputEventScreenTouch.new()
+			tap.canceled = cancel and not down
+			tap.position = screen
+			tap.pressed = down
+			event = tap
+		else:
+			var button := InputEventMouseButton.new()
+			button.button_index = MOUSE_BUTTON_LEFT
+			button.position = screen
+			button.global_position = screen
+			button.canceled = cancel and not down
+			button.pressed = down
+			event = button
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await process_frame
+
+
+func table_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	for down in [true,false]:
+		event.pressed = down
+		root.push_input(event,true)
 
 
 func click_fixture(view: Control) -> void:
