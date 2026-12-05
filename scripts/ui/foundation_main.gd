@@ -13965,8 +13965,6 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 
 
 func _finish_run_refresh_controls() -> void:
-	if ticket_desk != null:
-		ticket_desk.sync_entry()
 	_check_published_room_once()
 	_refresh_room_recovery_map_control()
 	_refresh_crew_room_recovery_control()
@@ -15017,7 +15015,7 @@ func _apply_focus_layout() -> void:
 	if room_focus_stage != null:
 		room_focus_stage.visible = not terminal_report
 		var target := "game:" + current_game_state_key if room_focus else ""
-		if current_screen == SCREEN_ENVIRONMENT and ticket_desk != null and ticket_desk.table_open() and ticket_desk.location() == "Swap Table":
+		if ticket_desk != null and ticket_desk.table_open() and ticket_desk.location() == "Swap Table":
 			target = RoomFocusStage.TABLE
 		room_focus_stage.focus(target, _reduce_motion_enabled())
 	if environment_canvas != null:
@@ -16969,7 +16967,7 @@ func _route_topmost_modal_cancel() -> bool:
 	if _run_menu_is_visible():
 		close_run_menu()
 		return true
-	if run_state != null and current_screen == SCREEN_ENVIRONMENT and ticket_desk != null and ticket_desk.table_open() and run_state.pending_talk_event("vince_swap_offer").is_empty():
+	if run_state != null and ticket_desk != null and ticket_desk.table_open() and run_state.pending_talk_event("vince_swap_offer").is_empty():
 		ticket_desk.step_back()
 		return true
 	return false
@@ -19544,6 +19542,9 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 			_render_environment_canvas_snapshot()
 		else:
 			_apply_environment_canvas_snapshot(prepared_environment_snapshot)
+	# Ordinary refreshes, Continue and staged map travel all publish room fixtures here.
+	if ticket_desk != null:
+		ticket_desk.sync_entry()
 	if game_surface_canvas != null:
 		# The visible canvas and its renderer share the same ownership predicate,
 		# including while a conversation temporarily selects the EVENT screen.

@@ -63,6 +63,11 @@ func location() -> String:
 		return "Take tickets home"
 	if host.current_screen == host.SCREEN_GAME and host.current_game != null and host.current_game.get_id() == "scratch_tickets":
 		return "Scratch mat"
+	# The map receipt and room events can own the result/event screen while
+	# the club is already on the floor. Furniture follows that published room.
+	if not host.meta_session_active and host.current_game == null and host.current_screen in [host.SCREEN_ENVIRONMENT,host.SCREEN_RESULT,host.SCREEN_EVENT]:
+		if Trade.Terms.at_table(run):
+			return "Swap Table"
 	if host.current_screen != host.SCREEN_ENVIRONMENT:
 		return ""
 	if host.meta_session_active:
@@ -70,8 +75,6 @@ func location() -> String:
 			return "Ticket Shelf"
 		if host.meta_session_location_id == host._meta_pawn_location_id():
 			return "Sealed stock"
-	elif run.current_environment.get("archetype_id") == "small_underground_casino" and run.current_environment.get("current_layer_id") == "club":
-		return "Swap Table"
 	return ""
 
 
@@ -480,6 +483,8 @@ func close_table() -> void:
 
 func open_table() -> void:
 	if location() != "Swap Table": return
+	if host.current_screen == host.SCREEN_RESULT:
+		host._set_current_screen(host.SCREEN_ENVIRONMENT)
 	_install_table()
 	screen_mode = "Swap Table"
 	_stock_table(host.run_state)

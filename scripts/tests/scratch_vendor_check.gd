@@ -50,18 +50,41 @@ func _run() -> void:
 	var cabinet: Dictionary=visitor.narrative_flags[Trade.Terms.UNVISITED]
 	var arrived: Dictionary=module.generate_environment_state(visitor,{"id":"real-gas","world_node_id":Trade.Terms.GAS,"archetype_id":Trade.Terms.GAS},visitor.create_rng("visit"))
 	check(not visitor.narrative_flags.get(Trade.BINDER,{}).is_empty() and arrived.stock==cabinet.stock and arrived.vince_finished_trip==delivery,"First gas visit replaced stock Vince had already bought")
-	var env:=EnvironmentInstance.from_archetype(app.library.environment_archetype("small_underground_casino"),0,run.create_rng("club"),app.library,run.challenge_config).to_dict()
-	run.set_environment(env)
-	app.back_to_environment()
-	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
-	if Trade.Terms.trip(run)>=0: run.advance_game_clock_minutes(32)
-	run.bankroll=2000
-	app._refresh()
+	run.narrative_flags["underground_tip"] = true
+	run.bankroll = 2000
+	app.travel_transition_force_web_runtime_for_test = true
+	var destination := "small_underground_casino"
+	# Give this seeded run the same route discovery a Punchline tip grants.
+	var path := WorldMap.path_between(run.world_map,run.current_world_node_id(),destination,false)
+	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map,path)
+	if not app.open_world_map() or not app.select_world_map_node(destination):
+		push_error("World map could not select the Punchline: %s" % app._travel_choice(destination))
+		quit(1)
+		return
+	app.world_map_confirm_button.pressed.emit()
+	var deadline := Time.get_ticks_msec()+20000
+	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec()<deadline:
+		await process_frame
+		if is_instance_valid(app.travel_cinematic_overlay) and app.travel_cinematic_overlay.departure_pending():
+			app.travel_cinematic_overlay.skip_to_receipt()
+	while app.travel_presentation_active and Time.get_ticks_msec()<deadline:
+		app.travel_cinematic_overlay.skip_to_receipt()
+		if app.travel_cinematic_overlay.phase == "receipt": app.travel_cinematic_overlay.acknowledge()
+		await process_frame
+	var env := run.current_environment
+	if run.current_world_node_id()!=destination or app.travel_presentation_active:
+		push_error("Map arrival failed: %s" % run.travel_journey_receipt)
+		quit(1)
+		return
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var floor_view = app.environment_canvas
 	var stage = app.room_focus_stage
 	var fixture = app.ticket_desk.table_view
+	if not is_instance_valid(fixture) or not fixture.is_visible_in_tree():
+		push_error("Map arrival omitted the table in %s / %s (desk %s, canvas %s)" % [env.archetype_id,env.get("current_layer_id"),app.ticket_desk.location(),floor_view.ticket_desk_mode+" screen "+app.current_screen])
+		quit(1)
+		return
 	check(fixture.visible and not fixture.browsing and not fixture.away and fixture.get_parent() == stage, "Vince's attended table missing from the club")
 	await capture("vendor-floor")
 	click_fixture(fixture)
@@ -188,6 +211,7 @@ func _run() -> void:
 	var shop:=EnvironmentInstance.from_archetype(app.library.environment_archetype("corner_store"),0,run.create_rng("shop"),app.library,run.challenge_config).to_dict()
 	run.set_environment(shop)
 	app.back_to_environment()
+	check(not fixture.visible and not desk.table_open(),"Leaving the Punchline carried the vendor fixture into the shop")
 	check(app.open_shopkeeper_sale_page(),"Merchant sale entry was unavailable")
 	app.run_inventory_screen.scratch_requested.emit(true)
 	check(desk.visible and desk.screen_mode=="Shop tickets","Shop inventory did not open the ticket counter")
@@ -207,7 +231,15 @@ func _run() -> void:
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
 	var mat=desk.mat
-	check(mat.visible and mat._active_id()==id,"Portable mat did not load the held print away from its origin")
+	check(mat.visible and mat.browsing_hand and mat.hand.items.size()==mat.ids.size()+mat.wrappers.size(),"Scratch mat did not open the entire hand")
+	await process_frame
+	if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
+	var ticket_index: int = mat.ids.find(id)
+	check(ticket_index>=0,"Portable hand omitted the purchased print")
+	if ticket_index<0: quit(1); return
+	var hand_point: Vector2 = mat.hand._pose(ticket_index).origin
+	click_fixture_at(mat.hand.get_global_transform()*hand_point,mat)
+	check(not mat.browsing_hand and mat.surface.visible and not mat.hand_scroll.visible and mat._active_id()==id,"Selecting a fanned ticket did not focus its print")
 	await capture("mat",mat)
 	var scratch: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
 	module.call("_ensure_ticket_regions",scratch)
@@ -217,12 +249,17 @@ func _run() -> void:
 		var frame: Rect2=module.call("_ticket_scratch_rect",scratch)
 		var cell:=Vector2(sample%int(scratch.scratch.mask_columns),floori(float(sample)/int(scratch.scratch.mask_columns)))+Vector2(0.5,0.5)
 		var point:=frame.position+cell/Vector2(scratch.scratch.mask_columns,scratch.scratch.mask_rows)*frame.size
-		mat._pointer("scratch_scrub",0,"begin",point)
-		mat._pointer("scratch_scrub",0,"move",point+Vector2(7,2))
-		mat._pointer("scratch_scrub",0,"end",point+Vector2(7,2))
+		brush_stroke(mat,point,point+Vector2(7,2))
 		check(Trade.condition(Trade.owned(run)[id])=="Partly scratched","Inventory drag did not persist the foil mask")
+	mat.show_hand.pressed.emit()
+	check(mat.browsing_hand and mat.ids.has(id),"Returning to the hand lost the partial ticket")
+	mat._select(mat.ids.find(id))
+	check(Trade.condition(mat.mat.game_states.scratch_tickets.active_ticket)=="Partly scratched","Reselecting the print reset its foil")
+	var cash_prior := run.bankroll
 	mat.primary_button.pressed.emit()
-	check(mat.primary_action=="scratch_file_ticket","Clear all did not switch to the filing action")
+	var filed_ticket: Dictionary = mat.mat.game_states.scratch_tickets.last_settled_ticket
+	check(mat.browsing_hand and not mat.ids.has(id) and filed_ticket.copy_id==id and filed_ticket.settled and run.bankroll==cash_prior,"Clear all did not file the selected copy and return to the hand")
+	check(mat.status.text.contains("Filed"),"Filing hid the ticket result")
 	await capture("mat-result",mat)
 	var save:=RunState.new()
 	save.from_dict(run.to_dict())
@@ -230,7 +267,6 @@ func _run() -> void:
 	before=run.bankroll
 	Stock.shop_sale(run,id,definitions,true)
 	check(before==run.bankroll and Trade.owned(run).has(id),"Shop accepted a scratched print")
-	mat.primary_button.pressed.emit()
 	check(mat.wrappers.has(booster_id),"Purchased booster was missing from the portable mat")
 	var foil_pack := ""
 	if mat.wrappers.has(booster_id):
@@ -255,10 +291,27 @@ func _run() -> void:
 			mat.primary_button.pressed.emit()
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
 			check(minted.size()==3 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce three untouched prints with its foil")
-			check(minted.any(func(t): return t.copy_id==mat._active_id()),"Pack opening did not focus a new ticket for scratching")
+			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal all three prints into the hand")
+			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
+			await capture("mat-hand",mat)
 			var continued := RunState.new()
 			continued.from_dict(run.to_dict())
-			check(not Stock.Cargo.open_product(app.meta_collection_service,continued,foil_pack,mat.resolver).ok and Trade.owned(continued).has(mat._active_id()),"Continue reopened a consumed wrapper or discarded its print")
+			check(not Stock.Cargo.open_product(app.meta_collection_service,continued,foil_pack,mat.resolver).ok and Trade.owned(continued).has(minted[0].copy_id),"Continue reopened a consumed wrapper or discarded its print")
+			var brush_id := str(minted[0].copy_id)
+			mat._select(mat.ids.find(brush_id))
+			var copy: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var paper: Rect2 = module.call("_ticket_scratch_rect",copy)
+			# Use ordinary brush strokes across the physical print, including the
+			# pointer release that arrives after the final patch has auto-filed.
+			var y := paper.position.y+2.0
+			while y<paper.end.y and not mat.browsing_hand:
+				var left := Vector2(paper.position.x+1,y)
+				var right := Vector2(paper.end.x-1,y)
+				brush_stroke(mat,left,right)
+				y+=8.0
+			check(mat.browsing_hand and not mat.ids.has(brush_id) and mat.mat.game_states.scratch_tickets.last_settled_ticket.copy_id==brush_id,"Finishing the foil with the brush did not file that copy and reopen the hand")
 	await process_frame
 	# Deliver the close click via the main window, as the window manager does for
 	# embedded dialogs. Both transforms include the event viewport's content scale.
@@ -271,7 +324,7 @@ func _run() -> void:
 	click_fixture_at(close_point)
 	await process_frame
 	if mat.visible:
-		check(false,"Put away remained open (rect %s, root point %s, window %s at %s, local mouse %s, popup %s)." % [button_rect,close_point,mat.size,mat.position,mat.get_mouse_position(),mat.selector.get_popup().visible])
+		check(false,"Put away remained open (rect %s, root point %s, window %s at %s, local mouse %s)." % [button_rect,close_point,mat.size,mat.position,mat.get_mouse_position()])
 	var gas:=EnvironmentInstance.from_archetype(app.library.environment_archetype("gas_station_casino"),0,run.create_rng("gas"),app.library,run.challenge_config).to_dict()
 	gas.world_node_id="gas_station_casino"
 	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+5-run.game_clock_minutes,Trade.Terms.PERIOD))
@@ -380,7 +433,7 @@ func _run() -> void:
 		if mat.wrappers.has(kept_id):
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
 			mat.primary_button.pressed.emit()
-			var home_print := str(mat._active_id())
+			var home_print := str(mat.selected_copy)
 			app.meta_collection_service.load()
 			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies
 			check(app.meta_collection_service.sealed_container(int(kept_id)).is_empty() and copies.has(home_print) and copies.values().filter(func(t): return t.get("source_vendor_key","")==kept[0].vendor_key).size()==3,"Home opening did not persist exactly three copies and consume the pack")
@@ -391,7 +444,7 @@ func _run() -> void:
 		mat.primary_button.pressed.emit()
 		mat.hide()
 		app.meta_collection_service.load()
-		check(Trade.condition(app.meta_collection_service.ticket_shelf().copies[specimen.copy_id])!="Untouched","Home shelf lost the scratched foil on reload")
+		check(app.meta_collection_service.ticket_shelf().copies[specimen.copy_id].get("settled", false),"Home shelf lost the scratched foil on reload")
 	if kept.size()>1:
 		var packed: Dictionary = kept[1]
 		app.meta_collection_service.pack_container(int(packed.instance_id))
@@ -423,6 +476,31 @@ func capture(stem: String, viewport: Viewport = null) -> void:
 	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
 
+func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
+	var canvas: GameSurfaceCanvas = mat.surface
+	var scale_factor := canvas._board_scale()
+	var offset := canvas._board_offset(scale_factor)
+	var from := canvas.get_global_transform()*(offset+start*scale_factor)
+	var to := canvas.get_global_transform()*(offset+finish*scale_factor)
+	var button := InputEventMouseButton.new()
+	button.position = from
+	button.global_position = from
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	mat.push_input(button,true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = to
+	motion.global_position = to
+	motion.relative = to-from
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	mat.push_input(motion,true)
+	button = button.duplicate()
+	button.position = to
+	button.global_position = to
+	button.pressed = false
+	mat.push_input(button,true)
+
+
 func click_fixture(view: Control) -> void:
 	click_fixture_at(view.get_global_rect().get_center())
 
@@ -441,10 +519,7 @@ func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 func click_prop(view: Control,kind: String,id: String) -> void:
 	for hit: Dictionary in view.hits:
 		if hit.kind!=kind or hit.id!=id:continue
-		var mouse:=InputEventMouseButton.new()
-		mouse.button_index=MOUSE_BUTTON_LEFT
-		mouse.pressed=true
-		mouse.position=view._origin+(hit.rect as Rect2).get_center()*view._scale
-		view._gui_input(mouse)
+		var local: Vector2 = view._origin + (hit.rect as Rect2).get_center()*view._scale
+		click_fixture_at(view.get_global_transform()*local)
 		return
 	check(false,"Missing table prop "+kind)

@@ -240,15 +240,19 @@ func _gui_input(event: InputEvent) -> void:
 			touch.emit("browse","")
 		return
 	if event is InputEventMouse:
-		var point: Vector2=(event.position-_origin)/maxf(0.001,_scale)
-		hover=-1
+		var point: Vector2 = (event.position-_origin)/maxf(0.001,_scale)
+		var target := -1
 		for index in range(hits.size()-1,-1,-1):
 			if hits[index].rect.has_point(point):
-				hover=index
+				target = index
 				break
-		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if hover>=0 else Control.CURSOR_ARROW
+		# Cursor changes may synchronously update hover. Dispatch the pressed prop first.
+		hover = target
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and target>=0:
+			_activate(target)
+			return
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if target>=0 else Control.CURSOR_ARROW
 		queue_redraw()
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and hover>=0: _activate()
 	elif event.is_action_pressed("ui_cancel"):
 		touch.emit("leave","")
 		accept_event()
@@ -256,9 +260,9 @@ func _gui_input(event: InputEvent) -> void:
 		hover=posmod(hover+(-1 if event.is_action_pressed("ui_left") else 1),maxi(1,hits.size()))
 		queue_redraw()
 		accept_event()
-	elif event.is_action_pressed("ui_accept") and hover>=0 and hover<hits.size():_activate()
+	elif event.is_action_pressed("ui_accept") and hover>=0 and hover<hits.size():_activate(hover)
 
-func _activate() -> void:
-	var target: Dictionary=hits[hover]
+func _activate(index: int) -> void:
+	var target: Dictionary=hits[index]
 	accept_event()
 	touch.emit(target.kind,target.id)

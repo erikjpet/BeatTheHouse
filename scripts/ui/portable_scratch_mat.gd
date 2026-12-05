@@ -8,7 +8,12 @@ const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 var host
 var game: GameModule
 var surface := GameSurfaceCanvas.new()
-var selector := OptionButton.new()
+var hand := preload("res://scripts/ui/scratch_ticket_hand.gd").new()
+var hand_scroll := ScrollContainer.new()
+var show_hand := Button.new()
+var browsing_hand := true
+var selected_copy := ""
+var filed := Label.new()
 var status := Label.new()
 var mat := {}
 var ui := {}
@@ -59,21 +64,27 @@ func install(app) -> void:
 	heading.add_theme_color_override("font_color",VisualStyle.color("yellow"))
 	heading.add_theme_font_size_override("font_size",VisualStyle.TYPE_TITLE)
 	picker.add_child(heading)
-	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	selector.fit_to_longest_item = false
-	selector.clip_text = true
-	selector.allow_reselect = true
-	selector.accessibility_name = "Choose a ticket or sealed product"
-	MatStyle.button(selector)
-	selector.get_popup().add_theme_stylebox_override("panel",VisualStyle.state_box("normal"))
-	selector.get_popup().add_theme_stylebox_override("hover",VisualStyle.state_box("selected"))
-	picker.add_child(selector)
-	selector.item_selected.connect(_select)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	filed.add_theme_color_override("font_color",VisualStyle.SOFT)
+	picker.add_child(filed)
+	MatStyle.button(show_hand)
+	show_hand.text = "Show hand"
+	show_hand.pressed.connect(_return_to_hand)
+	picker.add_child(show_hand)
 	MatStyle.button(put_away)
 	Art.apply_control_icon(put_away,"close","Put away scratch mat",20,true)
 	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
 	put_away.pressed.connect(hide)
 	picker.add_child(put_away)
+	hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(hand_scroll)
+	hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_scroll.add_child(hand)
+	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
+	hand.chosen.connect(_select)
 	body.add_child(surface)
 	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	surface.surface_action.connect(_action)
@@ -100,9 +111,10 @@ func install(app) -> void:
 
 
 func _window_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and not selector.get_popup().visible:
+	if event.is_action_pressed("ui_cancel"):
 		set_input_as_handled()
-		hide()
+		if browsing_hand: hide()
+		else: _return_to_hand()
 
 
 func _resize_if_open() -> void:
@@ -111,7 +123,7 @@ func _resize_if_open() -> void:
 
 func _fit_window() -> void:
 	var extent: Vector2 = host.get_viewport_rect().size * 0.96
-	heading.visible = extent.x >= 530
+	filed.visible = browsing_hand and extent.x >= 530
 	size = Vector2i(minf(extent.x,1050),minf(extent.y,610))
 	move_to_center()
 
@@ -139,7 +151,7 @@ func open_mat() -> void:
 	game = host._game_module_for_id("scratch_tickets")
 	if game == null: return
 	mat = {"id":"player_ticket_wallet","display_name":"Ticket wallet","inventory_mat":true,"game_states":{}}
-	ui = {"reduce_motion":host.user_settings.reduce_motion}
+	ui = {"reduce_motion":host.user_settings.reduce_motion, "scratch_single_focus":true}
 	surface.set_game_module(game)
 	status.text = ""
 	if home:
@@ -155,20 +167,43 @@ func open_mat() -> void:
 				local.winner_pile.append(Trade.take(run,id))
 		game.call("_write_machine_state",mat,local,run,false)
 	waiting_for_tray = not home and _pending_delivery(run)
+	browsing_hand = true
+	selected_copy = ""
 	_list()
-	if selected_wrapper.is_empty() and _active_id().is_empty() and (not ids.is_empty() or not wrappers.is_empty()): _select(0)
 	_render()
 	_fit_window()
 	popup_centered(size)
-	selector.grab_focus()
+	hand.grab_focus()
+	hand.fan_out(host.user_settings.reduce_motion)
+
 
 func _process(_delta: float) -> void:
 	if not visible or not waiting_for_tray: return
 	if _pending_delivery(host.run_state): return
 	waiting_for_tray = false
 	_list()
-	if selected_wrapper.is_empty() and _active_id().is_empty() and (not ids.is_empty() or not wrappers.is_empty()): _select(0)
 	_render()
+
+
+func _return_to_hand() -> void:
+	_save("Scratch progress saved.")
+	_browse("")
+
+
+func _browse(message: String) -> void:
+	browsing_hand = true
+	selected_wrapper = ""
+	wrapper_generation += 1
+	surface.stop_surface_audio()
+	surface.clear_runtime_state()
+	for key in ["scratch_drag_active","scratch_last_pointer","scratch_drag_origin","scratch_drag_moved","scratch_trash_armed","scratch_discard_drag_progress","scratch_discard_unfinished","scratch_crumbs"]:
+		ui.erase(key)
+	_list()
+	status.text = message
+	_render()
+	hand.grab_focus()
+	hand.fan_out(host.user_settings.reduce_motion)
+
 
 func _pending_delivery(run: RunState) -> bool:
 	if run.current_environment.get("game_states",{}).get("scratch_tickets",{}).get("deliver_to_wallet",false): return true
@@ -185,17 +220,22 @@ func _active_id() -> String:
 
 func _list() -> void:
 	var run: RunState = host.run_state
-	selector.clear()
+	var cards: Array[Dictionary] = []
 	ids.clear()
 	var held: Dictionary = host.meta_collection_service.ticket_shelf().copies if home else Trade.owned(run)
 	var in_tray := {}
 	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets",{}).values():
 		for print_copy: Dictionary in pile.get("tray_stack",[]): in_tray[Trade.copy_key(run,print_copy)] = true
-	for id: String in held:
+	# Moving a print from the wallet onto the mat changes its storage location.
+	# Keep its position in the hand stable across that move.
+	var ordered_ids := held.keys()
+	ordered_ids.sort()
+	for id: String in ordered_ids:
 		if home and host.meta_collection_service.ticket_shelf().leases.has(id):continue
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
-		selector.add_item(Trade.label(held[id]))
+		var copy: Dictionary = held[id]
+		cards.append({"id":id,"label":Trade.label(copy),"type_id":copy.type_id,"foil":copy.get("foil",false),"condition":Trade.condition(copy)})
 	wrappers.clear()
 	var service: MetaCollectionService = host.meta_collection_service
 	if home:
@@ -209,41 +249,45 @@ func _list() -> void:
 			var bag := Cargo.carried_wrapper(service,run,id)
 			if Cargo.Paper.PRODUCTS.has(bag.get("product","")): wrappers[id] = bag
 	for id: String in wrappers:
-		selector.add_item(str(wrappers[id].display_name))
-		selector.set_item_metadata(selector.item_count-1,id)
-	if wrappers.has(selected_wrapper):
-		selector.select(ids.size()+wrappers.keys().find(selected_wrapper))
-		return
-	selected_wrapper = ""
-	var active := ids.find(_active_id())
-	if active >= 0: selector.select(active)
-	if ids.is_empty() and wrappers.is_empty(): selector.add_item("No tickets or sealed packs")
+		var bag: Dictionary = wrappers[id]
+		cards.append({"id":id,"label":bag.display_name,"box":true,"product":bag.product})
+	hand.present(cards,selected_copy)
+
 
 func _select(index: int) -> void:
-	if index < 0 or index >= selector.item_count: return
-	selector.select(index)
+	if index < 0 or index >= hand.items.size(): return
 	status.text = ""
-	var wrapper_id: Variant = selector.get_item_metadata(index)
+	browsing_hand = false
+	surface.set_game_module(game)
+	selected_copy = str(hand.items[index].id)
 	wrapper_generation += 1
-	if wrapper_id is String and wrappers.has(wrapper_id):
-		selected_wrapper = wrapper_id
+	selected_wrapper = selected_copy if wrappers.has(selected_copy) else ""
+	if not selected_wrapper.is_empty():
 		_render()
+		primary_button.grab_focus()
 		return
-	selected_wrapper = ""
-	if index >= ids.size() or ids[index] == _active_id():
-		_render()
+	home_copy = selected_copy if home else ""
+	if selected_copy == _active_id():
+		_focus_ticket()
 		return
 	var run: RunState = host.run_state
-	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies[ids[index]].duplicate(true) if home else Trade.take(run,ids[index])
-	if ticket.is_empty(): return
+	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies[selected_copy].duplicate(true) if home else Trade.take(run,selected_copy)
+	if ticket.is_empty():
+		_browse("This print is no longer in your hand.")
+		return
 	var state: Dictionary = game.call("_ensure_machine_state",run,mat,true)
 	if not home and not state.active_ticket.is_empty(): Trade.pocket(run,state.active_ticket)
-	home_copy = ids[index] if home else ""
 	state.active_ticket = ticket
 	game.call("_write_machine_state",mat,state,run)
 	ui.erase("scratch_drag_active")
 	_save("Scratch mat saved.")
+	_focus_ticket()
+
+
+func _focus_ticket() -> void:
+	if _file_ready(): return
 	_render()
+	show_hand.grab_focus()
 
 func _open_wrapper(generation: int) -> void:
 	if not visible or generation != wrapper_generation or not wrappers.has(selected_wrapper): return
@@ -254,17 +298,19 @@ func _open_wrapper(generation: int) -> void:
 	selected_wrapper = ""
 	wrapper_generation += 1
 	if not home: _save("Opened ticket wrapper.")
-	_list()
-	var child_index := -1
 	if not result.get("tickets",[]).is_empty():
-		child_index = ids.find(str(result.tickets[0].copy_id))
-	elif not result.get("packs",[]).is_empty():
-		var child: Dictionary = result.packs[0]
-		var key := str(child.instance_id) if home else str(child.vendor_key)
-		if wrappers.has(key): child_index = ids.size()+wrappers.keys().find(key)
-	if child_index >= 0: _select(child_index)
-	status.text = "Opened three tickets." if not result.get("tickets",[]).is_empty() else str(result.message)
-	_render()
+		selected_copy = str(result.tickets[0].copy_id)
+		_browse("Opened %d tickets." % result.tickets.size())
+	else:
+		_list()
+		var children: Array = result.get("packs",[])
+		var key := ""
+		if not children.is_empty(): key = str(children[0].instance_id) if home else str(children[0].vendor_key)
+		if wrappers.has(key):
+			_select(ids.size()+wrappers.keys().find(key))
+			status.text = str(result.message)
+		else:
+			_browse(str(result.message))
 	host._refresh()
 
 
@@ -273,14 +319,26 @@ func _render() -> void:
 	state.game_id = "scratch_tickets"
 	state.surface_controls_native = false
 	state.surface_renderer_opaque = true
+	state.scratch_single_focus = true
 	state.scratch_mat_print_count = ids.size()
 	state.scratch_mat_sealed_count = wrappers.size()
 	var ticket: Dictionary = state.get("scratch_ticket",{})
 	primary_action = ""
-	var tip := "Choose a ticket or sealed pack from your inventory."
-	if wrappers.has(selected_wrapper):
+	var tip := "Choose a ticket to scratch or a sealed pack to open."
+	hand_scroll.visible = browsing_hand
+	surface.visible = not browsing_hand
+	show_hand.visible = not browsing_hand
+	filed.visible = browsing_hand and host.get_viewport_rect().size.x*0.96 >= 530
+	var winners := int(state.scratch_winner_count)
+	var duds := int(state.scratch_loser_count)
+	filed.text = "%d %s   ·   %d %s" % [winners,"winner" if winners==1 else "winners",duds,"dud" if duds==1 else "duds"]
+	if browsing_hand:
+		heading.text = "Your hand  ·  %d" % hand.items.size()
+		if hand.items.is_empty(): tip = "Collect tickets or open packs to fill your hand."
+	elif wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
+		heading.text = str(spec.name)
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,
@@ -288,18 +346,18 @@ func _render() -> void:
 		state.wrapper_generation = wrapper_generation
 		tip = "Click the wrapper to open it."
 	elif not ticket.is_empty():
-		var ready := bool(ticket.get("result_ready",false))
-		primary_action = "scratch_file_ticket" if ready else "scratch_all"
-		primary_button.text = "File ticket" if ready else "Clear all"
-		tip = "Click the ticket to file it." if ready else "Drag across the foil to scratch."
+		primary_action = "scratch_all"
+		primary_button.text = "Clear all"
+		heading.text = Trade.label(ticket)
+		tip = "Rub the foil to scratch. Finished tickets file automatically."
 	elif ids.is_empty() and wrappers.is_empty():
 		tip = "Tickets and sealed packs you collect appear here."
 	primary_button.visible = not primary_action.is_empty()
-	cash.visible = selected_wrapper.is_empty() and int(state.scratch_winner_count)>0
+	cash.visible = browsing_hand and int(state.scratch_winner_count)>0
 	if status.text.is_empty() or status.text == last_hint:
 		status.text = tip
 	last_hint = tip
-	surface.render_game_snapshot(state)
+	if not browsing_hand: surface.render_game_snapshot(state)
 
 func _action(action: String,index: int,confirm: bool) -> void:
 	if action=="surface_back":
@@ -308,7 +366,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	if action == "open_scratch_wrapper":
 		_open_wrapper(index)
 		return
-	if not selected_wrapper.is_empty(): return
+	if not selected_wrapper.is_empty() or (browsing_hand and action!="cash_in_tickets"): return
 	var run: RunState = host.run_state
 	if action=="cash_in_tickets":
 		if home or not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
@@ -320,16 +378,21 @@ func _action(action: String,index: int,confirm: bool) -> void:
 		status.text = str(result.get("message",""))
 	else:
 		_apply(game.surface_action_command(action,index,confirm,ui,run,mat))
+		if _file_ready(): return
 	_save("Ticket wallet saved.")
 	_list()
 	_render()
 	host._refresh()
 
 func _pointer(action: String,index: int,phase: String,position: Vector2) -> void:
-	if not selected_wrapper.is_empty(): return
+	if browsing_hand or not selected_wrapper.is_empty(): return
 	ui["surface_time_msec"] = Time.get_ticks_msec()
 	var cmd := game.surface_pointer_command(action,index,phase,position,ui,host.run_state,mat)
 	_apply(cmd)
+	if _file_ready(): return
+	if cmd.get("action_id","")=="settle_scratch_ticket" and cmd.get("direct_resolve",false):
+		_after_file()
+		return
 	if cmd.has("surface_state_patch"): surface.apply_surface_state_patch(cmd.surface_state_patch)
 	else: _render()
 	if phase=="end":
@@ -338,6 +401,27 @@ func _pointer(action: String,index: int,phase: String,position: Vector2) -> void
 		_save("Scratch progress saved.")
 		_list()
 		_render()
+
+func _file_ready() -> bool:
+	var machine: Dictionary = mat.game_states.scratch_tickets
+	var ticket: Dictionary = machine.get("active_ticket",{})
+	if browsing_hand or ticket.is_empty() or not ticket.get("result_ready",false) or ticket.get("settled",false): return false
+	if Trade.copy_key(host.run_state,ticket) != selected_copy: return false
+	var cmd := game.surface_action_command("scratch_file_ticket",0,false,ui,host.run_state,mat)
+	if not cmd.get("direct_resolve",false): return false
+	_apply(cmd)
+	_after_file()
+	return true
+
+
+func _after_file() -> void:
+	var ticket: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
+	var payout := int(ticket.payout)
+	var result := "$%d winner" % payout if payout>0 else "No prize"
+	_save("Finished ticket filed.")
+	_browse("%s · %s · Filed" % [ticket.display_name,result])
+	host._refresh()
+
 
 func _apply(cmd: Dictionary) -> void:
 	ui = cmd.get("ui_state",ui)

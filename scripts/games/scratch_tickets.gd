@@ -290,10 +290,12 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 		MatRenderer.wrapper(surface,state)
 		return true
 	var ticket := _dict_ref(state.get("scratch_ticket",{}))
-	MatRenderer.ticket_slip(surface,state,_ticket_play_label(str(ticket.get("type_id","")),{}))
-	MatRenderer.discard(surface,MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT),bool(state.get("scratch_trash_armed",false)))
+	if not state.get("scratch_single_focus",false):
+		MatRenderer.ticket_slip(surface,state,_ticket_play_label(str(ticket.get("type_id","")),{}))
+	if not state.get("scratch_single_focus",false) or state.get("scratch_drag_active",false):
+		MatRenderer.discard(surface,_discard_target(state),bool(state.get("scratch_trash_armed",false)))
 	_draw_ticket(surface,state,render_context)
-	_draw_file_animation(surface,state)
+	if not state.get("scratch_single_focus",false): _draw_file_animation(surface,state)
 	return true
 
 
@@ -412,7 +414,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		return _scratch_pointer_surface_command(machine, next_state)
 	if phase == "end":
 		var drag_origin: Vector2 = next_state.get("scratch_drag_origin", board_position)
-		var drop_rect := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
+		var drop_rect := _discard_target(ui_state)
 		var deliberate_drop := bool(next_state.get("scratch_drag_moved", false))
 		deliberate_drop = deliberate_drop and bool(next_state.get("scratch_trash_armed", false))
 		deliberate_drop = deliberate_drop and drag_origin.distance_to(board_position) >= DISCARD_DROP_DISTANCE
@@ -447,7 +449,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 	next_state["scratch_drag_moved"] = true
 	var drag_origin: Vector2 = next_state.get("scratch_drag_origin", previous)
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
-	var discard_progress := _discard_drag_progress(drag_origin, board_position, active_ticket)
+	var discard_progress := _discard_drag_progress(drag_origin, board_position, active_ticket, _discard_target(ui_state))
 	next_state["scratch_discard_drag_progress"] = discard_progress
 	if discard_progress >= 0.52:
 		next_state["scratch_trash_armed"] = true
@@ -524,11 +526,16 @@ func _scratch_pointer_surface_command(machine: Dictionary, ui_state: Dictionary,
 	return command
 
 
-func _discard_drag_progress(origin: Vector2, point: Vector2, ticket: Dictionary = {}) -> float:
+func _discard_target(state: Dictionary) -> Rect2:
+	var rect := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
+	if state.get("scratch_single_focus", false): rect.position.x = 36
+	return rect
+
+
+func _discard_drag_progress(origin: Vector2, point: Vector2, ticket: Dictionary, basket: Rect2) -> float:
 	var pointer_frame := _ticket_art_frame(ticket, active_ticket_rect) if not ticket.is_empty() else active_ticket_rect
 	if not pointer_frame.grow(4.0).has_point(origin):
 		return 0.0
-	var basket := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
 	var approach := basket.grow(46.0)
 	if not approach.has_point(point):
 		return 0.0
@@ -1874,8 +1881,9 @@ func _draw_compact_tab(surface, rect: Rect2, label: String, action: String, sele
 func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -> void:
 	var ticket := _dict_ref(state.get("scratch_ticket", {}))
 	_configure_active_ticket_layout(ticket, bool(state.get("scratch_compact_mode", false)))
-	_draw_result_piles(surface, state)
-	_draw_queue_stack(surface, state)
+	if not state.get("scratch_single_focus",false):
+		_draw_result_piles(surface, state)
+		_draw_queue_stack(surface, state)
 	if ticket.is_empty():
 		_foil_renderer.clear()
 		_draw_empty_ticket_outline(surface, state)
@@ -2405,12 +2413,9 @@ func _ticket_rect_for_size(size_id: String, _compact: bool = false) -> Rect2:
 		"medium_square": size = Vector2(354, 356)
 		"large_rectangle": size = Vector2(548, 356)
 		"tall": size = Vector2(292, 366)
-	# Keep the same printed size and scrub coordinates as the original counter.
-	var ticket_left := PLAY_SURFACE_RECT.position.x + 106.0
-	size.x = minf(size.x, PLAY_SURFACE_RECT.end.x - 8.0 - ticket_left)
-	var origin := PLAY_SURFACE_RECT.get_center() - size * 0.5
-	origin.x = maxf(origin.x, ticket_left)
-	return Rect2(origin, size)
+	# Match the original print envelope without distorting the individual artwork.
+	size.x = minf(size.x,472.0)
+	return Rect2((SURFACE_DESIGN_SIZE-size)*0.5,size)
 
 
 func _size_orientation(size_id: String) -> String:
