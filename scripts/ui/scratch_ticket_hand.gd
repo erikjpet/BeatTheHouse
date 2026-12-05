@@ -16,6 +16,21 @@ var spread := 1.0
 var motion: Tween
 var viewport_width := 0.0
 var hand_scroll: ScrollContainer
+var focused_index := -1
+var focus_motion: Tween
+var reduce_motion := false
+var focus_from: Array[Vector2] = []
+var focus_to: Array[Vector2] = []
+var mix := 1.0
+var plate_origin := 0.0
+var plate_target := 0.0
+var plate_from_y := -1.0
+var quote_for_item: Callable
+var plate := PanelContainer.new()
+var series_line := Label.new()
+var name_line := Label.new()
+var attributes := Label.new()
+var note := Label.new()
 
 
 func _ready() -> void:
@@ -23,17 +38,48 @@ func _ready() -> void:
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	hand_scroll = get_parent() as ScrollContainer
 	hand_scroll.resized.connect(_fit)
+	mouse_exited.connect(func(): _focus_item(-1))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",0)
+	column.mouse_filter = MOUSE_FILTER_IGNORE
+	plate.mouse_filter = MOUSE_FILTER_IGNORE
+	var style := VisualStyle.pixel_box(VisualStyle.DARK_2,VisualStyle.AMBER,1)
+	for side in [SIDE_LEFT,SIDE_RIGHT]: style.set_content_margin(side,10)
+	for side in [SIDE_TOP,SIDE_BOTTOM]: style.set_content_margin(side,5)
+	plate.add_theme_stylebox_override("panel",style)
+	plate.add_child(column)
+	add_child(plate)
+	for line: Label in [series_line,name_line,attributes,note]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_size_override("font_size",19 if line==name_line else 13)
+		line.add_theme_color_override("font_color",VisualStyle.YELLOW if line==series_line else VisualStyle.WHITE if line==name_line else VisualStyle.SOFT)
+		column.add_child(line)
+	plate.hide()
 	resized.connect(queue_redraw)
 	_fit()
 
 
 func present(cards: Array[Dictionary], selected_id: String) -> void:
 	pressed_index = -1
+	var previous := str(items[focused_index].id) if focused_index>=0 else ""
+	if focus_motion: focus_motion.kill()
 	items = cards
+	focused_index = -1
+	plate.hide()
+	focus_from.resize(items.size())
+	focus_from.fill(Vector2.ZERO)
+	focus_to = focus_from.duplicate()
+	mix = 1.0
 	highlighted = 0
 	for i in items.size():
 		if items[i].id == selected_id: highlighted = i
 	_fit()
+	for i in items.size():
+		if items[i].id == previous:
+			_focus_item(i)
+			break
 	_describe()
 
 
@@ -44,7 +90,8 @@ func _fit() -> void:
 	queue_redraw()
 
 
-func fan_out(reduce_motion: bool) -> void:
+func fan_out(reduce: bool) -> void:
+	reduce_motion = reduce
 	if motion: motion.kill()
 	spread = 1.0 if reduce_motion or items.size()<2 else 0.0
 	if spread == 0.0:
@@ -60,12 +107,47 @@ func _set_spread(value: float) -> void:
 
 
 func _card_edge() -> float:
-	return clampf(minf(viewport_width*0.59, hand_scroll.size.y*0.57), 70, 232) if hand_scroll else 180.0
+	return clampf(minf(viewport_width*0.58, (hand_scroll.size.y-92)*0.74),44,232) if hand_scroll else 180.0
 
 
 func _spacing() -> float:
 	var edge := _card_edge()
 	return minf(edge*0.64, (size.x-edge-GUTTER*2)/maxi(1,items.size()-1))
+
+
+func _focus_item(index: int) -> void:
+	if index == focused_index: return
+	if focus_motion: focus_motion.kill()
+	var previous := focused_index
+	focused_index = index
+	for i in items.size():
+		focus_from[i] = focus_from[i].lerp(focus_to[i],mix)
+		var distance := i-index
+		var shove := signi(distance)*maxf(0.35,1.0-(absi(distance)-1)*0.12)
+		focus_to[i] = Vector2(shove,1.0 if i==index else 0.0) if index>=0 else Vector2.ZERO
+	if index>=0:
+		highlighted = index
+		var row: Dictionary = items[index]
+		series_line.text = row.collection
+		name_line.text = row.name
+		attributes.text = row.attributes
+		var value := str(quote_for_item.call(row)) if quote_for_item.is_valid() else ""
+		note.text = row.note if value.is_empty() else "%s · %s" % [row.note,value]
+		plate_origin = lerpf(plate_origin,plate_target,mix) if previous>=0 else float(index)
+		plate_target = float(index)
+		plate_from_y = plate.position.y if previous>=0 else -1.0
+		_describe()
+	plate.visible = index>=0
+	mix = 1.0 if reduce_motion else 0.0
+	if not reduce_motion:
+		focus_motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		focus_motion.tween_method(_blend_focus,0.0,1.0,0.32)
+	queue_redraw()
+
+
+func _blend_focus(value: float) -> void:
+	mix = value
+	queue_redraw()
 
 
 func _pose(i: int) -> Transform2D:
@@ -75,8 +157,11 @@ func _pose(i: int) -> Transform2D:
 	var amount := side*minf(1.0, (items.size()-1)/5.0)
 	var offset := Vector2((i-(items.size()-1)*0.5)*step,amount*amount*edge*0.18)
 	offset *= spread
-	var center := Vector2(size.x*0.5,size.y*0.49) + offset
-	return Transform2D(deg_to_rad(14.0)*amount*spread,center)
+	var highlight := focus_from[i].lerp(focus_to[i],mix)
+	var center := Vector2(size.x*0.5,(size.y-88)*0.53) + offset
+	center.x += highlight.x * clampf(edge-step,edge*0.18,edge*0.60)
+	center.y -= highlight.y * edge*0.10
+	return Transform2D(deg_to_rad(16.0)*amount*spread*(1.0-highlight.y),Vector2.ONE*(1.0+highlight.y*0.05),0,center)
 
 
 func _bounds(i: int) -> Rect2:
@@ -87,7 +172,8 @@ func _bounds(i: int) -> Rect2:
 
 func _draw_card(i: int, lifted: bool) -> void:
 	var pose := _pose(i)
-	if lifted: pose.origin.y -= _card_edge()*0.09
+	var left := float(hand_scroll.scroll_horizontal)
+	if pose.origin.x+_card_edge()<left or pose.origin.x-_card_edge()>left+viewport_width: return
 	draw_set_transform_matrix(pose)
 	var rect := _bounds(i)
 	if lifted:
@@ -99,31 +185,40 @@ func _draw() -> void:
 	if hand_scroll == null: return
 	var left := float(hand_scroll.scroll_horizontal)
 	draw_texture_rect(Felt,Rect2(left,0,viewport_width,size.y),false)
-	for i in items.size():
-		if i == highlighted: continue
-		var x := _pose(i).origin.x
-		if x+_card_edge()>left and x-_card_edge()<left+viewport_width: _draw_card(i,false)
-	if not items.is_empty(): _draw_card(highlighted,true)
+	if not items.is_empty():
+		var top := focused_index if focused_index>=0 else items.size()/2
+		for i in top: _draw_card(i,false)
+		for i in range(items.size()-1,top,-1): _draw_card(i,false)
+		_draw_card(top,focused_index>=0)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var font := get_theme_default_font()
-	var caption := str(items[highlighted].label) if not items.is_empty() else "Your hand is empty"
-	var width := maxf(1.0,viewport_width-32)
-	draw_string(font,Vector2(left+16,size.y*0.88),caption,HORIZONTAL_ALIGNMENT_CENTER,width,21,Color("#fff1d5"))
+	if items.is_empty():
+		draw_string(get_theme_default_font(),Vector2(left,size.y*0.50),"Your hand is empty",HORIZONTAL_ALIGNMENT_CENTER,viewport_width,21,Color("#fff1d5"))
+	elif plate.visible:
+		var width := minf(330,maxf(1,viewport_width-12))
+		plate.size = Vector2(width,0)
+		var slot := lerpf(plate_origin,plate_target,mix)
+		var x := size.x*0.5 + (slot-(items.size()-1)*0.5)*_spacing()*spread
+		var card := _pose(focused_index) * _bounds(focused_index)
+		var y := minf(card.end.y+8,size.y-plate.size.y-4)
+		plate.position = Vector2(clampf(x-width*0.5,left+6,left+viewport_width-width-6),lerpf(plate_from_y,y,mix) if plate_from_y>=0 else y)
 
 
 func _hit(point: Vector2) -> int:
 	if items.is_empty(): return -1
-	var lifted := _pose(highlighted)
-	lifted.origin.y -= _card_edge()*0.09
-	if _bounds(highlighted).has_point(lifted.affine_inverse()*point): return highlighted
-	for i in range(items.size()-1,-1,-1):
+	var top := focused_index if focused_index>=0 else items.size()/2
+	if _bounds(top).has_point(_pose(top).affine_inverse()*point): return top
+	for i in range(top+1,items.size()):
+		if _bounds(i).has_point(_pose(i).affine_inverse()*point): return i
+	for i in range(top-1,-1,-1):
 		if _bounds(i).has_point(_pose(i).affine_inverse()*point): return i
 	return -1
 
 
 func _describe() -> void:
 	accessibility_name = "Your ticket hand"
-	accessibility_description = "Empty" if items.is_empty() else "%s, %d of %d. Use the arrow keys to choose and Enter to open." % [items[highlighted].label,highlighted+1,items.size()]
+	if items.is_empty(): accessibility_description = "Empty"; return
+	var row: Dictionary = items[highlighted]
+	accessibility_description = "%s. %s. %s. %s. %d of %d. Arrow keys to browse, Enter to open." % [row.collection,row.name,row.attributes,note.text if focused_index>=0 else row.note,highlighted+1,items.size()]
 
 
 func _reveal_highlight() -> void:
@@ -145,19 +240,23 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 			return
 		var index := _hit(event.position)
-		if index >= 0 and index != highlighted:
-			highlighted = index
-			_describe()
-			queue_redraw()
+		if index>=0:
+			_focus_item(index)
+		elif focused_index>=0 and not plate.get_rect().has_point(event.position):
+			var pose := _pose(focused_index)
+			var margin := minf(36,_card_edge()*0.24)
+			if not _bounds(focused_index).grow(margin).has_point(pose.affine_inverse()*event.position):
+				_focus_item(-1)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			pressed_index = _hit(event.position)
+			if pressed_index>=0: _focus_item(pressed_index)
 			press_position = event.global_position
 			press_scroll = hand_scroll.scroll_horizontal
 		else:
 			var index := pressed_index
 			pressed_index = -1
-			if index>=0 and _hit(event.position)==index:
+			if index>=0 and event.global_position.distance_to(press_position)<=8:
 				accept_event()
 				chosen.emit(index)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and size.x>viewport_width:
@@ -171,6 +270,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_home"): highlighted = 0
 		elif event.is_action_pressed("ui_end"): highlighted = items.size()-1
 		else: highlighted = clampi(highlighted + (1 if event.is_action_pressed("ui_right",true) else -1),0,items.size()-1)
+		_focus_item(highlighted)
 		_reveal_highlight()
 		_describe()
 		queue_redraw()

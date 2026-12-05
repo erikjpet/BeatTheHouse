@@ -81,17 +81,41 @@ static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> v
 	paragraph(surface, Vector2(48, 210), state.scratch_result_reason if ticket.get("result_ready", false) else rules, 13)
 
 
+static func prize_slip(surface, payout: int) -> void:
+	var paper := Rect2(25,83,181,148)
+	surface.draw_rect(Rect2(paper.position+Vector2(3,5),paper.size),Color("#182a24"))
+	surface.draw_rect(paper,MatStyle.PAPER)
+	for i in 18:
+		var edge := paper.position + Vector2(i*10,paper.size.y)
+		surface.draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(10,0),edge+Vector2(5,4)]),MatStyle.PAPER)
+	var ink := Color("#25543f") if payout>0 else MatStyle.INK
+	surface.draw_rect(Rect2(paper.position,Vector2(paper.size.x,5)),ink)
+	surface.surface_label_centered_plain("PRINTED PRIZE",Rect2(25,96,181,25),16,MatStyle.INK)
+	surface.surface_label_centered_plain("$%d" % payout,Rect2(25,120,181,65),48,ink)
+	surface.draw_dashed_line(Vector2(37,189),Vector2(194,189),SEAM,1,4)
+	surface.surface_label_centered_plain("Winning ticket" if payout>0 else "No prize",Rect2(25,196,181,23),16,ink)
+
+
+static func pocket_slot(rect: Rect2, depth: int) -> Rect2:
+	return Rect2(rect.position+Vector2(12+depth*5,-8-depth*2),Vector2(52,44))
+
+
 static func pocket(surface, rect: Rect2, count: int, winner: bool, tickets: Array) -> void:
 	var piping := Color("#b59062")
-	var leather := Color("#683d45") if winner else Color("#39484a")
 	surface.draw_rect(Rect2(rect.position+Vector2(2, 3), rect.size), Color("#11201d"))
 	surface.draw_rect(rect, Color("#241e22"))
 	surface.draw_rect(rect, piping, false, 1)
 	var shown := mini(3, tickets.size())
 	for i in shown:
 		var ticket: Dictionary = tickets[tickets.size()-shown+i]
-		var opening := Rect2(rect.position+Vector2(12+i*5, -8-i*2), Vector2(52, 44))
+		var opening := pocket_slot(rect,i)
 		ItemArt.draw(surface, ticket, opening, false)
+	pocket_front(surface,rect,count,winner)
+
+
+static func pocket_front(surface, rect: Rect2, count: int, winner: bool) -> void:
+	var piping := Color("#b59062")
+	var leather := Color("#683d45") if winner else Color("#39484a")
 	var top := rect.position.y+rect.size.y*0.32
 	var edge := PackedVector2Array([Vector2(rect.position.x, top), Vector2(rect.position.x+12, top),
 		Vector2(rect.position.x+21, top+6), Vector2(rect.end.x-21, top+6),

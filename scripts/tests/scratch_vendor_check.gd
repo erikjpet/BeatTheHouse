@@ -261,7 +261,11 @@ func _run() -> void:
 	check(ticket_index>=0,"Portable hand omitted the purchased print")
 	if ticket_index<0: quit(1); return
 	var hand_point: Vector2 = mat.hand._pose(ticket_index).origin
-	click_fixture_at(mat.hand.get_global_transform()*hand_point,mat)
+	hover_hand(mat,hand_point)
+	if mat.hand.focus_motion and mat.hand.focus_motion.is_running(): await mat.hand.focus_motion.finished
+	check(mat.hand.focused_index==ticket_index and mat.hand.plate.visible and mat.hand.note.text.contains("face"),"Hand hover: expected %s, got %s, control %s, plate %s" % [ticket_index,mat.hand.focused_index,mat.gui_get_hovered_control(),mat.hand.note.text])
+	await capture("mat-hover",mat)
+	click_fixture_at(mat.hand.get_global_transform()*mat.hand._pose(ticket_index).origin,mat)
 	check(not mat.browsing_hand and mat.surface.visible and not mat.hand_scroll.visible and mat._active_id()==id,"Selecting a fanned ticket did not focus its print")
 	await capture("mat",mat)
 	var scratch: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
@@ -281,9 +285,18 @@ func _run() -> void:
 	var cash_prior := run.bankroll
 	mat.primary_button.pressed.emit()
 	var filed_ticket: Dictionary = mat.mat.game_states.scratch_tickets.last_settled_ticket
-	check(mat.browsing_hand and not mat.ids.has(id) and filed_ticket.copy_id==id and filed_ticket.settled and run.bankroll==cash_prior,"Clear all did not file the selected copy and return to the hand")
-	check(mat.status.text.contains("Filed"),"Filing hid the ticket result")
+	check(mat.filing!=null and not mat.browsing_hand and filed_ticket.copy_id==id and filed_ticket.settled and run.bankroll==cash_prior,"Clear all failed to settle the print before presenting it")
+	check(mat.status.text.contains("$%d" % filed_ticket.payout),"Filing hid the actual prize")
 	await capture("mat-result",mat)
+	var filing_save := RunState.new()
+	filing_save.from_dict(run.to_dict())
+	check(Trade.owned(filing_save)[id].settled,"Saving during filing lost the settled print")
+	if mat.filing:
+		while mat.filing and float(mat.surface.state.get("scratch_filing_progress",0))<0.5: await process_frame
+		await capture("mat-filing",mat)
+		if mat.filing: await mat.filing.finished
+	check(mat.browsing_hand and not mat.ids.has(id),"Filing did not deal the remaining hand")
+	await test_other_pile(mat,module,run,definitions[0],int(filed_ticket.payout)==0)
 	var save:=RunState.new()
 	save.from_dict(run.to_dict())
 	check(Trade.condition(Trade.owned(save)[id])!="Untouched","Save discarded foil progress")
@@ -356,11 +369,13 @@ func _run() -> void:
 			# Use ordinary brush strokes across the physical print, including the
 			# pointer release that arrives after the final patch has auto-filed.
 			var y := paper.position.y+2.0
-			while y<paper.end.y and not mat.browsing_hand:
+			while y<paper.end.y and not mat.browsing_hand and not mat.filing:
 				var left := Vector2(paper.position.x+1,y)
 				var right := Vector2(paper.end.x-1,y)
 				brush_stroke(mat,left,right)
 				y+=8.0
+			check(mat.filing!=null,"Manual scratching skipped the filing presentation")
+			if mat.filing: await mat.filing.finished
 			check(mat.browsing_hand and not mat.ids.has(brush_id) and mat.mat.game_states.scratch_tickets.last_settled_ticket.copy_id==brush_id,"Finishing the foil with the brush did not file that copy and reopen the hand")
 	await process_frame
 	# Deliver the close click via the main window, as the window manager does for
@@ -548,6 +563,41 @@ func _run() -> void:
 	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil, mat unpacking, save and next-run ownership")
 	quit(1 if failures else 0)
 
+func test_other_pile(mat,module,run: RunState,definition: Dictionary,want_winner: bool) -> void:
+	var print_copy := {}
+	for i in 100:
+		var key := "mat-filing-check-%d" % i
+		print_copy = module._roll_ticket(definition,run.create_rng(key),0,key,false)
+		if (int(print_copy.payout)>0)==want_winner: break
+	check((int(print_copy.payout)>0)==want_winner,"Could not exercise complementary ticket outcome")
+	Trade.pocket(run,print_copy)
+	mat._list()
+	mat._select(mat.ids.find(print_copy.copy_id))
+	var money := run.bankroll
+	var active: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
+	module._ensure_ticket_regions(active)
+	var frame: Rect2 = module._ticket_scratch_rect(active)
+	var grid := Vector2i(active.scratch.mask_columns,active.scratch.mask_rows)
+	for stroke in 160:
+		if mat.filing or mat.browsing_hand: break
+		await process_frame
+		if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
+		active = mat.mat.game_states.scratch_tickets.active_ticket
+		var cell: int = active.latex_mask.find(255)
+		if cell<0: cell = active.latex_mask.find_custom(func(foil): return foil>0)
+		if cell<0: break
+		var xy := Vector2(cell%grid.x,floori(float(cell)/grid.x))+Vector2(0.5,0.5)
+		var start := frame.position+xy/Vector2(grid)*frame.size
+		var end_x := frame.end.x-2 if start.x<frame.get_center().x else frame.position.x+2
+		brush_stroke(mat,start,Vector2(end_x,start.y))
+	var pile_name := "winner_pile" if want_winner else "loser_pile"
+	var machine: Dictionary = mat.mat.game_states.scratch_tickets
+	check(mat.filing!=null and machine.last_settled_pile==pile_name and machine[pile_name].back().copy_id==print_copy.copy_id,"Finished print missed its correct pile")
+	await capture("mat-other-result",mat)
+	if mat.filing: await mat.filing.finished
+	check(mat.browsing_hand and not mat.ids.has(print_copy.copy_id) and run.bankroll==money,"Showing the prize changed cash or left the finished print in hand")
+
+
 func test_case_exchange(original: RunState) -> void:
 	var run := RunState.new()
 	run.from_dict(original.to_dict())
@@ -645,6 +695,15 @@ func capture(stem: String, viewport: Viewport = null) -> void:
 	await RenderingServer.frame_post_draw
 	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
+
+func hover_hand(mat, local: Vector2) -> void:
+	var point: Vector2 = root.get_screen_transform().affine_inverse()*mat.hand.get_screen_transform()*local
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	motion.relative = Vector2(3,1)
+	root.push_input(motion,true)
+
 
 func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
 	var canvas: GameSurfaceCanvas = mat.surface

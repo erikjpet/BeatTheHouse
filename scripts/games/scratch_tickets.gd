@@ -286,6 +286,9 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
 		return true
 	MatRenderer.draw_counter(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE))
+	if state.has("scratch_filing_face"):
+		_draw_mat_filing(surface,state)
+		return true
 	if state.has("scratch_wrapper"):
 		MatRenderer.wrapper(surface,state)
 		return true
@@ -1960,6 +1963,33 @@ func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: 
 	surface.surface_label(str(ticket.get("display_name", "TICKET")).to_upper().left(12), rect.position + Vector2(4, minf(16.0, rect.size.y * 0.44)), 6, Color(ink.r, ink.g, ink.b, alpha))
 	for mark in range(3):
 		surface.draw_circle(rect.position + Vector2(rect.size.x * (0.35 + mark * 0.20), rect.size.y * 0.72), maxf(2.0, rect.size.y * 0.08), Color(accent.r, accent.g, accent.b, 0.45 * alpha))
+
+
+func _draw_mat_filing(surface, state: Dictionary) -> void:
+	var ticket: Dictionary = state.scratch_filing_face
+	var progress := float(state.scratch_filing_progress)
+	var winning: bool = state.scratch_last_settled_pile == "winner_pile"
+	var target := WIN_PILE_RECT if winning else LOSS_PILE_RECT
+	MatRenderer.prize_slip(surface,int(ticket.payout))
+	for winner: bool in [true,false]:
+		var rect := WIN_PILE_RECT if winner else LOSS_PILE_RECT
+		var pile: Array = state.scratch_winner_pile if winner else state.scratch_loser_pile
+		var count := int(state.scratch_winner_count if winner else state.scratch_loser_count)
+		if winner == winning and progress < 1.0:
+			pile = pile.slice(0,maxi(0,pile.size()-1))
+			count -= 1
+		MatRenderer.pocket(surface,rect,maxi(0,count),winner,pile)
+	if progress >= 1.0: return
+	var full := _ticket_art_frame(ticket,_ticket_rect_for_size(ticket.get("size_id","medium_square")))
+	var filed: Array = state.scratch_winner_pile if winning else state.scratch_loser_pile
+	var sleeve := _ticket_art_frame(ticket,MatRenderer.pocket_slot(target,clampi(filed.size()-1,0,2)))
+	var frame := Rect2(full.position.lerp(sleeve.position,progress),full.size.lerp(sleeve.size,progress))
+	frame.position.y -= 38.0*sin(progress*PI)
+	BackgroundRendererScript.draw(surface,ticket,frame)
+	IconRendererScript.draw(surface,ticket,frame)
+	if progress > 0.84:
+		var count := int(state.scratch_winner_count if winning else state.scratch_loser_count)
+		MatRenderer.pocket_front(surface,target,maxi(0,count-1),winning)
 
 
 func _draw_file_animation(surface, state: Dictionary) -> void:
