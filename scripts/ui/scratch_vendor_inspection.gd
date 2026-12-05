@@ -3,6 +3,7 @@ extends Control
 signal put_back
 signal discuss
 signal other_buyers
+signal toggle_pile
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
@@ -16,6 +17,7 @@ var price := Label.new()
 var attributes := Label.new()
 var talk := Button.new()
 var visitors := Button.new()
+var pile_button := Button.new()
 var back := Button.new()
 var source := Rect2()
 var target := Rect2()
@@ -61,11 +63,12 @@ func _ready() -> void:
 	talk.text = "Talk to Vince"
 	visitors.text = "Check other bids"
 	back.text = "Put back"
-	for button: Button in [talk,visitors,back]:
+	for button: Button in [talk,visitors,pile_button,back]:
 		MatStyle.button(button,button == talk)
 		column.add_child(button)
 	talk.pressed.connect(func(): discuss.emit())
 	visitors.pressed.connect(func(): other_buyers.emit())
+	pile_button.pressed.connect(func(): toggle_pile.emit())
 	back.pressed.connect(func(): put_back.emit())
 	resized.connect(_layout)
 
@@ -119,11 +122,13 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	talk.disabled = absent
 	talk.text = "Vince is away" if absent else "Talk to Vince"
 	visitors.visible = absent and row.side == "Vince"
-	var first := visitors if visitors.visible else back if absent else talk
-	first.focus_next = first.get_path_to(back)
-	first.focus_previous = first.focus_next
-	back.focus_next = back.get_path_to(first)
-	back.focus_previous = back.focus_next
+	pile_button.visible = selling and (row.get("cargo",false) or row.get("condition","") == "Untouched" or row.get("in_pile",false))
+	pile_button.text = "Return to wallet" if row.get("in_pile",false) else "Add to trade pile"
+	var controls: Array = [talk,visitors,pile_button,back].filter(func(button): return button.visible and not button.disabled)
+	for i in controls.size():
+		var button: Button = controls[i]
+		button.focus_next = button.get_path_to(controls[(i+1)%controls.size()])
+		button.focus_previous = button.get_path_to(controls[posmod(i-1,controls.size())])
 	if absent and talk.has_focus(): back.grab_focus()
 	queue_redraw()
 

@@ -2,6 +2,7 @@ extends AcceptDialog
 
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const Pile := preload("res://scripts/core/scratch_trade_pile.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/scratch_vendor_display.gd")
 var mat
@@ -12,7 +13,7 @@ var displayed_run: RunState
 var table_items := {}
 var wallet_page := 0
 var wallet_open := false
-var case_series := "roadside"
+var reviewing_pile := false
 var page := 0
 var away := false
 var host
@@ -444,6 +445,7 @@ func _install_table() -> void:
 	table_view.item_placed.connect(_placed)
 	inspection = host.room_focus_stage.inspection
 	inspection.put_back.connect(step_back)
+	inspection.toggle_pile.connect(_toggle_inspected_pile)
 	inspection.discuss.connect(_discuss_inspected.bind(false))
 	inspection.other_buyers.connect(_discuss_inspected.bind(true))
 
@@ -460,6 +462,8 @@ func _placed(id: String) -> void:
 	var queue: Array = run.narrative_flags[Stock.Layout.KEY].placing
 	if queue.is_empty() or queue.front() != id: return
 	queue.pop_front()
+	var layout: Dictionary = run.narrative_flags[Stock.Layout.KEY]
+	if layout.get("moving_from_case",{}).get("id","") == id: layout.erase("moving_from_case")
 	_vendor_display(run)
 	if queue.is_empty(): host._autosave_foundation_run("Vince finished stocking the table.")
 
@@ -483,6 +487,20 @@ func step_back() -> void:
 		table_view.grab_focus()
 	else:
 		close_table()
+
+
+func _toggle_inspected_pile() -> void:
+	if not table_open() or not inspection.visible: return
+	var item: Dictionary = table_items.get(inspection.item.id,{})
+	if not item.get("owned",false) or not (item.get("cargo",false) or item.get("condition","") == "Untouched"): return
+	var run: RunState = host.run_state
+	var ids := Pile.selection(run)
+	if ids.has(item.id): ids.erase(item.id)
+	else: ids.append(item.id)
+	run.narrative_flags[Pile.KEY] = ids
+	step_back()
+	_vendor_display(run)
+	host._autosave_foundation_run("Trade pile saved.")
 
 
 func _discuss_inspected(visitors: bool) -> void:
@@ -521,7 +539,7 @@ func _stock_table(run: RunState) -> void:
 	if displayed_run != run:
 		inspection.clear()
 		displayed_run = run
-		case_series = "roadside"
+		reviewing_pile = false
 		wallet_open = false
 		page = 0
 		wallet_page = 0
@@ -539,7 +557,9 @@ func _vendor_display(run: RunState) -> void:
 	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0
-	var glass: Array=[{},{},{}]
+	var glass: Array = []
+	glass.resize(Collection.Series.SETS.size() * Stock.FORMATS.size())
+	glass.fill({})
 	var binder: Array=[]
 	var wallet: Array=[]
 	var layout: Dictionary = run.narrative_flags.get(Stock.Layout.KEY,{})
@@ -551,8 +571,11 @@ func _vendor_display(run: RunState) -> void:
 		var box: Dictionary=boxes[id]
 		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box")}
 		_box_attributes(row,box)
-		if row.series == case_series or (row.series == Collection.Series.LEGACY and case_series == "roadside"):
-			glass[Stock.FORMATS.find(row.product)] = row
+		var series_id: String = "roadside" if row.series == Collection.Series.LEGACY else row.series
+		var section := Collection.Series.SETS.keys().find(series_id)
+		var slot := Stock.FORMATS.find(row.product)
+		if section >= 0 and slot >= 0:
+			glass[section * Stock.FORMATS.size() + slot] = row
 		table_items[id]=row
 	var owned:=Trade.owned(run)
 	for pool: Dictionary in [tickets,owned]:
@@ -586,10 +609,21 @@ func _vendor_display(run: RunState) -> void:
 		_box_attributes(row,box)
 		table_items[id]=row
 		wallet.append(row)
+	var ids := Pile.selection(run)
+	var pile := []
+	for selected: String in ids.duplicate():
+		var row: Dictionary = table_items.get(selected,{})
+		if not row.get("owned",false) or not (row.get("cargo",false) or row.get("condition","") == "Untouched"):
+			ids.erase(selected)
+			continue
+		row.in_pile = true
+		pile.append(row)
+	if pile.is_empty(): reviewing_pile = false
+	wallet = pile if reviewing_pile else wallet.filter(func(row): return not row.get("in_pile",false))
+	table_view.pile = pile
 	table_view.set_restock(run,layout.placing,table_items)
 	page=clampi(page,0,maxi(0,ceili(float(binder.size()) / Display.BINDER_CAPACITY)-1))
 	wallet_page=clampi(wallet_page,0,maxi(0,ceili(wallet.size()/6.0)-1))
-	table_view.case_series=case_series
 	table_view.glass=glass
 	table_view.sleeves=binder
 	table_view.wallet=wallet
@@ -632,14 +666,16 @@ func _table_touch(kind: String,id: String) -> void:
 	if not table_open() or not host.run_state.pending_talk_event("vince_swap_offer").is_empty(): return
 	if inspection.visible: return
 	match kind:
-		"case_series":
-			if Collection.Series.SETS.has(id):
-				case_series = id
-				_vendor_display(host.run_state)
 		"leave": step_back()
 		"page", "wallet_page": _turn_page(int(id))
-		"wallet":
-			wallet_open = not wallet_open
+		"offer_pile":
+			if Pile.selection(host.run_state).size() >= 2 and Trade.Terms.trip(host.run_state)<0:
+				_start_table_talk("","Bulk","bulk")
+		"pile", "wallet":
+			var opening_pile := kind == "pile"
+			wallet_open = not wallet_open or reviewing_pile != opening_pile
+			reviewing_pile = wallet_open and opening_pile
+			wallet_page = 0
 			_vendor_display(host.run_state)
 		"select":
 			var item: Dictionary = table_items.get(id, {})
@@ -664,6 +700,7 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	var minute := Trade.Market.elapsed_minutes(run)
 	var context := {"type":"ticket_haggle", "source":"event_object", "id":id, "side":side, "page":page_name,
 		"period":int(Trade.set_for(run).period), "minute":minute, "summary_tracks_live_conditions":true}
+	if side == "Bulk": context["pile"] = Pile.selection(run).duplicate()
 	if table_items.has(id):
 		var item: Dictionary = table_items[id]
 		context.print_info = {"label":item.label, "detail":item.detail, "info":item.get("info","")}
@@ -753,11 +790,12 @@ func _browse_option(c: Dictionary) -> Dictionary:
 	match str(c.page):
 		"stand":
 			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Pick out a ticket or box. Open your wallet if you’ve brought something to sell."
+			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Price my trade pile"))
 			choices.append(_response("buyers","Who’s buying?"))
 			choices.append(_response("exit","Step back"))
 		"buyers":
 			var desk := Trade.set_for(run)
-			summary = "The gambler wants %s. The collector wants %s, then %s. Vince buys two prints per set." % [_name_of(Trade.favorite(run)),_request_name(desk.want),_request_name(desk.next)]
+			summary = "The gambler wants %s. The collector wants %s, then %s. Vince takes two ticket deals and one sealed order per set. A pile uses one deal for each kind it contains." % [_name_of(Trade.favorite(run)),_request_name(desk.want),_request_name(desk.next)]
 			if int(run.narrative_flags.get("scratch_market_version",1)) >= 3 and not run.narrative_flags.get("scratch_return_bid_used",false):
 				summary += " The gambler pays 25% extra on the first print brought from home."
 			summary += " " + _market_clock_text(run) + "."
@@ -773,6 +811,14 @@ func _browse_option(c: Dictionary) -> Dictionary:
 				if not offer.is_empty(): choices.append(offer)
 			if choices.is_empty(): summary = "Nobody else is bidding on %s this set." % label
 			choices.append(_response("item","Back to Vince’s offer" if not absent else "Back to this item"))
+		"bulk":
+			var ids: Array = c.get("pile",[])
+			var bid := Pile.quote(run,ids,resolver)
+			summary = "Vince is at the gas station." if absent else "I can’t take this whole pile right now. Check the items or bring it back next set."
+			if not bid.is_empty():
+				summary = "My regular bids add up to $%d. Take 5%% off for the lot, rounded to whole dollars. I’ll give you $%d for all %d." % [bid.individual,bid.price,ids.size()]
+				choices.append(_response("bulk/%d/%d" % [bid.period,bid.price],"Sell all %d for $%d" % [ids.size(),bid.price]))
+			choices.append(_response("review_pile","Review my pile"))
 		"receipt":
 			summary = str(c.get("result",""))
 			choices.append(_response("exit","Step back"))
@@ -835,6 +881,22 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		if choice == "exit": close_table()
 		host._autosave_foundation_run("Conversation closed.")
 		return
+	if choice == "price_pile":
+		_change_topic(run,"bulk")
+		return
+	if choice == "review_pile":
+		run.complete_talk_event_resolution(entry.event_id)
+		reviewing_pile = true
+		wallet_open = true
+		wallet_page = 0
+		host._refresh_talk_dock()
+		open_table()
+		host._autosave_foundation_run("Reviewing trade pile.")
+		return
+	if choice.begins_with("bulk/"):
+		var result := Pile.sell(run,c.get("pile",[]),int(choice.get_slice("/",2)),int(choice.get_slice("/",1)),resolver)
+		_trade_receipt(run,result)
+		return
 	if choice in ["buyers", "item", "details", "visitors", "haggle"]:
 		_change_topic(run,choice)
 		return
@@ -877,6 +939,7 @@ func _change_topic(run: RunState, topic: String, result := "") -> void:
 	for pending: Dictionary in run.pending_triggered_events:
 		if pending.get("event_id") == "vince_swap_offer":
 			pending.context.page = topic
+			if topic == "bulk": pending.context["pile"] = Pile.selection(run).duplicate()
 			if topic == "receipt": pending.context.result = result
 			break
 	host._autosave_foundation_run("Table conversation saved.")

@@ -27,7 +27,9 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
-- [x] Vince keeps each display slot until its item sells. On returning from the gas machine he places stock into empty slots, with each item available after placement.
+- [x] Show all three sealed collections together under glass, with paper dividers and fixed places. On a return to a full case, Vince can sleeve one featured print for a new arrival worth at least 25% more.
+- [x] Stage untouched wallet tickets and sealed items in a trade pile. Vince offers 95% of his combined regular bids, rounded to whole dollars. The entire pile changes hands on acceptance.
+- [x] Unsold items keep their slots between Vince’s trips. On returning from the gas machine he places stock into empty slots, with each item available after placement.
 - [x] Focused tickets use the room’s selection frame and information card. Press the felt to return to the hand, or the table outside an inspected ticket to put it back.
 - [x] Roadside Lottery, Neon Nights, and Sunday Edition each have four exclusive titles and come in packs, bundles, and booster boxes.
 

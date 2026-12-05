@@ -122,6 +122,7 @@ func _run() -> void:
 	click_prop(desk.table_view,"page","-1")
 	check(run.narrative_flags[Trade.BINDER].size()==instance_count,"Paging changed the vendor stock")
 	await capture("vendor")
+	test_case_exchange(run)
 	var id: String=desk.table_view.glass.back().id
 	var before:=run.bankroll
 	click_fixture_at(fixture.global_item_rect(id).get_center())
@@ -198,12 +199,10 @@ func _run() -> void:
 	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.open()
-	for series: String in ["sunday","neon","roadside"]:
-		click_prop(fixture,"case_series",series)
-		await process_frame
-		await RenderingServer.frame_post_draw
-		var listings: Array = fixture.glass.filter(func(row):return row.get("box",false))
-		check(listings.size()==3 and listings.all(func(row):return row.series==series),"Case drawer did not display all three matching wrappers")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var wrappers_on_view: Array = fixture.glass.filter(func(row):return row.get("box",false))
+	check(wrappers_on_view.size()==9 and wrappers_on_view.all(func(row):return fixture.global_item_rect(row.id).has_area()),"Expected every sealed item to be selectable under one lid")
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
 	click_prop(fixture,"select",box)
 	check(inspect.visible and inspect.attributes.text.contains("sealed packs") and inspect.price.text.contains("$%d" % desk._quote(box,"Box")), "Box inspection lost sealed contents or price")
@@ -217,6 +216,7 @@ func _run() -> void:
 	check(run.narrative_flags[Stock.Cargo.CARGO].has(box),"Sealed purchase lost its wrapper")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	await test_trade_pile(app,run,box)
 	var booster_id: String = run.narrative_flags[Stock.BOXES].keys()[0]
 	desk._start_table_talk(booster_id,"Box","item")
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
@@ -547,6 +547,88 @@ func _run() -> void:
 		check(app.meta_collection_service.sealed_container(int(packed.instance_id)).is_empty(),"Opened loan remained sealed at home")
 	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil, mat unpacking, save and next-run ownership")
 	quit(1 if failures else 0)
+
+func test_case_exchange(original: RunState) -> void:
+	var run := RunState.new()
+	run.from_dict(original.to_dict())
+	var layout: Dictionary = run.narrative_flags[Stock.Layout.KEY]
+	var before: Array = layout.glass.duplicate()
+	var stock: Dictionary = run.narrative_flags[Trade.BINDER]
+	var ticket: Dictionary = stock[before[0]].duplicate(true)
+	ticket.merge({"copy_id":"returned-foil","type_id":"golden_vault","foil":true,"misprint":true,"vendor_trip":run.game_clock_minutes},true)
+	ticket.erase("binder_sticker")
+	stock[ticket.copy_id] = ticket
+	run.narrative_flags.vince_gas_finished = run.game_clock_minutes
+	run.narrative_flags.vince_gas_back_at = run.game_clock_minutes + 1
+	check(not Stock.receive_return(run,true) and layout.glass==before,"A full case rotated before the trip ended")
+	run.advance_game_clock_minutes(1)
+	Stock.receive_return(run,true)
+	var slot: int = layout.glass.find(ticket.copy_id)
+	check(slot>=0 and layout.placing.slice(0,2)==[before[slot],ticket.copy_id] and layout.binder.has(before[slot]),"Vince did not sleeve the displaced copy before placing the new one")
+	for i in before.size():
+		if i!=slot: check(layout.glass[i]==before[i],"Restocking moved a neighboring print")
+
+
+func test_trade_pile(app, original: RunState, box: String) -> void:
+	var run := RunState.new()
+	run.from_dict(original.to_dict())
+	var desk = app.ticket_desk
+	app.run_state = run
+	desk.open_table()
+	var display = desk.table_view
+	var ticket: Dictionary = display.glass.filter(func(row):return row.get("side","")=="Ask").front()
+	Trade.transact(run,ticket.id,"Ask",ticket.price,int(Trade.set_for(run).period),desk.Collection.Series.catalog())
+	desk._vendor_display(run)
+	await settle(app.room_focus_stage)
+	click_prop(display,"wallet","")
+	for id: String in [ticket.id,box]:
+		await process_frame
+		await RenderingServer.frame_post_draw
+		click_prop(display,"select",id)
+		click_fixture(desk.inspection.pile_button)
+	check(display.pile.size()==2 and display.wallet.is_empty(),"Staged wallet items did not move to the pile")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(display,"pile","")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(display,"select",box)
+	click_fixture(desk.inspection.pile_button)
+	check(display.pile.size()==1 and run.narrative_flags[Stock.Cargo.CARGO].has(box),"Returning one item changed ownership")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(display,"wallet","")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	click_prop(display,"select",box)
+	click_fixture(desk.inspection.pile_button)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await capture("trade-pile")
+	click_prop(display,"talk","")
+	app._on_talk_dock_choice_requested("vince_swap_offer","price_pile")
+	var entry := run.pending_talk_event("vince_swap_offer")
+	var ids: Array = entry.context.get("pile",[])
+	var bid: Dictionary = desk.Pile.quote(run,ids,desk.resolver)
+	check(not bid.is_empty() and ids==[ticket.id,box],"Vince failed to quote the exact mixed pile")
+	if not bid.is_empty():
+		var restored := RunState.new()
+		restored.from_dict(run.to_dict())
+		check(desk.Pile.quote(restored,ids,desk.resolver)==bid,"Continue changed the pile bid or its contents")
+		var balance := run.bankroll
+		desk.Pile.sell(run,ids,bid.price+1,bid.period,desk.resolver)
+		check(run.bankroll==balance and Trade.owned(run).has(ticket.id) and run.narrative_flags[Stock.Cargo.CARGO].has(box),"A stale bulk bid sold part of a pile")
+		check(bid.price<bid.individual and bid.price==roundi(bid.individual*0.95),"Incorrect bulk discount")
+		var accept := "bulk/%d/%d" % [bid.period,bid.price]
+		app._on_talk_dock_choice_requested("vince_swap_offer",accept)
+		app._on_talk_dock_choice_requested("vince_swap_offer",accept)
+		check(run.bankroll==balance+bid.price and desk.Pile.selection(run).is_empty() and not Trade.owned(run).has(ticket.id) and not run.narrative_flags[Stock.Cargo.CARGO].has(box),"Bulk trade did not settle exactly once")
+		check(run.narrative_flags[Trade.BINDER].has(ticket.id) and not Stock.Layout.on_display(run,ticket.id),"A bulk sale immediately restocked the case")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	desk.close_table()
+	app.run_state = original
+	desk.open_table()
+
 
 func settle(stage) -> void:
 	if stage.motion != null and stage.motion.is_running(): await stage.motion.finished

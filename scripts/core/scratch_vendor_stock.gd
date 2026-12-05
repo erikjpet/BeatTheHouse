@@ -40,12 +40,12 @@ static func prepare_wrappers(run: RunState) -> void:
 	var upgrading := run.narrative_flags.has(BOXES)
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
 	for bag: Dictionary in boxes.values(): Paper.refresh_legacy(bag)
-	for series: String in Paper.Series.SETS:
-		for product: String in FORMATS:
-			# Existing runs retain their original listings and any completed purchases.
-			if upgrading and series == "roadside" and product != "pack": continue
-			var id := "%s/stand/%s/%s" % [token,series,product]
-			boxes[id] = _wrapper(product,series,id)
+	# Migrate existing instances in place. Vince brings missing formats on his next return.
+	if not upgrading:
+		for series: String in Paper.Series.SETS:
+			for product: String in FORMATS:
+				var id := "%s/stand/%s/%s" % [token,series,product]
+				boxes[id] = _wrapper(product,series,id)
 	run.narrative_flags[BOXES] = boxes
 	run.narrative_flags["scratch_vendor_series"] = true
 
@@ -77,13 +77,46 @@ static func arrange_first_display(run: RunState) -> bool:
 	return true
 
 
+static func _display_value(run: RunState, ticket: Dictionary) -> int:
+	var definition := Paper.Series.definition(ticket.type_id)
+	return Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,definition),Trade.Market.elapsed_minutes(run))
+
+
+# With a full case Vince can move one featured copy into a sleeve for a better arrival.
+static func _feature_returned_print(run: RunState, layout: Dictionary, stock: Dictionary, trip: int, animate: bool) -> Array:
+	if layout.glass.has("") or not layout.placing.is_empty(): return []
+	var low_slot := 0
+	var low_value := _display_value(run,stock[layout.glass[0]])
+	for slot in range(1,layout.glass.size()):
+		var value := _display_value(run,stock[layout.glass[slot]])
+		if value < low_value:
+			low_slot = slot
+			low_value = value
+	var best := ""
+	var threshold := ceili(low_value * 1.25)
+	for id: String in stock:
+		var ticket: Dictionary = stock[id]
+		if int(ticket.get("vendor_trip",-1)) != trip or layout.glass.has(id) or layout.binder.has(id): continue
+		if ticket.has("binder_sticker") or Trade.condition(ticket) != "Untouched": continue
+		var value := _display_value(run,ticket)
+		if value >= threshold:
+			best = id
+			threshold = value + 1
+	if best.is_empty(): return []
+	var outgoing: String = layout.glass[low_slot]
+	Layout.place(layout.binder,outgoing)
+	layout.glass[low_slot] = best
+	if animate: layout["moving_from_case"] = {"id":outgoing,"slot":low_slot}
+	return [outgoing,best]
+
+
 static func receive_return(run: RunState, animate: bool) -> bool:
 	var layout: Dictionary = run.narrative_flags.get(Layout.KEY,{})
 	var trip := int(run.narrative_flags.get("vince_gas_finished",-1))
 	var back_at := int(run.narrative_flags.get("vince_gas_back_at",-1))
 	if layout.is_empty() or trip <= int(layout.last_return) or back_at < 0 or run.game_clock_minutes < back_at: return false
-	var arrivals := []
 	var stock: Dictionary = run.narrative_flags.get(Trade.BINDER,{})
+	var arrivals := _feature_returned_print(run,layout,stock,trip,animate)
 	for id: String in stock:
 		if layout.glass.has(id) or layout.binder.has(id): continue
 		var ticket: Dictionary = stock[id]
@@ -106,7 +139,9 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 			arrivals.append(id)
 	layout.last_return = trip
 	if animate: layout.placing.append_array(arrivals)
-	else: layout.placing.clear()
+	else:
+		layout.placing.clear()
+		layout.erase("moving_from_case")
 	return true
 
 

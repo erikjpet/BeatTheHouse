@@ -14,10 +14,11 @@ var vendor_character: Dictionary
 var browsing := false
 const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
-var case_series := "roadside"
+const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 var glass: Array = []
 var sleeves: Array = []
 var wallet: Array = []
+var pile: Array = []
 var page := 0
 var wallet_page := 0
 var wallet_open := false
@@ -69,7 +70,7 @@ func _draw() -> void:
 	var stocking := not away and not placement_queue.is_empty()
 	var pose := "idle"
 	if stocking:
-		pose = "stock_left" if _into_case(str(placement_queue.front())) else "stock_right"
+		pose = "stock_left" if _uses_left_arm(str(placement_queue.front())) else "stock_right"
 		foot += _reach_offset()
 	if not away or exit_fraction < 1.0:
 		room._draw_character_actor_member({"id":"fixture:swap_table","pose":pose}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, self)
@@ -80,6 +81,7 @@ func _draw() -> void:
 	_binder()
 	_draw_page_turn()
 	_wallet()
+	_trade_pile()
 	_draw_placement()
 	if not browsing and room.room_guides_visible():
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
@@ -115,9 +117,26 @@ func _case() -> void:
 	# Velvet has a recessed lip under the glass and a little shade beneath each row.
 	draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
 	draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
-	for i in mini(6,glass.size()):
-		var row := floori(i/3.0)
-		_item(glass[i], Rect2(87 + (i%3)*137 - row*9,177 + row*82,115 + row*5,63))
+	var index := 0
+	for series: String in Series.SETS:
+		var x := 78.0 + index * 139.0
+		var y := 170.0 - index
+		# A folded stock card sits inside each felt bay under the same pane.
+		var card := Rect2(x+9,y,111,16)
+		draw_rect(card.grow(1), Color("#37382f"))
+		draw_rect(card,Color("#e5d5ae"))
+		draw_rect(Rect2(card.position,Vector2(5,card.size.y)),Series.SETS[series].tint.darkened(0.28))
+		draw_string(ThemeDB.fallback_font,card.position+Vector2(5,12),Series.name_of(series),HORIZONTAL_ALIGNMENT_CENTER,card.size.x-5,12,Color("#342f2c"))
+		if index > 0: draw_line(Vector2(x-4,y+3),Vector2(x-6,266),Color("#46514a"),2)
+		var slots := [Rect2(x+52,y+18,77,41),Rect2(x+45,y+59,87,43),Rect2(x+1,y+27,44,71)]
+		for place in Stock.FORMATS.size():
+			var item_index := index * Stock.FORMATS.size() + place
+			if item_index < glass.size(): _item(glass[item_index],slots[place])
+		index += 1
+	draw_line(Vector2(62,274),Vector2(507,269),Color("#48564c"),2)
+	var singles_start := Series.SETS.size() * Stock.FORMATS.size()
+	for i in glass.size()-singles_start:
+		_item(glass[singles_start+i],_featured_slot(i))
 	_shape([Vector2(76,166),Vector2(490,163),Vector2(517,330),Vector2(51,339)],Color(0.53,0.8,0.86,0.075))
 	_shape([Vector2(101,166),Vector2(129,165),Vector2(59,255),Vector2(64,215)],Color(0.77,0.91,0.95,0.22))
 	_shape([Vector2(411,163),Vector2(419,163),Vector2(288,334),Vector2(279,334)],Color(0.77,0.91,0.95,0.14))
@@ -134,14 +153,9 @@ func _case() -> void:
 		draw_rect(Rect2(x+3,y,14,11),Color("#bdaf93"))
 		draw_rect(Rect2(x+7,y+4,6,5),Color("#58515a"))
 
-	if browsing:
-		var x := 58.0
-		for id: String in Series.SETS:
-			var tab := Rect2(x,352,148,22)
-			draw_rect(tab,Series.SETS[id].tint.darkened(0.08 if id == case_series else 0.58))
-			draw_string(ThemeDB.fallback_font,tab.position+Vector2(0,16),Series.name_of(id),HORIZONTAL_ALIGNMENT_CENTER,tab.size.x,14,Color("#22212b") if id == case_series else Color("#fff2d6"))
-			_hit(tab,"case_series",id)
-			x += 152
+
+func _featured_slot(index: int) -> Rect2:
+	return Rect2(73+index*144,277-index*2,126,56)
 
 
 func _binder() -> void:
@@ -206,6 +220,25 @@ func _wallet() -> void:
 	draw_rect(Rect2(830,374,18,9),Color("#4c322d"))
 	draw_circle(Vector2(842,379),2.5,Color("#c8a268"))
 	if browsing: _hit(purse.grow(5),"wallet","")
+
+
+func _trade_pile() -> void:
+	if pile.is_empty(): return
+	var mat := Rect2(550,367,112,32)
+	draw_rect(mat.grow(1),Color("#242027"))
+	draw_rect(mat,Color("#53434a"))
+	var shown := mini(pile.size(),5)
+	for i in shown:
+		var frame := Rect2(mat.position+Vector2(3+i*7,-2-i),Vector2(67,33))
+		ItemArt.draw(self,pile[pile.size()-shown+i],frame,true)
+	draw_string(ThemeDB.fallback_font,mat.position+Vector2(83,24),str(pile.size()),HORIZONTAL_ALIGNMENT_CENTER,25,14,Color("#ffeac6"))
+	if browsing: _hit(mat,"pile","")
+	if pile.size() >= 2 and browsing and not away:
+		var slip := Rect2(671,367,76,27)
+		draw_rect(slip,Color("#d9c7a0"))
+		draw_line(slip.position+Vector2(5,21),slip.end-Vector2(5,6),Color("#a39173"),1)
+		draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,17),"Ask Vince",HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,13,Color("#392f2e"))
+		_hit(slip,"offer_pile","")
 
 
 func _item(item: Dictionary, slot: Rect2) -> void:
@@ -286,12 +319,24 @@ func _stock_slot(id: String) -> Rect2:
 	return destinations.get(id,Rect2(edge,Vector2(50,40)))
 
 
+func _pickup(id: String) -> Vector2:
+	var move: Dictionary = restock_run.narrative_flags[Layout.KEY].get("moving_from_case",{})
+	if move.get("id","") == id: return _featured_slot(move.slot).get_center()
+	return STOCK_PILE
+
+
+func _uses_left_arm(id: String) -> bool:
+	return _into_case(id) or _pickup(id) != STOCK_PILE
+
+
 func _reach_offset() -> Vector2:
 	if placement_queue.is_empty() or reduced_motion: return Vector2.ZERO
 	var t := clampf(placing_time/PLACE_SECONDS,0,1)
-	var reach := smoothstep(0.20,0.75,t)*(1.0-smoothstep(0.75,1.0,t))
-	var to := _stock_slot(str(placement_queue.front())).get_center()-STOCK_PILE
-	return Vector2(clampf(to.x*0.57,-188,165),clampf(to.y*0.22,0,32))*reach
+	var id := str(placement_queue.front())
+	var hand_target := _pickup(id).lerp(_stock_slot(id).get_center(),smoothstep(0.20,0.75,t))
+	var reach := smoothstep(0.0,0.20,t)*(1.0-smoothstep(0.75,1.0,t))
+	var offset := hand_target - STOCK_PILE
+	return Vector2(clampf(offset.x*0.57,-188,165),clampf(offset.y*0.22,0,32))*reach
 
 
 func _draw_placement() -> void:
@@ -299,10 +344,10 @@ func _draw_placement() -> void:
 	var id := str(placement_queue.front())
 	var item: Dictionary = stock_items.get(id,{})
 	if item.is_empty(): return
-	var shoulder := VENDOR_FOOT + _reach_offset() + Vector2(-24 if _into_case(id) else 24,-45)*VENDOR_SCALE
+	var shoulder := VENDOR_FOOT + _reach_offset() + Vector2(-24 if _uses_left_arm(id) else 24,-45)*VENDOR_SCALE
 	var home := shoulder + Vector2(6,68)
-	var pile := STOCK_PILE
-	# Off-page sheets and the other case drawers receive their paper at the opening.
+	var pile := _pickup(id)
+	# Vince slips off-page prints in at the binder spine.
 	var slot := _stock_slot(id)
 	var end := slot.get_center()
 	var t := clampf(placing_time / (0.18 if reduced_motion else PLACE_SECONDS),0,1)
@@ -310,7 +355,7 @@ func _draw_placement() -> void:
 	var pos := pile.lerp(end,travel)
 	if not reduced_motion: pos.y -= sin(travel*PI)*38
 	for layer in mini(3,placement_queue.size()):
-		draw_rect(Rect2(pile+Vector2(-17+layer,2-layer*2),Vector2(33,9)),Color("#eadabe").darkened(layer*0.10))
+		draw_rect(Rect2(STOCK_PILE+Vector2(-17+layer,2-layer*2),Vector2(33,9)),Color("#eadabe").darkened(layer*0.10))
 	var wrist := home.lerp(pile,smoothstep(0.0,0.20,t)) if t<0.20 else pos if t<0.75 else end.lerp(home,smoothstep(0.75,1.0,t))
 	var elbow := shoulder.lerp(wrist,0.52)+Vector2(8,18)
 	var model: Dictionary = vendor_character.get("model",{})
@@ -323,7 +368,11 @@ func _draw_placement() -> void:
 	draw_polyline(arm,seam,4,true)
 	var physical := ItemArt.physical_size(item)
 	var fitted := ItemArt.Regions.art_frame(slot.grow(-2),physical)
-	var draw_size := (physical*0.62).lerp(fitted.size.min(physical),travel)
+	var start_size := physical*0.62
+	if pile != STOCK_PILE:
+		var moving: Dictionary = restock_run.narrative_flags[Layout.KEY].moving_from_case
+		start_size = ItemArt.Regions.art_frame(_featured_slot(moving.slot).grow(-2),physical).size.min(physical)
+	var draw_size := start_size.lerp(fitted.size.min(physical),travel)
 	ItemArt.draw(self,item,Rect2(pos-draw_size*0.5,draw_size),false)
 	draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
 	draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))

@@ -237,8 +237,12 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		if buyer == "Vince":
 			lot(run, ticket)
 		run.change_bankroll(price)
+	record_sale(run,ticket,price,buyer)
+	return "%s traded for $%d." % [label(ticket), price]
+
+
+static func record_sale(run: RunState, ticket: Dictionary, price: int, buyer: String) -> void:
 	Market.record_trade(run, identify(run, ticket), price, buyer)
 	var sales: Dictionary = run.narrative_flags.get("scratch_last_sales", {})
 	sales[ticket.type_id] = {"label": label(ticket), "price": price}
 	run.narrative_flags["scratch_last_sales"] = sales
-	return "%s traded for $%d." % [label(ticket), price]
