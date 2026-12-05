@@ -10,6 +10,8 @@ var game: GameModule
 var surface := GameSurfaceCanvas.new()
 var hand := preload("res://scripts/ui/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
+var opening_scroll := ScrollContainer.new()
+var opening := preload("res://scripts/ui/scratch_product_opening.gd").new()
 var show_hand := Button.new()
 var browsing_hand := true
 var selected_copy := ""
@@ -85,6 +87,16 @@ func install(app) -> void:
 	hand_scroll.add_child(hand)
 	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
+	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	opening_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	opening_scroll.follow_focus = true
+	body.add_child(opening_scroll)
+	opening_scroll.hide()
+	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	opening_scroll.add_child(opening)
+	opening.opened.connect(_render_opening)
+	opening.selected.connect(_choose_reward)
 	body.add_child(surface)
 	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	surface.surface_action.connect(_action)
@@ -113,7 +125,8 @@ func install(app) -> void:
 func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		set_input_as_handled()
-		if browsing_hand: hide()
+		if opening_scroll.visible and not opening.complete: opening.finish()
+		elif browsing_hand: hide()
 		else: _return_to_hand()
 
 
@@ -129,7 +142,10 @@ func _fit_window() -> void:
 
 
 func _primary_pressed() -> void:
-	if primary_action == "open_scratch_wrapper":
+	if opening_scroll.visible:
+		if opening.complete: _return_to_hand()
+		else: opening.finish()
+	elif primary_action == "open_scratch_wrapper":
 		_open_wrapper(wrapper_generation)
 	elif not primary_action.is_empty():
 		_action(primary_action,0,false)
@@ -137,6 +153,7 @@ func _primary_pressed() -> void:
 func open_mat() -> void:
 	var run: RunState = host.run_state
 	if run == null or run.is_terminal(): return
+	_clear_opening()
 	home = host.meta_session_active
 	home_copy = ""
 	selected_wrapper = ""
@@ -191,6 +208,7 @@ func _return_to_hand() -> void:
 
 
 func _browse(message: String) -> void:
+	_clear_opening()
 	browsing_hand = true
 	selected_wrapper = ""
 	wrapper_generation += 1
@@ -290,31 +308,70 @@ func _focus_ticket() -> void:
 	show_hand.grab_focus()
 
 func _open_wrapper(generation: int) -> void:
-	if not visible or generation != wrapper_generation or not wrappers.has(selected_wrapper): return
+	if not visible or opening_scroll.visible or generation != wrapper_generation or not wrappers.has(selected_wrapper): return
 	var service: MetaCollectionService = host.meta_collection_service
+	var bag: Dictionary = wrappers[selected_wrapper]
 	var result := service.open_shelf_ticket_product(int(selected_wrapper)) if home else Cargo.open_product(service,host.run_state,selected_wrapper,resolver)
 	status.text = str(result.message)
 	if not result.ok: return
-	selected_wrapper = ""
-	wrapper_generation += 1
 	if not home: _save("Opened ticket wrapper.")
-	if not result.get("tickets",[]).is_empty():
-		selected_copy = str(result.tickets[0].copy_id)
-		_browse("Opened %d tickets." % result.tickets.size())
-	else:
-		_list()
-		var children: Array = result.get("packs",[])
-		var key := ""
-		if not children.is_empty(): key = str(children[0].instance_id) if home else str(children[0].vendor_key)
-		if wrappers.has(key):
-			_select(ids.size()+wrappers.keys().find(key))
-			status.text = str(result.message)
-		else:
-			_browse(str(result.message))
+	present_opening(bag,result)
 	host._refresh()
 
 
+func present_opening(bag: Dictionary, result: Dictionary) -> void:
+	# Both callers have already granted and saved this exact opening.
+	selected_wrapper = ""
+	wrapper_generation += 1
+	browsing_hand = false
+	home_copy = ""
+	surface.hide()
+	hand_scroll.hide()
+	opening_scroll.show()
+	opening_scroll.scroll_vertical = 0
+	opening.present(bag,result,home,host.user_settings.reduce_motion)
+	selected_copy = str(opening.rewards.front().print_data.key) if not opening.rewards.is_empty() else ""
+	_list()
+	heading.text = str(bag.display_name)
+	_render_opening()
+	primary_button.grab_focus()
+
+
+func _render_opening() -> void:
+	filed.hide()
+	show_hand.hide()
+	cash.hide()
+	primary_action = ""
+	primary_button.show()
+	primary_button.text = "Show hand" if opening.complete else "Skip animation"
+	if not opening.complete:
+		status.text = "Opening…"
+	elif opening.product == "pack":
+		status.text = "Choose a ticket to scratch."
+	else:
+		status.text = "Collectible added. Choose a sealed pack to inspect."
+
+
+func _choose_reward(key: String) -> void:
+	if not opening_scroll.visible or not opening.complete: return
+	var index := ids.find(key)
+	if index<0 and wrappers.has(key): index = ids.size()+wrappers.keys().find(key)
+	if index<0:
+		_return_to_hand()
+		return
+	_clear_opening()
+	_select(index)
+
+
+func _clear_opening() -> void:
+	opening_scroll.hide()
+	opening.clear()
+
+
 func _render() -> void:
+	if opening_scroll.visible:
+		_render_opening()
+		return
 	var state := game.surface_state(host.run_state,mat,ui)
 	state.game_id = "scratch_tickets"
 	state.surface_controls_native = false
@@ -360,6 +417,7 @@ func _render() -> void:
 	if not browsing_hand: surface.render_game_snapshot(state)
 
 func _action(action: String,index: int,confirm: bool) -> void:
+	if opening_scroll.visible: return
 	if action=="surface_back":
 		hide()
 		return
@@ -385,7 +443,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	host._refresh()
 
 func _pointer(action: String,index: int,phase: String,position: Vector2) -> void:
-	if browsing_hand or not selected_wrapper.is_empty(): return
+	if browsing_hand or opening_scroll.visible or not selected_wrapper.is_empty(): return
 	ui["surface_time_msec"] = Time.get_ticks_msec()
 	var cmd := game.surface_pointer_command(action,index,phase,position,ui,host.run_state,mat)
 	_apply(cmd)
@@ -437,6 +495,7 @@ func _apply(cmd: Dictionary) -> void:
 
 func _visibility() -> void:
 	if not visible and game!=null and not mat.is_empty():
+		_clear_opening()
 		_save("Scratch mat put away.")
 		surface.stop_surface_audio()
 		surface.clear_runtime_state()

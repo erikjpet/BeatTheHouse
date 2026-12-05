@@ -64,6 +64,8 @@ static func open_product(service: MetaCollectionService, run: RunState, id: Stri
 		run.invalidate_inventory_effect_cache()
 		for child: Dictionary in contents.packs:
 			cargo[child.vendor_key] = child
+		result.run_item = gear
+		result.definition = contents.definition
 		result.packs = contents.packs
 		result.message = "%s and %d sealed packs." % [gear.display_name,contents.packs.size()]
 	cargo.erase(id)

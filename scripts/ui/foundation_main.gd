@@ -22362,6 +22362,11 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 
 
 func _open_bag_reel(open_result: Dictionary) -> void:
+	var opened: Dictionary = open_result.get("bag",{})
+	if ticket_desk != null and opened.get("product","") in ["pack","bundle","booster"]:
+		ticket_desk.open_inventory(false)
+		ticket_desk.mat.present_opening(opened,open_result)
+		return
 	if bag_open_reel == null:
 		return
 	var resolver: Variant = CollectionItemResolverScript.new()

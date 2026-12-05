@@ -280,17 +280,38 @@ func _run() -> void:
 		var packs: Array = cargo.keys().filter(func(key): return str(key).begins_with(booster_id+"/pack/"))
 		var loot: Array = run.inventory.filter(func(item): return item is Dictionary and item.has("wrapper_collectible"))
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
-		check(packs.has(mat.selected_wrapper),"Opening the box did not put a sealed pack on the mat")
-		await capture("pack-mat",mat)
+		check(mat.opening_scroll.visible and mat.opening.product=="booster" and mat.opening.rewards.size()==5,"Booster did not lay out four packs and its collectible")
+		if not mat.opening.complete:
+			while mat.opening.motion and mat.opening.progress<0.44: await process_frame
+			await capture("booster-opening",mat)
+			if not mat.opening.complete: await mat.opening.opened
+		await capture("booster-contents",mat)
+		var item_tile = mat.opening.rewards.back()
+		check(item_tile.print_data.tier==loot[0].meta_collection.tier and item_tile.print_data.title==app.ticket_desk.mat.resolver.item_definition(loot[0].meta_collection.itemdef_id).display_name and item_tile.gear_texture!=null,"Booster revealed a different collectible or lost its artwork")
 		mat.surface.surface_action.emit("open_scratch_wrapper",generation,false)
 		for key: String in packs:
 			if cargo[key].get("guaranteed_foil",false): foil_pack = key
 		check(not foil_pack.is_empty() and mat.wrappers.has(foil_pack),"Opening the booster lost its guaranteed foil pack")
 		if mat.wrappers.has(foil_pack):
-			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
+			var pulls: Array = mat.opening.rewards.filter(func(tile): return tile.print_data.key==foil_pack and tile.print_data.foil)
+			check(pulls.size()==1,"Guaranteed pack was missing from the displayed box contents")
+			if pulls.is_empty(): quit(1); return
+			click_popup_control(pulls[0])
+			if mat.selected_wrapper!=foil_pack:
+				check(false,"Displayed pack click missed: hovered=%s, pack=%s, disabled=%s" % [mat.gui_get_hovered_control(),pulls[0].name,pulls[0].disabled])
+				quit(1)
+				return
+			await capture("pack-mat",mat)
 			mat.primary_button.pressed.emit()
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
 			check(minted.size()==3 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce three untouched prints with its foil")
+			check(mat.opening.product=="pack" and mat.opening.rewards.size()==3 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
+			if not mat.opening.complete:
+				while mat.opening.motion and mat.opening.progress<0.42: await process_frame
+				await capture("pack-opening",mat)
+				mat.primary_button.pressed.emit()
+			await capture("pack-contents",mat)
+			mat.primary_button.pressed.emit()
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal all three prints into the hand")
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
 			await capture("mat-hand",mat)
@@ -315,16 +336,9 @@ func _run() -> void:
 	await process_frame
 	# Deliver the close click via the main window, as the window manager does for
 	# embedded dialogs. Both transforms include the event viewport's content scale.
-	var button_rect: Rect2 = mat.put_away.get_global_rect()
-	var close_point: Vector2 = root.get_screen_transform().affine_inverse() * mat.put_away.get_screen_transform() * (mat.put_away.size * 0.5)
-	var motion := InputEventMouseMotion.new()
-	motion.position = close_point
-	motion.global_position = close_point
-	root.push_input(motion,true)
-	click_fixture_at(close_point)
+	click_popup_control(mat.put_away)
 	await process_frame
-	if mat.visible:
-		check(false,"Put away remained open (rect %s, root point %s, window %s at %s, local mouse %s)." % [button_rect,close_point,mat.size,mat.position,mat.get_mouse_position()])
+	check(not mat.visible,"Put away did not close the mat")
 	var gas:=EnvironmentInstance.from_archetype(app.library.environment_archetype("gas_station_casino"),0,run.create_rng("gas"),app.library,run.challenge_config).to_dict()
 	gas.world_node_id="gas_station_casino"
 	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+5-run.game_clock_minutes,Trade.Terms.PERIOD))
@@ -422,8 +436,14 @@ func _run() -> void:
 		var bundle_id := str(wrappers[0].instance_id)
 		check(mat.wrappers.has(bundle_id),"Home mat did not offer the extracted bundle")
 		if mat.wrappers.has(bundle_id):
-			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
-			await capture("bundle-mat",mat)
+			mat.hide()
+			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
+			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
+			if not mat.opening.complete:
+				while mat.opening.motion and mat.opening.progress<0.44: await process_frame
+				await capture("bundle-opening",mat)
+				if not mat.opening.complete: await mat.opening.opened
+			await capture("bundle-contents",mat)
 			mat.primary_button.pressed.emit()
 			var children: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(r): return r.parent_asset_id==asset_key)
 			check(children.size()==3 and children.filter(func(r): return r.kind=="container").size()==2 and not mat.wrappers.has(bundle_id),"Home mat lost the bundle's two sealed packs or rolled item")
@@ -431,9 +451,17 @@ func _run() -> void:
 		var kept_id := str(kept[0].instance_id)
 		check(mat.wrappers.has(kept_id),"Returned pack was missing from the home scratch mat")
 		if mat.wrappers.has(kept_id):
+			app.user_settings.reduce_motion = true
+			mat.size = Vector2i(470,425)
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
 			mat.primary_button.pressed.emit()
-			var home_print := str(mat.selected_copy)
+			check(mat.opening.complete and mat.opening.product=="pack" and mat.opening.rewards.size()==3,"Reduced motion did not go straight to the awarded prints")
+			await process_frame
+			await capture("pack-compact",mat)
+			var home_print := str(mat.opening.rewards[1].print_data.key)
+			click_popup_control(mat.opening.rewards[1])
+			check(mat._active_id()==home_print and not mat.opening_scroll.visible,"Selecting a revealed ticket did not focus its original print")
+			mat.show_hand.pressed.emit()
 			app.meta_collection_service.load()
 			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies
 			check(app.meta_collection_service.sealed_container(int(kept_id)).is_empty() and copies.has(home_print) and copies.values().filter(func(t): return t.get("source_vendor_key","")==kept[0].vendor_key).size()==3,"Home opening did not persist exactly three copies and consume the pack")
@@ -503,6 +531,15 @@ func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
 
 func click_fixture(view: Control) -> void:
 	click_fixture_at(view.get_global_rect().get_center())
+
+func click_popup_control(control: Control) -> void:
+	var point := root.get_screen_transform().affine_inverse()*control.get_screen_transform()*(control.size*0.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion,true)
+	click_fixture_at(point)
+
 
 func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 	var target := viewport if viewport else root
