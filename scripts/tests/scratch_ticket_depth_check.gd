@@ -201,10 +201,12 @@ func test_market(app, run: RunState, id: String) -> void:
 	var next: Dictionary = desk.next.duplicate()
 	run.advance_game_clock_minutes(30)
 	check(Trade.set_for(run).want == next, "Posted collector request changed")
-	var actual: Dictionary = run.narrative_flags[Trade.BINDER].values()[0]
 	if Trade.Terms.trip(run)>=0: run.advance_game_clock_minutes(Trade.Terms.PERIOD+Trade.Terms.RETURN+1)
+	var sleeves: Array = run.narrative_flags[Trade.Layout.KEY].binder
+	var actual: Dictionary = run.narrative_flags[Trade.BINDER][sleeves.front()]
 	var definition: Dictionary = app.library.scratch_ticket_types.filter(func(row):return row.id==actual.type_id)[0]
 	var ask := Trade.offer(run, actual, definition, "Ask")
+	check(ask > 0, "Displayed binder ticket missing its ask")
 	Trade.transact(run, actual.copy_id, "Ask", ask, int(Trade.set_for(run).period), app.library.scratch_ticket_types)
 	check(Trade.owned(run).has(actual.copy_id) and not run.narrative_flags[Trade.BINDER].has(actual.copy_id), "Binder sale fabricated a copy")
 
