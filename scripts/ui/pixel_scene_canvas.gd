@@ -30,6 +30,7 @@ signal developer_slot_scale_requested(request: Dictionary)
 signal developer_placement_undo_requested(request: Dictionary)
 signal developer_slot_placement_shortcut_toggled(enabled: bool)
 
+const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
@@ -209,6 +210,8 @@ var camera_target_refresh_count := 0
 var item_icon_texture_cache: Dictionary = {}
 var item_icon_texture_cache_scope_key: String = ""
 var icon_sprite_texture_cache: Dictionary = {}
+var room_marker_rects: Dictionary = {}
+var room_marker_bounds: Dictionary = {}
 var scene_objects_by_id_cache: Dictionary = {}
 var active_scene_objects_cache: Array = []
 var behind_counter_scene_objects_cache: Array = []
@@ -1947,6 +1950,8 @@ func set_object_labels_and_borders_enabled(enabled: bool) -> void:
 	if object_labels_and_borders_enabled == enabled:
 		return
 	object_labels_and_borders_enabled = enabled
+	_update_object_label_accessibility()
+	_rebuild_room_marker_rects(_active_scene_objects())
 	_rebuild_object_label_rect_cache(_active_scene_objects())
 	queue_redraw()
 
@@ -2165,25 +2170,35 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 # Returns rendered objects under a point from front to back. Actionable objects
 # remain ahead of view-only scenery when their hit regions overlap so a passive
 # prop cannot conceal a usable interaction. Hover/focus may include passive
-# objects; activation and keyboard traversal retain the interactive-only path.
+# objects. Activation requires a currently available action.
 func _object_ids_at_local_position(local_position: Vector2, interactive_only: bool = true) -> Array[String]:
 	var board_position := _local_to_board_position(local_position)
 	var objects := _active_scene_objects()
 	var interactive_ids: Array[String] = []
 	var passive_ids: Array[String] = []
+	var readable_mark := ""
 	for index in range(objects.size() - 1, -1, -1):
 		var object_data: Dictionary = objects[index]
-		if _interaction_rect_for_object(object_data).has_point(board_position):
-			var object_id := str(object_data.get("id", ""))
-			if object_id.is_empty():
-				continue
-			if bool(object_data.get("interactive", true)):
-				if not interactive_ids.has(object_id):
-					interactive_ids.append(object_id)
-			elif not interactive_only and not passive_ids.has(object_id):
-				passive_ids.append(object_id)
-	if not interactive_only:
-		interactive_ids.append_array(passive_ids)
+		if not _interaction_rect_for_object(object_data).has_point(board_position):
+			continue
+		var id := str(object_data.get("id", ""))
+		var kind := _room_marker_kind(object_data)
+		if id.is_empty() or kind.is_empty():
+			continue
+		if room_guides_visible() and (room_marker_rects.get(id, Rect2()) as Rect2).has_point(board_position):
+			if kind == "action":
+				return [id]
+			if readable_mark.is_empty():
+				readable_mark = id
+		if kind == "action":
+			interactive_ids.append(id)
+		elif not interactive_only:
+			passive_ids.append(id)
+	if not readable_mark.is_empty():
+		if interactive_only:
+			return []
+		return [readable_mark]
+	interactive_ids.append_array(passive_ids)
 	return interactive_ids
 
 
@@ -2328,7 +2343,6 @@ func _gui_input(event: InputEvent) -> void:
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			queue_redraw()
 			return
-		tooltip_text = ""
 		if not selected_info_badge_hover_text.is_empty():
 			selected_info_badge_hover_text = ""
 			queue_redraw()
@@ -2337,6 +2351,14 @@ func _gui_input(event: InputEvent) -> void:
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			return
 		_set_hovered_object(object_id_at_local_position(motion.position))
+		var point := _local_to_board_position(motion.position)
+		var fixture := _room_fixture_at(point, hovered_object_id.is_empty())
+		if not fixture.is_empty():
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			tooltip_text = fixture if selected_object_id.is_empty() else ""
+		elif hovered_object_id.is_empty():
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+			tooltip_text = ""
 		return
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -5489,6 +5511,7 @@ func _draw_scene_objects() -> void:
 	# moving owner's label directly without the all-pairs label pass.
 	if scene_has_live_actor_routes:
 		_rebuild_object_label_rect_cache(objects)
+		_rebuild_room_marker_rects(objects, true)
 	var behind_counter := behind_counter_scene_objects_cache
 	var room_standard := room_front_scene_objects_cache
 	var room_front := room_top_scene_objects_cache
@@ -5516,8 +5539,22 @@ func _draw_scene_objects() -> void:
 	for object_value in objects:
 		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
+	if room_guides_visible():
+		if ticket_desk_mode == "Ticket Shelf":
+			_draw_room_fixture_guide(_ticket_furniture_rect())
+		if environment_id == "punchline_back_room" and ticket_monitors != null:
+			_draw_room_fixture_guide(TicketMarketMonitors.WALL)
 	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
+
+
+func _draw_room_fixture_guide(rect: Rect2) -> void:
+	RoomObjectGuide.draw(self, _room_fixture_marker_rect(rect), true, false, VisualStyleScript.high_contrast_enabled)
+
+
+func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
+	var extent := Vector2.ONE * (16.0 if small_screen_mode else 12.0)
+	return Rect2(rect.end - extent - Vector2(3, 3), extent)
 
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
@@ -5694,39 +5731,107 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	return false
 
 
-# Physical props render independently; only the focused object gets UI cues.
+# The body painter only emphasizes the selected object.
 func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 	var object_id := str(object_data.get("id", ""))
 	return not object_id.is_empty() and object_id == selected_object_id
 
 
-func _scene_object_hover_underline_visible(object_data: Dictionary) -> bool:
-	var object_id := str(object_data.get("id", ""))
-	return object_labels_and_borders_enabled and not object_id.is_empty() \
-		and object_id == hovered_object_id and object_id != selected_object_id \
-		and _object_info_is_actionable(object_data)
+func _room_guide_bounds(object_data: Dictionary) -> Rect2:
+	if bool(object_data.get("person_transit_active", false)):
+		return Rect2()
+	var rect := _natural_model_rect_for_object(object_data)
+	# The hit region includes padding around the painted object. Keep guides
+	# on the cabinet body, item face, or inset silhouette inside that target.
+	var prop := str(object_data.get("prop", ""))
+	if prop == "machine" and str(object_data.get("source_id", "")) != "pull_tabs":
+		var body: Rect2 = _slot_prop_static_layer(rect, object_data, C_CYAN).get("body", rect)
+		return body.intersection(_interaction_rect_for_object(object_data))
+	var type := str(object_data.get("type", ""))
+	if type == "item" and prop not in ["bed", "sand_pile"]:
+		return rect.intersection(_centered_icon_rect(rect, 52.0, Vector2(0, -5)))
+	var inset := rect.size * Vector2(0.14, 0.10)
+	if type in ["character", "scenario_actor", "shopkeeper", "staff"]:
+		inset.x = rect.size.x * 0.25
+	return Rect2(rect.position + inset, rect.size - inset * 2.0)
+
+
+func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> void:
+	if not object_labels_and_borders_enabled:
+		room_marker_rects.clear()
+		room_marker_bounds.clear()
+		return
+	var bounds := {}
+	for owner: Dictionary in objects:
+		var rect := _room_guide_bounds(owner)
+		bounds[str(owner.get("id", ""))] = Rect2(rect.position.round(), rect.size.floor())
+	if only_if_moved and room_marker_bounds == bounds:
+		return
+	room_marker_bounds = bounds
+	room_marker_rects.clear()
+	var action_ids: Array[String] = []
+	var readable_ids: Array[String] = []
+	var counter_faces: Array[Rect2] = []
+	_ensure_room_surface_draw_cache()
+	for counter: Dictionary in room_foreground_counters_cache:
+		counter_faces.append(Rect2(float(counter.x0), float(counter.top_y),
+			float(counter.x1) - float(counter.x0), float(counter.front_y) - float(counter.top_y)))
+	var behind_counter := {}
+	for object_data: Dictionary in objects:
+		var id := str(object_data.get("id", ""))
+		var kind := _room_marker_kind(object_data)
+		if _scene_object_draw_layer(object_data) < 0:
+			behind_counter[id] = true
+		if kind == "action":
+			action_ids.append(id)
+		elif kind == "readable":
+			readable_ids.append(id)
+	var occupied: Array[Rect2] = []
+	for id: String in action_ids + readable_ids:
+		var obstacles: Array[Rect2] = []
+		if behind_counter.has(id):
+			obstacles.append_array(counter_faces)
+		for neighbor: String in bounds:
+			if neighbor != id and (bounds[id] as Rect2).intersects(bounds[neighbor]):
+				obstacles.append(bounds[neighbor])
+		var mark := RoomObjectGuide.place(bounds[id], obstacles, occupied, 16.0 if small_screen_mode else 12.0)
+		if mark.has_area():
+			room_marker_rects[id] = mark
+			occupied.append(mark)
+
+
+func room_guides_visible() -> bool:
+	return object_labels_and_borders_enabled and not _developer_placement_mode_active() \
+		and focused_game_object.is_empty() and not ticket_table_focused and mouse_filter != Control.MOUSE_FILTER_IGNORE
 
 
 func _draw_scene_object_adornments(object_data: Dictionary) -> void:
-	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object:
+	var object_id := str(object_data.get("id", ""))
+	if not object_labels_and_borders_enabled:
 		return
-	var disabled := bool(object_data.get("disabled", false))
-	var show_cues := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
-	var show_underline := _scene_object_hover_underline_visible(object_data)
-	if not disabled and not show_cues and not show_underline:
+	if _developer_placement_mode_active():
+		if _scene_object_cues_visible(object_data):
+			_scale_canvas()
+			var rect := _natural_model_rect_for_object(object_data)
+			_draw_selected_object_frame(rect, object_data)
+			_draw_object_label(rect, str(object_data.get("label", "")), str(object_data.get("type", "")), bool(object_data.get("disabled", false)), true, object_data)
+		return
+	if not room_guides_visible():
+		return
+	var mark: Rect2 = room_marker_rects.get(object_id, Rect2())
+	if not mark.has_area():
 		return
 	_scale_canvas()
-	var rect := _natural_model_rect_for_object(object_data)
-	if disabled:
-		_draw_disabled_scene_mark(rect)
-	if show_underline:
-		_draw_scene_object_hover_underline(rect)
-	if not show_cues:
-		return
-	var object_type := str(object_data.get("type", "item"))
-	_draw_selected_scene_mark(rect)
-	_draw_selected_object_frame(rect, object_data)
-	_draw_object_label(rect, str(object_data.get("label", "")), object_type, disabled, true, object_data)
+	var actionable := _object_info_is_actionable(object_data)
+	var focused := object_id == (selected_object_id if not selected_object_id.is_empty() else hovered_object_id)
+	if focused:
+		var frame: Rect2 = room_marker_bounds[object_id]
+		var color := RoomObjectGuide.tint(actionable, true, VisualStyleScript.high_contrast_enabled)
+		for corner: Vector2 in [frame.position, frame.end]:
+			var inward := 1.0 if corner == frame.position else -1.0
+			draw_line(corner, corner + Vector2(6 * inward, 0), color, 1.0)
+			draw_line(corner, corner + Vector2(0, 6 * inward), color, 1.0)
+	RoomObjectGuide.draw(self, mark, actionable, focused, VisualStyleScript.high_contrast_enabled)
 
 
 func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> void:
@@ -5891,20 +5996,7 @@ func _draw_selected_object_info() -> void:
 
 
 func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool, opacity: float) -> void:
-	var color := C_TEAL if actionable else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.66)
-	color.a *= opacity
-	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.52 * opacity))
-	draw_rect(rect, color, false, 1.0)
-	if actionable:
-		var center := rect.get_center()
-		var left := Vector2(rect.position.x + 3.0, center.y)
-		var right := Vector2(rect.end.x - 3.0, center.y)
-		draw_line(left, right, color, 2.0)
-		draw_line(right, right + Vector2(-3.0, -3.0), color, 2.0)
-		draw_line(right, right + Vector2(-3.0, 3.0), color, 2.0)
-	else:
-		draw_line(rect.position + Vector2(3.0, 3.0), rect.end - Vector2(3.0, 3.0), color, 2.0)
-		draw_line(Vector2(rect.end.x - 3.0, rect.position.y + 3.0), Vector2(rect.position.x + 3.0, rect.end.y - 3.0), color, 2.0)
+	RoomObjectGuide.draw(self, rect, actionable, true, VisualStyleScript.high_contrast_enabled, opacity)
 
 
 func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
@@ -6118,6 +6210,7 @@ func _rebuild_scene_object_cache() -> void:
 			_: room_front_scene_objects_cache.append(object_data)
 		var object_id := str(object_data.get("id", ""))
 		if not object_id.is_empty():
+			object_data["guide_action"] = _room_action_hint(object_data)
 			scene_objects_by_id_cache[object_id] = object_data
 		var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 		if not slot_id.is_empty():
@@ -6134,6 +6227,8 @@ func _rebuild_scene_object_cache() -> void:
 			scene_has_live_actor_routes = true
 		AttributeBadgeRowScript.warm_cache(_array_view(object_data.get("attribute_badges", [])), 14)
 		_warm_object_info_layout_cache(object_data)
+	_rebuild_room_marker_rects(active_scene_objects_cache)
+	_update_room_pointer_status()
 	_invalidate_developer_slot_derived_caches()
 
 
@@ -6982,10 +7077,60 @@ func _selected_object_info() -> Dictionary:
 	}
 
 
+func _room_marker_kind(object_data: Dictionary) -> String:
+	if object_data.is_empty() or not bool(object_data.get("visible", true)) or bool(object_data.get("person_transit_active", false)):
+		return ""
+	if _object_info_is_actionable(object_data):
+		return "action"
+	for field in ["description", "short_description", "identity_summary", "status_summary", "disabled_reason", "action_summary"]:
+		if not str(object_data.get(field, "")).strip_edges().is_empty():
+			return "readable"
+	return ""
+
+
 func _object_info_is_actionable(object_data: Dictionary) -> bool:
-	return not object_data.is_empty() \
-		and bool(object_data.get("interactive", true)) \
-		and not bool(object_data.get("disabled", false))
+	if object_data.has("guide_action"):
+		return not str(object_data.guide_action).is_empty()
+	return not _room_action_hint(object_data).is_empty()
+
+
+func _room_action_hint(object_data: Dictionary) -> String:
+	if object_data.is_empty() or not bool(object_data.get("interactive", true)):
+		return ""
+	var host_enabled := bool(object_data.get("enabled", true)) and not bool(object_data.get("disabled", false))
+	var verbs: Dictionary = {}
+	for field in ["available_actions", "inline_actions", "scenario_sequence_actions"]:
+		for value in _array_view(object_data.get(field, [])):
+			if typeof(value) != TYPE_DICTIONARY:
+				continue
+			var action := value as Dictionary
+			if not host_enabled or not _selected_info_action_is_visible(action) or not bool(action.get("enabled", true)) or bool(action.get("disabled", false)):
+				continue
+			var id := str(action.get("emit_object_id", action.get("id", "")))
+			if not id.is_empty():
+				verbs[id] = str(action.get("label", "")).strip_edges()
+	for value in _array_view(object_data.get("attached_room_actions", [])):
+		if typeof(value) != TYPE_DICTIONARY:
+			continue
+		var descriptor := value as Dictionary
+		var key := str(descriptor.get("key", ""))
+		var action: Dictionary = descriptor.get("action", {})
+		if key.is_empty():
+			continue
+		var id := "room_action:%s:%s" % [str(object_data.get("id", "")).uri_encode(), key.uri_encode()]
+		if bool(descriptor.get("enabled", false)) and _selected_info_action_is_visible(action):
+			verbs[id] = str(descriptor.get("label", "")).strip_edges()
+		else:
+			verbs.erase(id)
+	if verbs.size() > 1:
+		return "Actions available"
+	if verbs.size() == 1:
+		var label := str(verbs.values()[0]).trim_prefix("Double-click to ")
+		return label.left(1).to_upper() + label.substr(1) if not label.is_empty() else _selected_info_action_label(object_data)
+	if host_enabled and _array_view(object_data.get("available_actions", [])).is_empty() and _array_view(object_data.get("inline_actions", [])).is_empty() and _array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
+		if not str(object_data.get("confirm_action_id", "")).is_empty() or not object_data.has("available_actions"):
+			return _selected_info_action_label(object_data)
+	return ""
 
 
 func _object_info_interaction_status(object_data: Dictionary) -> String:
@@ -6996,6 +7141,9 @@ func _object_info_lines(object_data: Dictionary) -> Array:
 	var lines: Array = []
 	var object_type := str(object_data.get("type", "info"))
 	var max_chars := _object_info_line_chars(object_type)
+	var reason := str(object_data.get("disabled_reason", "")).strip_edges()
+	if not reason.is_empty() and not _object_info_is_actionable(object_data):
+		_append_wrapped_info_lines(lines, reason, max_chars, 2)
 	var identity := str(object_data.get("identity_summary", "")).strip_edges()
 	if not identity.is_empty():
 		_append_wrapped_info_lines(lines, identity, max_chars, 1)
@@ -7023,11 +7171,7 @@ func _object_info_lines(object_data: Dictionary) -> Array:
 	if str(object_data.get("interaction_type", object_type)) == "event" and action == description:
 		# Event setup can supply the same introduction in both fields.
 		action = ""
-	if bool(object_data.get("disabled", false)):
-		var reason := str(object_data.get("disabled_reason", "")).strip_edges()
-		if not reason.is_empty():
-			_append_wrapped_info_lines(lines, reason, max_chars, 2)
-	elif not action.is_empty():
+	if _object_info_is_actionable(object_data) and not action.is_empty():
 		_append_wrapped_info_lines(lines, action, max_chars, 1)
 	var capped: Array = []
 	for index in range(mini(lines.size(), OBJECT_INFO_MAX_LINES)):
@@ -7615,10 +7759,8 @@ func keyboard_reachable_object_ids() -> Array:
 	var candidates: Array = []
 	for object_value in _active_scene_objects():
 		var object_data := _copy_dictionary(object_value)
-		if not bool(object_data.get("interactive", true)) or not bool(object_data.get("visible", true)):
-			continue
-		var object_id := str(object_data.get("id", "")).strip_edges()
-		if not object_id.is_empty(): candidates.append(object_data)
+		if not _room_marker_kind(object_data).is_empty():
+			candidates.append(object_data)
 	candidates.sort_custom(Callable(PixelSceneCanvas, "_sort_keyboard_objects"))
 	for candidate_value in candidates:
 		ids.append(str((candidate_value as Dictionary).get("id", "")))
@@ -8115,22 +8257,41 @@ func _set_hovered_object(object_id: String) -> void:
 	if hovered_object_id == object_id:
 		return
 	hovered_object_id = object_id
-	var hovered_object := _scene_object(object_id)
-	var enabled_hover := _object_info_is_actionable(hovered_object)
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled_hover else Control.CURSOR_ARROW
-	_update_object_label_accessibility()
+	_update_room_pointer_status()
 	object_hovered.emit(object_id)
 	queue_redraw()
 
 
+func _update_room_pointer_status() -> void:
+	var hovered_object := _scene_object(hovered_object_id)
+	var enabled_hover := _object_info_is_actionable(hovered_object)
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled_hover else Control.CURSOR_ARROW
+	_update_object_label_accessibility()
+
+
+func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
+	var rect := Rect2()
+	var label := ""
+	if ticket_desk_mode == "Ticket Shelf":
+		rect = _ticket_furniture_rect()
+		label = "Ticket Shelf"
+	elif environment_id == "punchline_back_room" and ticket_monitors != null:
+		rect = TicketMarketMonitors.WALL
+		label = "Ticket monitors"
+	if rect.has_point(point) and (no_object_hit or (room_guides_visible() and _room_fixture_marker_rect(rect).has_point(point))):
+		return label
+	return ""
+
+
 func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
-	if object_ids.is_empty() and ticket_desk_mode=="Ticket Shelf" and _ticket_furniture_rect().has_point(_local_to_board_position(local_position)):
-		ticket_desk_requested.emit()
-		return
-	if object_ids.is_empty() and environment_id == "punchline_back_room" and TicketMarketMonitors.WALL.has_point(_local_to_board_position(local_position)):
-		_toggle_ticket_monitors()
-		return
+	match _room_fixture_at(_local_to_board_position(local_position), object_ids.is_empty()):
+		"Ticket Shelf":
+			ticket_desk_requested.emit()
+			return
+		"Ticket monitors":
+			_toggle_ticket_monitors()
+			return
 	var object_id := ""
 	if not object_ids.is_empty():
 		object_id = object_ids[0]
@@ -8259,7 +8420,7 @@ func _update_drunk_distortion_protected_rects() -> void:
 		if typeof(object_data) != TYPE_DICTIONARY:
 			continue
 		var object_rect := _natural_model_rect_for_object(object_data)
-		var label_rect := _resolved_label_rect_for_object(object_data, object_rect)
+		var label_rect: Rect2 = _resolved_label_rect_for_object(object_data, object_rect) if _developer_placement_mode_active() else room_marker_rects.get(str(object_data.get("id", "")), Rect2())
 		if label_rect.size.x > 0.0 and label_rect.size.y > 0.0:
 			protected_rects.append(_board_rect_to_local_rect(label_rect.grow(3.0)))
 	drunk_distortion_overlay.set_ui_protected_rects(protected_rects)
@@ -8731,7 +8892,15 @@ func _update_object_label_accessibility() -> void:
 	var focus_id := hovered_object_id if not hovered_object_id.is_empty() else selected_object_id
 	var object_data := _scene_object(focus_id)
 	var full_label := str(object_data.get("label", "")).strip_edges()
-	tooltip_text = full_label if _scene_object_cues_visible(object_data) else ""
+	var hint := str(object_data.get("guide_action", ""))
+	if hint.is_empty():
+		hint = str(object_data.get("disabled_reason", "")).strip_edges()
+	if hint.is_empty() and _room_marker_kind(object_data) == "readable":
+		hint = "View only"
+	accessibility_description = hint
+	tooltip_text = ""
+	if room_guides_visible() and not hovered_object_id.is_empty() and selected_object_id.is_empty() and not full_label.is_empty():
+		tooltip_text = full_label if hint.is_empty() else "%s\n%s" % [full_label, hint]
 	accessibility_name = full_label if not full_label.is_empty() else "Environment scene"
 
 
@@ -9085,21 +9254,6 @@ func _color_for_object_type(object_type: String) -> Color:
 			return C_CYAN
 
 
-func _draw_scene_object_hover_underline(rect: Rect2) -> void:
-	var width := clampf(rect.size.x * 0.36, 12.0, 46.0)
-	var y := clampf(rect.end.y + 2.0, 2.0, float(BOARD_SIZE.y) - 3.0)
-	var left := Vector2(rect.get_center().x - width * 0.5, y)
-	draw_rect(Rect2(left - Vector2(2.0, 1.0), Vector2(width + 4.0, 4.0)), Color(C_TEAL, 0.15))
-	draw_rect(Rect2(left, Vector2(width, 2.0)), Color(C_CYAN, 0.72))
-	draw_rect(Rect2(left + Vector2(width - 4.0, 0.0), Vector2(4.0, 2.0)), Color(C_PINK, 0.58))
-
-
-func _draw_selected_scene_mark(rect: Rect2) -> void:
-	var pulse := 0.62 + absf(sin(flicker * 4.4)) * 0.24
-	_draw_prop_underlight(rect, C_YELLOW, pulse)
-	_draw_prop_glints(rect, C_YELLOW, pulse)
-
-
 func _draw_selected_object_frame(rect: Rect2, object_data: Dictionary) -> void:
 	var frame := _clamp_board_rect(rect.grow(5.0))
 	draw_rect(frame, Color(C_YELLOW, 0.08))
@@ -9107,12 +9261,6 @@ func _draw_selected_object_frame(rect: Rect2, object_data: Dictionary) -> void:
 	var phase := _object_animation_phase(object_data)
 	var pulse := 0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36
 	_draw_legacy_icon_corners(frame, C_YELLOW, pulse, true)
-
-
-func _draw_disabled_scene_mark(rect: Rect2) -> void:
-	_draw_prop_underlight(rect, C_ORANGE, 0.28)
-	draw_line(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.72), rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.30), Color(0.0, 0.0, 0.0, 0.68), 4)
-	draw_line(rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.30), rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.72), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.45), 2)
 
 
 func _draw_object_label(rect: Rect2, label: String, object_type: String, disabled: bool, active: bool, object_data: Dictionary = {}) -> void:

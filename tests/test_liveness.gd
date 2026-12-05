@@ -155,6 +155,9 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 	var machine := {"object_id": "game:fixture", "object_type": "game", "label": "Fixture cabinet", "focus_point": {"x": 0.5, "y": 0.3}}
 	var storage := {"object_id": "home_storage:place", "object_type": "home_storage", "label": "Storage Spot", "enabled": false, "focus_point": {"x": 0.2, "y": 0.83}}
 	var rent := {"object_id": "home_tenure:status", "object_type": "home_tenure", "label": "Pay Rent", "focus_point": {"x": 0.8, "y": 0.83}}
+	storage["short_description"] = "A place for a container."
+	for usable: Dictionary in [item, drink, machine, rent]:
+		usable["confirm_action_id"] = "use"
 	var fixtures := [item, drink, machine, storage, rent]
 	canvas.call("render_environment_snapshot", {
 		"id": "world_selection_cues",
@@ -171,21 +174,16 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			push_error("World object fixture was not composed.")
 			return false
 		canvas.call("set_selected_object", "")
-		if canvas.call("_scene_object_hover_underline_visible", offer):
-			push_error("An unhovered object showed a hover cue.")
+		var kind := "readable" if record == storage else "action"
+		if canvas.call("_room_marker_kind", offer) != kind or not canvas.room_marker_rects.has(offer["id"]):
+			push_error("An object's ambient marker did not match its available actions.")
 			return false
 		canvas.call("_set_hovered_object", offer["id"])
-		if bool(canvas.call("_scene_object_hover_underline_visible", offer)) != (record != storage):
-			push_error("Hover cue did not distinguish a selectable object from a disabled one.")
-			return false
 		if canvas.call("_scene_object_cues_visible", offer) or not canvas.call("_selected_object_info").is_empty() \
-			or not canvas.tooltip_text.is_empty():
-			push_error("Hover alone revealed world object cues.")
+			or canvas.tooltip_text.is_empty():
+			push_error("Hover should identify the object while keeping the full card closed.")
 			return false
 		canvas.call("set_selected_object", offer["id"])
-		if canvas.call("_scene_object_hover_underline_visible", offer):
-			push_error("Hover cue remained on a selected object.")
-			return false
 		var other_id: String = str(machine["object_id"] if record != machine else item["object_id"])
 		canvas.call("_set_hovered_object", other_id)
 		var info: Dictionary = canvas.call("_selected_object_info")
@@ -205,6 +203,12 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 		if canvas.call("_scene_object_cues_visible", offer):
 			push_error("Clearing selection did not remove world object cues.")
 			return false
+	storage["enabled"] = true
+	storage["confirm_action_id"] = "place"
+	canvas.call("render_environment_snapshot", {"id": "world_selection_cues", "interactable_objects": fixtures})
+	if canvas.call("_room_marker_kind", canvas.call("_scene_object", storage["object_id"])) != "action":
+		push_error("Unlocking storage did not promote its room marker.")
+		return false
 	canvas.set("reduce_motion", true)
 	canvas.call("set_selected_object", item["object_id"])
 	var snapped := not bool(canvas.get("info_card_animating")) and float(canvas.call("_object_info_reveal_opacity")) >= 1.0

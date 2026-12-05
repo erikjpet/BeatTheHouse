@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Mark available room actions with a small teal dot and read-only objects with a silver ring.
+
 - Keep Windows background saves isolated from live table updates.
 - Enable the next Blackjack Deal once the previous payout finishes.
 - Preserve the table's last result when answering Eye in the Sky during play.

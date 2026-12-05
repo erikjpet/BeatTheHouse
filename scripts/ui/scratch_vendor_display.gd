@@ -61,6 +61,10 @@ func _draw() -> void:
 	_binder()
 	_draw_page_turn()
 	_wallet()
+	if not browsing and room.room_guides_visible():
+		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
+		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
+		PixelSceneCanvas.RoomObjectGuide.draw(self, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
 
 
 func _shape(points: Array, tint: Color) -> void:

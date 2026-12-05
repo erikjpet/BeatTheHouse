@@ -151,8 +151,8 @@ func _build() -> void:
 	reset_tips.tooltip_text = "Show first-time coach tips again."
 	reset_tips.pressed.connect(_on_reset_tips)
 	box.add_child(reset_tips)
-	object_labels_and_borders = _check(box, "Object labels and borders")
-	object_labels_and_borders.tooltip_text = "Show subtle names and guide borders around room objects. Hover details remain available when off."
+	object_labels_and_borders = _check(box, "Room object guides")
+	object_labels_and_borders.tooltip_text = "A filled teal dot marks an available action. A silver ring marks an object you can inspect."
 	object_labels_and_borders.toggled.connect(_on_object_labels_and_borders)
 	var ui_row := _slider(box, "UI Scale", 85, 130, 5)
 	ui = ui_row["slider"]
