@@ -57,6 +57,14 @@ static func stub(canvas: CanvasItem, rect: Rect2, stripe: Color) -> void:
 		y += 10
 
 
+func art_rect() -> Rect2:
+	var paper := Rect2(Vector2(4,3),size-Vector2(9,10))
+	var label_height := minf(85,paper.size.y*0.48)
+	var area := Rect2(paper.position+Vector2(13,23),Vector2(paper.size.x-26,maxf(12,paper.size.y-label_height-29)))
+	var aspect := Vector2.ONE if print_data.has("icon") else Art.physical_size(print_data)
+	return Art.Regions.art_frame(area,aspect)
+
+
 func _draw() -> void:
 	var paper := Rect2(Vector2(4,3),size-Vector2(9,10))
 	stub(self,paper,accent.darkened(0.28))
@@ -64,8 +72,7 @@ func _draw() -> void:
 	draw_string(font,paper.position+Vector2(10,17),"%02d" % number,HORIZONTAL_ALIGNMENT_LEFT,-1,12,MUTED)
 	var label_height := minf(85,paper.size.y*0.48)
 	var divide := paper.end.y-label_height
-	var art := Rect2(paper.position+Vector2(13,23),Vector2(paper.size.x-26,maxf(12,divide-paper.position.y-29)))
-	face(self,art)
+	face(self,art_rect())
 	draw_dashed_line(Vector2(paper.position.x+9,divide),Vector2(paper.end.x-9,divide),Color("#ada389"),1,4)
 	draw_multiline_string(font,Vector2(paper.position.x+8,divide+20),print_data.title,HORIZONTAL_ALIGNMENT_CENTER,paper.size.x-16,16,2,INK)
 	draw_multiline_string(font,Vector2(paper.position.x+8,divide+minf(58,label_height-18)),print_data.detail,HORIZONTAL_ALIGNMENT_CENTER,paper.size.x-16,13,2,MUTED)

@@ -16,6 +16,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### How it plays
 
+- [x] Open a wrapper in its inspected position beside its information slip. The hand, opened contents, and focused prints move between their places on the same felt.
+
 - [x] Vince quotes the prize total, his $5 fee per winning ticket and the cash due before redeeming at the stand. Paid tickets stay in the wallet.
 - [x] The scratch mat keeps one playfield size across the hand, scratching, filing and pack opening as its footer actions change.
 

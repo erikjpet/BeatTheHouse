@@ -7,7 +7,6 @@ signal instructions_changed
 
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
-const Stage := preload("res://scripts/ui/scratch_opening_stage.gd")
 const NO_POINTER := -2
 const MOUSE := -1
 
@@ -210,7 +209,6 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	if not style: return
-	Stage.heading(self,size.x,Wrapper.ItemArt.Series.name_of(bag.get("series","")),style.accent)
 	if tear:
 		face.display(_frame(),bag,tear,still)
 		return

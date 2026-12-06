@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
@@ -41,9 +42,11 @@ static func wrapper(surface, state: Dictionary) -> void:
 	slip(surface, true, ItemArt.Series.name_of(item.series))
 	text_line(surface, Vector2(48, 169), str(item.name), 27, MatStyle.INK)
 	text_line(surface, Vector2(48, 196), "%s edition" % item.edition, 16, MUTED)
-	text_line(surface, Vector2(48, 240), "FACTORY SEALED", 13, MatStyle.WINE)
+	text_line(surface, Vector2(48, 240), "OPENING" if state.get("working_seal",false) else "FACTORY SEALED", 13, MatStyle.WINE)
 	paragraph(surface, Vector2(48, 268), str(item.contents).replace(" + ", "\n").replace("rolled item", "mystery collectible").replace(" · ", "\n"), 16)
-	var frame := ItemArt.draw(surface, item, Rect2(324, 43, 526, 344), false, state.get("scratch_reduce_motion",false))
+	if state.get("working_seal",false): return
+	var frame := Wrapper.frame_for(Vector2(VisualStyle.GAME_BOARD_SIZE), ItemArt.Styles.resolve(item.product,item.series))
+	ItemArt.draw(surface,item,frame,false,state.get("scratch_reduce_motion",false))
 	surface.surface_add_hit(frame, "open_scratch_wrapper", int(state.wrapper_generation))
 
 

@@ -15,19 +15,21 @@ const BAND := [Vector3(0.0,0.265,0.625),Vector3(0.27,0.272,0.659),
 	Vector3(0.82,0.334,0.757),Vector3(0.96,0.317,0.736),Vector3(1.2,0.312,0.729)]
 
 
-static func display_bounds(extent: Vector2) -> Rect2:
-	var room := Rect2(extent.x*0.15,42,extent.x*0.70,maxf(25,extent.y-103))
-	var box := room.size.min(Vector2(480,345))
-	return Rect2(room.get_center()-box*0.5,box)
+# The inspection slip, working seal and emerging contents share this tabletop.
+static func board_rect(extent: Vector2, rect: Rect2) -> Rect2:
+	var design := Vector2(VisualStyle.GAME_BOARD_SIZE)
+	var scale := minf(extent.x/design.x,extent.y/design.y)
+	return Rect2((extent-design*scale)*0.5+rect.position*scale,rect.size*scale)
+
 
 static func frame_for(extent: Vector2, style: ItemArt.Styles.Profile) -> Rect2:
-	var bounds := display_bounds(extent)
-	var center := bounds.get_center()
-	if style.seam=="bundle": bounds.size.x = minf(bounds.size.x,extent.x*0.58)
-	if style.seam=="booster": bounds.size.y /= 1.31
-	bounds.position = center-bounds.size*0.5
-	if style.seam=="booster": bounds.position.y += bounds.size.y*0.155
-	return ItemArt.Regions.art_frame(bounds,style.artwork.get_size())
+	var bounds := Rect2(324,43,526,344)
+	if style.seam == "booster":
+		# Leave room above the printed carton for its raised lid.
+		bounds.position.y += 65
+		bounds.size.y -= 65
+	return board_rect(extent,ItemArt.Regions.art_frame(bounds,style.artwork.get_size()))
+
 
 static func sleeve_offset(open: float, side: int) -> Vector2:
 	return Vector2(side*0.78*open,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))

@@ -24,18 +24,11 @@ static func heading(c: Control, width: float, title: String, accent: Color) -> v
 	caption(c,Rect2(x,12,label_width,28),title,14,PAPER)
 
 
-static func _back(c: Control, frame: Rect2, accent: Color) -> void:
-	c.draw_rect(frame,PAPER)
-	var stock := frame.grow(-3)
-	c.draw_rect(stock,Color("#623d3c"))
-	c.draw_rect(stock.grow(-4),accent,false,1.5)
-	var center := stock.get_center()
-	for i in 5:
-		var d := stock.size*float(i+1)*0.079
-		c.draw_polyline(PackedVector2Array([center-Vector2(d.x,0),center-Vector2(0,d.y),center+Vector2(d.x,0),center+Vector2(0,d.y),center-Vector2(d.x,0)]),Color(accent,0.46),1,true)
-	var band := Rect2(stock.position.x+5,center.y-9,stock.size.x-10,18)
-	c.draw_rect(band,Color("#623d3c"))
-	caption(c,band,"BEAT THE HOUSE",13,PAPER)
+static func rail_center(extent: Vector2, index: int, count: int, active: int) -> Vector2:
+	var window := mini(count,maxi(1,floori((extent.x-48)/53.0)))
+	var first := clampi(active-window/2,0,count-window)
+	var step := minf(62,(extent.x-28)/window)
+	return Vector2((extent.x-(window-1)*step)*0.5+(index-first)*step,extent.y-29)
 
 
 static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent: Color) -> void:
@@ -101,9 +94,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var rail_y := h-29.0
 	var window := mini(n,maxi(1,floori((w-48)/53.0)))
 	var first := clampi(index-window/2,0,n-window)
-	var step := minf(62,(w-28)/window)
-	var rail_start := (w-(window-1)*step)*0.5
-	var destination := Vector2(rail_start+(index-first)*step,rail_y)
+	var destination := rail_center(extent,index,n,index)
 	var label_h := 49.0 if compact else 65.0
 	var label_w := minf(434,w-48)
 	var label := Rect2((w-label_w)*0.5,rail_y-22-label_h,label_w,label_h)
@@ -112,27 +103,21 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	if not inspecting:
 		for i in window:
 			var k := first+i
-			var center := Vector2(rail_start+i*step,rail_y)
+			var center := rail_center(extent,k,n,index)
 			_slot(c,center,k+1,k<index,accent)
 			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
 	if cut and not inspecting and index<n:
 		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut)
+	var box := Wrapper.frame_for(extent,style)
+	var container := box
+	if not cut and not inspecting:
+		var parked_size := box.size * minf(1.0,minf(w*0.21/box.size.x,h*0.27/box.size.y))
+		var parked := Rect2(Vector2(w*0.84-parked_size.x*0.5,h*0.22),parked_size)
+		var carry := smoothstep(0.20,0.94,seal)
+		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
+		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0
+		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-maxi(index,0)),still,sleeve_side,quality)
 	if index<0:
-		var box := Wrapper.frame_for(extent,style)
-		if seal>0.45 and not cut:
-			var emergence := smoothstep(0.45,0.96,seal)
-			var first_pull: Reward = rewards[0]
-			var aspect := Reward.Art.physical_size(first_pull.print_data) if not first_pull.print_data.has("icon") else Vector2.ONE
-			var stage_size := arena.size.min(Vector2(480,302))
-			var stock := Reward.Art.Regions.art_frame(Rect2(-stage_size*0.5,stage_size),aspect)
-			var pose := _entry(style.entrance,0.0,w,arena.size.y)
-			var source := box.position+box.size*(Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.5-sleeve_side*0.33,0.50+sleeve_side*0.063))
-			var center := source.lerp(arena.get_center()+Vector2(pose.x,pose.y),emergence)
-			c.draw_set_transform(center,pose.z*emergence,Vector2.ONE*lerpf(0.40,1.0,emergence))
-			if style.entrance=="turn": _back(c,stock,accent)
-			else: first_pull.face(c,Rect2(-stage_size*0.5,stage_size))
-			c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		if not cut: Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still,sleeve_side,quality)
 		return
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)
@@ -141,25 +126,35 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var artwork := Rect2(-card*0.5,card)
 	var aspect := Vector2.ONE if tile.print_data.has("icon") else Reward.Art.physical_size(tile.print_data)
 	var frame := Reward.Art.Regions.art_frame(artwork,aspect)
-	var pose := _entry(style.entrance,enter,w,arena.size.y)
-	var position := arena.get_center()+Vector2(pose.x,pose.y)
-	var angle := pose.z
-	var turns: bool = style.entrance=="turn" and not cut
-	var scale_x := maxf(0.018,absf(cos(PI*enter))) if turns else 1.0
-	var show_back := turns and enter<0.5
+	var position := arena.get_center()
+	var angle := 0.0
+	var extraction_scale := 1.0
+	if not cut and not inspecting:
+		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.50-sleeve_side*0.33,0.50+sleeve_side*0.063)
+		var source := container.position+container.size*grip
+		position = source.lerp(position,enter)
+		var arc := sin(enter*PI)
+		match style.entrance:
+			"lift":
+				position.y -= minf(36,h*0.085)*arc
+				angle = 0.13*(1.0-enter)
+			"slide":
+				position.x -= sleeve_side*minf(28,w*0.035)*arc
+				angle = -sleeve_side*0.18*(1.0-enter)
+			"turn":
+				position.y -= 12.0*arc
+				angle = -0.36*(1.0-enter)
+		extraction_scale = lerpf(minf(container.size.x*0.36/frame.size.x,container.size.y*0.58/frame.size.y),1.0,enter)
 	if cut and not inspecting:
 		var settle := (1.0-smoothstep(0,0.26,phase)) if index>0 else 0.0
 		position = arena.get_center()+Vector2(-cut.side*minf(23,card.x*0.06),minf(12,card.y*0.06))*settle
 		angle = -cut.side*0.095*settle
 	position = position.lerp(destination,leave)
-	var scale := lerpf(1.0,minf(34.0/frame.size.x,20.0/frame.size.y),leave)
+	var scale := lerpf(extraction_scale,minf(34.0/frame.size.x,20.0/frame.size.y),leave)
 	if cut and index>0 and not inspecting: scale *= lerpf(0.945,1.0,smoothstep(0,0.26,phase))
-	c.draw_set_transform(position,angle,Vector2(scale*scale_x,scale))
+	c.draw_set_transform(position,angle*(1.0-leave),Vector2.ONE*scale)
 	c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.5))
-	if show_back:
-		_back(c,frame,accent)
-	else:
-		tile.face(c,artwork)
+	tile.face(c,artwork)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if tile.featured() and phase>=0.43 and phase<0.88 and w>=390:
 		var mark := "FOIL"
@@ -184,10 +179,3 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		var title := Rect2(split+6,label.position.y+2,label_w-number_w-17,label_h*0.55)
 		caption(c,title,tile.print_data.title,19 if compact else 23,Reward.INK)
 		caption(c,Rect2(title.position.x,title.end.y,title.size.x,label_h*0.39),tile.print_data.detail,13 if compact else 15,Reward.MUTED)
-
-
-static func _entry(entrance: String, t: float, width: float, height: float) -> Vector3:
-	match entrance:
-		"slide": return Vector3(-(1-t)*width*0.31,0,-0.22*(1-t))
-		"lift": return Vector3(0,(1-t)*height*0.62-sin(PI*t)*12,0.13*(1-t))
-		_: return Vector3(0,(1-t)*22-sin(PI*t)*9,-0.10*(1-t))

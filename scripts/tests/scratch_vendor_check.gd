@@ -349,7 +349,9 @@ func _run() -> void:
 		click_fixture_at(mat.surface.get_global_transform()*point,mat)
 		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
 		await process_frame
-		check(mat.seal.visible and cargo.has(booster_id) and not mat.opening_scroll.visible,"Inspecting the lid consumed the booster")
+		check(mat.seal.visible and mat.surface.visible and mat.surface.state.get("working_seal",false)
+			and mat.surface.state.scratch_wrapper.id==booster_id and cargo.has(booster_id) and not mat.opening_scroll.visible,
+			"Opening the lid lost the inspected wrapper, its slip, or its sealed inventory copy")
 		await trace_pack(mat,PackedVector2Array([Vector2(0.82,0.65),Vector2(0.82,0.15)]))
 		check(mat.seal.fraction==0 and cargo.has(booster_id),"The booster opened through its side panel")
 		drag_seal(mat,0.4,false)
@@ -452,7 +454,9 @@ func _run() -> void:
 			check(minted.size()==2 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce two untouched prints with its foil")
 			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
 			if not mat.opening.complete:
-				if mat.opening.current<0: mat.next_pull.pressed.emit()
+				if mat.opening.current<0:
+					mat.next_pull.pressed.emit()
+					if mat.opening.current<0: await mat.opening.beat_changed
 				check(mat.opening.current==0 and not mat.opening.complete,"The opened pack did not lead into its first actual pull")
 				await process_frame
 				await RenderingServer.frame_post_draw
@@ -471,6 +475,7 @@ func _run() -> void:
 				while mat.opening.motion and mat.opening.progress<0.42: await process_frame
 				await capture("pack-opening",mat)
 				mat.primary_button.pressed.emit()
+			if not mat.opening.complete: await mat.opening.opened
 			await capture("pack-contents",mat)
 			mat.primary_button.pressed.emit()
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")

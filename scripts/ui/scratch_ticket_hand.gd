@@ -3,6 +3,7 @@ extends Control
 signal chosen(index: int)
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+const Travel := preload("res://scripts/ui/scratch_mat_motion.gd")
 const GUTTER := 24.0
 const MIN_STEP := 52.0
 
@@ -11,6 +12,7 @@ var highlighted := 0
 var pressed_index := -1
 var press_position := Vector2.ZERO
 var press_scroll := 0
+var arrivals := {}
 var spread := 1.0
 var motion: Tween
 var viewport_width := 0.0
@@ -91,15 +93,27 @@ func _fit() -> void:
 	queue_redraw()
 
 
-func fan_out(reduce: bool) -> void:
+func fan_out(reduce: bool, origins := {}) -> void:
 	reduce_motion = reduce
 	if motion: motion.kill()
-	spread = 1.0 if reduce_motion or items.size()<2 else 0.0
-	if spread == 0.0:
+	arrivals = origins
+	spread = 1.0 if reduce or items.is_empty() else 0.0
+	if spread < 1.0:
 		motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		motion.tween_method(_set_spread,0.0,1.0,0.27)
+		motion.tween_method(_set_spread,0.0,1.0,Travel.TRAVEL)
+		motion.tween_callback(func(): arrivals = {})
 	queue_redraw()
 	_reveal_highlight.call_deferred()
+
+
+func placements() -> Dictionary:
+	var result := {}
+	var visible_area := hand_scroll.get_global_rect()
+	for i in items.size():
+		var transform := get_global_transform()*_pose(i)
+		if visible_area.intersects(transform*_bounds(i)):
+			result[items[i].id] = {"item":items[i], "pose":Travel.print_pose(transform,_bounds(i))}
+	return result
 
 
 func _set_spread(value: float) -> void:
@@ -158,12 +172,20 @@ func _pose(i: int) -> Transform2D:
 	var side := (2.0*i/(items.size()-1)-1.0) if items.size()>1 else 0.0
 	var amount := side*minf(1.0, (items.size()-1)/5.0)
 	var offset := Vector2((i-(items.size()-1)*0.5)*step,amount*amount*edge*0.18)
-	offset *= spread
 	var highlight := focus_from[i].lerp(focus_to[i],mix)
 	var center := Vector2(size.x*0.5,(size.y-88)*0.53) + offset
 	center.x += highlight.x * clampf(edge-step,edge*0.18,edge*0.60)
 	center.y -= highlight.y * edge*0.10
-	return Transform2D(deg_to_rad(16.0)*amount*spread*(1.0-highlight.y),Vector2.ONE*(1.0+highlight.y*0.05),0,center)
+	var target := Transform2D(deg_to_rad(16.0)*amount*(1.0-highlight.y),Vector2.ONE*(1.0+highlight.y*0.05),0,center)
+	if spread >= 1.0: return target
+	var start := target
+	if arrivals.has(items[i].id):
+		var source: Transform2D = arrivals[items[i].id].pose
+		start = get_global_transform().affine_inverse()*source*Travel.print_pose(Transform2D.IDENTITY,_bounds(i)).affine_inverse()
+	else:
+		start.origin = Vector2(center.x-offset.x*0.32,size.y+edge*0.58)
+		start = start.scaled_local(Vector2.ONE*0.85)
+	return start.interpolate_with(target,spread)
 
 
 func _bounds(i: int) -> Rect2:

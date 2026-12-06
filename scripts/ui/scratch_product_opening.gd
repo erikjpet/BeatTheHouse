@@ -7,6 +7,7 @@ signal sound(cue: String, receipt: String)
 
 const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
+const Travel := preload("res://scripts/ui/scratch_mat_motion.gd")
 const Stage := preload("res://scripts/ui/scratch_opening_stage.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
 const SPREAD_SECONDS := 0.45
@@ -35,7 +36,10 @@ var phase := 0.0
 var last_sounded := -1
 var last_stamped := -1
 var complete := false
+var review_motion: Tween
+var review_mix := 0.0
 var motion: Tween
+var skip_target := -1.0
 var holding_pull := false
 var down_msec := 0
 var click := preload("res://scripts/ui/table_click.gd").new()
@@ -93,8 +97,8 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 		starts.append(summary_time)
 		summary_time += style.pull_seconds + (style.special_hold if tile.featured() else 0.0)
 	sound.emit(style.seal_cue,receipt+"/seal")
-	if reduce_motion or rewards.is_empty(): finish()
-	else: _play_from(0.0 if tear else style.seal_seconds*0.51)
+	if reduce_motion or rewards.is_empty(): _settle_sheet()
+	else: _play_from(0.0)
 
 
 func _add_reward(data: Dictionary) -> void:
@@ -107,29 +111,58 @@ func _add_reward(data: Dictionary) -> void:
 	tile.pressed.connect(_choose.bind(index))
 
 
+func placements() -> Dictionary:
+	var result := {}
+	var view := (get_parent() as Control).get_global_rect()
+	for tile in rewards:
+		if not tile.visible or not view.intersects(tile.get_global_transform()*tile.art_rect()): continue
+		var key := str(tile.print_data.key)
+		if key.is_empty(): key = "@collectible"
+		result[key] = {"item":tile.print_data,"pose":Travel.print_pose(tile.get_global_transform(),tile.art_rect())}
+	return result
+
+
 func _choose(index: int) -> void:
-	if not complete or review>=0: return
+	if not complete: return
+	if review >= 0:
+		close_review()
+		return
 	var key := str(rewards[index].print_data.key)
 	if not key.is_empty():
 		selected.emit(key)
 	else:
 		review = index
-		texture_filter = TEXTURE_FILTER_NEAREST
-		_layout()
+		_inspect_to(1.0)
 		beat_changed.emit()
 
 
 func close_review() -> void:
-	if review<0: return
-	var tile := rewards[review]
+	if review < 0: return
+	rewards[review].grab_focus()
 	review = -1
-	texture_filter = TEXTURE_FILTER_PARENT_NODE
-	_layout()
-	tile.grab_focus()
+	_inspect_to(0.0)
 	beat_changed.emit()
 
 
+func _inspect_to(value: float) -> void:
+	if review_motion: review_motion.kill()
+	if still:
+		_review_progress(value)
+	else:
+		review_motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		review_motion.tween_method(_review_progress,review_mix,value,Travel.TRAVEL)
+		_layout()
+
+
+func _review_progress(value: float) -> void:
+	review_mix = value
+	_layout()
+
+
 func clear() -> void:
+	if review_motion: review_motion.kill()
+	review_motion = null
+	review_mix = 0.0
 	face.hide()
 	tear = null
 	if motion: motion.kill()
@@ -152,28 +185,44 @@ func clear() -> void:
 	sealed_count = 0
 	last_sounded = -1
 	last_stamped = -1
+	skip_target = -1.0
 	complete = false
 	custom_minimum_size.y = 0.0
 
 
-func _play_from(time: float) -> void:
+func _play_from(time: float, hurry_until := -1.0) -> void:
 	if motion: motion.kill()
 	holding_pull = false
+	skip_target = hurry_until
 	_advance(time)
 	var end := summary_time+SPREAD_SECONDS
 	motion = create_tween()
-	motion.tween_method(_advance,time,end,maxf(0.01,end-time))
-	motion.tween_callback(finish)
+	if hurry_until > time:
+		# Accelerate the existing extraction and filing path from its current pose.
+		var seconds := minf(hurry_until-time,0.22 if hurry_until < end else 0.58)
+		motion.tween_method(_advance,time,hurry_until,seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		time = hurry_until
+	if end > time:
+		motion.tween_method(_advance,time,end,end-time)
+	motion.tween_callback(_settle_sheet)
 
 
 func next_pull() -> void:
 	if complete or product.is_empty(): return
 	var next := current+1
-	if next>=rewards.size(): finish()
-	else: _play_from(starts[next])
+	if next>=rewards.size():
+		finish()
+	elif starts[next] > skip_target or (motion and not motion.is_running()):
+		_play_from(elapsed,starts[next])
 
 
 func finish() -> void:
+	if complete or product.is_empty(): return
+	var end := summary_time+SPREAD_SECONDS
+	if skip_target < end: _play_from(elapsed,end)
+
+
+func _settle_sheet() -> void:
 	if complete or product.is_empty(): return
 	if motion: motion.kill()
 	motion = null
@@ -216,7 +265,7 @@ func _columns() -> int:
 
 func _layout() -> void:
 	if rewards.is_empty(): return
-	var sheet := review<0 and (complete or current==rewards.size())
+	var sheet := complete or current==rewards.size()
 	var cols := _columns()
 	var rows := ceili(float(rewards.size())/cols)
 	custom_minimum_size.y = 58+rows*178.0 if sheet else 0.0
@@ -230,14 +279,30 @@ func _layout() -> void:
 		var row := i/cols
 		var count := mini(cols,rewards.size()-row*cols)
 		var target := Vector2(size.x*0.5+((i%cols)+0.5-count*0.5)*slot.x,top+(row+0.5)*slot.y)
-		var source := Vector2(size.x*0.5+(float(i)-0.5*(rewards.size()-1))*minf(62.0,(size.x-36)/rewards.size()),_extent().y-29)
+		var source := Stage.rail_center(_extent(),i,rewards.size(),rewards.size()-1)
 		tile.size = slot-Vector2(5,4)
 		tile.pivot_offset = tile.size*0.5
-		tile.position = source.lerp(target,spread)-tile.pivot_offset
-		tile.scale = Vector2.ONE*lerpf(0.13,1.0,spread)
+		var art := tile.art_rect()
+		var thumbnail := minf(34.0/art.size.x,20.0/art.size.y)
+		var sheet_scale := lerpf(thumbnail,1.0,spread)
+		var from := source-(art.get_center()-tile.pivot_offset)*thumbnail
+		var center := from.lerp(target,spread)
+		var gear := tile.print_data.has("icon")
+		if gear and review_mix > 0.0:
+			var view := get_parent() as ScrollContainer
+			var display := Vector2(size.x*0.5,view.scroll_vertical+view.size.y*0.5)
+			center = center.lerp(display,review_mix)
+			var zoom := minf((view.size.y-24)/tile.size.y,(view.size.x-24)/tile.size.x)
+			sheet_scale = lerpf(sheet_scale,zoom,review_mix)
+		tile.position = center-tile.pivot_offset
+		tile.scale = Vector2.ONE*sheet_scale
+		tile.z_index = 1 if gear and review_mix>0 else 0
+		tile.modulate.a = 1.0 if gear else 1.0-0.74*review_mix
 		tile.disabled = not complete
 		tile.focus_mode = FOCUS_ALL if complete else FOCUS_NONE
-		tile.mouse_filter = MOUSE_FILTER_STOP if complete else MOUSE_FILTER_IGNORE
+		# Once put back, the moving collectible must not cover the next pack's hit target.
+		var returning_gear := gear and review < 0 and review_mix > 0.0
+		tile.mouse_filter = MOUSE_FILTER_STOP if complete and not returning_gear else MOUSE_FILTER_IGNORE
 	queue_redraw()
 
 
@@ -254,8 +319,6 @@ func _gui_input(event: InputEvent) -> void:
 		var tapped := click.completed(event,"pull")
 		if event.pressed and not event.canceled and motion and current>=0 and current<rewards.size():
 			down_msec = Time.get_ticks_msec()
-			var end := starts[current+1] if current+1<starts.size() else summary_time
-			_advance(clampf(elapsed,lerpf(starts[current],end,0.46),lerpf(starts[current],end,0.74)))
 			holding_pull = true
 			motion.pause()
 		elif not event.pressed or event.canceled:
@@ -277,7 +340,7 @@ func _draw() -> void:
 		var frame := Stage.shedding_packet(_extent(),style,seal,tear.side)
 		face.display(frame,wrapper,tear,still,seal)
 	else: face.hide()
-	if review<0 and current==rewards.size():
+	if current==rewards.size():
 		Stage.heading(self,size.x,"%s  ·  %d pulls" % [Reward.Art.Series.name_of(series),rewards.size()],accent)
 	else:
 		Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,

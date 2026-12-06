@@ -8,6 +8,10 @@ const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 var host
 var game: GameModule
 var playfield := TextureRect.new()
+var travel := preload("res://scripts/ui/scratch_mat_motion.gd").new()
+var inspection := Control.new()
+var lift: Tween
+var slip_fade: Tween
 var surface := GameSurfaceCanvas.new()
 var hand := preload("res://scripts/ui/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
@@ -90,8 +94,13 @@ func install(app) -> void:
 	playfield.clip_contents = true
 	playfield.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(playfield)
-	for layer: Control in [hand_scroll,seal,opening_scroll,surface]:
+	travel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inspection.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for layer: Control in [travel,inspection,hand_scroll]:
 		playfield.add_child(layer)
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for layer: Control in [surface,seal,opening_scroll]:
+		inspection.add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -188,6 +197,8 @@ func _primary_pressed() -> void:
 		_action(primary_action,0,false)
 
 func open_mat() -> void:
+	_reset_lift()
+	travel.clear()
 	_stop_filing()
 	var run: RunState = host.run_state
 	if run == null or run.is_terminal(): return
@@ -246,20 +257,27 @@ func _return_to_hand() -> void:
 
 
 func _browse(message: String) -> void:
+	var origins := _placements()
+	var landing: bool = filing != null and not host.user_settings.reduce_motion
+	_reset_lift()
 	_stop_filing()
 	_clear_opening()
 	browsing_hand = true
 	selected_wrapper = ""
 	wrapper_generation += 1
 	surface.stop_surface_audio()
-	surface.clear_runtime_state()
+	if not landing: surface.clear_runtime_state()
 	for key in ["scratch_drag_active","scratch_last_pointer","scratch_drag_origin","scratch_drag_moved","scratch_trash_armed","scratch_discard_drag_progress","scratch_discard_unfinished","scratch_crumbs"]:
 		ui.erase(key)
 	_list()
 	status.text = message
 	_render()
 	hand.grab_focus()
-	hand.fan_out(host.user_settings.reduce_motion)
+	travel.retreat(origins,hand.items.map(func(row): return row.id),host.user_settings.reduce_motion)
+	hand.fan_out(host.user_settings.reduce_motion,origins)
+	if landing:
+		surface.show()
+		_fade_inspection(travel.TRAVEL)
 
 
 func _pending_delivery(run: RunState) -> bool:
@@ -335,8 +353,57 @@ func _hand_value(item: Dictionary) -> String:
 	return "Market $%d" % value
 
 
-func _select(index: int) -> void:
+func _focus_frame() -> Rect2:
+	if not selected_wrapper.is_empty() and wrappers.has(selected_wrapper):
+		var bag: Dictionary = wrappers[selected_wrapper]
+		return seal.Wrapper.frame_for(surface.size,seal.Wrapper.ItemArt.Styles.resolve(bag.product,bag.get("series","")))
+	var ticket: Dictionary = mat.get("game_states",{}).get("scratch_tickets",{}).get("active_ticket",{})
+	if ticket.is_empty(): return Rect2()
+	return seal.Wrapper.board_rect(surface.size,game.call("_ticket_scratch_rect",ticket))
+
+
+func _placements() -> Dictionary:
+	var poses := travel.placements()
+	if opening_scroll.visible:
+		poses.merge(opening.placements(),true)
+	elif browsing_hand:
+		poses.merge(hand.placements(),true)
+	elif not filing and not selected_copy.is_empty():
+		var frame := _focus_frame()
+		var index := hand.items.find_custom(func(item): return item.id == selected_copy)
+		if frame.has_area() and index >= 0:
+			poses[selected_copy] = {"item":hand.items[index],"pose":travel.print_pose(inspection.get_global_transform(),frame)}
+	return poses
+
+
+func _reset_lift() -> void:
+	if lift: lift.kill()
+	lift = null
+	inspection.rotation = 0.0
+	inspection.scale = Vector2.ONE
+	inspection.position = Vector2.ZERO
+
+
+func _lift_from(origins: Dictionary) -> void:
+	travel.retreat(origins,[selected_copy],host.user_settings.reduce_motion)
+	_reset_lift()
+	var frame := _focus_frame()
+	if host.user_settings.reduce_motion or not origins.has(selected_copy) or not frame.has_area(): return
+	var pose: Transform2D = playfield.get_global_transform().affine_inverse()*origins[selected_copy].pose
+	inspection.pivot_offset = frame.get_center()
+	inspection.rotation = pose.get_rotation()
+	inspection.scale = Vector2.ONE*(pose.get_scale().x/frame.size.x)
+	inspection.position = pose.origin-frame.get_center()
+	lift = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	lift.tween_property(inspection,"rotation",0.0,travel.TRAVEL)
+	lift.tween_property(inspection,"scale",Vector2.ONE,travel.TRAVEL)
+	lift.tween_property(inspection,"position",Vector2.ZERO,travel.TRAVEL)
+
+
+func _select(index: int, origins := {}) -> void:
 	if filing or index < 0 or index >= hand.items.size(): return
+	if origins.is_empty(): origins = _placements()
+	_restore_inspection()
 	status.text = ""
 	browsing_hand = false
 	surface.set_game_module(game)
@@ -345,11 +412,12 @@ func _select(index: int) -> void:
 	selected_wrapper = selected_copy if wrappers.has(selected_copy) else ""
 	if not selected_wrapper.is_empty():
 		_render()
+		_lift_from(origins)
 		primary_button.grab_focus()
 		return
 	home_copy = selected_copy if home else ""
 	if selected_copy == _active_id():
-		_focus_ticket()
+		_focus_ticket(origins)
 		return
 	var run: RunState = host.run_state
 	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies[selected_copy].duplicate(true) if home else Trade.take(run,selected_copy)
@@ -362,12 +430,13 @@ func _select(index: int) -> void:
 	game.call("_write_machine_state",mat,state,run)
 	ui.erase("scratch_drag_active")
 	_save("Scratch mat saved.")
-	_focus_ticket()
+	_focus_ticket(origins)
 
 
-func _focus_ticket() -> void:
+func _focus_ticket(origins: Dictionary) -> void:
 	if _file_ready(): return
 	_render()
+	_lift_from(origins)
 	show_hand.grab_focus()
 
 func _open_wrapper(generation: int) -> void:
@@ -377,10 +446,10 @@ func _open_wrapper(generation: int) -> void:
 
 func prepare_wrapper(id: String) -> void:
 	if not visible or seal.visible or opening_scroll.visible or not wrappers.has(id): return
-	selected_wrapper = id
-	browsing_hand = false
-	hand_scroll.hide()
-	surface.hide()
+	if browsing_hand or selected_wrapper != id:
+		_select(ids.size()+wrappers.keys().find(id))
+	surface.apply_surface_state_patch({"working_seal":true})
+	surface.show()
 	cash.hide()
 	filed.hide()
 	primary_action = ""
@@ -420,7 +489,8 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	wrapper_generation += 1
 	browsing_hand = false
 	home_copy = ""
-	surface.hide()
+	# Keep the slip on the felt as the contents come out of the actual wrapper.
+	_fade_inspection(0.0 if host.user_settings.reduce_motion else 0.42)
 	hand_scroll.hide()
 	opening_scroll.show()
 	opening_scroll.scroll_vertical = 0
@@ -468,11 +538,26 @@ func _choose_reward(key: String) -> void:
 	if index<0:
 		_return_to_hand()
 		return
+	var origins := _placements()
 	_clear_opening()
-	_select(index)
+	_select(index,origins)
+
+
+func _fade_inspection(seconds: float) -> void:
+	if slip_fade: slip_fade.kill()
+	slip_fade = create_tween()
+	slip_fade.tween_property(surface,"modulate:a",0.0,seconds)
+	slip_fade.tween_callback(surface.hide)
+
+
+func _restore_inspection() -> void:
+	if slip_fade: slip_fade.kill()
+	slip_fade = null
+	surface.modulate.a = 1.0
 
 
 func _clear_opening() -> void:
+	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
 	opening_scroll.hide()
@@ -643,6 +728,8 @@ func _apply(cmd: Dictionary) -> bool:
 func _visibility() -> void:
 	if not visible and game!=null and not mat.is_empty():
 		_stop_filing()
+		_reset_lift()
+		travel.clear()
 		_clear_opening()
 		_save("Scratch mat put away.")
 		surface.stop_surface_audio()
