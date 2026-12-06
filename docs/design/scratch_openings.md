@@ -1,6 +1,6 @@
 # Authoring a scratch opening
 
-The same Godot presenter opens a wrapper bought during a run or taken from the home Bag Shelf. It receives the saved opening result and uses its ticket copies, sealed child packs and collectible in their granted order. A sealed child stays sealed until the player opens that copy. Ticket payouts stay under the scratch coating.
+The same Godot presenter opens a wrapper bought during a run or taken from the home Bag Shelf. Completing the foil tear, sleeve pull or lid lift grants and saves the contents. The reveal receives that result and uses its ticket copies, sealed child packs and collectible in their granted order. A sealed child stays sealed until the player opens that copy. Ticket payouts stay under the scratch coating.
 
 ## Add a presentation
 
@@ -9,13 +9,13 @@ The same Godot presenter opens a wrapper bought during a run or taken from the h
 3. A product defaults to the profile with its catalog ID. To share another profile, set `opening_style` on the product definition. A collection override takes precedence. A missing profile uses the standard foil pack. New merchandise still needs its normal catalog, collation and inventory definitions.
 4. For a new physical mechanism, add its option in `scratch_opening_profile.gd` and its UV cut in `scratch_wrapper_animation.gd`. Extend the pull entrance in `scratch_opening_stage.gd` when a new movement is needed. The presenter handles timing, input, nested items, compact layouts and completion.
 
-The reveal reads the actual finish, misprint, guaranteed-foil flag and collectible tier. **Next pull** advances one item, **Reveal all** lays out the full contents, and **Reduce Motion** starts with that sheet. Dragging the wrapper controls its opening. Holding a revealed pull keeps it on the mat for inspection.
+The reveal reads the actual finish, misprint, guaranteed-foil flag and collectible tier. **Next pull** advances one item, **Reveal all** lays out the full contents, and **Reduce Motion** shows that sheet after the player opens the seal. Drag the marked tab along the seam or press its direction in steps. Releasing keeps the current grip position. Leaving before the seal breaks keeps the item unopened. Holding a revealed pull keeps it on the mat for inspection.
 
 ## Presentation references
 
 | Source | Design decision |
 | --- | --- |
-| [TCG Companion](https://tcgcompanion.app/packs/) | Its seal drag also has a button. On this mat each wrapper has a physical gesture and can open automatically. |
+| [TCG Companion](https://tcgcompanion.app/packs/) | Its seal drag also has a button. On this mat each wrapper has a physical gesture and a keyboard equivalent. |
 | [PackDraw](https://intercom.help/packdraw/en/articles/11081826-normal-mode) | Its pack-by-pack sequence gives each result a distinct turn. Numbered pockets here show where each revealed item went. |
 | [HypeDrop](https://www.hypedrop.com/blog/what-are-the-different-pvp-modes-on-hypedrop/) and [Skin.Club](https://skin.club/en/battles/new) | Their special reveals distinguish exceptional drops. Here a foil guarantee, double strike or collectible earns a physical inspection stamp. |
 | [Card Pack Sim](https://cardpacksim.com/how-to-play) and [Hearthstone](https://news.blizzard.com/en-us/article/23999067/introducing-mass-pack-opening-the-new-way-to-open-your-pre-purchase-bundles) | Individual reveals and a full summary suit different viewing speeds. The player can advance, hold or go straight to the selectable contents sheet. |

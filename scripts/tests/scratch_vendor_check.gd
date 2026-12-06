@@ -347,6 +347,17 @@ func _run() -> void:
 		var point: Vector2 = mat.surface.local_position_for_surface_action("open_scratch_wrapper",generation)
 		click_fixture_at(mat.surface.get_global_transform()*point,mat)
 		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
+		await process_frame
+		check(mat.seal.visible and cargo.has(booster_id) and not mat.opening_scroll.visible,"Inspecting the lid consumed the booster")
+		drag_seal(mat,0.4,false)
+		var partial: float = mat.seal.fraction
+		await create_timer(0.3).timeout
+		check(partial>0 and partial<1 and mat.seal.fraction==partial and cargo.has(booster_id),"A released lid continued opening itself")
+		drag_seal(mat,1.0,false)
+		if mat.seal.visible:
+			check(false,"Finishing the lid gesture failed to open the booster")
+			quit(1)
+			return
 		var packs: Array = cargo.keys().filter(func(key): return str(key).begins_with(booster_id+"/pack/"))
 		var loot: Array = run.inventory.filter(func(item): return item is Dictionary and item.has("wrapper_collectible"))
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
@@ -354,26 +365,6 @@ func _run() -> void:
 		if not mat.opening.complete:
 			await process_frame
 			await RenderingServer.frame_post_draw
-			if mat.opening.current<0:
-				var center: Vector2 = mat.opening.get_global_transform()*(mat.opening.size*0.5)
-				var press := InputEventMouseButton.new()
-				press.position = center
-				press.global_position = center
-				press.button_index = MOUSE_BUTTON_LEFT
-				press.pressed = true
-				mat.push_input(press,true)
-				check(mat.opening.holding_seal,"The carton lid did not take the drag")
-				var lift := InputEventMouseMotion.new()
-				lift.relative = Vector2(0,-52)
-				lift.position = center+lift.relative
-				lift.global_position = lift.position
-				lift.button_mask = MOUSE_BUTTON_MASK_LEFT
-				mat.push_input(lift,true)
-				press.position = lift.position
-				press.global_position = lift.position
-				press.pressed = false
-				mat.push_input(press,true)
-				check(not mat.opening.holding_seal and mat.opening.motion.is_running(),"Releasing a partial lid drag did not resume the opening")
 			while mat.opening.motion and mat.opening.progress<0.44: await process_frame
 			await capture("booster-opening",mat)
 			if not mat.opening.complete: await mat.opening.opened
@@ -404,6 +395,21 @@ func _run() -> void:
 			check(mat.surface.state.scratch_wrapper.get("guaranteed_foil",false),"The selected sealed pack lost its gold band")
 			await capture("pack-mat",mat)
 			mat.primary_button.pressed.emit()
+			await process_frame
+			drag_seal(mat,-0.4,true)
+			check(mat.seal.fraction==0 and cargo.has(foil_pack),"Pulling against the tear opened a pack")
+			drag_seal(mat,0.5,true)
+			check(mat.seal.fraction>0 and mat.seal.fraction<1 and mat.seal.visible and cargo.has(foil_pack),"Touch failed to tear the pack partway")
+			seal_key(mat,KEY_ESCAPE)
+			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a partial tear consumed the pack")
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
+			mat.primary_button.pressed.emit()
+			await process_frame
+			drag_seal(mat,1.0,true)
+			if mat.seal.visible:
+				check(false,"Completing the touch tear failed to open the pack")
+				quit(1)
+				return
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
 			check(minted.size()==2 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce two untouched prints with its foil")
 			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
@@ -594,6 +600,11 @@ func _run() -> void:
 		if mat.wrappers.has(bundle_id):
 			mat.hide()
 			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
+			await process_frame
+			check(mat.seal.visible and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"The shelf opened a bundle before the sleeve was pulled")
+			seal_key(mat,KEY_RIGHT)
+			check(mat.seal.fraction>0 and mat.seal.fraction<1 and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"A keyboard step opened the whole sleeve")
+			for step in 3: seal_key(mat,KEY_RIGHT)
 			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
 			if not mat.opening.complete:
 				while mat.opening.motion and mat.opening.progress<0.44: await process_frame
@@ -611,6 +622,9 @@ func _run() -> void:
 			mat.size = Vector2i(470,425)
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(kept_id))
 			mat.primary_button.pressed.emit()
+			await process_frame
+			check(mat.seal.visible and not mat.opening_scroll.visible and not app.meta_collection_service.sealed_container(int(kept_id)).is_empty(),"Reduce Motion bypassed the seal")
+			drag_seal(mat,1.0,false)
 			check(mat.opening.complete and mat.opening.product=="pack" and mat.opening.rewards.size()==2,"Reduced motion did not go straight to the awarded prints")
 			await process_frame
 			await capture("pack-compact",mat)
@@ -841,6 +855,52 @@ func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
 		await process_frame
+
+
+# Positional input goes through the actual mat Window and focused GUI control.
+func drag_seal(mat, amount: float, touch: bool) -> void:
+	var path: Rect2 = mat.seal._path()
+	var start: Vector2 = mat.seal.get_global_transform()*mat.seal.grip_position()
+	var delta: Vector2 = path.size*amount
+	if touch:
+		var finger := InputEventScreenTouch.new()
+		finger.index = 0
+		finger.position = start
+		finger.pressed = true
+		mat.push_input(finger,true)
+		var drag := InputEventScreenDrag.new()
+		drag.index = 0
+		drag.position = start+delta
+		drag.relative = delta
+		mat.push_input(drag,true)
+		finger.position = drag.position
+		finger.pressed = false
+		mat.push_input(finger,true)
+	else:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.position = start
+		mouse.global_position = start
+		mouse.pressed = true
+		mat.push_input(mouse,true)
+		var drag := InputEventMouseMotion.new()
+		drag.position = start+delta
+		drag.global_position = drag.position
+		drag.relative = delta
+		drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+		mat.push_input(drag,true)
+		mouse.position = drag.position
+		mouse.global_position = drag.position
+		mouse.pressed = false
+		mat.push_input(mouse,true)
+
+
+func seal_key(mat, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	for down in [true,false]:
+		event.pressed = down
+		mat.push_input(event,true)
 
 
 func table_key(key: Key) -> void:

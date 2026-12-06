@@ -10,6 +10,7 @@ var game: GameModule
 var surface := GameSurfaceCanvas.new()
 var hand := preload("res://scripts/ui/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
+var seal := preload("res://scripts/ui/scratch_wrapper_seal.gd").new()
 var opening_scroll := ScrollContainer.new()
 var opening := preload("res://scripts/ui/scratch_product_opening.gd").new()
 var show_hand := Button.new()
@@ -90,6 +91,12 @@ func install(app) -> void:
 	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
 	hand.quote_for_item = _hand_value
+	seal.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(seal)
+	seal.hide()
+	seal.seal_broken.connect(_commit_opening)
+	seal.put_back.connect(_return_to_hand)
+	focus_exited.connect(seal.release_grip)
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	opening_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	opening_scroll.follow_focus = true
@@ -135,8 +142,10 @@ func install(app) -> void:
 
 func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		if seal.visible and seal.has_focus(): return # The focused seal handles this in _gui_input.
 		set_input_as_handled()
-		if opening_scroll.visible and opening.review>=0: opening.close_review()
+		if seal.visible: _return_to_hand()
+		elif opening_scroll.visible and opening.review>=0: opening.close_review()
 		elif opening_scroll.visible and not opening.complete: opening.finish()
 		elif browsing_hand: hide()
 		else: _return_to_hand()
@@ -154,6 +163,7 @@ func _fit_window() -> void:
 
 
 func _primary_pressed() -> void:
+	if seal.visible: return
 	if opening_scroll.visible:
 		if opening.review>=0: opening.close_review()
 		elif opening.complete: _return_to_hand()
@@ -347,19 +357,50 @@ func _focus_ticket() -> void:
 	show_hand.grab_focus()
 
 func _open_wrapper(generation: int) -> void:
-	if not visible or opening_scroll.visible or generation != wrapper_generation or not wrappers.has(selected_wrapper): return
+	if generation != wrapper_generation: return
+	prepare_wrapper(selected_wrapper)
+
+
+func prepare_wrapper(id: String) -> void:
+	if not visible or seal.visible or opening_scroll.visible or not wrappers.has(id): return
+	selected_wrapper = id
+	browsing_hand = false
+	hand_scroll.hide()
+	surface.hide()
+	cash.hide()
+	filed.hide()
+	primary_action = ""
+	primary_button.hide()
+	show_hand.show()
+	seal.prepare(wrappers[id],host.user_settings.reduce_motion)
+	heading.text = str(wrappers[id].display_name)
+	status.text = seal.instructions()
+	seal.show()
+	seal.grab_focus()
+
+
+func _commit_opening() -> void:
+	if not visible or not seal.visible or seal.fraction<1.0: return
+	seal.hide()
+	if not wrappers.has(selected_wrapper):
+		_browse("That wrapper is no longer available.")
+		return
 	var service: MetaCollectionService = host.meta_collection_service
 	var bag: Dictionary = wrappers[selected_wrapper]
 	var result := service.open_shelf_ticket_product(int(selected_wrapper)) if home else Cargo.open_product(service,host.run_state,selected_wrapper,resolver)
-	status.text = str(result.message)
-	if not result.ok: return
-	if not home: _save("Opened ticket wrapper.")
-	present_opening(bag,result)
+	if not result.ok:
+		_browse(str(result.message))
+		return
+	if home:
+		host._apply_meta_environment(host.meta_session_location_id)
+		host._refresh_meta_item_interaction()
+	else:
+		_save("Opened ticket wrapper.")
+	_present_opening(bag,result)
 	host._refresh()
 
 
-func present_opening(bag: Dictionary, result: Dictionary) -> void:
-	# Both callers have already granted and saved this exact opening.
+func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	_stop_filing()
 	selected_wrapper = ""
 	wrapper_generation += 1
@@ -395,11 +436,7 @@ func _render_opening() -> void:
 		status.text = "Choose a pull to inspect."
 	else:
 		primary_button.text = "Reveal all"
-		if opening.current<0:
-			match opening.style.seam:
-				"booster": status.text = "Lift the lid ↑"
-				"bundle": status.text = "Slide the sleeve →"
-				_: status.text = "Tear the foil →"
+		if opening.current<0: status.text = "Seal opened."
 		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
 		else: status.text = "Laying out the contents."
 
@@ -422,13 +459,14 @@ func _choose_reward(key: String) -> void:
 
 
 func _clear_opening() -> void:
+	seal.hide()
 	next_pull.hide()
 	opening_scroll.hide()
 	opening.clear()
 
 
 func _render() -> void:
-	if filing: return
+	if filing or seal.visible: return
 	if opening_scroll.visible:
 		_render_opening()
 		return
@@ -478,7 +516,7 @@ func _render() -> void:
 	if not browsing_hand: surface.render_game_snapshot(state)
 
 func _action(action: String,index: int,confirm: bool) -> void:
-	if filing or opening_scroll.visible: return
+	if filing or seal.visible or opening_scroll.visible: return
 	if action=="unfocus_scratch_item":
 		if not browsing_hand: _return_to_hand()
 		return

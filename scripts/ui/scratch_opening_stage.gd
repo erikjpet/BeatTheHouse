@@ -69,8 +69,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			_slot(c,center,k+1,k<index,accent)
 			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
 	if index<0:
-		var room := Rect2(w*0.15,42,w*0.70,maxf(25,rail_y-74))
-		var box := room.size.min(Vector2(480,345))
+		var box := Wrapper.display_bounds(extent)
 		if seal>0.45:
 			var emergence := smoothstep(0.45,0.96,seal)
 			var first_pull: Reward = rewards[0]
@@ -78,12 +77,12 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			var stage_size := arena.size.min(Vector2(480,302))
 			var stock := Reward.Art.Regions.art_frame(Rect2(-stage_size*0.5,stage_size),aspect)
 			var pose := _entry(style.entrance,0.0,w,arena.size.y)
-			var center := room.get_center().lerp(arena.get_center()+Vector2(pose.x,pose.y),emergence)
+			var center := box.get_center().lerp(arena.get_center()+Vector2(pose.x,pose.y),emergence)
 			c.draw_set_transform(center,pose.z*emergence,Vector2.ONE*lerpf(0.40,1.0,emergence))
 			if style.entrance=="turn": _back(c,stock,accent)
 			else: first_pull.face(c,Rect2(-stage_size*0.5,stage_size))
 			c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		Wrapper.draw(c,style,Rect2(room.get_center()-box*0.5,box),seal,wrapper,sealed_count,still)
+		Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still)
 		return
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)

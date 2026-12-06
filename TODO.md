@@ -29,6 +29,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
+- [x] Manually tear foil packs, slide bundle sleeves and lift box lids. Grant the contents when the player finishes the gesture.
+
 - [x] Carry foil finishes from the opening to the hand, vendor table, scratch mat and framed display. Give variant wrappers their own reflection and preserve the foil guarantee on the sealed pack.
 
 - [x] Redesign pack, bundle, and booster openings with [reusable opening profiles](docs/design/scratch_openings.md), individual reveals, and a selectable contents sheet.

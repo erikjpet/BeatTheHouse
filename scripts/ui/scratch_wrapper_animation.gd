@@ -6,19 +6,23 @@ const TOP_RIGHT := Vector2.RIGHT
 const BOTTOM_LEFT := Vector2.DOWN
 const BOTTOM_RIGHT := Vector2.ONE
 
+static func display_bounds(extent: Vector2) -> Rect2:
+	var room := Rect2(extent.x*0.15,42,extent.x*0.70,maxf(25,extent.y-103))
+	var box := room.size.min(Vector2(480,345))
+	return Rect2(room.get_center()-box*0.5,box)
+
+
 # Each seam follows the printing on the corresponding physical wrapper. The UVs
 # stay on the original artwork as individual pieces rotate or fold.
-static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, progress: float, item: Dictionary, sealed_count: int, still: bool) -> void:
+static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, open: float, retreat: float, item: Dictionary, sealed_count: int, still: bool) -> void:
 	var series := str(item.get("series",""))
 	var texture := style.artwork
 	var product := style.seam
 	var pack_texture := ItemArt.Styles.resolve("pack",series).artwork
 	var frame := ItemArt.Regions.art_frame(bounds, texture.get_size())
-	var open := smoothstep(0.12, 0.51, progress)
-	var retreat := smoothstep(0.51, 0.84, progress)
 	var alpha := 1.0-retreat
 	if alpha <= 0.0: return
-	frame.position.y += frame.size.y*(0.36*retreat-0.045*sin(PI*smoothstep(0.0,0.3,progress)))
+	frame.position.y += frame.size.y*0.36*retreat
 	var tint := ItemArt.Series.tint({"series":series})
 	var ink := Color(tint,alpha)
 	match product:
@@ -33,16 +37,20 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, 
 			ItemArt.Finish.wrapper(canvas,item,style,frame,still,alpha)
 			# The torn end lifts first. The joined end stays on the printed seam
 			# until the tear reaches it, with each strip sampling its original ink.
+			var lift := clampf((frame.position.y-42)/maxf(1,frame.size.y),0.0,0.14)
 			for i in seam.size()-1:
 				var a := seam[i]
 				var b := seam[i+1]
 				var strip := PackedVector2Array([Vector2(a.x,0),Vector2(b.x,0),b,a])
 				var points := PackedVector2Array()
 				for uv in strip:
-					var free := smoothstep(0.0,0.24,open*1.24-uv.x)
-					var curl := Vector2(0.10,-0.18-0.10*(1-uv.x))*free
+					var free := smoothstep(0.0,0.12,open*1.12-uv.x)
+					var slack := maxf(0,open-uv.x)
+					var curl := Vector2(0.64*slack+0.025*free,-lift*free*(0.45+0.55*slack))
 					points.append(frame.position+(uv+curl)*frame.size)
 				canvas.draw_colored_polygon(points,ink,strip,texture)
+				if open>a.x:
+					canvas.draw_line(points[3],points[2],Color(0.96,0.85,0.65,alpha),1.1,true)
 		"bundle":
 			if open>0.0:
 				# The exposed pack edges follow the number of sealed children granted.

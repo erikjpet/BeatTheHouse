@@ -22345,6 +22345,14 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 	if instance_id <= 0:
 		_show_message("Bag is not available.")
 		return
+	var bag := meta_collection_service.sealed_container(instance_id)
+	if MetaCollectionService.TicketCollection.PRODUCTS.has(bag.get("product","")):
+		ticket_desk.open_inventory(false)
+		if ticket_desk.mat != null and ticket_desk.mat.wrappers.has(str(instance_id)):
+			ticket_desk.mat.prepare_wrapper(str(instance_id))
+		else:
+			_show_message("That wrapper is unavailable.")
+		return
 	var result: Dictionary = meta_collection_service.open_bag(instance_id)
 	if not bool(result.get("ok", false)):
 		meta_last_panel_message = str(result.get("message", "Bag could not be opened."))
@@ -22372,11 +22380,6 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 
 
 func _open_bag_reel(open_result: Dictionary) -> void:
-	var opened: Dictionary = open_result.get("bag",{})
-	if ticket_desk != null and opened.get("product","") in ["pack","bundle","booster"]:
-		ticket_desk.open_inventory(false)
-		ticket_desk.mat.present_opening(opened,open_result)
-		return
 	if bag_open_reel == null:
 		return
 	var resolver: Variant = CollectionItemResolverScript.new()

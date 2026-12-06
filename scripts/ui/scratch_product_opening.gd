@@ -27,16 +27,12 @@ var progress := 0.0
 var current := -1
 var review := -1
 var phase := 0.0
-var seal_sounded := false
 var last_sounded := -1
 var last_stamped := -1
 var complete := false
 var motion: Tween
-var holding_seal := false
 var holding_pull := false
 var down_msec := 0
-var seal_origin := Vector2.ZERO
-var held_time := 0.0
 var click := preload("res://scripts/ui/table_click.gd").new()
 
 
@@ -83,8 +79,9 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 	for tile in rewards:
 		starts.append(summary_time)
 		summary_time += style.pull_seconds + (style.special_hold if tile.featured() else 0.0)
+	sound.emit(style.seal_cue,receipt+"/seal")
 	if reduce_motion or rewards.is_empty(): finish()
-	else: _play_from(0.0)
+	else: _play_from(style.seal_seconds*0.51)
 
 
 func _add_reward(data: Dictionary) -> void:
@@ -122,7 +119,6 @@ func close_review() -> void:
 func clear() -> void:
 	if motion: motion.kill()
 	motion = null
-	holding_seal = false
 	holding_pull = false
 	click.reset()
 	for tile in rewards:
@@ -139,7 +135,6 @@ func clear() -> void:
 	review = -1
 	phase = 0.0
 	sealed_count = 0
-	seal_sounded = false
 	last_sounded = -1
 	last_stamped = -1
 	complete = false
@@ -148,7 +143,6 @@ func clear() -> void:
 
 func _play_from(time: float) -> void:
 	if motion: motion.kill()
-	holding_seal = false
 	holding_pull = false
 	_advance(time)
 	var end := summary_time+SPREAD_SECONDS
@@ -170,7 +164,6 @@ func finish() -> void:
 	motion = null
 	complete = true
 	texture_filter = TEXTURE_FILTER_PARENT_NODE
-	holding_seal = false
 	holding_pull = false
 	current = rewards.size()
 	progress = 1.0
@@ -186,9 +179,6 @@ func _advance(time: float) -> void:
 		current += 1
 	if time>=summary_time:
 		current = rewards.size()
-	if not seal_sounded and time>=style.seal_seconds*0.3:
-		seal_sounded = true
-		sound.emit(style.seal_cue,receipt+"/seal")
 	if current>=0 and current<rewards.size():
 		var next := starts[current+1] if current+1<starts.size() else summary_time
 		phase = clampf((time-starts[current])/(next-starts[current]),0,1)
@@ -244,32 +234,16 @@ func _gui_input(event: InputEvent) -> void:
 	if product.is_empty() or (complete and review<0): return
 	if event is InputEventMouseMotion:
 		click.completed(event)
-		if holding_seal:
-			var delta: Vector2 = event.position-seal_origin
-			var travel := -delta.y if style.seam=="booster" else delta.x
-			var fraction := maxf(0,travel)/clampf(minf(size.x,_extent().y)*0.4,50,160)
-			var time := minf(style.seal_seconds,held_time+style.seal_seconds*fraction)
-			_advance(maxf(time,elapsed))
-			if current>=0: _play_from(elapsed)
-			accept_event()
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		accept_event()
 		var tapped := click.completed(event,"pull")
-		if event.pressed and not event.canceled and motion and current<rewards.size():
+		if event.pressed and not event.canceled and motion and current>=0 and current<rewards.size():
 			down_msec = Time.get_ticks_msec()
-			if current<0:
-				holding_seal = true
-				seal_origin = event.position
-				held_time = elapsed
-			else:
-				var end := starts[current+1] if current+1<starts.size() else summary_time
-				_advance(clampf(elapsed,lerpf(starts[current],end,0.46),lerpf(starts[current],end,0.74)))
-				holding_pull = true
+			var end := starts[current+1] if current+1<starts.size() else summary_time
+			_advance(clampf(elapsed,lerpf(starts[current],end,0.46),lerpf(starts[current],end,0.74)))
+			holding_pull = true
 			motion.pause()
 		elif not event.pressed or event.canceled:
-			if holding_seal:
-				holding_seal = false
-				if not tapped: _play_from(elapsed)
 			if holding_pull:
 				holding_pull = false
 				if not tapped or Time.get_ticks_msec()-down_msec>=350:
