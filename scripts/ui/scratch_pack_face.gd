@@ -14,8 +14,6 @@ var retreat := 0.0
 var strain := Vector2.ZERO
 var target_strain := Vector2.ZERO
 var last_tug_usec := 0
-var resting_angle := 0.0
-var resting_scale := Vector2.ONE
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -39,12 +37,9 @@ func display(frame: Rect2, item: Dictionary, cut: Tear, reduced: bool, away := 0
 	retreat = away
 	size = frame.size
 	pivot_offset = size*tear.tip
-	var normal := tear.direction.orthogonal()
-	position = frame.position + (normal*size.x*0.17 + Vector2.DOWN*size.y*0.18)*away
-	resting_angle = (normal.x*0.19+normal.y*0.08)*away
-	resting_scale = Vector2.ONE.lerp(Vector2(0.84,0.94),away)
+	position = frame.position
 	_bend()
-	modulate.a = 1.0-smoothstep(0.18,1.0,away)
+	modulate.a = 1.0
 	foil.set_shader_parameter("face_size",size.max(Vector2.ONE))
 	foil.set_shader_parameter("retreat",away)
 	foil.set_shader_parameter("glow_color",Tear.GLOW[tear.foil_count])
@@ -76,8 +71,8 @@ func _bend() -> void:
 	# Pivot about the fingertip. The loose corners lift without moving the cut
 	# away from the pointer. The spring also settles between motion events.
 	var tension := Vector2.ZERO if still else strain
-	rotation = resting_angle + tension.x*0.055 + tension.y*(tear.tip.x-0.5)*0.075
-	scale = resting_scale*Vector2(1.0-absf(tension.x)*0.038,1.0-absf(tension.y)*0.04)
+	rotation = tension.x*0.055 + tension.y*(tear.tip.x-0.5)*0.075
+	scale = Vector2(1.0-absf(tension.x)*0.038,1.0-absf(tension.y)*0.04)
 
 func _process(dt: float) -> void:
 	if not tear or still or not is_visible_in_tree(): return
@@ -94,6 +89,16 @@ func _print_cover() -> void:
 	Art.draw(cover,packet,Rect2(Vector2.ZERO,size),false,still)
 
 func _print_flap() -> void:
+	if retreat>0 and tear:
+		var free := smoothstep(0.0,0.42,retreat)
+		flap.pivot_offset = size*Vector2(0.5,tear.SEAM_Y)
+		flap.position = size*Vector2(-tear.side*0.58*free,-0.15*free)
+		flap.rotation = -tear.side*0.29*free
+		flap.modulate.a = 1.0-free
+	else:
+		flap.position = Vector2.ZERO
+		flap.rotation = 0.0
+		flap.modulate.a = 1.0
 	if not tear or not tear.has_cut or packet.is_empty(): return
 	var profile := Art.Styles.resolve(packet.product,packet.get("series",""))
 	var edge := 0.0 if tear.side==1 else 1.0

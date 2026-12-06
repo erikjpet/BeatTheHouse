@@ -96,6 +96,7 @@ func install(app) -> void:
 	seal.hide()
 	seal.seal_broken.connect(_commit_opening)
 	seal.foil_crinkled.connect(func(): host._play_environment_audio_cue("paper_peel",-14.0,"scratch_ticket_machine",{}))
+	seal.instructions_changed.connect(func(): status.text = seal.instructions())
 	seal.put_back.connect(_return_to_hand)
 	focus_exited.connect(seal.release_grip)
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -411,7 +412,7 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	hand_scroll.hide()
 	opening_scroll.show()
 	opening_scroll.scroll_vertical = 0
-	opening.present(bag,result,home,host.user_settings.reduce_motion,seal.tear)
+	opening.present(bag,result,home,host.user_settings.reduce_motion,seal.tear,seal.sleeve_side,seal.quality)
 	selected_copy = str(opening.rewards.front().print_data.key) if not opening.rewards.is_empty() else ""
 	_list()
 	heading.text = str(bag.display_name)

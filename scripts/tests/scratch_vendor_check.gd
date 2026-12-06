@@ -349,16 +349,26 @@ func _run() -> void:
 		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
 		await process_frame
 		check(mat.seal.visible and cargo.has(booster_id) and not mat.opening_scroll.visible,"Inspecting the lid consumed the booster")
+		await trace_pack(mat,PackedVector2Array([Vector2(0.82,0.65),Vector2(0.82,0.15)]))
+		check(mat.seal.fraction==0 and cargo.has(booster_id),"The booster opened through its side panel")
 		drag_seal(mat,0.4,false)
 		var partial: float = mat.seal.fraction
 		await create_timer(0.3).timeout
 		check(partial>0 and partial<1 and mat.seal.fraction==partial and cargo.has(booster_id),"A released lid continued opening itself")
 		drag_seal(mat,1.0,false)
+		check(mat.seal.visible and mat.seal.fraction==mat.seal.Wrapper.PEEL_END and cargo.has(booster_id),"Peeling the gold closure skipped the separate lid lift")
+		var carton_quality: int = mat.seal.quality
+		drag_seal(mat,0.45,true)
+		check(mat.seal.visible and mat.seal.fraction>mat.seal.Wrapper.PEEL_END and cargo.has(booster_id),"A partial hinged lid consumed its contents")
+		drag_seal(mat,1.0,true)
 		if mat.seal.visible:
 			check(false,"Finishing the lid gesture failed to open the booster")
 			quit(1)
 			return
 		var packs: Array = cargo.keys().filter(func(key): return str(key).begins_with(booster_id+"/pack/"))
+		var actual_foils := 0
+		for child: String in packs: actual_foils += Stock.Cargo.Paper.pack_foils(cargo[child]).count(true)
+		check(carton_quality==actual_foils,"Carton light did not match the contained packs")
 		var loot: Array = run.inventory.filter(func(item): return item is Dictionary and item.has("wrapper_collectible"))
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
 		check(mat.opening_scroll.visible and mat.opening.product=="booster" and mat.opening.rewards.size()==5,"Booster did not lay out four packs and its collectible")
@@ -629,6 +639,14 @@ func _run() -> void:
 			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
 			await process_frame
 			check(mat.seal.visible and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"The shelf opened a bundle before the sleeve was pulled")
+			await trace_pack(mat,PackedVector2Array([Vector2(0.08,0.44),Vector2(0.74,0.44)]))
+			check(mat.seal.fraction==0,"Gripping a foil crimp dragged the paper sleeve")
+			drag_seal(mat,-0.3,true)
+			check(mat.seal.sleeve_side==-1,"The printed sleeve could not slide off the left end")
+			seal_key(mat,KEY_ESCAPE)
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
+			mat.primary_button.pressed.emit()
+			await process_frame
 			seal_key(mat,KEY_RIGHT)
 			check(mat.seal.fraction>0 and mat.seal.fraction<1 and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"A keyboard step opened the whole sleeve")
 			for step in 3: seal_key(mat,KEY_RIGHT)
@@ -906,13 +924,16 @@ func trace_pack(mat, points: PackedVector2Array) -> void:
 	mat.push_input(finger,true)
 
 func drag_seal(mat, amount: float, touch: bool) -> void:
-	var path: Rect2 = mat.seal._path()
+	var frame: Rect2 = mat.seal._frame()
 	var start: Vector2 = mat.seal.get_global_transform()*mat.seal.grip_position()
-	var delta: Vector2 = path.size*amount
+	var delta := Vector2.UP*frame.size.y*0.54*amount
 	if mat.seal.tear:
-		var frame: Rect2 = mat.seal._frame()
 		start = mat.seal.get_global_transform()*(frame.position+frame.size*Vector2(0.035,0.104))
 		delta = Vector2.RIGHT*frame.size.x*0.94*amount
+	elif mat.seal.style.seam=="bundle":
+		delta = Vector2.RIGHT*frame.size.x*0.46*amount
+	elif mat.seal.fraction<mat.seal.Wrapper.PEEL_END:
+		delta = Vector2.UP*frame.size.y*0.152*amount
 	if touch:
 		var finger := InputEventScreenTouch.new()
 		finger.index = 0

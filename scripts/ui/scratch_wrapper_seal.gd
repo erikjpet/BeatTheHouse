@@ -3,6 +3,7 @@ extends Control
 signal seal_broken
 signal put_back
 signal foil_crinkled
+signal instructions_changed
 
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
@@ -22,6 +23,8 @@ var tear: PackFace.Tear
 var face := PackFace.new()
 var next_crinkle := 0.05
 var pressed_uv := Vector2.ZERO
+var sleeve_side := 0
+var quality := 0
 
 
 func _ready() -> void:
@@ -38,7 +41,9 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	style = Wrapper.ItemArt.Styles.resolve(item.product,item.get("series",""))
 	still = reduce_motion
 	fraction = 0.0
-	tear = PackFace.Tear.new(style.artwork.get_size(),Wrapper.ItemArt.Styles.Paper.pack_foils(item).count(true)) if style.seam=="pack" else null
+	sleeve_side = 0
+	quality = Wrapper.ItemArt.Styles.Paper.wrapper_foils(item)
+	tear = PackFace.Tear.new(style.artwork.get_size(),quality) if style.seam=="pack" else null
 	face.hide()
 	face.strain = Vector2.ZERO
 	next_crinkle = 0.05
@@ -50,8 +55,10 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 
 func instructions() -> String:
 	match style.seam:
-		"booster": return "Drag the lid tab up, or press ↑ in steps."
-		"bundle": return "Drag the sleeve tab right, or press → in steps."
+		"booster":
+			if fraction<Wrapper.PEEL_END: return "Peel the gold seal up from the front of the box. Drag or press ↑."
+			return "Lift the front edge of the lid. Drag up or press ↑."
+		"bundle": return "Grip the paper band and slide it off either end. Drag or use ← and →."
 		_: return "Tear the top seal from either corner. Use ← or →, or press Enter."
 
 
@@ -63,34 +70,29 @@ func release_grip() -> void:
 
 
 func _frame() -> Rect2:
-	return Wrapper.ItemArt.Regions.art_frame(Wrapper.display_bounds(size),style.artwork.get_size())
-
-
-func _path() -> Rect2:
-	var frame := _frame()
-	var start := Vector2.ZERO
-	var travel := Vector2.ZERO
-	match style.seam:
-		"booster":
-			start = Vector2(0.53,0.42)
-			travel = Vector2(0,-0.34)
-		"bundle":
-			start = Vector2(0.46,0.46)
-			travel = Vector2(0.36,0)
-	return Rect2(frame.position+start*frame.size,travel*frame.size)
+	return Wrapper.frame_for(size,style)
 
 
 func grip_position() -> Vector2:
-	if tear:
-		var frame := _frame()
-		return frame.position+frame.size*tear.tip
-	var path := _path()
-	return path.position+path.size*fraction
+	var frame := _frame()
+	var uv := tear.tip if tear else Wrapper.grip_uv(style.seam,fraction,sleeve_side)
+	return frame.position+uv*frame.size
+
+
+func _box_step(value: float) -> void:
+	if fraction<Wrapper.PEEL_END and value>=Wrapper.PEEL_END:
+		_advance(Wrapper.PEEL_END)
+		release_grip()
+		accessibility_description = instructions()
+		instructions_changed.emit()
+		foil_crinkled.emit()
+	else: _advance(value)
 
 
 func _advance(value: float) -> void:
 	if fraction >= 1.0: return
 	fraction = clampf(maxf(fraction,value),0,1)
+	if fraction>=0.99999: fraction = 1.0
 	queue_redraw()
 	if fraction >= 1.0:
 		release_grip()
@@ -101,7 +103,7 @@ func _can_grip(point: Vector2) -> bool:
 	if tear:
 		var frame := _frame()
 		return tear.can_grip((point-frame.position)/frame.size)
-	return point.distance_to(grip_position())<=27
+	return Wrapper.can_grip(style.seam,fraction,sleeve_side,point,_frame())
 
 func _press(id: int, point: Vector2) -> void:
 	if pointer!=NO_POINTER or not _can_grip(point): return
@@ -127,9 +129,16 @@ func _drag(id: int, point: Vector2) -> void:
 		elif (uv.x-pressed_uv.x)*tear.side>0.002:
 			_cut_to(uv)
 		return
-	var travel := _path().size
-	var distance := start_fraction*travel.length()+(point-origin).dot(travel.normalized())
-	_advance(1.0 if distance>=travel.length()-2.0 else distance/maxf(1,travel.length()))
+	var delta := (point-origin)/_frame().size
+	if style.seam=="bundle":
+		if sleeve_side==0:
+			if absf(delta.x)<0.014: return
+			sleeve_side = 1 if delta.x>0 else -1
+		_advance(start_fraction+delta.x*sleeve_side/0.45)
+	elif start_fraction<Wrapper.PEEL_END:
+		_box_step(start_fraction-delta.y/0.15*Wrapper.PEEL_END)
+	else:
+		_box_step(Wrapper.lifted_to(start_fraction,delta.y))
 
 
 func _cut_to(uv: Vector2) -> void:
@@ -153,17 +162,30 @@ func _key_tear(event: InputEvent) -> bool:
 		_cut_to(tear.tip+Vector2(side*0.24,0))
 	return true
 
+func _key_wrapper(event: InputEvent) -> bool:
+	var accept := event.is_action_pressed("ui_accept",true)
+	if style.seam=="booster":
+		if not accept and not event.is_action_pressed("ui_up",true): return false
+		_box_step(fraction+(Wrapper.PEEL_END/2 if fraction<Wrapper.PEEL_END else (1.0-Wrapper.PEEL_END)/3))
+	else:
+		var side := sleeve_side if sleeve_side!=0 else 1
+		if event.is_action_pressed("ui_left",true): side = -1
+		elif event.is_action_pressed("ui_right",true): side = 1
+		elif not accept: return false
+		if sleeve_side!=0 and sleeve_side!=side: return true
+		sleeve_side = side
+		_advance(fraction+0.25)
+	return true
+
 func _gui_input(event: InputEvent) -> void:
 	if not visible or not style or fraction>=1.0: return
-	var advance_action := "ui_up" if style.seam=="booster" else "ui_right"
 	if event.is_action_pressed("ui_cancel"):
 		accept_event()
 		put_back.emit()
 	elif tear and pointer==NO_POINTER and _key_tear(event):
 		accept_event()
-	elif not tear and (event.is_action_pressed(advance_action,true) or event.is_action_pressed("ui_accept",true)):
+	elif not tear and pointer==NO_POINTER and _key_wrapper(event):
 		accept_event()
-		_advance(fraction+0.25)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		accept_event()
 		if event.pressed and not event.canceled: _press(MOUSE,event.position)
@@ -195,16 +217,4 @@ func _draw() -> void:
 		face.display(_frame(),bag,tear,still)
 		return
 	var count := int(Wrapper.ItemArt.Styles.Paper.PRODUCTS.get(bag.product,{}).get("packs",0))
-	Wrapper.draw(self,style,Wrapper.display_bounds(size),fraction,0.0,bag,count,still)
-	var path := _path()
-	var tip := grip_position()
-	var axis := path.size.normalized()
-	var side := axis.orthogonal()
-	var ink := Color("#fff0bf")
-	draw_dashed_line(tip,path.end,Color("#392b33"),3,6)
-	draw_dashed_line(tip,path.end,Color("#f4d68d"),1,6)
-	var tab := PackedVector2Array([tip+axis*9,tip-axis*2+side*9,tip-axis*15+side*9,tip-axis*15-side*9,tip-axis*2-side*9])
-	draw_colored_polygon(tab,ink if pointer==NO_POINTER else Color.WHITE)
-	tab.append(tab[0])
-	draw_polyline(tab,Color("#553b35"),1.5,true)
-	draw_polyline(PackedVector2Array([tip-axis*6+side*4,tip-axis*2,tip-axis*6-side*4]),Color("#553b35"),2,true)
+	Wrapper.draw(self,style,_frame(),fraction,0.0,bag,count,still,sleeve_side,quality)

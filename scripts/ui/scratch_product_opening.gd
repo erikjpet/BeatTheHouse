@@ -13,7 +13,10 @@ const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const SPREAD_SECONDS := 0.45
 
 var face := PackFace.new()
+var wrapper_clip := Control.new()
 var tear: PackFace.Tear
+var sleeve_side := 0
+var quality := 0
 var product := ""
 var series := ""
 var wrapper: Dictionary
@@ -40,15 +43,20 @@ var click := preload("res://scripts/ui/table_click.gd").new()
 
 
 func _ready() -> void:
-	add_child(face)
+	wrapper_clip.mouse_filter = MOUSE_FILTER_IGNORE
+	wrapper_clip.clip_contents = true
+	add_child(wrapper_clip)
+	wrapper_clip.add_child(face)
 	face.hide()
 	resized.connect(_layout)
 	accessibility_name = "Pack opening"
 
 
-func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool, cut: PackFace.Tear) -> void:
+func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool, cut: PackFace.Tear, side: int, foils: int) -> void:
 	clear()
 	tear = cut
+	sleeve_side = side
+	quality = foils
 	wrapper = bag
 	still = reduce_motion
 	product = bag.product
@@ -87,7 +95,7 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 		summary_time += style.pull_seconds + (style.special_hold if tile.featured() else 0.0)
 	sound.emit(style.seal_cue,receipt+"/seal")
 	if reduce_motion or rewards.is_empty(): finish()
-	else: _play_from(style.seal_seconds*0.51)
+	else: _play_from(0.0 if tear else style.seal_seconds*0.51)
 
 
 func _add_reward(data: Dictionary) -> void:
@@ -267,11 +275,12 @@ func _draw() -> void:
 	if product.is_empty(): return
 	var seal := clampf(elapsed/style.seal_seconds,0,1)
 	if tear and current<0:
-		var frame := Reward.Art.Regions.art_frame(Stage.Wrapper.display_bounds(_extent()),style.artwork.get_size())
-		face.display(frame,wrapper,tear,still,smoothstep(0.51,1.0,seal))
+		wrapper_clip.size = _extent()-Vector2(0,12)
+		var frame := Stage.shedding_packet(_extent(),style,seal,tear.side)
+		face.display(frame,wrapper,tear,still,seal)
 	else: face.hide()
 	if review<0 and current==rewards.size():
 		Stage.heading(self,size.x,"%s  ·  %d pulls" % [Reward.Art.Series.name_of(series),rewards.size()],accent)
 	else:
 		Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,
-			seal,sealed_count,accent,review>=0,wrapper,still,tear)
+			seal,sealed_count,accent,review>=0,wrapper,still,tear,sleeve_side,quality)

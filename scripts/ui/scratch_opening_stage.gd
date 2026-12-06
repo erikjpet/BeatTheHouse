@@ -45,8 +45,54 @@ static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent
 	if not filled: caption(c,frame,"%02d" % number,12,Color(accent,0.8))
 
 
+static func shedding_packet(extent: Vector2, style, time: float, side: int) -> Rect2:
+	var packet := Wrapper.frame_for(extent,style)
+	var descend := smoothstep(0.13,0.97,time)
+	packet.position += Vector2(side*packet.size.x*0.09,extent.y-packet.position.y+6.0)*descend
+	return packet
+
+
+static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewards: Array,
+		index: int, seal: float, phase: float, cut: Tear) -> void:
+	var packet := Wrapper.frame_for(extent,style)
+	var space := arena.size.min(Vector2(480,302))
+	var area := Rect2(-space*0.5,space)
+	var mouth := packet.position+packet.size*Vector2(0.5,maxf(Tear.HIGH,cut.height_at(0.5))+0.018)
+	# Paint back to front. The actual torn face above this canvas masks the
+	# hidden portions of both tickets until the wrapper slides clear of them.
+	for i in range(rewards.size()-1,maxi(0,index)-1,-1):
+		var tile: Reward = rewards[i]
+		var stock := Reward.Art.Regions.art_frame(area,Reward.Art.physical_size(tile.print_data))
+		var sideways := stock.size.x>stock.size.y
+		var packed_size := Vector2(stock.size.y,stock.size.x) if sideways else stock.size
+		var fit := minf(packet.size.x*0.80/packed_size.x,packet.size.y*0.75/packed_size.y)
+		var packed_center := mouth+Vector2(0,packed_size.y*fit*0.5+i*packet.size.y*0.024)
+		var layer := float(i)
+		if index>=0:
+			layer -= index
+			if index>0: layer += 1.0-smoothstep(0,0.26,phase)
+		var fan := Vector2(-cut.side*layer*minf(23,space.x*0.06),layer*minf(12,space.y*0.06))
+		var rest := arena.get_center()+fan
+		var travel := clampf(seal-i*0.10*sin(PI*seal),0,1)
+		var turn := smoothstep(0.48,0.98,travel)
+		var center := packed_center.lerp(rest,smoothstep(0.18,0.96,travel))
+		center.y -= packet.size.y*0.065*sin(PI*travel)
+		var angle := lerpf(-cut.side*PI*0.5 if sideways else 0.0,-cut.side*layer*0.095,turn)
+		var scale := lerpf(fit,1.0-0.055*layer,turn)
+		# Leave the heading and pocket rail clear while a long print rotates.
+		if seal<1.0:
+			var height := absf(sin(angle))*stock.size.x+absf(cos(angle))*stock.size.y
+			var room := 2.0*minf(center.y-42.0,extent.y-44.0-center.y)
+			scale = minf(scale,maxf(1,room)/maxf(1,height))
+		if index>=0 and i==index: continue # Draw the leading ticket with its inspection and filing beats below.
+		c.draw_set_transform(center,angle,Vector2.ONE*scale)
+		c.draw_rect(Rect2(stock.position+Vector2(2,3),stock.size),Color(0.02,0.05,0.04,0.43))
+		tile.face(c,area)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
-	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear) -> void:
+	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear, sleeve_side: int, quality: int) -> void:
 	var w := extent.x
 	var h := extent.y
 	var n := rewards.size()
@@ -69,8 +115,10 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			var center := Vector2(rail_start+i*step,rail_y)
 			_slot(c,center,k+1,k<index,accent)
 			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
+	if cut and not inspecting and index<n:
+		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut)
 	if index<0:
-		var box := Wrapper.display_bounds(extent)
+		var box := Wrapper.frame_for(extent,style)
 		if seal>0.45 and not cut:
 			var emergence := smoothstep(0.45,0.96,seal)
 			var first_pull: Reward = rewards[0]
@@ -78,12 +126,13 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			var stage_size := arena.size.min(Vector2(480,302))
 			var stock := Reward.Art.Regions.art_frame(Rect2(-stage_size*0.5,stage_size),aspect)
 			var pose := _entry(style.entrance,0.0,w,arena.size.y)
-			var center := box.get_center().lerp(arena.get_center()+Vector2(pose.x,pose.y),emergence)
+			var source := box.position+box.size*(Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.5-sleeve_side*0.33,0.50+sleeve_side*0.063))
+			var center := source.lerp(arena.get_center()+Vector2(pose.x,pose.y),emergence)
 			c.draw_set_transform(center,pose.z*emergence,Vector2.ONE*lerpf(0.40,1.0,emergence))
 			if style.entrance=="turn": _back(c,stock,accent)
 			else: first_pull.face(c,Rect2(-stage_size*0.5,stage_size))
 			c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		if not cut: Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still)
+		if not cut: Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still,sleeve_side,quality)
 		return
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)
@@ -95,17 +144,16 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var pose := _entry(style.entrance,enter,w,arena.size.y)
 	var position := arena.get_center()+Vector2(pose.x,pose.y)
 	var angle := pose.z
-	var turns: bool = style.entrance=="turn"
+	var turns: bool = style.entrance=="turn" and not cut
 	var scale_x := maxf(0.018,absf(cos(PI*enter))) if turns else 1.0
 	var show_back := turns and enter<0.5
+	if cut and not inspecting:
+		var settle := (1.0-smoothstep(0,0.26,phase)) if index>0 else 0.0
+		position = arena.get_center()+Vector2(-cut.side*minf(23,card.x*0.06),minf(12,card.y*0.06))*settle
+		angle = -cut.side*0.095*settle
 	position = position.lerp(destination,leave)
 	var scale := lerpf(1.0,minf(34.0/frame.size.x,20.0/frame.size.y),leave)
-	if cut and index==0 and not inspecting and phase<0.20:
-		var emerge := smoothstep(0,0.20,phase)
-		var packet := Reward.Art.Regions.art_frame(Wrapper.display_bounds(extent),style.artwork.get_size())
-		var seam := packet.position+packet.size*Vector2(0.5,Tear.SEAM_Y)
-		position = seam.lerp(position,emerge)
-		scale *= lerpf(0.06,1.0,emerge)
+	if cut and index>0 and not inspecting: scale *= lerpf(0.945,1.0,smoothstep(0,0.26,phase))
 	c.draw_set_transform(position,angle,Vector2(scale*scale_x,scale))
 	c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.5))
 	if show_back:

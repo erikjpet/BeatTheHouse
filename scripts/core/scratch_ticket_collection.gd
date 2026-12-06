@@ -117,6 +117,10 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 	var parent := str(bag.get("vendor_key",bag.get("instance_id",0)))
 	var stable_keys := in_run or bag.has("vendor_key")
 	if count > 0 and stable_keys: rolled.wrapper_item_key = parent+"/item"
+	return {"definition":definition,"item":rolled,"packs":_child_packs(bag,seed,seed_text,count,parent,stable_keys)}
+
+
+static func _child_packs(bag: Dictionary, seed: String, seed_text: String, count: int, parent: String, stable_keys: bool) -> Array:
 	var children := []
 	for i in count:
 		var key := "%s/pack%d" % [seed_text,i]
@@ -131,7 +135,17 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 		child.guaranteed_foil = bag.product == "booster" and i == RunState.text_to_seed(str(seed)+"/foil") % count
 		if child.guaranteed_foil: child.contents += " · 1 guaranteed foil"
 		children.append(child)
-	return {"definition":definition,"item":rolled,"packs":children}
+	return children
+
+
+static func wrapper_foils(bag: Dictionary) -> int:
+	if bag.product=="pack": return pack_foils(bag).count(true)
+	var seed := str(bag.get("rng_seed","meta"))
+	var count := int(PRODUCTS.get(bag.product,{}).get("packs",0))
+	var children := _child_packs(bag,seed,"%s/%d" % [seed,roll_instance(bag)],count,"",false)
+	var foils := 0
+	for pack: Dictionary in children: foils += pack_foils(pack).count(true)
+	return foils
 
 
 static func _pack_roll_key(bag: Dictionary) -> String:
