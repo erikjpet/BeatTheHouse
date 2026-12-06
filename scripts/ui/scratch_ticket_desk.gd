@@ -595,7 +595,7 @@ func _vendor_display(run: RunState) -> void:
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
 			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
 			var side:="Vince" if player_owned else "Ask"
-			var row:={"id":id,"name":ticket.display_name,"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
+			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":ticket.get("edition","Original"),"serial":ticket.get("serial",0),
 				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
 				"condition":Trade.condition(ticket),"face":def.price})
@@ -800,10 +800,24 @@ func _browse_option(c: Dictionary) -> Dictionary:
 	var absent := Trade.Terms.trip(run) >= 0
 	match str(c.page):
 		"stand":
-			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Pick out a ticket or box. Open your wallet if you’ve brought something to sell."
+			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Take a look, or show me what you’re selling. I can cash your scratched winners. My fee is $%d a ticket." % Trade.VINCE_REDEMPTION_FEE
+			if not absent: choices.append(_response("redeem","Cash my winners"))
 			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Price my trade pile"))
 			choices.append(_response("buyers","Who’s buying?"))
 			choices.append(_response("exit","Step back"))
+		"redeem":
+			var quote := Trade.vince_cash_quote(run)
+			if quote.is_empty():
+				summary = "Vince is away from his stand."
+			else:
+				summary = "I charge $%d per winning ticket. Bring me a fully scratched winner and I’ll pay the prize less my fee." % Trade.VINCE_REDEMPTION_FEE
+				var count: int = quote.copies.size()
+				if count > 0:
+					summary = "$%d in prizes on %d %s. I take $%d per ticket, so my fee is $%d. You get $%d." % [quote.gross,count,"ticket" if count == 1 else "tickets",Trade.VINCE_REDEMPTION_FEE,quote.fee,quote.net]
+					choices.append(_response("cash/" + str(quote.token), "Collect $%d" % quote.net))
+				if quote.small > 0:
+					summary += " Keep anything worth $%d or less for the regular counter. They’ll pay you in full." % Trade.VINCE_REDEMPTION_FEE
+			choices.append(_response("stand","Back to the stand"))
 		"buyers":
 			var desk := Trade.set_for(run)
 			summary = "The gambler wants %s. The collector wants %s, then %s. Vince takes two ticket deals and one sealed order per set. A pile uses one deal for each kind it contains." % [_name_of(Trade.favorite(run)),_request_name(desk.want),_request_name(desk.next)]
@@ -909,7 +923,10 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var result := Pile.sell(run,c.get("pile",[]),int(choice.get_slice("/",2)),int(choice.get_slice("/",1)),resolver)
 		_finish_trade(run,c,result)
 		return
-	if choice in ["buyers", "item", "details", "visitors", "haggle"]:
+	if choice.begins_with("cash/"):
+		_finish_trade(run,c,Trade.cash_with_vince(run,choice.get_slice("/",1)))
+		return
+	if choice in ["stand", "redeem", "buyers", "item", "details", "visitors", "haggle"]:
 		_change_topic(run,choice)
 		return
 	if choice.begins_with("trade/"):

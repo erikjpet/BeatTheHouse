@@ -7,6 +7,7 @@ const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 var host
 var game: GameModule
+var playfield := TextureRect.new()
 var surface := GameSurfaceCanvas.new()
 var hand := preload("res://scripts/ui/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
@@ -82,17 +83,23 @@ func install(app) -> void:
 	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
 	put_away.pressed.connect(hide)
 	picker.add_child(put_away)
-	hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	picker.custom_minimum_size.y = maxf(show_hand.get_combined_minimum_size().y,put_away.get_combined_minimum_size().y)
+	playfield.texture = preload("res://assets/art/scratch_tickets/lottery_mat.webp")
+	playfield.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	playfield.clip_contents = true
+	playfield.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(playfield)
+	for layer: Control in [hand_scroll,seal,opening_scroll,surface]:
+		playfield.add_child(layer)
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(hand_scroll)
 	hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hand_scroll.add_child(hand)
 	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
 	hand.quote_for_item = _hand_value
-	seal.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(seal)
 	seal.hide()
 	seal.seal_broken.connect(_commit_opening)
 	seal.foil_crinkled.connect(func(): host._play_environment_audio_cue("paper_peel",-14.0,"scratch_ticket_machine",{}))
@@ -100,9 +107,7 @@ func install(app) -> void:
 	seal.put_back.connect(_return_to_hand)
 	focus_exited.connect(seal.release_grip)
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	opening_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	opening_scroll.follow_focus = true
-	body.add_child(opening_scroll)
 	opening_scroll.hide()
 	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -112,18 +117,23 @@ func install(app) -> void:
 	opening.sound.connect(func(cue: String, receipt: String):
 		host._play_environment_audio_cue(cue,-6.0,"scratch_ticket_machine",{"receipt_id":receipt}))
 	opening.selected.connect(_choose_reward)
-	body.add_child(surface)
-	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation",10)
 	body.add_child(footer)
+	# Status text can wrap or scroll inside the reserved action row. Neither
+	# its length nor the visible buttons contribute height to the playfield.
+	var status_scroll := ScrollContainer.new()
+	status_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	status_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(status_scroll)
+	status_scroll.add_child(status)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size",VisualStyle.TYPE_BODY_LARGE)
 	status.add_theme_color_override("font_color",VisualStyle.SOFT)
-	footer.add_child(status)
 	MatStyle.button(cash)
 	cash.text = "Cash in winners"
 	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
@@ -136,6 +146,8 @@ func install(app) -> void:
 	MatStyle.button(primary_button,true)
 	primary_button.pressed.connect(_primary_pressed)
 	footer.add_child(primary_button)
+	for action: Button in [cash,next_pull,primary_button]:
+		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
 	close_requested.connect(hide)
 	window_input.connect(_window_input)
 	app.get_viewport().size_changed.connect(_resize_if_open)
@@ -476,6 +488,7 @@ func _render() -> void:
 	state.game_id = "scratch_tickets"
 	state.surface_controls_native = false
 	state.surface_renderer_opaque = true
+	state.surface_parent_background = true
 	state.scratch_single_focus = true
 	state.scratch_mat_print_count = ids.size()
 	state.scratch_mat_sealed_count = wrappers.size()
@@ -532,7 +545,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	var run: RunState = host.run_state
 	if action=="cash_in_tickets":
 		if home or not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
-			status.text = "Take winning tickets to a shop or scratch-ticket counter."
+			status.text = "Take winning tickets to a shop or scratch-ticket counter. Vince charges $%d per ticket at his stand." % Trade.VINCE_REDEMPTION_FEE
 			return
 		var rng := run.create_rng("portable-ticket-redemption")
 		var result: Dictionary = game.environment_action_command("scratch_ticket_clerk","redeem_scratch_winners",run,mat,rng).get("result",{})
@@ -584,7 +597,7 @@ func _after_file(face: Dictionary) -> void:
 		_browse(result)
 	else:
 		var state := game.surface_state(host.run_state,mat,ui)
-		state.merge({"game_id":"scratch_tickets","surface_controls_native":false,"surface_renderer_opaque":true,
+		state.merge({"game_id":"scratch_tickets","surface_controls_native":false,"surface_renderer_opaque":true,"surface_parent_background":true,
 			"scratch_single_focus":true,"scratch_reduce_motion":host.user_settings.reduce_motion,"scratch_filing_face":face,"scratch_filing_progress":0.0},true)
 		surface.surface_stop_audio_loop("scratch_paper_foley_loop")
 		surface.render_game_snapshot(state)

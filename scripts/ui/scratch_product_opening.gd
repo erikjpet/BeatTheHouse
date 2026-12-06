@@ -9,7 +9,6 @@ const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Stage := preload("res://scripts/ui/scratch_opening_stage.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
-const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const SPREAD_SECONDS := 0.45
 
 var face := PackFace.new()
@@ -271,7 +270,6 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_texture_rect(Felt,Rect2(Vector2.ZERO,size),false)
 	if product.is_empty(): return
 	var seal := clampf(elapsed/style.seal_seconds,0,1)
 	if tear and current<0:

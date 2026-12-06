@@ -1396,7 +1396,7 @@ func _draw() -> void:
 	active_design_offset = Vector2.ZERO
 	design_space_active = false
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if not state.has("room_focus_size"):
+	if not state.has("room_focus_size") and not state.get("surface_parent_background",false):
 		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
 	var board_size := _active_board_size()

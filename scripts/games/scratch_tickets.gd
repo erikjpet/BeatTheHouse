@@ -44,7 +44,7 @@ const DEFAULT_TICKET_RECT := Rect2(422, 54, 354, 356)
 const STATUS_HUD_RECT := Rect2(306, 8, 460, 34)
 const WIN_PILE_RECT := Rect2(33, 331, 82, 56)
 const LOSS_PILE_RECT := Rect2(131, 331, 82, 56)
-const BIG_WIN_THRESHOLD := 100
+const BIG_WIN_THRESHOLD := TicketTrade.BIG_WIN_THRESHOLD
 const COLLECTION_TOTAL := 7
 const DEFAULT_BRUSH_RADIUS := 15.0
 const DEFAULT_SWEEP_THRESHOLD := 0.80
@@ -285,7 +285,8 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 			surface.surface_label_centered("Cash filed winners",cash_rect,11,C_WHITE)
 			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
 		return true
-	MatRenderer.draw_counter(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE))
+	if not state.get("surface_parent_background",false):
+		MatRenderer.draw_counter(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE))
 	if state.has("scratch_filing_face"):
 		_draw_mat_filing(surface,state)
 		return true
@@ -1026,7 +1027,8 @@ func _resolve_redemption(run_state: RunState, environment: Dictionary, rng: RngS
 		if str(ticket.get("id", "")).is_empty():
 			ticket["id"] = "%s/receipt/%d" % [_machine_identity(environment), int(machine.get("redeemed_count", 0)) + index]
 		var ticket_payout := maxi(0, int(ticket.get("payout", 0)))
-		if ticket.get("paid", false):
+		var wallet: Dictionary = run_state.narrative_flags.get(TicketTrade.WALLET, {})
+		if ticket.get("paid", false) or wallet.get(TicketTrade.copy_key(run_state, ticket), {}).get("paid", false):
 			continue
 		ticket["paid"] = true
 		TicketTrade.pocket(run_state, ticket.duplicate(true))

@@ -3,7 +3,6 @@ extends Control
 signal chosen(index: int)
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
-const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const GUTTER := 24.0
 const MIN_STEP := 52.0
 
@@ -187,7 +186,6 @@ func _draw_card(i: int, lifted: bool) -> void:
 func _draw() -> void:
 	if hand_scroll == null: return
 	var left := float(hand_scroll.scroll_horizontal)
-	draw_texture_rect(Felt,Rect2(left,0,viewport_width,size.y),false)
 	if not items.is_empty():
 		var top := focused_index if focused_index>=0 else items.size()/2
 		for i in top: _draw_card(i,false)

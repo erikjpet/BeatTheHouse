@@ -8,7 +8,6 @@ signal instructions_changed
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
 const Stage := preload("res://scripts/ui/scratch_opening_stage.gd")
-const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const NO_POINTER := -2
 const MOUSE := -1
 
@@ -211,7 +210,6 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	if not style: return
-	draw_texture_rect(Felt,Rect2(Vector2.ZERO,size),false)
 	Stage.heading(self,size.x,Wrapper.ItemArt.Series.name_of(bag.get("series","")),style.accent)
 	if tear:
 		face.display(_frame(),bag,tear,still)

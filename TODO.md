@@ -16,6 +16,9 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### How it plays
 
+- [x] Vince quotes the prize total, his $5 fee per winning ticket and the cash due before redeeming at the stand. Paid tickets stay in the wallet.
+- [x] The scratch mat keeps one playfield size across the hand, scratching, filing and pack opening as its footer actions change.
+
 - [x] Buying a ticket or sealed product from Vince closes the conversation and returns control to the table as soon as the deal settles.
 
 - **At the machine**, show the edition on the slot and the serial on the dispensed ticket. Start with 2-fer and Lucky 7s. The next ticket on a roll has the next serial.

@@ -246,6 +246,7 @@ func _run() -> void:
 	check(run.pending_talk_event("vince_swap_offer").is_empty() and not app.talk_dock.visible and run.bankroll==after_purchase,"An old paid receipt reopened Vince’s conversation or charged again")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	test_vince_cashier(app,run)
 	await test_trade_pile(app,run,box)
 	var booster_id: String = run.narrative_flags[Stock.BOXES].keys()[0]
 	desk._start_table_talk(booster_id,"Box","item")
@@ -757,6 +758,55 @@ func test_case_exchange(original: RunState) -> void:
 	check(slot>=0 and layout.placing.slice(0,2)==[before[slot],ticket.copy_id] and layout.binder.has(before[slot]),"Vince did not sleeve the displaced copy before placing the new one")
 	for i in before.size():
 		if i!=slot: check(layout.glass[i]==before[i],"Restocking moved a neighboring print")
+
+
+func test_vince_cashier(app, original: RunState) -> void:
+	var run := RunState.new()
+	run.from_dict(original.to_dict())
+	var desk = app.ticket_desk
+	app.run_state = run
+	desk.open_table()
+	var origin := {"id":"cashier_test_counter"}
+	var game = app._game_module_for_id("scratch_tickets")
+	var winner: Dictionary = game._roll_ticket(desk._definition("two_fer"),run.create_rng("cashier"),0,"case-win",false)
+	winner.merge({"edition":"Blue","foil":true,"misprint":true,"settled":true,"payout":20,"price":5},true)
+	var small: Dictionary = winner.duplicate()
+	small.merge({"id":"small-win","payout":5},true)
+	var extra: Dictionary = winner.duplicate()
+	extra.merge({"id":"wallet-win","payout":10},true)
+	var hidden: Dictionary = winner.duplicate()
+	hidden.merge({"id":"hidden-prize","settled":false},true)
+	run.remember_portable_ticket_state("scratch_tickets",origin,{"winner_pile":[winner,small]})
+	Trade.pocket(run,extra)
+	Trade.pocket(run,hidden)
+	desk._start_table_talk("","","stand")
+	check(app.talk_dock.option.choices.any(func(row):return row.id == "redeem"),"Stand conversation did not offer winner redemption")
+	app._on_talk_dock_choice_requested("vince_swap_offer","redeem")
+	var quote := Trade.vince_cash_quote(run)
+	check(quote.gross == 30 and quote.fee == 10 and quote.net == 20 and quote.small == 1,"Vince quoted an incorrect fee or redeemed an unfiled or small winner")
+	var confirm := "cash/" + str(quote.token)
+	var balance := run.bankroll
+	var parked := RunState.new()
+	parked.from_dict(run.to_dict())
+	parked.narrative_flags["vince_gas_visiting"] = parked.game_clock_minutes
+	Trade.cash_with_vince(parked,quote.token)
+	check(parked.bankroll == balance,"An absent Vince redeemed a saved quote")
+	# Changing a prize invalidates the presented total, even when the ticket count is unchanged.
+	extra.payout = 11
+	app._on_talk_dock_choice_requested("vince_swap_offer",confirm)
+	check(run.bankroll == balance,"Vince honored a stale cash quote")
+	extra.payout = 10
+	app._on_talk_dock_choice_requested("vince_swap_offer",confirm)
+	app._on_talk_dock_choice_requested("vince_swap_offer",confirm)
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var paid: Dictionary = Trade.owned(restored).get(Trade.copy_key(run,winner),{})
+	check(restored.bankroll == balance+20 and paid.get("paid") and paid.get("foil") and paid.get("misprint") and paid.get("payout") == 20 and paid.get("redeemed_cash") == 15,"Continue lost cash, double paid, or changed the collectible")
+	check(Trade.vince_cash_quote(restored).copies.is_empty() and restored.portable_ticket_state("scratch_tickets",origin).winner_pile.size() == 1,"Redemption left a claimable receipt or consumed the small winner")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	desk.close_table()
+	app.run_state = original
+	desk.open_table()
 
 
 func test_trade_pile(app, original: RunState, box: String) -> void:
