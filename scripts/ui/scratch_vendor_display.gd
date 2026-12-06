@@ -237,7 +237,7 @@ func _trade_pile() -> void:
 	var shown := mini(pile.size(),5)
 	for i in shown:
 		var frame := Rect2(mat.position+Vector2(3+i*7,-2-i),Vector2(67,33))
-		ItemArt.draw(self,pile[pile.size()-shown+i],frame,true)
+		ItemArt.draw(self,pile[pile.size()-shown+i],frame,true,reduced_motion)
 	draw_string(ThemeDB.fallback_font,mat.position+Vector2(83,24),str(pile.size()),HORIZONTAL_ALIGNMENT_CENTER,25,14,Color("#ffeac6"))
 	if browsing: _hit(mat,"pile","")
 	if pile.size() >= 2 and browsing and not away:
@@ -252,7 +252,7 @@ func _item(item: Dictionary, slot: Rect2) -> void:
 	if item.is_empty(): return
 	destinations[item.id] = slot
 	if placement_queue.has(item.id): return
-	var art_rect := ItemArt.draw(self,item,slot.grow(-2),true)
+	var art_rect := ItemArt.draw(self,item,slot.grow(-2),true,reduced_motion)
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
@@ -378,7 +378,7 @@ func _draw_placement() -> void:
 		var moving: Dictionary = restock_run.narrative_flags[Layout.KEY].moving_from_case
 		start_size = ItemArt.Regions.art_frame(_featured_slot(moving.slot).grow(-2),physical).size.min(physical)
 	var draw_size := start_size.lerp(fitted.size.min(physical),travel)
-	ItemArt.draw(self,item,Rect2(pos-draw_size*0.5,draw_size),false)
+	ItemArt.draw(self,item,Rect2(pos-draw_size*0.5,draw_size),false,reduced_motion)
 	draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
 	draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))
 

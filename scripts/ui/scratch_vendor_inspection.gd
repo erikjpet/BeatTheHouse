@@ -81,7 +81,11 @@ func _add_label(parent: Control, label: Label, pixels: int, color: Color) -> voi
 	parent.add_child(label)
 
 
+var reduced_motion := false
+
+
 func inspect(row: Dictionary, from_global: Rect2, absent: bool, reduce_motion: bool) -> void:
+	reduced_motion = reduce_motion
 	source = get_global_transform().affine_inverse() * from_global
 	show()
 	update_item(row, absent)
@@ -174,7 +178,7 @@ func _draw() -> void:
 	if item.is_empty(): return
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.045,0.035,0.065,0.72*progress))
 	var frame := Rect2(source.position.lerp(target.position,progress), source.size.lerp(target.size,progress))
-	highlighted = ItemArt.draw(self,item,frame,false)
+	highlighted = ItemArt.draw(self,item,frame,false,reduced_motion)
 	VisualStyle.draw_object_focus(self,highlighted.grow(5))
 
 

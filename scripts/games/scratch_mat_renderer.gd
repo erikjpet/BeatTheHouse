@@ -43,7 +43,7 @@ static func wrapper(surface, state: Dictionary) -> void:
 	text_line(surface, Vector2(48, 196), "%s edition" % item.edition, 16, MUTED)
 	text_line(surface, Vector2(48, 240), "FACTORY SEALED", 13, MatStyle.WINE)
 	paragraph(surface, Vector2(48, 268), str(item.contents).replace(" + ", "\n").replace("rolled item", "mystery collectible").replace(" · ", "\n"), 16)
-	var frame := ItemArt.draw(surface, item, Rect2(324, 43, 526, 344), false)
+	var frame := ItemArt.draw(surface, item, Rect2(324, 43, 526, 344), false, state.get("scratch_reduce_motion",false))
 	surface.surface_add_hit(frame, "open_scratch_wrapper", int(state.wrapper_generation))
 
 
@@ -100,7 +100,7 @@ static func pocket_slot(rect: Rect2, depth: int) -> Rect2:
 	return Rect2(rect.position+Vector2(12+depth*5,-8-depth*2),Vector2(52,44))
 
 
-static func pocket(surface, rect: Rect2, count: int, winner: bool, tickets: Array) -> void:
+static func pocket(surface, rect: Rect2, count: int, winner: bool, tickets: Array, still: bool) -> void:
 	var piping := Color("#b59062")
 	surface.draw_rect(Rect2(rect.position+Vector2(2, 3), rect.size), Color("#11201d"))
 	surface.draw_rect(rect, Color("#241e22"))
@@ -109,7 +109,7 @@ static func pocket(surface, rect: Rect2, count: int, winner: bool, tickets: Arra
 	for i in shown:
 		var ticket: Dictionary = tickets[tickets.size()-shown+i]
 		var opening := pocket_slot(rect,i)
-		ItemArt.draw(surface, ticket, opening, false)
+		ItemArt.draw(surface, ticket, opening, false, still)
 	pocket_front(surface,rect,count,winner)
 
 

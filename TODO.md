@@ -27,6 +27,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
+- [x] Carry foil finishes from the opening to the hand, vendor table, scratch mat and framed display. Give variant wrappers their own reflection and preserve the foil guarantee on the sealed pack.
+
 - [x] Redesign pack, bundle, and booster openings with [reusable opening profiles](docs/design/scratch_openings.md), individual reveals, and a selectable contents sheet.
 
 - [x] Fix missed clicks and taps at the case, binder, wallet and scratch hand. Support selecting a hand item by its attribute card and backing out of each table interaction.

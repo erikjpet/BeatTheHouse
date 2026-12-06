@@ -13,6 +13,8 @@ const SPREAD_SECONDS := 0.45
 
 var product := ""
 var series := ""
+var wrapper: Dictionary
+var still := false
 var style: Styles.Profile
 var accent := Color.WHITE
 var rewards: Array[Reward] = []
@@ -45,6 +47,8 @@ func _ready() -> void:
 
 func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool) -> void:
 	clear()
+	wrapper = bag
+	still = reduce_motion
 	product = bag.product
 	series = bag.get("series","")
 	style = Styles.resolve(product,series)
@@ -66,7 +70,7 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 		if pack.get("series",series)!=series: name = "%s · %s" % [Reward.Art.Series.name_of(pack.series),name]
 		_add_reward({"key":str(pack.instance_id) if home else str(pack.vendor_key),"box":true,
 			"product":pack.get("product","pack"),"series":pack.get("series",series),
-			"title":name,"detail":detail,"foil":guaranteed})
+			"title":name,"detail":detail,"guaranteed_foil":guaranteed})
 		sealed_count += 1
 	var gear: Dictionary = result.get("run_item",{})
 	if not gear.is_empty():
@@ -86,7 +90,7 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 func _add_reward(data: Dictionary) -> void:
 	var tile := Reward.new()
 	var index := rewards.size()
-	tile.setup(data,accent,index)
+	tile.setup(data,accent,index,still)
 	tile.hide()
 	add_child(tile)
 	rewards.append(tile)
@@ -126,6 +130,7 @@ func clear() -> void:
 		tile.queue_free()
 	rewards.clear()
 	starts.clear()
+	wrapper = {}
 	product = ""
 	texture_filter = TEXTURE_FILTER_PARENT_NODE
 	progress = 0.0
@@ -282,4 +287,4 @@ func _draw() -> void:
 		Stage.heading(self,size.x,"%s  ·  %d pulls" % [Reward.Art.Series.name_of(series),rewards.size()],accent)
 	else:
 		Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,
-			clampf(elapsed/style.seal_seconds,0,1),sealed_count,accent,review>=0)
+			clampf(elapsed/style.seal_seconds,0,1),sealed_count,accent,review>=0,wrapper,still)

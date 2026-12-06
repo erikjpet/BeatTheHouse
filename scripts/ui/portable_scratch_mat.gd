@@ -292,7 +292,8 @@ func _list() -> void:
 		var contents := str(bag.get("contents",spec.contents)).replace("rolled item","mystery item")
 		if bag.get("guaranteed_foil",false) and not contents.contains("foil"): contents += " · Guaranteed foil"
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
-			"attributes":"%s edition · Sealed" % bag.get("edition","Original"),"note":contents,"box":true,"product":bag.product,"series":series})
+			"attributes":"%s edition · Sealed" % bag.get("edition","Original"),"note":contents,"box":true,"product":bag.product,"series":series,
+			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	hand.present(cards,selected_copy)
 
 
@@ -458,7 +459,8 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"edition":wrapper.get("edition","Original"),"contents":wrapper.get("contents",spec.contents)}
+			"id":selected_wrapper,"edition":wrapper.get("edition","Original"),"contents":wrapper.get("contents",spec.contents),
+			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = "Click the wrapper to open it."
 	elif not ticket.is_empty():
@@ -543,7 +545,7 @@ func _after_file(face: Dictionary) -> void:
 	else:
 		var state := game.surface_state(host.run_state,mat,ui)
 		state.merge({"game_id":"scratch_tickets","surface_controls_native":false,"surface_renderer_opaque":true,
-			"scratch_single_focus":true,"scratch_filing_face":face,"scratch_filing_progress":0.0},true)
+			"scratch_single_focus":true,"scratch_reduce_motion":host.user_settings.reduce_motion,"scratch_filing_face":face,"scratch_filing_progress":0.0},true)
 		surface.surface_stop_audio_loop("scratch_paper_foley_loop")
 		surface.render_game_snapshot(state)
 		show_hand.hide()

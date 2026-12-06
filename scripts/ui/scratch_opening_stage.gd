@@ -37,19 +37,6 @@ static func _back(c: Control, frame: Rect2, accent: Color) -> void:
 	caption(c,band,"BEAT THE HOUSE",13,PAPER)
 
 
-static func _foil(c: Control, frame: Rect2, phase: float) -> void:
-	if phase<=0.0 or phase>=1.0: return
-	var stride := frame.size.x*0.26
-	var slant := frame.size.y*0.34
-	var x := lerpf(frame.position.x-stride-slant,frame.end.x+slant,phase)
-	var outline := PackedVector2Array([frame.position,Vector2(frame.end.x,frame.position.y),frame.end,Vector2(frame.position.x,frame.end.y)])
-	for i in 2:
-		var w := stride * (0.24 if i==1 else 1.0)
-		var band := PackedVector2Array([Vector2(x+slant,frame.position.y),Vector2(x+slant+w,frame.position.y),Vector2(x+w,frame.end.y),Vector2(x,frame.end.y)])
-		for piece in Geometry2D.intersect_polygons(outline,band):
-			if piece.size()>=3: c.draw_colored_polygon(piece,Color(0.78,1,0.9,0.28 if i==1 else 0.14))
-
-
 static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent: Color) -> void:
 	var frame := Rect2(center-Vector2(20,13),Vector2(40,26))
 	c.draw_rect(frame,Color("#17352f"))
@@ -58,7 +45,7 @@ static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent
 
 
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
-	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool) -> void:
+	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool) -> void:
 	var w := extent.x
 	var h := extent.y
 	var n := rewards.size()
@@ -96,7 +83,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			if style.entrance=="turn": _back(c,stock,accent)
 			else: first_pull.face(c,Rect2(-stage_size*0.5,stage_size))
 			c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		Wrapper.draw(c,style,Rect2(room.get_center()-box*0.5,box),seal,series,sealed_count)
+		Wrapper.draw(c,style,Rect2(room.get_center()-box*0.5,box),seal,wrapper,sealed_count,still)
 		return
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)
@@ -119,8 +106,6 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		_back(c,frame,accent)
 	else:
 		tile.face(c,artwork)
-		if tile.print_data.get("foil",false) and not tile.print_data.get("box",false):
-			_foil(c,frame,inverse_lerp(0.32,0.78,phase))
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if tile.featured() and phase>=0.43 and phase<0.88 and w>=390:
 		var mark := "FOIL"

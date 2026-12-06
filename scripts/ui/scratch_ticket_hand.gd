@@ -181,7 +181,7 @@ func _draw_card(i: int, lifted: bool) -> void:
 	var rect := _bounds(i)
 	if lifted:
 		draw_rect(rect.grow(3),Color("#e6c78a"),false,2.0,true)
-	ItemArt.draw(self,items[i],rect,false)
+	ItemArt.draw(self,items[i],rect,false,reduce_motion)
 
 
 func _draw() -> void:

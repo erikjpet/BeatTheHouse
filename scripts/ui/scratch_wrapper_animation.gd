@@ -8,7 +8,8 @@ const BOTTOM_RIGHT := Vector2.ONE
 
 # Each seam follows the printing on the corresponding physical wrapper. The UVs
 # stay on the original artwork as individual pieces rotate or fold.
-static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, progress: float, series: String, sealed_count: int) -> void:
+static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, progress: float, item: Dictionary, sealed_count: int, still: bool) -> void:
+	var series := str(item.get("series",""))
 	var texture := style.artwork
 	var product := style.seam
 	var pack_texture := ItemArt.Styles.resolve("pack",series).artwork
@@ -29,6 +30,7 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, 
 			body.append_array(PackedVector2Array([BOTTOM_RIGHT,BOTTOM_LEFT]))
 			_piece(canvas,texture,frame,body,ink)
 			ItemArt.stamp(canvas,product,series,frame,alpha)
+			ItemArt.Finish.wrapper(canvas,item,style,frame,still,alpha)
 			# The torn end lifts first. The joined end stays on the printed seam
 			# until the tear reaches it, with each strip sampling its original ink.
 			for i in seam.size()-1:
@@ -59,6 +61,7 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, 
 			_piece(canvas,texture,frame,PackedVector2Array([rt,TOP_RIGHT,BOTTOM_RIGHT,rb]),ends_ink,Vector2(0.08,0.04)*open,0.07*open)
 			_piece(canvas,texture,frame,PackedVector2Array([lt,rt,rb,lb]),ink,Vector2(0.36,-0.26)*open,-0.24*open,Vector2(1.0-0.47*open,1),Vector2(0.52,0.64))
 			ItemArt.stamp(canvas,product,series,frame,alpha,Vector2(0.36,-0.26)*open,-0.24*open,Vector2(1.0-0.47*open,1),Vector2(0.52,0.64))
+			ItemArt.Finish.wrapper(canvas,item,style,frame,still,alpha,Vector2(0.36,-0.26)*open,-0.24*open,Vector2(1.0-0.47*open,1),Vector2(0.52,0.64))
 		"booster":
 			var left := Vector2(0,0.11)
 			var corner := Vector2(0.17,0.40)
@@ -85,6 +88,7 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, 
 			body.append_array(PackedVector2Array([BOTTOM_RIGHT,BOTTOM_LEFT]))
 			_piece(canvas,texture,frame,body,ink)
 			ItemArt.stamp(canvas,product,series,frame,alpha)
+			ItemArt.Finish.wrapper(canvas,item,style,frame,still,alpha)
 			var lid := PackedVector2Array([TOP_LEFT,TOP_RIGHT])
 			lip.reverse()
 			lid.append_array(lip)

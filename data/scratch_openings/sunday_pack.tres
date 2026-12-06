@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/scratch_opening_profile.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/ticket_pack.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+artwork = ExtResource("2")
+wrapper_finish = "pearl"
+seam = "pack"
+entrance = "turn"
+seal_seconds = 1.05
+pull_seconds = 1.48
+special_hold = 0.5
+seal_cue = "paper_peel"
+accent = Color(0.88, 0.72, 0.44, 1)

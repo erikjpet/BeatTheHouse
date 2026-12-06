@@ -655,6 +655,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	row.series = wrapper.get("series",Collection.Series.LEGACY)
 	row.contents = wrapper.get("contents",product.get("contents","One rolled collection item"))
 	row.edition = wrapper.get("edition","")
+	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
 	row.grade = str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
 	if wrapper.get("guaranteed_foil",false) and not str(row.contents).contains("guaranteed foil"):
 		row.contents += " · 1 guaranteed foil"

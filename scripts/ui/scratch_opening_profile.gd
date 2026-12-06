@@ -2,6 +2,7 @@ extends Resource
 
 ## A reusable physical wrapper and reveal sequence. Timing is in seconds.
 @export var artwork: Texture2D
+@export_enum("matte", "violet", "pearl", "gold", "prism") var wrapper_finish: String = "matte"
 @export_enum("pack", "bundle", "booster") var seam: String = "pack"
 @export_enum("turn", "slide", "lift") var entrance: String = "turn"
 @export_range(0.3,3.0) var seal_seconds := 1.0

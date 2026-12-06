@@ -3,6 +3,7 @@ extends RefCounted
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Background := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 const Regions := Background.RegionModelScript
+const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
 const SEALS := {"roadside":preload("res://assets/art/scratch_tickets/roadside_seal.svg"),
 	"neon":preload("res://assets/art/scratch_tickets/neon_seal.svg"),
@@ -22,7 +23,7 @@ static func physical_size(item: Dictionary) -> Vector2:
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
 
-static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool) -> Rect2:
+static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool, still: bool) -> Rect2:
 	var boxed := bool(item.get("box", false))
 	var dimensions := physical_size(item)
 	if not boxed and not on_table: dimensions = Regions.art_size(str(item.get("type_id", "")))
@@ -34,6 +35,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		surface.draw_texture_rect(style.artwork,fitted,false,Series.tint(item))
 		stamp(surface,style.seam,item.get("series",""),fitted)
+		Finish.wrapper(surface,item,style,fitted,still)
 		return fitted
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
@@ -44,6 +46,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
 	if Series.PRINTS.has(type_id): Background.SeriesFace.draw(surface,type_id,fitted)
 	elif texture: surface.draw_texture_rect(texture, fitted, false)
+	Finish.ticket(surface,item,fitted,still)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
 			var spots: Array[Rect2] = []
@@ -54,10 +57,6 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 			var coating := Rect2(fitted.position+fitted.size*spot.position,fitted.size*spot.size)
 			surface.draw_rect(coating,Color("#a1a4a2"))
 			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
-	if item.get("foil", false):
-		var start := fitted.position + fitted.size*Vector2(0.015,0.018)
-		surface.draw_line(start, start+Vector2(fitted.size.x*0.46,0), Color("#afeed5"),maxf(0.85,unit*0.65))
-		surface.draw_line(start, start+Vector2(0,fitted.size.y*0.57), Color("#b8c9df"),maxf(0.85,unit*0.65))
 	return fitted
 
 

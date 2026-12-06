@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 artwork = ExtResource("2")
+wrapper_finish = "violet"
 seam = "pack"
 entrance = "slide"
 seal_seconds = 1.05

@@ -384,14 +384,18 @@ func _run() -> void:
 			if cargo[key].get("guaranteed_foil",false): foil_pack = key
 		check(not foil_pack.is_empty() and mat.wrappers.has(foil_pack),"Opening the booster lost its guaranteed foil pack")
 		if mat.wrappers.has(foil_pack):
-			var pulls: Array = mat.opening.rewards.filter(func(tile): return tile.print_data.key==foil_pack and tile.print_data.foil)
+			var pulls: Array = mat.opening.rewards.filter(func(tile): return tile.print_data.key==foil_pack and tile.print_data.get("guaranteed_foil",false))
 			check(pulls.size()==1,"Guaranteed pack was missing from the displayed box contents")
+			check(mat.hand.items.any(func(row): return row.id==foil_pack and row.get("guaranteed_foil",false)),"The hand dropped the visible foil guarantee")
+			var art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+			check(art.Styles.resolve("pack","neon").wrapper_finish=="violet" and art.Styles.resolve("pack","sunday").wrapper_finish=="pearl" and art.Styles.resolve("pack","roadside").wrapper_finish=="matte","Collection packs lost their authored wrapper finishes")
 			if pulls.is_empty(): quit(1); return
 			click_popup_control(pulls[0])
 			if mat.selected_wrapper!=foil_pack:
 				check(false,"Displayed pack click missed: hovered=%s, pack=%s, disabled=%s" % [mat.gui_get_hovered_control(),pulls[0].name,pulls[0].disabled])
 				quit(1)
 				return
+			check(mat.surface.state.scratch_wrapper.get("guaranteed_foil",false),"The selected sealed pack lost its gold band")
 			await capture("pack-mat",mat)
 			mat.primary_button.pressed.emit()
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)

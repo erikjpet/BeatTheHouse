@@ -1,0 +1,102 @@
+extends RefCounted
+
+# Reflection is printed in the item's local coordinates, beneath the scratch coating.
+# One sampled gradient serves every copy of a finish, including tiny case prints.
+const Profile := preload("res://scripts/ui/scratch_opening_profile.gd")
+const RAMPS := {
+	"prism": ["76eacf00","68f4dc40","91b7ff76","fff3eca0","ffacd96c","ffd98a45","ffd98a00"],
+	"violet": ["9966ed00","ac73fa44","f187e182","fff3ef9c","8cdaff80","a186fa42","a186fa00"],
+	"pearl": ["89d8ca00","79e6cf46","b3f2de7a","ffffedb0","e3c4e979","8ad7d644","8ad7d600"],
+	"gold": ["d1a14800","e8ad4745","ffdf7986","fff8d4b4","f2cd7684","eaa34947","eaa34900"],
+}
+const OFFSETS := [0.0,0.22,0.42,0.49,0.54,0.72,1.0]
+static var textures := {}
+
+
+static func _gradient(kind: String) -> GradientTexture1D:
+	if not textures.has(kind):
+		var gradient := Gradient.new()
+		var colors := PackedColorArray()
+		for hex: String in RAMPS[kind]: colors.append(Color(hex))
+		gradient.offsets = PackedFloat32Array(OFFSETS)
+		gradient.colors = colors
+		var texture := GradientTexture1D.new()
+		texture.width = 128
+		texture.gradient = gradient
+		textures[kind] = texture
+	return textures[kind]
+
+
+static func _light(canvas: CanvasItem, item: Dictionary, still: bool) -> float:
+	if still: return 0.48
+	# CanvasItem retains its drawing until invalidated. Request one idle update per
+	# canvas, even when several finished items share that canvas.
+	if canvas.is_inside_tree() and not canvas.has_meta(&"_foil_redraw") and canvas.is_visible_in_tree() and canvas.get_window().visible:
+		canvas.set_meta(&"_foil_redraw",true)
+		canvas.get_tree().create_timer(0.05,false).timeout.connect(_redraw.bind(weakref(canvas)))
+	var id := str(item.get("vendor_key",item.get("copy_id",item.get("id",item.get("key",item.get("instance_id",""))))))
+	var offset := float(id.hash()%997)/997.0
+	var phase := Time.get_ticks_msec()*0.001/3.6 + offset
+	return 0.50 + 0.64*sin(TAU*phase)
+
+
+static func _redraw(ref: WeakRef) -> void:
+	var canvas := ref.get_ref() as CanvasItem
+	if canvas:
+		canvas.remove_meta(&"_foil_redraw")
+		if canvas.is_inside_tree() and canvas.is_visible_in_tree() and canvas.get_window().visible:
+			canvas.queue_redraw()
+
+
+static func _glaze(canvas: CanvasItem, corners: PackedVector2Array, finish: String, light: float, alpha: float) -> void:
+	# The gradient ends are transparent. UVs outside that interval leave the ink visible.
+	var x := 0.5-(light+0.20)*1.62
+	var uvs := PackedVector2Array([Vector2(x,0.5),Vector2(x+1.62,0.5),Vector2(x+2.27,0.5),Vector2(x+0.65,0.5)])
+	canvas.draw_colored_polygon(corners,Color(1,1,1,alpha),uvs,_gradient(finish))
+
+
+static func _rect_points(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+
+
+static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bool) -> void:
+	if not item.get("foil",false) or not frame.has_area(): return
+	var weight := clampf(minf(frame.size.x,frame.size.y)*0.018,0.85,3)
+	var light := _light(canvas,item,still)
+	_glaze(canvas,_rect_points(frame),"prism",light,0.86)
+	# Two edges of stamped metal remain legible at case size and with Reduce Motion.
+	canvas.draw_line(frame.position,Vector2(frame.end.x,frame.position.y),Color("#a1f1e1"),weight)
+	canvas.draw_line(Vector2(frame.position.x,frame.end.y),frame.end,Color("#cbb8f1"),weight)
+	var center := frame.position+frame.size*Vector2(0.93,0.095)
+	var r := clampf(minf(frame.size.x,frame.size.y)*0.04,1.4,6.4)
+	var facet := PackedVector2Array([center-Vector2(0,r),center+Vector2(r*0.75,0),center+Vector2(0,r),center-Vector2(r*0.75,0)])
+	canvas.draw_colored_polygon(facet,Color("#795b94"))
+	canvas.draw_colored_polygon(PackedVector2Array([facet[0],facet[1],facet[3]]),Color("#e3ffef"))
+
+
+static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0,
+		shift := Vector2.ZERO, angle := 0.0, stretch := Vector2.ONE, pivot := Vector2(0.5,0.5)) -> void:
+	var guaranteed := bool(item.get("guaranteed_foil",false)) and style.seam=="pack"
+	var finish: String = style.wrapper_finish
+	if guaranteed and finish=="matte": finish = "gold"
+	if finish=="matte" or not frame.has_area(): return
+	var panel: PackedVector2Array
+	match style.seam:
+		"bundle": panel = PackedVector2Array([Vector2(0.31,0.24),Vector2(0.66,0.15),Vector2(0.75,0.65),Vector2(0.36,0.77)])
+		"booster": panel = PackedVector2Array([Vector2(0.19,0.42),Vector2(0.95,0.33),Vector2(0.94,0.83),Vector2(0.19,0.94)])
+		_: panel = PackedVector2Array([Vector2(0.055,0.15),Vector2(0.934,0.15),Vector2(0.94,0.89),Vector2(0.05,0.89)])
+	var anchor := frame.position+(pivot+shift)*frame.size
+	for i in panel.size():
+		panel[i] = anchor+((panel[i]-pivot)*frame.size*stretch).rotated(angle)
+	var light := _light(canvas,item,still)
+	_glaze(canvas,panel,finish,light,alpha)
+	if not guaranteed: return
+	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.65),frame.size*Vector2(0.90,0.125))
+	canvas.draw_rect(band,Color(Color("#d7ad5e"),alpha))
+	_glaze(canvas,_rect_points(band),"gold",light,alpha)
+	canvas.draw_line(band.position,Vector2(band.end.x,band.position.y),Color(Color("#fff0af"),alpha),clampf(band.size.y*0.06,0.7,2.0))
+	if frame.size.x>=52:
+		var font := ThemeDB.fallback_font
+		var pixels := clampi(floori(band.size.x/7.7),7,18)
+		var y := band.get_center().y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5
+		canvas.draw_string(font,Vector2(band.position.x,y),"FOIL INSIDE",HORIZONTAL_ALIGNMENT_CENTER,band.size.x,pixels,Color(Color("#3c3024"),alpha))

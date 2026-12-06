@@ -8,9 +8,11 @@ var print_data: Dictionary
 var gear_texture: Texture2D
 var accent: Color
 var number: int
+var still := false
 
 
-func setup(data: Dictionary, ink: Color, index: int) -> void:
+func setup(data: Dictionary, ink: Color, index: int, reduce_motion: bool) -> void:
+	still = reduce_motion
 	print_data = data
 	gear_texture = data.get("icon")
 	if gear_texture: texture_filter = TEXTURE_FILTER_NEAREST
@@ -29,22 +31,12 @@ func setup(data: Dictionary, ink: Color, index: int) -> void:
 
 
 func featured() -> bool:
-	return print_data.get("foil",false) or print_data.get("misprint",false) or print_data.has("icon")
+	return print_data.get("guaranteed_foil",false) or print_data.get("foil",false) or print_data.get("misprint",false) or print_data.has("icon")
 
 
 func face(canvas: Control, area: Rect2) -> Rect2:
 	if not print_data.has("icon"):
-		var art := Art.draw(canvas,print_data,area,false)
-		if print_data.get("box",false) and print_data.get("foil",false) and art.size.x>=32:
-			var band := Rect2(art.position+art.size*Vector2(-0.025,0.64),art.size*Vector2(1.05,0.14))
-			canvas.draw_rect(Rect2(band.position+Vector2(0,2),band.size),Color("#483622"))
-			canvas.draw_rect(band,Color("#e5c879"))
-			canvas.draw_line(band.position,Vector2(band.end.x,band.position.y),Color("#fff1aa"),1)
-			var font_size := clampi(floori(band.size.x/7.5),7,17)
-			var font := canvas.get_theme_default_font()
-			var y := band.get_center().y+(font.get_ascent(font_size)-font.get_descent(font_size))*0.5
-			canvas.draw_string(font,Vector2(band.position.x,y),"FOIL INSIDE",HORIZONTAL_ALIGNMENT_CENTER,band.size.x,font_size,INK)
-		return art
+		return Art.draw(canvas,print_data,area,false,still)
 	var mount := Art.Regions.art_frame(area,Vector2.ONE)
 	canvas.draw_rect(mount,Color("#232e2b"))
 	canvas.draw_rect(mount.grow(-2),VisualStyle.rarity_outline_color(print_data.tier),false,2)
