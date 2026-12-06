@@ -907,7 +907,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		return
 	if choice.begins_with("bulk/"):
 		var result := Pile.sell(run,c.get("pile",[]),int(choice.get_slice("/",2)),int(choice.get_slice("/",1)),resolver)
-		_trade_receipt(run,result)
+		_finish_trade(run,c,result)
 		return
 	if choice in ["buyers", "item", "details", "visitors", "haggle"]:
 		_change_topic(run,choice)
@@ -921,7 +921,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			"Box": result = Stock.buy_box(run,c.id,price,period,Collection.Series.catalog(),resolver)
 			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,Collection.Series.catalog(),resolver)
 			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
-		_trade_receipt(run,result)
+		_finish_trade(run,c,result)
 		return
 	var live := _live_offer(c)
 	var accepting := choice.begins_with("deal/")
@@ -936,7 +936,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
 		if accepting:
 			var message := Stock.buy_box(run, c.id, deal.price, live.period, Collection.Series.catalog(), resolver) if c.side == "Box" else Trade.transact(run, c.id, c.side, deal.price, live.period, Collection.Series.catalog())
-			_trade_receipt(run,message)
+			_finish_trade(run,c,message)
 			return
 		else:
 			for pending: Dictionary in run.pending_triggered_events:
@@ -958,8 +958,24 @@ func _change_topic(run: RunState, topic: String, result := "") -> void:
 	host._refresh_talk_dock()
 
 
-func _trade_receipt(run: RunState, result: String) -> void:
+# The item transfer is authoritative for both listed and negotiated purchases.
+func purchase_delivered(run: RunState, offer: Dictionary) -> bool:
+	match offer.get("side", ""):
+		"Ask": return run.narrative_flags.get(Trade.WALLET, {}).has(offer.id)
+		"Box": return run.narrative_flags.get(Stock.Cargo.CARGO, {}).has(offer.id)
+	return false
+
+
+func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
+	var purchased := purchase_delivered(run, offer)
+	if purchased: run.complete_talk_event_resolution("vince_swap_offer")
 	host._save_new_print_discoveries()
 	_vendor_display(run)
-	_change_topic(run,"receipt",result)
+	if purchased:
+		host._refresh_talk_dock()
+		host._autosave_foundation_run(result)
+	else:
+		_change_topic(run,"receipt",result)
 	host._refresh()
+	if purchased and table_open() and not host.talk_dock.visible:
+		table_view.resume_browsing()

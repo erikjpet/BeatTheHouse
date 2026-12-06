@@ -5776,6 +5776,11 @@ func _refresh_talk_dock() -> void:
 	if not suppress_completed_tutorial_acknowledgement_clear:
 		_clear_completed_tutorial_action_acknowledgements()
 	var entry := run_state.next_pending_talk_event()
+	# Older saves could stop on Vince’s receipt after the item had already transferred.
+	if entry.get("event_id", "") == "vince_swap_offer" and entry.context.get("page", "") == "receipt" \
+			and ticket_desk != null and ticket_desk.purchase_delivered(run_state, entry.context):
+		run_state.complete_talk_event_resolution("vince_swap_offer")
+		entry = run_state.next_pending_talk_event()
 	if entry.is_empty():
 		talk_dock.clear_entry()
 		return

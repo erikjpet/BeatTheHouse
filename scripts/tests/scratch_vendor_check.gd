@@ -196,9 +196,9 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer",previous_choice)
 	check(run.bankroll==before and not Trade.owned(run).has(id),"Stale acceptance spent a new price")
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
-	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").context.page=="receipt","Revised purchase did not settle exactly once in conversation")
-	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
-	desk.open()
+	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
+	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").is_empty(),"Revised purchase did not settle exactly once and end the conversation")
+	check(not app.talk_dock.visible and desk.table_open() and not inspect.visible and fixture.has_focus(),"Purchase failed to return control to the table")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(desk.table_view,"wallet","")
@@ -235,20 +235,26 @@ func _run() -> void:
 	click_fixture(inspect.talk)
 	var box_offer: Dictionary = app.talk_dock.option.choices[0]
 	check(str(box_offer.id).begins_with("trade/Box/"), "Sealed box missing its conversation price")
+	var paid_box_offer := run.pending_talk_event("vince_swap_offer")
 	app._on_talk_dock_choice_requested("vince_swap_offer",box_offer.id)
-	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
-	check(run.narrative_flags[Stock.Cargo.CARGO].has(box),"Sealed purchase lost its wrapper")
+	check(run.narrative_flags[Stock.Cargo.CARGO].has(box) and run.pending_talk_event("vince_swap_offer").is_empty() and not app.talk_dock.visible and fixture.has_focus(),"Sealed purchase failed to deliver the wrapper and return control to the table")
+	# Restore the receipt shape saved by previous versions after a successful purchase.
+	paid_box_offer.context.page = "receipt"
+	run.pending_triggered_events.append(paid_box_offer)
+	var after_purchase := run.bankroll
+	app._refresh_talk_dock()
+	check(run.pending_talk_event("vince_swap_offer").is_empty() and not app.talk_dock.visible and run.bankroll==after_purchase,"An old paid receipt reopened Vince’s conversation or charged again")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
 	await test_trade_pile(app,run,box)
 	var booster_id: String = run.narrative_flags[Stock.BOXES].keys()[0]
 	desk._start_table_talk(booster_id,"Box","item")
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
-	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	check(run.pending_talk_event("vince_swap_offer").is_empty(),"Paying the listed price left a vendor conversation open")
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
 	desk._start_table_talk(id,"Ask","item")
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
-	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	check(run.pending_talk_event("vince_swap_offer").is_empty(),"Paying the listed price left a vendor conversation open")
 	var sealed: Dictionary=Trade.owned(run)[id]
 	var face:=int(desk._definition(sealed.type_id).price)
 	before=run.bankroll
@@ -273,7 +279,7 @@ func _run() -> void:
 	id=run.narrative_flags[Trade.BINDER].keys()[0]
 	desk._start_table_talk(id,"Ask","item")
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
-	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	check(run.pending_talk_event("vince_swap_offer").is_empty(),"Paying the listed price left a vendor conversation open")
 	desk.close_table()
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
