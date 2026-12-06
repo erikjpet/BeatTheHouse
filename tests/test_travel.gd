@@ -64,15 +64,24 @@ func _run() -> void:
 
 
 func _check_practice_exit(app) -> String:
-	app.open_environment_test_menu()
+	app.environment_library_button.pressed.emit()
+	var bus = app.environment_test_menu
+	var route_stop: Button = bus.stops.get_node("small_underground_casino")
+	route_stop.pressed.emit()
+	bus.settings_button.button_pressed = true
+	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.settings.visible or app._environment_test_selected_id(app.environment_test_archetype_option) != "small_underground_casino":
+		return "Night Bus route or trip settings failed to open."
 	app.environment_test_seed_input.text = "LEAVE-HOTSPOT"
-	app._environment_test_select_id(app.environment_test_archetype_option, "small_underground_casino")
-	app._on_environment_test_archetype_selected(app.environment_test_archetype_option.selected)
 	app._environment_test_select_id(app.environment_test_scenario_option, "__none")
 	app._on_environment_test_scenario_selected(app.environment_test_scenario_option.selected)
 	app._environment_test_select_id(app.environment_test_layer_option, "back_room")
-	var spawn: Dictionary = app.start_environment_test_session()
-	if not spawn.get("ok", false):
+	app.environment_test_layer_option.item_selected.emit(app.environment_test_layer_option.selected)
+	for index in app.environment_test_scenario_option.item_count:
+		if app.environment_test_scenario_option.get_item_metadata(index) == "punchline_open_mic_night" and not app.environment_test_scenario_option.is_item_disabled(index):
+			return "Night Bus offered a club scenario for the Crew Back Room."
+	bus.settings_button.button_pressed = false
+	bus.ticket.find_child("VisitStop", true, false).pressed.emit()
+	if app.run_state == null or app.run_state.current_environment.get("current_layer_id") != "back_room":
 		return "Could not start Crew Back Room practice."
 	await process_frame
 	var canvas: PixelSceneCanvas = app.environment_canvas
@@ -90,7 +99,9 @@ func _check_practice_exit(app) -> String:
 	await process_frame
 	if app.environment_test_overlay == null or not app.environment_test_overlay.visible:
 		return "Double-clicking the Crew Back Room exit failed to reopen the environment selector."
-	app.close_environment_test_menu()
+	if not route_stop.button_pressed or app._environment_test_selected_id(app.environment_test_layer_option) != "back_room" or app._environment_test_selected_id(app.environment_test_scenario_option) != "__none" or app.environment_test_seed_input.text != "LEAVE-HOTSPOT":
+		return "Night Bus lost the booked trip when the player used Leave."
+	app.environment_test_back_button.pressed.emit()
 	app.return_to_main_menu()
 	return ""
 

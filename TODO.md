@@ -2,6 +2,9 @@
 
 ## Environment test mode
 
+- [x] Browse the environment catalog from the Night Bus and keep the selected trip when leaving practice.
+- [ ] Trace room events that send established characters back to the Leave hotspot.
+
 - [x] Give practice players enough crew reputation to enter the Punchline’s Crew Back Room through the Hidden Casino.
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
