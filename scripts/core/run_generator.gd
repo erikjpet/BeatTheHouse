@@ -89,6 +89,9 @@ func environment_test_result(run_state: RunState, request: Dictionary) -> Dictio
 		if not bool(override_result.get("ok", false)):
 			return {"ok": false, "errors": JsonCoerceScript._copy_array(override_result.get("errors", []))}
 		options["conditions_prepared"] = true
+	var door_reputation := CrewStateModel.rank_threshold(CrewStateModel.back_room_min_rank())
+	if run_state.crew_reputation() < door_reputation:
+		run_state.crew_change_reputation(door_reputation - run_state.crew_reputation())
 	# Normal generation configures the living town from a deterministic world
 	# graph before selecting/building a room. Practice keeps that exact model
 	# setup, but deliberately does not install the graph as a travel map.

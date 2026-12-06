@@ -13,6 +13,7 @@ func _run() -> void:
 	for failure in library.validation_errors:
 		failures.append(str(failure))
 	_check_crew_escort(library, failures)
+	_check_practice_back_room(library, failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
@@ -108,6 +109,28 @@ func _check_crew_escort(library: ContentLibrary, failures: Array[String]) -> voi
 	if restored.crew_reputation() != run.crew_reputation() \
 			or bool(restored.crew_standing().get("heist_eligibility", {}).get("the_count", false)):
 		failures.append("Entering with an escort granted rank or Count eligibility.")
+
+
+func _check_practice_back_room(library: ContentLibrary, failures: Array[String]) -> void:
+	var player := RunState.new()
+	player.start_new("PUNCHLINE-PRACTICE")
+	var generator := RunGenerator.new(library)
+	var request := {"archetype_id": "small_underground_casino", "layer_id": "club", "scenario_id": "__none"}
+	var room := generator.environment_test_result(player, request)
+	var threshold := CrewStateModel.rank_threshold(CrewStateModel.back_room_min_rank())
+	if not room.get("ok", false) or player.crew_reputation() != threshold or player.crew_trust("crew_rook") != 0:
+		failures.append("Environment practice did not give the player the Crew Back Room's shared reputation threshold.")
+		return
+	var casino := generator.enter_environment_layer(player, "casino")
+	var back_room := generator.enter_environment_layer(player, "back_room")
+	if not casino.get("ok", false) or not back_room.get("ok", false) or back_room.get("access_method") != "crew_rank":
+		failures.append("The practice player could not enter the Crew Back Room from the comedy club using reputation.")
+	player.crew_change_reputation(5)
+	var replacement := RunState.new()
+	replacement.start_new("PUNCHLINE-REROLL")
+	replacement.restore_environment_test_player_state(player.environment_test_player_state())
+	if not generator.environment_test_result(replacement, request).get("ok", false) or replacement.crew_reputation() != player.crew_reputation():
+		failures.append("Changing practice rooms lost or increased the player's earned reputation.")
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:

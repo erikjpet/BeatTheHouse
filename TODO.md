@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+## Environment test mode
+
+- [x] Give practice players enough crew reputation to enter the Punchline’s Crew Back Room through the Hidden Casino.
+
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)

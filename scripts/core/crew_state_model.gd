@@ -99,6 +99,12 @@ static func rank_threshold(rank_id: String) -> int:
 	return 0
 
 
+static func back_room_min_rank() -> String:
+	var unlocks := JsonCoerceScript._copy_dict(config().get("shared_unlocks", {}))
+	var rank := str(unlocks.get("layer_3_min_rank", "made"))
+	return rank if RANK_IDS.has(rank) else "made"
+
+
 static func rank_for_trust(trust: int) -> String:
 	var result := "stranger"
 	for threshold_value in config().get("rank_thresholds", []):

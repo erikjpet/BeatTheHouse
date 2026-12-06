@@ -729,7 +729,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 # and progression histories are deliberately excluded so every requested room
 # can be regenerated from its own seed without carrying hidden generator state.
 func environment_test_player_state() -> Dictionary:
-	var snapshot: Dictionary = {"version": ENVIRONMENT_TEST_PLAYER_STATE_VERSION}
+	var snapshot: Dictionary = {"version": ENVIRONMENT_TEST_PLAYER_STATE_VERSION, "crew_reputation": crew_reputation()}
 	for field_name in ENVIRONMENT_TEST_PLAYER_STATE_FIELDS:
 		var value: Variant = get(field_name)
 		snapshot[field_name] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
@@ -744,6 +744,8 @@ func restore_environment_test_player_state(snapshot: Dictionary) -> bool:
 			continue
 		var value: Variant = snapshot[field_name]
 		set(field_name, value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value)
+	if snapshot.has("crew_reputation"):
+		crew_change_reputation(int(snapshot["crew_reputation"]) - crew_reputation())
 	invalidate_inventory_effect_cache()
 	return true
 
@@ -17967,8 +17969,7 @@ static func _normalize_private_layer_access(environment: Dictionary) -> void:
 			continue
 		value["requires_current_access"] = true
 		value["locked_reason"] = "Rook keeps this door for made company or people he escorts."
-		var configured_rank := str(JsonCoerceScript._copy_dict(CrewStateModelScript.config().get("shared_unlocks", {})).get("layer_3_min_rank", "made"))
-		if not CrewStateModelScript.RANK_IDS.has(configured_rank): configured_rank = "made"
+		var configured_rank := CrewStateModelScript.back_room_min_rank()
 		value["access_paths"] = [{"method": "crew_rank", "min_crew_rank": configured_rank}, {"method": "rook_escort", "flags_any": ["rook_escort_punchline_back_room"]}]
 	environment["layer_transitions"] = transitions
 
