@@ -237,6 +237,8 @@ var actor_route_time := 0.0
 var person_transits: Dictionary = {}
 var person_transit_ids: Array[String] = []
 var settled_person_objects_cache: Dictionary = {}
+var person_transit_members: Dictionary = {}
+var person_transit_manifest_ready := false
 var person_transit_room_key := ""
 var drunk_distortion_overlay: DrunkDistortionOverlay
 var drunk_effect_mode: String = "distortion"
@@ -6237,7 +6239,7 @@ func _rebuild_scene_object_cache() -> void:
 func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
 	var interactable_objects: Array = snapshot.get("interactable_objects", [])
 	var objects: Array = []
-	if not interactable_objects.is_empty():
+	if snapshot.has("interactable_objects"):
 		objects = _objects_from_interactable_records(interactable_objects)
 		# The composed interaction catalog is the room. It already contains ordinary
 		# environment records and scenario additions with their final shared-plane
@@ -6448,13 +6450,29 @@ func _objects_from_interactable_records(records: Array) -> Array:
 func _sync_person_transits() -> void:
 	var room_key := _person_transit_snapshot_key(foundation_snapshot)
 	var current_settled := _settled_person_objects(foundation_scene_objects)
-	if room_key != person_transit_room_key or reduce_motion:
+	# A late, filtered or rejected interaction catalog is not a population
+	# change. Only a change in committed physical membership can start a walk.
+	var previous_members := person_transit_members
+	var had_manifest := person_transit_manifest_ready
+	var manifest: Variant = foundation_snapshot.get("object_manifest")
+	person_transit_manifest_ready = manifest is Dictionary and manifest.get("rows") is Array
+	person_transit_members = {}
+	for row in manifest.rows if person_transit_manifest_ready else []:
+		if row is Dictionary and row.get("active", false) and row.get("physical", false):
+			person_transit_members[str(row.get("instance_object_id", row.get("object_id", "")))] = true
+	if room_key != person_transit_room_key or reduce_motion or not had_manifest or not person_transit_manifest_ready:
 		person_transit_room_key = room_key
 		person_transits.clear()
 		person_transit_ids.clear()
-		actor_route_started_at_cache.clear()
 		settled_person_objects_cache = current_settled
 		return
+	for object_id in person_transit_ids.duplicate():
+		var transit: Dictionary = person_transits[object_id]
+		var member_id := _person_manifest_id(transit.settled_object)
+		if (transit.kind == "arrival" and (not current_settled.has(object_id) or not person_transit_members.has(member_id))) \
+				or (transit.kind == "departure" and (current_settled.has(object_id) or person_transit_members.has(member_id))):
+			person_transits.erase(object_id)
+			person_transit_ids.erase(object_id)
 	var arrivals: Array[String] = []
 	var departures: Array[String] = []
 	for id_value in current_settled.keys():
@@ -6466,11 +6484,13 @@ func _sync_person_transits() -> void:
 			person_transits.erase(object_id)
 			person_transit_ids.erase(object_id)
 			continue
-		if not settled_person_objects_cache.has(object_id) and not person_transits.has(object_id):
+		var member_id := _person_manifest_id(current_settled[object_id])
+		if person_transit_members.has(member_id) and not previous_members.has(member_id) and not person_transits.has(object_id):
 			arrivals.append(object_id)
 	for id_value in settled_person_objects_cache.keys():
 		var object_id := str(id_value)
-		if not current_settled.has(object_id) and not person_transits.has(object_id):
+		var member_id := _person_manifest_id(settled_person_objects_cache[object_id])
+		if previous_members.has(member_id) and not person_transit_members.has(member_id) and not current_settled.has(object_id) and not person_transits.has(object_id):
 			departures.append(object_id)
 	arrivals.sort()
 	departures.sort()
@@ -6495,6 +6515,11 @@ func _sync_person_transits() -> void:
 			var departing := _copy_dictionary(transit.get("settled_object", {}))
 			_apply_person_transit_fields(departing, transit)
 			foundation_scene_objects.append(departing)
+
+
+func _person_manifest_id(object_data: Dictionary) -> String:
+	var member_id := str(object_data.get("manifest_object_id", ""))
+	return str(object_data.get("id", "")) if member_id.is_empty() else member_id
 
 
 func _person_transit_snapshot_key(snapshot: Dictionary) -> String:

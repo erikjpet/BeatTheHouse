@@ -40,7 +40,9 @@ func _run() -> void:
 	app.autosave_slot_id = "test_travel"
 	var failure: String
 	if arguments.is_empty():
-		failure = await _check_practice_exit(app)
+		failure = _check_resident_movement(app)
+		if failure.is_empty():
+			failure = await _check_practice_exit(app)
 		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
@@ -61,6 +63,45 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_resident_movement(app) -> String:
+	app.open_environment_test_menu()
+	app.environment_test_seed_input.text = "NIGHT-PASSENGERS"
+	app.environment_test_menu.stops.get_node("bar").pressed.emit()
+	app._environment_test_select_id(app.environment_test_scenario_option, "__none")
+	var started: Dictionary = app.start_environment_test_session()
+	if not started.get("ok", false):
+		return "Could not open the Bar for the resident movement check."
+	var canvas: PixelSceneCanvas = app.environment_canvas
+	var patron := "character:dot"
+	if not canvas.settled_person_objects_cache.has(patron) or not canvas.person_transit_ids.is_empty():
+		return "Opening the Bar sent established residents to Leave."
+	var room: Dictionary = app._environment_view_snapshot()
+	var awaiting_catalog := room.duplicate(true)
+	awaiting_catalog["interactable_objects"] = []
+	canvas.render_environment_snapshot(awaiting_catalog)
+	if not canvas.person_transit_ids.is_empty():
+		return "A pending interaction catalog made Bar residents depart."
+	canvas.render_environment_snapshot(room)
+	if not canvas.person_transit_ids.is_empty():
+		return "Restoring interactions made Bar residents walk in again."
+
+	# Exercise the same projection boundary with one actual membership change.
+	var absent := room.duplicate(true)
+	var member_id: String = canvas.settled_person_objects_cache[patron].manifest_object_id
+	absent.object_manifest.rows = absent.object_manifest.rows.filter(func(row): return row.instance_object_id != member_id)
+	absent.interactable_objects = absent.interactable_objects.filter(func(record): return record.object_id != patron)
+	canvas.render_environment_snapshot(absent)
+	if canvas.person_transit_ids != [patron] or canvas.person_transits[patron].kind != "departure":
+		return "Removing Dot from the room roster should animate only her departure."
+	canvas.actor_route_time += 30.0
+	canvas._advance_person_transits()
+	canvas.render_environment_snapshot(room)
+	if canvas.person_transit_ids != [patron] or canvas.person_transits[patron].kind != "arrival":
+		return "Adding Dot to the room roster should animate only her arrival."
+	app.return_to_main_menu()
+	return ""
 
 
 func _check_practice_exit(app) -> String:

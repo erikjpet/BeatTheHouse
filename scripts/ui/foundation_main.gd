@@ -793,6 +793,7 @@ var game_coach_refresh_phase := 0
 var tutorial_guardrail_dialogue_reconcile_active := false
 var pending_action_panel_object: Dictionary = {}
 var _room_catalog_publication: Array = []
+var _room_catalog_owner := ""
 var interactable_object_catalog_cache: Array = []
 var interactable_object_catalog_cache_valid := false
 var interactable_object_catalog_cache_key := ""
@@ -8563,7 +8564,7 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 		"presented_bankroll_hold_active", "presented_money_withheld", "presented_money_feedback", "presented_money_push_currency",
 		"presented_bankroll_game_id", "presented_bankroll_action_id",
 		"money_feedback_pending", "money_feedback_push_currency", "money_feedback_run_id",
-		"_room_catalog_publication", "interactable_object_catalog_cache", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key", "interactable_object_view_cache", "interactable_object_view_cache_valid", "interactable_object_view_cache_key",
+		"_room_catalog_publication", "_room_catalog_owner", "interactable_object_catalog_cache", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key", "interactable_object_view_cache", "interactable_object_view_cache_valid", "interactable_object_view_cache_key",
 		"meta_session_active", "meta_session_location_id", "meta_last_panel_message", "dev_game_test_mode", "dev_environment_test_mode",
 		"environment_pause_started_msec", "environment_paused_total_msec", "environment_clock_epoch_offset_msec", "talk_dock_avoid_sync_active", "item_found_talk_dock_suspended",
 		"current_game", "current_game_state_key", "game_exit_settle_active", "last_game_exit_final_projection_rendered",
@@ -13744,8 +13745,21 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	parent.add_child(run_report_screen)
 
 
+func _current_room_catalog_owner() -> String:
+	return "%d:%d" % [run_state.get_instance_id(), run_state.room_presentation_revision()] if run_state != null else ""
+
+
 func room_catalog_snapshot() -> Array:
-	return _room_catalog_publication.duplicate(true)
+	return _room_catalog_publication.duplicate(true) if _room_catalog_owner == _current_room_catalog_owner() else []
+
+
+func _install_room_catalog(records: Array) -> void:
+	_room_catalog_publication = records
+	_room_catalog_owner = _current_room_catalog_owner()
+	interactable_object_catalog_cache = records.duplicate(true)
+	interactable_object_catalog_cache_key = _interactable_object_cache_key()
+	interactable_object_catalog_cache_valid = true
+	interactable_object_view_cache_valid = false
 
 
 func _room_action_authority_available() -> bool:
@@ -13762,11 +13776,7 @@ func _room_action_authority_available() -> bool:
 
 func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) -> void:
 	if run_state != null and library != null and _is_meta_session():
-		_room_catalog_publication = _meta_interactable_object_view_list()
-		interactable_object_catalog_cache = _room_catalog_publication.duplicate(true)
-		interactable_object_catalog_cache_key = _interactable_object_cache_key()
-		interactable_object_catalog_cache_valid = true
-		interactable_object_view_cache_valid = false
+		_install_room_catalog(_meta_interactable_object_view_list())
 		return
 	if _prepare_room_presentation_sources(restored_scenario) and _prepare_room_presentation_game_sources():
 		_publish_room_presentation_catalog()
@@ -13793,9 +13803,7 @@ func _prepare_room_presentation_sources(restored_scenario: Dictionary = {}) -> b
 		if finalized.is_empty():
 			finalized = run_state.scenario_finalize_installed_environment(library, JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_context", {})))
 		if not bool(finalized.get("ok", false)):
-			_room_catalog_publication = []
-			interactable_object_catalog_cache_valid = false
-			interactable_object_view_cache_valid = false
+			_install_room_catalog([])
 			var errors := JsonCoerceScript._copy_array(finalized.get("errors", []))
 			_show_message(str(errors[0]) if not errors.is_empty() else "The delivery room could not be prepared safely.")
 			return false
@@ -13810,9 +13818,7 @@ func _prepare_room_presentation_sources(restored_scenario: Dictionary = {}) -> b
 		_autosave_foundation_run("Venue situation changed.")
 	var room_events := run_state.prepare_new_room_event_membership_for_publication(library)
 	if not bool(room_events.get("ok", false)):
-		_room_catalog_publication = []
-		interactable_object_catalog_cache_valid = false
-		interactable_object_view_cache_valid = false
+		_install_room_catalog([])
 		var event_errors := JsonCoerceScript._copy_array(room_events.get("errors", []))
 		_show_message(str(event_errors[0]) if not event_errors.is_empty() else "The room's new event could not be prepared safely.")
 		return false
@@ -13835,9 +13841,7 @@ func _prepare_room_presentation_game_source(game_id: String) -> bool:
 		return true
 	var prepared: Dictionary = game.prepare_environment_presentation_boundary(run_state, run_state.current_environment)
 	if not bool(prepared.get("ok", false)):
-		_room_catalog_publication = []
-		interactable_object_catalog_cache_valid = false
-		interactable_object_view_cache_valid = false
+		_install_room_catalog([])
 		var errors := JsonCoerceScript._copy_array(prepared.get("errors", []))
 		_show_message(str(errors[0]) if not errors.is_empty() else "That room's game objects could not be prepared safely.")
 		return false
@@ -13845,14 +13849,11 @@ func _prepare_room_presentation_game_source(game_id: String) -> bool:
 
 
 func _publish_room_presentation_catalog() -> void:
-	_room_catalog_publication = EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
+	var records: Array = EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
 		EnvironmentInteractionControllerScript.prepare_room_catalog_at_boundary(self)
-	).duplicate(true)
-	EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(self, _room_catalog_publication)
-	interactable_object_catalog_cache = _room_catalog_publication.duplicate(true)
-	interactable_object_catalog_cache_valid = true
-	interactable_object_catalog_cache_key = _interactable_object_cache_key()
-	interactable_object_view_cache_valid = false
+	)
+	_install_room_catalog(records)
+	EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(self, records)
 
 
 func _refresh_venue_scenario_cycle_at_boundary() -> bool:
@@ -13861,9 +13862,7 @@ func _refresh_venue_scenario_cycle_at_boundary() -> bool:
 	var changed := generator.refresh_current_venue_scenario_cycle(run_state)
 	if not bool(changed.get("ok", false)):
 		_scenario_cycle_publication_failed = true
-		_room_catalog_publication = []
-		interactable_object_catalog_cache_valid = false
-		interactable_object_view_cache_valid = false
+		_install_room_catalog([])
 		var errors := JsonCoerceScript._copy_array(changed.get("errors", []))
 		_show_message(str(errors[0]) if not errors.is_empty() else "The venue situation could not change safely.")
 		return false
@@ -19651,7 +19650,9 @@ func _cheat_dock_model_key(game_state: Dictionary) -> String:
 
 
 func _render_environment_canvas_snapshot() -> void:
-	if environment_canvas != null:
+	# Focus and offer changes can request a redraw between installing the room
+	# and publishing its catalog. The publication boundary renders the complete pair.
+	if environment_canvas != null and _room_catalog_owner == _current_room_catalog_owner():
 		_apply_environment_canvas_snapshot(_environment_view_snapshot())
 
 
