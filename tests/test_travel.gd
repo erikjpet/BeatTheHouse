@@ -40,7 +40,9 @@ func _run() -> void:
 	app.autosave_slot_id = "test_travel"
 	var failure: String
 	if arguments.is_empty():
-		failure = _check_expired_scenario_reentry(app)
+		failure = await _check_practice_exit(app)
+		if failure.is_empty():
+			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
 			failure = _check_roadside_map_scout(app)
 		if failure.is_empty():
@@ -59,6 +61,38 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_practice_exit(app) -> String:
+	app.open_environment_test_menu()
+	app.environment_test_seed_input.text = "LEAVE-HOTSPOT"
+	app._environment_test_select_id(app.environment_test_archetype_option, "small_underground_casino")
+	app._on_environment_test_archetype_selected(app.environment_test_archetype_option.selected)
+	app._environment_test_select_id(app.environment_test_scenario_option, "__none")
+	app._on_environment_test_scenario_selected(app.environment_test_scenario_option.selected)
+	app._environment_test_select_id(app.environment_test_layer_option, "back_room")
+	var spawn: Dictionary = app.start_environment_test_session()
+	if not spawn.get("ok", false):
+		return "Could not start Crew Back Room practice."
+	await process_frame
+	var canvas: PixelSceneCanvas = app.environment_canvas
+	var door := canvas.global_rect_for_object("travel:leave")
+	if not door.has_area():
+		return "The Crew Back Room is missing its practice exit hotspot."
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.double_click = pressed
+		click.position = door.get_center()
+		click.global_position = click.position
+		root.push_input(click, true)
+	await process_frame
+	if app.environment_test_overlay == null or not app.environment_test_overlay.visible:
+		return "Double-clicking the Crew Back Room exit failed to reopen the environment selector."
+	app.close_environment_test_menu()
+	app.return_to_main_menu()
+	return ""
 
 
 func _play_and_save(app) -> String:

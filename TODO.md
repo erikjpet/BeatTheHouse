@@ -3,6 +3,7 @@
 ## Environment test mode
 
 - [x] Give practice players enough crew reputation to enter the Punchline’s Crew Back Room through the Hidden Casino.
+- [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 

@@ -217,6 +217,12 @@ static func _gather_live_records(host: Variant) -> Array:
 			"focus_rect": host._interaction_rect_for_object("travel:%s" % str(travel_choice.get("id", "")), host.CONTEXT_MODE_TRAVEL, travel_index),
 		})
 	before_travel_objects.append_array(delivery_interactable_objects(host, delivery_occupied))
+	var street_choices: Array = []
+	if _room_has_authorized_exit(host.run_state.current_environment):
+		if host._is_environment_test_session():
+			before_travel_objects.append(travel_leave_interactable_object(host))
+		else:
+			street_choices = travel_choices
 	var result: Array = _array(host.EnvironmentInteractionViewModelScript.interactable_object_view_list(host.run_state, host.library, {
 		"run_failed_without_recovery": failed,
 		"failed_reason": failed_reason,
@@ -236,7 +242,7 @@ static func _gather_live_records(host: Variant) -> Array:
 		"shopkeeper_label": host._shopkeeper_label(),
 		"shop_description": host._shop_description(),
 		"before_travel_objects": before_travel_objects,
-		"travel_choices": _authorized_room_exit_choices(host.run_state.current_environment, travel_choices),
+		"travel_choices": street_choices,
 		"direct_room_exit": host._local_parent_home_door_travel_choice(host._parent_home_parent_target_id()),
 		"travel_risk_summary": Callable(host, "_travel_risk_summary"),
 		"travel_preview_summary": Callable(host, "_travel_preview_summary"),
@@ -251,16 +257,16 @@ static func _gather_live_records(host: Variant) -> Array:
 # room (for example every destination is currently closed). They must not mint
 # an unsealed door and invalidate otherwise valid room geometry. The global map
 # remains available; ordinary sealed exits and initial construction are unchanged.
-static func _authorized_room_exit_choices(environment: Dictionary, choices: Array) -> Array:
+static func _room_has_authorized_exit(environment: Dictionary) -> bool:
 	var rows := _array(_dict(environment.get("object_manifest", {})).get("rows", []))
 	if rows.is_empty():
-		return choices
+		return true
 	for value in rows:
 		var row := _dict(value)
 		var identity := str(row.get("presentation_object_id", row.get("object_id", "")))
 		if identity == "travel:leave" and bool(row.get("active", true)) and bool(row.get("physical", true)):
-			return choices
-	return []
+			return true
+	return false
 
 
 static func compile_room_catalog_at_boundary(host: Variant) -> Array:
