@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/scratch_opening_profile.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/booster_box.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+artwork = ExtResource("2")
+seam = "booster"
+entrance = "lift"
+seal_seconds = 1.32
+pull_seconds = 1
+special_hold = 0.54
+seal_cue = "scratch_box_pop"
+accent = Color(0.61, 0.81, 0.73, 1)

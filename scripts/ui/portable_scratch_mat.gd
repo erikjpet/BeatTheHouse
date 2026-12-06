@@ -25,6 +25,7 @@ var wrappers := {}
 var selected_wrapper := ""
 var wrapper_generation := 0
 var primary_button := Button.new()
+var next_pull := Button.new()
 var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
@@ -97,7 +98,10 @@ func install(app) -> void:
 	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	opening_scroll.add_child(opening)
-	opening.opened.connect(_render_opening)
+	opening.opened.connect(_opening_finished)
+	opening.beat_changed.connect(_render_opening)
+	opening.sound.connect(func(cue: String, receipt: String):
+		host._play_environment_audio_cue(cue,-6.0,"scratch_ticket_machine",{"receipt_id":receipt}))
 	opening.selected.connect(_choose_reward)
 	body.add_child(surface)
 	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -115,6 +119,11 @@ func install(app) -> void:
 	cash.text = "Cash in winners"
 	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
 	footer.add_child(cash)
+	MatStyle.button(next_pull)
+	next_pull.text = "Next pull"
+	next_pull.hide()
+	next_pull.pressed.connect(opening.next_pull)
+	footer.add_child(next_pull)
 	MatStyle.button(primary_button,true)
 	primary_button.pressed.connect(_primary_pressed)
 	footer.add_child(primary_button)
@@ -127,7 +136,8 @@ func install(app) -> void:
 func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		set_input_as_handled()
-		if opening_scroll.visible and not opening.complete: opening.finish()
+		if opening_scroll.visible and opening.review>=0: opening.close_review()
+		elif opening_scroll.visible and not opening.complete: opening.finish()
 		elif browsing_hand: hide()
 		else: _return_to_hand()
 
@@ -145,7 +155,8 @@ func _fit_window() -> void:
 
 func _primary_pressed() -> void:
 	if opening_scroll.visible:
-		if opening.complete: _return_to_hand()
+		if opening.review>=0: opening.close_review()
+		elif opening.complete: _return_to_hand()
 		else: opening.finish()
 	elif primary_action == "open_scratch_wrapper":
 		_open_wrapper(wrapper_generation)
@@ -362,7 +373,9 @@ func present_opening(bag: Dictionary, result: Dictionary) -> void:
 	_list()
 	heading.text = str(bag.display_name)
 	_render_opening()
-	primary_button.grab_focus()
+	if next_pull.visible: next_pull.grab_focus()
+	elif not opening.rewards.is_empty(): opening.rewards.front().grab_focus()
+	else: primary_button.grab_focus()
 
 
 func _render_opening() -> void:
@@ -371,13 +384,29 @@ func _render_opening() -> void:
 	cash.hide()
 	primary_action = ""
 	primary_button.show()
-	primary_button.text = "Show hand" if opening.complete else "Skip animation"
-	if not opening.complete:
-		status.text = "Opening…"
-	elif opening.product == "pack":
-		status.text = "Choose a ticket to scratch."
+	next_pull.visible = not opening.complete and opening.current<opening.rewards.size()
+	if opening.review>=0:
+		primary_button.text = "Back to contents"
+		status.text = "Collectible added to your inventory."
+		primary_button.grab_focus()
+	elif opening.complete:
+		primary_button.text = "Show hand"
+		status.text = "Choose a pull to inspect."
 	else:
-		status.text = "Collectible added. Choose a sealed pack to inspect."
+		primary_button.text = "Reveal all"
+		if opening.current<0:
+			match opening.style.seam:
+				"booster": status.text = "Lift the lid ↑"
+				"bundle": status.text = "Slide the sleeve →"
+				_: status.text = "Tear the foil →"
+		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
+		else: status.text = "Laying out the contents."
+
+
+func _opening_finished() -> void:
+	_render_opening()
+	if opening_scroll.visible and not opening.rewards.is_empty():
+		opening.rewards.front().grab_focus()
 
 
 func _choose_reward(key: String) -> void:
@@ -392,6 +421,7 @@ func _choose_reward(key: String) -> void:
 
 
 func _clear_opening() -> void:
+	next_pull.hide()
 	opening_scroll.hide()
 	opening.clear()
 

@@ -346,11 +346,38 @@ func _run() -> void:
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
 		check(mat.opening_scroll.visible and mat.opening.product=="booster" and mat.opening.rewards.size()==5,"Booster did not lay out four packs and its collectible")
 		if not mat.opening.complete:
+			await process_frame
+			await RenderingServer.frame_post_draw
+			if mat.opening.current<0:
+				var center: Vector2 = mat.opening.get_global_transform()*(mat.opening.size*0.5)
+				var press := InputEventMouseButton.new()
+				press.position = center
+				press.global_position = center
+				press.button_index = MOUSE_BUTTON_LEFT
+				press.pressed = true
+				mat.push_input(press,true)
+				check(mat.opening.holding_seal,"The carton lid did not take the drag")
+				var lift := InputEventMouseMotion.new()
+				lift.relative = Vector2(0,-52)
+				lift.position = center+lift.relative
+				lift.global_position = lift.position
+				lift.button_mask = MOUSE_BUTTON_MASK_LEFT
+				mat.push_input(lift,true)
+				press.position = lift.position
+				press.global_position = lift.position
+				press.pressed = false
+				mat.push_input(press,true)
+				check(not mat.opening.holding_seal and mat.opening.motion.is_running(),"Releasing a partial lid drag did not resume the opening")
 			while mat.opening.motion and mat.opening.progress<0.44: await process_frame
 			await capture("booster-opening",mat)
 			if not mat.opening.complete: await mat.opening.opened
 		await capture("booster-contents",mat)
 		var item_tile = mat.opening.rewards.back()
+		var pull_count: int = cargo.size()
+		click_popup_control(item_tile)
+		check(mat.opening.review==mat.opening.rewards.size()-1 and cargo.size()==pull_count,"Inspecting the box collectible changed its contents")
+		mat.primary_button.pressed.emit()
+		check(mat.opening.complete and mat.opening.review<0,"Collectible inspection did not return to the opened box")
 		check(item_tile.print_data.tier==loot[0].meta_collection.tier and item_tile.print_data.title==app.ticket_desk.mat.resolver.item_definition(loot[0].meta_collection.itemdef_id).display_name and item_tile.gear_texture!=null,"Booster revealed a different collectible or lost its artwork")
 		mat.surface.surface_action.emit("open_scratch_wrapper",generation,false)
 		for key: String in packs:
@@ -371,6 +398,22 @@ func _run() -> void:
 			check(minted.size()==2 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce two untouched prints with its foil")
 			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
 			if not mat.opening.complete:
+				mat.next_pull.pressed.emit()
+				check(mat.opening.current==0 and not mat.opening.complete,"Advancing the seal did not start the first actual pull")
+				await process_frame
+				await RenderingServer.frame_post_draw
+				var held_index: int = mat.opening.current
+				var hold := InputEventMouseButton.new()
+				hold.position = mat.opening.get_global_transform()*(mat.opening.size*0.5)
+				hold.global_position = hold.position
+				hold.button_index = MOUSE_BUTTON_LEFT
+				hold.pressed = true
+				mat.push_input(hold,true)
+				check(mat.opening.holding_pull and not mat.opening.motion.is_running(),"Holding a pull did not stop its reveal for inspection")
+				hold.pressed = false
+				hold.canceled = true
+				mat.push_input(hold,true)
+				check(mat.opening.current==held_index and mat.opening.motion.is_running(),"Canceling a hold skipped the pull")
 				while mat.opening.motion and mat.opening.progress<0.42: await process_frame
 				await capture("pack-opening",mat)
 				mat.primary_button.pressed.emit()

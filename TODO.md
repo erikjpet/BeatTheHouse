@@ -27,6 +27,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
+- [x] Redesign pack, bundle, and booster openings with [reusable opening profiles](docs/design/scratch_openings.md), individual reveals, and a selectable contents sheet.
+
 - [x] Fix missed clicks and taps at the case, binder, wallet and scratch hand. Support selecting a hand item by its attribute card and backing out of each table interaction.
 
 - [x] Show the printed prize and slide the finished ticket into Wins or Duds before reopening the hand. Hover or focus a hand item to spread its neighbors and read its attributes.

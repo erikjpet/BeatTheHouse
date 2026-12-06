@@ -5,7 +5,7 @@ const PACK_SIZE := 2
 const LEGACY := "legacy"
 const SETS := {
 	"roadside": {"name":"Roadside Lottery", "code":1, "tint":Color("#fff0c6"), "titles":["two_fer","lucky_7s","mile_marker","pit_stop_gold"]},
-	"neon": {"name":"Neon Nights", "code":2, "tint":Color("#f8a8ec"), "titles":["tic_tac_gold","high_roller_holdem","neon_sevens","last_call"]},
+	"neon": {"name":"Neon Nights", "opening_styles":{"pack":"neon_pack"}, "code":2, "tint":Color("#f8a8ec"), "titles":["tic_tac_gold","high_roller_holdem","neon_sevens","last_call"]},
 	"sunday": {"name":"Sunday Edition", "code":3, "tint":Color("#a6e2df"), "titles":["crossword_corner","bonus_bingo","golden_vault","double_feature"]},
 }
 const PRINTS := {
