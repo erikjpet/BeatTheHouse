@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PAPER := Reward.PAPER
@@ -45,7 +46,7 @@ static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent
 
 
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
-	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool) -> void:
+	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear) -> void:
 	var w := extent.x
 	var h := extent.y
 	var n := rewards.size()
@@ -70,7 +71,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
 	if index<0:
 		var box := Wrapper.display_bounds(extent)
-		if seal>0.45:
+		if seal>0.45 and not cut:
 			var emergence := smoothstep(0.45,0.96,seal)
 			var first_pull: Reward = rewards[0]
 			var aspect := Reward.Art.physical_size(first_pull.print_data) if not first_pull.print_data.has("icon") else Vector2.ONE
@@ -82,7 +83,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			if style.entrance=="turn": _back(c,stock,accent)
 			else: first_pull.face(c,Rect2(-stage_size*0.5,stage_size))
 			c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still)
+		if not cut: Wrapper.draw(c,style,box,1.0,smoothstep(0.51,0.84,seal),wrapper,sealed_count,still)
 		return
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)
@@ -99,6 +100,12 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var show_back := turns and enter<0.5
 	position = position.lerp(destination,leave)
 	var scale := lerpf(1.0,minf(34.0/frame.size.x,20.0/frame.size.y),leave)
+	if cut and index==0 and not inspecting and phase<0.20:
+		var emerge := smoothstep(0,0.20,phase)
+		var packet := Reward.Art.Regions.art_frame(Wrapper.display_bounds(extent),style.artwork.get_size())
+		var seam := packet.position+packet.size*Vector2(0.5,Tear.SEAM_Y)
+		position = seam.lerp(position,emerge)
+		scale *= lerpf(0.06,1.0,emerge)
 	c.draw_set_transform(position,angle,Vector2(scale*scale_x,scale))
 	c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.5))
 	if show_back:

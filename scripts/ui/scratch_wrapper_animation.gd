@@ -26,31 +26,6 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, bounds: Rect2, 
 	var tint := ItemArt.Series.tint({"series":series})
 	var ink := Color(tint,alpha)
 	match product:
-		"pack":
-			var seam := PackedVector2Array()
-			for i in 15:
-				seam.append(Vector2(i/14.0,0.115 + (0.012 if i%2==0 else -0.009) - i*0.0015))
-			var body := seam.duplicate()
-			body.append_array(PackedVector2Array([BOTTOM_RIGHT,BOTTOM_LEFT]))
-			_piece(canvas,texture,frame,body,ink)
-			ItemArt.stamp(canvas,product,series,frame,alpha)
-			ItemArt.Finish.wrapper(canvas,item,style,frame,still,alpha)
-			# The torn end lifts first. The joined end stays on the printed seam
-			# until the tear reaches it, with each strip sampling its original ink.
-			var lift := clampf((frame.position.y-42)/maxf(1,frame.size.y),0.0,0.14)
-			for i in seam.size()-1:
-				var a := seam[i]
-				var b := seam[i+1]
-				var strip := PackedVector2Array([Vector2(a.x,0),Vector2(b.x,0),b,a])
-				var points := PackedVector2Array()
-				for uv in strip:
-					var free := smoothstep(0.0,0.12,open*1.12-uv.x)
-					var slack := maxf(0,open-uv.x)
-					var curl := Vector2(0.64*slack+0.025*free,-lift*free*(0.45+0.55*slack))
-					points.append(frame.position+(uv+curl)*frame.size)
-				canvas.draw_colored_polygon(points,ink,strip,texture)
-				if open>a.x:
-					canvas.draw_line(points[3],points[2],Color(0.96,0.85,0.65,alpha),1.1,true)
 		"bundle":
 			if open>0.0:
 				# The exposed pack edges follow the number of sealed children granted.

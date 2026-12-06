@@ -5,12 +5,15 @@ signal selected(key: String)
 signal beat_changed
 signal sound(cue: String, receipt: String)
 
+const PackFace := preload("res://scripts/ui/scratch_pack_face.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Stage := preload("res://scripts/ui/scratch_opening_stage.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
 const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const SPREAD_SECONDS := 0.45
 
+var face := PackFace.new()
+var tear: PackFace.Tear
 var product := ""
 var series := ""
 var wrapper: Dictionary
@@ -37,12 +40,15 @@ var click := preload("res://scripts/ui/table_click.gd").new()
 
 
 func _ready() -> void:
+	add_child(face)
+	face.hide()
 	resized.connect(_layout)
 	accessibility_name = "Pack opening"
 
 
-func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool) -> void:
+func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: bool, cut: PackFace.Tear) -> void:
 	clear()
+	tear = cut
 	wrapper = bag
 	still = reduce_motion
 	product = bag.product
@@ -117,6 +123,8 @@ func close_review() -> void:
 
 
 func clear() -> void:
+	face.hide()
+	tear = null
 	if motion: motion.kill()
 	motion = null
 	holding_pull = false
@@ -257,8 +265,13 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	draw_texture_rect(Felt,Rect2(Vector2.ZERO,size),false)
 	if product.is_empty(): return
+	var seal := clampf(elapsed/style.seal_seconds,0,1)
+	if tear and current<0:
+		var frame := Reward.Art.Regions.art_frame(Stage.Wrapper.display_bounds(_extent()),style.artwork.get_size())
+		face.display(frame,wrapper,tear,still,smoothstep(0.51,1.0,seal))
+	else: face.hide()
 	if review<0 and current==rewards.size():
 		Stage.heading(self,size.x,"%s  ·  %d pulls" % [Reward.Art.Series.name_of(series),rewards.size()],accent)
 	else:
 		Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,
-			clampf(elapsed/style.seal_seconds,0,1),sealed_count,accent,review>=0,wrapper,still)
+			seal,sealed_count,accent,review>=0,wrapper,still,tear)

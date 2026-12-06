@@ -134,6 +134,21 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 	return {"definition":definition,"item":rolled,"packs":children}
 
 
+static func _pack_roll_key(bag: Dictionary) -> String:
+	return str(bag.get("opening_seed","%s/%d" % [bag.rng_seed,roll_instance(bag)]))
+
+
+# Reading the finish rolls does not generate prizes, claim tickets or advance RNG.
+static func pack_foils(bag: Dictionary) -> Array[bool]:
+	var key := _pack_roll_key(bag)
+	var guaranteed_index := RunState.text_to_seed(key+"/foil") % Series.PACK_SIZE
+	var flags: Array[bool] = []
+	for i in Series.PACK_SIZE:
+		var natural := RunState.text_to_seed("pack/%s/%d/ink" % [key,i]) % 40 == 0
+		flags.append(natural or (bag.get("guaranteed_foil",false) and i==guaranteed_index))
+	return flags
+
+
 static func mint_pack(bag: Dictionary) -> Array:
 	var series := str(bag.get("series",Series.LEGACY))
 	var pool := Series.titles(series).duplicate()
@@ -142,8 +157,8 @@ static func mint_pack(bag: Dictionary) -> Array:
 	var result := []
 	var number := roll_instance(bag)
 	var seed_key := "%s/%d" % [bag.rng_seed, number]
-	var roll_key := str(bag.get("opening_seed", seed_key))
-	var foil_index := RunState.text_to_seed(roll_key + "/foil") % Series.PACK_SIZE
+	var roll_key := _pack_roll_key(bag)
+	var foils := pack_foils(bag)
 	for i in Series.PACK_SIZE:
 		var id := "pack/%s/%d" % [seed_key, i]
 		var roll := "pack/%s/%d" % [roll_key, i]
@@ -156,7 +171,7 @@ static func mint_pack(bag: Dictionary) -> Array:
 		var ticket: Dictionary = module._roll_ticket(definition, rng, 0, id, false)
 		# Keep serials in the original three-number blocks for saved wrapper identities.
 		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
-			"series": series, "collection": Series.name_of(series), "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": (bag.get("guaranteed_foil", false) and i == foil_index) or RunState.text_to_seed(roll + "/ink") % 40 == 0}, true)
+			"series": series, "collection": Series.name_of(series), "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
 		result.append(ticket)
 	return result

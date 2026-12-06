@@ -29,7 +29,7 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### Bags, packs, and boxes
 
-- [x] Manually tear foil packs, slide bundle sleeves and lift box lids. Grant the contents when the player finishes the gesture.
+- [x] Rip a foil pack across its top seal from either corner by mouse, touch or keyboard. A narrow slit leaks light based on its rolled foil finishes. Slide bundle sleeves and lift box lids. Grant the contents when the player finishes the gesture.
 
 - [x] Carry foil finishes from the opening to the hand, vendor table, scratch mat and framed display. Give variant wrappers their own reflection and preserve the foil guarantee on the sealed pack.
 

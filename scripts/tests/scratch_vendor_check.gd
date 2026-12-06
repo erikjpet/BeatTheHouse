@@ -396,26 +396,53 @@ func _run() -> void:
 			await capture("pack-mat",mat)
 			mat.primary_button.pressed.emit()
 			await process_frame
-			drag_seal(mat,-0.4,true)
-			check(mat.seal.fraction==0 and cargo.has(foil_pack),"Pulling against the tear opened a pack")
-			drag_seal(mat,0.5,true)
-			check(mat.seal.fraction>0 and mat.seal.fraction<1 and mat.seal.visible and cargo.has(foil_pack),"Touch failed to tear the pack partway")
+			await trace_pack(mat,PackedVector2Array([Vector2(0.07,0.68),Vector2(0.98,0.68)]))
+			await trace_pack(mat,PackedVector2Array([Vector2(0.50,0.10),Vector2(0.98,0.10)]))
+			await trace_pack(mat,PackedVector2Array([Vector2(0.04,0.10),Vector2(0.98,0.72)]))
+			check(mat.seal.fraction==0 and cargo.has(foil_pack),"A body, center or off-seam swipe opened the pack")
+			var finishes := preload("res://scripts/core/scratch_ticket_collection.gd")
+			for glow_example: Array in [["golden/0",false,0],["golden/4",false,1],["golden/4",true,2]]:
+				var seeded: Dictionary = cargo[foil_pack].duplicate()
+				seeded.merge({"opening_seed":glow_example[0],"guaranteed_foil":glow_example[1]},true)
+				var actual := finishes.mint_pack(seeded).filter(func(ticket): return ticket.foil).size()
+				check(actual==glow_example[2] and finishes.pack_foils(seeded).count(true)==actual,"Preview tier differs from seeded pack finishes")
+			seal_key(mat,KEY_LEFT)
+			check(mat.seal.fraction>0 and mat.seal.fraction<1 and mat.seal.tear.side==-1,"The keyboard could not start from the right crimp")
+			seal_key(mat,KEY_ESCAPE)
+			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
+			mat.primary_button.pressed.emit()
+			await process_frame
+			var bend := PackedVector2Array([Vector2(0.06,0.10),Vector2(0.28,0.14),Vector2(0.45,0.075)])
+			await trace_pack(mat,bend)
+			var cut = mat.seal.tear
+			var partial_cut: float = cut.progress
+			check(partial_cut>0 and partial_cut<1 and mat.seal.visible and cargo.has(foil_pack),"Pausing a top seam consumed the pack")
+			check(absf(cut.height_at(0.28)-0.14)<0.01 and absf(cut.height_at(0.45)-0.075)<0.01,"The crimp lost the player's curved path")
+			bend.reverse()
+			await trace_pack(mat,bend)
+			check(is_equal_approx(partial_cut,mat.seal.fraction),"Dragging toward the starting corner advanced the tear")
 			seal_key(mat,KEY_ESCAPE)
 			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a partial tear consumed the pack")
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
 			mat.primary_button.pressed.emit()
 			await process_frame
-			drag_seal(mat,1.0,true)
+			var route := PackedVector2Array([Vector2(0.96,0.10),Vector2(0.84,0.081),Vector2(0.70,0.113),Vector2(0.56,0.138),Vector2(0.43,0.115)])
+			await trace_pack(mat,route)
+			check(mat.seal.visible and cargo.has(foil_pack),"Releasing a curved tear opened the pack early")
+			var final_cut = mat.seal.tear
+			await trace_pack(mat,PackedVector2Array([route[-1],Vector2(0.31,0.079),Vector2(0.18,0.103),Vector2(0.035,0.132)]))
+			check(mat.opening.tear==final_cut,"The reveal lost the player's tear")
 			if mat.seal.visible:
 				check(false,"Completing the touch tear failed to open the pack")
 				quit(1)
 				return
 			var minted: Array = Trade.owned(run).values().filter(func(t): return t.get("source_vendor_key","")==foil_pack)
+			check(final_cut.foil_count==minted.filter(func(t): return t.foil).size(),"The glow differed from the actual ticket finishes")
 			check(minted.size()==2 and minted.any(func(t): return t.foil) and minted.all(func(t): return Trade.condition(t)=="Untouched"),"Opened pack did not produce two untouched prints with its foil")
 			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
 			if not mat.opening.complete:
-				mat.next_pull.pressed.emit()
-				check(mat.opening.current==0 and not mat.opening.complete,"Advancing the seal did not start the first actual pull")
+				if mat.opening.current<0: mat.next_pull.pressed.emit()
+				check(mat.opening.current==0 and not mat.opening.complete,"The opened pack did not lead into its first actual pull")
 				await process_frame
 				await RenderingServer.frame_post_draw
 				var held_index: int = mat.opening.current
@@ -858,10 +885,34 @@ func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
 
 
 # Positional input goes through the actual mat Window and focused GUI control.
+func trace_pack(mat, points: PackedVector2Array) -> void:
+	var frame: Rect2 = mat.seal._frame()
+	var transform: Transform2D = mat.seal.get_global_transform()
+	var finger := InputEventScreenTouch.new()
+	finger.index = 0
+	finger.position = transform*(frame.position+frame.size*points[0])
+	finger.pressed = true
+	mat.push_input(finger,true)
+	for i in range(1,points.size()):
+		var drag := InputEventScreenDrag.new()
+		drag.index = finger.index
+		drag.position = transform*(frame.position+frame.size*points[i])
+		drag.relative = drag.position-finger.position
+		mat.push_input(drag,true)
+		finger.position = drag.position
+		await process_frame
+		if not mat.seal.visible: break
+	finger.pressed = false
+	mat.push_input(finger,true)
+
 func drag_seal(mat, amount: float, touch: bool) -> void:
 	var path: Rect2 = mat.seal._path()
 	var start: Vector2 = mat.seal.get_global_transform()*mat.seal.grip_position()
 	var delta: Vector2 = path.size*amount
+	if mat.seal.tear:
+		var frame: Rect2 = mat.seal._frame()
+		start = mat.seal.get_global_transform()*(frame.position+frame.size*Vector2(0.035,0.104))
+		delta = Vector2.RIGHT*frame.size.x*0.94*amount
 	if touch:
 		var finger := InputEventScreenTouch.new()
 		finger.index = 0
