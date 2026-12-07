@@ -19,6 +19,8 @@ var seal := preload("res://scripts/ui/scratch_wrapper_seal.gd").new()
 var opening_scroll := ScrollContainer.new()
 var opening := preload("res://scripts/ui/scratch_product_opening.gd").new()
 var pending_print_discoveries := {}
+var pack_followups: Array[String] = []
+var scratch_pull := Button.new()
 var show_hand := Button.new()
 var browsing_hand := true
 var filing: Tween
@@ -80,6 +82,12 @@ func install(app) -> void:
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	filed.add_theme_color_override("font_color",VisualStyle.SOFT)
 	picker.add_child(filed)
+	MatStyle.button(scratch_pull)
+	scratch_pull.text = "Scratch ticket"
+	scratch_pull.hide()
+	scratch_pull.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	scratch_pull.pressed.connect(func(): _choose_reward(opening.current_ticket()))
+	picker.add_child(scratch_pull)
 	MatStyle.button(show_hand)
 	show_hand.text = "Show hand"
 	show_hand.pressed.connect(_return_to_hand)
@@ -218,6 +226,7 @@ func _primary_pressed() -> void:
 		_action(primary_action,0,false)
 
 func open_mat() -> void:
+	pack_followups.clear()
 	_reset_lift()
 	travel.clear()
 	_stop_filing()
@@ -280,6 +289,9 @@ func _return_to_hand() -> void:
 
 
 func _browse(message: String) -> void:
+	for id: String in pack_followups:
+		_announce_pull(id)
+	pack_followups.clear()
 	var origins := _placements()
 	var landing: bool = filing != null and not host.user_settings.reduce_motion
 	_reset_lift()
@@ -573,14 +585,19 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	else: primary_button.grab_focus()
 
 
+func _announce_pull(id: String) -> void:
+	if pending_print_discoveries.has(id):
+		host.ticket_desk.announce_discoveries([pending_print_discoveries[id]])
+		pending_print_discoveries.erase(id)
+
+
 func _render_opening() -> void:
 	for index in mini(opening.current + 1, opening.rewards.size()):
 		var id: String = opening.rewards[index].print_data.key
-		if pending_print_discoveries.has(id):
-			host.ticket_desk.announce_discoveries([pending_print_discoveries[id]])
-			pending_print_discoveries.erase(id)
+		_announce_pull(id)
 	filed.hide()
 	show_hand.hide()
+	scratch_pull.visible = not opening.current_ticket().is_empty()
 	cash.hide()
 	primary_action = ""
 	primary_button.show()
@@ -595,6 +612,7 @@ func _render_opening() -> void:
 	else:
 		primary_button.text = "Reveal all"
 		if opening.current<0: status.text = "Seal opened."
+		elif scratch_pull.visible: status.text = "Tap the ticket to scratch it, or reveal the next pull."
 		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
 		else: status.text = "Laying out the contents."
 
@@ -611,13 +629,18 @@ func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vec
 
 
 func _choose_reward(key: String) -> void:
-	if not opening_scroll.visible or not opening.complete: return
+	if key.is_empty() or not opening_scroll.visible: return
+	if not opening.complete and not opening.can_scratch(key): return
 	var index := ids.find(key)
 	if index<0 and wrappers.has(key): index = ids.size()+wrappers.keys().find(key)
 	if index<0:
 		_return_to_hand()
 		return
 	var origins := _placements()
+	if opening.product == "pack":
+		for tile in opening.rewards:
+			var id := str(tile.print_data.key)
+			if id != key and ids.has(id): pack_followups.append(id)
 	_clear_opening()
 	_select(index,origins)
 
@@ -636,7 +659,8 @@ func _restore_inspection() -> void:
 
 
 func _clear_opening() -> void:
-	pending_print_discoveries.clear()
+	if pack_followups.is_empty(): pending_print_discoveries.clear()
+	scratch_pull.hide()
 	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
@@ -794,8 +818,21 @@ func _after_file(face: Dictionary) -> void:
 		else:
 			filing.tween_method(_file_progress,0.0,1.0,0.72).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		filing.tween_interval(0.30)
-		filing.finished.connect(_browse.bind(result),CONNECT_ONE_SHOT)
+		filing.finished.connect(_finish_filing.bind(result),CONNECT_ONE_SHOT)
 	host._refresh()
+
+
+func _finish_filing(result: String) -> void:
+	if not pack_followups.is_empty():
+		var id: String = pack_followups.pop_front()
+		_list()
+		var index := ids.find(id)
+		if index >= 0:
+			_stop_filing()
+			_announce_pull(id)
+			_select(index)
+			return
+	_browse(result)
 
 
 func _file_progress(progress: float) -> void:
@@ -833,6 +870,7 @@ func _put_away() -> void:
 
 func _visibility() -> void:
 	if not visible and game!=null and not mat.is_empty():
+		pack_followups.clear()
 		_stop_filing()
 		_reset_lift()
 		travel.clear()

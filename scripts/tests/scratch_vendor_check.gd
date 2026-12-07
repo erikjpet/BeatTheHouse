@@ -535,14 +535,22 @@ func _run() -> void:
 				hold.canceled = true
 				mat.push_input(hold,true)
 				check(mat.opening.current==held_index and mat.opening.motion.is_running(),"Canceling a hold skipped the pull")
-				while mat.opening.motion and mat.opening.progress<0.42: await process_frame
+				await process_frame
+				await RenderingServer.frame_post_draw
+				var pulled := str(mat.opening.rewards[0].print_data.key)
+				check(mat.opening.current == 0 and mat.scratch_pull.visible, "The first pull must offer scratching before the next reveal.")
 				await capture("pack-opening",mat)
+				click_fixture_at(mat.opening.get_global_transform() * mat.opening.drawn_ticket_rect.get_center(),mat)
+				check(not mat.opening_scroll.visible and mat._active_id() == pulled, "Tapping the exposed ticket must put that exact print on the mat.")
+				if mat.opening_scroll.visible:
+					quit(1)
+					return
+				mat.show_hand.pressed.emit()
+			else:
+				await capture("pack-contents",mat)
 				mat.primary_button.pressed.emit()
-			if not mat.opening.complete: await mat.opening.opened
 			check(is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "The pack should announce just its newly acquired print")
-			await capture("pack-contents",mat)
 			check(minted.all(func(t): return app.meta_collection_service.ticket_shelf().discoveries.get(Trade.variant_key(t), false)), "Pack pulls must count as acquired prints")
-			mat.primary_button.pressed.emit()
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
 			await capture("mat-hand",mat)
@@ -772,9 +780,14 @@ func _run() -> void:
 			check(popup_count == new_home_variants.size(), "The home pack announced %d discoveries for %d new variants" % [popup_count, new_home_variants.size()])
 			await process_frame
 			await capture("pack-compact",mat)
+			var other_print := str(mat.opening.rewards[0].print_data.key)
 			var home_print := str(mat.opening.rewards[1].print_data.key)
 			click_popup_control(mat.opening.rewards[1])
 			check(mat._active_id()==home_print and not mat.opening_scroll.visible,"Selecting a revealed ticket did not focus its original print")
+			mat.primary_button.pressed.emit()
+			if mat.filing: await mat.filing.finished
+			check(mat._active_id() == other_print and not mat.browsing_hand, "Filing a pack pull must bring its untouched sibling straight to the mat.")
+			check(app.meta_collection_service.ticket_shelf().copies[home_print].get("settled",false) and Trade.condition(app.meta_collection_service.ticket_shelf().copies[other_print]) == "Untouched", "Scratching one pull changed the other print.")
 			mat.show_hand.pressed.emit()
 			app.meta_collection_service.load()
 			var copies: Dictionary = app.meta_collection_service.ticket_shelf().copies

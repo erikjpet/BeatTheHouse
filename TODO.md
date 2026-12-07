@@ -21,6 +21,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Give each home its own ticket shelf mount. Scratch an exposed pack pull immediately and bring the next untouched ticket to the mat after filing.
+
 - [x] Give the five pack-exclusive scratch games their own reveal symbols, prize keys and play-field artwork.
 
 - [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.

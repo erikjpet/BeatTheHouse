@@ -41,6 +41,8 @@ var review_motion: Tween
 var review_mix := 0.0
 var motion: Tween
 var skip_target := -1.0
+var drawn_ticket := ""
+var drawn_ticket_rect := Rect2()
 var holding_pull := false
 var down_msec := 0
 var click := preload("res://scripts/ui/table_click.gd").new()
@@ -125,8 +127,31 @@ func _grip_pack(event: InputEvent, tile: Reward) -> void:
 	pack_gripped.emit(tile.print_data.key,pointer,tile.get_global_transform()*event.position,(event.position-art.position)/art.size)
 
 
+func current_ticket() -> String:
+	if product != "pack" or current < 0 or current >= rewards.size(): return ""
+	return str(rewards[current].print_data.key)
+
+
+func can_scratch(key: String) -> bool:
+	if product != "pack" or key.is_empty(): return false
+	for i in mini(current + 1, rewards.size()):
+		if rewards[i].print_data.key == key: return true
+	return false
+
+
+func _ticket_at(point: Vector2) -> String:
+	if product != "pack" or current < 0 or current >= rewards.size(): return ""
+	if drawn_ticket == current_ticket() and drawn_ticket_rect.has_point(point): return drawn_ticket
+	for i in current:
+		var slot := Stage.rail_center(_extent(),i,rewards.size(),current)
+		if rewards[i].thumbnail(slot).grow(4).has_point(point): return str(rewards[i].print_data.key)
+	return ""
+
+
 func placements() -> Dictionary:
 	var result := {}
+	if not drawn_ticket.is_empty() and drawn_ticket == current_ticket() and drawn_ticket_rect.has_area():
+		result[drawn_ticket] = {"item":rewards[current].print_data,"pose":Travel.print_pose(get_global_transform(),drawn_ticket_rect)}
 	var view := (get_parent() as Control).get_global_rect()
 	for tile in rewards:
 		if not tile.visible or not view.intersects(tile.get_global_transform()*tile.art_rect()): continue
@@ -137,7 +162,7 @@ func placements() -> Dictionary:
 
 
 func _choose(index: int) -> void:
-	if not complete: return
+	if not complete and not can_scratch(str(rewards[index].print_data.key)): return
 	if review >= 0:
 		close_review()
 		return
@@ -182,6 +207,8 @@ func clear() -> void:
 	if motion: motion.kill()
 	motion = null
 	holding_pull = false
+	drawn_ticket = ""
+	drawn_ticket_rect = Rect2()
 	click.reset()
 	for tile in rewards:
 		remove_child(tile)
@@ -312,11 +339,12 @@ func _layout() -> void:
 		tile.scale = Vector2.ONE*sheet_scale
 		tile.z_index = 1 if gear and review_mix>0 else 0
 		tile.modulate.a = 1.0 if gear else 1.0-0.74*review_mix
-		tile.disabled = not complete
-		tile.focus_mode = FOCUS_ALL if complete else FOCUS_NONE
+		var selectable := complete or can_scratch(str(tile.print_data.key))
+		tile.disabled = not selectable
+		tile.focus_mode = FOCUS_ALL if selectable else FOCUS_NONE
 		# Once put back, the moving collectible must not cover the next pack's hit target.
 		var returning_gear := gear and review < 0 and review_mix > 0.0
-		tile.mouse_filter = MOUSE_FILTER_STOP if complete and not returning_gear else MOUSE_FILTER_IGNORE
+		tile.mouse_filter = MOUSE_FILTER_STOP if selectable and not returning_gear else MOUSE_FILTER_IGNORE
 	queue_redraw()
 
 
@@ -330,7 +358,8 @@ func _gui_input(event: InputEvent) -> void:
 		click.completed(event)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		accept_event()
-		var tapped := click.completed(event,"pull")
+		var key := _ticket_at(event.position)
+		var tapped := click.completed(event,key if not key.is_empty() else "pull")
 		if event.pressed and not event.canceled and motion and current>=0 and current<rewards.size():
 			down_msec = Time.get_ticks_msec()
 			holding_pull = true
@@ -342,7 +371,8 @@ func _gui_input(event: InputEvent) -> void:
 					_play_from(elapsed)
 					return
 			if tapped:
-				if review>=0: close_review()
+				if not key.is_empty(): selected.emit(key)
+				elif review>=0: close_review()
 				else: next_pull()
 
 
@@ -357,5 +387,6 @@ func _draw() -> void:
 	if current==rewards.size():
 		Stage.heading(self,size.x,"%s  ·  %d pulls" % [Reward.Art.Series.name_of(series),rewards.size()],accent)
 	else:
-		Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,
+		drawn_ticket = current_ticket()
+		drawn_ticket_rect = Stage.draw(self,_extent(),style,series,rewards,review if review>=0 else current,0.58 if review>=0 else phase,
 			seal,sealed_count,accent,review>=0,wrapper,still,tear,sleeve_side,quality)
