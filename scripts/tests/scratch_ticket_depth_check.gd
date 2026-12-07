@@ -44,9 +44,12 @@ func _run() -> void:
 	machine = env.game_states.scratch_tickets
 	machine.scalper_present = true
 	var heat := run.suspicion_level()
-	game.advance_line(run, env, 9.7, true, 0)
+	game.advance_line(run, env, 9.7, true, 9700)
+	var security := game.surface_state(run, env)
+	check(security.alarm_tick_msec == 9700 and security.queue_heat == heat + 9, "Queue alarm missed an applied Heat gain")
 	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
 	machine = env.game_states.scratch_tickets
+	check(game.surface_state(run, env).alarm_tick_msec < 0, "Leaving the queue left the alarm active")
 	check(machine.line == "" and is_equal_approx(float(machine.wait_fraction), 0.7), "Leaving erased fractional Heat")
 	machine.scalper_present = false
 	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
@@ -251,6 +254,7 @@ func test_windows(game: ScratchTicketsGame, run: RunState, machine: Dictionary, 
 	restored.from_dict(run.to_dict())
 	var room := restored.current_environment
 	var continued := game.surface_state(restored, room, game.restored_surface_ui_state(restored, room))
+	check(continued.alarm_tick_msec < 0, "Continue replayed a queue alarm")
 	check(continued.restock_started_msec < 0 and continued.restock_event_count == machine.restock_event_count, "Continue replayed or lost the last supply check")
 
 

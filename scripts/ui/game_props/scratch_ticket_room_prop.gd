@@ -38,6 +38,11 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 		canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + pulse * 0.8, C_GOLD)
 	if not bool(object_data.get("hide_prop_text", false)):
 		canvas.draw_string(canvas.get_theme_default_font(), marquee.position + Vector2(2.0, marquee.size.y * 0.70), "LUCKY ROAD", HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 4.0, 7, Color("#fff4da"))
+	var camera := marquee.position + Vector2(marquee.size.x * 0.86, marquee.size.y * 0.70)
+	canvas.draw_rect(Rect2(camera - Vector2(4, 3), Vector2(9, 6)), Color("#b3b9ac"))
+	canvas.draw_circle(camera, 2.5, Color("#13232d"))
+	canvas.draw_circle(camera, 1.2, C_GREEN)
+	canvas.draw_circle(camera + Vector2(6, 2), 1.3, C_GOLD)
 	var glass := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.09, cabinet.size.y * 0.16), Vector2(cabinet.size.x * 0.57, cabinet.size.y * 0.50))
 	canvas.draw_rect(glass, Color("#070a10"))
 	canvas.draw_rect(glass, Color(C_GLASS.r, C_GLASS.g, C_GLASS.b, 0.18))

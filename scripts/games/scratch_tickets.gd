@@ -12,7 +12,7 @@ const FoilRendererScript := preload("res://scripts/games/scratch_ticket_foil_ren
 const MatRenderer := preload("res://scripts/games/scratch_mat_renderer.gd")
 const MaskScript := preload("res://scripts/games/scratch_ticket_mask.gd")
 const MachineRendererScript := preload("res://scripts/games/scratch_ticket_machine_renderer.gd")
-const DELIVERY_VAN_LEAD_MINUTES := 12
+const FEEDER_LEAD_MINUTES := 12
 const TicketMarket := preload("res://scripts/core/scratch_ticket_market.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE
@@ -91,6 +91,8 @@ const CROSSWORD_PUZZLE_FAMILIES := [
 ]
 const CROSSWORD_PUZZLE_CYCLE := 140
 const CROSSWORD_LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+var _alarm_run_id := 0
+var _alarm_tick_msec := -1
 var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
 
@@ -106,6 +108,7 @@ func gameplay_model() -> String:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	machine.erase("restock_started_msec")
+	_alarm_tick_msec = -1
 	machine["watched_restock"] = int(machine.get("restock_cursor_absolute_minute", -1))
 	if str(machine.get("line","")).is_empty():
 		machine.line = "behind" if _vince_first(machine) else "front"
@@ -117,7 +120,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 		if int(slot.get("remaining", 0)) > 0:
 			MaskScript.prime(_ticket_type(str(slot.get("type_id", ""))))
 	var result := super.enter(run_state, environment)
-	result["message"] = "The scratcher vending machine hums beside %s's sales counter. Every second in line adds Heat. Take your order to the inventory mat to scratch it." % _redeemer_label(environment)
+	result["message"] = "The scratcher vending machine hums beside %s's sales counter. The camera tracks the queue. Each second in line adds Heat. Take your order to the inventory mat to scratch it." % _redeemer_label(environment)
 	result["scratch_stock_count"] = stock.size()
 	result["scratch_stock_available"] = _stock_total(machine)
 	result["scratch_scalper_present"] = bool(machine.get("scalper_present", false))
@@ -189,7 +192,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"restock_event_count": int(machine.get("restock_event_count", 0)),
 		"restock_result": _restock_result(machine),
 		"restock_started_msec": int(machine.get("restock_started_msec", -1)) if int(ui_state.get("scratch_settled_restock", -1)) != int(machine.get("watched_restock", -1)) else -1,
-		"delivery_van_visible": bool(machine.get("delivery_van_visible", false)),
+		"feeder_ready": bool(machine.get("feeder_ready", false)),
+		"queue_heat": run_state.suspicion_level() if run_state != null else 0,
+		"alarm_tick_msec": _alarm_tick_msec if run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty() else -1,
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -327,10 +332,11 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			var position := str(machine.get("line", ""))
 			if position == "checkout":
 				return GameModule.surface_command({"message": "Collect your tickets from the tray."})
+			_alarm_tick_msec = -1
 			machine["observed_boundary"] = int(machine.get("delivery_boundary", -1))
 			machine["line"] = ("behind" if _vince_first(machine) else "front") if position.is_empty() else ""
 			_write_machine_state(environment, machine, run_state, false)
-			return GameModule.surface_command({"environment_changed": true, "message": "Left the line." if machine.line == "" else "Waiting behind Vince · +1 Heat/sec" if machine.line == "behind" else "First in line · +1 Heat/sec"})
+			return GameModule.surface_command({"environment_changed": true, "message": "Left the line." if machine.line == "" else "The queue camera can see you behind Vince." if machine.line == "behind" else "First in line. The camera has you in frame."})
 		"scratch_compact_machine", "scratch_compact_ticket":
 			var tab_state := ui_state.duplicate(false)
 			tab_state["scratch_compact_tab"] = "machine" if surface_action.ends_with("machine") else "ticket"
@@ -2074,24 +2080,24 @@ func _stamp_roll(run: RunState, environment: Dictionary, slot: Dictionary, ticke
 	_stamp_ticket_origin(ticket, environment)
 
 
-func _update_delivery_van(run: RunState, environment: Dictionary, machine: Dictionary, at_cabinet: bool) -> bool:
+func _update_feeder_ready(run: RunState, environment: Dictionary, machine: Dictionary, at_cabinet: bool) -> bool:
 	var boundary := int(machine.get("next_restock_absolute_minute", -1))
 	var remaining := boundary - run.game_clock_minutes
 	var visible_now := false
-	if at_cabinet and int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 and remaining > 0 and remaining <= DELIVERY_VAN_LEAD_MINUTES:
-		# The driver follows the existing delivery roll. Checking the light cannot advance it.
-		if int(machine.get("van_checked_boundary", -1)) != boundary:
+	if at_cabinet and int(run.narrative_flags.get("scratch_market_version", 1)) >= 3 and remaining > 0 and remaining <= FEEDER_LEAD_MINUTES:
+		# Preview the same seeded stock check without advancing the shelf RNG.
+		if int(machine.get("feeder_checked_boundary", -1)) != boundary:
 			var delivery := run.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), boundary])
-			machine["van_has_delivery"] = restock_count_for_roll(delivery.randi_range(0, 99)) > 0
-			machine["van_checked_boundary"] = boundary
-		if machine.get("van_has_delivery", false):
+			machine["feeder_has_stock"] = restock_count_for_roll(delivery.randi_range(0, 99)) > 0
+			machine["feeder_checked_boundary"] = boundary
+		if machine.get("feeder_has_stock", false):
 			for slot: Dictionary in machine.stock:
 				if int(slot.remaining) < int(slot.capacity):
 					visible_now = true
 					break
-	if visible_now == bool(machine.get("delivery_van_visible", false)):
+	if visible_now == bool(machine.get("feeder_ready", false)):
 		return false
-	machine["delivery_van_visible"] = visible_now
+	machine["feeder_ready"] = visible_now
 	return true
 
 
@@ -2129,7 +2135,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		changed = true
 		if int(machine.get("last_restock_stocked_count", 0)) > 0:
 			learn_schedule(run, environment, machine)
-	changed = _update_delivery_van(run, environment, machine, at_cabinet) or changed
+	changed = _update_feeder_ready(run, environment, machine, at_cabinet) or changed
 	var line := str(machine.get("line", ""))
 	if at_cabinet and not line.is_empty() and int(machine.get("delivery_boundary", -1)) > int(machine.get("observed_boundary", -1)):
 		learn_schedule(run, environment, machine)
@@ -2145,7 +2151,10 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		var whole := floori(seconds + 0.000001)
 		machine["wait_fraction"] = maxf(0, seconds - whole)
 		if whole > 0:
-			run.add_suspicion("scratch_wait", whole, "behavior", false, {"source_id": "scratch_queue"})
+			var applied := run.add_suspicion("scratch_wait", whole, "behavior", false, {"source_id": "scratch_queue"})
+			if applied > 0:
+				_alarm_run_id = run.get_instance_id()
+				_alarm_tick_msec = now_msec
 			changed = true
 	if float(machine.get("checkout_seconds",0.0)) > 0.0:
 		machine["checkout_seconds"] = maxf(0, float(machine.get("checkout_seconds", 0.0)) - delta)
