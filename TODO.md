@@ -34,6 +34,7 @@
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors. Keep the last inspected item’s graph while browsing.
 - [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Keep booster boxes, two-pack bundles, packs, and loose tickets at their physical sizes relative to one another on Vince’s table and in inspection.
+- [x] Carry those proportions onto the scratch mat as packs come out of cartons and bundles, tickets slide out of packs, and pulls move into the hand.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

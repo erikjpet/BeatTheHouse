@@ -1,6 +1,7 @@
 extends Button
 
 const Art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+const THUMBNAIL_SIZE := Vector2(34,20)
 const PAPER := Color("#eadcc2")
 const INK := Color("#2e302e")
 const MUTED := Color("#515746")
@@ -34,6 +35,19 @@ func featured() -> bool:
 	return print_data.get("guaranteed_foil",false) or print_data.get("foil",false) or print_data.get("misprint",false) or print_data.has("icon")
 
 
+func display_frame(area: Rect2, units_to_pixels := INF) -> Rect2:
+	if print_data.has("icon"): return Art.Regions.art_frame(area,Vector2.ONE)
+	# A pull is a loose ticket or a pack. Reserve room for the largest print
+	# in every pocket so smaller prints and packs keep their relative sizes.
+	var zoom := minf(units_to_pixels,minf(area.size.x,area.size.y)/Art.TICKET_LONG_EDGE)
+	var dimensions := Art.physical_size(print_data)*zoom
+	return Rect2(area.get_center()-dimensions*0.5,dimensions)
+
+
+func thumbnail(center := Vector2.ZERO) -> Rect2:
+	return display_frame(Rect2(center-THUMBNAIL_SIZE*0.5,THUMBNAIL_SIZE))
+
+
 func face(canvas: Control, area: Rect2) -> Rect2:
 	if not print_data.has("icon"):
 		return Art.draw(canvas,print_data,area,false,still)
@@ -61,8 +75,7 @@ func art_rect() -> Rect2:
 	var paper := Rect2(Vector2(4,3),size-Vector2(9,10))
 	var label_height := minf(85,paper.size.y*0.48)
 	var area := Rect2(paper.position+Vector2(13,23),Vector2(paper.size.x-26,maxf(12,paper.size.y-label_height-29)))
-	var aspect := Vector2.ONE if print_data.has("icon") else Art.physical_size(print_data)
-	return Art.Regions.art_frame(area,aspect)
+	return display_frame(area)
 
 
 func _draw() -> void:

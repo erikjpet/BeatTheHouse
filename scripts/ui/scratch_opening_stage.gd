@@ -5,6 +5,8 @@ const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PAPER := Reward.PAPER
 const MARK := Color("#c1b587")
+# The raised lid reaches above the carton's closed artwork frame.
+const OPEN_CARTON := Rect2(0,-0.40,1,1.40)
 
 
 static func caption(c: Control, rect: Rect2, value: String, pixels: int, ink: Color) -> void:
@@ -45,20 +47,37 @@ static func shedding_packet(extent: Vector2, style, time: float, side: int) -> R
 	return packet
 
 
+static func _pull_zoom(parking: Rect2) -> float:
+	var carton := Reward.Art.package_size(Reward.Art.Styles.resolve("booster"))*OPEN_CARTON.size
+	# Leave room for both halves of the bundle after its sleeve slides off.
+	var width := maxf(carton.x,Reward.Art.PACKAGE_LENGTH.bundle*2.1)
+	return minf(parking.size.x/width,parking.size.y/carton.y)
+
+
+static func _parked_frame(parking: Rect2, style, side: int, zoom: float) -> Rect2:
+	var bounds := OPEN_CARTON
+	if style.seam=="bundle":
+		var stack := Rect2(Wrapper.stack_offset(1.0,side),Vector2.ONE)
+		var sleeve := Rect2(stack.position+Wrapper.sleeve_offset(1.0,side),Vector2.ONE)
+		bounds = stack.merge(sleeve)
+	var dimensions := Reward.Art.package_size(style)*zoom
+	return Rect2(parking.get_center()-bounds.get_center()*dimensions,dimensions)
+
+
 static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewards: Array,
-		index: int, seal: float, phase: float, cut: Tear) -> void:
+		index: int, seal: float, phase: float, cut: Tear, zoom: float) -> void:
 	var packet := Wrapper.frame_for(extent,style)
+	var packet_zoom := packet.size.y/Reward.Art.package_size(style).y
 	var space := arena.size.min(Vector2(480,302))
-	var area := Rect2(-space*0.5,space)
 	var mouth := packet.position+packet.size*Vector2(0.5,maxf(Tear.HIGH,cut.height_at(0.5))+0.018)
 	# Paint back to front. The actual torn face above this canvas masks the
 	# hidden portions of both tickets until the wrapper slides clear of them.
 	for i in range(rewards.size()-1,maxi(0,index)-1,-1):
 		var tile: Reward = rewards[i]
-		var stock := Reward.Art.Regions.art_frame(area,Reward.Art.physical_size(tile.print_data))
+		var stock := tile.display_frame(Rect2(-arena.size*0.5,arena.size),zoom)
 		var sideways := stock.size.x>stock.size.y
 		var packed_size := Vector2(stock.size.y,stock.size.x) if sideways else stock.size
-		var fit := minf(packet.size.x*0.80/packed_size.x,packet.size.y*0.75/packed_size.y)
+		var fit := minf(packet_zoom/zoom,minf(packet.size.x*0.80/packed_size.x,packet.size.y*0.75/packed_size.y))
 		var packed_center := mouth+Vector2(0,packed_size.y*fit*0.5+i*packet.size.y*0.024)
 		var layer := float(i)
 		if index>=0:
@@ -71,16 +90,11 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 		var center := packed_center.lerp(rest,smoothstep(0.18,0.96,travel))
 		center.y -= packet.size.y*0.065*sin(PI*travel)
 		var angle := lerpf(-cut.side*PI*0.5 if sideways else 0.0,-cut.side*layer*0.095,turn)
-		var scale := lerpf(fit,1.0-0.055*layer,turn)
-		# Leave the heading and pocket rail clear while a long print rotates.
-		if seal<1.0:
-			var height := absf(sin(angle))*stock.size.x+absf(cos(angle))*stock.size.y
-			var room := 2.0*minf(center.y-42.0,extent.y-44.0-center.y)
-			scale = minf(scale,maxf(1,room)/maxf(1,height))
+		var scale := lerpf(fit,1.0,turn)
 		if index>=0 and i==index: continue # Draw the leading ticket with its inspection and filing beats below.
 		c.draw_set_transform(center,angle,Vector2.ONE*scale)
 		c.draw_rect(Rect2(stock.position+Vector2(2,3),stock.size),Color(0.02,0.05,0.04,0.43))
-		tile.face(c,area)
+		tile.face(c,stock)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -99,20 +113,21 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var label_w := minf(434,w-48)
 	var label := Rect2((w-label_w)*0.5,rail_y-22-label_h,label_w,label_h)
 	var arena := Rect2(w*0.10,45,w*0.80,maxf(20,label.position.y-58))
+	var parking := Rect2(w*0.50,arena.position.y,w*0.47,arena.size.y)
+	var zoom := _pull_zoom(parking)
 	heading(c,w,Reward.Art.Series.name_of(series),accent)
 	if not inspecting:
 		for i in window:
 			var k := first+i
 			var center := rail_center(extent,k,n,index)
 			_slot(c,center,k+1,k<index,accent)
-			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
+			if k<index: rewards[k].face(c,rewards[k].thumbnail(center))
 	if cut and not inspecting and index<n:
-		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut)
+		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut,zoom)
 	var box := Wrapper.frame_for(extent,style,1.0)
 	var container := box
 	if not cut and not inspecting:
-		var parked_size := box.size * minf(1.0,minf(w*0.21/box.size.x,h*0.27/box.size.y))
-		var parked := Rect2(Vector2(w*0.84-parked_size.x*0.5,h*0.22),parked_size)
+		var parked := _parked_frame(parking,style,sleeve_side,zoom)
 		var carry := smoothstep(0.20,0.94,seal)
 		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
 		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0
@@ -126,20 +141,20 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var enter := smoothstep(0,0.32,phase)
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))
-	var artwork := Rect2(-card*0.5,card)
-	var aspect := Vector2.ONE if tile.print_data.has("icon") else Reward.Art.physical_size(tile.print_data)
-	var frame := Reward.Art.Regions.art_frame(artwork,aspect)
+	var display := card if tile.print_data.has("icon") else arena.size
+	var frame := tile.display_frame(Rect2(-display*0.5,display),zoom)
 	var position := arena.get_center()
 	var angle := 0.0
 	var extraction_scale := Vector2.ONE
 	var stored_basis := Transform2D.IDENTITY
 	var from_well := false
 	if not cut and not inspecting:
-		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.50-sleeve_side*0.33,0.50+sleeve_side*0.063)
+		position.x = w*0.30
+		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.5,0.5)+Wrapper.stack_offset(1.0,sleeve_side)
 		if style.seam=="booster" and index<sealed_count:
 			grip = Wrapper.Carton.pack_origin(index)
 		elif style.seam=="bundle" and index<sealed_count:
-			grip = Reward.Art.bundle_slot(index,1.0,sleeve_side).get_center()+Vector2(-sleeve_side*0.33,sleeve_side*0.063)
+			grip = Reward.Art.bundle_slot(index,1.0,sleeve_side).get_center()+Wrapper.stack_offset(1.0,sleeve_side)
 		var source := container.position+container.size*grip
 		position = source.lerp(position,enter)
 		var arc := sin(enter*PI)
@@ -169,8 +184,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		position = arena.get_center()+Vector2(-cut.side*minf(23,card.x*0.06),minf(12,card.y*0.06))*settle
 		angle = -cut.side*0.095*settle
 	position = position.lerp(destination,leave)
-	var scale := extraction_scale.lerp(Vector2.ONE*minf(34.0/frame.size.x,20.0/frame.size.y),leave)
-	if cut and index>0 and not inspecting: scale *= lerpf(0.945,1.0,smoothstep(0,0.26,phase))
+	var scale := extraction_scale.lerp(Vector2.ONE*(tile.thumbnail().size.y/frame.size.y),leave)
 	if from_well and enter<1.0:
 		var pose := stored_basis.interpolate_with(Transform2D.IDENTITY,enter)
 		pose.origin=position
@@ -179,7 +193,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		c.draw_set_transform(position,angle*(1.0-leave),scale)
 	if tile.print_data.has("icon"):
 		c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.36))
-	tile.face(c,artwork)
+	tile.face(c,frame)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if tile.featured() and phase>=0.43 and phase<0.88 and w>=390:
 		var mark := "FOIL"
@@ -187,7 +201,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		elif tile.print_data.get("box",false): mark = "GUARANTEED"
 		elif tile.print_data.get("misprint",false): mark = "DOUBLE STRUCK"
 		var stamp_w := 85.0 if compact else 115.0
-		var stamp_position := Vector2(minf(w-stamp_w*0.62-12,arena.get_center().x+frame.size.x*0.46+stamp_w*0.30),arena.end.y-16)
+		var stamp_position := Vector2(minf(w-stamp_w*0.62-12,position.x+frame.size.x*0.46+stamp_w*0.30),arena.end.y-16)
 		var strike := smoothstep(0.43,0.54,phase)
 		c.draw_set_transform(stamp_position-Vector2(0,(1-strike)*18),-0.10,Vector2.ONE*lerpf(1.22,1,strike))
 		var seal_rect := Rect2(-stamp_w*0.5,-13,stamp_w,26)
