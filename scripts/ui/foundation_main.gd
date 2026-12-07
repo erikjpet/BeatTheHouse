@@ -620,9 +620,6 @@ var environment_test_happening_mode_option: OptionButton
 var environment_test_happening_checks: Dictionary = {}
 var environment_test_back_button: Button
 var environment_test_next_missing_button: Button
-var environment_test_overlay: Control
-var environment_test_overlay_panel: PanelContainer
-var environment_test_overlay_content: VBoxContainer
 var acquire_chip_button: Button
 var career_button: Button
 var inventory_button: Button
@@ -1198,13 +1195,12 @@ func _input(event: InputEvent) -> void:
 		# The console forwards navigation to its displayed viewport, preserving
 		# native caret/SpinBox editing without the room's modal focus scope.
 		return
-	if environment_test_overlay != null and environment_test_overlay.visible:
-		if environment_test_menu.station == NightBusSelector.Station.DEPARTING:
+	if environment_test_menu != null and environment_test_menu.visible:
+		if environment_test_menu.departing:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("ui_cancel"):
-			if not environment_test_menu.consume_back():
-				close_environment_test_menu()
+			close_environment_test_menu()
 			get_viewport().set_input_as_handled()
 		elif not (environment_test_seed_input.has_focus() and event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT]) and modal_focus_scope != null:
 			if modal_focus_scope.call("handle_input", event):
@@ -8609,7 +8605,7 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 		fields[field_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
 	var visibility: Dictionary = snapshot["visibility"]
 	for control_name in [
-		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "inventory_page", "game_test_menu", "environment_test_menu", "environment_test_overlay",
+		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "inventory_page", "game_test_menu", "environment_test_menu",
 		"event_choice_popup_overlay", "run_inventory_overlay", "run_journal_overlay", "run_menu_overlay", "world_map_overlay", "travel_transition_overlay", "travel_cinematic_overlay",
 	]:
 		var control: Variant = get(control_name)
@@ -12591,34 +12587,18 @@ func _build_game_test_menu(_parent: Node) -> void:
 	crt_practice_overlay.add_child(game_test_menu)
 
 
-func _build_environment_test_menu(parent: Node) -> void:
-	environment_test_menu = NightBusSelector.new()
-	environment_test_menu.visible = false
-	parent.add_child(environment_test_menu)
-	environment_test_back_button = _button("Back", close_environment_test_menu)
-	environment_test_back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	environment_test_back_button.custom_minimum_size = Vector2(96, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	environment_test_menu.header.add_child(environment_test_back_button)
-	environment_test_menu.sheet.visibility_changed.connect(func() -> void:
-		environment_test_back_button.visible = not environment_test_menu.sheet.visible
-	)
-	environment_test_menu.terminal_cue.connect(func(cue: String) -> void: _play_environment_audio_cue(cue))
-
-	var controls := environment_test_menu.settings
-	var seed_row := HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 8)
-	controls.add_child(seed_row)
-	var seed_label := _label("Seed", 13)
-	_set_control_font_color(seed_label, NightBusSelector.PRINT)
-	seed_row.add_child(seed_label)
-	environment_test_seed_input = LineEdit.new()
-	environment_test_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	environment_test_seed_input.custom_minimum_size = Vector2(0, 34)
-	seed_row.add_child(environment_test_seed_input)
-
-	environment_test_archetype_option = _environment_test_option_group(environment_test_menu.compact, "Destination")
-	environment_test_layer_option = _environment_test_option_group(environment_test_menu.booking, "Starting area")
-	environment_test_scenario_option = _environment_test_option_group(environment_test_menu.booking, "Scenario")
+func _build_environment_test_menu() -> void:
+	environment_test_menu = preload("res://scenes/night_bus_station.tscn").instantiate() as NightBusSelector
+	environment_test_menu.hide()
+	add_child(environment_test_menu)
+	environment_test_menu.terminal_cue.connect(_play_environment_audio_cue)
+	environment_test_menu.boarding_requested.connect(_board_environment_test_bus)
+	environment_test_back_button = environment_test_menu.exit_sign
+	environment_test_back_button.pressed.connect(close_environment_test_menu)
+	environment_test_seed_input = environment_test_menu.seed
+	environment_test_archetype_option = _environment_test_model()
+	environment_test_layer_option = _environment_test_model()
+	environment_test_scenario_option = _environment_test_model()
 	environment_test_menu.stop_selected.connect(func(index: int) -> void:
 		environment_test_archetype_option.select(index)
 		_on_environment_test_archetype_selected(index)
@@ -12626,106 +12606,53 @@ func _build_environment_test_menu(parent: Node) -> void:
 	environment_test_archetype_option.item_selected.connect(environment_test_menu.choose_stop)
 	environment_test_scenario_option.item_selected.connect(_on_environment_test_scenario_selected)
 	environment_test_layer_option.item_selected.connect(_on_environment_test_layer_selected)
-
-	var condition_row := HBoxContainer.new()
-	condition_row.add_theme_constant_override("separation", 8)
-	controls.add_child(condition_row)
-	environment_test_weather_option = _environment_test_option_group(condition_row, "Weather")
+	environment_test_weather_option = _environment_test_model()
 	_environment_test_add_option(environment_test_weather_option, "Default", "default")
 	_environment_test_add_option(environment_test_weather_option, "Random", "random")
-	for weather_id in TownState.WEATHER_IDS:
-		_environment_test_add_option(environment_test_weather_option, str(weather_id).replace("_", " ").capitalize(), str(weather_id))
-	environment_test_day_option = _environment_test_option_group(condition_row, "Calendar")
+	for id in TownState.WEATHER_IDS:
+		_environment_test_add_option(environment_test_weather_option, str(id).capitalize(), id)
+	environment_test_day_option = _environment_test_model()
 	_environment_test_add_option(environment_test_day_option, "Default", "default")
 	_environment_test_add_option(environment_test_day_option, "Random", "random")
-	for day_id in TownState.DAY_TYPE_IDS:
-		_environment_test_add_option(environment_test_day_option, str(day_id).replace("_", " ").capitalize(), str(day_id))
-	environment_test_happening_mode_option = _environment_test_option_group(condition_row, "Town Events")
-	_environment_test_add_option(environment_test_happening_mode_option, "Default", "default")
-	_environment_test_add_option(environment_test_happening_mode_option, "Random", "random")
-	_environment_test_add_option(environment_test_happening_mode_option, "None", "none")
-	_environment_test_add_option(environment_test_happening_mode_option, "Choose", "custom")
+	for id in TownState.DAY_TYPE_IDS:
+		_environment_test_add_option(environment_test_day_option, str(id).capitalize(), id)
+	environment_test_happening_mode_option = _environment_test_model()
+	for mode in ["default", "random", "none", "custom"]:
+		_environment_test_add_option(environment_test_happening_mode_option, "Choose events" if mode == "custom" else str(mode).capitalize(), mode)
 	environment_test_happening_mode_option.item_selected.connect(_on_environment_test_happening_mode_selected)
-
-	var happening_row := HFlowContainer.new()
-	happening_row.add_theme_constant_override("h_separation", 12)
-	happening_row.add_theme_constant_override("v_separation", 4)
-	controls.add_child(happening_row)
-	happening_row.visible = false
-	environment_test_happening_mode_option.item_selected.connect(func(_index: int) -> void:
-		happening_row.visible = _environment_test_selected_id(environment_test_happening_mode_option) == "custom"
-	)
-	for happening_id in TownState.HAPPENING_IDS:
+	for id in TownState.HAPPENING_IDS:
 		var check := CheckBox.new()
-		check.text = str(happening_id).replace("_", " ").capitalize()
+		check.text = str(id).capitalize()
 		check.disabled = true
-		check.set_meta("environment_test_happening_id", happening_id)
+		check.set_meta("environment_test_happening_id", id)
+		check.add_theme_font_size_override("font_size", 14)
 		_set_control_font_color(check, NightBusSelector.PRINT)
-		happening_row.add_child(check)
-		environment_test_happening_checks[happening_id] = check
-
-	var placement_action_row := HBoxContainer.new()
-	placement_action_row.add_theme_constant_override("separation", 8)
-	environment_test_menu.ticket.add_child(placement_action_row)
-	environment_test_next_missing_button = _button(
-		"Load Next Missing",
-		Callable(self, "_load_next_missing_environment_layout")
-	)
-	environment_test_next_missing_button.name = "LoadNextMissingLayout"
-	environment_test_next_missing_button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	environment_test_next_missing_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	environment_test_next_missing_button.tooltip_text = "Select and spawn the next unsaved base or exact scenario layout in the 75-layout placement pass."
-	placement_action_row.add_child(environment_test_next_missing_button)
-
-	var action_row := HBoxContainer.new()
-	action_row.add_theme_constant_override("separation", 8)
-	environment_test_menu.ticket.add_child(action_row)
-	environment_test_status_label = _label("Choose a room and scenario.", 12)
-	_set_control_font_color(environment_test_status_label, NightBusSelector.PRINT)
-	environment_test_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	environment_test_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	action_row.add_child(environment_test_status_label)
-	var spawn_button := _button("Print ticket", func() -> void:
-		environment_test_menu.print_ticket(
-			environment_test_layer_option.get_item_text(environment_test_layer_option.selected),
-			environment_test_scenario_option.get_item_text(environment_test_scenario_option.selected)
-		)
-	)
-	spawn_button.name = "PrintTicket"
-	environment_test_menu.boarding_requested.connect(func() -> void:
-		var result := start_environment_test_session()
-		if not result.get("ok", false):
-			environment_test_menu.platform.reset_bus()
-			environment_test_menu.open_window(false)
-	)
-	spawn_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	spawn_button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#21483e"), Color("#19372e"), 1))
-	spawn_button.custom_minimum_size = Vector2(190, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	action_row.add_child(spawn_button)
-
-	for option: OptionButton in [environment_test_layer_option, environment_test_scenario_option,
-			environment_test_weather_option, environment_test_day_option, environment_test_happening_mode_option]:
-		option.item_selected.connect(environment_test_menu.trip_edited)
-	environment_test_seed_input.text_changed.connect(environment_test_menu.trip_edited)
-	for check: CheckBox in environment_test_happening_checks.values():
-		check.toggled.connect(environment_test_menu.trip_edited)
+		environment_test_menu.event_checks.add_child(check)
+		environment_test_happening_checks[id] = check
+	environment_test_menu.mount_wheel(environment_test_menu.desk, 36, "Starting area", environment_test_layer_option)
+	environment_test_menu.mount_wheel(environment_test_menu.desk, 109, "Scenario", environment_test_scenario_option)
+	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Weather forecast", environment_test_weather_option)
+	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Day of the week", environment_test_day_option)
+	environment_test_menu.mount_wheel(environment_test_menu.logbook, 71, "Town events", environment_test_happening_mode_option)
+	environment_test_next_missing_button = environment_test_menu.placement_button
+	environment_test_next_missing_button.pressed.connect(_load_next_missing_environment_layout)
+	environment_test_status_label = environment_test_menu.placement_status
 	_populate_environment_test_archetypes()
 
 
-func _environment_test_option_group(parent: Node, label_text: String) -> OptionButton:
-	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 3)
-	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(group)
-	var label := _label(label_text, 13)
-	_set_control_font_color(label, NightBusSelector.MUTED if parent == environment_test_menu.compact else NightBusSelector.PRINT)
-	group.add_child(label)
+func _board_environment_test_bus() -> void:
+	var result := start_environment_test_session()
+	if not result.get("ok", false):
+		environment_test_menu.reset_bus()
+		environment_test_status_label.text = "\n".join(PackedStringArray(result.get("errors", ["Could not board the bus."])))
+		environment_test_status_label.show()
+
+
+# The practice launcher and placement shortcuts share these catalog selections.
+# The station operates them with physical wheels and postcard buttons.
+func _environment_test_model() -> OptionButton:
 	var option := OptionButton.new()
-	option.fit_to_longest_item = false
-	option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	option.custom_minimum_size = Vector2(0, 42)
-	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	group.add_child(option)
+	environment_test_menu.models.add_child(option)
 	return option
 
 
@@ -12937,7 +12864,6 @@ func _environment_test_next_missing_layout_id(coverage: Dictionary = {}) -> Stri
 func _refresh_environment_test_completion_presentation() -> void:
 	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
 		return
-	environment_test_menu.show_stop(environment_test_archetype_option)
 	var placement_pass := _environment_test_placement_pass_active()
 	var floor_id := _environment_test_selected_id(environment_test_layer_option)
 	for index in environment_test_scenario_option.item_count:
@@ -12946,6 +12872,8 @@ func _refresh_environment_test_completion_presentation() -> void:
 		environment_test_scenario_option.set_item_disabled(index, mismatch)
 	if environment_test_next_missing_button != null:
 		environment_test_next_missing_button.visible = placement_pass
+	environment_test_menu.show_stop(environment_test_archetype_option)
+	environment_test_status_label.visible = placement_pass
 	if not placement_pass:
 		if environment_test_status_label != null:
 			var selected_scenario_id := _environment_test_selected_id(environment_test_scenario_option, "__default")
@@ -13020,6 +12948,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 			_environment_test_friendly_layout_name(current_layout_id),
 			next_label,
 		]
+	environment_test_menu.refresh_wheels()
 
 
 func _select_environment_test_layout(layout_id: String) -> bool:
@@ -13106,26 +13035,8 @@ func _ensure_environment_test_menu_built() -> void:
 	if start_menu_stack == null:
 		return
 	_ensure_full_content_library_loaded()
-	_ensure_environment_test_overlay_built()
-	_build_environment_test_menu(environment_test_overlay_content)
+	_build_environment_test_menu()
 	_apply_accessibility_settings()
-
-
-func _ensure_environment_test_overlay_built() -> void:
-	if environment_test_overlay != null:
-		return
-	environment_test_overlay = PanelContainer.new()
-	environment_test_overlay.visible = false
-	environment_test_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	environment_test_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	environment_test_overlay.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.94), VisualStyle.CYAN, 1))
-	add_child(environment_test_overlay)
-	environment_test_overlay_panel = _panel_container(Color("#171f26"), NightBusSelector.RAIL)
-	environment_test_overlay.add_child(environment_test_overlay_panel)
-	environment_test_overlay_content = VBoxContainer.new()
-	environment_test_overlay_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	environment_test_overlay_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	environment_test_overlay_panel.add_child(environment_test_overlay_content)
 
 
 func open_environment_test_menu() -> void:
@@ -13142,10 +13053,10 @@ func open_environment_test_menu() -> void:
 	close_content_group_config()
 	close_challenge_selection()
 	var in_run := current_screen != SCREEN_START and run_state != null
-	environment_test_overlay.visible = true
-	environment_test_overlay.move_to_front()
+	environment_test_menu.visible = true
+	environment_test_menu.move_to_front()
 	if in_run:
-		environment_test_back_button.text = "Resume"
+		environment_test_back_button.text = "←  Resume room"
 	else:
 		if settings_menu != null:
 			settings_menu.visible = false
@@ -13159,24 +13070,21 @@ func open_environment_test_menu() -> void:
 			start_menu_controls.visible = false
 		if start_menu_intro != null:
 			start_menu_intro.visible = false
-		environment_test_back_button.text = "Back"
-	environment_test_menu.visible = true
+		environment_test_back_button.text = "←  Back to title"
 	_refresh_environment_test_identity_options()
 	environment_test_menu.reduced_motion = _reduce_motion_enabled()
-	var initial: Control = environment_test_menu.platform.departures
+	var initial := environment_test_menu.initial_focus()
 	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", environment_test_overlay, initial, environment_library_button)
+		modal_focus_scope.call("push_scope", environment_test_menu, initial, environment_library_button)
 	else:
 		initial.grab_focus()
 
 
 func close_environment_test_menu() -> void:
-	if environment_test_menu != null:
+	if environment_test_menu != null and environment_test_menu.visible:
 		environment_test_menu.visible = false
-	if environment_test_overlay != null and environment_test_overlay.visible:
-		environment_test_overlay.visible = false
 		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", environment_test_overlay)
+			modal_focus_scope.call("pop_scope", environment_test_menu)
 		if current_screen != SCREEN_START and run_state != null:
 			_refresh()
 			return
@@ -13264,7 +13172,7 @@ func _can_refresh_environment_test_session() -> bool:
 		and current_screen != SCREEN_START \
 		and run_state != null \
 		and not run_state.current_environment.is_empty() \
-		and (environment_test_overlay == null or not environment_test_overlay.visible)
+		and (environment_test_menu == null or not environment_test_menu.visible)
 
 
 func _can_load_random_environment_test_scenario() -> bool:
@@ -13459,10 +13367,8 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	clear_interaction_focus()
 	if environment_test_menu != null:
 		environment_test_menu.visible = false
-	if environment_test_overlay != null:
-		environment_test_overlay.visible = false
 		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", environment_test_overlay)
+			modal_focus_scope.call("pop_scope", environment_test_menu)
 	_set_current_screen(SCREEN_ENVIRONMENT)
 	if start_screen != null:
 		start_screen.visible = false
@@ -16470,6 +16376,7 @@ func _simulation_paused_outside_rourke_resolution() -> bool:
 	# time-freeze contract. Natural dealer, patron, and event conversations keep
 	# normal-run clocks and autonomous systems moving behind the dialogue.
 	return not application_pause_owners.is_empty() \
+		or (environment_test_menu != null and environment_test_menu.visible) \
 		or travel_transition_active \
 		or travel_presentation_active \
 		or _pal_tutorial_time_freeze_active() \
