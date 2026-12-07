@@ -2,6 +2,7 @@
 
 ## Environment test mode
 
+- [x] Choose a venue directly from the station postcard rack, adjust the trip at the counter and board the waiting bus.
 - [x] Browse the terminal departures board, print a trip ticket and board the Night Bus at the curb.
 - [x] Browse the environment catalog from the Night Bus and keep the selected trip when leaving practice.
 - [x] Keep established characters at their positions when a room refreshes. Animate the doorway walk only for actual arrivals and departures.
@@ -13,7 +14,7 @@
 
 - [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.
 
-- [x] On Continue, clear fully revealed blanks and stale copies from the wallet, and keep unpaid winners available at Vince’s table.
+- [x] On Continue, clear fully revealed blanks and stale copies from the wallet. Show the prize on unpaid winners at Vince’s table.
 
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 

@@ -459,6 +459,7 @@ func _check_scratched_wallet() -> void:
 	Trade.pocket(run, fresh)
 	var partial := fresh.duplicate(true)
 	partial.id = "unfinished"
+	partial.payout = 25
 	partial.erase("copy_id")
 	partial.scratch_regions = [{"coverage": 0.1}]
 	Trade.pocket(run, partial)
@@ -484,6 +485,8 @@ func _check_scratched_wallet() -> void:
 	run.narrative_flags[Trade.Layout.KEY] = {"glass":[], "binder":[], "placing":[]}
 	desk._vendor_display(run)
 	var shown: Array = desk.table_view.wallet.map(func(row): return row.id)
+	if desk.table_items.get(winner.copy_id, {}).get("unpaid_prize", 0) != 20 or desk.table_items.get(partial.copy_id, {}).has("unpaid_prize"):
+		_fail(GAME, "the wallet price slip hid the unpaid prize or disclosed an unfinished ticket’s prize")
 	if shown.has(revealed.copy_id) or Trade.wallet_tickets(run).has(revealed.copy_id):
 		_fail(GAME, "a fully revealed blank reappeared in the wallet after Continue")
 	if shown.has(blank.copy_id) or run.narrative_flags[Trade.WALLET].has(blank.copy_id) or not shown.has(winner.copy_id) or not shown.has(fresh.copy_id) or not shown.has(partial.copy_id):

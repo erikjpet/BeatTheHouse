@@ -106,30 +106,36 @@ func _check_resident_movement(app) -> String:
 
 func _check_practice_exit(app) -> String:
 	app.environment_library_button.pressed.emit()
+	await process_frame
 	var bus = app.environment_test_menu
-	bus.platform.departures.pressed.emit()
 	var route_stop: Button = bus.stops.get_node("small_underground_casino")
-	route_stop.pressed.emit()
-	bus.settings_button.button_pressed = true
-	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.settings.visible or app._environment_test_selected_id(app.environment_test_archetype_option) != "small_underground_casino":
-		return "Night Bus route or trip settings failed to open."
+	for turn in ceili(bus.stops.get_child_count() / float(bus.PER_RACK)):
+		if route_stop.is_visible_in_tree():
+			break
+		await _click_station_fixture(bus.next_stops)
+	if not route_stop.is_visible_in_tree():
+		return "The postcard rack never reached the Punchline."
+	await _click_station_fixture(route_stop)
+	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.boarding.is_visible_in_tree() or bus.destination.text != app.environment_test_archetype_option.get_item_text(app.environment_test_archetype_option.selected):
+		return "Choosing a postcard should update the waiting bus in place."
+	await _click_station_fixture(bus.log_tabs[3])
+	if not app.environment_test_seed_input.is_visible_in_tree():
+		return "The dispatcher's seed page could not be edited."
 	app.environment_test_seed_input.text = "LEAVE-HOTSPOT"
-	app._environment_test_select_id(app.environment_test_scenario_option, "__none")
-	app._on_environment_test_scenario_selected(app.environment_test_scenario_option.selected)
-	app._environment_test_select_id(app.environment_test_layer_option, "back_room")
-	app.environment_test_layer_option.item_selected.emit(app.environment_test_layer_option.selected)
+	for field: Array in [[app.environment_test_scenario_option, "__none"], [app.environment_test_layer_option, "back_room"]]:
+		var model: OptionButton = field[0]
+		var arrow: Button = bus.wheels[model].get_node("Next")
+		for turn in model.item_count:
+			if app._environment_test_selected_id(model) == field[1]:
+				break
+			await _click_station_fixture(arrow)
+		if app._environment_test_selected_id(model) != field[1]:
+			return "The station wheel could not select %s." % field[1]
 	for index in app.environment_test_scenario_option.item_count:
 		if app.environment_test_scenario_option.get_item_metadata(index) == "punchline_open_mic_night" and not app.environment_test_scenario_option.is_item_disabled(index):
 			return "Night Bus offered a club scenario for the Crew Back Room."
-	bus.settings_button.button_pressed = false
-	var before = app.run_state
-	bus.ticket.find_child("PrintTicket", true, false).pressed.emit()
-	if not bus.issued or app.run_state != before or not bus.platform.boarding.is_visible_in_tree():
-		return "Printing a ticket should return the player to the boarding platform."
-	if not bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.tray) or bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.stops):
-		return "The bus should accept the issued ticket."
 	bus.reduced_motion = true
-	bus.platform.boarding._drop_data(Vector2.ZERO, bus.tray)
+	await _click_station_fixture(bus.boarding)
 	if app.run_state == null or app.run_state.current_environment.get("current_layer_id") != "back_room":
 		return "Could not start Crew Back Room practice."
 	await process_frame
@@ -137,22 +143,31 @@ func _check_practice_exit(app) -> String:
 	var door := canvas.global_rect_for_object("travel:leave")
 	if not door.has_area():
 		return "The Crew Back Room is missing its practice exit hotspot."
-	for pressed in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		click.double_click = pressed
-		click.position = door.get_center()
-		click.global_position = click.position
-		root.push_input(click, true)
+	_click_at(door.get_center(), true)
 	await process_frame
-	if app.environment_test_overlay == null or not app.environment_test_overlay.visible:
+	if not bus.is_visible_in_tree():
 		return "Double-clicking the Crew Back Room exit failed to reopen the environment selector."
 	if not route_stop.button_pressed or app._environment_test_selected_id(app.environment_test_layer_option) != "back_room" or app._environment_test_selected_id(app.environment_test_scenario_option) != "__none" or app.environment_test_seed_input.text != "LEAVE-HOTSPOT":
 		return "Night Bus lost the booked trip when the player used Leave."
 	app.environment_test_back_button.pressed.emit()
 	app.return_to_main_menu()
 	return ""
+
+
+func _click_station_fixture(fixture: Control) -> void:
+	_click_at(fixture.get_global_rect().get_center())
+	await process_frame
+
+
+func _click_at(point: Vector2, double_click: bool = false) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.double_click = pressed and double_click
+		click.position = point
+		click.global_position = point
+		root.push_input(click, true)
 
 
 func _play_and_save(app) -> String:
