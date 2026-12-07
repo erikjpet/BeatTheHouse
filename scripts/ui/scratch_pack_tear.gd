@@ -90,6 +90,26 @@ func extend(to: Vector2) -> void:
 	progress = clampf(traveled/(1.0-2.0*EDGE),0,1)
 	if traveled>=1.0-2.0*EDGE-0.0001: progress = 1.0
 
+# Retrace the cut the player actually made as the crimp settles back down.
+func retract(value: float) -> void:
+	if value<=0.0:
+		field.fill(0)
+		progress = 0.0
+		side = 0
+		has_cut = false
+		tip = Vector2(EDGE,SEAM_Y)
+	else:
+		var old_x := tip.x
+		var travel := EDGE+value*(1.0-2.0*EDGE)
+		var x := travel if side==1 else 1.0-travel
+		tip = Vector2(x,height_at(x))
+		var first := ceili(x*(WIDTH-1))+1 if side==1 else maxi(0,floori(old_x*(WIDTH-1)-RADIUS))
+		var last := mini(WIDTH-1,ceili(old_x*(WIDTH-1)+RADIUS)) if side==1 else floori(x*(WIDTH-1))-1
+		for y in dimensions.y:
+			for col in range(first,last+1): field[y*WIDTH+col] = 0
+		progress = value
+	dirty = true
+
 func height_at(x: float) -> float:
 	var col := clampi(roundi(x*(dimensions.x-1)),0,dimensions.x-1)
 	var height := field[col]/255.0

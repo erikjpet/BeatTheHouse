@@ -108,7 +108,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			if k<index: rewards[k].face(c,Rect2(center-Vector2(17,10),Vector2(34,20)))
 	if cut and not inspecting and index<n:
 		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut)
-	var box := Wrapper.frame_for(extent,style)
+	var box := Wrapper.frame_for(extent,style,1.0)
 	var container := box
 	if not cut and not inspecting:
 		var parked_size := box.size * minf(1.0,minf(w*0.21/box.size.x,h*0.27/box.size.y))
@@ -139,7 +139,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		if style.seam=="booster" and index<sealed_count:
 			grip = Wrapper.Carton.pack_origin(index)
 		elif style.seam=="bundle" and index<sealed_count:
-			grip = Reward.Art.bundle_slot(index).get_center()+Vector2(-sleeve_side*0.33,sleeve_side*0.063)
+			grip = Reward.Art.bundle_slot(index,1.0,sleeve_side).get_center()+Vector2(-sleeve_side*0.33,sleeve_side*0.063)
 		var source := container.position+container.size*grip
 		position = source.lerp(position,enter)
 		var arc := sin(enter*PI)

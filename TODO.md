@@ -10,6 +10,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Polish scratch-mat opening gestures, package scale and delayed carton guidance.
+
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.

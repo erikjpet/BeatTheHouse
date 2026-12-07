@@ -84,6 +84,11 @@ static func metadata(product: String, seed_text: String, edition: String = "", s
 	return {"product":product, "collation":collation, "series":series, "edition":edition, "display_name":label, "contents":PRODUCTS[product].contents}
 
 
+static func seal_condition(bag: Dictionary, broken: bool) -> String:
+	if not broken: return "Sealed"
+	return "Tampered with" if bag.get("product","")=="pack" else "Broken seal"
+
+
 static func contents_label(bag: Dictionary) -> String:
 	var kind := str(bag.get("product",""))
 	if not PRODUCTS.has(kind): return "One mystery collectible"

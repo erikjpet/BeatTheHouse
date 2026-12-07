@@ -1,6 +1,7 @@
 extends Control
 
 signal chosen(index: int)
+signal pack_gripped(index: int, pointer: int, window_point: Vector2, uv: Vector2)
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Travel := preload("res://scripts/ui/scratch_mat_motion.gd")
@@ -260,8 +261,24 @@ func _reveal_highlight() -> void:
 	elif x+margin>left+viewport_width: hand_scroll.scroll_horizontal = ceili(x+margin-viewport_width)
 
 
+func _grip_pack(point: Vector2, pointer: int) -> bool:
+	var index := _hit(point)
+	if index<0 or items[index].get("product","")!="pack": return false
+	var frame := _bounds(index)
+	var uv := (_pose(index).affine_inverse()*point-frame.position)/frame.size
+	# Leave horizontal browsing available in a crowded hand. The top crimp
+	# always lifts a pack and carries the same finger into the opening.
+	if size.x>viewport_width+1 and uv.y>0.21: return false
+	pressed_index = -1
+	accept_event()
+	pack_gripped.emit(index,pointer,get_global_transform()*point,uv)
+	return true
+
+
 func _gui_input(event: InputEvent) -> void:
 	if items.is_empty(): return
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		if _grip_pack(event.position,event.index): return
 	if event is InputEventMouseMotion:
 		if (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
 			if event.global_position.distance_to(press_position)>8:
@@ -285,6 +302,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		if event.pressed:
+			if _grip_pack(event.position,-1): return
 			pressed_index = _hit(event.position)
 			_focus_item(pressed_index)
 			press_position = event.global_position
