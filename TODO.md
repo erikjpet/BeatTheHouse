@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+## Room labels
+
+- [x] Choose the ambient room label from carried gear, payable winners and available run objectives.
+
 ## Environment test mode
 
 - [x] Choose a Night Bus stop on the painted timetable and use the ticket booth at the platform. Turn timetable pages without loading venue textures.

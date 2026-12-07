@@ -38,6 +38,7 @@ signal developer_slot_scale_requested(request: Dictionary)
 signal developer_placement_undo_requested(request: Dictionary)
 signal developer_slot_placement_shortcut_toggled(enabled: bool)
 
+const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
 const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
@@ -5870,6 +5871,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
+	var previous_landmark := room_landmark_id if same_visit else ""
 	room_landmark_id = ""
 	var best_rank := 0
 	var best_inspect_rank := 0
@@ -5882,9 +5884,11 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		var type := str(data.get("interaction_type", data.get("type", "")))
 		if type == "travel":
 			routes.append(id)
-			continue
-		others.append(id)
+		else:
+			others.append(id)
 		if not _object_info_is_actionable(data):
+			if type == "travel":
+				continue
 			var rank := 3 if type == "home_storage" else (2 if not str(data.get("disabled_reason", "")).is_empty() else 1)
 			if rank > best_inspect_rank:
 				room_inspect_id = id
@@ -5897,7 +5901,8 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			"item": rank = 4 if str(data.get("guide_action", "")).to_lower() == "pick up" else 1
 			"game", "home_console", "service": rank = 2
 			"character", "home_sleep": rank = 1
-		if rank > best_rank:
+		rank = maxi(rank, int(data.get("opportunity_priority", 0)))
+		if rank > best_rank or (rank >= RoomOpportunities.Priority.EQUIPMENT and rank == best_rank and id == previous_landmark):
 			room_landmark_id = id
 			best_rank = rank
 	# When the example unlocks, keep attention on it. Naming another fixture
@@ -5907,7 +5912,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	if not room_inspect_id.is_empty():
 		others.erase(room_inspect_id)
 		others.push_front(room_inspect_id)
-	if not room_landmark_id.is_empty():
+	if others.has(room_landmark_id):
 		others.erase(room_landmark_id)
 		others.push_front(room_landmark_id)
 	var occupied := markers.duplicate()
@@ -5929,6 +5934,8 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 				"enter_lobby": title = "Exit · %s" % title
 				"open_environment_library": title = "Exit · Night Bus Terminal"
 		var hint := str(data.get("guide_action", ""))
+		if id == room_landmark_id and not str(data.get("opportunity_hint", "")).is_empty():
+			hint = str(data.opportunity_hint)
 		if hint.is_empty():
 			if data.get("interaction_type") == "home_storage" and _scene_object("item:bag").get("guide_action", "") == "Pick up":
 				hint = "Look only · bring the bag"
@@ -6014,7 +6021,7 @@ func _room_caption_rect(id: String) -> Rect2:
 	if caption.is_empty() or not _room_caption_visible(id, caption, showing_room_names()):
 		return Rect2()
 	if caption.route and caption.actionable:
-		var sign_rect: Rect2 = caption.compact
+		var sign_rect: Rect2 = caption.rect if id == room_landmark_id and selected_object_id.is_empty() else caption.compact
 		if id == "travel:leave" and camera_zoom > 1.0:
 			# Keep the exit itself clickable while the camera eases toward a selection.
 			var near_edge := _local_to_board_position(Vector2.ZERO) + Vector2(4, 4)
@@ -6504,7 +6511,10 @@ func _rebuild_scene_object_cache() -> void:
 			_: room_front_scene_objects_cache.append(object_data)
 		var object_id := str(object_data.get("id", ""))
 		if not object_id.is_empty():
-			object_data["guide_action"] = _room_action_hint(object_data)
+			var guide := _room_guide(object_data)
+			object_data["guide_action"] = guide.hint
+			object_data["opportunity_priority"] = guide.priority
+			object_data["opportunity_hint"] = guide.opportunity_hint
 			scene_objects_by_id_cache[object_id] = object_data
 		var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 		if not slot_id.is_empty():
@@ -7408,12 +7418,14 @@ func _room_marker_kind(object_data: Dictionary) -> String:
 func _object_info_is_actionable(object_data: Dictionary) -> bool:
 	if object_data.has("guide_action"):
 		return not str(object_data.guide_action).is_empty()
-	return not _room_action_hint(object_data).is_empty()
+	return not str(_room_guide(object_data).hint).is_empty()
 
 
-func _room_action_hint(object_data: Dictionary) -> String:
+func _room_guide(object_data: Dictionary) -> Dictionary:
+	var guide := {"hint": "", "priority": 0, "opportunity_hint": ""}
+	var priorities: Dictionary = foundation_snapshot.get("room_opportunities", {})
 	if object_data.is_empty() or not bool(object_data.get("interactive", true)):
-		return ""
+		return guide
 	var host_enabled := bool(object_data.get("enabled", true)) and not bool(object_data.get("disabled", false))
 	var verbs: Dictionary = {}
 	for field in ["available_actions", "inline_actions", "scenario_sequence_actions"]:
@@ -7426,6 +7438,7 @@ func _room_action_hint(object_data: Dictionary) -> String:
 			var id := str(action.get("emit_object_id", action.get("id", "")))
 			if not id.is_empty():
 				verbs[id] = str(action.get("label", "")).strip_edges()
+				_consider_room_opportunity(guide, object_data, action, priorities, verbs[id])
 	for value in _array_view(object_data.get("attached_room_actions", [])):
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
@@ -7437,6 +7450,7 @@ func _room_action_hint(object_data: Dictionary) -> String:
 		var id := "room_action:%s:%s" % [str(object_data.get("id", "")).uri_encode(), key.uri_encode()]
 		if bool(descriptor.get("enabled", false)) and _selected_info_action_is_visible(action):
 			verbs[id] = str(descriptor.get("label", "")).strip_edges()
+			_consider_room_opportunity(guide, descriptor.get("record", {}), action, priorities, verbs[id])
 		else:
 			verbs.erase(id)
 	if not verbs.is_empty():
@@ -7449,14 +7463,25 @@ func _room_action_hint(object_data: Dictionary) -> String:
 			if not labels.has(label):
 				labels.append(label)
 		if labels.is_empty():
-			return _selected_info_action_label(object_data)
-		if labels.size() == 1:
-			return labels[0]
-		return "%s / %s" % [labels[0], labels[1]] if labels.size() == 2 else "%s + more" % labels[0]
+			guide.hint = _selected_info_action_label(object_data)
+		elif labels.size() == 1:
+			guide.hint = labels[0]
+		else:
+			guide.hint = "%s / %s" % [labels[0], labels[1]] if labels.size() == 2 else "%s + more" % labels[0]
+		return guide
 	if host_enabled and _array_view(object_data.get("available_actions", [])).is_empty() and _array_view(object_data.get("inline_actions", [])).is_empty() and _array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
 		if not str(object_data.get("confirm_action_id", "")).is_empty() or not object_data.has("available_actions"):
-			return _selected_info_action_label(object_data)
-	return ""
+			guide.hint = _selected_info_action_label(object_data)
+			_consider_room_opportunity(guide, object_data, {"id": object_data.get("confirm_action_id", "")}, priorities, guide.hint)
+	return guide
+
+
+func _consider_room_opportunity(guide: Dictionary, record: Dictionary, action: Dictionary, priorities: Dictionary, label: String) -> void:
+	var rank := RoomOpportunities.action_priority(record, action, priorities)
+	if rank > int(guide.priority):
+		guide.priority = rank
+		var verb := label.trim_prefix("Double-click to ").strip_edges()
+		guide.opportunity_hint = verb.left(1).to_upper() + verb.substr(1)
 
 
 func _object_info_interaction_status(object_data: Dictionary) -> String:

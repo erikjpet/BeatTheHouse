@@ -2497,6 +2497,8 @@ static func game_hook_interactable_objects(host: Variant, apply_failure_lock: bo
 				action_data["parent_id"] = game_id
 				action_data["source_id"] = dialogue_id if not dialogue_id.is_empty() else hook_id
 				action_data["hook_id"] = hook_id
+				if str(action_data.get("id", "")) in ["redeem_pull_tab_winners", "redeem_scratch_winners"]:
+					action_data["payout_ready"] = bool(hook.get("recovery", false))
 				action_data["object_type"] = object_type
 				enriched_actions.append(action_data)
 			objects.append(host._make_interactable_object({

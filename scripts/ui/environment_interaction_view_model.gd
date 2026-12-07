@@ -6,6 +6,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
@@ -56,6 +57,9 @@ static func snapshot_signature(run_state: RunState) -> String:
 		str(run_state.rourke_actions_until_move),
 		str(run_state.rourke_off_floor_actions),
 		str(run_state.linda_cage_state),
+		str(run_state.inventory_presentation_revision()),
+		str(run_state.bankroll),
+		str(run_state.grand_casino_chips),
 		str(run_state.grand_casino_room_heat_accumulators),
 		str(run_state.rival_cheaters),
 		str(run_state.rourke_escort_state),
@@ -95,6 +99,7 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	snapshot["luck_modifier"] = run_state.effective_luck()
 	snapshot["alcohol_condition"] = run_state.alcohol_condition_label()
 	snapshot["demo_objective"] = run_state.demo_objective_status()
+	snapshot["room_opportunities"] = RoomOpportunities.for_run(run_state, snapshot["demo_objective"])
 	snapshot["pit_boss_watch"] = run_state.pit_boss_watch_status(run_state.current_environment)
 	snapshot["grand_casino_living_floor"] = run_state.grand_casino_living_floor_snapshot(run_state.current_environment)
 	snapshot["linda_cage"] = run_state.linda_cage_snapshot()

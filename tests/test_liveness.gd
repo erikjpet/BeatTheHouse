@@ -40,7 +40,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not _check_world_selection_cues(environment_canvas):
+	if not _check_world_selection_cues(environment_canvas) or not _check_contextual_room_caption(environment_canvas):
 		quit(1)
 		return
 
@@ -226,3 +226,61 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 	if not snapped:
 		push_error("Reduce Motion did not bypass the item entrance.")
 	return snapped
+
+# The same physical room should read differently as carried gear and real
+# actions change. No hover, selection, or simulated recommendation acceptance.
+func _check_contextual_room_caption(canvas: Control) -> bool:
+	var run := RunState.new()
+	run.start_new("ROOM-OPPORTUNITIES")
+	run.current_environment = {"id": "bar", "archetype_id": "bar", "game_ids": ["pull_tabs"]}
+	run.bankroll = 20
+	var game := {"object_id": "game:pull_tabs", "source_id": "pull_tabs", "object_type": "game", "label": "Pull Tabs",
+		"available_actions": [{"id": "enter_game", "label": "Play"}], "focus_point": {"x": 0.3, "y": 0.6}}
+	var shop := {"object_id": "shopkeeper:merchant", "object_type": "shopkeeper", "label": "Merchant",
+		"confirm_action_id": "open_shop", "focus_point": {"x": 0.7, "y": 0.6}}
+	var records := [shop, game]
+	var snapshot := {"id": "bar", "interactable_objects": records}
+	canvas.call("render_environment_snapshot", snapshot)
+	if canvas.room_landmark_id != shop.object_id:
+		push_error("An ordinary machine displaced the existing room landmark.")
+		return false
+	run.add_item("xray_glasses")
+	var view_model := preload("res://scripts/ui/environment_interaction_view_model.gd")
+	snapshot = view_model.environment_snapshot(run, {"interactable_objects": records})
+	canvas.call("render_environment_snapshot", snapshot)
+	if canvas.room_landmark_id != game.object_id or not canvas.selected_object_id.is_empty():
+		push_error("Carrying the glasses did not surface a usable dispenser before selection.")
+		return false
+	var cash_in := {"key": "redeem", "enabled": true, "record": {"object_id": "game_hook:pull_tabs:ticket_redeemer"},
+		"action": {"id": "redeem_pull_tab_winners", "payout_ready": true}, "label": "Cash in"}
+	shop["attached_room_actions"] = [cash_in]
+	canvas.call("render_environment_snapshot", snapshot)
+	if canvas.room_landmark_id != shop.object_id:
+		push_error("An outstanding prize did not surface its physical counter.")
+		return false
+	cash_in["enabled"] = false
+	canvas.call("render_environment_snapshot", snapshot)
+	if canvas.room_landmark_id != game.object_id:
+		push_error("An unavailable cash-in action displaced usable gear.")
+		return false
+	run.remove_item("xray_glasses")
+	canvas.call("render_environment_snapshot", view_model.environment_snapshot(run, {"interactable_objects": records}))
+	if canvas.room_landmark_id != shop.object_id:
+		push_error("The room continued promoting gear that had left the inventory.")
+		return false
+	var opportunities := preload("res://scripts/ui/room_opportunities.gd")
+	var ready := {"players_card_ready_to_claim": true, "players_card_can_claim": true}
+	var claim: Dictionary = opportunities.for_run(run, ready)
+	if not claim.has("travel:grand_casino_cage") or not claim.has("casino_fixture:cage_counter"):
+		push_error("A claimable card did not identify the Cage and its counter.")
+		return false
+	ready.merge({"players_card_can_claim": false, "grand_casino_atm_debt": 21}, true)
+	if not opportunities.for_run(run, ready).is_empty():
+		push_error("A blocked claim suggested an unaffordable marker payment.")
+		return false
+	run.bankroll = 21
+	var payment: Dictionary = opportunities.for_run(run, ready)
+	if not payment.has("casino_fixture:cage_atm") or payment.has("casino_fixture:cage_counter"):
+		push_error("A funded marker did not point to repayment before the card claim.")
+		return false
+	return true

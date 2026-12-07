@@ -150,8 +150,14 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	var wager_currency: String = runtime_state["wager_currency"]
 	var payout_text := PlayerTextScript.format_currency_amount(wager_currency, pending_payout)
 	var remaining := 0
-	for deal in _deal_array(machine.get("deals", [])):
-		remaining += int((deal as Dictionary).get("remaining", 0))
+	var lowest_price := 0
+	for deal: Dictionary in _deal_array(machine.get("deals", [])):
+		var stock := int(deal.get("remaining", 0))
+		remaining += stock
+		if stock > 0:
+			var price := maxi(1, int(deal.get("price", 1)))
+			lowest_price = price if lowest_price == 0 else mini(lowest_price, price)
+	runtime_state["can_buy_pull_tab"] = lowest_price > 0 and run_state != null and bool(run_state.preview_grand_casino_wager_funding(get_id(), lowest_price, environment).get("ok", false))
 	var badge := ""
 	if pending_payout > 0:
 		badge = PlayerTextScript.format_currency_account_balance(wager_currency, pending_payout)
