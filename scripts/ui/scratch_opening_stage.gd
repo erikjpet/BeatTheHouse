@@ -116,7 +116,10 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		var carry := smoothstep(0.20,0.94,seal)
 		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
 		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0
-		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-maxi(index,0)),still,sleeve_side,quality)
+		var removed := maxi(0,index)
+		if index>=0 and index<sealed_count:
+			removed += 1
+		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality)
 	if index<0:
 		return
 	var tile: Reward = rewards[index]
@@ -128,31 +131,44 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var frame := Reward.Art.Regions.art_frame(artwork,aspect)
 	var position := arena.get_center()
 	var angle := 0.0
-	var extraction_scale := 1.0
+	var extraction_scale := Vector2.ONE
 	if not cut and not inspecting:
 		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.50-sleeve_side*0.33,0.50+sleeve_side*0.063)
+		if style.seam=="booster" and index<sealed_count:
+			grip = Wrapper.pack_origin(index)
+		elif style.seam=="bundle" and index<sealed_count:
+			grip += Vector2(-0.24 if index==0 else 0.24,0)
 		var source := container.position+container.size*grip
 		position = source.lerp(position,enter)
 		var arc := sin(enter*PI)
 		match style.entrance:
 			"lift":
 				position.y -= minf(36,h*0.085)*arc
-				angle = 0.13*(1.0-enter)
+				angle = (-PI*0.5 if index<sealed_count else 0.13)*(1.0-enter)
 			"slide":
 				position.x -= sleeve_side*minf(28,w*0.035)*arc
 				angle = -sleeve_side*0.18*(1.0-enter)
 			"turn":
 				position.y -= 12.0*arc
 				angle = -0.36*(1.0-enter)
-		extraction_scale = lerpf(minf(container.size.x*0.36/frame.size.x,container.size.y*0.58/frame.size.y),1.0,enter)
+		var start_scale := Vector2.ONE*minf(container.size.x*0.36/frame.size.x,container.size.y*0.58/frame.size.y)
+		if tile.print_data.get("product","")=="pack":
+			var packet_size := container.size*Vector2(300.0/640.0,554.0/567.0)
+			if style.seam=="booster":
+				var well := Wrapper.pack_footprint(index)
+				var long_edge := ((well[1]-well[0])+(well[2]-well[3]))*container.size*0.48
+				var short_edge := ((well[3]-well[0])+(well[2]-well[1]))*container.size*0.48
+				packet_size=Vector2(short_edge.length(),long_edge.length())
+			start_scale=packet_size/frame.size
+		extraction_scale=start_scale.lerp(Vector2.ONE,enter)
 	if cut and not inspecting:
 		var settle := (1.0-smoothstep(0,0.26,phase)) if index>0 else 0.0
 		position = arena.get_center()+Vector2(-cut.side*minf(23,card.x*0.06),minf(12,card.y*0.06))*settle
 		angle = -cut.side*0.095*settle
 	position = position.lerp(destination,leave)
-	var scale := lerpf(extraction_scale,minf(34.0/frame.size.x,20.0/frame.size.y),leave)
+	var scale := extraction_scale.lerp(Vector2.ONE*minf(34.0/frame.size.x,20.0/frame.size.y),leave)
 	if cut and index>0 and not inspecting: scale *= lerpf(0.945,1.0,smoothstep(0,0.26,phase))
-	c.draw_set_transform(position,angle*(1.0-leave),Vector2.ONE*scale)
+	c.draw_set_transform(position,angle*(1.0-leave),scale)
 	c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.5))
 	tile.face(c,artwork)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)

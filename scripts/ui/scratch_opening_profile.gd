@@ -2,6 +2,10 @@ extends Resource
 
 ## A reusable physical wrapper and reveal sequence. Timing is in seconds.
 @export var artwork: Texture2D
+## Clean carton face, detachable paper, and printed lining use the closed art as their registration.
+@export var uncovered_artwork: Texture2D
+@export var removable_artwork: Texture2D
+@export var lid_lining: Texture2D
 @export_enum("matte", "violet", "pearl", "gold", "prism") var wrapper_finish: String = "matte"
 @export_enum("pack", "bundle", "booster") var seam: String = "pack"
 @export_enum("turn", "slide", "lift") var entrance: String = "turn"

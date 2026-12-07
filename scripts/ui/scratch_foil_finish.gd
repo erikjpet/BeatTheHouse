@@ -82,8 +82,8 @@ static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame:
 	if finish=="matte" or not frame.has_area(): return
 	var panel: PackedVector2Array
 	match style.seam:
-		"bundle": panel = PackedVector2Array([Vector2(0.31,0.24),Vector2(0.66,0.15),Vector2(0.75,0.65),Vector2(0.36,0.77)])
-		"booster": panel = PackedVector2Array([Vector2(0.19,0.42),Vector2(0.95,0.33),Vector2(0.94,0.83),Vector2(0.19,0.94)])
+		"bundle": panel = PackedVector2Array([Vector2(0.02,0.35),Vector2(0.98,0.35),Vector2(0.98,0.97),Vector2(0.02,0.97)])
+		"booster": panel = PackedVector2Array([Vector2(0.05,0.018),Vector2(0.95,0.018),Vector2(0.982,0.75),Vector2(0.018,0.75)])
 		_: panel = PackedVector2Array([Vector2(0.055,0.15),Vector2(0.934,0.15),Vector2(0.94,0.89),Vector2(0.05,0.89)])
 	var anchor := frame.position+(pivot+shift)*frame.size
 	for i in panel.size():
@@ -91,7 +91,7 @@ static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame:
 	var light := _light(canvas,item,still)
 	_glaze(canvas,panel,finish,light,alpha)
 	if not guaranteed: return
-	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.65),frame.size*Vector2(0.90,0.125))
+	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.845),frame.size*Vector2(0.90,0.075))
 	canvas.draw_rect(band,Color(Color("#d7ad5e"),alpha))
 	_glaze(canvas,_rect_points(band),"gold",light,alpha)
 	canvas.draw_line(band.position,Vector2(band.end.x,band.position.y),Color(Color("#fff0af"),alpha),clampf(band.size.y*0.06,0.7,2.0))

@@ -10,6 +10,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Review the Punchline After Hours packaging, printed inner lid and backstage scratch mat before merging the art.
+
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
 
 Buy a ticket, then decide what the paper is worth to you. Scratch for a prize,

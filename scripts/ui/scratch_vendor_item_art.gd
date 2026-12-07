@@ -11,12 +11,31 @@ const SEALS := {"roadside":preload("res://assets/art/scratch_tickets/roadside_se
 static var textures := {}
 static var sealed_regions := {}
 
+# Board-space measurements. The paper band wraps two flat packs of the same length.
+const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
+const INNER_PACK := preload("res://assets/art/scratch_tickets/ticket_pack_inner.webp")
+const EDITIONS := {
+	"Blue":preload("res://assets/art/scratch_tickets/edition_blue.svg"),
+	"Copper":preload("res://assets/art/scratch_tickets/edition_copper.svg"),
+	"Ivory":preload("res://assets/art/scratch_tickets/edition_ivory.svg"),
+	"Original":preload("res://assets/art/scratch_tickets/edition_original.svg"),
+}
+
+static func is_inner_pack(item: Dictionary) -> bool:
+	return item.get("inner_pack",false) or item.has("source_bag_instance_id") or "/pack/" in str(item.get("vendor_key",""))
+
+static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
+	return INNER_PACK if style.seam=="pack" and is_inner_pack(item) else style.artwork
+
+
+static func package_size(style: Styles.Profile) -> Vector2:
+	var tex := style.artwork
+	return tex.get_size() * float(PACKAGE_LENGTH[style.seam]) / maxi(tex.get_width(),tex.get_height())
+
 static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
-		var texture := style.artwork
-		var long_edge := 64.0 if style.seam=="pack" else 105.0 if style.seam=="booster" else 85.0
-		return texture.get_size() * long_edge / maxf(texture.get_width(),texture.get_height())
+		return package_size(style)
 	var dimensions := Regions.art_size(str(item.get("type_id", "")))
 	# Preserve the printed proportions at every viewing distance.
 	var long_edge := 61.0 if item.get("type_id") == "two_fer" else 73.0
@@ -33,8 +52,8 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		fitted = Rect2(bounds.get_center() - extent * 0.5, extent)
 	if boxed:
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
-		surface.draw_texture_rect(style.artwork,fitted,false,Series.tint(item))
-		stamp(surface,style.seam,item.get("series",""),fitted)
+		surface.draw_texture_rect(wrapper_texture(item,style),fitted,false,Series.tint(item))
+		stamp(surface,style.seam,item,fitted)
 		Finish.wrapper(surface,item,style,fitted,still)
 		return fitted
 	var unit := fitted.size.x / 100.0
@@ -60,18 +79,26 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	return fitted
 
 
-# The seal is printed on the pack body, bundle sleeve or front of the carton.
-static func stamp(canvas: CanvasItem, product: String, series: String, frame: Rect2, alpha := 1.0,
-		shift := Vector2.ZERO, angle := 0.0, stretch := Vector2.ONE, pivot := Vector2(0.5,0.5)) -> void:
-	if not SEALS.has(series): return
-	var corners: PackedVector2Array
+# Imprints follow the paper they are printed on, including the swinging lid.
+static func stamp_corners(product: String, item: Dictionary) -> PackedVector2Array:
 	match product:
-		"pack": corners = PackedVector2Array([Vector2(0.10,0.186),Vector2(0.91,0.18),Vector2(0.91,0.315),Vector2(0.10,0.321)])
-		"bundle": corners = PackedVector2Array([Vector2(0.31,0.38),Vector2(0.67,0.34),Vector2(0.68,0.55),Vector2(0.32,0.59)])
-		"booster": corners = PackedVector2Array([Vector2(0.36,0.76),Vector2(0.90,0.704),Vector2(0.90,0.865),Vector2(0.36,0.922)])
-		_: return
+		"booster": return PackedVector2Array([Vector2(0.245,0.472),Vector2(0.566,0.421),Vector2(0.560,0.497),Vector2(0.239,0.549)])
+		"bundle": return PackedVector2Array([Vector2(0.19,0.728),Vector2(0.55,0.693),Vector2(0.546,0.756),Vector2(0.185,0.793)])
+		_:
+			var y := 0.77 if is_inner_pack(item) else 0.505
+			return PackedVector2Array([Vector2(0.21,y),Vector2(0.86,y-0.052),Vector2(0.85,y+0.021),Vector2(0.20,y+0.074)])
+
+static func stamp(canvas: CanvasItem, product: String, item: Dictionary, frame: Rect2, alpha := 1.0,
+		corners := PackedVector2Array()) -> void:
+	if corners.is_empty(): corners = stamp_corners(product,item)
 	var points := PackedVector2Array()
-	var anchor := frame.position+(pivot+shift)*frame.size
-	for corner in corners:
-		points.append(anchor+((corner-pivot)*frame.size*stretch).rotated(angle))
-	canvas.draw_colored_polygon(points,Color(1,1,1,alpha),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),SEALS[series])
+	for corner in corners: points.append(frame.position+corner*frame.size)
+	var paper: Texture2D = EDITIONS.get(item.get("edition","Original"),EDITIONS.Original)
+	var tint := Color(1,1,1,alpha)
+	canvas.draw_colored_polygon(points,tint,PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),paper)
+	var mark: Texture2D = SEALS.get(item.get("series",""))
+	if mark:
+		# Keep the collection emblem alongside the edition, as on a record label.
+		var run := (points[1]-points[0])*0.18
+		var emblem := PackedVector2Array([points[0]-run,points[0],points[3],points[3]-run])
+		canvas.draw_colored_polygon(emblem,tint,PackedVector2Array([Vector2(0.03,0.08),Vector2(0.23,0.08),Vector2(0.23,0.90),Vector2(0.03,0.90)]),mark)

@@ -101,6 +101,7 @@ func _print_flap() -> void:
 		flap.modulate.a = 1.0
 	if not tear or not tear.has_cut or packet.is_empty(): return
 	var profile := Art.Styles.resolve(packet.product,packet.get("series",""))
+	var printed := Art.wrapper_texture(packet,profile)
 	var edge := 0.0 if tear.side==1 else 1.0
 	var end := tear.tip.x if tear.progress<1 else 1.0-edge
 	var steps := maxi(1,ceili(absf(end-edge)*36))
@@ -123,7 +124,7 @@ func _print_flap() -> void:
 		if i>0:
 			var quad := PackedVector2Array([top[i-1],top[i],lip[i],lip[i-1]])
 			var print_uv := PackedVector2Array([Vector2(previous_uv.x,0),Vector2(x,0),uv,previous_uv])
-			flap.draw_colored_polygon(quad,tint,print_uv,profile.artwork)
+			flap.draw_colored_polygon(quad,tint,print_uv,printed)
 		previous_uv = uv
 	# The slit stays fine. Soft light reflects on both foil banks independently
 	# of the gap width, even while the detached crimp lifts clear.

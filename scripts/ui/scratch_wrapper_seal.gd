@@ -62,9 +62,9 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 func instructions() -> String:
 	match style.seam:
 		"booster":
-			if fraction<Wrapper.PEEL_END: return "Peel the gold seal up from the front of the box. Drag or press ↑."
+			if fraction<Wrapper.PEEL_END: return "Peel the red paper seal up from the front of the box. Drag or press ↑."
 			return "Lift the front edge of the lid. Drag up or press ↑."
-		"bundle": return "Grip the paper band and slide it off either end. Drag or use ← and →."
+		"bundle": return "Grip the black sleeve and slide it off either end. Drag or use ← and →."
 		_:
 			if tear.has_cut: return "Continue from the end of the tear. Drag across the top or press Enter."
 			return "Grip either top corner and drag across the seam. You can also press ←, → or Enter."
