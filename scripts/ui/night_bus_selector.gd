@@ -374,7 +374,7 @@ func _board() -> void:
 		boarding_requested.emit()
 		return
 	drive = create_tween()
-	drive.tween_property(coach, "position:x", CANVAS.x + 12, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	drive.tween_property(coach, "position:x", CANVAS.x + 12, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	drive.tween_callback(boarding_requested.emit)
 
 

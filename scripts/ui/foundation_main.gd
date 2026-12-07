@@ -13056,6 +13056,7 @@ func open_environment_test_menu() -> void:
 		return
 	if not show_game_library_launcher:
 		return
+	var reopening := environment_test_menu != null
 	_ensure_environment_test_menu_built()
 	if environment_test_menu == null:
 		return
@@ -13087,7 +13088,8 @@ func open_environment_test_menu() -> void:
 		if start_menu_intro != null:
 			start_menu_intro.visible = false
 		environment_test_back_button.text = "Back to title"
-	_refresh_environment_test_identity_options()
+	if reopening:
+		_refresh_environment_test_identity_options()
 	environment_test_menu.reduced_motion = _reduce_motion_enabled()
 	var initial := environment_test_menu.initial_focus()
 	if modal_focus_scope != null:
