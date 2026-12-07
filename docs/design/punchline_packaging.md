@@ -41,6 +41,20 @@ Both wrap strips use the same unfolded layout, read left to right from outside t
 
 **Edition and series overlays.** The edition SVGs use transparent canvases. Keep their viewBoxes and italic slip alignment: `edition_blue.svg` 443 × 92, `edition_copper.svg` 522 × 92, `edition_ivory.svg` 475 × 92, and `edition_original.svg` 507 × 92. The three collection SVGs (`roadside_seal.svg`, `neon_seal.svg`, `sunday_seal.svg`) are 240 × 64. Packaging samples their left emblem at roughly x=7–55, y=5–58. Reserve the slip area for the edition overprint. Print the collection name directly on each illustrated face.
 
+## Scratch ticket faces
+
+The [ticket plates](../../assets/art/scratch_tickets/layers/) supply the same full-bleed artwork to the hand, the vendor and the scratch mat. The seven machine titles use their existing `*_background_pro.png` files. Each pack-exclusive title has one replaceable opaque sRGB WebP.
+
+| Set and visual treatment | Texture | Canvas | Registration |
+| --- | --- | --- | --- |
+| Roadside Lottery · hand-painted motor posters | `mile_marker.webp` | 1872 × 840 | Two-Fer |
+| Roadside Lottery · pit-lane racing poster | `pit_stop_gold.webp` | 1053 × 1494 | Tic Tac Gold |
+| Neon Nights · motor-lodge tube sign | `neon_sevens.webp` | 1053 × 1494 | Lucky 7s |
+| Neon Nights · cocktail-lounge sign | `last_call.webp` | 1872 × 840 | Two-Fer |
+| Sunday Edition · engraved cinema supplement | `double_feature.webp` | 1872 × 840 | Two-Fer |
+
+Keep the canvas upright and use the matching template’s normalized `art_rect` and `shape` in [scratch_ticket_regions.json](../../data/games/scratch_ticket_regions.json) to position each printed well. Carry the illustration to the edge and keep the title, play instructions and payout legend clear of these wells. Leave the bottom center available for the result stamp. Godot supplies the silver coating, numbers, symbols, finish and validation stamp. Check an untouched ticket in the hand, scratch a stroke across a well on the mat, then inspect the revealed result at normal play size.
+
 ## Check an edit in game
 
 1. In a disposable checkout, save a copy of the plate being edited. One quick registration check is to substitute the 330 × 592 red single for the cobalt inner pack.

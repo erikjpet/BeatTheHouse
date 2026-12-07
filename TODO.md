@@ -11,6 +11,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Illustrate the five pack-exclusive ticket faces in their collection styles and register the foil to each print.
+
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.

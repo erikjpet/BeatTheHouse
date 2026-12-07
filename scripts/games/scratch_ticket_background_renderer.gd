@@ -4,7 +4,6 @@ extends RefCounted
 # Paints ticket paper, panels, labels, and authored background regions beneath
 # symbols and foil without reading hidden prize authority.
 
-const SeriesFace := preload("res://scripts/games/scratch_series_face.gd")
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
 const CROSSWORD_GRID_RECT := Rect2(0.06, 0.32, 0.50, 0.48)
 const CROSSWORD_GRID_COLUMNS := 11
@@ -18,23 +17,26 @@ const BACKGROUND_PATHS := {
 	"bonus_bingo": "res://assets/art/scratch_tickets/layers/bonus_bingo_background_pro.png",
 	"high_roller_holdem": "res://assets/art/scratch_tickets/layers/high_roller_holdem_background_pro.png",
 	"golden_vault": "res://assets/art/scratch_tickets/layers/golden_vault_background_pro.png",
+	"mile_marker": "res://assets/art/scratch_tickets/layers/mile_marker.webp",
+	"pit_stop_gold": "res://assets/art/scratch_tickets/layers/pit_stop_gold.webp",
+	"neon_sevens": "res://assets/art/scratch_tickets/layers/neon_sevens.webp",
+	"last_call": "res://assets/art/scratch_tickets/layers/last_call.webp",
+	"double_feature": "res://assets/art/scratch_tickets/layers/double_feature.webp",
 }
 
 static var _backgrounds: Dictionary = {}
 
 
-static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
-	if ticket.is_empty():
-		return
-	var type_id := str(ticket.get("type_id", ""))
-	if SeriesFace.Series.PRINTS.has(type_id):
-		SeriesFace.draw(surface,type_id,art_frame)
-		return
-	# Decode each authored background the first time its ticket is painted.
-	# An empty cabinet can finish loading without decoding its ticket art.
+# The vendor, the hand and the scratch surface use the same lazy-loaded print plate.
+static func texture_for(type_id: String) -> Texture2D:
 	if not _backgrounds.has(type_id) and BACKGROUND_PATHS.has(type_id):
 		_backgrounds[type_id] = load(BACKGROUND_PATHS[type_id]) as Texture2D
-	var background := _backgrounds.get(type_id) as Texture2D
+	return _backgrounds.get(type_id) as Texture2D
+
+
+static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
+	var type_id := str(ticket.get("type_id", ""))
+	var background := texture_for(type_id)
 	if background == null:
 		return
 	surface.draw_texture_rect(background, art_frame, false)
