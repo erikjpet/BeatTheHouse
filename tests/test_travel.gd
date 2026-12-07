@@ -107,29 +107,34 @@ func _check_resident_movement(app) -> String:
 func _check_practice_exit(app) -> String:
 	app.environment_library_button.pressed.emit()
 	var bus = app.environment_test_menu
-	bus.platform.departures.pressed.emit()
 	var route_stop: Button = bus.stops.get_node("small_underground_casino")
+	for turn in ceili(bus.stops.get_child_count() / float(bus.PER_RACK)):
+		if route_stop.is_visible_in_tree():
+			break
+		bus.next_stops.pressed.emit()
+	if not route_stop.is_visible_in_tree():
+		return "The postcard rack never reached the Punchline."
 	route_stop.pressed.emit()
-	bus.settings_button.button_pressed = true
-	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.settings.visible or app._environment_test_selected_id(app.environment_test_archetype_option) != "small_underground_casino":
-		return "Night Bus route or trip settings failed to open."
+	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.boarding.is_visible_in_tree() or bus.destination.text != app.environment_test_archetype_option.get_item_text(app.environment_test_archetype_option.selected):
+		return "Choosing a postcard should update the waiting bus in place."
+	bus.log_tabs[3].pressed.emit()
+	if not app.environment_test_seed_input.is_visible_in_tree():
+		return "The dispatcher's seed page could not be edited."
 	app.environment_test_seed_input.text = "LEAVE-HOTSPOT"
-	app._environment_test_select_id(app.environment_test_scenario_option, "__none")
-	app._on_environment_test_scenario_selected(app.environment_test_scenario_option.selected)
-	app._environment_test_select_id(app.environment_test_layer_option, "back_room")
-	app.environment_test_layer_option.item_selected.emit(app.environment_test_layer_option.selected)
+	for field: Array in [[app.environment_test_scenario_option, "__none"], [app.environment_test_layer_option, "back_room"]]:
+		var model: OptionButton = field[0]
+		var arrow: Button = bus.wheels[model].get_node("Next")
+		for turn in model.item_count:
+			if app._environment_test_selected_id(model) == field[1]:
+				break
+			arrow.pressed.emit()
+		if app._environment_test_selected_id(model) != field[1]:
+			return "The station wheel could not select %s." % field[1]
 	for index in app.environment_test_scenario_option.item_count:
 		if app.environment_test_scenario_option.get_item_metadata(index) == "punchline_open_mic_night" and not app.environment_test_scenario_option.is_item_disabled(index):
 			return "Night Bus offered a club scenario for the Crew Back Room."
-	bus.settings_button.button_pressed = false
-	var before = app.run_state
-	bus.ticket.find_child("PrintTicket", true, false).pressed.emit()
-	if not bus.issued or app.run_state != before or not bus.platform.boarding.is_visible_in_tree():
-		return "Printing a ticket should return the player to the boarding platform."
-	if not bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.tray) or bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.stops):
-		return "The bus should accept the issued ticket."
 	bus.reduced_motion = true
-	bus.platform.boarding._drop_data(Vector2.ZERO, bus.tray)
+	bus.boarding.pressed.emit()
 	if app.run_state == null or app.run_state.current_environment.get("current_layer_id") != "back_room":
 		return "Could not start Crew Back Room practice."
 	await process_frame
@@ -146,7 +151,7 @@ func _check_practice_exit(app) -> String:
 		click.global_position = click.position
 		root.push_input(click, true)
 	await process_frame
-	if app.environment_test_overlay == null or not app.environment_test_overlay.visible:
+	if not bus.is_visible_in_tree():
 		return "Double-clicking the Crew Back Room exit failed to reopen the environment selector."
 	if not route_stop.button_pressed or app._environment_test_selected_id(app.environment_test_layer_option) != "back_room" or app._environment_test_selected_id(app.environment_test_scenario_option) != "__none" or app.environment_test_seed_input.text != "LEAVE-HOTSPOT":
 		return "Night Bus lost the booked trip when the player used Leave."
