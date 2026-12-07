@@ -207,9 +207,6 @@ func _build() -> void:
 	booster_collection.get_parent().add_child(add_booster_box)
 	add_booster_box.pressed.connect(func():
 		booster_box_requested.emit(str(booster_collection.get_selected_metadata())))
-	var audition := _button("Audition pack and scratch sounds")
-	audition.pressed.connect(_open_foley_audition)
-	box.add_child(audition)
 
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -436,20 +433,6 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 			control.fit_to_longest_item = not narrow
 	if action_row != null:
 		action_row.vertical = narrow
-
-
-func _open_foley_audition() -> void:
-	var window := Window.new()
-	window.title = "Roadside Lottery · Sound audition"
-	window.transient = true
-	window.exclusive = true
-	window.visible = false
-	add_child(window)
-	var scene = load("res://scenes/roadside_foley.tscn").instantiate()
-	scene.reduced = draft.reduce_motion
-	window.add_child(scene)
-	window.close_requested.connect(window.queue_free)
-	window.popup_centered(Vector2i(get_viewport_rect().size*0.94).min(Vector2i(1050,655)))
 
 
 # Creates a standard settings action button.
