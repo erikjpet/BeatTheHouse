@@ -1,10 +1,15 @@
 extends Resource
 
-## A reusable physical wrapper and reveal sequence. Timing is in seconds.
-@export var artwork: Texture2D
-## Die-cut paper seal or sleeve, and the material pasted inside the lid.
-@export var removable_artwork: Texture2D
-@export var lid_lining: Texture2D
+const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
+
+## A collection may supply a custom face in its existing presentation profile.
+@export var artwork: Texture2D:
+	get:
+		if artwork: return artwork
+		match seam:
+			"booster": return STOCK.lid
+			"bundle": return STOCK.sleeve
+			_: return STOCK.single_pack
 @export_enum("matte", "violet", "pearl", "gold", "prism") var wrapper_finish: String = "matte"
 @export_enum("pack", "bundle", "booster") var seam: String = "pack"
 @export_enum("turn", "slide", "lift") var entrance: String = "turn"

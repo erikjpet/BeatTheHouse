@@ -1,13 +1,9 @@
-[gd_resource type="Resource" load_steps=4 format=3]
+[gd_resource type="Resource" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/scratch_opening_profile.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/pack_bundle.webp" id="2"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/bundle_sleeve.webp" id="3"]
 
 [resource]
 script = ExtResource("1")
-artwork = ExtResource("2")
-removable_artwork = ExtResource("3")
 seam = "bundle"
 entrance = "slide"
 seal_seconds = 1.12

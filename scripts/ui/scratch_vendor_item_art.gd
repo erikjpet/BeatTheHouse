@@ -12,14 +12,15 @@ static var sealed_regions := {}
 
 # Board-space measurements. The paper band wraps two flat packs of the same length.
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
-const INNER_PACK := preload("res://assets/art/scratch_tickets/ticket_pack_inner.webp")
+const STOCK := Styles.Profile.STOCK
+const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
-	return INNER_PACK if style.seam=="pack" and Print.is_inner_pack(item) else style.artwork
+	return STOCK.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.artwork
 
 
 static func package_size(style: Styles.Profile) -> Vector2:
-	var tex := style.artwork
-	return tex.get_size() * float(PACKAGE_LENGTH[style.seam]) / maxi(tex.get_width(),tex.get_height())
+	var frame: Vector2 = FRAMES[style.seam]
+	return frame*float(PACKAGE_LENGTH[style.seam])/maxf(frame.x,frame.y)
 
 static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
@@ -42,7 +43,10 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	if boxed:
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		if style.seam=="booster":
-			Carton.draw(surface,fitted,style,item,Series.tint(item),0.0,0.0,0,INNER_PACK)
+			Carton.draw(surface,fitted,style,item,Series.tint(item),0.0,0.0,0,STOCK.inner_pack)
+			return fitted
+		if style.seam=="bundle":
+			draw_bundle(surface,style,item,fitted,fitted,int(Styles.Paper.PRODUCTS.bundle.packs),Series.tint(item),still)
 			return fitted
 		var tex := wrapper_texture(item,style)
 		if cast_shadow: contact_shadow(surface,fitted,tex,1.0)
@@ -106,3 +110,21 @@ static func draw_on_table(canvas: CanvasItem, item: Dictionary, bounds: Rect2, s
 	draw(canvas,item,local,false,still)
 	canvas.draw_set_transform_matrix(board)
 	return pose*local
+
+
+static func bundle_slot(index: int) -> Rect2:
+	return Rect2((17.0+307.0*index)/640.0,3.0/567.0,300.0/640.0,554.0/567.0)
+
+static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool) -> void:
+	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
+	var printed := item.merged({"inner_pack":true},true)
+	for i in range(maxi(0,capacity-remaining),capacity):
+		var region := bundle_slot(i)
+		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)
+		contact_shadow(c,packet,STOCK.inner_pack,ink.a)
+		c.draw_texture_rect(STOCK.inner_pack,packet,false,ink)
+		Print.stamp(c,"pack",printed,packet,ink.a)
+	contact_shadow(c,sleeve,style.artwork,ink.a)
+	c.draw_texture_rect(style.artwork,sleeve,false,ink)
+	Print.stamp(c,"bundle",item,sleeve,ink.a)
+	Finish.wrapper(c,item,style,sleeve,still,ink.a)

@@ -92,11 +92,5 @@ static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame:
 	_glaze(canvas,panel,finish,light,alpha)
 	if not guaranteed: return
 	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.845),frame.size*Vector2(0.90,0.075))
-	canvas.draw_rect(band,Color(Color("#d7ad5e"),alpha))
+	canvas.draw_texture_rect(Profile.STOCK.foil_band,band,false,Color(1,1,1,alpha))
 	_glaze(canvas,_rect_points(band),"gold",light,alpha)
-	canvas.draw_line(band.position,Vector2(band.end.x,band.position.y),Color(Color("#fff0af"),alpha),clampf(band.size.y*0.06,0.7,2.0))
-	if frame.size.x>=52:
-		var font := ThemeDB.fallback_font
-		var pixels := clampi(floori(band.size.x/7.7),7,18)
-		var y := band.get_center().y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5
-		canvas.draw_string(font,Vector2(band.position.x,y),"FOIL INSIDE",HORIZONTAL_ALIGNMENT_CENTER,band.size.x,pixels,Color(Color("#3c3024"),alpha))

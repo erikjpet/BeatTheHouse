@@ -71,17 +71,7 @@ static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, ite
 	frame.position += frame.size*_stack_offset(open,side)
 	var sleeve := frame
 	sleeve.position += frame.size*sleeve_offset(open,side)
-	var capacity := int(ItemArt.Styles.Paper.PRODUCTS.bundle.packs)
-	var printed := item.merged({"inner_pack":true},true)
-	for i in range(maxi(0,capacity-remaining),capacity):
-		var packet := Rect2(frame.position+frame.size*Vector2((17.0+307.0*i)/640.0,3.0/567.0),frame.size*Vector2(300.0/640.0,554.0/567.0))
-		ItemArt.contact_shadow(c,packet,ItemArt.INNER_PACK,ink.a)
-		c.draw_texture_rect(ItemArt.INNER_PACK,packet,false,ink)
-		ItemArt.Print.stamp(c,"pack",printed,packet,ink.a)
-	ItemArt.contact_shadow(c,sleeve,style.removable_artwork,ink.a)
-	c.draw_texture_rect(style.removable_artwork,sleeve,false,ink)
-	ItemArt.Print.stamp(c,"bundle",item,sleeve,ink.a)
-	ItemArt.Finish.wrapper(c,item,style,sleeve,still,ink.a)
+	ItemArt.draw_bundle(c,style,item,frame,sleeve,remaining,ink,still)
 
 static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return
@@ -90,14 +80,14 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, o
 	if style.seam=="booster":
 		var peel := minf(1,open/PEEL_END)
 		var lift := maxf(0,(open-PEEL_END)/(1.0-PEEL_END))
-		Carton.draw(canvas,frame,style,item,ink,peel,lift,count,ItemArt.INNER_PACK)
+		Carton.draw(canvas,frame,style,item,ink,peel,lift,count,ItemArt.STOCK.inner_pack)
 		if lift>0.0 and lift<1.0:
 			var left := Carton.project(0,Carton.DEPTH,Carton.RIM)
 			var right := Carton.project(1,Carton.DEPTH,Carton.RIM)
 			canvas.draw_line(frame.position+left*frame.size,frame.position+right*frame.size,Color(Tear.GLOW[mini(quality,2)],ink.a*0.42*sin(PI*lift)),maxf(0.6,frame.size.x*0.003),true)
+	elif style.seam=="bundle": _bundle(canvas,frame,style,item,open,side,count,ink,still)
 	elif open<=0:
 		ItemArt.contact_shadow(canvas,frame,style.artwork,ink.a)
 		canvas.draw_texture_rect(style.artwork,frame,false,ink)
 		ItemArt.Print.stamp(canvas,style.seam,item,frame,ink.a)
 		ItemArt.Finish.wrapper(canvas,item,style,frame,still,ink.a)
-	elif style.seam=="bundle": _bundle(canvas,frame,style,item,open,side,count,ink,still)

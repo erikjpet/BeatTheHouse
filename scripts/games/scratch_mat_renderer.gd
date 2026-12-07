@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
-const Felt := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
@@ -10,7 +9,7 @@ const SEAM := Color("#ae9975")
 const MUTED := Color("#685446")
 
 static func draw_counter(surface: Control, bounds: Rect2) -> void:
-	surface.draw_texture_rect(Felt, bounds, false)
+	surface.draw_texture_rect(ItemArt.STOCK.counter, bounds, false)
 
 
 static func slip(surface: Control, box: bool, collection: String = "Roadside Lottery") -> void:

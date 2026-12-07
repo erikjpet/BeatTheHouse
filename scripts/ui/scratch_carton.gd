@@ -10,12 +10,9 @@ const PAPER := 0.062
 const PACK_TOP := 0.110
 const COVER := Rect2(-0.012,-0.012,1.024,0.704)
 const SHELL := Rect2(0,0,1,DEPTH)
-const FACE_UV := [Vector2(0.045,0.008),Vector2(0.955,0.008),Vector2(0.988,0.751),Vector2(0.013,0.751)]
-const WALL_UV := Rect2(0.030,0.866,0.940,0.115)
-const SKIRT_UV := Rect2(0.025,0.759,0.950,0.089)
+# Wrap panels read front, right, back, left from the outside of the box.
+const WRAP_EDGES := [0.0,512.0/1728.0,0.5,1376.0/1728.0,1.0]
 const UNIT := Rect2(0,0,1,1)
-const TRAY_INK := Color("#263755")
-const WELL_INK := Color("#55544f")
 
 static func project(x: float, y: float, z: float) -> Vector2:
 	# Fixed camera, 14 degrees left of center and 47 degrees above the counter.
@@ -64,14 +61,18 @@ static func _side(top: PackedVector2Array, bottom: PackedVector2Array, i: int) -
 	var j := (i+1)%4
 	return PackedVector2Array([top[i],bottom[i],bottom[j],top[j]])
 
-static func _walls(c: CanvasItem, frame: Rect2, top: PackedVector2Array, bottom: PackedVector2Array, tex: Texture2D, sample: Rect2, ink: Color) -> void:
+static func _walls(c: CanvasItem, frame: Rect2, top: PackedVector2Array, bottom: PackedVector2Array, tex: Texture2D, ink: Color) -> void:
 	# Outward-facing walls alone are visible to the camera. The side facing the
 	# key light is lighter than the long front return.
-	var uv := PackedVector2Array([sample.position,Vector2(sample.position.x,sample.end.y),sample.end,Vector2(sample.end.x,sample.position.y)])
 	for i in 4:
 		var side := _side(top,bottom,i)
 		if (side[1]-side[0]).cross(side[3]-side[0])<=0.0: continue
 		var shade := 1.18 if i==3 else (0.91 if i==2 else 0.76)
+		var panel := (i+2)%4
+		var inset := 0.5/tex.get_width()
+		var left: float = WRAP_EDGES[panel]+inset
+		var right: float = WRAP_EDGES[panel+1]-inset
+		var uv := PackedVector2Array([Vector2(right,0),Vector2(right,1),Vector2(left,1),Vector2(left,0)])
 		_face(c,frame,side,ink*Color(shade,shade,shade,1),tex,uv)
 
 static func _blend(quad: PackedVector2Array, uv: Vector2) -> Vector2:
@@ -87,20 +88,20 @@ static func pack_origin(i: int) -> Vector2:
 	var center := _slot(i).get_center()
 	return project(center.x,center.y,PACK_TOP)
 
-static func _tray(c: CanvasItem, frame: Rect2, profile: Profile, item: Dictionary, remaining: int, pack: Texture2D, ink: Color) -> void:
-	_face(c,frame,_plane(SHELL,RIM),Color(TRAY_INK,ink.a))
+static func _tray(c: CanvasItem, frame: Rect2, item: Dictionary, remaining: int, pack: Texture2D, ink: Color) -> void:
+	_face(c,frame,_plane(SHELL,RIM),Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
 	var printed := item.merged({"inner_pack":true},true)
 	for i in 4:
 		var well := _slot(i)
 		var mouth := _plane(well,RIM-0.004)
 		var floor_quad := _plane(well.grow(-0.012),0.059)
-		_face(c,frame,mouth,Color(WELL_INK,ink.a))
-		_face(c,frame,floor_quad,Color(Color("#99989b"),ink.a),profile.lid_lining,_corners(UNIT))
+		_face(c,frame,mouth,Color(0.46,0.46,0.46,ink.a),Profile.STOCK.insert,_corners(UNIT))
+		_face(c,frame,floor_quad,Color(0.73,0.73,0.73,ink.a),Profile.STOCK.insert,_corners(UNIT))
 		for edge in 4:
 			var side := _side(mouth,floor_quad,edge)
 			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
-			var value := Color("#817f75") if edge==0 else Color("#aaa18c")
-			_face(c,frame,side,Color(value,ink.a))
+			var value := 0.68 if edge==0 else 0.81
+			_face(c,frame,side,Color(value,value,value,ink.a),Profile.STOCK.insert,_corners(UNIT))
 		if i>=4-remaining:
 			var face := pack_footprint(i)
 			_face(c,frame,face,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
@@ -121,13 +122,7 @@ static func _tray(c: CanvasItem, frame: Rect2, profile: Profile, item: Dictionar
 			var b := Vector2(xs[col+1],ys[row+1])
 			var strip := Rect2(a,b-a)
 			var uv := Rect2(a/SHELL.size,strip.size/SHELL.size)
-			_face(c,frame,_plane(strip,RIM),Color(Color("#b0b9c1"),ink.a),profile.lid_lining,_corners(uv))
-
-static func _label_point(source: Vector2, lift: float) -> Vector2:
-	var v := inverse_lerp(FACE_UV[0].y,FACE_UV[3].y,source.y)
-	var u := inverse_lerp(lerpf(FACE_UV[0].x,FACE_UV[3].x,v),lerpf(FACE_UV[1].x,FACE_UV[2].x,v),source.x)
-	var pt := COVER.position+COVER.size*Vector2(u,v)
-	return lid_point(pt.x,pt.y,PAPER,lift)
+			_face(c,frame,_plane(strip,RIM),Color(0.94,0.94,0.94,ink.a),Profile.STOCK.insert,_corners(uv))
 
 static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary, lift: float, ink: Color) -> void:
 	var outside := _lid(COVER,PAPER,lift)
@@ -141,23 +136,25 @@ static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary
 				var part := Rect2(x/3.0,y/3.0,1.0/3.0,1.0/3.0)
 				var area := Rect2(COVER.position+COVER.size*part.position,COVER.size*part.size)
 				var uv := _corners(part)
-				for k in 4: uv[k]=_blend(PackedVector2Array(FACE_UV),uv[k])
 				_face(c,frame,_lid(area,PAPER,lift),ink,style.artwork,uv)
 		var stamp := Print.stamp_corners("booster",item)
-		for k in 4: stamp[k]=_label_point(stamp[k],lift)
+		for k in 4:
+			var stock := COVER.position+COVER.size*stamp[k]
+			stamp[k]=lid_point(stock.x,stock.y,PAPER,lift)
 		Print.stamp(c,"booster",item,frame,ink.a,stamp)
 	elif facing< -0.0001:
-		_face(c,frame,lip,Color(TRAY_INK,ink.a))
+		_face(c,frame,lip,Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
 		var inner := COVER.grow(-0.014)
 		var mouth := _lid(inner,0.0,lift)
 		var liner := _lid(inner,PAPER-0.008,lift)
-		_face(c,frame,mouth,Color(Color("#a3a5a6"),ink.a),style.lid_lining,_corners(UNIT))
-		_face(c,frame,liner,Color(Color("#e2e7eb"),ink.a),style.lid_lining,PackedVector2Array([Vector2.DOWN,Vector2.ONE,Vector2.RIGHT,Vector2.ZERO]))
+		_face(c,frame,mouth,Color(Color("#a3a5a6"),ink.a),Profile.STOCK.lining,_corners(UNIT))
+		_face(c,frame,liner,Color(Color("#e2e7eb"),ink.a),Profile.STOCK.lining,PackedVector2Array([Vector2.DOWN,Vector2.ONE,Vector2.RIGHT,Vector2.ZERO]))
 		for edge in 4:
 			var side := _side(mouth,liner,edge)
 			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
-			_face(c,frame,side,Color(Color("#918371") if edge==2 else Color("#a89c88"),ink.a))
-	_walls(c,frame,outside,lip,style.artwork,SKIRT_UV,ink)
+			var shade := 0.66 if edge==2 else 0.78
+			_face(c,frame,side,Color(shade,shade,shade,ink.a),Profile.STOCK.lining,_corners(UNIT))
+	_walls(c,frame,outside,lip,Profile.STOCK.lid_wrap,ink)
 
 static func _tab_point(across: float, length: float, peel: float) -> Vector2:
 	if length<=0.31:
@@ -165,15 +162,16 @@ static func _tab_point(across: float, length: float, peel: float) -> Vector2:
 	var d := (length-0.31)/0.69
 	return lid_point(across,COVER.end.y+0.002+0.08*d*sin(peel*2.6),PAPER-0.116*d*cos(peel*2.6),0)
 
-static func _tab(c: CanvasItem, frame: Rect2, style: Profile, peel: float, ink: Color) -> void:
+static func _tab(c: CanvasItem, frame: Rect2, peel: float, ink: Color) -> void:
 	var levels := [0.0,0.31,0.52,0.75,1.0]
 	var fade := 1.0-smoothstep(0.76,1.0,peel)
 	for i in levels.size()-1:
 		var a: float=levels[i]
 		var b: float=levels[i+1]
 		var quad := PackedVector2Array([_tab_point(0.411,a,peel),_tab_point(0.589,a,peel),_tab_point(0.589,b,peel),_tab_point(0.411,b,peel)])
-		var uv := Rect2(292.0/712.0,(382.0+104*a)/550.0,128.0/712.0,104*(b-a)/550.0)
-		_face(c,frame,quad,Color(ink,ink.a*fade),style.removable_artwork,_corners(uv))
+		var uv := Rect2(0,a,1,b-a)
+		var shade := lerpf(1.0,0.76+0.16*sin(peel*PI),smoothstep(0.15,0.55,(a+b)*0.5))
+		_face(c,frame,quad,Color(ink*shade,ink.a*fade),Profile.STOCK.seal,_corners(uv))
 
 static func draw(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary, ink: Color, peel: float, lift: float, remaining: int, pack: Texture2D) -> void:
 	var foot := _plane(SHELL,0)
@@ -189,7 +187,7 @@ static func draw(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary, 
 		var j := (k+1)%4
 		var ring := PackedVector2Array([core[k],core[j],penumbra[j],penumbra[k]])
 		c.draw_polygon(_pixels(frame,ring),PackedColorArray([shadow,shadow,Color(shadow,0),Color(shadow,0)]))
-	if lift>0.0: _tray(c,frame,style,item,remaining,pack,ink)
-	_walls(c,frame,_plane(SHELL,RIM),foot,style.artwork,WALL_UV,ink)
+	if lift>0.0: _tray(c,frame,item,remaining,pack,ink)
+	_walls(c,frame,_plane(SHELL,RIM),foot,Profile.STOCK.base_wrap,ink)
 	_cover(c,frame,style,item,lift,ink)
-	if peel<1.0: _tab(c,frame,style,peel,ink)
+	if peel<1.0: _tab(c,frame,peel,ink)

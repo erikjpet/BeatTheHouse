@@ -139,7 +139,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		if style.seam=="booster" and index<sealed_count:
 			grip = Wrapper.Carton.pack_origin(index)
 		elif style.seam=="bundle" and index<sealed_count:
-			grip += Vector2(-0.24 if index==0 else 0.24,0)
+			grip = Reward.Art.bundle_slot(index).get_center()+Vector2(-sleeve_side*0.33,sleeve_side*0.063)
 		var source := container.position+container.size*grip
 		position = source.lerp(position,enter)
 		var arc := sin(enter*PI)
@@ -155,7 +155,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 				angle = -0.36*(1.0-enter)
 		var start_scale := Vector2.ONE*minf(container.size.x*0.36/frame.size.x,container.size.y*0.58/frame.size.y)
 		if tile.print_data.get("product","")=="pack":
-			var packet_size := container.size*Vector2(300.0/640.0,554.0/567.0)
+			var packet_size := container.size*Reward.Art.bundle_slot(index).size
 			if style.seam=="booster":
 				var well := Wrapper.Carton.pack_footprint(index)
 				var x_axis := ((well[0]-well[3])+(well[1]-well[2]))*container.size*0.5/frame.size.x

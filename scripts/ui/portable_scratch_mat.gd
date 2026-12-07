@@ -89,7 +89,7 @@ func install(app) -> void:
 	put_away.pressed.connect(_put_away)
 	picker.add_child(put_away)
 	picker.custom_minimum_size.y = maxf(show_hand.get_combined_minimum_size().y,put_away.get_combined_minimum_size().y)
-	playfield.texture = preload("res://assets/art/scratch_tickets/lottery_mat.webp")
+	playfield.texture = seal.Wrapper.ItemArt.STOCK.counter
 	playfield.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	playfield.clip_contents = true
