@@ -116,7 +116,8 @@ func _draw() -> void:
 			var text := "Swap Table · Browse"
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
 			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
-			draw_rect(plate, PixelSceneCanvas.RoomObjectGuide.INK)
+			var accent := PixelSceneCanvas.RoomObjectGuide.tint(true, true, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
+			PixelSceneCanvas.RoomObjectGuide.draw_plate(self, plate, accent, 0.65)
 			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 

@@ -223,6 +223,11 @@ var icon_sprite_texture_cache: Dictionary = {}
 var room_marker_rects: Dictionary = {}
 var room_captions: Dictionary = {}
 var room_landmark_id := ""
+var room_guide_visit := ""
+var room_caption_opacity: Dictionary = {}
+var room_focus_strength: Dictionary = {}
+var room_unlock_time: Dictionary = {}
+const ROOM_UNLOCK_SECONDS := 4.0
 var room_names_button: Button
 var room_marker_bounds: Dictionary = {}
 var scene_objects_by_id_cache: Dictionary = {}
@@ -3914,6 +3919,7 @@ func _process(delta: float) -> void:
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
 	var was_info_animating := info_card_animating
+	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
 	if reduce_motion:
 		flicker = 0.0
@@ -5586,7 +5592,7 @@ func _draw_room_fixture_guide(rect: Rect2, title: String, verb: String) -> void:
 		var font := get_theme_default_font()
 		var width := _draw_text_width(caption, font, 11) + 10
 		var plate := _clamp_board_rect(Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y), Vector2(width, 17)))
-		draw_rect(plate, RoomObjectGuide.INK)
+		RoomObjectGuide.draw_plate(self, plate, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 0.65)
 		draw_string(font, plate.position + Vector2(5, 12), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	RoomObjectGuide.draw(self, _room_fixture_marker_rect(rect), true, false, VisualStyleScript.high_contrast_enabled)
 
@@ -5800,6 +5806,9 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 		room_marker_rects.clear()
 		room_marker_bounds.clear()
 		room_captions.clear()
+		room_caption_opacity.clear()
+		room_focus_strength.clear()
+		room_unlock_time.clear()
 		return
 	var bounds := {}
 	for owner: Dictionary in objects:
@@ -5844,7 +5853,15 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 # Routes always have names. One ready interaction gives the player a starting
 # point. Pointing or opening Names reveals the other objects on demand.
 func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
-	room_captions.clear()
+	var previous := room_captions
+	room_captions = {}
+	var visit := _person_transit_snapshot_key(foundation_snapshot)
+	var same_visit := visit == room_guide_visit
+	room_guide_visit = visit
+	if not same_visit:
+		room_caption_opacity.clear()
+		room_focus_strength.clear()
+		room_unlock_time.clear()
 	room_landmark_id = ""
 	var best_rank := 0
 	var routes: Array = []
@@ -5879,6 +5896,11 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if title.is_empty():
 			continue
 		var route := routes.has(id)
+		var actionable := _object_info_is_actionable(data)
+		if same_visit and previous.has(id) and not previous[id].actionable and actionable:
+			room_unlock_time[id] = ROOM_UNLOCK_SECONDS
+		if not actionable:
+			room_unlock_time.erase(id)
 		if id == "travel:leave":
 			match str(data.get("confirm_action_id", "")):
 				"open_map": title = "City map"
@@ -5907,7 +5929,28 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		var compact := Rect2(Vector2(position.get_center().x - title_width * 0.5, position.position.y), Vector2(title_width, font_size + 6))
 		if position.get_center().y < owner.get_center().y:
 			compact.position.y = position.end.y - compact.size.y
-		room_captions[id] = {"name": title, "hint": hint, "route": route, "rect": position, "compact": compact}
+		room_captions[id] = {"name": title, "hint": hint, "route": route, "actionable": actionable, "rect": position, "compact": compact}
+
+		if not room_caption_opacity.has(id):
+			room_caption_opacity[id] = 1.0 if _room_caption_rect(id).has_area() else 0.0
+	for id: String in previous:
+		if not room_captions.has(id):
+			room_unlock_time.erase(id)
+			room_caption_opacity.erase(id)
+			room_focus_strength.erase(id)
+
+
+func _advance_room_guides(delta: float) -> void:
+	var weight := 1.0 if reduce_motion else _camera_lerp_weight(delta, OBJECT_INFO_ANIMATION_SPEED)
+	for id: String in room_captions:
+		var visible_label := _room_caption_rect(id).has_area()
+		room_caption_opacity[id] = lerpf(room_caption_opacity[id], float(visible_label), weight)
+		var focused := id == hovered_object_id or id == selected_object_id
+		room_focus_strength[id] = lerpf(float(room_focus_strength.get(id, 0.0)), float(focused), weight)
+		if room_unlock_time.has(id):
+			room_unlock_time[id] -= delta
+			if room_unlock_time[id] <= 0.0:
+				room_unlock_time.erase(id)
 
 
 func showing_room_names() -> bool:
@@ -5918,7 +5961,7 @@ func _room_caption_rect(id: String) -> Rect2:
 	if id == selected_object_id or not room_captions.has(id):
 		return Rect2()
 	var caption: Dictionary = room_captions[id]
-	if id == hovered_object_id or id == room_landmark_id or showing_room_names():
+	if id == hovered_object_id or id == room_landmark_id or room_unlock_time.has(id) or showing_room_names():
 		return caption.compact if str(caption.name).nocasecmp_to(caption.hint) == 0 else caption.rect
 	if caption.route:
 		return caption.compact
@@ -5944,20 +5987,25 @@ func _draw_room_captions() -> void:
 
 
 func _draw_room_caption(id: String) -> void:
+	var caption: Dictionary = room_captions[id]
+	var opacity := 1.0 if reduce_motion and _room_caption_rect(id).has_area() else float(room_caption_opacity[id])
+	if opacity <= 0.015:
+		return
 	var rect := _room_caption_rect(id)
 	if not rect.has_area():
-		return
-	var caption: Dictionary = room_captions[id]
-	var color := RoomObjectGuide.tint(_object_info_is_actionable(_scene_object(id)), true, VisualStyleScript.high_contrast_enabled)
+		rect = caption.compact if caption.route or str(caption.name).nocasecmp_to(caption.hint) == 0 else caption.rect
+	var color := RoomObjectGuide.tint(caption.actionable, true, VisualStyleScript.high_contrast_enabled)
 	var font_size := 12 if small_screen_mode else 11
 	var baseline := rect.position + Vector2(7, font_size + 1)
+	var emphasis := float(room_focus_strength.get(id, 0.0))
+	if room_unlock_time.has(id) and not reduce_motion:
+		var elapsed := ROOM_UNLOCK_SECONDS - float(room_unlock_time[id])
+		emphasis = maxf(emphasis, 0.5 - 0.5 * cos(minf(elapsed, 1.0) * TAU))
+	RoomObjectGuide.draw_plate(self, rect, color, emphasis, opacity)
 	var font := get_theme_default_font()
-	draw_rect(rect, RoomObjectGuide.INK)
-	if caption.route:
-		draw_rect(Rect2(rect.position, Vector2(2, rect.size.y)), color)
-	draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Color.WHITE, opacity))
 	if rect == caption.rect:
-		draw_string(font, baseline + Vector2(0, font_size + 2), caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		draw_string(font, baseline + Vector2(0, font_size + 2), caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity))
 
 
 func room_guides_visible() -> bool:
@@ -5983,15 +6031,16 @@ func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 		return
 	_scale_canvas()
 	var actionable := _object_info_is_actionable(object_data)
-	var focused := object_id == (selected_object_id if not selected_object_id.is_empty() else hovered_object_id)
-	if focused:
+	var strength := float(room_focus_strength.get(object_id, 0.0))
+	if strength > 0.015:
 		var frame: Rect2 = room_marker_bounds[object_id]
 		var color := RoomObjectGuide.tint(actionable, true, VisualStyleScript.high_contrast_enabled)
+		color.a *= strength
 		for corner: Vector2 in [frame.position, frame.end]:
 			var inward := 1.0 if corner == frame.position else -1.0
 			draw_line(corner, corner + Vector2(6 * inward, 0), color, 1.0)
 			draw_line(corner, corner + Vector2(0, 6 * inward), color, 1.0)
-	RoomObjectGuide.draw(self, mark, actionable, focused, VisualStyleScript.high_contrast_enabled)
+	RoomObjectGuide.draw(self, mark, actionable, strength > 0.5, VisualStyleScript.high_contrast_enabled)
 
 
 func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> void:
@@ -6087,12 +6136,11 @@ func _draw_selected_object_info() -> void:
 		draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
-	var accent := _color_for_object_type(object_type)
-	var header_color := C_WHITE if title.is_empty() else accent
+	var accent := RoomObjectGuide.tint(_object_info_is_actionable(object_data), true, VisualStyleScript.high_contrast_enabled)
+	var header_color := Color.WHITE
 	# Room art and labels must not show through selected-object details, including
 	# shop cards brightened by a guided highlight.
-	draw_rect(card, Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, opacity))
-	draw_rect(card, Color(accent.r, accent.g, accent.b, 0.82 * opacity), false, 1)
+	RoomObjectGuide.draw_plate(self, card, accent, 1.0, opacity)
 	draw_line(card.position + Vector2(0, OBJECT_INFO_HEADER_RULE_Y), Vector2(card.end.x, card.position.y + OBJECT_INFO_HEADER_RULE_Y), Color(accent.r, accent.g, accent.b, 0.34 * opacity), 1)
 	var font := get_theme_default_font()
 	var type_text := _player_facing_object_type(interaction_type)
@@ -6266,7 +6314,7 @@ func _draw_focus_dim_overlay() -> void:
 		return
 	var rect := _natural_model_rect_for_object(selected_object)
 	var glow_alpha := 0.18 + absf(sin(flicker * 4.2)) * 0.10
-	var glow_color := _color_for_object_type(str(selected_object.get("type", "item")))
+	var glow_color := RoomObjectGuide.tint(_object_info_is_actionable(selected_object), true, VisualStyleScript.high_contrast_enabled)
 	_draw_prop_underlight(rect, glow_color, glow_alpha * 1.6)
 	_draw_prop_glints(rect, glow_color, glow_alpha)
 
