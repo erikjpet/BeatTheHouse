@@ -132,10 +132,15 @@ static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: P
 			var strip := PackedVector2Array([Vector2(lo+0.4,-1),Vector2(hi+0.4,-1),Vector2(hi-0.8,2),Vector2(lo-0.8,2)])
 			for clipped: PackedVector2Array in Geometry2D.intersect_polygons(tri, strip):
 				if clipped.size() < 3: continue
+				# A clipped band can collapse when the reward shrinks into its slot.
+				var vertices := mapping * clipped
+				var indices := Geometry2D.triangulate_polygon(vertices)
+				if indices.is_empty(): continue
 				var colors := PackedColorArray()
 				for uv: Vector2 in clipped:
 					var t := clampf((uv.x + 0.4 * uv.y - lo) / (hi-lo),0,1)
 					var color := gradient.colors[j].lerp(gradient.colors[j+1],t)
 					color.a *= opacity
 					colors.append(color)
-				canvas.draw_polygon(mapping * clipped, colors, clipped, mask)
+				RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices,
+					vertices, colors, clipped, PackedInt32Array(), PackedFloat32Array(), mask.get_rid())
