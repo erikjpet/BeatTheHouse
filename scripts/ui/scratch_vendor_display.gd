@@ -20,6 +20,7 @@ var glass: Array = []
 var sleeves: Array = []
 var wallet: Array = []
 var pile: Array = []
+var pile_offer := 0
 var page := 0
 var wallet_page := 0
 var wallet_open := false
@@ -224,7 +225,9 @@ func _binder() -> void:
 func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_page := 6) -> void:
 	var pages := maxi(1,ceili(float(count)/per_page))
 	var caption := "Binder" if kind=="page" else ("Trade pile" if reviewing_pile else "Your wallet")
-	if count==0: caption += " · empty"
+	if kind == "wallet_page" and count == 0 and not pile.is_empty():
+		caption = "All items in trade pile"
+	elif count==0: caption += " · empty"
 	else: caption += " · %d / %d" % [current+1,pages]
 	draw_string(ThemeDB.fallback_font,strip.position+Vector2(74,22),caption,HORIZONTAL_ALIGNMENT_CENTER,strip.size.x-148,12,Color("#f4e6cd"))
 	if current > 0:
@@ -262,21 +265,27 @@ func _wallet() -> void:
 
 func _trade_pile() -> void:
 	if pile.is_empty(): return
-	var mat := Rect2(550,367,112,32)
+	var mat := Rect2(550,367,67,32)
 	draw_rect(mat.grow(1),Color("#242027"))
 	draw_rect(mat,Color("#53434a"))
 	var shown := mini(pile.size(),5)
 	for i in shown:
-		var frame := Rect2(mat.position+Vector2(3+i*7,-2-i),Vector2(67,33))
+		var frame := Rect2(mat.position+Vector2(2+i*4,-2-i),Vector2(47,33))
 		ItemArt.draw_on_table(self,pile[pile.size()-shown+i],frame,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
-	draw_string(ThemeDB.fallback_font,mat.position+Vector2(83,24),str(pile.size()),HORIZONTAL_ALIGNMENT_CENTER,25,14,Color("#ffeac6"))
-	if browsing: _hit(mat,"pile","")
-	if pile.size() >= 2 and browsing and not away:
-		var slip := Rect2(671,367,76,27)
-		draw_rect(slip,Color("#d9c7a0"))
-		draw_line(slip.position+Vector2(5,21),slip.end-Vector2(5,6),Color("#a39173"),1)
-		draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,17),"Ask Vince",HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,13,Color("#392f2e"))
-		_hit(slip,"offer_pile","")
+	if not browsing: return
+	_hit(mat,"pile","")
+	var slip := Rect2(621,365,128,36)
+	var available := pile_offer > 0 and not away
+	var heading := "Sell whole pile" if available else "Trade pile"
+	var detail := "%d items · $%d" % [pile.size(), pile_offer]
+	if away: detail = "Vince is away"
+	elif pile.size() == 1: detail = "Add one more item"
+	elif not available: detail = "No bulk bid this set"
+	draw_rect(Rect2(slip.position + Vector2(1,2),slip.size),Color("#342722"))
+	draw_rect(slip,Color("#efe1ba") if available else Color("#c8b99d"))
+	draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,16),heading,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,15,Color("#392f2e"))
+	draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,31),detail,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,12,Color("#4b4236"))
+	if available: _hit(slip,"offer_pile","")
 
 
 func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
@@ -512,7 +521,7 @@ func _prop_label(prop: Dictionary) -> String:
 			if reviewing_pile: return "Open your wallet"
 			return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
 		"pile": return "Review trade pile"
-		"offer_pile": return "Ask Vince about the pile"
+		"offer_pile": return "Review Vince’s offer of $%d for all %d items" % [pile_offer,pile.size()]
 	return ""
 
 

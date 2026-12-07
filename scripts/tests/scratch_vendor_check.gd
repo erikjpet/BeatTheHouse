@@ -957,7 +957,11 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	check(display.pile.size()==2 and display.wallet.is_empty(),"Staged wallet items did not move to the pile")
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click_prop(display,"pile","")
+	var shown := int(display.pile_offer)
+	click_prop(display,"offer_pile","")
+	var choices: Array = app.talk_dock.option.get("choices",[])
+	check(shown > 0 and choices.any(func(row): return str(row.id).begins_with("bulk/") and int(str(row.id).get_slice("/",2)) == shown), "Wallet sale slip disagreed with Vince’s whole-pile offer")
+	app._on_talk_dock_choice_requested("vince_swap_offer","review_pile")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	click_prop(display,"select",box)
@@ -977,11 +981,11 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	check(desk.table_open() and not desk.wallet_open and display.pile.size()==2,"Escape from the wallet lost the pile or left the table")
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click_prop(display,"offer_pile","")
-	table_key(KEY_ESCAPE)
-	check(run.pending_talk_event("vince_swap_offer").is_empty() and desk.table_open() and display.pile.size()==2,"Escape from a bulk offer failed to return to the same table")
 	click_prop(display,"talk","")
 	app._on_talk_dock_choice_requested("vince_swap_offer","price_pile")
+	table_key(KEY_ESCAPE)
+	check(run.pending_talk_event("vince_swap_offer").is_empty() and desk.table_open() and display.pile.size()==2,"Escape from a bulk offer failed to return to the same table")
+	click_prop(display,"offer_pile","")
 	var entry := run.pending_talk_event("vince_swap_offer")
 	var ids: Array = entry.context.get("pile",[])
 	var bid: Dictionary = desk.Pile.quote(run,ids,desk.resolver)

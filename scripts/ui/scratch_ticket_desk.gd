@@ -821,6 +821,7 @@ func _vendor_display(run: RunState) -> void:
 	if pile.is_empty(): reviewing_pile = false
 	wallet = pile if reviewing_pile else wallet.filter(func(row): return not row.get("in_pile",false))
 	table_view.pile = pile
+	table_view.pile_offer = int(Pile.quote(run,ids,resolver).get("price",0))
 	table_view.set_restock(run,layout.placing,table_items)
 	page=clampi(page,0,maxi(0,ceili(float(binder.size()) / Display.BINDER_CAPACITY)-1))
 	wallet_page=clampi(wallet_page,0,maxi(0,ceili(wallet.size()/6.0)-1))
@@ -1018,7 +1019,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 		"stand":
 			summary = "The note on the chair reads, “At the gas station for the scratch machine restock. I’ll refill the table when I get back. — Vince”" if absent else "Case or binder to buy, wallet to sell. I take a $%d fee per winner I cash. See me leave with my tote? I’m heading to the gas station to buy the scratch machine’s next delivery." % Trade.VINCE_REDEMPTION_FEE
 			if not absent: choices.append(_response("redeem","Cash my winners"))
-			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Price my trade pile"))
+			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Sell my whole trade pile"))
 			choices.append(_response("buyers","Who’s buying?"))
 			choices.append(_response("exit","Step back"))
 		"redeem":
