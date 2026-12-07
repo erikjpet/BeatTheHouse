@@ -320,7 +320,7 @@ static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
 
 static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 	var token := str(run.narrative_flags.get("scratch_run_token", ""))
-	var wallet: Dictionary = run.narrative_flags.get(Trade.WALLET, {})
+	var filed: Dictionary = run.narrative_flags.get(Trade.Wallet.FILED, {})
 	var changed := false
 	for id in run.narrative_flags.get("scratch_loans", []):
 		if shelf.leases.get(id, "") == token:
@@ -333,7 +333,7 @@ static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 			continue
 		# The run is written first. While the profile half is missing, the player
 		# can unpack the ticket, redeem it, and even pack the paid keepsake again.
-		var newer_payment: bool = shelf.copies[id].get("paid", false) and not wallet.get(id, {}).get("paid", false)
+		var newer_payment: bool = shelf.copies[id].get("paid", false) and not filed.get(id, {}).get("paid", false)
 		if shelf.packed.has(id) and not newer_payment:
 			shelf.leases[id] = token
 			shelf.packed.erase(id)

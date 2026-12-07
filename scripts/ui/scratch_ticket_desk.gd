@@ -773,7 +773,7 @@ func _vendor_display(run: RunState) -> void:
 		if section >= 0 and slot >= 0:
 			glass[section * Stock.FORMATS.size() + slot] = row
 		table_items[id]=row
-	var owned:=Trade.owned(run)
+	var owned:=Trade.wallet_tickets(run)
 	for pool: Dictionary in [tickets,owned]:
 		var player_owned:=is_same(pool,owned)
 		for id: String in pool:

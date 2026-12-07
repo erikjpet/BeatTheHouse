@@ -1036,8 +1036,8 @@ func _resolve_redemption(run_state: RunState, environment: Dictionary, rng: RngS
 		if str(ticket.get("id", "")).is_empty():
 			ticket["id"] = "%s/receipt/%d" % [_machine_identity(environment), int(machine.get("redeemed_count", 0)) + index]
 		var ticket_payout := maxi(0, int(ticket.get("payout", 0)))
-		var wallet: Dictionary = run_state.narrative_flags.get(TicketTrade.WALLET, {})
-		if ticket.get("paid", false) or wallet.get(TicketTrade.copy_key(run_state, ticket), {}).get("paid", false):
+		var filed: Dictionary = run_state.narrative_flags.get(TicketTrade.Wallet.FILED, {})
+		if ticket.get("paid", false) or filed.has(TicketTrade.copy_key(run_state, ticket)):
 			continue
 		ticket["paid"] = true
 		TicketTrade.pocket(run_state, ticket.duplicate(true))

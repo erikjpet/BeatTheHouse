@@ -4,16 +4,17 @@ const Market := preload("res://scripts/core/scratch_ticket_market.gd")
 const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
+const Wallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
 const EDITIONS := ["Blue", "Copper", "Ivory"]
 const TITLES := ["two_fer", "lucky_7s"]
 const VINCE_REDEMPTION_FEE := 5
 const BIG_WIN_THRESHOLD := 100
-const WALLET := "scratch_ticket_wallet"
+const WALLET := Wallet.POCKET
 const BINDER := "scratch_vince_binder"
 
 
 static func copy_key(run: RunState, ticket: Dictionary) -> String:
-	return str(ticket.get("copy_id", "%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), ticket.get("id", "")]))
+	return Wallet.copy_key(str(run.narrative_flags.get("scratch_run_token", run.seed_text)), ticket)
 
 
 static func identify(run: RunState, ticket: Dictionary) -> Dictionary:
@@ -49,16 +50,28 @@ static func condition(ticket: Dictionary) -> String:
 
 
 static func owned(run: RunState) -> Dictionary:
+	var result := wallet_tickets(run)
+	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets", {}).values():
+		for ticket: Dictionary in pile.get("loser_pile", []):
+			if not str(ticket.get("id", "")).is_empty():
+				result[copy_key(run, ticket)] = ticket
+	result.merge(run.narrative_flags.get(Wallet.FILED, {}), true)
+	return result
+
+
+static func wallet_tickets(run: RunState) -> Dictionary:
 	var result: Dictionary = {}
-	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
-	for origin in origins:
-		var pile: Dictionary = origins[origin]
-		for field in ["active_ticket", "pending_queue", "tray_stack", "winner_pile", "loser_pile"]:
+	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets", {}).values():
+		for field in ["active_ticket", "pending_queue", "tray_stack", "winner_pile"]:
 			var list: Array = [pile.get(field, {})] if field == "active_ticket" else pile.get(field, [])
 			for ticket: Dictionary in list:
 				if not str(ticket.get("id", "")).is_empty():
 					result[copy_key(run, ticket)] = ticket
 	result.merge(run.narrative_flags.get(WALLET, {}), true)
+	var filed: Dictionary = run.narrative_flags.get(Wallet.FILED, {})
+	for id in result.keys():
+		if filed.has(id) or Wallet.spent(result[id]):
+			result.erase(id)
 	return result
 
 
@@ -85,17 +98,16 @@ static func pocket(run: RunState, ticket: Dictionary) -> void:
 	identify(run, ticket)
 	discover(run, ticket)
 	Market.register_copy(run, ticket, condition(ticket) != "Untouched")
-	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
-	wallet[ticket["copy_id"]] = ticket
-	run.narrative_flags[WALLET] = wallet
+	Wallet.put(run.narrative_flags, ticket.copy_id, ticket)
 
 
 static func take(run: RunState, id: String) -> Dictionary:
-	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
-	if wallet.has(id):
-		var ticket: Dictionary = wallet[id]
-		wallet.erase(id)
-		return identify(run, ticket)
+	for key in [Wallet.FILED, WALLET]:
+		var copies: Dictionary = run.narrative_flags.get(key, {})
+		if copies.has(id):
+			var ticket: Dictionary = copies[id]
+			copies.erase(id)
+			return identify(run, ticket)
 	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
 	for origin in origins:
 		var pile: Dictionary = origins[origin]
@@ -147,7 +159,7 @@ static func vince_cash_quote(run: RunState) -> Dictionary:
 	for id in ids:
 		var ticket: Dictionary = filed[id]
 		var prize := int(ticket.get("payout", 0))
-		if ticket.get("paid", false) or prize <= 0:
+		if ticket.get("paid", false) or run.narrative_flags.get(Wallet.FILED, {}).has(id) or prize <= 0:
 			continue
 		if prize <= VINCE_REDEMPTION_FEE:
 			small += 1
@@ -192,7 +204,7 @@ static func cash_with_vince(run: RunState, token: String) -> String:
 		run.add_suspicion("scratch_ticket_redemption", heat)
 	run.log_story({"type":"scratch_ticket_redemption", "game_id":"scratch_tickets", "redeemer":"vince",
 		"ticket_count":quote.copies.size(), "bankroll_delta":quote.net, "fee":quote.fee, "suspicion_delta":heat})
-	return "Here’s your $%d. I took $%d in fees. The paid tickets are yours to keep." % [quote.net, quote.fee]
+	return "Here’s your $%d. I took $%d in fees." % [quote.net, quote.fee]
 
 
 static func lot(run: RunState, ticket: Dictionary) -> void:

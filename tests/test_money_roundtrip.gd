@@ -78,6 +78,7 @@ func _run() -> void:
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
 			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
+			_check_scratched_wallet()
 		elif game_id == "pull_tabs":
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
@@ -424,6 +425,73 @@ func _check_home_ticket_gold() -> void:
 	if int(stored.last_settled_ticket.get("redeemed_gold", 0)) != expected:
 		_fail(GAME, "compact ticket receipt lost the gold stamp")
 	_check_home_prize_prices(service)
+
+
+func _check_scratched_wallet() -> void:
+	const GAME := "scratch_tickets"
+	const Trade := MetaCollectionService.TicketCollection.Trade
+	var run := RunState.new()
+	run.start_new("SCRATCH-WALLET")
+	var game = app._game_module_for_id(GAME)
+	var mat := {"id":"player_ticket_wallet", "inventory_mat":true, "game_states":{}}
+	run.current_environment = mat
+	var tickets := []
+	for prize: int in [0, 20]:
+		var key := "wallet-%d" % prize
+		var ticket: Dictionary = game._roll_ticket(game._ticket_type("two_fer"), run.create_rng(key), 0, key)
+		ticket.payout = prize
+		Trade.pocket(run, ticket)
+		if not game.play_pocket_copy(run, ticket.copy_id):
+			_fail(GAME, "an unopened ticket could not move from wallet to scratch mat")
+			return
+		game.surface_action_command(game.SCRATCH_ALL_ACTION, 0, false, {}, run, mat)
+		var result: Dictionary = game._resolve_reveal(run, mat, run.create_rng(key), true)
+		if not result.ok:
+			_fail(GAME, "could not file the scratched wallet ticket")
+			return
+		tickets.append(mat.game_states.scratch_tickets.last_settled_ticket)
+		if prize == 0 and (run.narrative_flags[Trade.WALLET].has(ticket.copy_id) or run.inventory.has(RunState.SCRATCH_TICKET_PILE_ITEM_ID)):
+			_fail(GAME, "filing the last blank left it in the wallet or carried pile")
+	var blank: Dictionary = tickets[0]
+	var winner: Dictionary = tickets[1]
+	var fresh: Dictionary = game._roll_ticket(game._ticket_type("two_fer"), run.create_rng("hidden"), 0, "hidden-blank")
+	fresh.payout = 0
+	Trade.pocket(run, fresh)
+	var partial := fresh.duplicate(true)
+	partial.id = "unfinished"
+	partial.erase("copy_id")
+	partial.scratch_regions = [{"coverage": 0.1}]
+	Trade.pocket(run, partial)
+	var old := run.to_dict()
+	old.narrative_flags[Trade.WALLET][blank.copy_id] = blank.duplicate(true)
+	run.from_dict(old)
+	run.current_environment = {"archetype_id":"small_underground_casino", "current_layer_id":"club"}
+	run.narrative_flags.vince_gas_phase = posmod(run.game_clock_minutes - 60, Trade.Terms.PERIOD)
+	var desk = app.ticket_desk
+	desk._install_table()
+	run.narrative_flags[Trade.Layout.KEY] = {"glass":[], "binder":[], "placing":[]}
+	desk._vendor_display(run)
+	var shown: Array = desk.table_view.wallet.map(func(row): return row.id)
+	if shown.has(blank.copy_id) or run.narrative_flags[Trade.WALLET].has(blank.copy_id) or not shown.has(winner.copy_id) or not shown.has(fresh.copy_id) or not shown.has(partial.copy_id):
+		_fail(GAME, "Continue showed a filed blank or lost an unpaid winner or unopened ticket at Vince’s table")
+	var quote := Trade.vince_cash_quote(run)
+	if not quote.get("copies", {}).has(winner.copy_id):
+		_fail(GAME, "Vince could not cash the filed winner")
+		return
+	var balance := run.bankroll
+	Trade.cash_with_vince(run, quote.token)
+	var paid_save := run.to_dict()
+	# Older slots could keep a paid copy in the pocket and its unpaid counter receipt.
+	paid_save.narrative_flags.erase("scratch_filed_keepsakes")
+	paid_save.narrative_flags[Trade.WALLET][winner.copy_id] = Trade.owned(run)[winner.copy_id].duplicate(true)
+	paid_save.portable_ticket_piles[GAME][RunState.portable_ticket_origin_key(mat)].winner_pile = [winner.duplicate(true)]
+	run.from_dict(paid_save)
+	Trade.cash_with_vince(run, quote.token)
+	desk._vendor_display(run)
+	shown = desk.table_view.wallet.map(func(row): return row.id)
+	var spent_in_wallet: bool = shown.has(winner.copy_id) or run.narrative_flags[Trade.WALLET].has(winner.copy_id) or run.inventory.has(RunState.SCRATCH_TICKET_PILE_ITEM_ID)
+	if spent_in_wallet or shown.size() != 2 or not shown.has(partial.copy_id) or not shown.has(fresh.copy_id) or run.bankroll != balance + 20 - Trade.VINCE_REDEMPTION_FEE:
+		_fail(GAME, "the paid winner remained in the wallet or Vince paid the wrong amount after Continue")
 
 
 func _check_home_prize_prices(service: MetaCollectionService) -> void:

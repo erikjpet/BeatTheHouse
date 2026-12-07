@@ -248,7 +248,7 @@ func open_mat() -> void:
 		var local: Dictionary=game.call("_ensure_machine_state",run,mat,true)
 		var filed := {}
 		for receipt: Dictionary in local.winner_pile: filed[Trade.copy_key(run,receipt)] = true
-		var owned := Trade.owned(run)
+		var owned := Trade.wallet_tickets(run)
 		for id in owned:
 			var receipt: Dictionary = owned[id]
 			if not filed.has(id) and receipt.get("settled",false) and not receipt.get("paid",false) and int(receipt.get("payout",0))>0:
@@ -320,7 +320,7 @@ func _list() -> void:
 	var run: RunState = host.run_state
 	var cards: Array[Dictionary] = []
 	ids.clear()
-	var held: Dictionary = host.meta_collection_service.ticket_shelf().copies if home else Trade.owned(run)
+	var held: Dictionary = host.meta_collection_service.ticket_shelf().copies if home else Trade.wallet_tickets(run)
 	var in_tray := {}
 	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets",{}).values():
 		for print_copy: Dictionary in pile.get("tray_stack",[]): in_tray[Trade.copy_key(run,print_copy)] = true
@@ -655,8 +655,7 @@ func _render() -> void:
 	show_hand.visible = not browsing_hand
 	filed.visible = browsing_hand and host.get_viewport_rect().size.x*0.96 >= 530
 	var winners := int(state.scratch_winner_count)
-	var duds := int(state.scratch_loser_count)
-	filed.text = "%d %s   ·   %d %s" % [winners,"winner" if winners==1 else "winners",duds,"dud" if duds==1 else "duds"]
+	filed.text = "%d unpaid %s" % [winners, "winner" if winners == 1 else "winners"]
 	if home:
 		filed.text = "%d gold" % int(host.meta_collection_service.presentation_snapshot().gold_balance)
 	if browsing_hand:
@@ -754,7 +753,7 @@ func _stop_filing() -> void:
 func _after_file(face: Dictionary) -> void:
 	var receipt: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
 	var payout := int(receipt.payout)
-	var result := "%s · $%d won · Filed" % [receipt.display_name,payout]
+	var result := "%s · $%d won · Filed" % [receipt.display_name,payout] if payout > 0 else "%s · No prize · Discarded" % receipt.display_name
 	if not _save("Finished ticket filed."):
 		if home_copy.is_empty():
 			_browse(status.text)
