@@ -13,13 +13,11 @@ For texture sizes, transparent margins, wrap panels and the reversible print che
 
 The reveal reads the actual finish, misprint, guaranteed-foil flag and collectible tier. **Next pull** advances one item, **Reveal all** lays out the full contents, and **Reduce Motion** shows that sheet after the player opens the seal. Drag across a pack on the mat, or grab it directly from the hand or an opened carton. On a crowded touchscreen hand, grab the top crimp so the rest of the fan stays scrollable. A corner tear follows the curve of the stroke. Releasing before the midpoint folds the crimp closed and preserves sealed resale. Releasing from halfway onward marks the pack **Tampered with** and folds the crimp closed. Both gestures keep the contents in the pack. A fresh full-width pull opens it. Left or Right starts at the corresponding opposite corner, and Enter continues. A pearl-blue glow indicates standard prints, gold indicates one foil, and violet with teal indicates two foils. The light reads the same deterministic finish rolls as the granted tickets. Ticket identities and prizes stay hidden until their respective reveals. Once the top crimp comes free, the wrapper slides down around the two awarded tickets. The tickets fan apart and settle into their reveal order. Pull the bundle sleeve toward either end. The paper flexes against the clip, slips free, and lets the two packets spread apart. The arrow keys also advance the sleeve. On a booster, peel the red paper seal upward, then grip the front rim and lift the lid on its rear hinge. After ten seconds without progress, a cue on the mat points out the red seal or the front edge. Up or Enter advances each step. Light at the band or rim indicates zero, one, or multiple foil tickets across the sealed child packs. Opening a bundle or lifting a carton lid ends sealed resale. The condition follows the copy home and into later runs. The player can put it down and finish opening it later. Holding a revealed pull keeps it on the mat for inspection.
 
-## Directing the Roadside sound audition
+## Sound on the scratch mat
 
 Players hear this mix when they open a pack, bundle or booster on the wallet or home shelf mat. The vending cabinet and the mat also play the recorded scratch texture as coating comes off. In a run, the return phrase compares the revealed paper's estimated dollar value with the recorded purchase price. At home, a purchase from Sal is priced in gold and its return resolves when the prizes are known. A package with no recorded price still gets its material and pull sounds.
 
-Open **Settings → Developer → Audition pack and scratch sounds**. Replay holds the contents and purchase price steady while the material takes vary. In the standalone Roadside Sound Mat, the music switch plays the Gas Station Casino theme. Inside the game, the audition follows the room's existing music.
-
-To build the standalone Windows audition, apply `git apply branding/roadside_foley/standalone.patch` in a separate checkout. This adds the **Roadside Sound Mat** export preset and selects its scene and window size for that feature. Export that preset in Godot. Run `git apply -R branding/roadside_foley/standalone.patch` to restore the checkout afterward. The in-game audition is available directly through Developer settings.
+Open the scratch mat from run inventory or select a sealed product on the home Ticket Shelf. Open an inner pack on the same mat and scratch a drawn ticket to hear the mix against the venue's regular music.
 
 | Gesture | Sound and animation |
 | --- | --- |
@@ -32,7 +30,7 @@ To build the standalone Windows audition, apply `git apply branding/roadside_fol
 
 For the paper mix, use the same recording and grain position for the bright fibers and a parallel 325–1,000 Hz band. Ease the added band's peaks, blend per gesture, then match the original RMS level. The approved tear carries about 12% of its energy from 350–800 Hz. Keep the pitch of the musical cues fixed. Shuffle the three contact takes without adjacent repeats and reserve small pitch and level changes for handling sounds. The reproducible render is in [the Roadside foley generator](../../branding/roadside_foley/render.py).
 
-To audition an edit, start with the common pack over music. Pause mid-tear, finish it in one pull, then rub from fresh coating onto a cleared area. Try both sleeve directions and leave a beat between peeling the booster seal and lifting the lid. In the $27 comparison packs, listen for $8, $27, $46 and $54 of revealed value. The high pull call should leave room for the return phrase that follows it.
+To check an edit in game, pause mid-tear, finish with one pull and rub from fresh coating onto cleared stock. Slide a bundle sleeve from either end. On a booster, pause after peeling the seal before lifting the lid. Compare the return phrase with the purchase and value shown on the mat.
 
 ## Presentation references
 
