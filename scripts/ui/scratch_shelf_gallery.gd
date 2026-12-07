@@ -261,16 +261,30 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 func _bag_detail(id: String, loaned: bool) -> void:
 	var bag: Dictionary = bags[id]
 	_heading(service.Collectibles.container_label(bag,desk.resolver))
+	var product := str(bag.get("product",""))
+	var zoom := HSlider.new() if product == "pack" else null
 	var preview := Control.new()
 	preview.size_flags_vertical = SIZE_EXPAND_FILL
 	preview.custom_minimum_size.y = 90
 	inspector.add_child(preview)
 	preview.draw.connect(func():
 		var area := Rect2(Vector2.ZERO,preview.size).grow(-10)
-		if Paper.PRODUCTS.has(bag.get("product","")):
-			Art.draw(preview,bag.merged({"box":true},true),area,false,desk.host._reduce_motion_enabled())
+		if Paper.PRODUCTS.has(product):
+			var frame := Art.shelf_package_frame(area,Art.Styles.resolve(product,bag.get("series","")),zoom.value if zoom else 0.0)
+			Art.draw(preview,bag.merged({"box":true},true),frame,false,desk.host._reduce_motion_enabled())
 		else:
 			preview.draw_texture_rect(Surface.ENVELOPE,Art.Regions.art_frame(area,Surface.ENVELOPE.get_size()),false))
+	if zoom:
+		var row := _row(inspector)
+		Style.label(row,"Pack zoom",14,Style.BRASS)
+		zoom.max_value = 1.0
+		zoom.step = 0.05
+		zoom.size_flags_horizontal = SIZE_EXPAND_FILL
+		zoom.custom_minimum_size = Vector2(72,32)
+		zoom.accessibility_name = "Pack zoom"
+		zoom.tooltip_text = "Move the pack closer for a better look"
+		row.add_child(zoom)
+		zoom.value_changed.connect(func(_value: float): preview.queue_redraw())
 	_text(str(bag.get("contents","One rolled collection item")))
 	var packed: bool = id in shelf.container_packed
 	if packed: _text("Packed for Punchline")
