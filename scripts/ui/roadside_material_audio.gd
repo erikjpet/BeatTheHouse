@@ -30,6 +30,10 @@ var takes := {}
 var remaining := {}
 var last_take := {}
 var rng := RandomNumberGenerator.new()
+var seal
+var slip := Timer.new()
+var first_tooth := true
+var last_move_usec := 0
 var muted := false
 var target_gain := 0.0
 var sheen_gain := 0.0
@@ -40,6 +44,10 @@ var last_fleck := 0
 
 func _ready() -> void:
 	rng.randomize()
+	slip.one_shot = true
+	slip.wait_time = 0.07
+	add_child(slip)
+	slip.timeout.connect(func(): tap(SLIP,-7.5))
 	for player: AudioStreamPlayer in [friction,sheen,return_voice]:
 		player.bus = &"SFX"
 		add_child(player)
@@ -68,6 +76,54 @@ func _ready() -> void:
 		takes[bank] = clips
 		remaining[bank] = []
 
+func bind_wrapper(wrapper) -> void:
+	seal = wrapper
+	seal.foil_advanced.connect(_tear)
+	seal.wrapper_advanced.connect(_wrapper_moved)
+	seal.grip_released.connect(lift)
+
+func begin_wrapper() -> void:
+	first_tooth = true
+	last_move_usec = 0
+	silence()
+
+func opened_wrapper() -> void:
+	lift()
+	if seal.quality > 0: tap(FOIL_BAND,-13.0)
+	match str(seal.bag.product):
+		"pack":
+			tap(RELEASE,-9.0)
+			slip.start()
+		"bundle": tap(SLEEVE_FREE,-10.5)
+		"booster": tap(LID_STOP,-8.5)
+
+func _speed(distance: float) -> float:
+	var now := Time.get_ticks_usec()
+	var delta := clampf((now-last_move_usec)*0.000001,0.006,0.07)
+	last_move_usec = now
+	return distance/delta/2.0
+
+func _tear(distance: float) -> void:
+	if first_tooth:
+		tap(TOOTH,-6.0)
+		first_tooth = false
+	stroke(TEAR,_speed(distance),1.0,-8.5,seal.quality)
+
+func _wrapper_moved(previous: float, current: float) -> void:
+	var distance := absf(current-previous)
+	var peel_end: float = seal.Wrapper.PEEL_END
+	if seal.style.seam=="bundle":
+		stroke(SLEEVE,_speed(distance),lerpf(1.0,0.25,current),-10.0,seal.quality)
+	elif previous<peel_end:
+		stroke(ADHESIVE,_speed(distance/peel_end),1.0,-9.5)
+		if current>=peel_end:
+			lift()
+			tap(TAB_FREE,-9.0)
+			last_move_usec = 0
+	else:
+		var lid_fraction := (current-peel_end)/(1.0-peel_end)
+		stroke(HINGE,_speed(distance/(1.0-peel_end)),0.42+0.58*sin(PI*lid_fraction),-12.0,seal.quality)
+
 func stroke(source: AudioStreamWAV, speed: float, coverage := 1.0, peak_db := -8.0, foils := 0) -> void:
 	if muted: return
 	var strength := clampf(coverage,0,1)
@@ -94,6 +150,29 @@ func _start_loop(player: AudioStreamPlayer, source: AudioStreamWAV, pitch: float
 	player.pitch_scale = pitch
 	player.volume_linear = 0.0001
 	player.play(rng.randf()*source.get_length())
+
+func scratch_command(command: Dictionary, ticket_return := true) -> bool:
+	var handled := false
+	if command.get("surface_audio_loop_start","") == "scratch_paper_foley_loop":
+		var speed := _speed(float(command.get("scratch_stroke_distance",12.0))/310.0)
+		stroke(SCRATCH,speed,float(command.get("scratch_fresh_coverage",1.0)))
+		handled = true
+	elif command.get("surface_audio_loop_stop","") == "scratch_paper_foley_loop":
+		lift()
+		handled = true
+	match str(command.get("surface_audio_cue","")):
+		"scratch_box_pop":
+			tap(FLECK,-13.0)
+			handled = true
+		"ticket_win":
+			tap(FOIL_PRINT,-7.5)
+			handled = true
+		"paper_peel":
+			tap(SLIP,-12.0)
+			handled = true
+	if ticket_return and command.has("scratch_return"):
+		play_return(int(command.scratch_return),0.55)
+	return handled
 
 func lift() -> void:
 	target_gain = 0.0
@@ -125,6 +204,7 @@ func tap(source: AudioStreamWAV, gain_db: float) -> void:
 	player.play()
 
 func silence() -> void:
+	slip.stop()
 	lift()
 	cancel_return()
 	friction.stop()

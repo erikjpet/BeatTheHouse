@@ -207,7 +207,10 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 	var message := "The coating lifts in a clean, soft trail."
 	if not swept_regions.is_empty():
 		message = "%s clears clean." % str((swept_regions[0] as Dictionary).get("label", "That spot"))
+	var cell_area := ticket_rect.get_area() / (MASK_COLUMNS * MASK_ROWS)
+	var stroke_area := maxf(1.0,from.distance_to(to) * brush_radius * 1.6)
 	return {
+		"fresh_coverage": clampf(erased_units * cell_area / (255.0 * stroke_area),0,1),
 		"erased_samples": erased_samples,
 		"erased_units": erased_units,
 		"interpolated_dabs": interpolated_dabs,

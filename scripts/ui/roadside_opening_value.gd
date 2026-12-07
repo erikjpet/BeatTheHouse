@@ -3,15 +3,17 @@ extends RefCounted
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Market := Stock.Trade.Market
 
-# A fixed swap-table session makes comparisons repeatable and keeps the mat
-# independent of a player's wallet. All figures here are in run dollars.
-var market := RunState.new()
+var market: RunState
+var gold := false
 var held := {}
 var pending := {}
 var paid := 0
 
-func _init() -> void:
-	market.seed_text = "Roadside sound mat"
+func _init(run: RunState = null) -> void:
+	market = run
+	if market == null:
+		market = RunState.new()
+		market.seed_text = "Roadside sound mat"
 
 func reset() -> void:
 	held.clear()
@@ -19,8 +21,7 @@ func reset() -> void:
 	paid = 0
 
 func ask(wrapper: Dictionary, resolver: CollectionItemResolver) -> int:
-	market.narrative_flags[Stock.BOXES] = {"sample":wrapper}
-	return Stock.box_price(market,"sample",[],resolver)
+	return Stock.wrapper_ask(market,wrapper,resolver)
 
 func print_value(ticket: Dictionary) -> int:
 	var definition := Stock.Paper.Series.definition(ticket.type_id)
@@ -35,7 +36,7 @@ func start_scratch(key: String) -> void:
 
 func finish_scratch(ticket: Dictionary) -> void:
 	pending.erase(ticket.copy_id)
-	held[ticket.copy_id] = int(ticket.payout)
+	held[ticket.copy_id] = Stock.Paper.gold_for_prize(int(ticket.payout)) if gold else int(ticket.payout)
 
 func total() -> int:
 	var amount := 0

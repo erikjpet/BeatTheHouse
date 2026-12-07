@@ -6,6 +6,7 @@ const Art := preload("res://scripts/ui/ui_art.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 var host
+var materials := preload("res://scripts/ui/scratch_mat_opening_mix.gd").new()
 var game: GameModule
 var playfield := TextureRect.new()
 var travel := preload("res://scripts/ui/scratch_mat_motion.gd").new()
@@ -56,6 +57,9 @@ func install(app) -> void:
 	unresizable = true
 	title = "Scratch mat"
 	app.add_child(self)
+	add_child(materials)
+	materials.bind_wrapper(seal)
+	focus_exited.connect(materials.silence)
 	var panel := PanelContainer.new()
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -123,8 +127,6 @@ func install(app) -> void:
 	seal.hide()
 	seal.confirm_exposure = _break_seal
 	seal.seal_broken.connect(_commit_opening)
-	seal.foil_crinkled.connect(func(): host._play_environment_audio_cue("paper_peel",-14.0,"scratch_ticket_machine",{}))
-	seal.sleeve_slipped.connect(func(): host._play_environment_audio_cue("scratch_box_pop",-13.0,"scratch_ticket_machine",{}))
 	seal.instructions_changed.connect(func(): status.text = seal.instructions())
 	seal.put_back.connect(_return_to_hand)
 	focus_exited.connect(seal.release_grip)
@@ -136,8 +138,7 @@ func install(app) -> void:
 	opening_scroll.add_child(opening)
 	opening.opened.connect(_opening_finished)
 	opening.beat_changed.connect(_render_opening)
-	opening.sound.connect(func(cue: String, receipt: String):
-		host._play_environment_audio_cue(cue,-6.0,"scratch_ticket_machine",{"receipt_id":receipt}))
+	opening.sound.connect(func(_cue: String, receipt: String): materials.pull_cue(opening,receipt))
 	opening.selected.connect(_choose_reward)
 	opening.pack_gripped.connect(_grip_reward_pack)
 	surface.surface_action.connect(_action)
@@ -234,6 +235,7 @@ func open_mat() -> void:
 	if run == null or run.is_terminal(): return
 	_clear_opening()
 	home = host.meta_session_active
+	materials.use_mat(run,home)
 	home_copy = ""
 	selected_wrapper = ""
 	if host.current_game!=null and host.current_game.get_id()=="scratch_tickets" and host.current_screen==host.SCREEN_GAME:
@@ -289,6 +291,7 @@ func _return_to_hand() -> void:
 
 
 func _browse(message: String) -> void:
+	materials.silence()
 	for id: String in pack_followups:
 		_announce_pull(id)
 	pack_followups.clear()
@@ -515,6 +518,7 @@ func prepare_wrapper(id: String) -> void:
 	primary_action = ""
 	primary_button.hide()
 	show_hand.show()
+	materials.begin_wrapper()
 	seal.prepare(wrappers[id],host.user_settings.reduce_motion)
 	heading.text = str(wrappers[id].display_name)
 	status.text = seal.instructions()
@@ -560,6 +564,7 @@ func _commit_opening() -> void:
 		discoveries = host._save_new_print_discoveries(result.get("tickets", []))
 	for ticket: Dictionary in discoveries:
 		pending_print_discoveries[ticket.copy_id] = ticket
+	materials.accept_opening(selected_wrapper,bag,result,resolver)
 	_present_opening(bag,result)
 	host._refresh()
 
@@ -609,6 +614,8 @@ func _render_opening() -> void:
 	elif opening.complete:
 		primary_button.text = "Show hand"
 		status.text = "Choose a ticket to scratch, or show your hand to keep it untouched." if opening.product=="pack" else "Choose a sealed pack to open, or show your hand to keep the packs sealed."
+		var balance := materials.return_text()
+		if not balance.is_empty(): status.text += "  ·  "+balance
 	else:
 		primary_button.text = "Reveal all"
 		if opening.current<0: status.text = "Seal opened."
@@ -618,6 +625,7 @@ func _render_opening() -> void:
 
 
 func _opening_finished() -> void:
+	materials.finish_sheet()
 	_render_opening()
 	if opening_scroll.visible and not opening.rewards.is_empty():
 		opening.rewards.front().grab_focus()
@@ -798,6 +806,9 @@ func _after_file(face: Dictionary) -> void:
 		return
 	if home:
 		result = "%s · %s · File or discard at the Ticket Shelf" % [receipt.display_name, "Blank" if payout == 0 else "Sal pays %d gold" % Cargo.Paper.gold_for_prize(payout)]
+	materials.filed(selected_copy,face,0 if receipt.get("discarded_unfinished",false) else payout)
+	var balance := materials.return_text()
+	if not balance.is_empty(): result += "  ·  "+balance
 	if receipt.get("discarded_unfinished",false):
 		_browse(result)
 	else:
@@ -810,7 +821,7 @@ func _after_file(face: Dictionary) -> void:
 		primary_button.hide()
 		surface.show()
 		heading.text = receipt.display_name
-		status.text = result if home else ("Prize $%d · Keep this ticket to cash in." % payout if payout > 0 else "No prize · $0")
+		status.text = result
 		filing = create_tween()
 		filing.tween_interval(1.25)
 		if host.user_settings.reduce_motion:
@@ -841,9 +852,9 @@ func _file_progress(progress: float) -> void:
 
 func _apply(cmd: Dictionary) -> bool:
 	ui = cmd.get("ui_state",ui)
-	if cmd.has("surface_audio_loop_stop"): surface.surface_stop_audio_loop(cmd.surface_audio_loop_stop)
-	if cmd.has("surface_audio_loop_start"): surface.surface_start_audio_loop(cmd.surface_audio_loop_start, cmd.get("surface_audio_loop_volume_db",-10.0),cmd.get("surface_audio_loop_pitch",1.0))
-	if cmd.has("surface_audio_cue"): surface.surface_play_audio_cue(cmd.surface_audio_cue,cmd.get("surface_audio_context",{}))
+	if cmd.has("scratch_stroke_distance"): materials.scratch_started(selected_copy)
+	if not materials.scratch_command(cmd,false) and cmd.has("surface_audio_cue"):
+		host._play_environment_audio_cue(cmd.surface_audio_cue,-10.0,"scratch_ticket_machine",cmd.get("surface_audio_context",{}))
 	if cmd.has("message"): status.text = str(cmd.message)
 	if cmd.get("direct_resolve",false):
 		var run: RunState = host.run_state
@@ -869,6 +880,7 @@ func _put_away() -> void:
 
 
 func _visibility() -> void:
+	if not visible: materials.silence()
 	if not visible and game!=null and not mat.is_empty():
 		pack_followups.clear()
 		_stop_filing()
