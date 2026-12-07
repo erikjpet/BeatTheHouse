@@ -11903,6 +11903,7 @@ func _build_settings_overlay() -> void:
 	settings_menu.open_save_folder_requested.connect(_open_save_folder)
 	settings_menu.game_library_requested.connect(_on_settings_game_library_requested)
 	settings_menu.environment_library_requested.connect(_on_settings_environment_library_requested)
+	settings_menu.booster_box_requested.connect(_on_settings_booster_box_requested)
 	settings_panel.add_child(settings_menu)
 	_layout_settings_overlay()
 
@@ -21411,6 +21412,19 @@ func _on_settings_game_library_requested() -> void:
 		settings_menu.apply_draft("Settings saved; opening Game Library.")
 	close_settings_menu()
 	open_game_test_menu()
+
+
+func _on_settings_booster_box_requested(series: String) -> void:
+	if _crt_practice_active():
+		settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
+		return
+	if meta_collection_service == null:
+		_initialize_meta_collection()
+	var result := meta_collection_service.grant_developer_booster(series)
+	settings_menu.set_support_status(str(result.message))
+	if result.ok and _is_meta_session():
+		_render_foundation_snapshots()
+		_refresh_meta_item_interaction()
 
 
 func _on_settings_environment_library_requested() -> void:

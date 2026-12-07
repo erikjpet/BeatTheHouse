@@ -533,16 +533,36 @@ func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	var price := TicketCollection.product_price(product, series)
 	if int(_store.gold_balance) < price:
 		return "Not enough gold."
-	var options := _collection_resolver().bag_item_definitions("", "blue")
-	if options.is_empty():
+	var wrapper := _grant_ticket_product(product, series, "Sal", "sal/%d" % int(_store.next_instance_id))
+	if wrapper.is_empty():
 		return "Sal has no stock."
-	var seed_key := "sal/%d" % int(_store.next_instance_id)
-	var wrapper := TicketCollection.metadata(product, seed_key,"",series)
-	wrapper["source"] = "Sal"
-	grant_bag(int(options[0].itemdef_id), seed_key, wrapper)
 	shelf.sal[sku] = int(shelf.sal[sku]) - 1
 	add_gold(-price)
 	return "%s added to your Bag Shelf." % wrapper.display_name
+
+
+func grant_developer_booster(series: String) -> Dictionary:
+	if not TicketCollection.Series.SETS.has(series):
+		return {"ok": false, "message": "Choose a ticket collection."}
+	var before := snapshot()
+	var box := _grant_ticket_product("booster", series, "Developer Settings", "developer/booster/%d" % int(_store.next_instance_id))
+	if box.is_empty():
+		return {"ok": false, "message": "The booster box catalog is unavailable."}
+	if save() != OK:
+		_store = before
+		_rebuild_owned_instance_index()
+		_state_revision += 1
+		return {"ok": false, "message": "Could not save the booster box. Try again."}
+	return {"ok": true, "message": "%s (#%d) added to your home shelf." % [box.display_name, box.instance_id]}
+
+
+func _grant_ticket_product(product: String, series: String, source: String, seed_key: String) -> Dictionary:
+	var options := _collection_resolver().bag_item_definitions("", "blue")
+	if options.is_empty():
+		return {}
+	var wrapper := TicketCollection.metadata(product, seed_key, "", series)
+	wrapper["source"] = source
+	return grant_bag(int(options[0].itemdef_id), seed_key, wrapper)
 
 
 func open_bag(instance_id: int) -> Dictionary:

@@ -13,7 +13,9 @@ signal copy_diagnostics_requested
 signal open_save_folder_requested
 signal game_library_requested
 signal environment_library_requested
+signal booster_box_requested(series: String)
 
+const TicketSeries := preload("res://scripts/core/scratch_pack_series.gd")
 const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.gd")
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -57,6 +59,8 @@ var open_save_folder: Button
 var haptics_note: Label
 var game_library: Button
 var environment_library: Button
+var booster_collection: OptionButton
+var add_booster_box: Button
 var developer_placement_mode: CheckBox
 var developer_slot_placement_mode: CheckBox
 var body_scroll: ScrollContainer
@@ -193,6 +197,16 @@ func _build() -> void:
 	environment_library.tooltip_text = "Spawn any environment, scenario, and town-condition combination."
 	environment_library.pressed.connect(environment_library_requested.emit)
 	box.add_child(environment_library)
+	booster_collection = _option(box, "Booster collection", [])
+	booster_collection.accessibility_name = "Booster collection"
+	for series: String in TicketSeries.SETS:
+		booster_collection.add_item(TicketSeries.name_of(series))
+		booster_collection.set_item_metadata(booster_collection.item_count - 1, series)
+	add_booster_box = _button("Add booster box")
+	add_booster_box.tooltip_text = "Place one sealed booster box on your home ticket shelf."
+	booster_collection.get_parent().add_child(add_booster_box)
+	add_booster_box.pressed.connect(func():
+		booster_box_requested.emit(str(booster_collection.get_selected_metadata())))
 
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
