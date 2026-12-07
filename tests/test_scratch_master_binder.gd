@@ -271,7 +271,12 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 			check(gallery.inspector.find_children("*","HSlider",true,false).is_empty(), "Pack zoom followed the selection into the ticket box")
 			var finder: MenuButton = gallery.shelf_section.find_children("*","MenuButton",true,false).front()
 			var index: int = gallery.stock.find_custom(func(bag): return int(bag.instance_id) == pack_id)
-			finder.get_popup().index_pressed.emit(index)
+			var slot := index+1
+			check(slot in gallery.surface.pile.sections.get("pack",[]), "The loose pack was filed with another product")
+			var listing := finder.get_popup()
+			var entry := listing.get_item_index(slot)
+			check(entry >= 0 and not listing.is_item_separator(entry), "The grouped stock finder omitted an owned pack")
+			if entry >= 0: listing.id_pressed.emit(listing.get_item_id(entry))
 			check(app.ticket_desk.shelf_selection == str(pack_id), "Finding a pack in the pile selected a different copy")
 		app.ticket_desk.hide()
 	var failed := FailedBinderSave.new()

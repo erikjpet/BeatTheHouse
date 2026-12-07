@@ -21,7 +21,7 @@ func setup(stock: Array, count: int) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(ceilf(pile.width*GALLERY_UNIT),ceilf(Pile.HEIGHT*GALLERY_UNIT)+12)
+	custom_minimum_size = Vector2(ceilf(pile.width*GALLERY_UNIT),ceilf(Pile.HEIGHT*GALLERY_UNIT)+22)
 	for i in pile.frames.size():
 		var pick := TextureButton.new()
 		add_child(pick)
@@ -65,11 +65,11 @@ func select(slot: int) -> void:
 
 
 func _draw() -> void:
-	if pile: draw_surface(self,Rect2(Vector2.ZERO,size),pile,GALLERY_UNIT,selected,hover)
+	if pile: draw_surface(self,Rect2(Vector2.ZERO,size),pile,GALLERY_UNIT,selected,hover,true)
 
 
 static func stock_area(area: Rect2) -> Rect2:
-	var lip := clampf(area.size.y*0.07,2,10)
+	var lip := clampf(area.size.y*0.12,2,18)
 	return Rect2(area.position,area.size-Vector2(0,lip*1.2))
 
 
@@ -78,7 +78,7 @@ static func room_zoom(area: Rect2, pile_data: Pile) -> float:
 	return minf(field.size.x/pile_data.width,field.size.y/Pile.HEIGHT)
 
 
-static func draw_surface(canvas: CanvasItem, area: Rect2, pile_data: Pile, zoom: float, active := -1, hovered := -1) -> void:
+static func draw_surface(canvas: CanvasItem, area: Rect2, pile_data: Pile, zoom: float, active := -1, hovered := -1, labels := false) -> void:
 	var field := stock_area(area)
 	var lip := area.end.y-field.end.y
 	var x := area.position.x
@@ -91,3 +91,4 @@ static func draw_surface(canvas: CanvasItem, area: Rect2, pile_data: Pile, zoom:
 	canvas.draw_line(fascia.position,Vector2(right,fascia.position.y),Color("#c4a26d"),1)
 	canvas.draw_line(Vector2(x,area.end.y),area.end,Color("#36271a"),1)
 	pile_data.draw(canvas,field,zoom,active,hovered)
+	if labels: pile_data.draw_labels(canvas,fascia,zoom)

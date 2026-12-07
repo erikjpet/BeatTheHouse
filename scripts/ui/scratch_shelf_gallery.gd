@@ -112,6 +112,16 @@ func _draw_shelf() -> void:
 	Style.label(head,"Storage shelf",19,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
 	if not to_file.is_empty():
 		Style.button(head,"To file (%d)" % to_file.size(),_select.bind(str(to_file.front()),false),"paper")
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shelf_section.add_child(scroll)
+	surface = Surface.new()
+	scroll.add_child(surface)
+	surface.setup(stock,box_ids.size())
+	scroll.custom_minimum_size.y = surface.custom_minimum_size.y + 16
+	surface.box_chosen.connect(_open_box)
+	surface.product_chosen.connect(_select.bind(true))
 	if not stock.is_empty():
 		var find_stock := MenuButton.new()
 		head.add_child(find_stock)
@@ -119,18 +129,12 @@ func _draw_shelf() -> void:
 		find_stock.text = "Find stock (%d)  ▾" % stock.size()
 		var menu := find_stock.get_popup()
 		menu.allow_search = true
-		for bag: Dictionary in stock: menu.add_item(Surface.Pile.label(bag))
-		menu.index_pressed.connect(func(i: int): _select(str(stock[i].instance_id),true))
-	var scroll := ScrollContainer.new()
-	scroll.follow_focus = true
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = ceilf(Surface.Pile.HEIGHT*Surface.GALLERY_UNIT)+28
-	shelf_section.add_child(scroll)
-	surface = Surface.new()
-	scroll.add_child(surface)
-	surface.setup(stock,box_ids.size())
-	surface.box_chosen.connect(_open_box)
-	surface.product_chosen.connect(_select.bind(true))
+		for kind: String in Surface.Pile.SECTION_NAMES:
+			if not surface.pile.sections.has(kind): continue
+			menu.add_separator(Surface.Pile.SECTION_NAMES[kind],0)
+			for slot: int in surface.pile.sections[kind]:
+				menu.add_item(Surface.Pile.label(stock[slot-1]),slot)
+		menu.id_pressed.connect(func(slot: int): _select(str(stock[slot-1].instance_id),true))
 
 
 func _page_box(delta: int) -> void:
