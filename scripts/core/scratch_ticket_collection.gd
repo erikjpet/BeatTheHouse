@@ -6,11 +6,20 @@ const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
 const FRAME_CAPACITY := 6
+const DOLLARS_PER_GOLD := 25
+const MAX_GOLD_PER_TICKET := 500
+const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
+const BOX_ITEM_PRICE := 16
 const PRODUCTS := {
-	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
-	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
-	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 22, "packs": 4},
+	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "packs": 0},
+	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "packs": 2},
+	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "packs": 4},
 }
+
+static func product_price(product: String, series: String) -> int:
+	var pack_price := int(PACK_PRICES.get(series, PACK_PRICES.roadside))
+	if product == "pack": return pack_price
+	return int(PRODUCTS[product].packs) * pack_price + BOX_ITEM_PRICE
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
@@ -244,6 +253,34 @@ static func mint_pack(bag: Dictionary) -> Array:
 	return result
 
 
+static func gold_for_prize(prize: int) -> int:
+	if prize <= 0:
+		return 0
+	if prize <= 5000:
+		return 1 + (prize - 1) / DOLLARS_PER_GOLD
+	if prize <= 15000:
+		return 200 + (prize - 5000) / 200
+	# Scale from the 250-gold royal flush to the cap at the $100,000 Vault jackpot.
+	var dollars_above_royal := mini(prize, 100000) - 15000
+	return 250 + dollars_above_royal * (MAX_GOLD_PER_TICKET - 250) / (100000 - 15000)
+
+
+static func gold_prize_terms() -> String:
+	return "Prizes through $5,000 pay 1 gold per $%d, rounded up. Larger wins pay up to %d gold per ticket." % [DOLLARS_PER_GOLD, MAX_GOLD_PER_TICKET]
+
+
+static func gold_claims(shelf: Dictionary) -> Dictionary:
+	var offers := {}
+	for id: String in shelf.copies:
+		var ticket: Dictionary = shelf.copies[id]
+		if shelf.leases.has(id) or shelf.packed.has(id) or ticket.get("paid", false) or not ticket.get("settled", false):
+			continue
+		var gold := gold_for_prize(int(ticket.get("payout", 0)))
+		if gold > 0:
+			offers[id] = gold
+	return offers
+
+
 static func toggle(shelf: Dictionary, id: String, field: String, carry_capacity := 0) -> String:
 	if shelf.binder_slots.values().has(id):
 		return "Remove this print from its master binder first."
@@ -277,17 +314,26 @@ static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
 
 static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 	var token := str(run.narrative_flags.get("scratch_run_token", ""))
+	var wallet: Dictionary = run.narrative_flags.get(Trade.WALLET, {})
 	var changed := false
 	for id in run.narrative_flags.get("scratch_loans", []):
 		if shelf.leases.get(id, "") == token:
 			continue
-		if shelf.receipts.has("%s/%s" % [token, id]) or shelf.leases.has(id) or not shelf.copies.has(id) or shelf.binder_slots.values().has(id):
+		var receipt := "%s/%s" % [token, id]
+		if shelf.receipts.has(receipt) or shelf.leases.has(id) or not shelf.copies.has(id) or shelf.binder_slots.values().has(id):
 			# A restored backup may predate the transfer recorded by the profile.
 			if not run.is_terminal():
 				Trade.take(run, id)
 			continue
-		shelf.leases[id] = token
-		shelf.packed.erase(id)
+		# The run is written first. While the profile half is missing, the player
+		# can unpack the ticket, redeem it, and even pack the paid keepsake again.
+		var newer_payment: bool = shelf.copies[id].get("paid", false) and not wallet.get(id, {}).get("paid", false)
+		if shelf.packed.has(id) and not newer_payment:
+			shelf.leases[id] = token
+			shelf.packed.erase(id)
+		else:
+			shelf.receipts[receipt] = true
+			Trade.take(run, id)
 		changed = true
 	return changed
 

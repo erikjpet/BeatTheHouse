@@ -672,6 +672,13 @@
         "text": "Browse quick. The good stuff's offended by your budget.",
         "choices": [
           {
+            "id": "sal_redeem_tickets",
+            "label": "Redeem winning tickets",
+            "effects": {},
+            "effects_hidden": true,
+            "end": true
+          },
+          {
             "id": "move_on",
             "label": "Leave it breathing",
             "effects": {},

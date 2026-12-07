@@ -11,6 +11,7 @@ var standard_panel: StyleBoxFlat
 var collection_panel: StyleBoxFlat
 
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
+const SAL_TICKET_COUNTER := "Sal's ticket counter"
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Pile := preload("res://scripts/core/scratch_trade_pile.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
@@ -120,7 +121,7 @@ func sync_entry() -> void:
 		if arriving: _stock_table(host.run_state)
 		if table_view.visible: sync_vendor_trip(host.run_state)
 	if visible and screen_mode == "Shop tickets" and host._shopkeeper_available(): return
-	if visible and screen_mode != mode:
+	if visible and screen_mode != mode and not (screen_mode == SAL_TICKET_COUNTER and mode == "Sealed stock"):
 		hide()
 	var canvas = host.environment_canvas
 	if canvas != null:
@@ -146,13 +147,23 @@ func open_from_fixture(storage: bool, slot: int) -> void:
 
 
 func open() -> void:
-	screen_mode = location()
-	if screen_mode == "Swap Table":
+	var mode := location()
+	if mode == "Swap Table":
 		open_table()
 		return
-	if screen_mode == "Scratch mat":
+	if mode == "Scratch mat":
 		open_inventory(false)
 		return
+	_open_desk(mode)
+
+
+func open_sal_ticket_counter() -> void:
+	if location() == "Sealed stock":
+		_open_desk(SAL_TICKET_COUNTER)
+
+
+func _open_desk(mode: String) -> void:
+	screen_mode = mode
 	show_album = false
 	show_binders = false
 	retire_id = ""
@@ -195,6 +206,8 @@ func refresh() -> void:
 			gallery.setup(self, service)
 		"Take tickets home":
 			var owned := Trade.owned(run)
+			if not owned.is_empty():
+				_line("Take tickets home to scratch. Talk to Sal at the pawn shop to redeem filed winners for gold.")
 			var returned: Dictionary = run.narrative_flags.get("scratch_returns", {})
 			for print_name in returned.values():
 				_line("%s · Returned home" % print_name)
@@ -207,6 +220,23 @@ func refresh() -> void:
 					_line("Returned home")
 				else:
 					_button(_actions(), "Take this copy", _extract.bind(id))
+		SAL_TICKET_COUNTER:
+			var shelf := service.ticket_shelf()
+			var offers := Collection.gold_claims(shelf)
+			_line("Balance · %d gold" % int(service.presentation_snapshot().gold_balance))
+			_line(Collection.gold_prize_terms())
+			if offers.is_empty():
+				_line("No winners to redeem. Scratch a ticket at home or unpack a winner reserved for a run.")
+			else:
+				_line("Choose gold here or keep the ticket for its run cash prize. Sal stamps each winner once. The copy stays in your collection.")
+				var total := 0
+				for id: String in offers:
+					var ticket: Dictionary = shelf.copies[id]
+					total += int(offers[id])
+					_line("%s · $%d prize" % [Trade.label(ticket), int(ticket.payout)])
+					_button(_actions(), "Redeem for %d gold" % int(offers[id]), _claim_gold.bind({id: offers[id]}))
+				if offers.size() > 1:
+					_button(_actions(), "Redeem all %d winners for %d gold" % [offers.size(), total], _claim_gold.bind(offers))
 		"Sealed stock":
 			var shelf := service.ticket_shelf()
 			_line("Sal’s sealed stock · %d gold" % int(service.presentation_snapshot().gold_balance))
@@ -216,7 +246,7 @@ func refresh() -> void:
 					var spec: Dictionary = Collection.PRODUCTS[product]
 					var remaining := int(shelf.sal.get(series + "/" + product,0))
 					_line("%s · %s · %d left" % [spec.name,spec.contents,remaining])
-					_button(_actions(),"Buy · %d gold" % int(spec.price),_buy.bind(product,series),remaining <= 0)
+					_button(_actions(),"Buy · %d gold" % Collection.product_price(product, series),_buy.bind(product,series),remaining <= 0)
 			for bag: Dictionary in service.unopened_bags():
 				if bag.has("product"):
 					var quote := service.sale_quote("bag", int(bag.instance_id))
@@ -422,6 +452,14 @@ func _next_discovery() -> void:
 		if is_instance_valid(layer): layer.queue_free()
 		discovery_layer = null
 		_next_discovery())
+
+
+func _claim_gold(offers: Dictionary) -> void:
+	if not visible or screen_mode != SAL_TICKET_COUNTER or location() != "Sealed stock": return
+	var result: Dictionary = host.meta_collection_service.redeem_ticket_gold(offers)
+	notice.text = result.message
+	host._refresh()
+	refresh()
 
 
 func _album(service: MetaCollectionService) -> void:

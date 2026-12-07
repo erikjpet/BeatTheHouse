@@ -70,13 +70,15 @@ static func draw_surface(canvas: CanvasItem, area: Rect2, stock: Array, reduced:
 		var bounds := Rect2(x+width*(i+0.10),area.position.y+2,width*0.8,base-area.position.y-2)
 		var center := Vector2(bounds.get_center().x,base)
 		var label := "Ticket box · %d" % count
-		var texture: Texture2D = BOX
+		var texture: Texture2D = BOX if i == 0 else ENVELOPE
+		var dimensions := texture.get_size()
 		var bag: Dictionary = {} if i == 0 else stock[i-1]
 		var product := str(bag.get("product",""))
 		if i > 0:
 			label = str(Paper.PRODUCTS.get(product,{}).get("name",bag.get("display_name","Collection bag")))
-			texture = Art.Styles.resolve(product,bag.get("series","")).artwork if Paper.PRODUCTS.has(product) else ENVELOPE
-		var fitted := Art.Regions.art_frame(bounds,texture.get_size())
+			if Paper.PRODUCTS.has(product):
+				dimensions = Art.package_size(Art.Styles.resolve(product,bag.get("series","")))
+		var fitted := Art.Regions.art_frame(bounds,dimensions)
 		fitted.position.y = base - fitted.size.y
 		if Paper.PRODUCTS.has(product):
 			Art.draw(canvas,bag.merged({"box":true},true),fitted,false,reduced)

@@ -37,6 +37,8 @@ static func label(ticket: Dictionary) -> String:
 
 static func condition(ticket: Dictionary) -> String:
 	if ticket.get("paid", false):
+		if ticket.has("redeemed_gold"):
+			return "Paid %d gold" % int(ticket.redeemed_gold)
 		return "Paid $%d" % int(ticket.get("redeemed_cash", ticket.get("payout", 0)))
 	if ticket.get("settled", false) or ticket.get("result_ready", false) or ticket.get("mask_compacted", false):
 		return "Winner $%d" % int(ticket["payout"]) if int(ticket.get("payout", 0)) > 0 else "No prize"

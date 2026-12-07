@@ -249,7 +249,7 @@ func _trade_pile() -> void:
 	var shown := mini(pile.size(),5)
 	for i in shown:
 		var frame := Rect2(mat.position+Vector2(3+i*7,-2-i),Vector2(67,33))
-		ItemArt.draw(self,pile[pile.size()-shown+i],frame,true,reduced_motion)
+		ItemArt.draw_on_table(self,pile[pile.size()-shown+i],frame,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	draw_string(ThemeDB.fallback_font,mat.position+Vector2(83,24),str(pile.size()),HORIZONTAL_ALIGNMENT_CENTER,25,14,Color("#ffeac6"))
 	if browsing: _hit(mat,"pile","")
 	if pile.size() >= 2 and browsing and not away:
@@ -264,7 +264,7 @@ func _item(item: Dictionary, slot: Rect2) -> void:
 	if item.is_empty(): return
 	destinations[item.id] = slot
 	if placement_queue.has(item.id): return
-	var art_rect := ItemArt.draw(self,item,slot.grow(-2),true,reduced_motion)
+	var art_rect := ItemArt.draw_on_table(self,item,slot.grow(-2),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect

@@ -242,6 +242,8 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 	if copy.get("misprint",false): info += "  ·  Double-struck"
 	_text(info)
 	_text("%s  ·  %s" % [Paper.Trade.condition(copy),copy.get("collection","Roadside Lottery")]).tooltip_text = str(copy.get("source",copy.get("origin_name","Vending machine")))
+	var offers := Paper.gold_claims(shelf)
+	if offers.has(id): _text("Sal offers %d gold for this winner at the pawn shop." % int(offers[id]))
 	if id in shelf.packed: _text("Packed for a run")
 	var actions := HFlowContainer.new()
 	inspector.add_child(actions)

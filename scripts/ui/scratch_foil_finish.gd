@@ -93,26 +93,26 @@ static func _wrapper_mask(art: Texture2D) -> Texture2D:
 	return wrapper_masks[art]
 
 
-static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0) -> void:
-	wrapper_piece(canvas, item, style, _rect_points(frame), _rect_points(Rect2(0,0,1,1)), still, alpha)
+static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0, printed: Texture2D = null) -> void:
+	if not frame.has_area(): return
+	wrapper_piece(canvas, item, style, _rect_points(frame), _rect_points(Rect2(0,0,1,1)), still, alpha, printed)
 	if not item.get("guaranteed_foil", false) or style.seam != "pack": return
-	# The small foil guarantee is printed inside the body, clear of the crimp.
-	var band := Rect2(frame.position + frame.size * Vector2(0.21,0.69), frame.size * Vector2(0.58,0.075))
-	canvas.draw_rect(band, Color(Color("#dfc68a"),alpha))
-	if frame.size.x >= 52:
-		var font := ThemeDB.fallback_font
-		var pixels := clampi(floori(band.size.x / 7.7),6,16)
-		var y := band.get_center().y + (font.get_ascent(pixels)-font.get_descent(pixels))*0.5
-		canvas.draw_string(font, Vector2(band.position.x,y), "FOIL INSIDE", HORIZONTAL_ALIGNMENT_CENTER, band.size.x, pixels, Color(Color("#3c3024"),alpha))
+	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.845),frame.size*Vector2(0.90,0.075))
+	var texture: Texture2D = Profile.STOCK.foil_band
+	canvas.draw_texture_rect(texture,band,false,Color(1,1,1,alpha))
+	_masked_glaze(canvas, _rect_points(band), _rect_points(Rect2(0,0,1,1)), _wrapper_mask(texture), "gold", _light(canvas,item,still), alpha)
 
 
 static func wrapper_piece(canvas: CanvasItem, item: Dictionary, style: Profile, points: PackedVector2Array,
-		uvs: PackedVector2Array, still: bool, opacity: float) -> void:
+		uvs: PackedVector2Array, still: bool, opacity: float, printed: Texture2D = null) -> void:
 	var finish := style.wrapper_finish
 	if finish == "matte" and style.seam == "pack" and item.get("guaranteed_foil", false): finish = "gold"
 	if finish == "matte" or opacity <= 0: return
-	var light := _light(canvas, item, still)
-	var mask := _wrapper_mask(style.artwork)
+	_masked_glaze(canvas, points, uvs, _wrapper_mask(printed if printed != null else style.artwork), finish, _light(canvas,item,still), opacity)
+
+
+static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: PackedVector2Array, mask: Texture2D,
+		finish: String, light: float, opacity: float) -> void:
 	var gradient := _gradient(finish).gradient
 	# Draw the diagonal bands in print coordinates, then map each clipped
 	# triangle onto its moving piece. Transparent crimp teeth stay transparent.

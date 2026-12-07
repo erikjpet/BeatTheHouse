@@ -16,6 +16,8 @@
 
 - [x] Hang prints in the walnut wall frame and file each series in its illustrated master binder. Both displays animate the physical copy and respect Reduce Motion.
 
+- [x] Finish the Punchline After Hours packaging and linoleum counter. Give each moving piece a replaceable print plate and document its registration.
+
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
 
 Buy a ticket, then decide what the paper is worth to you. Scratch for a prize,
@@ -36,6 +38,10 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 - [x] Foil prints have double market value and double winning scratch prizes. The Collector can request an untouched foil from a named series. Discovering or inspecting a new print variant adds its outline to the home master binder.
 - [x] File four titles of the same edition and finish to earn 8 gold for a standard page or 22 gold for a foil page. Filed copies use binder space. Removing them keeps the page reward claimed.
+
+- **Scratch at home.** Rub a saved print on the mat, then talk to Sal at the pawn shop. Prizes through $5,000 pay 1 gold per $25, rounded up. A $15,000 Hold’em royal flush pays 250 gold and the $100,000 Golden Vault jackpot pays the maximum of 500. You can also pack an unpaid winner for cash on a later run. Each physical copy pays once and can still be framed.
+
+- [x] Keep the last scratch available to retry after a failed save. Honor Sal's paid stamp if Continue resumes an interrupted ticket checkout.
 
 - [x] Give table items a clear ask or bid, identify possible pack pulls and total contents, and mark each opening grip on the wrapper. Vince explains where purchases go and when his orders reopen.
 - [x] Newly issued packs roll title and foil independently. Sealed prices account for the collection’s foil premium, and players can negotiate sealed sales as well as purchases.

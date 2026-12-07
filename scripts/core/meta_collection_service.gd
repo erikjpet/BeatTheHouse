@@ -498,12 +498,39 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 	return "Returned to the Ticket Shelf." if removing else "Filed in the master binder."
 
 
+func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
+	var shelf := ticket_shelf()
+	var current := TicketCollection.gold_claims(shelf)
+	var total := 0
+	for id: String in offers:
+		if not current.has(id) or current[id] != offers[id]:
+			return {"ok": false, "message": "Those tickets are no longer available for that amount."}
+		total += int(current[id])
+	if total == 0:
+		return {"ok": false, "message": "No unpaid winners to redeem."}
+	var previous_balance := int(_store.gold_balance)
+	var unpaid := {}
+	for id: String in offers:
+		unpaid[id] = shelf.copies[id]
+		var receipt: Dictionary = shelf.copies[id].duplicate(false)
+		receipt.merge({"paid": true, "redeemed_by": "sal", "redeemed_gold": current[id]}, true)
+		shelf.copies[id] = receipt
+	# Persist the stamped copies and balance together before playing any gold feedback.
+	_store.gold_balance = previous_balance + total
+	if save() != OK:
+		ticket_shelf().copies.merge(unpaid, true)
+		_store.gold_balance = previous_balance
+		return {"ok": false, "message": "Could not save the gold payout. Your tickets are still unpaid."}
+	gold_delta_applied.emit(total)
+	return {"ok": true, "gold": total, "message": "Paid %d gold · Balance %d gold" % [total, _store.gold_balance]}
+
+
 func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	var shelf := ticket_shelf()
 	var sku := series + "/" + product
 	if not TicketCollection.Series.SETS.has(series) or not TicketCollection.PRODUCTS.has(product) or int(shelf.sal.get(sku, 0)) < 1:
 		return "Sold out."
-	var price := int(TicketCollection.PRODUCTS[product].price)
+	var price := TicketCollection.product_price(product, series)
 	if int(_store.gold_balance) < price:
 		return "Not enough gold."
 	var options := _collection_resolver().bag_item_definitions("", "blue")
@@ -2322,11 +2349,14 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 	var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
 	var tier := str(definition.get("tier", bag.get("tier", "blue")))
 	var prices := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_meta_home_config().get("sale_prices", {})).get("bags", {}))
+	var price := maxi(1, int(prices.get(tier, 1)))
+	if TicketCollection.PRODUCTS.has(bag.get("product", "")):
+		price = TicketCollection.product_price(bag.product, bag.get("series", TicketCollection.Series.LEGACY)) / 2
 	return {
 		"ok": true,
 		"kind": SALE_KIND_BAG,
 		"instance_id": instance_id,
-		"price": maxi(1, int(TicketCollection.PRODUCTS[bag.product].price) / 2) if TicketCollection.PRODUCTS.has(bag.get("product", "")) else maxi(1, int(prices.get(tier, 1))),
+		"price": price,
 		"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),
 		"tier": tier,
 	}

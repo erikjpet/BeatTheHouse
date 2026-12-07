@@ -41,6 +41,7 @@ var opening_discoveries := []
 var cash := Button.new()
 var heading := Label.new()
 var put_away := Button.new()
+var discard_changes := ConfirmationDialog.new()
 var primary_action := ""
 var last_hint := ""
 
@@ -86,10 +87,10 @@ func install(app) -> void:
 	MatStyle.button(put_away)
 	Art.apply_control_icon(put_away,"close","Put away scratch mat",20,true)
 	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
-	put_away.pressed.connect(hide)
+	put_away.pressed.connect(_put_away)
 	picker.add_child(put_away)
 	picker.custom_minimum_size.y = maxf(show_hand.get_combined_minimum_size().y,put_away.get_combined_minimum_size().y)
-	playfield.texture = preload("res://assets/art/scratch_tickets/lottery_mat.webp")
+	playfield.texture = seal.Wrapper.ItemArt.STOCK.counter
 	playfield.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	playfield.clip_contents = true
@@ -159,7 +160,15 @@ func install(app) -> void:
 	footer.add_child(primary_button)
 	for action: Button in [cash,next_pull,primary_button]:
 		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
-	close_requested.connect(hide)
+	discard_changes.title = "Put away without saving?"
+	discard_changes.dialog_text = "Your last scratch could not be saved. Keep the mat open to retry, or discard the unsaved changes."
+	discard_changes.ok_button_text = "Discard changes"
+	discard_changes.cancel_button_text = "Keep scratching"
+	discard_changes.confirmed.connect(func():
+		home_copy = ""
+		hide())
+	add_child(discard_changes)
+	close_requested.connect(_put_away)
 	window_input.connect(_window_input)
 	app.get_viewport().size_changed.connect(_resize_if_open)
 	visibility_changed.connect(_visibility)
@@ -172,7 +181,7 @@ func _window_input(event: InputEvent) -> void:
 		if seal.visible: _return_to_hand()
 		elif opening_scroll.visible and opening.review>=0: opening.close_review()
 		elif opening_scroll.visible and not opening.complete: opening.finish()
-		elif browsing_hand: hide()
+		elif browsing_hand: _put_away()
 		else: _return_to_hand()
 
 
@@ -256,8 +265,8 @@ func _process(_delta: float) -> void:
 
 
 func _return_to_hand() -> void:
-	_save("Scratch progress saved.")
-	_browse("")
+	if _save("Scratch progress saved."):
+		_browse("")
 
 
 func _browse(message: String) -> void:
@@ -267,6 +276,7 @@ func _browse(message: String) -> void:
 	_stop_filing()
 	_clear_opening()
 	browsing_hand = true
+	home_copy = ""
 	selected_wrapper = ""
 	wrapper_generation += 1
 	surface.stop_surface_audio()
@@ -312,7 +322,7 @@ func _list() -> void:
 	for id: String in ordered_ids:
 		if home:
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
-			if shelf.leases.has(id) or shelf.binder_slots.values().has(id): continue
+			if shelf.leases.has(id) or shelf.packed.has(id) or shelf.binder_slots.values().has(id): continue
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		var copy: Dictionary = held[id]
@@ -342,12 +352,21 @@ func _list() -> void:
 		var broken := bag.get("seal_broken",false) as bool or (not home and Cargo.seal_broken(run,bag))
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · %s" % [bag.get("edition","Original"),"Broken seal" if broken else "Sealed"],"note":contents,"box":true,"product":bag.product,"series":series,
+			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	hand.present(cards,selected_copy)
 
 
 func _hand_value(item: Dictionary) -> String:
-	if home: return ""
+	if home:
+		if item.get("box", false): return ""
+		var definition := Cargo.Paper.Series.definition(item.type_id)
+		if definition.is_empty(): return ""
+		var multiplier := Trade.Market.FOIL_PRIZE_MULTIPLIER if item.get("foil", false) else 1
+		var top := 0
+		for row: Dictionary in definition.prize_table:
+			top = maxi(top, Cargo.Paper.gold_for_prize(int(row.payout) * multiplier))
+		return "Up to %d gold · %.1f%% blank at neutral luck" % [top, Trade.Market.payout_stats(definition).blank_percent]
 	var run: RunState = host.run_state
 	if wrappers.has(item.id):
 		if Cargo.seal_broken(run,wrappers[item.id]): return "Broken seal"
@@ -424,11 +443,17 @@ func _select(index: int, origins := {}) -> void:
 		primary_button.grab_focus()
 		return
 	home_copy = selected_copy if home else ""
+	if home:
+		var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
+		var copy: Dictionary = shelf.copies.get(home_copy, {})
+		if copy.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy) or shelf.binder_slots.values().has(home_copy) or copy.get("settled", false) or copy.get("paid", false):
+			_browse("This print is no longer available to scratch.")
+			return
 	if selected_copy == _active_id():
 		_focus_ticket(origins)
 		return
 	var run: RunState = host.run_state
-	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies[selected_copy].duplicate(true) if home else Trade.take(run,selected_copy)
+	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies.get(selected_copy, {}).duplicate(true) if home else Trade.take(run,selected_copy)
 	if ticket.is_empty():
 		_browse("This print is no longer in your hand.")
 		return
@@ -437,7 +462,7 @@ func _select(index: int, origins := {}) -> void:
 	state.active_ticket = ticket
 	game.call("_write_machine_state",mat,state,run)
 	ui.erase("scratch_drag_active")
-	_save("Scratch mat saved.")
+	if not home: _save("Scratch mat saved.")
 	_focus_ticket(origins)
 
 
@@ -620,6 +645,8 @@ func _render() -> void:
 	var winners := int(state.scratch_winner_count)
 	var duds := int(state.scratch_loser_count)
 	filed.text = "%d %s   ·   %d %s" % [winners,"winner" if winners==1 else "winners",duds,"dud" if duds==1 else "duds"]
+	if home:
+		filed.text = "%d gold" % int(host.meta_collection_service.presentation_snapshot().gold_balance)
 	if browsing_hand:
 		heading.text = "Your hand  ·  %d" % hand.items.size()
 		if hand.items.is_empty(): tip = "Collect tickets or open packs to fill your hand."
@@ -630,7 +657,7 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"id":selected_wrapper,"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
+			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = "Finish opening the broken seal." if wrapper.get("seal_broken",false) else "Breaking the seal ends sealed resale."
@@ -639,10 +666,15 @@ func _render() -> void:
 		primary_button.text = "Clear all"
 		heading.text = Trade.label(ticket)
 		tip = "Rub the foil to scratch. Finished tickets file automatically."
+		if home:
+			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
 	elif ids.is_empty() and wrappers.is_empty():
 		tip = "Tickets and sealed packs you collect appear here."
 	primary_button.visible = not primary_action.is_empty()
-	cash.visible = browsing_hand and int(state.scratch_winner_count)>0
+	cash.visible = not home and browsing_hand and winners > 0
+	cash.text = "Cash in winners"
+	if home and browsing_hand and not Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf()).is_empty():
+		tip = "Talk to Sal at the pawn shop for gold, or pack a winner for cash on a run."
 	if status.text.is_empty() or status.text == last_hint:
 		status.text = tip
 	last_hint = tip
@@ -654,7 +686,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 		if not browsing_hand: _return_to_hand()
 		return
 	if action=="surface_back":
-		hide()
+		_put_away()
 		return
 	if action == "open_scratch_wrapper":
 		_open_wrapper(index)
@@ -662,7 +694,8 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	if not selected_wrapper.is_empty() or (browsing_hand and action!="cash_in_tickets"): return
 	var run: RunState = host.run_state
 	if action=="cash_in_tickets":
-		if home or not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
+		if home or host.meta_session_active: return
+		if not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
 			status.text = "Take winning tickets to a shop or scratch-ticket counter. Vince charges $%d per ticket at his stand." % Trade.VINCE_REDEMPTION_FEE
 			return
 		var rng := run.create_rng("portable-ticket-redemption")
@@ -710,7 +743,16 @@ func _after_file(face: Dictionary) -> void:
 	var receipt: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
 	var payout := int(receipt.payout)
 	var result := "%s · $%d won · Filed" % [receipt.display_name,payout]
-	_save("Finished ticket filed.")
+	if not _save("Finished ticket filed."):
+		if home_copy.is_empty():
+			_browse(status.text)
+		else:
+			primary_button.hide()
+			status.text = "Could not save the finished ticket. Choose Show hand to retry."
+			show_hand.grab_focus()
+		return
+	if home:
+		result = "%s · Blank · 0 gold" % receipt.display_name if payout == 0 else "%s · Sal pays %d gold at the pawn shop, or pack for $%d" % [receipt.display_name, Cargo.Paper.gold_for_prize(payout), payout]
 	if receipt.get("discarded_unfinished",false):
 		_browse(result)
 	else:
@@ -723,7 +765,7 @@ func _after_file(face: Dictionary) -> void:
 		primary_button.hide()
 		surface.show()
 		heading.text = receipt.display_name
-		status.text = "Prize $%d · Keep this ticket to cash in." % payout if payout > 0 else "No prize · $0"
+		status.text = result if home else ("Prize $%d · Keep this ticket to cash in." % payout if payout > 0 else "No prize · $0")
 		filing = create_tween()
 		filing.tween_interval(1.25)
 		if host.user_settings.reduce_motion:
@@ -758,6 +800,16 @@ func _apply(cmd: Dictionary) -> bool:
 	return false
 
 
+func _put_away() -> void:
+	if home:
+		if not _save("Scratch mat put away.") and not home_copy.is_empty():
+			discard_changes.popup_centered()
+			discard_changes.get_cancel_button().grab_focus()
+			return
+		home_copy = ""
+	hide()
+
+
 func _visibility() -> void:
 	if not visible and game!=null and not mat.is_empty():
 		_stop_filing()
@@ -768,16 +820,27 @@ func _visibility() -> void:
 		surface.stop_surface_audio()
 		surface.clear_runtime_state()
 
-func _save(message: String) -> void:
+func _save(message: String) -> bool:
 	if not home:
 		host._autosave_foundation_run(message)
-		return
-	if home_copy.is_empty():return
+		return true
+	if home_copy.is_empty(): return true
 	var shelf: Dictionary=host.meta_collection_service.ticket_shelf()
-	if not shelf.copies.has(home_copy) or shelf.leases.has(home_copy) or shelf.binder_slots.values().has(home_copy):return
+	var previous: Dictionary = shelf.copies.get(home_copy, {})
+	if previous.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy) or shelf.binder_slots.values().has(home_copy):
+		home_copy = ""
+		status.text = "This ticket is no longer available on the mat."
+		return false
+	# A cached mat face must never replace the shelf's final, possibly paid, receipt.
+	if previous.get("settled", false) or previous.get("paid", false): return true
 	var local: Dictionary=mat.game_states.scratch_tickets
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:
 		if not ticket.is_empty() and Trade.copy_key(host.run_state,ticket)==home_copy:
+			if previous == ticket: return true
 			shelf.copies[home_copy]=ticket.duplicate(true)
-			if host.meta_collection_service.save()!=OK:status.text="Could not save this print. Keep the mat open and try again."
-			return
+			if host.meta_collection_service.save() != OK:
+				host.meta_collection_service.ticket_shelf().copies[home_copy] = previous
+				status.text = "Could not save this print. Try again."
+				return false
+			return true
+	return true

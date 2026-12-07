@@ -83,7 +83,7 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 		if pack.get("series",series)!=series: name = "%s · %s" % [Reward.Art.Series.name_of(pack.series),name]
 		_add_reward({"key":str(pack.instance_id) if home else str(pack.vendor_key),"box":true,
 			"product":pack.get("product","pack"),"series":pack.get("series",series),
-			"title":name,"detail":detail,"guaranteed_foil":guaranteed})
+			"title":name,"detail":detail,"edition":edition,"inner_pack":true,"guaranteed_foil":guaranteed})
 		sealed_count += 1
 	var gear: Dictionary = result.get("run_item",{})
 	if not gear.is_empty():

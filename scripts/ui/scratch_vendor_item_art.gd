@@ -5,25 +5,34 @@ const Background := preload("res://scripts/games/scratch_ticket_background_rende
 const Regions := Background.RegionModelScript
 const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
-const SEALS := {"roadside":preload("res://assets/art/scratch_tickets/roadside_seal.svg"),
-	"neon":preload("res://assets/art/scratch_tickets/neon_seal.svg"),
-	"sunday":preload("res://assets/art/scratch_tickets/sunday_seal.svg")}
+const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
+const Carton := preload("res://scripts/ui/scratch_carton.gd")
 static var textures := {}
 static var sealed_regions := {}
+
+# Board-space measurements. The paper band wraps two flat packs of the same length.
+const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
+const STOCK := Styles.Profile.STOCK
+const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
+static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
+	return STOCK.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.artwork
+
+
+static func package_size(style: Styles.Profile) -> Vector2:
+	var frame: Vector2 = FRAMES[style.seam]
+	return frame*float(PACKAGE_LENGTH[style.seam])/maxf(frame.x,frame.y)
 
 static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
-		var texture := style.artwork
-		var long_edge := 64.0 if style.seam=="pack" else 105.0 if style.seam=="booster" else 85.0
-		return texture.get_size() * long_edge / maxf(texture.get_width(),texture.get_height())
+		return package_size(style)
 	var dimensions := Regions.art_size(str(item.get("type_id", "")))
 	# Preserve the printed proportions at every viewing distance.
 	var long_edge := 61.0 if item.get("type_id") == "two_fer" else 73.0
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
 
-static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool, still: bool) -> Rect2:
+static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool, still: bool, cast_shadow := true) -> Rect2:
 	var boxed := bool(item.get("box", false))
 	var dimensions := physical_size(item)
 	if not boxed and not on_table: dimensions = Regions.art_size(str(item.get("type_id", "")))
@@ -33,9 +42,17 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		fitted = Rect2(bounds.get_center() - extent * 0.5, extent)
 	if boxed:
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
-		surface.draw_texture_rect(style.artwork,fitted,false,Series.tint(item))
-		stamp(surface,style.seam,item.get("series",""),fitted)
-		Finish.wrapper(surface,item,style,fitted,still)
+		if style.seam=="booster":
+			Carton.draw(surface,fitted,style,item,Series.tint(item),0.0,0.0,0,STOCK.inner_pack)
+			return fitted
+		if style.seam=="bundle":
+			draw_bundle(surface,style,item,fitted,fitted,int(Styles.Paper.PRODUCTS.bundle.packs),Series.tint(item),still)
+			return fitted
+		var tex := wrapper_texture(item,style)
+		if cast_shadow: contact_shadow(surface,fitted,tex,1.0)
+		surface.draw_texture_rect(tex,fitted,false,Series.tint(item))
+		Print.stamp(surface,style.seam,item,fitted)
+		Finish.wrapper(surface,item,style,fitted,still,1.0,tex)
 		return fitted
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
@@ -59,19 +76,55 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
 	return fitted
 
+# Cast the foil or sleeve silhouette onto the surface so the crimp and clip stay visible.
+static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D, alpha: float) -> void:
+	var long_edge := maxf(frame.size.x,frame.size.y)
+	for offset in [0.017,0.007]:
+		var shadow := frame
+		shadow.position += Vector2(0.68,1.0)*long_edge*float(offset)
+		canvas.draw_texture_rect(texture,shadow,false,Color(0.035,0.045,0.05,0.20*alpha))
 
-# The seal is printed on the pack body, bundle sleeve or front of the carton.
-static func stamp(canvas: CanvasItem, product: String, series: String, frame: Rect2, alpha := 1.0,
-		shift := Vector2.ZERO, angle := 0.0, stretch := Vector2.ONE, pivot := Vector2(0.5,0.5)) -> void:
-	if not SEALS.has(series): return
-	var corners: PackedVector2Array
-	match product:
-		"pack": corners = PackedVector2Array([Vector2(0.10,0.186),Vector2(0.91,0.18),Vector2(0.91,0.315),Vector2(0.10,0.321)])
-		"bundle": corners = PackedVector2Array([Vector2(0.31,0.38),Vector2(0.67,0.34),Vector2(0.68,0.55),Vector2(0.32,0.59)])
-		"booster": corners = PackedVector2Array([Vector2(0.36,0.76),Vector2(0.90,0.704),Vector2(0.90,0.865),Vector2(0.36,0.922)])
-		_: return
-	var points := PackedVector2Array()
-	var anchor := frame.position+(pivot+shift)*frame.size
-	for corner in corners:
-		points.append(anchor+((corner-pivot)*frame.size*stretch).rotated(angle))
-	canvas.draw_colored_polygon(points,Color(1,1,1,alpha),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),SEALS[series])
+# Small, flat packages on the shop table share the carton's camera. Inspection
+# still shows the face square to the player, keeping both tear tracks reachable.
+static func draw_on_table(canvas: CanvasItem, item: Dictionary, bounds: Rect2, still: bool, board: Transform2D, turn := 0.0, limit_size := true) -> Rect2:
+	if not item.get("box",false) or item.get("product","")=="booster":
+		return draw(canvas,item,bounds,limit_size,still)
+	var dimensions := physical_size(item)
+	var fitted := Regions.art_frame(bounds,dimensions)
+	if limit_size: fitted.size=fitted.size.min(dimensions)
+	if not fitted.has_area(): return fitted
+	var world := dimensions/float(PACKAGE_LENGTH.booster)
+	var center := Vector2(0.5,Carton.DEPTH*0.5)
+	var width_axis := Vector2(world.x,0).rotated(turn)*0.5
+	var height_axis := Vector2(0,world.y).rotated(turn)*0.5
+	var x := Carton.project(center.x+width_axis.x,center.y+width_axis.y,0)-Carton.project(center.x-width_axis.x,center.y-width_axis.y,0)
+	var y := Carton.project(center.x+height_axis.x,center.y+height_axis.y,0)-Carton.project(center.x-height_axis.x,center.y-height_axis.y,0)
+	var screen_units := Vector2(1.0,550.0/712.0)*fitted.size.x/world.x
+	var pose := Transform2D(x*screen_units/fitted.size.x,y*screen_units/fitted.size.y,bounds.get_center())
+	var local := Rect2(-fitted.size*0.5,fitted.size)
+	var footprint := pose*local
+	var fit := minf(1.0,minf(bounds.size.x/footprint.size.x,bounds.size.y/footprint.size.y))
+	pose.x*=fit
+	pose.y*=fit
+	canvas.draw_set_transform_matrix(board*pose)
+	draw(canvas,item,local,false,still)
+	canvas.draw_set_transform_matrix(board)
+	return pose*local
+
+
+static func bundle_slot(index: int) -> Rect2:
+	return Rect2((17.0+307.0*index)/640.0,3.0/567.0,300.0/640.0,554.0/567.0)
+
+static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool) -> void:
+	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
+	var printed := item.merged({"inner_pack":true},true)
+	for i in range(maxi(0,capacity-remaining),capacity):
+		var region := bundle_slot(i)
+		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)
+		contact_shadow(c,packet,STOCK.inner_pack,ink.a)
+		c.draw_texture_rect(STOCK.inner_pack,packet,false,ink)
+		Print.stamp(c,"pack",printed,packet,ink.a)
+	contact_shadow(c,sleeve,style.artwork,ink.a)
+	c.draw_texture_rect(style.artwork,sleeve,false,ink)
+	Print.stamp(c,"bundle",item,sleeve,ink.a)
+	Finish.wrapper(c,item,style,sleeve,still,ink.a)
