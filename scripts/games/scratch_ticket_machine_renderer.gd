@@ -399,10 +399,10 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 	for mark in range(3):
 		surface.draw_circle(ticket.position + Vector2(8 + mark * 9, ticket.size.y * 0.70), 1.8, Color(trim.r, trim.g, trim.b, 0.30 if sold_out else 0.84))
 	surface.surface_label(_stock_label(slot) + " · " + str(slot.get("edition", "Original")), rect.position + Vector2(43, 11), 6, C_SOFT)
-	var quantity := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
+	var stock_label := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
 	if feeding > 0:
-		quantity = "$%d  %d + %d LOADING" % [int(slot.get("price", 1)), on_shelf, feeding]
-	surface.surface_label(quantity, rect.position + Vector2(43, 22), 6, C_PINK if sold_out else C_WHITE)
+		stock_label = "$%d  %d + %d LOADING" % [int(slot.get("price", 1)), on_shelf, feeding]
+	surface.surface_label(stock_label, rect.position + Vector2(43, 22), 6, C_PINK if sold_out else C_WHITE)
 	var select := Rect2(rect.end - Vector2(22, rect.size.y - 4), Vector2(18, rect.size.y - 8))
 	surface.draw_rect(select, Color("#43131b") if sold_out else Color("#126544"))
 	surface.draw_rect(select, C_PINK if sold_out else Color("#62e3a2"), false, 1 if not hovered else 2)
