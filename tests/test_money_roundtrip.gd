@@ -249,7 +249,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 func _check_home_ticket_gold() -> void:
 	const Paper := MetaCollectionService.TicketCollection
 	const GAME := "scratch_tickets"
-	var gold_by_prize := {0: 0, 1: 1, 25: 1, 26: 2, 2500: 100, 5000: 200, 10000: 225, 15000: 250, 99999: 299, 100000: 300, 250000: 300}
+	var gold_by_prize := {0: 0, 1: 1, 25: 1, 26: 2, 2500: 100, 5000: 200, 10000: 225, 15000: 250, 99999: 499, 100000: 500, 250000: 500}
 	for prize: int in gold_by_prize:
 		if Paper.gold_for_prize(prize) != gold_by_prize[prize]:
 			_fail(GAME, "Sal should pay %d gold for a $%d prize" % [gold_by_prize[prize], prize])
@@ -373,14 +373,15 @@ func _check_home_ticket_gold() -> void:
 	var paid_jackpot := jackpot.duplicate()
 	paid_jackpot.merge({"copy_id": "old-jackpot", "paid": true, "redeemed_by": "sal", "redeemed_gold": 4000}, true)
 	Paper.remember(shelf, paid_jackpot.copy_id, paid_jackpot)
-	var all_offers := {id: expected, "vault-jackpot": 300}
+	var all_offers := {id: expected, "vault-jackpot": 500}
 	if service.save() != OK or not app._enter_meta_location(app._meta_pawn_location_id()).ok or not app._activate_meta_interactable_object("meta_sal:talk"):
 		_fail(GAME, "could not bring saved tickets to Sal at the pawn shop")
 		return
 	app._on_talk_dock_choice_requested("dialogue:sal_shop_talk", "sal_redeem_tickets")
-	if service.redeem_ticket_gold({"vault-jackpot": 4000}).ok:
-		_fail(GAME, "Sal paid an obsolete jackpot quote")
-		return
+	for old_quote: int in [300, 4000]:
+		if service.redeem_ticket_gold({"vault-jackpot": old_quote}).ok:
+			_fail(GAME, "Sal paid an obsolete jackpot quote of %d gold" % old_quote)
+			return
 	var claim_buttons: Array = mat_desk.rows.find_children("*", "Button", true, false)
 	if not mat_desk.visible or mat_desk.screen_mode != mat_desk.SAL_TICKET_COUNTER or claim_buttons.size() != 3 or Paper.gold_claims(service.ticket_shelf()) != all_offers:
 		_fail(GAME, "Sal did not offer the two eligible winners individually and together")
@@ -398,9 +399,9 @@ func _check_home_ticket_gold() -> void:
 	var copies: Dictionary = service.ticket_shelf().copies
 	if not receipt.get("paid", false) or receipt.get("redeemed_by") != "sal" or int(receipt.get("redeemed_gold", 0)) != expected \
 			or int(receipt.payout) != int(winner.payout) or service.redeem_ticket_gold(all_offers).ok \
-			or int(copies["vault-jackpot"].get("redeemed_gold", 0)) != 300 or not service.ticket_shelf().frames.has("vault-jackpot") \
+			or int(copies["vault-jackpot"].get("redeemed_gold", 0)) != 500 or not service.ticket_shelf().frames.has("vault-jackpot") \
 			or int(copies["old-receipt"].redeemed_gold) != 12 or int(copies["old-jackpot"].redeemed_gold) != 4000 \
-			or int(service.presentation_snapshot().gold_balance) != balance + expected + 300 or app.run_state.bankroll != cash_before:
+			or int(service.presentation_snapshot().gold_balance) != balance + expected + 500 or app.run_state.bankroll != cash_before:
 		_fail(GAME, "Sal's payout did not survive reload with the right balance, stamps, frames and run cash")
 	for repack in [false, true]:
 		var recovered_shelf := service.ticket_shelf().duplicate(true)

@@ -6,7 +6,7 @@ const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
 const DOLLARS_PER_GOLD := 25
-const MAX_GOLD_PER_TICKET := 300
+const MAX_GOLD_PER_TICKET := 500
 const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
 const BOX_ITEM_PRICE := 16
 const PRODUCTS := {
@@ -230,10 +230,11 @@ static func gold_for_prize(prize: int) -> int:
 		return 0
 	if prize <= 5000:
 		return 1 + (prize - 1) / DOLLARS_PER_GOLD
-	# Bingo's $5,000 pays 200, Hold'em's $15,000 pays 250 and the $100,000 Vault pays 300.
 	if prize <= 15000:
 		return 200 + (prize - 5000) / 200
-	return mini(MAX_GOLD_PER_TICKET, 250 + (prize - 15000) / 1700)
+	# Scale from the 250-gold royal flush to the cap at the $100,000 Vault jackpot.
+	var dollars_above_royal := mini(prize, 100000) - 15000
+	return 250 + dollars_above_royal * (MAX_GOLD_PER_TICKET - 250) / (100000 - 15000)
 
 
 static func gold_prize_terms() -> String:

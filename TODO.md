@@ -30,7 +30,7 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### How it plays
 
-- **Scratch at home.** Rub a saved print on the mat, then talk to Sal at the pawn shop. Prizes through $5,000 pay 1 gold per $25, rounded up. A $15,000 Hold’em royal flush pays 250 gold and the $100,000 Golden Vault jackpot pays the maximum of 300. You can also pack an unpaid winner for cash on a later run. Each physical copy pays once and can still be framed.
+- **Scratch at home.** Rub a saved print on the mat, then talk to Sal at the pawn shop. Prizes through $5,000 pay 1 gold per $25, rounded up. A $15,000 Hold’em royal flush pays 250 gold and the $100,000 Golden Vault jackpot pays the maximum of 500. You can also pack an unpaid winner for cash on a later run. Each physical copy pays once and can still be framed.
 
 - [x] Keep the last scratch available to retry after a failed save. Honor Sal's paid stamp if Continue resumes an interrupted ticket checkout.
 
