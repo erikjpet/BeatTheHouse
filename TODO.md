@@ -27,6 +27,7 @@
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
 - [x] Keep the last inspected item's six-hour price graph on Vince’s CRT while browsing the table.
+- [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

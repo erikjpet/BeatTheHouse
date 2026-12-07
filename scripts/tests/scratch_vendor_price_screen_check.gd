@@ -47,6 +47,7 @@ func _run() -> void:
 	check(int(screen.samples[-1].y) == int(desk.inspection.item.value), "The trace must end at the inspected print’s market value.")
 	var first_value := Market.print_price(run, print_item, Market.quote_at(run, desk._definition(print_item.type_id), now - 360), now - 360)
 	check(int(screen.samples[0].y) == first_value, "The left edge must use the price at the cutoff.")
+	await _capture("vince-ticket-inspection")
 	desk.step_back()
 	check(not desk.inspection.visible and screen.item_id == print_item.id, "Putting a ticket back must keep its graph on the table.")
 	await process_frame
