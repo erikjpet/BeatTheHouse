@@ -462,8 +462,20 @@ func _check_scratched_wallet() -> void:
 	partial.erase("copy_id")
 	partial.scratch_regions = [{"coverage": 0.1}]
 	Trade.pocket(run, partial)
+	# The cabinet can be saved between Clear all and the click that files the result.
+	var revealed: Dictionary = game._roll_ticket(game._ticket_type("two_fer"), run.create_rng("clear-before-save"), 0, "clear-before-save")
+	revealed.payout = 0
+	Trade.pocket(run, revealed)
+	if not game.play_pocket_copy(run, revealed.copy_id):
+		_fail(GAME, "could not place the blank on the mat before saving")
+		return
+	game.surface_action_command(game.SCRATCH_ALL_ACTION, 0, false, {}, run, mat)
 	var old := run.to_dict()
-	old.narrative_flags[Trade.WALLET][blank.copy_id] = blank.duplicate(true)
+	# A stale pocket entry can also predate the same copy’s final counter receipt.
+	old.narrative_flags.erase(Trade.Wallet.FILED)
+	var stale: Dictionary = fresh.duplicate(true)
+	stale.merge({"id": blank.id, "copy_id": blank.copy_id}, true)
+	old.narrative_flags[Trade.WALLET][blank.copy_id] = stale
 	run.from_dict(old)
 	run.current_environment = {"archetype_id":"small_underground_casino", "current_layer_id":"club"}
 	run.narrative_flags.vince_gas_phase = posmod(run.game_clock_minutes - 60, Trade.Terms.PERIOD)
@@ -472,6 +484,8 @@ func _check_scratched_wallet() -> void:
 	run.narrative_flags[Trade.Layout.KEY] = {"glass":[], "binder":[], "placing":[]}
 	desk._vendor_display(run)
 	var shown: Array = desk.table_view.wallet.map(func(row): return row.id)
+	if shown.has(revealed.copy_id) or Trade.wallet_tickets(run).has(revealed.copy_id):
+		_fail(GAME, "a fully revealed blank reappeared in the wallet after Continue")
 	if shown.has(blank.copy_id) or run.narrative_flags[Trade.WALLET].has(blank.copy_id) or not shown.has(winner.copy_id) or not shown.has(fresh.copy_id) or not shown.has(partial.copy_id):
 		_fail(GAME, "Continue showed a filed blank or lost an unpaid winner or unopened ticket at Vince’s table")
 	var quote := Trade.vince_cash_quote(run)

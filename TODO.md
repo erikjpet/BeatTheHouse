@@ -11,6 +11,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Check the scratch mat and Vince’s wallet after Continue, including tickets fully revealed before filing.
+
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
