@@ -168,6 +168,9 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			or canvas.call("_generic_prop_has_art", canvas.call("_scene_object", rent["object_id"])):
 		push_error("Artwork-backed items and untextured home spots were not distinguished.")
 		return false
+	if not (canvas.call("_room_caption_rect", storage["object_id"]) as Rect2).has_area():
+		push_error("The room gave no inspectable example before selection.")
+		return false
 	for record: Dictionary in fixtures:
 		var offer: Dictionary = canvas.call("_scene_object", record["object_id"])
 		if offer.is_empty():
@@ -206,8 +209,14 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 	storage["enabled"] = true
 	storage["confirm_action_id"] = "place"
 	canvas.call("render_environment_snapshot", {"id": "world_selection_cues", "interactable_objects": fixtures})
-	if canvas.call("_room_marker_kind", canvas.call("_scene_object", storage["object_id"])) != "action":
-		push_error("Unlocking storage did not promote its room marker.")
+	if canvas.call("_room_marker_kind", canvas.call("_scene_object", storage["object_id"])) != "action" \
+			or not canvas.room_unlock_time.has(storage["object_id"]):
+		push_error("Unlocking storage did not call attention to its new action.")
+		return false
+	canvas.call("_advance_room_guides", 10.0)
+	canvas.call("render_environment_snapshot", {"id": "world_selection_cues", "interactable_objects": fixtures})
+	if canvas.room_unlock_time.has(storage["object_id"]):
+		push_error("Refreshing the same room replayed the storage unlock.")
 		return false
 	canvas.set("reduce_motion", true)
 	canvas.call("set_selected_object", item["object_id"])
