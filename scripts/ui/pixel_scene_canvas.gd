@@ -12,7 +12,7 @@ const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.g
 signal ticket_desk_requested
 var ticket_desk_mode := ""
 var ticket_table_focused := false
-const TicketFinish := preload("res://scripts/ui/scratch_foil_finish.gd")
+const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
 var _ticket_shelf_rect := Rect2(546, 114, 149, 70)
 var ticket_monitors: TicketMarketMonitors
@@ -4821,25 +4821,7 @@ func place_ticket_shelf() -> void:
 func _draw_ticket_furniture() -> void:
 	if ticket_desk_mode != "Ticket Shelf":
 		return
-	var r := _ticket_furniture_rect()
-	draw_rect(r, Color("#322427"))
-	draw_rect(r, Color("#997544"), false, 2)
-	_neon_text(ticket_desk_mode.to_upper(), r.position + Vector2(8, 13), 10, C_YELLOW)
-	for index in 3:
-		var frame := Rect2(r.position + Vector2(8 + index * 42, 21), Vector2(36, 34))
-		draw_rect(frame, Color("#755940"))
-		if index >= ticket_frames.size():
-			draw_rect(frame.grow(-3), Color("#25202a"))
-			continue
-		var ticket: Dictionary = ticket_frames[index]
-		var palette: Dictionary = ticket.get("face", {}).get("palette", {})
-		draw_rect(frame.grow(-3), Color(str(palette.get("paper", "#e7cfac"))))
-		draw_rect(Rect2(frame.position + Vector2(3, 3), Vector2(frame.size.x - 6, 9)), Color(str(palette.get("accent", "#bb516c"))))
-		TicketFinish.ticket(self,ticket,frame.grow(-3),reduce_motion)
-		_neon_text("#%03d" % int(ticket.get("serial", 0)), frame.position + Vector2(4, 22), 7, Color("#332631"))
-		if ticket.get("paid", false) or ticket.get("foil", false):
-			_neon_text("PAID" if ticket.get("paid", false) else "FOIL", frame.position + Vector2(4, 30), 6, Color("#67404c"))
-	draw_rect(Rect2(r.position + Vector2(-3, r.size.y - 4), Vector2(r.size.x + 6, 8)), Color("#97734f"))
+	WallDisplay.draw_furniture(self, _ticket_furniture_rect(), ticket_frames, reduce_motion)
 
 
 func _draw_punchline_table(position: Vector2) -> void:

@@ -10,6 +10,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Hang prints in the walnut wall frame and file each series in its illustrated master binder. Both displays animate the physical copy and respect Reduce Motion.
+
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
 
 Buy a ticket, then decide what the paper is worth to you. Scratch for a prize,

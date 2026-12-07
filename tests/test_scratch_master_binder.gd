@@ -95,6 +95,18 @@ func _run() -> void:
 	await process_frame
 	binder._change(title, title, true)
 	check(Paper.loose_count(service.ticket_shelf()) == 1, "Home binder could not remove the print")
+	# A player can switch drawers or refile while the previous print is still moving.
+	app.user_settings.reduce_motion = true
+	binder._change(title, title, false)
+	binder._change(title, title, false)
+	check(Paper.loose_count(service.ticket_shelf()) == 0 and binder.mounts[title].motion == null, "Immediate refiling in Reduce Motion")
+	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Rapid refiling paid twice")
+	binder._change(title, title, true)
+	app.ticket_desk._toggle_binders()
+	app.ticket_desk._toggle(title, "frames")
+	check(service.ticket_shelf().frames.has(title) and app.ticket_desk.wall.ids.has(title), "Wall mount did not receive the returned copy")
+	app.ticket_desk._toggle(title, "frames")
+	check(service.ticket_shelf().frames.is_empty() and Paper.loose_count(service.ticket_shelf()) == 1, "Mounted print did not return to the shelf")
 	var foil: Dictionary = service.ticket_shelf().copies[title]
 	var plain := foil.duplicate()
 	plain.foil = false

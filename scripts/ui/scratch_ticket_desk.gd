@@ -1,5 +1,13 @@
 extends AcceptDialog
 
+const CollectionStyle := preload("res://scripts/ui/scratch_collection_style.gd")
+const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
+var wall: WallDisplay
+var home_bar := HFlowContainer.new()
+var shelf_scroll := ScrollContainer.new()
+var standard_panel: StyleBoxFlat
+var collection_panel: StyleBoxFlat
+
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Pile := preload("res://scripts/core/scratch_trade_pile.gd")
@@ -26,7 +34,8 @@ var quote_step := -1
 var market_revision := -1
 var show_album := false
 var show_binders := false
-var discovery_queue: Array[String] = []
+var binder_bookmark := {}
+var discovery_queue: Array[Dictionary] = []
 var discovery_layer: CanvasLayer
 var retire_id := ""
 
@@ -44,18 +53,24 @@ func install(app, header: HBoxContainer) -> void:
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		panel.set_content_margin(side, 15)
 	add_theme_stylebox_override("panel", panel)
+	standard_panel = panel
+	collection_panel = panel.duplicate() as StyleBoxFlat
+	collection_panel.bg_color = Color("#19271f")
+	collection_panel.border_color = Color("#9e8659")
 	add_theme_stylebox_override("embedded_border", panel)
 	add_theme_color_override("title_color", Color("#ffdb87"))
 	entry.pressed.connect(open)
 	get_ok_button().text = "Close"
 	var body := VBoxContainer.new()
 	add_child(body)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scroll)
+	body.add_child(home_bar)
+	home_bar.hide()
+	shelf_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shelf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(shelf_scroll)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 7)
-	scroll.add_child(rows)
+	shelf_scroll.add_child(rows)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(notice)
 
@@ -130,10 +145,12 @@ func open() -> void:
 	notice.text = ""
 	refresh()
 	var viewport_size: Vector2 = host.get_viewport_rect().size
-	popup_centered(Vector2i(minf(700, viewport_size.x * 0.93), minf(510, viewport_size.y * 0.88)))
+	var home := screen_mode == "Ticket Shelf"
+	popup_centered(Vector2i(minf(960 if home else 700, viewport_size.x * 0.95), minf(640 if home else 510, viewport_size.y * 0.93)))
 
 
 func refresh() -> void:
+	_home_chrome()
 	for child in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
@@ -154,24 +171,47 @@ func refresh() -> void:
 				rows.add_child(binder)
 				binder.setup(self, service)
 				return
-			_button(_actions(), "Master set binders", _toggle_binders)
-			_button(_actions(),"Open scratch mat",open_inventory.bind(false))
-			_line("%d / %d shelf tickets · %d / 3 framed · %d packed" % [Collection.loose_count(shelf), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size()])
-			_button(_actions(), "Back to shelf" if show_album else "Collection album", _toggle_album)
 			if show_album:
 				_album(service)
 				return
+			var heading := HBoxContainer.new()
+			rows.add_child(heading)
+			CollectionStyle.label(heading, "Wall frame", 29, CollectionStyle.CREAM, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			CollectionStyle.label(heading, "%d / 3 on display" % shelf.frames.size(), 15, CollectionStyle.BRASS)
+			wall = WallDisplay.new()
+			rows.add_child(wall)
+			wall.setup(shelf, host._reduce_motion_enabled())
+			var subheading := HBoxContainer.new()
+			rows.add_child(subheading)
+			CollectionStyle.label(subheading, "Ticket shelf", 22, CollectionStyle.CREAM, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			CollectionStyle.label(subheading, "%d / %d loose   ·   %d packed" % [Collection.loose_count(shelf), service.ticket_capacity(), shelf.packed.size()], 14, CollectionStyle.BRASS)
 			if shelf.copies.is_empty():
 				_line("Bring a ticket home after a win or open a sealed ticket pack.")
 			for id in shelf.copies:
 				if shelf.binder_slots.values().has(id): continue
 				var ticket: Dictionary = shelf.copies[id]
-				_ticket_line(ticket)
+				var tray := PanelContainer.new()
+				tray.add_theme_stylebox_override("panel", CollectionStyle.plate(Color("#25332d"), Color("#596352")))
+				rows.add_child(tray)
+				var strip := HFlowContainer.new()
+				tray.add_child(strip)
+				var thumb := preload("res://scripts/ui/scratch_print_mount.gd").new()
+				thumb.custom_minimum_size = Vector2(55, 44)
+				strip.add_child(thumb)
+				thumb.configure(ticket, true, true, true, host._reduce_motion_enabled())
+				var detail := VBoxContainer.new()
+				detail.add_theme_constant_override("separation", 0)
+				detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				strip.add_child(detail)
+				CollectionStyle.label(detail, Trade.label(ticket), 15, CollectionStyle.CREAM, true)
+				var description := "%s · %s" % [Trade.condition(ticket), ticket.get("collection", "Roadside Lottery")]
+				var provenance := CollectionStyle.label(detail, description, 12, Color("#d1c9af"))
+				provenance.tooltip_text = str(ticket.get("source", ticket.get("origin_name", "Vending machine")))
 				if shelf.leases.has(id):
 					_loan_row("ticket", id)
 					continue
-				var actions := _actions()
-				_button(actions, "Unframe" if shelf.frames.has(id) else "Frame", _toggle.bind(id, "frames"))
+				var actions := strip
+				_button(actions, "Take down" if shelf.frames.has(id) else "Hang print", _toggle.bind(id, "frames"))
 				_button(actions, "Unpack" if shelf.packed.has(id) else "Pack for run", _toggle.bind(id, "packed"))
 				if not shelf.frames.has(id) and not shelf.packed.has(id):
 					_button(actions, "Confirm retirement" if retire_id == id else "Retire copy", _retire.bind(id))
@@ -263,6 +303,10 @@ func _actions() -> HFlowContainer:
 
 
 func _button(parent: Control, caption: String, callback: Callable, unavailable: bool = false) -> void:
+	if screen_mode == "Ticket Shelf":
+		var home_button := CollectionStyle.button(parent, caption, callback)
+		home_button.disabled = unavailable
+		return
 	var button := Button.new()
 	button.text = caption
 	var plate := StyleBoxFlat.new()
@@ -296,31 +340,66 @@ func _saved(message: String) -> bool:
 func _toggle(id: String, field: String) -> void:
 	if location() != "Ticket Shelf": return
 	var service: MetaCollectionService = host.meta_collection_service
-	_saved(Collection.toggle(service.ticket_shelf(), id, field, 3 if field == "frames" else service.available_ticket_slots()))
+	var shelf := service.ticket_shelf()
+	var before: Array = shelf.frames.duplicate()
+	if not _saved(Collection.toggle(shelf, id, field, 3 if field == "frames" else service.available_ticket_slots())): return
+	if field == "frames" and before != shelf.frames:
+		shelf_scroll.scroll_vertical = 0
+		wall.play_change(before, id)
+		play_paper(before.has(id))
+
+
+func play_paper(removing: bool) -> void:
+	host._play_environment_audio_cue("ticket_peel" if removing else "ticket_navigation", -13.0, "scratch_ticket_machine", {})
+
+
+func _home_chrome() -> void:
+	var home := screen_mode == "Ticket Shelf"
+	borderless = home
+	add_theme_stylebox_override("panel", collection_panel if home else standard_panel)
+	get_ok_button().visible = not home
+	get_ok_button().get_parent().visible = not home
+	home_bar.visible = home
+	if not home: return
+	for child in home_bar.get_children():
+		home_bar.remove_child(child)
+		child.queue_free()
+	for section: String in ["Wall frame", "Master binders", "Collection album"]:
+		var active := section == ("Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
+		CollectionStyle.button(home_bar, section, _select_home.bind(section), "nav", active)
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_bar.add_child(space)
+	CollectionStyle.button(home_bar, "Scratch mat", open_inventory.bind(false))
+	CollectionStyle.button(home_bar, "Close", hide)
+
+
+func _select_home(section: String) -> void:
+	if show_binders == (section == "Master binders") and show_album == (section == "Collection album"): return
+	show_binders = section == "Master binders"
+	show_album = section == "Collection album"
+	title = section
+	retire_id = ""
+	notice.text = ""
+	shelf_scroll.scroll_vertical = 0
+	refresh()
 
 
 func _toggle_album() -> void:
-	show_album = not show_album
-	retire_id = ""
-	refresh()
+	_select_home("Wall frame" if show_album else "Collection album")
 
 
 func _toggle_binders() -> void:
-	show_binders = not show_binders
-	show_album = false
-	title = "Master set binders" if show_binders else "Ticket Shelf"
-	notice.text = ""
-	refresh()
+	_select_home("Wall frame" if show_binders else "Master binders")
 
 
 func announce_discoveries(discoveries: Array) -> void:
 	if discoveries.is_empty(): return
-	var lines := PackedStringArray()
 	for copy: Dictionary in discoveries:
 		var definition := Collection.Series.definition(copy.type_id)
 		if definition.is_empty(): continue
 		var finish := "Foil" if copy.get("foil", false) else "Standard"
-		var line := "%s · %s · %s" % [definition.display_name, copy.get("edition", "Original"), finish]
+		var line := "%s · %s" % [copy.get("edition", "Original"), finish]
 		for set_id: String in Collection.Series.SETS:
 			if Collection.Series.titles(set_id).has(copy.type_id):
 				line += "\n%s master binder" % Collection.Series.name_of(set_id)
@@ -335,8 +414,7 @@ func announce_discoveries(discoveries: Array) -> void:
 				var quote := Trade.Market.current_quote(run, definition)
 				var premium := Trade.Market.print_price(run, copy, quote, minute) - Trade.Market.print_price(run, normal, quote, minute)
 				line += " · +$%d print value now" % premium
-		lines.append(line)
-	discovery_queue.append_array(lines)
+		discovery_queue.append({"name": definition.display_name, "detail": line, "ticket": copy.duplicate(true)})
 	if not is_instance_valid(discovery_layer): _next_discovery()
 
 
@@ -354,24 +432,36 @@ func _next_discovery() -> void:
 	panel.offset_right = -12
 	panel.offset_left = -minf(392, layer.get_viewport().get_visible_rect().size.x - 12)
 	panel.offset_top = 12
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("#182329")
-	plate.border_color = Color("#d2ad68")
-	plate.set_border_width_all(2)
-	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		plate.set_content_margin(side, 10)
+	var plate := CollectionStyle.plate(Color("#eee2c4"), Color("#b39866"), 12)
+	plate.set_content_margin(SIDE_TOP, 10)
+	plate.set_content_margin(SIDE_BOTTOM, 10)
+	plate.border_width_left = 4
+	plate.shadow_color = Color("#00000070")
+	plate.shadow_size = 4
 	panel.add_theme_stylebox_override("panel", plate)
+	var discovery: Dictionary = discovery_queue.pop_front()
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 10)
+	panel.add_child(strip)
+	var thumbnail := preload("res://scripts/ui/scratch_print_mount.gd").new()
+	thumbnail.custom_minimum_size = Vector2(66, 85)
+	strip.add_child(thumbnail)
+	thumbnail.configure(discovery.ticket, true, true, false, host._reduce_motion_enabled())
 	var body := VBoxContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(body)
-	var headline := Label.new()
-	headline.text = "New print discovery"
-	headline.add_theme_color_override("font_color", Color("#ffdb87"))
-	body.add_child(headline)
-	var copy := Label.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(body)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CollectionStyle.label(body, "New print discovery", 13, Color("#6d593d"))
+	var headline := CollectionStyle.label(body, discovery.name, 20, CollectionStyle.INK, true)
+	headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var copy := CollectionStyle.label(body, discovery.detail, 14, CollectionStyle.INK)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	copy.text = discovery_queue.pop_front()
-	body.add_child(copy)
+	if not host._reduce_motion_enabled():
+		panel.modulate.a = 0
+		var arrival := panel.create_tween()
+		arrival.tween_property(panel, "modulate:a", 1.0, 0.20)
+		thumbnail.animate(discovery.ticket, false)
 	get_tree().create_timer(5.5).timeout.connect(func():
 		if is_instance_valid(layer): layer.queue_free()
 		discovery_layer = null
