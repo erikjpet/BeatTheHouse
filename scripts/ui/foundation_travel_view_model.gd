@@ -401,6 +401,10 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 		disabled_reason = "This route is locked for now."
 	choice["enabled"] = enabled
 	choice["disabled_reason"] = disabled_reason
+	if enabled and archetype.get("id", target_id) == "small_underground_casino" and int(choice.cost) > 0:
+		var hint := "Trading at the Punchline? Earn $%d above what you paid to cover this fare." % int(choice.cost)
+		choice["scratch_fare_hint"] = hint
+		choice.preview_lines.push_front(hint)
 	choice["attribute_badges"] = host.AttributeBadgesScript.for_route(choice, JsonCoerceScript._copy_dict(choice.get("risk_event", {})))
 	return choice
 

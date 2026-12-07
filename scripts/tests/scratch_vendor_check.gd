@@ -61,6 +61,7 @@ func _run() -> void:
 		push_error("World map could not select the Punchline: %s" % app._travel_choice(destination))
 		quit(1)
 		return
+	var departure_fare := int(app._travel_choice(destination).get("cost",0))
 	app.world_map_confirm_button.pressed.emit()
 	var deadline := Time.get_ticks_msec()+20000
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec()<deadline:
@@ -72,6 +73,7 @@ func _run() -> void:
 		if app.travel_cinematic_overlay.phase == "receipt": app.travel_cinematic_overlay.acknowledge()
 		await process_frame
 	var env := run.current_environment
+	check(Trade.inbound_fare(run) == departure_fare, "Table math lost the committed fare after arrival")
 	if run.current_world_node_id()!=destination or app.travel_presentation_active:
 		push_error("Map arrival failed: %s" % run.travel_journey_receipt)
 		quit(1)
@@ -198,6 +200,7 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
 	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").is_empty(),"Revised purchase did not settle exactly once and end the conversation")
+	check(Trade.owned(run)[id].get("purchase_cash",-1)==revised_price, "Resale used the old sticker instead of the price paid")
 	check(not app.talk_dock.visible and desk.table_open() and not inspect.visible and fixture.has_focus(),"Purchase failed to return control to the table")
 	await process_frame
 	await RenderingServer.frame_post_draw

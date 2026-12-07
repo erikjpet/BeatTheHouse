@@ -159,6 +159,7 @@ static func buy_box(run: RunState,id: String,displayed: int,period: int,definiti
 	if displayed != price or price<=0 or run.bankroll<price: return "Check the price and your cash."
 	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO,{})
 	cargo[id] = boxes[id]
+	cargo[id].purchase_cash = price
 	if Cargo.seal_broken(run,cargo[id]): cargo[id].seal_broken = true
 	boxes.erase(id)
 	run.narrative_flags[Cargo.CARGO] = cargo
