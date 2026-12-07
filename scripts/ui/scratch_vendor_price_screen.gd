@@ -3,7 +3,6 @@ extends Control
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const Market := Cargo.Market
 const FACE := Vector2(288, 170)
-const WINDOW := 6 * 60
 const PLOT := Rect2(56, 56, 180, 61)
 const PHOSPHOR := Color("#acffc6")
 const DIM := Color("#81b399")
@@ -14,6 +13,8 @@ var caption := ""
 var closed := false
 var minute := -1
 var samples := PackedVector2Array()
+var reference := PackedVector2Array()
+var _history_count := 0
 var _run: RunState
 var _revision := -1
 var _prices := {}
@@ -40,10 +41,14 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	var revision := int(run.narrative_flags.get("scratch_market_revision", 0))
 	var id := str(item.get("id", ""))
 	var market_closed: bool = item.get("seal_broken", false) or item.get("condition", "Untouched") != "Untouched"
-	if _run == run and item_id == id and _revision == revision and closed == market_closed and minute <= now:
-		if minute == now or id.is_empty(): return
-	else:
-		_prices.clear()
+	var same_item := _run == run and item_id == id and _revision == revision and closed == market_closed and minute <= now
+	if same_item and minute == now: return
+	if same_item and minute / Market.Exchange.INDICATION == now / Market.Exchange.INDICATION and Market.Exchange.start(run) <= 0:
+		minute = now
+		_extend_to_now()
+		queue_redraw()
+		return
+	if not same_item: _prices.clear()
 	_run = run
 	item_id = id
 	_revision = revision
@@ -52,50 +57,67 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	title = str(item.get("name", ""))
 	caption = ""
 	samples.clear()
+	reference.clear()
 	if not item.is_empty():
-		var first := maxi(0, now - WINDOW)
-		var last := now
-		var definition := {}
 		if item.get("box", false):
 			var product: Dictionary = Cargo.Paper.PRODUCTS.get(item.get("product", ""), {})
 			if not product.is_empty():
 				title = "%s · %s" % [Cargo.Paper.Series.name_of(item.series), product.name]
 			caption = str(item.get("edition", ""))
-			# A broken wrapper has no dated closing quote.
-			if closed: last = -1
+			if not closed: _sample_container(item, resolver)
 		else:
 			caption = "%s #%03d%s" % [item.edition, item.serial, " · Foil" if item.foil else ""]
-			definition = Cargo.Paper.Series.definition(item.type_id)
+			var definition := Cargo.Paper.Series.definition(item.type_id)
+			var title_row := Market.histories(run, [definition])[0]
 			var record: Dictionary = run.narrative_flags.get(Market.PRINTS, {}).get(id, {})
-			first = maxi(first, int(record.get("first", now)))
-			if closed: last = mini(now, int(record.get("opened", -1)) - 1)
-		if first <= last:
-			_sample_prices(item, definition, resolver, first, last)
-	accessibility_description = "Select an item to see its six-hour price history."
+			if record.is_empty():
+				record = item.duplicate()
+				record.merge({"copy_id": id, "first": now})
+			if closed and not record.has("opened"):
+				# A legacy copy with no dated closing quote has no sealed price trace.
+				reference = Market.before_issue(title_row.samples, int(record.first))
+			else:
+				var row := Market.print_history(run, record, title_row)
+				samples = row.samples
+				reference = row.reference
+				if row.closed:
+					# The market's zero sentinel is a closure, never a price.
+					var end := samples[-1].x
+					samples.remove_at(samples.size() - 1)
+					if samples[-1].x < end: samples.append(Vector2(end, samples[-1].y))
+	_history_count = samples.size()
+	_extend_to_now()
+	accessibility_description = "Select an item to see market prices since the start of this run."
 	if closed:
 		accessibility_description = "%s %s. Sealed market closed." % [title, caption]
 	elif not samples.is_empty():
-		accessibility_description = "%s %s. Six-hour market history. Current price $%d." % [title, caption, int(samples[-1].y)]
+		accessibility_description = "%s %s. Run price history. Current price $%d." % [title, caption, int(samples[-1].y)]
+	if not reference.is_empty(): accessibility_description += " The earlier trace shows the title price before this copy was issued."
 	queue_redraw()
 
 
-func _sample_prices(item: Dictionary, definition: Dictionary, resolver: CollectionItemResolver, first: int, last: int) -> void:
-	var cadence := Market.Exchange.INDICATION
-	var ticks := [first]
-	ticks.append_array(range((first / cadence + 1) * cadence, last, cadence))
-	if last > first: ticks.append(last)
-	var window_prices := {}
+func _extend_to_now() -> void:
+	if closed or _history_count == 0: return
+	samples.resize(_history_count)
+	if samples[-1].x < minute:
+		samples.append(Vector2(minute, samples[-1].y))
+
+
+func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> void:
+	# Revalue the wrapper whenever any underlying title moved, including sales between auctions.
+	var definitions := []
+	for id: String in Cargo.Paper.Series.titles(str(item.series)):
+		definitions.append(Cargo.Paper.Series.definition(id))
+	var timestamps := {0: true}
+	for row in Market.histories(_run, definitions):
+		for mark: Vector2 in row.samples:
+			timestamps[int(mark.x)] = true
+	var ticks := timestamps.keys()
+	ticks.sort()
 	for tick: int in ticks:
-		var price: int
-		if _prices.has(tick):
-			price = _prices[tick]
-		elif item.get("box", false):
-			price = Cargo.market_value(_run, item, resolver, tick)
-		else:
-			price = Market.print_price(_run, item, Market.quote_at(_run, definition, tick), tick)
-		window_prices[tick] = price
-		samples.append(Vector2(tick, price))
-	_prices = window_prices
+		if not _prices.has(tick):
+			_prices[tick] = Cargo.market_value(_run, item, resolver, tick)
+		samples.append(Vector2(tick, _prices[tick]))
 
 
 func _draw() -> void:
@@ -125,34 +147,41 @@ func _draw() -> void:
 	for i in 3:
 		var y := PLOT.position.y + i * PLOT.size.y / 2.0
 		draw_line(Vector2(PLOT.position.x, y), Vector2(PLOT.end.x, y), Color("#345341"))
-	if samples.is_empty():
+	if samples.is_empty() and reference.is_empty():
 		_text(Vector2(PLOT.position.x, 91), "Sealed market closed" if closed else "Select an item", 13, DIM, PLOT.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		_draw_trace()
-	_text(Vector2(PLOT.position.x, 136), "−6h", 11, DIM)
-	_text(Vector2(78, 136), "Market · 5m quotes", 11, DIM, 125, HORIZONTAL_ALIGNMENT_CENTER)
+	var age := maxi(0, minute)
+	var start_label := "−%dm" % age if age < 60 else "−%dh%02dm" % [age / 60, age % 60]
+	_text(Vector2(PLOT.position.x, 136), start_label, 10, DIM)
+	_text(Vector2(99, 136), "Grey · title before issue" if not reference.is_empty() else "Run history", 10, DIM, 113, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(Vector2(205, 136), "Now", 11, DIM, 31, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_trace() -> void:
-	var low := samples[0].y
+	var low := reference[0].y if not reference.is_empty() else samples[0].y
 	var high := low
-	for sample in samples:
+	for sample in reference + samples:
 		low = minf(low, sample.y)
 		high = maxf(high, sample.y)
 	var upper_y := PLOT.get_center().y + 4 if high == low else PLOT.position.y + 6
 	_text(Vector2(16, upper_y), "$%d" % int(high), 10, DIM, 36, HORIZONTAL_ALIGNMENT_RIGHT)
 	if high != low:
 		_text(Vector2(16, PLOT.end.y), "$%d" % int(low), 10, DIM, 36, HORIZONTAL_ALIGNMENT_RIGHT)
+	if not reference.is_empty(): _draw_series(reference, low, high, Color("#a4aab1"))
+	if not samples.is_empty(): _draw_series(samples, low, high, PHOSPHOR)
+
+
+func _draw_series(series: PackedVector2Array, low: float, high: float, color: Color) -> void:
 	var points := PackedVector2Array()
-	for sample in samples:
-		var x := PLOT.end.x - (minute - sample.x) * PLOT.size.x / WINDOW
+	for sample in series:
+		var x := PLOT.position.x + sample.x * PLOT.size.x / maxi(1, minute)
 		var y := PLOT.get_center().y if high == low else remap(sample.y, low, high, PLOT.end.y - 3, PLOT.position.y + 3)
 		points.append(Vector2(x, y))
 	if points.size() > 1:
-		draw_polyline(points, Color("#416e4f"), 3.5, true)
-		draw_polyline(points, PHOSPHOR, 1.6, true)
-	draw_circle(points[-1], 2.5, PHOSPHOR)
+		draw_polyline(points, color.darkened(0.60), 3.5, true)
+		draw_polyline(points, color, 1.6, true)
+	draw_circle(points[-1], 2.5, color)
 
 
 func _text(at: Vector2, copy: String, pixels: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:

@@ -21,6 +21,7 @@ func _run() -> void:
 	app.user_settings.reduce_motion = true
 	app.start_foundation_run("VINCE-PRICE-SCREEN", {}, false)
 	var run: RunState = app.run_state
+	run.advance_game_clock_minutes(437)
 	var club := EnvironmentInstance.from_archetype(app.library.environment_archetype("small_underground_casino"),
 		0, run.create_rng("club"), app.library, run.challenge_config)
 	run.set_environment(club.to_dict())
@@ -36,14 +37,21 @@ func _run() -> void:
 		return
 	var print_item: Dictionary = fixture.glass.back()
 	desk._table_touch("select", print_item.id)
-	check(screen.item_id == print_item.id and screen.samples.size() == 1, "A new print must start at issuance.")
-	run.advance_game_clock_minutes(437)
-	desk.tick_market(run)
 	var now := Market.elapsed_minutes(run)
-	check(screen.samples[0].x == now - 360 and screen.samples[-1].x == now, "The trace must cover the trailing six game hours.")
-	check(int(screen.samples[-1].y) == int(desk.inspection.item.value), "The trace must end at the inspected print’s market value.")
-	var first_value := Market.print_price(run, print_item, Market.quote_at(run, desk._definition(print_item.type_id), now - 360), now - 360)
-	check(int(screen.samples[0].y) == first_value, "The left edge must use the price at the cutoff.")
+	var definition: Dictionary = desk._definition(print_item.type_id)
+	check(screen.item_id == print_item.id and screen.samples[0].x == now, "The copy's own trace must start at issuance, even on a late first visit.")
+	check(not screen.reference.is_empty() and screen.reference[0] == Vector2(0, Market.quote_at(run, definition, 0)) and screen.reference[-1].x == now, "A late first visit must immediately show the public title from run start.")
+	run.advance_game_clock_minutes(37)
+	desk.tick_market(run)
+	now = Market.elapsed_minutes(run)
+	check(screen.samples[-1].x == now and int(screen.samples[-1].y) == int(desk.inspection.item.value), "The live endpoint must stay at the current print quote.")
+	await _capture("late-print")
+	var old_reference = screen.reference.duplicate()
+	desk.close_table()
+	desk.open_table()
+	fixture = desk.table_view
+	desk._table_touch("select", print_item.id)
+	check(screen.reference == old_reference and screen.samples[-1].x == now, "Reopening must preserve the same full timeline.")
 	desk.step_back()
 	await process_frame
 	var box: Dictionary = fixture.glass.front()
@@ -61,11 +69,12 @@ func _run() -> void:
 	await _capture("vince-crt-inspection")
 	run.advance_game_clock_minutes(1)
 	desk.tick_market(run)
-	check(screen.samples[0].x == now - 359 and screen.samples[-1].x == now + 1, "The window must roll between quote ticks.")
+	check(screen.samples[0].x == 0 and screen.samples[-1].x == now + 1, "Wrappers must keep run opening at the left edge between quote ticks.")
+	check(int(screen.samples[0].y) == screen.Cargo.market_value(run, box, desk.resolver, 0), "The wrapper opening quote must use its underlying titles at minute zero.")
 	desk.close_table()
 	check(screen.item_id.is_empty(), "Stepping away must clear the selected item.")
 	for message in failures: push_error(message)
-	if failures.is_empty(): print("PASS Vince’s selected-item CRT and rolling six-hour market history")
+	if failures.is_empty(): print("PASS Vince’s selected-item CRT and full-run market history")
 	quit(0 if failures.is_empty() else 1)
 
 

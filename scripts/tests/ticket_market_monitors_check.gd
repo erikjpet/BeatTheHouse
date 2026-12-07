@@ -152,6 +152,9 @@ func _run() -> void:
 	room.update_ticket_monitors(live_run, definitions)
 	var closed_print := Market.print_history(live_run, live_run.narrative_flags[Market.PRINTS]["monitor-proof"], room.ticket_monitors.rows[1])
 	check(closed_print.samples[0].x == 13 and closed_print.samples.size() > 3, "The selected print must retain its full trading history from issue.")
+	var reference: PackedVector2Array = closed_print.reference
+	check(reference[0].x == 0 and reference[-1].x == 13, "The crew chart must show the title until this print is issued.")
+	check(int(reference[0].y) == Market.quote_at(live_run, definitions[1], 0), "Pre-issue history must use the actual public opening quote.")
 	check(closed_print.samples[-1].y == 0, "A scratched print must leave the sealed market on its own chart.")
 	app.generator.enter_environment_layer(live_run, "casino", false)
 	app._refresh()

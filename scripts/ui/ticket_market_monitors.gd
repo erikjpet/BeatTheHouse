@@ -10,6 +10,7 @@ const INK := Color("#e6e9dc")
 const DIM := Color("#abc1b4")
 const TRACE := Color("#65da9e")
 const DOWN := Color("#f2767c")
+const REFERENCE := Color("#a4aab1")
 const AVERAGE := Color("#87b8d0")
 const HEADER := 28
 const SALE_INK := Color("#f4bf72")
@@ -107,7 +108,7 @@ func update_quotes(run: RunState, definitions: Array) -> void:
 			screen.draw.connect(_draw_detail.bind(screen, index))
 			var selector := OptionButton.new()
 			selector.name = "Print"
-			selector.tooltip_text = "Choose a print to see its resale value since it entered the run."
+			selector.tooltip_text = "Choose a print. Grey shows its title before issue. Candles show the issued copy."
 			selector.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 			selector.offset_left = -94
 			selector.offset_right = -4
@@ -164,10 +165,15 @@ func _draw_detail(screen: Control, index: int) -> void:
 	var panel := _panel(row, elapsed, Rect2(Vector2.ZERO, screen.size), false)
 	screen.set_meta("price_plot", panel.plot)
 	if _inspected.has(index):
-		var tick := int(_inspected[index])
+		var minute := int(_inspected[index])
+		var tick := minute / Market.BAR_MINUTES
 		var source: Array = row.bars
 		var offset := tick - int(source[0].minute) / Market.BAR_MINUTES
-		if offset >= 0 and offset < source.size():
+		if minute < int(panel.first) and not panel.reference.is_empty():
+			for mark: Vector2 in panel.reference:
+				if mark.x > minute: break
+				panel["reference_price"] = int(mark.y)
+		elif minute >= int(panel.first) and minute <= int(panel.last_mark) and offset >= 0 and offset < source.size():
 			panel["inspected"] = source[offset]
 	_draw_panel(screen, panel, false)
 
@@ -183,9 +189,8 @@ func _inspect_bar(event: InputEvent, screen: Control, index: int) -> void:
 		_clear_inspection(screen, index)
 		return
 	var minute := floori((position.x - plot.position.x) / plot.size.x * elapsed)
-	var tick := minute / Market.BAR_MINUTES
-	if _inspected.get(index, -1) != tick:
-		_inspected[index] = tick
+	if _inspected.get(index, -1) != minute:
+		_inspected[index] = minute
 		screen.queue_redraw()
 
 
@@ -231,6 +236,10 @@ static func _panel(row: Dictionary, minutes: int, rect: Rect2, compact: bool) ->
 	for sale in sales:
 		low = mini(low, int(sale.y))
 		high = maxi(high, int(sale.y))
+	var reference: PackedVector2Array = row.get("reference", PackedVector2Array())
+	for mark in reference:
+		low = mini(low, int(mark.y))
+		high = maxi(high, int(mark.y))
 	var pad := maxi(1, ceili((high - low) * 0.08))
 	low = maxi(0, low - pad)
 	high += pad
@@ -260,7 +269,7 @@ static func _panel(row: Dictionary, minutes: int, rect: Rect2, compact: bool) ->
 	for sale in sales:
 		executions.append(Vector2(plot.position.x + plot.size.x * sale.x / maxi(1, minutes),
 			plot.end.y - plot.size.y * (sale.y - low) / (high - low)))
-	return {"rect": rect, "plot": plot, "last": last, "name": row.name, "executions": executions, "closed": row.get("closed", false),
+	return {"rect": rect, "plot": plot, "last": last, "name": row.name, "executions": executions, "reference": reference, "closed": row.get("closed", false),
 		"bars": buckets, "first": int(row.samples[0].x), "last_mark": int(row.samples[-1].x) if row.get("closed", false) else minutes, "group": group, "max_volume": max_volume, "high": high, "low": low, "minutes": minutes,
 		"driver": driver, "change": 100.0 * (int(last.close) - int(last.open)) / maxi(1, last.open)}
 
@@ -290,6 +299,11 @@ static func _draw_panel(surface: Control, panel: Dictionary, compact: bool) -> v
 		for endpoint in [[panel.high, plot.position.y + 5], [panel.low, plot.end.y]]:
 			surface.draw_string(font, Vector2(rect.position.x, endpoint[1]), "$%d" % endpoint[0], HORIZONTAL_ALIGNMENT_RIGHT, 28, 9, DIM)
 	var per_minute := plot.size.x / maxi(1, panel.minutes)
+	var prior := PackedVector2Array()
+	for mark: Vector2 in panel.reference:
+		prior.append(Vector2(plot.position.x + mark.x * per_minute, _y(plot, mark.y, panel)))
+	if prior.size() > 1:
+		surface.draw_polyline(prior, REFERENCE, 1.4, true)
 	var previous := Vector2.INF
 	for bar: Dictionary in panel.bars:
 		var slot := int(bar.index) * int(panel.group)
@@ -315,7 +329,7 @@ static func _draw_panel(surface: Control, panel: Dictionary, compact: bool) -> v
 	var x0 := rect.position.x + 8
 	var bottom := rect.end.y
 	var readout: Dictionary = panel.get("inspected", last)
-	var caption := str(panel.driver)
+	var caption := str(panel.driver) if panel.reference.is_empty() else "Grey line · title before issue"
 	if panel.has("inspected"):
 		var begin := maxi(panel.first, readout.minute)
 		var end := mini(panel.last_mark, int(readout.minute) + Market.BAR_MINUTES)
@@ -325,5 +339,6 @@ static func _draw_panel(surface: Control, panel: Dictionary, compact: bool) -> v
 	surface.draw_string(font, Vector2(plot.position.x, bottom - 32), "0m", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, DIM)
 	surface.draw_string(font, Vector2(plot.position.x, bottom - 32), _duration(panel.minutes), HORIZONTAL_ALIGNMENT_RIGHT, plot.size.x, 9, DIM)
 	var ohlc := "O %d   H %d   L %d   C %d   Vol %d" % [readout.open, readout.high, readout.low, readout.close, readout.volume]
+	if panel.has("reference_price"): ohlc = "Title before issue   $%d" % panel.reference_price
 	surface.draw_string(font, Vector2(x0, bottom - 19), ohlc, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 14, 10, INK)
 	surface.draw_string(font, Vector2(x0, bottom - 6), caption, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 15, 10, DIM)

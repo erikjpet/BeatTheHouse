@@ -242,6 +242,18 @@ static func candles(samples: PackedVector2Array, volume: Dictionary, end: int) -
 	return bars
 
 
+# Before a serial is issued, only the public title has a price.
+static func before_issue(title_samples: PackedVector2Array, issue: int) -> PackedVector2Array:
+	var prior := PackedVector2Array()
+	if issue <= 0: return prior
+	for mark in title_samples:
+		if mark.x > issue: break
+		prior.append(mark)
+	if not prior.is_empty() and prior[-1].x < issue:
+		prior.append(Vector2(issue, prior[-1].y))
+	return prior
+
+
 static func print_history(run: RunState, ticket: Dictionary, title_row: Dictionary) -> Dictionary:
 	var first := int(ticket.get("first", 0))
 	var closed := int(ticket.get("opened", -1))
@@ -266,4 +278,4 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 	if closed >= 0:
 		samples.append(Vector2(end, 0))
 	return {"id": ticket.copy_id, "name": title_row.name, "samples": samples, "trades": tape,
-		"bars": bars, "closed": closed >= 0, "outlook": title_row.outlook}
+		"bars": bars, "closed": closed >= 0, "outlook": title_row.outlook, "reference": before_issue(reference, first)}
