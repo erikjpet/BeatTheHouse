@@ -76,8 +76,8 @@ def title_art(title, style, size, inks):
                 pen.line(points, fill=ink, width=15, joint="curve")
             else:
                 pen.line(points, fill=ink, width=16, joint="curve")
-                pen.line(points, fill=accent, width=7, joint="curve")
-                pen.line(points, fill=paper, width=2, joint="curve")
+                pen.line(points, fill=accent, width=10, joint="curve")
+                pen.line(points, fill=paper, width=4, joint="curve")
         xpos += 97
     box = native.getbbox()
     if box:
@@ -189,75 +189,115 @@ class Ticket:
             for grow, color in ((9,self.ink),(5,self.spot),(2,self.ink),(0,self.ink if dark else self.paper)):
                 shape((a-grow, b-grow, c+grow, d+grow), fill=color)
 
-    def security_field(self, upper, lower):
-        # Broken transfer stripes, stage-light fans and the press rosette share
-        # a die envelope. The coating covers the overprint within each well.
-        height = lower - upper
-        reverse = self.style == "tube"
-        self.rect(0,upper,1,height,self.ink if reverse else self.paper)
-        field_ink = self.spot
+    def match_field(self, regions):
+        # The route map, stage valance and strip of film run behind the same three foils.
+        self.rect(0, .49, 1, .254, self.spot if self.style == "block" else self.ink)
         if self.style == "block":
-            for line in range(4):
-                y = upper + height*(.28 + .105*line)
-                self.d.line([self.point(-.1,y+height*.3),self.point(.20,y),
-                             self.point(.62,y),self.point(.78,y-height*.21),self.point(1.01,y-height*.21)],
-                            fill=field_ink,width=3)
-            for x in (.038,.959):
-                for i in range(7):
-                    y=upper+height*(i+1)/8
-                    self.d.rectangle(self.box(x,y,.014,.0026),self.ink)
-        elif reverse:
-            for i in range(29):
-                self.d.line([self.point(.5,lower+.07),self.point((i-5)/18,upper)],field_ink,width=1)
-            self.rect(0,lower,1,.074,self.paper)
+            for y in (.556, .578):
+                self.d.line([self.point(0, y+.045), self.point(.06, y+.045),
+                             self.point(.087, y), self.point(.885, y), self.point(.92, y-.039),
+                             self.point(1, y-.039)], self.paper, width=6)
+            for x in (.045, .951):
+                cx, cy = self.point(x, .610 if x < .5 else .527)
+                self.d.ellipse((cx-12,cy-12,cx+12,cy+12),self.paper,self.ink,4)
+        elif self.style == "tube":
+            for i in range(19):
+                x = i / 18
+                self.d.line([self.point(x, .495), self.point(.5 + (x-.5)*1.65, .68)], self.spot, width=2)
+            for x in (.055, .944):
+                for y in (.541,.606,.671):
+                    cx,cy=self.point(x,y)
+                    self.d.ellipse((cx-7,cy-7,cx+7,cy+7),self.accent)
+                    self.d.ellipse((cx-3,cy-3,cx+3,cy+3),self.paper)
         else:
-            for row in range(12):
-                pts=[]
-                for i in range(280):
-                    x=i/279
-                    y=upper+height*(.16+row*.062+.115*math.sin(x*math.tau*5+row*.32))
-                    pts.append(self.point(x,y))
-                self.d.line(pts,field_ink,width=2)
+            for i in range(36):
+                x = i / 35
+                for y in (.493,.72):
+                    self.d.rounded_rectangle(self.box(x,y,.014,.017), radius=3, fill=self.paper)
+        self.wells(regions)
 
-    def play(self, definition, regions):
+    def prize_key(self, legend, sheet):
+        self.rect(0,.745,1,.158,self.paper)
+        self.rule(.747,self.ink,4)
+        self.rule(.897,self.spot,2)
+        width = sheet.width // 4
+        for i, symbol in enumerate(("CLOVER", "BELL", "STAR", "2FER")):
+            x = i / 4
+            die = sheet.crop((width*i,0,width*(i+1),sheet.height))
+            die.thumbnail(self.point(.086,.117),Image.Resampling.LANCZOS)
+            self.im.paste(die,self.point(x+.017,.824-die.height/self.h*.5),die)
+            self.text(x+.111,.785,symbol,.041,.122,self.ink)
+            self.text(x+.108,.85,f"${legend[symbol]}",.080,.13,self.ink,serif=True)
+            if i:
+                self.d.line([self.point(x,.766),self.point(x,.879)],self.spot,width=3)
+
+    def pump_board(self, definition, regions):
+        # Faded service-bay ruling joins the nine inspection boxes.
+        for row in range(3):
+            y = .466 + row*.119
+            self.d.line([self.point(.047,y),self.point(.685,y)],self.spot,width=3)
+            self.rect(.037,y-.003,.019,.006,self.ink)
+        for x in (.18,.38,.586):
+            self.d.line([self.point(x,.413),self.point(x,.761)],self.spot,width=3)
+        self.rect(0,.357,1,.049,self.ink)
+        self.text(.035,.382,"THREE WINS IN A LINE",.032,.73,self.paper)
+        self.text(.967,.382,"PIT BOARD",.023,.22,self.paper,"rm")
+        # Pump housing surrounds the independent bonus well. Its hose stays outside the foil.
+        self.d.rounded_rectangle(self.box(.699,.434,.252,.302),radius=22,fill=self.ink)
+        self.d.rounded_rectangle(self.box(.716,.445,.218,.248),radius=12,fill=self.accent)
+        self.text(.826,.476,"BONUS",.034,.18,self.ink,"mm",True)
+        self.d.line([self.point(.949,.48),self.point(.978,.50),self.point(.978,.71),
+                     self.point(.967,.724),self.point(.949,.71)],self.ink,width=8)
+        self.rect(.726,.714,.199,.009,self.spot)
+        self.wells(regions)
+        bonus = next(row["payout"] for row in definition["prize_table"] if row.get("bonus"))
+        self.text(.826,.671,f"GOLD  ${bonus}",.026,.191,self.ink,"mm")
+        self.rect(0,.775,1,.125,self.ink)
+        # A forecourt price board quotes the actual complete-line payouts from the definition.
+        entries = sorted((r["line_count"],r["payout"]) for r in definition["prize_table"] if r["line_count"])
+        for i,(count,amount) in enumerate(entries):
+            x = (i+.5)/len(entries)
+            self.text(x,.805,f"{count} LINE" if count==1 else f"{count} LINES",.023,.21,self.paper,"mm")
+            self.text(x,.855,f"${amount}",.046,.22,self.paper,"mm",True)
+            if i:
+                self.d.line([self.point(i/len(entries),.793),self.point(i/len(entries),.88)],self.spot,3)
+
+    def number_sign(self, mechanic, regions):
+        self.rect(0,.352,1,.55,self.ink)
+        # Marquee bulbs echo the ticket's header. Player amounts sit inside the numbered lenses.
+        for i in range(23):
+            x=.032+i*.0425
+            for y in (.366,.683):
+                cx,cy=self.point(x,y)
+                self.d.ellipse((cx-3,cy-3,cx+3,cy+3),self.accent if i%2 else self.paper)
+        self.d.rounded_rectangle(self.box(.047,.391,.224,.282), radius=23, outline=self.accent,width=5)
+        self.d.rounded_rectangle(self.box(.289,.391,.658,.282), radius=23, outline=self.spot,width=5)
+        for x, name, width in ((.156,"WINNING",.19),(.62,"YOUR NUMBERS",.37)):
+            self.rect(x-width*.54,.378,width*1.08,.032,self.ink)
+            self.text(x,.393,name,.024,width,self.paper,"mm")
+        self.rect(0,.7,1,.043,self.accent)
+        self.text(.5,.721,"MATCH EITHER WINNING NUMBER",.026,.90,self.ink,"mm")
+        self.d.rounded_rectangle(self.box(.048,.751,.904,.124),radius=24,outline=self.accent,width=5)
+        self.wells(regions, dark=True)
+        self.text(.148,.811,"BONUS",.03,.176,self.paper,"mm",True)
+        self.text(.708,.785,"REVEAL A 7",.023,.35,self.paper,"mm")
+        self.text(.708,.835,f"${mechanic['bonus_prize']}",.047,.35,self.paper,"mm",True)
+        self.text(.5,.889,"WINNING 7 PAYS ALL   /   YOUR 7 WINS ITS PRIZE",.017,.94,self.paper,"mm")
+
+    def play(self, definition, regions, design):
         mechanic = definition["mechanic"]
         kind = mechanic["type"]
         if kind == "match_two_of_three":
-            self.security_field(.485,.745)
-            self.rect(0, .42, 1, .071, self.ink)
-            self.text(.034, .455, "SCRATCH THREE", .043, .31, self.paper)
-            self.text(.966, .455, "MATCH ANY PAIR", .043, .38, self.paper, "rm")
-            self.rule(.49,self.accent,3)
-            self.wells(regions)
-            self.rect(0,.747,1,.154,self.paper)
-            self.rule(.746, self.spot)
-            for i,(symbol,amount) in enumerate(mechanic["legend"].items()):
-                center = (i + .5) / 4
-                self.text(center, .785, symbol, .035, .20, self.ink, "mm")
-                self.text(center, .844, f"${amount}", .07, .20, self.ink, "mm", True)
-                if i: self.d.line([self.point(i/4,.776),self.point(i/4,.866)],self.spot,width=2)
+            self.rect(0,.42,1,.071,self.ink)
+            self.text(.034,.455,"SCRATCH THREE",.043,.31,self.paper)
+            self.text(.966,.455,"MATCH ANY PAIR",.043,.38,self.paper,"rm")
+            self.match_field(regions)
+            source = (ART / "reveal_symbols" / design["reveal_sheet"]).read_text(encoding="utf-8")
+            self.prize_key(mechanic["legend"], image_from_svg(source, 768))
         elif kind == "tic_tac_toe":
-            self.security_field(.404,.773)
-            self.rect(0,.358,1,.049,self.ink)
-            self.text(.036,.382,"COMPLETE A WIN LINE",.031,.89,self.paper)
-            self.text(.829,.473,"BONUS",.037,.21,self.ink,"mm",True)
-            self.wells(regions)
-            bonus = next(row["payout"] for row in definition["prize_table"] if row.get("bonus"))
-            self.rule(.776,self.spot)
-            self.text(.5,.811,"LINE PRIZES ADD TOGETHER",.026,.90,self.ink,"mm")
-            self.text(.5,.858,f"Gold in bonus pays ${bonus}",.042,.89,self.ink,"mm",True)
+            self.pump_board(definition, regions)
         elif kind == "key_number_match":
-            self.security_field(.406,.69)
-            self.rect(0,.358,1,.055,self.ink)
-            self.text(.153,.386,"WINNING",.026,.235,self.paper,"mm")
-            self.text(.625,.386,"YOUR NUMBERS",.03,.58,self.paper,"mm")
-            self.wells(regions)
-            self.rule(.692,self.spot)
-            self.text(.5,.716,"MATCH EITHER WINNING NUMBER",.026,.91,self.ink,"mm")
-            self.text(.136,.815,"BONUS",.032,.20,self.ink,"mm",True)
-            self.text(.723,.796,"BONUS 7",.023,.41,self.ink,"mm")
-            self.text(.723,.835,f"Wins ${mechanic['bonus_prize']}",.040,.41,self.ink,"mm",True)
-            self.text(.5,.888,"WINNING 7 PAYS ALL   /   YOUR 7 WINS ITS PRIZE",.019,.94,self.ink,"mm")
+            self.number_sign(mechanic, regions)
         else:
             raise ValueError(f"Register an information layout for {kind}")
 
@@ -285,7 +325,7 @@ def render(catalog, selected, output_dir):
         wide = paper.w > paper.h
         paper.header(profile, definition["price"], max(r["payout"] for r in definition["prize_table"]), wide)
         paper.hero(profile, design, wide)
-        paper.play(definition, plans["regions"][layout])
+        paper.play(definition, plans["regions"][layout], design)
         paper.stub(design, wide)
         output = output_dir / (key + ".webp")
         paper.im.save(output, "WEBP", lossless=True, method=6)

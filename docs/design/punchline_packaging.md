@@ -67,6 +67,18 @@ Draw a subject in a 320 × 160 front-facing SVG using the four swatches in the [
 
 With Python, Pillow 10.3 and resvg-py 0.5 installed, run `python branding/scratch_prints/render.py mile_marker` from the project root. Omit the ID to regenerate all pack-exclusive plates. The program needs no system fonts. Use `--catalog <copy.json> --output-dir <preview-directory>` for a reversible proof. Godot loads the shipped WebP and JSON without the authoring tools.
 
+### Printed reveals
+
+Each pack print selects a transparent SVG with `reveal_sheet` in its catalog entry. Replace that file in [reveal_symbols](../../assets/art/scratch_tickets/reveal_symbols/) to change the artwork under the foil. The game fits each cell to its existing foil well without stretching. Use one horizontal row with equal-width cells, transparent gutters, outlined lettering and no external fonts. Keep the artwork centered in each cell.
+
+| Die | SVG canvas | Cell order from left |
+| --- | --- | --- |
+| Matching pair (Mile Marker, Last Call, Double Feature) | 384 × 80, four 96 × 80 cells | Clover, bell, star, 2FER |
+| Pit Stop Gold | 576 × 80, six 96 × 80 cells | Three WIN variants, MISS, bonus GOLD, bonus DUST |
+| Neon Sevens | 418 × 56, eleven 38 × 56 cells | Digits 0 through 9, then a special seven for an exact 7. Keep the same baseline and advance for every numeral. |
+
+Regenerate a matching-pair WebP after replacing its sheet. The compositor prints the same four dies beside their prizes, so the player can identify a match by shape. For a numbers ticket, the live amount occupies the bottom of each player lens. Keep that area dark and keep outcome-dependent ink off the static plate. Check the sealed, partly scratched and revealed ticket at play size before exporting.
+
 ## Check an edit in game
 
 1. In a disposable checkout, save a copy of the plate being edited. One quick registration check is to substitute the 330 × 592 red single for the cobalt inner pack.

@@ -73,7 +73,8 @@
       "accent": "#f37b43",
       "motif": "transfer",
       "form": "03",
-      "caption": "NIGHT BUS  /  TRANSFER"
+      "caption": "NIGHT BUS  /  TRANSFER",
+      "reveal_sheet": "mile_marker.svg"
     },
     "pit_stop_gold": {
       "name": "Pit Stop Gold",
@@ -83,7 +84,8 @@
       "accent": "#ffad46",
       "motif": "meter",
       "form": "04",
-      "caption": "GAS STATION  /  PUMP"
+      "caption": "GAS STATION  /  PUMP",
+      "reveal_sheet": "pit_stop_gold.svg"
     },
     "neon_sevens": {
       "name": "Neon Sevens",
@@ -93,7 +95,8 @@
       "accent": "#f387d0",
       "motif": "marquee",
       "form": "07",
-      "caption": "THE PUNCHLINE  /  MARQUEE"
+      "caption": "THE PUNCHLINE  /  MARQUEE",
+      "reveal_sheet": "neon_sevens.svg"
     },
     "last_call": {
       "name": "Last Call",
@@ -103,7 +106,8 @@
       "accent": "#ec82ba",
       "motif": "microphone",
       "form": "08",
-      "caption": "THE PUNCHLINE  /  LATE SHOW"
+      "caption": "THE PUNCHLINE  /  LATE SHOW",
+      "reveal_sheet": "last_call.svg"
     },
     "double_feature": {
       "name": "Double Feature",
@@ -113,7 +117,8 @@
       "accent": "#85d6c8",
       "motif": "projector",
       "form": "12",
-      "caption": "SUNDAY DESK  /  SHOW TIMES"
+      "caption": "SUNDAY DESK  /  SHOW TIMES",
+      "reveal_sheet": "double_feature.svg"
     }
   }
 }

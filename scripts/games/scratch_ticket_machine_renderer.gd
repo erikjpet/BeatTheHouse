@@ -16,6 +16,8 @@ const DISPENSE_DURATION_MSEC := 1500
 const HATCH_MSEC := 1050
 const LOAD_TICKET_MSEC := 1850
 const SEAL_MSEC := 750
+const ALARM_AMBER := Color("#ffb64a")
+const QUEUE_PULSE_MSEC := 1500
 const DESIGN := Vector2(390, 478)
 const CASE := Rect2(8, 9, 362, 450)
 const LEAVE_BUTTON := {"x": 253, "y": 299, "w": 105, "h": 34}
@@ -48,9 +50,10 @@ static func draw(surface, state: Dictionary) -> void:
 	])
 	surface.draw_polygon(cabinet, [Color("#772738")])
 	surface.draw_rect(machine_rect.grow(-5), Color("#ba8d56"), false, 2)
-	_draw_light_rails(surface, machine_rect, pulse)
+	var heat_glow := _queue_heat_glow(surface, state)
+	_draw_light_rails(surface, machine_rect, pulse, heat_glow)
 	_draw_marquee(surface, _marquee_rect(machine_rect), pulse)
-	_draw_camera(surface, state, Vector2(319, 39))
+	_draw_camera(surface, state, Vector2(319, 39), heat_glow)
 
 	var stock: Array = state.get("scratch_stock", []) if typeof(state.get("scratch_stock", [])) == TYPE_ARRAY else []
 	var glass := _stock_glass_rect(machine_rect)
@@ -64,7 +67,7 @@ static func draw(surface, state: Dictionary) -> void:
 	var collection := Rect2(machine_rect.position + Vector2(246, 384), Vector2(103, 12))
 	var complete := bool(state.get("scratch_collection_complete", false))
 	surface.surface_label_centered(str(state.get("scratch_collection_status", "0/6 PRINTS FOUND")), collection, 6, C_YELLOW if not complete else Color("#fff3a0"))
-	_draw_touch_console(surface, state, controls_rect, pulse)
+	_draw_touch_console(surface, state, controls_rect, pulse, heat_glow)
 	_draw_feeder_display(surface, state, machine_rect.position + Vector2(14, 398))
 
 
@@ -189,7 +192,19 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		surface.draw_rect(Rect2(at + Vector2(4, 42), Vector2(329.0 * elapsed / duration, 2)), ink)
 
 
-static func _draw_camera(surface, state: Dictionary, mount: Vector2) -> void:
+static func _queue_heat_glow(surface, state: Dictionary) -> float:
+	var started := int(state.get("queue_heat_pulse_msec", -1))
+	if started < 0:
+		return 0.0
+	var elapsed := int(surface.surface_simulation_time_msec()) - started
+	if elapsed < 0 or elapsed >= QUEUE_PULSE_MSEC:
+		return 0.0
+	if state.get("scratch_reduce_motion", false):
+		return 0.8
+	return smoothstep(0, 260, elapsed) * (1.0 - smoothstep(650, QUEUE_PULSE_MSEC, elapsed))
+
+
+static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: float) -> void:
 	var watching := not str(state.get("line", "")).is_empty()
 	var now := int(surface.surface_simulation_time_msec())
 	var quiet := bool(state.get("scratch_reduce_motion", false))
@@ -210,20 +225,26 @@ static func _draw_camera(surface, state: Dictionary, mount: Vector2) -> void:
 	surface.draw_circle(lens + Vector2(-2, -2), 1.6, C_WHITE)
 	surface.draw_rect(Rect2(body.position - Vector2(3, 2), Vector2(42, 4)), Color("#e3dec6"))
 	var beacon := mount + Vector2(21, 12)
+	if heat_glow > 0.0:
+		surface.draw_circle(beacon, 21, Color(ALARM_AMBER, 0.20 * heat_glow))
+		surface.draw_circle(beacon, 13, Color(ALARM_AMBER, 0.50 * heat_glow))
 	if alarm:
 		surface.draw_circle(beacon, 8, Color(1.0, 0.53, 0.18, 0.20))
 	surface.draw_circle(beacon, 6, Color("#19232c"))
 	var lens_color := Color("#ff9b46") if alarm else Color("#704431")
-	surface.draw_circle(beacon, 4, lens_color)
+	surface.draw_circle(beacon, 4, lens_color.lerp(Color("#fff1bd"), heat_glow))
 	surface.draw_rect(Rect2(beacon + Vector2(-7, 4), Vector2(14, 3)), Color("#c7cfbf"))
 
 
-static func _draw_light_rails(surface, machine_rect: Rect2, pulse: float) -> void:
+static func _draw_light_rails(surface, machine_rect: Rect2, pulse: float, heat_glow: float) -> void:
 	var left := Rect2(machine_rect.position + Vector2(5, 58), Vector2(4, machine_rect.size.y - 77))
 	var right := Rect2(machine_rect.position + Vector2(machine_rect.size.x - 9, 58), Vector2(4, machine_rect.size.y - 77))
+	var rail_color := Color(C_TEAL, 0.48 + pulse * 0.36).lerp(ALARM_AMBER, heat_glow)
 	for rail in [left, right]:
+		if heat_glow > 0.0:
+			surface.draw_rect(rail.grow(5), Color(ALARM_AMBER, 0.26 * heat_glow))
 		surface.draw_rect(rail.grow(2), Color("#071019"))
-		surface.draw_rect(rail, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.48 + pulse * 0.36))
+		surface.draw_rect(rail, rail_color)
 	for dot in range(7):
 		var y := machine_rect.position.y + 76.0 + float(dot) * 42.0
 		var color := C_YELLOW if dot % 2 == 0 else C_PINK
@@ -281,7 +302,7 @@ static func _lift_busy(surface, state: Dictionary) -> bool:
 	return surface.surface_animation_active(DISPENSE_CHANNEL) or (int(state.get("scratch_tray_count", 0)) > 0 and not bool(state.get("scratch_tray_ready", true)))
 
 
-static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: float) -> void:
+static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: float, heat_glow: float) -> void:
 	surface.draw_rect(rect, Color("#071019"))
 	surface.draw_rect(rect, Color("#8db7cb"), false, 2)
 	var screen := Rect2(rect.position + Vector2(5, 5), Vector2(rect.size.x - 10, 66))
@@ -302,7 +323,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var vince := bool(state.get("scratch_scalper_present", false))
 	var button := Rect2(rect.position + Vector2(5, 79), Vector2(rect.size.x - 10, 58))
 	surface.draw_rect(button, Color("#12453e"))
-	surface.draw_rect(button, C_TEAL, false, 1)
+	surface.draw_rect(button, C_TEAL.lerp(ALARM_AMBER, heat_glow), false, 1.0 + heat_glow)
 	var caption := ["WAIT", "IN LINE"] if not vince else ["WAIT BEHIND", "VINCE"]
 	if not line.is_empty():
 		caption = ["FIRST IN LINE" if front else "BEHIND VINCE", "LEAVE LINE"]
@@ -311,8 +332,8 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	for row in caption.size():
 		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 5 + row * 16), Vector2(button.size.x, 14)), 9, C_WHITE)
 	var security := "CAM · SWEEP" if line.is_empty() else "REC   HEAT %02d" % int(state.get("queue_heat", 0))
-	surface.draw_rect(Rect2(button.position + Vector2(3, 38), Vector2(button.size.x - 6, 16)), Color("#15232b"))
-	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 40), Vector2(button.size.x, 12)), 8, C_TEAL if line.is_empty() else C_YELLOW)
+	surface.draw_rect(Rect2(button.position + Vector2(3, 38), Vector2(button.size.x - 6, 16)), Color("#15232b").lerp(Color("#88460e"), heat_glow))
+	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 40), Vector2(button.size.x, 12)), 8, C_TEAL if line.is_empty() else C_YELLOW.lerp(Color("#fff6de"), heat_glow))
 	if line != "checkout":
 		surface.surface_add_hit(button, "scratch_wait", 0)
 	var mat := Rect2(rect.position + Vector2(5, 148), Vector2(rect.size.x - 10, 30))

@@ -214,14 +214,20 @@ func fill_route(options: OptionButton) -> void:
 	for index in options.item_count:
 		var slot := index % PER_PAGE
 		var title := options.get_item_text(index)
-		var line := _button(stops, Rect2(12 + slot % 2 * 275, 39 + floori(slot / 2.0) * 49, 268, 46), "%02d   %s" % [index + 1, title], 17)
+		var line := _button(stops, Rect2(12 + slot % 2 * 275, 39 + floori(slot / 2.0) * 49, 268, 46), "", 16)
 		line.name = str(options.get_item_metadata(index))
 		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		line.clip_text = true
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.text = "%02d   %s" % [index + 1, title]
 		line.toggle_mode = true
 		line.button_group = group
 		line.accessibility_name = "Ride to " + title
 		line.add_theme_stylebox_override("normal", _frame(Color("#f2dfb9"), Color("#bba47e")))
+		for state in ["normal", "pressed", "hover", "hover_pressed"]:
+			var style := line.get_theme_stylebox(state) as StyleBoxFlat
+			style.content_margin_left = 8
+			style.content_margin_right = 8
 		line.add_theme_color_override("font_color", PRINT)
 		line.pressed.connect(choose_stop.bind(index))
 	selected_stop = -1
@@ -259,7 +265,7 @@ func show_stop(options: OptionButton) -> void:
 		return
 	selected_stop = index
 	(stops.get_child(index) as Button).set_pressed_no_signal(true)
-	destination.text = "Board to " + options.get_item_text(index)
+	destination.text = "Ride to " + options.get_item_text(index)
 	boarding.accessibility_name = destination.text
 	boarding.tooltip_text = destination.text
 	refresh_wheels()

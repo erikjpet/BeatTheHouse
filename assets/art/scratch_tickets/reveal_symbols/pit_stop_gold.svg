@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="80" viewBox="0 0 576 80">
+  <title>Pit Stop Gold reveal dies</title>
+  <g id="flag" transform="translate(0)">
+    <path d="M28 53L38 8" fill="none" stroke="#172f2b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M37 10Q47 5 56 12T81 12L74 37Q66 42 55 35T31 34Z" fill="#fff0c7" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M38 11Q45 9 49 10L46 21L35 21ZM48 21Q54 20 59 24L57 35L45 31ZM61 13Q69 16 78 13L75 23L60 24Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M18 46L28 36M13 39L22 31" fill="none" stroke="#d65538" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(28.20,57) scale(1.32)"><g transform="translate(0)"><path d="M0 0L1 8L4 4L7 8L8 0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M2 0H6M4 0V8M2 8H6" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M0 8V0L8 8V0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+  <g id="wheel" transform="translate(96)">
+    <circle cx="48" cy="30" r="24" fill="#172f2b" stroke="none" stroke-width="1"/>
+    <circle cx="48" cy="30" r="16.799999999999997" fill="#fff0c7" stroke="none" stroke-width="1"/>
+    <circle cx="48" cy="30" r="13.200000000000001" fill="#749486" stroke="#172f2b" stroke-width="2"/>
+    <circle cx="48" cy="30" r="4.800000000000001" fill="#e56234" stroke="none" stroke-width="1"/>
+    <path d="M44 15L48 26L61 28M45 33L35 39M51 34L56 44" fill="none" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(28.20,57) scale(1.32)"><g transform="translate(0)"><path d="M0 0L1 8L4 4L7 8L8 0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M2 0H6M4 0V8M2 8H6" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M0 8V0L8 8V0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+  <g id="spark" transform="translate(192)">
+    <path d="M51 4L36 25L46 28L32 47L56 34L51 29L67 10Z" fill="#ffb445" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M22 22L30 26M65 37L75 40" fill="none" stroke="#d65538" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(28.20,57) scale(1.32)"><g transform="translate(0)"><path d="M0 0L1 8L4 4L7 8L8 0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M2 0H6M4 0V8M2 8H6" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M0 8V0L8 8V0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+  <g id="miss" transform="translate(288)">
+    <path d="M17 42L31 39L37 31L48 32L58 25L68 32L79 34L72 41L37 44Z" fill="#749486" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M29 16L68 49M67 13L30 48" fill="none" stroke="#172f2b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 17L65 46" fill="none" stroke="#d65538" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(20.94,57) scale(1.32)"><g transform="translate(0)"><path d="M0 8V0L4 4L8 0V8" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M2 0H6M4 0V8M2 8H6" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M8 1L6 0H2L0 2V3L8 5V7L6 8H1L0 7" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(33)"><path d="M8 1L6 0H2L0 2V3L8 5V7L6 8H1L0 7" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+  <g id="gold" transform="translate(384)">
+    <path d="M25 47V16L32 9H59L65 15V48ZM66 21Q76 16 75 31T83 41" fill="#ffb445" stroke="#172f2b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M32 17H56V30H32Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M37 26L43 21L48 26L54 20" fill="none" stroke="#fff0c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M34 39H53" fill="none" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(20.94,57) scale(1.32)"><g transform="translate(0)"><path d="M8 1L6 0H2L0 2V6L2 8H8V5H5" fill="none" stroke="#ffb445" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M2 0H6L8 2V6L6 8H2L0 6V2Z" fill="none" stroke="#ffb445" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M0 0V8H8" fill="none" stroke="#ffb445" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(33)"><path d="M0 0H4L8 3V5L5 8H0Z" fill="none" stroke="#ffb445" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+  <g id="dust" transform="translate(480)">
+    <path d="M11 43Q13 33 29 35Q23 23 39 24Q53 6 65 26Q79 25 78 37Q89 38 85 44Z" fill="#749486" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M26 39Q32 34 37 38M46 26Q55 22 59 30M57 38Q64 32 70 37" fill="none" stroke="#fff0c7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 52H85L78 73H17Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(20.94,57) scale(1.32)"><g transform="translate(0)"><path d="M0 0H4L8 3V5L5 8H0Z" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(11)"><path d="M0 0V6L2 8H6L8 6V0" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(22)"><path d="M8 1L6 0H2L0 2V3L8 5V7L6 8H1L0 7" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(33)"><path d="M0 0H8M4 0V8" fill="none" stroke="#fff0c7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+  </g>
+</svg>
