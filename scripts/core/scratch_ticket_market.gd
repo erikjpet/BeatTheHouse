@@ -6,7 +6,18 @@ extends RefCounted
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const BAR_MINUTES := Exchange.BAR
 const SET_MINUTES := 30
-const FOIL_MULTIPLIER := 1.25
+const FOIL_MULTIPLIER := 2.0
+const FOIL_PRIZE_MULTIPLIER := 2
+
+# Printed symbols retain their issue-time result. Apply the finish bonus once,
+# before filing a winning receipt. Previously filed or paid receipts are final.
+static func apply_foil_prize(ticket: Dictionary) -> void:
+	if not ticket.get("foil", false) or not ticket.has("payout") or ticket.has("foil_base_prize"):
+		return
+	if ticket.get("paid", false) or ticket.get("settled", false) or ticket.get("mask_compacted", false):
+		return
+	ticket.foil_base_prize = int(ticket.payout)
+	ticket.payout = int(ticket.foil_base_prize) * FOIL_PRIZE_MULTIPLIER
 const PRINTS := "scratch_market_prints"
 const NEWS_KEY := "scratch_market_public_wins"
 const SUPPLY_KEY := "scratch_market_supply"

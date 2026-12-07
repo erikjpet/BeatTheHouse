@@ -36,6 +36,7 @@ var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
 var home_copy := ""
+var opening_discoveries := []
 
 var cash := Button.new()
 var heading := Label.new()
@@ -307,11 +308,14 @@ func _list() -> void:
 	var ordered_ids := held.keys()
 	ordered_ids.sort()
 	for id: String in ordered_ids:
-		if home and host.meta_collection_service.ticket_shelf().leases.has(id):continue
+		if home:
+			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
+			if shelf.leases.has(id) or shelf.binder_slots.values().has(id): continue
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		var copy: Dictionary = held[id]
 		var details := "%s #%03d · %s" % [copy.get("edition","Original"),int(copy.get("serial",0)),"Foil" if copy.get("foil",false) else "Standard"]
+		if copy.get("foil",false): details += " · 2× winning prizes"
 		if copy.get("misprint",false): details += " · Double-struck"
 		cards.append({"id":id,"label":Trade.label(copy),"name":copy.get("display_name","Ticket"),"collection":copy.get("collection","Roadside Lottery"),
 			"attributes":details,"note":"$%d face · %s" % [int(copy.get("price",0)),Trade.condition(copy)],
@@ -491,10 +495,12 @@ func _commit_opening() -> void:
 		_browse(str(result.message))
 		return
 	if home:
+		opening_discoveries = result.get("discoveries", [])
 		host._apply_meta_environment(host.meta_session_location_id)
 		host._refresh_meta_item_interaction()
 	else:
 		_save("Opened ticket wrapper.")
+		opening_discoveries = host._save_new_print_discoveries(false)
 	_present_opening(bag,result)
 	host._refresh()
 
@@ -545,6 +551,14 @@ func _opening_finished() -> void:
 	_render_opening()
 	if opening_scroll.visible and not opening.rewards.is_empty():
 		opening.rewards.front().grab_focus()
+	_announce_opening()
+
+
+func _announce_opening() -> void:
+	if opening_discoveries.is_empty(): return
+	var discoveries := opening_discoveries
+	opening_discoveries = []
+	host.ticket_desk.announce_discoveries.call_deferred(discoveries)
 
 
 func _choose_reward(key: String) -> void:
@@ -573,6 +587,7 @@ func _restore_inspection() -> void:
 
 
 func _clear_opening() -> void:
+	_announce_opening()
 	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
@@ -757,7 +772,7 @@ func _save(message: String) -> void:
 		return
 	if home_copy.is_empty():return
 	var shelf: Dictionary=host.meta_collection_service.ticket_shelf()
-	if not shelf.copies.has(home_copy) or shelf.leases.has(home_copy):return
+	if not shelf.copies.has(home_copy) or shelf.leases.has(home_copy) or shelf.binder_slots.values().has(home_copy):return
 	var local: Dictionary=mat.game_states.scratch_tickets
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:
 		if not ticket.is_empty() and Trade.copy_key(host.run_state,ticket)==home_copy:

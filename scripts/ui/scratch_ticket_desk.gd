@@ -25,6 +25,9 @@ var screen_mode := ""
 var quote_step := -1
 var market_revision := -1
 var show_album := false
+var show_binders := false
+var discovery_queue: Array[String] = []
+var discovery_layer: CanvasLayer
 var retire_id := ""
 
 func install(app, header: HBoxContainer) -> void:
@@ -119,6 +122,7 @@ func open() -> void:
 		open_inventory(false)
 		return
 	show_album = false
+	show_binders = false
 	retire_id = ""
 	if screen_mode.is_empty():
 		return
@@ -145,8 +149,14 @@ func refresh() -> void:
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
 			var shelf := service.ticket_shelf()
+			if show_binders:
+				var binder := preload("res://scripts/ui/scratch_master_binder.gd").new()
+				rows.add_child(binder)
+				binder.setup(self, service)
+				return
+			_button(_actions(), "Master set binders", _toggle_binders)
 			_button(_actions(),"Open scratch mat",open_inventory.bind(false))
-			_line("%d / %d tickets · %d / 3 framed · %d packed" % [shelf.copies.size(), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size()])
+			_line("%d / %d shelf tickets · %d / 3 framed · %d packed" % [Collection.loose_count(shelf), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size()])
 			_button(_actions(), "Back to shelf" if show_album else "Collection album", _toggle_album)
 			if show_album:
 				_album(service)
@@ -154,6 +164,7 @@ func refresh() -> void:
 			if shelf.copies.is_empty():
 				_line("Bring a ticket home after a win or open a sealed ticket pack.")
 			for id in shelf.copies:
+				if shelf.binder_slots.values().has(id): continue
 				var ticket: Dictionary = shelf.copies[id]
 				_ticket_line(ticket)
 				if shelf.leases.has(id):
@@ -219,6 +230,8 @@ func tick_market(run: RunState) -> void:
 
 
 func _request_name(request: Dictionary) -> String:
+	if request.has("foil_series"):
+		return "any untouched %s foil" % Collection.Series.name_of(request.foil_series)
 	return "%s %s ending in %d" % [request.edition, _name_of(request.type_id), request.digit]
 
 
@@ -290,6 +303,79 @@ func _toggle_album() -> void:
 	show_album = not show_album
 	retire_id = ""
 	refresh()
+
+
+func _toggle_binders() -> void:
+	show_binders = not show_binders
+	show_album = false
+	title = "Master set binders" if show_binders else "Ticket Shelf"
+	notice.text = ""
+	refresh()
+
+
+func announce_discoveries(discoveries: Array) -> void:
+	if discoveries.is_empty(): return
+	var lines := PackedStringArray()
+	for copy: Dictionary in discoveries:
+		var definition := Collection.Series.definition(copy.type_id)
+		if definition.is_empty(): continue
+		var finish := "Foil" if copy.get("foil", false) else "Standard"
+		var line := "%s · %s · %s" % [definition.display_name, copy.get("edition", "Original"), finish]
+		for set_id: String in Collection.Series.SETS:
+			if Collection.Series.titles(set_id).has(copy.type_id):
+				line += "\n%s master binder" % Collection.Series.name_of(set_id)
+				break
+		if copy.get("foil", false):
+			line += "\n2× print value · 2× winning scratch prizes"
+			var run: RunState = host.run_state
+			if run != null and not host.meta_session_active and copy.has("copy_id"):
+				var normal := copy.duplicate()
+				normal.foil = false
+				var minute := Trade.Market.elapsed_minutes(run)
+				var quote := Trade.Market.current_quote(run, definition)
+				var premium := Trade.Market.print_price(run, copy, quote, minute) - Trade.Market.print_price(run, normal, quote, minute)
+				line += " · +$%d print value now" % premium
+		lines.append(line)
+	discovery_queue.append_array(lines)
+	if not is_instance_valid(discovery_layer): _next_discovery()
+
+
+func _next_discovery() -> void:
+	if discovery_queue.is_empty(): return
+	var parent: Node = mat if mat != null and mat.visible else self if visible else host
+	var layer := CanvasLayer.new()
+	discovery_layer = layer
+	layer.layer = 110
+	parent.add_child(layer)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_right = -12
+	panel.offset_left = -minf(392, layer.get_viewport().get_visible_rect().size.x - 12)
+	panel.offset_top = 12
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("#182329")
+	plate.border_color = Color("#d2ad68")
+	plate.set_border_width_all(2)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		plate.set_content_margin(side, 10)
+	panel.add_theme_stylebox_override("panel", plate)
+	var body := VBoxContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(body)
+	var headline := Label.new()
+	headline.text = "New print discovery"
+	headline.add_theme_color_override("font_color", Color("#ffdb87"))
+	body.add_child(headline)
+	var copy := Label.new()
+	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.text = discovery_queue.pop_front()
+	body.add_child(copy)
+	get_tree().create_timer(5.5).timeout.connect(func():
+		if is_instance_valid(layer): layer.queue_free()
+		discovery_layer = null
+		_next_discovery())
 
 
 func _album(service: MetaCollectionService) -> void:
@@ -601,7 +687,9 @@ func _vendor_display(run: RunState) -> void:
 				"condition":Trade.condition(ticket),"face":def.price})
 			var odds := Trade.Market.payout_stats(def)
 			var last: Dictionary=run.narrative_flags.get("scratch_last_sales",{}).get(ticket.type_id,{})
-			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [Trade.Market.outlook(run,ticket.type_id),odds.blank_percent,odds.mean]
+			var prize_factor := Trade.Market.FOIL_PRIZE_MULTIPLIER if row.foil else 1
+			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [Trade.Market.outlook(run,ticket.type_id),odds.blank_percent,odds.mean * prize_factor]
+			if row.foil: row.info += " · Foil pays double on winning scratches."
 			if not last.is_empty(): row.info += " · Last sale $%d" % last.price
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
 			table_items[id]=row
@@ -666,7 +754,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 		for title: String in titles:
 			blank_total += float(Trade.Market.payout_stats(Collection.Series.definition(title)).blank_percent)
 		if not titles.is_empty():
-			row.info = "About %.0f%% of this collection’s tickets pay no prize. A foil finish adds collector value." % (blank_total/titles.size())
+			row.info = "About %.0f%% of this collection’s tickets pay no prize. Foils double print value and winning scratch prizes." % (blank_total/titles.size())
 
 
 func _turn_page(delta: int) -> void:
@@ -697,7 +785,13 @@ func _table_touch(kind: String,id: String) -> void:
 			_vendor_display(host.run_state)
 		"select":
 			var item: Dictionary = table_items.get(id, {})
-			if not item.is_empty(): inspection.inspect(item,table_view.global_item_rect(id),Trade.Terms.trip(host.run_state) >= 0,host._reduce_motion_enabled())
+			if item.is_empty(): return
+			inspection.inspect(item,table_view.global_item_rect(id),Trade.Terms.trip(host.run_state) >= 0,host._reduce_motion_enabled())
+			if item.side == "Ask" and host.run_state.meta_collection_enabled_for_run():
+				var print_copy: Dictionary = host.run_state.narrative_flags.get(Trade.BINDER, {}).get(id, {})
+				if not print_copy.is_empty() and not host.meta_collection_service.ticket_shelf().discoveries.has(Trade.variant_key(print_copy)):
+					Trade.discover(host.run_state, print_copy)
+					host._save_new_print_discoveries()
 		"talk", "chair": _start_table_talk("", "", "stand")
 
 

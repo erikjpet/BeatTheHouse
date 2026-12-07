@@ -13,7 +13,7 @@ const PRODUCTS := {
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
-	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals"]:
+	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals", "binder_slots", "claimed_pages"]:
 		if not shelf.get(key) is Dictionary:
 			shelf[key] = {}
 	if str(shelf.get("profile_namespace", "")).is_empty():
@@ -32,6 +32,9 @@ static func normalized(value: Variant) -> Dictionary:
 		for product in PRODUCTS: shelf.sal.erase(product)
 		shelf.series_stock = true
 	for ticket: Dictionary in shelf.copies.values():
+		Trade.Market.apply_foil_prize(ticket)
+		if ticket.has("type_id"):
+			shelf.discoveries[Trade.variant_key(ticket)] = true
 		if ticket.has("foil_mask_deflate"):
 			var packed := Marshalls.base64_to_raw(str(ticket.foil_mask_deflate))
 			var expected := int(ticket.get("foil_mask_size", 0))
@@ -95,18 +98,36 @@ static func refresh_legacy(bag: Dictionary) -> void:
 		if bag.get("guaranteed_foil",false): bag.contents += " · 1 guaranteed foil"
 
 
-static func merge_discoveries(shelf: Dictionary, run: RunState) -> bool:
+static func merge_discoveries(shelf: Dictionary, run: RunState, new_prints: Array = []) -> bool:
 	var changed := false
 	for key in run.narrative_flags.get("scratch_owned_prints", {}):
 		if not shelf.discoveries.has(key):
 			shelf.discoveries[key] = true
+			var print_data: Variant = run.narrative_flags.scratch_owned_prints[key]
+			if print_data is Dictionary: new_prints.append(print_data)
 			changed = true
 	return changed
 
 
 static func remember(shelf: Dictionary, id: String, ticket: Dictionary) -> void:
 	shelf.copies[id] = ticket.duplicate(true)
-	shelf.discoveries["%s/%s/%s" % [ticket.type_id, ticket.edition, bool(ticket.get("foil", false))]] = true
+	shelf.discoveries[Trade.variant_key(ticket)] = true
+
+
+static func loose_count(shelf: Dictionary) -> int:
+	return shelf.copies.size() - shelf.binder_slots.size()
+
+
+static func page_bonus(foil: bool) -> int:
+	return 22 if foil else 8
+
+
+static func page_key(series: String, edition: String, foil: bool) -> String:
+	return "%s/%s/%s" % [series, edition, foil]
+
+
+static func slot_key(title: String, edition: String, foil: bool) -> String:
+	return Trade.variant_key({"type_id": title, "edition": edition, "foil": foil})
 
 
 # A run purchase has a stable wrapper key before it receives a shelf instance number.
@@ -212,11 +233,14 @@ static func mint_pack(bag: Dictionary) -> Array:
 		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
 			"series": series, "collection": Series.name_of(series), "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
+		Trade.Market.apply_foil_prize(ticket)
 		result.append(ticket)
 	return result
 
 
 static func toggle(shelf: Dictionary, id: String, field: String, capacity: int) -> String:
+	if shelf.binder_slots.values().has(id):
+		return "Remove this print from its master binder first."
 	if not shelf.copies.has(id) or shelf.leases.has(id) or field not in ["frames", "packed"]:
 		return "That copy is away from home."
 	var entries: Array = shelf[field]
@@ -236,7 +260,7 @@ static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
 	for key in shelf.packed.duplicate():
 		if loans.size() >= room:
 			break
-		if shelf.leases.has(key) or not shelf.copies.has(key):
+		if shelf.leases.has(key) or not shelf.copies.has(key) or shelf.binder_slots.values().has(key):
 			continue
 		Trade.pocket(run, shelf.copies[key].duplicate(true))
 		shelf.leases[key] = token
@@ -251,7 +275,7 @@ static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 	for id in run.narrative_flags.get("scratch_loans", []):
 		if shelf.leases.get(id, "") == token:
 			continue
-		if shelf.receipts.has("%s/%s" % [token, id]) or shelf.leases.has(id) or not shelf.copies.has(id):
+		if shelf.receipts.has("%s/%s" % [token, id]) or shelf.leases.has(id) or not shelf.copies.has(id) or shelf.binder_slots.values().has(id):
 			# A restored backup may predate the transfer recorded by the profile.
 			if not run.is_terminal():
 				Trade.take(run, id)
@@ -310,7 +334,7 @@ static func extract(shelf: Dictionary, run: RunState, id: String, capacity: int)
 	var receipt := "%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), id]
 	if shelf.receipts.has(receipt) or shelf.copies.has(id):
 		return "This copy has already returned home."
-	if shelf.copies.size() >= capacity:
+	if loose_count(shelf) >= capacity:
 		return "The Ticket Shelf is full."
 	var ticket: Dictionary = Trade.owned(run).get(id, {})
 	if ticket.is_empty():

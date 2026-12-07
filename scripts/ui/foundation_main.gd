@@ -10936,13 +10936,18 @@ func _meta_store_save_recovered() -> void:
 	_refresh_environment_result_feedback()
 
 
-func _save_new_print_discoveries() -> void:
+func _save_new_print_discoveries(announce := true) -> Array:
 	if run_state == null or not run_state.meta_collection_enabled_for_run() or meta_collection_service == null:
-		return
-	if MetaCollectionService.TicketCollection.merge_discoveries(meta_collection_service.ticket_shelf(), run_state):
+		return []
+	var discoveries := []
+	if MetaCollectionService.TicketCollection.merge_discoveries(meta_collection_service.ticket_shelf(), run_state, discoveries):
 		if meta_collection_service.save() != OK:
 			meta_collection_service.load()
 			save_status_message = "Print discoveries will retry at the end of the run."
+			return []
+		if announce and ticket_desk != null:
+			ticket_desk.announce_discoveries(discoveries)
+	return discoveries
 
 
 func _record_scratch_ticket_discovery(type_id: String) -> Dictionary:
@@ -23904,7 +23909,8 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 	if target.meta_collection_enabled_for_run():
 		var shelf: Dictionary = meta_collection_service.ticket_shelf()
 		var changed := MetaCollectionService.ContainerCarry.settle(meta_collection_service, target)
-		changed = MetaCollectionService.TicketCollection.merge_discoveries(shelf, target) or changed
+		var discoveries := []
+		changed = MetaCollectionService.TicketCollection.merge_discoveries(shelf, target, discoveries) or changed
 		if MetaCollectionService.TicketCollection.settle(shelf, target) or changed:
 			if meta_collection_service.save() != OK:
 				meta_collection_service.load()
@@ -23912,6 +23918,8 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 				return false
 			else:
 				MetaCollectionService.TicketCollection.remove_returned_copies(meta_collection_service.ticket_shelf(), target)
+				if ticket_desk != null:
+					ticket_desk.announce_discoveries(discoveries)
 	# Stock keeps its original position before card/chip allocation on every
 	# entry, including direct Save and cold-menu replacement of a terminal run.
 	var sal_stock: Dictionary = collection_drop_service.stock_sal_after_success(target, meta_collection_service)

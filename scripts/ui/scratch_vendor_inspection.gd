@@ -118,6 +118,7 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	else:
 		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
 		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])
+		if row.foil and row.condition == "Untouched": lines.append("2× print value · 2× winning prizes")
 		if row.misprint: lines.append("Double-struck misprint")
 		lines.append(row.collection)
 		if row.condition == "Untouched":

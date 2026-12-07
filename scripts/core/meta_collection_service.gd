@@ -382,6 +382,8 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 				assets.append(Collectibles.record(profile, "ticket", owned[id], "in_run"))
 		else:
 			var place := "framed" if shelf.frames.has(id) else "packed" if shelf.packed.has(id) else "home"
+			if shelf.binder_slots.values().has(id):
+				place = "master_binder"
 			assets.append(Collectibles.record(profile, "ticket", shelf.copies[id], place))
 	return {"version": 1, "profile_namespace": profile, "assets": assets, "reservations": reservations}
 
@@ -445,6 +447,8 @@ func retire_missing_loan(kind: String, id: String, resumable_token: String) -> S
 
 func release_shelf_copy(id: String) -> String:
 	var shelf := ticket_shelf()
+	if shelf.binder_slots.values().has(id):
+		return "Remove this copy from its master binder first."
 	if not shelf.copies.has(id) or shelf.leases.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
 		return "Unpack and unframe this copy at home first."
 	shelf.copies.erase(id)
@@ -453,6 +457,45 @@ func release_shelf_copy(id: String) -> String:
 
 func ticket_capacity() -> int:
 	return 12 + storage_slots()
+
+
+func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool) -> String:
+	var shelf := ticket_shelf()
+	var titles := TicketCollection.Series.titles(series)
+	if not TicketCollection.Series.SETS.has(series) or not titles.has(title):
+		return "That page is unavailable."
+	if edition != "Original" and not TicketCollection.Trade.EDITIONS.has(edition):
+		return "Unknown edition."
+	var slot := TicketCollection.slot_key(title, edition, foil)
+	var copy: Dictionary = shelf.copies.get(id, {})
+	if copy.is_empty() or TicketCollection.Trade.variant_key(copy) != slot or shelf.leases.has(id):
+		return "That copy is unavailable at home."
+	if removing:
+		if shelf.binder_slots.get(slot, "") != id: return "That slot has changed."
+	elif shelf.binder_slots.has(slot) or shelf.packed.has(id) or shelf.frames.has(id):
+		return "Choose an available shelf copy."
+	var before := snapshot()
+	var reward := 0
+	if removing:
+		shelf.binder_slots.erase(slot)
+	else:
+		shelf.binder_slots[slot] = id
+		var page := TicketCollection.page_key(series, edition, foil)
+		if not shelf.claimed_pages.has(page):
+			var complete := titles.all(func(t): return shelf.binder_slots.has(TicketCollection.slot_key(t, edition, foil)))
+			if complete:
+				reward = TicketCollection.page_bonus(foil)
+				shelf.claimed_pages[page] = true
+				_store.gold_balance = int(_store.gold_balance) + reward
+	if save() != OK:
+		_store = before
+		_rebuild_owned_instance_index()
+		_state_revision += 1
+		return "Could not save the binder. Please try again."
+	if reward > 0:
+		gold_delta_applied.emit(reward)
+		return "Page complete! +%d gold." % reward
+	return "Returned to the Ticket Shelf." if removing else "Filed in the master binder."
 
 
 func buy_ticket_product(product: String, series: String = "roadside") -> String:
@@ -495,19 +538,22 @@ func open_bag(instance_id: int) -> Dictionary:
 	if bag.has("product") and not TicketCollection.PRODUCTS.has(product):
 		return {"ok": false, "message": "This sealed product needs a newer catalog."}
 	if product == "pack":
-		if shelf.copies.size() + TicketCollection.Series.PACK_SIZE > ticket_capacity():
+		if TicketCollection.loose_count(shelf) + TicketCollection.Series.PACK_SIZE > ticket_capacity():
 			return {"ok": false, "message": "Make room for two copies on the Ticket Shelf."}
 		var prints := TicketCollection.mint_pack(bag)
 		if prints.size() != TicketCollection.Series.PACK_SIZE:
 			return {"ok": false, "message": "The ticket edition is unavailable."}
 		var names: Array[String] = []
+		var discoveries: Array = []
 		for ticket: Dictionary in prints:
+			if not shelf.discoveries.has(TicketCollection.Trade.variant_key(ticket)):
+				discoveries.append(ticket)
 			TicketCollection.remember(shelf, ticket.copy_id, ticket)
 			names.append(TicketCollection.Trade.label(ticket))
 		bags.remove_at(bag_index)
 		_store.unopened_bags = bags
 		_rebuild_owned_instance_index()
-		return {"ok": true, "bag": bag, "tickets": prints, "definition": {"display_name": bag.display_name, "tier": "blue"}, "message": "\n".join(names)}
+		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": bag.display_name, "tier": "blue"}, "message": "\n".join(names)}
 	if not can_accept_owned_instance():
 		return {"ok": false, "message": "No room for another collection item."}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))

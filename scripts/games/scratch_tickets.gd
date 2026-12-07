@@ -122,6 +122,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
 	if not active_ticket.is_empty():
+		TicketMarket.apply_foil_prize(active_ticket)
 		# Build the high-resolution foil at the presentation boundary. The purchase
 		# transaction fixes every outcome and durable field first, without making
 		# settlement latency depend on allocating a 49,152-sample render mask.
@@ -930,6 +931,7 @@ func _resolve_reveal(run_state: RunState, environment: Dictionary, rng: RngStrea
 	var ticket := _dict_ref(machine.get("active_ticket", {}))
 	if ticket.is_empty():
 		return _scratch_empty_result(SETTLE_ACTION if settle else REVEAL_ACTION, environment, "There is no ticket on the scratch surface.")
+	TicketMarket.apply_foil_prize(ticket)
 	var payout := int(ticket.get("payout", 0))
 	var message := "The printed result shows through."
 	if settle:
@@ -2362,6 +2364,8 @@ func _ticket_result_summary(ticket: Dictionary) -> String:
 	if ticket.is_empty() or not bool(ticket.get("result_ready", false)):
 		return ""
 	var payout := maxi(0, int(ticket.get("payout", 0)))
+	if payout > 0 and ticket.has("foil_base_prize"):
+		return "FOIL · $%d × 2 = $%d" % [ticket.foil_base_prize, payout]
 	return "WIN $%d" % payout if payout > 0 else "NO WIN"
 
 

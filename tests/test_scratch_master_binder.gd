@@ -1,0 +1,115 @@
+extends SceneTree
+
+const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const Trade := Paper.Trade
+var failures := 0
+
+
+class FailedBinderSave extends MetaCollectionService:
+	func save() -> Error:
+		return ERR_CANT_CREATE
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func check(ok: bool, detail: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(detail)
+
+
+func _run() -> void:
+	var app = preload("res://scenes/main.tscn").instantiate()
+	root.add_child(app)
+	app.open_meta_home()
+	var service: MetaCollectionService = app.meta_collection_service
+	var run := RunState.new()
+	run.start_new("MASTER-BINDER")
+	var shelf := service.ticket_shelf()
+	var initial_gold := int(service.snapshot().gold_balance)
+	var firsts := []
+	var blanks := 0
+	var wins := 0
+	var winning_copy := {}
+	for n in 16:
+		var bag := Paper.metadata("pack", str(n), "Blue", "roadside")
+		bag.merge({"rng_seed": str(n), "instance_id": n + 1, "guaranteed_foil": true})
+		for ticket: Dictionary in Paper.mint_pack(bag):
+			var base := int(ticket.outcome.payout)
+			Trade.pocket(run, ticket)
+			if ticket.foil:
+				check(ticket.payout == 2 * base, "Foil multiplier paid incorrectly after transfer")
+				if base == 0: blanks += 1
+				else:
+					wins += 1
+					if base > Trade.VINCE_REDEMPTION_FEE: winning_copy = ticket
+			else: check(ticket.payout == base, "Standard ticket payout changed")
+	check(blanks > 0 and wins > 0, "Expected blank and winning foil coverage")
+	run.current_environment = {"id":"club", "archetype_id":"small_underground_casino", "current_layer_id":"club"}
+	run.narrative_flags.vince_gas_phase = posmod(run.game_clock_minutes + 90, Trade.Terms.PERIOD)
+	if not winning_copy.is_empty():
+		winning_copy.settled = true
+		var cash := Trade.vince_cash_quote(run)
+		var gross := 2 * int(winning_copy.outcome.payout)
+		check(cash.get("gross", 0) == gross, "Vince did not quote the foil prize")
+		var before_cash := run.bankroll
+		Trade.cash_with_vince(run, cash.get("token", ""))
+		check(run.bankroll == before_cash + gross - Trade.VINCE_REDEMPTION_FEE, "Incorrect foil redemption")
+		check(Trade.vince_cash_quote(run).get("gross", 0) == 0, "Foil prize redeemable twice")
+	else: check(false, "Missing foil redemption case")
+	Paper.merge_discoveries(shelf, run, firsts)
+	check(not firsts.is_empty() and not Paper.merge_discoveries(shelf, run), "Repeat discoveries")
+	app.ticket_desk.announce_discoveries(firsts.slice(0, 1))
+	check(is_instance_valid(app.ticket_desk.discovery_layer) and app.ticket_desk.discovery_layer.visible, "New variant did not open its discovery popup")
+	var titles := Paper.Series.titles("roadside")
+	for title: String in titles:
+		var copy := {"copy_id":title, "id":title, "type_id":title, "edition":"Blue", "foil":true,
+			"display_name":Paper.Series.definition(title).display_name, "serial":1}
+		Paper.remember(service.ticket_shelf(), title, copy)
+		service.change_binder_slot("roadside", "Blue", true, title, title, false)
+	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Completed page reward")
+	service.load()
+	shelf = service.ticket_shelf()
+	check(shelf.binder_slots.size() == 4 and Paper.loose_count(shelf) == 0, "Filed cards lost or on shelf after load")
+	var title: String = titles.front()
+	Paper.toggle(shelf, title, "frames", 3)
+	service.release_shelf_copy(title)
+	check(shelf.frames.is_empty() and shelf.copies.has(title), "Binder custody lost")
+	run.narrative_flags.scratch_run_token = "older-run"
+	run.narrative_flags.scratch_loans = [title]
+	Trade.pocket(run, shelf.copies[title].duplicate(true))
+	Paper.reconcile_loans(shelf, run)
+	check(not shelf.leases.has(title) and not Trade.owned(run).has(title), "Restored run took a filed card")
+	service.change_binder_slot("roadside", "Blue", true, title, title, true)
+	service.change_binder_slot("roadside", "Blue", true, title, title, false)
+	service.load()
+	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Refiling repaid gold")
+	app.ticket_desk.open()
+	app.ticket_desk._toggle_binders()
+	var binder = app.ticket_desk.rows.get_child(0)
+	check(binder.get_script() == preload("res://scripts/ui/scratch_master_binder.gd"), "Home frame binder entry")
+	binder.foil = true
+	binder._render()
+	await process_frame
+	binder._change(title, title, true)
+	check(Paper.loose_count(service.ticket_shelf()) == 1, "Home binder could not remove the print")
+	var foil: Dictionary = service.ticket_shelf().copies[title]
+	var plain := foil.duplicate()
+	plain.foil = false
+	var definition := Paper.Series.definition(title)
+	var desk := Trade.set_for(run)
+	desk.want = {"foil_series":"roadside"}
+	check(Trade.listed_price(run, foil, definition, "Collector") > 0 and Trade.listed_price(run, plain, definition, "Collector") == 0, "Foil commission eligibility")
+	check(absi(Trade.Market.print_price(run, foil, 20, 0) - 2 * Trade.Market.print_price(run, plain, 20, 0)) <= 1, "Foil market value")
+	var failed := FailedBinderSave.new()
+	for other: String in titles:
+		var ticket := {"type_id":other, "edition":"Blue", "foil":false}
+		Paper.remember(failed.ticket_shelf(), other, ticket)
+		if other != title: failed.ticket_shelf().binder_slots[Trade.variant_key(ticket)] = other
+	var before_gold := int(failed.snapshot().gold_balance)
+	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
+	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
+	app.free()
+	quit(1 if failures else 0)

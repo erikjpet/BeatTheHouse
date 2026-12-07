@@ -28,6 +28,9 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### How it plays
 
+- [x] Foil prints have double market value and double winning scratch prizes. The Collector can request an untouched foil from a named series. Discovering or inspecting a new print variant adds its outline to the home master binder.
+- [x] File four titles of the same edition and finish to earn 8 gold for a standard page or 22 gold for a foil page. Filed copies use binder space. Removing them keeps the page reward claimed.
+
 - [x] Give table items a clear ask or bid, identify possible pack pulls and total contents, and mark each opening grip on the wrapper. Vince explains where purchases go and when his orders reopen.
 - [x] Newly issued packs roll title and foil independently. Sealed prices account for the collection’s foil premium, and players can negotiate sealed sales as well as purchases.
 
