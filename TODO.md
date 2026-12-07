@@ -3,7 +3,7 @@
 ## Environment test mode
 
 - [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
-- [ ] Finish five blind agent visits to the House and verify the revised exit and Storage Spot on NEXT.
+- [x] Five blind agent players picked up the bag, placed it and left the House on NEXT. None confidently identified an inspect-only object or predicted the Night Bus Terminal. All five had to back out of the Storage Spot close-up to find the exit again.
 
 - [x] Choose a venue directly from the station postcard rack, adjust the trip at the counter and board the waiting bus.
 - [x] Browse the terminal departures board, print a trip ticket and board the Night Bus at the curb.
@@ -31,7 +31,8 @@
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
-- [x] Fit a CRT beside Vince’s table that follows the selected item and shows its last six in-game hours of market prices.
+- [x] Keep the last inspected item's six-hour price graph on Vince’s CRT while browsing the table.
+- [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

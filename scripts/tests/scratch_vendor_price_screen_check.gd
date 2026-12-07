@@ -14,6 +14,8 @@ func check(passed: bool, message: String) -> void:
 
 
 func _run() -> void:
+	# Drive the table's input handler directly, independent of the desktop pointer.
+	root.gui_disable_input = true
 	var app = Main.instantiate()
 	root.add_child(app)
 	app.continuous_environment_clock_enabled = false
@@ -35,6 +37,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var print_item: Dictionary = fixture.glass.back()
+	check(screen.item_id.is_empty(), "The CRT must wait for the first inspection.")
 	desk._table_touch("select", print_item.id)
 	check(screen.item_id == print_item.id and screen.samples.size() == 1, "A new print must start at issuance.")
 	run.advance_game_clock_minutes(437)
@@ -44,17 +47,39 @@ func _run() -> void:
 	check(int(screen.samples[-1].y) == int(desk.inspection.item.value), "The trace must end at the inspected print’s market value.")
 	var first_value := Market.print_price(run, print_item, Market.quote_at(run, desk._definition(print_item.type_id), now - 360), now - 360)
 	check(int(screen.samples[0].y) == first_value, "The left edge must use the price at the cutoff.")
+	await _capture("vince-ticket-inspection")
 	desk.step_back()
+	check(not desk.inspection.visible and screen.item_id == print_item.id, "Putting a ticket back must keep its graph on the table.")
 	await process_frame
 	var box: Dictionary = fixture.glass.front()
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
+		var other: Dictionary = fixture.sleeves.front()
 		var motion := InputEventMouseMotion.new()
-		motion.position = fixture.get_global_transform().affine_inverse() * fixture.global_item_rect(box.id).get_center()
+		motion.global_position = fixture.global_item_rect(other.id).get_center()
+		motion.position = fixture.get_global_transform().affine_inverse() * motion.global_position
 		fixture._gui_input(motion)
-		check(screen.item_id == box.id, "Highlighting a sealed product must switch the CRT to that product.")
+		check(fixture.hover >= 0 and fixture.hits[fixture.hover].id == other.id, "The pointer must highlight a different ticket.")
 		await _capture("vince-table-crt")
-		check(screen.item_id == box.id, "The selected quote must remain readable when the pointer leaves the item.")
+		check(screen.item_id == print_item.id, "Hovering another ticket must keep the inspected ticket’s graph.")
+		var navigate := InputEventAction.new()
+		navigate.action = "ui_focus_next"
+		navigate.pressed = true
+		fixture._gui_input(navigate)
+		check(fixture.keyboard_browsing and screen.item_id == print_item.id, "Keyboard browsing must keep the inspected ticket’s graph.")
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = motion.position
+		click.global_position = motion.global_position
+		click.pressed = true
+		fixture._gui_input(click)
+		check(not desk.inspection.visible and screen.item_id == print_item.id, "Pressing a ticket must wait for a completed selection.")
+		click.pressed = false
+		fixture._gui_input(click)
+		check(desk.inspection.visible and desk.inspection.item.id == other.id and screen.item_id == other.id, "Opening the other ticket must switch its graph.")
+		desk.step_back()
+		desk._table_touch("page", "1")
+		check(screen.item_id == other.id, "Turning the binder page must keep the last inspected ticket.")
 	desk._table_touch("select", box.id)
 	check(screen.item_id == desk.inspection.item.id and int(screen.samples[-1].y) == int(box.value), "Inspection must show that product’s market value.")
 	if desk.inspection.lift and desk.inspection.lift.is_running(): await desk.inspection.lift.finished
@@ -65,7 +90,7 @@ func _run() -> void:
 	desk.close_table()
 	check(screen.item_id.is_empty(), "Stepping away must clear the selected item.")
 	for message in failures: push_error(message)
-	if failures.is_empty(): print("PASS Vince’s selected-item CRT and rolling six-hour market history")
+	if failures.is_empty(): print("PASS Vince’s CRT follows inspection, keeps the graph while browsing, and shows six game hours")
 	quit(0 if failures.is_empty() else 1)
 
 

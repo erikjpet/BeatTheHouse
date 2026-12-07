@@ -40,9 +40,9 @@ func install_table(display: VendorDisplay) -> void:
 	inspection = Inspection.new()
 	add_child(inspection)
 	price_screen = PriceScreen.new()
+	price_screen.z_index = inspection.z_index + 1
 	add_child(price_screen)
 	table.visibility_changed.connect(_place_price_screen)
-	inspection.visibility_changed.connect(_place_price_screen)
 	_place_price_screen()
 	room.view_geometry_changed.connect(_table_geometry_changed)
 	room.draw.connect(_redraw_table)
@@ -56,10 +56,9 @@ func _table_geometry_changed() -> void:
 func _place_price_screen() -> void:
 	price_screen.visible = table.visible
 	if not table.visible: return
-	if inspection.visible:
-		price_screen.fit_in(inspection.monitor_rect)
-	else:
-		price_screen.fit_in(table.get_transform() * table.price_screen_rect())
+	var bounds := table.get_transform() * table.price_screen_rect()
+	price_screen.fit_in(bounds)
+	inspection.reserve_monitor(inspection.get_transform().affine_inverse() * bounds)
 
 
 func _redraw_table() -> void:

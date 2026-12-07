@@ -26434,6 +26434,10 @@ func _sync_talk_dock_coach_avoid_rect() -> void:
 			focus_x_hint = map_node_rect.get_center().x
 			focus_boundary_id = "map:%s" % map_focus_id
 	var event_id := str(talk_dock.entry.get("event_id", ""))
+	if event_id == "vince_swap_offer" and ticket_desk != null and ticket_desk.table_open():
+		anchor_rect = room_focus_stage.price_screen.get_global_rect()
+		focus_x_hint = anchor_rect.get_center().x
+		focus_boundary_id = "vince_price_screen"
 	var boundary_key := "%s|%s|%s" % [event_id, focus_boundary_id if not focus_boundary_id.is_empty() else "none", current_screen]
 	var protected_rects := _scenario_talk_dock_protected_rects()
 	if poker_table_talk or craps_table_talk:
