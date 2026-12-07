@@ -68,6 +68,16 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 static func _paint_validation_result(surface, ticket: Dictionary, art_frame: Rect2, ink: Color, accent: Color, trim: Color) -> void:
 	var payout := maxi(0, int(ticket.get("payout", 0)))
 	var won := payout > 0
+	if Series.PRINTS.has(str(ticket.get("type_id", ""))):
+		var claim := Rect2(art_frame.position + art_frame.size * Vector2(0.29, 0.92), art_frame.size * Vector2(0.405, 0.071))
+		surface.draw_rect(claim, ink)
+		var stripe := Rect2(claim.position, Vector2(claim.size.y * 0.25, claim.size.y))
+		surface.draw_rect(stripe, accent)
+		stripe.position.x = claim.end.x - stripe.size.x
+		surface.draw_rect(stripe, accent)
+		var claim_text := "WIN  $%d" % payout if won else "NOT A WINNER"
+		surface.surface_label_centered_plain(claim_text, claim, clampi(roundi(claim.size.y * 0.78), 7, 15), Color("#fff4d6"))
+		return
 	var stamp := Rect2(
 		art_frame.position + Vector2(art_frame.size.x * 0.31, art_frame.size.y * 0.902),
 		Vector2(art_frame.size.x * 0.38, art_frame.size.y * 0.068)
@@ -117,10 +127,11 @@ static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot:
 			var left := window.get_center() - size * 0.5
 			var width := size.x / digits.length()
 			for i in digits.length():
-				_draw_die(surface, sheet, int(digits[i]), 10, Rect2(left + Vector2(width * i, 0), Vector2(width, size.y)))
+				var die := 10 if digits == "7" else int(digits[i])
+				_draw_die(surface, sheet, die, 11, Rect2(left + Vector2(width * i, 0), Vector2(width, size.y)))
 			if player:
 				var prize := _content_rect(rect, spot, "prize")
-				surface.surface_label_centered("$%d" % int(spot.get("prize", 0)), prize, clampi(int(prize.size.y * 0.8), 5, 12), Color("#fff3c9"))
+				surface.surface_label_centered_plain("$%d" % int(spot.get("prize", 0)), prize, clampi(roundi(prize.size.y), 5, 12), Color("#fff3c9"))
 		_:
 			return false
 	return true

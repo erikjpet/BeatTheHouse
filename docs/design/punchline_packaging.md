@@ -75,7 +75,7 @@ Each pack print selects a transparent SVG with `reveal_sheet` in its catalog ent
 | --- | --- | --- |
 | Matching pair (Mile Marker, Last Call, Double Feature) | 384 × 80, four 96 × 80 cells | Clover, bell, star, 2FER |
 | Pit Stop Gold | 576 × 80, six 96 × 80 cells | Three WIN variants, MISS, bonus GOLD, bonus DUST |
-| Neon Sevens | 380 × 56, ten 38 × 56 cells | Digits 0 through 9. Keep the same baseline and advance for every numeral. |
+| Neon Sevens | 418 × 56, eleven 38 × 56 cells | Digits 0 through 9, then a special seven for an exact 7. Keep the same baseline and advance for every numeral. |
 
 Regenerate a matching-pair WebP after replacing its sheet. The compositor prints the same four dies beside their prizes, so the player can identify a match by shape. For a numbers ticket, the live amount occupies the bottom of each player lens. Keep that area dark and keep outcome-dependent ink off the static plate. Check the sealed, partly scratched and revealed ticket at play size before exporting.
 
