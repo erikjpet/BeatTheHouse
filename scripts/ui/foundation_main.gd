@@ -12641,7 +12641,6 @@ func _build_environment_test_menu() -> void:
 		environment_test_menu.event_checks.add_child(check)
 		environment_test_happening_checks[id] = check
 	environment_test_menu.mount_wheel(environment_test_menu.desk, 36, "Starting area", environment_test_layer_option)
-	environment_test_menu.mount_wheel(environment_test_menu.desk, 109, "Scenario", environment_test_scenario_option)
 	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Weather forecast", environment_test_weather_option)
 	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Day of the week", environment_test_day_option)
 	environment_test_menu.mount_wheel(environment_test_menu.logbook, 71, "Town events", environment_test_happening_mode_option)
@@ -12877,14 +12876,8 @@ func _refresh_environment_test_completion_presentation() -> void:
 	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
 		return
 	var placement_pass := _environment_test_placement_pass_active()
-	var floor_id := _environment_test_selected_id(environment_test_layer_option)
-	for index in environment_test_scenario_option.item_count:
-		var id := str(environment_test_scenario_option.get_item_metadata(index))
-		var mismatch := not placement_pass and not floor_id.is_empty() and id not in ["__none", "__default"] and str(environment_test_scenarios_by_id.get(id, {}).get("layer_id", "")) != floor_id
-		environment_test_scenario_option.set_item_disabled(index, mismatch)
 	if environment_test_next_missing_button != null:
 		environment_test_next_missing_button.visible = placement_pass
-	environment_test_menu.show_stop(environment_test_archetype_option)
 	environment_test_status_label.visible = placement_pass
 	if not placement_pass:
 		if environment_test_status_label != null:
@@ -12901,6 +12894,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 				environment_test_status_label.text = "Base / normal selection: choose any starting area."
 			else:
 				environment_test_status_label.text = "%d scenario choice(s) available." % environment_test_scenario_option.item_count
+		_refresh_environment_test_board()
 		return
 
 	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
@@ -12960,7 +12954,19 @@ func _refresh_environment_test_completion_presentation() -> void:
 			_environment_test_friendly_layout_name(current_layout_id),
 			next_label,
 		]
-	environment_test_menu.refresh_wheels()
+	_refresh_environment_test_board()
+
+
+func _refresh_environment_test_board() -> void:
+	var id := _environment_test_selected_id(environment_test_archetype_option)
+	var venue := library.environment_archetype(id)
+	var floor_id := _environment_test_selected_id(environment_test_layer_option)
+	if floor_id.is_empty():
+		floor_id = str(venue.get("default_layer_id", ""))
+	var floor_data: Dictionary = venue.get("layers", {}).get(floor_id, {})
+	var room_key := str(floor_data.get("art_key", venue.get("art_key", id)))
+	environment_test_menu.show_stop(environment_test_archetype_option, environment_test_scenario_option,
+		room_key, _environment_test_layer_name(id, floor_id))
 
 
 func _select_environment_test_layout(layout_id: String) -> bool:

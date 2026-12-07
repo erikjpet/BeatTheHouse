@@ -119,25 +119,31 @@ func _check_practice_exit(app) -> String:
 	if not route_stop.is_visible_in_tree():
 		return "The station timetable never reached the Punchline."
 	await _click_station_fixture(route_stop)
-	if bus.stops.get_child_count() != app.library.environment_archetypes.size() or not bus.boarding.is_visible_in_tree() or bus.timetable.is_visible_in_tree() or app._environment_test_selected_id(app.environment_test_archetype_option) != "small_underground_casino":
-		return "Choosing the Punchline on the timetable should return to its waiting bus."
+	if not bus.timetable.is_visible_in_tree() or app._environment_test_selected_id(app.environment_test_archetype_option) != "small_underground_casino":
+		return "Choosing a venue should keep its photographs and scenarios on the board."
+	var club_photo: Texture2D = bus.room_photo.texture
+	await _click_station_fixture(bus.scenario_list.get_node("punchline_high_stakes_night"))
+	if app._environment_test_selected_id(app.environment_test_layer_option) != "casino" or app._environment_test_selected_id(app.environment_test_scenario_option) != "punchline_high_stakes_night":
+		return "Selecting High-Stakes Night should punch the ticket for its Hidden Casino floor."
+	if club_photo == null or bus.exterior_photo.texture == null or bus.room_photo.texture == null or bus.room_photo.texture == club_photo:
+		return "Selecting a different arrival area should show its room photograph."
+	await _click_station_fixture(bus.scenario_list.get_node("__none"))
+	await _click_station_fixture(bus.to_bus)
+	if not bus.boarding.is_visible_in_tree():
+		return "Taking the ticket should lead to the waiting bus."
 	await _click_station_fixture(bus.booth_hit)
 	await _click_station_fixture(bus.log_tabs[3])
 	if not app.environment_test_seed_input.is_visible_in_tree():
 		return "The dispatcher's seed page could not be edited."
 	app.environment_test_seed_input.text = "LEAVE-HOTSPOT"
-	for field: Array in [[app.environment_test_scenario_option, "__none"], [app.environment_test_layer_option, "back_room"]]:
-		var model: OptionButton = field[0]
-		var arrow: Button = bus.wheels[model].get_node("Next")
-		for turn in model.item_count:
-			if app._environment_test_selected_id(model) == field[1]:
-				break
-			await _click_station_fixture(arrow)
-		if app._environment_test_selected_id(model) != field[1]:
-			return "The station wheel could not select %s." % field[1]
-	for index in app.environment_test_scenario_option.item_count:
-		if app.environment_test_scenario_option.get_item_metadata(index) == "punchline_open_mic_night" and not app.environment_test_scenario_option.is_item_disabled(index):
-			return "Night Bus offered a club scenario for the Crew Back Room."
+	var floor_model: OptionButton = app.environment_test_layer_option
+	var arrow: Button = bus.wheels[floor_model].get_node("Next")
+	for turn in floor_model.item_count:
+		if app._environment_test_selected_id(floor_model) == "back_room":
+			break
+		await _click_station_fixture(arrow)
+	if app._environment_test_selected_id(floor_model) != "back_room":
+		return "The ticket window could not set the starting area for a base-room visit."
 	await _click_station_fixture(bus.step_back)
 	if bus.booth.is_visible_in_tree() or not bus.boarding.is_visible_in_tree():
 		return "Stepping away from the ticket window should return to the platform."
