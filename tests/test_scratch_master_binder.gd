@@ -138,7 +138,7 @@ func _run() -> void:
 	var before_gold := int(failed.snapshot().gold_balance)
 	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
-	_check_scratched_pockets(app,service)
+	await _check_scratched_pockets(app,service)
 	app.free()
 	quit(1 if failures else 0)
 
@@ -162,7 +162,8 @@ func _check_scratched_pockets(app, service: MetaCollectionService) -> void:
 	check(Paper.slot_state(service.ticket_shelf(),key) == "Scratched" and binder.selected == key and Paper.gold_claims(service.ticket_shelf()).has("worn"),"Filing lost the scratched copy or prize")
 	binder._confirm_discard(key,"worn","mint")
 	var prompt: ConfirmationDialog = binder.find_children("*","ConfirmationDialog",false,false).back()
-	prompt.canceled.emit()
+	prompt.get_cancel_button().pressed.emit()
+	await process_frame
 	check(service.ticket_shelf().binder_slots[key] == "worn","Canceling replacement lost a ticket")
 	DurableStore.set_debug_force_write_failure(true)
 	binder._change(key,"mint",false,"worn")
@@ -170,9 +171,12 @@ func _check_scratched_pockets(app, service: MetaCollectionService) -> void:
 	check(service.ticket_shelf().copies.has_all(["mint","worn"]) and service.ticket_shelf().binder_slots[key] == "worn","Failed replacement was not atomic")
 	check(service.redeem_ticket_gold({"worn":1}).ok,"Filed winner was not redeemable")
 	var balance := int(service.snapshot().gold_balance)
-	binder._confirm_discard(key,"worn","mint")
+	app.ticket_desk._select_home("Wall frame")
+	app.ticket_desk._file_shelf_copy("mint")
+	binder = app.ticket_desk.rows.get_child(0)
 	prompt = binder.find_children("*","ConfirmationDialog",false,false).back()
-	prompt.confirmed.emit()
+	prompt.get_ok_button().pressed.emit()
+	await process_frame
 	service.load()
 	var shelf := service.ticket_shelf()
 	check(Paper.slot_state(shelf,key) == "Unscratched" and shelf.binder_slots[key] == "mint" and int(shelf.copies.mint.serial) == 804 and not shelf.copies.has("worn"),"Replacement lost condition, identity or custody across reload")
@@ -184,7 +188,8 @@ func _check_scratched_pockets(app, service: MetaCollectionService) -> void:
 	binder._change(key,"worn",false)
 	binder._confirm_discard(key,"worn","")
 	prompt = binder.find_children("*","ConfirmationDialog",false,false).back()
-	prompt.confirmed.emit()
+	prompt.get_ok_button().pressed.emit()
+	await process_frame
 	check(Paper.slot_state(service.ticket_shelf(),key) == "Seen" and not service.ticket_shelf().copies.has("worn"),"Discarding a filed ticket must only leave discovery")
 	Paper.remember(service.ticket_shelf(),"duplicate",scratched.merged({"copy_id":"duplicate"},true))
 	app.ticket_desk.open()

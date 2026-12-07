@@ -277,6 +277,10 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 	desk._button(actions,"Take down" if framed else "Hang print",desk._toggle.bind(id,"frames"),not framed and shelf.frames.size()>=Paper.FRAME_CAPACITY)
 	desk._button(actions,"Unpack" if id in shelf.packed else "Pack for run",desk._toggle.bind(id,"packed"))
 	if not framed and id not in shelf.packed:
+		var slot := Paper.Trade.variant_key(copy)
+		var state := Paper.slot_state(shelf,slot)
+		if state != "Unscratched" and not Paper.set_for_print(copy).is_empty():
+			desk._button(actions,"Replace scratched copy" if state == "Scratched" else "File in master set",desk._file_shelf_copy.bind(id))
 		desk._button(actions,"Confirm retirement" if desk.retire_id==id else "Retire copy",desk._retire.bind(id))
 		if desk.retire_id==id: desk._button(actions,"Keep copy",desk._cancel_retirement)
 

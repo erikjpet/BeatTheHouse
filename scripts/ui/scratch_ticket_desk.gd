@@ -547,15 +547,18 @@ func _file_shelf_copy(id: String) -> void:
 	if location() != "Ticket Shelf": return
 	var service: MetaCollectionService = host.meta_collection_service
 	var shelf := service.ticket_shelf()
-	if id not in Collection.box_ids(shelf,true): return
-	var copy: Dictionary = shelf.copies[id]
+	var copy: Dictionary = shelf.copies.get(id,{})
+	if copy.is_empty() or id in shelf.packed or id not in Collection.box_ids(shelf,Collection.marked(copy)): return
 	var series := Collection.set_for_print(copy)
 	var slot := Trade.variant_key(copy)
 	binder_bookmark = {"series":series,"slot":slot}
 	var message := ""
-	if not shelf.binder_slots.has(slot):
+	var previous := str(shelf.binder_slots.get(slot,""))
+	if previous.is_empty():
 		message = service.change_binder_slot(series,copy.get("edition","Original"),copy.get("foil",false),copy.type_id,id,false)
 	_select_home("Master binders")
+	if not previous.is_empty() and Collection.marked(shelf.copies[previous]) and not Collection.marked(copy):
+		rows.get_child(0)._confirm_discard(slot,previous,id)
 	notice.text = message
 	sync_entry()
 
