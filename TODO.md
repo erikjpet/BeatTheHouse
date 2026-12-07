@@ -3,7 +3,7 @@
 ## Environment test mode
 
 - [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
-- [ ] Finish five blind agent visits to the House and verify the revised exit and Storage Spot on NEXT.
+- [x] Five blind agent players picked up the bag, placed it and left the House on NEXT. None confidently identified an inspect-only object or predicted the Night Bus Terminal. All five had to back out of the Storage Spot close-up to find the exit again.
 
 - [x] Choose a venue directly from the station postcard rack, adjust the trip at the counter and board the waiting bus.
 - [x] Browse the terminal departures board, print a trip ticket and board the Night Bus at the curb.
