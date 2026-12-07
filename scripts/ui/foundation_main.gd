@@ -1738,7 +1738,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 			if not run_state.narrative_flags.scratch_loans.is_empty() or not run_state.narrative_flags.sealed_container_loans.is_empty():
 				if save_service.save_run(run_state, autosave_slot_id) != OK:
 					for id in run_state.narrative_flags.scratch_loans:
-						run_state.narrative_flags.scratch_ticket_wallet.erase(id)
+						MetaCollectionService.TicketCollection.Trade.take(run_state, id)
 					run_state.narrative_flags.scratch_loans = []
 					run_state.narrative_flags.sealed_container_loans = []
 					run_state.narrative_flags.sealed_container_cargo = {}

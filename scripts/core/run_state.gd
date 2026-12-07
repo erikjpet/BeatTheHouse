@@ -8,6 +8,7 @@ const INACTIVE_STORAGE_PROJECTION_BUDGET := 4 * 1024 * 1024
 const INACTIVE_CASINO_STORAGE_PREFIX := "casino-room::"
 const RunStateSchemaScript := preload("res://scripts/core/run_state_schema.gd")
 const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
+const ScratchTicketWallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
 const CrewRunFacadeScript := preload("res://scripts/core/crew_run_facade.gd")
 const GrandCasinoRunFacadeScript := preload("res://scripts/core/grand_casino_run_facade.gd")
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
@@ -9940,7 +9941,7 @@ func capture_portable_ticket_piles_from_environment(environment: Dictionary, onl
 		if only_missing and not existing.is_empty():
 			continue
 		var player_state := _portable_ticket_player_state(kind, machine_value as Dictionary)
-		if _portable_ticket_state_count(kind, player_state) > 0 or not existing.is_empty():
+		if _portable_ticket_state_count(kind, player_state, true) > 0 or not existing.is_empty():
 			remember_portable_ticket_state(kind, environment, player_state)
 
 
@@ -16259,6 +16260,9 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_sync_numbers_inventory_marker()
 	for story_flag_key in story_flags.keys():
 		narrative_flags[str(story_flag_key)] = story_flags[story_flag_key]
+	if ScratchTicketWallet.restore(narrative_flags, portable_ticket_piles.get("scratch_tickets", {}), str(narrative_flags.get("scratch_run_token", seed_text))):
+		restore_portable_ticket_piles_to_environment(current_environment)
+		_sync_portable_ticket_inventory_markers()
 	# Old or interrupted saves can contain both a live Crew route and the offer
 	# flag. The route is authoritative; suppress the obsolete popup on restore.
 	if delivery_has_active_run():
@@ -17222,8 +17226,10 @@ static func _apply_portable_ticket_state_to_machine(kind: String, portable: Dict
 			machine[field] = portable[field]
 
 
-static func _portable_ticket_state_count(kind: String, state: Dictionary) -> int:
-	var count := _portable_ticket_array_size(state.get("winner_pile", [])) + _portable_ticket_array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
+static func _portable_ticket_state_count(kind: String, state: Dictionary, include_history := false) -> int:
+	var count := _portable_ticket_array_size(state.get("winner_pile", []))
+	if kind == "pull_tabs" or include_history:
+		count += _portable_ticket_array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
 	if kind == "pull_tabs":
 		return count + _portable_ticket_array_size(state.get("tray_stack", [])) + _portable_ticket_array_size(state.get("ticket_stack", []))
 	if kind == "scratch_tickets" and not JsonCoerceScript._copy_dict(state.get("active_ticket", {})).is_empty():
