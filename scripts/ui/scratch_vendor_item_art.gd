@@ -7,7 +7,6 @@ const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
 const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
 const Carton := preload("res://scripts/ui/scratch_carton.gd")
-static var textures := {}
 static var sealed_regions := {}
 
 # Board-space measurements. The paper band wraps two flat packs of the same length.
@@ -27,9 +26,10 @@ static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		return package_size(style)
-	var dimensions := Regions.art_size(str(item.get("type_id", "")))
+	var type_id := str(item.get("type_id", ""))
+	var dimensions := Regions.art_size(type_id)
 	# Preserve the printed proportions at every viewing distance.
-	var long_edge := 61.0 if item.get("type_id") == "two_fer" else 73.0
+	var long_edge := 61.0 if Series.layout(type_id) == "two_fer" else 73.0
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
 
@@ -59,21 +59,28 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
 	var type_id := str(item.get("type_id", ""))
-	if not textures.has(type_id) and Background.BACKGROUND_PATHS.has(type_id):
-		textures[type_id] = load(Background.BACKGROUND_PATHS[type_id])
-	var texture: Texture2D = textures.get(type_id)
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
-	if Series.PRINTS.has(type_id): Background.SeriesFace.draw(surface,type_id,fitted)
-	elif texture: surface.draw_texture_rect(texture, fitted, false)
+	Background.draw_print(surface, type_id, fitted)
 	Finish.ticket(surface,item,fitted,still)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
-			var spots: Array[Rect2] = []
+			var spots: Array = []
 			for region: Dictionary in Regions.layout_template(type_id):
-				spots.append(Regions.rect_for(region,Rect2(0,0,1,1)))
+				var bounds_uv := Regions.rect_for(region, Rect2(0, 0, 1, 1))
+				if region.mask_shape == "ellipse":
+					var ring := PackedVector2Array()
+					for i in 32:
+						ring.append(bounds_uv.get_center() + bounds_uv.size * 0.5 * Vector2.from_angle(TAU * i / 32.0))
+					spots.append(ring)
+				else:
+					spots.append(bounds_uv)
 			sealed_regions[type_id] = spots
-		for spot: Rect2 in sealed_regions[type_id]:
-			var coating := Rect2(fitted.position+fitted.size*spot.position,fitted.size*spot.size)
+		var to_frame := Transform2D(0.0, fitted.size, 0.0, fitted.position)
+		for spot: Variant in sealed_regions[type_id]:
+			if spot is PackedVector2Array:
+				surface.draw_colored_polygon(to_frame * (spot as PackedVector2Array), Color("#a1a4a2"))
+				continue
+			var coating: Rect2 = to_frame * (spot as Rect2)
 			surface.draw_rect(coating,Color("#a1a4a2"))
 			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
 	return fitted

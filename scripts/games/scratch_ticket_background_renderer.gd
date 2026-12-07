@@ -4,8 +4,8 @@ extends RefCounted
 # Paints ticket paper, panels, labels, and authored background regions beneath
 # symbols and foil without reading hidden prize authority.
 
-const SeriesFace := preload("res://scripts/games/scratch_series_face.gd")
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
+const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")
 const CROSSWORD_GRID_RECT := Rect2(0.06, 0.32, 0.50, 0.48)
 const CROSSWORD_GRID_COLUMNS := 11
 const CROSSWORD_GRID_ROWS := 10
@@ -23,21 +23,31 @@ const BACKGROUND_PATHS := {
 static var _backgrounds: Dictionary = {}
 
 
-static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
-	if ticket.is_empty():
-		return
-	var type_id := str(ticket.get("type_id", ""))
-	if SeriesFace.Series.PRINTS.has(type_id):
-		SeriesFace.draw(surface,type_id,art_frame)
-		return
-	# Decode each authored background the first time its ticket is painted.
-	# An empty cabinet can finish loading without decoding its ticket art.
-	if not _backgrounds.has(type_id) and BACKGROUND_PATHS.has(type_id):
-		_backgrounds[type_id] = load(BACKGROUND_PATHS[type_id]) as Texture2D
-	var background := _backgrounds.get(type_id) as Texture2D
+# The vendor, the hand and the scratch surface use the same lazy-loaded print plate.
+static func texture_for(type_id: String) -> Texture2D:
+	if not _backgrounds.has(type_id):
+		var path := str(BACKGROUND_PATHS.get(type_id, ""))
+		if RegionModelScript.Series.PRINTS.has(type_id):
+			path = "res://assets/art/scratch_tickets/layers/%s.webp" % type_id
+		if not path.is_empty():
+			_backgrounds[type_id] = load(path) as Texture2D
+	return _backgrounds.get(type_id) as Texture2D
+
+
+static func draw_print(surface: CanvasItem, type_id: String, art_frame: Rect2) -> void:
+	var background := texture_for(type_id)
 	if background == null:
 		return
 	surface.draw_texture_rect(background, art_frame, false)
+	var height := minf(art_frame.size.y * 0.047, art_frame.size.x * 0.07)
+	var size := Vector2(height * COUNTER_MARK.get_size().aspect(), height)
+	var corner := art_frame.end - art_frame.size * Vector2(0.014, 0.018)
+	surface.draw_texture_rect(COUNTER_MARK, Rect2(corner - size, size), false)
+
+
+static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
+	var type_id := str(ticket.get("type_id", ""))
+	draw_print(surface, type_id, art_frame)
 	if type_id == "crossword_corner":
 		_draw_crossword_grid(surface, ticket, art_frame)
 
