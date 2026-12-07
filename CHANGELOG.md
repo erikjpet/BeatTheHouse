@@ -6,6 +6,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Keep the Punchline’s room interactions and exit usable when midnight passes at Vince’s Swap Table.
 - Watch the ticket machine load each delivered print into its slot and see a receipt when a shipment is empty or the cabinet is full.
+- Show where room exits lead. Point at an object or turn on Names to see what it does before selecting it.
+
 - Scratch saved tickets on the home mat, then talk to Sal at the pawn shop.
   Sal pays 1 gold per $25 through $5,000, rounded up. A $10,000 win pays
   225 gold, a $15,000 win pays 250 and the $100,000 Golden Vault pays the
