@@ -17,7 +17,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Mount the ticket shelf in each home and let players scratch tickets straight from an opened pack.
+- [x] Give each home its own ticket shelf mount. Scratch an exposed pack pull immediately and bring the next untouched ticket to the mat after filing.
 
 - [x] Give the five pack-exclusive scratch games their own reveal symbols, prize keys and play-field artwork.
 
