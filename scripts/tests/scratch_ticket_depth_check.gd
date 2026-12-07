@@ -212,24 +212,44 @@ func test_market(app, run: RunState, id: String) -> void:
 
 
 func test_windows(game: ScratchTicketsGame, run: RunState, machine: Dictionary, env: Dictionary) -> void:
-	var found_delivery := false
-	var found_dry := false
-	for i in 24:
+	var witnessed := {}
+	var tested_full := false
+	for i in 96:
+		var full := witnessed.has(2) and not tested_full
 		for slot: Dictionary in machine.stock:
-			slot.remaining = 0
+			slot.remaining = slot.capacity if full else 0
 		machine.line = "front"
 		run.narrative_flags.erase("scratch_schedules")
 		run.game_clock_minutes = int(machine.next_restock_absolute_minute)
-		game.advance_line(run, env, 0.001, true, 0)
+		# A room refresh and a cabinet tick may encounter the same boundary in either order.
+		if i % 2 == 0:
+			game._ensure_machine_state(run, env, true)
+		game.advance_line(run, env, 0.001, true, 1100)
+		var view := game.surface_state(run, env)
+		var loaded: Array = view.restock_slots
+		check(view.restock_started_msec == 1100 and loaded.size() == machine.last_restock_stocked_count, "Attending a window missed its committed shipment")
+		for index in machine.stock.size():
+			var slot: Dictionary = machine.stock[index]
+			check(slot.remaining == (slot.capacity if full else loaded.count(index)), "Delivery receipt disagreed with shelf stock")
+		var event_count := int(machine.restock_event_count)
+		game.advance_line(run, env, 0.001, true, 1300)
+		check(machine.restock_event_count == event_count and machine.restock_started_msec == 1100, "Repeated tick stocked or announced one window twice")
 		if int(machine.last_restock_stocked_count) > 0:
-			found_delivery = true
 			check(str(machine.last_delivery).contains("Restocked") and not FoundationHudViewModel.ticket_schedule(run).is_empty(), "Delivery did not light a slot and teach the schedule")
 		else:
-			found_dry = true
 			check(str(machine.last_delivery).is_empty() and FoundationHudViewModel.ticket_schedule(run).is_empty(), "A dry window revealed the schedule")
-		if found_delivery and found_dry:
+		if full:
+			tested_full = int(machine.last_restock_scheduled_count) > 0
+		else:
+			witnessed[loaded.size()] = true
+		if witnessed.size() == 3 and tested_full:
 			break
-	check(found_delivery and found_dry, "Could not exercise wet and dry restock windows")
+	check(witnessed.size() == 3 and tested_full, "Missing an empty, single, double or full-cabinet delivery case")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var room := restored.current_environment
+	var continued := game.surface_state(restored, room, game.restored_surface_ui_state(restored, room))
+	check(continued.restock_started_msec < 0 and continued.restock_event_count == machine.restock_event_count, "Continue replayed or lost the last supply check")
 
 
 func test_rewards(app) -> void:
