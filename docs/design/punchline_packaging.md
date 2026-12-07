@@ -47,13 +47,25 @@ The [ticket plates](../../assets/art/scratch_tickets/layers/) supply the same fu
 
 | Set and visual treatment | Texture | Canvas | Registration |
 | --- | --- | --- | --- |
-| Roadside Lottery · hand-painted motor posters | `mile_marker.webp` | 1872 × 840 | Two-Fer |
-| Roadside Lottery · pit-lane racing poster | `pit_stop_gold.webp` | 1053 × 1494 | Tic Tac Gold |
-| Neon Nights · motor-lodge tube sign | `neon_sevens.webp` | 1053 × 1494 | Lucky 7s |
-| Neon Nights · cocktail-lounge sign | `last_call.webp` | 1872 × 840 | Two-Fer |
-| Sunday Edition · engraved cinema supplement | `double_feature.webp` | 1872 × 840 | Two-Fer |
+| Roadside Lottery · night-bus transfer | `mile_marker.webp` | 1872 × 840 | Two-Fer |
+| Roadside Lottery · forecourt meter | `pit_stop_gold.webp` | 1053 × 1494 | Tic Tac Gold |
+| Neon Nights · Punchline marquee | `neon_sevens.webp` | 1053 × 1494 | Lucky 7s |
+| Neon Nights · stage microphone | `last_call.webp` | 1872 × 840 | Two-Fer |
+| Sunday Edition · two-reel listings cut | `double_feature.webp` | 1872 × 840 | Two-Fer |
 
 Keep the canvas upright and use the matching template’s normalized `art_rect` and `shape` in [scratch_ticket_regions.json](../../data/games/scratch_ticket_regions.json) to position each printed well. Carry the illustration to the edge and keep the title, play instructions and payout legend clear of these wells. Leave the bottom center available for the result stamp. Godot supplies the silver coating, numbers, symbols, finish and validation stamp. Check an untouched ticket in the hand, scratch a stroke across a well on the mat, then inspect the revealed result at normal play size.
+
+### House print system
+
+The standalone Punchline prototypes are the packaging masters. Match their mastheads and edition inks. On the ticket, use a recognizable object from the game. The Roadside plates use a transfer’s punched ticks and road stripes. Neon uses a dark club stub, single-line tube lettering and a fan of stage light. Sunday uses a serif listings headline, a two-reel cut and a security rosette. The [B/H counter die](../../assets/art/scratch_tickets/counter_mark.svg) signs all twelve ticket faces and the end of every edition slip. Its clipped rule identifies the claim end.
+
+Working from top to bottom, reserve the price and top prize, collection masthead, ticket title and object, play instruction, registered scratch windows, payout legend and validation stub. The seven machine illustrations already use this order. Keep the game’s prices, bonus conditions and payout values authoritative. The renderer draws the live claim stamp in the middle of the stub.
+
+**Creating a print.** The [print catalog](../../data/games/scratch_print_catalog.json) contains the display names, stable IDs, set membership, four press inks, lettering treatment, source drawing and form number. Keep released IDs and numeric collection codes stable for existing saves. A ticket rename changes its catalog name and regenerated plate. A set rename also needs its masthead and any package plates bearing that name. Clear the optional masthead filename to typeset the set name directly on generated tickets. For a new ticket, copy an entry, give it a new ID and form number, select the gameplay die, and add its ID to the collection’s title list. Preserve existing title ordering and append new entries. Confirm binder and collation capacity before expanding a shipped set.
+
+Draw a subject in a 320 × 160 front-facing SVG using the four swatches in the [editable motif folder](../../tools/scratch_prints/motifs/). The print program maps these to the collection inks. Select a motif and update the caption in the catalog. The available information layouts are matching symbols, tic-tac-toe and winning numbers. An artist can also paint directly over the exported WebP on the same die.
+
+With Python, Pillow 10.3 and resvg-py 0.5 installed, run `python tools/scratch_prints/render.py mile_marker` from the project root. Omit the ID to regenerate all pack-exclusive plates. The program needs no system fonts. Use `--catalog <copy.json> --output-dir <preview-directory>` for a reversible proof. Godot loads the shipped WebP and JSON without the authoring tools.
 
 ## Check an edit in game
 

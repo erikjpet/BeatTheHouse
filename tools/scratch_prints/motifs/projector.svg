@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" width="320" height="160">
+<!-- Two-reel projector in cut newsprint, with a printed strip of sprocket holes. -->
+<path fill="#dc5534" d="m193 81 114-35-2 72-111-21z"/>
+<g fill="none" stroke="#182c29" stroke-width="1.5"><path d="m231 81 63-20m-51 28 60-9m-64 15 58 4"/></g>
+<path fill="#182c29" d="m62 112 30-31-9-28 14-3 15 27 32-2 22-44 11 7-22 43 31 7 3 13-14 21-65 14-36-8z"/>
+<g fill="#738c71" stroke="#182c29" stroke-width="5"><circle cx="83" cy="44" r="31"/><circle cx="155" cy="35" r="28"/></g>
+<g fill="#f3dfb8" stroke="#182c29" stroke-width="2"><circle cx="83" cy="44" r="25"/><circle cx="155" cy="35" r="22"/></g>
+<g fill="#182c29"><ellipse cx="83" cy="29" rx="5" ry="7"/><ellipse cx="69" cy="44" rx="7" ry="5"/><ellipse cx="83" cy="59" rx="5" ry="7"/><ellipse cx="97" cy="44" rx="7" ry="5"/><circle cx="83" cy="44" r="4"/><ellipse cx="155" cy="22" rx="4" ry="6"/><ellipse cx="142" cy="35" rx="6" ry="4"/><ellipse cx="155" cy="48" rx="4" ry="6"/><ellipse cx="168" cy="35" rx="6" ry="4"/><circle cx="155" cy="35" r="3"/></g>
+<path fill="#f3dfb8" d="m76 99 24-14 49-4 15 9-7 26-57 14-22-9z"/>
+<path fill="#738c71" d="m81 102 19-7 1 30-17-8z"/><path fill="#182c29" d="m106 98 43-8-1 18-42 10z"/>
+<g fill="none" stroke="#f3dfb8" stroke-width="2"><path d="m111 100 30-6m-29 10 29-6m-29 10 29-6"/></g>
+<path fill="#182c29" d="m161 87 15-4v-6l19-5 10 7v24l-15 4-10-3v-4l-20 4z"/>
+<path fill="#738c71" d="m181 80 13-3v20l-12 4z"/>
+<path fill="#182c29" d="m97 126 14 1-6 13 51-9-7-10 13-2 13 16-79 19-16-4z"/>
+<path fill="#182c29" d="M20 130q11-22 33-16l16 7-4 9-16-7q-14-3-23 13z"/>
+<path fill="none" stroke="#f3dfb8" stroke-dasharray="3 4" stroke-width="2" d="M23 132q12-22 30-14l14 6"/>
+</svg>

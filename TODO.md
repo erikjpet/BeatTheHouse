@@ -11,7 +11,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [x] Illustrate the five pack-exclusive ticket faces in their collection styles and register the foil to each print.
+- [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.
 
 - [x] On Continue, clear fully revealed blanks and stale copies from the wallet, and keep unpaid winners available at Vince’s table.
 

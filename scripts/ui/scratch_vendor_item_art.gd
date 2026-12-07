@@ -59,10 +59,8 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
 	var type_id := str(item.get("type_id", ""))
-	var texture := Background.texture_for(type_id)
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
-	if texture:
-		surface.draw_texture_rect(texture, fitted, false)
+	Background.draw_print(surface, type_id, fitted)
 	Finish.ticket(surface,item,fitted,still)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
