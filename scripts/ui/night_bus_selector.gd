@@ -83,7 +83,7 @@ func _ready() -> void:
 	_update_clock()
 	destination = _label(platform, Rect2(858, 310, 387, 52), "", 23, PAPER)
 	destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	board_sign = _button(platform, Rect2(897, 545, 294, 40), "Board this bus  →", 20)
+	board_sign = _button(platform, Rect2(897, 545, 294, 40), "Board this bus", 20)
 	board_sign.pressed.connect(_board)
 	boarding.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	boarding.add_theme_stylebox_override("hover", _frame(Color("#ffcf7910"), AMBER, 2))
@@ -245,13 +245,17 @@ func show_stop(options: OptionButton) -> void:
 		return
 	if selected_stop != index:
 		if selected_stop >= 0:
-			(stops.get_child(selected_stop).get_node("Stamp") as Label).text = "%02d" % (selected_stop + 1)
+			var old_stamp: Label = stops.get_child(selected_stop).get_node("Stamp")
+			old_stamp.text = "%02d" % (selected_stop + 1)
+			old_stamp.size.x = 41
 		selected_stop = index
 		page = floori(index / float(PER_RACK))
 		_display_rack()
 	var card := stops.get_child(index) as Button
 	card.set_pressed_no_signal(true)
-	(card.get_node("Stamp") as Label).text = "✓ %02d" % (index + 1)
+	var stamp: Label = card.get_node("Stamp")
+	stamp.text = "%02d  /  Selected" % (index + 1)
+	stamp.size.x = 106
 	destination.text = options.get_item_text(index)
 	board_sign.accessibility_name = "Board the bus to " + destination.text
 	boarding.accessibility_name = board_sign.accessibility_name

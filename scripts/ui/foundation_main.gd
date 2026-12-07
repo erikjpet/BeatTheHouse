@@ -12728,7 +12728,7 @@ func _refresh_environment_test_identity_options() -> void:
 	var placement_pass := _environment_test_placement_pass_active()
 	environment_test_scenario_option.clear()
 	if not placement_pass:
-		_environment_test_add_option(environment_test_scenario_option, "Normal Run Selection", "__default")
+		_environment_test_add_option(environment_test_scenario_option, "Usual room scenario", "__default")
 	_environment_test_add_option(environment_test_scenario_option, "Base / No Scenario", "__none")
 	for scenario_value in library.scenarios_for_archetype(archetype_id):
 		if typeof(scenario_value) != TYPE_DICTIONARY:
@@ -12745,7 +12745,7 @@ func _refresh_environment_test_identity_options() -> void:
 	var archetype := library.environment_archetype(archetype_id)
 	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
 	if layers.is_empty() or not placement_pass:
-		var entrance_label := "Main room" if placement_pass else "Scenario / Normal Entrance"
+		var entrance_label := "Main room" if placement_pass else "Usual entrance"
 		_environment_test_add_option(environment_test_layer_option, entrance_label, "")
 	var ordered_layer_ids: Array = []
 	ordered_layer_ids.assign(layers.keys())
@@ -13056,7 +13056,7 @@ func open_environment_test_menu() -> void:
 	environment_test_menu.visible = true
 	environment_test_menu.move_to_front()
 	if in_run:
-		environment_test_back_button.text = "←  Resume room"
+		environment_test_back_button.text = "Resume room"
 	else:
 		if settings_menu != null:
 			settings_menu.visible = false
@@ -13070,7 +13070,7 @@ func open_environment_test_menu() -> void:
 			start_menu_controls.visible = false
 		if start_menu_intro != null:
 			start_menu_intro.visible = false
-		environment_test_back_button.text = "←  Back to title"
+		environment_test_back_button.text = "Back to title"
 	_refresh_environment_test_identity_options()
 	environment_test_menu.reduced_motion = _reduce_motion_enabled()
 	var initial := environment_test_menu.initial_focus()
