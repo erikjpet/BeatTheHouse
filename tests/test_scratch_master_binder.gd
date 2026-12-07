@@ -139,7 +139,8 @@ func _run() -> void:
 	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
 	await _check_scratched_pockets(app,service)
-	app.free()
+	app.queue_free()
+	await process_frame
 	quit(1 if failures else 0)
 
 
