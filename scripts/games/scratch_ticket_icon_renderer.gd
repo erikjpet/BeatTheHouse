@@ -27,6 +27,12 @@ const SYMBOLS := {
 }
 
 
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
+const MATCH_DIES := ["CLOVER", "BELL", "STAR", "2FER"]
+const PIT_DIES := {"MISS": 3, "GOLD": 4, "DUST": 5}
+static var _reveal_sheets: Dictionary = {}
+
+
 const SYMBOL_INSET := 0.92
 
 
@@ -40,6 +46,9 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 	var trim := Color(str(palette.get("trim", "#f5c843")))
 	var spots: Array = ticket.get("spots", []) if typeof(ticket.get("spots", [])) == TYPE_ARRAY else []
 	var regions: Array = ticket.get("scratch_regions", []) if typeof(ticket.get("scratch_regions", [])) == TYPE_ARRAY else []
+	var type_id := str(ticket.get("type_id", ""))
+	var layout := Series.layout(type_id)
+	var sheet := _reveal_sheet(type_id)
 	for region_value in regions:
 		if typeof(region_value) != TYPE_DICTIONARY:
 			continue
@@ -50,7 +59,8 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 		var spot: Dictionary = (spots[spot_index] as Dictionary).duplicate(false)
 		spot["content_split"] = region.get("content_split", [])
 		var rect := RegionModelScript.rect_for(region, art_frame)
-		_paint_result_icon(surface, str(ticket.get("type_id", "")), spot, rect, ink, accent, trim)
+		if sheet == null or not _paint_print_reveal(surface, layout, sheet, spot, rect):
+			_paint_result_icon(surface, layout, spot, rect, ink, accent, trim)
 	if bool(ticket.get("result_ready", false)):
 		_paint_validation_result(surface, ticket, art_frame, ink, accent, trim)
 
@@ -72,8 +82,52 @@ static func _paint_validation_result(surface, ticket: Dictionary, art_frame: Rec
 	surface.surface_label_centered(text, stamp.grow(-4.0), clampi(int(stamp.size.y * 0.48), 7, 12), Color("#fff8df"))
 
 
-static func _paint_result_icon(surface, type_id: String, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, trim: Color) -> void:
-	match preload("res://scripts/core/scratch_pack_series.gd").layout(type_id):
+static func _reveal_sheet(type_id: String) -> Texture2D:
+	if not _reveal_sheets.has(type_id):
+		var design: Dictionary = Series.PRINTS.get(type_id, {})
+		var filename := str(design.get("reveal_sheet", ""))
+		_reveal_sheets[type_id] = load("res://assets/art/scratch_tickets/reveal_symbols/" + filename) if not filename.is_empty() else null
+	return _reveal_sheets[type_id] as Texture2D
+
+
+# A press sheet is one row of equal cells. Fit each die without distorting its silhouette.
+static func _draw_die(surface, sheet: Texture2D, column: int, columns: int, field: Rect2) -> void:
+	var cell := Vector2(sheet.get_width() / float(columns), sheet.get_height())
+	var fitted := cell * minf(field.size.x / cell.x, field.size.y / cell.y)
+	var dest := Rect2(field.get_center() - fitted * 0.5, fitted)
+	surface.draw_texture_rect_region(sheet, dest, Rect2(Vector2(column * cell.x, 0), cell))
+
+
+static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot: Dictionary, rect: Rect2) -> bool:
+	match layout:
+		"two_fer":
+			var index := MATCH_DIES.find(str(spot.get("symbol", "")))
+			if index < 0:
+				return false
+			_draw_die(surface, sheet, index, MATCH_DIES.size(), rect)
+		"tic_tac_gold":
+			var mark := str(spot.get("mark", "MISS"))
+			var die := posmod(int(spot.get("variant", 0)), 3) if mark == "WIN" else int(PIT_DIES.get(mark, 3))
+			_draw_die(surface, sheet, die, 6, rect)
+		"lucky_7s":
+			var digits := str(int(spot.get("number", 0)))
+			var player := str(spot.get("role", "")) == "your_number"
+			var window := _content_rect(rect, spot, "number") if player else rect
+			var size := Vector2(window.size.x * 0.78, window.size.y * 0.82)
+			var left := window.get_center() - size * 0.5
+			var width := size.x / digits.length()
+			for i in digits.length():
+				_draw_die(surface, sheet, int(digits[i]), 10, Rect2(left + Vector2(width * i, 0), Vector2(width, size.y)))
+			if player:
+				var prize := _content_rect(rect, spot, "prize")
+				surface.surface_label_centered("$%d" % int(spot.get("prize", 0)), prize, clampi(int(prize.size.y * 0.8), 5, 12), Color("#fff3c9"))
+		_:
+			return false
+	return true
+
+
+static func _paint_result_icon(surface, layout: String, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, trim: Color) -> void:
+	match layout:
 		"two_fer":
 			_paint_two_fer_symbol(surface, str(spot.get("symbol", "")), rect, ink, accent, trim)
 		"lucky_7s":

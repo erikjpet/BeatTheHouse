@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="80" viewBox="0 0 384 80">
+  <title>Mile Marker reveal dies</title>
+  <g id="clover" transform="translate(0)">
+    <path d="M6 31L23 10H69L89 29V51L72 70H24L6 53Z" fill="#59927d" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 32L26 15 H66 L83 31M13 50 L28 65 H68" fill="none" stroke="#fff0c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M47 31 C28 6 12 30 31 40 C7 48 24 66 42 50 Q41 59 32 65 L41 68 Q51 58 52 48 C71 66 87 46 65 38 C86 22 62 9 50 28 Z" fill="#172f2b" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M48 38Q31 12 26 31Q24 39 45 41Q20 44 28 53Q35 59 48 44Q72 62 72 48Q71 40 53 40Q75 27 63 24Q55 21 48 38Z" fill="#fff0c7" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="48" cy="41" r="5" fill="#e56234" stroke="none" stroke-width="1"/>
+  </g>
+  <g id="bell" transform="translate(96)">
+    <path d="M39 8H70L74 15H62" fill="none" stroke="#172f2b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="51" cy="16" r="7" fill="#e7a94b" stroke="#172f2b" stroke-width="4"/>
+    <path d="M17 53Q25 48 30 26Q39 12 56 21Q70 27 65 44L74 56L70 63L17 60Z" fill="#e7a94b" stroke="#172f2b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M30 47Q36 23 45 25" fill="none" stroke="#fff0c7" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 53L73 56L80 62L74 66L15 63Z" fill="#e56234" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M35 65Q40 78 52 67Z" fill="#e7a94b" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M14 28L9 39M74 25L81 34" fill="none" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="star" transform="translate(192)">
+    <path d="M4 33H29L39 17H72L91 32L81 54L57 68H24L35 55H11L23 44H4Z" fill="#59927d" stroke="#172f2b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M10 37H30M17 48H31" fill="none" stroke="#fff0c7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M54 7L62 27L84 29L68 44L71 65L52 55L34 65L37 43L20 29L44 27Z" fill="#e56234" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M54 16L58 32L75 33L60 39L53 51L53 38L39 32L51 31Z" fill="#fff0c7" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="twofer" transform="translate(288)">
+    <path d="M8 25L62 7L80 55L23 71L18 62Q25 55 14 52Z" fill="#59927d" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M22 21L83 20L87 31Q77 38 88 43L84 64L21 65L16 51Q27 43 17 37Z" fill="#e56234" stroke="#172f2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M72 26V29M73 36V40M74 48V52M75 57V60" fill="none" stroke="#fff0c7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#172f2b" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#fff0c7" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>
