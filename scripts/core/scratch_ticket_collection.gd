@@ -271,17 +271,26 @@ static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
 
 static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 	var token := str(run.narrative_flags.get("scratch_run_token", ""))
+	var wallet: Dictionary = run.narrative_flags.get(Trade.WALLET, {})
 	var changed := false
 	for id in run.narrative_flags.get("scratch_loans", []):
 		if shelf.leases.get(id, "") == token:
 			continue
-		if shelf.receipts.has("%s/%s" % [token, id]) or shelf.leases.has(id) or not shelf.copies.has(id):
+		var receipt := "%s/%s" % [token, id]
+		if shelf.receipts.has(receipt) or shelf.leases.has(id) or not shelf.copies.has(id):
 			# A restored backup may predate the transfer recorded by the profile.
 			if not run.is_terminal():
 				Trade.take(run, id)
 			continue
-		shelf.leases[id] = token
-		shelf.packed.erase(id)
+		# The run is written first. While the profile half is missing, the player
+		# can unpack the ticket, redeem it, and even pack the paid keepsake again.
+		var newer_payment: bool = shelf.copies[id].get("paid", false) and not wallet.get(id, {}).get("paid", false)
+		if shelf.packed.has(id) and not newer_payment:
+			shelf.leases[id] = token
+			shelf.packed.erase(id)
+		else:
+			shelf.receipts[receipt] = true
+			Trade.take(run, id)
 		changed = true
 	return changed
 

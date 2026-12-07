@@ -30,6 +30,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 - **Scratch at home.** Rub a saved print on the mat, then talk to Sal at the pawn shop for 1 gold per $25 of printed prize, rounded up with no cap. You can also pack an unpaid winner for cash on a later run. Each physical copy pays once and can still be framed.
 
+- [x] Keep the last scratch available to retry after a failed save. Honor Sal's paid stamp if Continue resumes an interrupted ticket checkout.
+
 - [x] Give table items a clear ask or bid, identify possible pack pulls and total contents, and mark each opening grip on the wrapper. Vince explains where purchases go and when his orders reopen.
 - [x] Newly issued packs roll title and foil independently. Sealed prices account for the collection’s foil premium, and players can negotiate sealed sales as well as purchases.
 

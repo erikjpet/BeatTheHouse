@@ -284,14 +284,30 @@ func _check_home_ticket_gold() -> void:
 			var spot := ScratchTicketRegionModel.rect_for(face.scratch_regions[0], frame).get_center()
 			mat._pointer("scratch_scrub", 0, "begin", spot)
 			mat._pointer("scratch_scrub", 0, "move", spot + Vector2(6, 1))
+			DurableStore.set_debug_force_write_failure(true)
 			mat._pointer("scratch_scrub", 0, "end", spot + Vector2(6, 1))
-			mat.hide()
+			mat.put_away.pressed.emit()
+			var kept_stroke: bool = mat.visible
+			DurableStore.reset_debug_faults()
+			if not kept_stroke:
+				_fail(GAME, "putting away the mat discarded a stroke after its save failed")
+			else:
+				mat.discard_changes.get_cancel_button().pressed.emit()
+				mat.close_requested.emit()
 			service.load()
 			if Paper.Trade.condition(service.ticket_shelf().copies[id]) != "Partly scratched":
 				_fail(GAME, "the home mat lost a partial stroke on reload")
 			mat_desk.open_inventory(false)
 			mat._select(mat.ids.find(id))
-		mat.primary_button.pressed.emit()
+		if print_copy.copy_id == id:
+			mat.primary_button.pressed.emit()
+		else:
+			DurableStore.set_debug_force_write_failure(true)
+			mat.primary_button.pressed.emit()
+			DurableStore.reset_debug_faults()
+			if mat.browsing_hand or service.ticket_shelf().copies[print_copy.copy_id].get("settled", false):
+				_fail(GAME, "a failed filing discarded the finished face or claimed to have saved it")
+			mat.show_hand.pressed.emit()
 		mat.hide()
 		service.load()
 		if not service.ticket_shelf().copies[print_copy.copy_id].get("settled", false):
@@ -310,15 +326,40 @@ func _check_home_ticket_gold() -> void:
 	mat_desk.hide()
 	var shelf := service.ticket_shelf()
 	Paper.toggle(shelf, id, "packed", 1)
+	if service.save() != OK:
+		_fail(GAME, "could not save the packed winner")
+		return
 	if service.redeem_ticket_gold(offer).ok:
 		_fail(GAME, "redeemed a ticket reserved for the next run")
 	var next := RunState.new()
 	next.start_new("GOLD-CARRY")
 	next.narrative_flags.scratch_run_token = "gold-carry"
 	Paper.check_out(shelf, next, 1)
+	var slot := "scratch-checkout-recovery"
+	if app.save_service.save_run(next, slot) != OK:
+		_fail(GAME, "could not save the run's half of ticket checkout")
+		return
 	if service.redeem_ticket_gold(offer).ok or int(Paper.Trade.owned(next)[id].payout) != int(winner.payout):
 		_fail(GAME, "checked-out winner lost its cash prize or remained redeemable for gold")
-	Paper.settle(shelf, next)
+	# Lose the uncommitted profile half of checkout, then unpack to visit Sal.
+	service.load()
+	shelf = service.ticket_shelf()
+	var pending_checkout := shelf.duplicate(true)
+	if not Paper.reconcile_loans(pending_checkout, next) or pending_checkout.leases.get(id) != "gold-carry":
+		_fail(GAME, "a still-packed winner failed to resume its interrupted checkout")
+	var game: GameModule = app._game_module_for_id(GAME)
+	next.current_environment = {"id": "player_ticket_wallet", "inventory_mat": true, "game_states": {}}
+	var run_cash := next.bankroll
+	if not game.call("play_pocket_copy", next, id):
+		_fail(GAME, "could not present the packed winner for run cash")
+		return
+	var rng := next.create_rng("packed-winner")
+	var paid_cash: Dictionary = game.environment_action_command("scratch_ticket_clerk", "redeem_scratch_winners", next, next.current_environment, rng).result
+	GameModule.apply_result(next, paid_cash, rng)
+	Paper.settle(pending_checkout, next)
+	if next.bankroll != run_cash + int(winner.payout) or Paper.gold_claims(pending_checkout).has(id):
+		_fail(GAME, "the run counter failed to pay full cash once and return a paid keepsake")
+	Paper.toggle(shelf, id, "packed", 1)
 	var jackpot := {"copy_id": "vault-jackpot", "display_name": "The Golden Vault", "type_id": "golden_vault", "edition": "Original", "settled": true, "payout": 100000}
 	Paper.remember(shelf, jackpot.copy_id, jackpot)
 	Paper.toggle(shelf, jackpot.copy_id, "frames", 3)
@@ -350,10 +391,21 @@ func _check_home_ticket_gold() -> void:
 			or int(copies["vault-jackpot"].get("redeemed_gold", 0)) != 4000 or not service.ticket_shelf().frames.has("vault-jackpot") \
 			or int(copies["old-receipt"].redeemed_gold) != 12 or int(service.presentation_snapshot().gold_balance) != balance + expected + 4000 or app.run_state.bankroll != cash_before:
 		_fail(GAME, "Sal's payout did not survive reload with the right balance, stamps, frames and run cash")
+	for repack in [false, true]:
+		var recovered_shelf := service.ticket_shelf().duplicate(true)
+		if repack: Paper.toggle(recovered_shelf, id, "packed", 1)
+		var interrupted := app.save_service.load_run(slot) as RunState
+		Paper.reconcile_loans(recovered_shelf, interrupted)
+		Paper.remove_returned_copies(recovered_shelf, interrupted)
+		var stale: Dictionary = Paper.Trade.owned(interrupted).get(id, {})
+		if not stale.is_empty() and not stale.get("paid", false):
+			_fail(GAME, "Continue restored a cashable copy after Sal paid gold (repacked=%s)" % repack)
+		Paper.settle(recovered_shelf, interrupted)
+		if not recovered_shelf.copies.get(id, {}).get("paid", false):
+			_fail(GAME, "returning an interrupted checkout erased Sal's stamp")
 	Paper.toggle(service.ticket_shelf(), id, "packed", 1)
 	next.narrative_flags.scratch_run_token = "gold-paid"
 	Paper.check_out(service.ticket_shelf(), next, 1)
-	var game: GameModule = app._game_module_for_id(GAME)
 	if game.call("play_pocket_copy", next, id):
 		_fail(GAME, "a paid keepsake could go back on a cash counter")
 	var stored := RunState.compact_portable_ticket_state(GAME, {"last_settled_ticket": receipt}, true)

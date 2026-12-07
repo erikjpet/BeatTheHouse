@@ -40,6 +40,7 @@ var home_copy := ""
 var cash := Button.new()
 var heading := Label.new()
 var put_away := Button.new()
+var discard_changes := ConfirmationDialog.new()
 var primary_action := ""
 var last_hint := ""
 
@@ -85,7 +86,7 @@ func install(app) -> void:
 	MatStyle.button(put_away)
 	Art.apply_control_icon(put_away,"close","Put away scratch mat",20,true)
 	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
-	put_away.pressed.connect(hide)
+	put_away.pressed.connect(_put_away)
 	picker.add_child(put_away)
 	picker.custom_minimum_size.y = maxf(show_hand.get_combined_minimum_size().y,put_away.get_combined_minimum_size().y)
 	playfield.texture = preload("res://assets/art/scratch_tickets/lottery_mat.webp")
@@ -158,7 +159,15 @@ func install(app) -> void:
 	footer.add_child(primary_button)
 	for action: Button in [cash,next_pull,primary_button]:
 		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
-	close_requested.connect(hide)
+	discard_changes.title = "Put away without saving?"
+	discard_changes.dialog_text = "Your last scratch could not be saved. Keep the mat open to retry, or discard the unsaved changes."
+	discard_changes.ok_button_text = "Discard changes"
+	discard_changes.cancel_button_text = "Keep scratching"
+	discard_changes.confirmed.connect(func():
+		home_copy = ""
+		hide())
+	add_child(discard_changes)
+	close_requested.connect(_put_away)
 	window_input.connect(_window_input)
 	app.get_viewport().size_changed.connect(_resize_if_open)
 	visibility_changed.connect(_visibility)
@@ -171,7 +180,7 @@ func _window_input(event: InputEvent) -> void:
 		if seal.visible: _return_to_hand()
 		elif opening_scroll.visible and opening.review>=0: opening.close_review()
 		elif opening_scroll.visible and not opening.complete: opening.finish()
-		elif browsing_hand: hide()
+		elif browsing_hand: _put_away()
 		else: _return_to_hand()
 
 
@@ -660,7 +669,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 		if not browsing_hand: _return_to_hand()
 		return
 	if action=="surface_back":
-		hide()
+		_put_away()
 		return
 	if action == "open_scratch_wrapper":
 		_open_wrapper(index)
@@ -718,7 +727,12 @@ func _after_file(face: Dictionary) -> void:
 	var payout := int(receipt.payout)
 	var result := "%s · $%d won · Filed" % [receipt.display_name,payout]
 	if not _save("Finished ticket filed."):
-		_browse(status.text)
+		if home_copy.is_empty():
+			_browse(status.text)
+		else:
+			primary_button.hide()
+			status.text = "Could not save the finished ticket. Choose Show hand to retry."
+			show_hand.grab_focus()
 		return
 	if home:
 		result = "%s · Blank · 0 gold" % receipt.display_name if payout == 0 else "%s · Sal pays %d gold at the pawn shop, or pack for $%d" % [receipt.display_name, Cargo.Paper.gold_for_prize(payout), payout]
@@ -769,6 +783,16 @@ func _apply(cmd: Dictionary) -> bool:
 	return false
 
 
+func _put_away() -> void:
+	if home:
+		if not _save("Scratch mat put away.") and not home_copy.is_empty():
+			discard_changes.popup_centered()
+			discard_changes.get_cancel_button().grab_focus()
+			return
+		home_copy = ""
+	hide()
+
+
 func _visibility() -> void:
 	if not visible and game!=null and not mat.is_empty():
 		_stop_filing()
@@ -787,6 +811,7 @@ func _save(message: String) -> bool:
 	var shelf: Dictionary=host.meta_collection_service.ticket_shelf()
 	var previous: Dictionary = shelf.copies.get(home_copy, {})
 	if previous.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy):
+		home_copy = ""
 		status.text = "This ticket is no longer available on the mat."
 		return false
 	# A cached mat face must never replace the shelf's final, possibly paid, receipt.
@@ -794,6 +819,7 @@ func _save(message: String) -> bool:
 	var local: Dictionary=mat.game_states.scratch_tickets
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:
 		if not ticket.is_empty() and Trade.copy_key(host.run_state,ticket)==home_copy:
+			if previous == ticket: return true
 			shelf.copies[home_copy]=ticket.duplicate(true)
 			if host.meta_collection_service.save() != OK:
 				host.meta_collection_service.ticket_shelf().copies[home_copy] = previous
