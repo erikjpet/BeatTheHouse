@@ -15,20 +15,16 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Beat the House"
-config/name.roadside_foley="Beat the House - Roadside Sound Mat"
 config/description="A seedable casino roguelike foundation built for Steam, Android, and iOS."
 config/version="0.6.2"
 run/main_scene="res://scenes/main.tscn"
-run/main_scene.roadside_foley="res://scenes/roadside_foley.tscn"
 config/features=PackedStringArray("4.6")
 config/icon="res://icon.svg"
 
 [display]
 
 window/size/viewport_width=1280
-window/size/viewport_width.roadside_foley=1000
 window/size/viewport_height=720
-window/size/viewport_height.roadside_foley=620
 window/size/resizable=false
 window/stretch/mode="canvas_items"
 
