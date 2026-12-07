@@ -25,6 +25,7 @@ func _run() -> void:
 	root.add_child(app)
 	app.open_meta_home()
 	var service: MetaCollectionService = app.meta_collection_service
+	_check_developer_boxes(app, service)
 	var run := RunState.new()
 	run.start_new("MASTER-BINDER")
 	var shelf := service.ticket_shelf()
@@ -139,3 +140,51 @@ func _run() -> void:
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
 	app.free()
 	quit(1 if failures else 0)
+
+
+func _check_developer_boxes(app, service: MetaCollectionService) -> void:
+	app.open_settings_menu()
+	var menu: SettingsMenu = app.settings_menu
+	var picker := menu.booster_collection
+	var balance := int(service.presentation_snapshot().gold_balance)
+	var stock: Dictionary = service.ticket_shelf().sal.duplicate()
+	var granted := {}
+	for i in picker.item_count:
+		picker.select(i)
+		var series := str(picker.get_selected_metadata())
+		menu.add_booster_box.pressed.emit()
+		var bags := service.unopened_bags()
+		if bags.is_empty():
+			check(false, "The Settings button did not add a booster")
+			return
+		var box: Dictionary = bags.back()
+		check(box.get("series") == series and box.get("product") == "booster", "Wrong box for the selected collection")
+		granted[series] = int(box.instance_id)
+	check(granted.size() == Paper.Series.SETS.size() and granted.has_all(Paper.Series.SETS.keys()), "Missing booster collection")
+	menu.add_booster_box.pressed.emit()
+	var repeat: Dictionary = service.unopened_bags().back()
+	check(int(repeat.instance_id) != granted[str(picker.get_selected_metadata())], "Repeat grant reused a box")
+	app.close_settings_menu()
+	service.load()
+	check(int(service.presentation_snapshot().gold_balance) == balance, "A developer grant spent gold")
+	var saved_stock: Dictionary = service.ticket_shelf().sal
+	check(saved_stock.size() == stock.size(), "A developer grant changed Sal's catalog")
+	for sku: String in stock:
+		check(int(saved_stock.get(sku, -1)) == int(stock[sku]), "Stock changed for %s from %s to %s" % [sku, stock[sku], saved_stock.get(sku)])
+	for series: String in granted:
+		check(service.sealed_container(granted[series]).get("series") == series, "Granted box did not survive reload")
+	var box_id := int(repeat.instance_id)
+	app.ticket_desk.open()
+	var gallery = app.ticket_desk.rows.get_child(0)
+	check(gallery.bags.has(str(box_id)), "Granted box missing from the home shelf")
+	app.ticket_desk._open_product(box_id)
+	var mat = app.ticket_desk.mat
+	check(mat.seal.visible and mat.selected_wrapper == str(box_id), "Home shelf opened a different box")
+	mat.seal._box_step(1.0)
+	mat.seal._box_step(1.0)
+	var packs := service.unopened_bags().filter(func(bag): return bag.get("source_bag_instance_id") == box_id)
+	check(packs.size() == 4 and packs.all(func(bag): return bag.series == repeat.series) and service.sealed_container(box_id).is_empty(), "Opening the granted box did not produce its collection's four packs")
+	mat.hide()
+	var failed := FailedBinderSave.new()
+	var before := failed.snapshot()
+	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")
