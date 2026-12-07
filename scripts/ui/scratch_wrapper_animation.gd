@@ -70,7 +70,7 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 	match product:
 		"bundle":
 			var local := uv-grip
-			return absf(local.x)<0.44 and absf(local.y)<0.30
+			return absf(local.x-local.y*0.085)<0.19 and absf(local.y)<0.29
 		"booster":
 			if open<PEEL_END:
 				return (frame.size*(uv-grip)).length()<=maxf(16.0,frame.size.x*0.078)
