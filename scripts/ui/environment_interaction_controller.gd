@@ -2589,6 +2589,9 @@ static func home_interactable_objects(host: Variant) -> Array:
 	}))
 	var held_containers = host._held_container_item_options()
 	var storage_enabled = not held_containers.is_empty()
+	var placement_label := "Choose a container"
+	if held_containers.size() == 1:
+		placement_label = "Place %s here" % str(held_containers[0].get("display_name", "container"))
 	objects.append(host._make_interactable_object({
 		"object_id": "home_storage:place",
 		"object_type": host.CONTEXT_MODE_HOME_STORAGE,
@@ -2605,7 +2608,7 @@ static func home_interactable_objects(host: Variant) -> Array:
 		"visual_key": "home_storage",
 		"prop": "crate",
 		"icon_key": "service",
-		"available_actions": [{"id": "place_home_container", "label": "Place"}] if storage_enabled else [],
+		"available_actions": [{"id": "place_home_container", "label": placement_label}] if storage_enabled else [],
 		"confirm_action_id": "place_home_container" if storage_enabled else "",
 		"focus_rect": host._interaction_rect_for_object("home_storage:place", host.CONTEXT_MODE_HOME_STORAGE, 0),
 	}))
@@ -2926,11 +2929,11 @@ static func travel_leave_interactable_object(host: Variant) -> Dictionary:
 			"object_id": "travel:leave",
 			"object_type": host.CONTEXT_MODE_TRAVEL,
 			"source_id": "environment_library",
-			"label": "Environments",
-			"short_description": "Choose another environment practice room.",
+			"label": "Night Bus Terminal",
+			"short_description": "Choose your next practice room at the terminal.",
 			"enabled": true,
 			"disabled_reason": "",
-			"action_summary": "Open Environment Library.",
+			"action_summary": "Return to the Night Bus Terminal.",
 			"risk_summary": "No travel risk.",
 			"impact_summary": "Player attributes carry forward.",
 			"cost_summary": "Cost: 0",
@@ -2940,7 +2943,7 @@ static func travel_leave_interactable_object(host: Variant) -> Dictionary:
 			"visual_key": "travel",
 			"prop": "door",
 			"icon_key": "travel",
-			"available_actions": [{"id": "open_environment_library", "label": "Choose Environment"}],
+			"available_actions": [{"id": "open_environment_library", "label": "Go to terminal"}],
 			"confirm_action_id": "open_environment_library",
 			"focus_rect": host._interaction_rect_for_object("travel:leave", host.CONTEXT_MODE_TRAVEL, 0),
 		})

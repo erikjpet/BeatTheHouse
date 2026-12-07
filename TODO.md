@@ -2,6 +2,9 @@
 
 ## Environment test mode
 
+- [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
+- [ ] Finish five blind agent visits to the House and verify the revised exit and Storage Spot on NEXT.
+
 - [x] Choose a venue directly from the station postcard rack, adjust the trip at the counter and board the waiting bus.
 - [x] Browse the terminal departures board, print a trip ticket and board the Night Bus at the curb.
 - [x] Browse the environment catalog from the Night Bus and keep the selected trip when leaving practice.
@@ -205,8 +208,6 @@ it into Now.
 - Finish the room placement pass after the new art (19 of 75 layouts saved).
 - More object spots per room.
 - Cross-system balance review before any item change ships.
-- Five first-time players try the House from a fresh start, find a way out,
-  distinguish usable objects from readable ones, and notice when one unlocks.
 - Play a run on a real phone in landscape to check touch selection and the new
   inventory icons.
 - Act 2: the hand-off from Act 1 is saved at victory; nothing else exists.
