@@ -15,6 +15,7 @@
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
+- [x] Fit a CRT beside Vince’s table that follows the selected item and shows its last six in-game hours of market prices.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.
 
