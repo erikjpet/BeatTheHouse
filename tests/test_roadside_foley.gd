@@ -17,6 +17,8 @@ func _run() -> void:
 			_fail("Each contact bank must import as three equal mono PCM takes.")
 			return
 	_select_product(mat,0)
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
 	var seal = mat.seal
 	var bounds: Rect2 = seal._frame()
 	var seam_y: float = seal.tear.SEAM_Y
@@ -26,10 +28,10 @@ func _run() -> void:
 	recorder.set_recording_active(true)
 	_button(seal,bounds.position+bounds.size*Vector2(0.03,seam_y),true)
 	for i in range(1,16):
-		_drag(seal,bounds.position+bounds.size*Vector2(0.03+0.41*i/15.0,seam_y))
 		await create_timer(0.02).timeout
+		_drag(seal,bounds.position+bounds.size*Vector2(0.03+0.41*i/15.0,seam_y))
 	if seal.tear.progress<=0 or mat.sound.target_gain<=0 or mat.sound.friction.stream!=mat.sound.TEAR:
-		_fail("An accepted tear must drive the foil texture.")
+		_fail("An accepted tear must drive the foil texture (progress %.2f, gain %.3f, pointer %d)." % [seal.tear.progress,mat.sound.target_gain,seal.pointer])
 		return
 	_button(seal,bounds.position+bounds.size*seal.tear.tip,false)
 	if mat.sound.target_gain!=0:
@@ -58,8 +60,8 @@ func _run() -> void:
 	var b := panel.get_center()+Vector2(16,0)
 	_button(board,a,true)
 	for i in range(1,12):
-		_drag(board,a.lerp(b,i/11.0))
 		await create_timer(0.023).timeout
+		_drag(board,a.lerp(b,i/11.0))
 	if mat.sound.target_gain<=0 or mat.sound.friction.stream!=mat.sound.SCRATCH:
 		_fail("Fresh coating must drive the scratch texture.")
 		return
@@ -132,8 +134,8 @@ func _select_product(mat, index: int) -> void:
 
 func _stroke(seal, start: Vector2, movement: Vector2) -> void:
 	for i in range(1,17):
-		_drag(seal,start+movement*i/16.0)
 		await create_timer(0.018).timeout
+		_drag(seal,start+movement*i/16.0)
 
 func _try_containers(mat) -> bool:
 	var seal = mat.seal
