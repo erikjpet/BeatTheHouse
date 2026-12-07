@@ -262,6 +262,8 @@ func tick_market(run: RunState) -> void:
 	if not table_open(): return
 	if away != (Trade.Terms.trip(run)>=0) or quote_step != Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
 		_vendor_display(run)
+	else:
+		_sync_price_screen()
 
 
 
@@ -612,10 +614,25 @@ func _install_table() -> void:
 	table_view.touch.connect(_table_touch)
 	table_view.item_placed.connect(_placed)
 	inspection = host.room_focus_stage.inspection
+	table_view.price_focus_changed.connect(_sync_price_screen)
+	inspection.visibility_changed.connect(_sync_price_screen)
 	inspection.put_back.connect(step_back)
 	inspection.toggle_pile.connect(_toggle_inspected_pile)
 	inspection.discuss.connect(_discuss_inspected.bind(false))
 	inspection.other_buyers.connect(_discuss_inspected.bind(true))
+
+
+func _sync_price_screen() -> void:
+	if displayed_run == null or displayed_run != host.run_state: return
+	var id := table_view.price_focus_id
+	if inspection.visible:
+		id = inspection.item.get("id", "")
+	elif table_open():
+		var talk := displayed_run.pending_talk_event("vince_swap_offer")
+		if not talk.is_empty(): id = talk.get("context", {}).get("id", "")
+	else:
+		id = ""
+	host.room_focus_stage.price_screen.show_market(displayed_run, table_items.get(id, {}), resolver)
 
 
 func receive_vendor_return(run: RunState, watching: bool) -> void:
@@ -695,6 +712,7 @@ func close_table() -> void:
 	reviewing_pile = false
 	wallet_page = 0
 	table_view.set_browsing(false)
+	_sync_price_screen()
 	host._apply_focus_layout()
 
 
@@ -818,6 +836,7 @@ func _vendor_display(run: RunState) -> void:
 		var updated: Dictionary = table_items.get(inspection.item.id,{})
 		if updated.is_empty() or updated.side != inspection.item.side: step_back()
 		else: inspection.update_item(updated,away)
+	_sync_price_screen()
 
 
 func _box_attributes(row: Dictionary, box: Dictionary) -> void:
@@ -825,6 +844,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	if box.has("instance_id"):
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
 		if not held.is_empty(): wrapper = held
+	row.bagdef_id = wrapper.bagdef_id
 	row.series = wrapper.get("series",Collection.Series.LEGACY)
 	row.purchase_cash = wrapper.get("purchase_cash", -1)
 	row.seal_broken = Stock.Cargo.seal_broken(host.run_state,wrapper)
@@ -844,6 +864,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 
 
 func _turn_page(delta: int) -> void:
+	table_view.select_price_item("")
 	if wallet_open:wallet_page+=delta
 	else:
 		var new_page := clampi(page+delta,0,maxi(0,ceili(float(table_view.sleeves.size()) / Display.BINDER_CAPACITY)-1))
@@ -864,6 +885,7 @@ func _table_touch(kind: String,id: String) -> void:
 			if Pile.selection(host.run_state).size() >= 2 and Trade.Terms.trip(host.run_state)<0:
 				_start_table_talk("","Bulk","bulk")
 		"pile", "wallet":
+			table_view.select_price_item("")
 			var opening_pile := kind == "pile"
 			wallet_open = not wallet_open or reviewing_pile != opening_pile
 			reviewing_pile = wallet_open and opening_pile
@@ -872,6 +894,7 @@ func _table_touch(kind: String,id: String) -> void:
 		"select":
 			var item: Dictionary = table_items.get(id, {})
 			if item.is_empty(): return
+			table_view.select_price_item(id)
 			inspection.inspect(item,table_view.global_item_rect(id),Trade.Terms.trip(host.run_state) >= 0,host._reduce_motion_enabled())
 			if item.side == "Ask" and host.run_state.meta_collection_enabled_for_run():
 				var print_copy: Dictionary = host.run_state.narrative_flags.get(Trade.BINDER, {}).get(id, {})
