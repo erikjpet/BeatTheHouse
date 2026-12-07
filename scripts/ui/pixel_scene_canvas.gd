@@ -23,9 +23,9 @@ const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
 # Board coordinates shared by the mounted artwork, room guide and shelf controls.
 const HOME_TICKET_DISPLAYS := {
 	"back_alley": Rect2(211, 39, 164, 112), # Brick between the sign and the hanging lamp.
-	"motel_room": Rect2(373, 12, 132, 90), # Above the headboard, clear of the window and TV.
+	"motel_room": Rect2(436, 5, 115, 78), # Above the headboard, clear of the window and TV.
 	"apartment": Rect2(350, 14, 150, 102), # The framed-print wall over the sofa.
-	"house": Rect2(70, 38, 150, 102), # Left sitting-room wall, above the chair.
+	"house": Rect2(64, 17, 146, 98), # Left sitting-room wall, above the chair.
 }
 var ticket_monitors: TicketMarketMonitors
 var _monitor_button: Button
