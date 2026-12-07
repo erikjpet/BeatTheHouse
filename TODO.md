@@ -11,7 +11,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Check the scratch mat and Vince’s wallet after Continue, including tickets fully revealed before filing.
+- [x] On Continue, clear fully revealed blanks and stale copies from the wallet, and keep unpaid winners available at Vince’s table.
 
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
