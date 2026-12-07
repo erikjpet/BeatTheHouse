@@ -2,6 +2,7 @@ extends Control
 
 signal touch(kind: String, id: String)
 signal item_placed(id: String)
+signal price_focus_changed
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const SIZE := Vector2(1000,600)
 const TOP_MARGIN := 80.0
@@ -27,6 +28,7 @@ var away := false
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
+var price_focus_id := ""
 var keyboard_browsing := false
 var click := preload("res://scripts/ui/table_click.gd").new()
 var last_prop := {}
@@ -58,6 +60,7 @@ func set_browsing(value: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if value else Control.CURSOR_POINTING_HAND
 	hover = -1
+	select_price_item("")
 	click.reset()
 	last_prop = {}
 	if not value: turn_direction = 0
@@ -96,6 +99,7 @@ func _draw() -> void:
 	_wallet()
 	_trade_pile()
 	_draw_placement()
+	if browsing: _focus_price(hover)
 	if browsing and hover >= 0 and hover < hits.size():
 		var hit: Dictionary = hits[hover]
 		var bounds: Rect2 = hit.get("art_rect",hit.rect)
@@ -319,10 +323,28 @@ func _hit(rect: Rect2, kind: String, id: String) -> void:
 
 
 func _has_point(local: Vector2) -> bool:
+	if price_screen_rect().has_point(local): return true
 	var point := (local - _origin) / maxf(0.001,_scale)
 	if not Rect2(Vector2(0,-TOP_MARGIN), SIZE).has_point(point): return false
 	if Rect2(20,153,967,283).has_point(point): return true
 	return _seat_hit().has_point(point)
+
+
+func price_screen_rect() -> Rect2:
+	var factor := minf(size.x / SIZE.x, size.y / SIZE.y)
+	var origin := (size - SIZE * factor) * 0.5 + Vector2.DOWN * TOP_MARGIN * factor
+	return Rect2(origin + Vector2(70, -16) * factor, Vector2(288, 170) * factor)
+
+
+func _focus_price(index: int) -> void:
+	if index >= 0 and index < hits.size() and hits[index].kind == "select":
+		select_price_item(hits[index].id)
+
+
+func select_price_item(id: String) -> void:
+	if price_focus_id != id:
+		price_focus_id = id
+		price_focus_changed.emit()
 
 
 func turn_sheet(direction: int) -> void:
@@ -498,6 +520,7 @@ func resume_browsing() -> void:
 	grab_focus()
 	hover = -1
 	if not hits.is_empty(): hover = _keyboard_start()
+	_focus_price(hover)
 	queue_redraw()
 
 
@@ -532,6 +555,7 @@ func _gui_input(event: InputEvent) -> void:
 		keyboard_browsing = false
 		click.completed(event)
 		hover = _target_at(event.position) if browsing else -1
+		_focus_price(hover)
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if not browsing or hover>=0 else CURSOR_ARROW
 		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -568,6 +592,7 @@ func _gui_input(event: InputEvent) -> void:
 			else: return
 			hover = _neighbor(start,direction) if hover>=0 or not last_prop.is_empty() else start
 		last_prop = hits[hover]
+		_focus_price(hover)
 		keyboard_browsing = true
 		accessibility_description = _prop_label(last_prop)
 		accept_event()

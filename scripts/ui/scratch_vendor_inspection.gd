@@ -21,6 +21,7 @@ var pile_button := Button.new()
 var back := Button.new()
 var source := Rect2()
 var target := Rect2()
+var monitor_rect := Rect2()
 var highlighted := Rect2()
 var progress := 1.0
 var lift: Tween
@@ -87,9 +88,9 @@ var reduced_motion := false
 func inspect(row: Dictionary, from_global: Rect2, absent: bool, reduce_motion: bool) -> void:
 	reduced_motion = reduce_motion
 	source = get_global_transform().affine_inverse() * from_global
-	show()
 	update_item(row, absent)
 	_layout()
+	show()
 	if lift: lift.kill()
 	progress = 1.0 if reduce_motion or not source.has_area() else 0.0
 	if progress == 0.0:
@@ -164,15 +165,19 @@ func _layout() -> void:
 		var h := minf(305, size.y*0.54)
 		slip.size = Vector2(minf(400,size.x-24), h)
 		slip.position = Vector2((size.x-slip.size.x)*0.5,size.y-h-10)
-		target = Rect2(Vector2(20,12),Vector2(size.x-40,maxf(1,slip.position.y-24)))
+		var top_height := maxf(1, slip.position.y - 24)
+		monitor_rect = Rect2(8, 12, size.x * 0.47, top_height)
+		target = Rect2(monitor_rect.end.x + 8, 12, size.x - monitor_rect.end.x - 24, top_height)
 	else:
 		var width := minf(900, size.x*0.94)
 		var left := (size.x-width)*0.5
 		var paper_width := minf(345,width*0.49)
 		slip.size = Vector2(paper_width,minf(348,size.y-16))
 		slip.position = Vector2(left+width-paper_width,(size.y-slip.size.y)*0.5)
-		var height := minf(370,size.y*0.82)
-		target = Rect2(left,(size.y-height)*0.5,width-paper_width-24,height)
+		var art_width := width - paper_width - 24
+		var crt_height := minf(160, size.y * 0.29)
+		monitor_rect = Rect2(left, size.y - crt_height - 12, art_width, crt_height)
+		target = Rect2(left, 12, art_width, maxf(1, monitor_rect.position.y - 24))
 	queue_redraw()
 
 
