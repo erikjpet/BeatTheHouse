@@ -18,6 +18,7 @@ var hand_scroll := ScrollContainer.new()
 var seal := preload("res://scripts/ui/scratch_wrapper_seal.gd").new()
 var opening_scroll := ScrollContainer.new()
 var opening := preload("res://scripts/ui/scratch_product_opening.gd").new()
+var pending_print_discoveries := {}
 var show_hand := Button.new()
 var browsing_hand := true
 var filing: Tween
@@ -538,12 +539,15 @@ func _commit_opening() -> void:
 	if not result.ok:
 		_browse(str(result.message))
 		return
+	var discoveries: Array = result.get("discoveries", [])
 	if home:
 		host._apply_meta_environment(host.meta_session_location_id)
 		host._refresh_meta_item_interaction()
 	else:
 		_save("Opened ticket wrapper.")
-		host._save_new_print_discoveries()
+		discoveries = host._save_new_print_discoveries(result.get("tickets", []))
+	for ticket: Dictionary in discoveries:
+		pending_print_discoveries[ticket.copy_id] = ticket
 	_present_opening(bag,result)
 	host._refresh()
 
@@ -570,6 +574,11 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 
 
 func _render_opening() -> void:
+	for index in mini(opening.current + 1, opening.rewards.size()):
+		var id: String = opening.rewards[index].print_data.key
+		if pending_print_discoveries.has(id):
+			host.ticket_desk.announce_discoveries([pending_print_discoveries[id]])
+			pending_print_discoveries.erase(id)
 	filed.hide()
 	show_hand.hide()
 	cash.hide()
@@ -627,6 +636,7 @@ func _restore_inspection() -> void:
 
 
 func _clear_opening() -> void:
+	pending_print_discoveries.clear()
 	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
