@@ -296,22 +296,26 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 	if show_wallet_offer:
 		var slip := Rect2(Vector2(slot.end.x - 64, slot.get_center().y - 17), Vector2(64, 34))
 		art_slot.size.x = slip.position.x - 3 - art_slot.position.x
-		_draw_wallet_offer(slip, int(item.price))
+		_draw_wallet_offer(slip, int(item.price), int(item.get("unpaid_prize", 0)))
 	var art_rect := ItemArt.draw_on_table(self,item,art_slot,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
 
 
-func _draw_wallet_offer(slip: Rect2, price: int) -> void:
+func _draw_wallet_offer(slip: Rect2, price: int, unpaid_prize: int) -> void:
 	var font := ThemeDB.fallback_font
 	var ink := Color("#3b302a")
 	draw_rect(Rect2(slip.position + Vector2(1, 2), slip.size), Color("#342722"))
 	draw_rect(slip, Color("#efe1ba"))
 	var heading := "Vince’s bid" if price > 0 else "Vince"
 	var amount := "$%d" % price if price > 0 else ("Away" if away else "No bid")
+	if unpaid_prize > 0:
+		heading = "Unpaid prize"
+		amount = "$%d" % unpaid_prize
+	var amount_size := 16 if font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= slip.size.x - 4 else 13
 	draw_string(font, slip.position + Vector2(0, 13), heading, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 11, ink)
-	draw_string(font, slip.position + Vector2(0, 29), amount, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 16, ink)
+	draw_string(font, slip.position + Vector2(0, 29), amount, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, amount_size, ink)
 
 
 func global_item_rect(id: String) -> Rect2:
