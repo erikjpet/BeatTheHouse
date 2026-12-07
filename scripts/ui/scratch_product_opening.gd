@@ -2,6 +2,7 @@ extends Control
 
 signal opened
 signal selected(key: String)
+signal pack_gripped(key: String, pointer: int, window_point: Vector2, uv: Vector2)
 signal beat_changed
 signal sound(cue: String, receipt: String)
 
@@ -109,6 +110,19 @@ func _add_reward(data: Dictionary) -> void:
 	add_child(tile)
 	rewards.append(tile)
 	tile.pressed.connect(_choose.bind(index))
+	if data.get("product","")=="pack": tile.gui_input.connect(_grip_pack.bind(tile))
+
+
+func _grip_pack(event: InputEvent, tile: Reward) -> void:
+	if not complete or review>=0 or event.device==InputEvent.DEVICE_ID_EMULATION: return
+	var pointer: int
+	if event is InputEventScreenTouch and event.pressed and not event.canceled: pointer = event.index
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not event.canceled: pointer = -1
+	else: return
+	var art := tile.art_rect()
+	if not art.has_point(event.position): return
+	tile.accept_event()
+	pack_gripped.emit(tile.print_data.key,pointer,tile.get_global_transform()*event.position,(event.position-art.position)/art.size)
 
 
 func placements() -> Dictionary:
