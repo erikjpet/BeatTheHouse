@@ -157,7 +157,8 @@ func _case() -> void:
 		draw_rect(Rect2(card.position,Vector2(5,card.size.y)),Series.SETS[series].tint.darkened(0.28))
 		draw_string(ThemeDB.fallback_font,card.position+Vector2(5,12),Series.name_of(series),HORIZONTAL_ALIGNMENT_CENTER,card.size.x-5,12,Color("#342f2c"))
 		if index > 0: draw_line(Vector2(x-4,y+3),Vector2(x-6,266),Color("#46514a"),2)
-		var slots := [Rect2(x+52,y+18,77,41),Rect2(x+45,y+59,87,43),Rect2(x+1,y+27,44,71)]
+		# One carton bay, with the smaller bundle and pack stacked beside it.
+		var slots := [Rect2(x+92,y+18,44,43), Rect2(x-2,y+18,94,82), Rect2(x+92,y+61,44,39)]
 		for place in Stock.FORMATS.size():
 			var item_index := index * Stock.FORMATS.size() + place
 			if item_index < glass.size(): _item(glass[item_index],slots[place])
@@ -240,10 +241,10 @@ func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_pag
 
 func _wallet() -> void:
 	if wallet_open and browsing:
-		_shape([Vector2(563,167),Vector2(737,158),Vector2(753,166),Vector2(915,159),Vector2(951,348),Vector2(937,364),Vector2(749,361),Vector2(562,369),Vector2(552,353)],Color("#614333"))
+		_shape([Vector2(563,114),Vector2(737,106),Vector2(753,114),Vector2(928,106),Vector2(951,348),Vector2(937,364),Vector2(749,361),Vector2(562,369),Vector2(552,353)],Color("#614333"))
 		for i in 6:
 			var index := wallet_page*6+i
-			var pocket := Rect2(581+(i%2)*177,176+floori(i/2.0)*52,143,48)
+			var pocket := Rect2(572+(i%2)*177,119+floori(i/2.0)*71,166,68)
 			draw_rect(pocket,Color("#422f2a"))
 			if index < wallet.size():
 				_item(wallet[index], pocket.grow(-4), not reviewing_pile)
@@ -263,15 +264,17 @@ func _wallet() -> void:
 
 func _trade_pile() -> void:
 	if pile.is_empty(): return
-	var mat := Rect2(550,367,67,32)
+	var mat := Rect2(513,367,101,32)
 	draw_rect(mat.grow(1),Color("#242027"))
 	draw_rect(mat,Color("#53434a"))
 	var shown := mini(pile.size(),5)
+	var pile_bounds := mat
 	for i in shown:
-		var frame := Rect2(mat.position+Vector2(2+i*4,-2-i),Vector2(47,33))
-		ItemArt.draw_on_table(self,pile[pile.size()-shown+i],frame,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+		var center := mat.get_center() + Vector2((i - (shown - 1) * 0.5) * 3, -i)
+		var footprint := ItemArt.draw_on_table(self,pile[pile.size()-shown+i],center,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+		pile_bounds = pile_bounds.merge(footprint)
 	if not browsing: return
-	_hit(mat,"pile","")
+	_hit(pile_bounds,"pile","")
 	var slip := Rect2(621,365,128,36)
 	var available := pile_offer > 0 and not away
 	var heading := "Sell whole pile" if available else "Trade pile"
@@ -295,7 +298,7 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 		var slip := Rect2(Vector2(slot.end.x - 64, slot.get_center().y - 17), Vector2(64, 34))
 		art_slot.size.x = slip.position.x - 3 - art_slot.position.x
 		_draw_wallet_offer(slip, int(item.price), int(item.get("unpaid_prize", 0)))
-	var art_rect := ItemArt.draw_on_table(self,item,art_slot,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+	var art_rect := ItemArt.draw_on_table(self,item,art_slot.get_center(),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
@@ -337,6 +340,7 @@ func _has_point(local: Vector2) -> bool:
 	if price_screen_rect().has_point(local): return true
 	var point := (local - _origin) / maxf(0.001,_scale)
 	if not Rect2(Vector2(0,-TOP_MARGIN), SIZE).has_point(point): return false
+	if browsing and wallet_open and _target_at(local) >= 0: return true
 	if Rect2(20,153,967,283).has_point(point): return true
 	return _seat_hit().has_point(point)
 
@@ -445,14 +449,7 @@ func _draw_placement() -> void:
 	draw_polyline(arm,VisualStyle.DARK,20,true)
 	draw_polyline(arm,jacket,15,true)
 	draw_polyline(arm,seam,4,true)
-	var physical := ItemArt.physical_size(item)
-	var fitted := ItemArt.Regions.art_frame(slot.grow(-2),physical)
-	var start_size := physical*0.62
-	if pile != STOCK_PILE:
-		var moving: Dictionary = restock_run.narrative_flags[Layout.KEY].moving_from_case
-		start_size = ItemArt.Regions.art_frame(_featured_slot(moving.slot).grow(-2),physical).size.min(physical)
-	var draw_size := start_size.lerp(fitted.size.min(physical),travel)
-	ItemArt.draw(self,item,Rect2(pos-draw_size*0.5,draw_size),false,reduced_motion)
+	ItemArt.draw_on_table(self,item,pos,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
 	draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))
 

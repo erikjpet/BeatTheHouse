@@ -95,6 +95,27 @@ func _run() -> void:
 	desk.tick_market(run)
 	check(screen.samples[0].x == 0 and screen.samples[-1].x == now + 1, "Wrappers must keep run opening at the left edge between quote ticks.")
 	check(int(screen.samples[0].y) == screen.Cargo.market_value(run, box, desk.resolver, 0), "The wrapper opening quote must use its underlying titles at minute zero.")
+	for product in ["pack", "booster"]:
+		desk.step_back()
+		var stock: Array = fixture.glass.filter(func(row): return row.get("product", "") == product)
+		if stock.is_empty():
+			check(false, "The case is missing its " + product)
+			break
+		var item: Dictionary = stock.front()
+		if DisplayServer.get_name() == "headless":
+			desk._table_touch("select", item.id)
+		else:
+			var press := InputEventMouseButton.new()
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.global_position = fixture.global_item_rect(item.id).get_center()
+			press.position = fixture.get_global_transform().affine_inverse() * press.global_position
+			press.pressed = true
+			fixture._gui_input(press)
+			press.pressed = false
+			fixture._gui_input(press)
+		check(desk.inspection.visible and screen.item_id == item.id, "Each package must open from its own place in the case.")
+		if product == "pack": await _capture("vince-pack-inspection")
+		else: await _capture("vince-booster-inspection")
 	desk.close_table()
 	check(screen.item_id.is_empty(), "Stepping away must clear the selected item.")
 	for message in failures: push_error(message)

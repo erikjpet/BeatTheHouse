@@ -11,6 +11,7 @@ static var sealed_regions := {}
 
 # Board-space measurements. The paper band wraps two flat packs of the same length.
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
+const TABLE_SCALE := 0.64
 const STOCK := Styles.Profile.STOCK
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
@@ -95,26 +96,18 @@ static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D,
 
 # Small, flat packages on the shop table share the carton's camera. Inspection
 # still shows the face square to the player, keeping both tear tracks reachable.
-static func draw_on_table(canvas: CanvasItem, item: Dictionary, bounds: Rect2, still: bool, board: Transform2D, turn := 0.0, limit_size := true) -> Rect2:
-	if not item.get("box",false) or item.get("product","")=="booster":
-		return draw(canvas,item,bounds,limit_size,still)
+static func draw_on_table(canvas: CanvasItem, item: Dictionary, at: Vector2, still: bool, board: Transform2D) -> Rect2:
 	var dimensions := physical_size(item)
-	var fitted := Regions.art_frame(bounds,dimensions)
-	if limit_size: fitted.size=fitted.size.min(dimensions)
-	if not fitted.has_area(): return fitted
+	if not item.get("box",false) or item.get("product","")=="booster":
+		var extent := dimensions * TABLE_SCALE
+		return draw(canvas,item,Rect2(at - extent * 0.5, extent),false,still)
 	var world := dimensions/float(PACKAGE_LENGTH.booster)
 	var center := Vector2(0.5,Carton.DEPTH*0.5)
-	var width_axis := Vector2(world.x,0).rotated(turn)*0.5
-	var height_axis := Vector2(0,world.y).rotated(turn)*0.5
-	var x := Carton.project(center.x+width_axis.x,center.y+width_axis.y,0)-Carton.project(center.x-width_axis.x,center.y-width_axis.y,0)
-	var y := Carton.project(center.x+height_axis.x,center.y+height_axis.y,0)-Carton.project(center.x-height_axis.x,center.y-height_axis.y,0)
-	var screen_units := Vector2(1.0,550.0/712.0)*fitted.size.x/world.x
-	var pose := Transform2D(x*screen_units/fitted.size.x,y*screen_units/fitted.size.y,bounds.get_center())
-	var local := Rect2(-fitted.size*0.5,fitted.size)
-	var footprint := pose*local
-	var fit := minf(1.0,minf(bounds.size.x/footprint.size.x,bounds.size.y/footprint.size.y))
-	pose.x*=fit
-	pose.y*=fit
+	var x := Carton.project(center.x+world.x*0.5,center.y,0)-Carton.project(center.x-world.x*0.5,center.y,0)
+	var y := Carton.project(center.x,center.y+world.y*0.5,0)-Carton.project(center.x,center.y-world.y*0.5,0)
+	var screen_units := Vector2(1.0,550.0/712.0) * float(PACKAGE_LENGTH.booster) * TABLE_SCALE
+	var pose := Transform2D(x*screen_units/dimensions.x,y*screen_units/dimensions.y,at)
+	var local := Rect2(-dimensions*0.5,dimensions)
 	canvas.draw_set_transform_matrix(board*pose)
 	draw(canvas,item,local,false,still)
 	canvas.draw_set_transform_matrix(board)

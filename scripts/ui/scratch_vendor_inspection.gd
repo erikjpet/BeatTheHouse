@@ -180,22 +180,25 @@ func _layout() -> void:
 		slip.size = Vector2(minf(345, minf(field.size.x * 0.44, beside_monitor)), minf(348, field.size.y))
 		slip.position = Vector2(field.end.x - slip.size.x, field.get_center().y - slip.size.y * 0.5)
 		art_area.size.x = maxf(0, slip.position.x - GAP - field.position.x)
-	target = art_area
+	# Fit the largest product once so every item is inspected at the same magnification.
+	var carton := ItemArt.package_size(ItemArt.Styles.resolve("booster"))
+	var space := art_area
 	var reserved := art_area.intersection(monitor_rect.grow(GAP))
 	if reserved.has_area():
-		# A tall print usually fits beside the tube. A wide print can use the space below it.
 		var spaces := [
 			Rect2(reserved.end.x, art_area.position.y, art_area.end.x - reserved.end.x, art_area.size.y),
 			Rect2(art_area.position.x, reserved.end.y, art_area.size.x, art_area.end.y - reserved.end.y),
 			Rect2(art_area.position, Vector2(art_area.size.x, reserved.position.y - art_area.position.y)),
 		]
-		var dimensions := ItemArt.physical_size(item)
 		var best_scale := -1.0
-		for space: Rect2 in spaces:
-			var fit := minf(space.size.x / dimensions.x, space.size.y / dimensions.y)
+		for candidate: Rect2 in spaces:
+			var fit := minf(candidate.size.x / carton.x, candidate.size.y / carton.y)
 			if fit > best_scale:
-				target = space
+				space = candidate
 				best_scale = fit
+	var zoom := minf(space.size.x / carton.x, space.size.y / carton.y)
+	var extent := ItemArt.physical_size(item) * zoom
+	target = Rect2(space.get_center() - extent * 0.5, extent)
 	queue_redraw()
 
 
