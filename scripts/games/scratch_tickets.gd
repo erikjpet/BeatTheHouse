@@ -93,7 +93,8 @@ const CROSSWORD_PUZZLE_CYCLE := 140
 const CROSSWORD_LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 var _alarm_run_id := 0
 var _alarm_tick_msec := -1
-var _queue_heat_pulse_msec := -1
+const QUEUE_HEAT_PULSE_SEC := 1.5
+var _queue_heat_pulse_left := 0.0
 var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
 
@@ -110,7 +111,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	machine.erase("restock_started_msec")
 	_alarm_tick_msec = -1
-	_queue_heat_pulse_msec = -1
+	_queue_heat_pulse_left = 0.0
 	machine["watched_restock"] = int(machine.get("restock_cursor_absolute_minute", -1))
 	if str(machine.get("line","")).is_empty():
 		machine.line = "behind" if _vince_first(machine) else "front"
@@ -129,8 +130,18 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	return result
 
 
-func present_queue_heat_pulse(now_msec: int) -> void:
-	_queue_heat_pulse_msec = now_msec
+func present_queue_heat_pulse() -> void:
+	_queue_heat_pulse_left = QUEUE_HEAT_PULSE_SEC
+
+
+func queue_heat_glow(reduce_motion: bool) -> float:
+	if _queue_heat_pulse_left <= 0.0:
+		return 0.0
+	if reduce_motion:
+		return 0.8
+	var elapsed := QUEUE_HEAT_PULSE_SEC - _queue_heat_pulse_left
+	var rise := lerpf(0.25, 1.0, smoothstep(0.0, 0.26, elapsed))
+	return rise * (1.0 - smoothstep(0.65, QUEUE_HEAT_PULSE_SEC, elapsed))
 
 
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
@@ -202,7 +213,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"feeder_ready": bool(machine.get("feeder_ready", false)),
 		"queue_heat": run_state.suspicion_level() if run_state != null else 0,
 		"alarm_tick_msec": _alarm_tick_msec if queue_alarm else -1,
-		"queue_heat_pulse_msec": _queue_heat_pulse_msec if queue_alarm else -1,
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -298,7 +308,9 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 	if str(state.get("surface_renderer", "")) != "scratch_tickets":
 		return false
 	if not state.get("inventory_mat",false):
-		MachineRendererScript.draw(surface, state)
+		var watching := not str(state.get("line", "")).is_empty()
+		var glow := queue_heat_glow(bool(state.get("scratch_reduce_motion", false))) if watching else 0.0
+		MachineRendererScript.draw(surface, state, glow)
 		return true
 	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
 	if not state.get("surface_parent_background",false):
@@ -341,7 +353,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if position == "checkout":
 				return GameModule.surface_command({"message": "Collect your tickets from the tray."})
 			_alarm_tick_msec = -1
-			_queue_heat_pulse_msec = -1
+			_queue_heat_pulse_left = 0.0
 			machine["observed_boundary"] = int(machine.get("delivery_boundary", -1))
 			machine["line"] = ("behind" if _vince_first(machine) else "front") if position.is_empty() else ""
 			_write_machine_state(environment, machine, run_state, false)
@@ -2139,6 +2151,11 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 	var changed := false
 	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
+	# Measure the pulse on the same clock as queue Heat. A room refresh can
+	# rebase the canvas clock between a milestone and its first rendered frame.
+	if at_cabinet and _queue_heat_pulse_left > 0.0:
+		_queue_heat_pulse_left = maxf(0.0, _queue_heat_pulse_left - delta)
+		changed = changed or _queue_heat_pulse_left == 0.0
 	var crossed_window := run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647))
 	if crossed_window:
 		changed = _advance_restock_schedule(run, environment, machine) or changed
