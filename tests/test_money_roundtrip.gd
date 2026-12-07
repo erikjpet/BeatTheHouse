@@ -476,7 +476,7 @@ func _check_scratched_wallet() -> void:
 	var stale: Dictionary = fresh.duplicate(true)
 	stale.merge({"id": blank.id, "copy_id": blank.copy_id}, true)
 	old.narrative_flags[Trade.WALLET][blank.copy_id] = stale
-	run.from_dict(old)
+	run.from_dict(old.duplicate(true))
 	run.current_environment = {"archetype_id":"small_underground_casino", "current_layer_id":"club"}
 	run.narrative_flags.vince_gas_phase = posmod(run.game_clock_minutes - 60, Trade.Terms.PERIOD)
 	var desk = app.ticket_desk
@@ -506,6 +506,26 @@ func _check_scratched_wallet() -> void:
 	var spent_in_wallet: bool = shown.has(winner.copy_id) or run.narrative_flags[Trade.WALLET].has(winner.copy_id) or run.inventory.has(RunState.SCRATCH_TICKET_PILE_ITEM_ID)
 	if spent_in_wallet or shown.size() != 2 or not shown.has(partial.copy_id) or not shown.has(fresh.copy_id) or run.bankroll != balance + 20 - Trade.VINCE_REDEMPTION_FEE:
 		_fail(GAME, "the paid winner remained in the wallet or Vince paid the wrong amount after Continue")
+
+	# The same interrupted reveal must preserve a winning prize exactly once.
+	var interrupted := old.duplicate(true)
+	var pile: Dictionary = interrupted.portable_ticket_piles[GAME][RunState.portable_ticket_origin_key(mat)]
+	pile.active_ticket.payout = 35
+	pile.pending_queue = [stale.duplicate(true), partial.duplicate(true)]
+	interrupted.narrative_flags[Trade.WALLET].erase(partial.copy_id)
+	run.from_dict(interrupted)
+	run.current_environment = {"archetype_id":"small_underground_casino", "current_layer_id":"club"}
+	run.narrative_flags.vince_gas_phase = posmod(run.game_clock_minutes - 60, Trade.Terms.PERIOD)
+	var recovered := Trade.vince_cash_quote(run)
+	var restored_pile := run.portable_ticket_state(GAME, mat)
+	if not recovered.get("copies", {}).has(revealed.copy_id) or restored_pile.active_ticket.get("copy_id") != partial.copy_id:
+		_fail(GAME, "Continue lost the revealed winner or dealt a finished blank from the queue")
+		return
+	balance = run.bankroll
+	Trade.cash_with_vince(run, recovered.token)
+	run.from_dict(run.to_dict())
+	if Trade.wallet_tickets(run).has(revealed.copy_id) or run.bankroll != balance + 55 - 2 * Trade.VINCE_REDEMPTION_FEE:
+		_fail(GAME, "the recovered winning prize was lost or appeared again after payment")
 
 
 func _check_home_prize_prices(service: MetaCollectionService) -> void:
