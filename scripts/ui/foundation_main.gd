@@ -1188,8 +1188,12 @@ func _input(event: InputEvent) -> void:
 		# native caret/SpinBox editing without the room's modal focus scope.
 		return
 	if environment_test_overlay != null and environment_test_overlay.visible:
+		if environment_test_menu.station == NightBusSelector.Station.DEPARTING:
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("ui_cancel"):
-			close_environment_test_menu()
+			if not environment_test_menu.consume_back():
+				close_environment_test_menu()
 			get_viewport().set_input_as_handled()
 		elif not (environment_test_seed_input.has_focus() and event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT]) and modal_focus_scope != null:
 			if modal_focus_scope.call("handle_input", event):
@@ -12578,6 +12582,10 @@ func _build_environment_test_menu(parent: Node) -> void:
 	environment_test_back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	environment_test_back_button.custom_minimum_size = Vector2(96, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	environment_test_menu.header.add_child(environment_test_back_button)
+	environment_test_menu.sheet.visibility_changed.connect(func() -> void:
+		environment_test_back_button.visible = not environment_test_menu.sheet.visible
+	)
+	environment_test_menu.terminal_cue.connect(func(cue: String) -> void: _play_environment_audio_cue(cue))
 
 	var controls := environment_test_menu.settings
 	var seed_row := HBoxContainer.new()
@@ -12598,7 +12606,7 @@ func _build_environment_test_menu(parent: Node) -> void:
 		environment_test_archetype_option.select(index)
 		_on_environment_test_archetype_selected(index)
 	)
-	environment_test_archetype_option.item_selected.connect(_on_environment_test_archetype_selected)
+	environment_test_archetype_option.item_selected.connect(environment_test_menu.choose_stop)
 	environment_test_scenario_option.item_selected.connect(_on_environment_test_scenario_selected)
 	environment_test_layer_option.item_selected.connect(_on_environment_test_layer_selected)
 
@@ -12660,13 +12668,30 @@ func _build_environment_test_menu(parent: Node) -> void:
 	environment_test_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	environment_test_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	action_row.add_child(environment_test_status_label)
-	var spawn_button := _button("Visit stop", Callable(self, "start_environment_test_session"))
-	spawn_button.name = "VisitStop"
+	var spawn_button := _button("Print ticket", func() -> void:
+		environment_test_menu.print_ticket(
+			environment_test_layer_option.get_item_text(environment_test_layer_option.selected),
+			environment_test_scenario_option.get_item_text(environment_test_scenario_option.selected)
+		)
+	)
+	spawn_button.name = "PrintTicket"
+	environment_test_menu.boarding_requested.connect(func() -> void:
+		var result := start_environment_test_session()
+		if not result.get("ok", false):
+			environment_test_menu.platform.reset_bus()
+			environment_test_menu.open_window(false)
+	)
 	spawn_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	spawn_button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#21483e"), Color("#19372e"), 1))
 	spawn_button.custom_minimum_size = Vector2(190, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	action_row.add_child(spawn_button)
 
+	for option: OptionButton in [environment_test_layer_option, environment_test_scenario_option,
+			environment_test_weather_option, environment_test_day_option, environment_test_happening_mode_option]:
+		option.item_selected.connect(environment_test_menu.trip_edited)
+	environment_test_seed_input.text_changed.connect(environment_test_menu.trip_edited)
+	for check: CheckBox in environment_test_happening_checks.values():
+		check.toggled.connect(environment_test_menu.trip_edited)
 	_populate_environment_test_archetypes()
 
 
@@ -12729,7 +12754,7 @@ func _populate_environment_test_archetypes() -> void:
 		if display_name.is_empty():
 			display_name = archetype_id.replace("_", " ").capitalize()
 		_environment_test_add_option(environment_test_archetype_option, display_name, archetype_id)
-	environment_test_menu.fill_route(environment_test_archetype_option)
+	environment_test_menu.fill_route(environment_test_archetype_option, library.environment_archetypes)
 	if environment_test_archetype_option.item_count > 0:
 		environment_test_archetype_option.select(0)
 		_refresh_environment_test_identity_options()
@@ -12895,8 +12920,7 @@ func _environment_test_next_missing_layout_id(coverage: Dictionary = {}) -> Stri
 func _refresh_environment_test_completion_presentation() -> void:
 	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
 		return
-	var venue := library.environment_archetype(_environment_test_selected_id(environment_test_archetype_option))
-	environment_test_menu.show_stop(environment_test_archetype_option, str(venue.get("visual_context", {}).get("description", "")))
+	environment_test_menu.show_stop(environment_test_archetype_option)
 	var placement_pass := _environment_test_placement_pass_active()
 	var floor_id := _environment_test_selected_id(environment_test_layer_option)
 	for index in environment_test_scenario_option.item_count:
@@ -13121,7 +13145,8 @@ func open_environment_test_menu() -> void:
 		environment_test_back_button.text = "Back"
 	environment_test_menu.visible = true
 	_refresh_environment_test_identity_options()
-	var initial: Control = environment_test_archetype_option if environment_test_menu.compact.visible else environment_test_menu.stops.get_child(environment_test_archetype_option.selected)
+	environment_test_menu.reduced_motion = _reduce_motion_enabled()
+	var initial: Control = environment_test_menu.platform.departures
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", environment_test_overlay, initial, environment_library_button)
 	else:
