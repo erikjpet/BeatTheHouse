@@ -18,21 +18,18 @@ static func draw_plate(canvas: CanvasItem, rect: Rect2, accent: Color, emphasis:
 	canvas.draw_rect(rect.grow(-0.5), Color(accent, lerpf(0.42, 0.90, emphasis) * opacity), false, 1.0)
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, actionable: bool, emphasized: bool, high_contrast: bool, opacity: float = 1.0) -> void:
+static func draw(canvas: CanvasItem, rect: Rect2, actionable: bool, emphasized: bool, high_contrast: bool, opacity: float = 1.0, readiness: float = -1.0) -> void:
 	var center := rect.get_center()
 	var radius := minf(rect.size.x, rect.size.y) * (0.34 if emphasized or high_contrast else 0.30)
 	if radius <= 0.0:
 		return
-	var color := tint(actionable, emphasized, high_contrast)
-	var rim := INK
-	color.a *= opacity
-	rim.a *= opacity
-	canvas.draw_circle(center, radius + 1.0, rim, true, -1.0, true)
-	if actionable:
-		canvas.draw_circle(center, radius, color, true, -1.0, true)
-	else:
-		var width := maxf(1.1, radius * (0.43 if high_contrast else 0.34))
-		canvas.draw_arc(center, radius - width * 0.5, 0, TAU, 32, color, width, true)
+	var fill := float(actionable) if readiness < 0.0 else readiness
+	var color := tint(false, emphasized, high_contrast).lerp(tint(true, emphasized, high_contrast), fill)
+	canvas.draw_circle(center, radius + 1.0, Color(INK, opacity), true, -1.0, true)
+	canvas.draw_circle(center, radius, Color(color, opacity), true, -1.0, true)
+	var opening := (radius - maxf(1.1, radius * (0.43 if high_contrast else 0.34))) * (1.0 - fill)
+	if opening > 0.0:
+		canvas.draw_circle(center, opening, Color(INK, opacity), true, -1.0, true)
 
 
 # Keep each marker on its owner and clear of nearby artwork.

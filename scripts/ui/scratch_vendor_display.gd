@@ -31,6 +31,7 @@ var hits: Array = []
 var hover := -1
 var price_focus_id := ""
 var keyboard_browsing := false
+var room_label_opacity := 0.0
 var click := preload("res://scripts/ui/table_click.gd").new()
 var last_prop := {}
 var restock_run: RunState
@@ -110,15 +111,15 @@ func _draw() -> void:
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
 		PixelSceneCanvas.RoomObjectGuide.draw(self, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
-		if room.showing_room_names() or Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
+		if room_label_opacity > 0.015:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var font := get_theme_default_font()
 			var text := "Swap Table · Browse"
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
 			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
 			var accent := PixelSceneCanvas.RoomObjectGuide.tint(true, true, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
-			PixelSceneCanvas.RoomObjectGuide.draw_plate(self, plate, accent, 0.65)
-			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+			PixelSceneCanvas.RoomObjectGuide.draw_plate(self, plate, accent, 0.65, room_label_opacity)
+			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Color.WHITE, room_label_opacity))
 
 
 func _shape(points: Array, tint: Color) -> void:
@@ -372,6 +373,15 @@ func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if not browsing and room != null and room.room_guides_visible():
+		var visible_label := room.showing_room_names() or Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
+		var target := float(visible_label)
+		var next := lerpf(room_label_opacity, target, 1.0 - exp(-14.0 * delta))
+		if room.reduce_motion or absf(next - target) < 0.01:
+			next = target
+		if room_label_opacity != next:
+			room_label_opacity = next
+			queue_redraw()
 	if turn_direction != 0:
 		turn_elapsed += delta
 		if turn_elapsed >= TURN_SECONDS: turn_direction = 0
@@ -498,7 +508,7 @@ func _draw_prop_label(prop: Dictionary, bounds: Rect2) -> void:
 	var width := minf(SIZE.x-16,font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+16)
 	var x := clampf(bounds.get_center().x-width*0.5,8,SIZE.x-width-8)
 	var label_rect := Rect2(x,bounds.position.y-30,width,25)
-	draw_rect(label_rect,VisualStyle.DARK_2)
+	PixelSceneCanvas.RoomObjectGuide.draw_plate(self, label_rect, PixelSceneCanvas.RoomObjectGuide.tint(true, true, VisualStyle.high_contrast_enabled), 1.0)
 	draw_string(font,label_rect.position+Vector2(8,18),caption,HORIZONTAL_ALIGNMENT_LEFT,width-12,16,VisualStyle.WHITE)
 
 

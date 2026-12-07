@@ -168,6 +168,9 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			or canvas.call("_generic_prop_has_art", canvas.call("_scene_object", rent["object_id"])):
 		push_error("Artwork-backed items and untextured home spots were not distinguished.")
 		return false
+	if not (canvas.call("_room_caption_rect", storage["object_id"]) as Rect2).has_area():
+		push_error("The room gave no inspectable example before selection.")
+		return false
 	for record: Dictionary in fixtures:
 		var offer: Dictionary = canvas.call("_scene_object", record["object_id"])
 		if offer.is_empty():
