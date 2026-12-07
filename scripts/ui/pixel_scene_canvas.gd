@@ -264,6 +264,9 @@ var drunk_effect_mode: String = "distortion"
 var last_mouse_press_msec: int = -100000
 var last_mouse_press_position: Vector2 = Vector2(-100000.0, -100000.0)
 var info_card_visual_rect: Rect2 = Rect2()
+var last_drawn_card: Dictionary = {}
+var closing_card: Dictionary = {}
+var closing_card_started := 0.0
 var info_card_visual_object_id: String = ""
 var info_card_animating := false
 var object_info_reveal_elapsed := OBJECT_INFO_REVEAL_SECONDS
@@ -5862,6 +5865,8 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	var same_visit := visit == room_guide_visit
 	room_guide_visit = visit
 	if not same_visit:
+		last_drawn_card = {}
+		closing_card = {}
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
@@ -6174,15 +6179,29 @@ func _draw_scenario_actor(rect: Rect2, object_data: Dictionary, active: bool) ->
 
 func _draw_selected_object_info() -> void:
 	var info := _selected_object_info()
-	if info.is_empty():
-		return
+	if not last_drawn_card.is_empty() and last_drawn_card.info.object_id != info.get("object_id", ""):
+		closing_card = last_drawn_card
+		closing_card_started = flicker
+		last_drawn_card = {}
+	if not closing_card.is_empty():
+		var remaining := 1.0 - smoothstep(0.0, OBJECT_INFO_REVEAL_SECONDS, flicker - closing_card_started)
+		if reduce_motion or remaining <= 0.0:
+			closing_card = {}
+		else:
+			_draw_room_info_card(closing_card.info, closing_card.rect, closing_card.opacity * remaining, closing_card.transform, false)
+	if not info.is_empty():
+		var rect := _animated_info_card_rect(info)
+		var opacity := _object_info_reveal_opacity()
+		var reveal := _object_info_reveal_transform(info, rect)
+		last_drawn_card = {"info": info, "rect": rect, "opacity": opacity, "transform": reveal}
+		_draw_room_info_card(info, rect, opacity, reveal, true)
+
+
+func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal: Transform2D, current: bool) -> void:
 	var object_data: Dictionary = info.get("object", {})
 	var expanded := bool(info.get("expanded", false))
 	var object_type := str(object_data.get("type", "item"))
 	var interaction_type := str(object_data.get("interaction_type", object_type))
-	var card := _animated_info_card_rect(info)
-	var opacity := _object_info_reveal_opacity()
-	var reveal := _object_info_reveal_transform(info, card)
 	if reveal != Transform2D.IDENTITY:
 		var base_scale := _board_base_scale()
 		var scale := base_scale * camera_zoom
@@ -6217,7 +6236,8 @@ func _draw_selected_object_info() -> void:
 		for badge: Dictionary in badge_entries:
 			var badge_rect: Rect2 = badge.get("rect", Rect2())
 			badge["rect"] = reveal * badge_rect
-		selected_info_badge_hit_entries = badge_entries
+		if current:
+			selected_info_badge_hit_entries = badge_entries
 		y += row_rect.size.y + 4.0
 	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - OBJECT_INFO_PADDING_X * 2.0) if expanded else 0.0
 	var body_bottom := card.end.y - OBJECT_INFO_BOTTOM_PADDING
@@ -6235,7 +6255,7 @@ func _draw_selected_object_info() -> void:
 			if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
 				continue
 			var detail_rect: Rect2 = entry.get("detail_rect", Rect2())
-			var hovered := button_rect.has_point(mouse_board_position)
+			var hovered := current and button_rect.has_point(mouse_board_position)
 			var selected := bool(entry.get("selected", false))
 			var button_alpha := 0.22
 			if selected:
@@ -6253,7 +6273,8 @@ func _draw_selected_object_info() -> void:
 				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 	if reveal != Transform2D.IDENTITY:
 		_scale_canvas()
-	_draw_selected_info_badge_hover_text(font, opacity)
+	if current:
+		_draw_selected_info_badge_hover_text(font, opacity)
 
 
 func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool, opacity: float) -> void:
@@ -8966,6 +8987,10 @@ func _interaction_rect_for_object(object_data: Dictionary) -> Rect2:
 	# the drawn frame so those margins cannot steal a visible neighbor's click.
 	if _is_slot_cabinet(object_data):
 		rect = _slot_cabinet_frame_rect(rect)
+	elif object_data.get("type") == "travel" and str(object_data.get("prop", "arrow")) not in ["door", "bus_stop", "payphone", "ride"]:
+		# The sign has a fixed-size face even on a small authored footprint.
+		var face := Rect2(_travel_arrow_center(rect) - Vector2(40, 14), Vector2(80, 28))
+		rect = rect.merge(face.grow(4.0))
 	if not bool(object_data.get("interactive", true)) or not rect.has_area() \
 			or is_equal_approx(_scene_object_slot_scale(object_data), 1.0):
 		return rect
@@ -10447,13 +10472,18 @@ func _draw_travel_ride(rect: Rect2, accent: Color) -> void:
 	draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.84), Vector2(rect.size.x * 0.64, 4)), Color(accent.r, accent.g, accent.b, 0.26))
 
 
+func _travel_arrow_center(rect: Rect2) -> Vector2:
+	return rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.72 - 20.0)
+
+
 func _draw_travel_arrow(rect: Rect2, accent: Color) -> void:
-	var base := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.72)
+	var center := _travel_arrow_center(rect)
+	var base := center + Vector2(0, 20)
 	draw_line(base + Vector2(-32, 18), base + Vector2(-32, -18), C_SHADOW, 4)
 	draw_line(base + Vector2(32, 18), base + Vector2(32, -18), C_SHADOW, 4)
-	draw_line(base + Vector2(-40, -20), base + Vector2(40, -20), accent, 5)
-	draw_line(base + Vector2(40, -20), base + Vector2(26, -34), accent, 5)
-	draw_line(base + Vector2(40, -20), base + Vector2(26, -6), accent, 5)
+	draw_line(center + Vector2(-40, 0), center + Vector2(40, 0), accent, 5)
+	draw_line(center + Vector2(40, 0), center + Vector2(26, -14), accent, 5)
+	draw_line(center + Vector2(40, 0), center + Vector2(26, 14), accent, 5)
 	draw_line(base + Vector2(-26, 2), base + Vector2(20, -10), C_CYAN, 3)
 
 
