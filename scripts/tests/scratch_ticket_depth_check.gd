@@ -144,9 +144,9 @@ func test_home(app, run: RunState, id: String) -> void:
 	Collection.toggle(shelf, id, "packed", 1)
 	next.narrative_flags.scratch_run_token = "last-loan"
 	Collection.check_out(shelf, next, 1)
-	Trade.take(next, id)
-	Collection.settle(shelf, next)
-	check(not shelf.copies.has(id) and not shelf.discoveries.is_empty(), "Sold loan returned or erased discovery")
+	check(shelf.leases.is_empty() and id in Collection.box_ids(shelf,true), "Returned marked loan must await filing at home")
+	service.release_shelf_copy(id)
+	check(not shelf.copies.has(id) and not shelf.discoveries.is_empty(), "Discarded copy erased discovery")
 	run.run_status = RunState.RUN_STATUS_ACTIVE
 
 

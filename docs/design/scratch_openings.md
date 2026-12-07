@@ -15,6 +15,8 @@ The reveal reads the actual finish, misprint, guaranteed-foil flag and collectib
 
 ## Directing the Roadside sound audition
 
+Players hear this mix when they open a pack, bundle or booster on the wallet or home shelf mat. The vending cabinet and the mat also play the recorded scratch texture as coating comes off. In a run, the return phrase compares the revealed paper's estimated dollar value with the recorded purchase price. At home, a purchase from Sal is priced in gold and its return resolves when the prizes are known. A package with no recorded price still gets its material and pull sounds.
+
 Open **Settings → Developer → Audition pack and scratch sounds**. Replay holds the contents and purchase price steady while the material takes vary. In the standalone Roadside Sound Mat, the music switch plays the Gas Station Casino theme. Inside the game, the audition follows the room's existing music.
 
 To build the standalone Windows audition, apply `git apply branding/roadside_foley/standalone.patch` in a separate checkout. This adds the **Roadside Sound Mat** export preset and selects its scene and window size for that feature. Export that preset in Godot. Run `git apply -R branding/roadside_foley/standalone.patch` to restore the checkout afterward. The in-game audition is available directly through Developer settings.

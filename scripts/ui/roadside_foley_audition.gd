@@ -38,12 +38,9 @@ var shorten := Button.new()
 var replay := Button.new()
 var close := Button.new()
 var prompt := Label.new()
-var slip := Timer.new()
 var tickets: Array = []
 var child_packs: Array = []
 var reduced := false
-var last_move_usec := 0
-var first_tooth := true
 var heard_finishes := {}
 
 func _draw() -> void:
@@ -130,9 +127,7 @@ func _ready() -> void:
 	seal.confirm_exposure = func():
 		if value.held.erase(Paper.wrapper_key(seal.bag)): _update_balance("Opening inner pack")
 		return true
-	seal.foil_advanced.connect(_tear)
-	seal.wrapper_advanced.connect(_wrapper_moved)
-	seal.grip_released.connect(sound.lift)
+	sound.bind_wrapper(seal)
 	seal.seal_broken.connect(_open)
 	seal.instructions_changed.connect(_show_grip_hint)
 	seal.put_back.connect(restart)
@@ -157,10 +152,6 @@ func _ready() -> void:
 		_update_balance()
 		if value.pending.is_empty(): sound.play_return(value.total()-value.paid,0.15)
 		back.grab_focus())
-	slip.one_shot = true
-	slip.wait_time = 0.07
-	add_child(slip)
-	slip.timeout.connect(func(): sound.tap(sound.SLIP,-7.5))
 	get_window().focus_exited.connect(_lost_focus)
 	restart()
 
@@ -217,8 +208,6 @@ func _prepare(wrapper: Dictionary) -> void:
 	ordinary.product = "pack"
 	ordinary.guaranteed_foil = false
 	same_pack_ask = value.ask(ordinary,resolver)
-	slip.stop()
-	sound.silence()
 	opening.clear()
 	scroll.hide()
 	board.hide()
@@ -228,8 +217,7 @@ func _prepare(wrapper: Dictionary) -> void:
 	child_packs = []
 	heard_finishes.clear()
 	revealed.clear()
-	first_tooth = true
-	last_move_usec = 0
+	sound.begin_wrapper()
 	heading.text = "Roadside Lottery"
 	seal.show()
 	seal.prepare(wrapper,reduced)
@@ -253,49 +241,17 @@ func _show_grip_hint() -> void:
 			status.text = "Peel the red seal upward, or press ↑." if seal.fraction<Seal.Wrapper.PEEL_END else "Grip the front rim and lift the lid, or press ↑."
 		_: status.text = "Keep pulling across to open, or press Enter." if seal.tear.has_cut else "Tear across from either top corner, or use ←, → or Enter."
 
-func _speed(distance: float) -> float:
-	var now := Time.get_ticks_usec()
-	var delta := clampf((now-last_move_usec)*0.000001,0.006,0.07)
-	last_move_usec = now
-	return distance/delta/2.0
-
-func _tear(distance: float) -> void:
-	if first_tooth:
-		sound.tap(sound.TOOTH,-6.0)
-		first_tooth = false
-	sound.stroke(sound.TEAR,_speed(distance),1.0,-8.5,seal.quality)
-
-func _wrapper_moved(previous: float, current: float) -> void:
-	var distance := absf(current-previous)
-	var peel_end := Seal.Wrapper.PEEL_END
-	if seal.style.seam=="bundle":
-		sound.stroke(sound.SLEEVE,_speed(distance),lerpf(1.0,0.25,current),-10.0,seal.quality)
-	elif previous<peel_end:
-		sound.stroke(sound.ADHESIVE,_speed(distance/peel_end),1.0,-9.5)
-		if current>=peel_end:
-			sound.lift()
-			sound.tap(sound.TAB_FREE,-9.0)
-			last_move_usec = 0
-	else:
-		var lift := (current-peel_end)/(1.0-peel_end)
-		sound.stroke(sound.HINGE,_speed(distance/(1.0-peel_end)),0.42+0.58*sin(PI*lift),-12.0,seal.quality)
-
 func _open() -> void:
 	var wrapper := seal.bag
 	var result: Dictionary
-	sound.lift()
+	sound.opened_wrapper()
 	value.held.erase(Paper.wrapper_key(wrapper))
-	if seal.quality>0: sound.tap(sound.FOIL_BAND,-13.0)
 	if wrapper.product=="pack":
-		sound.tap(sound.RELEASE,-9.0)
 		tickets = Paper.mint_pack(wrapper)
 		result = {"tickets":tickets}
 		status.text = "Drawing the two tickets out of the wrapper."
 		shorten.text = "Go to ticket" if picker.get_selected_metadata()=="pack" else "Show tickets"
-		slip.start()
 	else:
-		if wrapper.product=="bundle": sound.tap(sound.SLEEVE_FREE,-10.5)
-		else: sound.tap(sound.LID_STOP,-8.5)
 		result = Paper.roll_contents(wrapper,resolver,RngStream.new())
 		child_packs = result.packs
 		result.run_item = resolver.resolve_run_item(result.item)
@@ -431,7 +387,6 @@ func _update_balance(pull := "") -> void:
 func _lost_focus() -> void:
 	seal.release_grip()
 	board.release()
-	slip.stop()
 	sound.silence()
 
 func _mute() -> void:

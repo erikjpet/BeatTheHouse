@@ -148,6 +148,9 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 static func box_price(run: RunState, id: String, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
+	return wrapper_ask(run,box,resolver,minute)
+
+static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItemResolver, minute := -1) -> int:
 	return ceili(Cargo.market_value(run,box,resolver,minute)*1.2)
 
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:

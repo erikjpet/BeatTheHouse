@@ -54,7 +54,29 @@ static func normalized(value: Variant) -> Dictionary:
 					ticket["latex_mask"] = Array(bytes)
 					ticket.erase("foil_mask_deflate")
 					ticket.erase("foil_mask_size")
+	# Old saves can have marked copies in a frame or a future run's loadout.
+	for field in ["frames", "packed"]:
+		for id in shelf[field].duplicate():
+			if shelf.copies.has(id) and marked(shelf.copies[id]):
+				shelf[field].erase(id)
 	return shelf
+
+
+static func marked(ticket: Dictionary) -> bool:
+	return Trade.condition(ticket) != "Untouched"
+
+
+static func slot_state(shelf: Dictionary, key: String) -> String:
+	var id: String = shelf.binder_slots.get(key, "")
+	if shelf.copies.has(id):
+		return "Scratched" if marked(shelf.copies[id]) else "Unscratched"
+	return "Seen" if shelf.discoveries.has(key) else "Unknown"
+
+
+static func set_for_print(ticket: Dictionary) -> String:
+	for series: String in Series.SETS:
+		if ticket.get("type_id", "") in Series.titles(series): return series
+	return ""
 
 
 static func for_storage(shelf: Dictionary) -> Dictionary:
@@ -134,9 +156,9 @@ static func loose_count(shelf: Dictionary) -> int:
 	return shelf.copies.size() - shelf.binder_slots.size()
 
 
-static func box_ids(shelf: Dictionary) -> Array:
+static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
 	var filed: Array = shelf.binder_slots.values()
-	return shelf.copies.keys().filter(func(id): return id not in filed and id not in shelf.frames and not shelf.leases.has(id))
+	return shelf.copies.keys().filter(func(id): return id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
 
 
 static func page_bonus(foil: bool) -> int:
@@ -296,6 +318,7 @@ static func toggle(shelf: Dictionary, id: String, field: String, carry_capacity 
 	if entries.has(id):
 		entries.erase(id)
 		return "Removed from frame." if field == "frames" else "Unpacked."
+	if marked(shelf.copies[id]): return "File scratched tickets in a master set or discard them."
 	if entries.size() >= (FRAME_CAPACITY if field == "frames" else carry_capacity):
 		return "All six mounts are occupied." if field == "frames" else "Your loadout is full."
 	entries.append(id)
@@ -309,7 +332,7 @@ static func check_out(shelf: Dictionary, run: RunState, room: int) -> void:
 	for key in shelf.packed.duplicate():
 		if loans.size() >= room:
 			break
-		if shelf.leases.has(key) or not shelf.copies.has(key) or shelf.binder_slots.values().has(key):
+		if shelf.leases.has(key) or not shelf.copies.has(key) or shelf.binder_slots.values().has(key) or marked(shelf.copies[key]):
 			continue
 		Trade.pocket(run, shelf.copies[key].duplicate(true))
 		shelf.leases[key] = token
@@ -334,7 +357,7 @@ static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 		# The run is written first. While the profile half is missing, the player
 		# can unpack the ticket, redeem it, and even pack the paid keepsake again.
 		var newer_payment: bool = shelf.copies[id].get("paid", false) and not filed.get(id, {}).get("paid", false)
-		if shelf.packed.has(id) and not newer_payment:
+		if shelf.packed.has(id) and not newer_payment and not marked(shelf.copies[id]):
 			shelf.leases[id] = token
 			shelf.packed.erase(id)
 		else:
@@ -399,4 +422,4 @@ static func extract(shelf: Dictionary, run: RunState, id: String, capacity: int)
 		return "That copy has changed hands."
 	remember(shelf, id, Trade.identify(run, ticket))
 	shelf.receipts[receipt] = true
-	return "On your Ticket Shelf."
+	return "Choose File or Discard at the Ticket Shelf." if marked(ticket) else "On your Ticket Shelf."

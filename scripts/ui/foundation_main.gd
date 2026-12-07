@@ -3190,6 +3190,8 @@ func _play_surface_command_audio(command: Dictionary, fallback_index: int) -> vo
 	if game_surface_canvas == null:
 		return
 	_bind_game_surface_audio_authority()
+	if current_game != null and current_game.get_id() == "scratch_tickets":
+		if game_surface_canvas.play_scratch_material(command,_game_surface_audio_authority): return
 	var loop_stop := str(command.get("surface_audio_loop_stop", "")).strip_edges()
 	if not loop_stop.is_empty():
 		game_surface_canvas.surface_stop_audio_loop(loop_stop, _game_surface_audio_authority)
@@ -13502,7 +13504,7 @@ func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String
 		if feedback_amount == 0:
 			return
 		if current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets":
-			current_game.call("present_queue_heat_pulse", _current_game_surface_input_time_msec())
+			current_game.call("present_queue_heat_pulse")
 	elif heat_gain_feedback_overlay != null:
 		heat_gain_feedback_overlay.trigger(applied_amount)
 	if structured_hud != null:

@@ -17,13 +17,12 @@ const HATCH_MSEC := 1050
 const LOAD_TICKET_MSEC := 1850
 const SEAL_MSEC := 750
 const ALARM_AMBER := Color("#ffb64a")
-const QUEUE_PULSE_MSEC := 1500
 const DESIGN := Vector2(390, 478)
 const CASE := Rect2(8, 9, 362, 450)
 const LEAVE_BUTTON := {"x": 253, "y": 299, "w": 105, "h": 34}
 
 
-static func draw(surface, state: Dictionary) -> void:
+static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	surface.surface_begin_design_space(DESIGN)
 	var machine_rect := CASE
 	var pulse := 0.58 + absf(sin(float(surface.surface_flicker()) * 2.3)) * 0.34
@@ -50,7 +49,6 @@ static func draw(surface, state: Dictionary) -> void:
 	])
 	surface.draw_polygon(cabinet, [Color("#772738")])
 	surface.draw_rect(machine_rect.grow(-5), Color("#ba8d56"), false, 2)
-	var heat_glow := _queue_heat_glow(surface, state)
 	_draw_light_rails(surface, machine_rect, pulse, heat_glow)
 	_draw_marquee(surface, _marquee_rect(machine_rect), pulse)
 	_draw_camera(surface, state, Vector2(319, 39), heat_glow)
@@ -190,18 +188,6 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 	if elapsed >= 0:
 		var duration := HATCH_MSEC + load.size() * LOAD_TICKET_MSEC + SEAL_MSEC
 		surface.draw_rect(Rect2(at + Vector2(4, 42), Vector2(329.0 * elapsed / duration, 2)), ink)
-
-
-static func _queue_heat_glow(surface, state: Dictionary) -> float:
-	var started := int(state.get("queue_heat_pulse_msec", -1))
-	if started < 0:
-		return 0.0
-	var elapsed := int(surface.surface_simulation_time_msec()) - started
-	if elapsed < 0 or elapsed >= QUEUE_PULSE_MSEC:
-		return 0.0
-	if state.get("scratch_reduce_motion", false):
-		return 0.8
-	return smoothstep(0, 260, elapsed) * (1.0 - smoothstep(650, QUEUE_PULSE_MSEC, elapsed))
 
 
 static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: float) -> void:

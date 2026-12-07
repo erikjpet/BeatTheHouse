@@ -11,6 +11,7 @@ var desk
 var service: MetaCollectionService
 var shelf: Dictionary
 var box_ids: Array
+var to_file: Array
 var stock: Array
 var bags := {}
 var wall: Wall
@@ -26,6 +27,7 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	service = collection
 	shelf = service.ticket_shelf()
 	box_ids = Paper.box_ids(shelf)
+	to_file = Paper.box_ids(shelf, true)
 	var all_bags := service.unopened_bags()
 	stock = Surface.at_home(all_bags,shelf)
 	for bag: Dictionary in all_bags: bags[str(bag.instance_id)] = bag
@@ -50,7 +52,9 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	add_child(inspector)
 	_draw_shelf()
 	var id: String = desk.shelf_selection
-	if desk.shelf_selection_is_bag and bags.has(id):
+	if not to_file.is_empty():
+		_select(id if id in to_file else str(to_file.front()),false)
+	elif desk.shelf_selection_is_bag and bags.has(id):
 		_select(id,true)
 	elif not desk.shelf_selection_is_bag and (id in box_ids or id in shelf.frames or shelf.leases.has(id)):
 		_select(id,false)
@@ -68,6 +72,8 @@ func activate_fixture(storage: bool, slot: int) -> void:
 		return
 	if slot > 0 and slot <= stock.size():
 		_select(str(stock[slot-1].instance_id),true)
+	elif not to_file.is_empty():
+		_select(str(to_file.front()),false)
 	else:
 		_open_box()
 
@@ -104,6 +110,8 @@ func _draw_shelf() -> void:
 	_clear(shelf_section)
 	var head := _row(shelf_section)
 	Style.label(head,"Storage shelf",19,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	if not to_file.is_empty():
+		Style.button(head,"To file (%d)" % to_file.size(),_select.bind(str(to_file.front()),false),"paper")
 	if not stock.is_empty():
 		var find_stock := MenuButton.new()
 		head.add_child(find_stock)
@@ -154,9 +162,12 @@ func _select(id: String, sealed: bool) -> void:
 				break
 	surface.select(slot)
 	var head := _row(inspector)
-	var title := "Ticket box" if in_box else "On loan" if loaned else "Sealed stock" if sealed else "Framed print"
+	var title := "To file (%d)" % to_file.size() if not sealed and id in to_file else "Ticket box" if in_box else "On loan" if loaned else "Sealed stock" if sealed else "Framed print"
 	Style.label(head,title,23,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
 	_loan_menu(head)
+	if not sealed and id in to_file and to_file.size() > 1:
+		var index := to_file.find(id)
+		_pages(head,index,to_file.size()-1,func(delta: int): _select(str(to_file[index+delta]),false))
 	if in_box:
 		if id.is_empty():
 			Style.label(inspector,"Your ticket box is empty.",15,Style.BRASS)
@@ -248,10 +259,28 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 	if loaned:
 		desk._loan_row("ticket",id,actions)
 		return
+	if id in to_file:
+		var slot := Paper.Trade.variant_key(copy)
+		var series := Paper.set_for_print(copy)
+		var occupied: bool = shelf.binder_slots.has(slot)
+		if occupied: _text("This master-set pocket already holds a copy.")
+		if not series.is_empty():
+			desk._button(actions,"View master set" if occupied else "File in master set",desk._file_shelf_copy.bind(id))
+		if Paper.Trade.condition(copy) == "Partly scratched":
+			_text("Finish scratching to reveal the prize before filing this copy.")
+			desk._button(actions,"Finish scratching",desk._resume_print.bind(id))
+		if desk.retire_id == id and offers.has(id): _text("Discarding forfeits the unclaimed %d gold." % offers[id])
+		desk._button(actions,"Confirm discard" if desk.retire_id == id else "Discard",desk._retire.bind(id))
+		if desk.retire_id == id: desk._button(actions,"Keep copy",desk._cancel_retirement)
+		return
 	var framed: bool = id in shelf.frames
 	desk._button(actions,"Take down" if framed else "Hang print",desk._toggle.bind(id,"frames"),not framed and shelf.frames.size()>=Paper.FRAME_CAPACITY)
 	desk._button(actions,"Unpack" if id in shelf.packed else "Pack for run",desk._toggle.bind(id,"packed"))
 	if not framed and id not in shelf.packed:
+		var slot := Paper.Trade.variant_key(copy)
+		var state := Paper.slot_state(shelf,slot)
+		if state != "Unscratched" and not Paper.set_for_print(copy).is_empty():
+			desk._button(actions,"Replace scratched copy" if state == "Scratched" else "File in master set",desk._file_shelf_copy.bind(id))
 		desk._button(actions,"Confirm retirement" if desk.retire_id==id else "Retire copy",desk._retire.bind(id))
 		if desk.retire_id==id: desk._button(actions,"Keep copy",desk._cancel_retirement)
 

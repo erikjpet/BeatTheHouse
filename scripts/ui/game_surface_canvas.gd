@@ -101,6 +101,8 @@ var surface_render_elapsed_sec := 0.0
 var surface_simulation_clock_msec := 0.0
 var surface_presentation_clock_msec := 0.0
 var surface_clock_reset_pending := false
+const ScratchAudio := preload("res://scripts/ui/roadside_material_audio.gd")
+var scratch_audio: ScratchAudio
 var transient_surface_loop_deadline_msec := 0
 var transient_surface_loop_id := ""
 var environment_activity_paused := false
@@ -561,6 +563,7 @@ func _draw_max_ms() -> float:
 
 
 func stop_surface_audio() -> void:
+	if scratch_audio: scratch_audio.silence()
 	if surface_sfx_player != null:
 		surface_sfx_player.stop_all()
 	last_audio_profile_id = ""
@@ -833,6 +836,13 @@ func surface_animation_active_id(channel_id: String) -> String:
 func surface_animation_metadata(channel_id: String) -> Dictionary:
 	return JsonCoerceScript._copy_dict(_surface_animation_channel(channel_id).get("metadata", {}))
 
+
+func play_scratch_material(command: Dictionary, authority: RefCounted) -> bool:
+	if authority != _surface_audio_authority: return false
+	if not scratch_audio:
+		scratch_audio = ScratchAudio.new()
+		add_child(scratch_audio)
+	return scratch_audio.scratch_command(command)
 
 func surface_play_audio_cue(cue_id: String, context: Dictionary = {}, authority: Variant = null) -> void:
 	if authority != _surface_audio_authority:
