@@ -2,7 +2,8 @@ extends RefCounted
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
-const COLLATION := 2
+const INDEPENDENT_DRAWS := 2
+const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
@@ -12,7 +13,7 @@ const PRODUCTS := {
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
-	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns"]:
+	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals"]:
 		if not shelf.get(key) is Dictionary:
 			shelf[key] = {}
 	if str(shelf.get("profile_namespace", "")).is_empty():
@@ -109,6 +110,10 @@ static func remember(shelf: Dictionary, id: String, ticket: Dictionary) -> void:
 
 
 # A run purchase has a stable wrapper key before it receives a shelf instance number.
+static func wrapper_key(bag: Dictionary) -> String:
+	return str(bag.get("vendor_key",bag.get("instance_id","")))
+
+
 static func roll_instance(bag: Dictionary) -> int:
 	return int(bag.get("roll_instance", bag.get("instance_id", 0)))
 
@@ -128,7 +133,7 @@ static func roll_contents(bag: Dictionary, resolver: CollectionItemResolver, rng
 		"source_bag_instance_id":int(bag.get("instance_id",0)),"source_rng_seed":seed},true)
 	if bag.has("vendor_key"): rolled.source_vendor_key = bag.vendor_key
 	var parent := str(bag.get("vendor_key",bag.get("instance_id",0)))
-	var stable_keys := in_run or bag.has("vendor_key")
+	var stable_keys := in_run or bag.has("vendor_key") or bag.has("instance_id")
 	if count > 0 and stable_keys: rolled.wrapper_item_key = parent+"/item"
 	return {"definition":definition,"item":rolled,"packs":_child_packs(bag,seed,seed_text,count,parent,stable_keys)}
 
@@ -168,7 +173,7 @@ static func _pack_roll_key(bag: Dictionary) -> String:
 # Older sealed stock keeps its original titles, finishes and guarantees.
 # Independent digest draws avoid the low-bit correlation between title and ink.
 static func _pack_draw(bag: Dictionary, key: String) -> int:
-	if int(bag.get("collation",1)) < COLLATION: return RunState.text_to_seed(key)
+	if int(bag.get("collation",1)) < INDEPENDENT_DRAWS: return RunState.text_to_seed(key)
 	return key.sha256_text().left(8).hex_to_int()
 
 

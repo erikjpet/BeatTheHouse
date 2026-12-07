@@ -438,6 +438,12 @@ func _run() -> void:
 			check(is_equal_approx(partial_cut,mat.seal.fraction),"Dragging toward the starting corner advanced the tear")
 			seal_key(mat,KEY_ESCAPE)
 			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a partial tear consumed the pack")
+			check(Stock.Cargo.bid(run,cargo[foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Revealing a finish retained a sealed bid")
+			var replay := RunState.new()
+			replay.from_dict(run.to_dict())
+			replay.narrative_flags[Stock.Cargo.CARGO][foil_pack].erase("seal_broken")
+			Stock.Cargo.reconcile(app.meta_collection_service,replay)
+			check(Stock.Cargo.bid(replay,replay.narrative_flags[Stock.Cargo.CARGO][foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Rewinding the run restored a sealed bid")
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
 			mat.primary_button.pressed.emit()
 			await process_frame
@@ -649,8 +655,10 @@ func _run() -> void:
 			check(mat.seal.visible and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"The shelf opened a bundle before the sleeve was pulled")
 			await trace_pack(mat,PackedVector2Array([Vector2(0.08,0.44),Vector2(0.74,0.44)]))
 			check(mat.seal.fraction==0,"Gripping a foil crimp dragged the paper sleeve")
+			check(app.meta_collection_service.sale_quote("bag",int(bundle_id)).ok,"An untouched grip invalidated sealed resale")
 			drag_seal(mat,-0.3,true)
 			check(mat.seal.sleeve_side==-1,"The printed sleeve could not slide off the left end")
+			check(not app.meta_collection_service.sale_quote("bag",int(bundle_id)).ok,"The shelf offered gold after the glow")
 			seal_key(mat,KEY_ESCAPE)
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
 			mat.primary_button.pressed.emit()
@@ -776,6 +784,17 @@ func test_sealed_negotiation(app, original: RunState, id: String) -> void:
 	var initial := run.bankroll
 	var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
 	desk._start_table_talk(id,"Cargo","item")
+	# Continue a conversation written before sealed bids supported negotiation.
+	for pending: Dictionary in run.pending_triggered_events:
+		if pending.get("event_id")=="vince_swap_offer":
+			pending.context.erase("listed")
+			pending.context.erase("market")
+			pending.context.print_info.erase("product")
+	check(app.save_service.save_run(run,app.autosave_slot_id)==OK and app.load_foundation_run(),"Could not Continue the legacy offer")
+	run = app.run_state
+	cargo = run.narrative_flags[Stock.Cargo.CARGO]
+	desk.open_table()
+	app._refresh_talk_dock()
 	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
 	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
 	var deal: Dictionary = app.talk_dock.option.choices.front()

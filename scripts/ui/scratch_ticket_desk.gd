@@ -498,7 +498,7 @@ func step_back() -> void:
 func _toggle_inspected_pile() -> void:
 	if not table_open() or not inspection.visible: return
 	var item: Dictionary = table_items.get(inspection.item.id,{})
-	if not item.get("owned",false) or not (item.get("cargo",false) or item.get("condition","") == "Untouched"): return
+	if item.get("seal_broken",false) or not item.get("owned",false) or not (item.get("cargo",false) or item.get("condition","") == "Untouched"): return
 	var run: RunState = host.run_state
 	var ids := Pile.selection(run)
 	if ids.has(item.id): ids.erase(item.id)
@@ -622,7 +622,7 @@ func _vendor_display(run: RunState) -> void:
 	var pile := []
 	for selected: String in ids.duplicate():
 		var row: Dictionary = table_items.get(selected,{})
-		if not row.get("owned",false) or not (row.get("cargo",false) or row.get("condition","") == "Untouched"):
+		if row.get("seal_broken",false) or not row.get("owned",false) or not (row.get("cargo",false) or row.get("condition","") == "Untouched"):
 			ids.erase(selected)
 			continue
 		row.in_pile = true
@@ -638,6 +638,7 @@ func _vendor_display(run: RunState) -> void:
 	table_view.wallet=wallet
 	table_view.page=page
 	table_view.wallet_open=wallet_open
+	table_view.reviewing_pile=reviewing_pile
 	table_view.wallet_page=wallet_page
 	table_view.queue_redraw()
 	if inspection.visible:
@@ -652,11 +653,12 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
 		if not held.is_empty(): wrapper = held
 	row.series = wrapper.get("series",Collection.Series.LEGACY)
+	row.seal_broken = Stock.Cargo.seal_broken(host.run_state,wrapper)
 	row.contents = Collection.contents_label(wrapper)
 	row.edition = wrapper.get("edition","")
 	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
 	row.grade = "" if row.product=="pack" else str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
-	row.value = Stock.Cargo.market_value(host.run_state,wrapper,resolver)
+	row.value = 0 if row.seal_broken else Stock.Cargo.market_value(host.run_state,wrapper,resolver)
 	row.detail = row.contents
 	if Collection.PRODUCTS.has(row.product):
 		var titles := Collection.Series.titles(row.series)
@@ -763,10 +765,12 @@ func _live_offer(c: Dictionary) -> Dictionary:
 	var now := _reference(c.id, c.side, minute)
 	var previous := _reference(c.id, c.side, maxi(0, minute - Trade.Market.BAR_MINUTES))
 	var recent := float(now - previous) / maxi(1, previous)
-	var opening := int(c.get("market", now))
+	var opening := int(c.market) if c.has("market") else _reference(c.id, c.side, int(c.get("minute", minute)))
+	if opening <= 0: opening = now
+	var marked := int(c.get("listed", opening if c.side == "Cargo" else listed))
 	var during := float(now - opening) / maxi(1, opening)
 	var since_offer := absf(during) >= 0.12
-	return {"listed": listed, "period": int(Trade.set_for(run).period), "move": during if since_offer else recent,
+	return {"listed": listed, "marked": marked, "period": int(Trade.set_for(run).period), "move": during if since_offer else recent,
 		"window": "while we’ve been talking" if since_offer else "in the last fifteen minutes"}
 
 
@@ -864,6 +868,8 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			if offer.is_empty():
 				if absent:
 					summary += "Vince is at the gas station."
+				elif c.side=="Cargo" and Stock.Cargo.seal_broken(run,run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(c.id,{})):
+					summary += "That seal has been opened. Finish it on your scratch mat."
 				elif c.side=="Cargo" and Trade.set_for(run).used.has("sealed"):
 					summary += "I’ve filled my sealed order. Try me in %d game minutes." % (Trade.Market.SET_MINUTES-Trade.Market.elapsed_minutes(run)%Trade.Market.SET_MINUTES)
 				elif c.side=="Vince" and str(item.get("condition","")).begins_with("Winner"):
@@ -881,7 +887,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 					if dollars > run.bankroll: summary += " You’re $%d short." % (dollars-run.bankroll)
 					summary += " Open it on the scratch mat in your inventory, or keep it sealed to trade." if c.side=="Box" else " Shops pay face value while it’s untouched."
 				choices.append(offer)
-				if c.side != "Cargo" or Collection.PRODUCTS.has(item.get("product","")):
+				if c.side != "Cargo" or Collection.PRODUCTS.has(run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(c.id,{}).get("product","")):
 					var live := _live_offer(c)
 					if not live.is_empty() and not _price_talk(c,live).is_empty(): summary += " " + _price_talk(c,live)
 					choices.append(_response("haggle","Talk price"))
@@ -909,7 +915,7 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 				var proposed := maxi(1, int(live.listed) + (change if c.side in ["Vince","Cargo"] else -change))
 				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
 		else:
-			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
+			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
 			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side in ["Ask","Box"] else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
 			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side in ["Vince","Cargo"] else "Pay $%d" % deal.price, "enabled":c.side in ["Vince","Cargo"] or run.bankroll >= int(deal.price)})
 		var movement := _price_talk(c, live)
@@ -974,7 +980,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		if choice in ["bold", "modest"]: style = choice
 		var deal := {}
 		if not style.is_empty():
-			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
+			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
 			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
 		if accepting:
 			var message: String

@@ -439,6 +439,8 @@ var unlocked_travel: Array = []
 var narrative_flags: Dictionary = {}
 # Derived from the seed and the saved public order tape. Never serialized.
 var ticket_exchange_cache: Dictionary = {}
+# Profile ledger reattached on checkout or Continue; shared across save slots.
+var broken_wrapper_seals: Dictionary = {}
 var story_flags: Dictionary = {}
 var story_log: Array = []
 var story_log_archive_count: int = 0
@@ -671,6 +673,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	travel_journey_receipt = {}
 	unlocked_travel = []
 	ticket_exchange_cache = {}
+	broken_wrapper_seals = {}
 	narrative_flags = {"scratch_market_version": 4, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
 	story_flags = {}
 	story_log = []
@@ -16282,6 +16285,7 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	# sample. Older saves without heat history must not receive a fake Day-1 row.
 	game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", GAME_CLOCK_START_MINUTE)))
 	ticket_exchange_cache = {}
+	broken_wrapper_seals = {}
 	if int(narrative_flags.get("scratch_market_version", 1)) < 4 and not narrative_flags.has("scratch_exchange_start"):
 		var elapsed := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
 		narrative_flags["scratch_exchange_start"] = (elapsed / 15 + 1) * 15

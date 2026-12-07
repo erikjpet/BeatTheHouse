@@ -116,6 +116,11 @@ func _measure() -> void:
 func check_collation(failures: Array[String]) -> void:
 	const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 	var resolver := CollectionItemResolver.new()
+	var issued := Paper.metadata("pack","review-collation/0","Blue","roadside",2)
+	issued.rng_seed = "review-collation/0"
+	var pair := Paper.mint_pack(issued)
+	if pair.size()!=2 or pair[0].type_id!="mile_marker" or pair[1].type_id!="lucky_7s" or pair[0].serial!=172 or pair[1].serial!=173 or pair[0].foil or pair[1].foil:
+		failures.append("An issued version-two pack changed its titles, serials or finishes")
 	for version in [1,Paper.COLLATION]:
 		var box := Paper.metadata("booster","carry-review","Blue","roadside")
 		box.merge({"bagdef_id":9000,"rng_seed":"carry-review"})

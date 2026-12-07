@@ -17,14 +17,14 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ![Gameplay loop from a vending machine or pack through scratching, trading, framing, and packing for another run](docs/plans/scratch-ticket-gameplay-loop.png)
 
-### Open issues from the December 6 scratch audit
+### December 6 scratch audit
 
-- [ ] Restore the starting quote when continuing a sealed sale saved before wrapper haggling. The old conversation offers a counter, then fails on the missing `listed` field. Reopen the item's conversation to negotiate on the current build.
-- [ ] Give child packs from Sal and run rewards a stable identity before the player chooses where to open the parent. From one saved booster, the same foil Mile Marker was #013 at home and #451 in a run, with different collectible IDs. Preserve existing minted copies.
-- [ ] Decide when an opened seam changes resale eligibility. A quarter tear showed the foil tier, and Vince still paid the full $20 sealed bid after cancellation. Keep cancellation available before the glow reveals any private information.
-- [ ] Label the bulk review page “Trade pile.” It currently says “Your wallet,” and the purse tooltip says it returns to the binder even when it opens the wallet from the pile.
-- [ ] Pin each issued pack roll version before adding a third one. The current comparison would send saved version-two packs through the old title and foil algorithm after a version bump.
-- [ ] Measure realized holding returns on playable routes alongside quoted returns. With the same 64 seeds, only 156 of 576 opening listings fit the $100 starting bankroll while Vince was present. Travel costs, trade limits and missed sales still need an end-to-end sample.
+- [x] Continue an older sealed offer through Vince’s conversation. Recover the opening bid from the saved minute and settle an accepted counter once.
+- [x] Give each new child pack a stable identity when its parent opens. Opening the same saved booster at home or in a run yields matching ticket IDs, serials, finishes and parent records. Existing minted tickets keep their numbers.
+- [x] Save the broken seal before showing a private finish. Canceling before exposure keeps the sealed bid. After exposure the player can finish opening later, and both Vince and Sal refuse sealed resale across reloads.
+- [x] Label the bulk review page “Trade pile” and identify the purse’s destination on each page.
+- [x] Pin the version-two title and finish algorithm for issued packs. Check a fixed pair of tickets alongside the older roll rules.
+- [x] Measure cash paid and received on six standard-run table visits across five seeds. Three pack resales netted −$9, −$25 and −$12 after the inbound fare. A negotiated bundle bought for $35 and sold for $55 netted $10 after fare. Two visits found no purchase and cost $16 in fares. The four trades gained $2 before travel and all six visits cost $54 in fares.
 
 ### How it plays
 

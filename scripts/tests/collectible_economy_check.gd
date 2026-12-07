@@ -50,6 +50,17 @@ func _run() -> void:
 	var box := service.grant_bag(9000, "economy-box", Paper.metadata("booster", "economy-box", "Ivory"))
 	var pack := service.grant_bag(9000, "economy-pack", Paper.metadata("pack", "economy-pack", "Blue"))
 	var ordinary := service.grant_bag(9000, "ordinary")
+	var before_box := service.snapshot()
+	var in_run := MetaCollectionService.new()
+	in_run._store = before_box
+	in_run._rebuild_owned_instance_index()
+	var alternate := RunState.new()
+	alternate.start_new("BOX-CUSTODY")
+	alternate.narrative_flags.scratch_run_token = "box-custody"
+	in_run.pack_container(box.instance_id)
+	Cargo.check_out(in_run,alternate,1)
+	var run_packs: Array = Cargo.open_product(in_run,alternate,str(box.instance_id),resolver).packs
+	var run_pair: Array = Cargo.open_product(in_run,alternate,run_packs[0].vendor_key,resolver).tickets
 	var opened := service.open_bag(box.instance_id)
 	check(opened.get("ok", false), "Cannot open booster")
 	if not opened.get("ok", false):
@@ -57,13 +68,15 @@ func _run() -> void:
 		return
 	var child: Dictionary = opened.packs[0]
 	var prints: Array = service.open_bag(child.instance_id).tickets
+	for i in prints.size():
+		check(prints[i].copy_id==run_pair[i].copy_id and prints[i].serial==run_pair[i].serial and prints[i].source_vendor_key==run_pair[i].source_vendor_key,"Opening location changed a ticket identity")
 	var same_pack := child.duplicate(true)
 	same_pack.instance_id = 2000
 	var replay := Paper.mint_pack(same_pack)
 	for i in prints.size():
 		check(prints[i].payout == replay[i].payout and prints[i].foil == replay[i].foil and prints[i].type_id == replay[i].type_id, "Opening order changed committed contents")
 	var named := service.collectible_inventory()
-	var identity := Catalog.instance_key(named.profile_namespace, child.instance_id)
+	var identity := Catalog.instance_key(named.profile_namespace, child.vendor_key)
 	var item_assets := 0
 	var child_tickets := 0
 	for asset: Dictionary in named.assets:
@@ -282,6 +295,12 @@ func _test_reward_save_retry() -> void:
 	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, ProjectSettings.globalize_path("user://economy-reward-retry.json"))
 	var profile := FailingProfile.new()
 	check(profile.save() == OK, "Cannot create reward fixture")
+	var wrapper := {"product":"pack","vendor_key":"retry-fixture"}
+	profile.reject_next = true
+	check(not profile.break_wrapper_seal(wrapper) and not profile.ticket_shelf().broken_seals.has("retry-fixture"), "Failed save exposed the wrapper")
+	check(profile.break_wrapper_seal(wrapper), "Could not retry the seal write")
+	profile.load()
+	check(profile.ticket_shelf().broken_seals.has("retry-fixture"), "Seal exposure did not survive reload")
 	var run := RunState.new()
 	run.start_new("reward persistence")
 	run.narrative_flags.scratch_run_token = "retry-victory"

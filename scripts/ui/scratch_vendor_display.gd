@@ -22,6 +22,7 @@ var pile: Array = []
 var page := 0
 var wallet_page := 0
 var wallet_open := false
+var reviewing_pile := false
 var away := false
 var exit_fraction := 1.0
 var hits: Array = []
@@ -204,7 +205,7 @@ func _binder() -> void:
 
 func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_page := 6) -> void:
 	var pages := maxi(1,ceili(float(count)/per_page))
-	var caption := "Binder" if kind=="page" else "Your wallet"
+	var caption := "Binder" if kind=="page" else ("Trade pile" if reviewing_pile else "Your wallet")
 	if count==0: caption += " · empty"
 	else: caption += " · %d / %d" % [current+1,pages]
 	draw_string(ThemeDB.fallback_font,strip.position+Vector2(74,22),caption,HORIZONTAL_ALIGNMENT_CENTER,strip.size.x-148,12,Color("#f4e6cd"))
@@ -454,7 +455,9 @@ func _prop_label(prop: Dictionary) -> String:
 		"talk": return "Talk to Vince"
 		"chair": return "Check Vince’s chair"
 		"page", "wallet_page": return "Previous page" if prop.id=="-1" else "Next page"
-		"wallet": return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
+		"wallet":
+			if reviewing_pile: return "Open your wallet"
+			return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
 		"pile": return "Review trade pile"
 		"offer_pile": return "Ask Vince about the pile"
 	return ""

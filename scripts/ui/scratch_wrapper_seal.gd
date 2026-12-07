@@ -23,6 +23,8 @@ var next_crinkle := 0.05
 var pressed_uv := Vector2.ZERO
 var sleeve_side := 0
 var quality := 0
+var confirm_exposure: Callable
+var exposure_recorded := false
 var grip_guide := Control.new()
 
 
@@ -41,6 +43,7 @@ func _ready() -> void:
 
 func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	bag = item
+	exposure_recorded = false
 	style = Wrapper.ItemArt.Styles.resolve(item.product,item.get("series",""))
 	still = reduce_motion
 	fraction = 0.0
@@ -94,8 +97,16 @@ func _box_step(value: float) -> void:
 	else: _advance(value)
 
 
+func _expose() -> bool:
+	if exposure_recorded: return true
+	exposure_recorded = confirm_exposure.is_valid() and bool(confirm_exposure.call())
+	return exposure_recorded
+
+
 func _advance(value: float) -> void:
 	if fraction >= 1.0: return
+	var reveals_finish := value > Wrapper.PEEL_END if style.seam=="booster" else value > 0.0
+	if reveals_finish and not _expose(): return
 	fraction = clampf(maxf(fraction,value),0,1)
 	if fraction>=0.99999: fraction = 1.0
 	queue_redraw()
@@ -147,6 +158,7 @@ func _drag(id: int, point: Vector2) -> void:
 
 
 func _cut_to(uv: Vector2) -> void:
+	if (uv.x-tear.tip.x)*tear.side <= 0 or not _expose(): return
 	var last := tear.tip
 	var had_cut := tear.has_cut
 	tear.extend(uv)

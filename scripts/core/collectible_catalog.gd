@@ -60,7 +60,7 @@ static func record(profile: String, kind: String, asset: Dictionary, custody: St
 	if kind=="container" and asset.has("vendor_key"): key=instance_key(profile,asset.vendor_key)
 	if kind == "item" and asset.has("wrapper_item_key"): key = instance_key(profile,asset.wrapper_item_key)
 	var props := {}
-	for field in ["series", "collection", "type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "potency", "condition", "resonance", "usage", "paid"]:
+	for field in ["series", "collection", "type_id", "edition", "serial", "foil", "misprint", "guaranteed_foil", "seal_broken", "potency", "condition", "resonance", "usage", "paid"]:
 		if asset.has(field):
 			props[field] = asset[field]
 	if paper:

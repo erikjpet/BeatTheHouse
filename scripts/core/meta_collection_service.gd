@@ -356,7 +356,7 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 			elif cargo.has(id):
 				assets.append(Collectibles.record(profile, "container", bag, "in_run"))
 		else:
-			var place := "packed" if shelf.container_packed.has(id) else "sealed"
+			var place := "packed" if shelf.container_packed.has(id) else ("opened_seal" if bag.get("seal_broken",false) else "sealed")
 			assets.append(Collectibles.record(profile, "container", bag, place))
 	for key in cargo:
 		var bag: Dictionary = cargo[key]
@@ -389,6 +389,21 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 func sealed_container(id: int) -> Dictionary:
 	_ensure_store_ready()
 	return JsonCoerceScript._copy_dict(_unopened_bag_index.get(id, {}))
+
+
+# Save before the renderer may disclose a private finish. Rewinding a run
+# cannot turn a known wrapper back into eligible sealed stock.
+func break_wrapper_seal(bag: Dictionary) -> bool:
+	var key := TicketCollection.wrapper_key(bag)
+	if key.is_empty() or not TicketCollection.PRODUCTS.has(bag.get("product","")): return false
+	if ticket_shelf().broken_seals.has(key): return true
+	var previous := snapshot()
+	ticket_shelf().broken_seals[key] = true
+	if save() == OK: return true
+	_store = previous
+	_rebuild_owned_instance_index()
+	_state_revision += 1
+	return false
 
 
 func available_ticket_slots() -> int:
@@ -1661,7 +1676,9 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	normalized["schema_version"] = SCHEMA_VERSION
 	normalized["owned_instances"] = _normalized_instances(normalized.get("owned_instances", []))
 	normalized["unopened_bags"] = _normalized_bags(normalized.get("unopened_bags", []))
-	for bag: Dictionary in normalized.unopened_bags: TicketCollection.refresh_legacy(bag)
+	for bag: Dictionary in normalized.unopened_bags:
+		TicketCollection.refresh_legacy(bag)
+		if normalized.ticket_shelf.broken_seals.has(TicketCollection.wrapper_key(bag)): bag.seal_broken = true
 	# Backfill known legacy assets from existing records. The album survives disposal.
 	var album: Dictionary = normalized.ticket_shelf.discovered_assets
 	for item: Dictionary in normalized.owned_instances:
@@ -2253,6 +2270,8 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 	var bag := JsonCoerceScript._copy_dict(_unopened_bag_index.get(instance_id, {}))
 	if bag.is_empty():
 		return {"ok": false, "message": "That bag is not unopened."}
+	if bag.get("seal_broken",false) or ticket_shelf().broken_seals.has(TicketCollection.wrapper_key(bag)):
+		return {"ok":false,"message":"The seal is broken. Finish opening it on the scratch mat."}
 	var resolver: Variant = _collection_resolver()
 	var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
 	var tier := str(definition.get("tier", bag.get("tier", "blue")))

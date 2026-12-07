@@ -110,6 +110,7 @@ func install(app) -> void:
 	hand.chosen.connect(_select)
 	hand.quote_for_item = _hand_value
 	seal.hide()
+	seal.confirm_exposure = _break_seal
 	seal.seal_broken.connect(_commit_opening)
 	seal.foil_crinkled.connect(func(): host._play_environment_audio_cue("paper_peel",-14.0,"scratch_ticket_machine",{}))
 	seal.instructions_changed.connect(func(): status.text = seal.instructions())
@@ -332,8 +333,9 @@ func _list() -> void:
 		var series: String = bag.get("series",Cargo.Paper.Series.LEGACY)
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[bag.product]
 		var contents := Cargo.Paper.contents_label(bag)
+		var broken := bag.get("seal_broken",false) as bool or (not home and Cargo.seal_broken(run,bag))
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
-			"attributes":"%s edition · Sealed" % bag.get("edition","Original"),"note":contents,"box":true,"product":bag.product,"series":series,
+			"attributes":"%s edition · %s" % [bag.get("edition","Original"),"Broken seal" if broken else "Sealed"],"note":contents,"box":true,"product":bag.product,"series":series,
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	hand.present(cards,selected_copy)
 
@@ -342,6 +344,7 @@ func _hand_value(item: Dictionary) -> String:
 	if home: return ""
 	var run: RunState = host.run_state
 	if wrappers.has(item.id):
+		if Cargo.seal_broken(run,wrappers[item.id]): return "Broken seal"
 		var sealed_value := Cargo.market_value(run,wrappers[item.id],resolver)
 		return "Sealed market $%d" % sealed_value if sealed_value>0 else ""
 	if item.get("condition","") != "Untouched": return ""
@@ -459,6 +462,20 @@ func prepare_wrapper(id: String) -> void:
 	status.text = seal.instructions()
 	seal.show()
 	seal.grab_focus()
+
+
+func _break_seal() -> bool:
+	var bag: Dictionary = wrappers.get(selected_wrapper,{})
+	var service: MetaCollectionService = host.meta_collection_service
+	if not service.break_wrapper_seal(bag):
+		_browse("Couldn’t save the broken seal. Try opening it again.")
+		return false
+	bag.seal_broken = true
+	if not home:
+		var run: RunState = host.run_state
+		run.broken_wrapper_seals = service.ticket_shelf().broken_seals
+		run.narrative_flags[Cargo.CARGO][selected_wrapper].seal_broken = true
+	return true
 
 
 func _commit_opening() -> void:
@@ -599,7 +616,7 @@ func _render() -> void:
 			"id":selected_wrapper,"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
-		tip = "Click the wrapper to open it."
+		tip = "Finish opening the broken seal." if wrapper.get("seal_broken",false) else "Breaking the seal ends sealed resale."
 	elif not ticket.is_empty():
 		primary_action = "scratch_all"
 		primary_button.text = "Clear all"

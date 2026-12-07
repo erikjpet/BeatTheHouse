@@ -109,6 +109,7 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	var lines := PackedStringArray()
 	if row.get("box",false):
 		if int(row.get("value",0))>0: price.text += "   ·   Market $%d" % row.value
+		if row.get("seal_broken",false): lines.append("Broken seal · finish opening on the scratch mat")
 		lines.append(row.contents)
 		if Paper.Series.SETS.has(row.get("series","")):
 			lines.append("Possible tickets · "+Paper.lineup(row.series))
@@ -127,7 +128,7 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	talk.disabled = absent
 	talk.text = "Vince is away" if absent else "Talk to Vince"
 	visitors.visible = absent and row.side == "Vince"
-	pile_button.visible = selling and (row.get("cargo",false) or row.get("condition","") == "Untouched" or row.get("in_pile",false))
+	pile_button.visible = selling and not row.get("seal_broken",false) and (row.get("cargo",false) or row.get("condition","") == "Untouched" or row.get("in_pile",false))
 	pile_button.text = "Return to wallet" if row.get("in_pile",false) else "Add to trade pile"
 	var controls: Array = [talk,visitors,pile_button,back].filter(func(button): return button.visible and not button.disabled)
 	for i in controls.size():

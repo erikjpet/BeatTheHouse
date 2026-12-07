@@ -10,6 +10,7 @@ const LOANS := "sealed_container_loans"
 
 static func check_out(service: MetaCollectionService, run: RunState, capacity: int) -> void:
 	var shelf := service.ticket_shelf()
+	run.broken_wrapper_seals = shelf.broken_seals
 	var cargo := {}
 	var loans := []
 	for entry in shelf.container_packed.duplicate():
@@ -22,7 +23,7 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 		# The one profile record owns the sealed contents. The run holds its receipt.
 		shelf.container_leases[id] = run.narrative_flags.scratch_run_token
 		shelf.container_packed.erase(entry)
-		cargo[id] = {"instance_id": int(id), "display_name": bag.get("display_name", "Collection bag"),
+		cargo[id] = {"instance_id": int(id), "seal_broken":bag.get("seal_broken",false), "display_name": bag.get("display_name", "Collection bag"),
 			"series":bag.get("series",Paper.Series.LEGACY), "edition":bag.get("edition",""),
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
 		loans.append(id)
@@ -80,6 +81,7 @@ static func open_product(service: MetaCollectionService, run: RunState, id: Stri
 
 static func reconcile(service: MetaCollectionService, run: RunState) -> bool:
 	var shelf := service.ticket_shelf()
+	run.broken_wrapper_seals = shelf.broken_seals
 	var token: String = run.narrative_flags.scratch_run_token
 	var changed := false
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
@@ -96,6 +98,9 @@ static func reconcile(service: MetaCollectionService, run: RunState) -> bool:
 		run.invalidate_inventory_effect_cache()
 		changed = true
 	for id: String in run.narrative_flags.get(LOANS, []):
+		if cargo.has(id) and service.sealed_container(int(id)).get("seal_broken",false) and not cargo[id].get("seal_broken",false):
+			cargo[id].seal_broken = true
+			changed = true
 		if shelf.container_leases.get(id, "") == token:
 			continue
 		if shelf.container_returns.has(token + "/" + id) or shelf.container_leases.has(id) or service.sealed_container(int(id)).is_empty():
@@ -143,6 +148,10 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	return changed
 
 
+static func seal_broken(run: RunState, bag: Dictionary) -> bool:
+	return bag.get("seal_broken",false) or run.broken_wrapper_seals.has(Paper.wrapper_key(bag))
+
+
 static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var paper := 0
 	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
@@ -168,6 +177,7 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 
 
 static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+	if seal_broken(run,bag): return 0
 	var value := market_value(run,bag,resolver,minute)
 	# Ordinary collection bags have a fixed consignment value.
 	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
