@@ -5,6 +5,7 @@ const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
+const FRAME_CAPACITY := 6
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
 	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
@@ -116,6 +117,11 @@ static func remember(shelf: Dictionary, id: String, ticket: Dictionary) -> void:
 
 static func loose_count(shelf: Dictionary) -> int:
 	return shelf.copies.size() - shelf.binder_slots.size()
+
+
+static func box_ids(shelf: Dictionary) -> Array:
+	var filed: Array = shelf.binder_slots.values()
+	return shelf.copies.keys().filter(func(id): return id not in filed and id not in shelf.frames and not shelf.leases.has(id))
 
 
 static func page_bonus(foil: bool) -> int:
@@ -238,7 +244,7 @@ static func mint_pack(bag: Dictionary) -> Array:
 	return result
 
 
-static func toggle(shelf: Dictionary, id: String, field: String, capacity: int) -> String:
+static func toggle(shelf: Dictionary, id: String, field: String, carry_capacity := 0) -> String:
 	if shelf.binder_slots.values().has(id):
 		return "Remove this print from its master binder first."
 	if not shelf.copies.has(id) or shelf.leases.has(id) or field not in ["frames", "packed"]:
@@ -247,8 +253,8 @@ static func toggle(shelf: Dictionary, id: String, field: String, capacity: int) 
 	if entries.has(id):
 		entries.erase(id)
 		return "Removed from frame." if field == "frames" else "Unpacked."
-	if entries.size() >= capacity:
-		return "All three frames are occupied." if field == "frames" else "Your loadout is full."
+	if entries.size() >= (FRAME_CAPACITY if field == "frames" else carry_capacity):
+		return "All six mounts are occupied." if field == "frames" else "Your loadout is full."
 	entries.append(id)
 	shelf["packed" if field == "frames" else "frames"].erase(id)
 	return "Framed." if field == "frames" else "Packed for the next run."

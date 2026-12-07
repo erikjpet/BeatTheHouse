@@ -115,7 +115,7 @@ func test_home(app, run: RunState, id: String) -> void:
 		return
 	var prize := int(shelf.copies[id].payout)
 	Collection.extract(shelf, run, id, 12)
-	Collection.toggle(shelf, id, "frames", 3)
+	Collection.toggle(shelf, id, "frames")
 	check(shelf.copies.size() == 1 and shelf.frames == [id], "Duplicate extraction or frame")
 	check(service.save() == OK, "Profile save")
 	service.load()
@@ -269,7 +269,7 @@ func test_shelf_view(app) -> void:
 
 	var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
 	for id in shelf.copies:
-		Collection.toggle(shelf, id, "frames", 3)
+		Collection.toggle(shelf, id, "frames")
 		if shelf.frames.size() == 3: break
 	app.ticket_desk.sync_entry()
 	check(app.environment_canvas.ticket_frames.size() == shelf.frames.size(), "Room frames disagree with profile")

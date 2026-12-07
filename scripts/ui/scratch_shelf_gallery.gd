@@ -3,189 +3,290 @@ extends HBoxContainer
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Style := preload("res://scripts/ui/scratch_collection_style.gd")
 const Wall := preload("res://scripts/ui/scratch_wall_display.gd")
+const Surface := preload("res://scripts/ui/scratch_storage_shelf.gd")
 const Mount := preload("res://scripts/ui/scratch_print_mount.gd")
+const Art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+const TICKETS_PER_PAGE := 6
 var desk
 var service: MetaCollectionService
 var shelf: Dictionary
-var tickets := {}
+var box_ids: Array
+var stock: Array
 var bags := {}
-var buttons := {}
-var grid := Control.new()
-var detail := VBoxContainer.new()
-var sidebar := VBoxContainer.new()
-var previous := ""
-var selected_box := Style.plate(Color("#384a3d"), Style.BRASS, 0)
-var plain_box := Style.plate(Color("#23372c"), Color("#52624e"), 0)
+var wall: Wall
+var display := VBoxContainer.new()
+var inspector := VBoxContainer.new()
+var shelf_section := VBoxContainer.new()
+var surface: Surface
+var tiles := {}
 
 
 func setup(owner_desk, collection: MetaCollectionService) -> void:
 	desk = owner_desk
 	service = collection
 	shelf = service.ticket_shelf()
-	for id: String in shelf.copies:
-		if id not in shelf.binder_slots.values(): tickets[id] = shelf.copies[id]
-	for bag: Dictionary in service.unopened_bags():
-		bags[str(bag.instance_id)] = bag
+	box_ids = Paper.box_ids(shelf)
+	var all_bags := service.unopened_bags()
+	stock = Surface.at_home(all_bags,shelf)
+	for bag: Dictionary in all_bags: bags[str(bag.instance_id)] = bag
 	size_flags_vertical = SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 16)
-	add_child(sidebar)
-	sidebar.size_flags_horizontal = SIZE_EXPAND_FILL
-	sidebar.size_flags_stretch_ratio = 0.37
-	sidebar.add_theme_constant_override("separation", 8)
-	var heading := HBoxContainer.new()
-	sidebar.add_child(heading)
-	Style.label(heading,"Wall frame",23,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
-	Style.label(heading,"%d / 3" % shelf.frames.size(),14,Style.BRASS)
-	var wall := Wall.new()
-	sidebar.add_child(wall)
-	wall.setup(shelf, desk.host._reduce_motion_enabled())
-	wall.custom_minimum_size.y = 150
-	desk.wall = wall
-	var rule := HSeparator.new()
-	sidebar.add_child(rule)
-	sidebar.add_child(detail)
-	detail.size_flags_vertical = SIZE_EXPAND_FILL
-	if not bags.is_empty():
-		var menu := MenuButton.new()
-		sidebar.add_child(menu)
-		Style.menu(menu, "dark")
-		menu.text = "Sealed stock  ·  %d  ▾" % bags.size()
-		var ids := bags.keys()
-		for id: String in ids:
-			menu.get_popup().add_item("%s  #%s" % [service.Collectibles.container_label(bags[id], desk.resolver), id])
-		menu.get_popup().id_pressed.connect(func(index: int): _select(ids[index], true))
-	var display := VBoxContainer.new()
-	display.size_flags_horizontal = SIZE_EXPAND_FILL
+	add_theme_constant_override("separation",20)
 	add_child(display)
-	var shelf_header := HBoxContainer.new()
-	display.add_child(shelf_header)
-	Style.label(shelf_header,"Ticket shelf",25,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
-	Style.label(shelf_header,"%d / %d tickets" % [tickets.size(),service.ticket_capacity()],14,Style.BRASS)
-	display.add_child(grid)
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	grid.resized.connect(_layout)
-	for id: String in tickets: _tile(id)
-	if tickets.is_empty():
-		Style.label(grid,"Bring a ticket home or open a sealed pack.",15,Style.CREAM)
-	if desk.shelf_selection_is_bag and bags.has(desk.shelf_selection):
-		_select(desk.shelf_selection, true)
-	elif tickets.has(desk.shelf_selection):
-		_select(desk.shelf_selection, false)
-	elif not tickets.is_empty():
-		_select(tickets.keys()[0], false)
-	elif not bags.is_empty():
-		_select(bags.keys()[0], true)
-	_layout()
+	display.size_flags_horizontal = SIZE_EXPAND_FILL
+	display.size_flags_stretch_ratio = 2.1
+	display.add_theme_constant_override("separation",6)
+	var head := _row(display)
+	Style.label(head,"Wall frame",26,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	Style.label(head,"%d / %d mounted" % [shelf.frames.size(),Paper.FRAME_CAPACITY],14,Style.BRASS)
+	wall = Wall.new()
+	display.add_child(wall)
+	wall.size_flags_vertical = SIZE_EXPAND_FILL
+	wall.setup(shelf,desk.host._reduce_motion_enabled())
+	wall.print_selected.connect(_select.bind(false))
+	desk.wall = wall
+	display.add_child(shelf_section)
+	inspector.size_flags_horizontal = SIZE_EXPAND_FILL
+	inspector.add_theme_constant_override("separation",8)
+	add_child(inspector)
+	desk.product_shelf_page = clampi(desk.product_shelf_page,0,_last(stock.size(),Surface.PRODUCTS_PER_PAGE))
+	if desk.shelf_selection_is_bag:
+		for i in stock.size():
+			if str(stock[i].instance_id) == desk.shelf_selection:
+				desk.product_shelf_page = floori(float(i)/Surface.PRODUCTS_PER_PAGE)
+				break
+	_draw_shelf()
+	var id: String = desk.shelf_selection
+	if desk.shelf_selection_is_bag and bags.has(id):
+		_select(id,true)
+	elif not desk.shelf_selection_is_bag and (id in box_ids or id in shelf.frames or shelf.leases.has(id)):
+		_select(id,false)
+	elif box_ids.is_empty() and not shelf.frames.is_empty():
+		_select(str(shelf.frames.front()),false)
+	elif box_ids.is_empty() and not stock.is_empty():
+		_select(str(stock.front().instance_id),true)
+	else:
+		_open_box()
 
 
-func _tile(id: String) -> void:
-	var ticket: Dictionary = tickets[id]
-	var button := Button.new()
-	button.clip_contents = true
-	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	button.add_theme_stylebox_override("normal", plain_box)
-	button.add_theme_stylebox_override("hover", Style.plate(Color("#314335"), Color("#a89168"), 0))
-	button.add_theme_stylebox_override("pressed", selected_box)
-	button.tooltip_text = "%s\n%s · %s" % [Paper.Trade.label(ticket),Paper.Trade.condition(ticket),_custody(id)]
-	button.accessibility_name = button.tooltip_text
-	grid.add_child(button)
-	var mount := Mount.new()
-	button.add_child(mount)
-	mount.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mount.offset_bottom = -19
-	mount.configure(ticket, true, true, true, desk.host._reduce_motion_enabled())
-	var tag := Style.label(button, "#%03d" % int(ticket.get("serial",0)),12, Style.CREAM)
-	tag.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	tag.offset_top = -20
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.mouse_filter = MOUSE_FILTER_IGNORE
-	button.pressed.connect(_select.bind(id, false))
-	buttons[id] = button
+func activate_fixture(storage: bool, slot: int) -> void:
+	if not storage:
+		if slot >= 0 and slot < wall.ids.size(): _select(wall.ids[slot],false)
+		return
+	if desk.product_shelf_page != 0:
+		desk.product_shelf_page = 0
+		_draw_shelf()
+	if slot > 0 and slot <= surface.items.size():
+		_select(str(surface.items[slot-1].instance_id),true)
+	else:
+		_open_box()
 
 
-func _layout() -> void:
-	var count := buttons.size()
-	if count == 0 or grid.size.x <= 0 or grid.size.y <= 0: return
-	const GAP := 4.0
-	var columns := 1
-	var cell := Vector2.ZERO
-	var best := -1.0
-	for candidate in range(1, count + 1):
-		var rows := ceili(float(count) / candidate)
-		var space := (grid.size + Vector2.ONE * GAP) / Vector2(candidate,rows) - Vector2.ONE * GAP
-		var fit := minf(space.x / 1.24,space.y)
-		if fit > best:
-			best = fit
-			columns = candidate
-			cell = space.min(Vector2(180,132)).floor()
-	var i := 0
-	for button: Button in buttons.values():
-		button.position = Vector2(i % columns, floori(float(i)/columns)) * (cell + Vector2.ONE * GAP)
-		button.size = cell
-		i += 1
+func _row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	parent.add_child(row)
+	return row
 
 
-func _custody(id: String) -> String:
-	if shelf.leases.has(id): return "On loan"
-	if id in shelf.frames: return "On the wall"
-	if id in shelf.packed: return "Packed for a run"
-	return "On the shelf"
+func _clear(parent: Node) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
+
+func _last(count: int, per_page: int) -> int:
+	return maxi(0,ceili(float(count)/per_page)-1)
+
+
+func _pages(row: Control, page: int, last: int, step: Callable) -> void:
+	if last == 0: return
+	var prev := Style.button(row,"‹",step.bind(-1))
+	prev.disabled = page == 0
+	prev.tooltip_text = "Previous page"
+	Style.label(row,"%d / %d" % [page+1,last+1],13,Style.BRASS)
+	var next := Style.button(row,"›",step.bind(1))
+	next.disabled = page == last
+	next.tooltip_text = "Next page"
+
+
+func _draw_shelf() -> void:
+	_clear(shelf_section)
+	var head := _row(shelf_section)
+	Style.label(head,"Storage shelf",19,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	_pages(head,desk.product_shelf_page,_last(stock.size(),Surface.PRODUCTS_PER_PAGE),_page_shelf)
+	var first: int = desk.product_shelf_page * Surface.PRODUCTS_PER_PAGE
+	surface = Surface.new()
+	shelf_section.add_child(surface)
+	surface.custom_minimum_size.y = 126
+	surface.setup(stock.slice(first,first+Surface.PRODUCTS_PER_PAGE),box_ids.size(),desk.host._reduce_motion_enabled())
+	surface.box_chosen.connect(_open_box)
+	surface.product_chosen.connect(_select.bind(true))
+
+
+func _page_shelf(delta: int) -> void:
+	desk.product_shelf_page = clampi(desk.product_shelf_page+delta,0,_last(stock.size(),Surface.PRODUCTS_PER_PAGE))
+	_draw_shelf()
+	_select(str(surface.items[0].instance_id),true)
+
+
+func _page_box(delta: int) -> void:
+	desk.ticket_box_page = clampi(desk.ticket_box_page+delta,0,_last(box_ids.size(),TICKETS_PER_PAGE))
+	_open_box()
+
+
+func _open_box() -> void:
+	desk.ticket_box_page = clampi(desk.ticket_box_page,0,_last(box_ids.size(),TICKETS_PER_PAGE))
+	var id := "" if box_ids.is_empty() else str(box_ids[desk.ticket_box_page*TICKETS_PER_PAGE])
+	_select(id,false)
 
 
 func _select(id: String, sealed: bool) -> void:
-	if buttons.has(previous): buttons[previous].add_theme_stylebox_override("normal", plain_box)
-	if desk.shelf_selection != id or desk.shelf_selection_is_bag != sealed: desk.retire_id = ""
+	if id != desk.shelf_selection or desk.shelf_selection_is_bag != sealed:
+		desk.retire_id = ""
 	desk.shelf_selection = id
 	desk.shelf_selection_is_bag = sealed
-	previous = "" if sealed else id
-	for child in detail.get_children():
-		detail.remove_child(child)
-		child.queue_free()
+	_clear(inspector)
+	tiles.clear()
+	var in_box := not sealed and (id.is_empty() or id in box_ids)
+	var loaned: bool = shelf.container_leases.has(id) if sealed else shelf.leases.has(id)
+	wall.select_print("" if sealed else id)
+	surface.selected = 0 if in_box else -1
 	if sealed:
-		var bag: Dictionary = bags[id]
-		_heading(service.Collectibles.container_label(bag,desk.resolver))
-		_text(str(bag.get("contents","One rolled collection item")))
-		var actions := HFlowContainer.new()
-		detail.add_child(actions)
-		if shelf.container_leases.has(id):
-			_text("On loan")
-			desk._loan_row("container",id,actions)
-		else:
-			var packed: bool = shelf.container_packed.has(id)
-			desk._button(actions,"Unpack" if packed else "Pack for Punchline",desk._pack_container.bind(int(id)))
-			desk._button(actions,"Open on Bag Shelf",desk._open_product.bind(int(id)),packed)
-		return
-	buttons[id].add_theme_stylebox_override("normal", selected_box)
-	var copy: Dictionary = tickets[id]
+		for i in surface.items.size():
+			if str(surface.items[i].instance_id) == id: surface.selected = i+1
+	surface.queue_redraw()
+	var head := _row(inspector)
+	var title := "Ticket box" if in_box else "On loan" if loaned else "Sealed stock" if sealed else "Framed print"
+	Style.label(head,title,23,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	_loan_menu(head)
+	if in_box:
+		if id.is_empty():
+			Style.label(inspector,"Your ticket box is empty.",15,Style.BRASS)
+			return
+		desk.ticket_box_page = floori(float(box_ids.find(id))/TICKETS_PER_PAGE)
+		var navigation := _row(inspector)
+		Style.label(navigation,"%d %s" % [box_ids.size(),"ticket" if box_ids.size()==1 else "tickets"],14,Style.BRASS).size_flags_horizontal = SIZE_EXPAND_FILL
+		_pages(navigation,desk.ticket_box_page,_last(box_ids.size(),TICKETS_PER_PAGE),_page_box)
+		if box_ids.size() > 1: _box_grid(id)
+	if sealed:
+		_bag_detail(id,loaned)
+	else:
+		_ticket_detail(id,in_box,loaned)
+
+
+func _loan_menu(head: Control) -> void:
+	if shelf.leases.is_empty() and shelf.container_leases.is_empty(): return
+	var menu := MenuButton.new()
+	head.add_child(menu)
+	Style.menu(menu,"dark")
+	menu.text = "Loans  ▾"
+	var entries := []
+	for id: String in shelf.leases:
+		if shelf.copies.has(id):
+			menu.get_popup().add_item(Paper.Trade.label(shelf.copies[id]))
+			entries.append([id,false])
+	for id: String in shelf.container_leases:
+		if bags.has(id):
+			menu.get_popup().add_item(service.Collectibles.container_label(bags[id],desk.resolver))
+			entries.append([id,true])
+	menu.get_popup().id_pressed.connect(func(i: int): _select(entries[i][0],entries[i][1]))
+
+
+func _box_grid(selected: String) -> void:
+	var grid := GridContainer.new()
+	grid.columns = mini(3,box_ids.size())
+	grid.add_theme_constant_override("h_separation",4)
+	grid.add_theme_constant_override("v_separation",4)
+	inspector.add_child(grid)
+	var start: int = desk.ticket_box_page*TICKETS_PER_PAGE
+	for id: String in box_ids.slice(start,start+TICKETS_PER_PAGE):
+		var copy: Dictionary = shelf.copies[id]
+		var pick := Button.new()
+		grid.add_child(pick)
+		pick.custom_minimum_size.y = 125 if box_ids.size() <= 3 else 92
+		pick.size_flags_horizontal = SIZE_EXPAND_FILL
+		pick.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		pick.clip_contents = true
+		pick.add_theme_stylebox_override("normal",Style.plate(Color("#273b31"),Style.BRASS if id==selected else Color("#52624e"),0))
+		pick.tooltip_text = Paper.Trade.label(copy)
+		pick.accessibility_name = pick.tooltip_text
+		var mount := Mount.new()
+		pick.add_child(mount)
+		mount.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		mount.offset_bottom = -18
+		mount.configure(copy,true,true,true,desk.host._reduce_motion_enabled())
+		var tag := Style.label(pick,"#%03d" % int(copy.get("serial",0)),12,Style.CREAM)
+		tag.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+		tag.offset_top = -19
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.mouse_filter = MOUSE_FILTER_IGNORE
+		pick.pressed.connect(_pick_tile.bind(id))
+		tiles[id] = pick
+
+
+func _pick_tile(id: String) -> void:
+	_select(id,false)
+	tiles[id].grab_focus()
+
+
+func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
+	var copy: Dictionary = shelf.copies[id]
 	_heading(str(copy.get("display_name","Ticket")))
-	var preview := Mount.new()
-	preview.custom_minimum_size.y = 52
-	preview.size_flags_vertical = SIZE_EXPAND_FILL
-	detail.add_child(preview)
-	preview.configure(copy,true,true,true,desk.host._reduce_motion_enabled())
+	if not in_box or box_ids.size() == 1:
+		var mount := Mount.new()
+		mount.size_flags_vertical = SIZE_EXPAND_FILL
+		mount.custom_minimum_size.y = 90
+		inspector.add_child(mount)
+		mount.configure(copy,true,true,true,desk.host._reduce_motion_enabled())
 	var info := "#%03d  ·  %s  ·  %s" % [int(copy.get("serial",0)),copy.get("edition","Original"),"Foil" if copy.get("foil",false) else "Standard"]
 	if copy.get("misprint",false): info += "  ·  Double-struck"
 	_text(info)
-	_text("%s  ·  %s" % [Paper.Trade.condition(copy),_custody(id)])
-	_text(str(copy.get("collection","Roadside Lottery"))).tooltip_text = str(copy.get("source",copy.get("origin_name","Vending machine")))
+	_text("%s  ·  %s" % [Paper.Trade.condition(copy),copy.get("collection","Roadside Lottery")]).tooltip_text = str(copy.get("source",copy.get("origin_name","Vending machine")))
+	if id in shelf.packed: _text("Packed for a run")
 	var actions := HFlowContainer.new()
-	detail.add_child(actions)
-	if shelf.leases.has(id):
+	inspector.add_child(actions)
+	if loaned:
 		desk._loan_row("ticket",id,actions)
 		return
-	desk._button(actions, "Take down" if id in shelf.frames else "Hang print",desk._toggle.bind(id,"frames"))
-	desk._button(actions, "Unpack" if id in shelf.packed else "Pack for run",desk._toggle.bind(id,"packed"))
-	if id not in shelf.frames and id not in shelf.packed:
-		desk._button(actions, "Confirm retirement" if desk.retire_id == id else "Retire copy",desk._retire.bind(id))
-		if desk.retire_id == id: desk._button(actions,"Keep copy",desk._cancel_retirement)
+	var framed: bool = id in shelf.frames
+	desk._button(actions,"Take down" if framed else "Hang print",desk._toggle.bind(id,"frames"),not framed and shelf.frames.size()>=Paper.FRAME_CAPACITY)
+	desk._button(actions,"Unpack" if id in shelf.packed else "Pack for run",desk._toggle.bind(id,"packed"))
+	if not framed and id not in shelf.packed:
+		desk._button(actions,"Confirm retirement" if desk.retire_id==id else "Retire copy",desk._retire.bind(id))
+		if desk.retire_id==id: desk._button(actions,"Keep copy",desk._cancel_retirement)
+
+
+func _bag_detail(id: String, loaned: bool) -> void:
+	var bag: Dictionary = bags[id]
+	_heading(service.Collectibles.container_label(bag,desk.resolver))
+	var preview := Control.new()
+	preview.size_flags_vertical = SIZE_EXPAND_FILL
+	preview.custom_minimum_size.y = 90
+	inspector.add_child(preview)
+	preview.draw.connect(func():
+		var area := Rect2(Vector2.ZERO,preview.size).grow(-10)
+		if Paper.PRODUCTS.has(bag.get("product","")):
+			Art.draw(preview,bag.merged({"box":true},true),area,false,desk.host._reduce_motion_enabled())
+		else:
+			preview.draw_texture_rect(Surface.ENVELOPE,Art.Regions.art_frame(area,Surface.ENVELOPE.get_size()),false))
+	_text(str(bag.get("contents","One rolled collection item")))
+	var packed: bool = id in shelf.container_packed
+	if packed: _text("Packed for Punchline")
+	var actions := HFlowContainer.new()
+	inspector.add_child(actions)
+	if loaned:
+		desk._loan_row("container",id,actions)
+		return
+	desk._button(actions,"Unpack" if packed else "Pack for Punchline",desk._pack_container.bind(int(id)))
+	desk._button(actions,"Open on scratch mat" if Paper.PRODUCTS.has(bag.get("product","")) else "Open on Bag Shelf",desk._open_product.bind(int(id)),packed)
 
 
 func _heading(caption: String) -> void:
-	var label := Style.label(detail,caption,21,Style.CREAM,true)
+	var label := Style.label(inspector,caption,20,Style.CREAM,true)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _text(caption: String) -> Label:
-	var label := Style.label(detail,caption,14,Style.BRASS)
+	var label := Style.label(inspector,caption,14,Style.BRASS)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label

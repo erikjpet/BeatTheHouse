@@ -2,6 +2,8 @@ extends AcceptDialog
 
 const CollectionStyle := preload("res://scripts/ui/scratch_collection_style.gd")
 const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
+const StorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
+const ShelfGallery := preload("res://scripts/ui/scratch_shelf_gallery.gd")
 var wall: WallDisplay
 var home_bar := HFlowContainer.new()
 var shelf_scroll := ScrollContainer.new()
@@ -37,6 +39,8 @@ var show_binders := false
 var binder_bookmark := {}
 var shelf_selection := ""
 var shelf_selection_is_bag := false
+var ticket_box_page := 0
+var product_shelf_page := 0
 var discovery_queue: Array[Dictionary] = []
 var discovery_layer: CanvasLayer
 var retire_id := ""
@@ -122,13 +126,23 @@ func sync_entry() -> void:
 	if canvas != null:
 		canvas.ticket_desk_mode = mode
 		canvas.ticket_frames = []
+		canvas.ticket_shelf_stock = []
 		if mode == "Ticket Shelf":
 			canvas.place_ticket_shelf()
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
+			var limit: int = StorageShelf.PRODUCTS_PER_PAGE + shelf.container_leases.size()
+			canvas.ticket_shelf_stock = StorageShelf.at_home(host.meta_collection_service.unopened_bags(limit),shelf).slice(0,StorageShelf.PRODUCTS_PER_PAGE)
 			for id in shelf.frames:
 				if shelf.copies.has(id):
 					canvas.ticket_frames.append(shelf.copies[id])
 		canvas.queue_redraw()
+
+
+func open_from_fixture(storage: bool, slot: int) -> void:
+	if location() != "Ticket Shelf": return
+	open()
+	var gallery := rows.get_child(0) as ShelfGallery
+	gallery.activate_fixture(storage,slot)
 
 
 func open() -> void:
@@ -176,7 +190,7 @@ func refresh() -> void:
 			if show_album:
 				_album(service)
 				return
-			var gallery := preload("res://scripts/ui/scratch_shelf_gallery.gd").new()
+			var gallery := ShelfGallery.new()
 			rows.add_child(gallery)
 			gallery.setup(self, service)
 		"Take tickets home":
@@ -294,8 +308,8 @@ func _toggle(id: String, field: String) -> void:
 	var service: MetaCollectionService = host.meta_collection_service
 	var shelf := service.ticket_shelf()
 	var before: Array = shelf.frames.duplicate()
-	if not _saved(Collection.toggle(shelf, id, field, 3 if field == "frames" else service.available_ticket_slots())): return
-	if field == "frames" and before != shelf.frames:
+	if not _saved(Collection.toggle(shelf, id, field, service.available_ticket_slots())): return
+	if before != shelf.frames:
 		shelf_scroll.scroll_vertical = 0
 		wall.play_change(before, id)
 		play_paper(before.has(id))

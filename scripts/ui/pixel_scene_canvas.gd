@@ -9,12 +9,15 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal object_hovered(object_id: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
-signal ticket_desk_requested
+signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
 var ticket_table_focused := false
 const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
-var _ticket_shelf_rect := Rect2(546, 114, 149, 70)
+var ticket_shelf_stock: Array = []
+const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
+const TICKET_FURNITURE_SIZE := Vector2(176, 120)
+var _ticket_shelf_rect := Rect2(Vector2(546,114), TICKET_FURNITURE_SIZE)
 var ticket_monitors: TicketMarketMonitors
 var _monitor_button: Button
 signal object_focused(object_id: String)
@@ -4799,17 +4802,25 @@ func place_ticket_shelf() -> void:
 			var id := str(record.get("id", ""))
 			if id.begins_with("meta_bag:") or (anchor.is_empty() and id.begins_with("meta_container:")):
 				anchor = record
-	if anchor.is_empty():
-		return
-	var bag := _board_rect_for_object(anchor)
-	var extent := Vector2(149, 70)
-	var candidates := [Vector2(bag.end.x + 10, bag.position.y), Vector2(bag.position.x - extent.x - 10, bag.position.y),
-		Vector2(bag.position.x, bag.position.y - extent.y - 14), Vector2(bag.position.x, bag.end.y + 14)]
+	var extent := TICKET_FURNITURE_SIZE
+	var candidates: Array[Vector2] = []
+	if not anchor.is_empty():
+		var bag := _board_rect_for_object(anchor)
+		var above := bag.position.y - extent.y - 14
+		candidates.append_array([Vector2(bag.get_center().x - extent.x * 0.5, above),
+			Vector2(bag.end.x + 10, above), Vector2(bag.position.x - extent.x - 10, above)])
+	for x in [0.72, 0.28, 0.50, 0.12, 0.88]:
+		candidates.append(Vector2(float(x)*BOARD_SIZE.x - extent.x*0.5, 40))
+	if not anchor.is_empty():
+		var bag := _board_rect_for_object(anchor)
+		candidates.append_array([Vector2(bag.end.x + 10, bag.position.y), Vector2(bag.position.x - extent.x - 10, bag.position.y)])
+	var obstacles := _active_scene_objects()
 	var least_overlap := INF
 	for point: Vector2 in candidates:
-		var rect := _clamp_board_rect(Rect2(point, extent))
+		var margin := Vector2.ONE * OBJECT_LAYOUT_MARGIN
+		var rect := Rect2(point.clamp(margin,Vector2(BOARD_SIZE)-extent-margin),extent)
 		var overlap := 0.0
-		for record: Dictionary in _active_scene_objects():
+		for record: Dictionary in obstacles:
 			overlap += rect.intersection(_board_rect_for_object(record).grow(5)).get_area()
 		if overlap < least_overlap:
 			least_overlap = overlap
@@ -4821,7 +4832,10 @@ func place_ticket_shelf() -> void:
 func _draw_ticket_furniture() -> void:
 	if ticket_desk_mode != "Ticket Shelf":
 		return
-	WallDisplay.draw_furniture(self, _ticket_furniture_rect(), ticket_frames, reduce_motion)
+	var area := _ticket_furniture_rect()
+	WallDisplay.draw_furniture(self, Rect2(area.position,area.size*Vector2(1,0.72)), ticket_frames, reduce_motion)
+	var board := Rect2(area.position+Vector2(0,area.size.y*0.74),area.size*Vector2(1,0.26))
+	TicketStorageShelf.draw_surface(self,board,ticket_shelf_stock,reduce_motion)
 
 
 func _draw_punchline_table(position: Vector2) -> void:
@@ -8294,9 +8308,14 @@ func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
-	match _room_fixture_at(_local_to_board_position(local_position), object_ids.is_empty()):
+	var point := _local_to_board_position(local_position)
+	match _room_fixture_at(point, object_ids.is_empty()):
 		"Ticket Shelf":
-			ticket_desk_requested.emit()
+			var area := _ticket_furniture_rect()
+			var uv := (point-area.position)/area.size
+			var storage := uv.y >= 0.73
+			var slot := clampi(floori(uv.x*4),0,3) if storage else clampi(floori(uv.x*3),0,2) + (3 if uv.y > 0.36 else 0)
+			ticket_desk_requested.emit(storage,slot)
 			return
 		"Ticket monitors":
 			_toggle_ticket_monitors()

@@ -74,7 +74,7 @@ func _run() -> void:
 	shelf = service.ticket_shelf()
 	check(shelf.binder_slots.size() == 4 and Paper.loose_count(shelf) == 0, "Filed cards lost or on shelf after load")
 	var title: String = titles.front()
-	Paper.toggle(shelf, title, "frames", 3)
+	Paper.toggle(shelf, title, "frames")
 	service.release_shelf_copy(title)
 	check(shelf.frames.is_empty() and shelf.copies.has(title), "Binder custody lost")
 	run.narrative_flags.scratch_run_token = "older-run"
@@ -109,6 +109,18 @@ func _run() -> void:
 	check(service.ticket_shelf().frames.has(title) and app.ticket_desk.wall.ids.has(title), "Wall mount did not receive the returned copy")
 	app.ticket_desk._toggle(title, "frames")
 	check(service.ticket_shelf().frames.is_empty() and Paper.loose_count(service.ticket_shelf()) == 1, "Mounted print did not return to the shelf")
+	for n in 7:
+		var id := "frame-test-%d" % n
+		Paper.remember(service.ticket_shelf(),id,service.ticket_shelf().copies[title])
+		Paper.toggle(service.ticket_shelf(),id,"frames")
+	service.save()
+	service.load()
+	shelf = service.ticket_shelf()
+	check(shelf.frames.size()==6 and shelf.frames.back()=="frame-test-5", "Six frame positions did not survive a reload")
+	check(Paper.box_ids(shelf).has("frame-test-6") and not Paper.box_ids(shelf).has("frame-test-5"), "The seventh print must stay in the ticket box")
+	Paper.toggle(shelf,"frame-test-1","frames")
+	Paper.toggle(shelf,"frame-test-6","frames")
+	check(Paper.box_ids(shelf).has("frame-test-1") and not Paper.box_ids(shelf).has("frame-test-6"), "Removing a print must make its mount available")
 	var foil: Dictionary = service.ticket_shelf().copies[title]
 	var plain := foil.duplicate()
 	plain.foil = false

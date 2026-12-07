@@ -216,6 +216,8 @@ func open_mat() -> void:
 		host.back_to_environment()
 		if host.current_screen==host.SCREEN_GAME: return
 	host.close_run_inventory()
+	if host.meta_session_active:
+		host._ensure_full_content_library_loaded()
 	game = host._game_module_for_id("scratch_tickets")
 	if game == null: return
 	mat = {"id":"player_ticket_wallet","display_name":"Ticket wallet","inventory_mat":true,"game_states":{}}
