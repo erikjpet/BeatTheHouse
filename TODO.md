@@ -28,6 +28,8 @@ sell it untouched at the Punchline, or bring the exact copy home to frame.
 
 ### How it plays
 
+- **Home prizes.** Rub a saved print on the scratch mat. Redeem an unpaid winner for 1 gold per $25 of printed prize, rounded up to a maximum of 12, or pack it to collect the cash on a later run. Each physical copy pays once.
+
 - [x] Give table items a clear ask or bid, identify possible pack pulls and total contents, and mark each opening grip on the wrapper. Vince explains where purchases go and when his orders reopen.
 - [x] Newly issued packs roll title and foil independently. Sealed prices account for the collection’s foil premium, and players can negotiate sealed sales as well as purchases.
 

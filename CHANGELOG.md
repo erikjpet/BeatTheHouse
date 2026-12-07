@@ -4,6 +4,10 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Scratch saved tickets on the home mat and redeem winners for gold. Each
+  $25 of printed prize pays 1 gold, rounded up to a maximum of 12 per ticket.
+  You can also pack an unpaid winner and collect its cash prize in a run.
+  Sal charges 4 gold for two tickets, 24 for a bundle and 32 for a booster.
 - Mark available room actions with a small teal dot and read-only objects with a silver ring.
 
 - Keep Windows background saves isolated from live table updates.

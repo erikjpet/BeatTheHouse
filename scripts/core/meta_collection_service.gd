@@ -455,6 +455,33 @@ func ticket_capacity() -> int:
 	return 12 + storage_slots()
 
 
+func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
+	var shelf := ticket_shelf()
+	var current := TicketCollection.gold_claims(shelf)
+	var total := 0
+	for id: String in offers:
+		if not current.has(id) or current[id] != offers[id]:
+			return {"ok": false, "message": "Those tickets are no longer available for that amount."}
+		total += int(current[id])
+	if total == 0:
+		return {"ok": false, "message": "No unpaid winners to redeem."}
+	var previous_balance := int(_store.gold_balance)
+	var unpaid := {}
+	for id: String in offers:
+		unpaid[id] = shelf.copies[id]
+		var receipt: Dictionary = shelf.copies[id].duplicate(false)
+		receipt.merge({"paid": true, "redeemed_by": "home", "redeemed_gold": current[id]}, true)
+		shelf.copies[id] = receipt
+	# Persist the stamped copies and balance together before playing any gold feedback.
+	_store.gold_balance = previous_balance + total
+	if save() != OK:
+		ticket_shelf().copies.merge(unpaid, true)
+		_store.gold_balance = previous_balance
+		return {"ok": false, "message": "Could not save the gold payout. Your tickets are still unpaid."}
+	gold_delta_applied.emit(total)
+	return {"ok": true, "gold": total, "message": "Paid %d gold · Balance %d gold" % [total, _store.gold_balance]}
+
+
 func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	var shelf := ticket_shelf()
 	var sku := series + "/" + product

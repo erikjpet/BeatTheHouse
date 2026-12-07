@@ -146,13 +146,15 @@ func refresh() -> void:
 		"Ticket Shelf":
 			var shelf := service.ticket_shelf()
 			_button(_actions(),"Open scratch mat",open_inventory.bind(false))
-			_line("%d / %d tickets · %d / 3 framed · %d packed" % [shelf.copies.size(), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size()])
+			_line("%d / %d tickets · %d / 3 framed · %d packed · %d gold" % [shelf.copies.size(), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size(), service.presentation_snapshot().gold_balance])
+			_line("Scratch at home for gold, or pack an unpaid winner for cash on a run. Every $%d of prize pays 1 gold, rounded up, up to %d gold per ticket." % [Collection.DOLLARS_PER_GOLD, Collection.MAX_GOLD_PRIZE])
 			_button(_actions(), "Back to shelf" if show_album else "Collection album", _toggle_album)
 			if show_album:
 				_album(service)
 				return
 			if shelf.copies.is_empty():
 				_line("Bring a ticket home after a win or open a sealed ticket pack.")
+			var claims := Collection.gold_claims(shelf)
 			for id in shelf.copies:
 				var ticket: Dictionary = shelf.copies[id]
 				_ticket_line(ticket)
@@ -160,6 +162,8 @@ func refresh() -> void:
 					_loan_row("ticket", id)
 					continue
 				var actions := _actions()
+				if claims.has(id):
+					_button(actions, "Redeem for %d gold" % int(claims[id]), _claim_gold.bind(id, claims[id]))
 				_button(actions, "Unframe" if shelf.frames.has(id) else "Frame", _toggle.bind(id, "frames"))
 				_button(actions, "Unpack" if shelf.packed.has(id) else "Pack for run", _toggle.bind(id, "packed"))
 				if not shelf.frames.has(id) and not shelf.packed.has(id):
@@ -178,6 +182,8 @@ func refresh() -> void:
 				_button(actions, "Open on Bag Shelf", _open_product.bind(id), packed)
 		"Take tickets home":
 			var owned := Trade.owned(run)
+			if not owned.is_empty():
+				_line("Bring tickets home to scratch for gold. Filed, unpaid winners can also be redeemed there.")
 			var returned: Dictionary = run.narrative_flags.get("scratch_returns", {})
 			for print_name in returned.values():
 				_line("%s · Returned home" % print_name)
@@ -289,6 +295,14 @@ func _toggle(id: String, field: String) -> void:
 func _toggle_album() -> void:
 	show_album = not show_album
 	retire_id = ""
+	refresh()
+
+
+func _claim_gold(id: String, gold: int) -> void:
+	if location() != "Ticket Shelf": return
+	var result: Dictionary = host.meta_collection_service.redeem_ticket_gold({id: gold})
+	notice.text = result.message
+	host._refresh()
 	refresh()
 
 

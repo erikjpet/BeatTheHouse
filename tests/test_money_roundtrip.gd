@@ -80,6 +80,8 @@ func _run() -> void:
 			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
 		elif game_id == "pull_tabs":
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
+	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
+		await _check_home_ticket_gold()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	for _frame in range(5):
@@ -242,6 +244,130 @@ func _check_blackjack_redeal_after_payout() -> void:
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
 		_fail(GAME, "the next Deal did not open a live hand with exactly one wager debit")
+
+
+func _check_home_ticket_gold() -> void:
+	const Paper := MetaCollectionService.TicketCollection
+	const GAME := "scratch_tickets"
+	OS.set_environment(MetaCollectionService.STORE_PATH_ENV, OS.get_temp_dir().path_join("home-gold-%d.json" % Time.get_ticks_usec()))
+	app.meta_collection_service.load()
+	app.open_meta_home()
+	await process_frame
+	app.user_settings.reduce_motion = true
+	var service := app.meta_collection_service
+	var mat_desk = app.ticket_desk
+	var pack := Paper.metadata("pack", "home-gold", "Copper", "roadside")
+	pack.merge({"instance_id": 150, "rng_seed": "home-gold"})
+	var papers := []
+	for index in 32:
+		pack.opening_seed = "home-gold/%d" % index
+		papers = Paper.mint_pack(pack)
+		if papers.size() == 2 and (int(papers[0].payout) > 0) != (int(papers[1].payout) > 0): break
+	if papers.size() != 2 or (int(papers[0].payout) > 0) == (int(papers[1].payout) > 0):
+		_fail(GAME, "expected a seeded pack containing one winner and one blank")
+		return
+	var winner: Dictionary = papers[0] if int(papers[0].payout) > 0 else papers[1]
+	var id := str(winner.copy_id)
+	var balance := int(service.presentation_snapshot().gold_balance)
+	var cash_before := app.run_state.bankroll
+	for print_copy: Dictionary in papers:
+		Paper.remember(service.ticket_shelf(), print_copy.copy_id, print_copy)
+	if not Paper.gold_claims(service.ticket_shelf()).is_empty():
+		_fail(GAME, "sealed tickets exposed a gold prize")
+	mat_desk.open_inventory(false)
+	var mat = mat_desk.mat
+	for print_copy: Dictionary in papers:
+		mat._select(mat.ids.find(print_copy.copy_id))
+		if print_copy.copy_id == id:
+			var face: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
+			var frame: Rect2 = mat.game.call("_ticket_scratch_rect", face)
+			var spot := ScratchTicketRegionModel.rect_for(face.scratch_regions[0], frame).get_center()
+			mat._pointer("scratch_scrub", 0, "begin", spot)
+			mat._pointer("scratch_scrub", 0, "move", spot + Vector2(6, 1))
+			mat._pointer("scratch_scrub", 0, "end", spot + Vector2(6, 1))
+			mat.hide()
+			service.load()
+			if Paper.Trade.condition(service.ticket_shelf().copies[id]) != "Partly scratched":
+				_fail(GAME, "the home mat lost a partial stroke on reload")
+			mat_desk.open_inventory(false)
+			mat._select(mat.ids.find(id))
+		mat.primary_button.pressed.emit()
+		mat.hide()
+		service.load()
+		if not service.ticket_shelf().copies[print_copy.copy_id].get("settled", false):
+			_fail(GAME, "scratching at home failed to file the physical ticket")
+			return
+		mat_desk.open_inventory(false)
+	var offer: Dictionary = mat.gold_claims.duplicate()
+	var expected := mini(12, ceili(float(winner.payout) / 25.0))
+	if offer != {id: expected} or not mat.cash.visible:
+		_fail(GAME, "the mat did not offer the filed winner exactly once")
+		return
+	var shelf := service.ticket_shelf()
+	Paper.toggle(shelf, id, "packed", 1)
+	if service.redeem_ticket_gold(offer).ok:
+		_fail(GAME, "redeemed a ticket reserved for the next run")
+	var next := RunState.new()
+	next.start_new("GOLD-CARRY")
+	next.narrative_flags.scratch_run_token = "gold-carry"
+	Paper.check_out(shelf, next, 1)
+	if service.redeem_ticket_gold(offer).ok or int(Paper.Trade.owned(next)[id].payout) != int(winner.payout):
+		_fail(GAME, "checked-out winner lost its cash prize or remained redeemable at home")
+	Paper.settle(shelf, next)
+	DurableStore.set_debug_force_write_failure(true)
+	mat.cash.pressed.emit()
+	DurableStore.reset_debug_faults()
+	if int(service.presentation_snapshot().gold_balance) != balance or Paper.gold_claims(service.ticket_shelf()) != offer:
+		_fail(GAME, "failed gold write changed the balance or consumed a winner")
+	mat.cash.pressed.emit()
+	mat.hide()
+	service.load()
+	var receipt: Dictionary = service.ticket_shelf().copies[id]
+	if not receipt.get("paid", false) or int(receipt.get("redeemed_gold", 0)) != expected \
+			or int(receipt.payout) != int(winner.payout) or service.redeem_ticket_gold(offer).ok \
+			or int(service.presentation_snapshot().gold_balance) != balance + expected or app.run_state.bankroll != cash_before:
+		_fail(GAME, "home redemption failed to keep the copy, pay gold once and preserve run cash")
+	Paper.toggle(service.ticket_shelf(), id, "packed", 1)
+	next.narrative_flags.scratch_run_token = "gold-paid"
+	Paper.check_out(service.ticket_shelf(), next, 1)
+	var game: GameModule = app._game_module_for_id(GAME)
+	if game.call("play_pocket_copy", next, id):
+		_fail(GAME, "a paid keepsake could go back on a cash counter")
+	var stored := RunState.compact_portable_ticket_state(GAME, {"last_settled_ticket": receipt}, true)
+	if int(stored.last_settled_ticket.get("redeemed_gold", 0)) != expected:
+		_fail(GAME, "compact ticket receipt lost the gold stamp")
+	_check_home_prize_prices(service)
+
+
+func _check_home_prize_prices(service: MetaCollectionService) -> void:
+	const Paper := MetaCollectionService.TicketCollection
+	var resolver := CollectionItemResolver.new()
+	var blue_pool := int(resolver.bag_item_definitions("", "blue")[0].itemdef_id)
+	var item_mean := 0.0
+	for i in range(1, 65):
+		var key := "sal/%d" % i
+		var box := Paper.metadata("bundle", key, "", "roadside")
+		box.merge({"instance_id": i, "rng_seed": key, "bagdef_id": blue_pool})
+		var contents := Paper.roll_contents(box, resolver, RngStream.new())
+		item_mean += int(service.ordinary_collection_price_breakdown(contents.item).price) / 64.0
+	print("Sal's blue collectible · %.2f gold average pawn quote across 64 boxes" % item_mean)
+	for series: String in Paper.Series.SETS:
+		var titles := Paper.Series.titles(series)
+		var mean := 0.0
+		for title_id: String in titles:
+			var weighted := 0
+			var weight := 0
+			for row: Dictionary in Paper.Series.definition(title_id).prize_table:
+				weight += int(row.weight)
+				weighted += int(row.weight) * Paper.gold_for_prize(int(row.payout))
+			mean += float(weighted) / weight
+		var pack_mean := mean * Paper.Series.PACK_SIZE / titles.size()
+		print("Home gold · %s pack · %.3f expected" % [series, pack_mean])
+		for product: String in Paper.PRODUCTS:
+			var spec: Dictionary = Paper.PRODUCTS[product]
+			var opening_value := pack_mean if product == "pack" else pack_mean * int(spec.packs) + item_mean
+			if opening_value <= 0 or opening_value >= int(spec.price):
+				_fail("scratch_tickets", "%s %s can self-fund from its average opening" % [series, product])
 
 
 func _check_ticket_room_source(game_id: String, run: RunState, cabinet: GameModule) -> void:

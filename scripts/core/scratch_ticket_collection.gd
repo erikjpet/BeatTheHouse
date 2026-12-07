@@ -5,10 +5,12 @@ const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
+const DOLLARS_PER_GOLD := 25
+const MAX_GOLD_PRIZE := 12
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
-	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
-	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 22, "packs": 4},
+	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 24, "packs": 2},
+	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 32, "packs": 4},
 }
 
 static func normalized(value: Variant) -> Dictionary:
@@ -214,6 +216,22 @@ static func mint_pack(bag: Dictionary) -> Array:
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
 		result.append(ticket)
 	return result
+
+
+static func gold_for_prize(prize: int) -> int:
+	return clampi(ceili(float(prize) / DOLLARS_PER_GOLD), 0, MAX_GOLD_PRIZE)
+
+
+static func gold_claims(shelf: Dictionary) -> Dictionary:
+	var offers := {}
+	for id: String in shelf.copies:
+		var ticket: Dictionary = shelf.copies[id]
+		if shelf.leases.has(id) or shelf.packed.has(id) or ticket.get("paid", false) or not ticket.get("settled", false):
+			continue
+		var gold := gold_for_prize(int(ticket.get("payout", 0)))
+		if gold > 0:
+			offers[id] = gold
+	return offers
 
 
 static func toggle(shelf: Dictionary, id: String, field: String, capacity: int) -> String:
