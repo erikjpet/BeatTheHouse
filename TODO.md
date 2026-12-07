@@ -25,7 +25,7 @@
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows its last six in-game hours of market prices.
-- [x] Show the new-print popup on a first ticket purchase while keeping inspected prints visible in the master binder.
+- [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.
 

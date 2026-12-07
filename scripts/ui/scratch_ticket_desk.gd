@@ -402,7 +402,7 @@ func announce_discoveries(discoveries: Array) -> void:
 			if Collection.Series.titles(set_id).has(copy.type_id):
 				line += "\n%s master binder" % Collection.Series.name_of(set_id)
 				break
-		discovery_queue.append({"name": definition.display_name, "detail": line, "ticket": copy.duplicate(true)})
+		discovery_queue.append({"name": definition.display_name, "detail": line, "ticket": copy.duplicate()})
 	if not is_instance_valid(discovery_layer): _next_discovery()
 
 
@@ -1239,7 +1239,7 @@ func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
 	var paid_prints := []
 	if purchased and offer.side == "Ask":
 		paid_prints.append(run.narrative_flags[Trade.WALLET][offer.id])
-	host._save_new_print_discoveries(paid_prints)
+	announce_discoveries(host._save_new_print_discoveries(paid_prints))
 	_vendor_display(run)
 	if purchased:
 		host._refresh_talk_dock()
