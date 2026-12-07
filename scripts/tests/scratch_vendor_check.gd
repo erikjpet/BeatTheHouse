@@ -497,6 +497,12 @@ func _run() -> void:
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
 			if mat.lift and mat.lift.is_running(): await mat.lift.finished
 			var final_cut = mat.seal.tear
+			var pack_prints := finishes.mint_pack(cargo[foil_pack])
+			var acquired: Dictionary = app.meta_collection_service.ticket_shelf().discoveries
+			var first_variant := Trade.variant_key(pack_prints.front())
+			var last_variant := Trade.variant_key(pack_prints.back())
+			acquired[first_variant] = true
+			acquired[last_variant] = false # Seen at the table, still new to the collection.
 			var route := PackedVector2Array([Vector2(0.96,0.10),Vector2(0.84,0.081),Vector2(0.70,0.113),Vector2(0.56,0.138),Vector2(0.43,0.115),Vector2(0.31,0.079),Vector2(0.18,0.103),Vector2(0.035,0.132)])
 			await trace_pack(mat,route)
 			check(mat.opening.tear==final_cut,"The reveal lost the player's tear")
@@ -510,9 +516,11 @@ func _run() -> void:
 			check(mat.opening.product=="pack" and mat.opening.rewards.size()==2 and minted.all(func(t):return mat.opening.rewards.any(func(tile):return tile.print_data.key==t.copy_id and tile.print_data.foil==t.foil and tile.print_data.type_id==t.type_id)),"Revealed ticket identities did not match the granted prints")
 			if not mat.opening.complete:
 				if mat.opening.current<0:
+					check(not is_instance_valid(desk.discovery_layer), "Breaking the seal announced a hidden ticket")
 					mat.next_pull.pressed.emit()
 					if mat.opening.current<0: await mat.opening.beat_changed
 				check(mat.opening.current==0 and not mat.opening.complete,"The opened pack did not lead into its first actual pull")
+				check(is_instance_valid(desk.discovery_layer) == (first_variant == last_variant), "The first pull announced the wrong print")
 				await process_frame
 				await RenderingServer.frame_post_draw
 				var held_index: int = mat.opening.current
@@ -531,9 +539,9 @@ func _run() -> void:
 				await capture("pack-opening",mat)
 				mat.primary_button.pressed.emit()
 			if not mat.opening.complete: await mat.opening.opened
+			check(is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "The pack should announce just its newly acquired print")
 			await capture("pack-contents",mat)
-			check(not is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "Opening a pack announced a direct ticket purchase")
-			check(minted.all(func(t): return app.meta_collection_service.ticket_shelf().discoveries.get(Trade.variant_key(t), false)), "Silent pack pulls must still count as acquired prints")
+			check(minted.all(func(t): return app.meta_collection_service.ticket_shelf().discoveries.get(Trade.variant_key(t), false)), "Pack pulls must count as acquired prints")
 			mat.primary_button.pressed.emit()
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
@@ -753,8 +761,15 @@ func _run() -> void:
 			mat.primary_button.pressed.emit()
 			await process_frame
 			check(mat.seal.visible and not mat.opening_scroll.visible and not app.meta_collection_service.sealed_container(int(kept_id)).is_empty(),"Reduce Motion bypassed the seal")
+			var new_home_variants := {}
+			for ticket: Dictionary in Stock.Paper.mint_pack(kept[0]):
+				var variant := Trade.variant_key(ticket)
+				if not app.meta_collection_service.ticket_shelf().discoveries.get(variant, false):
+					new_home_variants[variant] = true
 			drag_seal(mat,1.0,false)
 			check(mat.opening.complete and mat.opening.product=="pack" and mat.opening.rewards.size()==2,"Reduced motion did not go straight to the awarded prints")
+			var popup_count := int(is_instance_valid(desk.discovery_layer)) + int(desk.discovery_queue.size())
+			check(popup_count == new_home_variants.size(), "The home pack announced %d discoveries for %d new variants" % [popup_count, new_home_variants.size()])
 			await process_frame
 			await capture("pack-compact",mat)
 			var home_print := str(mat.opening.rewards[1].print_data.key)
