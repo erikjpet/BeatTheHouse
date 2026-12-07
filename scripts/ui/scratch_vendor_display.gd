@@ -72,6 +72,12 @@ func _draw() -> void:
 	hits.clear()
 	draw_rect(CHAIR,Color("#32232d"))
 	draw_rect(CHAIR.grow(-7),Color("#744458"))
+	if away:
+		var note := Rect2(CHAIR.position + Vector2(28, 12), Vector2(134, 58))
+		draw_rect(note, Color("#efe1ba"))
+		draw_rect(Rect2(note.position + Vector2(45, -3), Vector2(44, 7)), Color("#c6ad80"))
+		draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 25), "GAS STATION", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 15, Color("#392f2e"))
+		draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 46), "Ticket restock", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 16, Color("#392f2e"))
 	var foot := VENDOR_FOOT
 	if away: foot += Vector2(383,-13) * exit_fraction
 	var stocking := not away and not placement_queue.is_empty()
@@ -462,7 +468,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 
 func _prop_label(prop: Dictionary) -> String:
 	match prop.get("kind",""):
-		"browse": return "Browse the swap table"
+		"browse": return "Vince is at the gas station for the ticket restock" if away else "Browse the swap table"
 		"select":
 			var row: Dictionary = stock_items.get(prop.id,{})
 			var label := str(row.get("name","Item"))
@@ -470,7 +476,7 @@ func _prop_label(prop: Dictionary) -> String:
 				label += " · %s $%d" % ["Bid" if row.get("owned",false) else "Ask",row.price]
 			return "Inspect " + label
 		"talk": return "Talk to Vince"
-		"chair": return "Check Vince’s chair"
+		"chair": return "Read Vince’s restock note"
 		"page", "wallet_page": return "Previous page" if prop.id=="-1" else "Next page"
 		"wallet":
 			if reviewing_pile: return "Open your wallet"

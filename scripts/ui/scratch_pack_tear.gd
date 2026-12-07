@@ -88,6 +88,7 @@ func extend(to: Vector2) -> void:
 	dirty = true
 	var traveled := tip.x-EDGE if side==1 else 1.0-EDGE-tip.x
 	progress = clampf(traveled/(1.0-2.0*EDGE),0,1)
+	if is_equal_approx(progress,0.5): progress = 0.5
 	if traveled>=1.0-2.0*EDGE-0.0001: progress = 1.0
 
 # Retrace the cut the player actually made as the crimp settles back down.

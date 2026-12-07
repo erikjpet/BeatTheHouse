@@ -294,6 +294,29 @@ static func listed_price(run: RunState, ticket: Dictionary, definition: Dictiona
 	return 0
 
 
+static func inbound_fare(run: RunState) -> int:
+	var receipt := run.travel_journey_receipt
+	if receipt.get("effective_destination_node_id", "") != run.current_world_node_id() or int(receipt.get("travel_count", -1)) != run.environment_travel_count():
+		return 0
+	return maxi(0, int(receipt.get("quoted_departure_fare", 0)))
+
+
+static func _margin(amount: int) -> String:
+	if amount == 0: return "break-even"
+	return "a $%d %s" % [absi(amount), "profit" if amount > 0 else "loss"]
+
+
+static func resale_math(run: RunState, paid: int, bid: int) -> String:
+	var fare := inbound_fare(run)
+	if paid < 0:
+		return " Count the $%d fare here once across your trades." % fare if fare > 0 else ""
+	var margin := bid - paid
+	var detail := " You paid $%d. That’s %s before travel." % [paid, _margin(margin)]
+	if fare > 0:
+		detail += " If this sale covers the $%d fare here, that’s %s." % [fare, _margin(margin - fare)]
+	return detail
+
+
 static func transact(run: RunState, id: String, buyer: String, displayed: int, period: int, definitions: Array) -> String:
 	if run.is_terminal() or run.current_environment.get("archetype_id") != "small_underground_casino" or run.current_environment.get("current_layer_id") != "club":
 		return "The Swap Table is on the Punchline comedy floor."
@@ -319,6 +342,7 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		Layout.remove_print(run,id)
 		ticket.erase("binder_sticker")
 		ticket.erase("stand_stock")
+		ticket.purchase_cash = price
 		pocket(run, ticket)
 		run.change_bankroll(-price)
 	else:
@@ -332,7 +356,8 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 			lot(run, ticket)
 		run.change_bankroll(price)
 	record_sale(run,ticket,price,buyer)
-	return "%s traded for $%d." % [label(ticket), price]
+	var receipt := "%s traded for $%d." % [label(ticket), price]
+	return receipt if buyer == "Ask" else receipt + resale_math(run, int(ticket.get("purchase_cash", -1)), price)
 
 
 static func record_sale(run: RunState, ticket: Dictionary, price: int, buyer: String) -> void:

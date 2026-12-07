@@ -23,6 +23,8 @@ var face := PackFace.new()
 var next_crinkle := 0.05
 const TAMPER_AT := 0.5
 var reform: Tween
+var held_from_hand := false
+var hand_grip_start := Vector2.ZERO
 var relative_tear := false
 var pressed_uv := Vector2.ZERO
 var hint_timer := Timer.new()
@@ -83,16 +85,24 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	queue_redraw()
 
 
+static func resale_hint(product: String) -> String:
+	match product:
+		"booster": return "Peeling the sticker is safe. Lifting the lid ends sealed resale."
+		"bundle": return "The first slide of the sleeve ends sealed resale."
+		_: return "Releasing a tear halfway or farther marks the pack Tampered with."
+
+
 func instructions() -> String:
+	var terms := "Seal broken. You can finish opening later." if exposure_recorded or bag.get("seal_broken", false) else resale_hint(str(bag.product))
 	match style.seam:
 		"booster":
-			if fraction<Wrapper.PEEL_END: return "Peel the red paper seal up from the front of the box. Drag or press ↑."
-			return "Lift the front edge of the lid. Drag up or press ↑."
-		"bundle": return "Pull the paper sleeve to either side until the two packs slip free. Use ← or → on a keyboard."
+			if fraction<Wrapper.PEEL_END: return terms + " Peel the red seal up with a drag or ↑."
+			return terms + " Lift the front rim with a drag or ↑."
+		"bundle": return terms + " Pull the sleeve to either side or press ← / →."
 		_:
 			if exposure_recorded: return "Tampered with · drag across the pack to finish opening it."
 			if fraction>=TAMPER_AT: return "Keep pulling to open. Releasing now marks the pack Tampered with."
-			return "Drag across the pack to peek. Release before halfway to reseal it. Use ←, → or Enter on a keyboard."
+			return "Drag to peek, or use ← / → / Enter. Release before halfway to keep sealed resale."
 
 
 func _visibility_changed() -> void:
@@ -130,6 +140,7 @@ func _reform_to(value: float) -> void:
 
 
 func release_grip() -> void:
+	held_from_hand = false
 	if sleeve_snap: sleeve_snap.kill()
 	sleeve_snap = null
 	pointer = NO_POINTER
@@ -171,6 +182,9 @@ func _box_step(value: float) -> void:
 func _expose() -> bool:
 	if exposure_recorded: return true
 	exposure_recorded = confirm_exposure.is_valid() and bool(confirm_exposure.call())
+	if exposure_recorded and not tear:
+		accessibility_description = instructions()
+		instructions_changed.emit()
 	return exposure_recorded
 
 
@@ -204,6 +218,25 @@ func _can_grip(point: Vector2) -> bool:
 		var frame := _frame()
 		return frame.grow(4.0).has_point(point) or tear.can_grip((point-frame.position)/frame.size)
 	return Wrapper.can_grip(style.seam,fraction,sleeve_side,point,_frame())
+
+func grip_from_hand(id: int, window_point: Vector2, uv: Vector2) -> void:
+	var frame := _frame()
+	_press(id,frame.position+frame.size*uv)
+	held_from_hand = pointer==id
+	hand_grip_start = window_point
+
+
+func _input(event: InputEvent) -> void:
+	if not held_from_hand: return
+	var mouse := pointer==MOUSE
+	var move := (mouse and event is InputEventMouseMotion) or (event is InputEventScreenDrag and event.index==pointer)
+	var up := (mouse and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventScreenTouch and event.index==pointer and not event.pressed)
+	if not move and not up: return
+	get_viewport().set_input_as_handled()
+	var point: Vector2 = origin+event.position-hand_grip_start
+	if move: _drag(pointer,point)
+	else: _drop(pointer,point,event.canceled)
+
 
 func _press(id: int, point: Vector2) -> void:
 	if pointer!=NO_POINTER or not _can_grip(point): return

@@ -20,8 +20,6 @@ var opening_scroll := ScrollContainer.new()
 var opening := preload("res://scripts/ui/scratch_product_opening.gd").new()
 var show_hand := Button.new()
 var browsing_hand := true
-var hand_pointer := -2
-var hand_grip_start := Vector2.ZERO
 var filing: Tween
 var selected_copy := ""
 var filed := Label.new()
@@ -121,9 +119,7 @@ func install(app) -> void:
 	seal.sleeve_slipped.connect(func(): host._play_environment_audio_cue("scratch_box_pop",-13.0,"scratch_ticket_machine",{}))
 	seal.instructions_changed.connect(func(): status.text = seal.instructions())
 	seal.put_back.connect(_return_to_hand)
-	focus_exited.connect(func():
-		hand_pointer = seal.NO_POINTER
-		seal.release_grip())
+	focus_exited.connect(seal.release_grip)
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	opening_scroll.follow_focus = true
 	opening_scroll.hide()
@@ -184,25 +180,10 @@ func _grip_hand_pack(index: int, pointer: int, window_point: Vector2, uv: Vector
 	if not browsing_hand or filing: return
 	_select(index)
 	if not seal.visible or not seal.tear: return
-	var frame := seal._frame()
-	seal._press(pointer,frame.position+frame.size*uv)
-	hand_pointer = seal.pointer
-	hand_grip_start = window_point
+	seal.grip_from_hand(pointer,window_point,uv)
 
 
 func _window_input(event: InputEvent) -> void:
-	if hand_pointer!=seal.NO_POINTER:
-		var mouse := hand_pointer==seal.MOUSE
-		var move := (mouse and event is InputEventMouseMotion) or (event is InputEventScreenDrag and event.index==hand_pointer)
-		var up := (mouse and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventScreenTouch and event.index==hand_pointer and not event.pressed)
-		if move or up:
-			set_input_as_handled()
-			if seal.visible and (move or not event.canceled):
-				seal._drag(hand_pointer,seal.origin+event.position-hand_grip_start)
-			if up:
-				hand_pointer = seal.NO_POINTER
-				if seal.visible: seal.release_grip()
-			return
 	if event.is_action_pressed("ui_cancel"):
 		if seal.visible and seal.has_focus(): return # The focused seal handles this in _gui_input.
 		set_input_as_handled()
@@ -378,6 +359,10 @@ func _list() -> void:
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[bag.product]
 		var contents := Cargo.Paper.contents_label(bag)
 		var broken := bag.get("seal_broken",false) as bool or (not home and Cargo.seal_broken(run,bag))
+		if broken and not bag.get("seal_broken",false):
+			bag = bag.duplicate()
+			bag.seal_broken = true
+			wrappers[id] = bag
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · %s" % [bag.get("edition","Original"),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
@@ -646,7 +631,6 @@ func _restore_inspection() -> void:
 
 
 func _clear_opening() -> void:
-	hand_pointer = seal.NO_POINTER
 	_announce_opening()
 	_restore_inspection()
 	seal.hide()
@@ -693,7 +677,7 @@ func _render() -> void:
 			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false),"seal_broken":wrapper.get("seal_broken",false)}
 		state.wrapper_generation = wrapper_generation
-		tip = "Finish opening the broken seal." if wrapper.get("seal_broken",false) else "Breaking the seal ends sealed resale."
+		tip = Cargo.Paper.seal_condition(wrapper,true) + ". Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
 	elif not ticket.is_empty():
 		primary_action = "scratch_all"
 		primary_button.text = "Clear all"
