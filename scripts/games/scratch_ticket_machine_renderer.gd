@@ -242,6 +242,10 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 	surface.surface_label_centered("SEALED", seal, 5, Color("#243746"))
 
 
+static func _lift_busy(surface, state: Dictionary) -> bool:
+	return surface.surface_animation_active(DISPENSE_CHANNEL) or (int(state.get("scratch_tray_count", 0)) > 0 and not bool(state.get("scratch_tray_ready", true)))
+
+
 static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: float) -> void:
 	surface.draw_rect(rect, Color("#071019"))
 	surface.draw_rect(rect, Color("#8db7cb"), false, 2)
@@ -249,9 +253,8 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	surface.draw_rect(screen, Color("#041c25"))
 	surface.draw_rect(screen, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.55 + pulse * 0.30), false, 2)
 	var tray_count := int(state.get("scratch_tray_count", 0))
-	var dispensing := bool(surface.surface_animation_active(DISPENSE_CHANNEL))
-	var lifting := dispensing or (tray_count > 0 and not state.get("scratch_tray_ready", true))
-	var status := "LIFTING" if lifting else "COLLECT" if tray_count > 0 else "SELECT"
+	var dispensing := _lift_busy(surface, state)
+	var status := "LIFTING" if dispensing else "COLLECT" if tray_count > 0 else "SELECT"
 	var status_color := C_YELLOW if dispensing or tray_count > 0 else Color("#69efb3")
 	surface.surface_label_centered("VAN OUTSIDE" if state.get("delivery_van_visible", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 7), Vector2(screen.size.x - 4, 10)), 8, Color("#b9f7ff"))
 	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 23), Vector2(screen.size.x - 4, 17)), 10, status_color)
@@ -359,7 +362,7 @@ static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: fl
 		var ticket_rect := Rect2(rect.position + Vector2(13.0 + float(index) * 5.0, 9.0 - float(index) * 2.0), Vector2(92, 22))
 		_paint_tray_ticket(surface, ticket, ticket_rect, 0.96)
 	var total := int(state.get("scratch_tray_count", tray.size()))
-	var dispensing := bool(surface.surface_animation_active(DISPENSE_CHANNEL)) or (total > 0 and not state.get("scratch_tray_ready", true))
+	var dispensing := _lift_busy(surface, state)
 	var label := "LIFT IN MOTION" if dispensing else "COLLECT TICKETS  •  %d" % total if total > 0 else "DELIVERY TRAY"
 	var color := C_YELLOW if dispensing or total > 0 else C_SOFT
 	surface.surface_label_centered(label, Rect2(rect.position + Vector2(4, rect.size.y - 14), Vector2(rect.size.x - 8, 10)), 6, color)
