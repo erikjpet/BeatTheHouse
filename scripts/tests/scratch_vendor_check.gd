@@ -114,6 +114,8 @@ func _run() -> void:
 	await table_gesture(sleeve_point,false)
 	check(inspect.visible and inspect.item.id == sleeve.id and not app.talk_dock.visible, "Binder item skipped inspection")
 	if not inspect.visible: quit(1); return
+	check(app.meta_collection_service.ticket_shelf().discoveries.has(Trade.variant_key(sleeve)), "Inspecting a print should reveal its binder outline")
+	check(not is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "Inspecting Vince’s stock announced an unpurchased ticket")
 	check(inspect.price.text.contains("$%d" % desk._quote(sleeve.id,"Ask")) and inspect.attributes.text.contains("#%03d" % sleeve.serial), "Binder price or serial was missing")
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
 	await process_frame
@@ -197,8 +199,10 @@ func _run() -> void:
 	check(Trade.Market.current_quote(saved_offer,underlying)==Trade.Market.current_quote(run,underlying),"Reload repriced Vince’s counteroffer")
 	app._on_talk_dock_choice_requested("vince_swap_offer",previous_choice)
 	check(run.bankroll==before and not Trade.owned(run).has(id),"Stale acceptance spent a new price")
+	check(not is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "A rejected offer announced a discovery")
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
 	app._on_talk_dock_choice_requested("vince_swap_offer",revised_id)
+	check(is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "The first paid copy should announce once, even after inspection or repeated acceptance")
 	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").is_empty(),"Revised purchase did not settle exactly once and end the conversation")
 	check(Trade.owned(run)[id].get("purchase_cash",-1)==revised_price, "Resale used the old sticker instead of the price paid")
 	check(not app.talk_dock.visible and desk.table_open() and not inspect.visible and fixture.has_focus(),"Purchase failed to return control to the table")
@@ -490,6 +494,8 @@ func _run() -> void:
 				mat.primary_button.pressed.emit()
 			if not mat.opening.complete: await mat.opening.opened
 			await capture("pack-contents",mat)
+			check(not is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "Opening a pack announced a direct ticket purchase")
+			check(minted.all(func(t): return app.meta_collection_service.ticket_shelf().discoveries.get(Trade.variant_key(t), false)), "Silent pack pulls must still count as acquired prints")
 			mat.primary_button.pressed.emit()
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
