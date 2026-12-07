@@ -339,6 +339,14 @@ func ticket_shelf() -> Dictionary:
 	return _store.ticket_shelf
 
 
+func note_print_seen(ticket: Dictionary) -> void:
+	var key := TicketCollection.Trade.variant_key(ticket)
+	if ticket_shelf().discoveries.has(key): return
+	ticket_shelf().discoveries[key] = false
+	if save() != OK:
+		ticket_shelf().discoveries.erase(key)
+
+
 func collectible_inventory(active_run: RunState = null) -> Dictionary:
 	var shelf := ticket_shelf()
 	var assets: Array = []
@@ -593,7 +601,7 @@ func open_bag(instance_id: int) -> Dictionary:
 		var names: Array[String] = []
 		var discoveries: Array = []
 		for ticket: Dictionary in prints:
-			if not shelf.discoveries.has(TicketCollection.Trade.variant_key(ticket)):
+			if not shelf.discoveries.get(TicketCollection.Trade.variant_key(ticket), false):
 				discoveries.append(ticket)
 			TicketCollection.remember(shelf, ticket.copy_id, ticket)
 			names.append(TicketCollection.Trade.label(ticket))

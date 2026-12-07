@@ -897,10 +897,7 @@ func _table_touch(kind: String,id: String) -> void:
 			table_view.select_price_item(id)
 			inspection.inspect(item,table_view.global_item_rect(id),Trade.Terms.trip(host.run_state) >= 0,host._reduce_motion_enabled())
 			if item.side == "Ask" and host.run_state.meta_collection_enabled_for_run():
-				var print_copy: Dictionary = host.run_state.narrative_flags.get(Trade.BINDER, {}).get(id, {})
-				if not print_copy.is_empty() and not host.meta_collection_service.ticket_shelf().discoveries.has(Trade.variant_key(print_copy)):
-					Trade.discover(host.run_state, print_copy)
-					host._save_new_print_discoveries()
+				host.meta_collection_service.note_print_seen(item)
 		"talk", "chair": _start_table_talk("", "", "stand")
 
 
@@ -1238,7 +1235,10 @@ func purchase_delivered(run: RunState, offer: Dictionary) -> bool:
 func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
 	var purchased := purchase_delivered(run, offer)
 	if purchased: run.complete_talk_event_resolution("vince_swap_offer")
-	host._save_new_print_discoveries()
+	var paid_prints := []
+	if purchased and offer.side == "Ask":
+		paid_prints.append(run.narrative_flags[Trade.WALLET][offer.id])
+	host._save_new_print_discoveries(paid_prints)
 	_vendor_display(run)
 	if purchased:
 		host._refresh_talk_dock()
