@@ -116,12 +116,22 @@ func _print_flap() -> void:
 		var x := lerpf(edge,end,t)
 		var uv := Vector2(x,tear.height_at(x))
 		var free := (1.0-t)*tear.progress
-		var lift := free*(0.005+0.004*absf(strain.y)+0.065*retreat)
+		var lift := free*(0.058+0.008*absf(strain.y)+0.035*retreat)
 		var curl := Vector2(tear.side*free*(0.008+0.075*retreat),-lift)
 		contour.append(size*uv)
 		lip.append(size*(uv+curl))
 		top.append(size*(Vector2(x,0)+curl+Vector2(tear.side*lift,lift*0.35)))
 		if i>0:
+			# The lifted crimp uncovers the stacked paper edges inside the sachet.
+			if retreat<=0.0:
+				var a := contour[i-1]
+				var b := contour[i]
+				var gap := PackedVector2Array([a,b,lip[i],lip[i-1]])
+				if i==steps: gap.remove_at(2)
+				if absf((b-a).cross(lip[i-1]-a))>0.01:
+					flap.draw_colored_polygon(gap,Color("#30242a"))
+				for depth in [0.36,0.68]:
+					flap.draw_line(a.lerp(lip[i-1],depth),b.lerp(lip[i],depth),Color("#e8d5a9"),maxf(0.5,size.x*0.007),true)
 			var quad := PackedVector2Array([top[i-1],top[i],lip[i],lip[i-1]])
 			var print_uv := PackedVector2Array([Vector2(previous_uv.x,0),Vector2(x,0),uv,previous_uv])
 			flap.draw_colored_polygon(quad,tint,print_uv,printed)

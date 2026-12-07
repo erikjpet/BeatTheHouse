@@ -41,7 +41,10 @@ static func wrapper(surface, state: Dictionary) -> void:
 	slip(surface, true, ItemArt.Series.name_of(item.series))
 	text_line(surface, Vector2(48, 169), str(item.name), 27, MatStyle.INK)
 	text_line(surface, Vector2(48, 196), "%s edition" % item.edition, 16, MUTED)
-	text_line(surface, Vector2(48, 240), "OPENING" if state.get("working_seal",false) else "FACTORY SEALED", 13, MatStyle.WINE)
+	var condition := "FACTORY SEALED"
+	if item.get("seal_broken",false):
+		condition = ItemArt.Styles.Paper.seal_condition(item,true).to_upper()
+	text_line(surface, Vector2(48, 240), condition, 13, MatStyle.WINE)
 	paragraph(surface, Vector2(48, 268), str(item.contents).replace(" + ", "\n").replace("rolled item", "mystery collectible").replace(" · ", "\n"), 16)
 	if state.get("working_seal",false): return
 	var frame := Wrapper.frame_for(Vector2(VisualStyle.GAME_BOARD_SIZE), ItemArt.Styles.resolve(item.product,item.series))

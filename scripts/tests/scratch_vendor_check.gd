@@ -352,11 +352,11 @@ func _run() -> void:
 	var foil_pack := ""
 	if mat.wrappers.has(booster_id):
 		mat._select(mat.ids.size()+mat.wrappers.keys().find(booster_id))
-		check(mat.selected_wrapper==booster_id and mat.primary_button.visible,"Selecting a booster did not lay out the sealed wrapper")
+		check(mat.selected_wrapper==booster_id and mat.seal.visible,"Selecting a booster did not put its seal on the mat")
+		if mat.lift and mat.lift.is_running(): await mat.lift.finished
+		check(not mat.seal.hint.visible and mat.seal.hint_timer.wait_time==10.0 and not mat.seal.hint_timer.is_stopped(),"The idle opening hint must wait ten seconds")
 		await capture("booster-mat",mat)
 		var generation: int = mat.wrapper_generation
-		var point: Vector2 = mat.surface.local_position_for_surface_action("open_scratch_wrapper",generation)
-		click_fixture_at(mat.surface.get_global_transform()*point,mat)
 		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
 		await process_frame
 		check(mat.seal.visible and mat.surface.visible and mat.surface.state.get("working_seal",false)
@@ -365,6 +365,7 @@ func _run() -> void:
 		await trace_pack(mat,PackedVector2Array([Vector2(0.82,0.65),Vector2(0.82,0.15)]))
 		check(mat.seal.fraction==0 and cargo.has(booster_id),"The booster opened through its side panel")
 		drag_seal(mat,0.4,false)
+		check(not mat.seal.hint.visible and mat.seal.hint_timer.time_left>9.0,"Peeling did not reset the idle hint")
 		var partial: float = mat.seal.fraction
 		await create_timer(0.3).timeout
 		check(partial>0 and partial<1 and mat.seal.fraction==partial and cargo.has(booster_id),"A released lid continued opening itself")
@@ -410,19 +411,33 @@ func _run() -> void:
 			var art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 			check(art.Styles.resolve("pack","neon").wrapper_finish=="violet" and art.Styles.resolve("pack","sunday").wrapper_finish=="pearl" and art.Styles.resolve("pack","roadside").wrapper_finish=="matte","Collection packs lost their authored wrapper finishes")
 			if pulls.is_empty(): quit(1); return
-			click_popup_control(pulls[0])
+			var tile: Control = pulls[0]
+			var touch := InputEventScreenTouch.new()
+			touch.index = 1
+			touch.position = tile.get_global_transform()*pulls[0].art_rect().get_center()
+			touch.pressed = true
+			mat.push_input(touch,true)
+			if mat.selected_wrapper==foil_pack:
+				var slide := InputEventScreenDrag.new()
+				slide.index = touch.index
+				slide.relative = Vector2.RIGHT*mat.seal._frame().size.x*0.22
+				slide.position = touch.position+slide.relative
+				mat.push_input(slide,true)
+				check(mat.seal.fraction>0 and mat.seal.fraction<0.5,"The first touch on a revealed pack could not peek inside")
+				touch.position = slide.position
+			touch.pressed = false
+			mat.push_input(touch,true)
+			if mat.seal.reform and mat.seal.reform.is_running(): await mat.seal.reform.finished
 			if mat.selected_wrapper!=foil_pack:
 				check(false,"Displayed pack click missed: hovered=%s, pack=%s, disabled=%s" % [mat.gui_get_hovered_control(),pulls[0].name,pulls[0].disabled])
 				quit(1)
 				return
 			check(mat.surface.state.scratch_wrapper.get("guaranteed_foil",false),"The selected sealed pack lost its gold band")
+			check(mat.seal.visible,"The pack needed a second activation before dragging")
+			if mat.lift and mat.lift.is_running(): await mat.lift.finished
 			await capture("pack-mat",mat)
-			mat.primary_button.pressed.emit()
-			await process_frame
-			await trace_pack(mat,PackedVector2Array([Vector2(0.07,0.68),Vector2(0.98,0.68)]))
-			await trace_pack(mat,PackedVector2Array([Vector2(0.50,0.10),Vector2(0.98,0.10)]))
-			await trace_pack(mat,PackedVector2Array([Vector2(0.04,0.10),Vector2(0.98,0.72)]))
-			check(mat.seal.fraction==0 and cargo.has(foil_pack),"A body, center or off-seam swipe opened the pack")
+			await trace_pack(mat,PackedVector2Array([Vector2(0.04,0.10),Vector2(0.06,0.85)]))
+			check(mat.seal.fraction==0 and cargo.has(foil_pack),"A vertical swipe tore the seam")
 			var finishes := preload("res://scripts/core/scratch_ticket_collection.gd")
 			for glow_example: Array in [["golden/0",false,0],["golden/4",false,1],["golden/4",true,2]]:
 				var seeded: Dictionary = cargo[foil_pack].duplicate()
@@ -433,34 +448,57 @@ func _run() -> void:
 			seal_key(mat,KEY_LEFT)
 			check(mat.seal.fraction>0 and mat.seal.fraction<1 and mat.seal.tear.side==-1,"The keyboard could not start from the right crimp")
 			seal_key(mat,KEY_ESCAPE)
-			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
-			mat.primary_button.pressed.emit()
-			await process_frame
-			var bend := PackedVector2Array([Vector2(0.06,0.10),Vector2(0.28,0.14),Vector2(0.45,0.075)])
-			await trace_pack(mat,bend)
-			var cut = mat.seal.tear
-			var partial_cut: float = cut.progress
-			check(partial_cut>0 and partial_cut<1 and mat.seal.visible and cargo.has(foil_pack),"Pausing a top seam consumed the pack")
-			check(absf(cut.height_at(0.28)-0.14)<0.01 and absf(cut.height_at(0.45)-0.075)<0.01,"The crimp lost the player's curved path")
-			bend.reverse()
-			await trace_pack(mat,bend)
-			check(is_equal_approx(partial_cut,mat.seal.fraction),"Dragging toward the starting corner advanced the tear")
+			# Take hold of a pack still in the hand, then keep that same mouse press.
+			var hand_index: int = mat.ids.size()+mat.wrappers.keys().find(foil_pack)
+			mat.hand._focus_item(hand_index)
+			mat.hand._reveal_highlight()
+			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
+			if mat.hand.focus_motion and mat.hand.focus_motion.is_running(): await mat.hand.focus_motion.finished
+			var in_hand: Rect2 = mat.hand._bounds(hand_index)
+			var press_at: Vector2 = mat.hand.get_global_transform()*mat.hand._pose(hand_index)*(in_hand.position+in_hand.size*Vector2(0.48,0.45))
+			var press := InputEventMouseButton.new()
+			press.button_index=MOUSE_BUTTON_LEFT
+			press.position=press_at
+			press.global_position=press_at
+			press.pressed=true
+			mat.push_input(press,true)
+			check(mat.seal.visible and mat.seal.pointer==mat.seal.MOUSE,"A press on the pack in the hand did not take hold of it")
+			var stroke:=InputEventMouseMotion.new()
+			stroke.relative=Vector2(mat.seal._frame().size.x*0.32,0)
+			stroke.position=press_at+stroke.relative
+			stroke.global_position=stroke.position
+			stroke.button_mask=MOUSE_BUTTON_MASK_LEFT
+			mat.push_input(stroke,true)
+			check(mat.seal.fraction>0 and mat.seal.fraction<0.5,"The original mouse press could not peek into the pack")
+			press.position=stroke.position
+			press.global_position=stroke.position
+			press.pressed=false
+			mat.push_input(press,true)
+			if mat.seal.reform and mat.seal.reform.is_running(): await mat.seal.reform.finished
+			check(mat.seal.fraction==0 and not mat.seal.tear.has_cut and not Stock.Cargo.seal_broken(run,cargo[foil_pack]),"A shallow peek did not reseal cleanly")
+			if mat.lift and mat.lift.is_running(): await mat.lift.finished
+			var bend := PackedVector2Array([Vector2(0.06,0.10),Vector2(0.28,0.14),Vector2(0.50,0.075)])
+			await trace_pack(mat,bend,false)
+			check(mat.seal.tear.progress>=0.5 and not Stock.Cargo.seal_broken(run,cargo[foil_pack]),"A held halfway tear changed the saved seal")
+			check(absf(mat.seal.tear.height_at(0.28)-0.14)<0.01,"The crimp lost the player's curved path")
+			await capture("pack-peek",mat)
+			release_touch(mat,bend[-1])
+			if mat.seal.reform and mat.seal.reform.is_running(): await mat.seal.reform.finished
+			check(mat.seal.fraction==0 and Stock.Cargo.seal_broken(run,cargo[foil_pack]),"A halfway release failed to reseal and mark the owned pack")
+			await capture("pack-tampered",mat)
 			seal_key(mat,KEY_ESCAPE)
-			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a partial tear consumed the pack")
-			check(Stock.Cargo.bid(run,cargo[foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Revealing a finish retained a sealed bid")
+			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a peek consumed the pack")
+			check(Stock.Cargo.bid(run,cargo[foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"A tampered pack retained sealed resale")
 			var replay := RunState.new()
 			replay.from_dict(run.to_dict())
 			replay.narrative_flags[Stock.Cargo.CARGO][foil_pack].erase("seal_broken")
 			Stock.Cargo.reconcile(app.meta_collection_service,replay)
 			check(Stock.Cargo.bid(replay,replay.narrative_flags[Stock.Cargo.CARGO][foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Rewinding the run restored a sealed bid")
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
-			mat.primary_button.pressed.emit()
-			await process_frame
-			var route := PackedVector2Array([Vector2(0.96,0.10),Vector2(0.84,0.081),Vector2(0.70,0.113),Vector2(0.56,0.138),Vector2(0.43,0.115)])
-			await trace_pack(mat,route)
-			check(mat.seal.visible and cargo.has(foil_pack),"Releasing a curved tear opened the pack early")
+			if mat.lift and mat.lift.is_running(): await mat.lift.finished
 			var final_cut = mat.seal.tear
-			await trace_pack(mat,PackedVector2Array([route[-1],Vector2(0.31,0.079),Vector2(0.18,0.103),Vector2(0.035,0.132)]))
+			var route := PackedVector2Array([Vector2(0.96,0.10),Vector2(0.84,0.081),Vector2(0.70,0.113),Vector2(0.56,0.138),Vector2(0.43,0.115),Vector2(0.31,0.079),Vector2(0.18,0.103),Vector2(0.035,0.132)])
+			await trace_pack(mat,route)
 			check(mat.opening.tear==final_cut,"The reveal lost the player's tear")
 			if mat.seal.visible:
 				check(false,"Completing the touch tear failed to open the pack")
@@ -639,7 +677,21 @@ func _run() -> void:
 	for section in ["glass","binder"]:
 		for slot in parked[section].size():
 			if not str(parked[section][slot]).is_empty(): check(restock[section][slot]==parked[section][slot],"Restock displaced an unsold ticket")
-	desk.close_table()
+	var paid_balance := run.bankroll
+	var paid_goods := Trade.owned(run).keys()
+	var minutes_to_midnight := 1440 - posmod(run.game_clock_minutes, 1440)
+	app.set_application_pause_owner("focus_out", false)
+	app.continuous_environment_clock_enabled = true
+	app._advance_run_game_clock(float(minutes_to_midnight) / app.GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+	app.continuous_environment_clock_enabled = false
+	table_key(KEY_ESCAPE)
+	await settle(stage)
+	check(posmod(run.game_clock_minutes, 1440) == 0 and not desk.table_open(), "Could not leave the Swap Table across midnight")
+	check(app.focus_interactable_object("environment_layer:ambient"), "The club lost its room interactions while shopping across midnight")
+	app.clear_interaction_focus()
+	check(not floor_view._scene_object("travel:leave").is_empty() and app.open_world_map(), "Could not leave the club after shopping")
+	app.close_world_map()
+	check(run.bankroll == paid_balance and Trade.owned(run).keys() == paid_goods, "Leaving the table changed a completed trade")
 	run.run_status=RunState.RUN_STATUS_ENDED
 	Stock.Cargo.settle(app.meta_collection_service,run)
 	var count: int=app.meta_collection_service.unopened_bags().size()
@@ -665,11 +717,14 @@ func _run() -> void:
 			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
 			await process_frame
 			check(mat.seal.visible and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"The shelf opened a bundle before the sleeve was pulled")
-			await trace_pack(mat,PackedVector2Array([Vector2(0.08,0.44),Vector2(0.74,0.44)]))
+			await trace_pack(mat,PackedVector2Array([Vector2(0.08,0.12),Vector2(0.74,0.12)]))
 			check(mat.seal.fraction==0,"Gripping a foil crimp dragged the paper sleeve")
 			check(app.meta_collection_service.sale_quote("bag",int(bundle_id)).ok,"An untouched grip invalidated sealed resale")
 			drag_seal(mat,-0.3,true)
 			check(mat.seal.sleeve_side==-1,"The printed sleeve could not slide off the left end")
+			var sleeve_before: float = mat.seal.fraction
+			drag_seal(mat,0.12,true)
+			check(mat.seal.fraction<sleeve_before and mat.seal.sleeve_side==-1,"The sleeve did not follow a pull back toward the packets")
 			check(not app.meta_collection_service.sale_quote("bag",int(bundle_id)).ok,"The shelf offered gold after the glow")
 			seal_key(mat,KEY_ESCAPE)
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(bundle_id))
@@ -677,7 +732,8 @@ func _run() -> void:
 			await process_frame
 			seal_key(mat,KEY_RIGHT)
 			check(mat.seal.fraction>0 and mat.seal.fraction<1 and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"A keyboard step opened the whole sleeve")
-			for step in 3: seal_key(mat,KEY_RIGHT)
+			drag_seal(mat,0.65,false)
+			if mat.seal.sleeve_snap and mat.seal.sleeve_snap.is_running(): await create_timer(0.25).timeout
 			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
 			if not mat.opening.complete:
 				while mat.opening.motion and mat.opening.progress<0.44: await process_frame
@@ -1025,7 +1081,7 @@ func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
 
 
 # Positional input goes through the actual mat Window and focused GUI control.
-func trace_pack(mat, points: PackedVector2Array) -> void:
+func trace_pack(mat, points: PackedVector2Array, release := true) -> void:
 	var frame: Rect2 = mat.seal._frame()
 	var transform: Transform2D = mat.seal.get_global_transform()
 	var finger := InputEventScreenTouch.new()
@@ -1042,8 +1098,14 @@ func trace_pack(mat, points: PackedVector2Array) -> void:
 		finger.position = drag.position
 		await process_frame
 		if not mat.seal.visible: break
-	finger.pressed = false
-	mat.push_input(finger,true)
+	if release: release_touch(mat,points[-1])
+
+func release_touch(mat, uv: Vector2) -> void:
+	var frame: Rect2 = mat.seal._frame()
+	var up := InputEventScreenTouch.new()
+	up.index=0
+	up.position=mat.seal.get_global_transform()*(frame.position+frame.size*uv)
+	mat.push_input(up,true)
 
 func drag_seal(mat, amount: float, touch: bool) -> void:
 	var frame: Rect2 = mat.seal._frame()
@@ -1053,7 +1115,7 @@ func drag_seal(mat, amount: float, touch: bool) -> void:
 		start = mat.seal.get_global_transform()*(frame.position+frame.size*Vector2(0.035,0.104))
 		delta = Vector2.RIGHT*frame.size.x*0.94*amount
 	elif mat.seal.style.seam=="bundle":
-		delta = Vector2.RIGHT*frame.size.x*0.46*amount
+		delta = Vector2.RIGHT*frame.size.x*0.71*amount
 	elif mat.seal.fraction<mat.seal.Wrapper.PEEL_END:
 		delta = Vector2.UP*frame.size.y*0.152*amount
 	if touch:

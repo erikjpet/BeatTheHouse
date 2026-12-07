@@ -114,21 +114,30 @@ static func draw_on_table(canvas: CanvasItem, item: Dictionary, bounds: Rect2, s
 	return pose*local
 
 
-static func bundle_slot(index: int) -> Rect2:
-	return Rect2((17.0+307.0*index)/640.0,3.0/567.0,300.0/640.0,554.0/567.0)
+static func bundle_slot(index: int, open := 0.0, side := 0) -> Rect2:
+	var slot := Rect2((17.0+307.0*index)/640.0,3.0/567.0,300.0/640.0,554.0/567.0)
+	var spread := smoothstep(0.45,0.96,open)*(2*index-1)
+	slot.position += Vector2(0.052,-side*0.048)*spread
+	return slot
 
-static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool) -> void:
+static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0) -> void:
 	var plates := STOCK.print_for(item)
 	var cover := style.face_for(plates)
 	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
 	var printed := item.merged({"inner_pack":true},true)
 	for i in range(maxi(0,capacity-remaining),capacity):
-		var region := bundle_slot(i)
+		var region := bundle_slot(i,open,side)
 		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)
 		contact_shadow(c,packet,plates.inner_pack,ink.a)
 		c.draw_texture_rect(plates.inner_pack,packet,false,ink)
 		Print.stamp(c,"pack",printed,packet,ink.a)
+	var flex := 0.0 if still else sin(PI*open)
+	if flex>0.0001:
+		var pivot := sleeve.position+sleeve.size*Vector2(0.50,0.62)
+		var pinch := Transform2D(-side*0.065*flex,Vector2(1.0-0.035*flex,1.0+0.025*flex),0,pivot)
+		c.draw_set_transform_matrix(pinch.translated_local(-pivot))
 	contact_shadow(c,sleeve,cover,ink.a)
 	c.draw_texture_rect(cover,sleeve,false,ink)
 	Print.stamp(c,"bundle",item,sleeve,ink.a)
 	Finish.wrapper(c,item,style,sleeve,still,ink.a,cover)
+	if flex>0.0001: c.draw_set_transform_matrix(Transform2D.IDENTITY)

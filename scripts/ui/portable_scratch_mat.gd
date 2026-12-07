@@ -109,11 +109,13 @@ func install(app) -> void:
 	hand_scroll.add_child(hand)
 	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
+	hand.pack_gripped.connect(_grip_hand_pack)
 	hand.quote_for_item = _hand_value
 	seal.hide()
 	seal.confirm_exposure = _break_seal
 	seal.seal_broken.connect(_commit_opening)
 	seal.foil_crinkled.connect(func(): host._play_environment_audio_cue("paper_peel",-14.0,"scratch_ticket_machine",{}))
+	seal.sleeve_slipped.connect(func(): host._play_environment_audio_cue("scratch_box_pop",-13.0,"scratch_ticket_machine",{}))
 	seal.instructions_changed.connect(func(): status.text = seal.instructions())
 	seal.put_back.connect(_return_to_hand)
 	focus_exited.connect(seal.release_grip)
@@ -128,6 +130,7 @@ func install(app) -> void:
 	opening.sound.connect(func(cue: String, receipt: String):
 		host._play_environment_audio_cue(cue,-6.0,"scratch_ticket_machine",{"receipt_id":receipt}))
 	opening.selected.connect(_choose_reward)
+	opening.pack_gripped.connect(_grip_reward_pack)
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
 	var footer := HBoxContainer.new()
@@ -171,6 +174,13 @@ func install(app) -> void:
 	window_input.connect(_window_input)
 	app.get_viewport().size_changed.connect(_resize_if_open)
 	visibility_changed.connect(_visibility)
+
+
+func _grip_hand_pack(index: int, pointer: int, window_point: Vector2, uv: Vector2) -> void:
+	if not browsing_hand or filing: return
+	_select(index)
+	if not seal.visible or not seal.tear: return
+	seal.grip_from_display(pointer,window_point,uv)
 
 
 func _window_input(event: InputEvent) -> void:
@@ -354,7 +364,7 @@ func _list() -> void:
 			bag.seal_broken = true
 			wrappers[id] = bag
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
-			"attributes":"%s edition · %s" % [bag.get("edition","Original"),"Broken seal" if broken else "Sealed"],"note":contents,"box":true,"product":bag.product,"series":series,
+			"attributes":"%s edition · %s" % [bag.get("edition","Original"),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	hand.present(cards,selected_copy)
@@ -372,7 +382,7 @@ func _hand_value(item: Dictionary) -> String:
 		return "Up to %d gold · %.1f%% blank at neutral luck" % [top, Trade.Market.payout_stats(definition).blank_percent]
 	var run: RunState = host.run_state
 	if wrappers.has(item.id):
-		if Cargo.seal_broken(run,wrappers[item.id]): return "Broken seal"
+		if Cargo.seal_broken(run,wrappers[item.id]): return Cargo.Paper.seal_condition(wrappers[item.id],true)
 		var sealed_value := Cargo.market_value(run,wrappers[item.id],resolver)
 		return "Sealed market $%d" % sealed_value if sealed_value>0 else ""
 	if item.get("condition","") != "Untouched": return ""
@@ -443,7 +453,7 @@ func _select(index: int, origins := {}) -> void:
 	if not selected_wrapper.is_empty():
 		_render()
 		_lift_from(origins)
-		primary_button.grab_focus()
+		prepare_wrapper(selected_wrapper)
 		return
 	home_copy = selected_copy if home else ""
 	if home:
@@ -484,6 +494,7 @@ func prepare_wrapper(id: String) -> void:
 	if not visible or seal.visible or opening_scroll.visible or not wrappers.has(id): return
 	if browsing_hand or selected_wrapper != id:
 		_select(ids.size()+wrappers.keys().find(id))
+		return
 	surface.apply_surface_state_patch({"working_seal":true})
 	surface.show()
 	cash.hide()
@@ -502,9 +513,12 @@ func _break_seal() -> bool:
 	var bag: Dictionary = wrappers.get(selected_wrapper,{})
 	var service: MetaCollectionService = host.meta_collection_service
 	if not service.break_wrapper_seal(bag):
-		_browse("Couldn’t save the broken seal. Try opening it again.")
+		status.text = "Couldn’t save the seal. Try opening it again."
 		return false
 	bag.seal_broken = true
+	var inspected: Dictionary = surface.state.scratch_wrapper.duplicate()
+	inspected.seal_broken = true
+	surface.apply_surface_state_patch({"scratch_wrapper":inspected})
 	if not home:
 		var run: RunState = host.run_state
 		run.broken_wrapper_seals = service.ticket_shelf().broken_seals
@@ -582,6 +596,11 @@ func _opening_finished() -> void:
 		opening.rewards.front().grab_focus()
 
 
+func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vector2) -> void:
+	_choose_reward(key)
+	if selected_wrapper==key and seal.visible: seal.grip_from_display(pointer,window_point,uv)
+
+
 func _choose_reward(key: String) -> void:
 	if not opening_scroll.visible or not opening.complete: return
 	var index := ids.find(key)
@@ -650,9 +669,9 @@ func _render() -> void:
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
 			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
-			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
+			"guaranteed_foil":wrapper.get("guaranteed_foil",false),"seal_broken":wrapper.get("seal_broken",false)}
 		state.wrapper_generation = wrapper_generation
-		tip = "Seal broken. Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
+		tip = Cargo.Paper.seal_condition(wrapper,true) + ". Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
 	elif not ticket.is_empty():
 		primary_action = "scratch_all"
 		primary_button.text = "Clear all"

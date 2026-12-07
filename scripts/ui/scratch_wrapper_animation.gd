@@ -12,20 +12,21 @@ static func board_rect(extent: Vector2, rect: Rect2) -> Rect2:
 	return Rect2((extent-design*scale)*0.5+rect.position*scale,rect.size*scale)
 
 
-static func frame_for(extent: Vector2, style: ItemArt.Styles.Profile) -> Rect2:
-	var bounds := Rect2(324,43,526,344)
-	if style.seam == "booster":
-		# Leave room above the printed carton for its raised lid.
-		bounds.position.y += 96
-		bounds.size.y -= 96
-	# All inspected containers share a camera scale. A pack lies inside the
-	# carton at its normal width and two sit side by side in the sleeve.
-	var dimensions: Vector2 = ItemArt.package_size(style) * (340.0 / ItemArt.PACKAGE_LENGTH.booster)
-	return board_rect(extent,Rect2(bounds.get_center()-dimensions*0.5,dimensions))
+static func frame_for(extent: Vector2, style: ItemArt.Styles.Profile, fraction := 0.0) -> Rect2:
+	# One inspection scale for the pack, sleeve and closed carton. Pull back
+	# just as the hinged lid rises out of the tabletop plane.
+	var lift := clampf((fraction-PEEL_END)/(1.0-PEEL_END),0,1) if style.seam=="booster" else 0.0
+	var pullback := smoothstep(0.32,1.0,lift)
+	var span := lerpf(475.0,378.0,pullback)
+	var center := Vector2(586,lerpf(205.0,269.0,pullback))
+	var dimensions := ItemArt.package_size(style)*(span/ItemArt.PACKAGE_LENGTH.booster)
+	return board_rect(extent,Rect2(center-dimensions*0.5,dimensions))
 
 
 static func sleeve_offset(open: float, side: int) -> Vector2:
-	return Vector2(side*1.025*open,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))
+	# A tight sleeve gives a little at first, then slips clear of the foil.
+	var slide := open-0.075*sin(PI*open*2.0)*(1.0-open)
+	return Vector2(side*1.025*slide,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))
 
 static func _stack_offset(open: float, side: int) -> Vector2:
 	return Vector2(-side*0.33*open,side*0.063*open)
@@ -56,7 +57,7 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 	match product:
 		"bundle":
 			var local := uv-grip
-			return absf(local.x-local.y*0.085)<0.19 and absf(local.y)<0.29
+			return absf(local.x-local.y*0.085)<0.46 and local.y> -0.27 and local.y<0.36
 		"booster":
 			if open<PEEL_END:
 				return (frame.size*(uv-grip)).length()<=maxf(16.0,frame.size.x*0.078)
@@ -71,7 +72,7 @@ static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, ite
 	frame.position += frame.size*_stack_offset(open,side)
 	var sleeve := frame
 	sleeve.position += frame.size*sleeve_offset(open,side)
-	ItemArt.draw_bundle(c,style,item,frame,sleeve,remaining,ink,still)
+	ItemArt.draw_bundle(c,style,item,frame,sleeve,remaining,ink,still,open,side)
 
 static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return

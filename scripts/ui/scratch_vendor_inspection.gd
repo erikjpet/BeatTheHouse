@@ -110,7 +110,7 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	var lines := PackedStringArray()
 	if row.get("box",false):
 		if int(row.get("value",0))>0: price.text += "   ·   Market $%d" % row.value
-		if row.get("seal_broken",false): lines.append("Broken seal · finish opening on the scratch mat")
+		if row.get("seal_broken",false): lines.append("%s · finish opening on the scratch mat" % Paper.seal_condition(row,true))
 		lines.append(row.contents)
 		if Paper.Series.SETS.has(row.get("series","")):
 			lines.append("Possible tickets · "+Paper.lineup(row.series))
