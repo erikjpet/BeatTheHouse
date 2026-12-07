@@ -29,6 +29,12 @@
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
 - [x] Let players peek and reseal packs, slip the sleeve off bundles, and get idle opening hints on larger scratch-mat boxes.
+- [x] Add **Audition pack and scratch sounds** under Developer settings. The replayable Roadside pack opens onto the same blank 2-fer. Its foil follows the advancing seam, and coin friction follows freshly removed coating. [Playable scene](scenes/roadside_foley.tscn)
+- [x] Add the bundle and booster to the same mat. Slide the sleeve from either end, or peel the red seal and regrip the front rim to lift the box lid. Replay repeats the selected package and its contents.
+- [x] Mix the Roadside opening against the Gas Station Casino theme. Compare common, single-foil, and double-foil seams, and hear each printed foil when its face appears. Repeated contacts cycle through three material takes.
+- [x] Replace the hollow impacts with card and wrapper foley. Sound a high call for a standout pull and a separate return cue for ahead, even, or behind the package cost. Keep the original price through nested packs and replace each scratched print's quote with its revealed prize.
+- [x] Restore the paper recordings' midrange in the Roadside audition at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
+
 - [x] Explain Vince’s restock trip on his chair, show when each wrapper first loses sealed resale, and show how the actual inbound fare affects a trade’s break-even price.
 
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.
