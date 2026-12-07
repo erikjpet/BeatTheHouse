@@ -30,6 +30,8 @@ var next_stops: Button
 var previous_stops: Button
 var board_sign: Button
 var destination: Label
+var bay_clock: Label
+var sign_tween: Tween
 var page_number: Label
 var log_tabs: Array[Button] = []
 var log_wheels: Array[Control] = []
@@ -71,7 +73,14 @@ func _ready() -> void:
 	event_checks.columns = 2
 	logbook.add_child(event_checks)
 	_place(event_checks, Rect2(9, 134, 304, 72))
-	_label(platform, Rect2(863, 286, 376, 25), "BAY 1    /    NOW BOARDING", 17, AMBER)
+	_label(platform, Rect2(865, 286, 255, 25), "BAY 1    /    NOW BOARDING", 17, AMBER)
+	bay_clock = _label(platform, Rect2(1138, 286, 96, 25), "", 17, AMBER)
+	var clock := Timer.new()
+	clock.wait_time = 5.0
+	clock.timeout.connect(_update_clock)
+	add_child(clock)
+	clock.start()
+	_update_clock()
 	destination = _label(platform, Rect2(858, 310, 387, 52), "", 23, PAPER)
 	destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	board_sign = _button(platform, Rect2(897, 545, 294, 40), "Board this bus  →", 20)
@@ -88,6 +97,12 @@ func _ready() -> void:
 	resized.connect(_fit_station)
 	visibility_changed.connect(_visibility_changed)
 	_fit_station()
+
+
+func _update_clock() -> void:
+	if is_visible_in_tree():
+		var now := Time.get_time_dict_from_system()
+		bay_clock.text = "%02d:%02d" % [now.hour, now.minute]
 
 
 func _fit_station() -> void:
@@ -193,6 +208,10 @@ func _display_rack() -> void:
 	for i in stops.get_child_count():
 		var card: Button = stops.get_child(i)
 		card.visible = floori(i / float(PER_RACK)) == page
+		if not card.visible and card.has_meta("illustrated"):
+			(card.get_node("Picture") as TextureRect).texture = null
+			(card.get_node("Picture/Building") as TextureRect).texture = null
+			card.remove_meta("illustrated")
 		if card.visible and not card.has_meta("illustrated"):
 			var id := art_ids[i]
 			for pair in [["Picture", "backdrops"], ["Picture/Building", "exteriors"]]:
@@ -210,6 +229,13 @@ func _turn_rack(direction: int) -> void:
 
 func choose_stop(index: int) -> void:
 	stop_selected.emit(index)
+	if not reduced_motion:
+		if sign_tween != null:
+			sign_tween.kill()
+		# The destination blind settles into its window when a card is picked.
+		destination.position.y = 302
+		sign_tween = create_tween()
+		sign_tween.tween_property(destination, "position:y", 310.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	terminal_cue.emit("book_close")
 
 
@@ -321,5 +347,9 @@ func reset_bus() -> void:
 
 
 func _visibility_changed() -> void:
-	if not visible and is_node_ready():
+	if not is_node_ready():
+		return
+	if visible:
+		_update_clock()
+	else:
 		reset_bus()
