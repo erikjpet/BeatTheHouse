@@ -42,6 +42,7 @@ func _draw() -> void:
 		if i < ids.size():
 			var ticket: Dictionary = copies[ids[i]]
 			text = "%s  ·  #%03d" % [ticket.get("display_name", "Print"), int(ticket.get("serial", 0))]
+			if size.x < 520: text = "#%03d" % int(ticket.get("serial", 0))
 		var width := minf(175, size.x * 0.24)
 		var plate := Rect2(center - Vector2(width, 20) * 0.5, Vector2(width,20))
 		draw_rect(Rect2(plate.position + Vector2(1, 2), plate.size), Color("#102015"))

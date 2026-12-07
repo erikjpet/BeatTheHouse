@@ -124,6 +124,7 @@ func _print_flap() -> void:
 			var quad := PackedVector2Array([top[i-1],top[i],lip[i],lip[i-1]])
 			var print_uv := PackedVector2Array([Vector2(previous_uv.x,0),Vector2(x,0),uv,previous_uv])
 			flap.draw_colored_polygon(quad,tint,print_uv,profile.artwork)
+			Art.Finish.wrapper_piece(flap, packet, profile, quad, print_uv, still, 1.0)
 		previous_uv = uv
 	# The slit stays fine. Soft light reflects on both foil banks independently
 	# of the gap width, even while the detached crimp lifts clear.

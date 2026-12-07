@@ -74,29 +74,68 @@ static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bo
 	canvas.draw_colored_polygon(PackedVector2Array([facet[0],facet[1],facet[3]]),Color("#e3ffef"))
 
 
-static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0,
-		shift := Vector2.ZERO, angle := 0.0, stretch := Vector2.ONE, pivot := Vector2(0.5,0.5)) -> void:
-	var guaranteed := bool(item.get("guaranteed_foil",false)) and style.seam=="pack"
-	var finish: String = style.wrapper_finish
-	if guaranteed and finish=="matte": finish = "gold"
-	if finish=="matte" or not frame.has_area(): return
-	var panel: PackedVector2Array
-	match style.seam:
-		"bundle": panel = PackedVector2Array([Vector2(0.31,0.24),Vector2(0.66,0.15),Vector2(0.75,0.65),Vector2(0.36,0.77)])
-		"booster": panel = PackedVector2Array([Vector2(0.19,0.42),Vector2(0.95,0.33),Vector2(0.94,0.83),Vector2(0.19,0.94)])
-		_: panel = PackedVector2Array([Vector2(0.055,0.15),Vector2(0.934,0.15),Vector2(0.94,0.89),Vector2(0.05,0.89)])
-	var anchor := frame.position+(pivot+shift)*frame.size
-	for i in panel.size():
-		panel[i] = anchor+((panel[i]-pivot)*frame.size*stretch).rotated(angle)
-	var light := _light(canvas,item,still)
-	_glaze(canvas,panel,finish,light,alpha)
-	if not guaranteed: return
-	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.65),frame.size*Vector2(0.90,0.125))
-	canvas.draw_rect(band,Color(Color("#d7ad5e"),alpha))
-	_glaze(canvas,_rect_points(band),"gold",light,alpha)
-	canvas.draw_line(band.position,Vector2(band.end.x,band.position.y),Color(Color("#fff0af"),alpha),clampf(band.size.y*0.06,0.7,2.0))
-	if frame.size.x>=52:
+# Tint a white copy of the artwork's alpha channel. All highlights, including
+# those on a detached piece, sample the same UVs as the printed wrapper.
+static var wrapper_masks := {}
+
+static func _wrapper_mask(art: Texture2D) -> Texture2D:
+	if not wrapper_masks.has(art):
+		var mask := art.get_image()
+		if mask.is_compressed(): mask.decompress()
+		mask.convert(Image.FORMAT_RGBA8)
+		var rgba := mask.get_data()
+		for i in range(0, rgba.size(), 4):
+			rgba[i] = 255
+			rgba[i+1] = 255
+			rgba[i+2] = 255
+		mask.set_data(mask.get_width(), mask.get_height(), mask.has_mipmaps(), Image.FORMAT_RGBA8, rgba)
+		wrapper_masks[art] = ImageTexture.create_from_image(mask)
+	return wrapper_masks[art]
+
+
+static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0) -> void:
+	wrapper_piece(canvas, item, style, _rect_points(frame), _rect_points(Rect2(0,0,1,1)), still, alpha)
+	if not item.get("guaranteed_foil", false) or style.seam != "pack": return
+	# The small foil guarantee is printed inside the body, clear of the crimp.
+	var band := Rect2(frame.position + frame.size * Vector2(0.21,0.69), frame.size * Vector2(0.58,0.075))
+	canvas.draw_rect(band, Color(Color("#dfc68a"),alpha))
+	if frame.size.x >= 52:
 		var font := ThemeDB.fallback_font
-		var pixels := clampi(floori(band.size.x/7.7),7,18)
-		var y := band.get_center().y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5
-		canvas.draw_string(font,Vector2(band.position.x,y),"FOIL INSIDE",HORIZONTAL_ALIGNMENT_CENTER,band.size.x,pixels,Color(Color("#3c3024"),alpha))
+		var pixels := clampi(floori(band.size.x / 7.7),6,16)
+		var y := band.get_center().y + (font.get_ascent(pixels)-font.get_descent(pixels))*0.5
+		canvas.draw_string(font, Vector2(band.position.x,y), "FOIL INSIDE", HORIZONTAL_ALIGNMENT_CENTER, band.size.x, pixels, Color(Color("#3c3024"),alpha))
+
+
+static func wrapper_piece(canvas: CanvasItem, item: Dictionary, style: Profile, points: PackedVector2Array,
+		uvs: PackedVector2Array, still: bool, opacity: float) -> void:
+	var finish := style.wrapper_finish
+	if finish == "matte" and style.seam == "pack" and item.get("guaranteed_foil", false): finish = "gold"
+	if finish == "matte" or opacity <= 0: return
+	var light := _light(canvas, item, still)
+	var mask := _wrapper_mask(style.artwork)
+	var gradient := _gradient(finish).gradient
+	# Draw the diagonal bands in print coordinates, then map each clipped
+	# triangle onto its moving piece. Transparent crimp teeth stay transparent.
+	var triangles := Geometry2D.triangulate_polygon(uvs)
+	var bands := gradient.offsets
+	for i in range(0, triangles.size(), 3):
+		var a := triangles[i]
+		var b := triangles[i+1]
+		var c := triangles[i+2]
+		var tri := PackedVector2Array([uvs[a], uvs[b], uvs[c]])
+		var source := Transform2D(uvs[b]-uvs[a], uvs[c]-uvs[a], uvs[a])
+		var target := Transform2D(points[b]-points[a], points[c]-points[a], points[a])
+		var mapping := target * source.affine_inverse()
+		for j in range(bands.size()-1):
+			var lo := light + (bands[j]-0.5) / 1.62 + 0.2
+			var hi := light + (bands[j+1]-0.5) / 1.62 + 0.2
+			var strip := PackedVector2Array([Vector2(lo+0.4,-1),Vector2(hi+0.4,-1),Vector2(hi-0.8,2),Vector2(lo-0.8,2)])
+			for clipped: PackedVector2Array in Geometry2D.intersect_polygons(tri, strip):
+				if clipped.size() < 3: continue
+				var colors := PackedColorArray()
+				for uv: Vector2 in clipped:
+					var t := clampf((uv.x + 0.4 * uv.y - lo) / (hi-lo),0,1)
+					var color := gradient.colors[j].lerp(gradient.colors[j+1],t)
+					color.a *= opacity
+					colors.append(color)
+				canvas.draw_polygon(mapping * clipped, colors, clipped, mask)

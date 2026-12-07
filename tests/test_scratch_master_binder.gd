@@ -90,18 +90,20 @@ func _run() -> void:
 	app.ticket_desk._toggle_binders()
 	var binder = app.ticket_desk.rows.get_child(0)
 	check(binder.get_script() == preload("res://scripts/ui/scratch_master_binder.gd"), "Home frame binder entry")
-	binder.foil = true
-	binder._render()
+	var foil_key := Paper.slot_key(title, "Blue", true)
+	var regular_key := Paper.slot_key(title, "Blue", false)
+	check(binder.pockets.size() == 24 and binder.pockets.has(regular_key) and binder.pockets.has(foil_key), "Expected every regular variant on the same set spread")
+	binder.pockets[foil_key].button.pressed.emit()
 	await process_frame
-	binder._change(title, title, true)
+	binder._change(foil_key, title, true)
 	check(Paper.loose_count(service.ticket_shelf()) == 1, "Home binder could not remove the print")
 	# A player can switch drawers or refile while the previous print is still moving.
 	app.user_settings.reduce_motion = true
-	binder._change(title, title, false)
-	binder._change(title, title, false)
-	check(Paper.loose_count(service.ticket_shelf()) == 0 and binder.mounts[title].motion == null, "Immediate refiling in Reduce Motion")
+	binder._change(foil_key, title, false)
+	binder._change(foil_key, title, false)
+	check(Paper.loose_count(service.ticket_shelf()) == 0 and binder.pockets[foil_key].mount.motion == null, "Immediate refiling in Reduce Motion")
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Rapid refiling paid twice")
-	binder._change(title, title, true)
+	binder._change(foil_key, title, true)
 	app.ticket_desk._toggle_binders()
 	app.ticket_desk._toggle(title, "frames")
 	check(service.ticket_shelf().frames.has(title) and app.ticket_desk.wall.ids.has(title), "Wall mount did not receive the returned copy")

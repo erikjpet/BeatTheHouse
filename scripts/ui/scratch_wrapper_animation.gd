@@ -81,9 +81,18 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 	return false
 
 static func _poly(canvas: Control, frame: Rect2, coords: PackedVector2Array, ink: Color, uvs := PackedVector2Array(), texture: Texture2D = null) -> void:
+	canvas.draw_colored_polygon(_points(frame, coords),ink,uvs,texture)
+
+static func _points(frame: Rect2, coords: PackedVector2Array) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for uv in coords: points.append(frame.position+uv*frame.size)
-	canvas.draw_colored_polygon(points,ink,uvs,texture)
+	return points
+
+static func _printed_piece(c: Control, frame: Rect2, surface_uv: PackedVector2Array, print_uv: PackedVector2Array,
+		ink: Color, style: ItemArt.Styles.Profile, item: Dictionary, still: bool) -> void:
+	var vertices := _points(frame, surface_uv)
+	c.draw_colored_polygon(vertices, ink, print_uv, style.artwork)
+	ItemArt.Finish.wrapper_piece(c,item,style,vertices,print_uv,still,ink.a)
 
 static func _band_cell(a: Vector2, b: Vector2, top: float, bottom: float, slope := 0.19) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(a.x,top-a.x*slope),Vector2(a.y,top-a.y*slope),
@@ -136,8 +145,8 @@ static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, ite
 		# Continue the uncovered foil beneath the moving sleeve. Both factory
 		# crimps remain on the stack, and the collection stamp travels on paper.
 		_bridge(c,frame,style.artwork,a,b,0.074,0.19,ink)
-		_poly(c,frame,left,ink,left,style.artwork)
-		_poly(c,frame,right,ink,right,style.artwork)
+		_printed_piece(c,frame,left,left,ink,style,item,still)
+		_printed_piece(c,frame,right,right,ink,style,item,still)
 		if a.x>=0.27 and a.x<0.96:
 			border.append(sleeve.position+sleeve.size*band[0 if side>0 else 1])
 	# Draw the entire band after the stack; neighbouring strips can overlap as
@@ -146,10 +155,9 @@ static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, ite
 		var a: Vector3 = BAND[i]
 		var b: Vector3 = BAND[i+1]
 		var uv := _band_cell(Vector2(a.y,a.z),Vector2(b.y,b.z),a.x,b.x)
-		_poly(c,sleeve,uv,ink,uv,style.artwork)
+		_printed_piece(c,sleeve,uv,uv,ink,style,item,still)
 	if border.size()>1: c.draw_polyline(border,Color(light,ink.a*sin(PI*open)*0.74),2.2,true)
 	ItemArt.stamp(c,"bundle",item.get("series",""),sleeve,ink.a)
-	ItemArt.Finish.wrapper(c,item,style,sleeve,still,ink.a)
 
 static func _booster(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, item: Dictionary, open: float, count: int, ink: Color, light: Color, still: bool) -> void:
 	var peel := minf(1.0,open/PEEL_END)
@@ -168,9 +176,8 @@ static func _booster(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, it
 	var edge_l := Vector2(0,0.13)
 	var edge_r := Vector2(1,0.277)
 	var body := PackedVector2Array([edge_l,FRONT_L,edge_r,Vector2.ONE,Vector2.DOWN])
-	_poly(c,frame,body,ink,body,style.artwork)
+	_printed_piece(c,frame,body,body,ink,style,item,still)
 	ItemArt.stamp(c,"booster",series,frame,ink.a)
-	ItemArt.Finish.wrapper(c,item,style,frame,still,ink.a)
 	# Restore the printed rim beneath the gold closure from the neighbouring
 	# run of identical trim. The original seal is drawn separately as it curls.
 	var behind_seal := [Vector3(0.399,0.478,0.655),Vector3(0.444,0.487,0.648),Vector3(0.485,0.494,0.637),
@@ -184,7 +191,7 @@ static func _booster(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, it
 	# camera sees the cardboard back of the printed panel.
 	var depth := _lid_point(FRONT_L,lift).y-BACK_L.y
 	if depth>0.012:
-		_poly(c,frame,lid,ink,lid_uv,style.artwork)
+		_printed_piece(c,frame,lid,lid_uv,ink,style,item,still)
 	elif depth< -0.012:
 		var underside := PackedVector2Array()
 		for uv in rim: underside.append(_lid_point(uv,lift))

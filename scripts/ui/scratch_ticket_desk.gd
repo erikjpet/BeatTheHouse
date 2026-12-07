@@ -35,6 +35,8 @@ var market_revision := -1
 var show_album := false
 var show_binders := false
 var binder_bookmark := {}
+var shelf_selection := ""
+var shelf_selection_is_bag := false
 var discovery_queue: Array[Dictionary] = []
 var discovery_layer: CanvasLayer
 var retire_id := ""
@@ -69,6 +71,7 @@ func install(app, header: HBoxContainer) -> void:
 	shelf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(shelf_scroll)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 7)
 	shelf_scroll.add_child(rows)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -146,7 +149,7 @@ func open() -> void:
 	refresh()
 	var viewport_size: Vector2 = host.get_viewport_rect().size
 	var home := screen_mode == "Ticket Shelf"
-	popup_centered(Vector2i(minf(960 if home else 700, viewport_size.x * 0.95), minf(640 if home else 510, viewport_size.y * 0.93)))
+	popup_centered(Vector2i(minf(1140 if home else 700, viewport_size.x * 0.95), minf(660 if home else 510, viewport_size.y * 0.93)))
 
 
 func refresh() -> void:
@@ -165,7 +168,6 @@ func refresh() -> void:
 				var definition := _definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
-			var shelf := service.ticket_shelf()
 			if show_binders:
 				var binder := preload("res://scripts/ui/scratch_master_binder.gd").new()
 				rows.add_child(binder)
@@ -174,59 +176,9 @@ func refresh() -> void:
 			if show_album:
 				_album(service)
 				return
-			var heading := HBoxContainer.new()
-			rows.add_child(heading)
-			CollectionStyle.label(heading, "Wall frame", 29, CollectionStyle.CREAM, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			CollectionStyle.label(heading, "%d / 3 on display" % shelf.frames.size(), 15, CollectionStyle.BRASS)
-			wall = WallDisplay.new()
-			rows.add_child(wall)
-			wall.setup(shelf, host._reduce_motion_enabled())
-			var subheading := HBoxContainer.new()
-			rows.add_child(subheading)
-			CollectionStyle.label(subheading, "Ticket shelf", 22, CollectionStyle.CREAM, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			CollectionStyle.label(subheading, "%d / %d loose   ·   %d packed" % [Collection.loose_count(shelf), service.ticket_capacity(), shelf.packed.size()], 14, CollectionStyle.BRASS)
-			if shelf.copies.is_empty():
-				_line("Bring a ticket home after a win or open a sealed ticket pack.")
-			for id in shelf.copies:
-				if shelf.binder_slots.values().has(id): continue
-				var ticket: Dictionary = shelf.copies[id]
-				var tray := PanelContainer.new()
-				tray.add_theme_stylebox_override("panel", CollectionStyle.plate(Color("#25332d"), Color("#596352")))
-				rows.add_child(tray)
-				var strip := HFlowContainer.new()
-				tray.add_child(strip)
-				var thumb := preload("res://scripts/ui/scratch_print_mount.gd").new()
-				thumb.custom_minimum_size = Vector2(55, 44)
-				strip.add_child(thumb)
-				thumb.configure(ticket, true, true, true, host._reduce_motion_enabled())
-				var detail := VBoxContainer.new()
-				detail.add_theme_constant_override("separation", 0)
-				detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				strip.add_child(detail)
-				CollectionStyle.label(detail, Trade.label(ticket), 15, CollectionStyle.CREAM, true)
-				var description := "%s · %s" % [Trade.condition(ticket), ticket.get("collection", "Roadside Lottery")]
-				var provenance := CollectionStyle.label(detail, description, 12, Color("#d1c9af"))
-				provenance.tooltip_text = str(ticket.get("source", ticket.get("origin_name", "Vending machine")))
-				if shelf.leases.has(id):
-					_loan_row("ticket", id)
-					continue
-				var actions := strip
-				_button(actions, "Take down" if shelf.frames.has(id) else "Hang print", _toggle.bind(id, "frames"))
-				_button(actions, "Unpack" if shelf.packed.has(id) else "Pack for run", _toggle.bind(id, "packed"))
-				if not shelf.frames.has(id) and not shelf.packed.has(id):
-					_button(actions, "Confirm retirement" if retire_id == id else "Retire copy", _retire.bind(id))
-					if retire_id == id:
-						_button(actions, "Keep copy", _cancel_retirement)
-			for bag: Dictionary in service.unopened_bags():
-				var id := int(bag.instance_id)
-				_line("%s · %s" % [service.Collectibles.container_label(bag, resolver), bag.get("contents", "One rolled collection item")])
-				if shelf.container_leases.has(str(id)):
-					_loan_row("container", str(id))
-					continue
-				var packed: bool = shelf.container_packed.has(str(id))
-				var actions := _actions()
-				_button(actions, "Unpack" if packed else "Pack for Punchline", _pack_container.bind(id))
-				_button(actions, "Open on Bag Shelf", _open_product.bind(id), packed)
+			var gallery := preload("res://scripts/ui/scratch_shelf_gallery.gd").new()
+			rows.add_child(gallery)
+			gallery.setup(self, service)
 		"Take tickets home":
 			var owned := Trade.owned(run)
 			var returned: Dictionary = run.narrative_flags.get("scratch_returns", {})
@@ -404,16 +356,6 @@ func announce_discoveries(discoveries: Array) -> void:
 			if Collection.Series.titles(set_id).has(copy.type_id):
 				line += "\n%s master binder" % Collection.Series.name_of(set_id)
 				break
-		if copy.get("foil", false):
-			line += "\n2× print value · 2× winning scratch prizes"
-			var run: RunState = host.run_state
-			if run != null and not host.meta_session_active and copy.has("copy_id"):
-				var normal := copy.duplicate()
-				normal.foil = false
-				var minute := Trade.Market.elapsed_minutes(run)
-				var quote := Trade.Market.current_quote(run, definition)
-				var premium := Trade.Market.print_price(run, copy, quote, minute) - Trade.Market.print_price(run, normal, quote, minute)
-				line += " · +$%d print value now" % premium
 		discovery_queue.append({"name": definition.display_name, "detail": line, "ticket": copy.duplicate(true)})
 	if not is_instance_valid(discovery_layer): _next_discovery()
 
@@ -504,10 +446,8 @@ func _album(service: MetaCollectionService) -> void:
 			_line("%s · %d at home" % [definition.name, int(counts.get(definition.itemdefid, 0))])
 
 
-func _loan_row(kind: String, id: String) -> void:
-	var actions := _actions()
+func _loan_row(kind: String, id: String, actions: Control) -> void:
 	var confirming := retire_id == kind + "/" + id
-	_line("Checked out to a run")
 	_button(actions, "Confirm permanent retirement" if confirming else "Check missing run", _resolve_loan.bind(kind, id))
 	if confirming:
 		_button(actions, "Keep reservation", _cancel_retirement)

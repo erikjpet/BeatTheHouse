@@ -10,6 +10,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Show a set’s standard and foil editions together and fit the full ticket shelf in one gallery. Keep discovery slips brief and clip wrapper reflections to the printed artwork.
+
 - [x] Hang prints in the walnut wall frame and file each series in its illustrated master binder. Both displays animate the physical copy and respect Reduce Motion.
 
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
