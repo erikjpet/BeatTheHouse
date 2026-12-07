@@ -79,6 +79,7 @@ func _run() -> void:
 		elif game_id == "scratch_tickets":
 			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
 			_check_scratched_wallet()
+			await _check_queue_heat_feedback()
 		elif game_id == "pull_tabs":
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
@@ -581,6 +582,50 @@ func _check_ticket_room_source(game_id: String, run: RunState, cabinet: GameModu
 		_fail(game_id, "room source differs from the cabinet for a pending paid ticket")
 	if run.to_dict() != saved:
 		_fail(game_id, "room projection changed the saved run")
+
+
+func _check_queue_heat_feedback() -> void:
+	const GAME := "scratch_tickets"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME).get("ok", false):
+		_fail(GAME, "could not open the vending queue to check Heat feedback")
+		return
+	var run := app.run_state
+	var hud = app.structured_hud
+	var overlay = app.heat_gain_feedback_overlay
+	run.add_suspicion("crowd", 3)
+	if not overlay.debug_snapshot().active or hud.current_snapshot().heat_delta_badge != "+3":
+		_fail(GAME, "ordinary Heat gains lost their feedback")
+	overlay.cancel()
+	hud.cancel_heat_feedback()
+	var start := run.suspicion_level()
+	for second in range(1, 5):
+		app.current_game.call("advance_line", run, run.current_environment, 1.0, true, second * 1000)
+		if run.suspicion_level() != start + second or overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_active:
+			_fail(GAME, "waiting should add one Heat quietly on second %d" % second)
+			return
+	app._prepare_foundation_run_save()
+	if not await _restore(GAME, run.to_dict().duplicate(true), _account()):
+		return
+	run = app.run_state
+	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 5000)
+	if run.suspicion_level() != start + 5 or hud.current_snapshot().heat_delta_badge != "+5" or overlay.debug_snapshot().active:
+		_fail(GAME, "the fifth queue Heat after Continue should pulse only the meter")
+		return
+	hud._process(0.47)
+	var peak: float = hud.current_snapshot().heat.feedback_pulse_strength
+	hud._process(0.43)
+	var fade: float = hud.current_snapshot().heat.feedback_pulse_strength
+	if not hud.reduce_motion and (peak <= 0.0 or peak >= 0.6 or fade >= peak):
+		_fail(GAME, "the queue outline should rise gently and fade")
+	hud._process(0.1)
+	app.current_game.call("advance_line", run, run.current_environment, 4.0, true, 9000)
+	if run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
+		_fail(GAME, "seconds six through nine should add Heat quietly")
+	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 10000)
+	if run.suspicion_level() != start + 10 or hud.current_snapshot().heat_delta_badge != "+5" or overlay.debug_snapshot().active:
+		_fail(GAME, "the second five queue Heat should pulse the meter again")
 
 
 func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:

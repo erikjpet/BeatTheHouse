@@ -62,6 +62,8 @@ var _has_rendered := false
 var _last_statuses: Array = []
 var _status_icons_key := ""
 var _heat_feedback_elapsed_sec := HeatFeedbackVisualsScript.GAIN_DURATION_SEC
+const QUEUE_PULSE_DURATION_SEC := 0.95
+var _queue_heat_pulse := false
 var _heat_feedback_amount := 0
 var _heat_feedback_intensity := 0.0
 var save_warning_notice: Label
@@ -115,10 +117,12 @@ func cancel_heat_feedback() -> void:
 	_cancel_heat_feedback()
 
 
-func present_heat_gain(applied_amount: int) -> void:
+func present_heat_gain(applied_amount: int, from_queue := false) -> void:
 	if applied_amount <= 0:
 		return
-	_heat_feedback_amount = mini(100, _heat_feedback_amount + applied_amount) if _heat_feedback_active() else mini(100, applied_amount)
+	var combine := _heat_feedback_active() and not _queue_heat_pulse and not from_queue
+	_heat_feedback_amount = mini(100, _heat_feedback_amount + applied_amount) if combine else mini(100, applied_amount)
+	_queue_heat_pulse = from_queue
 	_heat_feedback_intensity = HeatFeedbackVisualsScript.heat_gain_intensity(_heat_feedback_amount)
 	_heat_feedback_elapsed_sec = 0.0
 	if heat_delta_badge != null:
@@ -237,7 +241,7 @@ func current_snapshot() -> Dictionary:
 		"heat_feedback_amount": _heat_feedback_amount,
 		"heat_feedback_intensity": _heat_feedback_intensity,
 		"heat_feedback_elapsed_sec": _heat_feedback_elapsed_sec,
-		"heat_feedback_duration_sec": HeatFeedbackVisualsScript.GAIN_DURATION_SEC,
+		"heat_feedback_duration_sec": _heat_feedback_duration(),
 		"drunk": drunk_meter.current_snapshot() if drunk_meter != null else {},
 		"status_icon_count": _status_details.size(),
 		"visible_status_icon_count": status_tray.get_child_count() if status_tray != null else 0,
@@ -607,7 +611,7 @@ func _update_heat_feedback_presentation() -> void:
 		if heat_delta_badge != null:
 			heat_delta_badge.visible = false
 		return
-	var strength := 0.72 if reduce_motion else _heat_feedback_strength()
+	var strength := _heat_feedback_strength()
 	heat_meter.set_feedback_pulse(_heat_feedback_amount, strength)
 	if heat_delta_badge != null:
 		heat_delta_badge.visible = true
@@ -617,14 +621,21 @@ func _update_heat_feedback_presentation() -> void:
 
 
 func _heat_feedback_strength() -> float:
-	return HeatFeedbackVisualsScript.heat_gain_pulse_strength(_heat_feedback_elapsed_sec)
+	if _queue_heat_pulse:
+		return 0.40 if reduce_motion else 0.48 * sin(PI * _heat_feedback_elapsed_sec / QUEUE_PULSE_DURATION_SEC)
+	return 0.72 if reduce_motion else HeatFeedbackVisualsScript.heat_gain_pulse_strength(_heat_feedback_elapsed_sec)
 
 
 func _heat_feedback_active() -> bool:
-	return _heat_feedback_amount > 0 and _heat_feedback_elapsed_sec < HeatFeedbackVisualsScript.GAIN_DURATION_SEC
+	return _heat_feedback_amount > 0 and _heat_feedback_elapsed_sec < _heat_feedback_duration()
+
+
+func _heat_feedback_duration() -> float:
+	return QUEUE_PULSE_DURATION_SEC if _queue_heat_pulse else HeatFeedbackVisualsScript.GAIN_DURATION_SEC
 
 
 func _cancel_heat_feedback() -> void:
+	_queue_heat_pulse = false
 	_heat_feedback_elapsed_sec = HeatFeedbackVisualsScript.GAIN_DURATION_SEC
 	_heat_feedback_amount = 0
 	_heat_feedback_intensity = 0.0
