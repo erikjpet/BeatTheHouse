@@ -6,12 +6,18 @@ const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
 const DOLLARS_PER_GOLD := 25
-const MAX_GOLD_PRIZE := 12
+const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
+const BOX_ITEM_PRICE := 16
 const PRODUCTS := {
-	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
-	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 24, "packs": 2},
-	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "price": 32, "packs": 4},
+	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "packs": 0},
+	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "packs": 2},
+	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "packs": 4},
 }
+
+static func product_price(product: String, series: String) -> int:
+	var pack_price := int(PACK_PRICES.get(series, PACK_PRICES.roadside))
+	if product == "pack": return pack_price
+	return int(PRODUCTS[product].packs) * pack_price + BOX_ITEM_PRICE
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
@@ -219,7 +225,7 @@ static func mint_pack(bag: Dictionary) -> Array:
 
 
 static func gold_for_prize(prize: int) -> int:
-	return clampi(ceili(float(prize) / DOLLARS_PER_GOLD), 0, MAX_GOLD_PRIZE)
+	return 1 + (prize - 1) / DOLLARS_PER_GOLD if prize > 0 else 0
 
 
 static func gold_claims(shelf: Dictionary) -> Dictionary:

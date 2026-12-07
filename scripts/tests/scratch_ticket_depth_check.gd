@@ -151,7 +151,7 @@ func test_products(app) -> void:
 	var before := int(service.presentation_snapshot().gold_balance)
 	service.buy_ticket_product("booster")
 	service.buy_ticket_product("booster")
-	check(int(service.presentation_snapshot().gold_balance) == before - int(Collection.PRODUCTS.booster.price), "Sal stock must be finite")
+	check(int(service.presentation_snapshot().gold_balance) == before - Collection.product_price("booster", "roadside"), "Sal stock must be finite")
 	var box: Dictionary = service.unopened_bags().back()
 	var opened := service.open_bag(int(box.instance_id))
 	check(opened.get("ok", false) and opened.get("packs", []).size() == 4 and opened.get("item", {}).has("potency"), "Booster must grant four wrapped packs and an attributed item")

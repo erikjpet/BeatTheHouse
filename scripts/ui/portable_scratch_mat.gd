@@ -36,7 +36,6 @@ var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
 var home_copy := ""
-var gold_claims := {}
 
 var cash := Button.new()
 var heading := Label.new()
@@ -642,20 +641,14 @@ func _render() -> void:
 		heading.text = Trade.label(ticket)
 		tip = "Rub the foil to scratch. Finished tickets file automatically."
 		if home:
-			tip = "Rub the foil. Every $%d of prize earns 1 gold, rounded up to a maximum of %d. Blanks pay 0." % [Cargo.Paper.DOLLARS_PER_GOLD, Cargo.Paper.MAX_GOLD_PRIZE]
+			tip = "Rub the foil. Sal pays 1 gold per $%d of printed prize, rounded up." % Cargo.Paper.DOLLARS_PER_GOLD
 	elif ids.is_empty() and wrappers.is_empty():
 		tip = "Tickets and sealed packs you collect appear here."
 	primary_button.visible = not primary_action.is_empty()
-	cash.visible = browsing_hand and winners > 0
+	cash.visible = not home and browsing_hand and winners > 0
 	cash.text = "Cash in winners"
-	if home and browsing_hand:
-		gold_claims = Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf())
-		cash.visible = not gold_claims.is_empty()
-		if cash.visible:
-			var total := 0
-			for gold: int in gold_claims.values(): total += gold
-			cash.text = "Redeem %s · %d gold" % [PlayerText.count_text("winner", gold_claims.size()), total]
-			tip = "Redeem the unpaid winners here or pack one for run cash. Each ticket pays once."
+	if home and browsing_hand and not Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf()).is_empty():
+		tip = "Talk to Sal at the pawn shop for gold, or pack a winner for cash on a run."
 	if status.text.is_empty() or status.text == last_hint:
 		status.text = tip
 	last_hint = tip
@@ -675,12 +668,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	if not selected_wrapper.is_empty() or (browsing_hand and action!="cash_in_tickets"): return
 	var run: RunState = host.run_state
 	if action=="cash_in_tickets":
-		if home:
-			if not visible or not host.meta_session_active or not browsing_hand: return
-			var claim: Dictionary = host.meta_collection_service.redeem_ticket_gold(gold_claims)
-			_browse(claim.message)
-			host._refresh()
-			return
+		if home or host.meta_session_active: return
 		if not host._shopkeeper_available() and not run.current_environment.get("game_ids",[]).has("scratch_tickets"):
 			status.text = "Take winning tickets to a shop or scratch-ticket counter. Vince charges $%d per ticket at his stand." % Trade.VINCE_REDEMPTION_FEE
 			return
@@ -733,7 +721,7 @@ func _after_file(face: Dictionary) -> void:
 		_browse(status.text)
 		return
 	if home:
-		result = "%s · Blank · 0 gold" % receipt.display_name if payout == 0 else "%s · Redeem for %d gold or carry for $%d" % [receipt.display_name, Cargo.Paper.gold_for_prize(payout), payout]
+		result = "%s · Blank · 0 gold" % receipt.display_name if payout == 0 else "%s · Sal pays %d gold at the pawn shop, or pack for $%d" % [receipt.display_name, Cargo.Paper.gold_for_prize(payout), payout]
 	if receipt.get("discarded_unfinished",false):
 		_browse(result)
 	else:

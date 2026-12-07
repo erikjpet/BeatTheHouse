@@ -6310,6 +6310,9 @@ func _dialogue_choice_views(dialogue_id: String, node: Dictionary) -> Array:
 		if choice_id.is_empty():
 			continue
 		var requirement := _dialogue_choice_requirement(choice)
+		if dialogue_id == "sal_shop_talk" and choice_id == "sal_redeem_tickets":
+			if not meta_session_active or meta_session_location_id != _meta_pawn_location_id():
+				continue
 		if dialogue_id in ["scratch_ticket_scalper_knows", "scratch_ticket_scalper_oblivious"] and choice_id == "give_unscratched_ticket":
 			var gift_status := _scratch_scalper_gift_status()
 			requirement = {
@@ -6463,6 +6466,8 @@ func _resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 		_show_message("")
 		_refresh_talk_dock()
 		_refresh()
+		if dialogue_id == "sal_shop_talk" and choice_id == "sal_redeem_tickets":
+			ticket_desk.open_sal_ticket_counter()
 		return
 	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	var event_environment := _event_environment_for_context(context)
