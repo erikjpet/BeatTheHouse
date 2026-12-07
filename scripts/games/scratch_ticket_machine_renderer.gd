@@ -161,7 +161,7 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		else:
 			var slot := int(load[mini(fed, load.size() - 1)])
 			var sheet: Dictionary = state.scratch_stock[slot]
-			detail = "%s Â· %s Â· Slot %d" % [sheet.display_name, sheet.get("edition", "Original"), slot + 1]
+			detail = "%s · %s · Slot %d" % [sheet.display_name, sheet.get("edition", "Original"), slot + 1]
 	elif state.get("feeder_ready", false):
 		caption = "FEED MOTOR PRIMING"
 		detail = "Tickets queued in the cassette."
@@ -314,7 +314,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 		caption = ["CHECKOUT", "PICK UP AT TRAY"]
 	for row in caption.size():
 		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 5 + row * 16), Vector2(button.size.x, 14)), 9, C_WHITE)
-	var security := "CAM Â· SWEEP" if line.is_empty() else "REC   HEAT %02d" % int(state.get("queue_heat", 0))
+	var security := "CAM · SWEEP" if line.is_empty() else "REC   HEAT %02d" % int(state.get("queue_heat", 0))
 	surface.draw_rect(Rect2(button.position + Vector2(3, 38), Vector2(button.size.x - 6, 16)), Color("#15232b"))
 	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 40), Vector2(button.size.x, 12)), 8, C_TEAL if line.is_empty() else C_YELLOW)
 	if line != "checkout":
@@ -407,7 +407,7 @@ static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: fl
 		_paint_tray_ticket(surface, ticket, ticket_rect, 0.96)
 	var total := int(state.get("scratch_tray_count", tray.size()))
 	var dispensing := _lift_busy(surface, state)
-	var label := "LIFT IN MOTION" if dispensing else "COLLECT TICKETS  Ã¢â‚¬Â¢  %d" % total if total > 0 else "DELIVERY TRAY"
+	var label := "LIFT IN MOTION" if dispensing else "COLLECT TICKETS  •  %d" % total if total > 0 else "DELIVERY TRAY"
 	var color := C_YELLOW if dispensing or total > 0 else C_SOFT
 	surface.surface_label_centered(label, Rect2(rect.position + Vector2(4, rect.size.y - 14), Vector2(rect.size.x - 8, 10)), 6, color)
 	if total > 0 and not dispensing:
@@ -462,7 +462,7 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 	surface.draw_rect(Rect2(ticket.position, Vector2(ticket.size.x, maxf(6.0, ticket.size.y * 0.30))), Color(accent.r, accent.g, accent.b, 0.36 if on_shelf == 0 else 1.0))
 	for mark in range(3):
 		surface.draw_circle(ticket.position + Vector2(8 + mark * 9, ticket.size.y * 0.70), 1.8, Color(trim.r, trim.g, trim.b, 0.30 if sold_out else 0.84))
-	surface.surface_label(_stock_label(slot) + " Ã‚Â· " + str(slot.get("edition", "Original")), rect.position + Vector2(43, 12), 8, C_WHITE)
+	surface.surface_label(_stock_label(slot) + " · " + str(slot.get("edition", "Original")), rect.position + Vector2(43, 12), 8, C_WHITE)
 	var stock_label := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
 	if feeding > 0:
 		stock_label = "$%d  %d + %d LOADING" % [int(slot.get("price", 1)), on_shelf, feeding]
@@ -479,7 +479,7 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 			var quantity_rect := Rect2(rect.position + Vector2(rect.size.x - 50.0 - float(quantity - 2) * 25.0, rect.size.y - 15.0), Vector2(23, 14))
 			surface.draw_rect(quantity_rect, Color("#1d4734"))
 			surface.draw_rect(quantity_rect, Color("#62e3a2"), false, 1)
-			surface.surface_label_centered("Ãƒâ€”%d" % quantity, quantity_rect, 8, C_WHITE)
+			surface.surface_label_centered("×%d" % quantity, quantity_rect, 8, C_WHITE)
 			surface.surface_add_hit(quantity_rect, "scratch_buy", action_index + (quantity - 1) * 100)
 
 
