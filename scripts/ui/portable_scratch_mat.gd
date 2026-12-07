@@ -350,6 +350,10 @@ func _list() -> void:
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[bag.product]
 		var contents := Cargo.Paper.contents_label(bag)
 		var broken := bag.get("seal_broken",false) as bool or (not home and Cargo.seal_broken(run,bag))
+		if broken and not bag.get("seal_broken",false):
+			bag = bag.duplicate()
+			bag.seal_broken = true
+			wrappers[id] = bag
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · %s" % [bag.get("edition","Original"),"Broken seal" if broken else "Sealed"],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
@@ -660,7 +664,7 @@ func _render() -> void:
 			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
-		tip = "Finish opening the broken seal." if wrapper.get("seal_broken",false) else "Breaking the seal ends sealed resale."
+		tip = "Seal broken. Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
 	elif not ticket.is_empty():
 		primary_action = "scratch_all"
 		primary_button.text = "Clear all"

@@ -777,6 +777,7 @@ func _vendor_display(run: RunState) -> void:
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
 			table_items[id]=row
 			if player_owned:
+				row.purchase_cash = ticket.get("purchase_cash", -1)
 				if not vince_buying: row.price = 0
 				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
 				wallet.append(row)
@@ -825,6 +826,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
 		if not held.is_empty(): wrapper = held
 	row.series = wrapper.get("series",Collection.Series.LEGACY)
+	row.purchase_cash = wrapper.get("purchase_cash", -1)
 	row.seal_broken = Stock.Cargo.seal_broken(host.run_state,wrapper)
 	row.contents = Collection.contents_label(wrapper)
 	row.edition = wrapper.get("edition","")
@@ -906,6 +908,7 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	if table_items.has(id):
 		var item: Dictionary = table_items[id]
 		context.print_info = {"label":item.label,"detail":item.detail,"info":item.get("info",""),"product":item.get("product",""),"condition":item.get("condition","")}
+		context.print_info.purchase_cash = item.get("purchase_cash", -1)
 	if side in ["Box", "Ask", "Vince", "Cargo"]:
 		context.listed = _quote(id,side,true)
 		context.market = _reference(id,side,minute)
@@ -993,7 +996,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 	var absent := Trade.Terms.trip(run) >= 0
 	match str(c.page):
 		"stand":
-			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Pick a sealed pack or a single from the case, or turn the binder pages. Open your wallet to sell. I’ll also cash winners for a $%d fee per ticket." % Trade.VINCE_REDEMPTION_FEE
+			summary = "The note on the chair reads, “At the gas station for the scratch machine restock. I’ll refill the table when I get back. — Vince”" if absent else "Case or binder to buy, wallet to sell. I take a $%d fee per winner I cash. See me leave with my tote? I’m heading to the gas station to buy the scratch machine’s next delivery." % Trade.VINCE_REDEMPTION_FEE
 			if not absent: choices.append(_response("redeem","Cash my winners"))
 			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Price my trade pile"))
 			choices.append(_response("buyers","Who’s buying?"))
@@ -1045,7 +1048,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			summary = label + ". "
 			if offer.is_empty():
 				if absent:
-					summary += "Vince is at the gas station."
+					summary += "Vince is at the gas station for the scratch machine restock."
 				elif c.side=="Cargo" and Stock.Cargo.seal_broken(run,run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(c.id,{})):
 					summary += "That seal has been opened. Finish it on your scratch mat."
 				elif c.side=="Cargo" and Trade.set_for(run).used.has("sealed"):
@@ -1061,6 +1064,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			else:
 				var dollars := int(str(offer.id).get_slice("/",3))
 				summary += "I’m asking $%d." % dollars if c.side in ["Ask","Box"] else "I can give you $%d for it." % dollars
+				summary += _trip_math(run, c.side, int(item.get("purchase_cash", -1)), dollars)
 				if c.side in ["Ask","Box"]:
 					if dollars > run.bankroll: summary += " You’re $%d short." % (dollars-run.bankroll)
 					summary += " Open it on the scratch mat in your inventory, or keep it sealed to trade." if c.side=="Box" else " Shops pay face value while it’s untouched."
@@ -1083,6 +1087,7 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 	var choices: Array = []
 	var summary := "I’m off the table on that one."
 	if not live.is_empty():
+		var quoted := int(live.listed)
 		var prior := Trade.Terms.receipt(run, c.id, c.side, live.period)
 		var style := str(c.get("offer_style", ""))
 		if style.is_empty() and not prior.is_empty(): style = "bold" if prior.get("bold", false) else "modest"
@@ -1094,12 +1099,21 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
 		else:
 			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
+			quoted = int(deal.price)
 			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side in ["Ask","Box"] else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
 			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side in ["Vince","Cargo"] else "Pay $%d" % deal.price, "enabled":c.side in ["Vince","Cargo"] or run.bankroll >= int(deal.price)})
 		var movement := _price_talk(c, live)
 		if not movement.is_empty(): summary = movement + " " + summary
+		summary += _trip_math(run, c.side, int(c.get("print_info",{}).get("purchase_cash",-1)), quoted)
 	choices.append({"id":"leave", "label":"Walk away", "enabled":true})
 	return {"id":entry.event_id, "background_choice":"leave", "display_name":"Vince · Swap table", "summary":summary, "choices":choices}
+
+
+func _trip_math(run: RunState, side: String, paid: int, quote: int) -> String:
+	if side in ["Ask","Box"]:
+		var fare := Trade.inbound_fare(run)
+		return " Sell for $%d to cover this price and the $%d fare here with this item alone." % [quote + fare, fare] if fare > 0 else ""
+	return Trade.resale_math(run, paid, quote)
 
 
 func resolve_haggle(entry: Dictionary, choice: String) -> void:

@@ -59,15 +59,23 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	queue_redraw()
 
 
+static func resale_hint(product: String) -> String:
+	match product:
+		"booster": return "Peeling the sticker is safe. Lifting the lid ends sealed resale."
+		"bundle": return "The first slide of the sleeve ends sealed resale."
+		_: return "The first tear that shows a glow ends sealed resale."
+
+
 func instructions() -> String:
+	var terms := "Seal broken. You can finish opening later." if exposure_recorded or bag.get("seal_broken", false) else resale_hint(str(bag.product))
 	match style.seam:
 		"booster":
-			if fraction<Wrapper.PEEL_END: return "Peel the red paper seal up from the front of the box. Drag or press ↑."
-			return "Lift the front edge of the lid. Drag up or press ↑."
-		"bundle": return "Grip the black sleeve and slide it off either end. Drag or use ← and →."
+			if fraction<Wrapper.PEEL_END: return terms + " Peel up with a drag or ↑."
+			return terms + " Lift with a drag or ↑."
+		"bundle": return terms + " Slide the band with a drag or ← / →."
 		_:
-			if tear.has_cut: return "Continue from the end of the tear. Drag across the top or press Enter."
-			return "Grip either top corner and drag across the seam. You can also press ←, → or Enter."
+			if tear.has_cut: return terms + " Continue from the tear or press Enter."
+			return terms + " Drag from either top corner or press ←, → or Enter."
 
 
 func release_grip() -> void:
@@ -100,6 +108,9 @@ func _box_step(value: float) -> void:
 func _expose() -> bool:
 	if exposure_recorded: return true
 	exposure_recorded = confirm_exposure.is_valid() and bool(confirm_exposure.call())
+	if exposure_recorded and not tear:
+		accessibility_description = instructions()
+		instructions_changed.emit()
 	return exposure_recorded
 
 

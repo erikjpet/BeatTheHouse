@@ -26,6 +26,7 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 		cargo[id] = {"instance_id": int(id), "seal_broken":bag.get("seal_broken",false), "display_name": bag.get("display_name", "Collection bag"),
 			"series":bag.get("series",Paper.Series.LEGACY), "edition":bag.get("edition",""),
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
+		if bag.has("purchase_cash"): cargo[id].purchase_cash = bag.purchase_cash
 		loans.append(id)
 	run.narrative_flags[CARGO] = cargo
 	run.narrative_flags[LOANS] = loans
@@ -195,7 +196,8 @@ static func sell(run: RunState, id: String, displayed: int, period: int, definit
 	var price := Trade.Terms.price(run,id,"Cargo",period,bid(run,cargo[id],definitions,resolver))
 	if price <= 0 or displayed != price:
 		return "The sealed bid has changed."
+	var paid := int(cargo[id].get("purchase_cash", -1))
 	cargo.erase(id)
 	desk.used["sealed"] = 1
 	run.change_bankroll(price)
-	return "Sold sealed for $%d." % price
+	return "Sold sealed for $%d." % price + Trade.resale_math(run, paid, price)

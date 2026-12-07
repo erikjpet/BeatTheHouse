@@ -25751,6 +25751,8 @@ func _refresh_world_map_detail() -> void:
 		description,
 		travel_line,
 	]
+	if selected_world_map_node_id != current_id and choice.has("scratch_fare_hint"):
+		detail_lines.insert(2, choice.scratch_fare_hint)
 	var heard_rumor := _world_map_heard_rumor_line(node)
 	if not heard_rumor.is_empty():
 		detail_lines.insert(3, "Heard: %s" % heard_rumor)

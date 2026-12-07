@@ -771,6 +771,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		var ticket_rng := rng if quantity == 1 and rng != null else (rng.fork("scratch-purchase:%d" % purchase_number) if rng != null else _seeded_rng("scratch-purchase:%d" % purchase_number))
 		var ticket := _roll_ticket(ticket_type, ticket_rng, luck, "%s:%d" % [str(environment.get("id", "room")), purchase_number], false)
 		_stamp_roll(run_state, environment, slot, ticket)
+		ticket.purchase_cash = price
 		TicketTrade.discover(run_state, ticket)
 		if xray_capacity > 0:
 			ticket["xray_peeks"] = _xray_peeks(ticket, mini(xray_capacity, ticket_rng.randi_range(2, 3)), ticket_rng)
