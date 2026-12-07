@@ -311,7 +311,7 @@ func _draw_wallet_offer(slip: Rect2, price: int, unpaid_prize: int) -> void:
 	var heading := "Vince’s bid" if price > 0 else "Vince"
 	var amount := "$%d" % price if price > 0 else ("Away" if away else "No bid")
 	if unpaid_prize > 0:
-		heading = "Unpaid prize"
+		heading = "Unpaid win"
 		amount = "$%d" % unpaid_prize
 	var amount_size := 16 if font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= slip.size.x - 4 else 13
 	draw_string(font, slip.position + Vector2(0, 13), heading, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 11, ink)
