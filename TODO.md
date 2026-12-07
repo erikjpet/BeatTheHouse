@@ -8,7 +8,7 @@
 
 ## Environment test mode
 
-- [x] Choose a Night Bus stop on the painted timetable and use the ticket booth at the platform. Turn timetable pages without loading venue textures.
+- [x] Browse destination photos on the platform board and choose a scenario to see its arrival area.
 
 - [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
 - [x] Five blind agent players picked up the bag, placed it and left the House on NEXT. None confidently identified an inspect-only object or predicted the Night Bus Terminal. All five had to back out of the Storage Spot close-up to find the exit again.
@@ -24,7 +24,7 @@
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
 - [x] Sort scratched home tickets into master sets or discard them. Show unknown, seen, scratched and unscratched pockets and allow an untouched copy to replace a scratched one.
-- [x] Play the Roadside material mix on the wallet and home shelf mats. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
+- [x] Use the wallet and home shelf scratch mats for every pack, bundle, and booster opening. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
 
 - [x] Give each home its own ticket shelf mount. Scratch an exposed pack pull immediately and bring the next untouched ticket to the mat after filing.
 
@@ -42,11 +42,9 @@
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
 - [x] Let players peek and reseal packs, slip the sleeve off bundles, and get idle opening hints on larger scratch-mat boxes.
-- [x] Add **Audition pack and scratch sounds** under Developer settings. The replayable Roadside pack opens onto the same blank 2-fer. Its foil follows the advancing seam, and coin friction follows freshly removed coating. [Playable scene](scenes/roadside_foley.tscn)
-- [x] Add the bundle and booster to the same mat. Slide the sleeve from either end, or peel the red seal and regrip the front rim to lift the box lid. Replay repeats the selected package and its contents.
 - [x] Mix the Roadside opening against the Gas Station Casino theme. Compare common, single-foil, and double-foil seams, and hear each printed foil when its face appears. Repeated contacts cycle through three material takes.
 - [x] Replace the hollow impacts with card and wrapper foley. Sound a high call for a standout pull and a separate return cue for ahead, even, or behind the package cost. Keep the original price through nested packs and replace each scratched print's quote with its revealed prize.
-- [x] Restore the paper recordings' midrange in the Roadside audition at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
+- [x] Restore the paper recordings' midrange on the scratch mat at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
 
 - [x] Explain Vince’s restock trip on his chair, show when each wrapper first loses sealed resale, and show how the actual inbound fare affects a trade’s break-even price.
 
@@ -59,6 +57,7 @@
 - [x] Carry those proportions onto the scratch mat as packs come out of cartons and bundles, tickets slide out of packs, and pulls move into the hand.
 - [x] Use the same proportions on the home ticket shelf and let players bring a selected pack closer to read the wrapper.
 - [x] Stack the full home stockpile on the shelf. Select individual cartons, bundles and packs by their exposed wrappers or the stock list.
+- [x] Stack booster boxes together, stand bundles side by side, and pile loose packs flat. Label each occupied group and leave the rest of the plank clear.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

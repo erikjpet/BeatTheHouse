@@ -40,9 +40,9 @@ script = ExtResource("3")
 [node name="Timetable" type="Panel" parent="Platform"]
 offset_left = 563.0
 offset_top = 339.0
-offset_right = 1131.0
-offset_bottom = 626.0
-scale = Vector2(0.24, 0.24)
+offset_right = 1563.0
+offset_bottom = 839.0
+scale = Vector2(0.138, 0.138)
 mouse_filter = 2
 
 [node name="Booth" type="Control" parent="Platform"]

@@ -6,12 +6,26 @@ signal terminal_cue(cue_id: String)
 
 enum View { PLATFORM, TIMETABLE, BOOTH }
 const CANVAS := Vector2(1280, 720)
-const PER_PAGE := 8
+const PER_PAGE := 6
 const PAPER := Color("#f6e7bf")
 const PRINT := Color("#283931")
 const AMBER := Color("#ffcf79")
 const INK := Color("#1a2829")
 const METAL := Color("#586c66")
+
+# Each frame is a small print from the travel art or the rendered room.
+const PHOTO_SHEET_PATH := "res://assets/art/travel/night_bus_photos.webp"
+const EXTERIORS := [
+	"corner_store", "back_alley", "motel", "bar", "gas_station_casino", "small_underground_casino",
+	"jazz_club", "kitty_cat_lounge", "delta_queen", "beach", "pawn_shop", "grand_casino",
+	"motel_room", "apartment", "house",
+]
+const INTERIORS := [
+	"corner_store", "back_alley", "motel", "bar", "gas_station_casino", "small_underground_casino",
+	"jazz_club", "kitty_cat_lounge", "delta_queen", "beach", "pawn_shop", "grand_casino",
+	"grand_casino_high_limit", "grand_casino_back_room", "grand_casino_cage",
+	"motel_room", "apartment", "house", "punchline_club", "punchline_back_room",
+]
 
 @onready var platform: Control = $Platform
 @onready var timetable: Panel = $Platform/Timetable
@@ -39,6 +53,18 @@ var page_number: Label
 var log_tabs: Array[Button] = []
 var log_wheels: Array[Control] = []
 var wheels: Dictionary = {}
+var exterior_photo: TextureRect
+var room_photo: TextureRect
+var platform_postcard: TextureRect
+var board_title: Label
+var room_caption: Label
+var ticket_scenario: Label
+var to_bus: Button
+var scenario_list := VBoxContainer.new()
+var no_specials: Label
+var scenario_model: OptionButton
+var photo_frames: Dictionary = {}
+var photo_sheet: Texture2D
 var page := 0
 var log_page := 0
 var selected_stop := -1
@@ -68,32 +94,108 @@ func _build_platform() -> void:
 	# Signs sit on the painted shutter, booth fascia, timetable and bus body.
 	exit_sign = _button(signs, Rect2(42, 375, 136, 29), "Back to title", 15)
 	booth_hit = _fixture(signs, Rect2(226, 299, 227, 193), "Adjust trip at ticket window")
-	_plaque(booth_hit, Rect2(23, 4, 179, 27), "Ticket window", 16)
+	_plaque(booth_hit, Rect2(23, 4, 179, 27), "Trip settings", 16)
 	booth_hit.pressed.connect(inspect_ticket_window)
-	timetable_hit = _fixture(signs, Rect2(551, 299, 163, 119), "Choose a stop on the timetable")
-	_plaque(timetable_hit, Rect2(8, 3, 147, 26), "Choose a stop", 16)
+	timetable_hit = _fixture(signs, Rect2(551, 299, 254, 119), "Choose a destination and scenario on the departures board")
+	_plaque(timetable_hit, Rect2(8, 3, 147, 26), "Plan a trip", 16)
+	platform_postcard = _photo(timetable_hit, Rect2(184, 54, 63, 46))
 	timetable_hit.pressed.connect(_set_view.bind(View.TIMETABLE))
 
 	_style_fixture(boarding)
 	boarding.pressed.connect(_board)
-	destination = _plaque(coach, Rect2(22, 30, 324, 28), "", 16)
+	destination = _plaque(coach, Rect2(22, 25, 324, 42), "", 15)
 	destination.clip_text = true
 	destination.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var hint := _label(signs, Rect2(220, 634, 840, 40), "Choose a stop at the timetable, then board the bus.", 18, PAPER)
+	var hint := _label(signs, Rect2(220, 634, 840, 40), "Choose your destination and scenario at the departures board.", 18, PAPER)
 	hint.add_theme_constant_override("outline_size", 5)
 	hint.add_theme_color_override("font_outline_color", INK)
 
 
 func _build_timetable() -> void:
-	timetable.add_theme_stylebox_override("panel", _frame(Color("#dec9a5"), Color("#785540"), 4))
-	_label(timetable, Rect2(8, 4, 552, 31), "NIGHT BUS   /   Choose your destination", 19, PRINT)
+	timetable.mouse_filter = Control.MOUSE_FILTER_STOP
+	timetable.add_theme_stylebox_override("panel", _frame(INK, Color("#927553"), 5))
+	_paper(Rect2(8, 8, 237, 484))
+	_paper(Rect2(685, 8, 307, 484))
+	_label(timetable, Rect2(17, 12, 218, 38), "Destinations", 23, PRINT)
 	stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timetable.add_child(stops)
-	previous_stops = _button(timetable, Rect2(12, 240, 115, 38), "‹  Earlier", 16)
-	next_stops = _button(timetable, Rect2(439, 240, 116, 38), "More stops  ›", 16)
+	previous_stops = _button(timetable, Rect2(18, 441, 52, 39), "‹", 22)
+	next_stops = _button(timetable, Rect2(183, 441, 52, 39), "›", 22)
+	previous_stops.accessibility_name = "Previous destinations"
+	next_stops.accessibility_name = "More destinations"
 	previous_stops.pressed.connect(_turn_page.bind(-1))
 	next_stops.pressed.connect(_turn_page.bind(1))
-	page_number = _label(timetable, Rect2(131, 238, 304, 41), "", 16, PRINT)
+	page_number = _label(timetable, Rect2(70, 441, 113, 39), "", 16, PRINT)
+
+	board_title = _label(timetable, Rect2(255, 10, 420, 44), "", 23, PAPER)
+	board_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_paper(Rect2(255, 59, 420, 204))
+	exterior_photo = _photo(timetable, Rect2(260, 64, 410, 194))
+	_paper(Rect2(255, 274, 420, 102))
+	room_photo = _photo(timetable, Rect2(260, 279, 193, 92))
+	_label(timetable, Rect2(458, 284, 210, 23), "Arrival area", 15, PRINT)
+	room_caption = _label(timetable, Rect2(458, 305, 210, 63), "", 20, PRINT)
+	room_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ticket_scenario = _label(timetable, Rect2(255, 383, 420, 46), "", 18, PAPER)
+	ticket_scenario.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	to_bus = _button(timetable, Rect2(311, 434, 306, 44), "Take ticket to the bus  ›", 19)
+	to_bus.add_theme_stylebox_override("normal", _frame(Color("#d9aa64"), Color("#f2d59b"), 2))
+	to_bus.add_theme_color_override("font_color", INK)
+	to_bus.pressed.connect(_take_ticket)
+
+	_label(timetable, Rect2(696, 12, 285, 38), "Choose a scenario", 23, PRINT)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	timetable.add_child(scroll)
+	_place(scroll, Rect2(696, 56, 285, 422))
+	scenario_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scenario_list.add_theme_constant_override("separation", 3)
+	scroll.add_child(scenario_list)
+	no_specials = _label(scenario_list, Rect2(), "This stop has no named scenarios.", 16, PRINT)
+	no_specials.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	no_specials.custom_minimum_size.y = 52
+
+
+func _paper(box: Rect2) -> void:
+	var paper := Panel.new()
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_theme_stylebox_override("panel", _frame(Color("#e6d6ae"), Color("#ac8f62"), 2))
+	timetable.add_child(paper)
+	_place(paper, box)
+
+
+func _photo(parent: Control, box: Rect2) -> TextureRect:
+	var photo := TextureRect.new()
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(photo)
+	_place(photo, box)
+	return photo
+
+
+func _print_for(id: String, interior: bool) -> AtlasTexture:
+	var index := INTERIORS.find(id) if interior else EXTERIORS.find(id)
+	if index < 0:
+		return null
+	if interior:
+		index += EXTERIORS.size()
+	if not photo_frames.has(index):
+		var frame := AtlasTexture.new()
+		if photo_sheet == null:
+			photo_sheet = load(PHOTO_SHEET_PATH) as Texture2D
+		frame.atlas = photo_sheet
+		frame.region = Rect2((index % 5) * 384, (index / 5) * 184, 384, 184)
+		frame.filter_clip = true
+		photo_frames[index] = frame
+	return photo_frames[index]
+
+
+func _take_ticket() -> void:
+	_set_view(View.PLATFORM, false)
+	boarding.grab_focus()
+	terminal_cue.emit("book_close")
 
 
 func _build_ticket_window() -> void:
@@ -101,6 +203,8 @@ func _build_ticket_window() -> void:
 	logbook.add_theme_stylebox_override("panel", _frame(Color("#decca2"), Color("#976e46"), 4))
 	_label(desk, Rect2(10, 3, 303, 30), "Ticket punch", 21, AMBER)
 	_label(logbook, Rect2(8, 2, 308, 31), "Dispatcher’s log", 20, PRINT)
+	var ticket_link := _button(desk, Rect2(8, 117, 307, 58), "Choose scenario at board  ›", 16)
+	ticket_link.pressed.connect(_set_view.bind(View.TIMETABLE))
 	var tab_names := ["Weather", "Calendar", "Events", "Seed"]
 	for i in tab_names.size():
 		var tab := _button(logbook, Rect2(7 + i * 78, 38, 77, 36), tab_names[i], 15)
@@ -155,7 +259,8 @@ func _set_view(next: View, take_focus: bool = true) -> void:
 	signs.visible = view == View.PLATFORM
 	boarding.visible = signs.visible
 	step_back.visible = not signs.visible
-	step_back.position = Vector2(634, 421) if timetable.visible else Vector2(369, 446)
+	step_back.position = Vector2(563, 413) if timetable.visible else Vector2(369, 446)
+	step_back.scale = Vector2.ONE * (0.145 if timetable.visible else 0.32)
 	_fit_station()
 	var target: Control
 	match view:
@@ -175,8 +280,8 @@ func _fit_station() -> void:
 	var zoom := 1.0
 	var center := CANVAS * 0.5
 	if view == View.TIMETABLE:
-		zoom = 4.0
-		center = Vector2(638, 382)
+		zoom = 7.65
+		center = Vector2(632, 377)
 	elif view == View.BOOTH:
 		zoom = 3.45
 		center = Vector2(341, 407)
@@ -214,21 +319,18 @@ func fill_route(options: OptionButton) -> void:
 	for index in options.item_count:
 		var slot := index % PER_PAGE
 		var title := options.get_item_text(index)
-		var line := _button(stops, Rect2(12 + slot % 2 * 275, 39 + floori(slot / 2.0) * 49, 268, 46), "", 16)
-		line.name = str(options.get_item_metadata(index))
-		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		line.clip_text = true
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.text = "%02d   %s" % [index + 1, title]
-		line.toggle_mode = true
-		line.button_group = group
-		line.accessibility_name = "Ride to " + title
-		line.add_theme_stylebox_override("normal", _frame(Color("#f2dfb9"), Color("#bba47e")))
+		var line := _button(stops, Rect2(17, 55 + slot * 63, 219, 60), "", 15)
+		var id := str(options.get_item_metadata(index))
+		line.name = id
+		_printed_choice(line)
 		for state in ["normal", "pressed", "hover", "hover_pressed"]:
-			var style := line.get_theme_stylebox(state) as StyleBoxFlat
-			style.content_margin_left = 8
-			style.content_margin_right = 8
-		line.add_theme_color_override("font_color", PRINT)
+			line.get_theme_stylebox(state).content_margin_left = 72
+		line.text = title
+		line.button_group = group
+		line.accessibility_name = title
+		var thumbnail := _photo(line, Rect2(4, 10, 63, 40))
+		thumbnail.texture = _print_for(id, not EXTERIORS.has(id))
+		line.focus_entered.connect(_focus_stop.bind(index))
 		line.pressed.connect(choose_stop.bind(index))
 	selected_stop = -1
 	page = 0
@@ -239,36 +341,106 @@ func _display_page() -> void:
 	var count := stops.get_child_count()
 	var start := page * PER_PAGE
 	page_number.text = "Stops %02d–%02d of %02d" % [start + 1, mini(start + PER_PAGE, count), count]
-	previous_stops.disabled = count <= PER_PAGE
-	next_stops.disabled = count <= PER_PAGE
+	previous_stops.disabled = page <= 0
+	next_stops.disabled = start + PER_PAGE >= count
 	for index in count:
 		stops.get_child(index).visible = index >= start and index < start + PER_PAGE
 
 
 func _turn_page(direction: int) -> void:
-	page = wrapi(page + direction, 0, ceili(stops.get_child_count() / float(PER_PAGE)))
+	page = clampi(page + direction, 0, maxi(0, (stops.get_child_count() - 1) / PER_PAGE))
 	_display_page()
+	if stops.get_child_count() > 0:
+		(stops.get_child(page * PER_PAGE) as Button).grab_focus()
 	terminal_cue.emit("book_close")
+
+
+func _printed_choice(button: Button) -> void:
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.clip_text = true
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.toggle_mode = true
+	button.add_theme_stylebox_override("normal", _frame(Color("#f4e6c8"), Color("#bba47e")))
+	button.add_theme_color_override("font_color", PRINT)
+	for state in ["normal", "pressed", "hover", "hover_pressed"]:
+		var style := button.get_theme_stylebox(state) as StyleBoxFlat
+		style.content_margin_left = 10
+		style.content_margin_right = 6
+
+
+func _focus_stop(index: int) -> void:
+	if view == View.TIMETABLE and selected_stop != index:
+		stop_selected.emit(index)
 
 
 func choose_stop(index: int) -> void:
-	stop_selected.emit(index)
-	if view == View.TIMETABLE:
-		_set_view(View.PLATFORM, false)
-		boarding.grab_focus()
+	if selected_stop != index:
+		stop_selected.emit(index)
 	terminal_cue.emit("book_close")
 
 
-func show_stop(options: OptionButton) -> void:
+func show_stop(options: OptionButton, scenarios: OptionButton, room_key: String, area_name: String) -> void:
 	var index := options.selected
 	if index < 0 or index >= stops.get_child_count():
 		return
+	var new_venue := selected_stop != index
 	selected_stop = index
-	(stops.get_child(index) as Button).set_pressed_no_signal(true)
-	destination.text = "Ride to " + options.get_item_text(index)
-	boarding.accessibility_name = destination.text
-	boarding.tooltip_text = destination.text
+	var line := stops.get_child(index) as Button
+	line.set_pressed_no_signal(true)
+	var id := str(options.get_item_metadata(index))
+	var title := options.get_item_text(index)
+	board_title.text = title
+	exterior_photo.texture = _print_for("grand_casino" if id.begins_with("grand_casino_") else id, false)
+	platform_postcard.texture = exterior_photo.texture
+	room_photo.texture = _print_for(room_key, true)
+	room_caption.text = area_name
+	scenario_model = scenarios
+	_refresh_scenario_slips(new_venue)
+	var booked := scenarios.get_item_text(scenarios.selected) if scenarios.selected >= 0 else ""
+	ticket_scenario.text = booked
+	destination.text = "Ride to %s\n%s" % [title, booked]
+	boarding.accessibility_name = "Ride to %s, %s" % [title, booked]
+	boarding.tooltip_text = boarding.accessibility_name
 	refresh_wheels()
+
+
+func _refresh_scenario_slips(new_venue: bool) -> void:
+	# Keep the same buttons during selection so keyboard focus stays on the punched slip.
+	if new_venue or scenario_list.get_child_count() != scenario_model.item_count + 1:
+		for slip in scenario_list.get_children():
+			if slip != no_specials:
+				scenario_list.remove_child(slip)
+				slip.queue_free()
+		var group := ButtonGroup.new()
+		var special_count := 0
+		for i in scenario_model.item_count:
+			var slip := _button(scenario_list, Rect2(), "", 16)
+			_printed_choice(slip)
+			slip.name = str(scenario_model.get_item_metadata(i))
+			slip.set_meta("option_index", i)
+			slip.custom_minimum_size.y = 39
+			slip.button_group = group
+			slip.pressed.connect(_choose_scenario.bind(i))
+			if not str(slip.name).begins_with("__"):
+				scenario_list.move_child(slip, special_count)
+				special_count += 1
+		no_specials.visible = special_count == 0
+		(scenario_list.get_parent() as ScrollContainer).scroll_vertical = 0
+	for slip in scenario_list.get_children():
+		if slip is Button:
+			var i := int(slip.get_meta("option_index"))
+			slip.text = scenario_model.get_item_text(i)
+			slip.set_pressed_no_signal(i == scenario_model.selected)
+			slip.focus_neighbor_left = slip.get_path_to(stops.get_child(selected_stop))
+			if i == scenario_model.selected:
+				for stop in stops.get_children():
+					stop.focus_neighbor_right = stop.get_path_to(slip)
+
+
+func _choose_scenario(index: int) -> void:
+	scenario_model.select(index)
+	scenario_model.item_selected.emit(index)
+	terminal_cue.emit("book_close")
 
 
 func _place(control: Control, box: Rect2) -> void:
@@ -356,8 +528,8 @@ func refresh_wheels() -> void:
 			if not option.is_item_disabled(i):
 				choices += 1
 		wheel.get_node("Value").text = option.get_item_text(option.selected) if option.selected >= 0 else "—"
-		wheel.get_node("Previous").disabled = choices <= 1
-		wheel.get_node("Next").disabled = choices <= 1
+		wheel.get_node("Previous").disabled = option.disabled or choices <= 1
+		wheel.get_node("Next").disabled = option.disabled or choices <= 1
 	_open_log(log_page)
 
 
