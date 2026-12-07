@@ -48,12 +48,6 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	inspector.size_flags_horizontal = SIZE_EXPAND_FILL
 	inspector.add_theme_constant_override("separation",8)
 	add_child(inspector)
-	desk.product_shelf_page = clampi(desk.product_shelf_page,0,_last(stock.size(),Surface.PRODUCTS_PER_PAGE))
-	if desk.shelf_selection_is_bag:
-		for i in stock.size():
-			if str(stock[i].instance_id) == desk.shelf_selection:
-				desk.product_shelf_page = floori(float(i)/Surface.PRODUCTS_PER_PAGE)
-				break
 	_draw_shelf()
 	var id: String = desk.shelf_selection
 	if desk.shelf_selection_is_bag and bags.has(id):
@@ -72,11 +66,8 @@ func activate_fixture(storage: bool, slot: int) -> void:
 	if not storage:
 		if slot >= 0 and slot < wall.ids.size(): _select(wall.ids[slot],false)
 		return
-	if desk.product_shelf_page != 0:
-		desk.product_shelf_page = 0
-		_draw_shelf()
-	if slot > 0 and slot <= surface.items.size():
-		_select(str(surface.items[slot-1].instance_id),true)
+	if slot > 0 and slot <= stock.size():
+		_select(str(stock[slot-1].instance_id),true)
 	else:
 		_open_box()
 
@@ -113,20 +104,25 @@ func _draw_shelf() -> void:
 	_clear(shelf_section)
 	var head := _row(shelf_section)
 	Style.label(head,"Storage shelf",19,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
-	_pages(head,desk.product_shelf_page,_last(stock.size(),Surface.PRODUCTS_PER_PAGE),_page_shelf)
-	var first: int = desk.product_shelf_page * Surface.PRODUCTS_PER_PAGE
+	if not stock.is_empty():
+		var find_stock := MenuButton.new()
+		head.add_child(find_stock)
+		Style.menu(find_stock,"dark")
+		find_stock.text = "Find stock (%d)  ▾" % stock.size()
+		var menu := find_stock.get_popup()
+		menu.allow_search = true
+		for bag: Dictionary in stock: menu.add_item(Surface.Pile.label(bag))
+		menu.index_pressed.connect(func(i: int): _select(str(stock[i].instance_id),true))
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = ceilf(Surface.Pile.HEIGHT*Surface.GALLERY_UNIT)+28
+	shelf_section.add_child(scroll)
 	surface = Surface.new()
-	shelf_section.add_child(surface)
-	surface.custom_minimum_size.y = 126
-	surface.setup(stock.slice(first,first+Surface.PRODUCTS_PER_PAGE),box_ids.size(),desk.host._reduce_motion_enabled())
+	scroll.add_child(surface)
+	surface.setup(stock,box_ids.size())
 	surface.box_chosen.connect(_open_box)
 	surface.product_chosen.connect(_select.bind(true))
-
-
-func _page_shelf(delta: int) -> void:
-	desk.product_shelf_page = clampi(desk.product_shelf_page+delta,0,_last(stock.size(),Surface.PRODUCTS_PER_PAGE))
-	_draw_shelf()
-	_select(str(surface.items[0].instance_id),true)
 
 
 func _page_box(delta: int) -> void:
@@ -150,11 +146,13 @@ func _select(id: String, sealed: bool) -> void:
 	var in_box := not sealed and (id.is_empty() or id in box_ids)
 	var loaned: bool = shelf.container_leases.has(id) if sealed else shelf.leases.has(id)
 	wall.select_print("" if sealed else id)
-	surface.selected = 0 if in_box else -1
+	var slot := 0 if in_box else -1
 	if sealed:
-		for i in surface.items.size():
-			if str(surface.items[i].instance_id) == id: surface.selected = i+1
-	surface.queue_redraw()
+		for i in stock.size():
+			if str(stock[i].instance_id) == id:
+				slot = i+1
+				break
+	surface.select(slot)
 	var head := _row(inspector)
 	var title := "Ticket box" if in_box else "On loan" if loaned else "Sealed stock" if sealed else "Framed print"
 	Style.label(head,title,23,Style.CREAM,true).size_flags_horizontal = SIZE_EXPAND_FILL
