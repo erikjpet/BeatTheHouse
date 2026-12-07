@@ -795,6 +795,8 @@ func _vendor_display(run: RunState) -> void:
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
 			table_items[id]=row
 			if player_owned:
+				if Trade.Wallet.finished(ticket):
+					row.unpaid_prize = int(ticket.get("payout", 0))
 				row.purchase_cash = ticket.get("purchase_cash", -1)
 				if not vince_buying: row.price = 0
 				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
