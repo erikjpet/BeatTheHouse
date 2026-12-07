@@ -99,11 +99,11 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 
 
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
-	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear, sleeve_side: int, quality: int) -> void:
+	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear, sleeve_side: int, quality: int) -> Rect2:
 	var w := extent.x
 	var h := extent.y
 	var n := rewards.size()
-	if n==0: return
+	if n==0: return Rect2()
 	var compact := h<345
 	var rail_y := h-29.0
 	var window := mini(n,maxi(1,floori((w-48)/53.0)))
@@ -136,7 +136,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 			removed += 1
 		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality)
 	if index<0:
-		return
+		return Rect2()
 	var tile: Reward = rewards[index]
 	var enter := smoothstep(0,0.32,phase)
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
@@ -185,12 +185,11 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		angle = -cut.side*0.095*settle
 	position = position.lerp(destination,leave)
 	var scale := extraction_scale.lerp(Vector2.ONE*(tile.thumbnail().size.y/frame.size.y),leave)
+	var pose := Transform2D(angle*(1.0-leave),scale,0,position)
 	if from_well and enter<1.0:
-		var pose := stored_basis.interpolate_with(Transform2D.IDENTITY,enter)
-		pose.origin=position
-		c.draw_set_transform_matrix(pose)
-	else:
-		c.draw_set_transform(position,angle*(1.0-leave),scale)
+		pose = stored_basis.interpolate_with(Transform2D.IDENTITY,enter)
+		pose.origin = position
+	c.draw_set_transform_matrix(pose)
 	if tile.print_data.has("icon"):
 		c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.36))
 	tile.face(c,frame)
@@ -218,3 +217,4 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		var title := Rect2(split+6,label.position.y+2,label_w-number_w-17,label_h*0.55)
 		caption(c,title,tile.print_data.title,19 if compact else 23,Reward.INK)
 		caption(c,Rect2(title.position.x,title.end.y,title.size.x,label_h*0.39),tile.print_data.detail,13 if compact else 15,Reward.MUTED)
+	return pose * frame

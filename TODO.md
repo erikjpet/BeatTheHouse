@@ -17,6 +17,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Mount the ticket shelf in each home and let players scratch tickets straight from an opened pack.
+
 - [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.
 
 - [x] On Continue, clear fully revealed blanks and stale copies from the wallet. Show the prize on unpaid winners at Vince’s table.
