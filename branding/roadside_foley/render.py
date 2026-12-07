@@ -8,7 +8,7 @@ from scipy.signal import butter, resample_poly, sosfilt
 from scipy.ndimage import uniform_filter1d
 
 RATE = 44100
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "assets/audio/roadside_foley"
 rng = np.random.default_rng(39457)
 
@@ -64,7 +64,7 @@ def paper_sources():
     # Kenney Casino Audio (CC0), https://kenney.nl/assets/casino-audio
     sources = {}
     body_filter = butter(3, [325, 1000], btype="bandpass", fs=RATE, output="sos")
-    for path in sorted((ROOT / "tools/roadside_foley_sources").glob("*.ogg")):
+    for path in sorted(Path(__file__).resolve().with_name("sources").glob("*.ogg")):
         raw = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
                                        "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"])
         x = np.frombuffer(raw, dtype="<f4").astype(float)
