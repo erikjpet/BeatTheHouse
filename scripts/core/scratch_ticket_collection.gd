@@ -6,6 +6,7 @@ const INDEPENDENT_DRAWS := 2
 const COLLATION := INDEPENDENT_DRAWS
 const NATURAL_FOIL_ODDS := 40
 const DOLLARS_PER_GOLD := 25
+const MAX_GOLD_PER_TICKET := 300
 const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
 const BOX_ITEM_PRICE := 16
 const PRODUCTS := {
@@ -225,7 +226,18 @@ static func mint_pack(bag: Dictionary) -> Array:
 
 
 static func gold_for_prize(prize: int) -> int:
-	return 1 + (prize - 1) / DOLLARS_PER_GOLD if prize > 0 else 0
+	if prize <= 0:
+		return 0
+	if prize <= 5000:
+		return 1 + (prize - 1) / DOLLARS_PER_GOLD
+	# Bingo's $5,000 pays 200, Hold'em's $15,000 pays 250 and the $100,000 Vault pays 300.
+	if prize <= 15000:
+		return 200 + (prize - 5000) / 200
+	return mini(MAX_GOLD_PER_TICKET, 250 + (prize - 15000) / 1700)
+
+
+static func gold_prize_terms() -> String:
+	return "Prizes through $5,000 pay 1 gold per $%d, rounded up. Larger wins pay up to %d gold per ticket." % [DOLLARS_PER_GOLD, MAX_GOLD_PER_TICKET]
 
 
 static func gold_claims(shelf: Dictionary) -> Dictionary:
