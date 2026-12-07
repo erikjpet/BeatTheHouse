@@ -302,16 +302,34 @@ func test_shelf_view(app) -> void:
 	var room: PixelSceneCanvas = app.environment_canvas
 	var bag := room._scene_object("meta_bags:all")
 	check(not bag.is_empty() and not room._ticket_furniture_rect().intersects(room._board_rect_for_object(bag)), "Ticket frames must sit beside the clickable Bag Shelf")
-	await _capture("ticket-shelf")
+	await _check_home_shelf(app, room, "back_alley")
 	var profile: MetaCollectionService = app.meta_collection_service
 	profile.add_gold(10000)
 	for expected in ["motel_room", "apartment", "house"]:
 		check(profile.purchase_housing_upgrade().get("ok", false), "Cannot upgrade to " + expected)
 		app.open_meta_home()
+		await _check_home_shelf(app, room, expected)
 		var home_ids: Array = app._interactable_object_view_list().map(func(r): return r.object_id)
 		check(home_ids.has("meta_bags:all") and home_ids.has("meta_trade_up:station"), "Missing %s shelf or station: %s" % [expected, home_ids])
 	app._enter_meta_location(app._meta_pawn_location_id())
 	check(app.ticket_desk.location() == "Sealed stock" and app._interactable_object_view_list().any(func(r): return r.object_id == "meta_sal:talk"), "Sealed stock must coexist with Sal's counter")
+
+
+func _check_home_shelf(app, room: PixelSceneCanvas, tier: String) -> void:
+	await process_frame
+	var shelf := room._ticket_furniture_rect()
+	check(room.environment_id == tier, "Wrong home room for the ticket shelf: " + tier)
+	# Both rows of framed prints and the lower storage shelf must be usable in the room itself.
+	var mounts := [Vector2(0.125,0.86), Vector2(0.375,0.86), Vector2(0.625,0.86), Vector2(0.875,0.86)]
+	for y in [0.18,0.55]:
+		for x in [0.2,0.5,0.8]: mounts.append(Vector2(x,y))
+	for uv: Vector2 in mounts:
+		var at := room._board_to_local_position(shelf.position + shelf.size * uv)
+		var blockers := room._object_ids_at_local_position(at, false)
+		room._focus_object_at_local_position(at)
+		check(app.ticket_desk.visible, "Shelf blocked in %s at %s by %s" % [tier, uv, blockers])
+		app.ticket_desk.hide()
+	await _capture("ticket-shelf-" + tier)
 
 
 func _capture(stem: String) -> void:

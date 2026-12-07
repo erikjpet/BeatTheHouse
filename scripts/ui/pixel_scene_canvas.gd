@@ -20,8 +20,13 @@ const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
 var ticket_shelf_stock: Array = []
 const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
-const TICKET_FURNITURE_SIZE := Vector2(176, 120)
-var _ticket_shelf_rect := Rect2(Vector2(546,114), TICKET_FURNITURE_SIZE)
+# Board coordinates shared by the mounted artwork, room guide and shelf controls.
+const HOME_TICKET_DISPLAYS := {
+	"back_alley": Rect2(211, 39, 164, 112), # Brick between the sign and the hanging lamp.
+	"motel_room": Rect2(373, 12, 132, 90), # Above the headboard, clear of the window and TV.
+	"apartment": Rect2(350, 14, 150, 102), # The framed-print wall over the sofa.
+	"house": Rect2(70, 38, 150, 102), # Left sitting-room wall, above the chair.
+}
 var ticket_monitors: TicketMarketMonitors
 var _monitor_button: Button
 signal object_focused(object_id: String)
@@ -4426,11 +4431,12 @@ func _draw_apartment() -> void:
 	draw_rect(Rect2(32, 116, 28, 8), Color("#b43a73"))
 	draw_rect(Rect2(254, 116, 28, 8), Color("#b43a73"))
 	# Framed Miami print above the sofa.
-	draw_rect(Rect2(354, 48, 146, 64), Color("#0c0d18"))
-	draw_rect(Rect2(362, 56, 130, 48), Color("#29304c"))
-	draw_rect(Rect2(370, 84, 114, 12), Color("#e95f77"))
-	draw_circle(Vector2(458, 72), 10, Color("#ffbf69"))
-	draw_line(Vector2(374, 84), Vector2(406, 64), Color("#34cfe0"), 3)
+	if ticket_desk_mode != "Ticket Shelf":
+		draw_rect(Rect2(354, 48, 146, 64), Color("#0c0d18"))
+		draw_rect(Rect2(362, 56, 130, 48), Color("#29304c"))
+		draw_rect(Rect2(370, 84, 114, 12), Color("#e95f77"))
+		draw_circle(Vector2(458, 72), 10, Color("#ffbf69"))
+		draw_line(Vector2(374, 84), Vector2(406, 64), Color("#34cfe0"), 3)
 	# Sofa with visible arms, cushions, and feet.
 	draw_rect(Rect2(304, 132, 252, 82), Color("#2b1835"))
 	draw_rect(Rect2(320, 118, 220, 70), Color("#46254d"))
@@ -4472,10 +4478,11 @@ func _draw_house() -> void:
 	draw_rect(Rect2(42, 46, 490, 190), Color("#1d1730"))
 	draw_rect(Rect2(554, 46, 298, 190), Color("#171b25"))
 	draw_line(Vector2(536, 48), Vector2(536, 236), Color("#332744"), 3)
-	draw_rect(Rect2(76, 72, 132, 94), Color("#08101b"))
-	draw_rect(Rect2(92, 88, 100, 52), Color("#162f43"))
-	for x in range(104, 184, 18):
-		draw_rect(Rect2(x, 92, 8, 44), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.10 + abs(sin(flicker * 1.7 + x)) * 0.10))
+	if ticket_desk_mode != "Ticket Shelf":
+		draw_rect(Rect2(76, 72, 132, 94), Color("#08101b"))
+		draw_rect(Rect2(92, 88, 100, 52), Color("#162f43"))
+		for x in range(104, 184, 18):
+			draw_rect(Rect2(x, 92, 8, 44), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.10 + abs(sin(flicker * 1.7 + x)) * 0.10))
 	draw_rect(Rect2(250, 82, 170, 78), Color("#131722"))
 	draw_rect(Rect2(264, 96, 142, 48), Color("#06131e"))
 	draw_rect(Rect2(450, 102, 46, 74), Color("#2e1720"))
@@ -4834,47 +4841,15 @@ func _draw_punchline_club() -> void:
 
 
 func _ticket_furniture_rect() -> Rect2:
-	return Rect2(42, 170.2, 160, 96) if ticket_desk_mode == "Swap Table" else _ticket_shelf_rect
-
-
-func place_ticket_shelf() -> void:
-	var anchor := _scene_object("meta_bags:all")
-	if anchor.is_empty():
-		for record: Dictionary in _active_scene_objects():
-			var id := str(record.get("id", ""))
-			if id.begins_with("meta_bag:") or (anchor.is_empty() and id.begins_with("meta_container:")):
-				anchor = record
-	var extent := TICKET_FURNITURE_SIZE
-	var candidates: Array[Vector2] = []
-	if not anchor.is_empty():
-		var bag := _board_rect_for_object(anchor)
-		var above := bag.position.y - extent.y - 14
-		candidates.append_array([Vector2(bag.get_center().x - extent.x * 0.5, above),
-			Vector2(bag.end.x + 10, above), Vector2(bag.position.x - extent.x - 10, above)])
-	for x in [0.72, 0.28, 0.50, 0.12, 0.88]:
-		candidates.append(Vector2(float(x)*BOARD_SIZE.x - extent.x*0.5, 40))
-	if not anchor.is_empty():
-		var bag := _board_rect_for_object(anchor)
-		candidates.append_array([Vector2(bag.end.x + 10, bag.position.y), Vector2(bag.position.x - extent.x - 10, bag.position.y)])
-	var obstacles := _active_scene_objects()
-	var least_overlap := INF
-	for point: Vector2 in candidates:
-		var margin := Vector2.ONE * OBJECT_LAYOUT_MARGIN
-		var rect := Rect2(point.clamp(margin,Vector2(BOARD_SIZE)-extent-margin),extent)
-		var overlap := 0.0
-		for record: Dictionary in obstacles:
-			overlap += rect.intersection(_board_rect_for_object(record).grow(5)).get_area()
-		if overlap < least_overlap:
-			least_overlap = overlap
-			_ticket_shelf_rect = rect
-		if is_zero_approx(overlap):
-			break
+	if ticket_desk_mode == "Swap Table": return Rect2(42, 170.2, 160, 96)
+	return HOME_TICKET_DISPLAYS.get(environment_id, Rect2())
 
 
 func _draw_ticket_furniture() -> void:
 	if ticket_desk_mode != "Ticket Shelf":
 		return
 	var area := _ticket_furniture_rect()
+	if not area.has_area(): return
 	WallDisplay.draw_furniture(self, Rect2(area.position,area.size*Vector2(1,0.72)), ticket_frames, reduce_motion)
 	var board := Rect2(area.position+Vector2(0,area.size.y*0.74),area.size*Vector2(1,0.26))
 	TicketStorageShelf.draw_surface(self,board,ticket_shelf_stock,reduce_motion)

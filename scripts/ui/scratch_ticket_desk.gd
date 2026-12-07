@@ -130,7 +130,6 @@ func sync_entry() -> void:
 		canvas.ticket_frames = []
 		canvas.ticket_shelf_stock = []
 		if mode == "Ticket Shelf":
-			canvas.place_ticket_shelf()
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
 			var limit: int = StorageShelf.PRODUCTS_PER_PAGE + shelf.container_leases.size()
 			canvas.ticket_shelf_stock = StorageShelf.at_home(host.meta_collection_service.unopened_bags(limit),shelf).slice(0,StorageShelf.PRODUCTS_PER_PAGE)
