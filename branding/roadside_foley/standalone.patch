@@ -1,0 +1,47 @@
+diff --git a/export_presets.cfg b/export_presets.cfg
+index 9fe3375a2..83963daa6 100644
+--- a/export_presets.cfg
++++ b/export_presets.cfg
+@@ -139,2 +139,20 @@ progressive_web_app/offline_page=""
+ progressive_web_app/display=1
+ progressive_web_app/orientation=0
++
++[preset.4]
++
++name="Roadside Sound Mat"
++platform="Windows Desktop"
++runnable=false
++custom_features="roadside_foley"
++export_filter="all_resources"
++include_filter="data/*,data/**"
++exclude_filter="builds/**,.tmp/**,docs/**,tools/**,tests/**,branding/**,review_artifacts/**,reports/**,native/**"
++export_path="builds/prototypes/Roadside Sound Mat.exe"
++
++[preset.4.options]
++
++binary_format/architecture="x86_64"
++binary_format/embed_pck=true
++application/modify_resources=false
++debug/export_console_wrapper=0
+diff --git a/project.godot b/project.godot
+index af5c30fda..21a704a23 100644
+--- a/project.godot
++++ b/project.godot
+@@ -16,7 +16,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
+ config/name="Beat the House"
++config/name.roadside_foley="Beat the House - Roadside Sound Mat"
+ config/description="A seedable casino roguelike foundation built for Steam, Android, and iOS."
+ config/version="0.6.2"
+ run/main_scene="res://scenes/main.tscn"
++run/main_scene.roadside_foley="res://scenes/roadside_foley.tscn"
+ config/features=PackedStringArray("4.6")
+ config/icon="res://icon.svg"
+@@ -25,5 +27,7 @@ config/icon="res://icon.svg"
+
+ window/size/viewport_width=1280
++window/size/viewport_width.roadside_foley=1000
+ window/size/viewport_height=720
++window/size/viewport_height.roadside_foley=620
+ window/size/resizable=false
+ window/stretch/mode="canvas_items"

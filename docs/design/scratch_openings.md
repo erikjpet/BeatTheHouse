@@ -17,6 +17,8 @@ The reveal reads the actual finish, misprint, guaranteed-foil flag and collectib
 
 Open **Settings → Developer → Audition pack and scratch sounds**. Replay holds the contents and purchase price steady while the material takes vary. In the standalone Roadside Sound Mat, the music switch plays the Gas Station Casino theme. Inside the game, the audition follows the room's existing music.
 
+To build the standalone Windows audition, apply `git apply branding/roadside_foley/standalone.patch` in a separate checkout. This adds the **Roadside Sound Mat** export preset and selects its scene and window size for that feature. Export that preset in Godot. Run `git apply -R branding/roadside_foley/standalone.patch` to restore the checkout afterward. The in-game audition is available directly through Developer settings.
+
 | Gesture | Sound and animation |
 | --- | --- |
 | Tear the pack | Give the first tooth a light tick. Tie the rip to new distance along the crimp and let speed shape its pitch and level. Fade the friction when the hand stops. At the last tooth, play a short release and leave about 70 ms before the tickets slide out. |
