@@ -80,6 +80,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		"visual_state": {
 			"machine_name": str(machine.get("machine_name", "Highway Scratch Center")),
 			"stock_rows": public_rows,
+			"tray_count": (machine.tray_stack as Array).size(),
 			"stock_total": stock_total,
 			"sold_out_count": sold_out_count,
 		},

@@ -95,6 +95,10 @@ var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func gameplay_model() -> String:
 	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
 
@@ -155,7 +159,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	_configure_active_ticket_layout(active_ticket, compact_mode)
 	var result_ready := bool(active_ticket.get("result_ready", false))
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
-	return GameModule.surface_spec({
+	var spec := GameModule.surface_spec({
 		"inventory_mat": bool(environment.get("inventory_mat",false)),
 		"print_label": TicketTrade.label(active_ticket) if not active_ticket.is_empty() else "",
 		"surface_renderer": "scratch_tickets",
@@ -189,6 +193,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
+		"scratch_tray_ready": not tray.is_empty() and float(machine.get("checkout_seconds", 0.0)) <= 0.001,
 		"scratch_queue": queue,
 		"scratch_queue_count": queue.size(),
 		"scratch_result_ready": result_ready,
@@ -263,6 +268,13 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
+	if not spec.inventory_mat:
+		spec["room_focus_size"] = MachineRendererScript.DESIGN
+		spec["surface_renderer_opaque"] = true
+		spec["surface_back_rect"] = MachineRendererScript.LEAVE_BUTTON
+		var cabinet := MachineRendererScript.CASE
+		spec["surface_ui_protected_regions"] = [{"x": cabinet.position.x, "y": cabinet.position.y, "w": cabinet.size.x, "h": cabinet.size.y}]
+	return spec
 
 
 func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
@@ -272,26 +284,10 @@ func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
 func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -> bool:
 	if str(state.get("surface_renderer", "")) != "scratch_tickets":
 		return false
-	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
 	if not state.get("inventory_mat",false):
-		var cabinet := Rect2(116,13,278,404)
-		MachineRendererScript.draw(surface,state,cabinet)
-		surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
-		var position := str(state.get("line",""))
-		surface.surface_label("HIGHWAY TICKET MACHINE",Vector2(430,104),16,C_YELLOW)
-		surface.surface_label("Behind Vince" if position=="behind" else "At the machine",Vector2(430,149),14,C_WHITE)
-		surface.surface_label("+1 Heat per second",Vector2(430,175),11,C_PINK)
-		MachineRendererScript.draw_delivery_notice(surface, state, Vector2(430, 192))
-		var open_rect := Rect2(428,251,215,40)
-		surface.draw_rect(open_rect,Color("#393146"))
-		surface.surface_label_centered("Open scratch mat",open_rect,13,C_WHITE)
-		surface.surface_add_hit(open_rect,"open_inventory_scratch",0)
-		var cash_rect := Rect2(428,310,215,33)
-		if int(state.get("scratch_winner_count",0))>0:
-			surface.draw_rect(cash_rect,Color("#215640"))
-			surface.surface_label_centered("Cash filed winners",cash_rect,11,C_WHITE)
-			surface.surface_add_hit(cash_rect,"cash_in_tickets",0)
+		MachineRendererScript.draw(surface, state)
 		return true
+	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
 	if not state.get("surface_parent_background",false):
 		MatRenderer.draw_counter(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE))
 	if state.has("scratch_filing_face"):
@@ -2153,6 +2149,8 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 			changed = true
 	if float(machine.get("checkout_seconds",0.0)) > 0.0:
 		machine["checkout_seconds"] = maxf(0, float(machine.get("checkout_seconds", 0.0)) - delta)
+		if machine.checkout_seconds == 0.0 and not machine.get("tray_stack", []).is_empty():
+			changed = true
 	if machine.get("deliver_to_wallet",false) and float(machine.get("checkout_seconds",0.0)) <= 0.001:
 		for print_copy: Dictionary in machine.tray_stack: TicketTrade.pocket(run,print_copy)
 		machine.tray_stack = []

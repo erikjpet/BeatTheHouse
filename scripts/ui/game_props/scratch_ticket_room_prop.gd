@@ -23,7 +23,7 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	var pulse := KitScript.pulse(flicker, phase_value, selected)
 	KitScript.draw_base_shadow(canvas, safe, accent)
 	if safe.size.x < 58.0 or safe.size.y < 42.0:
-		_draw_small(canvas, safe, rows)
+		_draw_small(canvas, safe, rows, int(visual.get("tray_count", 0)) > 0)
 		KitScript.draw_state(canvas, safe, selected, disabled)
 		return
 	var cabinet := Rect2(safe.position + Vector2(safe.size.x * 0.11, safe.size.y * 0.09), Vector2(safe.size.x * 0.69, safe.size.y * 0.80))
@@ -37,32 +37,18 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	for index in range(6):
 		canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + pulse * 0.8, C_GOLD)
 	if not bool(object_data.get("hide_prop_text", false)):
-		canvas.draw_string(canvas.get_theme_default_font(), marquee.position + Vector2(2.0, marquee.size.y * 0.70), "LUCKY TIX", HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 4.0, 7, Color("#fff4da"))
-	var glass := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.09, cabinet.size.y * 0.16), Vector2(cabinet.size.x * 0.82, cabinet.size.y * 0.48))
+		canvas.draw_string(canvas.get_theme_default_font(), marquee.position + Vector2(2.0, marquee.size.y * 0.70), "LUCKY ROAD", HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 4.0, 7, Color("#fff4da"))
+	var glass := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.09, cabinet.size.y * 0.16), Vector2(cabinet.size.x * 0.57, cabinet.size.y * 0.50))
 	canvas.draw_rect(glass, Color("#070a10"))
 	canvas.draw_rect(glass, Color(C_GLASS.r, C_GLASS.g, C_GLASS.b, 0.18))
 	canvas.draw_rect(glass, C_GLASS, false, 1.0)
-	var visible_rows := mini(4, rows.size())
-	for index in range(visible_rows):
-		var row_value: Variant = rows[index]
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row: Dictionary = row_value
-		var ticket_width := (glass.size.x - 7.0) * 0.50
-		var ticket_height := (glass.size.y - 7.0) * 0.50
-		var row_rect := Rect2(glass.position + Vector2(2.0 + float(index % 2) * (ticket_width + 3.0), 2.0 + float(index / 2) * (ticket_height + 3.0)), Vector2(ticket_width, ticket_height))
-		var remaining := int(row.get("remaining", 0))
-		var paper: Color = row.get("paper_color", Color("#fff1ba"))
-		var ticket_accent: Color = row.get("accent_color", C_PINK)
-		canvas.draw_rect(row_rect, paper.darkened(0.58) if remaining <= 0 else paper)
-		canvas.draw_rect(Rect2(row_rect.position, Vector2(row_rect.size.x, maxf(2.0, row_rect.size.y * 0.25))), Color(ticket_accent.r, ticket_accent.g, ticket_accent.b, 0.38 if remaining <= 0 else 1.0))
-		for mark in range(3):
-			canvas.draw_circle(row_rect.position + Vector2(row_rect.size.x * (0.28 + float(mark) * 0.23), row_rect.size.y * 0.61), maxf(1.1, row_rect.size.y * 0.11), Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.35 if remaining <= 0 else 0.92))
-		canvas.draw_rect(Rect2(row_rect.position + Vector2(row_rect.size.x * 0.12, row_rect.size.y * 0.82), Vector2(row_rect.size.x * 0.76, 1.0)), C_GREEN if remaining > 0 else C_PINK)
-	for index in range(visible_rows, 4):
-		var ticket_width := (glass.size.x - 7.0) * 0.50
-		var ticket_height := (glass.size.y - 7.0) * 0.50
-		canvas.draw_rect(Rect2(glass.position + Vector2(2.0 + float(index % 2) * (ticket_width + 3.0), 2.0 + float(index / 2) * (ticket_height + 3.0)), Vector2(ticket_width, ticket_height)), Color("#171a21"))
+	_draw_stock_rows(canvas, glass, rows)
+	var console := Rect2(Vector2(glass.end.x + 2, glass.position.y), Vector2(cabinet.size.x * 0.23, glass.size.y))
+	canvas.draw_rect(console, Color("#101c24"))
+	canvas.draw_rect(console.grow(-1), C_GLASS, false, 1)
+	for index in 3:
+		var lamp := console.position + Vector2(2, 3 + index * console.size.y * 0.27)
+		canvas.draw_rect(Rect2(lamp, Vector2(maxf(1, console.size.x - 4), 2)), C_GREEN if index == 0 else C_SOFT)
 	var payment := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.10, cabinet.size.y * 0.69), Vector2(cabinet.size.x * 0.26, cabinet.size.y * 0.10))
 	canvas.draw_rect(payment, Color("#231018"))
 	canvas.draw_rect(payment, C_PINK, false, 1.0)
@@ -73,7 +59,8 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	var chute := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.17, cabinet.size.y * 0.84), Vector2(cabinet.size.x * 0.66, cabinet.size.y * 0.08))
 	canvas.draw_rect(chute, Color("#020304"))
 	canvas.draw_rect(chute, C_GOLD, false, 1.0)
-	_draw_dispensed_ticket(canvas, Rect2(chute.position + Vector2(chute.size.x * 0.26, 1.0), Vector2(chute.size.x * 0.48, safe.size.y * 0.17)))
+	if int(visual.get("tray_count", 0)) > 0:
+		_draw_dispensed_ticket(canvas, Rect2(chute.position + Vector2(chute.size.x * 0.26, 1.0), Vector2(chute.size.x * 0.48, safe.size.y * 0.17)))
 	_draw_basket(canvas, basket)
 	var coin := safe.position + Vector2(safe.size.x * 0.87, safe.size.y * 0.46)
 	canvas.draw_circle(coin, maxf(2.2, safe.size.x * 0.025), C_GOLD)
@@ -100,21 +87,34 @@ static func _draw_dispensed_ticket(canvas: CanvasItem, rect: Rect2) -> void:
 		canvas.draw_circle(rect.position + Vector2(rect.size.x * (0.12 + float(index) * 0.25), rect.size.y), 0.9, Color("#fff1ba"))
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2, rows: Array) -> void:
+static func _draw_stock_rows(canvas: CanvasItem, glass: Rect2, rows: Array) -> void:
+	if rows.is_empty(): return
+	var height := (glass.size.y - 2) / rows.size()
+	for index in rows.size():
+		if typeof(rows[index]) != TYPE_DICTIONARY: continue
+		var row: Dictionary = rows[index]
+		var stocked := int(row.get("remaining", 0)) > 0
+		var paper: Color = row.get("paper_color", Color("#fff1ba"))
+		var accent: Color = row.get("accent_color", C_PINK)
+		var top := glass.position + Vector2(2, 1 + height * index)
+		var sheet := Rect2(top, Vector2(glass.size.x * 0.32, maxf(1, height - 1)))
+		canvas.draw_rect(sheet, paper if stocked else paper.darkened(0.60))
+		if height >= 3:
+			canvas.draw_rect(Rect2(top, Vector2(sheet.size.x, 1)), accent)
+		var label := Vector2(sheet.end.x + 2, top.y + height * 0.4)
+		canvas.draw_rect(Rect2(label, Vector2(glass.size.x * 0.32, 1)), C_SOFT if stocked else C_PINK)
+
+
+static func _draw_small(canvas: CanvasItem, safe: Rect2, rows: Array, tray_full: bool) -> void:
 	var cabinet := Rect2(safe.position + Vector2(safe.size.x * 0.16, safe.size.y * 0.12), Vector2(safe.size.x * 0.62, safe.size.y * 0.76))
 	canvas.draw_rect(cabinet, Color("#591423"))
 	canvas.draw_rect(cabinet, C_GOLD, false, 1.0)
 	canvas.draw_rect(Rect2(cabinet.position + Vector2(cabinet.size.x * 0.08, -safe.size.y * 0.07), Vector2(cabinet.size.x * 0.84, safe.size.y * 0.13)), C_RED)
 	var glass := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.10, cabinet.size.y * 0.16), Vector2(cabinet.size.x * 0.80, cabinet.size.y * 0.49))
 	canvas.draw_rect(glass, Color("#0a0d13"))
-	for index in range(4):
-		var color := Color("#fff1ba")
-		if index < rows.size() and typeof(rows[index]) == TYPE_DICTIONARY:
-			color = (rows[index] as Dictionary).get("paper_color", Color("#fff1ba"))
-		var ticket := Rect2(glass.position + Vector2(2.0 + float(index % 2) * glass.size.x * 0.48, 2.0 + float(index / 2) * glass.size.y * 0.48), Vector2(glass.size.x * 0.42, glass.size.y * 0.40))
-		canvas.draw_rect(ticket, color)
-		canvas.draw_circle(ticket.position + Vector2(ticket.size.x * 0.50, ticket.size.y * 0.64), 1.2, C_SOFT)
+	_draw_stock_rows(canvas, glass, rows)
 	var chute := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.20, cabinet.size.y * 0.76), Vector2(cabinet.size.x * 0.60, cabinet.size.y * 0.09))
 	canvas.draw_rect(chute, Color("#020304"))
-	_draw_dispensed_ticket(canvas, Rect2(chute.position + Vector2(chute.size.x * 0.29, 1.0), Vector2(chute.size.x * 0.42, safe.size.y * 0.15)))
+	if tray_full:
+		_draw_dispensed_ticket(canvas, Rect2(chute.position + Vector2(chute.size.x * 0.29, 1.0), Vector2(chute.size.x * 0.42, safe.size.y * 0.15)))
 	_draw_basket(canvas, Rect2(safe.position + Vector2(safe.size.x * 0.78, safe.size.y * 0.58), Vector2(safe.size.x * 0.15, safe.size.y * 0.27)))

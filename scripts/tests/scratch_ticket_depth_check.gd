@@ -61,9 +61,11 @@ func _run() -> void:
 	check(ticket.edition == "Blue" and int(ticket.serial) == 17 and int(machine.tray_stack[1].serial) == 18, "Consecutive roll identity")
 	var id := str(ticket.copy_id)
 	game.advance_line(run, env, 2.99, true, 2990)
+	check(not game.surface_state(run, env).scratch_tray_ready, "The cabinet offered pickup before the lift arrived")
 	game.surface_action_command("scratch_collect_tray", 0, false, {}, run, env)
 	check(env.game_states.scratch_tickets.tray_stack.size() == 2, "Early pickup")
 	game.advance_line(run, env, 0.01, true, 3000)
+	check(game.surface_state(run, env).scratch_tray_ready, "The completed order stayed unavailable on the cabinet")
 	game.surface_action_command("scratch_collect_tray", 0, false, {}, run, env)
 	run.advance_game_clock_minutes(Trade.Terms.LEAD)
 	game.advance_line(run,env,0.001,true,3000)
@@ -332,6 +334,8 @@ func test_live_machine(app) -> void:
 	machine.scalper_present = false
 	run.advance_game_clock_minutes(posmod(Trade.Terms.gas_phase(run)+Trade.Terms.RETURN+2-run.game_clock_minutes,Trade.Terms.PERIOD))
 	check(app.enter_game("scratch_tickets"), "Could not open live cabinet")
+	var floor_view: PixelSceneCanvas = app.environment_canvas
+	check(floor_view.visible and floor_view.camera_focus_active and floor_view.focused_game_object == "game:scratch_tickets", "The cabinet did not take over its fixture on the casino floor")
 	machine = run.current_environment.game_states.scratch_tickets
 	check(machine.get("line") == "front", "Opening the cabinet did not join the line")
 	app.continuous_environment_clock_enabled = true
@@ -350,7 +354,9 @@ func test_live_machine(app) -> void:
 	machine = run.current_environment.game_states.scratch_tickets
 	check(app.current_screen == app.SCREEN_GAME and machine.line == "front" and is_equal_approx(float(machine.get("wait_fraction", -1)), 0.25), "Loading interrupted queue priority or fractional Heat: %s, %s, %s" % [app.current_screen, machine.get("line"), machine.get("wait_fraction")])
 	await _capture("ticket-queue")
+	check(floor_view.visible and app.room_focus_stage.object_id == "game:scratch_tickets", "Continue lost the cabinet's place on the floor")
 	app._on_game_surface_action("scratch_wait", 0, false)
+	check(floor_view.visible and app.room_focus_stage.object_id.is_empty() and not app.game_surface_canvas.visible, "Leaving the line did not release the room")
 	var env := run.current_environment
 	var paid_copy: Dictionary = game._roll_ticket(game._ticket_type("two_fer"), run.create_rng("shelf-proof"), 0, "framed-proof")
 	paid_copy.payout = 24
