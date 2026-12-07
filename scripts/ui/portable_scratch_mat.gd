@@ -719,7 +719,7 @@ func _render() -> void:
 	cash.visible = not home and browsing_hand and winners > 0
 	cash.text = "Cash in winners"
 	if home and browsing_hand and not Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf()).is_empty():
-		tip = "Talk to Sal at the pawn shop for gold, or pack a winner for cash on a run."
+		tip = "Sal pays gold for home winners, including those in master sets. File or discard scratched tickets at the shelf."
 	if status.text.is_empty() or status.text == last_hint:
 		status.text = tip
 	last_hint = tip
@@ -797,7 +797,7 @@ func _after_file(face: Dictionary) -> void:
 			show_hand.grab_focus()
 		return
 	if home:
-		result = "%s · Blank · 0 gold" % receipt.display_name if payout == 0 else "%s · Sal pays %d gold at the pawn shop, or pack for $%d" % [receipt.display_name, Cargo.Paper.gold_for_prize(payout), payout]
+		result = "%s · %s · File or discard at the Ticket Shelf" % [receipt.display_name, "Blank" if payout == 0 else "Sal pays %d gold" % Cargo.Paper.gold_for_prize(payout)]
 	if receipt.get("discarded_unfinished",false):
 		_browse(result)
 	else:
@@ -896,9 +896,11 @@ func _save(message: String) -> bool:
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:
 		if not ticket.is_empty() and Trade.copy_key(host.run_state,ticket)==home_copy:
 			if previous == ticket: return true
+			var previous_frames: Array = shelf.frames.duplicate()
 			shelf.copies[home_copy]=ticket.duplicate(true)
 			if host.meta_collection_service.save() != OK:
 				host.meta_collection_service.ticket_shelf().copies[home_copy] = previous
+				host.meta_collection_service.ticket_shelf().frames = previous_frames
 				status.text = "Could not save this print. Try again."
 				return false
 			return true

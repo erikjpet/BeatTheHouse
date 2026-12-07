@@ -226,9 +226,9 @@ func refresh() -> void:
 			_line("Balance · %d gold" % int(service.presentation_snapshot().gold_balance))
 			_line(Collection.gold_prize_terms())
 			if offers.is_empty():
-				_line("No winners to redeem. Scratch a ticket at home or unpack a winner reserved for a run.")
+				_line("No unpaid home winners. Scratch a ticket at home or bring a winning ticket back from a run.")
 			else:
-				_line("Choose gold here or keep the ticket for its run cash prize. Sal stamps each winner once. The copy stays in your collection.")
+				_line("Sal stamps each winning ticket once. You can redeem a winner already filed in a master set.")
 				var total := 0
 				for id: String in offers:
 					var ticket: Dictionary = shelf.copies[id]
@@ -537,11 +537,34 @@ func _retire(id: String) -> void:
 		return
 	if retire_id != id:
 		retire_id = id
-		notice.text = "Retiring frees one shelf slot and permanently removes this copy."
+		notice.text = "Discard this copy permanently? Its discovery will stay in your collection."
 		refresh()
 		return
 	retire_id = ""
 	_saved(host.meta_collection_service.release_shelf_copy(id))
+
+
+func _file_shelf_copy(id: String) -> void:
+	if location() != "Ticket Shelf": return
+	var service: MetaCollectionService = host.meta_collection_service
+	var shelf := service.ticket_shelf()
+	if id not in Collection.box_ids(shelf,true): return
+	var copy: Dictionary = shelf.copies[id]
+	var series := Collection.set_for_print(copy)
+	var slot := Trade.variant_key(copy)
+	binder_bookmark = {"series":series,"slot":slot}
+	var message := ""
+	if not shelf.binder_slots.has(slot):
+		message = service.change_binder_slot(series,copy.get("edition","Original"),copy.get("foil",false),copy.type_id,id,false)
+	_select_home("Master binders")
+	notice.text = message
+	sync_entry()
+
+
+func _resume_print(id: String) -> void:
+	if location() != "Ticket Shelf": return
+	open_inventory(false)
+	if mat != null and mat.visible and mat.ids.has(id): mat._select(mat.ids.find(id))
 
 
 func _extract(id: String) -> void:

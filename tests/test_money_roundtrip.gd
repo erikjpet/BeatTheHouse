@@ -332,40 +332,35 @@ func _check_home_ticket_gold() -> void:
 	mat_desk.hide()
 	var shelf := service.ticket_shelf()
 	Paper.toggle(shelf, id, "packed", 1)
-	if service.save() != OK:
-		_fail(GAME, "could not save the packed winner")
-		return
-	if service.redeem_ticket_gold(offer).ok:
-		_fail(GAME, "redeemed a ticket reserved for the next run")
 	var next := RunState.new()
 	next.start_new("GOLD-CARRY")
 	next.narrative_flags.scratch_run_token = "gold-carry"
 	Paper.check_out(shelf, next, 1)
+	if shelf.packed.has(id) or Paper.Trade.owned(next).has(id) or Paper.gold_claims(shelf) != offer:
+		_fail(GAME, "a scratched home winner entered the next run or lost its gold claim")
+	# A run saved by an earlier version may already hold this winner on loan.
+	var pending_checkout := shelf.duplicate(true)
+	pending_checkout.leases[id] = "gold-carry"
+	next.narrative_flags.scratch_loans = [id]
+	Paper.Trade.pocket(next, winner.duplicate(true).merged({"settled": true}, true))
 	var slot := "scratch-checkout-recovery"
 	if app.save_service.save_run(next, slot) != OK:
-		_fail(GAME, "could not save the run's half of ticket checkout")
+		_fail(GAME, "could not save the legacy checkout")
 		return
-	if service.redeem_ticket_gold(offer).ok or int(Paper.Trade.owned(next)[id].payout) != int(winner.payout):
-		_fail(GAME, "checked-out winner lost its cash prize or remained redeemable for gold")
-	# Lose the uncommitted profile half of checkout, then unpack to visit Sal.
-	service.load()
-	shelf = service.ticket_shelf()
-	var pending_checkout := shelf.duplicate(true)
-	if not Paper.reconcile_loans(pending_checkout, next) or pending_checkout.leases.get(id) != "gold-carry":
-		_fail(GAME, "a still-packed winner failed to resume its interrupted checkout")
+	if Paper.gold_claims(pending_checkout).has(id):
+		_fail(GAME, "a winner on an existing loan was redeemable at home")
 	var game: GameModule = app._game_module_for_id(GAME)
 	next.current_environment = {"id": "player_ticket_wallet", "inventory_mat": true, "game_states": {}}
 	var run_cash := next.bankroll
 	if not game.call("play_pocket_copy", next, id):
-		_fail(GAME, "could not present the packed winner for run cash")
+		_fail(GAME, "could not present the legacy loan for run cash")
 		return
 	var rng := next.create_rng("packed-winner")
 	var paid_cash: Dictionary = game.environment_action_command("scratch_ticket_clerk", "redeem_scratch_winners", next, next.current_environment, rng).result
 	GameModule.apply_result(next, paid_cash, rng)
 	Paper.settle(pending_checkout, next)
-	if next.bankroll != run_cash + int(winner.payout) or Paper.gold_claims(pending_checkout).has(id):
-		_fail(GAME, "the run counter failed to pay full cash once and return a paid keepsake")
-	Paper.toggle(shelf, id, "packed", 1)
+	if next.bankroll != run_cash + int(winner.payout) or Paper.gold_claims(pending_checkout).has(id) or id not in Paper.box_ids(pending_checkout,true):
+		_fail(GAME, "the old loan failed to return a paid print for filing")
 	var jackpot := {"copy_id": "vault-jackpot", "display_name": "The Golden Vault", "type_id": "golden_vault", "edition": "Original", "settled": true, "payout": 100000}
 	Paper.remember(shelf, jackpot.copy_id, jackpot)
 	Paper.toggle(shelf, jackpot.copy_id, "frames", 3)
@@ -401,7 +396,7 @@ func _check_home_ticket_gold() -> void:
 	var copies: Dictionary = service.ticket_shelf().copies
 	if not receipt.get("paid", false) or receipt.get("redeemed_by") != "sal" or int(receipt.get("redeemed_gold", 0)) != expected \
 			or int(receipt.payout) != int(winner.payout) or service.redeem_ticket_gold(all_offers).ok \
-			or int(copies["vault-jackpot"].get("redeemed_gold", 0)) != 500 or not service.ticket_shelf().frames.has("vault-jackpot") \
+			or int(copies["vault-jackpot"].get("redeemed_gold", 0)) != 500 or service.ticket_shelf().frames.has("vault-jackpot") \
 			or int(copies["old-receipt"].redeemed_gold) != 12 or int(copies["old-jackpot"].redeemed_gold) != 4000 \
 			or int(service.presentation_snapshot().gold_balance) != balance + expected + 500 or app.run_state.bankroll != cash_before:
 		_fail(GAME, "Sal's payout did not survive reload with the right balance, stamps, frames and run cash")

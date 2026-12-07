@@ -392,6 +392,8 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 			var place := "framed" if shelf.frames.has(id) else "packed" if shelf.packed.has(id) else "home"
 			if shelf.binder_slots.values().has(id):
 				place = "master_binder"
+			elif TicketCollection.marked(shelf.copies[id]):
+				place = "awaiting_filing"
 			assets.append(Collectibles.record(profile, "ticket", shelf.copies[id], place))
 	return {"version": 1, "profile_namespace": profile, "assets": assets, "reservations": reservations}
 
@@ -467,7 +469,7 @@ func ticket_capacity() -> int:
 	return 12 + storage_slots()
 
 
-func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool) -> String:
+func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool, expected_replacement := "") -> String:
 	var shelf := ticket_shelf()
 	var titles := TicketCollection.Series.titles(series)
 	if not TicketCollection.Series.SETS.has(series) or not titles.has(title):
@@ -478,12 +480,19 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 	var copy: Dictionary = shelf.copies.get(id, {})
 	if copy.is_empty() or TicketCollection.Trade.variant_key(copy) != slot or shelf.leases.has(id):
 		return "That copy is unavailable at home."
+	var placed := str(shelf.binder_slots.get(slot, ""))
 	if removing:
-		if shelf.binder_slots.get(slot, "") != id: return "That slot has changed."
-	elif shelf.binder_slots.has(slot) or shelf.packed.has(id) or shelf.frames.has(id):
+		if placed != id: return "That slot has changed."
+	elif placed != expected_replacement:
+		return "That slot has changed."
+	elif not placed.is_empty() and (not TicketCollection.marked(shelf.copies[placed]) or TicketCollection.marked(copy)):
+		return "Only an unscratched match can replace a scratched copy."
+	elif shelf.packed.has(id) or shelf.frames.has(id):
 		return "Choose an available shelf copy."
 	var before := snapshot()
 	var reward := 0
+	if not placed.is_empty() and TicketCollection.marked(shelf.copies[placed]):
+		shelf.copies.erase(placed)
 	if removing:
 		shelf.binder_slots.erase(slot)
 	else:
@@ -503,7 +512,8 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 	if reward > 0:
 		gold_delta_applied.emit(reward)
 		return "Page complete! +%d gold." % reward
-	return "Returned to the Ticket Shelf." if removing else "Filed in the master binder."
+	if removing: return "Scratched copy discarded." if TicketCollection.marked(copy) else "Returned to the Ticket Shelf."
+	return "Filed in the master set."
 
 
 func redeem_ticket_gold(offers: Dictionary) -> Dictionary:

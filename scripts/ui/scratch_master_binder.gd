@@ -124,9 +124,16 @@ func _pocket(strip: Control, shelf: Dictionary, title: String, ink: String, fini
 	var mount := Mount.new()
 	pick.add_child(mount)
 	mount.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var condition := Paper.slot_state(shelf,key)
+	mount.offset_bottom = -14
 	mount.configure(copy, known, not placed.is_empty(), false, desk.host._reduce_motion_enabled())
+	var tag := Style.label(pick,condition,12,Style.INK)
+	tag.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	tag.offset_top = -17
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter = MOUSE_FILTER_IGNORE
 	var title_text := str(Paper.Series.definition(title).display_name) if known else "Undiscovered print"
-	var state := "Filed #%03d" % int(copy.get("serial",0)) if not placed.is_empty() else "Ready to file" if available.has(key) else "Empty pocket"
+	var state := condition + (" · #%03d" % int(copy.get("serial",0)) if not placed.is_empty() else " · Ready to file" if available.has(key) else "")
 	pick.tooltip_text = "%s · %s %s\n%s" % [title_text,ink,"foil" if finish else "standard",state]
 	pick.accessibility_name = pick.tooltip_text
 	pick.pressed.connect(_select.bind(key))
@@ -156,29 +163,57 @@ func _select(key: String) -> void:
 	var caption := str(Paper.Series.definition(slot.title).display_name) if known else "Undiscovered print"
 	Style.label(detail, caption, 19, Style.CREAM, true)
 	var placed := str(shelf.binder_slots.get(key, ""))
-	var state := "Seen · no loose copy" if known else ""
-	if not placed.is_empty(): state = Paper.Trade.condition(shelf.copies[placed])
-	elif available.has(key): state = "%d available" % available[key].size()
+	var state := Paper.slot_state(shelf,key)
+	if not placed.is_empty(): state += " · #%03d" % int(shelf.copies[placed].get("serial",0))
+	elif available.has(key): state += " · %d available" % available[key].size()
 	var context := "%s · %s" % [slot.ink, "Foil" if slot.foil else "Standard"]
 	Style.label(detail, context + ("  ·  " + state if not state.is_empty() else ""), 14, Style.BRASS).size_flags_horizontal = SIZE_EXPAND_FILL
-	if not placed.is_empty():
-		Style.button(detail, "Remove #%03d" % int(shelf.copies[placed].get("serial",0)), _change.bind(key, placed, true), "paper")
-	elif available.has(key):
-		var ids: Array = available[key]
+	var ids: Array = available.get(key,[])
+	var replace := not placed.is_empty()
+	if replace:
+		if not Paper.marked(shelf.copies[placed]):
+			Style.button(detail,"Remove copy",_change.bind(key,placed,true),"paper")
+			return
+		Style.button(detail,"Discard copy",_confirm_discard.bind(key,placed,""),"paper")
+		ids = ids.filter(func(id): return not Paper.marked(shelf.copies[id]))
+	if not ids.is_empty():
+		var choose := func(id: String):
+			if replace: _confirm_discard(key,placed,id)
+			else: _change(key,id,false)
 		if ids.size() == 1:
-			Style.button(detail, "File #%03d" % int(shelf.copies[ids[0]].get("serial",0)), _change.bind(key, ids[0], false), "file")
+			var verb := "Replace with unscratched" if replace else "File"
+			Style.button(detail, "%s #%03d" % [verb,int(shelf.copies[ids[0]].get("serial",0))], choose.bind(ids[0]), "file")
 		else:
 			var menu := MenuButton.new()
 			detail.add_child(menu)
 			Style.menu(menu,"file")
-			menu.text = "File a copy  ▾"
+			menu.text = "Replace with unscratched  ▾" if replace else "File a copy  ▾"
 			for id: String in ids:
 				var copy: Dictionary = shelf.copies[id]
 				menu.get_popup().add_item("#%03d · %s%s" % [int(copy.get("serial",0)), Paper.Trade.condition(copy), " · Double-struck" if copy.get("misprint", false) else ""])
-			menu.get_popup().id_pressed.connect(func(index: int): _change(key, ids[index], false))
+			menu.get_popup().id_pressed.connect(func(index: int): choose.call(ids[index]))
 
 
-func _change(key: String, id: String, removing: bool) -> void:
+func _confirm_discard(key: String, placed: String, replacement: String) -> void:
+	var shelf := service.ticket_shelf()
+	if shelf.binder_slots.get(key,"") != placed: return
+	var dialog := ConfirmationDialog.new()
+	add_child(dialog)
+	dialog.title = "Discard scratched copy" if replacement.is_empty() else "Replace scratched copy"
+	dialog.dialog_text = "Permanently discard %s?" % Paper.Trade.label(shelf.copies[placed])
+	if not replacement.is_empty(): dialog.dialog_text += "\nFile %s in this pocket." % Paper.Trade.label(shelf.copies[replacement])
+	var gold := int(Paper.gold_claims(shelf).get(placed,0))
+	if gold > 0: dialog.dialog_text += "\nDiscarding forfeits the unclaimed %d gold from Sal." % gold
+	dialog.ok_button_text = "Discard" if replacement.is_empty() else "Discard and replace"
+	dialog.confirmed.connect(func():
+		_change(key,placed if replacement.is_empty() else replacement,replacement.is_empty(),placed)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()
+
+
+func _change(key: String, id: String, removing: bool, expected_replacement := "") -> void:
 	if desk.location() != "Ticket Shelf" or not pockets.has(key): return
 	var slot: Dictionary = pockets[key]
 	var before := service.ticket_shelf()
@@ -186,12 +221,13 @@ func _change(key: String, id: String, removing: bool) -> void:
 	var copy: Dictionary = before.copies.get(id, {})
 	var page := Paper.page_key(series, slot.ink, slot.foil)
 	var claimed: bool = before.claimed_pages.has(page)
-	desk.notice.text = service.change_binder_slot(series, slot.ink, slot.foil, slot.title, id, removing)
+	desk.notice.text = service.change_binder_slot(series, slot.ink, slot.foil, slot.title, id, removing, expected_replacement)
 	var after := service.ticket_shelf()
 	if str(after.binder_slots.get(key,"")) == previous: return
 	if removing:
-		if not available.has(key): available[key] = []
-		available[key].append(id)
+		if after.copies.has(id):
+			if not available.has(key): available[key] = []
+			available[key].append(id)
 	else:
 		available[key].erase(id)
 		if available[key].is_empty(): available.erase(key)
