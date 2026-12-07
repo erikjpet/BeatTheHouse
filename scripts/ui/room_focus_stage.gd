@@ -7,6 +7,8 @@ const VendorDisplay := preload("res://scripts/ui/scratch_vendor_display.gd")
 var table: VendorDisplay
 const Inspection := preload("res://scripts/ui/scratch_vendor_inspection.gd")
 var inspection: Inspection
+const PriceScreen := preload("res://scripts/ui/scratch_vendor_price_screen.gd")
+var price_screen: PriceScreen
 var room: PixelSceneCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
@@ -37,12 +39,27 @@ func install_table(display: VendorDisplay) -> void:
 	add_child(table)
 	inspection = Inspection.new()
 	add_child(inspection)
+	price_screen = PriceScreen.new()
+	add_child(price_screen)
+	table.visibility_changed.connect(_place_price_screen)
+	inspection.visibility_changed.connect(_place_price_screen)
+	_place_price_screen()
 	room.view_geometry_changed.connect(_table_geometry_changed)
 	room.draw.connect(_redraw_table)
 
 
 func _table_geometry_changed() -> void:
 	if table.visible: fit_child_in_rect(table, room._board_rect_to_local_rect(room._ticket_furniture_rect()))
+	_place_price_screen()
+
+
+func _place_price_screen() -> void:
+	price_screen.visible = table.visible
+	if not table.visible: return
+	if inspection.visible:
+		price_screen.fit_in(inspection.monitor_rect)
+	else:
+		price_screen.fit_in(table.get_transform() * table.price_screen_rect())
 
 
 func _redraw_table() -> void:
@@ -106,6 +123,7 @@ func _notification(what: int) -> void:
 	fit_child_in_rect(soft_focus, full)
 	if is_instance_valid(table) and table.visible:
 		fit_child_in_rect(table, room._board_rect_to_local_rect(room._ticket_furniture_rect()))
+		_place_price_screen()
 	if object_id.is_empty() or object_id == TABLE:
 		fit_child_in_rect(surface, full)
 		return
