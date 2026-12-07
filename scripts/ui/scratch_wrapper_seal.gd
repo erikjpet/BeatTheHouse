@@ -261,6 +261,7 @@ func _draw() -> void:
 	grip_guide.queue_redraw()
 	if not style: return
 	if tear:
+		Wrapper.ItemArt.contact_shadow(self,_frame(),Wrapper.ItemArt.wrapper_texture(bag,style),1.0)
 		face.display(_frame(),bag,tear,still)
 		return
 	var count := int(Wrapper.ItemArt.Styles.Paper.PRODUCTS.get(bag.product,{}).get("packs",0))

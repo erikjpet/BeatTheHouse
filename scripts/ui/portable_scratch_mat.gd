@@ -348,7 +348,7 @@ func _list() -> void:
 		var broken := bag.get("seal_broken",false) as bool or (not home and Cargo.seal_broken(run,bag))
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · %s" % [bag.get("edition","Original"),"Broken seal" if broken else "Sealed"],"note":contents,"box":true,"product":bag.product,"series":series,
-			"inner_pack":seal.Wrapper.ItemArt.is_inner_pack(bag),"edition":bag.get("edition","Original"),
+			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	hand.present(cards,selected_copy)
 
@@ -641,7 +641,7 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
+			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = "Finish opening the broken seal." if wrapper.get("seal_broken",false) else "Breaking the seal ends sealed resale."

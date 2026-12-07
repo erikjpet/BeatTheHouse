@@ -132,10 +132,12 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var position := arena.get_center()
 	var angle := 0.0
 	var extraction_scale := Vector2.ONE
+	var stored_basis := Transform2D.IDENTITY
+	var from_well := false
 	if not cut and not inspecting:
 		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.50-sleeve_side*0.33,0.50+sleeve_side*0.063)
 		if style.seam=="booster" and index<sealed_count:
-			grip = Wrapper.pack_origin(index)
+			grip = Wrapper.Carton.pack_origin(index)
 		elif style.seam=="bundle" and index<sealed_count:
 			grip += Vector2(-0.24 if index==0 else 0.24,0)
 		var source := container.position+container.size*grip
@@ -155,10 +157,11 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		if tile.print_data.get("product","")=="pack":
 			var packet_size := container.size*Vector2(300.0/640.0,554.0/567.0)
 			if style.seam=="booster":
-				var well := Wrapper.pack_footprint(index)
-				var long_edge := ((well[1]-well[0])+(well[2]-well[3]))*container.size*0.48
-				var short_edge := ((well[3]-well[0])+(well[2]-well[1]))*container.size*0.48
-				packet_size=Vector2(short_edge.length(),long_edge.length())
+				var well := Wrapper.Carton.pack_footprint(index)
+				var x_axis := ((well[0]-well[3])+(well[1]-well[2]))*container.size*0.5/frame.size.x
+				var y_axis := ((well[2]-well[3])+(well[1]-well[0]))*container.size*0.5/frame.size.y
+				stored_basis=Transform2D(x_axis,y_axis,Vector2.ZERO)
+				from_well=true
 			start_scale=packet_size/frame.size
 		extraction_scale=start_scale.lerp(Vector2.ONE,enter)
 	if cut and not inspecting:
@@ -168,8 +171,14 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	position = position.lerp(destination,leave)
 	var scale := extraction_scale.lerp(Vector2.ONE*minf(34.0/frame.size.x,20.0/frame.size.y),leave)
 	if cut and index>0 and not inspecting: scale *= lerpf(0.945,1.0,smoothstep(0,0.26,phase))
-	c.draw_set_transform(position,angle*(1.0-leave),scale)
-	c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.5))
+	if from_well and enter<1.0:
+		var pose := stored_basis.interpolate_with(Transform2D.IDENTITY,enter)
+		pose.origin=position
+		c.draw_set_transform_matrix(pose)
+	else:
+		c.draw_set_transform(position,angle*(1.0-leave),scale)
+	if tile.print_data.has("icon"):
+		c.draw_rect(Rect2(frame.position+Vector2(3,5),frame.size),Color(0.02,0.06,0.045,0.36))
 	tile.face(c,artwork)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if tile.featured() and phase>=0.43 and phase<0.88 and w>=390:

@@ -10,7 +10,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Review the Punchline After Hours packaging, printed inner lid and backstage scratch mat before merging the art.
+- [ ] Review the Punchline After Hours packaging, paper-lined carton, recessed pack tray and linoleum scratch surface before merging the art.
 
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)
 

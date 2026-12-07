@@ -86,7 +86,7 @@ func _process(dt: float) -> void:
 
 func _print_cover() -> void:
 	if packet.is_empty(): return
-	Art.draw(cover,packet,Rect2(Vector2.ZERO,size),false,still)
+	Art.draw(cover,packet,Rect2(Vector2.ZERO,size),false,still,false)
 
 func _print_flap() -> void:
 	if retreat>0 and tear:
