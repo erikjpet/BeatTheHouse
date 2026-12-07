@@ -374,7 +374,7 @@ func _restock_result(machine: Dictionary) -> String:
 	var delivery := str(machine.get("last_delivery", ""))
 	if not delivery.is_empty():
 		return delivery
-	return "No shipment this window." if int(machine.get("last_restock_scheduled_count", 0)) == 0 else "All slots full · No tickets added."
+	return "Cassette empty · No tickets released." if int(machine.get("last_restock_scheduled_count", 0)) == 0 else "All slots full · No tickets added."
 
 
 static func scalper_present_for_roll(roll: int) -> bool:
@@ -576,7 +576,7 @@ func _scalper_dialogue_summary(machine: Dictionary, knows_schedule: bool) -> Str
 	var gift_note := " He already took the one ticket he will accept this visit." if gift_used else ""
 	if knows_schedule:
 		var next_restock := int(machine.get("next_restock_absolute_minute", 0))
-		return ("I keep the counter schedule. This machine resets every three hours: %s, then %s, then %s. Be here before the cashier wheels past." % [
+		return ("I keep the counter schedule. This machine resets every three hours: %s, then %s, then %s. Be here when the feed motor winds up." % [
 			_clock_text_at_absolute_minute(next_restock),
 			_clock_text_at_absolute_minute(next_restock + RESTOCK_INTERVAL_MINUTES),
 			_clock_text_at_absolute_minute(next_restock + RESTOCK_INTERVAL_MINUTES * 2),

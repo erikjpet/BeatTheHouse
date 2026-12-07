@@ -10956,18 +10956,24 @@ func _meta_store_save_recovered() -> void:
 	_refresh_environment_result_feedback()
 
 
-func _save_new_print_discoveries(purchases: Array = []) -> void:
+func _save_new_print_discoveries(acquired: Array) -> Array:
 	if run_state == null or not run_state.meta_collection_enabled_for_run() or meta_collection_service == null:
-		return
+		return []
 	var discoveries := []
-	if MetaCollectionService.TicketCollection.merge_discoveries(meta_collection_service.ticket_shelf(), run_state, discoveries):
-		if meta_collection_service.save() != OK:
-			meta_collection_service.load()
-			save_status_message = "Print discoveries will retry at the end of the run."
-			return
-		if ticket_desk != null and not purchases.is_empty():
-			var paid_ids := purchases.map(func(copy: Dictionary): return MetaCollectionService.TicketCollection.Trade.copy_key(run_state, copy))
-			ticket_desk.announce_discoveries(discoveries.filter(func(copy: Dictionary): return paid_ids.has(copy.get("copy_id"))))
+	if not MetaCollectionService.TicketCollection.merge_discoveries(meta_collection_service.ticket_shelf(), run_state, discoveries):
+		return []
+	if meta_collection_service.save() != OK:
+		meta_collection_service.load()
+		save_status_message = "Print discoveries will retry at the end of the run."
+		return []
+	var new_variants := {}
+	for copy: Dictionary in discoveries:
+		new_variants[MetaCollectionService.TicketCollection.Trade.variant_key(copy)] = true
+	var new_prints := []
+	for ticket: Dictionary in acquired:
+		if new_variants.erase(MetaCollectionService.TicketCollection.Trade.variant_key(ticket)):
+			new_prints.append(ticket)
+	return new_prints
 
 
 func _record_scratch_ticket_discovery(type_id: String) -> Dictionary:
@@ -15972,7 +15978,8 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		_note_web_blackjack_presentation_work()
 	if bool(result.get("ok", false)):
 		if result.get("game_id") == "scratch_tickets" and result.get("action_id") == "buy_scratch_ticket":
-			_save_new_print_discoveries(result.get("scratch_purchased_tickets", []))
+			var new_prints := _save_new_print_discoveries(result.get("scratch_purchased_tickets", []))
+			if ticket_desk != null: ticket_desk.announce_discoveries(new_prints)
 		var scratch_completion: Dictionary = _record_scratch_ticket_discovery(str(result.get("scratch_discovered_type_id", "")))
 		if not scratch_completion.is_empty():
 			var completion_message := str(scratch_completion.get("message", "")).strip_edges()

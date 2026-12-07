@@ -22,7 +22,7 @@ func _measure() -> void:
 	var game := Machine.new()
 	game.setup({"id": "scratch_tickets"}, library)
 	var contested_deliveries := 0
-	var van_windows := 0
+	var primed_windows := 0
 	var dry_windows := 0
 	var failures: Array[String] = []
 	check_collation(failures)
@@ -60,21 +60,21 @@ func _measure() -> void:
 		var env := run.current_environment
 		var state := game.generate_environment_state(run,env,run.create_rng("stock"))
 		var boundary := int(state.next_restock_absolute_minute)
-		if boundary - run.game_clock_minutes <= Machine.DELIVERY_VAN_LEAD_MINUTES: boundary += 180
+		if boundary - run.game_clock_minutes <= Machine.FEEDER_LEAD_MINUTES: boundary += 180
 		state.next_restock_absolute_minute = boundary
 		state.restock_cursor_absolute_minute = boundary - 180
-		var before := boundary - Machine.DELIVERY_VAN_LEAD_MINUTES - 1
+		var before := boundary - Machine.FEEDER_LEAD_MINUTES - 1
 		run.advance_game_clock_minutes(before - run.game_clock_minutes)
-		game._update_delivery_van(run,env,state,true)
-		if state.get("delivery_van_visible",false): failures.append("Van appeared early")
+		game._update_feeder_ready(run,env,state,true)
+		if state.get("feeder_ready",false): failures.append("Feeder primed early")
 		run.advance_game_clock_minutes(1)
-		game._update_delivery_van(run,env,state,true)
+		game._update_feeder_ready(run,env,state,true)
 		for slot: Dictionary in state.stock: slot.remaining = slot.capacity
-		game._update_delivery_van(run, env, state, true)
-		if state.get("delivery_van_visible", false): failures.append("A full machine advertised a restock")
+		game._update_feeder_ready(run, env, state, true)
+		if state.get("feeder_ready", false): failures.append("A full machine advertised a restock")
 		for slot: Dictionary in state.stock: slot.remaining = 0
-		game._update_delivery_van(run, env, state, true)
-		var saw_van := bool(state.get("delivery_van_visible",false))
+		game._update_feeder_ready(run, env, state, true)
+		var feeder_ready := bool(state.get("feeder_ready",false))
 		# Compare both choices at the same empty cabinet on the same delivery roll.
 		state.scalper_present = false
 		state.scalper_visit_token = game._scratch_visit_token(run, env)
@@ -85,28 +85,28 @@ func _measure() -> void:
 		game.surface_action_command("scratch_wait", 0, false, {}, run, env)
 		state = env.game_states[game.get_id()]
 		var starting_heat := run.suspicion_level()
-		run.advance_game_clock_minutes(Machine.DELIVERY_VAN_LEAD_MINUTES)
+		run.advance_game_clock_minutes(Machine.FEEDER_LEAD_MINUTES)
 		game.advance_line(run, env, 8.0, true, 8000)
 		if run.suspicion_level() - starting_heat != 8 or state.line != "front":
 			failures.append("Waiting at the cabinet did not preserve priority at eight Heat")
 		env.game_states[game.get_id()] = unattended
 		game.advance_line(run, env, 8.0, false, 8000)
-		if saw_van and int(unattended.get("scalper_cleared_count",0)) > 0:
+		if feeder_ready and int(unattended.get("scalper_cleared_count",0)) > 0:
 			contested_deliveries += 1
 			if int(state.get("scalper_cleared_count",0)) > 0:
 				failures.append("Vince took a print ahead of the player")
 		env.game_states[game.get_id()] = state
-		game._update_delivery_van(run,env,state,true)
-		if saw_van != (int(state.last_restock_scheduled_count)>0) or state.get("delivery_van_visible",false):
-			failures.append("Van disagrees with delivery roll")
-		if saw_van: van_windows += 1
+		game._update_feeder_ready(run,env,state,true)
+		if feeder_ready != (int(state.last_restock_scheduled_count)>0) or state.get("feeder_ready",false):
+			failures.append("Feeder readiness disagrees with stock roll")
+		if feeder_ready: primed_windows += 1
 		else: dry_windows += 1
 	regular_offers.sort()
 	guest_offers.sort()
 	var sample := {"scratches":1024,"scratch_total":scratch_total,"blank_pulls":blank_pulls,"scratches_above_vince":pulls_above_bid,"posted_requests":512,"old_matches":desk_matches[0],"new_matches":desk_matches[1],
-		"vince_median":regular_offers[32],"returning_median":guest_offers[32],"delivery_cues":van_windows,
+		"vince_median":regular_offers[32],"returning_median":guest_offers[32],"delivery_cues":primed_windows,
 		"contested_deliveries":contested_deliveries,"dry_windows":dry_windows,"neutral_lucky_7s":Market.payout_stats(definition)}
-	if blank_pulls == 0 or pulls_above_bid == 0 or desk_matches[0] != 512 or desk_matches[1] < 110 or desk_matches[1] > 240 or dry_windows == 0 or van_windows == 0 or contested_deliveries == 0:
+	if blank_pulls == 0 or pulls_above_bid == 0 or desk_matches[0] != 512 or desk_matches[1] < 110 or desk_matches[1] > 240 or dry_windows == 0 or primed_windows == 0 or contested_deliveries == 0:
 		failures.append("Coverage or collector frequency outside intended range")
 	print("BALANCE ",JSON.stringify(sample))
 	for message in failures.slice(0,3):push_error(message)

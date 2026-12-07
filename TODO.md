@@ -13,8 +13,11 @@
 
 - [x] Illustrate the five pack-exclusive ticket faces in their collection styles and register the foil to each print.
 
+- [x] On Continue, clear fully revealed blanks and stale copies from the wallet, and keep unpaid winners available at Vince’s table.
+
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
+- [x] Reload scratch tickets from the cabinet’s internal cassette and show queue Heat through its security camera and alarm.
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
@@ -25,7 +28,7 @@
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows its last six in-game hours of market prices.
-- [x] Show the new-print popup on a first ticket purchase while keeping inspected prints visible in the master binder.
+- [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.
 
