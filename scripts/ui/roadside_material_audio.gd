@@ -34,7 +34,6 @@ var seal
 var slip := Timer.new()
 var first_tooth := true
 var last_move_usec := 0
-var muted := false
 var target_gain := 0.0
 var sheen_gain := 0.0
 var target_pitch := 1.0
@@ -125,7 +124,6 @@ func _wrapper_moved(previous: float, current: float) -> void:
 		stroke(HINGE,_speed(distance/(1.0-peel_end)),0.42+0.58*sin(PI*lid_fraction),-12.0,seal.quality)
 
 func stroke(source: AudioStreamWAV, speed: float, coverage := 1.0, peak_db := -8.0, foils := 0) -> void:
-	if muted: return
 	var strength := clampf(coverage,0,1)
 	if strength < 0.025:
 		lift()
@@ -190,7 +188,6 @@ func _next_take(source: AudioStreamWAV) -> AudioStreamWAV:
 	return takes[source][index]
 
 func tap(source: AudioStreamWAV, gain_db: float) -> void:
-	if muted: return
 	if source == FLECK:
 		var now := Time.get_ticks_msec()
 		if now-last_fleck < 130: return
@@ -216,7 +213,6 @@ func cancel_return() -> void:
 	return_voice.stop()
 
 func play_return(delta_cash: int, delay: float) -> void:
-	if muted: return
 	cancel_return()
 	return_voice.stream = RETURN_AHEAD if delta_cash>0 else (RETURN_BEHIND if delta_cash<0 else RETURN_EVEN)
 	return_voice.volume_db = -8.0

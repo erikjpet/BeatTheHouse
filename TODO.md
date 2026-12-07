@@ -22,7 +22,7 @@
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
 - [x] Sort scratched home tickets into master sets or discard them. Show unknown, seen, scratched and unscratched pockets and allow an untouched copy to replace a scratched one.
-- [x] Play the Roadside material mix on the wallet and home shelf mats. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
+- [x] Use the wallet and home shelf scratch mats for every pack, bundle, and booster opening. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
 
 - [x] Give each home its own ticket shelf mount. Scratch an exposed pack pull immediately and bring the next untouched ticket to the mat after filing.
 
@@ -40,11 +40,9 @@
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
 - [x] Let players peek and reseal packs, slip the sleeve off bundles, and get idle opening hints on larger scratch-mat boxes.
-- [x] Add **Audition pack and scratch sounds** under Developer settings. The replayable Roadside pack opens onto the same blank 2-fer. Its foil follows the advancing seam, and coin friction follows freshly removed coating. [Playable scene](scenes/roadside_foley.tscn)
-- [x] Add the bundle and booster to the same mat. Slide the sleeve from either end, or peel the red seal and regrip the front rim to lift the box lid. Replay repeats the selected package and its contents.
 - [x] Mix the Roadside opening against the Gas Station Casino theme. Compare common, single-foil, and double-foil seams, and hear each printed foil when its face appears. Repeated contacts cycle through three material takes.
 - [x] Replace the hollow impacts with card and wrapper foley. Sound a high call for a standout pull and a separate return cue for ahead, even, or behind the package cost. Keep the original price through nested packs and replace each scratched print's quote with its revealed prize.
-- [x] Restore the paper recordings' midrange in the Roadside audition at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
+- [x] Restore the paper recordings' midrange on the scratch mat at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
 
 - [x] Explain Vince’s restock trip on his chair, show when each wrapper first loses sealed resale, and show how the actual inbound fare affects a trade’s break-even price.
 

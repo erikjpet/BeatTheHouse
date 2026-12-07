@@ -1,10 +1,10 @@
-"""Render the Roadside mat's material loops, three-take contact banks, and room mix."""
+"""Render material loops, contact banks, and pull and return cues for the scratch game."""
 from pathlib import Path
 import wave
 import subprocess
 
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfilt
+from scipy.signal import butter, sosfilt
 from scipy.ndimage import uniform_filter1d
 
 RATE = 44100
@@ -149,15 +149,6 @@ def phrase(name, notes, seconds, rms, bank=False):
     write(name, np.concatenate(takes))
 
 
-def room_music():
-    # The same Gas Station Casino arrangement as the listening master. Render
-    # a compact mono playback copy so the standalone mat doesn't boot a run.
-    with wave.open(str(ROOT / "branding/current_in_game_music_playlist/08_gas_station_casino.wav")) as f:
-        assert f.getparams()[:3] == (1, 2, RATE)
-        audio = np.frombuffer(f.readframes(f.getnframes()), dtype="<i2").astype(float) / 32768
-    write("gas_station_room", resample_poly(audio, 1, 2), RATE // 2)
-
-
 def main():
     DEST.mkdir(parents=True, exist_ok=True)
     sources = paper_sources()
@@ -177,7 +168,6 @@ def main():
     phrase("return_ahead", [(0, 783.99, .76), (.165, 1046.50, 1)], .63, .080)
     phrase("return_even", [(0, 783.99, 1)], .52, .075)
     phrase("return_behind", [(0, 783.99, .83), (.16, 622.25, .63)], .61, .067)
-    room_music()
 
 
 if __name__ == "__main__":

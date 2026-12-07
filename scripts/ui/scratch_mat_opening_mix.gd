@@ -1,6 +1,6 @@
 extends "res://scripts/ui/roadside_material_audio.gd"
 
-const Value := preload("res://scripts/ui/roadside_opening_value.gd")
+const Value := preload("res://scripts/ui/scratch_opening_value.gd")
 
 var run: RunState
 var home := false
