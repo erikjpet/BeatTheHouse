@@ -29,38 +29,46 @@ mouse_filter = 2
 texture = ExtResource("2")
 expand_mode = 1
 
-[node name="Fixtures" type="Control" parent="Platform"]
-offset_right = 1280.0
-offset_bottom = 720.0
+[node name="WallClock" type="Control" parent="Platform"]
+offset_left = 1024.0
+offset_top = 289.0
+offset_right = 1068.0
+offset_bottom = 333.0
 mouse_filter = 2
 script = ExtResource("3")
 
-[node name="PostcardRack" type="Control" parent="Platform"]
-offset_left = 36.0
-offset_top = 218.0
-offset_right = 448.0
-offset_bottom = 567.0
+[node name="Timetable" type="Panel" parent="Platform"]
+offset_left = 563.0
+offset_top = 339.0
+offset_right = 1131.0
+offset_bottom = 626.0
+scale = Vector2(0.24, 0.24)
 mouse_filter = 2
 
-[node name="TripWheels" type="Control" parent="Platform"]
-offset_left = 473.0
-offset_top = 266.0
-offset_right = 797.0
-offset_bottom = 450.0
+[node name="Booth" type="Control" parent="Platform"]
 mouse_filter = 2
 
-[node name="DispatchLog" type="Control" parent="Platform"]
-offset_left = 472.0
-offset_top = 474.0
-offset_right = 799.0
-offset_bottom = 686.0
+[node name="TicketPunch" type="Panel" parent="Platform/Booth"]
+offset_left = 240.0
+offset_top = 385.0
+offset_right = 564.0
+offset_bottom = 576.0
+scale = Vector2(0.29, 0.29)
+mouse_filter = 2
+
+[node name="DispatchLog" type="Panel" parent="Platform/Booth"]
+offset_left = 344.0
+offset_top = 380.0
+offset_right = 668.0
+offset_bottom = 592.0
+scale = Vector2(0.29, 0.29)
 mouse_filter = 2
 
 [node name="Bus" type="TextureRect" parent="Platform"]
-offset_left = 815.0
-offset_top = 389.0
-offset_right = 1271.0
-offset_bottom = 535.0
+offset_left = 818.0
+offset_top = 425.0
+offset_right = 1274.0
+offset_bottom = 571.0
 mouse_filter = 2
 texture = SubResource("CoachArt")
 expand_mode = 1
@@ -72,3 +80,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_default_cursor_shape = 2
 flat = true
+
+[node name="PlatformSigns" type="Control" parent="Platform"]
+mouse_filter = 2

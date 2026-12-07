@@ -4,8 +4,9 @@ signal stop_selected(index: int)
 signal boarding_requested
 signal terminal_cue(cue_id: String)
 
+enum View { PLATFORM, TIMETABLE, BOOTH }
 const CANVAS := Vector2(1280, 720)
-const PER_RACK := 4
+const PER_PAGE := 8
 const PAPER := Color("#f6e7bf")
 const PRINT := Color("#283931")
 const AMBER := Color("#ffcf79")
@@ -13,52 +14,92 @@ const INK := Color("#1a2829")
 const METAL := Color("#586c66")
 
 @onready var platform: Control = $Platform
-@onready var rack: Control = $Platform/PostcardRack
-@onready var desk: Control = $Platform/TripWheels
-@onready var logbook: Control = $Platform/DispatchLog
+@onready var timetable: Panel = $Platform/Timetable
+@onready var booth: Control = $Platform/Booth
+@onready var desk: Panel = $Platform/Booth/TicketPunch
+@onready var logbook: Panel = $Platform/Booth/DispatchLog
 @onready var coach: TextureRect = $Platform/Bus
 @onready var boarding: Button = $Platform/Bus/Board
+@onready var signs: Control = $Platform/PlatformSigns
 
 var stops := Control.new()
 var models := Control.new()
 var exit_sign: Button
+var timetable_hit: Button
+var booth_hit: Button
+var step_back: Button
 var seed := LineEdit.new()
 var event_checks := GridContainer.new()
 var placement_button: Button
 var placement_status: Label
 var next_stops: Button
 var previous_stops: Button
-var board_sign: Button
 var destination: Label
-var bay_clock: Label
-var sign_tween: Tween
 var page_number: Label
 var log_tabs: Array[Button] = []
 var log_wheels: Array[Control] = []
 var wheels: Dictionary = {}
-var art_ids: Array[String] = []
 var page := 0
 var log_page := 0
 var selected_stop := -1
+var view := View.PLATFORM
 var departing := false
 var reduced_motion := false
 var drive: Tween
+var parked_x: float
 
 
 func _ready() -> void:
 	models.hide()
 	add_child(models)
-	_label(platform, Rect2(255, 155, 780, 40), "NIGHT BUS     /     Pick a destination card, then board the bus.", 22, PAPER)
-	exit_sign = _button(platform, Rect2(22, 153, 182, 43), "Leave station", 17)
-	_label(rack, Rect2(12, 0, 388, 30), "Destination postcards", 22, PAPER)
+	parked_x = coach.position.x
+	_build_timetable()
+	_build_ticket_window()
+	_build_platform()
+	step_back = _button(platform, Rect2(0, 0, 174, 40), "Back to platform", 17)
+	step_back.scale = Vector2.ONE * 0.32
+	step_back.pressed.connect(leave_fixture)
+	resized.connect(_fit_station)
+	visibility_changed.connect(_visibility_changed)
+	_set_view(View.PLATFORM, false)
+
+
+func _build_platform() -> void:
+	# Signs sit on the painted shutter, booth fascia, timetable and bus body.
+	exit_sign = _button(signs, Rect2(42, 375, 136, 29), "Back to title", 15)
+	booth_hit = _fixture(signs, Rect2(226, 299, 227, 193), "Adjust trip at ticket window")
+	_plaque(booth_hit, Rect2(23, 4, 179, 27), "Ticket window", 16)
+	booth_hit.pressed.connect(inspect_ticket_window)
+	timetable_hit = _fixture(signs, Rect2(551, 299, 163, 119), "Choose a stop on the timetable")
+	_plaque(timetable_hit, Rect2(8, 3, 147, 26), "Choose a stop", 16)
+	timetable_hit.pressed.connect(_set_view.bind(View.TIMETABLE))
+
+	_style_fixture(boarding)
+	boarding.pressed.connect(_board)
+	destination = _plaque(coach, Rect2(22, 30, 324, 28), "", 16)
+	destination.clip_text = true
+	destination.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var hint := _label(signs, Rect2(220, 634, 840, 40), "Choose a stop at the timetable, then board the bus.", 18, PAPER)
+	hint.add_theme_constant_override("outline_size", 5)
+	hint.add_theme_color_override("font_outline_color", INK)
+
+
+func _build_timetable() -> void:
+	timetable.add_theme_stylebox_override("panel", _frame(Color("#dec9a5"), Color("#785540"), 4))
+	_label(timetable, Rect2(8, 4, 552, 31), "NIGHT BUS   /   Choose your destination", 19, PRINT)
 	stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rack.add_child(stops)
-	previous_stops = _button(rack, Rect2(9, 314, 124, 40), "‹  Previous", 16)
-	next_stops = _button(rack, Rect2(279, 314, 124, 40), "More stops  ›", 16)
-	previous_stops.pressed.connect(_turn_rack.bind(-1))
-	next_stops.pressed.connect(_turn_rack.bind(1))
-	page_number = _label(rack, Rect2(134, 314, 144, 40), "", 16, PAPER)
-	_label(desk, Rect2(10, 3, 303, 30), "Trip settings", 21, AMBER)
+	timetable.add_child(stops)
+	previous_stops = _button(timetable, Rect2(12, 240, 115, 38), "‹  Earlier", 16)
+	next_stops = _button(timetable, Rect2(439, 240, 116, 38), "More stops  ›", 16)
+	previous_stops.pressed.connect(_turn_page.bind(-1))
+	next_stops.pressed.connect(_turn_page.bind(1))
+	page_number = _label(timetable, Rect2(131, 238, 304, 41), "", 16, PRINT)
+
+
+func _build_ticket_window() -> void:
+	desk.add_theme_stylebox_override("panel", _frame(Color("#294944"), METAL, 5))
+	logbook.add_theme_stylebox_override("panel", _frame(Color("#decca2"), Color("#976e46"), 4))
+	_label(desk, Rect2(10, 3, 303, 30), "Ticket punch", 21, AMBER)
 	_label(logbook, Rect2(8, 2, 308, 31), "Dispatcher’s log", 20, PRINT)
 	var tab_names := ["Weather", "Calendar", "Events", "Seed"]
 	for i in tab_names.size():
@@ -73,42 +114,155 @@ func _ready() -> void:
 	event_checks.columns = 2
 	logbook.add_child(event_checks)
 	_place(event_checks, Rect2(9, 134, 304, 72))
-	_label(platform, Rect2(865, 286, 255, 25), "BAY 1    /    NOW BOARDING", 17, AMBER)
-	bay_clock = _label(platform, Rect2(1138, 286, 96, 25), "", 17, AMBER)
-	var clock := Timer.new()
-	clock.wait_time = 5.0
-	clock.timeout.connect(_update_clock)
-	add_child(clock)
-	clock.start()
-	_update_clock()
-	destination = _label(platform, Rect2(858, 310, 387, 52), "", 23, PAPER)
-	destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	board_sign = _button(platform, Rect2(897, 545, 294, 40), "Board this bus", 20)
-	board_sign.pressed.connect(_board)
-	boarding.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	boarding.add_theme_stylebox_override("hover", _frame(Color("#ffcf7910"), AMBER, 2))
-	boarding.add_theme_stylebox_override("focus", _frame(Color.TRANSPARENT, AMBER, 2))
-	boarding.pressed.connect(_board)
-	placement_button = _button(platform, Rect2(31, 624, 201, 42), "Load next missing", 16)
-	placement_status = _label(platform, Rect2(28, 658, 426, 60), "", 14, PAPER)
+	placement_button = _button(booth, Rect2(239, 446, 211, 39), "Load next missing", 16)
+	placement_button.scale = Vector2.ONE * 0.29
+	placement_status = _label(booth, Rect2(239, 461, 650, 65), "", 15, PAPER)
+	placement_status.scale = Vector2.ONE * 0.29
 	placement_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	placement_status.add_theme_constant_override("outline_size", 4)
 	placement_status.add_theme_color_override("font_outline_color", INK)
-	resized.connect(_fit_station)
-	visibility_changed.connect(_visibility_changed)
+
+
+func _fixture(parent: Control, box: Rect2, action: String) -> Button:
+	var hit := Button.new()
+	parent.add_child(hit)
+	_place(hit, box)
+	_style_fixture(hit)
+	hit.accessibility_name = action
+	hit.tooltip_text = action
+	return hit
+
+
+func _style_fixture(hit: Button) -> void:
+	hit.flat = true
+	hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hit.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	for state in ["hover", "pressed", "focus"]:
+		hit.add_theme_stylebox_override(state, _frame(Color("#ffcf7908"), Color("#ffc777b0"), 2))
+
+
+func _plaque(parent: Control, box: Rect2, caption: String, points: int) -> Label:
+	var plate := _label(parent, box, caption, points, PAPER)
+	plate.add_theme_stylebox_override("normal", _frame(Color("#263934"), Color("#a58c66")))
+	return plate
+
+
+func _set_view(next: View, take_focus: bool = true) -> void:
+	var previous := view
+	view = next
+	timetable.visible = view == View.TIMETABLE
+	booth.visible = view == View.BOOTH
+	signs.visible = view == View.PLATFORM
+	boarding.visible = signs.visible
+	step_back.visible = not signs.visible
+	step_back.position = Vector2(634, 421) if timetable.visible else Vector2(369, 446)
 	_fit_station()
-
-
-func _update_clock() -> void:
-	if is_visible_in_tree():
-		var now := Time.get_time_dict_from_system()
-		bay_clock.text = "%02d:%02d" % [now.hour, now.minute]
+	var target: Control
+	match view:
+		View.TIMETABLE:
+			page = maxi(selected_stop, 0) / PER_PAGE
+			_display_page()
+			target = stops.get_child(selected_stop) if selected_stop >= 0 else step_back
+		View.BOOTH:
+			target = log_tabs[log_page]
+		View.PLATFORM:
+			target = booth_hit if previous == View.BOOTH else timetable_hit
+	if take_focus and is_visible_in_tree():
+		target.grab_focus()
 
 
 func _fit_station() -> void:
-	var factor := minf(size.x / CANVAS.x, size.y / CANVAS.y)
-	platform.scale = Vector2.ONE * factor
-	platform.position = (size - CANVAS * factor) * 0.5
+	var zoom := 1.0
+	var center := CANVAS * 0.5
+	if view == View.TIMETABLE:
+		zoom = 4.0
+		center = Vector2(638, 382)
+	elif view == View.BOOTH:
+		zoom = 3.45
+		center = Vector2(341, 407)
+	platform.scale = Vector2.ONE * minf(size.x / CANVAS.x, size.y / CANVAS.y) * zoom
+	platform.position = size * 0.5 - center * platform.scale
+
+
+func inspect_ticket_window() -> void:
+	_set_view(View.BOOTH)
+
+
+func leave_fixture() -> bool:
+	if view == View.PLATFORM:
+		return false
+	_set_view(View.PLATFORM)
+	return true
+
+
+func _gui_input(event: InputEvent) -> void:
+	if view != View.PLATFORM and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		leave_fixture()
+		accept_event()
+
+
+func initial_focus() -> Control:
+	_set_view(View.PLATFORM, false)
+	return timetable_hit
+
+
+func fill_route(options: OptionButton) -> void:
+	for child in stops.get_children():
+		stops.remove_child(child)
+		child.queue_free()
+	var group := ButtonGroup.new()
+	for index in options.item_count:
+		var slot := index % PER_PAGE
+		var title := options.get_item_text(index)
+		var line := _button(stops, Rect2(12 + slot % 2 * 275, 39 + floori(slot / 2.0) * 49, 268, 46), "%02d   %s" % [index + 1, title], 17)
+		line.name = str(options.get_item_metadata(index))
+		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.toggle_mode = true
+		line.button_group = group
+		line.accessibility_name = "Ride to " + title
+		line.add_theme_stylebox_override("normal", _frame(Color("#f2dfb9"), Color("#bba47e")))
+		line.add_theme_color_override("font_color", PRINT)
+		line.pressed.connect(choose_stop.bind(index))
+	selected_stop = -1
+	page = 0
+	_display_page()
+
+
+func _display_page() -> void:
+	var count := stops.get_child_count()
+	var start := page * PER_PAGE
+	page_number.text = "Stops %02d–%02d of %02d" % [start + 1, mini(start + PER_PAGE, count), count]
+	previous_stops.disabled = count <= PER_PAGE
+	next_stops.disabled = count <= PER_PAGE
+	for index in count:
+		stops.get_child(index).visible = index >= start and index < start + PER_PAGE
+
+
+func _turn_page(direction: int) -> void:
+	page = wrapi(page + direction, 0, ceili(stops.get_child_count() / float(PER_PAGE)))
+	_display_page()
+	terminal_cue.emit("book_close")
+
+
+func choose_stop(index: int) -> void:
+	stop_selected.emit(index)
+	if view == View.TIMETABLE:
+		_set_view(View.PLATFORM, false)
+		boarding.grab_focus()
+	terminal_cue.emit("book_close")
+
+
+func show_stop(options: OptionButton) -> void:
+	var index := options.selected
+	if index < 0 or index >= stops.get_child_count():
+		return
+	selected_stop = index
+	(stops.get_child(index) as Button).set_pressed_no_signal(true)
+	destination.text = "Board to " + options.get_item_text(index)
+	boarding.accessibility_name = destination.text
+	boarding.tooltip_text = destination.text
+	refresh_wheels()
 
 
 func _place(control: Control, box: Rect2) -> void:
@@ -151,124 +305,6 @@ func _button(parent: Control, box: Rect2, caption: String, points: int) -> Butto
 	parent.add_child(button)
 	_place(button, box)
 	return button
-
-
-func fill_route(options: OptionButton, venues: Array) -> void:
-	var descriptions := {}
-	for venue in venues:
-		descriptions[venue.id] = str(venue.get("visual_context", {}).get("description", ""))
-	for child in stops.get_children():
-		stops.remove_child(child)
-		child.queue_free()
-	art_ids.clear()
-	var group := ButtonGroup.new()
-	for index in options.item_count:
-		var slot := index % PER_RACK
-		var id := str(options.get_item_metadata(index))
-		var title := options.get_item_text(index)
-		var card := _button(stops, Rect2(10 + slot % 2 * 199, 34 + floori(slot / 2.0) * 139, 193, 129), "", 15)
-		card.name = id
-		card.toggle_mode = true
-		card.button_group = group
-		card.accessibility_name = "Choose " + title
-		card.tooltip_text = str(descriptions.get(id, ""))
-		card.add_theme_stylebox_override("normal", _frame(Color("#ddcda6"), Color("#9e8b6c"), 2))
-		for state in ["hover", "pressed", "hover_pressed"]:
-			card.add_theme_stylebox_override(state, _frame(PAPER, AMBER, 4))
-		card.add_theme_stylebox_override("focus", _frame(Color.TRANSPARENT, Color.WHITE, 3))
-		var art := TextureRect.new()
-		art.name = "Picture"
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(art)
-		_place(art, Rect2(6, 6, 181, 72))
-		var building := art.duplicate() as TextureRect
-		building.name = "Building"
-		building.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.add_child(building)
-		building.position = Vector2.ZERO
-		var caption := _label(card, Rect2(5, 79, 183, 45), title, 17, PRINT)
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var stamp := _label(card, Rect2(8, 8, 41, 23), "%02d" % (index + 1), 14, PAPER)
-		stamp.name = "Stamp"
-		stamp.add_theme_stylebox_override("normal", _frame(INK, METAL))
-		card.pressed.connect(choose_stop.bind(index))
-		art_ids.append("grand_casino" if id.begins_with("grand_casino_") else id)
-	selected_stop = -1
-	page = 0
-	_display_rack()
-
-
-func _display_rack() -> void:
-	var pages := ceili(stops.get_child_count() / float(PER_RACK))
-	page_number.text = "Rack %d / %d" % [page + 1, pages]
-	previous_stops.disabled = pages < 2
-	next_stops.disabled = pages < 2
-	for i in stops.get_child_count():
-		var card: Button = stops.get_child(i)
-		card.visible = floori(i / float(PER_RACK)) == page
-		if not card.visible and card.has_meta("illustrated"):
-			(card.get_node("Picture") as TextureRect).texture = null
-			(card.get_node("Picture/Building") as TextureRect).texture = null
-			card.remove_meta("illustrated")
-		if card.visible and not card.has_meta("illustrated"):
-			var id := art_ids[i]
-			for pair in [["Picture", "backdrops"], ["Picture/Building", "exteriors"]]:
-				var path := "res://assets/art/travel/%s/%s.png" % [pair[1], id]
-				if ResourceLoader.exists(path):
-					(card.get_node(pair[0]) as TextureRect).texture = load(path)
-			card.set_meta("illustrated", true)
-
-
-func _turn_rack(direction: int) -> void:
-	page = wrapi(page + direction, 0, ceili(stops.get_child_count() / float(PER_RACK)))
-	_display_rack()
-	terminal_cue.emit("book_close")
-
-
-func choose_stop(index: int) -> void:
-	stop_selected.emit(index)
-	if not reduced_motion:
-		if sign_tween != null:
-			sign_tween.kill()
-		# The destination blind settles into its window when a card is picked.
-		destination.position.y = 302
-		sign_tween = create_tween()
-		sign_tween.tween_property(destination, "position:y", 310.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	terminal_cue.emit("book_close")
-
-
-func show_stop(options: OptionButton) -> void:
-	var index := options.selected
-	if index < 0 or index >= stops.get_child_count():
-		return
-	if selected_stop != index:
-		if selected_stop >= 0:
-			var old_stamp: Label = stops.get_child(selected_stop).get_node("Stamp")
-			old_stamp.text = "%02d" % (selected_stop + 1)
-			old_stamp.size.x = 41
-		selected_stop = index
-		page = floori(index / float(PER_RACK))
-		_display_rack()
-	var card := stops.get_child(index) as Button
-	card.set_pressed_no_signal(true)
-	var stamp: Label = card.get_node("Stamp")
-	stamp.text = "%02d  /  Selected" % (index + 1)
-	stamp.size.x = 106
-	destination.text = options.get_item_text(index)
-	board_sign.accessibility_name = "Board the bus to " + destination.text
-	boarding.accessibility_name = board_sign.accessibility_name
-	boarding.tooltip_text = board_sign.accessibility_name
-	refresh_wheels()
-
-
-func initial_focus() -> Control:
-	if selected_stop >= 0:
-		page = floori(selected_stop / float(PER_RACK))
-		_display_rack()
-		return stops.get_child(selected_stop)
-	return exit_sign
 
 
 func mount_wheel(parent: Control, y: int, title: String, model: OptionButton) -> void:
@@ -346,14 +382,10 @@ func reset_bus() -> void:
 	if drive != null:
 		drive.kill()
 		drive = null
-	coach.position.x = 815
+	coach.position.x = parked_x
 	departing = false
 
 
 func _visibility_changed() -> void:
-	if not is_node_ready():
-		return
-	if visible:
-		_update_clock()
-	else:
+	if is_node_ready() and not visible:
 		reset_bus()
