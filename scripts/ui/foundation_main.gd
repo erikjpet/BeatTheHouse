@@ -3190,6 +3190,8 @@ func _play_surface_command_audio(command: Dictionary, fallback_index: int) -> vo
 	if game_surface_canvas == null:
 		return
 	_bind_game_surface_audio_authority()
+	if current_game != null and current_game.get_id() == "scratch_tickets":
+		if game_surface_canvas.play_scratch_material(command,_game_surface_audio_authority): return
 	var loop_stop := str(command.get("surface_audio_loop_stop", "")).strip_edges()
 	if not loop_stop.is_empty():
 		game_surface_canvas.surface_stop_audio_loop(loop_stop, _game_surface_audio_authority)

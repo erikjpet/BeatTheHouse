@@ -541,7 +541,7 @@ func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	var price := TicketCollection.product_price(product, series)
 	if int(_store.gold_balance) < price:
 		return "Not enough gold."
-	var wrapper := _grant_ticket_product(product, series, "Sal", "sal/%d" % int(_store.next_instance_id))
+	var wrapper := _grant_ticket_product(product, series, "Sal", "sal/%d" % int(_store.next_instance_id), price)
 	if wrapper.is_empty():
 		return "Sal has no stock."
 	shelf.sal[sku] = int(shelf.sal[sku]) - 1
@@ -564,12 +564,13 @@ func grant_developer_booster(series: String) -> Dictionary:
 	return {"ok": true, "message": "%s (#%d) added to your home shelf." % [box.display_name, box.instance_id]}
 
 
-func _grant_ticket_product(product: String, series: String, source: String, seed_key: String) -> Dictionary:
+func _grant_ticket_product(product: String, series: String, source: String, seed_key: String, paid_gold := -1) -> Dictionary:
 	var options := _collection_resolver().bag_item_definitions("", "blue")
 	if options.is_empty():
 		return {}
 	var wrapper := TicketCollection.metadata(product, seed_key, "", series)
 	wrapper["source"] = source
+	if paid_gold >= 0: wrapper.purchase_gold = paid_gold
 	return grant_bag(int(options[0].itemdef_id), seed_key, wrapper)
 
 

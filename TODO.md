@@ -21,6 +21,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Play the Roadside material mix on the wallet and home shelf mats. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
+
 - [x] Give each home its own ticket shelf mount. Scratch an exposed pack pull immediately and bring the next untouched ticket to the mat after filing.
 
 - [x] Give the five pack-exclusive scratch games their own reveal symbols, prize keys and play-field artwork.

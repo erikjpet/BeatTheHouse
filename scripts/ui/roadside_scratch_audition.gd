@@ -74,10 +74,7 @@ func _rub(point: Vector2, seconds: float) -> void:
 	if units==0:
 		lifted.emit()
 	else:
-		var area := board.size.x*board.size.y/(Mask.MASK_COLUMNS*Mask.MASK_ROWS)
-		var swept := maxf(1.0,from.distance_to(to)*float(ticket.scratch.brush_radius)*1.6)
-		var fresh := clampf(units*area/(255.0*swept),0,1)
-		rubbed.emit(clampf(from.distance_to(to)/maxf(seconds,0.004)/620.0,0,1),fresh)
+		rubbed.emit(clampf(from.distance_to(to)/maxf(seconds,0.004)/620.0,0,1),result.fresh_coverage)
 		if not still:
 			var normal := (to-from).normalized().orthogonal()
 			for i in 3:

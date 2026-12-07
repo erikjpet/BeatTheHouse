@@ -185,7 +185,14 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	app.ticket_desk._open_product(box_id)
 	var mat = app.ticket_desk.mat
 	check(mat.seal.visible and mat.selected_wrapper == str(box_id), "Home shelf opened a different box")
+	var materials = mat.get("materials")
+	mat.seal._box_step(mat.seal.Wrapper.PEEL_END * 0.5)
+	check(materials != null and materials.friction.stream == materials.ADHESIVE and materials.target_gain > 0,
+		"Peeling a booster on the home scratch mat must drive the recorded adhesive")
 	mat.seal._box_step(1.0)
+	mat.seal._box_step(0.75)
+	check(materials != null and materials.friction.stream == materials.HINGE,
+		"Lifting the opened seal must switch the live mat to the lid recording")
 	mat.seal._box_step(1.0)
 	var packs := service.unopened_bags().filter(func(bag): return bag.get("source_bag_instance_id") == box_id)
 	check(packs.size() == 4 and packs.all(func(bag): return bag.series == repeat.series) and service.sealed_container(box_id).is_empty(), "Opening the granted box did not produce its collection's four packs")

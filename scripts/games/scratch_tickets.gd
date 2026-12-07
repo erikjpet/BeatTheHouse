@@ -383,11 +383,13 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			TicketMarket.register_copy(run_state, TicketTrade.identify(run_state, active_ticket), true)
 			_reveal_all(machine)
 			_write_machine_state(environment, machine, run_state)
-			return GameModule.surface_command({
+			var reveal := {
 				"environment_changed": true,
 				"message": "The remaining latex crumbles away. Read the result, then click the ticket to file it.",
 				"surface_audio_cue": "ticket_win" if int(active_ticket.get("payout", 0)) > 0 else SCRATCH_POP_CUE,
-			})
+			}
+			_add_revealed_return(reveal,active_ticket)
+			return GameModule.surface_command(reveal)
 		FILE_TICKET_ACTION:
 			if _dict_ref(machine.get("active_ticket", {})).is_empty():
 				return GameModule.surface_command({"message": "There is no ticket to file."})
@@ -495,11 +497,14 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		"surface_audio_loop_start": SCRATCH_AUDIO_LOOP,
 		"surface_audio_loop_volume_db": lerpf(-19.0, -10.5, activity),
 		"surface_audio_loop_pitch": lerpf(0.92, 1.06, activity),
+		"scratch_stroke_distance": distance,
+		"scratch_fresh_coverage": scratch_result.fresh_coverage,
 	}
 	if not swept_sections.is_empty():
 		command["message"] = str(scratch_result.get("message", "That spot clears clean."))
 		command["surface_audio_cue"] = SCRATCH_POP_CUE
 	if completed:
+		_add_revealed_return(command,active_ticket)
 		command.erase("surface_audio_loop_start")
 		command["surface_audio_loop_stop"] = SCRATCH_AUDIO_LOOP
 		command["environment_changed"] = true
@@ -516,6 +521,10 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		command["skip_stake_validation"] = true
 	return _scratch_pointer_surface_command(machine, next_state, command, not swept_sections.is_empty())
 
+
+func _add_revealed_return(command: Dictionary, ticket: Dictionary) -> void:
+	if ticket.get("result_ready",false) and ticket.has("purchase_cash"):
+		command.scratch_return = int(ticket.payout) - int(ticket.purchase_cash)
 
 func _scratch_pointer_surface_command(machine: Dictionary, ui_state: Dictionary, extra: Dictionary = {}, refresh_animation_channels: bool = false) -> Dictionary:
 	var command := extra
