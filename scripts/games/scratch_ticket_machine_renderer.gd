@@ -192,12 +192,8 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 static func _draw_camera(surface, state: Dictionary, mount: Vector2) -> void:
 	var watching := not str(state.get("line", "")).is_empty()
 	var now := int(surface.surface_simulation_time_msec())
-	var tick := int(state.get("alarm_tick_msec", -1))
 	var quiet := bool(state.get("scratch_reduce_motion", false))
-	var age := now - tick
-	# Keep the warning visible between Heat samples, including slow Web frames.
-	var alarm := watching and tick >= 0
-	var pulse := alarm and not quiet and age >= 0 and age < 560
+	var alarm := watching and int(state.get("alarm_tick_msec", -1)) >= 0
 	var gaze := -3.0 if watching else 0.0 if quiet else 3.0 * sin(now * 0.0009)
 	var lens := mount + Vector2(gaze - 4, 3 if watching else 0)
 	# Suspended pan head and recessed lens. A separate amber beacon sits on the arm.
@@ -210,18 +206,15 @@ static func _draw_camera(surface, state: Dictionary, mount: Vector2) -> void:
 	surface.draw_rect(body.grow(-3), Color("#263b45"))
 	surface.draw_circle(lens, 9, Color("#627c80"))
 	surface.draw_circle(lens, 7, Color("#09181f"))
-	var iris := 4.0
-	if watching and not quiet and tick >= 0:
-		iris += 1.8 * (1.0 - smoothstep(0, 480, age))
-	surface.draw_circle(lens, iris, C_TEAL)
+	surface.draw_circle(lens, 4, C_TEAL)
 	surface.draw_circle(lens + Vector2(-2, -2), 1.6, C_WHITE)
 	surface.draw_rect(Rect2(body.position - Vector2(3, 2), Vector2(42, 4)), Color("#e3dec6"))
 	var beacon := mount + Vector2(21, 12)
 	if alarm:
-		surface.draw_circle(beacon, 11 if pulse else 8, Color(1.0, 0.53, 0.18, 0.20))
+		surface.draw_circle(beacon, 8, Color(1.0, 0.53, 0.18, 0.20))
 	surface.draw_circle(beacon, 6, Color("#19232c"))
 	var lens_color := Color("#ff9b46") if alarm else Color("#704431")
-	surface.draw_circle(beacon, 4, Color("#ffe7a6") if pulse else lens_color)
+	surface.draw_circle(beacon, 4, lens_color)
 	surface.draw_rect(Rect2(beacon + Vector2(-7, 4), Vector2(14, 3)), Color("#c7cfbf"))
 
 
