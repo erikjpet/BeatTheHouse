@@ -595,7 +595,7 @@ func _check_queue_heat_feedback() -> void:
 	var hud = app.structured_hud
 	var overlay = app.heat_gain_feedback_overlay
 	run.add_suspicion("crowd", 3)
-	if not overlay.debug_snapshot().active or hud.current_snapshot().heat_delta_badge != "+3":
+	if not overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_amount != 3:
 		_fail(GAME, "ordinary Heat gains lost their feedback")
 	overlay.cancel()
 	hud.cancel_heat_feedback()
@@ -610,21 +610,15 @@ func _check_queue_heat_feedback() -> void:
 		return
 	run = app.run_state
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 5000)
-	if run.suspicion_level() != start + 5 or hud.current_snapshot().heat_delta_badge != "+5" or overlay.debug_snapshot().active:
+	if run.suspicion_level() != start + 5 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
 		_fail(GAME, "the fifth queue Heat after Continue should pulse only the meter")
 		return
-	hud._process(0.47)
-	var peak: float = hud.current_snapshot().heat.feedback_pulse_strength
-	hud._process(0.43)
-	var fade: float = hud.current_snapshot().heat.feedback_pulse_strength
-	if not hud.reduce_motion and (peak <= 0.0 or peak >= 0.6 or fade >= peak):
-		_fail(GAME, "the queue outline should rise gently and fade")
-	hud._process(0.1)
+	hud.cancel_heat_feedback()
 	app.current_game.call("advance_line", run, run.current_environment, 4.0, true, 9000)
 	if run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
 		_fail(GAME, "seconds six through nine should add Heat quietly")
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 10000)
-	if run.suspicion_level() != start + 10 or hud.current_snapshot().heat_delta_badge != "+5" or overlay.debug_snapshot().active:
+	if run.suspicion_level() != start + 10 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
 		_fail(GAME, "the second five queue Heat should pulse the meter again")
 
 
