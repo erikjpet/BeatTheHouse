@@ -8,11 +8,12 @@ static func copy_key(run_token: String, ticket: Dictionary) -> String:
 	return str(ticket.get("copy_id", "%s/%s" % [run_token, ticket.get("id", "")]))
 
 
+static func finished(ticket: Dictionary) -> bool:
+	return ticket.get("settled", false) or ticket.get("result_ready", false) or ticket.get("mask_compacted", false)
+
+
 static func spent(ticket: Dictionary) -> bool:
-	if ticket.get("paid", false):
-		return true
-	var finished: bool = ticket.get("settled", false) or ticket.get("result_ready", false) or ticket.get("mask_compacted", false)
-	return finished and int(ticket.get("payout", 0)) <= 0
+	return ticket.get("paid", false) or (finished(ticket) and int(ticket.get("payout", 0)) <= 0)
 
 
 static func put(flags: Dictionary, id: String, ticket: Dictionary) -> void:
@@ -105,7 +106,7 @@ static func _recover_finished(ticket: Dictionary, pile: Dictionary, flags: Dicti
 	var id := copy_key(run_token, ticket)
 	if closed.has(id):
 		return true
-	if not ticket.get("result_ready", false) and not ticket.get("settled", false) and not ticket.get("paid", false) and not ticket.get("mask_compacted", false):
+	if not finished(ticket) and not ticket.get("paid", false):
 		return false
 	var receipt := _filed_receipt(ticket)
 	if not receipt.get("paid", false):
