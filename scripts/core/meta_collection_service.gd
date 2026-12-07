@@ -2364,7 +2364,7 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 	if bag.is_empty():
 		return {"ok": false, "message": "That bag is not unopened."}
 	if bag.get("seal_broken",false) or ticket_shelf().broken_seals.has(TicketCollection.wrapper_key(bag)):
-		return {"ok":false,"message":"The seal is broken. Finish opening it on the scratch mat."}
+		return {"ok":false,"message":TicketCollection.seal_condition(bag,true) + ". Finish opening it on the scratch mat."}
 	var resolver: Variant = _collection_resolver()
 	var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
 	var tier := str(definition.get("tier", bag.get("tier", "blue")))

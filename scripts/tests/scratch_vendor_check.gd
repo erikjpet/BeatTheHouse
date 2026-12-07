@@ -433,14 +433,14 @@ func _run() -> void:
 			if mat.hand.motion and mat.hand.motion.is_running(): await mat.hand.motion.finished
 			if mat.hand.focus_motion and mat.hand.focus_motion.is_running(): await mat.hand.focus_motion.finished
 			var in_hand: Rect2 = mat.hand._bounds(hand_index)
-			var press_at: Vector2 = mat.hand.get_global_transform()*mat.hand._pose(hand_index)*(in_hand.position+in_hand.size*Vector2(0.48,0.11))
+			var press_at: Vector2 = mat.hand.get_global_transform()*mat.hand._pose(hand_index)*(in_hand.position+in_hand.size*Vector2(0.48,0.45))
 			var press := InputEventMouseButton.new()
 			press.button_index=MOUSE_BUTTON_LEFT
 			press.position=press_at
 			press.global_position=press_at
 			press.pressed=true
 			mat.push_input(press,true)
-			check(mat.seal.visible and mat.seal.pointer==mat.seal.MOUSE,"A press on the crimp in the hand did not take hold of the pack")
+			check(mat.seal.visible and mat.seal.pointer==mat.seal.MOUSE,"A press on the pack in the hand did not take hold of it")
 			var stroke:=InputEventMouseMotion.new()
 			stroke.relative=Vector2(mat.seal._frame().size.x*0.32,0)
 			stroke.position=press_at+stroke.relative

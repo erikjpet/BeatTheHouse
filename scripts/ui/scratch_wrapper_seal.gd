@@ -146,6 +146,7 @@ func release_grip() -> void:
 	pointer = NO_POINTER
 	face.relax()
 	mouse_default_cursor_shape = CURSOR_ARROW
+	if tear and not tear.has_cut: tear.side = 0
 	if tear and tear.has_cut and fraction<1.0 and not (reform and reform.is_running()):
 		var saved := fraction<TAMPER_AT or _expose()
 		next_crinkle = 0.05

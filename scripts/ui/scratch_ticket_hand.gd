@@ -266,9 +266,10 @@ func _grip_pack(point: Vector2, pointer: int) -> bool:
 	if index<0 or items[index].get("product","")!="pack": return false
 	var frame := _bounds(index)
 	var uv := (_pose(index).affine_inverse()*point-frame.position)/frame.size
+	if not Rect2(Vector2.ZERO,Vector2.ONE).has_point(uv): return false
 	# Leave horizontal browsing available in a crowded hand. The top crimp
 	# always lifts a pack and carries the same finger into the opening.
-	if size.x>viewport_width+1 and uv.y>0.21: return false
+	if pointer>=0 and size.x>viewport_width+1 and uv.y>0.21: return false
 	pressed_index = -1
 	accept_event()
 	pack_gripped.emit(index,pointer,get_global_transform()*point,uv)
@@ -302,7 +303,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		if event.pressed:
-			if _grip_pack(event.position,-1): return
+			if event.device!=InputEvent.DEVICE_ID_EMULATION and _grip_pack(event.position,-1): return
 			pressed_index = _hit(event.position)
 			_focus_item(pressed_index)
 			press_position = event.global_position
