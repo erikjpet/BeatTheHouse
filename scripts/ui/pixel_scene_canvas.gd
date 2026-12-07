@@ -5873,6 +5873,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	room_landmark_id = ""
 	var best_rank := 0
 	var best_inspect_rank := 0
+	var previous_example := room_inspect_id if same_visit else ""
 	room_inspect_id = ""
 	var routes: Array = []
 	var others: Array = []
@@ -5899,6 +5900,10 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if rank > best_rank:
 			room_landmark_id = id
 			best_rank = rank
+	# When the example unlocks, keep attention on it. Naming another fixture
+	# at the same instant makes both appear newly available.
+	if others.has(previous_example) and _object_info_is_actionable(_scene_object(previous_example)):
+		room_inspect_id = previous_example
 	if not room_inspect_id.is_empty():
 		others.erase(room_inspect_id)
 		others.push_front(room_inspect_id)
@@ -5997,8 +6002,11 @@ func showing_room_names() -> bool:
 
 
 func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> bool:
-	return id != selected_object_id and (all_names or caption.route or id == room_landmark_id
-		or id == room_inspect_id or id == hovered_object_id or room_unlock_time.has(id))
+	if id == selected_object_id:
+		return false
+	if all_names or caption.route or id == hovered_object_id or room_unlock_time.has(id):
+		return true
+	return selected_object_id.is_empty() and (id == room_landmark_id or id == room_inspect_id)
 
 
 func _room_caption_rect(id: String) -> Rect2:
