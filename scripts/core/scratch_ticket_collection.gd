@@ -116,7 +116,8 @@ static func refresh_legacy(bag: Dictionary) -> void:
 static func merge_discoveries(shelf: Dictionary, run: RunState, new_prints: Array = []) -> bool:
 	var changed := false
 	for key in run.narrative_flags.get("scratch_owned_prints", {}):
-		if not shelf.discoveries.has(key):
+		# A false entry reveals the binder outline. True records an acquired variant.
+		if not shelf.discoveries.get(key, false):
 			shelf.discoveries[key] = true
 			var print_data: Variant = run.narrative_flags.scratch_owned_prints[key]
 			if print_data is Dictionary: new_prints.append(print_data)

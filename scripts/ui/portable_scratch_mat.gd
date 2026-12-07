@@ -36,7 +36,6 @@ var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
 var home_copy := ""
-var opening_discoveries := []
 
 var cash := Button.new()
 var heading := Label.new()
@@ -540,12 +539,11 @@ func _commit_opening() -> void:
 		_browse(str(result.message))
 		return
 	if home:
-		opening_discoveries = result.get("discoveries", [])
 		host._apply_meta_environment(host.meta_session_location_id)
 		host._refresh_meta_item_interaction()
 	else:
 		_save("Opened ticket wrapper.")
-		opening_discoveries = host._save_new_print_discoveries(false)
+		host._save_new_print_discoveries()
 	_present_opening(bag,result)
 	host._refresh()
 
@@ -596,14 +594,6 @@ func _opening_finished() -> void:
 	_render_opening()
 	if opening_scroll.visible and not opening.rewards.is_empty():
 		opening.rewards.front().grab_focus()
-	_announce_opening()
-
-
-func _announce_opening() -> void:
-	if opening_discoveries.is_empty(): return
-	var discoveries := opening_discoveries
-	opening_discoveries = []
-	host.ticket_desk.announce_discoveries.call_deferred(discoveries)
 
 
 func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vector2) -> void:
@@ -637,7 +627,6 @@ func _restore_inspection() -> void:
 
 
 func _clear_opening() -> void:
-	_announce_opening()
 	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
