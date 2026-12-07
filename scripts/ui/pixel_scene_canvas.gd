@@ -5971,15 +5971,16 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 
 func _advance_room_guides(delta: float) -> void:
 	var weight := 1.0 if reduce_motion else _camera_lerp_weight(delta, OBJECT_INFO_ANIMATION_SPEED)
+	var all_names := showing_room_names()
 	var fixture := Rect2()
 	if ticket_desk_mode == "Ticket Shelf":
 		fixture = _ticket_furniture_rect()
 	elif environment_id == "punchline_back_room" and ticket_monitors != null:
 		fixture = TicketMarketMonitors.WALL
-	var fixture_visible := fixture.has_area() and (showing_room_names() or fixture.has_point(_local_to_board_position(get_local_mouse_position())))
+	var fixture_visible := fixture.has_area() and (all_names or fixture.has_point(_local_to_board_position(get_local_mouse_position())))
 	room_fixture_opacity = lerpf(room_fixture_opacity, float(fixture_visible), weight)
 	for id: String in room_captions:
-		var visible_label := _room_caption_rect(id).has_area()
+		var visible_label := _room_caption_visible(id, room_captions[id], all_names)
 		room_caption_opacity[id] = lerpf(room_caption_opacity[id], float(visible_label), weight)
 		var focused := id == hovered_object_id or id == selected_object_id
 		room_focus_strength[id] = lerpf(float(room_focus_strength.get(id, 0.0)), float(focused), weight)
@@ -5995,23 +5996,26 @@ func showing_room_names() -> bool:
 	return room_names_button != null and room_names_button.button_pressed
 
 
+func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> bool:
+	return id != selected_object_id and (all_names or caption.route or id == room_landmark_id
+		or id == room_inspect_id or id == hovered_object_id or room_unlock_time.has(id))
+
+
 func _room_caption_rect(id: String) -> Rect2:
-	if id == selected_object_id or not room_captions.has(id):
+	var caption: Dictionary = room_captions.get(id, {})
+	if caption.is_empty() or not _room_caption_visible(id, caption, showing_room_names()):
 		return Rect2()
-	var caption: Dictionary = room_captions[id]
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.compact
-		if camera_zoom > 1.0:
+		if id == "travel:leave" and camera_zoom > 1.0:
 			# Keep the exit itself clickable while the camera eases toward a selection.
 			var near_edge := _local_to_board_position(Vector2.ZERO) + Vector2(4, 4)
 			var far_edge := _local_to_board_position(size) - Vector2(4, 4)
 			sign_rect.position = sign_rect.position.clamp(near_edge, (far_edge - sign_rect.size).max(near_edge))
 		return sign_rect
-	if id == hovered_object_id or id == room_landmark_id or id == room_inspect_id or room_unlock_time.has(id) or showing_room_names():
-		return caption.compact if str(caption.name).nocasecmp_to(caption.hint) == 0 else caption.rect
-	if caption.route:
+	if caption.route and id != hovered_object_id and not showing_room_names():
 		return caption.compact
-	return Rect2()
+	return caption.compact if str(caption.name).nocasecmp_to(caption.hint) == 0 else caption.rect
 
 
 func _room_caption_at(point: Vector2) -> String:
