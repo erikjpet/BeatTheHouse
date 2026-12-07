@@ -407,7 +407,23 @@ func _run() -> void:
 			var art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 			check(art.Styles.resolve("pack","neon").wrapper_finish=="violet" and art.Styles.resolve("pack","sunday").wrapper_finish=="pearl" and art.Styles.resolve("pack","roadside").wrapper_finish=="matte","Collection packs lost their authored wrapper finishes")
 			if pulls.is_empty(): quit(1); return
-			click_popup_control(pulls[0])
+			var tile: Control = pulls[0]
+			var touch := InputEventScreenTouch.new()
+			touch.index = 1
+			touch.position = tile.get_global_transform()*pulls[0].art_rect().get_center()
+			touch.pressed = true
+			mat.push_input(touch,true)
+			if mat.selected_wrapper==foil_pack:
+				var slide := InputEventScreenDrag.new()
+				slide.index = touch.index
+				slide.relative = Vector2.RIGHT*mat.seal._frame().size.x*0.22
+				slide.position = touch.position+slide.relative
+				mat.push_input(slide,true)
+				check(mat.seal.fraction>0 and mat.seal.fraction<0.5,"The first touch on a revealed pack could not peek inside")
+				touch.position = slide.position
+			touch.pressed = false
+			mat.push_input(touch,true)
+			if mat.seal.reform and mat.seal.reform.is_running(): await mat.seal.reform.finished
 			if mat.selected_wrapper!=foil_pack:
 				check(false,"Displayed pack click missed: hovered=%s, pack=%s, disabled=%s" % [mat.gui_get_hovered_control(),pulls[0].name,pulls[0].disabled])
 				quit(1)

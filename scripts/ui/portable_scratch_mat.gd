@@ -131,6 +131,7 @@ func install(app) -> void:
 	opening.sound.connect(func(cue: String, receipt: String):
 		host._play_environment_audio_cue(cue,-6.0,"scratch_ticket_machine",{"receipt_id":receipt}))
 	opening.selected.connect(_choose_reward)
+	opening.pack_gripped.connect(_grip_reward_pack)
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
 	var footer := HBoxContainer.new()
@@ -180,7 +181,7 @@ func _grip_hand_pack(index: int, pointer: int, window_point: Vector2, uv: Vector
 	if not browsing_hand or filing: return
 	_select(index)
 	if not seal.visible or not seal.tear: return
-	seal.grip_from_hand(pointer,window_point,uv)
+	seal.grip_from_display(pointer,window_point,uv)
 
 
 func _window_input(event: InputEvent) -> void:
@@ -603,6 +604,11 @@ func _announce_opening() -> void:
 	var discoveries := opening_discoveries
 	opening_discoveries = []
 	host.ticket_desk.announce_discoveries.call_deferred(discoveries)
+
+
+func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vector2) -> void:
+	_choose_reward(key)
+	if selected_wrapper==key and seal.visible: seal.grip_from_display(pointer,window_point,uv)
 
 
 func _choose_reward(key: String) -> void:
