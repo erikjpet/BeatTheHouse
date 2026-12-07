@@ -35,3 +35,17 @@ counter = ExtResource("counter")
 foil_band = ExtResource("foil_band")
 editions = Dictionary[String, Texture2D]({"Blue": ExtResource("Blue"), "Copper": ExtResource("Copper"), "Ivory": ExtResource("Ivory"), "Original": ExtResource("Original")})
 collections = Dictionary[String, Texture2D]({"roadside": ExtResource("roadside"), "neon": ExtResource("neon"), "sunday": ExtResource("sunday")})
+ink = Color(1, 0.941176, 0.776471, 1)
+variants = Dictionary[String, String]({
+"neon/Blue": "res://assets/art/scratch_tickets/sets/neon/blue/print.tres",
+"neon/Copper": "res://assets/art/scratch_tickets/sets/neon/copper/print.tres",
+"neon/Ivory": "res://assets/art/scratch_tickets/sets/neon/ivory/print.tres",
+"neon/Original": "res://assets/art/scratch_tickets/sets/neon/original/print.tres",
+"roadside/Copper": "res://assets/art/scratch_tickets/sets/roadside/copper/print.tres",
+"roadside/Ivory": "res://assets/art/scratch_tickets/sets/roadside/ivory/print.tres",
+"roadside/Original": "res://assets/art/scratch_tickets/sets/roadside/original/print.tres",
+"sunday/Blue": "res://assets/art/scratch_tickets/sets/sunday/blue/print.tres",
+"sunday/Copper": "res://assets/art/scratch_tickets/sets/sunday/copper/print.tres",
+"sunday/Ivory": "res://assets/art/scratch_tickets/sets/sunday/ivory/print.tres",
+"sunday/Original": "res://assets/art/scratch_tickets/sets/sunday/original/print.tres"
+})

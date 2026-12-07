@@ -15,7 +15,8 @@ const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
 const STOCK := Styles.Profile.STOCK
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
-	return STOCK.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.artwork
+	var plates := STOCK.print_for(item)
+	return plates.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.face_for(plates)
 
 
 static func package_size(style: Styles.Profile) -> Vector2:
@@ -41,16 +42,17 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		var extent := fitted.size.min(dimensions)
 		fitted = Rect2(bounds.get_center() - extent * 0.5, extent)
 	if boxed:
+		var plates := STOCK.print_for(item)
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		if style.seam=="booster":
-			Carton.draw(surface,fitted,style,item,Series.tint(item),0.0,0.0,0,STOCK.inner_pack)
+			Carton.draw(surface,fitted,style,item,plates.ink,0.0,0.0,0,plates.inner_pack)
 			return fitted
 		if style.seam=="bundle":
-			draw_bundle(surface,style,item,fitted,fitted,int(Styles.Paper.PRODUCTS.bundle.packs),Series.tint(item),still)
+			draw_bundle(surface,style,item,fitted,fitted,int(Styles.Paper.PRODUCTS.bundle.packs),plates.ink,still)
 			return fitted
 		var tex := wrapper_texture(item,style)
 		if cast_shadow: contact_shadow(surface,fitted,tex,1.0)
-		surface.draw_texture_rect(tex,fitted,false,Series.tint(item))
+		surface.draw_texture_rect(tex,fitted,false,plates.ink)
 		Print.stamp(surface,style.seam,item,fitted)
 		Finish.wrapper(surface,item,style,fitted,still,1.0,tex)
 		return fitted
@@ -116,15 +118,17 @@ static func bundle_slot(index: int) -> Rect2:
 	return Rect2((17.0+307.0*index)/640.0,3.0/567.0,300.0/640.0,554.0/567.0)
 
 static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool) -> void:
+	var plates := STOCK.print_for(item)
+	var cover := style.face_for(plates)
 	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
 	var printed := item.merged({"inner_pack":true},true)
 	for i in range(maxi(0,capacity-remaining),capacity):
 		var region := bundle_slot(i)
 		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)
-		contact_shadow(c,packet,STOCK.inner_pack,ink.a)
-		c.draw_texture_rect(STOCK.inner_pack,packet,false,ink)
+		contact_shadow(c,packet,plates.inner_pack,ink.a)
+		c.draw_texture_rect(plates.inner_pack,packet,false,ink)
 		Print.stamp(c,"pack",printed,packet,ink.a)
-	contact_shadow(c,sleeve,style.artwork,ink.a)
-	c.draw_texture_rect(style.artwork,sleeve,false,ink)
+	contact_shadow(c,sleeve,cover,ink.a)
+	c.draw_texture_rect(cover,sleeve,false,ink)
 	Print.stamp(c,"bundle",item,sleeve,ink.a)
-	Finish.wrapper(c,item,style,sleeve,still,ink.a)
+	Finish.wrapper(c,item,style,sleeve,still,ink.a,cover)

@@ -75,12 +75,13 @@ static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, ite
 
 static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return
-	var ink := Color(ItemArt.Series.tint(item),1.0-retreat)
+	var plates := ItemArt.STOCK.print_for(item)
+	var ink := Color(plates.ink,1.0-retreat)
 	frame.position.y += frame.size.y*0.38*retreat
 	if style.seam=="booster":
 		var peel := minf(1,open/PEEL_END)
 		var lift := maxf(0,(open-PEEL_END)/(1.0-PEEL_END))
-		Carton.draw(canvas,frame,style,item,ink,peel,lift,count,ItemArt.STOCK.inner_pack)
+		Carton.draw(canvas,frame,style,item,ink,peel,lift,count,plates.inner_pack)
 		if lift>0.0 and lift<1.0:
 			var left := Carton.project(0,Carton.DEPTH,Carton.RIM)
 			var right := Carton.project(1,Carton.DEPTH,Carton.RIM)

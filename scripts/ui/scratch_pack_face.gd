@@ -105,7 +105,7 @@ func _print_flap() -> void:
 	var edge := 0.0 if tear.side==1 else 1.0
 	var end := tear.tip.x if tear.progress<1 else 1.0-edge
 	var steps := maxi(1,ceili(absf(end-edge)*36))
-	var tint := Art.Series.tint(packet)
+	var tint := Art.STOCK.print_for(packet).ink
 	var contour := PackedVector2Array()
 	var lip := PackedVector2Array()
 	var top := PackedVector2Array()

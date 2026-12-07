@@ -129,6 +129,7 @@ static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary
 	var lip := _lid(COVER,0,lift)
 	var facing := (outside[1]-outside[0]).cross(outside[3]-outside[0])
 	if facing>0.0001:
+		var cover := style.face_for(Profile.STOCK.print_for(item))
 		# Project smaller print panels so a diagonal across the record cannot
 		# introduce a visible change of slope on the broad foreshortened lid.
 		for y in 3:
@@ -136,7 +137,7 @@ static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary
 				var part := Rect2(x/3.0,y/3.0,1.0/3.0,1.0/3.0)
 				var area := Rect2(COVER.position+COVER.size*part.position,COVER.size*part.size)
 				var uv := _corners(part)
-				_face(c,frame,_lid(area,PAPER,lift),ink,style.artwork,uv)
+				_face(c,frame,_lid(area,PAPER,lift),ink,cover,uv)
 		var stamp := Print.stamp_corners("booster",item)
 		for k in 4:
 			var stock := COVER.position+COVER.size*stamp[k]

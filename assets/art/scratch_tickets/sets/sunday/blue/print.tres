@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/scratch_packaging_print.gd" id="print"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/sets/sunday/blue/lid.webp" id="lid"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/sets/sunday/blue/sleeve.webp" id="sleeve"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/sets/sunday/blue/single.webp" id="single_pack"]
+[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/sets/sunday/blue/inner.webp" id="inner_pack"]
+
+[resource]
+script = ExtResource("print")
+lid = ExtResource("lid")
+sleeve = ExtResource("sleeve")
+single_pack = ExtResource("single_pack")
+inner_pack = ExtResource("inner_pack")

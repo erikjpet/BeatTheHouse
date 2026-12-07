@@ -16,6 +16,7 @@
 
 - [x] Hang prints in the walnut wall frame and file each series in its illustrated master binder. Both displays animate the physical copy and respect Reduce Motion.
 
+- [x] Give each scratch set and ink edition its own illustrated carton and bundle.
 - [x] Finish the Punchline After Hours packaging and linoleum counter. Give each moving piece a replaceable print plate and document its registration.
 
 [Implementation plan (PDF)](docs/plans/scratch-ticket-implementation-plan.pdf)

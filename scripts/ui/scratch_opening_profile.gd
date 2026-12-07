@@ -1,15 +1,13 @@
 extends Resource
 
+const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
 const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
 
-## A collection may supply a custom face in its existing presentation profile.
+var _custom_face: Texture2D
+## Optional override for custom opening profiles.
 @export var artwork: Texture2D:
-	get:
-		if artwork: return artwork
-		match seam:
-			"booster": return STOCK.lid
-			"bundle": return STOCK.sleeve
-			_: return STOCK.single_pack
+	get: return face_for(STOCK)
+	set(value): _custom_face = value
 @export_enum("matte", "violet", "pearl", "gold", "prism") var wrapper_finish: String = "matte"
 @export_enum("pack", "bundle", "booster") var seam: String = "pack"
 @export_enum("turn", "slide", "lift") var entrance: String = "turn"
@@ -20,3 +18,10 @@ const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
 @export var landing_cue := "ticket_navigation"
 @export var stamp_cue := "scratch_box_pop"
 @export var accent := Color("#e2c18b")
+
+func face_for(plates: PrintSet) -> Texture2D:
+	if _custom_face: return _custom_face
+	match seam:
+		"booster": return plates.lid
+		"bundle": return plates.sleeve
+		_: return plates.single_pack
