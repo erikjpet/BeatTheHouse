@@ -158,7 +158,8 @@ func refresh() -> void:
 			var shelf := service.ticket_shelf()
 			_button(_actions(),"Open scratch mat",open_inventory.bind(false))
 			_line("%d / %d tickets · %d / 3 framed · %d packed · %d gold" % [shelf.copies.size(), service.ticket_capacity(), shelf.frames.size(), shelf.packed.size(), service.presentation_snapshot().gold_balance])
-			_line("Scratch here, then talk to Sal at the pawn shop for 1 gold per $%d of prize, rounded up. You can also pack an unpaid winner for run cash." % Collection.DOLLARS_PER_GOLD)
+			_line("Scratch here, then visit Sal at the pawn shop for gold or pack an unpaid winner for run cash.")
+			_line(Collection.gold_prize_terms())
 			_button(_actions(), "Back to shelf" if show_album else "Collection album", _toggle_album)
 			if show_album:
 				_album(service)
@@ -211,6 +212,7 @@ func refresh() -> void:
 			var shelf := service.ticket_shelf()
 			var offers := Collection.gold_claims(shelf)
 			_line("Balance · %d gold" % int(service.presentation_snapshot().gold_balance))
+			_line(Collection.gold_prize_terms())
 			if offers.is_empty():
 				_line("No winners to redeem. Scratch a ticket at home or unpack a winner reserved for a run.")
 			else:

@@ -5,8 +5,9 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Scratch saved tickets on the home mat, then talk to Sal at the pawn shop.
-  He pays 1 gold per $25 of printed prize, rounded up, with no cap. You can
-  also pack an unpaid winner and collect its cash prize in a run.
+  Sal pays 1 gold per $25 through $5,000, rounded up. A $10,000 win pays
+  225 gold, a $15,000 win pays 250 and the $100,000 Golden Vault pays the
+  maximum of 300. You can also pack an unpaid winner for its cash prize in a run.
   Two-ticket packs cost 4 gold for Roadside Lottery, 7 for Neon Nights, and
   14 for Sunday Edition. Bundles and boosters use the same series prices.
 - Mark available room actions with a small teal dot and read-only objects with a silver ring.

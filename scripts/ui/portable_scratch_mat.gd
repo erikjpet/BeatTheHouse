@@ -650,7 +650,7 @@ func _render() -> void:
 		heading.text = Trade.label(ticket)
 		tip = "Rub the foil to scratch. Finished tickets file automatically."
 		if home:
-			tip = "Rub the foil. Sal pays 1 gold per $%d of printed prize, rounded up." % Cargo.Paper.DOLLARS_PER_GOLD
+			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
 	elif ids.is_empty() and wrappers.is_empty():
 		tip = "Tickets and sealed packs you collect appear here."
 	primary_button.visible = not primary_action.is_empty()
