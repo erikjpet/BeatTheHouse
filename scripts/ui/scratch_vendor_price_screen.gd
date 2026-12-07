@@ -154,7 +154,11 @@ func _draw() -> void:
 	var age := maxi(0, minute)
 	var start_label := "−%dm" % age if age < 60 else "−%dh%02dm" % [age / 60, age % 60]
 	_text(Vector2(PLOT.position.x, 136), start_label, 10, DIM)
-	_text(Vector2(99, 136), "Grey · title before issue" if not reference.is_empty() else "Run history", 10, DIM, 113, HORIZONTAL_ALIGNMENT_CENTER)
+	if reference.is_empty():
+		_text(Vector2(100, 136), "Run history", 10, DIM, 105, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		draw_line(Vector2(102, 132), Vector2(111, 132), Color("#a4aab1"), 2)
+		_text(Vector2(115, 136), "Title before issue", 10, DIM, 91)
 	_text(Vector2(205, 136), "Now", 11, DIM, 31, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
