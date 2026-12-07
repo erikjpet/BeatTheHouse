@@ -734,6 +734,7 @@ func _vendor_display(run: RunState) -> void:
 	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0
+	var vince_buying := not away and Trade.Terms.at_table(run)
 	var glass: Array = []
 	glass.resize(Collection.Series.SETS.size() * Stock.FORMATS.size())
 	glass.fill({})
@@ -776,6 +777,7 @@ func _vendor_display(run: RunState) -> void:
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
 			table_items[id]=row
 			if player_owned:
+				if not vince_buying: row.price = 0
 				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
 				wallet.append(row)
 	for id: String in layout.glass:
@@ -784,7 +786,7 @@ func _vendor_display(run: RunState) -> void:
 		binder.append(table_items.get(id,{}) if tickets.has(id) else {})
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
-		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_quote(id,"Cargo")}
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_direct_quote(id,"Cargo")}
 		_box_attributes(row,box)
 		table_items[id]=row
 		wallet.append(row)
@@ -1158,6 +1160,8 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		if not style.is_empty():
 			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
 			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
+			if not accepting and wallet_open and table_open():
+				_vendor_display(run)
 		if accepting:
 			var message: String
 			match c.side:

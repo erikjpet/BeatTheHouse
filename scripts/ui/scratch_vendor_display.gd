@@ -226,7 +226,8 @@ func _wallet() -> void:
 			var index := wallet_page*6+i
 			var pocket := Rect2(581+(i%2)*177,176+floori(i/2.0)*52,143,48)
 			draw_rect(pocket,Color("#422f2a"))
-			if index<wallet.size(): _item(wallet[index],pocket.grow(-4))
+			if index < wallet.size():
+				_item(wallet[index], pocket.grow(-4), not reviewing_pile)
 			draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#b29373"),2)
 		_page_corners(wallet_page,wallet.size(),"wallet_page",Rect2(569,328,359,30))
 	var purse := Rect2(757,364,96,35)
@@ -260,14 +261,30 @@ func _trade_pile() -> void:
 		_hit(slip,"offer_pile","")
 
 
-func _item(item: Dictionary, slot: Rect2) -> void:
+func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 	if item.is_empty(): return
 	destinations[item.id] = slot
 	if placement_queue.has(item.id): return
-	var art_rect := ItemArt.draw_on_table(self,item,slot.grow(-2),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+	var art_slot := slot.grow(-2)
+	if show_wallet_offer:
+		var slip := Rect2(Vector2(slot.end.x - 64, slot.get_center().y - 17), Vector2(64, 34))
+		art_slot.size.x = slip.position.x - 3 - art_slot.position.x
+		_draw_wallet_offer(slip, int(item.price))
+	var art_rect := ItemArt.draw_on_table(self,item,art_slot,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
+
+
+func _draw_wallet_offer(slip: Rect2, price: int) -> void:
+	var font := ThemeDB.fallback_font
+	var ink := Color("#3b302a")
+	draw_rect(Rect2(slip.position + Vector2(1, 2), slip.size), Color("#342722"))
+	draw_rect(slip, Color("#efe1ba"))
+	var heading := "Vince’s bid" if price > 0 else "Vince"
+	var amount := "$%d" % price if price > 0 else ("Away" if away else "No bid")
+	draw_string(font, slip.position + Vector2(0, 13), heading, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 11, ink)
+	draw_string(font, slip.position + Vector2(0, 29), amount, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 16, ink)
 
 
 func global_item_rect(id: String) -> Rect2:

@@ -214,6 +214,8 @@ func _run() -> void:
 	var weak_bid: Dictionary=desk._live_offer(entry.context)
 	check(weak_bid.move<=-0.12 and weak_bid.listed<entry.context.listed and app.talk_dock.option.summary.contains("Down"),"Vince missed a selloff while bidding on the player’s copy")
 	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
+	var counter_price := int(str(app.talk_dock.option.choices[0].id).get_slice("/",1))
+	check(fixture.wallet.any(func(row): return row.id == id and row.price == counter_price), "Wallet did not update to Vince’s counteroffer")
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	check(Trade.owned(run).has(id),"Walking away surrendered the ticket")
 	desk.open()
@@ -563,6 +565,7 @@ func _run() -> void:
 	if run.current_environment.get("current_layer_id")!="club":app._enter_environment_layer("club")
 	desk.open()
 	check(desk.table_view.away and Trade.Terms.trip(run)==boundary,"Vince appeared at the table while queuing at the gas station")
+	check(not desk.table_view.wallet.is_empty() and desk.table_view.wallet.all(func(item): return item.price == 0), "Wallet showed an offer while Vince was away")
 	run.advance_game_clock_minutes(5)
 	desk.sync_vendor_trip(run)
 	desk.tick_market(run)
@@ -876,10 +879,15 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	desk._vendor_display(run)
 	await settle(app.room_focus_stage)
 	click_prop(display,"wallet","")
+	await capture("wallet-offers")
 	for id: String in [ticket.id,box]:
 		await process_frame
 		await RenderingServer.frame_post_draw
-		click_prop(display,"select",id)
+		var row: Dictionary = display.wallet.filter(func(item): return item.id == id).front()
+		var offer := str(desk._sale_choice(id,row.side).get("id",""))
+		check(row.price > 0 and int(offer.get_slice("/",3)) == row.price, "Wallet bid disagreed with Vince’s sale offer")
+		click_prop(display,"select",id,0.78)
+		check(desk.inspection.visible and desk.inspection.item.id == id, "The offer slip did not select its item")
 		click_fixture(desk.inspection.pile_button)
 	check(display.pile.size()==2 and display.wallet.is_empty(),"Staged wallet items did not move to the pile")
 	await process_frame
@@ -1112,10 +1120,11 @@ func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 	button.pressed = false
 	target.push_input(button, true)
 
-func click_prop(view: Control,kind: String,id: String) -> void:
+func click_prop(view: Control,kind: String,id: String, across := 0.5) -> void:
 	for hit: Dictionary in view.hits:
 		if hit.kind!=kind or hit.id!=id:continue
-		var local: Vector2 = view._origin + (hit.rect as Rect2).get_center()*view._scale
+		var slot: Rect2 = hit.rect
+		var local: Vector2 = view._origin + (slot.position + slot.size * Vector2(across,0.5))*view._scale
 		click_fixture_at(view.get_global_transform()*local)
 		return
 	check(false,"Missing table prop "+kind)
