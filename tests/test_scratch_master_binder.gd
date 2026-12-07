@@ -185,6 +185,21 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	var packs := service.unopened_bags().filter(func(bag): return bag.get("source_bag_instance_id") == box_id)
 	check(packs.size() == 4 and packs.all(func(bag): return bag.series == repeat.series) and service.sealed_container(box_id).is_empty(), "Opening the granted box did not produce its collection's four packs")
 	mat.hide()
+	if not packs.is_empty():
+		var pack_id := int(packs.front().instance_id)
+		app.ticket_desk.shelf_selection = str(pack_id)
+		app.ticket_desk.shelf_selection_is_bag = true
+		app.ticket_desk.open()
+		gallery = app.ticket_desk.rows.get_child(0)
+		var sliders: Array = gallery.inspector.find_children("*","HSlider",true,false)
+		check(sliders.size() == 1, "A sealed shelf pack must offer a closer look")
+		if sliders.size() == 1:
+			var zoom: HSlider = sliders.front()
+			zoom.value = zoom.max_value
+			check(app.ticket_desk.shelf_selection == str(pack_id) and service.sealed_container(pack_id) == packs.front(), "Inspecting a pack changed its selection or contents")
+			gallery.surface.get_child(0).pressed.emit()
+			check(gallery.inspector.find_children("*","HSlider",true,false).is_empty(), "Pack zoom followed the selection into the ticket box")
+		app.ticket_desk.hide()
 	var failed := FailedBinderSave.new()
 	var before := failed.snapshot()
 	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")

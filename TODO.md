@@ -2,6 +2,8 @@
 
 ## Environment test mode
 
+- [x] Choose a Night Bus stop on the painted timetable and use the ticket booth at the platform. Turn timetable pages without loading venue textures.
+
 - [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
 - [x] Five blind agent players picked up the bag, placed it and left the House on NEXT. None confidently identified an inspect-only object or predicted the Night Bus Terminal. All five had to back out of the Storage Spot close-up to find the exit again.
 
@@ -38,6 +40,7 @@
 - [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Keep booster boxes, two-pack bundles, packs, and loose tickets at their physical sizes relative to one another on Vince’s table and in inspection.
 - [x] Carry those proportions onto the scratch mat as packs come out of cartons and bundles, tickets slide out of packs, and pulls move into the hand.
+- [x] Use the same proportions on the home ticket shelf and let players bring a selected pack closer to read the wrapper.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

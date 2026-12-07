@@ -609,6 +609,8 @@ var game_test_stake_floor_input: SpinBox
 var game_test_stake_ceiling_input: SpinBox
 var game_test_security_option: OptionButton
 var game_test_generation_overrides_text: TextEdit
+var environment_test_scenarios_by_venue: Dictionary = {}
+var environment_test_scenarios_by_id: Dictionary = {}
 var environment_test_menu: NightBusSelector
 var environment_library_button: Button
 var environment_test_status_label: Label
@@ -1202,7 +1204,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("ui_cancel"):
-			close_environment_test_menu()
+			if not environment_test_menu.leave_fixture():
+				close_environment_test_menu()
 			get_viewport().set_input_as_handled()
 		elif not (environment_test_seed_input.has_focus() and event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT]) and modal_focus_scope != null:
 			if modal_focus_scope.call("handle_input", event):
@@ -12590,6 +12593,12 @@ func _build_game_test_menu(_parent: Node) -> void:
 
 
 func _build_environment_test_menu() -> void:
+	environment_test_scenarios_by_venue = library.environment_test_scenario_catalog()
+	for pool in environment_test_scenarios_by_venue.values():
+		if pool is Array:
+			for entry in pool:
+				if entry is Dictionary:
+					environment_test_scenarios_by_id[str(entry.get("id", ""))] = entry
 	environment_test_menu = preload("res://scenes/night_bus_station.tscn").instantiate() as NightBusSelector
 	environment_test_menu.hide()
 	add_child(environment_test_menu)
@@ -12646,12 +12655,13 @@ func _board_environment_test_bus() -> void:
 	var result := start_environment_test_session()
 	if not result.get("ok", false):
 		environment_test_menu.reset_bus()
+		environment_test_menu.inspect_ticket_window()
 		environment_test_status_label.text = "\n".join(PackedStringArray(result.get("errors", ["Could not board the bus."])))
 		environment_test_status_label.show()
 
 
 # The practice launcher and placement shortcuts share these catalog selections.
-# The station operates them with physical wheels and postcard buttons.
+# The station operates these through the ticket punch and wall timetable.
 func _environment_test_model() -> OptionButton:
 	var option := OptionButton.new()
 	environment_test_menu.models.add_child(option)
@@ -12700,7 +12710,7 @@ func _populate_environment_test_archetypes() -> void:
 		if display_name.is_empty():
 			display_name = archetype_id.replace("_", " ").capitalize()
 		_environment_test_add_option(environment_test_archetype_option, display_name, archetype_id)
-	environment_test_menu.fill_route(environment_test_archetype_option, library.environment_archetypes)
+	environment_test_menu.fill_route(environment_test_archetype_option)
 	if environment_test_archetype_option.item_count > 0:
 		environment_test_archetype_option.select(0)
 		_refresh_environment_test_identity_options()
@@ -12716,7 +12726,7 @@ func _on_environment_test_scenario_selected(_index: int) -> void:
 
 func _on_environment_test_layer_selected(_index: int) -> void:
 	var scenario_id := _environment_test_selected_id(environment_test_scenario_option)
-	if scenario_id not in ["__default", "__none"] and str(library.scenario(scenario_id).get("layer_id", "")) != _environment_test_selected_id(environment_test_layer_option):
+	if scenario_id not in ["__default", "__none"] and str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")) != _environment_test_selected_id(environment_test_layer_option):
 		_environment_test_select_id(environment_test_scenario_option, "__default")
 	_refresh_environment_test_completion_presentation()
 
@@ -12732,7 +12742,7 @@ func _refresh_environment_test_identity_options() -> void:
 	if not placement_pass:
 		_environment_test_add_option(environment_test_scenario_option, "Usual room scenario", "__default")
 	_environment_test_add_option(environment_test_scenario_option, "Base / No Scenario", "__none")
-	for scenario_value in library.scenarios_for_archetype(archetype_id):
+	for scenario_value in environment_test_scenarios_by_venue.get(archetype_id, []):
 		if typeof(scenario_value) != TYPE_DICTIONARY:
 			continue
 		var scenario: Dictionary = scenario_value
@@ -12775,7 +12785,7 @@ func _sync_environment_test_layer_to_scenario() -> void:
 	)
 	var exact_scenario := scenario_id not in ["__default", "__none"]
 	if exact_scenario:
-		_environment_test_select_id(environment_test_layer_option, str(library.scenario(scenario_id).get("layer_id", "")))
+		_environment_test_select_id(environment_test_layer_option, str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")))
 	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
 	var layers := JsonCoerceScript._copy_dict(library.environment_archetype(archetype_id).get("layers", {}))
 	environment_test_layer_option.disabled = layers.is_empty() or (exact_scenario and _environment_test_placement_pass_active())
@@ -12810,7 +12820,7 @@ func _environment_test_current_layout_environment() -> Dictionary:
 	)
 	var layer_id := _environment_test_selected_id(environment_test_layer_option)
 	if scenario_id not in ["__default", "__none"]:
-		layer_id = str(library.scenario(scenario_id).get("layer_id", layer_id)).strip_edges()
+		layer_id = str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", layer_id)).strip_edges()
 	return _environment_test_layout_environment(archetype_id, layer_id, scenario_id)
 
 
@@ -12819,7 +12829,7 @@ func _environment_test_status_prefix(saved: bool) -> String:
 
 
 func _environment_test_scenario_name(scenario_id: String) -> String:
-	var scenario := library.scenario(scenario_id)
+	var scenario: Dictionary = environment_test_scenarios_by_id.get(scenario_id, {})
 	var scenario_name := str(scenario.get("display_name", scenario.get("name", ""))).strip_edges()
 	return scenario_name if not scenario_name.is_empty() else scenario_id.replace("_", " ").capitalize()
 
@@ -12870,7 +12880,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 	var floor_id := _environment_test_selected_id(environment_test_layer_option)
 	for index in environment_test_scenario_option.item_count:
 		var id := str(environment_test_scenario_option.get_item_metadata(index))
-		var mismatch := not placement_pass and not floor_id.is_empty() and id not in ["__none", "__default"] and str(library.scenario(id).get("layer_id", "")) != floor_id
+		var mismatch := not placement_pass and not floor_id.is_empty() and id not in ["__none", "__default"] and str(environment_test_scenarios_by_id.get(id, {}).get("layer_id", "")) != floor_id
 		environment_test_scenario_option.set_item_disabled(index, mismatch)
 	if environment_test_next_missing_button != null:
 		environment_test_next_missing_button.visible = placement_pass
@@ -12880,7 +12890,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 		if environment_test_status_label != null:
 			var selected_scenario_id := _environment_test_selected_id(environment_test_scenario_option, "__default")
 			if selected_scenario_id not in ["__default", "__none"]:
-				var authored_layer_id := str(library.scenario(selected_scenario_id).get("layer_id", "")).strip_edges()
+				var authored_layer_id := str(environment_test_scenarios_by_id.get(selected_scenario_id, {}).get("layer_id", "")).strip_edges()
 				var area_label := "main room" if authored_layer_id.is_empty() else _environment_test_layer_name(
 					_environment_test_selected_id(environment_test_archetype_option), authored_layer_id
 				)
@@ -12906,7 +12916,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 				)
 			)
 		elif scenario_id != "__default":
-			var scenario_layer_id := str(library.scenario(scenario_id).get("layer_id", "")).strip_edges()
+			var scenario_layer_id := str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")).strip_edges()
 			var scenario_environment := _environment_test_layout_environment(
 				archetype_id, scenario_layer_id, scenario_id
 			)
@@ -13036,9 +13046,9 @@ func _ensure_environment_test_menu_built() -> void:
 		return
 	if start_menu_stack == null:
 		return
-	_ensure_full_content_library_loaded()
 	_build_environment_test_menu()
-	_apply_accessibility_settings()
+	if accessibility_tree_transform_active:
+		_apply_accessibility_to_node(environment_test_menu, _accessibility_font_scale(), _accessibility_control_scale())
 
 
 func open_environment_test_menu() -> void:
@@ -13046,6 +13056,7 @@ func open_environment_test_menu() -> void:
 		return
 	if not show_game_library_launcher:
 		return
+	var reopening := environment_test_menu != null
 	_ensure_environment_test_menu_built()
 	if environment_test_menu == null:
 		return
@@ -13057,6 +13068,10 @@ func open_environment_test_menu() -> void:
 	var in_run := current_screen != SCREEN_START and run_state != null
 	environment_test_menu.visible = true
 	environment_test_menu.move_to_front()
+	if start_screen != null:
+		start_screen.hide()
+	if run_screen != null:
+		run_screen.hide()
 	if in_run:
 		environment_test_back_button.text = "Resume room"
 	else:
@@ -13073,7 +13088,8 @@ func open_environment_test_menu() -> void:
 		if start_menu_intro != null:
 			start_menu_intro.visible = false
 		environment_test_back_button.text = "Back to title"
-	_refresh_environment_test_identity_options()
+	if reopening:
+		_refresh_environment_test_identity_options()
 	environment_test_menu.reduced_motion = _reduce_motion_enabled()
 	var initial := environment_test_menu.initial_focus()
 	if modal_focus_scope != null:
@@ -13085,9 +13101,14 @@ func open_environment_test_menu() -> void:
 func close_environment_test_menu() -> void:
 	if environment_test_menu != null and environment_test_menu.visible:
 		environment_test_menu.visible = false
+		var resume_run := current_screen != SCREEN_START and run_state != null
+		if resume_run and run_screen != null:
+			run_screen.show()
+		elif start_screen != null:
+			start_screen.show()
 		if modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", environment_test_menu)
-		if current_screen != SCREEN_START and run_state != null:
+		if resume_run:
 			_refresh()
 			return
 	if start_menu_intro != null:

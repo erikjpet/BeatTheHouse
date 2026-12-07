@@ -293,7 +293,7 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 		host._ensure_start_menu_config_panels_built()
 		if host.show_game_library_launcher:
 			host._build_game_test_menu(stack)
-			host._build_environment_test_menu(stack)
+			host._build_environment_test_menu()
 	var portrait_scroll := ScrollContainer.new()
 	portrait_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	portrait_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO

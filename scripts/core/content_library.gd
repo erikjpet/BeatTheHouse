@@ -239,6 +239,14 @@ func load_start_menu() -> Dictionary:
 	return {"environment_archetypes": environment_archetypes, "content_groups": content_groups, "challenges": challenges}
 
 
+# The timetable needs authored names and floor IDs. Sequence overlays and the
+# other gameplay packs are resolved by the normal room-entry path on boarding.
+func environment_test_scenario_catalog() -> Dictionary:
+	if _fully_loaded or not environment_scenarios.is_empty():
+		return environment_scenarios
+	return _load_dictionary(ENVIRONMENT_SCENARIOS_PATH, true)
+
+
 func is_fully_loaded() -> bool:
 	return _fully_loaded
 
