@@ -2499,6 +2499,8 @@ static func game_hook_interactable_objects(host: Variant, apply_failure_lock: bo
 				action_data["hook_id"] = hook_id
 				if str(action_data.get("id", "")) in ["redeem_pull_tab_winners", "redeem_scratch_winners"]:
 					action_data["payout_ready"] = bool(hook.get("recovery", false))
+					action_data["payout_amount"] = int(hook.get("payout_amount", 0))
+					action_data["payout_currency"] = str(hook.get("payout_currency", "cash"))
 				action_data["object_type"] = object_type
 				enriched_actions.append(action_data)
 			objects.append(host._make_interactable_object({

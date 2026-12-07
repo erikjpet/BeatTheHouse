@@ -3107,6 +3107,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	var badge := "BARRED" if barred else "COUNT %+d" % int(table.get("recorded_running_count", 0))
 	return {
 		"runtime_state": {
+			"can_play": not barred,
 			"hands_played": int(table.get("hands_played", 0)),
 			"shoe_remaining": shoe_remaining,
 			"deck_count": int(table.get("deck_count", 6)),

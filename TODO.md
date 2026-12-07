@@ -2,6 +2,8 @@
 
 ## Room labels
 
+- [x] Compare room actions using live funds, Heat, equipment, open objectives and scouted routes. Show up to two distinct useful options in the existing room labels.
+
 - [x] Choose the ambient room label from carried gear, payable winners and available run objectives.
 
 ## Environment test mode

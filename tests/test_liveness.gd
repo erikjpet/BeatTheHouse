@@ -275,12 +275,57 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 		push_error("A claimable card did not identify the Cage and its counter.")
 		return false
 	ready.merge({"players_card_can_claim": false, "grand_casino_atm_debt": 21}, true)
-	if not opportunities.for_run(run, ready).is_empty():
+	if opportunities.for_run(run, ready).has("travel:grand_casino_cage"):
 		push_error("A blocked claim suggested an unaffordable marker payment.")
 		return false
 	run.bankroll = 21
 	var payment: Dictionary = opportunities.for_run(run, ready)
 	if not payment.has("casino_fixture:cage_atm") or payment.has("casino_fixture:cage_counter"):
 		push_error("A funded marker did not point to repayment before the card claim.")
+		return false
+	# Neither offer has a known content ID. Ranking follows the live terms.
+	var tip := {"object_id": "event:shift_work", "object_type": "event", "source_id": "shift_work", "label": "Odd job",
+		"available_actions": [{"id": "inspect_event_choices", "label": "Talk"}], "focus_point": {"x": 0.2, "y": 0.4}}
+	var rest := {"object_id": "service:quiet_seat", "object_type": "service", "source_id": "quiet_seat", "label": "Quiet seat",
+		"available_actions": [{"id": "use_service_hook", "label": "Rest"}], "focus_point": {"x": 0.6, "y": 0.4}}
+	var choice := {"enabled": true, "consequences": {"bankroll_delta": 14, "suspicion_delta": 1}}
+	var offers := {"event_options": [{"id": "shift_work", "choices": [choice]}],
+		"service_options": [{"id": "quiet_seat", "enabled": true, "deltas": {"bankroll_delta": -2, "suspicion_delta": -12}}],
+		"interactable_objects": [tip, rest, game, shop]}
+	run.bankroll = 8
+	run.suspicion["level"] = 0
+	run.add_item("xray_glasses")
+	canvas.call("render_environment_snapshot", view_model.environment_snapshot(run, offers))
+	if canvas.room_landmark_id != tip.object_id or canvas.room_alternative_id != game.object_id:
+		push_error("Cash pressure and carried gear did not surface two distinct available plays.")
+		return false
+	run.suspicion["level"] = 90
+	canvas.call("render_environment_snapshot", view_model.environment_snapshot(run, offers))
+	if canvas.room_landmark_id != rest.object_id:
+		push_error("High Heat did not change which of the same room actions was most useful.")
+		return false
+	choice["effects_hidden"] = true
+	run.suspicion["level"] = 0
+	offers.service_options[0].enabled = false
+	canvas.call("render_environment_snapshot", view_model.environment_snapshot(run, offers))
+	if canvas.room_landmark_id != game.object_id or not canvas.room_alternative_id.is_empty():
+		push_error("A private payoff or unavailable service still influenced the room labels.")
+		return false
+	run.current_environment["game_ids"] = []
+	var route := {"id": "near", "label": "Roadside Bar", "enabled": true, "cost": 1,
+		"preview": {"level": "full", "game_ids": ["pull_tabs"]}}
+	offers["travel_choices"] = [route]
+	var scouted: Dictionary = opportunities.for_run(run, {}, offers)
+	route.preview.level = "partial"
+	if scouted.get("map_destination") != "Roadside Bar" or opportunities.for_run(run, {}, offers).has("map_destination"):
+		push_error("Travel suggestions did not respect the player's scouting information.")
+		return false
+	var slot := {"source_id": "slot", "runtime_state": {"slot_free_spins": 2}}
+	if opportunities.action_priority(slot, {"id": "enter_game"}, {"game:slot": -1}) < opportunities.MIN_SUGGESTION:
+		push_error("An earned play was discarded because a new wager was unaffordable.")
+		return false
+	slot.runtime_state.slot_free_spins = 0
+	if opportunities.action_priority(slot, {"id": "enter_game"}, {"game:slot": -1}) >= 0:
+		push_error("A depleted fixture continued offering an unaffordable play.")
 		return false
 	return true

@@ -106,6 +106,8 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 		"short_description": "Turns the room's winning scratchers into cash.",
 		"enabled": true,
 		"recovery": payout > 0,
+		"payout_amount": payout,
+		"payout_currency": "cash",
 		"action_summary": "Cash %d winner%s for $%d." % [winners, "" if winners == 1 else "s", payout] if winners > 0 else "No scratched winners to cash.",
 		"effect_summary": "$%d waits at the counter." % payout if payout > 0 else "Scratch a winner, then bring it here.",
 		"risk_summary": "Large prizes draw the counter staff's attention.",

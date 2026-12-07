@@ -6350,6 +6350,7 @@ func _dialogue_choice_views(dialogue_id: String, node: Dictionary) -> Array:
 			"dialogue_id": dialogue_id,
 			"consequences": effects,
 			"check": JsonCoerceScript._copy_dict(effects.get("check", {})),
+			"effects_hidden": bool(choice.get("effects_hidden", false)),
 			"consequence_summary": "Hidden" if bool(choice.get("effects_hidden", false)) else _event_choice_consequence_summary({"consequences": effects}),
 			"requires_confirm": _event_choice_requires_confirmation({"consequences": effects}),
 			"enabled": bool(requirement.get("enabled", true)),

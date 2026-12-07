@@ -305,6 +305,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		"coin_pusher_busy": busy,
 		"staff_watch": bool(machine.get("staff_watch_memory", false)),
 		"runtime_state": {
+			"can_play": not locked and not busy,
 			"active": locked or busy,
 			"status_label": "LOCKED" if locked else "OCCUPIED" if busy else "",
 		},

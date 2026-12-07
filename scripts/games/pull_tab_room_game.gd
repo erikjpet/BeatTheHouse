@@ -80,6 +80,8 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 		"short_description": "Turns the room's winning tabs into %s." % account_noun,
 		"enabled": true,
 		"recovery": pending_payout > 0,
+		"payout_amount": pending_payout,
+		"payout_currency": wager_currency,
 		"action_summary": "Redeem %d winner%s for %s." % [winner_count, "" if winner_count == 1 else "s", payout_text] if winner_count > 0 else "No winning tabs to redeem.",
 		"effect_summary": "Pending payout %s." % payout_text if pending_payout > 0 else "Sort winners here before redeeming.",
 		"risk_summary": _redemption_risk_summary(machine, run_state),
