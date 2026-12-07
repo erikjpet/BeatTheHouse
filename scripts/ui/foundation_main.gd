@@ -911,6 +911,8 @@ func _ready() -> void:
 	})
 	_initialize_perf_telemetry()
 	_install_web_lifecycle_callbacks()
+	if OS.has_feature("web") and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'"):
+		_start_room_reading_trial.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -13310,7 +13312,18 @@ func _refresh_environment_test_session_with_random_seed() -> Dictionary:
 	return result
 
 
-func start_environment_test_session() -> Dictionary:
+func _start_room_reading_trial() -> void:
+	_ensure_environment_test_menu_built()
+	if not _environment_test_select_id(environment_test_archetype_option, "house"):
+		return
+	_refresh_environment_test_identity_options()
+	_environment_test_select_id(environment_test_scenario_option, "__none")
+	_environment_test_select_id(environment_test_layer_option, "")
+	environment_test_seed_input.text = "ROOM-READING"
+	start_environment_test_session(true)
+
+
+func start_environment_test_session(room_reading_trial: bool = false) -> Dictionary:
 	if _crt_practice_active():
 		return {"ok": false, "errors": ["Exit the practice console before opening Environment Library."]}
 	if not show_game_library_launcher:
@@ -13341,6 +13354,10 @@ func start_environment_test_session() -> Dictionary:
 	var candidate := RunState.new()
 	var domain_seed := "ENVIRONMENT-PRACTICE-v1:%s" % visible_seed
 	var modifiers := {"environment_practice": true}
+	if room_reading_trial:
+		modifiers["tutorial_environment_overrides"] = {"house": {"home_profile": {
+			"starting_items": 1, "starting_item_pool": ["bag"], "starting_containers": [],
+		}}}
 	if scenario_id not in ["__default", "__none"]:
 		modifiers["scenario_pins"] = {archetype_id: scenario_id}
 	candidate.start_new(domain_seed, RunState.custom_challenge("environment_practice", domain_seed, modifiers))

@@ -180,8 +180,8 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 			return false
 		canvas.call("_set_hovered_object", offer["id"])
 		if canvas.call("_scene_object_cues_visible", offer) or not canvas.call("_selected_object_info").is_empty() \
-			or canvas.tooltip_text.is_empty():
-			push_error("Hover should identify the object while keeping the full card closed.")
+			or not (canvas.call("_room_caption_rect", offer["id"]) as Rect2).has_area():
+			push_error("Pointing should identify the object while keeping the full card closed.")
 			return false
 		canvas.call("set_selected_object", offer["id"])
 		var other_id: String = str(machine["object_id"] if record != machine else item["object_id"])

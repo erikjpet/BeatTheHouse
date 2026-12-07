@@ -109,6 +109,14 @@ func _draw() -> void:
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
 		PixelSceneCanvas.RoomObjectGuide.draw(self, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
+		if room.showing_room_names() or Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var font := get_theme_default_font()
+			var text := "Swap Table · Browse"
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
+			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
+			draw_rect(plate, PixelSceneCanvas.RoomObjectGuide.INK)
+			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 
 func _shape(points: Array, tint: Color) -> void:

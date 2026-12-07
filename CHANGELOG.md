@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Show where room exits lead. Point at an object or turn on Names to see what it does before selecting it.
+
 - Scratch saved tickets on the home mat, then talk to Sal at the pawn shop.
   Sal pays 1 gold per $25 through $5,000, rounded up. A $10,000 win pays
   225 gold, a $15,000 win pays 250 and the $100,000 Golden Vault pays the
