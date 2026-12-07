@@ -350,6 +350,7 @@ func _run() -> void:
 		mat._select(mat.ids.size()+mat.wrappers.keys().find(booster_id))
 		check(mat.selected_wrapper==booster_id and mat.seal.visible,"Selecting a booster did not put its seal on the mat")
 		if mat.lift and mat.lift.is_running(): await mat.lift.finished
+		check(not mat.seal.hint.visible and mat.seal.hint_timer.wait_time==10.0 and not mat.seal.hint_timer.is_stopped(),"The idle opening hint must wait ten seconds")
 		await capture("booster-mat",mat)
 		var generation: int = mat.wrapper_generation
 		var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
@@ -360,6 +361,7 @@ func _run() -> void:
 		await trace_pack(mat,PackedVector2Array([Vector2(0.82,0.65),Vector2(0.82,0.15)]))
 		check(mat.seal.fraction==0 and cargo.has(booster_id),"The booster opened through its side panel")
 		drag_seal(mat,0.4,false)
+		check(not mat.seal.hint.visible and mat.seal.hint_timer.time_left>9.0,"Peeling did not reset the idle hint")
 		var partial: float = mat.seal.fraction
 		await create_timer(0.3).timeout
 		check(partial>0 and partial<1 and mat.seal.fraction==partial and cargo.has(booster_id),"A released lid continued opening itself")

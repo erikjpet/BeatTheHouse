@@ -230,8 +230,8 @@ func grip_from_hand(id: int, window_point: Vector2, uv: Vector2) -> void:
 func _input(event: InputEvent) -> void:
 	if not held_from_hand: return
 	var mouse := pointer==MOUSE
-	var move := (mouse and event is InputEventMouseMotion) or (event is InputEventScreenDrag and event.index==pointer)
-	var up := (mouse and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventScreenTouch and event.index==pointer and not event.pressed)
+	var move: bool = (mouse and event is InputEventMouseMotion) or (event is InputEventScreenDrag and event.index==pointer)
+	var up: bool = (mouse and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventScreenTouch and event.index==pointer and not event.pressed)
 	if not move and not up: return
 	get_viewport().set_input_as_handled()
 	var point: Vector2 = origin+event.position-hand_grip_start
