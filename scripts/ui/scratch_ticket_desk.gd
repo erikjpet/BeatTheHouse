@@ -43,7 +43,7 @@ var shelf_selection_is_bag := false
 var ticket_box_page := 0
 var product_shelf_page := 0
 var discovery_queue: Array[Dictionary] = []
-var discovery_layer: CanvasLayer
+var discovery_layer: PanelContainer
 var retire_id := ""
 
 func install(app, header: HBoxContainer) -> void:
@@ -407,16 +407,16 @@ func announce_discoveries(discoveries: Array) -> void:
 func _next_discovery() -> void:
 	if discovery_queue.is_empty(): return
 	var parent: Node = mat if mat != null and mat.visible else self if visible else host
-	var layer := CanvasLayer.new()
-	discovery_layer = layer
-	layer.layer = 110
-	parent.add_child(layer)
 	var panel := PanelContainer.new()
+	discovery_layer = panel
+	panel.set_as_top_level(true)
+	panel.z_as_relative = false
+	panel.z_index = 4095
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(panel)
+	parent.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	panel.offset_right = -12
-	panel.offset_left = -minf(392, layer.get_viewport().get_visible_rect().size.x - 12)
+	panel.offset_left = -minf(392, panel.get_viewport_rect().size.x - 12)
 	panel.offset_top = 12
 	var plate := CollectionStyle.plate(Color("#eee2c4"), Color("#b39866"), 12)
 	plate.set_content_margin(SIDE_TOP, 10)
@@ -449,7 +449,7 @@ func _next_discovery() -> void:
 		arrival.tween_property(panel, "modulate:a", 1.0, 0.20)
 		thumbnail.animate(discovery.ticket, false)
 	get_tree().create_timer(5.5).timeout.connect(func():
-		if is_instance_valid(layer): layer.queue_free()
+		if is_instance_valid(panel): panel.queue_free()
 		discovery_layer = null
 		_next_discovery())
 

@@ -12,6 +12,8 @@
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.
 
+- [x] Show the discovery slip with the same top-level control used by the HUD so the Web build can load the ticket desk.
+
 - [x] Show a set’s standard and foil editions together and fit the full ticket shelf in one gallery. Keep discovery slips brief and clip wrapper reflections to the printed artwork.
 
 - [x] Hang prints in the walnut wall frame and file each series in its illustrated master binder. Both displays animate the physical copy and respect Reduce Motion.
