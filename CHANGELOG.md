@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Use the scratch-ticket machine in its casino room. The cabinet holds the queue controls, scratch mat, payout button, ticket tray and delivery display.
 - Keep the Punchline’s room interactions and exit usable when midnight passes at Vince’s Swap Table.
 - Watch the ticket machine load each delivered print into its slot and see a receipt when a shipment is empty or the cabinet is full.
 - Show where room exits lead. Point at an object or turn on Names to see what it does before selecting it.
