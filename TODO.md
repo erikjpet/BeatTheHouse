@@ -19,18 +19,26 @@
 
 - [ ] Mount the ticket shelf in each home and let players scratch tickets straight from an opened pack.
 
+- [x] Give the five pack-exclusive scratch games their own reveal symbols, prize keys and play-field artwork.
+
 - [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.
 
 - [x] On Continue, clear fully revealed blanks and stale copies from the wallet. Show the prize on unpaid winners at Vince’s table.
 
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
-- [x] Give the vending queue a quiet Heat-meter pulse for every five Heat gained.
+- [x] Show each five Heat gained in line with an amber pulse on the vending cabinet and Heat meter.
 - [x] Reload scratch tickets from the cabinet’s internal cassette and show queue Heat through its security camera and alarm.
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
 
 - [x] Let players peek and reseal packs, slip the sleeve off bundles, and get idle opening hints on larger scratch-mat boxes.
+- [x] Add **Audition pack and scratch sounds** under Developer settings. The replayable Roadside pack opens onto the same blank 2-fer. Its foil follows the advancing seam, and coin friction follows freshly removed coating. [Playable scene](scenes/roadside_foley.tscn)
+- [x] Add the bundle and booster to the same mat. Slide the sleeve from either end, or peel the red seal and regrip the front rim to lift the box lid. Replay repeats the selected package and its contents.
+- [x] Mix the Roadside opening against the Gas Station Casino theme. Compare common, single-foil, and double-foil seams, and hear each printed foil when its face appears. Repeated contacts cycle through three material takes.
+- [x] Replace the hollow impacts with card and wrapper foley. Sound a high call for a standout pull and a separate return cue for ahead, even, or behind the package cost. Keep the original price through nested packs and replace each scratched print's quote with its revealed prize.
+- [x] Restore the paper recordings' midrange in the Roadside audition at matched level, from the foil tear and scratch through the sleeve, seal, and lid.
+
 - [x] Explain Vince’s restock trip on his chair, show when each wrapper first loses sealed resale, and show how the actual inbound fare affects a trade’s break-even price.
 
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.

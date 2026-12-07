@@ -3,6 +3,9 @@ extends Control
 signal seal_broken
 signal put_back
 signal foil_crinkled
+signal foil_advanced(distance: float)
+signal wrapper_advanced(previous: float, current: float)
+signal grip_released
 signal sleeve_slipped
 signal instructions_changed
 
@@ -140,6 +143,8 @@ func _reform_to(value: float) -> void:
 
 
 func release_grip() -> void:
+	if pointer != NO_POINTER:
+		grip_released.emit()
 	held_from_display = false
 	if sleeve_snap: sleeve_snap.kill()
 	sleeve_snap = null
@@ -192,6 +197,7 @@ func _expose() -> bool:
 func _advance(value: float) -> void:
 	if fraction >= 1.0: return
 	if value<=fraction: return
+	var previous := fraction
 	var reached_half := tear!=null and fraction<TAMPER_AT and value>=TAMPER_AT
 	var reveals_finish := value>=1.0 if tear else (value>Wrapper.PEEL_END if style.seam=="booster" else value>0.0)
 	if reveals_finish and not _expose():
@@ -205,6 +211,8 @@ func _advance(value: float) -> void:
 		if fraction<0.84 and value>=0.84: sleeve_slipped.emit()
 	fraction = clampf(maxf(fraction,value),0,1)
 	if fraction>=0.99999: fraction = 1.0
+	if not tear:
+		wrapper_advanced.emit(previous,fraction)
 	if reached_half and fraction<1.0:
 		accessibility_description = instructions()
 		instructions_changed.emit()
@@ -281,7 +289,9 @@ func _drag(id: int, point: Vector2) -> void:
 		if sleeve_side==0 and absf(travel)<0.018: return
 		sleeve_side = int(signf(travel))
 		if absf(travel)<fraction:
+			var previous := fraction
 			fraction = absf(travel)
+			wrapper_advanced.emit(previous,fraction)
 			queue_redraw()
 		else: _advance(absf(travel))
 	elif start_fraction<Wrapper.PEEL_END:
@@ -295,6 +305,8 @@ func _cut_to(uv: Vector2) -> void:
 	var last := tear.tip
 	var had_cut := tear.has_cut
 	tear.extend(uv)
+	if tear.tip != last:
+		foil_advanced.emit(absf(tear.tip.x-last.x))
 	if not had_cut and tear.has_cut:
 		accessibility_description = instructions()
 		instructions_changed.emit()

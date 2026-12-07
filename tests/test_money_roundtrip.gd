@@ -600,9 +600,11 @@ func _check_queue_heat_feedback() -> void:
 	overlay.cancel()
 	hud.cancel_heat_feedback()
 	var start := run.suspicion_level()
+	var cabinet: Dictionary
 	for second in range(1, 5):
 		app.current_game.call("advance_line", run, run.current_environment, 1.0, true, second * 1000)
-		if run.suspicion_level() != start + second or overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_active:
+		cabinet = app.current_game.surface_state(run, run.current_environment)
+		if cabinet.queue_heat_pulse_msec >= 0 or run.suspicion_level() != start + second or overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_active:
 			_fail(GAME, "waiting should add one Heat quietly on second %d" % second)
 			return
 	app._prepare_foundation_run_save()
@@ -610,15 +612,20 @@ func _check_queue_heat_feedback() -> void:
 		return
 	run = app.run_state
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 5000)
-	if run.suspicion_level() != start + 5 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
-		_fail(GAME, "the fifth queue Heat after Continue should pulse only the meter")
+	cabinet = app.current_game.surface_state(run, run.current_environment)
+	if cabinet.queue_heat_pulse_msec < 0 or run.suspicion_level() != start + 5 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
+		_fail(GAME, "the fifth queue Heat after Continue should light the cabinet and meter")
 		return
 	hud.cancel_heat_feedback()
+	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
+	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
 	app.current_game.call("advance_line", run, run.current_environment, 4.0, true, 9000)
-	if run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
+	cabinet = app.current_game.surface_state(run, run.current_environment)
+	if cabinet.queue_heat_pulse_msec >= 0 or run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
 		_fail(GAME, "seconds six through nine should add Heat quietly")
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 10000)
-	if run.suspicion_level() != start + 10 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
+	cabinet = app.current_game.surface_state(run, run.current_environment)
+	if cabinet.queue_heat_pulse_msec < 0 or run.suspicion_level() != start + 10 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
 		_fail(GAME, "the second five queue Heat should pulse the meter again")
 
 

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="80" viewBox="0 0 384 80">
+  <title>Last Call reveal dies</title>
+  <g id="clover" transform="translate(0)">
+    <path d="M12 21Q32 5 48 16Q72 3 83 24L77 53L54 70L27 68L12 48Z" fill="#302338" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M46 33C31 8 17 18 20 31Q22 40 39 41Q14 42 20 54Q26 66 45 49Q45 58 38 65M49 47Q65 66 74 53Q81 41 57 40Q80 32 71 21Q61 11 49 32" fill="none" stroke="#302338" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M46 33C31 8 17 18 20 31Q22 40 39 41Q14 42 20 54Q26 66 45 49Q45 58 38 65M49 47Q65 66 74 53Q81 41 57 40Q80 32 71 21Q61 11 49 32" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M46 33C31 8 17 18 20 31Q22 40 39 41Q14 42 20 54Q26 66 45 49Q45 58 38 65M49 47Q65 66 74 53Q81 41 57 40Q80 32 71 21Q61 11 49 32" fill="none" stroke="#fff4d6" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="49" cy="40" r="4" fill="#ef759e" stroke="none" stroke-width="1"/>
+  </g>
+  <g id="bell" transform="translate(96)">
+    <path d="M12 61L20 49Q20 27 41 22L45 16H53L58 22Q77 26 78 50L86 58L81 66H17Z" fill="#302338" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="49" cy="16" r="5" fill="#ef759e" stroke="#302338" stroke-width="3"/>
+    <path d="M21 50Q23 25 48 25Q72 25 75 50M17 55H80" fill="none" stroke="#302338" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M21 50Q23 25 48 25Q72 25 75 50M17 55H80" fill="none" stroke="#ef759e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M21 50Q23 25 48 25Q72 25 75 50M17 55H80" fill="none" stroke="#fff4d6" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M32 44Q34 34 42 32" fill="none" stroke="#fff4d6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M23 63H73" fill="none" stroke="#8ce2cf" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M13 27L7 22M79 27L87 20" fill="none" stroke="#302338" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="star" transform="translate(192)">
+    <path d="M51 6L60 25L78 14L74 31L92 37L73 48L77 68L58 58L46 75L39 56L18 64L24 46L5 39L24 32L21 14L40 24Z" fill="#302338" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M50 14L58 33L78 34L62 46L66 64L49 53L32 62L36 44L21 33L42 32Z" fill="none" stroke="#302338" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M50 14L58 33L78 34L62 46L66 64L49 53L32 62L36 44L21 33L42 32Z" fill="none" stroke="#ef759e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M50 14L58 33L78 34L62 46L66 64L49 53L32 62L36 44L21 33L42 32Z" fill="none" stroke="#fff4d6" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M45 40L50 34L54 42" fill="none" stroke="#8ce2cf" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="twofer" transform="translate(288)">
+    <path d="M9 26L25 12L79 17L89 32L83 58L65 68L12 58L5 44Z" fill="#302338" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M14 33L28 20L75 24L81 34M14 50L65 61L77 53" fill="none" stroke="#8ce2cf" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#302338" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#ef759e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#fff4d6" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="22" cy="39" r="2" fill="#fff4d6" stroke="none" stroke-width="1"/>
+    <circle cx="75" cy="42" r="2" fill="#fff4d6" stroke="none" stroke-width="1"/>
+  </g>
+</svg>

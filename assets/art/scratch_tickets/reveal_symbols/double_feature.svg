@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="80" viewBox="0 0 384 80">
+  <title>Double Feature reveal dies</title>
+  <g id="clover" transform="translate(0)">
+    <path d="M39 68Q52 53 45 44Q18 65 15 44Q14 36 31 33Q15 15 30 12Q43 9 49 25Q58 5 73 14Q83 23 65 35Q89 40 76 53Q67 62 54 49Q55 64 46 71Z" fill="#c04c36" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M35 66Q50 51 43 42Q15 60 13 42Q12 34 30 31Q14 13 29 10Q42 7 48 23Q57 3 71 12Q81 21 63 33Q85 38 74 50Q65 59 52 47Q52 63 43 69Z" fill="#26313d" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M24 16L42 31M30 15L43 26M60 16L53 28M65 18L56 29M23 42L39 37M26 47L38 41M60 40L70 46M58 43L66 49" fill="none" stroke="#fff0c9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="48" cy="35" r="6" fill="#fff0c9" stroke="none" stroke-width="1"/>
+    <circle cx="48" cy="35" r="3" fill="#c04c36" stroke="none" stroke-width="1"/>
+  </g>
+  <g id="bell" transform="translate(96)">
+    <path d="M12 52Q22 46 25 27Q30 12 44 15L48 10L56 12L55 18Q71 19 72 40L83 53L79 61L58 63Q54 77 45 70L41 65L16 64Z" fill="#c04c36" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 53Q20 47 23 28Q28 12 42 13L45 8L54 10L52 16Q70 18 70 38L80 51L76 58Q40 64 11 59Z" fill="#26313d" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M24 47Q29 21 38 20M31 44Q34 24 40 23M17 55Q43 58 72 52" fill="none" stroke="#fff0c9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M38 61Q47 78 56 61Z" fill="#26313d" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M72 22L81 15M75 28L87 24" fill="none" stroke="#26313d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="star" transform="translate(192)">
+    <path d="M4 65L42 32L8 44L41 21L15 22L58 12L90 33L68 62L34 70L49 52Z" fill="#c04c36" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M51 4L61 27L87 29L67 45L72 72L51 58L28 70L34 46L14 29L41 27Z" fill="#26313d" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M52 13L55 34L75 32L55 42L65 59L49 47L37 57L43 40L28 33L48 34Z" fill="#fff0c9" stroke="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M6 57L24 49M12 64L26 56" fill="none" stroke="#26313d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="twofer" transform="translate(288)">
+    <path d="M9 31L61 9L78 46L26 70L20 62Q25 53 15 52Z" fill="#c04c36" stroke="#26313d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M22 22L87 24L86 36Q76 43 86 48L84 64L20 61L19 49Q30 42 20 35Z" fill="#fff0c9" stroke="#26313d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M28 27L77 29M27 56L77 59M75 33V36M75 40V43M74 48V52" fill="none" stroke="#c04c36" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M31 29 Q31 16 46 15 Q63 14 65 28 Q66 35 55 43 L40 55 65 55" fill="none" stroke="#26313d" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M33 31Q34 21 43 20" fill="none" stroke="#c04c36" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>

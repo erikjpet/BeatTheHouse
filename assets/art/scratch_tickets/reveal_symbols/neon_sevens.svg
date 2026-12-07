@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="418" height="56" viewBox="0 0 418 56">
+  <title>Neon Sevens reveal dies</title>
+  <g id="digit-0" transform="translate(0)">
+    <path d="M11 7H29L33 12L27 44L22 48H6L3 43L9 12Z" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 7H29L33 12L27 44L22 48H6L3 43L9 12Z" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M11 7H29L33 12L27 44L22 48H6L3 43L9 12Z" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-1" transform="translate(38)">
+    <path d="M13 17L26 8L19 48" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M13 17L26 8L19 48" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M13 17L26 8L19 48" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-2" transform="translate(76)">
+    <path d="M8 14L14 8H30L32 13L30 23L25 27H13L7 33L4 47H28" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M8 14L14 8H30L32 13L30 23L25 27H13L7 33L4 47H28" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M8 14L14 8H30L32 13L30 23L25 27H13L7 33L4 47H28" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-3" transform="translate(114)">
+    <path d="M9 12L15 8H30L32 12L29 23L23 27H15M23 27L28 31L25 43L20 47H5" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9 12L15 8H30L32 12L29 23L23 27H15M23 27L28 31L25 43L20 47H5" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9 12L15 8H30L32 12L29 23L23 27H15M23 27L28 31L25 43L20 47H5" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-4" transform="translate(152)">
+    <path d="M27 47L34 8M21 9L6 31H33" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M27 47L34 8M21 9L6 31H33" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M27 47L34 8M21 9L6 31H33" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-5" transform="translate(190)">
+    <path d="M33 8H13L8 27H26L29 31L26 43L21 47H5" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M33 8H13L8 27H26L29 31L26 43L21 47H5" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M33 8H13L8 27H26L29 31L26 43L21 47H5" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-6" transform="translate(228)">
+    <path d="M30 8H16L10 14L4 42L8 47H23L28 43L30 30L26 26H10" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M30 8H16L10 14L4 42L8 47H23L28 43L30 30L26 26H10" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M30 8H16L10 14L4 42L8 47H23L28 43L30 30L26 26H10" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-7" transform="translate(266)">
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-8" transform="translate(304)">
+    <path d="M13 8H28L32 12L29 22L23 27H12L7 23L9 13ZM12 27L6 32L4 43L9 47H22L27 43L29 32L24 27" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M13 8H28L32 12L29 22L23 27H12L7 23L9 13ZM12 27L6 32L4 43L9 47H22L27 43L29 32L24 27" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M13 8H28L32 12L29 22L23 27H12L7 23L9 13ZM12 27L6 32L4 43L9 47H22L27 43L29 32L24 27" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="digit-9" transform="translate(342)">
+    <path d="M29 27H12L8 22L10 13L16 8H29L33 12L27 41L20 47H8" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M29 27H12L8 22L10 13L16 8H29L33 12L27 41L20 47H8" fill="none" stroke="#8ce2cf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M29 27H12L8 22L10 13L16 8H29L33 12L27 41L20 47H8" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="special-seven" transform="translate(380)">
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#302338" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#ef759e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7 9H34L16 47M13 28H28" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M3 26L4 22L5 26L8 27L5 28L4 32L3 28L0 27Z" fill="#fff4d6"/>
+  </g>
+</svg>

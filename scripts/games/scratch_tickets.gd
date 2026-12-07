@@ -93,6 +93,7 @@ const CROSSWORD_PUZZLE_CYCLE := 140
 const CROSSWORD_LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 var _alarm_run_id := 0
 var _alarm_tick_msec := -1
+var _queue_heat_pulse_msec := -1
 var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
 
@@ -109,6 +110,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	machine.erase("restock_started_msec")
 	_alarm_tick_msec = -1
+	_queue_heat_pulse_msec = -1
 	machine["watched_restock"] = int(machine.get("restock_cursor_absolute_minute", -1))
 	if str(machine.get("line","")).is_empty():
 		machine.line = "behind" if _vince_first(machine) else "front"
@@ -125,6 +127,10 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	result["scratch_stock_available"] = _stock_total(machine)
 	result["scratch_scalper_present"] = bool(machine.get("scalper_present", false))
 	return result
+
+
+func present_queue_heat_pulse(now_msec: int) -> void:
+	_queue_heat_pulse_msec = now_msec
 
 
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
@@ -153,6 +159,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		dispense_offset = clampi(dispense_duration_msec - roundi(remaining * 1000), 0, dispense_duration_msec)
 		dispense_start = GameModule.deterministic_time_msec(run_state, ui_state)
 	var last_file_id := str(machine.get("last_file_id", ""))
+	var queue_alarm := run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty()
 	var reduce_motion := _reduce_motion_enabled(ui_state)
 	var compact_mode := _small_screen_enabled(ui_state)
 	var compact_tab := str(ui_state.get("scratch_compact_tab", "ticket" if not active_ticket.is_empty() else "machine"))
@@ -194,7 +201,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"restock_started_msec": int(machine.get("restock_started_msec", -1)) if int(ui_state.get("scratch_settled_restock", -1)) != int(machine.get("watched_restock", -1)) else -1,
 		"feeder_ready": bool(machine.get("feeder_ready", false)),
 		"queue_heat": run_state.suspicion_level() if run_state != null else 0,
-		"alarm_tick_msec": _alarm_tick_msec if run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty() else -1,
+		"alarm_tick_msec": _alarm_tick_msec if queue_alarm else -1,
+		"queue_heat_pulse_msec": _queue_heat_pulse_msec if queue_alarm else -1,
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -333,6 +341,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if position == "checkout":
 				return GameModule.surface_command({"message": "Collect your tickets from the tray."})
 			_alarm_tick_msec = -1
+			_queue_heat_pulse_msec = -1
 			machine["observed_boundary"] = int(machine.get("delivery_boundary", -1))
 			machine["line"] = ("behind" if _vince_first(machine) else "front") if position.is_empty() else ""
 			_write_machine_state(environment, machine, run_state, false)
