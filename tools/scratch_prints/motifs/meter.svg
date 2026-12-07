@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" width="320" height="160">
+<!-- Forecourt pump, hose, odometer drums and base cast in three inks. -->
+<path fill="#dc5534" d="M28 145 185 116l97 15-166 26z"/>
+<path fill="#182c29" d="M81 130V62q0-12 12-16l12-3V32q0-17 17-21h55q17 1 18 17v17q17 6 17 22l-4 58 8 8v7l-113 12-27-8v-9z"/>
+<path fill="#738c71" d="M113 32q0-13 12-14h48q11 0 13 10v15l-73 4z"/>
+<path fill="#f3dfb8" d="m123 35 12-12 10 6 8-10 17 9-4 5-13-5-11 9-8-6-8 8z"/>
+<path fill="#f3dfb8" d="m92 61 10-7 85-5 13 8-4 65-94 12-13-7z"/>
+<path fill="#182c29" d="m102 65 84-7-1 36-82 9z"/><path fill="#dc5534" d="m109 71 68-6v18l-68 8z"/>
+<g fill="#f3dfb8"><path d="m113 74 15-2-1 3-9 1-1 7-5 1zm24-3 16-2-1 3-9 2-1 6-5 1zm25-3 11-1-1 4-6 1-1 6-4 1z"/></g>
+<path fill="#738c71" d="m102 109 82-9-1 16-82 11z"/><path fill="#182c29" d="m111 114 48-6v3l-48 6zm55-8 11-1-2 5-10 1z"/>
+<g fill="none" stroke-linecap="round"><path stroke="#182c29" stroke-width="10" d="M203 58q23-15 32 1c12 25-8 58-4 69 4 13 20 10 23-1 6-20-6-36 3-56"/><path stroke="#738c71" stroke-width="3" d="M208 55q20-9 24 7c7 24-10 59-2 69 10 14 25 4 25-6"/></g>
+<path fill="#182c29" d="m247 77-4-10 10-19 13-6 8 1-3 7-12 6-1 9 7-6 6 5-11 16-8 1z"/>
+<path fill="#dc5534" d="m250 67 7-12 3 1-3 9 6 3-8 8z"/><path fill="#182c29" d="m31 114 40-6v3l-43 7zm-7 9 41-7-2 3-30 5zm219 22 41-7-3 3-35 7z"/>
+</svg>

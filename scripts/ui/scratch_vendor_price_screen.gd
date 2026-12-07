@@ -87,7 +87,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 					if samples[-1].x < end: samples.append(Vector2(end, samples[-1].y))
 	_history_count = samples.size()
 	_extend_to_now()
-	accessibility_description = "Select an item to see market prices since the start of this run."
+	accessibility_description = "Inspect an item to see market prices since the start of this run."
 	if closed:
 		accessibility_description = "%s %s. Sealed market closed." % [title, caption]
 	elif not samples.is_empty():
@@ -148,7 +148,7 @@ func _draw() -> void:
 		var y := PLOT.position.y + i * PLOT.size.y / 2.0
 		draw_line(Vector2(PLOT.position.x, y), Vector2(PLOT.end.x, y), Color("#345341"))
 	if samples.is_empty() and reference.is_empty():
-		_text(Vector2(PLOT.position.x, 91), "Sealed market closed" if closed else "Select an item", 13, DIM, PLOT.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(PLOT.position.x, 91), "Sealed market closed" if closed else "Inspect an item", 13, DIM, PLOT.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		_draw_trace()
 	var age := maxi(0, minute)

@@ -2,6 +2,9 @@
 
 ## Environment test mode
 
+- [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
+- [ ] Finish five blind agent visits to the House and verify the revised exit and Storage Spot on NEXT.
+
 - [x] Choose a venue directly from the station postcard rack, adjust the trip at the counter and board the waiting bus.
 - [x] Browse the terminal departures board, print a trip ticket and board the Night Bus at the curb.
 - [x] Browse the environment catalog from the Night Bus and keep the selected trip when leaving practice.
@@ -11,6 +14,8 @@
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+- [x] Illustrate the five pack-exclusive ticket faces on reusable lottery forms. Carry the house counter mark across tickets and packaging, and keep names, inks and motifs editable.
 
 - [x] On Continue, clear fully revealed blanks and stale copies from the wallet. Show the prize on unpaid winners at Vince’s table.
 
@@ -26,7 +31,8 @@
 - [x] Add a Developer setting to place a sealed booster box from any ticket collection on the home shelf.
 
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
-- [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors.
+- [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors. Keep the last inspected item’s graph while browsing.
+- [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.
@@ -203,8 +209,6 @@ it into Now.
 - Finish the room placement pass after the new art (19 of 75 layouts saved).
 - More object spots per room.
 - Cross-system balance review before any item change ships.
-- Five first-time players try the House from a fresh start, find a way out,
-  distinguish usable objects from readable ones, and notice when one unlocks.
 - Play a run on a real phone in landscape to check touch selection and the new
   inventory icons.
 - Act 2: the hand-off from Act 1 is saved at victory; nothing else exists.

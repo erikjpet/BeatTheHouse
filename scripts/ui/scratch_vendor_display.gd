@@ -2,7 +2,6 @@ extends Control
 
 signal touch(kind: String, id: String)
 signal item_placed(id: String)
-signal price_focus_changed
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const SIZE := Vector2(1000,600)
 const TOP_MARGIN := 80.0
@@ -29,8 +28,8 @@ var away := false
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
-var price_focus_id := ""
 var keyboard_browsing := false
+var room_label_opacity := 0.0
 var click := preload("res://scripts/ui/table_click.gd").new()
 var last_prop := {}
 var restock_run: RunState
@@ -61,7 +60,6 @@ func set_browsing(value: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if value else Control.CURSOR_POINTING_HAND
 	hover = -1
-	select_price_item("")
 	click.reset()
 	last_prop = {}
 	if not value: turn_direction = 0
@@ -100,7 +98,6 @@ func _draw() -> void:
 	_wallet()
 	_trade_pile()
 	_draw_placement()
-	if browsing: _focus_price(hover)
 	if browsing and hover >= 0 and hover < hits.size():
 		var hit: Dictionary = hits[hover]
 		var bounds: Rect2 = hit.get("art_rect",hit.rect)
@@ -110,14 +107,15 @@ func _draw() -> void:
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
 		PixelSceneCanvas.RoomObjectGuide.draw(self, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
-		if room.showing_room_names() or Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
+		if room_label_opacity > 0.015:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var font := get_theme_default_font()
 			var text := "Swap Table · Browse"
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
 			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
-			draw_rect(plate, PixelSceneCanvas.RoomObjectGuide.INK)
-			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+			var accent := PixelSceneCanvas.RoomObjectGuide.tint(true, true, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
+			PixelSceneCanvas.RoomObjectGuide.draw_plate(self, plate, accent, 0.65, room_label_opacity)
+			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Color.WHITE, room_label_opacity))
 
 
 func _shape(points: Array, tint: Color) -> void:
@@ -349,17 +347,6 @@ func price_screen_rect() -> Rect2:
 	return Rect2(origin + Vector2(70, -16) * factor, Vector2(288, 170) * factor)
 
 
-func _focus_price(index: int) -> void:
-	if index >= 0 and index < hits.size() and hits[index].kind == "select":
-		select_price_item(hits[index].id)
-
-
-func select_price_item(id: String) -> void:
-	if price_focus_id != id:
-		price_focus_id = id
-		price_focus_changed.emit()
-
-
 func turn_sheet(direction: int) -> void:
 	turn_direction = signi(direction)
 	turn_elapsed = 0.0
@@ -375,6 +362,15 @@ func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if not browsing and room != null and room.room_guides_visible():
+		var visible_label := room.showing_room_names() or Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
+		var target := float(visible_label)
+		var next := lerpf(room_label_opacity, target, 1.0 - exp(-14.0 * delta))
+		if room.reduce_motion or absf(next - target) < 0.01:
+			next = target
+		if room_label_opacity != next:
+			room_label_opacity = next
+			queue_redraw()
 	if turn_direction != 0:
 		turn_elapsed += delta
 		if turn_elapsed >= TURN_SECONDS: turn_direction = 0
@@ -501,7 +497,7 @@ func _draw_prop_label(prop: Dictionary, bounds: Rect2) -> void:
 	var width := minf(SIZE.x-16,font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+16)
 	var x := clampf(bounds.get_center().x-width*0.5,8,SIZE.x-width-8)
 	var label_rect := Rect2(x,bounds.position.y-30,width,25)
-	draw_rect(label_rect,VisualStyle.DARK_2)
+	PixelSceneCanvas.RoomObjectGuide.draw_plate(self, label_rect, PixelSceneCanvas.RoomObjectGuide.tint(true, true, VisualStyle.high_contrast_enabled), 1.0)
 	draw_string(font,label_rect.position+Vector2(8,18),caption,HORIZONTAL_ALIGNMENT_LEFT,width-12,16,VisualStyle.WHITE)
 
 
@@ -533,7 +529,6 @@ func resume_browsing() -> void:
 	grab_focus()
 	hover = -1
 	if not hits.is_empty(): hover = _keyboard_start()
-	_focus_price(hover)
 	queue_redraw()
 
 
@@ -568,7 +563,6 @@ func _gui_input(event: InputEvent) -> void:
 		keyboard_browsing = false
 		click.completed(event)
 		hover = _target_at(event.position) if browsing else -1
-		_focus_price(hover)
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if not browsing or hover>=0 else CURSOR_ARROW
 		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -605,7 +599,6 @@ func _gui_input(event: InputEvent) -> void:
 			else: return
 			hover = _neighbor(start,direction) if hover>=0 or not last_prop.is_empty() else start
 		last_prop = hits[hover]
-		_focus_price(hover)
 		keyboard_browsing = true
 		accessibility_description = _prop_label(last_prop)
 		accept_event()

@@ -73,6 +73,7 @@ func _ready() -> void:
 	pile_button.pressed.connect(func(): toggle_pile.emit())
 	back.pressed.connect(func(): put_back.emit())
 	resized.connect(_layout)
+	slip.minimum_size_changed.connect(_layout)
 
 
 func _add_label(parent: Control, label: Label, pixels: int, color: Color) -> void:
@@ -158,26 +159,43 @@ func _set_progress(value: float) -> void:
 	queue_redraw()
 
 
+func reserve_monitor(bounds: Rect2) -> void:
+	if monitor_rect.is_equal_approx(bounds): return
+	monitor_rect = bounds
+	if visible: _layout()
+
+
 func _layout() -> void:
-	if size.x < 1 or size.y < 1: return
-	var narrow := size.x < 600 and size.y > size.x
-	if narrow:
-		var h := minf(305, size.y*0.54)
-		slip.size = Vector2(minf(400,size.x-24), h)
-		slip.position = Vector2((size.x-slip.size.x)*0.5,size.y-h-10)
-		var top_height := maxf(1, slip.position.y - 24)
-		monitor_rect = Rect2(8, 12, size.x * 0.47, top_height)
-		target = Rect2(monitor_rect.end.x + 8, 12, size.x - monitor_rect.end.x - 24, top_height)
+	if item.is_empty() or size.x <= 24 or size.y <= 24: return
+	const GAP := 16.0
+	var field := Rect2(Vector2.ZERO, size).grow(-12)
+	var art_area := field
+	if size.x < 600 and size.y > size.x:
+		var below_monitor := maxf(0, field.end.y - monitor_rect.end.y - GAP)
+		slip.size = Vector2(minf(400, field.size.x), minf(305, minf(field.size.y * 0.52, below_monitor)))
+		slip.position = Vector2(field.get_center().x - slip.size.x * 0.5, field.end.y - slip.size.y)
+		art_area.size.y = maxf(0, slip.position.y - GAP - field.position.y)
 	else:
-		var width := minf(900, size.x*0.94)
-		var left := (size.x-width)*0.5
-		var paper_width := minf(345,width*0.49)
-		slip.size = Vector2(paper_width,minf(348,size.y-16))
-		slip.position = Vector2(left+width-paper_width,(size.y-slip.size.y)*0.5)
-		var art_width := width - paper_width - 24
-		var crt_height := minf(160, size.y * 0.29)
-		monitor_rect = Rect2(left, size.y - crt_height - 12, art_width, crt_height)
-		target = Rect2(left, 12, art_width, maxf(1, monitor_rect.position.y - 24))
+		var beside_monitor := maxf(0, field.end.x - monitor_rect.end.x - GAP)
+		slip.size = Vector2(minf(345, minf(field.size.x * 0.44, beside_monitor)), minf(348, field.size.y))
+		slip.position = Vector2(field.end.x - slip.size.x, field.get_center().y - slip.size.y * 0.5)
+		art_area.size.x = maxf(0, slip.position.x - GAP - field.position.x)
+	target = art_area
+	var reserved := art_area.intersection(monitor_rect.grow(GAP))
+	if reserved.has_area():
+		# A tall print usually fits beside the tube. A wide print can use the space below it.
+		var spaces := [
+			Rect2(reserved.end.x, art_area.position.y, art_area.end.x - reserved.end.x, art_area.size.y),
+			Rect2(art_area.position.x, reserved.end.y, art_area.size.x, art_area.end.y - reserved.end.y),
+			Rect2(art_area.position, Vector2(art_area.size.x, reserved.position.y - art_area.position.y)),
+		]
+		var dimensions := ItemArt.physical_size(item)
+		var best_scale := -1.0
+		for space: Rect2 in spaces:
+			var fit := minf(space.size.x / dimensions.x, space.size.y / dimensions.y)
+			if fit > best_scale:
+				target = space
+				best_scale = fit
 	queue_redraw()
 
 

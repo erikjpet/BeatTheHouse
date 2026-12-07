@@ -2,6 +2,9 @@ extends RefCounted
 
 const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
 
+const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")
+const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
+
 static func is_inner_pack(item: Dictionary) -> bool:
 	return item.get("inner_pack",false) or item.has("source_bag_instance_id") or "/pack/" in str(item.get("vendor_key",""))
 
@@ -21,7 +24,13 @@ static func stamp(canvas: CanvasItem, product: String, item: Dictionary, frame: 
 	for corner in corners: points.append(frame.position+corner*frame.size)
 	var paper: Texture2D = STOCK.editions.get(item.get("edition","Original"),STOCK.editions.Original)
 	var tint := Color(1,1,1,alpha)
-	canvas.draw_colored_polygon(points,tint,PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),paper)
+	# Print the same counter die at the tear-off end of every edition slip.
+	var cut_top := points[0].lerp(points[1], 0.80)
+	var cut_bottom := points[3].lerp(points[2], 0.80)
+	var label := PackedVector2Array([points[0], cut_top, cut_bottom, points[3]])
+	var stub := PackedVector2Array([cut_top, points[1], points[2], cut_bottom])
+	canvas.draw_colored_polygon(label, tint, PackedVector2Array(UV), paper)
+	canvas.draw_colored_polygon(stub, tint, PackedVector2Array(UV), COUNTER_MARK)
 	var mark: Texture2D = STOCK.collections.get(item.get("series",""))
 	if mark:
 		# Keep the collection emblem alongside the edition, as on a record label.

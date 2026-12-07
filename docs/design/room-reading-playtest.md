@@ -31,6 +31,6 @@ Use one row per person. In each task cell enter **U** for correct unaided, **H**
 | 4 | | | | | |
 | 5 | | | | | |
 
-**Private answer key.** The exit leads to the Environments chooser in this practice room. The loose Bag can be picked up. The Storage Spot initially offers a description and requires a carried container. Taking the Bag enables Place at that same spot. Accept another genuine usable or inspection-only object for the initial two predictions. Note whether a participant finds the Names control, points at the signs, or selects objects to identify them.
+**Private answer key.** The practice exit opens the Night Bus Terminal, where the player can choose another room. The loose Bag can be picked up. The Storage Spot initially offers a description and requires a carried container. Taking the Bag enables Place at that same spot. Accept another genuine usable or inspection-only object for the initial two predictions. Note whether a participant finds the Names control, points at the signs, or selects objects to identify them.
 
 Aim for four of five unaided on **each** task. Record first-glance recognition separately from success after exploration. If two people miss the same step, use their first choices and words to decide which label or cue to revise.
