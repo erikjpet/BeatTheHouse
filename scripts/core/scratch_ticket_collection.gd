@@ -2,6 +2,8 @@ extends RefCounted
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
+const COLLATION := 2
+const NATURAL_FOIL_ODDS := 40
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "price": 4, "packs": 0},
 	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "price": 11, "packs": 2},
@@ -58,14 +60,25 @@ static func for_storage(shelf: Dictionary) -> Dictionary:
 	return saved
 
 
-static func metadata(product: String, seed_text: String, edition: String = "", series: String = "") -> Dictionary:
+static func metadata(product: String, seed_text: String, edition: String = "", series: String = "", collation: int = COLLATION) -> Dictionary:
 	if series.is_empty():
 		series = Series.SETS.keys()[RunState.text_to_seed(seed_text + "/series") % Series.SETS.size()]
 	if edition.is_empty():
 		edition = Trade.EDITIONS[RunState.text_to_seed(seed_text + "/edition") % Trade.EDITIONS.size()]
 	var name := str(PRODUCTS[product].name)
 	var label := "%s %s" % [edition,name] if series == Series.LEGACY else "%s · %s %s" % [Series.name_of(series),edition,name]
-	return {"product":product, "series":series, "edition":edition, "display_name":label, "contents":PRODUCTS[product].contents}
+	return {"product":product, "collation":collation, "series":series, "edition":edition, "display_name":label, "contents":PRODUCTS[product].contents}
+
+
+static func contents_label(bag: Dictionary) -> String:
+	var kind := str(bag.get("product",""))
+	if not PRODUCTS.has(kind): return "One mystery collectible"
+	var packs := int(PRODUCTS[kind].packs)
+	var label := "%d untouched tickets" % Series.PACK_SIZE
+	if packs > 0:
+		label = "%d sealed packs (%d tickets total) + 1 mystery collectible" % [packs,packs*Series.PACK_SIZE]
+	if kind == "booster" or bag.get("guaranteed_foil",false): label += " · 1 guaranteed foil"
+	return label
 
 
 static func lineup(series: String) -> String:
@@ -77,7 +90,7 @@ static func lineup(series: String) -> String:
 
 static func refresh_legacy(bag: Dictionary) -> void:
 	if PRODUCTS.has(bag.get("product","")) and not bag.has("series"):
-		bag.merge(metadata(bag.product, str(bag.get("rng_seed","")), str(bag.get("edition","Original")), Series.LEGACY),true)
+		bag.merge(metadata(bag.product, str(bag.get("rng_seed","")), str(bag.get("edition","Original")), Series.LEGACY, int(bag.get("collation",1))),true)
 		if bag.get("guaranteed_foil",false): bag.contents += " · 1 guaranteed foil"
 
 
@@ -124,7 +137,7 @@ static func _child_packs(bag: Dictionary, seed: String, seed_text: String, count
 	var children := []
 	for i in count:
 		var key := "%s/pack%d" % [seed_text,i]
-		var child := metadata("pack",key,bag.edition,bag.get("series",Series.LEGACY))
+		var child := metadata("pack",key,bag.edition,bag.get("series",Series.LEGACY),int(bag.get("collation",1)))
 		child.merge({"rng_seed":key,"bagdef_id":bag.bagdef_id,"source":bag.display_name,
 			"source_bag_instance_id":int(bag.get("instance_id",0)),
 			"opening_seed":"%s/pack%d" % [bag.get("opening_seed",seed_text),i]})
@@ -152,13 +165,20 @@ static func _pack_roll_key(bag: Dictionary) -> String:
 	return str(bag.get("opening_seed","%s/%d" % [bag.rng_seed,roll_instance(bag)]))
 
 
+# Older sealed stock keeps its original titles, finishes and guarantees.
+# Independent digest draws avoid the low-bit correlation between title and ink.
+static func _pack_draw(bag: Dictionary, key: String) -> int:
+	if int(bag.get("collation",1)) < COLLATION: return RunState.text_to_seed(key)
+	return key.sha256_text().left(8).hex_to_int()
+
+
 # Reading the finish rolls does not generate prizes, claim tickets or advance RNG.
 static func pack_foils(bag: Dictionary) -> Array[bool]:
 	var key := _pack_roll_key(bag)
-	var guaranteed_index := RunState.text_to_seed(key+"/foil") % Series.PACK_SIZE
+	var guaranteed_index := _pack_draw(bag,key+"/foil") % Series.PACK_SIZE
 	var flags: Array[bool] = []
 	for i in Series.PACK_SIZE:
-		var natural := RunState.text_to_seed("pack/%s/%d/ink" % [key,i]) % 40 == 0
+		var natural := _pack_draw(bag,"pack/%s/%d/ink" % [key,i]) % NATURAL_FOIL_ODDS == 0
 		flags.append(natural or (bag.get("guaranteed_foil",false) and i==guaranteed_index))
 	return flags
 
@@ -176,7 +196,7 @@ static func mint_pack(bag: Dictionary) -> Array:
 	for i in Series.PACK_SIZE:
 		var id := "pack/%s/%d" % [seed_key, i]
 		var roll := "pack/%s/%d" % [roll_key, i]
-		var index := RunState.text_to_seed(roll + "/title") % pool.size()
+		var index := _pack_draw(bag,roll + "/title") % pool.size()
 		var definition := Series.definition(str(pool[index]))
 		if series != Series.LEGACY: pool.remove_at(index)
 		if definition.is_empty(): return []

@@ -145,10 +145,10 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 	return true
 
 
-static func box_price(run: RunState, id: String, definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func box_price(run: RunState, id: String, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
-	return ceili(Cargo.bid(run,box,definitions,resolver,minute)*1.2)
+	return ceili(Cargo.market_value(run,box,resolver,minute)*1.2)
 
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."

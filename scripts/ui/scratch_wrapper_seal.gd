@@ -23,10 +23,15 @@ var next_crinkle := 0.05
 var pressed_uv := Vector2.ZERO
 var sleeve_side := 0
 var quality := 0
+var grip_guide := Control.new()
 
 
 func _ready() -> void:
 	add_child(face)
+	add_child(grip_guide)
+	grip_guide.mouse_filter = MOUSE_FILTER_IGNORE
+	grip_guide.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	grip_guide.draw.connect(_draw_grips)
 	face.hide()
 	focus_mode = FOCUS_ALL
 	focus_exited.connect(release_grip)
@@ -57,7 +62,9 @@ func instructions() -> String:
 			if fraction<Wrapper.PEEL_END: return "Peel the gold seal up from the front of the box. Drag or press ↑."
 			return "Lift the front edge of the lid. Drag up or press ↑."
 		"bundle": return "Grip the paper band and slide it off either end. Drag or use ← and →."
-		_: return "Tear the top seal from either corner. Use ← or →, or press Enter."
+		_:
+			if tear.has_cut: return "Continue from the end of the tear. Drag across the top or press Enter."
+			return "Grip either top corner and drag across the seam. You can also press ←, → or Enter."
 
 
 func release_grip() -> void:
@@ -141,7 +148,11 @@ func _drag(id: int, point: Vector2) -> void:
 
 func _cut_to(uv: Vector2) -> void:
 	var last := tear.tip
+	var had_cut := tear.has_cut
 	tear.extend(uv)
+	if not had_cut and tear.has_cut:
+		accessibility_description = instructions()
+		instructions_changed.emit()
 	face.tug((tear.tip-last)*Vector2(1.0,1.0/style.artwork.get_size().aspect()))
 	if tear.progress>=next_crinkle and tear.progress<1.0:
 		next_crinkle = tear.progress+0.31
@@ -207,7 +218,35 @@ func _gui_input(event: InputEvent) -> void:
 		_drag(event.index,event.position)
 
 
+func _grip_mark(point: Vector2, direction: Vector2) -> void:
+	var length := clampf(_frame().size.y*0.09,14,25)
+	var end := point+direction*length
+	var normal := direction.orthogonal()
+	var line := PackedVector2Array([point+direction*4,end,end-direction*5+normal*4,end,end-direction*5-normal*4])
+	for width in [4.0,1.6]:
+		var ink := Color("#332a24") if width>2.0 else Color("#fff3c8")
+		grip_guide.draw_arc(point,4.5,0,TAU,14,ink,width,true)
+		grip_guide.draw_polyline(line,ink,width,true)
+
+
+func _draw_grips() -> void:
+	if not style or pointer!=NO_POINTER or fraction>=1.0: return
+	var frame := _frame()
+	if tear and not tear.has_cut:
+		for side: int in [-1,1]:
+			var corner := Vector2(0.05 if side==1 else 0.95,PackFace.Tear.SEAM_Y)
+			_grip_mark(frame.position+frame.size*corner,Vector2(side,0))
+	elif tear:
+		_grip_mark(grip_position(),Vector2(tear.side,0))
+	elif style.seam=="bundle" and sleeve_side==0:
+		_grip_mark(grip_position(),Vector2.LEFT)
+		_grip_mark(grip_position(),Vector2.RIGHT)
+	else:
+		_grip_mark(grip_position(),Vector2(sleeve_side,0) if style.seam=="bundle" else Vector2.UP)
+
+
 func _draw() -> void:
+	grip_guide.queue_redraw()
 	if not style: return
 	if tear:
 		face.display(_frame(),bag,tear,still)

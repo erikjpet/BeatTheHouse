@@ -538,7 +538,7 @@ func _enriched_marker(marker: Dictionary) -> Dictionary:
 		str(enriched.get("rng_seed", "")),
 	]
 	if enriched.has("product"):
-		enriched.merge(MetaCollectionService.TicketCollection.metadata(enriched.product, enriched.rng_seed, enriched.edition, enriched.get("series",MetaCollectionService.TicketCollection.Series.LEGACY)), true)
+		enriched.merge(MetaCollectionService.TicketCollection.metadata(enriched.product, enriched.rng_seed, enriched.edition, enriched.get("series",MetaCollectionService.TicketCollection.Series.LEGACY), int(enriched.get("collation",1))), true)
 	return enriched
 
 

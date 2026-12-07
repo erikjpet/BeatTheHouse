@@ -17717,6 +17717,7 @@ static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
 	}
 	if source.get("product", "") in ["pack", "bundle", "booster"]:
 		if source.has("series"): normalized["series"] = str(source.series)
+		if source.has("collation"): normalized["collation"] = int(source.collation)
 		for key in ["product", "edition", "contents"]:
 			normalized[key] = str(source.get(key, ""))
 	return normalized

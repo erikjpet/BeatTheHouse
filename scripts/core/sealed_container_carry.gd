@@ -143,24 +143,35 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 	return changed
 
 
-static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var paper := 0
 	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
 	for title: String in titles:
 		var definition := Paper.Series.definition(title)
 		paper += Market.quote_at(run, definition, minute if minute >= 0 else Market.elapsed_minutes(run))
-	var pack := maxi(1, roundi(float(Paper.Series.PACK_SIZE * paper) / maxi(1,titles.size())))
+	var average_print := float(paper) / maxi(1,titles.size())
+	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0)
+	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)
+	var guarantee := foil_premium * (1.0-1.0/Paper.NATURAL_FOIL_ODDS)
 	var pool := resolver.bag_definition(int(bag.bagdef_id))
 	if pool.is_empty():
 		return 0
 	var grade := CollectionItemResolver.TIERS.find(str(pool.tier))
 	var item := 6 * (1 << maxi(0, grade))
 	match str(bag.get("product", "")):
-		"pack": return pack + (2 if bag.get("guaranteed_foil", false) else 0)
-		"bundle": return 2 * pack + item
-		"booster": return 4 * pack + item + 2
+		"pack": return maxi(1,roundi(pack + (guarantee if bag.get("guaranteed_foil", false) else 0.0)))
+		"bundle","booster":
+			var count := int(Paper.PRODUCTS[bag.product].packs)
+			return roundi(count*pack + item + (guarantee if bag.product=="booster" else 0.0))
 		"": return item
 	return 0
+
+
+static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+	var value := market_value(run,bag,resolver,minute)
+	# Ordinary collection bags have a fixed consignment value.
+	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
+	return maxi(1,floori(value*0.85))
 
 
 static func sell(run: RunState, id: String, displayed: int, period: int, definitions: Array, resolver: CollectionItemResolver) -> String:
@@ -171,7 +182,7 @@ static func sell(run: RunState, id: String, displayed: int, period: int, definit
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
 	if not cargo.has(id) or period != int(desk.period) or desk.used.has("sealed"):
 		return "That sealed order is closed."
-	var price := bid(run, cargo[id], definitions, resolver)
+	var price := Trade.Terms.price(run,id,"Cargo",period,bid(run,cargo[id],definitions,resolver))
 	if price <= 0 or displayed != price:
 		return "The sealed bid has changed."
 	cargo.erase(id)

@@ -331,8 +331,7 @@ func _list() -> void:
 		var bag: Dictionary = wrappers[id]
 		var series: String = bag.get("series",Cargo.Paper.Series.LEGACY)
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[bag.product]
-		var contents := str(bag.get("contents",spec.contents)).replace("rolled item","mystery item")
-		if bag.get("guaranteed_foil",false) and not contents.contains("foil"): contents += " · Guaranteed foil"
+		var contents := Cargo.Paper.contents_label(bag)
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · Sealed" % bag.get("edition","Original"),"note":contents,"box":true,"product":bag.product,"series":series,
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
@@ -343,8 +342,8 @@ func _hand_value(item: Dictionary) -> String:
 	if home: return ""
 	var run: RunState = host.run_state
 	if wrappers.has(item.id):
-		var bid := Cargo.bid(run,wrappers[item.id],Cargo.Paper.Series.catalog(),resolver)
-		return "Vendor estimate $%d" % bid if bid>0 else ""
+		var sealed_value := Cargo.market_value(run,wrappers[item.id],resolver)
+		return "Sealed market $%d" % sealed_value if sealed_value>0 else ""
 	if item.get("condition","") != "Untouched": return ""
 	var ticket: Dictionary = Trade.owned(run).get(item.id,{})
 	var definition := Cargo.Paper.Series.definition(item.type_id)
@@ -517,7 +516,7 @@ func _render_opening() -> void:
 		primary_button.grab_focus()
 	elif opening.complete:
 		primary_button.text = "Show hand"
-		status.text = "Choose a pull to inspect."
+		status.text = "Choose a ticket to scratch, or show your hand to keep it untouched." if opening.product=="pack" else "Choose a sealed pack to open, or show your hand to keep the packs sealed."
 	else:
 		primary_button.text = "Reveal all"
 		if opening.current<0: status.text = "Seal opened."
@@ -597,7 +596,7 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"id":selected_wrapper,"edition":wrapper.get("edition","Original"),"contents":wrapper.get("contents",spec.contents),
+			"id":selected_wrapper,"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = "Click the wrapper to open it."

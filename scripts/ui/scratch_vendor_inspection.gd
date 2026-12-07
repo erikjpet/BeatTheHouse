@@ -108,12 +108,12 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	price.text = ("%s  $%d" % ["Vendor bid" if selling else "Asking price",quote]) if quote > 0 else "No current bid"
 	var lines := PackedStringArray()
 	if row.get("box",false):
-		var spec: Dictionary = Paper.PRODUCTS.get(row.get("product",""),{})
-		if not spec.is_empty(): title.text = row.name
-		if Paper.Series.SETS.has(row.get("series","")): lines.append(Paper.lineup(row.series))
+		if int(row.get("value",0))>0: price.text += "   ·   Market $%d" % row.value
+		lines.append(row.contents)
+		if Paper.Series.SETS.has(row.get("series","")):
+			lines.append("Possible tickets · "+Paper.lineup(row.series))
 		if not str(row.edition).is_empty(): lines.append("%s edition" % row.edition)
-		if not str(row.grade).is_empty(): lines.append("%s item tier" % row.grade)
-		lines.append(str(row.contents).replace("rolled item","mystery collectible"))
+		if not str(row.grade).is_empty(): lines.append("%s collectible tier" % row.grade)
 	else:
 		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
 		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])

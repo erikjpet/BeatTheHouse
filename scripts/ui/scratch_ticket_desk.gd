@@ -614,7 +614,7 @@ func _vendor_display(run: RunState) -> void:
 		binder.append(table_items.get(id,{}) if tickets.has(id) else {})
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
-		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":0 if desk.used.has("sealed") else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)}
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_quote(id,"Cargo")}
 		_box_attributes(row,box)
 		table_items[id]=row
 		wallet.append(row)
@@ -651,14 +651,20 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	if box.has("instance_id"):
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
 		if not held.is_empty(): wrapper = held
-	var product: Dictionary = Collection.PRODUCTS.get(row.product,{})
 	row.series = wrapper.get("series",Collection.Series.LEGACY)
-	row.contents = wrapper.get("contents",product.get("contents","One rolled collection item"))
+	row.contents = Collection.contents_label(wrapper)
 	row.edition = wrapper.get("edition","")
 	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
-	row.grade = str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
-	if wrapper.get("guaranteed_foil",false) and not str(row.contents).contains("guaranteed foil"):
-		row.contents += " · 1 guaranteed foil"
+	row.grade = "" if row.product=="pack" else str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
+	row.value = Stock.Cargo.market_value(host.run_state,wrapper,resolver)
+	row.detail = row.contents
+	if Collection.PRODUCTS.has(row.product):
+		var titles := Collection.Series.titles(row.series)
+		var blank_total := 0.0
+		for title: String in titles:
+			blank_total += float(Trade.Market.payout_stats(Collection.Series.definition(title)).blank_percent)
+		if not titles.is_empty():
+			row.info = "About %.0f%% of this collection’s tickets pay no prize. A foil finish adds collector value." % (blank_total/titles.size())
 
 
 func _turn_page(delta: int) -> void:
@@ -695,6 +701,12 @@ func _table_touch(kind: String,id: String) -> void:
 
 func _quote(id: String,side: String,base: bool=false) -> int:
 	var run: RunState=host.run_state
+	if side=="Cargo":
+		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
+		var desk := Trade.set_for(run)
+		if box.is_empty() or desk.used.has("sealed"): return 0
+		var listed := Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)
+		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
 		var listed:=Stock.box_price(run,id,Collection.Series.catalog(),resolver)
 		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
@@ -713,8 +725,8 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	if side == "Bulk": context["pile"] = Pile.selection(run).duplicate()
 	if table_items.has(id):
 		var item: Dictionary = table_items[id]
-		context.print_info = {"label":item.label, "detail":item.detail, "info":item.get("info","")}
-	if side in ["Box", "Ask", "Vince"]:
+		context.print_info = {"label":item.label,"detail":item.detail,"info":item.get("info",""),"product":item.get("product",""),"condition":item.get("condition","")}
+	if side in ["Box", "Ask", "Vince", "Cargo"]:
 		context.listed = _quote(id,side,true)
 		context.market = _reference(id,side,minute)
 	var speaker: Dictionary = host._resolve_character_speaker({"role":"vendor","name":"Vince","character_id":"vince_ticket_scalper","silhouette":"hoodie","presentation":"animated_character_model"},"vince_swap_offer")
@@ -727,6 +739,9 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 
 func _reference(id: String, side: String, minute: int) -> int:
 	var run: RunState = host.run_state
+	if side == "Cargo":
+		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
+		return 0 if box.is_empty() else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver,minute)
 	if side == "Box":
 		return Stock.box_price(run, id, Collection.Series.catalog(), resolver, minute)
 	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})
@@ -757,12 +772,12 @@ func _live_offer(c: Dictionary) -> Dictionary:
 
 func _price_talk(c: Dictionary, live: Dictionary) -> String:
 	var amount := absi(roundi(100 * live.move))
-	if live.move >= 0.30 and c.side != "Vince":
+	if live.move >= 0.30 and c.side in ["Ask","Box"]:
 		return "Up %d%% %s. I’ll have to mark this one up if we’re talking price." % [amount, live.window]
 	if live.move >= 0.12:
 		return "Up %d%% %s. Buyers keep coming in." % [amount, live.window]
 	if live.move <= -0.12:
-		return "Down %d%% %s. I can work with you." % [amount, live.window] if c.side != "Vince" else "Down %d%% %s. I’m taking a risk buying yours." % [amount, live.window]
+		return "Down %d%% %s. I can work with you." % [amount, live.window] if c.side in ["Ask","Box"] else "Down %d%% %s. I’m taking a risk buying yours." % [amount, live.window]
 	return ""
 
 
@@ -774,10 +789,6 @@ func _direct_quote(id: String, side: String) -> int:
 	var run: RunState = host.run_state
 	if not Trade.Terms.at_table(run): return 0
 	if side in ["Ask", "Box", "Vince", "Cargo"] and Trade.Terms.trip(run) >= 0: return 0
-	if side == "Cargo":
-		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO, {}).get(id, {})
-		if box.is_empty() or Trade.set_for(run).used.has("sealed"): return 0
-		return Stock.Cargo.bid(run, box, Collection.Series.catalog(), resolver)
 	return _quote(id,side)
 
 
@@ -800,7 +811,7 @@ func _browse_option(c: Dictionary) -> Dictionary:
 	var absent := Trade.Terms.trip(run) >= 0
 	match str(c.page):
 		"stand":
-			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Take a look, or show me what you’re selling. I can cash your scratched winners. My fee is $%d a ticket." % Trade.VINCE_REDEMPTION_FEE
+			summary = "Vince took his tote to the gas station. You can still browse." if absent else "Pick a sealed pack or a single from the case, or turn the binder pages. Open your wallet to sell. I’ll also cash winners for a $%d fee per ticket." % Trade.VINCE_REDEMPTION_FEE
 			if not absent: choices.append(_response("redeem","Cash my winners"))
 			if not absent and Pile.selection(run).size() >= 2: choices.append(_response("price_pile","Price my trade pile"))
 			choices.append(_response("buyers","Who’s buying?"))
@@ -851,12 +862,26 @@ func _browse_option(c: Dictionary) -> Dictionary:
 			var offer := _sale_choice(c.id,c.side)
 			summary = label + ". "
 			if offer.is_empty():
-				summary += "Vince is at the gas station." if absent else "There’s no standing offer for this one."
+				if absent:
+					summary += "Vince is at the gas station."
+				elif c.side=="Cargo" and Trade.set_for(run).used.has("sealed"):
+					summary += "I’ve filled my sealed order. Try me in %d game minutes." % (Trade.Market.SET_MINUTES-Trade.Market.elapsed_minutes(run)%Trade.Market.SET_MINUTES)
+				elif c.side=="Vince" and str(item.get("condition","")).begins_with("Winner"):
+					summary += "That’s a winning ticket. I can cash your winners for $%d per ticket." % Trade.VINCE_REDEMPTION_FEE
+					choices.append(_response("redeem","Cash my winners"))
+				elif c.side=="Vince" and item.get("condition","Untouched")!="Untouched":
+					summary += "I buy untouched tickets. This one is a keepsake." if item.get("condition")!="Partly scratched" else "Finish this one on your scratch mat first. A winner can be cashed."
+				elif c.side=="Vince":
+					summary += "I’ve bought my two ticket lots this set. Try another buyer or come back in %d game minutes." % (Trade.Market.SET_MINUTES-Trade.Market.elapsed_minutes(run)%Trade.Market.SET_MINUTES)
+				else: summary += "There’s no standing offer for this one."
 			else:
 				var dollars := int(str(offer.id).get_slice("/",3))
 				summary += "I’m asking $%d." % dollars if c.side in ["Ask","Box"] else "I can give you $%d for it." % dollars
+				if c.side in ["Ask","Box"]:
+					if dollars > run.bankroll: summary += " You’re $%d short." % (dollars-run.bankroll)
+					summary += " Open it on the scratch mat in your inventory, or keep it sealed to trade." if c.side=="Box" else " Shops pay face value while it’s untouched."
 				choices.append(offer)
-				if c.side != "Cargo":
+				if c.side != "Cargo" or Collection.PRODUCTS.has(item.get("product","")):
 					var live := _live_offer(c)
 					if not live.is_empty() and not _price_talk(c,live).is_empty(): summary += " " + _price_talk(c,live)
 					choices.append(_response("haggle","Talk price"))
@@ -878,15 +903,15 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 		var style := str(c.get("offer_style", ""))
 		if style.is_empty() and not prior.is_empty(): style = "bold" if prior.get("bold", false) else "modest"
 		if style.is_empty():
-			summary = "I’m asking $%d." % live.listed if c.side != "Vince" else "I can give you $%d for yours." % live.listed
+			summary = "I’m asking $%d." % live.listed if c.side in ["Ask","Box"] else "I can give you $%d for yours." % live.listed
 			for bold: bool in [false, true]:
 				var change := maxi(1, roundi(int(live.listed) * (0.15 if bold else 0.08)))
-				var proposed := maxi(1, int(live.listed) + (change if c.side == "Vince" else -change))
+				var proposed := maxi(1, int(live.listed) + (change if c.side in ["Vince","Cargo"] else -change))
 				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
 		else:
 			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
-			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side != "Vince" else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
-			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side == "Vince" else "Pay $%d" % deal.price, "enabled":c.side == "Vince" or run.bankroll >= int(deal.price)})
+			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side in ["Ask","Box"] else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
+			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side in ["Vince","Cargo"] else "Pay $%d" % deal.price, "enabled":c.side in ["Vince","Cargo"] or run.bankroll >= int(deal.price)})
 		var movement := _price_talk(c, live)
 		if not movement.is_empty(): summary = movement + " " + summary
 	choices.append({"id":"leave", "label":"Walk away", "enabled":true})
@@ -952,7 +977,11 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			deal = Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, c.listed)
 			Trade.Terms.save_counter(run, c.id, c.side, live.period, deal)
 		if accepting:
-			var message := Stock.buy_box(run, c.id, deal.price, live.period, Collection.Series.catalog(), resolver) if c.side == "Box" else Trade.transact(run, c.id, c.side, deal.price, live.period, Collection.Series.catalog())
+			var message: String
+			match c.side:
+				"Box": message = Stock.buy_box(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
+				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
+				_: message = Trade.transact(run,c.id,c.side,deal.price,live.period,Collection.Series.catalog())
 			_finish_trade(run,c,message)
 			return
 		else:

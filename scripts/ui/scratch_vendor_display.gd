@@ -26,6 +26,7 @@ var away := false
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
+var keyboard_browsing := false
 var click := preload("res://scripts/ui/table_click.gd").new()
 var last_prop := {}
 var restock_run: RunState
@@ -51,6 +52,7 @@ func _ready() -> void:
 
 func set_browsing(value: bool) -> void:
 	browsing = value
+	keyboard_browsing = false
 	focus_mode = Control.FOCUS_ALL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if value else Control.CURSOR_POINTING_HAND
@@ -89,7 +91,9 @@ func _draw() -> void:
 	_draw_placement()
 	if browsing and hover >= 0 and hover < hits.size():
 		var hit: Dictionary = hits[hover]
-		VisualStyle.draw_object_focus(self,hit.get("art_rect",hit.rect).grow(2))
+		var bounds: Rect2 = hit.get("art_rect",hit.rect)
+		VisualStyle.draw_object_focus(self,bounds.grow(2))
+		if keyboard_browsing and has_focus(): _draw_prop_label(hit,bounds)
 	if not browsing and room.room_guides_visible():
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
@@ -199,6 +203,11 @@ func _binder() -> void:
 
 
 func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_page := 6) -> void:
+	var pages := maxi(1,ceili(float(count)/per_page))
+	var caption := "Binder" if kind=="page" else "Your wallet"
+	if count==0: caption += " · empty"
+	else: caption += " · %d / %d" % [current+1,pages]
+	draw_string(ThemeDB.fallback_font,strip.position+Vector2(74,22),caption,HORIZONTAL_ALIGNMENT_CENTER,strip.size.x-148,12,Color("#f4e6cd"))
 	if current > 0:
 		var left := strip.position
 		_shape([left+Vector2(0,strip.size.y),left+Vector2(22,strip.size.y-1),left+Vector2(1,4)],Color("#d0bfa5"))
@@ -226,7 +235,9 @@ func _wallet() -> void:
 	draw_line(purse.position+Vector2(4,5),purse.position+Vector2(87,2),Color("#c59c79"),2)
 	draw_rect(Rect2(830,374,18,9),Color("#4c322d"))
 	draw_circle(Vector2(842,379),2.5,Color("#c8a268"))
-	if browsing: _hit(purse.grow(5),"wallet","")
+	if browsing:
+		draw_string(ThemeDB.fallback_font,purse.position+Vector2(5,23),"WALLET",HORIZONTAL_ALIGNMENT_CENTER,62,12,Color("#f2daaf"))
+		_hit(purse.grow(5),"wallet","")
 
 
 func _trade_pile() -> void:
@@ -416,15 +427,34 @@ func _same_prop(a: Dictionary, b: Dictionary) -> bool:
 	return not a.is_empty() and a.kind==b.get("kind","") and a.id==b.get("id","")
 
 
+func _draw_prop_label(prop: Dictionary, bounds: Rect2) -> void:
+	var caption := _prop_label(prop)
+	if caption.is_empty(): return
+	var font := ThemeDB.fallback_font
+	var width := minf(SIZE.x-16,font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+16)
+	var x := clampf(bounds.get_center().x-width*0.5,8,SIZE.x-width-8)
+	var label_rect := Rect2(x,bounds.position.y-30,width,25)
+	draw_rect(label_rect,VisualStyle.DARK_2)
+	draw_string(font,label_rect.position+Vector2(8,18),caption,HORIZONTAL_ALIGNMENT_LEFT,width-12,16,VisualStyle.WHITE)
+
+
 func _get_tooltip(at_position: Vector2) -> String:
-	var prop := _prop_at(at_position)
+	return _prop_label(_prop_at(at_position))
+
+
+func _prop_label(prop: Dictionary) -> String:
 	match prop.get("kind",""):
 		"browse": return "Browse the swap table"
-		"select": return str(stock_items.get(prop.id,{}).get("name","Inspect item"))
+		"select":
+			var row: Dictionary = stock_items.get(prop.id,{})
+			var label := str(row.get("name","Item"))
+			if int(row.get("price",0))>0:
+				label += " · %s $%d" % ["Bid" if row.get("owned",false) else "Ask",row.price]
+			return "Inspect " + label
 		"talk": return "Talk to Vince"
 		"chair": return "Check Vince’s chair"
 		"page", "wallet_page": return "Previous page" if prop.id=="-1" else "Next page"
-		"wallet": return "Your wallet"
+		"wallet": return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
 		"pile": return "Review trade pile"
 		"offer_pile": return "Ask Vince about the pile"
 	return ""
@@ -465,12 +495,14 @@ func _gui_input(event: InputEvent) -> void:
 	# The project maps the primary touch to a mouse click. One pointer stream
 	# and one release own each gesture, including when it opens another layer.
 	if event is InputEventMouseMotion:
+		keyboard_browsing = false
 		click.completed(event)
 		hover = _target_at(event.position) if browsing else -1
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND if not browsing or hover>=0 else CURSOR_ARROW
 		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		accept_event()
+		keyboard_browsing = false
 		var prop := _prop_at(event.position)
 		var key := "%s/%s" % [prop.kind,prop.id] if not prop.is_empty() else ""
 		if click.completed(event,key):
@@ -502,5 +534,7 @@ func _gui_input(event: InputEvent) -> void:
 			else: return
 			hover = _neighbor(start,direction) if hover>=0 or not last_prop.is_empty() else start
 		last_prop = hits[hover]
+		keyboard_browsing = true
+		accessibility_description = _prop_label(last_prop)
 		accept_event()
 		queue_redraw()

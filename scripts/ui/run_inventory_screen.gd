@@ -256,7 +256,7 @@ func _build() -> void:
 	FoundationWidgets.set_control_font_color(_title_label, VisualStyle.YELLOW)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
-	scratch_button = FoundationWidgets.button("Scratch tickets", func(): scratch_requested.emit(_mode()=="merchant_sale"))
+	scratch_button = FoundationWidgets.button("Scratch mat", func(): scratch_requested.emit(_mode()=="merchant_sale"))
 	header.add_child(scratch_button)
 	_close_button = FoundationWidgets.button("Close", Callable(self, "_emit_close_requested"))
 	_close_button.custom_minimum_size = Vector2(88, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
@@ -376,7 +376,8 @@ func _render() -> void:
 		FoundationWidgets.clear(_detail_box)
 	var mode := _mode()
 	scratch_button.visible = mode in ["inspect","merchant_sale"]
-	scratch_button.text = "Sell sealed tickets" if mode == "merchant_sale" else "Scratch tickets"
+	scratch_button.text = "Sell untouched tickets" if mode == "merchant_sale" else "Scratch mat"
+	scratch_button.tooltip_text = "Sell untouched tickets for face value." if mode == "merchant_sale" else "Open packs, bundles and boxes, or scratch a ticket."
 	var merchant_mode := mode == "merchant_sale" or mode == "pawn_counter"
 	if _title_label != null:
 		_title_label.text = str(_model.get("title", "Inventory"))

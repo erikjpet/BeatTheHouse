@@ -25,6 +25,7 @@ func _measure() -> void:
 	var van_windows := 0
 	var dry_windows := 0
 	var failures: Array[String] = []
+	check_collation(failures)
 	for i in 64:
 		var run := RunState.new()
 		run.start_new("ECONOMY-%d" % i)
@@ -111,3 +112,39 @@ func _measure() -> void:
 	for message in failures.slice(0,3):push_error(message)
 	if failures.is_empty():print("PASS timed deliveries, sealed demand and one returning-copy premium")
 	quit(0 if failures.is_empty() else 1)
+
+func check_collation(failures: Array[String]) -> void:
+	const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+	var resolver := CollectionItemResolver.new()
+	for version in [1,Paper.COLLATION]:
+		var box := Paper.metadata("booster","carry-review","Blue","roadside")
+		box.merge({"bagdef_id":9000,"rng_seed":"carry-review"})
+		if version==1: box.erase("collation")
+		var stored := RunState._normalize_pending_bag_marker(box)
+		var reward := CollectionDropService.new()._enriched_marker(stored)
+		if reward.get("collation")!=version: failures.append("A pending run reward changed its ticket roll version")
+		var children: Array = Paper.roll_contents(reward,resolver,RngStream.new(),true).packs
+		if children.size()!=4: failures.append("Saved booster lost its four packs")
+		for child: Dictionary in children:
+			if child.collation!=version: failures.append("A saved booster changed its children's ticket roll version")
+	var hits := {}
+	var double_foils := 0
+	for i in 4096:
+		var seed_key := "review-collation/%d" % i
+		var bag := Paper.metadata("pack",seed_key,"Blue","roadside")
+		bag.rng_seed = seed_key
+		var tickets := Paper.mint_pack(bag)
+		var count := 0
+		for ticket: Dictionary in tickets:
+			if ticket.foil:
+				hits[ticket.type_id] = int(hits.get(ticket.type_id,0))+1
+				count += 1
+		if tickets.size()!=2 or tickets[0].type_id==tickets[1].type_id or Paper.pack_foils(bag).count(true)!=count:
+			failures.append("A new pack lost distinct titles or its preview disagreed with its pulls")
+			return
+		if count==2: double_foils+=1
+	print("COLLATION ",JSON.stringify(hits)," doubles ",double_foils)
+	for title: String in Paper.Series.titles("roadside"):
+		if int(hits.get(title,0)) < 20 or int(hits.get(title,0)) > 90:
+			failures.append("Natural foils are unevenly distributed across the four titles")
+	if double_foils==0: failures.append("Both ticket slots could not roll a natural foil")

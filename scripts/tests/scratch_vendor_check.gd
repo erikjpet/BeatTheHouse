@@ -246,6 +246,7 @@ func _run() -> void:
 	check(run.pending_talk_event("vince_swap_offer").is_empty() and not app.talk_dock.visible and run.bankroll==after_purchase,"An old paid receipt reopened Vince’s conversation or charged again")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	test_sealed_negotiation(app,run,box)
 	test_vince_cashier(app,run)
 	await test_trade_pile(app,run,box)
 	var booster_id: String = run.narrative_flags[Stock.BOXES].keys()[0]
@@ -416,6 +417,7 @@ func _run() -> void:
 			var finishes := preload("res://scripts/core/scratch_ticket_collection.gd")
 			for glow_example: Array in [["golden/0",false,0],["golden/4",false,1],["golden/4",true,2]]:
 				var seeded: Dictionary = cargo[foil_pack].duplicate()
+				seeded.erase("collation") # A sealed pack issued before independent finish rolls.
 				seeded.merge({"opening_seed":glow_example[0],"guaranteed_foil":glow_example[1]},true)
 				var actual := finishes.mint_pack(seeded).filter(func(ticket): return ticket.foil).size()
 				check(actual==glow_example[2] and finishes.pack_foils(seeded).count(true)==actual,"Preview tier differs from seeded pack finishes")
@@ -763,6 +765,35 @@ func test_case_exchange(original: RunState) -> void:
 	check(slot>=0 and layout.placing.slice(0,2)==[before[slot],ticket.copy_id] and layout.binder.has(before[slot]),"Vince did not sleeve the displaced copy before placing the new one")
 	for i in before.size():
 		if i!=slot: check(layout.glass[i]==before[i],"Restocking moved a neighboring print")
+
+
+func test_sealed_negotiation(app, original: RunState, id: String) -> void:
+	var run := RunState.new()
+	run.from_dict(original.to_dict())
+	var desk = app.ticket_desk
+	app.run_state = run
+	desk.open_table()
+	var initial := run.bankroll
+	var cargo: Dictionary = run.narrative_flags[Stock.Cargo.CARGO]
+	desk._start_table_talk(id,"Cargo","item")
+	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
+	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
+	var deal: Dictionary = app.talk_dock.option.choices.front()
+	check(str(deal.id).begins_with("deal/"),"A sealed seller could not negotiate a cash bid")
+	var price := int(str(deal.id).get_slice("/",1))
+	var period := int(Trade.set_for(run).period)
+	Stock.Cargo.sell(run,id,price+1,period,Stock.Paper.Series.catalog(),desk.resolver)
+	check(run.bankroll==initial and cargo.has(id),"A stale sealed bid changed ownership")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	check(Trade.Terms.receipt(restored,id,"Cargo",period).get("price",0)==price,"Continue lost Vince’s sealed offer")
+	app._on_talk_dock_choice_requested("vince_swap_offer",deal.id)
+	app._on_talk_dock_choice_requested("vince_swap_offer",deal.id)
+	check(price>0 and run.bankroll==initial+price and not cargo.has(id) and Trade.set_for(run).used.has("sealed"),"Sealed negotiation failed to pay once and close the order")
+	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+	desk.close_table()
+	app.run_state = original
+	desk.open_table()
 
 
 func test_vince_cashier(app, original: RunState) -> void:

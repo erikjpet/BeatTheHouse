@@ -6,6 +6,7 @@ extends RefCounted
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const BAR_MINUTES := Exchange.BAR
 const SET_MINUTES := 30
+const FOIL_MULTIPLIER := 1.25
 const PRINTS := "scratch_market_prints"
 const NEWS_KEY := "scratch_market_public_wins"
 const SUPPLY_KEY := "scratch_market_supply"
@@ -137,7 +138,7 @@ static func print_price(run: RunState, ticket: Dictionary, reference: int, minut
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("edition", "Original"), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
 	var multiplier := (100 + edition_demand + serial_demand) * 0.01
-	return maxi(1, roundi(reference * multiplier * (1.25 if ticket.get("foil", false) else 1.0) * (2.4 if ticket.get("misprint", false) else 1.0)))
+	return maxi(1, roundi(reference * multiplier * (FOIL_MULTIPLIER if ticket.get("foil", false) else 1.0) * (2.4 if ticket.get("misprint", false) else 1.0)))
 
 
 static func _legacy(run: RunState, definition: Dictionary, minute: int) -> int:
