@@ -1016,9 +1016,15 @@ func _advance_run_game_clock(delta: float) -> void:
 	if elapsed_minutes <= 0:
 		return
 	var previous_cage_marker := run_state.grand_casino_atm_debt()
+	var previous_room_revision := run_state.room_presentation_revision()
+	var next_supply_check := int(scratch_machine.get("next_restock_absolute_minute", -1))
+	var watching_from_floor := current_screen == SCREEN_ENVIRONMENT and next_supply_check > run_state.game_clock_minutes
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
 		return
+	if watching_from_floor and run_state.game_clock_minutes >= next_supply_check:
+		var cabinet := _game_module_for_id("scratch_tickets")
+		_show_message("Ticket machine · " + str(cabinet.call("restock_notice", run_state, run_state.current_environment)))
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
 	for node: Dictionary in run_state.world_map.get("nodes", []):
 		var stored: Dictionary = node.get("environment", {})
@@ -1069,7 +1075,10 @@ func _advance_run_game_clock(delta: float) -> void:
 	var boundary_changed := _apply_closing_time_clock_boundary()
 	if structured_hud != null:
 		structured_hud.render_clock(FoundationHudViewModelScript.clock_model(run_state))
-	if boundary_changed:
+	# Midnight can publish a new room while a player is browsing the Swap Table.
+	# The action catalog belongs to that exact revision, even if the art is identical.
+	if boundary_changed or (previous_room_revision != run_state.room_presentation_revision() \
+			and _room_catalog_owner != _current_room_catalog_owner()):
 		_refresh()
 	else:
 		_refresh_character_offer_visibility()

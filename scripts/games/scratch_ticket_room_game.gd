@@ -363,6 +363,19 @@ static func restock_count_for_roll(roll: int) -> int:
 	return 2
 
 
+func restock_notice(run: RunState, environment: Dictionary) -> String:
+	return _restock_result(_ensure_machine_state(run, environment, false))
+
+
+func _restock_result(machine: Dictionary) -> String:
+	if int(machine.get("restock_event_count", 0)) == 0:
+		return ""
+	var delivery := str(machine.get("last_delivery", ""))
+	if not delivery.is_empty():
+		return delivery
+	return "No shipment this window." if int(machine.get("last_restock_scheduled_count", 0)) == 0 else "All slots full · No tickets added."
+
+
 static func scalper_present_for_roll(roll: int) -> bool:
 	return posmod(roll, 100) < SCALPER_VISIT_CHANCE_PERCENT
 
@@ -400,7 +413,10 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 		var before := []
 		for slot: Dictionary in machine.stock:
 			before.append(int(slot.remaining))
-		var stocked_count := _add_restock_tickets(machine, scheduled_count, rng)
+		var loaded_slots := _add_restock_tickets(machine, scheduled_count, rng)
+		var stocked_count := loaded_slots.size()
+		machine["restock_slots"] = loaded_slots
+		machine.erase("restock_started_msec")
 		var parts: Array[String] = []
 		for index in before.size():
 			var slot: Dictionary = machine.stock[index]
@@ -436,9 +452,9 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 	return changed
 
 
-func _add_restock_tickets(machine: Dictionary, count: int, rng: RngStream) -> int:
+func _add_restock_tickets(machine: Dictionary, count: int, rng: RngStream) -> Array[int]:
 	var stock := _dictionary_array(machine.get("stock", []))
-	var added := 0
+	var loaded_slots: Array[int] = []
 	for _ticket_index in range(clampi(count, 0, 2)):
 		var eligible_indexes: Array[int] = []
 		var total_weight := 0
@@ -460,9 +476,9 @@ func _add_restock_tickets(machine: Dictionary, count: int, rng: RngStream) -> in
 		var chosen: Dictionary = stock[chosen_index]
 		chosen["remaining"] = int(chosen.get("remaining", 0)) + 1
 		stock[chosen_index] = chosen
-		added += 1
+		loaded_slots.append(chosen_index)
 	machine["stock"] = stock
-	return added
+	return loaded_slots
 
 
 func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, machine: Dictionary, reconcile_membership: bool = true) -> bool:

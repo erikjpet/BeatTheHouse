@@ -630,7 +630,21 @@ func _run() -> void:
 	for section in ["glass","binder"]:
 		for slot in parked[section].size():
 			if not str(parked[section][slot]).is_empty(): check(restock[section][slot]==parked[section][slot],"Restock displaced an unsold ticket")
-	desk.close_table()
+	var paid_balance := run.bankroll
+	var paid_goods := Trade.owned(run).keys()
+	var minutes_to_midnight := 1440 - posmod(run.game_clock_minutes, 1440)
+	app.set_application_pause_owner("focus_out", false)
+	app.continuous_environment_clock_enabled = true
+	app._advance_run_game_clock(float(minutes_to_midnight) / app.GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+	app.continuous_environment_clock_enabled = false
+	table_key(KEY_ESCAPE)
+	await settle(stage)
+	check(posmod(run.game_clock_minutes, 1440) == 0 and not desk.table_open(), "Could not leave the Swap Table across midnight")
+	check(app.focus_interactable_object("environment_layer:ambient"), "The club lost its room interactions while shopping across midnight")
+	app.clear_interaction_focus()
+	check(not floor_view._scene_object("travel:leave").is_empty() and app.open_world_map(), "Could not leave the club after shopping")
+	app.close_world_map()
+	check(run.bankroll == paid_balance and Trade.owned(run).keys() == paid_goods, "Leaving the table changed a completed trade")
 	run.run_status=RunState.RUN_STATUS_ENDED
 	Stock.Cargo.settle(app.meta_collection_service,run)
 	var count: int=app.meta_collection_service.unopened_bags().size()

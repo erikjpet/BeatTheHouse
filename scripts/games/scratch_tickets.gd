@@ -101,6 +101,8 @@ func gameplay_model() -> String:
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
+	machine.erase("restock_started_msec")
+	machine["watched_restock"] = int(machine.get("restock_cursor_absolute_minute", -1))
 	if str(machine.get("line","")).is_empty():
 		machine.line = "behind" if _vince_first(machine) else "front"
 		if not (machine.tray_stack as Array).is_empty(): machine.line = "checkout"
@@ -179,6 +181,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_scalper_present": bool(machine.get("scalper_present", false)),
 		"line": str(machine.get("line", "")),
 		"last_delivery": str(machine.get("last_delivery", "")),
+		"restock_slots": machine.get("restock_slots", []),
+		"restock_event_count": int(machine.get("restock_event_count", 0)),
+		"restock_result": _restock_result(machine),
+		"restock_started_msec": int(machine.get("restock_started_msec", -1)) if int(ui_state.get("scratch_settled_restock", -1)) != int(machine.get("watched_restock", -1)) else -1,
 		"delivery_van_visible": bool(machine.get("delivery_van_visible", false)),
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
@@ -275,7 +281,7 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 		surface.surface_label("HIGHWAY TICKET MACHINE",Vector2(430,104),16,C_YELLOW)
 		surface.surface_label("Behind Vince" if position=="behind" else "At the machine",Vector2(430,149),14,C_WHITE)
 		surface.surface_label("+1 Heat per second",Vector2(430,175),11,C_PINK)
-		surface.surface_label(str(state.get("last_delivery","")),Vector2(430,210),9,Color("#80efba"))
+		MachineRendererScript.draw_delivery_notice(surface, state, Vector2(430, 192))
 		var open_rect := Rect2(428,251,215,40)
 		surface.draw_rect(open_rect,Color("#393146"))
 		surface.surface_label_centered("Open scratch mat",open_rect,13,C_WHITE)
@@ -2112,9 +2118,19 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 	var changed := false
 	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
-	if run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647)):
+	var crossed_window := run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647))
+	if crossed_window:
 		changed = _advance_restock_schedule(run, environment, machine) or changed
-		if at_cabinet and int(machine.get("last_restock_stocked_count", 0)) > 0:
+	# Room preparation can commit the same window before the cabinet ticks.
+	# Announce the committed load once, whichever path stocked the shelves.
+	var window := int(machine.get("restock_cursor_absolute_minute", -1))
+	var last_watched := int(machine.get("watched_restock", -1))
+	var saw_window := window > last_watched if last_watched >= 0 else crossed_window or window == run.game_clock_minutes
+	if at_cabinet and machine.has("restock_slots") and saw_window:
+		machine["watched_restock"] = window
+		machine["restock_started_msec"] = now_msec
+		changed = true
+		if int(machine.get("last_restock_stocked_count", 0)) > 0:
 			learn_schedule(run, environment, machine)
 	changed = _update_delivery_van(run, environment, machine, at_cabinet) or changed
 	var line := str(machine.get("line", ""))
@@ -2491,7 +2507,8 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	var machine := _ensure_machine_state(run_state, environment, false)
 	# Paid tickets stay in their tray or play area. An earlier surface's lift
 	# receipt must stay settled even when the new clock eventually catches up.
-	return {"scratch_settled_dispense_id": str(machine.get("last_dispense_id", ""))}
+	return {"scratch_settled_dispense_id": str(machine.get("last_dispense_id", "")),
+		"scratch_settled_restock": int(machine.get("restock_cursor_absolute_minute", -1))}
 
 
 func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) -> bool:
