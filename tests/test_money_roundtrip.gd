@@ -595,11 +595,9 @@ func _check_queue_heat_feedback() -> void:
 	overlay.cancel()
 	hud.cancel_heat_feedback()
 	var start := run.suspicion_level()
-	var cabinet: Dictionary
 	for second in range(1, 5):
 		app.current_game.call("advance_line", run, run.current_environment, 1.0, true, second * 1000)
-		cabinet = app.current_game.surface_state(run, run.current_environment)
-		if cabinet.queue_heat_pulse_msec >= 0 or run.suspicion_level() != start + second or overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_active:
+		if app.current_game.call("queue_heat_glow", false) > 0.0 or run.suspicion_level() != start + second or overlay.debug_snapshot().active or hud.current_snapshot().heat_feedback_active:
 			_fail(GAME, "waiting should add one Heat quietly on second %d" % second)
 			return
 	app._prepare_foundation_run_save()
@@ -607,21 +605,24 @@ func _check_queue_heat_feedback() -> void:
 		return
 	run = app.run_state
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 5000)
-	cabinet = app.current_game.surface_state(run, run.current_environment)
-	if cabinet.queue_heat_pulse_msec < 0 or run.suspicion_level() != start + 5 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
+	if app.current_game.call("queue_heat_glow", false) <= 0.0 or run.suspicion_level() != start + 5 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
 		_fail(GAME, "the fifth queue Heat after Continue should light the cabinet and meter")
 		return
 	hud.cancel_heat_feedback()
-	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
-	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
-	app.current_game.call("advance_line", run, run.current_environment, 4.0, true, 9000)
-	cabinet = app.current_game.surface_state(run, run.current_environment)
-	if cabinet.queue_heat_pulse_msec >= 0 or run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
+	# Slow Web frames may rebase the surface clock while little queue time passes.
+	app.current_game.call("advance_line", run, run.current_environment, 0.4, true, 25000)
+	if app.current_game.call("queue_heat_glow", false) <= 0.0 or app.current_game.call("queue_heat_glow", true) <= 0.0:
+		_fail(GAME, "a surface clock jump hid the cabinet glow while in line")
+	app.current_game.call("advance_line", run, run.current_environment, 3.6, true, 29000)
+	if app.current_game.call("queue_heat_glow", false) > 0.0 or run.suspicion_level() != start + 9 or hud.current_snapshot().heat_feedback_active or overlay.debug_snapshot().active:
 		_fail(GAME, "seconds six through nine should add Heat quietly")
 	app.current_game.call("advance_line", run, run.current_environment, 1.0, true, 10000)
-	cabinet = app.current_game.surface_state(run, run.current_environment)
-	if cabinet.queue_heat_pulse_msec < 0 or run.suspicion_level() != start + 10 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
-		_fail(GAME, "the second five queue Heat should pulse the meter again")
+	if app.current_game.call("queue_heat_glow", false) <= 0.0 or run.suspicion_level() != start + 10 or hud.current_snapshot().heat_feedback_amount != 5 or overlay.debug_snapshot().active:
+		_fail(GAME, "the second five queue Heat should light the cabinet and meter again")
+	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
+	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
+	if app.current_game.call("queue_heat_glow", false) > 0.0:
+		_fail(GAME, "rejoining the line replayed the previous glow")
 
 
 func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:

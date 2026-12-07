@@ -13498,7 +13498,7 @@ func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String
 		if feedback_amount == 0:
 			return
 		if current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets":
-			current_game.call("present_queue_heat_pulse", _current_game_surface_input_time_msec())
+			current_game.call("present_queue_heat_pulse")
 	elif heat_gain_feedback_overlay != null:
 		heat_gain_feedback_overlay.trigger(applied_amount)
 	if structured_hud != null:
