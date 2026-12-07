@@ -1,119 +1,46 @@
 extends Control
 
-signal board_opened
-signal window_opened
-signal board_bus
-
-const TERMINAL := preload("res://assets/art/travel/night_bus_terminal.png")
-const BUS := preload("res://assets/art/travel/back_alley_bar/bus_arrival.png")
-
-class StationHotspot extends Button:
-	var accepts_ticket: Callable
-
-	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-		return accepts_ticket.is_valid() and accepts_ticket.call(data)
-
-	func _drop_data(at_position: Vector2, data: Variant) -> void:
-		if _can_drop_data(at_position, data):
-			pressed.emit()
-
-	var caption: String:
-		set(value):
-			caption = value
-			accessibility_name = value
-			queue_redraw()
-
-	func _draw() -> void:
-		var font := get_theme_font("font")
-		var point_size := 13 if size.x < 145 else 16
-		var measured := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size)
-		var plate := Rect2(Vector2((size.x - measured.x - 34) / 2.0, size.y - 35), Vector2(measured.x + 34, 33))
-		var lit := is_hovered() or has_focus()
-		draw_rect(plate.grow(2), Color("#0e171e"))
-		draw_rect(plate, Color("#ffce80") if lit else Color("#193738"))
-		draw_rect(plate, Color("#ffce80"), false, 1)
-		var ink := Color("#192223") if lit else Color("#ffebbe")
-		draw_circle(plate.position + Vector2(11, 16), 3, ink)
-		draw_string(font, plate.position + Vector2(21, 22), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size, ink)
+# Station furniture in the same 1280 x 720 world space as its controls.
+const SHADOW := Color("#100f1c")
+const BRASS := Color("#b09061")
+const ENAMEL := Color("#204640")
+const METAL := Color("#435758")
+const PAPER := Color("#dac8a0")
 
 
-var departures := StationHotspot.new()
-var window := StationHotspot.new()
-var boarding := StationHotspot.new()
-var coach := TextureRect.new()
-var departure_tween: Tween
+func _plate(box: Rect2, face: Color, rim: Color) -> void:
+	draw_rect(Rect2(box.position + Vector2(4, 5), box.size), SHADOW)
+	draw_rect(box, rim)
+	draw_rect(box.grow(-3), SHADOW)
+	draw_rect(box.grow(-5), face)
+	for corner in [box.position + Vector2(8, 8), Vector2(box.end.x - 8, box.position.y + 8),
+			box.end - Vector2(8, 8), Vector2(box.position.x + 8, box.end.y - 8)]:
+		draw_circle(corner, 2, rim)
 
 
-func _ready() -> void:
-	clip_contents = true
-	var scene := TextureRect.new()
-	scene.texture = TERMINAL
-	scene.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	scene.stretch_mode = TextureRect.STRETCH_SCALE
-	scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(scene)
-	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var atlas := AtlasTexture.new()
-	atlas.atlas = BUS
-	atlas.region = Rect2(16, 196, 1743, 555)
-	coach.texture = atlas
-	coach.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	coach.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	coach.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(coach)
-	_add_hotspot(departures, "Departures board", board_opened.emit)
-	_add_hotspot(window, "Ticket window", window_opened.emit)
-	_add_hotspot(boarding, "Board bus", board_bus.emit)
-	resized.connect(_place)
-	_place()
-
-
-func _add_hotspot(button: StationHotspot, caption: String, action: Callable) -> void:
-	button.caption = caption
-	button.flat = true
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	button.pressed.connect(action)
-	add_child(button)
-
-
-func _place() -> void:
-	var width := size.x * 0.405
-	var height := minf(size.y * 0.39, width * 555.0 / 1743.0)
-	coach.size = Vector2(width, height)
-	if departure_tween == null or not departure_tween.is_running():
-		coach.position = Vector2(size.x * 0.59, size.y * 0.84 - height)
-	# The painted ticket booth, timetable and bus occupy distinct hit areas.
-	_set_area(window, Rect2(0.13, 0.42, 0.26, 0.34))
-	_set_area(departures, Rect2(0.405, 0.39, 0.19, 0.25))
-	_set_area(boarding, Rect2(0.595, 0.48, 0.405, 0.44))
-	if size.x < 720:
-		for index in 3:
-			_set_area([window, departures, boarding][index], Rect2(index / 3.0, 0.58, 1.0 / 3.0, 0.37))
-
-
-func _set_area(button: Button, box: Rect2) -> void:
-	button.position = size * box.position
-	button.size = size * box.size
-
-
-func set_controls(enabled: bool) -> void:
-	for button in [departures, window, boarding]:
-		button.visible = enabled
-
-
-func reset_bus() -> void:
-	if departure_tween != null:
-		departure_tween.kill()
-	departure_tween = null
-	_place()
-
-
-func depart(reduced_motion: bool, arrived: Callable) -> void:
-	if reduced_motion:
-		arrived.call()
-		return
-	departure_tween = create_tween()
-	departure_tween.tween_property(coach, "position:x", size.x + 12, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	departure_tween.tween_callback(arrived)
+func _draw() -> void:
+	# Fascia under the station roof and the posts bolted into the platform.
+	_plate(Rect2(235, 152, 823, 47), ENAMEL, BRASS)
+	for x in [56, 421]:
+		draw_rect(Rect2(x, 490, 10, 119), SHADOW)
+		draw_rect(Rect2(x + 2, 500, 3, 108), METAL)
+		draw_rect(Rect2(x - 9, 606, 28, 5), SHADOW)
+	_plate(Rect2(32, 210, 420, 374), Color("#302c29"), BRASS)
+	for y in [382, 522]:
+		draw_rect(Rect2(42, y, 400, 4), BRASS)
+		draw_rect(Rect2(42, y + 4, 400, 3), SHADOW)
+	_plate(Rect2(469, 260, 333, 196), ENAMEL, METAL)
+	# The dispatch notebook rests on the low counter beneath the wheels.
+	draw_rect(Rect2(463, 468, 344, 226), SHADOW)
+	draw_rect(Rect2(466, 464, 338, 226), Color("#745f4a"))
+	draw_rect(Rect2(470, 469, 330, 216), PAPER)
+	for line in range(508, 682, 20):
+		draw_line(Vector2(479, line), Vector2(792, line), Color("#b6ad92"))
+	for x in range(500, 792, 38):
+		draw_rect(Rect2(x, 460, 4, 16), METAL)
+	# Bay rollsign suspended by two rods from the canopy.
+	for x in [887, 1218]:
+		draw_rect(Rect2(x, 202, 5, 90), SHADOW)
+	_plate(Rect2(848, 280, 407, 88), Color("#182827"), BRASS)
+	draw_rect(Rect2(1016, 543, 8, 64), METAL)
+	_plate(Rect2(890, 541, 309, 50), ENAMEL, BRASS)
