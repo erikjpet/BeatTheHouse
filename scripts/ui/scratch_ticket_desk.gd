@@ -42,7 +42,6 @@ var binder_bookmark := {}
 var shelf_selection := ""
 var shelf_selection_is_bag := false
 var ticket_box_page := 0
-var product_shelf_page := 0
 var discovery_queue: Array[Dictionary] = []
 var discovery_layer: PanelContainer
 var retire_id := ""
@@ -128,11 +127,11 @@ func sync_entry() -> void:
 	if canvas != null:
 		canvas.ticket_desk_mode = mode
 		canvas.ticket_frames = []
-		canvas.ticket_shelf_stock = []
 		if mode == "Ticket Shelf":
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
-			var limit: int = StorageShelf.PRODUCTS_PER_PAGE + shelf.container_leases.size()
-			canvas.ticket_shelf_stock = StorageShelf.at_home(host.meta_collection_service.unopened_bags(limit),shelf).slice(0,StorageShelf.PRODUCTS_PER_PAGE)
+			var stock := StorageShelf.at_home(host.meta_collection_service.unopened_bags(),shelf)
+			if canvas.ticket_pile.items != stock:
+				canvas.ticket_pile = StorageShelf.Pile.new(stock)
 			for id in shelf.frames:
 				if shelf.copies.has(id):
 					canvas.ticket_frames.append(shelf.copies[id])

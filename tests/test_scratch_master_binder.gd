@@ -230,6 +230,11 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	app.ticket_desk.open()
 	var gallery = app.ticket_desk.rows.get_child(0)
 	check(gallery.bags.has(str(box_id)), "Granted box missing from the home shelf")
+	var pile_stock: Array = gallery.surface.pile.items
+	check(pile_stock.size() == service.unopened_bags().size(), "The home pile omitted owned boxes")
+	var last_slot := pile_stock.size()
+	gallery.surface.get_child(last_slot).pressed.emit()
+	check(app.ticket_desk.shelf_selection == str(pile_stock.back().instance_id), "Selecting a stacked carton chose a different copy")
 	app.ticket_desk._open_product(box_id)
 	var mat = app.ticket_desk.mat
 	check(mat.seal.visible and mat.selected_wrapper == str(box_id), "Home shelf opened a different box")
@@ -252,6 +257,10 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 			check(app.ticket_desk.shelf_selection == str(pack_id) and service.sealed_container(pack_id) == packs.front(), "Inspecting a pack changed its selection or contents")
 			gallery.surface.get_child(0).pressed.emit()
 			check(gallery.inspector.find_children("*","HSlider",true,false).is_empty(), "Pack zoom followed the selection into the ticket box")
+			var finder: MenuButton = gallery.shelf_section.find_children("*","MenuButton",true,false).front()
+			var index: int = gallery.stock.find_custom(func(bag): return int(bag.instance_id) == pack_id)
+			finder.get_popup().index_pressed.emit(index)
+			check(app.ticket_desk.shelf_selection == str(pack_id), "Finding a pack in the pile selected a different copy")
 		app.ticket_desk.hide()
 	var failed := FailedBinderSave.new()
 	var before := failed.snapshot()

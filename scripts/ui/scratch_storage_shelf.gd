@@ -3,89 +3,91 @@ extends Control
 signal box_chosen
 signal product_chosen(id: String)
 
-const Art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
-const Style := preload("res://scripts/ui/scratch_collection_style.gd")
-const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const Pile := preload("res://scripts/ui/scratch_shelf_pile.gd")
+const ENVELOPE := Pile.ENVELOPE
 const WOOD := preload("res://assets/art/scratch_tickets/walnut_display.webp")
-const BOX := preload("res://assets/art/scratch_tickets/ticket_file_box.webp")
-const ENVELOPE := preload("res://assets/art/items/cashout_envelope.png")
-const PRODUCTS_PER_PAGE := 3
-var items: Array
-var ticket_count := 0
+const GALLERY_UNIT := 1.18
+var pile: Pile
 var selected := -1
-var still := false
+var hover := -1
 
 
 static func at_home(bags: Array, shelf: Dictionary) -> Array:
 	return bags.filter(func(bag): return not shelf.container_leases.has(str(bag.instance_id)))
 
 
-func setup(stock: Array, count: int, reduced: bool) -> void:
-	items = stock
-	ticket_count = count
-	still = reduced
+func setup(stock: Array, count: int) -> void:
+	pile = Pile.new(stock)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for i in range(items.size() + 1):
-		var pick := Button.new()
+	size_flags_horizontal = SIZE_EXPAND_FILL
+	size_flags_vertical = SIZE_EXPAND_FILL
+	custom_minimum_size = Vector2(ceilf(pile.width*GALLERY_UNIT),ceilf(Pile.HEIGHT*GALLERY_UNIT)+12)
+	for i in pile.frames.size():
+		var pick := TextureButton.new()
 		add_child(pick)
-		pick.anchor_left = float(i) / (PRODUCTS_PER_PAGE + 1)
-		pick.anchor_right = float(i+1) / (PRODUCTS_PER_PAGE + 1)
-		pick.anchor_bottom = 1
-		for state in ["normal","hover","pressed"]:
-			pick.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+		pick.ignore_texture_size = true
 		pick.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		if i == 0:
 			pick.tooltip_text = "Browse the ticket box · %d prints" % count
 			pick.pressed.connect(box_chosen.emit)
 		else:
-			var bag: Dictionary = items[i-1]
-			pick.tooltip_text = "%s  #%s" % [bag.get("display_name","Collection bag"),bag.instance_id]
+			var bag: Dictionary = stock[i-1]
+			pick.tooltip_text = Pile.label(bag)
 			pick.pressed.connect(product_chosen.emit.bind(str(bag.instance_id)))
 		pick.accessibility_name = pick.tooltip_text
+		pick.mouse_entered.connect(_highlight.bind(i))
+		pick.mouse_exited.connect(_highlight.bind(-1))
+		pick.focus_entered.connect(_highlight.bind(i))
+		pick.focus_exited.connect(_highlight.bind(-1))
+	resized.connect(_place_buttons)
+	_place_buttons()
+
+
+func _highlight(slot: int) -> void:
+	hover = slot
+	queue_redraw()
+
+
+func _place_buttons() -> void:
+	var field := stock_area(Rect2(Vector2.ZERO,size))
+	for i in pile.frames.size():
+		var frame := pile.frame(i,field,GALLERY_UNIT)
+		var pick := get_child(i) as TextureButton
+		pick.position = frame.position
+		pick.size = frame.size
+	queue_redraw()
+
+
+func select(slot: int) -> void:
+	selected = slot
+	if slot >= 0: (get_parent() as ScrollContainer).ensure_control_visible.call_deferred(get_child(slot))
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_surface(self,Rect2(Vector2.ZERO,size),items,still,true,selected,ticket_count)
+	if pile: draw_surface(self,Rect2(Vector2.ZERO,size),pile,GALLERY_UNIT,selected,hover)
 
 
-static func draw_surface(canvas: CanvasItem, area: Rect2, stock: Array, reduced: bool, labels := false, active := -1, count := 0) -> void:
-	var caption_space := 25.0 if labels else 0.0
-	var bottom := area.end.y - caption_space
-	var lip := clampf((area.size.y-caption_space)*0.11,2,11)
-	var top := bottom - lip
+static func stock_area(area: Rect2) -> Rect2:
+	var lip := clampf(area.size.y*0.07,2,10)
+	return Rect2(area.position,area.size-Vector2(0,lip*1.2))
+
+
+static func room_zoom(area: Rect2, pile_data: Pile) -> float:
+	var field := stock_area(area)
+	return minf(field.size.x/pile_data.width,field.size.y/Pile.HEIGHT)
+
+
+static func draw_surface(canvas: CanvasItem, area: Rect2, pile_data: Pile, zoom: float, active := -1, hovered := -1) -> void:
+	var field := stock_area(area)
+	var lip := area.end.y-field.end.y
 	var x := area.position.x
 	var right := area.end.x
-	var depth := lip * 0.75
-	canvas.draw_colored_polygon(PackedVector2Array([Vector2(x+depth,top-depth),Vector2(right-depth,top-depth),
-		Vector2(right,top),Vector2(x,top)]),Color("#8e6945"))
-	var fascia := Rect2(x,top,area.size.x,lip)
+	var top := field.end.y
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(x+lip*0.6,top-lip*0.4),Vector2(right-lip*0.6,top-lip*0.4),
+		Vector2(right,top+lip*0.25),Vector2(x,top+lip*0.25)]),Color("#8e6945"))
+	var fascia := Rect2(x,top+lip*0.25,area.size.x,lip*0.75)
 	canvas.draw_texture_rect_region(WOOD,fascia,Rect2(WOOD.get_size()*Vector2(0.13,0.018),WOOD.get_size()*Vector2(0.72,0.023)))
-	canvas.draw_line(Vector2(x,top),Vector2(right,top),Color("#c4a26d"),1)
-	canvas.draw_line(Vector2(x,bottom),Vector2(right,bottom),Color("#36271a"),1)
-	var columns := PRODUCTS_PER_PAGE + 1
-	var width := area.size.x / columns
-	for i in range(mini(stock.size(),PRODUCTS_PER_PAGE) + 1):
-		var base := top - depth * 0.32
-		var bounds := Rect2(x+width*(i+0.10),area.position.y+2,width*0.8,base-area.position.y-2)
-		var center := Vector2(bounds.get_center().x,base)
-		var label := "Ticket box · %d" % count
-		var texture: Texture2D = BOX if i == 0 else ENVELOPE
-		var bag: Dictionary = {} if i == 0 else stock[i-1]
-		var product := str(bag.get("product",""))
-		if i > 0:
-			label = str(Paper.PRODUCTS.get(product,{}).get("name",bag.get("display_name","Collection bag")))
-		if Paper.PRODUCTS.has(product):
-			var fitted := Art.shelf_package_frame(bounds,Art.Styles.resolve(product,bag.get("series","")))
-			fitted.position.y = base - fitted.size.y
-			Art.draw(canvas,bag.merged({"box":true},true),fitted,false,reduced)
-		else:
-			var fitted := Art.Regions.art_frame(bounds,texture.get_size())
-			fitted.position.y = base - fitted.size.y
-			canvas.draw_texture_rect(texture,fitted,false)
-		if labels:
-			var text_width := width - 10
-			var font := Style.DISPLAY_FONT
-			canvas.draw_string(font,Vector2(center.x-text_width*0.5,bottom+17),label,HORIZONTAL_ALIGNMENT_CENTER,text_width,13,Style.BRASS if active == i else Style.CREAM)
-			if active == i:
-				canvas.draw_line(Vector2(center.x-20,bottom+21),Vector2(center.x+20,bottom+21),Style.BRASS,2)
+	canvas.draw_line(fascia.position,Vector2(right,fascia.position.y),Color("#c4a26d"),1)
+	canvas.draw_line(Vector2(x,area.end.y),area.end,Color("#36271a"),1)
+	pile_data.draw(canvas,field,zoom,active,hovered)

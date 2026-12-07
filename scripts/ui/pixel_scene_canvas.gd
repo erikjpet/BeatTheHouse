@@ -18,8 +18,8 @@ var ticket_table_focused := false:
 		_sync_room_names_button()
 const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
-var ticket_shelf_stock: Array = []
 const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
+var ticket_pile := TicketStorageShelf.Pile.new()
 # Board coordinates shared by the mounted artwork, room guide and shelf controls.
 const HOME_TICKET_DISPLAYS := {
 	"back_alley": Rect2(211, 39, 164, 112), # Brick between the sign and the hanging lamp.
@@ -4846,14 +4846,18 @@ func _ticket_furniture_rect() -> Rect2:
 	return HOME_TICKET_DISPLAYS.get(environment_id, Rect2())
 
 
+func _ticket_stock_board(area: Rect2) -> Rect2:
+	return Rect2(area.position+Vector2(0,area.size.y*0.68),area.size*Vector2(1,0.32))
+
+
 func _draw_ticket_furniture() -> void:
 	if ticket_desk_mode != "Ticket Shelf":
 		return
 	var area := _ticket_furniture_rect()
 	if not area.has_area(): return
-	WallDisplay.draw_furniture(self, Rect2(area.position,area.size*Vector2(1,0.72)), ticket_frames, reduce_motion)
-	var board := Rect2(area.position+Vector2(0,area.size.y*0.74),area.size*Vector2(1,0.26))
-	TicketStorageShelf.draw_surface(self,board,ticket_shelf_stock,reduce_motion)
+	WallDisplay.draw_furniture(self, Rect2(area.position,area.size*Vector2(1,0.66)), ticket_frames, reduce_motion)
+	var board := _ticket_stock_board(area)
+	TicketStorageShelf.draw_surface(self,board,ticket_pile,TicketStorageShelf.room_zoom(board,ticket_pile))
 
 
 func _draw_punchline_table(position: Vector2) -> void:
@@ -8616,8 +8620,11 @@ func _focus_object_at_local_position(local_position: Vector2) -> void:
 		"Ticket Shelf":
 			var area := _ticket_furniture_rect()
 			var uv := (point-area.position)/area.size
-			var storage := uv.y >= 0.73
-			var slot := clampi(floori(uv.x*4),0,3) if storage else clampi(floori(uv.x*3),0,2) + (3 if uv.y > 0.36 else 0)
+			var board := _ticket_stock_board(area)
+			var storage := point.y >= board.position.y
+			var slot := clampi(floori(uv.x*3),0,2) + (3 if uv.y > 0.33 else 0)
+			if storage:
+				slot = ticket_pile.slot_at(point,TicketStorageShelf.stock_area(board),TicketStorageShelf.room_zoom(board,ticket_pile))
 			ticket_desk_requested.emit(storage,slot)
 			return
 		"Ticket monitors":
