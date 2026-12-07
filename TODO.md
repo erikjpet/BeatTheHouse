@@ -193,8 +193,8 @@ it into Now.
 - Finish the room placement pass after the new art (19 of 75 layouts saved).
 - More object spots per room.
 - Cross-system balance review before any item change ships.
-- During the five-player tutorial test, check whether newcomers find a usable
-  object, recognize a read-only one, and notice when it becomes usable.
+- Five first-time players try the House from a fresh start, find a way out,
+  distinguish usable objects from readable ones, and notice when one unlocks.
 - Play a run on a real phone in landscape to check touch selection and the new
   inventory icons.
 - Act 2: the hand-off from Act 1 is saved at victory; nothing else exists.

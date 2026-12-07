@@ -11,7 +11,10 @@ signal object_hovered(object_id: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
-var ticket_table_focused := false
+var ticket_table_focused := false:
+	set(value):
+		ticket_table_focused = value
+		_sync_room_names_button()
 const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
 var ticket_shelf_stock: Array = []
@@ -202,7 +205,10 @@ var use_external_background := false
 var flicker: float = 0.0
 var observer_clock: Callable
 var room_observer: Dictionary = {}
-var focused_game_object := ""
+var focused_game_object := "":
+	set(value):
+		focused_game_object = value
+		_sync_room_names_button()
 var camera_zoom: float = 1.0
 var camera_offset: Vector2 = Vector2.ZERO
 var target_camera_zoom: float = 1.0
@@ -215,6 +221,9 @@ var item_icon_texture_cache: Dictionary = {}
 var item_icon_texture_cache_scope_key: String = ""
 var icon_sprite_texture_cache: Dictionary = {}
 var room_marker_rects: Dictionary = {}
+var room_captions: Dictionary = {}
+var room_landmark_id := ""
+var room_names_button: Button
 var room_marker_bounds: Dictionary = {}
 var scene_objects_by_id_cache: Dictionary = {}
 var active_scene_objects_cache: Array = []
@@ -395,6 +404,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 	if not enabled:
 		_finish_developer_placement_edit()
 	developer_placement_mode = enabled
+	_sync_room_names_button()
 	_clear_developer_placement_undo_history(
 		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
 	)
@@ -418,6 +428,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 		_finish_developer_slot_placement_edit()
 		developer_slot_selected_id = ""
 	developer_slot_placement_mode = enabled
+	_sync_room_names_button()
 	_clear_developer_placement_undo_history(
 		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
 	)
@@ -1696,7 +1707,13 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_render_owned_environment_snapshot(snapshot)
 
 
-func attach_ticket_monitor_button(header: HBoxContainer) -> void:
+func attach_room_header_buttons(header: HBoxContainer) -> void:
+	room_names_button = Button.new()
+	room_names_button.text = "Names"
+	room_names_button.tooltip_text = "Show names and actions around the room"
+	room_names_button.toggle_mode = true
+	header.add_child(room_names_button)
+	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
 	_monitor_button.tooltip_text = "Inspect all seven ticket prices since the start of the run"
@@ -1706,7 +1723,13 @@ func attach_ticket_monitor_button(header: HBoxContainer) -> void:
 	visibility_changed.connect(_sync_ticket_monitor_access)
 
 
+func _sync_room_names_button() -> void:
+	if room_names_button != null:
+		room_names_button.visible = is_visible_in_tree() and room_guides_visible()
+
+
 func _sync_ticket_monitor_access() -> void:
+	_sync_room_names_button()
 	var available := environment_id == "punchline_back_room" and is_visible_in_tree()
 	if _monitor_button != null:
 		_monitor_button.visible = available
@@ -1956,6 +1979,7 @@ func set_object_labels_and_borders_enabled(enabled: bool) -> void:
 	if object_labels_and_borders_enabled == enabled:
 		return
 	object_labels_and_borders_enabled = enabled
+	_sync_ticket_monitor_access()
 	_update_object_label_accessibility()
 	_rebuild_room_marker_rects(_active_scene_objects())
 	_rebuild_object_label_rect_cache(_active_scene_objects())
@@ -2180,6 +2204,13 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 func _object_ids_at_local_position(local_position: Vector2, interactive_only: bool = true) -> Array[String]:
 	var board_position := _local_to_board_position(local_position)
 	var objects := _active_scene_objects()
+	if room_guides_visible():
+		# The pointed caption is painted last. Pick visible signs in the same order.
+		var hit := _room_caption_at(board_position)
+		if not hit.is_empty():
+			if interactive_only and not _object_info_is_actionable(_scene_object(hit)):
+				return []
+			return [hit]
 	var interactive_ids: Array[String] = []
 	var passive_ids: Array[String] = []
 	var readable_mark := ""
@@ -5540,15 +5571,23 @@ func _draw_scene_objects() -> void:
 		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
 	if room_guides_visible():
+		_draw_room_captions()
 		if ticket_desk_mode == "Ticket Shelf":
-			_draw_room_fixture_guide(_ticket_furniture_rect())
+			_draw_room_fixture_guide(_ticket_furniture_rect(), "Ticket Shelf", "Open")
 		if environment_id == "punchline_back_room" and ticket_monitors != null:
-			_draw_room_fixture_guide(TicketMarketMonitors.WALL)
+			_draw_room_fixture_guide(TicketMarketMonitors.WALL, "Ticket monitors", "Check prices")
 	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
 
 
-func _draw_room_fixture_guide(rect: Rect2) -> void:
+func _draw_room_fixture_guide(rect: Rect2, title: String, verb: String) -> void:
+	if showing_room_names() or rect.has_point(_local_to_board_position(get_local_mouse_position())):
+		var caption := "%s · %s" % [title, verb]
+		var font := get_theme_default_font()
+		var width := _draw_text_width(caption, font, 11) + 10
+		var plate := _clamp_board_rect(Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y), Vector2(width, 17)))
+		draw_rect(plate, RoomObjectGuide.INK)
+		draw_string(font, plate.position + Vector2(5, 12), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	RoomObjectGuide.draw(self, _room_fixture_marker_rect(rect), true, false, VisualStyleScript.high_contrast_enabled)
 
 
@@ -5760,6 +5799,7 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 	if not object_labels_and_borders_enabled:
 		room_marker_rects.clear()
 		room_marker_bounds.clear()
+		room_captions.clear()
 		return
 	var bounds := {}
 	for owner: Dictionary in objects:
@@ -5798,6 +5838,126 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 		if mark.has_area():
 			room_marker_rects[id] = mark
 			occupied.append(mark)
+	_rebuild_room_captions(action_ids + readable_ids, occupied)
+
+
+# Routes always have names. One ready interaction gives the player a starting
+# point. Pointing or opening Names reveals the other objects on demand.
+func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
+	room_captions.clear()
+	room_landmark_id = ""
+	var best_rank := 0
+	var routes: Array = []
+	var others: Array = []
+	for id: String in ids:
+		var data := _scene_object(id)
+		var type := str(data.get("interaction_type", data.get("type", "")))
+		if type == "travel":
+			routes.append(id)
+			continue
+		others.append(id)
+		if not _object_info_is_actionable(data):
+			continue
+		var rank := 0
+		match type:
+			"home_storage": rank = 5
+			"shopkeeper": rank = 3
+			"item": rank = 4 if str(data.get("guide_action", "")).to_lower() == "pick up" else 1
+			"game", "home_console", "service": rank = 2
+			"character", "home_sleep": rank = 1
+		if rank > best_rank:
+			room_landmark_id = id
+			best_rank = rank
+	if not room_landmark_id.is_empty():
+		others.erase(room_landmark_id)
+		others.push_front(room_landmark_id)
+	var occupied := markers.duplicate()
+	var font := get_theme_default_font()
+	for id: String in routes + others:
+		var data := _scene_object(id)
+		var title := str(data.get("label", "")).strip_edges()
+		if title.is_empty():
+			continue
+		var route := routes.has(id)
+		if id == "travel:leave":
+			match str(data.get("confirm_action_id", "")):
+				"open_map": title = "City map"
+				"open_environment_library": title = "Exit to Environments"
+		var hint := str(data.get("guide_action", ""))
+		if hint.is_empty():
+			hint = str(data.get("disabled_reason", "")).strip_edges()
+		if hint.is_empty():
+			hint = "Inspect"
+		var font_size := 12 if small_screen_mode else 11
+		var limit := 174.0
+		title = _fit_draw_text(title, font, font_size, limit)
+		hint = _fit_draw_text(hint, font, font_size, limit)
+		var title_width := ceilf(_draw_text_width(title, font, font_size)) + 14.0
+		var extent := Vector2(maxf(title_width, ceilf(_draw_text_width(hint, font, font_size)) + 14.0), font_size * 2 + 9)
+		var owner: Rect2 = room_marker_bounds[id]
+		var initial := Rect2(Vector2(owner.get_center().x - extent.x * 0.5, owner.position.y - extent.y - 2), extent)
+		if initial.position.y < OBJECT_LAYOUT_MARGIN:
+			initial.position.y = owner.end.y + 2
+		var obstacles := occupied.duplicate()
+		for neighbor: String in room_marker_bounds:
+			if neighbor != id:
+				obstacles.append(room_marker_bounds[neighbor])
+		var position := _resolve_object_label_overlap(_clamp_board_rect(initial), owner, obstacles)
+		occupied.append(position)
+		var compact := Rect2(Vector2(position.get_center().x - title_width * 0.5, position.position.y), Vector2(title_width, font_size + 6))
+		if position.get_center().y < owner.get_center().y:
+			compact.position.y = position.end.y - compact.size.y
+		room_captions[id] = {"name": title, "hint": hint, "route": route, "rect": position, "compact": compact}
+
+
+func showing_room_names() -> bool:
+	return room_names_button != null and room_names_button.button_pressed
+
+
+func _room_caption_rect(id: String) -> Rect2:
+	if id == selected_object_id or not room_captions.has(id):
+		return Rect2()
+	var caption: Dictionary = room_captions[id]
+	if id == hovered_object_id or id == room_landmark_id or showing_room_names():
+		return caption.compact if str(caption.name).nocasecmp_to(caption.hint) == 0 else caption.rect
+	if caption.route:
+		return caption.compact
+	return Rect2()
+
+
+func _room_caption_at(point: Vector2) -> String:
+	if not hovered_object_id.is_empty() and _room_caption_rect(hovered_object_id).has_point(point):
+		return hovered_object_id
+	var hit := ""
+	for id: String in room_captions:
+		if _room_caption_rect(id).has_point(point):
+			hit = id
+	return hit
+
+
+func _draw_room_captions() -> void:
+	for id: String in room_captions:
+		if id != hovered_object_id:
+			_draw_room_caption(id)
+	if room_captions.has(hovered_object_id):
+		_draw_room_caption(hovered_object_id)
+
+
+func _draw_room_caption(id: String) -> void:
+	var rect := _room_caption_rect(id)
+	if not rect.has_area():
+		return
+	var caption: Dictionary = room_captions[id]
+	var color := RoomObjectGuide.tint(_object_info_is_actionable(_scene_object(id)), true, VisualStyleScript.high_contrast_enabled)
+	var font_size := 12 if small_screen_mode else 11
+	var baseline := rect.position + Vector2(7, font_size + 1)
+	var font := get_theme_default_font()
+	draw_rect(rect, RoomObjectGuide.INK)
+	if caption.route:
+		draw_rect(Rect2(rect.position, Vector2(2, rect.size.y)), color)
+	draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	if rect == caption.rect:
+		draw_string(font, baseline + Vector2(0, font_size + 2), caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func room_guides_visible() -> bool:
@@ -7145,11 +7305,20 @@ func _room_action_hint(object_data: Dictionary) -> String:
 			verbs[id] = str(descriptor.get("label", "")).strip_edges()
 		else:
 			verbs.erase(id)
-	if verbs.size() > 1:
-		return "Actions available"
-	if verbs.size() == 1:
-		var label := str(verbs.values()[0]).trim_prefix("Double-click to ")
-		return label.left(1).to_upper() + label.substr(1) if not label.is_empty() else _selected_info_action_label(object_data)
+	if not verbs.is_empty():
+		var labels: PackedStringArray = []
+		for value in verbs.values():
+			var label := str(value).strip_edges().trim_prefix("Double-click to ")
+			if label.is_empty():
+				continue
+			label = "Pick up" if label.nocasecmp_to("Pickup") == 0 else label.left(1).to_upper() + label.substr(1)
+			if not labels.has(label):
+				labels.append(label)
+		if labels.is_empty():
+			return _selected_info_action_label(object_data)
+		if labels.size() == 1:
+			return labels[0]
+		return "%s / %s" % [labels[0], labels[1]] if labels.size() == 2 else "%s + more" % labels[0]
 	if host_enabled and _array_view(object_data.get("available_actions", [])).is_empty() and _array_view(object_data.get("inline_actions", [])).is_empty() and _array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
 		if not str(object_data.get("confirm_action_id", "")).is_empty() or not object_data.has("available_actions"):
 			return _selected_info_action_label(object_data)
@@ -8927,8 +9096,6 @@ func _update_object_label_accessibility() -> void:
 		hint = "View only"
 	accessibility_description = hint
 	tooltip_text = ""
-	if room_guides_visible() and not hovered_object_id.is_empty() and selected_object_id.is_empty() and not full_label.is_empty():
-		tooltip_text = full_label if hint.is_empty() else "%s\n%s" % [full_label, hint]
 	accessibility_name = full_label if not full_label.is_empty() else "Environment scene"
 
 
