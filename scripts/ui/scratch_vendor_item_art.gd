@@ -24,6 +24,17 @@ static func package_size(style: Styles.Profile) -> Vector2:
 	var frame: Vector2 = FRAMES[style.seam]
 	return frame*float(PACKAGE_LENGTH[style.seam])/maxf(frame.x,frame.y)
 
+static func shelf_package_frame(area: Rect2, style: Styles.Profile, approach := 0.0) -> Rect2:
+	if area.size.x <= 0.0 or area.size.y <= 0.0: return Rect2(area.get_center(),Vector2.ZERO)
+	var carton := package_size(Styles.resolve("booster"))
+	var item := package_size(style)
+	# At shelf distance the same carton fits every bay. Moving an item toward
+	# the camera changes the projected size until its whole wrapper fills the view.
+	var shelf_distance := maxf(carton.x/area.size.x,carton.y/area.size.y)
+	var near_distance := maxf(item.x/area.size.x,item.y/area.size.y)
+	var extent := item/lerpf(shelf_distance,near_distance,clampf(approach,0.0,1.0))
+	return Rect2(area.get_center()-extent*0.5,extent)
+
 static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
