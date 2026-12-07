@@ -25,7 +25,7 @@
 
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
-- [x] Give the vending queue a quiet Heat-meter pulse for every five Heat gained.
+- [x] Show each five Heat gained in line with an amber pulse on the vending cabinet and Heat meter.
 - [x] Reload scratch tickets from the cabinet’s internal cassette and show queue Heat through its security camera and alarm.
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
