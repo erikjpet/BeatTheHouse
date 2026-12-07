@@ -28,11 +28,11 @@ static func sleeve_offset(open: float, side: int) -> Vector2:
 	var slide := open-0.075*sin(PI*open*2.0)*(1.0-open)
 	return Vector2(side*1.025*slide,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))
 
-static func _stack_offset(open: float, side: int) -> Vector2:
+static func stack_offset(open: float, side: int) -> Vector2:
 	return Vector2(-side*0.33*open,side*0.063*open)
 
 static func grip_uv(product: String, open: float, side: int) -> Vector2:
-	if product=="bundle": return Vector2(0.50,0.62)+sleeve_offset(open,side)+_stack_offset(open,side)
+	if product=="bundle": return Vector2(0.50,0.62)+sleeve_offset(open,side)+stack_offset(open,side)
 	if open<PEEL_END: return Carton.tab_grip(open/PEEL_END)
 	return Carton.lid_grip((open-PEEL_END)/(1.0-PEEL_END))
 
@@ -69,7 +69,7 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 
 # The black paper sleeve and the two sealed inner packets are separately printed.
 static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, item: Dictionary, open: float, side: int, remaining: int, ink: Color, still: bool) -> void:
-	frame.position += frame.size*_stack_offset(open,side)
+	frame.position += frame.size*stack_offset(open,side)
 	var sleeve := frame
 	sleeve.position += frame.size*sleeve_offset(open,side)
 	ItemArt.draw_bundle(c,style,item,frame,sleeve,remaining,ink,still,open,side)

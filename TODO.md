@@ -23,6 +23,7 @@
 
 - [x] Label the trade pile’s sale slip with the item count and Vince’s total. Confirm the entire pile in one sale through his conversation.
 
+- [x] Give the vending queue a quiet Heat-meter pulse for every five Heat gained.
 - [x] Reload scratch tickets from the cabinet’s internal cassette and show queue Heat through its security camera and alarm.
 - [x] Use the ticket machine on the casino floor, with its queue, tray and service controls on the cabinet.
 - [x] Clear finished blanks and cashed tickets from the run wallet. Keep unpaid winners available to Vince.
@@ -36,6 +37,7 @@
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors. Keep the last inspected item’s graph while browsing.
 - [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Keep booster boxes, two-pack bundles, packs, and loose tickets at their physical sizes relative to one another on Vince’s table and in inspection.
+- [x] Carry those proportions onto the scratch mat as packs come out of cartons and bundles, tickets slide out of packs, and pulls move into the hand.
 - [x] Show the new-print popup on a first purchase or pack pull. Browsing Vince’s table quietly reveals the binder outline.
 
 - [x] Display six prints in the home frame. Store loose copies in the ticket box and browse individually placed packs, bundles and booster boxes on the shelf below.

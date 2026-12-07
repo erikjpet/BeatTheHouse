@@ -11,6 +11,7 @@ static var sealed_regions := {}
 
 # Board-space measurements. The paper band wraps two flat packs of the same length.
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
+const TICKET_LONG_EDGE := 73.0
 const TABLE_SCALE := 0.64
 const STOCK := Styles.Profile.STOCK
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
@@ -30,7 +31,7 @@ static func physical_size(item: Dictionary) -> Vector2:
 	var type_id := str(item.get("type_id", ""))
 	var dimensions := Regions.art_size(type_id)
 	# Preserve the printed proportions at every viewing distance.
-	var long_edge := 61.0 if Series.layout(type_id) == "two_fer" else 73.0
+	var long_edge := 61.0 if Series.layout(type_id) == "two_fer" else TICKET_LONG_EDGE
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
 

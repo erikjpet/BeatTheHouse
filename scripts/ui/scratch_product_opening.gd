@@ -297,7 +297,7 @@ func _layout() -> void:
 		tile.size = slot-Vector2(5,4)
 		tile.pivot_offset = tile.size*0.5
 		var art := tile.art_rect()
-		var thumbnail := minf(34.0/art.size.x,20.0/art.size.y)
+		var thumbnail := tile.thumbnail().size.y/art.size.y
 		var sheet_scale := lerpf(thumbnail,1.0,spread)
 		var from := source-(art.get_center()-tile.pivot_offset)*thumbnail
 		var center := from.lerp(target,spread)

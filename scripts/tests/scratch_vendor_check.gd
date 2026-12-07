@@ -389,7 +389,7 @@ func _run() -> void:
 		if not mat.opening.complete:
 			await process_frame
 			await RenderingServer.frame_post_draw
-			while mat.opening.motion and mat.opening.progress<0.44: await process_frame
+			while mat.opening.current<0 or (mat.opening.current==0 and mat.opening.phase<0.50): await process_frame
 			await capture("booster-opening",mat)
 			if not mat.opening.complete: await mat.opening.opened
 		await capture("booster-contents",mat)
@@ -744,7 +744,7 @@ func _run() -> void:
 			if mat.seal.sleeve_snap and mat.seal.sleeve_snap.is_running(): await create_timer(0.25).timeout
 			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
 			if not mat.opening.complete:
-				while mat.opening.motion and mat.opening.progress<0.44: await process_frame
+				while mat.opening.current<0 or (mat.opening.current==0 and mat.opening.phase<0.50): await process_frame
 				await capture("bundle-opening",mat)
 				if not mat.opening.complete: await mat.opening.opened
 			await capture("bundle-contents",mat)

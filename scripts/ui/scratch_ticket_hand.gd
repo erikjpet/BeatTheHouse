@@ -190,11 +190,7 @@ func _pose(i: int) -> Transform2D:
 
 
 func _bounds(i: int) -> Rect2:
-	var dimensions := ItemArt.physical_size(items[i])
-	var edge := _card_edge()
-	if items[i].get("box",false):
-		edge = clampf(edge * maxf(dimensions.x,dimensions.y) / ItemArt.PACKAGE_LENGTH.booster,minf(edge,76.0),edge)
-	var fitted := dimensions * (edge/maxf(dimensions.x,dimensions.y))
+	var fitted := ItemArt.physical_size(items[i]) * (_card_edge()/float(ItemArt.PACKAGE_LENGTH.booster))
 	return Rect2(-fitted*0.5,fitted)
 
 

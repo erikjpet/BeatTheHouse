@@ -315,6 +315,8 @@ var last_game_result: Dictionary = {}
 var money_feedback_pending: Dictionary = {}
 var money_feedback_push_currency := ""
 var money_feedback_run_id := 0
+const QUEUE_HEAT_PULSE_STEP := 5
+var queue_heat_remainder := 0
 var last_music_outcome_schedule: Dictionary = {}
 var last_environment_runtime_result: Dictionary = {}
 var immediate_environment_acknowledgement := ""
@@ -13456,6 +13458,13 @@ func _bind_run_state_presentation_signals() -> void:
 		money_feedback_push_currency = ""
 		if structured_hud != null:
 			structured_hud.reset_wallet_delta()
+	# Continue can resume partway to the next pulse. The saved cues already
+	# record applied gains, including gains clipped by the Heat ceiling.
+	queue_heat_remainder = 0
+	for cue in run_state.suspicion.get("cues", []):
+		if cue is Dictionary and cue.get("id") == "scratch_wait":
+			queue_heat_remainder += maxi(0, int(cue.get("amount", 0)))
+	queue_heat_remainder %= QUEUE_HEAT_PULSE_STEP
 	var delta_callback := Callable(self, "_on_run_money_delta_applied").bind(money_feedback_run_id)
 	if not run_state.money_delta_applied.is_connected(delta_callback):
 		run_state.money_delta_applied.connect(delta_callback)
@@ -13472,17 +13481,25 @@ func _bind_run_state_presentation_signals() -> void:
 		structured_hud.cancel_heat_feedback()
 
 
-func _on_run_state_heat_changed(applied_amount: int, _level: int, _cue_id: String, _context: Dictionary) -> void:
+func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String, _context: Dictionary) -> void:
 	financial_hud_dirty = true
 	if applied_amount <= 0 or current_screen == SCREEN_START or meta_session_active:
 		return
-	if heat_gain_feedback_overlay != null:
+	var from_queue := cue_id == "scratch_wait"
+	var feedback_amount := applied_amount
+	if from_queue:
+		var accumulated := queue_heat_remainder + applied_amount
+		queue_heat_remainder = accumulated % QUEUE_HEAT_PULSE_STEP
+		feedback_amount = accumulated - queue_heat_remainder
+		if feedback_amount == 0:
+			return
+	elif heat_gain_feedback_overlay != null:
 		heat_gain_feedback_overlay.trigger(applied_amount)
 	if structured_hud != null:
-		structured_hud.present_heat_gain(applied_amount)
+		structured_hud.present_heat_gain(feedback_amount, from_queue)
 	_ensure_environment_sfx_player()
 	if environment_sfx_player != null and environment_sfx_player.has_method("play_heat_gain"):
-		environment_sfx_player.call("play_heat_gain", applied_amount)
+		environment_sfx_player.call("play_heat_gain", 1 if from_queue else applied_amount)
 
 
 func _on_run_state_money_changed(_revision: int) -> void:
