@@ -107,6 +107,7 @@ func _check_resident_movement(app) -> String:
 func _check_practice_exit(app) -> String:
 	app.environment_library_button.pressed.emit()
 	var bus = app.environment_test_menu
+	bus.platform.departures.pressed.emit()
 	var route_stop: Button = bus.stops.get_node("small_underground_casino")
 	route_stop.pressed.emit()
 	bus.settings_button.button_pressed = true
@@ -121,7 +122,14 @@ func _check_practice_exit(app) -> String:
 		if app.environment_test_scenario_option.get_item_metadata(index) == "punchline_open_mic_night" and not app.environment_test_scenario_option.is_item_disabled(index):
 			return "Night Bus offered a club scenario for the Crew Back Room."
 	bus.settings_button.button_pressed = false
-	bus.ticket.find_child("VisitStop", true, false).pressed.emit()
+	var before = app.run_state
+	bus.ticket.find_child("PrintTicket", true, false).pressed.emit()
+	if not bus.issued or app.run_state != before or not bus.platform.boarding.is_visible_in_tree():
+		return "Printing a ticket should return the player to the boarding platform."
+	if not bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.tray) or bus.platform.boarding._can_drop_data(Vector2.ZERO, bus.stops):
+		return "The bus should accept the issued ticket."
+	bus.reduced_motion = true
+	bus.platform.boarding._drop_data(Vector2.ZERO, bus.tray)
 	if app.run_state == null or app.run_state.current_environment.get("current_layer_id") != "back_room":
 		return "Could not start Crew Back Room practice."
 	await process_frame
