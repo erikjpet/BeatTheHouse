@@ -496,6 +496,9 @@ func _run() -> void:
 			check(Stock.Cargo.bid(replay,replay.narrative_flags[Stock.Cargo.CARGO][foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Rewinding the run restored a sealed bid")
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
 			if mat.lift and mat.lift.is_running(): await mat.lift.finished
+			# Let earlier purchase notifications leave before checking this pack's reveals.
+			while is_instance_valid(desk.discovery_layer):
+				await desk.discovery_layer.tree_exited
 			var final_cut = mat.seal.tear
 			var pack_prints := finishes.mint_pack(cargo[foil_pack])
 			var acquired: Dictionary = app.meta_collection_service.ticket_shelf().discoveries
