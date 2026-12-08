@@ -8942,6 +8942,7 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 		"small_screen_mode": talk_dock.small_screen_mode,
 		"conversation_active": talk_dock.conversation_active,
 		"full_body_text": talk_dock.full_body_text,
+		"sell_quote_delta": talk_dock.sell_quote_delta,
 		"reveal_elapsed": talk_dock.reveal_elapsed,
 		"typewriter_active": talk_dock.typewriter_active,
 		"rendered_entry_key": talk_dock.rendered_entry_key,
@@ -9014,6 +9015,7 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	talk_dock.restore_attention_tween_lifecycle_snapshot(JsonCoerceScript._copy_array(snapshot.get("attention_tweens", [])))
 	talk_dock.entry = JsonCoerceScript._copy_dict(snapshot.get("entry", {}))
 	talk_dock.option = JsonCoerceScript._copy_dict(snapshot.get("option", {}))
+	talk_dock.sell_quote_delta = int(snapshot.get("sell_quote_delta", 0))
 	talk_dock.queue_count = int(snapshot.get("queue_count", 0))
 	talk_dock.expanded = bool(snapshot.get("expanded", false))
 	talk_dock.armed_choice_id = str(snapshot.get("armed_choice_id", ""))
@@ -9040,6 +9042,7 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		for child in talk_dock.choice_list.get_children():
 			talk_dock.choice_list.remove_child(child)
 			child.queue_free()
+		talk_dock._render_sell_quote()
 		talk_dock._render_choices()
 	var container_layout_restorations: Array = []
 	_restore_talk_dock_control_lifecycle_snapshot(talk_dock, JsonCoerceScript._copy_dict(snapshot.get("dock_control", {})), container_layout_restorations)

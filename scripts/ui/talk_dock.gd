@@ -287,6 +287,10 @@ var speaker_name_plate: PanelContainer
 var speaker_label: Label
 var summary_label: Label
 var body_label: Label
+var sell_quote_row: HBoxContainer
+var sell_quote_amount: Label
+var sell_quote_change: Label
+var sell_quote_delta := 0
 var package_terms_scroll: ScrollContainer
 var package_terms_content: VBoxContainer
 var package_terms_label: Label
@@ -358,8 +362,24 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 	if visible and next_key == rendered_entry_key:
 		return
 	var same_offer_page: bool = visible and next_option.get("id","")=="vince_swap_offer" and option.get("id","")=="vince_swap_offer" and _offer_page(next_entry)==_offer_page(entry)
+	var previous_sell_price := int(option.get("sell_price", 0))
+	var next_sell_price := int(next_option.get("sell_price", 0))
+	var same_sell_quote := same_offer_page and previous_sell_price > 0 and next_sell_price > 0
+	var quote_only_refresh: bool = same_sell_quote and next_entry == entry and next_queue_count == queue_count \
+		and next_option.get("summary") == option.get("summary")
+	if not same_sell_quote:
+		sell_quote_delta = 0
+	elif next_sell_price != previous_sell_price:
+		sell_quote_delta = next_sell_price - previous_sell_price
 	entry = next_entry.duplicate(true)
 	option = next_option.duplicate(true)
+	if quote_only_refresh:
+		rendered_entry_key = next_key
+		_render_sell_quote()
+		# Keep stale transaction tokens invalid rather than accepting a different price mid-click.
+		_render_choices()
+		_position_panel()
+		return
 	outside_press.visible = not str(option.get("background_choice","")).is_empty()
 	queue_count = maxi(0, next_queue_count)
 	if entry.is_empty() or option.is_empty():
@@ -381,10 +401,11 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 
 func _offer_page(offer: Dictionary) -> Array:
 	var c: Dictionary = offer.get("context",{})
-	return [c.get("id",""),c.get("side",""),c.get("page",""),c.get("pile",[])]
+	return [c.get("id",""),c.get("side",""),c.get("page",""),c.get("pile",[]),c.get("offer_style","")]
 
 
 func clear_entry() -> void:
+	sell_quote_delta = 0
 	vendor_controls_key = ""
 	outside_click.reset()
 	entry = {}
@@ -781,6 +802,18 @@ func _build() -> void:
 	body_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	body_label.gui_input.connect(Callable(self, "_on_body_gui_input"))
 	stack.add_child(body_label)
+
+	sell_quote_row = HBoxContainer.new()
+	sell_quote_row.add_theme_constant_override("separation", VisualStyle.SPACE_3)
+	sell_quote_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sell_quote_row.hide()
+	stack.add_child(sell_quote_row)
+	sell_quote_amount = FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
+	sell_quote_change = FoundationWidgets.label("", VisualStyle.TYPE_SMALL)
+	sell_quote_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sell_quote_change.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sell_quote_row.add_child(sell_quote_amount)
+	sell_quote_row.add_child(sell_quote_change)
 	# Keep full offer terms and all responses accessible even on short screens.
 	# Ordinary dialogue retains its existing body/typewriter and layout.
 	package_terms_scroll = ScrollContainer.new()
@@ -851,10 +884,21 @@ func _render() -> void:
 	urgency_label.visible = expanded and bool(timing.get("expires", false))
 	choice_list.visible = expanded
 	portrait_model.set_animation_active(expanded)
+	_render_sell_quote()
 	_render_choices()
 	panel.custom_minimum_size = Vector2.ZERO
 	_position_panel()
 	call_deferred("_position_panel")
+
+
+func _render_sell_quote() -> void:
+	var price := int(option.get("sell_price", 0))
+	sell_quote_row.visible = expanded and price > 0
+	if not sell_quote_row.visible:
+		return
+	sell_quote_amount.text = "$%d" % price
+	sell_quote_change.text = "" if sell_quote_delta == 0 else "%s$%d" % ["+" if sell_quote_delta > 0 else "-", absi(sell_quote_delta)]
+	FoundationWidgets.set_control_font_color(sell_quote_change, Color("#82ed91") if sell_quote_delta > 0 else Color("#ff7777"))
 
 
 func _begin_body_reveal(text_value: String) -> void:
@@ -1360,6 +1404,8 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 	desired_height += maxf(0.0, choice_grid_height - VisualStyle.TALK_CHOICE_HEIGHT)
 	var body_line_count := reserved_body_line_count if reserve_maximum_capacity else _estimated_body_line_count(panel_width)
 	desired_height += float(maxi(0, body_line_count - 2)) * EXPANDED_PANEL_EXTRA_BODY_LINE_HEIGHT
+	if int(option.get("sell_price", 0)) > 0:
+		desired_height += EXPANDED_PANEL_EXTRA_BODY_LINE_HEIGHT
 	var terms_height := 0.0
 	if has_package_terms:
 		var header_height := maxf(64.0, header_row.get_combined_minimum_size().y)

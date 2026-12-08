@@ -216,10 +216,12 @@ func _run() -> void:
 	click_fixture(inspect.talk)
 	app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
 	entry=run.pending_talk_event("vince_swap_offer")
+	var opening_bid := int(app.talk_dock.option.sell_price)
+	var offer_body := str(app.talk_dock.full_body_text)
 	Trade.Market.record_glut(run,print_copy.type_id)
 	app._refresh_talk_dock()
 	var weak_bid: Dictionary=desk._live_offer(entry.context)
-	check(weak_bid.move<=-0.12 and weak_bid.listed<entry.context.listed and app.talk_dock.option.summary.contains("Down"),"Vince missed a selloff while bidding on the player’s copy")
+	check(weak_bid.move<=-0.12 and weak_bid.listed<entry.context.listed and int(app.talk_dock.option.sell_price) == int(weak_bid.listed) and app.talk_dock.sell_quote_delta == int(weak_bid.listed) - opening_bid and app.talk_dock.full_body_text == offer_body,"Vince missed a selloff while bidding on the player’s copy")
 	app._on_talk_dock_choice_requested("vince_swap_offer","bold")
 	var counter_price := int(str(app.talk_dock.option.choices[0].id).get_slice("/",1))
 	check(fixture.wallet.any(func(row): return row.id == id and row.price == counter_price), "Wallet did not update to Vince’s counteroffer")
@@ -992,6 +994,25 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	click_prop(display,"offer_pile","")
 	var choices: Array = app.talk_dock.option.get("choices",[])
 	check(shown > 0 and choices.any(func(row): return str(row.id).begins_with("bulk/") and int(str(row.id).get_slice("/",2)) == shown), "Wallet sale slip disagreed with Vince’s whole-pile offer")
+	var dock := app.talk_dock as TalkDock
+	var original_body := dock.full_body_text
+	dock._complete_body_reveal()
+	check(int(dock.option.sell_price) == shown and dock.sell_quote_delta == 0, "The initial bid must match settlement and have no price change")
+	var raised := shown
+	for i in 12:
+		Trade.Market.record_trade(run, {"copy_id":"bid-rise-%d" % i,"type_id":ticket.type_id}, shown, "Collector")
+		app._refresh_talk_dock()
+		raised = int(dock.option.sell_price)
+		if raised > shown: break
+	check(raised > shown and dock.sell_quote_delta == raised - shown and dock.full_body_text == original_body and not dock.typewriter_active, "A rising bid must update in place without starting dialogue over")
+	var fallen := raised
+	for i in 24:
+		Trade.Market.record_trade(run, {"copy_id":"bid-drop-%d" % i,"type_id":ticket.type_id}, raised, "Vince")
+		app._refresh_talk_dock()
+		fallen = int(dock.option.sell_price)
+		if fallen < raised: break
+	app._refresh_talk_dock()
+	check(fallen < raised and dock.sell_quote_delta == fallen - raised and dock.full_body_text == original_body and not dock.typewriter_active, "A falling bid must keep its last dollar change across unchanged refreshes")
 	app._on_talk_dock_choice_requested("vince_swap_offer","review_pile")
 	await process_frame
 	await RenderingServer.frame_post_draw
