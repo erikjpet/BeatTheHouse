@@ -465,7 +465,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 	var meta_enabled := str(challenge.get("mode", "standard")).strip_edges().to_lower() == "standard" \
 		and str(challenge.get("completion_flag", "")).strip_edges().is_empty() \
 		and bool(modifiers.get("meta_collection_enabled", false))
-	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog)
+	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog, modifiers.get("meta_collection_loadout", []))
 	var extracted := bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false))
 	if not extracted and has_kept_sealed_reward(flags):
 		return {"visible": false, "pending": false, "choices": []}
@@ -478,9 +478,11 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 	}
 
 
-static func carried_keepsake_choices(inventory: Array, item_catalog: Dictionary) -> Array:
+static func carried_keepsake_choices(inventory: Array, item_catalog: Dictionary, loadout: Array) -> Array:
 	var choices: Array = []
 	var seen := {}
+	for packed: Dictionary in loadout:
+		seen[str(packed.get("id", ""))] = true
 	for entry in inventory:
 		if entry is Dictionary and (entry.has("meta_collection") or entry.has("wrapper_collectible") or entry.get("meta_loadout", false)):
 			continue

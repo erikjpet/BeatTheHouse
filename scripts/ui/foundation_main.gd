@@ -20129,7 +20129,8 @@ func _run_report_outcome_snapshot() -> Dictionary:
 func _victory_container_item_choices() -> Array:
 	if run_state == null or library == null:
 		return []
-	return RunReportViewModelScript.carried_keepsake_choices(run_state.inventory, RunReportViewModelScript.catalog_by_id(library.items))
+	return RunReportViewModelScript.carried_keepsake_choices(run_state.inventory, RunReportViewModelScript.catalog_by_id(library.items),
+		run_state.challenge_modifiers().get("meta_collection_loadout", []))
 
 
 func _consequence_view_snapshot() -> Dictionary:
@@ -21084,7 +21085,10 @@ func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
 		var item_id := str(item.get("id", "")).strip_edges()
 		if item_id.is_empty():
 			continue
-		if not target.inventory.has(item):
+		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
+			# Catalog gear uses its normal inventory key for interactions and consumption.
+			target.add_item(item_id)
+		elif not target.inventory.has(item):
 			target.inventory.append(item.duplicate(true))
 	target.invalidate_inventory_effect_cache()
 

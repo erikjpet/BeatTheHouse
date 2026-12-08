@@ -42,6 +42,11 @@ func stock_sal_after_success(run_state: RunState, meta_collection_service: Varia
 		return {"ok": true, "stocked": false}
 	if bool(run_state.challenge_config.get("preview", false)) or bool(run_state.challenge_config.get("dry_run", false)) or bool(run_state.narrative_flags.get("preview", false)) or bool(run_state.narrative_flags.get("dry_run", false)):
 		return {"ok": true, "stocked": false}
+	var receipt := str(run_state.narrative_flags.get(SAL_STOCK_RECEIPT_FLAG, "")).strip_edges()
+	var token := str(run_state.narrative_flags.get("scratch_run_token", ""))
+	if receipt.is_empty() and not token.is_empty() and meta_collection_service.ticket_shelf().stocked_runs.has(token):
+		receipt = "sal/" + token
+		run_state.narrative_flags[SAL_STOCK_RECEIPT_FLAG] = receipt
 	if bool(run_state.narrative_flags.get(SAL_STOCK_PROCESSED_FLAG, false)):
 		return {
 			"ok": true,
@@ -49,12 +54,7 @@ func stock_sal_after_success(run_state: RunState, meta_collection_service: Varia
 			"receipt": str(run_state.narrative_flags.get(SAL_STOCK_RECEIPT_FLAG, "")),
 			"summary_line": str(run_state.narrative_flags.get(SAL_STOCK_SUMMARY_FLAG, "")),
 		}
-	var receipt := str(run_state.narrative_flags.get(SAL_STOCK_RECEIPT_FLAG, "")).strip_edges()
-	var token := str(run_state.narrative_flags.get("scratch_run_token", ""))
 	if not token.is_empty() and meta_collection_service.ticket_shelf().stocked_runs.has(token):
-		if receipt.is_empty():
-			receipt = "sal/" + token
-			run_state.narrative_flags[SAL_STOCK_RECEIPT_FLAG] = receipt
 		run_state.narrative_flags[SAL_STOCK_PROCESSED_FLAG] = true
 		return {"ok": true, "stocked": false, "recovered": true, "receipt": receipt}
 	if receipt.is_empty():

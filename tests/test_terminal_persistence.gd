@@ -216,6 +216,12 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			var instance := meta.terminal_container_claim(receipt)
 			if CollectionItemResolver.new().resolve_run_item(instance).get("id") != "creased_luck_card":
 				return "Carried gear lost its original playable identity."
+			var next_run := RunState.new()
+			next_run.start_new("packed-keepsake", {"mode": "standard", "modifiers": meta.normal_run_start_modifiers()})
+			app._apply_meta_collection_loadout_to_run(next_run)
+			var offers := REPORT.carried_keepsake_choices(next_run.inventory, REPORT.catalog_by_id(app.library.items), next_run.challenge_modifiers().meta_collection_loadout)
+			if not next_run.inventory.has("creased_luck_card") or offers.any(func(entry): return entry.id == "creased_luck_card"):
+				return "Packed keepsakes must work as ordinary gear and cannot be extracted twice."
 		var after := meta.snapshot()
 		app.run_state = app.save_service.load_run(app.autosave_slot_id) as RunState
 		if hand_first:
