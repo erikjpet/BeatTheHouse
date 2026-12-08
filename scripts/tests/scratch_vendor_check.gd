@@ -730,10 +730,15 @@ func _run() -> void:
 	shelf.copies[specimen.copy_id]=specimen
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
+	check(not mat.ids.has(specimen.copy_id) and kept.all(func(b): return not mat.wrappers.has(str(b.instance_id))),"Home storage copies entered the hand before pickup")
+	mat.hide()
+	check(desk._take_in_hand(specimen.copy_id,false),"Could not pick up the stored print")
+	if not kept.is_empty(): check(desk._take_in_hand(str(kept[0].instance_id),true),"Could not pick up the returned pack")
+	desk.open_inventory(false)
 	if wrappers.size()==1:
 		var bundle_id := str(wrappers[0].instance_id)
-		check(mat.wrappers.has(bundle_id),"Home mat did not offer the extracted bundle")
-		if mat.wrappers.has(bundle_id):
+		check(not mat.wrappers.has(bundle_id),"The extracted bundle left storage before its shelf action")
+		if not mat.wrappers.has(bundle_id):
 			mat.hide()
 			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
 			await process_frame
