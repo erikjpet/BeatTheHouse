@@ -6,7 +6,7 @@ var failures := 0
 
 
 class TestShop extends MetaCollectionService:
-	var day := 4 # Monday, 1970-01-05.
+	var day := 13 # Wednesday, 1970-01-14. This refill has unsold stock.
 	var fail_save := false
 
 	func sal_print_offers(shop: String) -> Array[Dictionary]:
@@ -35,6 +35,7 @@ func _run() -> void:
 	var counts := [0, 0, 0, 0]
 	for roll in 100: counts[Stock.machine_count(roll)] += 1
 	check(counts == [0, 80, 17, 3], "Machine stock rarity or cap changed")
+	check(machine.size() > 1, "Calendar example needs a second, unsold ticket")
 	var offer: Dictionary = machine[0]
 	check(offer.gold == Paper.gold_for_prize(offer.face_price), "Ticket price is off Sal's gold scale")
 	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Machine sold without gold")
@@ -51,7 +52,7 @@ func _run() -> void:
 	var tomorrow := service.sal_print_offers(Stock.MACHINE)
 	check(tomorrow.size() in [1, 2, 3] and tomorrow[0].period == service.day and not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Daily reset carried stock")
 	for stale in machine:
-		check(not tomorrow.any(func(fresh): return fresh.id == stale.id), "Unsold ticket survived reset")
+		check(not tomorrow.any(func(fresh): return fresh.id == stale.id) and not service.take_sal_print(Stock.MACHINE, stale.id).ok, "Expired ticket could be purchased after reset")
 	check(service.sal_print_offers(Stock.TABLE) == table and table.size() == 3, "Table restocked before Monday")
 	var ask: Dictionary = table[0]
 	var offered := Stock.mint(ask, Stock.TABLE)
@@ -66,7 +67,7 @@ func _run() -> void:
 	service.load()
 	shelf = service.ticket_shelf()
 	check(shelf.copies.has(ask.id) and not shelf.copies.has(offered.copy_id) and not shelf.hand_tickets.has(offered.copy_id) and service.sal_print_offers(Stock.TABLE).size() == 2, "Reload lost the trade")
-	service.day = 11
+	service.day = 18 # Monday, 1970-01-19.
 	check(service.sal_print_offers(Stock.TABLE).size() == 3 and not service.take_sal_print(Stock.TABLE, ask.id, offered.copy_id).ok, "Weekly reset did not replace offers")
 
 	var app = preload("res://scenes/main.tscn").instantiate()
@@ -76,7 +77,7 @@ func _run() -> void:
 	for shop: String in Stock.LABELS:
 		var fixture: Dictionary = app._interactable_object(shop)
 		check(not fixture.is_empty() and not str(fixture.get("slot_id", "")).is_empty(), "Missing pawn shop fixture: " + shop)
-		check(app._activate_meta_interactable_object(shop) and app.ticket_desk.visible and app.ticket_desk.screen_mode == shop, "Cannot browse " + shop)
+		check(app.activate_interactable_object(shop, true) and app.ticket_desk.visible and app.ticket_desk.screen_mode == shop, "Cannot browse " + shop)
 		app.ticket_desk.hide()
 	app.free()
 	quit(1 if failures else 0)

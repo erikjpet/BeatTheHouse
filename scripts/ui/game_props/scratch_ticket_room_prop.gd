@@ -98,6 +98,10 @@ static func _draw_stock_rows(canvas: CanvasItem, glass: Rect2, rows: Array) -> v
 	for index in rows.size():
 		if typeof(rows[index]) != TYPE_DICTIONARY: continue
 		var row: Dictionary = rows[index]
+		if row.get("empty_bay", false):
+			var rail_y := glass.position.y + (index + 1) * height
+			canvas.draw_line(Vector2(glass.position.x + 2, rail_y), Vector2(glass.end.x - 2, rail_y), Color("#3c4b4b"), 1)
+			continue
 		var stocked := int(row.get("remaining", 0)) > 0
 		var paper: Color = row.get("paper_color", Color("#fff1ba"))
 		var accent: Color = row.get("accent_color", C_PINK)

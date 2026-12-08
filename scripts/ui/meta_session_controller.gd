@@ -701,12 +701,15 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 		for offer in meta_collection_service.sal_print_offers(shop):
 			var inks: Array = SalPrints.Paper.Series.SETS[offer.series].inks
 			stock_rows.append({"remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
+		var remaining := stock_rows.size()
+		if not table:
+			while stock_rows.size() < 3: stock_rows.append({"empty_bay": true})
 		objects.append(_make_interactable_object({
 			"object_id": shop, "object_type": shop, "source_id": shop, "label": SalPrints.LABELS[shop],
 			"visual_key": shop, "prop": shop, "surface": "floor", "placement_class": "floor_fixture",
 			"short_description": "Swap an untouched ticket from your hand. Sal changes his offers on Mondays." if table else "Loose scratch tickets for gold. Unsold tickets leave at the daily reset.",
 			"action_summary": "Browse trades" if table else "Buy a ticket",
-			"status_summary": "%d remaining" % stock_rows.size(), "visual_state": {"stock_rows": stock_rows},
+			"status_summary": "%d remaining" % remaining, "visual_state": {"stock_rows": stock_rows},
 			"available_actions": [{"id": shop, "label": "Browse"}], "confirm_action_id": shop,
 			"focus_rect": _generated_object_interaction_rect(run_state, shop),
 		}, hover_target_id, focus_target_id, selected_object_id))

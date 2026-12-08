@@ -595,7 +595,7 @@ func take_sal_print(shop: String, offer_id: String, trade_id := "") -> Dictionar
 	var ledger: Dictionary = shelf.get(shop, {})
 	if int(ledger.get("period", -1)) != offer.period:
 		ledger = {"period": offer.period, "taken": []}
-	ledger.taken.append(offer.slot)
+	ledger.taken.append(str(offer.slot))
 	shelf[shop] = ledger
 	TicketCollection.remember(shelf, offer_id, ticket)
 	_store.gold_balance = int(_store.gold_balance) - cost

@@ -39,7 +39,7 @@ static func offers(shelf: Dictionary, shop: String, day: int) -> Array[Dictionar
 		var key := "%s/%d" % [seed, slot]
 		var index := draw(key, "title") % pool.size()
 		var definition: Dictionary = pool.pop_at(index)
-		if int(ledger.get("period", -1)) == current and slot in ledger.get("taken", []): continue
+		if int(ledger.get("period", -1)) == current and str(slot) in ledger.get("taken", []): continue
 		var face_price := int(definition.price)
 		rows.append({"id": "%s/%s" % [shelf.profile_namespace, key], "period": current, "slot": slot, "type_id": definition.id,
 			"display_name": definition.display_name, "condition": "Untouched", "series": Paper.set_for_print({"type_id": definition.id}),
