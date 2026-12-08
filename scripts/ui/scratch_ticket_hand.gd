@@ -17,6 +17,7 @@ var arrivals := {}
 var spread := 1.0
 var motion: Tween
 var viewport_width := 0.0
+var largest_item_edge := 1.0
 var hand_scroll: ScrollContainer
 var focused_index := -1
 var hover_anchor := Vector2.INF
@@ -69,6 +70,10 @@ func present(cards: Array[Dictionary], selected_id: String) -> void:
 	var previous := str(items[focused_index].id) if focused_index>=0 else ""
 	if focus_motion: focus_motion.kill()
 	items = cards
+	largest_item_edge = 1.0
+	for card: Dictionary in cards:
+		var stock := ItemArt.physical_size(card)
+		largest_item_edge = maxf(largest_item_edge,maxf(stock.x,stock.y))
 	focused_index = -1
 	hover_anchor = Vector2.INF
 	plate.hide()
@@ -190,7 +195,7 @@ func _pose(i: int) -> Transform2D:
 
 
 func _bounds(i: int) -> Rect2:
-	var fitted := ItemArt.physical_size(items[i]) * (_card_edge()/float(ItemArt.PACKAGE_LENGTH.booster))
+	var fitted := ItemArt.physical_size(items[i]) * (_card_edge()/largest_item_edge)
 	return Rect2(-fitted*0.5,fitted)
 
 

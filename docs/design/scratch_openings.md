@@ -1,6 +1,8 @@
 # Authoring a scratch opening
 
-The same Godot presenter opens a wrapper bought during a run or taken from the home Bag Shelf. Completing the foil tear, sleeve pull or lid lift grants and saves the contents. The reveal receives that result and uses its ticket copies, sealed child packs and collectible in their granted order. A sealed child stays sealed until the player opens that copy. Ticket payouts stay under the scratch coating.
+The same Godot presenter opens a wrapper bought during a run or taken from the home Bag Shelf. Completing the foil tear, sleeve pull or lid lift grants and saves the contents. The reveal receives that result and uses its ticket copies, sealed child packs and collectible in their granted order. A sealed child stays sealed until the player opens that copy. Ticket payouts stay under the scratch coating. A full home Ticket Shelf can still receive the two prints inside a pack you already own. Bringing loose tickets home from a run uses the usual shelf capacity.
+
+The scratch mat moves in on a single pack and leaves room for a bundle sleeve to slide off in either direction. The view widens as a booster lid rises. Packs, tickets and packaging shown together use the same physical measurements.
 
 For texture sizes, transparent margins, wrap panels and the reversible print check, see the [Punchline packaging print guide](punchline_packaging.md).
 

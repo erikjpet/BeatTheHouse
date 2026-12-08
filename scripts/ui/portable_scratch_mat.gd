@@ -211,7 +211,7 @@ func _resize_if_open() -> void:
 func _fit_window() -> void:
 	var extent: Vector2 = host.get_viewport_rect().size * 0.96
 	filed.visible = browsing_hand and extent.x >= 530
-	size = Vector2i(minf(extent.x,1050),minf(extent.y,610))
+	size = Vector2i(extent)
 	move_to_center()
 
 

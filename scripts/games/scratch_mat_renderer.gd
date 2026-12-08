@@ -37,6 +37,7 @@ static func paragraph(surface: Control, position: Vector2, text: String, pixels:
 
 
 static func wrapper(surface, state: Dictionary) -> void:
+	if state.get("working_seal",false): return
 	var item: Dictionary = state.scratch_wrapper
 	slip(surface, true, ItemArt.Series.name_of(item.series))
 	text_line(surface, Vector2(48, 169), str(item.name), 27, MatStyle.INK)
@@ -46,7 +47,6 @@ static func wrapper(surface, state: Dictionary) -> void:
 		condition = ItemArt.Styles.Paper.seal_condition(item,true).to_upper()
 	text_line(surface, Vector2(48, 240), condition, 13, MatStyle.WINE)
 	paragraph(surface, Vector2(48, 268), str(item.contents).replace(" + ", "\n").replace("rolled item", "mystery collectible").replace(" · ", "\n"), 16)
-	if state.get("working_seal",false): return
 	var frame := Wrapper.frame_for(Vector2(VisualStyle.GAME_BOARD_SIZE), ItemArt.Styles.resolve(item.product,item.series))
 	ItemArt.draw(surface,item,frame,false,state.get("scratch_reduce_motion",false))
 	surface.surface_add_hit(frame, "open_scratch_wrapper", int(state.wrapper_generation))

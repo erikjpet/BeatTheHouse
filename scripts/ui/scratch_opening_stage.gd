@@ -5,8 +5,6 @@ const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const PAPER := Reward.PAPER
 const MARK := Color("#c1b587")
-# The raised lid reaches above the carton's closed artwork frame.
-const OPEN_CARTON := Rect2(0,-0.40,1,1.40)
 
 
 static func caption(c: Control, rect: Rect2, value: String, pixels: int, ink: Color) -> void:
@@ -45,23 +43,6 @@ static func shedding_packet(extent: Vector2, style, time: float, side: int) -> R
 	var descend := smoothstep(0.13,0.97,time)
 	packet.position += Vector2(side*packet.size.x*0.09,extent.y-packet.position.y+6.0)*descend
 	return packet
-
-
-static func _pull_zoom(parking: Rect2) -> float:
-	var carton := Reward.Art.package_size(Reward.Art.Styles.resolve("booster"))*OPEN_CARTON.size
-	# Leave room for both halves of the bundle after its sleeve slides off.
-	var width := maxf(carton.x,Reward.Art.PACKAGE_LENGTH.bundle*2.1)
-	return minf(parking.size.x/width,parking.size.y/carton.y)
-
-
-static func _parked_frame(parking: Rect2, style, side: int, zoom: float) -> Rect2:
-	var bounds := OPEN_CARTON
-	if style.seam=="bundle":
-		var stack := Rect2(Wrapper.stack_offset(1.0,side),Vector2.ONE)
-		var sleeve := Rect2(stack.position+Wrapper.sleeve_offset(1.0,side),Vector2.ONE)
-		bounds = stack.merge(sleeve)
-	var dimensions := Reward.Art.package_size(style)*zoom
-	return Rect2(parking.get_center()-bounds.get_center()*dimensions,dimensions)
 
 
 static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewards: Array,
@@ -114,7 +95,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var label := Rect2((w-label_w)*0.5,rail_y-22-label_h,label_w,label_h)
 	var arena := Rect2(w*0.10,45,w*0.80,maxf(20,label.position.y-58))
 	var parking := Rect2(w*0.50,arena.position.y,w*0.47,arena.size.y)
-	var zoom := _pull_zoom(parking)
+	var zoom := maxf(0.001,minf(arena.size.x,arena.size.y)/Reward.Art.TICKET_LONG_EDGE)
 	heading(c,w,Reward.Art.Series.name_of(series),accent)
 	if not inspecting:
 		for i in window:
@@ -127,7 +108,8 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var box := Wrapper.frame_for(extent,style,1.0)
 	var container := box
 	if not cut and not inspecting:
-		var parked := _parked_frame(parking,style,sleeve_side,zoom)
+		var parked := Wrapper.fit_frame(parking,style,Wrapper.motion_bounds(style.seam,1.0,sleeve_side))
+		zoom = parked.size.x/Reward.Art.package_size(style).x
 		var carry := smoothstep(0.20,0.94,seal)
 		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
 		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0

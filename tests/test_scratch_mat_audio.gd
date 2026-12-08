@@ -17,7 +17,8 @@ func _try_wallet() -> bool:
 		"bagdef_id":CollectionItemResolver.new().bag_item_definitions("","blue")[0].itemdef_id,"guaranteed_foil":true},true)
 	var bundle := bag.duplicate()
 	bundle.merge({"vendor_key":"wallet-bundle","product":"bundle","purchase_cash":1,"guaranteed_foil":false},true)
-	app.run_state.narrative_flags[Cargo.CARGO] = {bag.vendor_key:bag,bundle.vendor_key:bundle}
+	var box := bundle.merged({"vendor_key":"wallet-booster","product":"booster"},true)
+	app.run_state.narrative_flags[Cargo.CARGO] = {bag.vendor_key:bag,bundle.vendor_key:bundle,box.vendor_key:box}
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
 	var mat = app.ticket_desk.mat
@@ -87,12 +88,28 @@ func _try_wallet() -> bool:
 	if not seal.visible or seal.bag.product!="pack":
 		_fail("The wallet must put the selected inner pack on the same scratch mat.")
 		return false
+	mat._return_to_hand()
+	mat.prepare_wrapper(box.vendor_key)
+	await process_frame
+	for distance: float in [0.17,0.51]:
+		grip = seal.grip_position()
+		var movement := Vector2.UP*float(seal._frame().size.y)*distance
+		_button(seal,grip,true)
+		await _stroke(seal,grip,movement)
+		_button(seal,grip+movement,false)
+	if not mat.opening.complete or mat.opening.sealed_count!=4:
+		_fail("Peeling and lifting from the visible grips must open the booster.")
+		return false
+	mat.opening.rewards[0].pressed.emit()
+	if not seal.visible or seal.bag.product!="pack":
+		_fail("A pack taken out of the booster must be ready to tear.")
+		return false
 	recorder.set_recording_active(false)
 	var recording := recorder.get_recording()
 	var evidence := OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if not evidence.is_empty() and recording: recording.save_to_wav(evidence.path_join("wallet-opening.wav"))
 	AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
-	print("PASS wallet foil tear, scratching, prizes, sleeve release, nested packs and return cues")
+	print("PASS wallet foil tear, scratching, prizes, sleeve release, lid lift, nested packs and return cues")
 	mat.hide()
 	app.queue_free()
 	await process_frame

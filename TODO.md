@@ -23,6 +23,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Let owned packs open on a full Ticket Shelf. Zoom in to tear a pack and pull back for sleeves, lids and their contents.
+
 - [x] Sort scratched home tickets into master sets or discard them. Show unknown, seen, scratched and unscratched pockets and allow an untouched copy to replace a scratched one.
 - [x] Use the wallet and home shelf scratch mats for every pack, bundle, and booster opening. Match foil and scratch sounds to the gesture and the return cue to the recorded purchase price.
 

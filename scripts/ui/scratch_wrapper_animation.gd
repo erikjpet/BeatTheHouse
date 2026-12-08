@@ -12,15 +12,39 @@ static func board_rect(extent: Vector2, rect: Rect2) -> Rect2:
 	return Rect2((extent-design*scale)*0.5+rect.position*scale,rect.size*scale)
 
 
+# Bounds are in units of the closed wrapper. The seal and its hit targets
+# use the same projection as the wrapper that continues into the reveal.
+static func motion_bounds(seam: String, fraction: float, side: int) -> Rect2:
+	var closed := Rect2(Vector2.ZERO,Vector2.ONE)
+	if seam=="booster":
+		var rise := 0.40*smoothstep(PEEL_END,1.0,fraction)
+		return Rect2(0,-rise,1,1+rise)
+	if seam=="bundle":
+		var stack := Rect2(stack_offset(fraction,side),Vector2.ONE)
+		var sleeve := Rect2(stack.position+sleeve_offset(fraction,side),Vector2.ONE)
+		var bounds := stack.merge(sleeve)
+		for i in 2:
+			var pack := ItemArt.bundle_slot(i,fraction,side)
+			bounds = bounds.merge(Rect2(stack.position+pack.position,pack.size))
+		return bounds
+	return closed
+
+
+static func fit_frame(area: Rect2, style: ItemArt.Styles.Profile, bounds: Rect2) -> Rect2:
+	var stock := ItemArt.package_size(style)
+	var span := stock*bounds.size
+	var zoom := maxf(0.0,minf(area.size.x/span.x,area.size.y/span.y))
+	var fitted := stock*zoom
+	return Rect2(area.get_center()-bounds.get_center()*fitted,fitted)
+
+
 static func frame_for(extent: Vector2, style: ItemArt.Styles.Profile, fraction := 0.0) -> Rect2:
-	# One inspection scale for the pack, sleeve and closed carton. Pull back
-	# just as the hinged lid rises out of the tabletop plane.
-	var lift := clampf((fraction-PEEL_END)/(1.0-PEEL_END),0,1) if style.seam=="booster" else 0.0
-	var pullback := smoothstep(0.32,1.0,lift)
-	var span := lerpf(475.0,378.0,pullback)
-	var center := Vector2(586,lerpf(205.0,269.0,pullback))
-	var dimensions := ItemArt.package_size(style)*(span/ItemArt.PACKAGE_LENGTH.booster)
-	return board_rect(extent,Rect2(center-dimensions*0.5,dimensions))
+	var area := Rect2(extent*0.05,extent*0.90)
+	var bounds := motion_bounds(style.seam,fraction,0)
+	if style.seam=="bundle":
+		# Either end can be pulled. Keep the camera steady under the finger.
+		bounds = motion_bounds("bundle",1.0,-1).merge(motion_bounds("bundle",1.0,1))
+	return fit_frame(area,style,bounds)
 
 
 static func sleeve_offset(open: float, side: int) -> Vector2:
