@@ -37,11 +37,11 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 func install_table(display: VendorDisplay) -> void:
 	table = display
 	add_child(table)
+	# Keep the CRT with the room furniture, below inspection and later UI.
+	price_screen = PriceScreen.new()
+	add_child(price_screen)
 	inspection = Inspection.new()
 	add_child(inspection)
-	price_screen = PriceScreen.new()
-	price_screen.z_index = inspection.z_index + 1
-	add_child(price_screen)
 	table.visibility_changed.connect(_place_price_screen)
 	_place_price_screen()
 	room.view_geometry_changed.connect(_table_geometry_changed)
