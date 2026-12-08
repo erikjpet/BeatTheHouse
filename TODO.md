@@ -197,6 +197,8 @@ it into Now.
 
 ## Now
 
+- [ ] Add Sal’s weekly ticket trades and a scarce daily gold ticket machine to the home pawn shop.
+
 - Check the 16 unreviewed room briefs in the artist package, then send it to
   the artist.
 

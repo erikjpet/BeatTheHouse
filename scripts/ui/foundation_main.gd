@@ -15327,6 +15327,8 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 			_add_card_button(card, "Review trades", Callable(self, "open_meta_trade_up"), false, true)
 		CONTEXT_MODE_META_PAWN_COUNTER:
 			_add_card_button(card, "Sell", Callable(self, "open_meta_sell_counter"), false, true)
+		"sal_trade_table", "sal_ticket_machine":
+			_add_card_button(card, "Browse", ticket_desk.open_sal_shop.bind(source_id), false, true)
 		CONTEXT_MODE_META_SAL_SHELF:
 			_add_card_button(card, "Inspect", Callable(self, "open_meta_sal_shelf").bind(int(source_id)), false, true)
 		CONTEXT_MODE_META_SAL_TALK:
@@ -19229,6 +19231,9 @@ func _activate_meta_interactable_object(object_id: String) -> bool:
 			return true
 		CONTEXT_MODE_META_PAWN_COUNTER:
 			open_meta_sell_counter()
+			return true
+		"sal_trade_table", "sal_ticket_machine":
+			ticket_desk.open_sal_shop(source_id)
 			return true
 		CONTEXT_MODE_META_SAL_SHELF:
 			open_meta_sal_shelf(int(source_id))

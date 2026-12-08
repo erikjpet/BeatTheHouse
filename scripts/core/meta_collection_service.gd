@@ -10,6 +10,7 @@ signal gold_delta_applied(amount: int)
 
 const ContainerCarry := preload("res://scripts/core/sealed_container_carry.gd")
 const Collectibles := preload("res://scripts/core/collectible_catalog.gd")
+const SalPrints := preload("res://scripts/core/sal_ticket_stock.gd")
 const TicketCollection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -562,6 +563,49 @@ func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "Could not save the gold payout. Your tickets are still unpaid."}
 	gold_delta_applied.emit(total)
 	return {"ok": true, "gold": total, "message": "Paid %d gold · Balance %d gold" % [total, _store.gold_balance]}
+
+
+func sal_print_offers(shop: String) -> Array[Dictionary]:
+	return SalPrints.offers(ticket_shelf(), shop, SalPrints.today())
+
+
+func take_sal_print(shop: String, offer_id: String, trade_id := "") -> Dictionary:
+	var shelf := ticket_shelf()
+	var offer := {}
+	for row in sal_print_offers(shop):
+		if row.id == offer_id:
+			offer = row
+			break
+	if offer.is_empty(): return {"ok": false, "message": "That ticket is gone. Check the current stock."}
+	var cost := 0
+	if shop == SalPrints.TABLE:
+		if not SalPrints.tradeable(shelf, trade_id, offer.face_price):
+			return {"ok": false, "message": "Choose an untouched ticket in your hand with enough face value."}
+	else:
+		cost = int(offer.gold)
+		if not trade_id.is_empty() or int(_store.gold_balance) < cost:
+			return {"ok": false, "message": "You need %d gold for this ticket." % cost}
+		if TicketCollection.loose_count(shelf) >= ticket_capacity():
+			return {"ok": false, "message": "Your ticket box is full. File a ticket to make room."}
+	var before := snapshot()
+	var ticket := SalPrints.mint(offer, shop)
+	if shop == SalPrints.TABLE:
+		shelf.hand_tickets.erase(trade_id)
+		shelf.copies.erase(trade_id)
+	var ledger: Dictionary = shelf.get(shop, {})
+	if int(ledger.get("period", -1)) != offer.period:
+		ledger = {"period": offer.period, "taken": []}
+	ledger.taken.append(offer.slot)
+	shelf[shop] = ledger
+	TicketCollection.remember(shelf, offer_id, ticket)
+	_store.gold_balance = int(_store.gold_balance) - cost
+	if save() != OK:
+		_store = before
+		_rebuild_owned_instance_index()
+		_state_revision += 1
+		return {"ok": false, "message": "Could not save. Your gold, tickets and Sal's stock are unchanged."}
+	if cost > 0: gold_delta_applied.emit(-cost)
+	return {"ok": true, "message": "%s is in your home ticket box." % TicketCollection.Trade.label(ticket)}
 
 
 func buy_ticket_product(product: String, series: String = "roadside") -> String:

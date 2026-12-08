@@ -9,6 +9,7 @@ const CONTEXT_MODE_HOME_CONTAINER := "home_container"
 const CONTEXT_MODE_META_BAG := "meta_bag"
 const CONTEXT_MODE_META_UPGRADE := "meta_upgrade"
 const CONTEXT_MODE_META_TRADE_UP := "meta_trade_up"
+const SalPrints := preload("res://scripts/core/sal_ticket_stock.gd")
 const CONTEXT_MODE_META_PAWN_COUNTER := "meta_pawn_counter"
 const CONTEXT_MODE_META_SAL_SHELF := "meta_sal_shelf"
 const CONTEXT_MODE_META_SAL_TALK := "meta_sal_talk"
@@ -449,7 +450,7 @@ func _build_pawn_environment(run_state: RunState) -> Dictionary:
 	data["world_map_travel"] = true
 	data["kind"] = "pawn" + "_shop"
 	data["display_name"] = "Sal's Pawn Shop"
-	data["objective_hint"] = "Inspect Sal's shelf, buy collection items, or sell at the counter."
+	data["objective_hint"] = "Trade prints at Sal's table, check the ticket machine, or visit the pawn counter."
 	data["game_ids"] = []
 	data["game_states"] = {}
 	data["event_ids"] = []
@@ -462,6 +463,11 @@ func _build_pawn_environment(run_state: RunState) -> Dictionary:
 	data["home_containers"] = []
 	data["meta_session"] = true
 	data["meta_location"] = pawn_location
+	var fixtures := []
+	for shop: String in SalPrints.LABELS:
+		fixtures.append({"object_id": shop, "object_type": shop, "visual_prop": shop, "slot_family": "fixed",
+			"placement_class": "floor_fixture", "label": SalPrints.LABELS[shop]})
+	data["runtime_object_manifest_entries"] = fixtures
 	data["layout"] = EnvironmentInstance.ensure_generated_layout(data)
 	return data
 
@@ -517,6 +523,7 @@ func _container_label(item_id: String) -> String:
 
 func _interactable_object_view_cache_key(location_id: String) -> String:
 	var parts: Array[String] = [location_id]
+	if location_id == pawn_location_id(): parts.append(str(SalPrints.today()))
 	if meta_collection_service != null:
 		parts.append(str(meta_collection_service.state_revision()))
 	return "|".join(parts)
@@ -688,6 +695,21 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 
 func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
 	var objects: Array = []
+	for shop: String in SalPrints.LABELS:
+		var table := shop == SalPrints.TABLE
+		var stock_rows := []
+		for offer in meta_collection_service.sal_print_offers(shop):
+			var inks: Array = SalPrints.Paper.Series.SETS[offer.series].inks
+			stock_rows.append({"remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
+		objects.append(_make_interactable_object({
+			"object_id": shop, "object_type": shop, "source_id": shop, "label": SalPrints.LABELS[shop],
+			"visual_key": shop, "prop": shop, "surface": "floor", "placement_class": "floor_fixture",
+			"short_description": "Swap an untouched ticket from your hand. Sal changes his offers on Mondays." if table else "Loose scratch tickets for gold. Unsold tickets leave at the daily reset.",
+			"action_summary": "Browse trades" if table else "Buy a ticket",
+			"status_summary": "%d remaining" % stock_rows.size(), "visual_state": {"stock_rows": stock_rows},
+			"available_actions": [{"id": shop, "label": "Browse"}], "confirm_action_id": shop,
+			"focus_rect": _generated_object_interaction_rect(run_state, shop),
+		}, hover_target_id, focus_target_id, selected_object_id))
 	for slot_value in sal_shelf_rows():
 		var slot := JsonCoerceScript._copy_dict(slot_value)
 		var index := int(slot.get("slot_index", objects.size()))

@@ -24749,6 +24749,68 @@
           "support_id": "estate_top_shelf",
           "walk_lane_ids": [],
           "occupancy_required": false
+        },
+        {
+          "id": "fixed.sal_trade_table",
+          "kind": "fixed",
+          "pos": [
+            252.5,
+            358
+          ],
+          "footprint_class": "floor_fixture",
+          "physical_role": "Sal's Trading Table",
+          "occupant_ids": [
+            "sal_trade_table"
+          ],
+          "runtime_reserve": false,
+          "reserve_reason": "",
+          "hit_rect": [
+            180,
+            279,
+            145,
+            79
+          ],
+          "label_anchor": [
+            252.5,
+            273
+          ],
+          "facing": "none",
+          "priority": 10,
+          "zone_id": "room",
+          "support_id": "floor",
+          "walk_lane_ids": [],
+          "occupancy_required": false
+        },
+        {
+          "id": "fixed.sal_ticket_machine",
+          "kind": "fixed",
+          "pos": [
+            692.0,
+            337
+          ],
+          "footprint_class": "floor_fixture",
+          "physical_role": "Ticket Vending Machine",
+          "occupant_ids": [
+            "sal_ticket_machine"
+          ],
+          "runtime_reserve": false,
+          "reserve_reason": "",
+          "hit_rect": [
+            651,
+            224,
+            82,
+            113
+          ],
+          "label_anchor": [
+            692.0,
+            218
+          ],
+          "facing": "none",
+          "priority": 10,
+          "zone_id": "room",
+          "support_id": "floor",
+          "walk_lane_ids": [],
+          "occupancy_required": false
         }
       ],
       "event_slots": [
@@ -25270,7 +25332,9 @@
         "meta_sal_shelf:3": "fixed.item_shop_4",
         "meta_sal_shelf:4": "fixed.item_shop_5",
         "meta_sal_shelf:5": "fixed.item_shop_6",
-        "staff:pawn_counter_sal": "fixed.staff_pawn_counter"
+        "staff:pawn_counter_sal": "fixed.staff_pawn_counter",
+        "sal_trade_table": "fixed.sal_trade_table",
+        "sal_ticket_machine": "fixed.sal_ticket_machine"
       },
       "event_object_slot_ids": {
         "crew::package_handoff": "event.standing_person_4",
@@ -25323,7 +25387,9 @@
         "shopkeeper:merchant": "fixed",
         "lender:sals_pawn_counter": "fixed",
         "meta_pawn_counter:sell": "fixed",
-        "meta_sal:talk": "fixed"
+        "meta_sal:talk": "fixed",
+        "sal_trade_table": "fixed",
+        "sal_ticket_machine": "fixed"
       },
       "fixed_objects": [
         {
