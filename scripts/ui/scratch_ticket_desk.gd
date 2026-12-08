@@ -708,6 +708,7 @@ func _install_table() -> void:
 	table_view.room = host.environment_canvas
 	table_view.vendor_character = host.library.character("vince_ticket_scalper")
 	host.room_focus_stage.install_table(table_view)
+	host.room_focus_stage.price_screen.pressed.connect(_show_market_index)
 	table_view.touch.connect(_table_touch)
 	table_view.item_placed.connect(_placed)
 	inspection = host.room_focus_stage.inspection
@@ -715,6 +716,12 @@ func _install_table() -> void:
 	inspection.toggle_pile.connect(_toggle_inspected_pile)
 	inspection.discuss.connect(_discuss_inspected.bind(false))
 	inspection.other_buyers.connect(_discuss_inspected.bind(true))
+
+
+func _show_market_index() -> void:
+	if not table_open() or last_inspected_item.is_empty(): return
+	last_inspected_item = {}
+	_sync_price_screen()
 
 
 func _sync_price_screen() -> void:
@@ -811,6 +818,7 @@ func close_table() -> void:
 	reviewing_pile = false
 	wallet_page = 0
 	table_view.set_browsing(false)
+	host.room_focus_stage.price_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	last_inspected_item = {}
 	if table_view.sal_table: sal_table.reset()
 	else: _sync_price_screen()
@@ -827,6 +835,7 @@ func open_table() -> void:
 	sync_vendor_trip(host.run_state)
 	table_view.show()
 	table_view.set_browsing(true)
+	host.room_focus_stage.price_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	host._apply_focus_layout()
 	table_view.grab_focus()
 

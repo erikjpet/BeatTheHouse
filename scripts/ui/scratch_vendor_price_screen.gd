@@ -1,4 +1,4 @@
-extends Control
+extends BaseButton
 
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const Market := Cargo.Market
@@ -24,6 +24,7 @@ var _tube := StyleBoxFlat.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
 	size = FACE
 	_tube.bg_color = Color("#0d211b")
 	_tube.border_color = Color("#282e2c")
@@ -52,6 +53,8 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	if not same_item: _prices.clear()
 	_run = run
 	item_id = id
+	tooltip_text = "" if id.is_empty() else "Show the ticket market index"
+	mouse_default_cursor_shape = CURSOR_ARROW if id.is_empty() else CURSOR_POINTING_HAND
 	_revision = revision
 	closed = market_closed
 	minute = now
