@@ -956,6 +956,8 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	row.contents = Collection.contents_label(wrapper)
 	row.edition = wrapper.get("edition","")
 	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
+	row.collation = wrapper.get("collation",1)
+	row.bundle_pack = wrapper.get("bundle_pack",false)
 	row.grade = "" if row.product=="pack" else str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
 	row.value = 0 if row.seal_broken else Stock.Cargo.market_value(host.run_state,wrapper,resolver)
 	row.detail = row.contents
