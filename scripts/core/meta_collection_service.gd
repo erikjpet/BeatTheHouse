@@ -364,7 +364,7 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 			elif cargo.has(id):
 				assets.append(Collectibles.record(profile, "container", bag, "in_run"))
 		else:
-			var place := "packed" if shelf.container_packed.has(id) else ("opened_seal" if bag.get("seal_broken",false) else "sealed")
+			var place := "hand" if shelf.hand_wrappers.has(id) else "packed" if shelf.container_packed.has(id) else ("opened_seal" if bag.get("seal_broken",false) else "sealed")
 			assets.append(Collectibles.record(profile, "container", bag, place))
 	for key in cargo:
 		var bag: Dictionary = cargo[key]
@@ -389,13 +389,33 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 			elif owned.has(id):
 				assets.append(Collectibles.record(profile, "ticket", owned[id], "in_run"))
 		else:
-			var place := "framed" if shelf.frames.has(id) else "packed" if shelf.packed.has(id) else "home"
+			var place := "hand" if shelf.hand_tickets.has(id) else "framed" if shelf.frames.has(id) else "packed" if shelf.packed.has(id) else "home"
 			if shelf.binder_slots.values().has(id):
 				place = "master_binder"
-			elif TicketCollection.marked(shelf.copies[id]):
+			elif not shelf.hand_tickets.has(id) and TicketCollection.marked(shelf.copies[id]):
 				place = "awaiting_filing"
 			assets.append(Collectibles.record(profile, "ticket", shelf.copies[id], place))
 	return {"version": 1, "profile_namespace": profile, "assets": assets, "reservations": reservations}
+
+
+# Hand membership points to the existing copy. Transfers never duplicate or reroll it.
+func set_home_hand(id: String, wrapper: bool, held: bool) -> bool:
+	var shelf := ticket_shelf()
+	var members: Dictionary = shelf.hand_wrappers if wrapper else shelf.hand_tickets
+	if held:
+		if wrapper:
+			if not TicketCollection.PRODUCTS.has(sealed_container(int(id)).get("product", "")) or shelf.container_leases.has(id) or id in shelf.container_packed:
+				return false
+		elif not TicketCollection.available_for_home_hand(shelf, id):
+			return false
+	if members.has(id) == held: return true
+	if held: members[id] = true
+	else: members.erase(id)
+	if save() == OK: return true
+	members = ticket_shelf().hand_wrappers if wrapper else ticket_shelf().hand_tickets
+	if held: members.erase(id)
+	else: members[id] = true
+	return false
 
 
 func sealed_container(id: int) -> Dictionary:
@@ -427,6 +447,7 @@ func pack_container(id: int) -> String:
 	var key := str(id)
 	if sealed_container(id).is_empty() or shelf.container_leases.has(key):
 		return "That container is away from home."
+	if shelf.hand_wrappers.has(key): return "Return this wrapper to the shelf first."
 	if shelf.container_packed.has(key):
 		shelf.container_packed.erase(key)
 		return "Container unpacked."
@@ -459,7 +480,7 @@ func release_shelf_copy(id: String) -> String:
 	var shelf := ticket_shelf()
 	if shelf.binder_slots.values().has(id):
 		return "Remove this copy from its master binder first."
-	if not shelf.copies.has(id) or shelf.leases.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
+	if not shelf.copies.has(id) or shelf.hand_tickets.has(id) or shelf.leases.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
 		return "Unpack and unframe this copy at home first."
 	shelf.copies.erase(id)
 	return "Copy retired. Your discovery stays in the album."
@@ -487,7 +508,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 		return "That slot has changed."
 	elif not placed.is_empty() and (not TicketCollection.marked(shelf.copies[placed]) or TicketCollection.marked(copy)):
 		return "Only an unscratched match can replace a scratched copy."
-	elif shelf.packed.has(id) or shelf.frames.has(id):
+	elif shelf.hand_tickets.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
 		return "Choose an available shelf copy."
 	var before := snapshot()
 	var reward := 0
@@ -615,16 +636,17 @@ func open_bag(instance_id: int) -> Dictionary:
 			if not shelf.discoveries.get(TicketCollection.Trade.variant_key(ticket), false):
 				discoveries.append(ticket)
 			TicketCollection.remember(shelf, ticket.copy_id, ticket)
+			if shelf.hand_wrappers.has(str(instance_id)): shelf.hand_tickets[ticket.copy_id] = true
 			names.append(TicketCollection.Trade.label(ticket))
+		shelf.hand_wrappers.erase(str(instance_id))
 		bags.remove_at(bag_index)
 		_store.unopened_bags = bags
 		_rebuild_owned_instance_index()
 		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": bag.display_name, "tier": "blue"}, "message": "\n".join(names)}
-	if not can_accept_owned_instance():
-		return {"ok": false, "message": "No room for another collection item."}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
-	if child_count > 0 and bags.size() - 1 + child_count > maxi(12, ticket_capacity()):
-		return {"ok": false, "message": "Make room on the Bag Shelf for %d packs." % child_count}
+	# A ticket box already owns its packs and bonus. Opening it unpacks those contents.
+	if child_count == 0 and not can_accept_owned_instance():
+		return {"ok": false, "message": "No room for another collection item."}
 	var resolver := _collection_resolver()
 	var rng := _meta_rng()
 	var contents := TicketCollection.roll_contents(bag,resolver,rng)
@@ -636,7 +658,10 @@ func open_bag(instance_id: int) -> Dictionary:
 	var granted := grant_instance(contents.item)
 	var children := []
 	for wrapper: Dictionary in contents.packs:
-		children.append(grant_bag(int(bag.bagdef_id),wrapper.rng_seed,wrapper))
+		var child := grant_bag(int(bag.bagdef_id),wrapper.rng_seed,wrapper)
+		children.append(child)
+		if shelf.hand_wrappers.has(str(instance_id)): shelf.hand_wrappers[str(child.instance_id)] = true
+	shelf.hand_wrappers.erase(str(instance_id))
 	var run_item: Dictionary = resolver.resolve_run_item(granted)
 	var reveal := {
 		"bag": bag.duplicate(true),
@@ -658,11 +683,12 @@ func open_bag(instance_id: int) -> Dictionary:
 
 
 func open_shelf_ticket_product(id: int) -> Dictionary:
-	if not TicketCollection.PRODUCTS.has(sealed_container(id).get("product","")):
+	if not ticket_shelf().hand_wrappers.has(str(id)) or not TicketCollection.PRODUCTS.has(sealed_container(id).get("product","")):
 		return {"ok":false,"message":"That wrapper is unavailable."}
 	var before := snapshot()
 	var result := open_bag(id)
-	if result.ok and save() != OK:
+	if not result.ok: return result
+	if save() != OK:
 		_store = before
 		_rebuild_owned_instance_index()
 		_state_revision += 1
@@ -1788,9 +1814,15 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	normalized["schema_version"] = SCHEMA_VERSION
 	normalized["owned_instances"] = _normalized_instances(normalized.get("owned_instances", []))
 	normalized["unopened_bags"] = _normalized_bags(normalized.get("unopened_bags", []))
+	var shelf: Dictionary = normalized.ticket_shelf
+	var held_wrappers := {}
 	for bag: Dictionary in normalized.unopened_bags:
 		TicketCollection.refresh_legacy(bag)
-		if normalized.ticket_shelf.broken_seals.has(TicketCollection.wrapper_key(bag)): bag.seal_broken = true
+		if shelf.broken_seals.has(TicketCollection.wrapper_key(bag)): bag.seal_broken = true
+		var id := str(bag.instance_id)
+		if shelf.hand_wrappers.has(id) and not shelf.container_leases.has(id) and id not in shelf.container_packed and TicketCollection.PRODUCTS.has(bag.get("product","")):
+			held_wrappers[id] = true
+	shelf.hand_wrappers = held_wrappers
 	# Backfill known legacy assets from existing records. The album survives disposal.
 	var album: Dictionary = normalized.ticket_shelf.discovered_assets
 	for item: Dictionary in normalized.owned_instances:
@@ -2340,6 +2372,7 @@ func _remove_bag(instance_id: int) -> bool:
 			continue
 		next_bags.append(bag)
 	_store["unopened_bags"] = next_bags
+	ticket_shelf().hand_wrappers.erase(str(instance_id))
 	_unopened_bag_index.erase(instance_id)
 	_unopened_bag_index_source_count = next_bags.size()
 	return removed

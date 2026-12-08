@@ -33,7 +33,11 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 	var valid_trade_selected_ids := _valid_trade_selection(resolver, owned, trade_selected_ids)
 	var carried_ids: Array = meta_service.carried_instance_ids() if meta_service != null and meta_service.has_method("carried_instance_ids") else []
 	var item_models := _owned_item_models(meta_service, resolver, owned, carried_ids, mode, valid_trade_selected_ids)
-	var bag_models := _bag_models(meta_service, resolver, JsonCoerceScript._dictionary_array(snapshot.get("unopened_bags", [])), mode)
+	var bags := JsonCoerceScript._dictionary_array(snapshot.get("unopened_bags", []))
+	if mode == MODE_BAGS:
+		var held: Dictionary = snapshot.get("ticket_shelf", {}).get("hand_wrappers", {})
+		bags = bags.filter(func(bag): return not held.has(str(bag.instance_id)))
+	var bag_models := _bag_models(meta_service, resolver, bags, mode)
 	var container_key := "meta_collection_storage"
 	var container_label := "Home Storage"
 	var visible_items: Array = []

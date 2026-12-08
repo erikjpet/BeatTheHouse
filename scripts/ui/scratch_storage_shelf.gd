@@ -13,7 +13,7 @@ var hover := -1
 
 
 static func at_home(bags: Array, shelf: Dictionary) -> Array:
-	return bags.filter(func(bag): return not shelf.container_leases.has(str(bag.instance_id)))
+	return bags.filter(func(bag): return not shelf.container_leases.has(str(bag.instance_id)) and not shelf.hand_wrappers.has(str(bag.instance_id)))
 
 
 func setup(stock: Array, count: int) -> void:

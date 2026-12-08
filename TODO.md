@@ -23,6 +23,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Keep stored prints and wrappers off the home mat until picked up. Open owned boxes in crowded hands and group playable copies in rows of up to ten.
+
 - [x] Let owned packs open on a full Ticket Shelf. Zoom in to tear a pack and pull back for sleeves, lids and their contents.
 
 - [x] Sort scratched home tickets into master sets or discard them. Show unknown, seen, scratched and unscratched pockets and allow an untouched copy to replace a scratched one.

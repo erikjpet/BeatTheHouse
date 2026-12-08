@@ -563,10 +563,22 @@ func _file_shelf_copy(id: String) -> void:
 	sync_entry()
 
 
+func _take_in_hand(id: String, wrapper: bool) -> bool:
+	if location() != "Ticket Shelf": return false
+	if not host.meta_collection_service.set_home_hand(id,wrapper,true):
+		notice.text = "Could not move that copy to your hand."
+		return false
+	shelf_selection = ""
+	notice.text = "Moved to your hand."
+	refresh()
+	sync_entry()
+	return true
+
+
 func _resume_print(id: String) -> void:
-	if location() != "Ticket Shelf": return
+	if not _take_in_hand(id,false): return
 	open_inventory(false)
-	if mat != null and mat.visible and mat.ids.has(id): mat._select(mat.ids.find(id))
+	if mat != null and mat.visible: mat.select_copy(id)
 
 
 func _extract(id: String) -> void:

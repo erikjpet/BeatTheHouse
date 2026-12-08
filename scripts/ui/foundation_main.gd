@@ -22392,6 +22392,9 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 		return
 	var bag := meta_collection_service.sealed_container(instance_id)
 	if MetaCollectionService.TicketCollection.PRODUCTS.has(bag.get("product","")):
+		if meta_session_active and not meta_collection_service.set_home_hand(str(instance_id),true,true):
+			_show_message("That wrapper could not be moved to your hand.")
+			return
 		ticket_desk.open_inventory(false)
 		if ticket_desk.mat != null and ticket_desk.mat.wrappers.has(str(instance_id)):
 			ticket_desk.mat.prepare_wrapper(str(instance_id))

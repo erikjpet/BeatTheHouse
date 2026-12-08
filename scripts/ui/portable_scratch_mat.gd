@@ -1,5 +1,6 @@
 extends Window
 
+const WRAPPER_ORDER := {"booster":0,"bundle":1,"pack":2}
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
 const Art := preload("res://scripts/ui/ui_art.gd")
 
@@ -44,6 +45,7 @@ var home_copy := ""
 var cash := Button.new()
 var heading := Label.new()
 var put_away := Button.new()
+var return_to_storage := Button.new()
 var discard_changes := ConfirmationDialog.new()
 var primary_action := ""
 var last_hint := ""
@@ -96,6 +98,10 @@ func install(app) -> void:
 	show_hand.text = "Show hand"
 	show_hand.pressed.connect(_return_to_hand)
 	picker.add_child(show_hand)
+	MatStyle.button(return_to_storage)
+	return_to_storage.pressed.connect(_store_copy)
+	return_to_storage.hide()
+	picker.add_child(return_to_storage)
 	MatStyle.button(put_away)
 	Art.apply_control_icon(put_away,"close","Put away scratch mat",20,true)
 	put_away.custom_minimum_size.x = VisualStyle.TOUCH_TARGET
@@ -116,11 +122,16 @@ func install(app) -> void:
 	for layer: Control in [surface,seal,opening_scroll]:
 		inspection.add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Keep the inspection label outside the scroll area so it cannot cover another row.
+	playfield.add_child(hand.plate)
+	hand.plate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	hand.plate.offset_top = -hand.DETAIL_HEIGHT+4
+	hand_scroll.offset_bottom = -hand.DETAIL_HEIGHT
 	hand_scroll.add_child(hand)
-	hand_scroll.get_h_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
+	hand_scroll.get_v_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
 	hand.pack_gripped.connect(_grip_hand_pack)
 	hand.quote_for_item = _hand_value
@@ -342,12 +353,16 @@ func _list() -> void:
 		for print_copy: Dictionary in pile.get("tray_stack",[]): in_tray[Trade.copy_key(run,print_copy)] = true
 	# Moving a print from the wallet onto the mat changes its storage location.
 	# Keep its position in the hand stable across that move.
-	var ordered_ids := held.keys()
-	ordered_ids.sort()
+	var ordered_ids: Array = host.meta_collection_service.ticket_shelf().hand_tickets.keys() if home else held.keys()
+	if home: ordered_ids = ordered_ids.filter(func(id): return held.has(id))
+	ordered_ids.sort_custom(func(a,b):
+		var left := str(held[a].get("type_id",""))
+		var right := str(held[b].get("type_id",""))
+		return a < b if left == right else left < right)
 	for id: String in ordered_ids:
 		if home:
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
-			if shelf.leases.has(id) or shelf.packed.has(id) or shelf.binder_slots.values().has(id): continue
+			if not Cargo.Paper.available_for_home_hand(shelf,id): continue
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		var copy: Dictionary = held[id]
@@ -361,15 +376,25 @@ func _list() -> void:
 	var service: MetaCollectionService = host.meta_collection_service
 	if home:
 		var shelf := service.ticket_shelf()
-		for bag: Dictionary in service.unopened_bags():
-			var id := str(bag.instance_id)
+		for id: String in shelf.hand_wrappers:
+			var bag := service.sealed_container(int(id))
 			if not Cargo.Paper.PRODUCTS.has(bag.get("product","")): continue
 			if not shelf.container_leases.has(id) and not shelf.container_packed.has(id): wrappers[id] = bag
 	else:
 		for id: String in run.narrative_flags.get(Cargo.CARGO,{}):
 			var bag := Cargo.carried_wrapper(service,run,id)
 			if Cargo.Paper.PRODUCTS.has(bag.get("product","")): wrappers[id] = bag
-	for id: String in wrappers:
+	var wrapper_ids := wrappers.keys()
+	wrapper_ids.sort_custom(func(a,b):
+		var left: Dictionary = wrappers[a]
+		var right: Dictionary = wrappers[b]
+		if left.product != right.product: return WRAPPER_ORDER[left.product] < WRAPPER_ORDER[right.product]
+		var left_series := str(left.get("series",""))
+		var right_series := str(right.get("series",""))
+		return a < b if left_series == right_series else left_series < right_series)
+	var ordered_wrappers := {}
+	for id: String in wrapper_ids:
+		ordered_wrappers[id] = wrappers[id]
 		var bag: Dictionary = wrappers[id]
 		var series: String = bag.get("series",Cargo.Paper.Series.LEGACY)
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[bag.product]
@@ -378,12 +403,28 @@ func _list() -> void:
 		if broken and not bag.get("seal_broken",false):
 			bag = bag.duplicate()
 			bag.seal_broken = true
-			wrappers[id] = bag
+			ordered_wrappers[id] = bag
 		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s edition · %s" % [bag.get("edition","Original"),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
+	wrappers = ordered_wrappers
 	hand.present(cards,selected_copy)
+
+
+func select_copy(id: String, origins := {}) -> void:
+	_select(hand.items.find_custom(func(item): return item.id == id),origins)
+
+
+func _store_copy() -> void:
+	if not home or browsing_hand or opening_scroll.visible or filing or selected_copy.is_empty(): return
+	if not _save("Scratch progress saved."): return
+	var wrapper := not selected_wrapper.is_empty()
+	if not host.meta_collection_service.set_home_hand(selected_copy,wrapper,false):
+		status.text = "Could not put that copy away. Try again."
+		return
+	_browse("Returned to the storage shelf." if wrapper else "Returned to the ticket box.")
+	host.ticket_desk.sync_entry()
 
 
 func _hand_value(item: Dictionary) -> String:
@@ -474,8 +515,7 @@ func _select(index: int, origins := {}) -> void:
 	home_copy = selected_copy if home else ""
 	if home:
 		var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
-		var copy: Dictionary = shelf.copies.get(home_copy, {})
-		if copy.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy) or shelf.binder_slots.values().has(home_copy) or copy.get("settled", false) or copy.get("paid", false):
+		if not shelf.hand_tickets.has(home_copy) or not Cargo.Paper.available_for_home_hand(shelf,home_copy):
 			_browse("This print is no longer available to scratch.")
 			return
 	if selected_copy == _active_id():
@@ -509,7 +549,7 @@ func _open_wrapper(generation: int) -> void:
 func prepare_wrapper(id: String) -> void:
 	if not visible or seal.visible or opening_scroll.visible or not wrappers.has(id): return
 	if browsing_hand or selected_wrapper != id:
-		_select(ids.size()+wrappers.keys().find(id))
+		select_copy(id)
 		return
 	surface.apply_surface_state_patch({"working_seal":true})
 	surface.show()
@@ -529,6 +569,9 @@ func prepare_wrapper(id: String) -> void:
 func _break_seal() -> bool:
 	var bag: Dictionary = wrappers.get(selected_wrapper,{})
 	var service: MetaCollectionService = host.meta_collection_service
+	if home and not service.ticket_shelf().hand_wrappers.has(selected_wrapper):
+		status.text = "This wrapper is no longer in your hand."
+		return false
 	if not service.break_wrapper_seal(bag):
 		status.text = "Couldn’t save the seal. Try opening it again."
 		return false
@@ -597,6 +640,7 @@ func _announce_pull(id: String) -> void:
 
 
 func _render_opening() -> void:
+	return_to_storage.hide()
 	for index in mini(opening.current + 1, opening.rewards.size()):
 		var id: String = opening.rewards[index].print_data.key
 		_announce_pull(id)
@@ -639,9 +683,7 @@ func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vec
 func _choose_reward(key: String) -> void:
 	if key.is_empty() or not opening_scroll.visible: return
 	if not opening.complete and not opening.can_scratch(key): return
-	var index := ids.find(key)
-	if index<0 and wrappers.has(key): index = ids.size()+wrappers.keys().find(key)
-	if index<0:
+	if not ids.has(key) and not wrappers.has(key):
 		_return_to_hand()
 		return
 	var origins := _placements()
@@ -650,7 +692,7 @@ func _choose_reward(key: String) -> void:
 			var id := str(tile.print_data.key)
 			if id != key and ids.has(id): pack_followups.append(id)
 	_clear_opening()
-	_select(index,origins)
+	select_copy(key,origins)
 
 
 func _fade_inspection(seconds: float) -> void:
@@ -691,6 +733,8 @@ func _render() -> void:
 	state.scratch_mat_sealed_count = wrappers.size()
 	var ticket: Dictionary = state.get("scratch_ticket",{})
 	primary_action = ""
+	return_to_storage.visible = home and not browsing_hand
+	return_to_storage.text = "Return to shelf" if not selected_wrapper.is_empty() else "Return to ticket box"
 	var tip := "Choose a ticket to scratch or a sealed pack to open."
 	hand_scroll.visible = browsing_hand
 	surface.visible = not browsing_hand
@@ -702,7 +746,7 @@ func _render() -> void:
 		filed.text = "%d gold" % int(host.meta_collection_service.presentation_snapshot().gold_balance)
 	if browsing_hand:
 		heading.text = "Your hand  ·  %d" % hand.items.size()
-		if hand.items.is_empty(): tip = "Collect tickets or open packs to fill your hand."
+		if hand.items.is_empty(): tip = "Choose Move to hand at the storage shelf or ticket box." if home else "Collect tickets or open packs to fill your hand."
 	elif wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
@@ -793,6 +837,7 @@ func _stop_filing() -> void:
 
 
 func _after_file(face: Dictionary) -> void:
+	return_to_storage.hide()
 	var receipt: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
 	var payout := int(receipt.payout)
 	var result := "%s · $%d won · Filed" % [receipt.display_name,payout] if payout > 0 else "%s · No prize · Discarded" % receipt.display_name
@@ -837,11 +882,10 @@ func _finish_filing(result: String) -> void:
 	if not pack_followups.is_empty():
 		var id: String = pack_followups.pop_front()
 		_list()
-		var index := ids.find(id)
-		if index >= 0:
+		if ids.has(id):
 			_stop_filing()
 			_announce_pull(id)
-			_select(index)
+			select_copy(id)
 			return
 	_browse(result)
 
@@ -898,7 +942,7 @@ func _save(message: String) -> bool:
 	if home_copy.is_empty(): return true
 	var shelf: Dictionary=host.meta_collection_service.ticket_shelf()
 	var previous: Dictionary = shelf.copies.get(home_copy, {})
-	if previous.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy) or shelf.binder_slots.values().has(home_copy):
+	if previous.is_empty() or shelf.leases.has(home_copy) or shelf.packed.has(home_copy) or shelf.frames.has(home_copy) or shelf.binder_slots.values().has(home_copy):
 		home_copy = ""
 		status.text = "This ticket is no longer available on the mat."
 		return false
@@ -907,10 +951,13 @@ func _save(message: String) -> bool:
 	var local: Dictionary=mat.game_states.scratch_tickets
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:
 		if not ticket.is_empty() and Trade.copy_key(host.run_state,ticket)==home_copy:
+			if not shelf.hand_tickets.has(home_copy): return false
 			if previous == ticket: return true
 			var previous_frames: Array = shelf.frames.duplicate()
 			shelf.copies[home_copy]=ticket.duplicate(true)
+			if ticket.get("settled",false): shelf.hand_tickets.erase(home_copy)
 			if host.meta_collection_service.save() != OK:
+				host.meta_collection_service.ticket_shelf().hand_tickets[home_copy] = true
 				host.meta_collection_service.ticket_shelf().copies[home_copy] = previous
 				host.meta_collection_service.ticket_shelf().frames = previous_frames
 				status.text = "Could not save this print. Try again."

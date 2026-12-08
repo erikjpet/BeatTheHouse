@@ -256,6 +256,10 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	mat.seal._box_step(1.0)
 	var packs := service.unopened_bags().filter(func(bag): return bag.get("source_bag_instance_id") == box_id)
 	check(packs.size() == 4 and packs.all(func(bag): return bag.series == repeat.series) and service.sealed_container(box_id).is_empty(), "Opening the granted box did not produce its collection's four packs")
+	if not packs.is_empty():
+		mat._return_to_hand()
+		mat.prepare_wrapper(str(packs.front().instance_id))
+		mat.return_to_storage.pressed.emit()
 	mat.hide()
 	if not packs.is_empty():
 		var pack_id := int(packs.front().instance_id)
@@ -288,19 +292,32 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	app.user_settings.reduce_motion = true
 	var initial := Paper.loose_count(service.ticket_shelf())
-	var count := maxi(2,ceili(float(service.ticket_capacity()-initial)/Paper.Series.PACK_SIZE)+1)
+	var count := maxi(13,ceili(float(service.ticket_capacity()-initial)/Paper.Series.PACK_SIZE)+1)
 	var packs: Array[Dictionary] = []
 	var pool := int(service.unopened_bags().front().bagdef_id)
 	for i in count:
 		var seed_text := "crowded-shelf-%d" % i
 		packs.append(service.grant_bag(pool,seed_text,Paper.metadata("pack",seed_text,"Blue","roadside")))
+	var parent := service.grant_bag(pool,"crowded-carton",Paper.metadata("booster","crowded-carton","Blue","roadside"))
+	app.ticket_desk.open_inventory(false)
+	var mat = app.ticket_desk.mat
+	check(not mat.wrappers.has(str(parent.instance_id)) and not mat.wrappers.has(str(packs.back().instance_id)), "Stored wrappers leaked into the home hand")
+	mat.hide()
+	for bag: Dictionary in packs: check(service.set_home_hand(str(bag.instance_id),true,true),"Could not pick up a pack")
+	app.ticket_desk.open()
+	app.ticket_desk._open_product(int(parent.instance_id))
+	check(mat.seal.visible and mat.selected_wrapper == str(parent.instance_id), "Could not select the owned carton in a crowded hand")
+	mat.seal._box_step(1.0)
+	mat.seal._box_step(1.0)
+	var children := service.unopened_bags().filter(func(b): return b.get("source_bag_instance_id") == parent.instance_id)
+	check(service.sealed_container(parent.instance_id).is_empty() and children.size() == 4 and children.all(func(b): return service.ticket_shelf().hand_wrappers.has(str(b.instance_id))),"Crowded hand rejected the carton or lost its packs")
+	mat.hide()
 	# A previous failed attempt may already have durably marked this pack.
 	var last := packs.back() as Dictionary
 	service.break_wrapper_seal(last)
 	service.load()
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(packs.front().instance_id)
-	var mat = app.ticket_desk.mat
 	for i in count:
 		var id := str(packs[i].instance_id)
 		if i > 0: mat.prepare_wrapper(id)
