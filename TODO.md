@@ -206,8 +206,6 @@ it into Now.
 
 ## Now
 
-- [ ] Give each victory its ending prize and choose one sealed reward or one carried item before the run report.
-
 - Check the 16 unreviewed room briefs in the artist package, then send it to
   the artist.
 
