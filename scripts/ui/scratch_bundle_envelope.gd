@@ -21,8 +21,8 @@ static func draw_back(c: CanvasItem, sleeve: Rect2, cover: Texture2D, opacity: f
 	var inset := lining.grow(-sleeve.size.x * 0.018)
 	c.draw_rect(inset, Color(KRAFT, opacity * 0.75), false, maxf(1, sleeve.size.x * 0.004))
 	var clip_uv := Rect2(0.432, 0.215, 0.138, 0.18)
-	c.draw_texture_rect_region(Rect2(sleeve.position + sleeve.size * clip_uv.position, sleeve.size * clip_uv.size),
-		cover, Rect2(cover.get_size() * clip_uv.position, cover.get_size() * clip_uv.size), Color(1, 1, 1, opacity))
+	c.draw_texture_rect_region(cover, Rect2(sleeve.position + sleeve.size * clip_uv.position, sleeve.size * clip_uv.size),
+		Rect2(cover.get_size() * clip_uv.position, cover.get_size() * clip_uv.size), Color(1, 1, 1, opacity))
 
 
 static func _paper(c: CanvasItem, rect: Rect2, points: PackedVector2Array, ink: Color) -> void:
