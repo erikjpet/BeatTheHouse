@@ -75,7 +75,7 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	still = reduce_motion
 	fraction = 0.0
 	sleeve_side = 0
-	quality = Wrapper.ItemArt.Styles.Paper.wrapper_foils(item)
+	quality = Wrapper.ItemArt.Styles.Paper.sealed_foil_hint(item)
 	tear = PackFace.Tear.new(style.artwork.get_size(),quality) if style.seam=="pack" else null
 	face.hide()
 	face.strain = Vector2.ZERO

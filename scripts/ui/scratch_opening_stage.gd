@@ -158,6 +158,9 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))
 	var display := card if tile.print_data.has("icon") else arena.size
+	# The sleeve stays parked on the right while the lifted pack comes close for inspection.
+	if style.seam == "bundle" and index < sealed_count:
+		zoom = minf(arena.size.y, w * 0.45) / Reward.Art.TICKET_LONG_EDGE
 	var frame := tile.display_frame(Rect2(-display*0.5,display),zoom)
 	var position := arena.get_center()
 	var angle := 0.0
@@ -180,7 +183,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 				angle = (-PI*0.5 if index<sealed_count else 0.13)*(1.0-enter)
 			"slide":
 				position.x -= sleeve_side*minf(28,w*0.035)*arc
-				angle = -sleeve_side*0.18*(1.0-enter)
+				angle = -sleeve_side*0.14*arc
 			"turn":
 				position.y -= 12.0*arc
 				angle = -0.36*(1.0-enter)

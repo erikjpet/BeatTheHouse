@@ -232,9 +232,13 @@ static func is_all_foil_pack(bag: Dictionary) -> bool:
 	return _pack_draw(bag, _pack_roll_key(bag) + "/all-foil") % ALL_FOIL_PACK_ODDS == 0
 
 
-static func wrapper_foils(bag: Dictionary) -> int:
+static func sealed_foil_hint(bag: Dictionary) -> int:
 	# Sleeve audio and partial tears share this hint. Neither can identify a hot pack.
 	if has_bundle_draw(bag) or bag.get("bundle_pack", false): return 0
+	return wrapper_foils(bag)
+
+
+static func wrapper_foils(bag: Dictionary) -> int:
 	if bag.product=="pack": return pack_foils(bag).count(true)
 	var seed := str(bag.get("rng_seed","meta"))
 	var count := int(PRODUCTS.get(bag.product,{}).get("packs",0))

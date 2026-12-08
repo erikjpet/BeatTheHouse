@@ -303,7 +303,7 @@ func _check_bundle_foil_draw(service: MetaCollectionService) -> void:
 		var special: Dictionary = contents.packs[0 if sample == 5 else 1]
 		var ordinary: Dictionary = contents.packs[1 if sample == 5 else 0]
 		check(Paper.is_all_foil_pack(special) and not Paper.is_all_foil_pack(ordinary), "Siblings lost their independent foil draws")
-		check(Paper.wrapper_foils(special) == Paper.wrapper_foils(ordinary) and Paper.wrapper_foils(bag) == 0 and not special.guaranteed_foil, "Wrapper gave away a bundle foil draw")
+		check(Paper.sealed_foil_hint(special) == Paper.sealed_foil_hint(ordinary) and Paper.sealed_foil_hint(bag) == 0 and not special.guaranteed_foil, "Wrapper gave away a bundle foil draw")
 		check(Paper.contents_label(special) == Paper.contents_label(ordinary) and Cargo.market_value(run, special, resolver) == Cargo.market_value(run, ordinary, resolver), "Sealed listing revealed the foil draw")
 		run.from_dict(run.to_dict())
 		var prints := Cargo.open_product(service, run, special.vendor_key, resolver)
