@@ -92,13 +92,12 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 	return false
 
 # The black paper sleeve and the two sealed inner packets are separately printed.
-static func _bundle(c: Control, frame: Rect2, style: ItemArt.Styles.Profile, item: Dictionary, open: float, side: int, remaining: int, ink: Color, still: bool, envelope_inside: bool) -> void:
-	frame.position += frame.size*stack_offset(open,side)
+static func bundle_sleeve_frame(frame: Rect2, open: float, side: int) -> Rect2:
 	var sleeve := frame
-	sleeve.position += frame.size*sleeve_offset(open,side)
-	ItemArt.draw_bundle(c,style,item,frame,sleeve,remaining,ink,still,open,side,envelope_inside)
+	sleeve.position += frame.size * (stack_offset(open, side) + sleeve_offset(open, side))
+	return sleeve
 
-static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int, envelope_inside := true) -> void:
+static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return
 	var plates := ItemArt.STOCK.print_for(item)
 	var ink := Color(plates.ink,1.0-retreat)
@@ -111,7 +110,10 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, o
 			var left := Carton.project(0,Carton.DEPTH,Carton.RIM)
 			var right := Carton.project(1,Carton.DEPTH,Carton.RIM)
 			canvas.draw_line(frame.position+left*frame.size,frame.position+right*frame.size,Color(Tear.GLOW[mini(quality,2)],ink.a*0.42*sin(PI*lift)),maxf(0.6,frame.size.x*0.003),true)
-	elif style.seam=="bundle": _bundle(canvas,frame,style,item,open,side,count,ink,still,envelope_inside)
+	elif style.seam=="bundle":
+		var sleeve := bundle_sleeve_frame(frame, open, side)
+		frame.position += frame.size * stack_offset(open, side)
+		ItemArt.draw_bundle(canvas, style, item, frame, sleeve, count, ink, still, open, side)
 	elif open<=0:
 		var printed := ItemArt.wrapper_texture(item,style)
 		ItemArt.contact_shadow(canvas,frame,printed,ink.a)

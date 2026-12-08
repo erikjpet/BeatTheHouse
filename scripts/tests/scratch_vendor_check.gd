@@ -759,6 +759,11 @@ func _run() -> void:
 			if not mat.opening.complete:
 				while mat.opening.current<0 or (mat.opening.current==0 and mat.opening.phase<0.50): await process_frame
 				await capture("bundle-opening",mat)
+				var flap_deadline := Time.get_ticks_msec() + 15000
+				while not mat.opening.flap_ready() and not mat.opening.complete and Time.get_ticks_msec() < flap_deadline: await process_frame
+				check(mat.opening.flap_ready(), "The flipped sleeve did not wait for the player to open its flap")
+				if mat.opening.flap_ready(): mat.next_pull.pressed.emit()
+				else: mat.opening.finish()
 				if not mat.opening.complete: await mat.opening.opened
 			await capture("bundle-contents",mat)
 			mat.primary_button.pressed.emit()
