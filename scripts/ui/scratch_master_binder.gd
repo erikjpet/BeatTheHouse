@@ -248,13 +248,13 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 
 
 func reveal_filed_copy(key: String, id: String, completed_page: String) -> void:
-	# Wait for the opened spread to lay out its pockets before focusing the destination.
-	await get_tree().process_frame
-	if not is_inside_tree() or not is_visible_in_tree() or selected != key or not pockets.has(key): return
 	var shelf := service.ticket_shelf()
-	if shelf.binder_slots.get(key,"") != id: return
-	desk.shelf_scroll.ensure_control_visible(pockets[key].button)
+	if not pockets.has(key) or shelf.binder_slots.get(key,"") != id: return
 	_show_change(key,shelf.copies[id],false,completed_page)
+	# The scroll container needs the opened spread's final pocket positions.
+	await get_tree().process_frame
+	if is_visible_in_tree() and selected == key and pockets.has(key):
+		desk.shelf_scroll.ensure_control_visible(pockets[key].button)
 
 
 func _show_change(key: String, copy: Dictionary, removing: bool, page: String) -> void:

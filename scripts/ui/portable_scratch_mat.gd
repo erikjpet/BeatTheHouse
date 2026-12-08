@@ -467,7 +467,7 @@ func _file_in_binder(id: String, expected: String) -> void:
 	var foil := bool(copy.get("foil",false))
 	var slot := Trade.variant_key(copy)
 	var page := Cargo.Paper.page_key(series,edition,foil)
-	var claimed := shelf.claimed_pages.has(page)
+	var claimed: bool = shelf.claimed_pages.has(page)
 	var message := service.change_binder_slot(series,edition,foil,copy.type_id,id,false,expected,true)
 	shelf = service.ticket_shelf()
 	if shelf.binder_slots.get(slot,"") != id or shelf.hand_tickets.has(id):
