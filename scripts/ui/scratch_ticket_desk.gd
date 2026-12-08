@@ -315,7 +315,10 @@ func _market_clock_text(run: RunState) -> String:
 
 
 func tick_market(run: RunState) -> void:
-	if not table_open() or table_view.sal_table: return
+	if table_view == null or table_view.sal_table: return
+	if not table_open():
+		_sync_price_screen()
+		return
 	if away != (Trade.Terms.trip(run)>=0) or quote_step != Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
 		_vendor_display(run)
 	else:

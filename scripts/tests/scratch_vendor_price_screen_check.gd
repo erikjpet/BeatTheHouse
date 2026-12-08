@@ -38,12 +38,24 @@ func _run() -> void:
 		quit(1)
 		return
 	var print_item: Dictionary = fixture.glass.back()
-	check(screen.item_id.is_empty(), "The CRT must wait for the first inspection.")
-	desk._table_touch("select", print_item.id)
 	var now := Market.elapsed_minutes(run)
+	if not check_index(screen, run, now):
+		for message in failures: push_error(message)
+		quit(1)
+		return
+	await _capture("vince-market-index")
+	Market.record_public_win(run, print_item.type_id)
+	desk.tick_market(run)
+	check_index(screen, run, now)
+	run.advance_game_clock_minutes(1)
+	desk.tick_market(run)
+	now = Market.elapsed_minutes(run)
+	check_index(screen, run, now)
+	desk._table_touch("select", print_item.id)
 	var definition: Dictionary = desk._definition(print_item.type_id)
-	check(screen.item_id == print_item.id and screen.samples[0].x == now, "The copy's own trace must start at issuance, even on a late first visit.")
-	check(not screen.reference.is_empty() and screen.reference[0] == Vector2(0, Market.quote_at(run, definition, 0)) and screen.reference[-1].x == now, "A late first visit must immediately show the public title from run start.")
+	var issued := int(run.narrative_flags[Market.PRINTS][print_item.id].first)
+	check(screen.item_id == print_item.id and screen.samples[0].x == issued, "The copy's own trace must start at issuance, even on a late first visit.")
+	check(not screen.reference.is_empty() and screen.reference[0] == Vector2(0, Market.quote_at(run, definition, 0)) and screen.reference[-1].x == issued, "A late first visit must immediately show the public title from run start.")
 	run.advance_game_clock_minutes(37)
 	desk.tick_market(run)
 	now = Market.elapsed_minutes(run)
@@ -117,10 +129,29 @@ func _run() -> void:
 		if product == "pack": await _capture("vince-pack-inspection")
 		else: await _capture("vince-booster-inspection")
 	desk.close_table()
-	check(screen.item_id.is_empty(), "Stepping away must clear the selected item.")
+	run.advance_game_clock_minutes(8)
+	desk.tick_market(run)
+	check_index(screen, run, Market.elapsed_minutes(run))
+	desk.open_table()
+	check_index(screen, run, Market.elapsed_minutes(run))
 	for message in failures: push_error(message)
-	if failures.is_empty(): print("PASS Vince’s selected-item CRT and full-run market history")
+	if failures.is_empty(): print("PASS Vince’s six-hour market index and pinned item history")
 	quit(0 if failures.is_empty() else 1)
+
+
+func check_index(screen, run: RunState, now: int) -> bool:
+	var trace: PackedVector2Array = screen.samples
+	check(screen.item_id.is_empty() and not trace.is_empty(), "Opening Vince’s table must show the market before any item is inspected.")
+	if trace.is_empty(): return false
+	check(trace[0].x == maxi(0, now - 360) and trace[-1].x == now, "The index must span the most recent six game hours.")
+	var titles := preload("res://scripts/core/scratch_pack_series.gd").catalog()
+	for mark: Vector2 in [trace[0], trace[trace.size() / 2], trace[-1]]:
+		var returns := 0.0
+		for title: Dictionary in titles:
+			var opening := Market.quote_at(run, title, 0)
+			returns += float(Market.quote_at(run, title, int(mark.x)) - opening) / opening
+		check(is_equal_approx(mark.y, 100.0 + 100.0 * returns / titles.size()), "The index must reflect every title’s return from its opening quote.")
+	return failures.is_empty()
 
 
 func _capture(stem: String) -> void:

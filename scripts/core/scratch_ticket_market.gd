@@ -4,6 +4,7 @@ extends RefCounted
 # demand. Only public redemptions add news, so inspecting a quote reveals
 # nothing about the prize beneath an individual ticket.
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
+const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const BAR_MINUTES := Exchange.BAR
 const SET_MINUTES := 30
 const FOIL_MULTIPLIER := 2.0
@@ -184,6 +185,16 @@ static func quote_at(run: RunState, definition: Dictionary, minute: int) -> int:
 
 static func current_quote(run: RunState, definition: Dictionary) -> int:
 	return quote_at(run, definition, elapsed_minutes(run))
+
+
+static func index_level(run: RunState, minute: int) -> float:
+	# Give each title the same stake at the opening, regardless of its sticker price.
+	var definitions := Series.catalog()
+	var total := 0.0
+	for definition: Dictionary in definitions:
+		var opening := quote_at(run, definition, 0)
+		total += float(quote_at(run, definition, minute)) / opening
+	return 100.0 * total / definitions.size()
 
 
 static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
