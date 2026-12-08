@@ -984,9 +984,10 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 		var row: Dictionary = display.wallet.filter(func(item): return item.id == id).front()
 		var offer := str(desk._sale_choice(id,row.side).get("id",""))
 		check(row.price > 0 and int(offer.get_slice("/",3)) == row.price, "Wallet bid disagreed with Vince’s sale offer")
-		click_prop(display,"select",id,0.78)
-		check(desk.inspection.visible and desk.inspection.item.id == id, "The offer slip did not select its item")
-		click_fixture(desk.inspection.pile_button)
+		var balance := run.bankroll
+		click_prop(display,"add_to_pile",id)
+		check(not desk.inspection.visible and desk.wallet_open and run.bankroll == balance and desk.Pile.selection(run).has(id),
+			"The wallet shortcut must stage the item without inspecting or selling it")
 	check(display.pile.size()==2 and display.wallet.is_empty(),"Staged wallet items did not move to the pile")
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -1024,8 +1025,7 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	click_prop(display,"wallet","")
 	await process_frame
 	await RenderingServer.frame_post_draw
-	click_prop(display,"select",box)
-	click_fixture(desk.inspection.pile_button)
+	click_prop(display,"add_to_pile",box)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	await capture("trade-pile")

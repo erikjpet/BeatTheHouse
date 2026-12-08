@@ -15,6 +15,7 @@ var browsing := false
 const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+const TradePile := preload("res://scripts/core/scratch_trade_pile.gd")
 var glass: Array = []
 var sleeves: Array = []
 var wallet: Array = []
@@ -294,14 +295,24 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 	destinations[item.id] = slot
 	if placement_queue.has(item.id): return
 	var art_slot := slot.grow(-2)
+	var pile_button := Rect2()
 	if show_wallet_offer:
-		var slip := Rect2(Vector2(slot.end.x - 64, slot.get_center().y - 17), Vector2(64, 34))
+		var can_add := TradePile.can_stage(item)
+		var slip := Rect2(Vector2(slot.end.x - 68, slot.position.y if can_add else slot.get_center().y - 17), Vector2(68, 34))
 		art_slot.size.x = slip.position.x - 3 - art_slot.position.x
 		_draw_wallet_offer(slip, int(item.price), int(item.get("unpaid_prize", 0)))
+		if can_add:
+			pile_button = Rect2(Vector2(slip.position.x, slip.end.y + 2), Vector2(slip.size.x, 24))
 	var art_rect := ItemArt.draw_on_table(self,item,art_slot.get_center(),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
+		if pile_button.has_area():
+			draw_rect(pile_button, Color("#2d453e"))
+			draw_rect(pile_button, Color("#accc9b"), false, 1.0)
+			draw_string(ThemeDB.fallback_font, pile_button.position + Vector2(0, 16), "Add to pile", HORIZONTAL_ALIGNMENT_CENTER, pile_button.size.x, 11, Color("#eff7e4"))
+			# Added after the pocket so the button owns its part of the hit area.
+			_hit(pile_button, "add_to_pile", item.id)
 
 
 func _draw_wallet_offer(slip: Rect2, price: int, unpaid_prize: int) -> void:
@@ -517,6 +528,7 @@ func _prop_label(prop: Dictionary) -> String:
 		"wallet":
 			if reviewing_pile: return "Open your wallet"
 			return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
+		"add_to_pile": return "Add %s to trade pile" % stock_items.get(prop.id, {}).get("name", "item")
 		"pile": return "Review trade pile"
 		"offer_pile": return "Review Vince’s offer of $%d for all %d items" % [pile_offer,pile.size()]
 	return ""

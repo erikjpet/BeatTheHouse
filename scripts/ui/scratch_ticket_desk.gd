@@ -699,14 +699,20 @@ func step_back() -> void:
 
 func _toggle_inspected_pile() -> void:
 	if not table_open() or not inspection.visible: return
-	var item: Dictionary = table_items.get(inspection.item.id,{})
-	if item.get("seal_broken",false) or not item.get("owned",false) or not (item.get("cargo",false) or item.get("condition","") == "Untouched"): return
+	_stage_trade_pile(str(inspection.item.id), true)
+
+
+func _stage_trade_pile(id: String, from_inspection: bool) -> void:
+	if not Pile.can_stage(table_items.get(id, {})): return
 	var run: RunState = host.run_state
 	var ids := Pile.selection(run)
-	if ids.has(item.id): ids.erase(item.id)
-	else: ids.append(item.id)
+	if ids.has(id):
+		if not from_inspection: return
+		ids.erase(id)
+	else:
+		ids.append(id)
 	run.narrative_flags[Pile.KEY] = ids
-	step_back()
+	if from_inspection: step_back()
 	_vendor_display(run)
 	host._autosave_foundation_run("Trade pile saved.")
 
@@ -834,7 +840,7 @@ func _vendor_display(run: RunState) -> void:
 	var pile := []
 	for selected: String in ids.duplicate():
 		var row: Dictionary = table_items.get(selected,{})
-		if row.get("seal_broken",false) or not row.get("owned",false) or not (row.get("cargo",false) or row.get("condition","") == "Untouched"):
+		if not Pile.can_stage(row):
 			ids.erase(selected)
 			continue
 		row.in_pile = true
@@ -902,6 +908,8 @@ func _table_touch(kind: String,id: String) -> void:
 	match kind:
 		"leave": step_back()
 		"page", "wallet_page": _turn_page(int(id))
+		"add_to_pile":
+			if wallet_open and not reviewing_pile: _stage_trade_pile(id, false)
 		"offer_pile":
 			if Pile.selection(host.run_state).size() >= 2 and Trade.Terms.trip(host.run_state)<0:
 				_start_table_talk("","Bulk","bulk")

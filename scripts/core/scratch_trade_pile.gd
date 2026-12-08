@@ -7,6 +7,11 @@ const KEY := "scratch_trade_pile"
 const PERCENT := 95
 
 
+static func can_stage(row: Dictionary) -> bool:
+	return row.get("owned", false) and not row.get("seal_broken", false) \
+		and (row.get("cargo", false) or row.get("condition", "") == "Untouched")
+
+
 static func selection(run: RunState) -> Array:
 	return run.narrative_flags.get(KEY,[])
 
