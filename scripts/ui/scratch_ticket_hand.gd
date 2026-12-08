@@ -72,6 +72,7 @@ func _ready() -> void:
 		label.add_theme_font_size_override("font_size",17 if label == name_line else 13)
 		label.add_theme_color_override("font_color",VisualStyle.YELLOW if label == series_line else VisualStyle.WHITE if label == name_line else VisualStyle.SOFT)
 		column.add_child(label)
+	note.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	plate.minimum_size_changed.connect(queue_redraw)
 	plate.hide()
@@ -142,6 +143,7 @@ func _fit() -> void:
 		y += row_height*0.53
 	custom_minimum_size.y = ceilf(bottom+GUTTER)
 	var pad := maxf(0,(hand_scroll.size.y-custom_minimum_size.y)*0.5)
+	if focused_index >= 0: _fit_slip()
 	resting_bottom = bottom+pad
 	for i in resting.size(): resting[i].origin.y += pad
 	_set_focus_targets()
@@ -218,6 +220,7 @@ func _focus_item(index: int, immediate := false) -> void:
 		if item.get("box",false) and str(item.id).is_valid_int(): attributes.text += " · #%s" % item.id
 		var value := str(quote_for_item.call(item)) if quote_for_item.is_valid() else ""
 		note.text = item.note if value.is_empty() else "%s · %s" % [item.note,value]
+		_fit_slip()
 		if not had_focus: plate_from_x = resting[index].origin.x
 	blend = 1.0 if reduce_motion or immediate else 0.0
 	if blend < 1.0:
@@ -226,6 +229,16 @@ func _focus_item(index: int, immediate := false) -> void:
 	_show_plate()
 	_describe()
 	queue_redraw()
+
+
+func _fit_slip() -> void:
+	var width := maxf(1,minf(520,viewport_width-8))
+	var panel := plate.get_theme_stylebox("panel")
+	var text_width := maxf(1,width-panel.get_minimum_size().x)
+	var font := note.get_theme_font("font")
+	var wrapped := font.get_multiline_string_size(note.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,note.get_theme_font_size("font_size"))
+	note.custom_minimum_size.y = ceilf(wrapped.y)
+	plate.size = Vector2(width,plate.get_combined_minimum_size().y)
 
 
 func _show_plate() -> void:
@@ -271,8 +284,7 @@ func _draw() -> void:
 	if items.is_empty():
 		draw_string(get_theme_default_font(),Vector2(0,hand_scroll.size.y*0.5),"Your hand is empty",HORIZONTAL_ALIGNMENT_CENTER,viewport_width,21,Color("#fff1d5"))
 	elif plate.visible:
-		var width := maxf(1,minf(520,viewport_width-8))
-		plate.size = Vector2(width,plate.get_combined_minimum_size().y)
+		var width := plate.size.x
 		var x := lerpf(plate_from_x,_pose(focused_index).origin.x,blend)
 		var y := minf(resting_bottom-hand_scroll.scroll_vertical+10,plate.get_parent_control().size.y-plate.size.y-5)
 		plate.position = Vector2(clampf(x-width*0.5,4,viewport_width-width-4),maxf(0,y))
