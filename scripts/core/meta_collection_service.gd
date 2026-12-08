@@ -604,8 +604,8 @@ func open_bag(instance_id: int) -> Dictionary:
 	if bag.has("product") and not TicketCollection.PRODUCTS.has(product):
 		return {"ok": false, "message": "This sealed product needs a newer catalog."}
 	if product == "pack":
-		if TicketCollection.loose_count(shelf) + TicketCollection.Series.PACK_SIZE > ticket_capacity():
-			return {"ok": false, "message": "Make room for two copies on the Ticket Shelf."}
+		# This wrapper and both prints are already owned. Capacity gates
+		# incoming loose tickets when bringing them home from a run.
 		var prints := TicketCollection.mint_pack(bag)
 		if prints.size() != TicketCollection.Series.PACK_SIZE:
 			return {"ok": false, "message": "The ticket edition is unavailable."}

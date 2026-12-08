@@ -139,6 +139,7 @@ func _run() -> void:
 	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
 	await _check_scratched_pockets(app,service)
+	await _check_full_shelf_opening(app,service)
 	app.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
@@ -283,3 +284,43 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	var failed := FailedBinderSave.new()
 	var before := failed.snapshot()
 	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")
+
+func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
+	app.user_settings.reduce_motion = true
+	var initial := Paper.loose_count(service.ticket_shelf())
+	var count := maxi(2,ceili(float(service.ticket_capacity()-initial)/Paper.Series.PACK_SIZE)+1)
+	var packs: Array[Dictionary] = []
+	var pool := int(service.unopened_bags().front().bagdef_id)
+	for i in count:
+		var seed_text := "crowded-shelf-%d" % i
+		packs.append(service.grant_bag(pool,seed_text,Paper.metadata("pack",seed_text,"Blue","roadside")))
+	# A previous failed attempt may already have durably marked this pack.
+	var last := packs.back() as Dictionary
+	service.break_wrapper_seal(last)
+	service.load()
+	app.ticket_desk.open()
+	app.ticket_desk._open_product(packs.front().instance_id)
+	var mat = app.ticket_desk.mat
+	for i in count:
+		var id := str(packs[i].instance_id)
+		if i > 0: mat.prepare_wrapper(id)
+		for n in 5:
+			if not mat.seal.visible: break
+			var key := InputEventKey.new()
+			key.keycode = KEY_ENTER
+			key.pressed = true
+			mat.push_input(key,true)
+			key.pressed = false
+			mat.push_input(key,true)
+		if not mat.opening_scroll.visible or not mat.opening.complete:
+			check(false,"Pack %d of %d returned to hand with %d loose tickets (capacity %d): %s" % [i+1,count,Paper.loose_count(service.ticket_shelf()),service.ticket_capacity(),mat.status.text])
+			mat.hide()
+			return
+		mat.primary_button.pressed.emit()
+		await process_frame
+	mat.hide()
+	service.load()
+	check(Paper.loose_count(service.ticket_shelf()) == initial+Paper.Series.PACK_SIZE*count, "Opening across shelf capacity lost or duplicated prints")
+	for copy: Dictionary in Paper.mint_pack(last):
+		check(service.ticket_shelf().copies.has(copy.copy_id), "Previously stuck pack lost its original contents")
+	check(not service.open_shelf_ticket_product(int(last.instance_id)).ok, "Opened pack could be claimed again after reload")

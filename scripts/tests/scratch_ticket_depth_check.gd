@@ -168,13 +168,6 @@ func test_products(app) -> void:
 	var foil_pack := service.open_bag(int(guaranteed[0].instance_id))
 	check(foil_pack.tickets.size() == 2 and foil_pack.tickets.any(func(t: Dictionary): return t.foil), "Foil missing")
 	check(foil_pack.tickets.all(func(t: Dictionary): return t.edition == box.edition and Trade.condition(t) == "Untouched"), "Wrapper edition or pre-scratched contents")
-	var shelf := service.ticket_shelf()
-	for index in service.ticket_capacity():
-		shelf.copies["occupied-%d" % index] = {}
-	var sealed: Dictionary = service.unopened_bags().front()
-	check(not service.open_bag(int(sealed.instance_id)).ok and service.sale_quote("bag", int(sealed.instance_id)).ok, "Full shelf consumed a pack")
-	for index in service.ticket_capacity():
-		shelf.copies.erase("occupied-%d" % index)
 
 
 func test_market(app, run: RunState, id: String) -> void:
