@@ -25,7 +25,7 @@ static func product_price(product: String, series: String) -> int:
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
-	for key in ["copies", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals", "binder_slots", "claimed_pages"]:
+	for key in ["copies", "hand_tickets", "hand_wrappers", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals", "binder_slots", "claimed_pages"]:
 		if not shelf.get(key) is Dictionary:
 			shelf[key] = {}
 	if str(shelf.get("profile_namespace", "")).is_empty():
@@ -61,7 +61,17 @@ static func normalized(value: Variant) -> Dictionary:
 		for id in shelf[field].duplicate():
 			if shelf.copies.has(id) and marked(shelf.copies[id]):
 				shelf[field].erase(id)
+	# Legacy shelves have no hand membership. Keep only playable, unreserved copies.
+	for id in shelf.hand_tickets.keys():
+		if not available_for_home_hand(shelf, id):
+			shelf.hand_tickets.erase(id)
 	return shelf
+
+
+static func available_for_home_hand(shelf: Dictionary, id: String) -> bool:
+	var ticket: Dictionary = shelf.copies.get(id, {})
+	return not ticket.is_empty() and not ticket.get("settled", false) and not ticket.get("paid", false) \
+		and not shelf.leases.has(id) and id not in shelf.packed and id not in shelf.frames and id not in shelf.binder_slots.values()
 
 
 static func marked(ticket: Dictionary) -> bool:
@@ -160,7 +170,7 @@ static func loose_count(shelf: Dictionary) -> int:
 
 static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
 	var filed: Array = shelf.binder_slots.values()
-	return shelf.copies.keys().filter(func(id): return id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
+	return shelf.copies.keys().filter(func(id): return not shelf.hand_tickets.has(id) and id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
 
 
 static func page_bonus(foil: bool) -> int:
@@ -333,6 +343,7 @@ static func toggle(shelf: Dictionary, id: String, field: String, carry_capacity 
 		return "Remove this print from its master binder first."
 	if not shelf.copies.has(id) or shelf.leases.has(id) or field not in ["frames", "packed"]:
 		return "That copy is away from home."
+	if shelf.hand_tickets.has(id): return "Return this print to the ticket box first."
 	var entries: Array = shelf[field]
 	if entries.has(id):
 		entries.erase(id)

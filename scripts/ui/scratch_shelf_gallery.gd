@@ -54,7 +54,7 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	var id: String = desk.shelf_selection
 	if not to_file.is_empty():
 		_select(id if id in to_file else str(to_file.front()),false)
-	elif desk.shelf_selection_is_bag and bags.has(id):
+	elif desk.shelf_selection_is_bag and bags.has(id) and not shelf.hand_wrappers.has(id):
 		_select(id,true)
 	elif not desk.shelf_selection_is_bag and (id in box_ids or id in shelf.frames or shelf.leases.has(id)):
 		_select(id,false)
@@ -272,6 +272,7 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 			desk._button(actions,"View master set" if occupied else "File in master set",desk._file_shelf_copy.bind(id))
 		if Paper.Trade.condition(copy) == "Partly scratched":
 			_text("Finish scratching to reveal the prize before filing this copy.")
+			desk._button(actions,"Move to hand",desk._take_in_hand.bind(id,false))
 			desk._button(actions,"Finish scratching",desk._resume_print.bind(id))
 		if desk.retire_id == id and offers.has(id): _text("Discarding forfeits the unclaimed %d gold." % offers[id])
 		desk._button(actions,"Confirm discard" if desk.retire_id == id else "Discard",desk._retire.bind(id))
@@ -281,6 +282,7 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 	desk._button(actions,"Take down" if framed else "Hang print",desk._toggle.bind(id,"frames"),not framed and shelf.frames.size()>=Paper.FRAME_CAPACITY)
 	desk._button(actions,"Unpack" if id in shelf.packed else "Pack for run",desk._toggle.bind(id,"packed"))
 	if not framed and id not in shelf.packed:
+		desk._button(actions,"Move to hand",desk._take_in_hand.bind(id,false))
 		var slot := Paper.Trade.variant_key(copy)
 		var state := Paper.slot_state(shelf,slot)
 		if state != "Unscratched" and not Paper.set_for_print(copy).is_empty():
@@ -325,6 +327,8 @@ func _bag_detail(id: String, loaned: bool) -> void:
 		desk._loan_row("container",id,actions)
 		return
 	desk._button(actions,"Unpack" if packed else "Pack for Punchline",desk._pack_container.bind(int(id)))
+	if Paper.PRODUCTS.has(product) and not packed:
+		desk._button(actions,"Move to hand",desk._take_in_hand.bind(id,true))
 	desk._button(actions,"Open on scratch mat" if Paper.PRODUCTS.has(bag.get("product","")) else "Open on Bag Shelf",desk._open_product.bind(int(id)),packed)
 
 

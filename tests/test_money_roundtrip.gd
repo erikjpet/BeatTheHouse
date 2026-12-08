@@ -278,6 +278,9 @@ func _check_home_ticket_gold() -> void:
 	var cash_before := app.run_state.bankroll
 	for print_copy: Dictionary in papers:
 		Paper.remember(service.ticket_shelf(), print_copy.copy_id, print_copy)
+		if not service.set_home_hand(print_copy.copy_id,false,true):
+			_fail(GAME,"could not move the selected test print to the home hand")
+			return
 	if not Paper.gold_claims(service.ticket_shelf()).is_empty():
 		_fail(GAME, "sealed tickets exposed a gold prize")
 	mat_desk.open_inventory(false)
