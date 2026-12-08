@@ -27,7 +27,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Slide the bundle sleeve aside, flip it, and let the player open the collectible pocket attached to its back.
+- [x] Slide the bundle sleeve aside, flip it, and let the player open the collectible pocket attached to its back.
 
 - [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
 
