@@ -358,7 +358,7 @@ func _list() -> void:
 	ordered_ids.sort_custom(func(a,b):
 		var left := str(held[a].get("type_id",""))
 		var right := str(held[b].get("type_id",""))
-		return a < b if left == right else left < right)
+		return str(a).naturalnocasecmp_to(str(b)) < 0 if left == right else left < right)
 	for id: String in ordered_ids:
 		if home:
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
@@ -391,7 +391,7 @@ func _list() -> void:
 		if left.product != right.product: return WRAPPER_ORDER[left.product] < WRAPPER_ORDER[right.product]
 		var left_series := str(left.get("series",""))
 		var right_series := str(right.get("series",""))
-		return a < b if left_series == right_series else left_series < right_series)
+		return str(a).naturalnocasecmp_to(str(b)) < 0 if left_series == right_series else left_series < right_series)
 	var ordered_wrappers := {}
 	for id: String in wrapper_ids:
 		ordered_wrappers[id] = wrappers[id]
