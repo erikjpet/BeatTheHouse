@@ -127,8 +127,6 @@ func install(app) -> void:
 	hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# Keep the inspection label outside the scroll area so it cannot cover another row.
 	playfield.add_child(hand.plate)
-	hand.plate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	hand.plate.offset_top = -hand.DETAIL_HEIGHT+4
 	hand_scroll.offset_bottom = -hand.DETAIL_HEIGHT
 	hand_scroll.add_child(hand)
 	hand_scroll.get_v_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
@@ -739,7 +737,7 @@ func _render() -> void:
 	primary_action = ""
 	return_to_storage.visible = home and not browsing_hand
 	return_to_storage.text = "Return to shelf" if not selected_wrapper.is_empty() else "Return to ticket box"
-	var tip := "Choose a ticket to scratch or a sealed pack to open."
+	var tip := "Tap or click to inspect. Swipe across the hand or use the arrow keys to browse."
 	hand_scroll.visible = browsing_hand
 	surface.visible = not browsing_hand
 	show_hand.visible = not browsing_hand
