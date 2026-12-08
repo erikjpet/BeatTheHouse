@@ -218,14 +218,22 @@ func _check_sal_calendar() -> void:
 		sal_table.refresh()
 
 
-func _open_desk(mode: String) -> void:
+func show_filed_hand_ticket(series: String, slot: String, id: String, message: String, completed_page: String) -> void:
+	binder_bookmark = {"series":series,"slot":slot}
+	shelf_scroll.scroll_vertical = 0
+	_open_desk("Ticket Shelf",true)
+	notice.text = message
+	rows.get_child(0).reveal_filed_copy(slot,id,completed_page)
+
+
+func _open_desk(mode: String, binders := false) -> void:
 	screen_mode = mode
 	show_album = false
-	show_binders = false
+	show_binders = binders
 	retire_id = ""
 	if screen_mode.is_empty():
 		return
-	title = SalPrints.LABELS.get(screen_mode, screen_mode)
+	title = "Master binders" if show_binders else SalPrints.LABELS.get(screen_mode, screen_mode)
 	notice.text = ""
 	refresh()
 	var viewport_size: Vector2 = host.get_viewport_rect().size

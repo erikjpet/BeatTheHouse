@@ -1,6 +1,7 @@
 extends Control
 
 signal chosen(index: int)
+signal showcase_changed
 signal pack_gripped(index: int, pointer: int, window_point: Vector2, uv: Vector2)
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
@@ -233,6 +234,7 @@ func _focus_item(index: int, immediate := false) -> void:
 		focus_motion.tween_method(_blend_focus,0.0,1.0,Travel.TRAVEL)
 	_show_plate()
 	_describe()
+	showcase_changed.emit()
 	queue_redraw()
 
 

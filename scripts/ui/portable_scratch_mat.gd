@@ -1,5 +1,6 @@
 extends Window
 
+const MasterBinder := preload("res://scripts/ui/scratch_master_binder.gd")
 const WRAPPER_ORDER := {"booster":0,"bundle":1,"pack":2}
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
 const Art := preload("res://scripts/ui/ui_art.gd")
@@ -46,6 +47,7 @@ var cash := Button.new()
 var heading := Label.new()
 var put_away := Button.new()
 var return_to_storage := Button.new()
+var add_to_binder := Button.new()
 var discard_changes := ConfirmationDialog.new()
 var primary_action := ""
 var last_hint := ""
@@ -131,6 +133,7 @@ func install(app) -> void:
 	hand_scroll.add_child(hand)
 	hand_scroll.get_v_scroll_bar().value_changed.connect(func(_value): hand.queue_redraw())
 	hand.chosen.connect(_select)
+	hand.showcase_changed.connect(_update_binder_action)
 	hand.pack_gripped.connect(_grip_hand_pack)
 	hand.quote_for_item = _hand_value
 	seal.hide()
@@ -167,6 +170,11 @@ func install(app) -> void:
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size",VisualStyle.TYPE_BODY_LARGE)
 	status.add_theme_color_override("font_color",VisualStyle.SOFT)
+	MatStyle.button(add_to_binder)
+	add_to_binder.text = "Add to master binder"
+	add_to_binder.hide()
+	add_to_binder.pressed.connect(_request_binder_slot)
+	footer.add_child(add_to_binder)
 	MatStyle.button(cash)
 	cash.text = "Cash in winners"
 	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
@@ -414,6 +422,63 @@ func select_copy(id: String, origins := {}) -> void:
 	_select(hand.items.find_custom(func(item): return item.id == id),origins)
 
 
+func _binder_copy_id() -> String:
+	if not home or host.ticket_desk.location() != "Ticket Shelf" or filing or seal.visible or opening_scroll.visible: return ""
+	if browsing_hand:
+		var index := hand.focused_index
+		if index < 0 or hand.items[index].get("box",false): return ""
+		return str(hand.items[index].id)
+	return home_copy if selected_wrapper.is_empty() and home_copy == selected_copy else ""
+
+
+func _update_binder_action() -> void:
+	var id := _binder_copy_id()
+	var shelf: Dictionary = host.meta_collection_service.ticket_shelf() if not id.is_empty() else {}
+	var copy: Dictionary = shelf.get("copies",{}).get(id,{})
+	add_to_binder.visible = not copy.is_empty() and shelf.hand_tickets.has(id) and not Cargo.Paper.set_for_print(copy).is_empty()
+	if not add_to_binder.visible: return
+	var placed := str(shelf.binder_slots.get(Trade.variant_key(copy),""))
+	add_to_binder.disabled = not placed.is_empty() and (not Cargo.Paper.marked(shelf.copies[placed]) or Cargo.Paper.marked(copy))
+	add_to_binder.text = "Pocket filled" if add_to_binder.disabled else "Add to master binder"
+	add_to_binder.tooltip_text = "This pocket already holds a matching copy." if add_to_binder.disabled else "File %s in its matching pocket." % Trade.label(copy)
+
+
+func _request_binder_slot() -> void:
+	var id := _binder_copy_id()
+	if id.is_empty() or not _save("Scratch progress saved."): return
+	_update_binder_action()
+	if not add_to_binder.visible or add_to_binder.disabled: return
+	var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
+	var placed := str(shelf.binder_slots.get(Trade.variant_key(shelf.copies[id]),""))
+	if placed.is_empty():
+		_file_in_binder(id,"")
+	else:
+		MasterBinder.confirm_discard(self,shelf,placed,id,_file_in_binder.bind(id,placed))
+
+
+func _file_in_binder(id: String, expected: String) -> void:
+	if not visible or id != _binder_copy_id(): return
+	var service: MetaCollectionService = host.meta_collection_service
+	var shelf := service.ticket_shelf()
+	var copy: Dictionary = shelf.copies.get(id,{})
+	if copy.is_empty(): return
+	var series := Cargo.Paper.set_for_print(copy)
+	var edition := str(copy.get("edition","Original"))
+	var foil := bool(copy.get("foil",false))
+	var slot := Trade.variant_key(copy)
+	var page := Cargo.Paper.page_key(series,edition,foil)
+	var claimed: bool = shelf.claimed_pages.has(page)
+	var message := service.change_binder_slot(series,edition,foil,copy.type_id,id,false,expected,true)
+	shelf = service.ticket_shelf()
+	if shelf.binder_slots.get(slot,"") != id or shelf.hand_tickets.has(id):
+		status.text = message
+		_update_binder_action()
+		return
+	home_copy = ""
+	hide()
+	host.ticket_desk.show_filed_hand_ticket(series,slot,id,message,page if not claimed and shelf.claimed_pages.has(page) else "")
+
+
 func _store_copy() -> void:
 	if not home or browsing_hand or opening_scroll.visible or filing or selected_copy.is_empty(): return
 	if not _save("Scratch progress saved."): return
@@ -640,6 +705,7 @@ func _announce_pull(id: String) -> void:
 
 
 func _render_opening() -> void:
+	add_to_binder.hide()
 	return_to_storage.hide()
 	for index in mini(opening.current + 1, opening.rewards.size()):
 		var id: String = opening.rewards[index].print_data.key
@@ -769,6 +835,7 @@ func _render() -> void:
 			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
 	elif ids.is_empty() and wrappers.is_empty():
 		tip = "Tickets and sealed packs you collect appear here."
+	_update_binder_action()
 	primary_button.visible = not primary_action.is_empty()
 	cash.visible = not home and browsing_hand and winners > 0
 	cash.text = "Cash in winners"
@@ -839,6 +906,7 @@ func _stop_filing() -> void:
 
 
 func _after_file(face: Dictionary) -> void:
+	add_to_binder.hide()
 	return_to_storage.hide()
 	var receipt: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
 	var payout := int(receipt.payout)

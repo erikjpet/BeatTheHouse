@@ -141,6 +141,7 @@ func _run() -> void:
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
 	await _check_scratched_pockets(app,service)
 	await _check_full_shelf_opening(app,service)
+	await _check_hand_filing(app,service)
 	app.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
@@ -398,3 +399,40 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	for copy: Dictionary in Paper.mint_pack(last):
 		check(service.ticket_shelf().copies.has(copy.copy_id), "Previously stuck pack lost its original contents")
 	check(not service.open_shelf_ticket_product(int(last.instance_id)).ok, "Opened pack could be claimed again after reload")
+
+
+
+func _check_hand_filing(app, service: MetaCollectionService) -> void:
+	var title: String = Paper.Series.titles("sunday").back()
+	var copy := {"copy_id":"hand-foil","type_id":title,"edition":"Ivory","foil":true,"serial":401}
+	var slot := Trade.variant_key(copy)
+	Paper.remember(service.ticket_shelf(),copy.copy_id,copy)
+	check(service.set_home_hand(copy.copy_id,false,true),"Could not pick up the binder print")
+	var desk = app.ticket_desk
+	desk.open_inventory(false)
+	var mat = desk.mat
+	mat.hand._focus_item(mat.ids.find(copy.copy_id),true)
+	check(mat.add_to_binder.visible and not mat.add_to_binder.disabled,"The held foil had no filing action")
+	DurableStore.set_debug_force_write_failure(true)
+	mat.add_to_binder.pressed.emit()
+	DurableStore.reset_debug_faults()
+	var shelf := service.ticket_shelf()
+	check(mat.visible and shelf.hand_tickets.has(copy.copy_id) and not shelf.binder_slots.has(slot),"A failed filing removed the held foil")
+	mat.add_to_binder.pressed.emit()
+	await process_frame
+	if not desk.visible or not desk.show_binders:
+		check(false,"Hand filing did not open the master binder")
+		return
+	var binder = desk.rows.get_child(0)
+	check(binder.series=="sunday" and binder.selected==slot and binder.pockets[slot].mount.filed,"Filing opened a different pocket")
+	service.load()
+	shelf = service.ticket_shelf()
+	check(shelf.binder_slots.get(slot)==copy.copy_id and not shelf.hand_tickets.has(copy.copy_id) and shelf.copies[copy.copy_id].serial==401,"Filing changed or duplicated the copy on reload")
+	var duplicate := copy.merged({"copy_id":"second-hand-foil","serial":402},true)
+	Paper.remember(shelf,duplicate.copy_id,duplicate)
+	service.set_home_hand(duplicate.copy_id,false,true)
+	desk.open_inventory(false)
+	mat.hand._focus_item(mat.ids.find(duplicate.copy_id),true)
+	check(mat.add_to_binder.disabled,"A held duplicate could overwrite an unscratched pocket")
+	check(shelf.hand_tickets.has(duplicate.copy_id),"A full pocket took the duplicate from the hand")
+	mat.hide()
