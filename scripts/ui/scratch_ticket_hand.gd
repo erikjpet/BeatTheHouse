@@ -72,7 +72,6 @@ func _ready() -> void:
 		label.add_theme_font_size_override("font_size",17 if label == name_line else 13)
 		label.add_theme_color_override("font_color",VisualStyle.YELLOW if label == series_line else VisualStyle.WHITE if label == name_line else VisualStyle.SOFT)
 		column.add_child(label)
-	note.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	plate.minimum_size_changed.connect(queue_redraw)
 	plate.hide()
@@ -125,10 +124,16 @@ func _fit() -> void:
 		var count := mini(columns,items.size()-first)
 		var row_height := 0.0
 		var span := 0.0
+		var steps: Array[float] = []
 		for col in count:
 			var extent := frames[first+col].size
 			row_height = maxf(row_height,extent.y)
-			if col > 0: span += (frames[first+col-1].size.x+extent.x)*0.30
+			if col > 0:
+				var previous_width := frames[first+col-1].size.x
+				# A wide carton should still leave the middle of a much smaller print accessible.
+				var step := maxf((previous_width+extent.x)*0.30,maxf(previous_width,extent.x)*0.58)
+				steps.append(step)
+				span += step
 		var ends := (frames[first].size.x+frames[first+count-1].size.x)*0.5
 		var squeeze := clampf((field-ends-edge*0.16)/maxf(1,span),0.0,1.0)
 		var x := (viewport_width-span*squeeze)*0.5+(frames[first].size.x-frames[first+count-1].size.x)*0.25
@@ -139,7 +144,7 @@ func _fit() -> void:
 			var pose := Transform2D(deg_to_rad(14.0)*side,center)
 			resting.append(pose)
 			bottom = maxf(bottom,(pose*frame).end.y)
-			if col+1 < count: x += (frame.size.x+frames[first+col+1].size.x)*0.30*squeeze
+			if col < steps.size(): x += steps[col]*squeeze
 		y += row_height*0.53
 	custom_minimum_size.y = ceilf(bottom+GUTTER)
 	var pad := maxf(0,(hand_scroll.size.y-custom_minimum_size.y)*0.5)
@@ -284,6 +289,8 @@ func _draw() -> void:
 	if items.is_empty():
 		draw_string(get_theme_default_font(),Vector2(0,hand_scroll.size.y*0.5),"Your hand is empty",HORIZONTAL_ALIGNMENT_CENTER,viewport_width,21,Color("#fff1d5"))
 	elif plate.visible:
+		# Container minimums settle after the labels receive their new width.
+		plate.size.y = plate.get_combined_minimum_size().y
 		var width := plate.size.x
 		var x := lerpf(plate_from_x,_pose(focused_index).origin.x,blend)
 		var y := minf(resting_bottom-hand_scroll.scroll_vertical+10,plate.get_parent_control().size.y-plate.size.y-5)
