@@ -347,7 +347,8 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	mat.show_hand.pressed.emit()
 	check(mat.browsing_hand and mat.hand.focused_index == mat.hand.items.size()-1, "Returning from inspection lost the selected copy")
 	await process_frame
-	var slip_point: Vector2 = mat.hand.plate.get_global_rect().get_center()
+	# The headless runner has no rendered window. Deliver mouse events in the slip's local coordinates.
+	var slip_point: Vector2 = mat.hand.plate.size*0.5
 	for canceled in [true,false]:
 		for down in [true,false]:
 			var click := InputEventMouseButton.new()
@@ -356,7 +357,7 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 			click.global_position = slip_point
 			click.pressed = down
 			click.canceled = canceled and not down
-			mat.push_input(click,true)
+			mat.hand.plate.gui_input.emit(click)
 		check(mat.browsing_hand == canceled, "The hand detail slip mishandled a click or cancellation")
 	check(mat.seal.visible and mat.selected_wrapper == last_copy, "The detail slip opened another copy")
 	mat.hide()
