@@ -56,6 +56,7 @@ var wheels: Dictionary = {}
 var exterior_photo: TextureRect
 var room_photo: TextureRect
 var platform_postcard: TextureRect
+var platform_hint: Label
 var board_title: Label
 var room_caption: Label
 var ticket_scenario: Label
@@ -106,9 +107,9 @@ func _build_platform() -> void:
 	destination = _plaque(coach, Rect2(22, 25, 324, 42), "", 15)
 	destination.clip_text = true
 	destination.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var hint := _label(signs, Rect2(220, 634, 840, 40), "Choose your destination and scenario at the departures board.", 18, PAPER)
-	hint.add_theme_constant_override("outline_size", 5)
-	hint.add_theme_color_override("font_outline_color", INK)
+	platform_hint = _label(signs, Rect2(220, 634, 840, 40), "", 18, PAPER)
+	platform_hint.add_theme_constant_override("outline_size", 5)
+	platform_hint.add_theme_color_override("font_outline_color", INK)
 
 
 func _build_timetable() -> void:
@@ -193,6 +194,7 @@ func _print_for(id: String, interior: bool) -> AtlasTexture:
 
 
 func _take_ticket() -> void:
+	platform_hint.text = "Your ticket is ready. Board the waiting bus."
 	_set_view(View.PLATFORM, false)
 	boarding.grab_focus()
 	terminal_cue.emit("book_close")
@@ -307,6 +309,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func initial_focus() -> Control:
+	platform_hint.text = "Choose your destination and scenario at the departures board."
 	_set_view(View.PLATFORM, false)
 	return timetable_hit
 
@@ -340,7 +343,7 @@ func fill_route(options: OptionButton) -> void:
 func _display_page() -> void:
 	var count := stops.get_child_count()
 	var start := page * PER_PAGE
-	page_number.text = "Stops %02d–%02d of %02d" % [start + 1, mini(start + PER_PAGE, count), count]
+	page_number.text = "%d–%d of %d" % [start + 1, mini(start + PER_PAGE, count), count]
 	previous_stops.disabled = page <= 0
 	next_stops.disabled = start + PER_PAGE >= count
 	for index in count:
