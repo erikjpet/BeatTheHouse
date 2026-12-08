@@ -224,6 +224,20 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			app._persist_victory_container_claim("creased_luck_card")
 		if app._terminal_reward_selection_pending() or meta.snapshot() != after:
 			return "A second reward was available after loading a settled choice."
+	# A pre-checkout save could already have settled its other profile effects.
+	var legacy := RunState.new()
+	legacy.start_new("legacy-heist", {"mode": "standard", "modifiers": {"meta_collection_enabled": true}})
+	legacy.run_status = RunState.RUN_STATUS_ENDED
+	legacy.narrative_flags.merge({"demo_victory": true, "demo_victory_route": RunState.CREW_HEIST_ROUTE,
+		drops.SPECIAL_OUTCOME_PROCESSED_FLAG: true, drops.SAL_STOCK_RECEIPT_FLAG: "sal/legacy-heist"})
+	legacy.crew_heist_state = {"status": "completed", "payout": 420}
+	var flags_before := legacy.narrative_flags.duplicate(true)
+	var gold_before := int(app.meta_collection_service.snapshot().gold_balance)
+	drops.settle_missing_victory_prize(legacy, app.meta_collection_service)
+	legacy.narrative_flags = flags_before
+	drops.settle_missing_victory_prize(legacy, app.meta_collection_service)
+	if int(app.meta_collection_service.snapshot().gold_balance) != gold_before + 42 or int(legacy.narrative_flags.get(drops.HEIST_GOLD_FLAG, 0)) != 42:
+		return "An interrupted legacy heist payout did not recover exactly once."
 	return ""
 
 

@@ -371,7 +371,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
 	var gold := int(flags.get("_meta_heist_gold", 0))
 	if gold > 0:
-		return {"visible": true, "kind": "heist_gold", "title": "%d gold" % gold, "detail": "Your cut of the heist, deposited at home."}
+		return {"visible": true, "kind": "heist_gold", "title": "%d gold" % gold, "prize": "%d gold" % gold, "detail": "Your cut of the heist, deposited at home."}
 	var card := JsonCoerceScript._copy_dict(flags.get(PLAYERS_CARD_REWARD_FLAG, {}))
 	var chips := JsonCoerceScript._copy_dict(flags.get(GRAND_CASINO_CHIPS_REWARD_FLAG, {}))
 	var destroyed := _dict_array(flags.get(PLAYERS_CARD_DESTROYED_FLAG, []))
@@ -382,6 +382,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 		return {
 			"visible": true,
 			"kind": "players_card_minted",
+			"prize": "%s Players Card" % str(stamp.get("tier_reached", "Gold")).capitalize(),
 			"title": "CARD MINTED · %s" % str(card.get("display_name", "Grand Casino Players Card")),
 			"detail": "%s · Score %d · Day %d · %s%s" % [str(stamp.get("tier_reached", "Gold")).capitalize(), int(stamp.get("final_score", 0)), int(stamp.get("days_survived", 1)), str(stamp.get("seed", "")), prestige_suffix],
 			"instance_id": int(card.get("instance_id", 0)),
@@ -390,6 +391,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 		return {
 			"visible": true,
 			"kind": "grand_casino_chips",
+			"prize": "%d Grand Casino chips" % int(chips.get("stack_amount", 0)),
 			"title": "CHIPS KEPT · Grand Casino Chips ×%d" % maxi(0, int(chips.get("stack_amount", 0))),
 			"detail": "Face value %d · Sal offers %d gold%s" % [maxi(0, int(chips.get("face_value", 0))), maxi(0, int(chips.get("fenced_gold_value", 0))), prestige_suffix],
 			"instance_id": int(chips.get("instance_id", 0)),
@@ -410,6 +412,10 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 			"detail": "Recognition applied; the carried card returned safely.",
 		}
 	return {"visible": false}
+
+
+static func has_kept_sealed_reward(flags: Dictionary) -> bool:
+	return not str(flags.get(BAG_SELECTED_FLAG, "")).is_empty() or (bool(flags.get(BAG_FLUSHED_FLAG, false)) and not flags.get(BAG_GRANTS_FLAG, []).is_empty())
 
 
 static func build_bag_reward(run_data: Dictionary) -> Dictionary:
@@ -440,7 +446,7 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 	if not sal_line.is_empty() and not summary_lines.has(sal_line):
 		summary_lines.append(sal_line)
 	var flushed := bool(flags.get(BAG_FLUSHED_FLAG, false))
-	if bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) and str(flags.get(BAG_SELECTED_FLAG, "")).is_empty():
+	if bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) and not has_kept_sealed_reward(flags):
 		return {"visible": false, "pending": false, "choices": [], "summary_lines": []}
 	return {
 		"visible": won and (not choices.is_empty() or flushed or not summary_lines.is_empty()),
@@ -461,7 +467,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 		and bool(modifiers.get("meta_collection_enabled", false))
 	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog)
 	var extracted := bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false))
-	if not extracted and not str(flags.get(BAG_SELECTED_FLAG, "")).is_empty():
+	if not extracted and has_kept_sealed_reward(flags):
 		return {"visible": false, "pending": false, "choices": []}
 	return {
 		"visible": won and meta_enabled and (not choices.is_empty() or extracted),

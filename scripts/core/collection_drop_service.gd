@@ -52,6 +52,9 @@ func stock_sal_after_success(run_state: RunState, meta_collection_service: Varia
 	var receipt := str(run_state.narrative_flags.get(SAL_STOCK_RECEIPT_FLAG, "")).strip_edges()
 	var token := str(run_state.narrative_flags.get("scratch_run_token", ""))
 	if not token.is_empty() and meta_collection_service.ticket_shelf().stocked_runs.has(token):
+		if receipt.is_empty():
+			receipt = "sal/" + token
+			run_state.narrative_flags[SAL_STOCK_RECEIPT_FLAG] = receipt
 		run_state.narrative_flags[SAL_STOCK_PROCESSED_FLAG] = true
 		return {"ok": true, "stocked": false, "recovered": true, "receipt": receipt}
 	if receipt.is_empty():
@@ -198,6 +201,26 @@ func _terminal_special_plan(run_state: RunState) -> Dictionary:
 	return plan
 
 
+# Older completed runs could be saved while the report still awaited a choice.
+# Add only the newly introduced prize, under the same run's stable stock receipt.
+func settle_missing_victory_prize(run_state: RunState, meta: MetaCollectionService) -> Dictionary:
+	var flags := run_state.narrative_flags
+	var route: String = flags.get("demo_victory_route", "")
+	var needs_gold := route == RunState.CREW_HEIST_ROUTE and not flags.has(HEIST_GOLD_FLAG)
+	var needs_chips := route == RunState.GRAND_CASINO_SHOWDOWN_ROUTE and not flags.has(GRAND_CASINO_CHIPS_REWARD_FLAG)
+	if not needs_gold and not needs_chips:
+		return {"ok": true}
+	var receipt := str(flags.get(SAL_STOCK_RECEIPT_FLAG, ""))
+	if receipt.is_empty():
+		return {"ok": false, "message": "The prize is waiting for the run receipt to save."}
+	var plan := _terminal_special_plan(run_state)
+	var prize := {"heist_gold": plan.heist_gold, "chip_amount": plan.chip_amount, "chip_stamp": plan.chip_stamp}
+	var result := meta.commit_missing_victory_prize(receipt, prize)
+	if result.get("ok", false):
+		_acknowledge_terminal_special_outcome(run_state, result)
+	return result
+
+
 func _acknowledge_terminal_special_outcome(run_state: RunState, result: Dictionary) -> void:
 	var destroyed_cards := JsonCoerceScript._copy_array(result.get("destroyed_cards", []))
 	if not destroyed_cards.is_empty():
@@ -260,38 +283,9 @@ func ensure_run_end_pending_bags(run_state: RunState, profile_inventory: Variant
 	return run_state.pending_bag_markers()
 
 
+# Callers without a selection may recover a saved claim, never auto-grant the offers.
 func flush_pending_bags(run_state: RunState, meta_collection_service: Variant) -> Dictionary:
-	if run_state == null or meta_collection_service == null:
-		return {"ok": false, "granted": [], "summary_lines": []}
-	if not run_state.meta_collection_enabled_for_run():
-		return {"ok": true, "granted": [], "summary_lines": []}
-	if run_state.run_status != RunState.RUN_STATUS_ENDED:
-		run_state.clear_pending_bag_markers()
-		run_state.narrative_flags[GRANTS_FLAG] = []
-		run_state.narrative_flags[FLUSHED_FLAG] = true
-		return {"ok": true, "granted": [], "summary_lines": []}
-	var existing_lines := JsonCoerceScript._copy_array(run_state.narrative_flags.get(GRANTS_FLAG, []))
-	if bool(run_state.narrative_flags.get(FLUSHED_FLAG, false)):
-		return {"ok": true, "granted": [], "summary_lines": existing_lines}
-	var markers := run_state.pending_bag_markers()
-	var granted: Array = []
-	for marker_value in markers:
-		var marker := _enriched_marker(JsonCoerceScript._copy_dict(marker_value))
-		var bagdef_id := int(marker.get("bagdef_id", -1))
-		if bagdef_id < 0:
-			continue
-		var grant: Dictionary = meta_collection_service.grant_bag(bagdef_id, str(marker.get("rng_seed", "")), marker)
-		if not grant.is_empty():
-			granted.append(grant)
-	var summary_lines := summary_lines_for_markers(granted)
-	run_state.narrative_flags[GRANTS_FLAG] = summary_lines
-	run_state.narrative_flags[FLUSHED_FLAG] = true
-	run_state.clear_pending_bag_markers()
-	return {
-		"ok": true,
-		"granted": granted,
-		"summary_lines": summary_lines,
-	}
+	return flush_selected_pending_bag(run_state, meta_collection_service, "")
 
 
 func flush_selected_pending_bag(run_state: RunState, meta_collection_service: Variant, marker_id: String) -> Dictionary:
@@ -304,6 +298,8 @@ func flush_selected_pending_bag(run_state: RunState, meta_collection_service: Va
 		run_state.narrative_flags[GRANTS_FLAG] = []
 		run_state.narrative_flags[FLUSHED_FLAG] = true
 		return {"ok": true, "granted": [], "summary_lines": [], "message": "Collection bag rewards are only extracted after a victory."}
+	if bool(run_state.narrative_flags.get("victory_container_extracted", false)):
+		return {"ok": true, "granted": [], "message": "Your carried item is already stored at home."}
 	var existing_lines := JsonCoerceScript._copy_array(run_state.narrative_flags.get(GRANTS_FLAG, []))
 	if bool(run_state.narrative_flags.get(FLUSHED_FLAG, false)):
 		return {"ok": true, "granted": [], "summary_lines": existing_lines, "message": "A bag was already brought home."}

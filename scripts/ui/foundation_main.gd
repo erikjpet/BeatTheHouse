@@ -24077,6 +24077,11 @@ func _process_terminal_meta_bag_drops() -> bool:
 	if run_state.run_status == RunState.RUN_STATUS_FAILED:
 		return true
 	if run_state.run_status == RunState.RUN_STATUS_ENDED:
+		if _terminal_reward_selection_pending():
+			var prize := collection_drop_service.settle_missing_victory_prize(run_state, meta_collection_service)
+			if not prize.get("ok", false):
+				save_status_message = str(prize.get("message", "Your prize could not be stored. Try again."))
+				return false
 		collection_drop_service.ensure_run_end_pending_bags(run_state, profile_inventory)
 
 	return true
@@ -24143,7 +24148,7 @@ func _persist_victory_container_claim(item_id: String, recover_only: bool = fals
 	var flags := run_state.narrative_flags
 	if bool(flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return {"ok": true, "message": "Your item was already brought home."}
-	if not str(flags.get(CollectionDropService.SELECTED_FLAG, "")).is_empty():
+	if RunReportViewModelScript.has_kept_sealed_reward(flags):
 		return {"ok": true, "message": "Your sealed reward is already stored."}
 	# New claims in either category use the same durable run receipt.
 	var receipt := str(flags.get(CollectionDropService.SAL_STOCK_RECEIPT_FLAG, ""))
@@ -24216,7 +24221,7 @@ func _victory_keepsake_unclaimed(target: RunState) -> bool:
 	if target == null or target.run_status != RunState.RUN_STATUS_ENDED or not target.meta_collection_enabled_for_run() or not bool(target.narrative_flags.get("demo_victory", false)):
 		return false
 	return not bool(target.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) \
-		and str(target.narrative_flags.get(CollectionDropService.SELECTED_FLAG, "")).is_empty()
+		and not RunReportViewModelScript.has_kept_sealed_reward(target.narrative_flags)
 
 
 func _record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:

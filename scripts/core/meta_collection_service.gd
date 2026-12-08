@@ -1172,6 +1172,16 @@ func commit_terminal_special_outcome(receipt: String, intent_json: String) -> Di
 	var plan: Dictionary = plan_value
 	if typeof(plan.get("failed")) != TYPE_BOOL or typeof(plan.get("skip_failure_decay")) != TYPE_BOOL or typeof(plan.get("carried_ids")) != TYPE_ARRAY or typeof(plan.get("card_stamp")) != TYPE_DICTIONARY or typeof(plan.get("chip_stamp")) != TYPE_DICTIONARY or typeof(plan.get("prestige_result")) != TYPE_DICTIONARY or typeof(plan.get("prestige")) != TYPE_BOOL:
 		return {"ok": false, "message": PlayerTextScript.support_message("The terminal collection intent is incomplete.")}
+	return _commit_terminal_prize(receipt, intent_json, plan, int(suffix))
+
+
+func commit_missing_victory_prize(run_receipt: String, prize: Dictionary) -> Dictionary:
+	if run_receipt.is_empty():
+		return {"ok": false}
+	return _commit_terminal_prize("victory-prize:" + run_receipt, JSON.stringify(prize), prize, 0)
+
+
+func _commit_terminal_prize(receipt: String, intent_json: String, plan: Dictionary, sequence: int) -> Dictionary:
 	var receipts := JsonCoerceScript._copy_dict(_store.get("terminal_special_outcomes", {}))
 	if receipts.has(receipt):
 		var recorded := JsonCoerceScript._copy_dict(receipts[receipt])
@@ -1181,7 +1191,7 @@ func commit_terminal_special_outcome(receipt: String, intent_json: String) -> Di
 		reused["reused"] = true
 		return reused
 	var before := snapshot()
-	_store["next_terminal_special_receipt_id"] = maxi(int(_store.get("next_terminal_special_receipt_id", 1)), int(suffix) + 1)
+	_store["next_terminal_special_receipt_id"] = maxi(int(_store.get("next_terminal_special_receipt_id", 1)), sequence + 1)
 	var result := _terminal_special_result(stage_terminal_special_outcome(plan))
 	receipts[receipt] = {"intent_json": intent_json, "result": result.duplicate(true)}
 	_store["terminal_special_outcomes"] = receipts

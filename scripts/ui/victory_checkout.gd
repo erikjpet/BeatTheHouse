@@ -14,11 +14,15 @@ const WINE := Color("#a6444c")
 var run_id := 0
 var receipt_open := false
 var reduced := false
+var retry_needed := false
 var route := ""
 var prize := ""
 var selected: Dictionary = {}
 var buttons: Array[Button] = []
+var backdrop: Texture2D
+var desk := Rect2()
 var layout := VBoxContainer.new()
+var footer := BoxContainer.new()
 var header := HBoxContainer.new()
 var engraving := Control.new()
 var heading := Label.new()
@@ -38,17 +42,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(layout)
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 12)
 	layout.add_child(header)
 	header.add_theme_constant_override("separation", 15)
 	header.add_child(engraving)
+	engraving.clip_contents = true
 	engraving.draw.connect(_draw_engraving)
 	var caption := VBoxContainer.new()
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(caption)
-	_label(caption, heading, 22, PAPER)
-	_label(caption, prize_label, 18, BRASS)
+	_label(caption, heading, 26, PAPER)
+	_label(caption, prize_label, 20, BRASS)
 	_label(caption, detail, 13, MINT)
 	_label(layout, prompt, 16, PAPER)
 	layout.add_child(scroller)
@@ -59,9 +64,13 @@ func _ready() -> void:
 	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	options.add_theme_constant_override("h_separation", 8)
 	options.add_theme_constant_override("v_separation", 6)
-	_label(layout, slip, 14, PAPER)
-	layout.add_child(action)
-	action.custom_minimum_size.y = 35
+	layout.add_child(footer)
+	footer.add_theme_constant_override("separation", 8)
+	_label(footer, slip, 15, INK)
+	slip.add_theme_stylebox_override("normal", _box(PAPER, BRASS))
+	slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(action)
+	action.custom_minimum_size = Vector2(168, 40)
 	action.add_theme_stylebox_override("normal", _box(Color("#344f40"), BRASS))
 	action.pressed.connect(_activate)
 	resized.connect(_arrange)
@@ -88,13 +97,21 @@ func _box(fill: Color, edge: Color) -> StyleBoxFlat:
 
 
 func _arrange() -> void:
-	var side := maxf(12.0, (size.x - 860.0) * 0.5)
-	layout.offset_left = side
-	layout.offset_right = -side
-	layout.offset_top = 10 if size.y < 420 else 20
+	var compact := size.x < 600 or size.y < 420
+	var padding := 12.0 if compact else 23.0
+	var width := minf(size.x - (8.0 if compact else 50.0), 860)
+	options.columns = 1 if size.x < 610 else 2
+	footer.vertical = size.x < 575
+	engraving.custom_minimum_size = Vector2(94, 64) if compact else Vector2(208, 117)
+	var rows := ceili(float(buttons.size()) / options.columns)
+	var content_height := (206 if compact else 255) + (0 if receipt_open else mini(rows, 4) * 58)
+	if footer.vertical: content_height += 48
+	var height := minf(size.y - (8.0 if compact else 42.0), content_height + padding * 2)
+	desk = Rect2(((size - Vector2(width, height)) * 0.5).floor(), Vector2(width, height))
+	layout.offset_left = desk.position.x + padding
+	layout.offset_right = -layout.offset_left
+	layout.offset_top = desk.position.y + padding
 	layout.offset_bottom = -layout.offset_top
-	options.columns = 2 if size.x >= 610 else 1
-	engraving.custom_minimum_size = Vector2(94, 64) if size.x < 500 or size.y < 420 else Vector2(168, 98)
 	engraving.queue_redraw()
 	queue_redraw()
 
@@ -109,12 +126,12 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID: heading.text = "Linda signed your card"
 		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: heading.text = "You walked out of Rourke’s room"
 		_: heading.text = "You beat the House"
-	prize = str(reward.get("title", "")).trim_prefix("CHIPS KEPT · ").trim_prefix("CARD MINTED · ")
-	if reward.get("kind") == "players_card_minted":
-		prize = "Gold Players Card"
+	prize = str(reward.get("prize", ""))
 	prize_label.text = "Ending prize   •   " + prize if not prize.is_empty() else "Victory"
 	detail.text = str(reward.get("detail", ""))
 	if fresh:
+		var path := "res://assets/art/environments/punchline_back_room.png" if route == RunState.CREW_HEIST_ROUTE else "res://assets/art/environments/grand_casino.png"
+		backdrop = load(path)
 		receipt_open = false
 		selected = {}
 		_animate(false)
@@ -126,11 +143,13 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 	buttons.clear()
 	prompt.text = "Choose one keepsake to take home"
 	for row: Dictionary in offered:
-		_add_option("offer", str(row.marker_id), str(row.display_name), "%s · %s" % [row.collection_name, row.tier_label], str(row.get("icon_path", "")), str(row.get("contents", "")))
+		_add_option("offer", str(row.marker_id), str(row.display_name), "House offer · %s" % row.tier_label, str(row.get("icon_path", "")), "%s · %s" % [row.collection_name, row.get("contents", "")])
 	for row: Dictionary in carried:
 		_add_option("hand", str(row.id), str(row.display_name), "From your hand", str(row.icon_path), str(row.detail))
 	scroller.show()
+	_arrange()
 	var available := ready_to_claim and not buttons.is_empty()
+	retry_needed = not available
 	action.text = "Bring this home" if available else "Retry settlement"
 	action.disabled = available and selected.is_empty()
 	slip.text = _slip_text() if available else "Your rewards are waiting for the completed run to save."
@@ -161,7 +180,7 @@ func _add_option(kind: String, id: String, title: String, source: String, icon_p
 		for candidate in buttons:
 			candidate.set_pressed_no_signal(candidate == button)
 		slip.text = _slip_text()
-		if action.text != "Retry settlement":
+		if not retry_needed:
 			action.disabled = false)
 	options.add_child(button)
 	buttons.append(button)
@@ -175,7 +194,7 @@ func _slip_text() -> String:
 func _activate() -> void:
 	if receipt_open:
 		report_requested.emit()
-	elif action.text == "Retry settlement":
+	elif retry_needed:
 		retry_requested.emit()
 	elif not selected.is_empty():
 		action.disabled = true
@@ -191,6 +210,7 @@ func show_receipt(kept: String) -> void:
 	receipt_open = true
 	selected["title"] = kept
 	scroller.hide()
+	_arrange()
 	prompt.text = "Stored at home"
 	slip.text = _slip_text()
 	action.text = "Open run report"
@@ -221,11 +241,20 @@ func _animate(sealing: bool) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), FELT)
-	draw_rect(Rect2(Vector2(3, 3), size - Vector2(6, 6)), Color("#91764d"), false, 2)
-	for x in [8.0, size.x - 8.0]:
-		for y in [8.0, size.y - 8.0]:
+	draw_rect(Rect2(Vector2.ZERO, size), INK)
+	if backdrop != null and size.x > 0 and size.y > 0:
+		var scale_factor := maxf(size.x / backdrop.get_width(), size.y / backdrop.get_height())
+		var extent := backdrop.get_size() * scale_factor
+		draw_texture_rect(backdrop, Rect2((size-extent)*0.5, extent), false, Color(0.55,0.55,0.61))
+	if desk.size.x <= 0: return
+	draw_rect(Rect2(desk.position+Vector2(5, 7), desk.size), Color(0.015,0.012,0.022,0.8))
+	draw_rect(desk, Color("#413328"))
+	draw_rect(desk.grow(-3), BRASS, false, 1)
+	draw_rect(desk.grow(-6), FELT)
+	for x: float in [desk.position.x + 9, desk.end.x - 9]:
+		for y: float in [desk.position.y + 9, desk.end.y - 9]:
 			draw_circle(Vector2(x, y), 2, BRASS)
+
 
 
 func _draw_engraving() -> void:
@@ -242,7 +271,15 @@ func _draw_engraving() -> void:
 				var y := 50 - (17 if i == 2 else 0)
 				engraving.draw_colored_polygon(PackedVector2Array([Vector2(x,y),Vector2(x+6,y-12),Vector2(x+25,y-12),Vector2(x+30,y)]), BRASS)
 				engraving.draw_line(Vector2(x+7,y-11),Vector2(x+24,y-11), PAPER, 2)
-			var hub := Vector2(77 - 60 * smoothstep(0.22, 0.95, reveal), 42)
+			# On collection the gold coins drop into the velvet counting tray.
+			if stamp > 0:
+				engraving.draw_rect(Rect2(61, 65, 57, 5), Color("#825d37"))
+				for coin in 4:
+					var fall := smoothstep(0.09 * coin, 0.56 + 0.09 * coin, stamp)
+					var coin_at := Vector2(67 + 13 * coin, lerpf(40, 61, fall) - 11 * sin(PI * fall))
+					engraving.draw_circle(coin_at, 5, BRASS)
+					engraving.draw_line(coin_at - Vector2(0, 3), coin_at + Vector2(0, 2), INK, 1)
+			var hub := Vector2(77 - 52 * smoothstep(0.22, 0.95, reveal), 42)
 			engraving.draw_circle(hub, 26, Color("#3e5550"))
 			engraving.draw_arc(hub, 24, 0, TAU, 32, MINT, 2)
 			for i in 5:
@@ -257,13 +294,17 @@ func _draw_engraving() -> void:
 				engraving.draw_rect(card.grow(-4), INK, false, 1)
 				engraving.draw_string(ThemeDB.fallback_font, card.position+Vector2(9,19), "GRAND", HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
 				var pen := card.position+Vector2(12,32)
-				for i in 7:
+				# Linda signs only when the player hands over the claim slip.
+				engraving.draw_line(pen + Vector2(0, 4), pen + Vector2(width * 0.55, 4), Color("#9c7139"), 1)
+				for i in ceili(7 * smoothstep(0, 0.69, stamp)):
 					engraving.draw_line(pen+Vector2(i*4,sin(i*2.0)*3),pen+Vector2((i+1)*4,sin((i+1)*2.0)*3),INK,1.5)
 		_:
 			# Three columns slide across the felt and stack at the rail.
 			for i in 12:
 				var land := smoothstep(float(i)*0.042, 0.52+float(i)*0.042, reveal)
 				var at := Vector2(42 + (i%3)*34 + 30*(1-land), 65-floori(i/3.0)*7 - (1-land)*48)
+				var rake := smoothstep(0.08 * (i % 3), 0.68 + 0.08 * (i % 3), stamp)
+				at = at.lerp(Vector2(66 + (i % 2) * 30, 69 - floori(i / 2.0) * 6), rake)
 				var color := WINE if i%3 == 1 else Color("#438e83")
 				engraving.draw_rect(Rect2(at-Vector2(13,5),Vector2(26,7)), color)
 				engraving.draw_line(at-Vector2(11,5), at+Vector2(11,-5), PAPER, 2)
