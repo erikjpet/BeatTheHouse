@@ -700,7 +700,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 		var stock_rows := []
 		for offer in meta_collection_service.sal_print_offers(shop):
 			var inks: Array = SalPrints.Paper.Series.SETS[offer.series].inks
-			stock_rows.append({"remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
+			stock_rows.append({"type_id": offer.type_id, "remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
 		var remaining := stock_rows.size()
 		if not table:
 			while stock_rows.size() < 3: stock_rows.append({"empty_bay": true})

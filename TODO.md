@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+## Home pawn shop
+
+- [x] Add Sal’s weekly ticket trades and a daily gold ticket machine that replaces unsold stock.
+
 ## Room labels
 
 - [x] Compare room actions using live funds, Heat, equipment, open objectives and scouted routes. Show up to two distinct useful options in the existing room labels.
@@ -196,8 +200,6 @@ it into Now.
    never in a new file.
 
 ## Now
-
-- [ ] Add Sal’s weekly ticket trades and a scarce daily gold ticket machine to the home pawn shop.
 
 - Check the 16 unreviewed room briefs in the artist package, then send it to
   the artist.

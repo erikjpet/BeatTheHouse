@@ -5630,6 +5630,7 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 
 
 func _draw_sal_print_table(rect: Rect2, object_data: Dictionary) -> void:
+	const PaperArt := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 	var pos := rect.position
 	var extent := rect.size
 	for x: float in [0.13, 0.82]:
@@ -5645,9 +5646,10 @@ func _draw_sal_print_table(rect: Rect2, object_data: Dictionary) -> void:
 		var slip := Rect2(pos + extent * Vector2(0.20 + i * 0.22, 0.20), extent * Vector2(0.14, 0.24))
 		draw_rect(slip.grow(1), Color("#243f36"))
 		if i < offers.size():
-			draw_rect(slip, offers[i].paper_color)
-			draw_rect(Rect2(slip.position, Vector2(slip.size.x, 3)), offers[i].accent_color)
-			draw_rect(slip.grow(-3), Color("#858779"), false, 1)
+			var type_id: String = offers[i].type_id
+			var print_rect := PaperArt.RegionModelScript.art_frame(slip, PaperArt.RegionModelScript.art_size(type_id))
+			draw_rect(Rect2(print_rect.position + Vector2(1, 2), print_rect.size), Color("#152e25"))
+			PaperArt.draw_print(self, type_id, print_rect)
 	draw_string(get_theme_default_font(), pos + extent * Vector2(0.02, 0.65), "SAL'S", HORIZONTAL_ALIGNMENT_CENTER, extent.x * 0.96, 8, Color("#fff0c6"))
 
 
