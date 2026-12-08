@@ -9,7 +9,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 # terminal run outcomes into meta collection grants.
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
-const GrandCasinoDuelModelScript := preload("res://scripts/core/grand_casino_duel_model.gd")
 const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
 const RngStreamScript := preload("res://scripts/core/rng_stream.gd")
 
@@ -23,6 +22,8 @@ const SPECIAL_OUTCOME_ACK_FLAG := "_meta_special_outcome_ack_saved"
 const PLAYERS_CARD_REWARD_FLAG := "_meta_players_card_reward"
 const TUTORIAL_BRONZE_ROUTE := "tutorial_bronze_card"
 const PLAYERS_CARD_DESTROYED_FLAG := "_meta_players_card_destroyed"
+const HEIST_GOLD_FLAG := "_meta_heist_gold"
+const HEIST_CASH_PER_GOLD := 10
 const GRAND_CASINO_CHIPS_REWARD_FLAG := "_meta_grand_casino_chips_reward"
 const PRESTIGE_RESULT_FLAG := "_meta_prestige_result"
 const SAL_STOCK_RECEIPT_FLAG := "_sal_resale_stock_receipt"
@@ -166,20 +167,27 @@ func _terminal_special_plan(run_state: RunState) -> Dictionary:
 	var failed := run_state.run_status == RunState.RUN_STATUS_FAILED
 	var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
 	var card_victory := not failed and (route == RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID or (run_state.is_tutorial_run() and route == TUTORIAL_BRONZE_ROUTE))
+	var chip_amount := 0
+	if not failed and route == RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		# Both surviving exits earn the stack. A player leaving an empty rack
+		# takes a single commemorative chip.
+		chip_amount = maxi(1, int(run_state.narrative_flags.get("grand_casino_uncashed_chip_amount",
+			run_state.narrative_flags.get("grand_casino_duel_cashed_chip_amount", run_state.grand_casino_chips))))
 	var plan := {
 		"schema_version": 1, "failed": failed,
 		"skip_failure_decay": bool(run_state.narrative_flags.get(MetaCollectionServiceScript.FAILURE_DECAY_FLAG, false)),
 		"carried_ids": JsonCoerceScript._copy_array(modifiers.get("meta_collection_carried_instance_ids", [])),
 		"failure_seed": "%s|failure" % run_state.seed_text if failed else "",
 		"card_stamp": _players_card_stamp(run_state) if card_victory else {},
-		"chip_amount": maxi(0, int(run_state.narrative_flags.get("grand_casino_uncashed_chip_amount", 0))) if not failed and _shown_door_has_uncashed_chips(run_state) else 0,
+		"chip_amount": chip_amount,
+		"heist_gold": maxi(1, floori(float(run_state.crew_heist_state.get("payout", 0)) / HEIST_CASH_PER_GOLD)) if not failed and route == RunState.CREW_HEIST_ROUTE else 0,
 		"chip_stamp": {}, "prestige": bool(modifiers.get("grand_casino_prestige", false)), "prestige_result": {},
 	}
 	if int(plan["chip_amount"]) > 0:
 		plan["chip_stamp"] = {
 			"seed": "Hidden challenge" if run_state.seed_is_hidden() else run_state.seed_text,
 			"seed_hidden": run_state.seed_is_hidden(), "route": RunState.GRAND_CASINO_SHOWDOWN_ROUTE,
-			"ending": GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR, "chip_amount": plan["chip_amount"],
+			"ending": str(run_state.narrative_flags.get("grand_casino_duel_outcome", "")), "chip_amount": chip_amount,
 		}
 	if not failed and bool(plan["prestige"]):
 		plan["prestige_result"] = {
@@ -195,6 +203,8 @@ func _acknowledge_terminal_special_outcome(run_state: RunState, result: Dictiona
 	if not destroyed_cards.is_empty():
 		run_state.narrative_flags[PLAYERS_CARD_DESTROYED_FLAG] = destroyed_cards
 		run_state.log_story({"type": "meta_players_card_destroyed", "count": destroyed_cards.size(), "message": "The Grand Casino Players Card carried into this run is gone forever."})
+	if int(result.get("heist_gold", 0)) > 0:
+		run_state.narrative_flags[HEIST_GOLD_FLAG] = int(result.heist_gold)
 	var reward := JsonCoerceScript._copy_dict(result.get("card_reward", {}))
 	if not reward.is_empty():
 		run_state.narrative_flags[PLAYERS_CARD_REWARD_FLAG] = reward
@@ -203,7 +213,7 @@ func _acknowledge_terminal_special_outcome(run_state: RunState, result: Dictiona
 	var chips := JsonCoerceScript._copy_dict(result.get("chips_reward", {}))
 	if not chips.is_empty():
 		run_state.narrative_flags[GRAND_CASINO_CHIPS_REWARD_FLAG] = chips
-		run_state.log_story({"type": "meta_grand_casino_chips_granted", "instance_id": int(chips.get("instance_id", 0)), "chip_amount": int(chips.get("stack_amount", 0)), "message": "%d uncashed Grand Casino chips were stored for Sal's Pawn Shop." % int(chips.get("stack_amount", 0))})
+		run_state.log_story({"type": "meta_grand_casino_chips_granted", "instance_id": int(chips.get("instance_id", 0)), "chip_amount": int(chips.get("stack_amount", 0)), "message": "%d Grand Casino chips were stored for Sal's Pawn Shop." % int(chips.get("stack_amount", 0))})
 	var prestige_result := JsonCoerceScript._copy_dict(result.get("prestige_result", {}))
 	if not prestige_result.is_empty():
 		run_state.narrative_flags[PRESTIGE_RESULT_FLAG] = prestige_result
@@ -211,13 +221,6 @@ func _acknowledge_terminal_special_outcome(run_state: RunState, result: Dictiona
 		run_state.narrative_flags[MetaCollectionServiceScript.FAILURE_DECAY_FLAG] = true
 		run_state.clear_pending_bag_markers()
 	run_state.narrative_flags[SPECIAL_OUTCOME_PROCESSED_FLAG] = true
-
-
-func _shown_door_has_uncashed_chips(run_state: RunState) -> bool:
-	return bool(run_state.narrative_flags.get("grand_casino_walked_with_chips", false)) \
-		and str(run_state.narrative_flags.get("grand_casino_duel_outcome", "")) == GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR \
-		and str(run_state.narrative_flags.get("demo_victory_route", "")) == RunState.GRAND_CASINO_SHOWDOWN_ROUTE \
-		and maxi(0, int(run_state.narrative_flags.get("grand_casino_uncashed_chip_amount", 0))) > 0
 
 
 func ensure_run_end_pending_bags(run_state: RunState, profile_inventory: Variant = null) -> Array:

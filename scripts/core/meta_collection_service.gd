@@ -269,6 +269,8 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	var receipt := run_receipt.strip_edges()
 	if receipt.is_empty():
 		return {"ok": false, "message": PlayerTextScript.support_message("The completed run's reward receipt is unavailable.")}
+	if not terminal_container_claim(receipt).is_empty():
+		return {"ok": false, "message": "Your carried item is already stored at home."}
 	var claims := JsonCoerceScript._copy_dict(_store.get("terminal_bag_claims", {}))
 	if claims.has(receipt):
 		var recorded := terminal_bag_claim(receipt)
@@ -832,20 +834,27 @@ func terminal_container_claim(run_receipt: String) -> Dictionary:
 func commit_terminal_container_claim(run_receipt: String, item_id: String) -> Dictionary:
 	if run_receipt.is_empty():
 		return {"ok": false, "message": "The completed run's reward receipt is unavailable."}
+	if not terminal_bag_claim(run_receipt).is_empty():
+		return {"ok": false, "message": "Your sealed reward is already stored at home."}
 	var existing := terminal_container_claim(run_receipt)
 	if not existing.is_empty():
 		return {"ok": true, "container": existing}
 	var before := snapshot()
 	var container := grant_container(item_id)
 	if container.is_empty():
-		return {"ok": false, "message": "That container cannot be brought home."}
+		var definition_id := CollectionItemResolverScript.keepsake_itemdef_id(item_id)
+		var definition: Dictionary = _collection_resolver().item_definition(definition_id)
+		if definition.get("id", "") != item_id or item_id.is_empty():
+			return {"ok": false, "message": "That item cannot be brought home."}
+		container = grant_instance({"itemdef_id": definition_id, "condition": 1.0, "usage": 1.0})
+		container["item_id"] = item_id
 	var claims: Dictionary = _store["terminal_container_claims"]
 	claims[run_receipt] = container
 	if save() != OK:
 		_store = before
 		_rebuild_owned_instance_index()
 		_state_revision += 1
-		return {"ok": false, "message": "The container could not be saved. Choose it again to retry."}
+		return {"ok": false, "message": "Your item could not be saved. Choose it again to retry."}
 	return {"ok": true, "container": container}
 
 
@@ -1207,6 +1216,11 @@ func stage_terminal_special_outcome(plan: Dictionary) -> Dictionary:
 		result["destroyed_cards"] = destroyed_cards
 		result["mutated"] = not consequences.is_empty()
 	else:
+		var gold := maxi(0, int(plan.get("heist_gold", 0)))
+		if gold > 0:
+			add_gold(gold)
+			result["heist_gold"] = gold
+			result["mutated"] = true
 		if not JsonCoerceScript._copy_dict(plan.get("card_stamp", {})).is_empty():
 			var stamp := _terminal_special_stamp(JsonCoerceScript._copy_dict(plan.get("card_stamp", {})))
 			var card: Dictionary = mint_players_card(stamp)

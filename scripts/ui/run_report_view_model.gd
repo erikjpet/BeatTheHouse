@@ -369,6 +369,9 @@ static func _positive_value_count(values: Dictionary) -> int:
 
 static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var gold := int(flags.get("_meta_heist_gold", 0))
+	if gold > 0:
+		return {"visible": true, "kind": "heist_gold", "title": "%d gold" % gold, "detail": "Your cut of the heist, deposited at home."}
 	var card := JsonCoerceScript._copy_dict(flags.get(PLAYERS_CARD_REWARD_FLAG, {}))
 	var chips := JsonCoerceScript._copy_dict(flags.get(GRAND_CASINO_CHIPS_REWARD_FLAG, {}))
 	var destroyed := _dict_array(flags.get(PLAYERS_CARD_DESTROYED_FLAG, []))
@@ -380,7 +383,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 			"visible": true,
 			"kind": "players_card_minted",
 			"title": "CARD MINTED · %s" % str(card.get("display_name", "Grand Casino Players Card")),
-			"detail": "Gold · Score %d · Day %d · %s%s" % [int(stamp.get("final_score", 0)), int(stamp.get("days_survived", 1)), str(stamp.get("seed", "")), prestige_suffix],
+			"detail": "%s · Score %d · Day %d · %s%s" % [str(stamp.get("tier_reached", "Gold")).capitalize(), int(stamp.get("final_score", 0)), int(stamp.get("days_survived", 1)), str(stamp.get("seed", "")), prestige_suffix],
 			"instance_id": int(card.get("instance_id", 0)),
 		}
 	if not chips.is_empty():
@@ -425,6 +428,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 		var tier_label := str(marker.get("tier_label", str(marker.get("tier", "")).capitalize())).strip_edges()
 		choices.append({
 			"marker_id": marker_id,
+			"icon_path": {"pack": "res://assets/art/scratch_tickets/ticket_pack.webp", "bundle": "res://assets/art/scratch_tickets/bundle_sleeve.webp",
+				"booster": "res://assets/art/scratch_tickets/booster_liner.webp"}.get(marker.get("product", ""), "res://assets/art/items/bag.png"),
 			"display_name": display_name,
 			"collection_name": collection_name,
 			"contents": marker.get("contents", ""),
@@ -435,6 +440,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 	if not sal_line.is_empty() and not summary_lines.has(sal_line):
 		summary_lines.append(sal_line)
 	var flushed := bool(flags.get(BAG_FLUSHED_FLAG, false))
+	if bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) and str(flags.get(BAG_SELECTED_FLAG, "")).is_empty():
+		return {"visible": false, "pending": false, "choices": [], "summary_lines": []}
 	return {
 		"visible": won and (not choices.is_empty() or flushed or not summary_lines.is_empty()),
 		"pending": won and not flushed and not choices.is_empty(),
@@ -452,34 +459,10 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 	var meta_enabled := str(challenge.get("mode", "standard")).strip_edges().to_lower() == "standard" \
 		and str(challenge.get("completion_flag", "")).strip_edges().is_empty() \
 		and bool(modifiers.get("meta_collection_enabled", false))
-	var choices: Array = []
-	var seen := {}
-	for item_id_value in _inventory_item_ids(run_data.get("inventory", [])):
-		var item_id := str(item_id_value).strip_edges()
-		if item_id.is_empty() or seen.has(item_id):
-			continue
-		seen[item_id] = true
-		var definition := JsonCoerceScript._copy_dict(item_catalog.get(item_id, {}))
-		if definition.is_empty():
-			continue
-		var effect := JsonCoerceScript._copy_dict(definition.get("effect", {}))
-		var capacity := maxi(0, int(definition.get("container_capacity", effect.get("container_capacity", 0))))
-		if str(definition.get("class", "")).strip_edges().to_lower() != "container" and capacity <= 0:
-			continue
-		if capacity <= 0:
-			continue
-		choices.append({
-			"id": item_id,
-			"display_name": str(definition.get("display_name", item_id.replace("_", " ").capitalize())),
-			"capacity": capacity,
-			"icon_path": str(definition.get("asset_path", "")),
-		})
-	choices.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var capacity_a := int(a.get("capacity", 0))
-		var capacity_b := int(b.get("capacity", 0))
-		return capacity_a > capacity_b if capacity_a != capacity_b else str(a.get("display_name", "")) < str(b.get("display_name", ""))
-	)
+	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog)
 	var extracted := bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false))
+	if not extracted and not str(flags.get(BAG_SELECTED_FLAG, "")).is_empty():
+		return {"visible": false, "pending": false, "choices": []}
 	return {
 		"visible": won and meta_enabled and (not choices.is_empty() or extracted),
 		"pending": won and meta_enabled and not extracted and not choices.is_empty(),
@@ -487,6 +470,22 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 		"selected_item_id": str(flags.get(TAKE_HOME_ITEM_ID_FLAG, "")),
 		"summary_line": str(flags.get(TAKE_HOME_ITEM_LINE_FLAG, "")),
 	}
+
+
+static func carried_keepsake_choices(inventory: Array, item_catalog: Dictionary) -> Array:
+	var choices: Array = []
+	var seen := {}
+	for entry in inventory:
+		if entry is Dictionary and (entry.has("meta_collection") or entry.has("wrapper_collectible") or entry.get("meta_loadout", false)):
+			continue
+		var id := str(entry.get("id", "") if entry is Dictionary else entry)
+		var item: Dictionary = item_catalog.get(id, {})
+		if seen.has(id) or not CollectionItemResolver.can_keep_run_item(item):
+			continue
+		seen[id] = true
+		choices.append({"id": id, "display_name": str(item.display_name), "icon_path": str(item.get("asset_path", "")),
+			"detail": str(item.get("description", "")), "capacity": int(item.get("container_capacity", 0))})
+	return choices
 
 
 static func _is_tutorial_failure(run_data: Dictionary) -> bool:

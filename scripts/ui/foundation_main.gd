@@ -813,6 +813,8 @@ var environment_result_panel: PanelContainer
 var environment_result_title_label: Label
 var environment_result_body_label: Label
 var run_report_screen
+const VictoryCheckoutScript := preload("res://scripts/ui/victory_checkout.gd")
+var victory_checkout: VictoryCheckoutScript
 var run_report_model: Dictionary = {}
 var run_report_model_key := ""
 var status_label: Label
@@ -1586,7 +1588,7 @@ func start_foundation_run(seed_text: String = DEFAULT_SEED, challenge_config: Di
 
 
 func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable()) -> bool:
-	if _player_start_room_thread != null or _player_start_presentation_stage >= 0 or not _ensure_run_ui_built() or not _settle_terminal_meta_before_replacement():
+	if _player_start_room_thread != null or _player_start_presentation_stage >= 0 or not _ensure_run_ui_built() or not _settle_terminal_meta_before_replacement(true):
 		return false
 	if library == null:
 		_initialize_foundation()
@@ -13768,6 +13770,16 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	run_report_screen.bag_claim_requested.connect(claim_victory_collection_bag)
 	run_report_screen.take_home_item_claim_requested.connect(claim_victory_container_item)
 	parent.add_child(run_report_screen)
+	victory_checkout = VictoryCheckoutScript.new()
+	victory_checkout.hide()
+	victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(victory_checkout)
+	victory_checkout.claim_requested.connect(_checkout_victory_keepsake)
+	victory_checkout.retry_requested.connect(_retry_victory_checkout)
+	victory_checkout.report_requested.connect(func():
+		victory_checkout.reset()
+		run_report_model_key = ""
+		_render_run_report())
 
 
 func _current_room_catalog_owner() -> String:
@@ -15063,7 +15075,7 @@ func _apply_focus_layout() -> void:
 		game_surface_canvas.custom_minimum_size = GAME_SURFACE_FOCUSED_MIN_SIZE if game_mode else GAME_SURFACE_PREVIEW_MIN_SIZE
 		game_surface_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if run_report_screen != null:
-		run_report_screen.visible = terminal_report
+		run_report_screen.visible = terminal_report and not _victory_checkout_active()
 		run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if terminal_report and environment_result_panel != null:
 		environment_result_panel.visible = false
@@ -15121,13 +15133,19 @@ func _render_run_report() -> void:
 	if run_report_screen == null:
 		return
 	var terminal := _is_failure_screen() or _is_victory_screen()
-	run_report_screen.visible = terminal
+	var checkout := terminal and _victory_checkout_active()
+	run_report_screen.visible = terminal and not checkout
+	if victory_checkout != null:
+		if checkout:
+			victory_checkout.show()
+		elif victory_checkout.visible:
+			victory_checkout.reset()
 	if not terminal or run_state == null:
 		return
 	var bag_reward_key := JSON.stringify({
 		"pending": run_state.pending_bag_markers(),
 		"grants": run_state.narrative_flags.get(CollectionDropServiceScript.GRANTS_FLAG, []),
-		"selected": run_state.narrative_flags.get(CollectionDropServiceScript.SELECTED_FLAG, ""),
+		"selected": run_state.narrative_flags.get(CollectionDropService.SELECTED_FLAG, ""),
 		"flushed": run_state.narrative_flags.get(CollectionDropServiceScript.FLUSHED_FLAG, false),
 		"take_home_item_extracted": run_state.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false),
 		"take_home_item_id": run_state.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_ID_FLAG, ""),
@@ -15144,9 +15162,44 @@ func _render_run_report() -> void:
 		"items": RunReportViewModelScript.catalog_by_id(library.items if library != null else []),
 		"games": RunReportViewModelScript.catalog_by_id(library.games if library != null else []),
 	})
+	if checkout:
+		victory_checkout.present(run_state.get_instance_id(), str(run_state.narrative_flags.get("demo_victory_route", "")),
+			run_report_model.meta_reward, run_report_model.bag_reward.get("choices", []), run_report_model.take_home_item_reward.get("choices", []),
+			_reduce_motion_enabled(), not collection_drop_service.terminal_special_outcome_pending(run_state))
+		return
 	run_report_screen.set_reduce_motion(_reduce_motion_enabled())
 	run_report_screen.set_small_screen_mode(_small_screen_enabled())
 	run_report_screen.set_report(run_report_model)
+
+
+func _victory_checkout_active() -> bool:
+	return victory_checkout != null and run_state != null and (_terminal_reward_selection_pending() or
+		(victory_checkout.receipt_open and victory_checkout.run_id == run_state.get_instance_id()))
+
+
+func _retry_victory_checkout() -> void:
+	if not _process_terminal_meta_bag_drops():
+		victory_checkout.show_error(save_status_message)
+		return
+	run_report_model_key = ""
+	_render_run_report()
+
+
+func _checkout_victory_keepsake(kind: String, id: String) -> void:
+	if not _terminal_reward_selection_pending() or not _process_terminal_meta_bag_drops():
+		victory_checkout.show_error(save_status_message)
+		return
+	var result := _persist_victory_bag_claim(id) if kind == "offer" else _persist_victory_container_claim(id)
+	if not result.get("ok", false) or _terminal_reward_selection_pending():
+		victory_checkout.show_error(str(result.get("message", "Choose your keepsake again.")))
+		return
+	var kept_id := str(run_state.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_ID_FLAG, ""))
+	var kept := str(library.item(kept_id).get("display_name", kept_id)) if not kept_id.is_empty() else ""
+	if kept.is_empty():
+		var lines: Array = run_state.narrative_flags.get(CollectionDropService.GRANTS_FLAG, [])
+		kept = str(lines.front()).trim_suffix(".") if not lines.is_empty() else str(victory_checkout.selected.get("title", ""))
+	victory_checkout.show_receipt(kept)
+	run_report_model_key = ""
 
 
 func _screen_for_action_category(category_id: String) -> String:
@@ -20074,33 +20127,9 @@ func _run_report_outcome_snapshot() -> Dictionary:
 	_render_run_report()
 	return JsonCoerceScript._copy_dict(run_report_model.get("outcome", {}))
 func _victory_container_item_choices() -> Array:
-	var result: Array = []
 	if run_state == null or library == null:
-		return result
-	var seen := {}
-	for inventory_value in run_state.inventory:
-		var item_id := _inventory_value_id(inventory_value)
-		if item_id.is_empty() or seen.has(item_id):
-			continue
-		seen[item_id] = true
-		var definition := library.item(item_id)
-		if definition.is_empty():
-			continue
-		var effect := JsonCoerceScript._copy_dict(definition.get("effect", {}))
-		var capacity := maxi(0, int(definition.get("container_capacity", 0)))
-		capacity = maxi(capacity, int(effect.get("container_capacity", 0)))
-		if str(definition.get("class", "")) != "container" and capacity <= 0:
-			continue
-		if capacity <= 0:
-			continue
-		result.append({
-			"id": item_id,
-			"display_name": str(definition.get("display_name", _label_from_id(item_id))),
-			"capacity": capacity,
-			"asset_path": str(definition.get("asset_path", "")),
-			"icon_key": str(definition.get("icon_key", item_id)),
-		})
-	return result
+		return []
+	return RunReportViewModelScript.carried_keepsake_choices(run_state.inventory, RunReportViewModelScript.catalog_by_id(library.items))
 
 
 func _consequence_view_snapshot() -> Dictionary:
@@ -20956,7 +20985,7 @@ func _on_run_report_new_run_requested() -> void:
 		_return_to_crt_selector()
 		return
 	if _terminal_reward_selection_pending():
-		_show_message("Choose and store each earned reward before leaving the run report.")
+		_show_message("Choose one keepsake to bring home.")
 		return
 	if not _save_foundation_run_before_leaving("Completed run saved."):
 		return
@@ -20971,7 +21000,7 @@ func _on_run_report_home_requested() -> void:
 		_return_to_crt_selector()
 		return
 	if _terminal_reward_selection_pending():
-		_show_message("Choose and store each earned reward before leaving the run report.")
+		_show_message("Choose one keepsake to bring home.")
 		return
 	if run_state != null and run_state.is_tutorial_run() and run_state.run_status == RunState.RUN_STATUS_FAILED:
 		if not _save_foundation_run_before_leaving("Lesson completion saved."):
@@ -20984,7 +21013,7 @@ func _on_run_report_home_requested() -> void:
 
 func _on_run_report_main_menu_requested() -> void:
 	if _terminal_reward_selection_pending():
-		_show_message("Choose and store each earned reward before leaving the run report.")
+		_show_message("Choose one keepsake to bring home.")
 		return
 	return_to_main_menu()
 
@@ -24012,9 +24041,12 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 	return true
 
 
-func _settle_terminal_meta_before_replacement() -> bool:
+func _settle_terminal_meta_before_replacement(replacing_run: bool = false) -> bool:
 	if run_state != null and not _is_meta_session():
 		if _settle_terminal_meta_outcome(run_state):
+			if replacing_run and _terminal_reward_selection_pending():
+				_route_ended_run_if_needed()
+				return false
 			return true
 		_show_message(save_status_message)
 		return false
@@ -24022,6 +24054,9 @@ func _settle_terminal_meta_before_replacement() -> bool:
 	# only terminal pending saves; ordinary active Resume Slots remain untouched.
 	if save_service != null:
 		var saved: Variant = save_service.load_run(autosave_slot_id)
+		if replacing_run and saved is RunState and _victory_keepsake_unclaimed(saved):
+			load_foundation_run()
+			return false
 		if saved is RunState and saved.is_terminal() and not _settle_terminal_meta_outcome(saved):
 			_show_message(save_status_message)
 			return false
@@ -24065,6 +24100,13 @@ func _persist_victory_bag_claim(marker_id: String, recover_only: bool = false) -
 		return {"ok": false, "message": "Run storage is unavailable. The reward remains pending."}
 	if meta_collection_service == null or collection_drop_service == null:
 		_initialize_meta_collection()
+	if bool(run_state.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
+		return {"ok": true, "message": "Your carried item is already stored."}
+	var legacy_receipt := str(run_state.narrative_flags.get(TERMINAL_PERSISTENCE_RECEIPT_FLAG, ""))
+	var shared_receipt := str(run_state.narrative_flags.get(CollectionDropService.SAL_STOCK_RECEIPT_FLAG, ""))
+	if not recover_only and (not meta_collection_service.terminal_container_claim(shared_receipt).is_empty()
+			or not meta_collection_service.terminal_container_claim(legacy_receipt).is_empty()):
+		return _persist_victory_container_claim("", true)
 	var before_flags := run_state.narrative_flags.duplicate(true)
 	var before_pending := run_state.pending_bag_markers()
 	var result: Dictionary = collection_drop_service.reconcile_terminal_bag_claim(run_state, meta_collection_service) if recover_only \
@@ -24100,15 +24142,25 @@ func _persist_victory_container_claim(item_id: String, recover_only: bool = fals
 		return {"ok": false, "message": "Items cannot be brought home from this run type."}
 	var flags := run_state.narrative_flags
 	if bool(flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
-		return {"ok": true, "message": "A container was already brought home."}
-	var receipt := str(flags.get(TERMINAL_PERSISTENCE_RECEIPT_FLAG, ""))
+		return {"ok": true, "message": "Your item was already brought home."}
+	if not str(flags.get(CollectionDropService.SELECTED_FLAG, "")).is_empty():
+		return {"ok": true, "message": "Your sealed reward is already stored."}
+	# New claims in either category use the same durable run receipt.
+	var receipt := str(flags.get(CollectionDropService.SAL_STOCK_RECEIPT_FLAG, ""))
+	var legacy_receipt := str(flags.get(TERMINAL_PERSISTENCE_RECEIPT_FLAG, ""))
+	if receipt.is_empty():
+		receipt = legacy_receipt
 	if recover_only and receipt.is_empty():
 		return {"ok": true}
 	if save_service == null:
-		return {"ok": false, "message": "Run storage is unavailable. The container remains pending."}
+		return {"ok": false, "message": "Run storage is unavailable. Your item remains pending."}
 	if meta_collection_service == null:
 		_initialize_meta_collection()
+	if not recover_only and not meta_collection_service.terminal_bag_claim(receipt).is_empty():
+		return _persist_victory_bag_claim("", true)
 	var grant := meta_collection_service.terminal_container_claim(receipt)
+	if grant.is_empty() and not legacy_receipt.is_empty():
+		grant = meta_collection_service.terminal_container_claim(legacy_receipt)
 	if recover_only and grant.is_empty():
 		return {"ok": true}
 
@@ -24119,12 +24171,13 @@ func _persist_victory_container_claim(item_id: String, recover_only: bool = fals
 			selected = choice
 			break
 	if selected.is_empty():
-		return {"ok": false, "message": "That container is no longer available."}
+		return {"ok": false, "message": "That item is no longer available."}
 
 	if grant.is_empty():
-		receipt = _terminal_persistence_receipt()
+		if receipt.is_empty():
+			receipt = _terminal_persistence_receipt()
 		if receipt.is_empty() or save_service.save_run(run_state, autosave_slot_id) != OK:
-			return {"ok": false, "message": "The reward could not be prepared. Choose the container to retry."}
+			return {"ok": false, "message": "The reward could not be prepared. Choose the item to retry."}
 		var committed := meta_collection_service.commit_terminal_container_claim(receipt, selected_id)
 		if not bool(committed.get("ok", false)):
 			return committed
@@ -24138,9 +24191,9 @@ func _persist_victory_container_claim(item_id: String, recover_only: bool = fals
 		flags.erase(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG)
 		flags.erase(RunReportViewModelScript.TAKE_HOME_ITEM_ID_FLAG)
 		flags.erase(RunReportViewModelScript.TAKE_HOME_ITEM_LINE_FLAG)
-		save_status_message = "Container stored; run receipt save failed. Please retry."
+		save_status_message = "Item stored. Please retry to save the run receipt."
 		return {"ok": false, "message": save_status_message}
-	save_status_message = "Container stored at home."
+	save_status_message = "Item stored at home."
 	return {"ok": true, "resolved": true, "message": summary}
 
 
@@ -24154,11 +24207,16 @@ func _terminal_persistence_receipt() -> String:
 
 
 func _terminal_reward_selection_pending() -> bool:
-	if run_state == null or run_state.run_status != RunState.RUN_STATUS_ENDED or not run_state.meta_collection_enabled_for_run():
+	if _crt_practice_active() or dev_game_test_mode:
 		return false
-	var bag_pending := not bool(run_state.narrative_flags.get(CollectionDropServiceScript.FLUSHED_FLAG, false)) and not run_state.pending_bag_markers().is_empty()
-	var item_pending := not bool(run_state.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) and not _victory_container_item_choices().is_empty()
-	return bag_pending or item_pending
+	return _victory_keepsake_unclaimed(run_state)
+
+
+func _victory_keepsake_unclaimed(target: RunState) -> bool:
+	if target == null or target.run_status != RunState.RUN_STATUS_ENDED or not target.meta_collection_enabled_for_run() or not bool(target.narrative_flags.get("demo_victory", false)):
+		return false
+	return not bool(target.narrative_flags.get(RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)) \
+		and str(target.narrative_flags.get(CollectionDropService.SELECTED_FLAG, "")).is_empty()
 
 
 func _record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:

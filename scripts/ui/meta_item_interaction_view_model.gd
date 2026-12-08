@@ -155,6 +155,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			continue
 		var collection: Dictionary = _cached_collection_definition(resolver, collections_by_id, str(definition.get("collection_id", "")))
 		var item_class := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
+		if item_class == CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE:
+			collection = {"display_name": "Run keepsakes"}
 		var presentation_definition := definition
 		var presentation_tier := str(definition.get("tier", ""))
 		var presentation_description := str(definition.get("flavor", ""))
@@ -230,7 +232,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"item_class": item_class,
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
-			"asset_path": _asset_path_for_icon(str(definition.get("icon_key", ""))),
+			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
 			"storage_source": "carried" if packed else "stored",
 			"packed": packed,
 			"packable": packable,

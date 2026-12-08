@@ -38,6 +38,8 @@ func _run() -> void:
 	app.RunReportViewModelScript = REPORT
 	var failure := _check_container_recovery(app)
 	if failure.is_empty():
+		failure = _check_victory_checkout(app)
+	if failure.is_empty():
 		failure = _check_profile_recovery(app)
 	if failure.is_empty():
 		failure = _check_blackjack_autosave_frame_spacing(app)
@@ -170,6 +172,58 @@ func _check_container_recovery(app: FoundationMain) -> String:
 			or str(restored.narrative_flags.get(REPORT.TAKE_HOME_ITEM_ID_FLAG, "")) != "backpack" \
 			or _container_count(app.meta_collection_service) != original_count + 1:
 		return "The stored claim failed to recover the original container exactly once."
+	return ""
+
+
+func _check_victory_checkout(app: FoundationMain) -> String:
+	var drops := CollectionDropService.new()
+	app.collection_drop_service = drops
+	for route in [RunState.CREW_HEIST_ROUTE, RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID, RunState.GRAND_CASINO_SHOWDOWN_ROUTE]:
+		var run := RunState.new()
+		run.start_new("checkout-" + route, {"mode": "standard", "modifiers": {"meta_collection_enabled": true}})
+		app.run_state = run
+		app.autosave_slot_id = "checkout-" + route
+		run.run_status = RunState.RUN_STATUS_ENDED
+		run.narrative_flags["demo_victory"] = true
+		run.narrative_flags["demo_victory_route"] = route
+		run.narrative_flags["grand_casino_duel_cashed_chip_amount"] = 78
+		run.crew_heist_state = {"status": "completed", "payout": 750}
+		run.add_item("creased_luck_card")
+		var meta := app.meta_collection_service
+		var before := meta.snapshot()
+		drops.stock_sal_after_success(run, meta)
+		drops.ensure_run_end_pending_bags(run)
+		var prepared := drops.prepare_terminal_special_outcome(run, meta)
+		if not prepared.get("ok") or not drops.commit_terminal_special_outcome(run, meta).get("ok"):
+			return "Could not settle the ending prize."
+		var settled := meta.snapshot()
+		if route == RunState.CREW_HEIST_ROUTE and int(settled.gold_balance) - int(before.gold_balance) != 75:
+			return "The heist cut was not deposited as gold."
+		if route == RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID and run.narrative_flags.get(drops.PLAYERS_CARD_REWARD_FLAG, {}).get("instance_data", {}).get("tier_reached") != "gold":
+			return "The Gold ending did not mint its stamped card."
+		if route == RunState.GRAND_CASINO_SHOWDOWN_ROUTE and run.narrative_flags.get(drops.GRAND_CASINO_CHIPS_REWARD_FLAG, {}).get("stack_amount") != 78:
+			return "The duel did not store the player's chip stack."
+		drops.commit_terminal_special_outcome(run, meta)
+		if meta.snapshot() != settled or not app._terminal_reward_selection_pending():
+			return "Replaying the ending repeated the prize or bypassed the keepsake."
+		var offer_id := str(run.pending_bag_markers()[0].marker_id)
+		var hand_first: bool = route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID
+		var result := app._persist_victory_container_claim("creased_luck_card") if hand_first else app._persist_victory_bag_claim(offer_id)
+		if not result.get("resolved") or app._terminal_reward_selection_pending():
+			return "The chosen keepsake did not settle."
+		if hand_first:
+			var receipt: String = run.narrative_flags[drops.SAL_STOCK_RECEIPT_FLAG]
+			var instance := meta.terminal_container_claim(receipt)
+			if CollectionItemResolver.new().resolve_run_item(instance).get("id") != "creased_luck_card":
+				return "Carried gear lost its original playable identity."
+		var after := meta.snapshot()
+		app.run_state = app.save_service.load_run(app.autosave_slot_id) as RunState
+		if hand_first:
+			app._persist_victory_bag_claim(offer_id)
+		else:
+			app._persist_victory_container_claim("creased_luck_card")
+		if app._terminal_reward_selection_pending() or meta.snapshot() != after:
+			return "A second reward was available after loading a settled choice."
 	return ""
 
 
