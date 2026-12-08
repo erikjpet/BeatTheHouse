@@ -23,7 +23,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
+- [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
 
 - [x] Keep stored prints and wrappers off the home mat until picked up. Open owned boxes in crowded hands and group playable copies in rows of up to ten.
 
