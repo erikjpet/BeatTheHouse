@@ -66,6 +66,7 @@
 - [x] Put Vince’s live offer beside each ticket and container in the open wallet. Mark unavailable bids and keep the whole pocket selectable.
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors. Keep the last inspected item’s graph while browsing.
 - [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
+- [x] Show the last six game hours of the equally weighted ticket market on Vince’s CRT before a player inspects an item.
 - [x] Keep booster boxes, two-pack bundles, packs, and loose tickets at their physical sizes relative to one another on Vince’s table and in inspection.
 - [x] Carry those proportions onto the scratch mat as packs come out of cartons and bundles, tickets slide out of packs, and pulls move into the hand.
 - [x] Use the same proportions on the home ticket shelf and let players bring a selected pack closer to read the wrapper.
