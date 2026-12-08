@@ -333,6 +333,34 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	check(not mat.wrappers.has(str(parent.instance_id)) and not mat.wrappers.has(str(packs.back().instance_id)), "Stored wrappers leaked into the home hand")
 	mat.hide()
 	for bag: Dictionary in packs: check(service.set_home_hand(str(bag.instance_id),true,true),"Could not pick up a pack")
+	app.ticket_desk.open_inventory(false)
+	await process_frame
+	var last_copy := str(mat.hand.items.back().id)
+	for code in [KEY_END,KEY_ENTER]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		mat.push_input(key,true)
+		key.pressed = false
+		mat.push_input(key,true)
+	check(mat.seal.visible and mat.selected_wrapper == last_copy, "Could not navigate to and inspect the last held pack")
+	mat.show_hand.pressed.emit()
+	check(mat.browsing_hand and mat.hand.focused_index == mat.hand.items.size()-1, "Returning from inspection lost the selected copy")
+	await process_frame
+	# The headless runner has no rendered window. Deliver mouse events in the slip's local coordinates.
+	var slip_point: Vector2 = mat.hand.plate.size*0.5
+	for canceled in [true,false]:
+		for down in [true,false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = slip_point
+			click.global_position = slip_point
+			click.pressed = down
+			click.canceled = canceled and not down
+			mat.hand.plate.gui_input.emit(click)
+		check(mat.browsing_hand == canceled, "The hand detail slip mishandled a click or cancellation")
+	check(mat.seal.visible and mat.selected_wrapper == last_copy, "The detail slip opened another copy")
+	mat.hide()
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(int(parent.instance_id))
 	check(mat.seal.visible and mat.selected_wrapper == str(parent.instance_id), "Could not select the owned carton in a crowded hand")
