@@ -3,7 +3,7 @@ extends RefCounted
 const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
-const Envelope := Reward.Art.Envelope
+const Envelope := preload("res://scripts/ui/scratch_bundle_envelope.gd")
 const PAPER := Reward.PAPER
 const MARK := Color("#c1b587")
 
@@ -80,29 +80,51 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-static func _envelope_pull(c: Control, source: Rect2, arena: Rect2, series: String, tile: Reward, phase: float, destination: Vector2) -> Rect2:
+static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper: Dictionary, tile: Reward,
+		phase: float, side: int, destination: Vector2, still: bool) -> Rect2:
 	if not source.has_area(): return Rect2()
-	var arrive := smoothstep(0.0, 0.22, phase)
-	var depart := smoothstep(0.55, 0.76, phase)
-	var width := minf(arena.size.x * 0.72, arena.size.y * 0.75)
-	var size := Vector2(width, width * source.size.y / source.size.x)
-	var table := arena.get_center() + Vector2(0, arena.size.y * 0.19)
-	var center := source.get_center().lerp(table, arrive)
-	center.y += size.y * 0.34 * depart
-	size = source.size.lerp(size, arrive)
-	var pocket := Rect2(center - size * 0.5, size)
-	var pull := smoothstep(0.36, 0.63, phase)
-	var lift := center - Vector2(0, size.y * 0.97 * pull)
-	var display := smoothstep(0.58, 0.77, phase)
+	var arrive := smoothstep(0.0, Envelope.FLAP_READY, phase)
+	var turn := smoothstep(0.065, Envelope.FLAP_READY, phase) * PI
+	var depart := smoothstep(0.69, 0.86, phase)
+	var width := minf(arena.size.x * 0.82, arena.size.y * 0.96)
+	var size := source.size.lerp(source.size * (width / source.size.x), arrive)
+	# Rotate around the printed body, below the transparent space around the clip.
+	var pivot := Vector2(0.5, 0.655)
+	var side_room := minf(arena.size.x * 0.18, (arena.size.x - width) * 0.45)
+	var resting := arena.get_center() + Vector2(side * side_room, arena.size.y * 0.14)
+	var center := (source.position + source.size * pivot).lerp(resting, arrive)
+	var lift_arc := sin(turn)
+	center += Vector2(side * size.x * 0.07, -size.y * 0.12) * lift_arc
+	center.y += size.y * 0.24 * depart
+	var sleeve := Rect2(center - size * pivot, size)
+	var pocket := Envelope.pocket_on(sleeve)
+	var series := str(wrapper.get("series", ""))
+	var plates := Reward.Art.STOCK.print_for(wrapper)
+	if phase < Envelope.FLAP_READY:
+		var across := Vector2(maxf(0.016, absf(cos(turn))), side * 0.075 * lift_arc)
+		var pose := Transform2D(across, Vector2.DOWN, center).translated_local(-center)
+		c.draw_set_transform_matrix(pose)
+		if turn < PI * 0.5:
+			Reward.Art.draw_sleeve_front(c, style, wrapper, sleeve, plates.ink.darkened(0.24 * lift_arc), still)
+		else:
+			Envelope.draw_back(c, sleeve, style.face_for(plates), 1.0)
+			Envelope.draw(c, pocket, series, 0.0, 1.0)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return pose * pocket
+	var opacity := 1.0 - depart
+	if opacity > 0: Envelope.draw_back(c, sleeve, style.face_for(plates), opacity)
+	var pull := smoothstep(0.49, 0.72, phase)
+	var lift := pocket.get_center() - Vector2(0, pocket.size.y * 1.20 * pull)
+	var display := smoothstep(0.69, 0.84, phase)
 	lift = lift.lerp(arena.get_center(), display)
-	var edge := lerpf(size.y * 0.78, minf(240, arena.size.y * 0.90), display)
-	var file := smoothstep(0.84, 1.0, phase)
+	var edge := lerpf(pocket.size.y * 0.75, minf(240, arena.size.y * 0.90), display)
+	var file := smoothstep(0.88, 1.0, phase)
 	edge = lerpf(edge, tile.thumbnail().size.y, file)
 	var item_size := Vector2.ONE * edge
 	var item := Rect2(lift.lerp(destination, file) - item_size * 0.5, item_size)
-	var flap := smoothstep(0.20, 0.40, phase)
-	Envelope.draw(c, pocket, series, flap, 1.0 - depart, tile.collectible_face.bind(c, item, display))
-	return item
+	var flap := smoothstep(Envelope.FLAP_READY, 0.54, phase)
+	Envelope.draw(c, pocket, series, flap, opacity, tile.collectible_face.bind(c, item, display))
+	return pocket if is_zero_approx(flap) else item
 
 
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
@@ -121,6 +143,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var label := Rect2((w-label_w)*0.5,rail_y-22-label_h,label_w,label_h)
 	var arena := Rect2(w*0.10,45,w*0.80,maxf(20,label.position.y-58))
 	var parking := Rect2(w*0.50,arena.position.y,w*0.47,arena.size.y)
+	if style.seam == "bundle" and sleeve_side < 0: parking.position.x = w * 0.03
 	var zoom := maxf(0.001,minf(arena.size.x,arena.size.y)/Reward.Art.TICKET_LONG_EDGE)
 	heading(c,w,Reward.Art.Series.name_of(series),accent)
 	if not inspecting:
@@ -140,25 +163,25 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		var carry := smoothstep(0.20,0.94,seal)
 		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
 		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0
-		if envelope_pull: retreat = smoothstep(0.02, 0.28, phase)
 		var removed := maxi(0,index)
 		if index>=0 and index<sealed_count:
 			removed += 1
-		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality,not envelope_pull)
+		if not envelope_pull:
+			Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality)
 	if index<0:
 		return Rect2()
 	var tile: Reward = rewards[index]
 	if envelope_pull:
-		var stack := Rect2(container.position + container.size * Wrapper.stack_offset(1.0, sleeve_side), container.size)
-		var item := _envelope_pull(c, Envelope.packed(stack), arena, series, tile, phase, destination)
-		if phase >= 0.56 and phase < 0.98:
+		var sleeve := Wrapper.bundle_sleeve_frame(container, 1.0, sleeve_side)
+		var item := _sleeve_pull(c, sleeve, arena, style, wrapper, tile, phase, sleeve_side, destination, still)
+		if phase >= 0.68 and phase < 0.98:
 			_pull_label(c, label, index, tile, accent, compact, w)
 		return item
 	var enter := smoothstep(0,0.32,phase)
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))
 	var display := card if tile.print_data.has("icon") else arena.size
-	# The sleeve stays parked on the right while the lifted pack comes close for inspection.
+	# The sleeve stays on the side the player pulled while the pack comes close for inspection.
 	if style.seam == "bundle" and index < sealed_count:
 		zoom = minf(arena.size.y, w * 0.45) / Reward.Art.TICKET_LONG_EDGE
 	var frame := tile.display_frame(Rect2(-display*0.5,display),zoom)
@@ -168,7 +191,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var stored_basis := Transform2D.IDENTITY
 	var from_well := false
 	if not cut and not inspecting:
-		position.x = w*0.30
+		position.x = w * (0.70 if style.seam == "bundle" and sleeve_side < 0 else 0.30)
 		var grip := Vector2(0.54,0.22) if style.seam=="booster" else Vector2(0.5,0.5)+Wrapper.stack_offset(1.0,sleeve_side)
 		if style.seam=="booster" and index<sealed_count:
 			grip = Wrapper.Carton.pack_origin(index)

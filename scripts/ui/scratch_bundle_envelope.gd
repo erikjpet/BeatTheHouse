@@ -5,10 +5,24 @@ const SEAM := Color("#8c6446")
 const KRAFT := Color("#d1a572")
 const FLAP := Color("#eed2a0")
 const LINER := Color("#794c3c")
+const FLAP_READY := 0.36
 
 
-static func packed(frame: Rect2) -> Rect2:
-	return Rect2(frame.position + frame.size * Vector2(0.12, 0.21), frame.size * Vector2(0.76, 0.55))
+static func pocket_on(sleeve: Rect2) -> Rect2:
+	return Rect2(sleeve.position + sleeve.size * Vector2(0.075, 0.395), sleeve.size * Vector2(0.85, 0.54))
+
+
+static func draw_back(c: CanvasItem, sleeve: Rect2, cover: Texture2D, opacity: float) -> void:
+	# All edition plates share the metal clip and rim. Let that hardware
+	# follow the turn, with the kraft lining tucked just inside the rim.
+	c.draw_texture_rect(cover, sleeve, false, Color(0.42, 0.37, 0.32, opacity))
+	var lining := Rect2(sleeve.position + sleeve.size * Vector2(0.015, 0.345), sleeve.size * Vector2(0.97, 0.635))
+	c.draw_texture_rect(STOCK.lining, lining, false, Color(0.70, 0.58, 0.46, opacity))
+	var inset := lining.grow(-sleeve.size.x * 0.018)
+	c.draw_rect(inset, Color(KRAFT, opacity * 0.75), false, maxf(1, sleeve.size.x * 0.004))
+	var clip_uv := Rect2(0.432, 0.215, 0.138, 0.18)
+	c.draw_texture_rect_region(cover, Rect2(sleeve.position + sleeve.size * clip_uv.position, sleeve.size * clip_uv.size),
+		Rect2(cover.get_size() * clip_uv.position, cover.get_size() * clip_uv.size), Color(1, 1, 1, opacity))
 
 
 static func _paper(c: CanvasItem, rect: Rect2, points: PackedVector2Array, ink: Color) -> void:

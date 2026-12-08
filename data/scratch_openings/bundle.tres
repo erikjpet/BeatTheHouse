@@ -8,6 +8,6 @@ seam = "bundle"
 entrance = "slide"
 seal_seconds = 1.12
 pull_seconds = 1.05
-special_hold = 1.55
+special_hold = 2.0
 seal_cue = "paper_peel"
 accent = Color(0.88, 0.59, 0.39, 1)

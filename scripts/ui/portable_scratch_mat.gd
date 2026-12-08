@@ -651,6 +651,7 @@ func _render_opening() -> void:
 	primary_action = ""
 	primary_button.show()
 	next_pull.visible = not opening.complete and opening.current<opening.rewards.size()
+	next_pull.text = "Open flap" if opening.flap_ready() else "Next pull"
 	if opening.review>=0:
 		primary_button.text = "Back to contents"
 		status.text = "Collectible added to your inventory."
@@ -662,7 +663,8 @@ func _render_opening() -> void:
 		if not balance.is_empty(): status.text += "  ·  "+balance
 	else:
 		primary_button.text = "Reveal all"
-		if opening.current<0: status.text = "Seal opened."
+		if opening.flap_ready(): status.text = "Tap the sealed pocket on the back of the sleeve."
+		elif opening.current<0: status.text = "Seal opened."
 		elif scratch_pull.visible: status.text = "Tap the ticket to scratch it, or reveal the next pull."
 		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
 		else: status.text = "Laying out the contents."
