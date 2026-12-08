@@ -810,6 +810,8 @@ func _build() -> void:
 	stack.add_child(sell_quote_row)
 	sell_quote_amount = FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
 	sell_quote_change = FoundationWidgets.label("", VisualStyle.TYPE_SMALL)
+	sell_quote_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sell_quote_change.autowrap_mode = TextServer.AUTOWRAP_OFF
 	sell_quote_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sell_quote_change.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sell_quote_row.add_child(sell_quote_amount)
