@@ -27,6 +27,8 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 			"series":bag.get("series",Paper.Series.LEGACY), "edition":bag.get("edition",""),
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
 		if bag.has("purchase_cash"): cargo[id].purchase_cash = bag.purchase_cash
+		if bag.has("collation"): cargo[id].collation = bag.collation
+		if bag.get("bundle_pack", false): cargo[id].bundle_pack = true
 		loans.append(id)
 	run.narrative_flags[CARGO] = cargo
 	run.narrative_flags[LOANS] = loans
@@ -163,6 +165,8 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0)
 	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)
 	var guarantee := foil_premium * (1.0-1.0/Paper.NATURAL_FOIL_ODDS)
+	if Paper.has_bundle_draw(bag) or bag.get("bundle_pack", false):
+		pack += Paper.Series.PACK_SIZE * guarantee / Paper.ALL_FOIL_PACK_ODDS
 	var pool := resolver.bag_definition(int(bag.bagdef_id))
 	if pool.is_empty():
 		return 0

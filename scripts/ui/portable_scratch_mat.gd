@@ -584,6 +584,8 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	selected_copy = str(opening.rewards.front().print_data.key) if not opening.rewards.is_empty() else ""
 	_list()
 	heading.text = str(bag.display_name)
+	if Cargo.Paper.is_all_foil_pack(bag):
+		heading.text = "%s · All-foil pack" % Cargo.Paper.Series.name_of(bag.series)
 	_render_opening()
 	if next_pull.visible: next_pull.grab_focus()
 	elif not opening.rewards.is_empty(): opening.rewards.front().grab_focus()

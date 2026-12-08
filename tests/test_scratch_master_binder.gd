@@ -25,6 +25,7 @@ func _run() -> void:
 	root.add_child(app)
 	app.open_meta_home()
 	var service: MetaCollectionService = app.meta_collection_service
+	_check_bundle_foil_draw(service)
 	_check_developer_boxes(app, service)
 	var run := RunState.new()
 	run.start_new("MASTER-BINDER")
@@ -284,6 +285,34 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	var failed := FailedBinderSave.new()
 	var before := failed.snapshot()
 	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")
+
+func _check_bundle_foil_draw(service: MetaCollectionService) -> void:
+	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+	var resolver := CollectionItemResolver.new()
+	var pool := int(resolver.bag_item_definitions("", "blue")[0].itemdef_id)
+	for sample in [5, 25]:
+		var key := "bundle-draw/%d" % sample
+		var run := RunState.new()
+		run.start_new(key)
+		var bag := Paper.metadata("bundle", key, "Blue", "roadside")
+		bag.merge({"rng_seed": key, "opening_seed": key, "vendor_key": key, "bagdef_id": pool})
+		run.narrative_flags[Cargo.CARGO] = {key: bag}
+		var contents := Cargo.open_product(service, run, key, resolver)
+		check(contents.get("packs", []).size() == 2 and contents.has("run_item"), "Bundle lost its packs or collectible")
+		if not contents.ok: return
+		var special: Dictionary = contents.packs[0 if sample == 5 else 1]
+		var ordinary: Dictionary = contents.packs[1 if sample == 5 else 0]
+		check(Paper.is_all_foil_pack(special) and not Paper.is_all_foil_pack(ordinary), "Siblings lost their independent foil draws")
+		check(Paper.wrapper_foils(special) == Paper.wrapper_foils(ordinary) and Paper.wrapper_foils(bag) == 0 and not special.guaranteed_foil, "Wrapper gave away a bundle foil draw")
+		check(Paper.contents_label(special) == Paper.contents_label(ordinary) and Cargo.market_value(run, special, resolver) == Cargo.market_value(run, ordinary, resolver), "Sealed listing revealed the foil draw")
+		run.from_dict(run.to_dict())
+		var prints := Cargo.open_product(service, run, special.vendor_key, resolver)
+		check(prints.get("tickets", []).size() == 2 and prints.tickets.all(func(t): return t.foil), "All-foil pack lost a foil on Continue")
+		check(not Cargo.open_product(service, run, special.vendor_key, resolver).ok, "Bundle pack could be opened twice")
+		var legacy := bag.merged({"collation": 2}, true)
+		var older: Array = Paper.roll_contents(legacy, resolver, RngStream.new()).packs
+		check(not older.any(Paper.is_all_foil_pack), "Previously issued bundle changed its contents")
+
 
 func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	app.user_settings.reduce_motion = true

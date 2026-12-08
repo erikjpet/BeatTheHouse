@@ -7,6 +7,7 @@ const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
 const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
 const Carton := preload("res://scripts/ui/scratch_carton.gd")
+const Envelope := preload("res://scripts/ui/scratch_bundle_envelope.gd")
 static var sealed_regions := {}
 
 # Board-space measurements. The paper band wraps two flat packs of the same length.
@@ -132,11 +133,13 @@ static func bundle_slot(index: int, open := 0.0, side := 0) -> Rect2:
 	slot.position += Vector2(0.052,-side*0.048)*spread
 	return slot
 
-static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0) -> void:
+static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0, envelope_inside := true) -> void:
 	var plates := STOCK.print_for(item)
 	var cover := style.face_for(plates)
 	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
 	var printed := item.merged({"inner_pack":true},true)
+	if open > 0.0 and envelope_inside:
+		Envelope.draw(c, Envelope.packed(frame), item.get("series", ""), 0.0, ink.a)
 	for i in range(maxi(0,capacity-remaining),capacity):
 		var region := bundle_slot(i,open,side)
 		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)

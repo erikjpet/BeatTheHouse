@@ -3,6 +3,7 @@ extends RefCounted
 const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
 const Reward := preload("res://scripts/ui/scratch_opening_reward.gd")
 const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
+const Envelope := Reward.Art.Envelope
 const PAPER := Reward.PAPER
 const MARK := Color("#c1b587")
 
@@ -79,6 +80,31 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+static func _envelope_pull(c: Control, source: Rect2, arena: Rect2, series: String, tile: Reward, phase: float, destination: Vector2) -> Rect2:
+	if not source.has_area(): return Rect2()
+	var arrive := smoothstep(0.0, 0.22, phase)
+	var depart := smoothstep(0.55, 0.76, phase)
+	var width := minf(arena.size.x * 0.72, arena.size.y * 0.75)
+	var size := Vector2(width, width * source.size.y / source.size.x)
+	var table := arena.get_center() + Vector2(0, arena.size.y * 0.19)
+	var center := source.get_center().lerp(table, arrive)
+	center.y += size.y * 0.34 * depart
+	size = source.size.lerp(size, arrive)
+	var pocket := Rect2(center - size * 0.5, size)
+	var pull := smoothstep(0.36, 0.63, phase)
+	var lift := center - Vector2(0, size.y * 0.97 * pull)
+	var display := smoothstep(0.58, 0.77, phase)
+	lift = lift.lerp(arena.get_center(), display)
+	var edge := lerpf(size.y * 0.78, minf(240, arena.size.y * 0.90), display)
+	var file := smoothstep(0.84, 1.0, phase)
+	edge = lerpf(edge, tile.thumbnail().size.y, file)
+	var item_size := Vector2.ONE * edge
+	var item := Rect2(lift.lerp(destination, file) - item_size * 0.5, item_size)
+	var flap := smoothstep(0.20, 0.40, phase)
+	Envelope.draw(c, pocket, series, flap, 1.0 - depart, tile.collectible_face.bind(c, item, display))
+	return item
+
+
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
 	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear, sleeve_side: int, quality: int) -> Rect2:
 	var w := extent.x
@@ -107,19 +133,27 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		_ticket_stack(c,arena,extent,style,rewards,index,seal,phase,cut,zoom)
 	var box := Wrapper.frame_for(extent,style,1.0)
 	var container := box
+	var envelope_pull: bool = style.seam == "bundle" and index == sealed_count and not inspecting
 	if not cut and not inspecting:
 		var parked := Wrapper.fit_frame(parking,style,Wrapper.motion_bounds(style.seam,1.0,sleeve_side))
 		zoom = parked.size.x/Reward.Art.package_size(style).x
 		var carry := smoothstep(0.20,0.94,seal)
 		container = Rect2(box.position.lerp(parked.position,carry),box.size.lerp(parked.size,carry))
 		var retreat := smoothstep(0.77,0.99,phase) if index==n-1 else 0.0
+		if envelope_pull: retreat = smoothstep(0.02, 0.28, phase)
 		var removed := maxi(0,index)
 		if index>=0 and index<sealed_count:
 			removed += 1
-		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality)
+		Wrapper.draw(c,style,container,1.0,retreat,wrapper,maxi(0,sealed_count-removed),still,sleeve_side,quality,not envelope_pull)
 	if index<0:
 		return Rect2()
 	var tile: Reward = rewards[index]
+	if envelope_pull:
+		var stack := Rect2(container.position + container.size * Wrapper.stack_offset(1.0, sleeve_side), container.size)
+		var item := _envelope_pull(c, Envelope.packed(stack), arena, series, tile, phase, destination)
+		if phase >= 0.56 and phase < 0.98:
+			_pull_label(c, label, index, tile, accent, compact, w)
+		return item
 	var enter := smoothstep(0,0.32,phase)
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))
@@ -191,12 +225,16 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 		caption(c,seal_rect,mark,13,Color("#673e32"))
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if phase>=0.24 and leave<0.90:
-		Reward.stub(c,label,accent.darkened(0.3))
-		var number_w := 45.0 if w<450 else 61.0
-		var split := label.position.x+number_w
-		c.draw_dashed_line(Vector2(split,label.position.y+4),Vector2(split,label.end.y-4),MARK,1,3)
-		caption(c,Rect2(label.position,Vector2(number_w,label_h)),"%02d" % (index+1),21,Reward.INK)
-		var title := Rect2(split+6,label.position.y+2,label_w-number_w-17,label_h*0.55)
-		caption(c,title,tile.print_data.title,19 if compact else 23,Reward.INK)
-		caption(c,Rect2(title.position.x,title.end.y,title.size.x,label_h*0.39),tile.print_data.detail,13 if compact else 15,Reward.MUTED)
+		_pull_label(c, label, index, tile, accent, compact, w)
 	return pose * frame
+
+
+static func _pull_label(c: Control, label: Rect2, index: int, tile: Reward, accent: Color, compact: bool, w: float) -> void:
+	Reward.stub(c,label,accent.darkened(0.3))
+	var number_w := 45.0 if w<450 else 61.0
+	var split := label.position.x+number_w
+	c.draw_dashed_line(Vector2(split,label.position.y+4),Vector2(split,label.end.y-4),MARK,1,3)
+	caption(c,Rect2(label.position,Vector2(number_w,label.size.y)),"%02d" % (index+1),21,Reward.INK)
+	var title := Rect2(split+6,label.position.y+2,label.size.x-number_w-17,label.size.y*0.55)
+	caption(c,title,tile.print_data.title,19 if compact else 23,Reward.INK)
+	caption(c,Rect2(title.position.x,title.end.y,title.size.x,label.size.y*0.39),tile.print_data.detail,13 if compact else 15,Reward.MUTED)

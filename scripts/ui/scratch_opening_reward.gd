@@ -51,11 +51,16 @@ func thumbnail(center := Vector2.ZERO) -> Rect2:
 func face(canvas: Control, area: Rect2) -> Rect2:
 	if not print_data.has("icon"):
 		return Art.draw(canvas,print_data,area,false,still)
+	return collectible_face(canvas, area)
+
+
+func collectible_face(canvas: CanvasItem, area: Rect2, mount_opacity := 1.0) -> Rect2:
 	var mount := Art.Regions.art_frame(area,Vector2.ONE)
-	canvas.draw_rect(mount,Color("#232e2b"))
-	canvas.draw_rect(mount.grow(-2),VisualStyle.rarity_outline_color(print_data.tier),false,2)
+	canvas.draw_rect(mount,Color(Color("#232e2b"), mount_opacity))
+	canvas.draw_rect(mount.grow(-2),Color(VisualStyle.rarity_outline_color(print_data.tier), mount_opacity),false,2)
 	if gear_texture:
-		canvas.draw_texture_rect(gear_texture,Art.Regions.art_frame(mount.grow(-9),gear_texture.get_size()),false)
+		var inset := minf(9, mount.size.x * 0.08)
+		canvas.draw_texture_rect(gear_texture,Art.Regions.art_frame(mount.grow(-inset),gear_texture.get_size()),false)
 	else:
 		canvas.draw_string(ThemeDB.fallback_font,mount.position+Vector2(0,mount.size.y*0.59),print_data.title.left(1),HORIZONTAL_ALIGNMENT_CENTER,mount.size.x,28,PAPER)
 	return mount

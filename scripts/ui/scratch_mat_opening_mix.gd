@@ -71,6 +71,10 @@ func pull_cue(opening, receipt: String) -> void:
 	if opening.current < 0 or opening.current >= opening.rewards.size() or opening.elapsed < opening.skip_target: return
 	var item: Dictionary = opening.rewards[opening.current].print_data
 	var key := str(item.key)
+	if opening.product == "bundle" and item.has("icon"):
+		if receipt.begins_with(opening.receipt+"/pull/"): tap(SLIP,-11.0)
+		elif receipt.begins_with(opening.receipt+"/stamp/"): tap(LAND,-12.0)
+		return
 	if receipt.begins_with(opening.receipt+"/pull/"):
 		tap(LAND,-12.0)
 		_show_price(key)

@@ -290,7 +290,9 @@ func _advance(time: float) -> void:
 		if last_sounded!=current and phase>=0.22:
 			last_sounded = current
 			sound.emit(style.landing_cue,receipt+"/pull/"+str(current))
-		if rewards[current].featured() and phase>=0.48 and last_stamped!=current:
+		var envelope_item := product == "bundle" and rewards[current].print_data.has("icon")
+		var settled_at := 0.77 if envelope_item else 0.48
+		if rewards[current].featured() and phase>=settled_at and last_stamped!=current:
 			last_stamped = current
 			sound.emit(style.stamp_cue,receipt+"/stamp/"+str(current))
 	if current!=prior:

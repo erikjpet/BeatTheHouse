@@ -3,7 +3,9 @@ extends RefCounted
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const INDEPENDENT_DRAWS := 2
-const COLLATION := INDEPENDENT_DRAWS
+const BUNDLE_FOIL_DRAW := 3
+const COLLATION := BUNDLE_FOIL_DRAW
+const ALL_FOIL_PACK_ODDS := 15
 const NATURAL_FOIL_ODDS := 40
 const FRAME_CAPACITY := 6
 const DOLLARS_PER_GOLD := 25
@@ -214,13 +216,25 @@ static func _child_packs(bag: Dictionary, seed: String, seed_text: String, count
 			child.vendor_key = "%s/pack/%d" % [parent,i]
 			child.roll_instance = 0
 		if bag.has("vendor_key"): child.source_vendor_key = bag.vendor_key
+		if has_bundle_draw(bag): child.bundle_pack = true
 		child.guaranteed_foil = bag.product == "booster" and i == RunState.text_to_seed(str(seed)+"/foil") % count
 		if child.guaranteed_foil: child.contents += " · 1 guaranteed foil"
 		children.append(child)
 	return children
 
 
+static func has_bundle_draw(bag: Dictionary) -> bool:
+	return bag.get("product", "") == "bundle" and int(bag.get("collation", 1)) >= BUNDLE_FOIL_DRAW
+
+
+static func is_all_foil_pack(bag: Dictionary) -> bool:
+	if not bag.get("bundle_pack", false): return false
+	return _pack_draw(bag, _pack_roll_key(bag) + "/all-foil") % ALL_FOIL_PACK_ODDS == 0
+
+
 static func wrapper_foils(bag: Dictionary) -> int:
+	# Sleeve audio and partial tears share this hint. Neither can identify a hot pack.
+	if has_bundle_draw(bag) or bag.get("bundle_pack", false): return 0
 	if bag.product=="pack": return pack_foils(bag).count(true)
 	var seed := str(bag.get("rng_seed","meta"))
 	var count := int(PRODUCTS.get(bag.product,{}).get("packs",0))
@@ -244,11 +258,12 @@ static func _pack_draw(bag: Dictionary, key: String) -> int:
 # Reading the finish rolls does not generate prizes, claim tickets or advance RNG.
 static func pack_foils(bag: Dictionary) -> Array[bool]:
 	var key := _pack_roll_key(bag)
+	var all_foil := is_all_foil_pack(bag)
 	var guaranteed_index := _pack_draw(bag,key+"/foil") % Series.PACK_SIZE
 	var flags: Array[bool] = []
 	for i in Series.PACK_SIZE:
 		var natural := _pack_draw(bag,"pack/%s/%d/ink" % [key,i]) % NATURAL_FOIL_ODDS == 0
-		flags.append(natural or (bag.get("guaranteed_foil",false) and i==guaranteed_index))
+		flags.append(all_foil or natural or (bag.get("guaranteed_foil",false) and i==guaranteed_index))
 	return flags
 
 

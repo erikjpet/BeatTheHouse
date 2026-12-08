@@ -23,6 +23,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
+
 - [x] Let owned packs open on a full Ticket Shelf. Zoom in to tear a pack and pull back for sleeves, lids and their contents.
 
 - [x] Sort scratched home tickets into master sets or discard them. Show unknown, seen, scratched and unscratched pockets and allow an untouched copy to replace a scratched one.
