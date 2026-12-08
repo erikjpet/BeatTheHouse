@@ -333,6 +333,20 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	check(not mat.wrappers.has(str(parent.instance_id)) and not mat.wrappers.has(str(packs.back().instance_id)), "Stored wrappers leaked into the home hand")
 	mat.hide()
 	for bag: Dictionary in packs: check(service.set_home_hand(str(bag.instance_id),true,true),"Could not pick up a pack")
+	app.ticket_desk.open_inventory(false)
+	await process_frame
+	var last_copy := str(mat.hand.items.back().id)
+	for code in [KEY_END,KEY_ENTER]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		mat.push_input(key,true)
+		key.pressed = false
+		mat.push_input(key,true)
+	check(mat.seal.visible and mat.selected_wrapper == last_copy, "Could not navigate to and inspect the last held pack")
+	mat.show_hand.pressed.emit()
+	check(mat.browsing_hand and mat.hand.focused_index == mat.hand.items.size()-1, "Returning from inspection lost the selected copy")
+	mat.hide()
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(int(parent.instance_id))
 	check(mat.seal.visible and mat.selected_wrapper == str(parent.instance_id), "Could not select the owned carton in a crowded hand")

@@ -29,6 +29,7 @@
 
 - [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
 
+- [x] Restore the animated scratch hand and bring a chosen print forward from overlapping rows.
 - [x] Keep stored prints and wrappers off the home mat until picked up. Open owned boxes in crowded hands and group playable copies in rows of up to ten.
 
 - [x] Let owned packs open on a full Ticket Shelf. Zoom in to tear a pack and pull back for sleeves, lids and their contents.
