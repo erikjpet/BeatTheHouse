@@ -34,7 +34,7 @@ var message := ""
 var placed := 1.0
 var deal := 1.0
 var flight_from := Vector2.ZERO
-var sound := Foley.new()
+var sound: Foley
 var row := Rect2()
 var pocket := Rect2()
 var bond := Rect2()
@@ -48,8 +48,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	clip_contents = true
 	accessibility_name = "Victory cashout table"
-	prepare_plates()
-	add_child(sound)
 	resized.connect(_layout)
 	get_window().size_changed.connect(_layout)
 	mouse_exited.connect(func():
@@ -98,6 +96,10 @@ func _layout() -> void:
 
 
 func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, carried: Array, reduce_motion: bool, ready_to_claim: bool) -> void:
+	if props.is_empty():
+		prepare_plates()
+		sound = Foley.new()
+		add_child(sound)
 	var fresh := run_id != owner_id
 	run_id = owner_id
 	route = ending
@@ -268,12 +270,12 @@ func reset() -> void:
 	down = ""
 	cursor = ""
 	dragging = false
-	if sound.is_node_ready(): sound.silence()
+	if sound != null and sound.is_node_ready(): sound.silence()
 	hide()
 
 
 func _cue(clip: AudioStreamWAV) -> void:
-	if sound.is_node_ready() and is_visible_in_tree(): sound.tap(clip,-12.5)
+	if sound != null and sound.is_node_ready() and is_visible_in_tree(): sound.tap(clip,-12.5)
 
 
 func _prize_sound(banking: bool) -> void:
@@ -416,7 +418,7 @@ func _describe() -> void:
 	if not message.is_empty(): parts.append(message)
 	if phase==Phase.RECEIPT: parts.append("Stored at home. Tear off the run report.")
 	elif phase==Phase.CHOOSE:
-		parts.append("Choose one keepsake.")
+		parts.append("Use the arrows to browse. Press accept to put one keepsake in the envelope, then press again to seal it.")
 		if cursor.begins_with("card/"):
 			var index := int(cursor.get_slice("/",1))
 			if index>=0 and index<stock.size(): parts.append(str(stock[index].title))
@@ -594,10 +596,12 @@ func _draw_receipt(amount: float) -> void:
 		draw_line(Vector2(14+i*3.5,12),Vector2(14+i*3.5,stub.size.y-12),Color("#95785d"),1+i%2)
 	draw_set_transform_matrix(board)
 	# Cover the unfed paper with the exact same portion of felt as the table.
-	var mask := Rect2(r.position.x-16,0,r.size.x+32,r.position.y)
-	var mask_pixels := board*mask
-	var uv := Rect2(mask_pixels.position/size*MAT.get_size(),mask_pixels.size/size*MAT.get_size())
-	draw_texture_rect_region(MAT,mask,uv,Color("#c2d4c6"))
+	if amount<1.0:
+		var start_y := maxf(sheet.position.y-2,(board.affine_inverse()*Vector2.ZERO).y)
+		var mask := Rect2(r.position.x-16,start_y,r.size.x+32,r.position.y-start_y)
+		var mask_pixels := board*mask
+		var uv := Rect2(mask_pixels.position/size*MAT.get_size(),mask_pixels.size/size*MAT.get_size())
+		draw_texture_rect_region(MAT,mask,uv,Color("#c2d4c6"))
 	var port := Rect2(r.position-Vector2(13,13),Vector2(w+26,19))
 	draw_rect(Rect2(port.position+Vector2(0,4),port.size),SHADOW)
 	draw_rect(port,BRASS)

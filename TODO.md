@@ -208,8 +208,6 @@ it into Now.
 
 ## Now
 
-- Turn the victory checkout into an animated cashout on the scratch mat with a sealable take-home envelope.
-
 - Check the 16 unreviewed room briefs in the artist package, then send it to
   the artist.
 
