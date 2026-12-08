@@ -17,6 +17,11 @@ const FLOAT_KEYS := ["potency", "condition", "resonance", "usage"]
 const ITEM_CLASS_COLLECTION := "collection"
 const ITEM_CLASS_PLAYERS_CARD := "players_card"
 const ITEM_CLASS_CHIP_STACK := "chip_stack"
+const ITEM_CLASS_KEEPSAKE := "run_keepsake"
+# A separate ID range lets a carried item retain its catalog identity across
+# saves, independently of catalog order and the sealed collection drop tables.
+const KEEPSAKE_ID_BASE := 1000000000
+static var _keepsake_definitions: Dictionary = {}
 const TIERS := ["blue", "purple", "pink", "red", "gold"]
 const TIER_COUNTS := {
 	"blue": 4,
@@ -157,7 +162,27 @@ func special_item_definitions() -> Array:
 	return _special_items.duplicate(true)
 
 
+static func keepsake_itemdef_id(item_id: String) -> int:
+	return KEEPSAKE_ID_BASE + item_id.sha256_text().left(7).hex_to_int()
+
+
+static func can_keep_run_item(item: Dictionary) -> bool:
+	# These counters represent a live job, bet or ticket wallet.
+	return not item.is_empty() and item.get("class", "") != "ticket pile" and item.get("id", "") not in ["crew_package", "numbers_slips"]
+
+
 func item_definition(itemdef_id: int) -> Dictionary:
+	if itemdef_id >= KEEPSAKE_ID_BASE:
+		if _keepsake_definitions.is_empty():
+			var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
+			for item: Dictionary in rows:
+				if not can_keep_run_item(item) or item.get("class", "") == "container":
+					continue
+				var id := keepsake_itemdef_id(str(item.id))
+				assert(not _keepsake_definitions.has(id))
+				_keepsake_definitions[id] = item.merged({"itemdef_id": id, "item_class": ITEM_CLASS_KEEPSAKE,
+					"collection_id": "run_keepsakes", "base_effect": item.get("effect", {}), "flavor": item.get("description", "")})
+		return JsonCoerceScript._copy_dict(_keepsake_definitions.get(itemdef_id, {}))
 	_ensure_loaded()
 	return JsonCoerceScript._copy_dict(_items_by_itemdef_id.get(itemdef_id, {}))
 
@@ -325,6 +350,9 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 	var definition := item_definition(itemdef_id)
 	if definition.is_empty():
 		return {}
+	if definition.get("item_class") == ITEM_CLASS_KEEPSAKE:
+		definition["meta_collection"] = {"instance_id": normalized.instance_id, "itemdef_id": itemdef_id, "item_class": ITEM_CLASS_KEEPSAKE}
+		return definition
 	var band := condition_band(definition, normalized)
 	var effect := _scaled_effect(definition, normalized)
 	var instance_id := int(normalized.get("instance_id", 0))
@@ -382,6 +410,8 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 
 
 func condition_band(definition: Dictionary, instance: Dictionary) -> Dictionary:
+	if definition.get("item_class") == ITEM_CLASS_KEEPSAKE:
+		return {"id": "kept", "display_name": "Brought home", "value_multiplier": 1.0}
 	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) == ITEM_CLASS_CHIP_STACK:
 		return {"id": "stack", "display_name": "Stack", "max": 1.0, "value_multiplier": 1.0}
 	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) == ITEM_CLASS_PLAYERS_CARD:

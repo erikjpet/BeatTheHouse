@@ -155,6 +155,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			continue
 		var collection: Dictionary = _cached_collection_definition(resolver, collections_by_id, str(definition.get("collection_id", "")))
 		var item_class := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
+		if item_class == CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE:
+			collection = {"display_name": "Run keepsakes"}
 		var presentation_definition := definition
 		var presentation_tier := str(definition.get("tier", ""))
 		var presentation_description := str(definition.get("flavor", ""))
@@ -221,16 +223,16 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
 			"collection_id": str(definition.get("collection_id", "")),
 			"tier": presentation_tier,
-			"group_label": "%s · %s · %s" % [
+			"group_label": "%s · %s%s" % [
 				str(collection.get("display_name", "Collection")),
-				presentation_tier.capitalize(),
+				presentation_tier.capitalize() + " · " if not presentation_tier.is_empty() else "",
 				"Carried" if packed else "Stored",
 			],
 			"count": 1,
 			"item_class": item_class,
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
-			"asset_path": _asset_path_for_icon(str(definition.get("icon_key", ""))),
+			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
 			"storage_source": "carried" if packed else "stored",
 			"packed": packed,
 			"packable": packable,
