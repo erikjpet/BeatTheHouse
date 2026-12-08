@@ -491,7 +491,7 @@ func ticket_capacity() -> int:
 	return 12 + storage_slots()
 
 
-func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool, expected_replacement := "") -> String:
+func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool, expected_replacement := "", from_hand := false) -> String:
 	var shelf := ticket_shelf()
 	var titles := TicketCollection.Series.titles(series)
 	if not TicketCollection.Series.SETS.has(series) or not titles.has(title):
@@ -509,7 +509,9 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 		return "That slot has changed."
 	elif not placed.is_empty() and (not TicketCollection.marked(shelf.copies[placed]) or TicketCollection.marked(copy)):
 		return "Only an unscratched match can replace a scratched copy."
-	elif shelf.hand_tickets.has(id) or shelf.packed.has(id) or shelf.frames.has(id):
+	elif from_hand and (not shelf.hand_tickets.has(id) or not TicketCollection.available_for_home_hand(shelf,id)):
+		return "That copy is no longer in your hand."
+	elif not from_hand and (shelf.hand_tickets.has(id) or shelf.packed.has(id) or shelf.frames.has(id)):
 		return "Choose an available shelf copy."
 	var before := snapshot()
 	var reward := 0
@@ -518,6 +520,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 	if removing:
 		shelf.binder_slots.erase(slot)
 	else:
+		if from_hand: shelf.hand_tickets.erase(id)
 		shelf.binder_slots[slot] = id
 		var page := TicketCollection.page_key(series, edition, foil)
 		if not shelf.claimed_pages.has(page):

@@ -31,6 +31,7 @@
 
 - [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
 
+- [x] File a held home ticket directly into its matching master binder pocket and show the insertion.
 - [x] Restore the animated scratch hand and bring a chosen print forward from overlapping rows.
 - [x] Keep stored prints and wrappers off the home mat until picked up. Open owned boxes in crowded hands and group playable copies in rows of up to ten.
 

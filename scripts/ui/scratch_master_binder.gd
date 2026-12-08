@@ -197,8 +197,12 @@ func _select(key: String) -> void:
 func _confirm_discard(key: String, placed: String, replacement: String) -> void:
 	var shelf := service.ticket_shelf()
 	if shelf.binder_slots.get(key,"") != placed: return
+	confirm_discard(self,shelf,placed,replacement,_change.bind(key,placed if replacement.is_empty() else replacement,replacement.is_empty(),placed))
+
+
+static func confirm_discard(parent: Node, shelf: Dictionary, placed: String, replacement: String, on_confirm: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
-	add_child(dialog)
+	parent.add_child(dialog)
 	dialog.title = "Discard scratched copy" if replacement.is_empty() else "Replace scratched copy"
 	dialog.dialog_text = "Permanently discard %s?" % Paper.Trade.label(shelf.copies[placed])
 	if not replacement.is_empty(): dialog.dialog_text += "\nFile %s in this pocket." % Paper.Trade.label(shelf.copies[replacement])
@@ -206,7 +210,7 @@ func _confirm_discard(key: String, placed: String, replacement: String) -> void:
 	if gold > 0: dialog.dialog_text += "\nDiscarding forfeits the unclaimed %d gold from Sal." % gold
 	dialog.ok_button_text = "Discard" if replacement.is_empty() else "Discard and replace"
 	dialog.confirmed.connect(func():
-		_change(key,placed if replacement.is_empty() else replacement,replacement.is_empty(),placed)
+		on_confirm.call()
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
@@ -239,11 +243,25 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 	_pocket(strip, after, slot.title, slot.ink, slot.foil)
 	strip.move_child(pockets[key].button, index)
 	_select(key)
+	_count(after, slot.ink, slot.foil)
+	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
+
+
+func reveal_filed_copy(key: String, id: String, completed_page: String) -> void:
+	# Wait for the opened spread to lay out its pockets before focusing the destination.
+	await get_tree().process_frame
+	if not is_inside_tree() or not is_visible_in_tree() or selected != key or not pockets.has(key): return
+	var shelf := service.ticket_shelf()
+	if shelf.binder_slots.get(key,"") != id: return
+	desk.shelf_scroll.ensure_control_visible(pockets[key].button)
+	_show_change(key,shelf.copies[id],false,completed_page)
+
+
+func _show_change(key: String, copy: Dictionary, removing: bool, page: String) -> void:
 	pockets[key].button.grab_focus()
 	pockets[key].mount.animate(copy, removing)
-	_count(after, slot.ink, slot.foil)
 	desk.play_paper(removing)
-	if not claimed and after.claimed_pages.has(page) and not desk.host._reduce_motion_enabled():
+	if not page.is_empty() and not desk.host._reduce_motion_enabled():
 		var stamp: Label = row_labels[page]
 		stamp.scale = Vector2(1.12,1.12)
 		stamp.create_tween().tween_property(stamp, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
