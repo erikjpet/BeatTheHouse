@@ -346,6 +346,19 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	check(mat.seal.visible and mat.selected_wrapper == last_copy, "Could not navigate to and inspect the last held pack")
 	mat.show_hand.pressed.emit()
 	check(mat.browsing_hand and mat.hand.focused_index == mat.hand.items.size()-1, "Returning from inspection lost the selected copy")
+	await process_frame
+	var slip_point: Vector2 = mat.hand.plate.get_global_rect().get_center()
+	for canceled in [true,false]:
+		for down in [true,false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = slip_point
+			click.global_position = slip_point
+			click.pressed = down
+			click.canceled = canceled and not down
+			mat.push_input(click,true)
+		check(mat.browsing_hand == canceled, "The hand detail slip mishandled a click or cancellation")
+	check(mat.seal.visible and mat.selected_wrapper == last_copy, "The detail slip opened another copy")
 	mat.hide()
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(int(parent.instance_id))
