@@ -19,7 +19,7 @@ var props: Dictionary = {}
 
 
 func prepare_plates() -> void:
-	for id in ["bullion", "players_card", "chip_rack", "hatch", "card_case", "stamp"]:
+	for id in ["bullion", "players_card", "chip_rack", "hatch", "card_case", "stamp", "envelope_body", "envelope_flap"]:
 		props[id] = load("res://assets/art/victory/" + id + ".webp")
 
 
@@ -93,7 +93,7 @@ func _table() -> void:
 			draw_circle(Vector2(x,y),3,BRASS)
 
 
-func _prize_plate(rect: Rect2, route: String, prize: String, unfold: float, collect: float) -> void:
+func _prize_plate(rect: Rect2, route: String, prize: String, detail: String, unfold: float, collect: float) -> void:
 	_space(rect,Vector2(450,214), -0.016)
 	var face := Rect2(0,0,450,214)
 	_paper(face, PAPER)
@@ -113,11 +113,11 @@ func _prize_plate(rect: Rect2, route: String, prize: String, unfold: float, coll
 	draw_circle(medallion,78,accent)
 	_rosette(medallion,85,Color("#ac8653"))
 	_rosette(medallion,69,Color(BRASS,0.58))
-	_ink(title.to_upper(), Vector2(205,49),226,15,accent)
+	_ink(title.to_upper()+"   /   PRIZE", Vector2(205,49),226,14,accent)
 	draw_line(Vector2(205,60),Vector2(416,60),accent,1.5)
 	_wrapped(prize if not prize.is_empty() else "Victory",Rect2(204,68,222,82),32,INK,2,false,true)
 	_rule(158,205,415,Color("#b59670"))
-	_ink("Ending prize",Vector2(205,184),215,16,accent)
+	_wrapped(detail,Rect2(205,164,218,37),13,accent,2)
 	match route:
 		RunState.CREW_HEIST_ROUTE:
 			# The wheel turns, the door travels out of the way, the ingots drop
@@ -133,10 +133,22 @@ func _prize_plate(rect: Rect2, route: String, prize: String, unfold: float, coll
 			_image(props.hatch,Rect2(-77,-77,154,154),Color(1,1,1,1-open))
 		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
 			var lift := smoothstep(0.20,0.83,unfold)
-			_image(props.card_case,Rect2(34,56+24*lift,151,116),Color(1,1,1,1-lift))
+			var case_tex: Texture2D = props.card_case
+			var source := case_tex.get_size()
+			var hinge := smoothstep(0.04,0.53,unfold)
+			var case_rect := Rect2(30,72,160,86)
+			var lid_height := case_rect.size.y*0.79
+			var rim := case_rect.position.y+lid_height
+			draw_rect(Rect2(32,76,156,lid_height),Color("#4e2839"))
+			draw_rect(Rect2(36,80,148,lid_height-7),Color("#352232"))
+			var lid_h := lerpf(lid_height,9.0,hinge)
+			draw_texture_rect_region(case_tex,Rect2(30,case_rect.position.y-lid_height*0.44*hinge,160,lid_h),
+				Rect2(0,0,source.x,source.y*0.79))
+			draw_texture_rect_region(case_tex,Rect2(30,rim,160,case_rect.size.y-lid_height),
+				Rect2(0,source.y*0.79,source.x,source.y*0.21))
 			var flip := maxf(0.035,absf(cos(PI*lift)))
 			var w := 161*flip
-			_image(props.players_card,Rect2(110-w/2,56-sin(PI*lift)*28,w,104),Color(1,1,1,lift))
+			_image(props.players_card,Rect2(110-w/2,lerpf(82,49,lift)-sin(PI*lift)*21,w,104),Color(1,1,1,lift))
 			var sign := smoothstep(0.65,1.0,unfold)
 			var signature := PackedVector2Array()
 			for i in 1+floori(sign*30):
@@ -165,33 +177,39 @@ func _prize_plate(rect: Rect2, route: String, prize: String, unfold: float, coll
 	draw_set_transform_matrix(board)
 
 
-func _envelope(rect: Rect2, chosen: String, close: float, active: bool, ready: bool) -> void:
-	_space(rect,Vector2(360,184),0.022)
-	var edge := Color("#9e724d")
-	var kraft := Color("#d0a371")
-	var top := Vector2(180,lerpf(0,126,close))
-	draw_rect(Rect2(4,47,356,137),SHADOW)
-	_poly([Vector2(0,49),Vector2(20,34),Vector2(340,34),Vector2(358,49),Vector2(358,177),Vector2(0,177)],edge)
-	_poly([Vector2(3,50),Vector2(180,4),Vector2(355,50),Vector2(180,134)],Color("#765038"))
-	_poly([Vector2(1,51),Vector2(178,125),Vector2(357,51),Vector2(357,178),Vector2(1,178)],kraft)
-	_poly([Vector2(2,177),Vector2(173,88),Vector2(190,88),Vector2(357,177)],Color("#dcb381"))
-	draw_line(Vector2(2,177),Vector2(157,97),edge,1.1)
-	draw_line(Vector2(357,177),Vector2(201,97),edge,1.1)
-	if close>0:
-		_poly([Vector2(2,49),Vector2(357,49),top],Color("#c29667"))
-		draw_polyline(PackedVector2Array([Vector2(2,49),top,Vector2(357,49)]),edge,1.2)
-	var band := Rect2(20,80,315,78)
-	_paper(band,CREAM)
-	_ink("TAKE-HOME ENVELOPE",Vector2(32,99),286,12,WINE)
-	_wrapped(chosen if not chosen.is_empty() else "Place one keepsake inside",Rect2(32,102,281,52),18,INK,2,false,true)
-	if ready and close<0.55:
-		draw_rect(Rect2(210,151,128,28),BRASS if active else WINE)
-		_ink("Seal for home",Vector2(210,171),128,15,INK if active else CREAM,true)
-	if close>0.6:
-		var wax := Vector2(307,139)
-		draw_circle(wax,18,WINE)
-		draw_arc(wax,13,0,TAU,24,BRASS,1)
+func _envelope(rect: Rect2, item: Dictionary, close: float, active: bool, ready: bool, retry: bool) -> void:
+	_space(rect,Vector2(360,184),0.018)
+	var body := Rect2(2,48,354,136)
+	var flap: Texture2D = props.envelope_flap
+	var hinge := body.position.y+5
+	var tilt := cos(PI*close)
+	if tilt>0:
+		draw_texture_rect(flap,Rect2(4,hinge-53*tilt,350,53*tilt),false)
+	if not item.is_empty() and close<0.65:
+		var preview := Rect2(135,9+close*60,89,71)
+		_paper(preview,PAPER)
+		_image(item.get("texture"),preview.grow(-6))
+	draw_texture_rect(props.envelope_body,Rect2(5,53,354,136),false,SHADOW)
+	draw_texture_rect(props.envelope_body,body,false)
+	var title := str(item.get("title","Place one keepsake inside"))
+	_ink("TAKE-HOME ENVELOPE",Vector2(48,118),231,11,WINE)
+	_wrapped(title,Rect2(48,121,233,36),16,INK,2,false,true)
+	if tilt<0:
+		var folded_height := -tilt*95.0
+		draw_set_transform_matrix(board * Transform2D(0.018,rect.size/Vector2(360,184),0,rect.get_center()).translated_local(-Vector2(180,92))
+			* Transform2D(0,Vector2(1,-1),0,Vector2(4,hinge+folded_height)))
+		draw_texture_rect(flap,Rect2(0,0,350,folded_height),false,Color("#f3d3ac"))
+		_space(rect,Vector2(360,184),0.018)
+	if close>0.57:
+		var wax := Vector2(303,139)
+		draw_circle(wax,17,WINE)
+		draw_arc(wax,13,0,TAU,28,BRASS,1.5)
 		_ink("H",wax+Vector2(-12,6),24,16,PAPER,true,true)
+	elif ready or retry:
+		var drop := -5 if active else 0
+		_image(props.stamp,Rect2(282,77+drop,78,96))
+		_poly([Vector2(138,164),Vector2(291,164),Vector2(283,182),Vector2(130,182)],BRASS if active else CREAM)
+		_ink("Retry payout" if retry else "Press to seal",Vector2(139,178),140,12,INK,true)
 	draw_set_transform_matrix(board)
 
 
@@ -203,7 +221,7 @@ func _stock_card(rect: Rect2, item: Dictionary, chosen: bool, pointed: bool, ang
 	_paper(Rect2(Vector2.ZERO,rect.size),CREAM if pointed or chosen else PAPER)
 	draw_rect(Rect2(6,6,w-12,h-12),tint,false,1)
 	draw_rect(Rect2(9,9,w-18,21),tint)
-	_ink("HOUSE OFFER" if item.kind=="offer" else "IN YOUR HAND",Vector2(9,24),w-18,11,CREAM,true)
+	_ink(str(item.get("ribbon","HOUSE OFFER")) if item.kind=="offer" else "IN YOUR HAND",Vector2(9,24),w-18,11,CREAM,true)
 	var art := Rect2(12,35,w-24,h*0.48-10)
 	_image(item.texture,art)
 	_rule(art.end.y+3,6,w-6,Color("#aa8e69"))

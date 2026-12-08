@@ -13776,6 +13776,7 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	parent.add_child(victory_checkout)
 	victory_checkout.claim_requested.connect(_checkout_victory_keepsake)
 	victory_checkout.retry_requested.connect(_retry_victory_checkout)
+	victory_checkout.payout_sound.connect(_play_environment_audio_cue)
 	victory_checkout.report_requested.connect(func():
 		victory_checkout.reset()
 		run_report_model_key = ""

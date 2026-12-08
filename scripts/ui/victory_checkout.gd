@@ -3,6 +3,7 @@ extends "res://scripts/ui/victory_cashout_art.gd"
 signal claim_requested(kind: String, id: String)
 signal report_requested
 signal retry_requested
+signal payout_sound(cue: String, gain_db: float)
 
 const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
 const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
@@ -50,6 +51,7 @@ func _ready() -> void:
 	prepare_plates()
 	add_child(sound)
 	resized.connect(_layout)
+	get_window().size_changed.connect(_layout)
 	mouse_exited.connect(func():
 		if not keyboard and down.is_empty():
 			cursor = ""
@@ -60,7 +62,14 @@ func _ready() -> void:
 func _layout() -> void:
 	if size.x <= 0 or size.y <= 0: return
 	var ratio := size.aspect()
-	if ratio >= 1.53:
+	var compact_width := mini(roundi(size.x),get_window().size.x)
+	if ratio>=1.45 and compact_width<=660:
+		field = Vector2(600,360)
+		bond = Rect2(24,55,276,131)
+		pocket = Rect2(337,47,235,140)
+		row = Rect2(42,226,516,100)
+		per_page = 3
+	elif ratio >= 1.53:
 		field = Vector2(1000,576)
 		bond = Rect2(46,98,444,211)
 		pocket = Rect2(566,94,374,203)
@@ -142,7 +151,8 @@ func _stock_entry(kind: String, id: String, data: Dictionary, texture: Texture2D
 	if texture == null and not path.is_empty() and ResourceLoader.exists(path):
 		texture = load(path)
 	return {"kind":kind,"id":id,"title":str(data.display_name),"texture":texture,
-		"detail":str(data.get("contents",data.get("detail","")))}
+		"ribbon": ("HOUSE OFFER  /  "+str(data.tier_label).to_upper()) if not str(data.get("tier_label","")).is_empty() else "HOUSE OFFER",
+		"detail": str(data.get("contents",data.get("detail","")))}
 
 
 func _same_item(a: Dictionary, b: Dictionary) -> bool:
@@ -266,6 +276,13 @@ func _cue(clip: AudioStreamWAV) -> void:
 	if sound.is_node_ready() and is_visible_in_tree(): sound.tap(clip,-12.5)
 
 
+func _prize_sound(banking: bool) -> void:
+	match route:
+		RunState.CREW_HEIST_ROUTE: payout_sound.emit("coin_pusher_coin_stack" if banking else "coin_pusher_coin_metal",-10.0)
+		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: payout_sound.emit("roulette_chip_sweep" if banking else "roulette_chip_stack",-10.0)
+		_: _cue(Foley.FOIL_PRINT)
+
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or run_id==0: return
 	var previous := elapsed
@@ -275,10 +292,11 @@ func _process(delta: float) -> void:
 			if previous<0.58 and elapsed>=0.58:
 				_cue(Foley.LID_STOP if route==RunState.CREW_HEIST_ROUTE else Foley.SLEEVE_FREE)
 			if previous<1.33 and elapsed>=1.33:
-				_cue(Foley.FOIL_PRINT if route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID else Foley.LAND)
+				_prize_sound(false)
 			if elapsed>=OPEN_TIME:
 				_activate("spread")
 		Phase.SEAL:
+			if previous<0.33 and elapsed>=0.33: _prize_sound(true)
 			if previous<0.73 and elapsed>=0.73: _cue(Foley.TOOTH)
 			if previous<1.47 and elapsed>=1.47: _cue(Foley.LID_STOP)
 			if previous<1.95 and elapsed>=1.95: _cue(Foley.SLIP)
@@ -416,9 +434,10 @@ func _draw() -> void:
 	if receipt_mix<1:
 		var away := smoothstep(0.52,0.87,sealed)
 		var top := Vector2(0,-field.y*away)
-		var font_size := 38 if field.x>750 else 31
-		_ink("BEAT THE HOUSE   /   VICTORY CASHOUT",top+Vector2(31,33),field.x-62,12,BRASS)
-		_ink(_heading(),top+Vector2(30,72),field.x-60,font_size,CREAM,false,true)
+		var short_table := field.y<400
+		var font_size := 25 if short_table else (38 if field.x>750 else 31)
+		_ink("BEAT THE HOUSE   /   VICTORY CASHOUT",top+Vector2(31,21 if short_table else 33),field.x-62,11 if short_table else 12,BRASS)
+		_ink(_heading(),top+Vector2(30,47 if short_table else 72),field.x-60,font_size,CREAM,false,true)
 		var intro_width := minf(field.x-70,640)
 		var intro_size := Vector2(intro_width,intro_width*214/450)
 		var intro_at := Vector2(field.x*0.5,field.y*0.53)
@@ -427,10 +446,8 @@ func _draw() -> void:
 		if spread>0:
 			_draw_stock(spread,sealed)
 			var envelope := Rect2(pocket.position+Vector2(field.x*(1-spread),0.0)+top,pocket.size)
-			_envelope(envelope,str(selected.get("title","")) if placed>0.43 else "",smoothstep(0.29,0.48,sealed),
-				cursor=="seal",not selected.is_empty() and not retry_needed)
-			if retry_needed:
-				_ink("Retry payout",envelope.position+Vector2(0,envelope.size.y-6),envelope.size.x,17,CREAM,true,true)
+			_envelope(envelope,selected if placed>0.43 else {},smoothstep(0.29,0.48,sealed),
+				cursor=="seal",phase==Phase.CHOOSE and not selected.is_empty(),retry_needed)
 			if phase==Phase.CHOOSE and placed<1 and not selected.is_empty():
 				_flying_choice()
 			if dragging and down.begins_with("card/"):
@@ -439,7 +456,7 @@ func _draw() -> void:
 					_stock_card(Rect2(pointer-Vector2(68,57),Vector2(136,114)),stock[index],false,true,0.07)
 			if sealed>0:
 				_press_stamp(envelope,sealed)
-		_prize_plate(stage,route,prize,smoothstep(0.03,0.62,open),smoothstep(0.22,0.45,sealed))
+		_prize_plate(stage,route,prize,detail,smoothstep(0.03,0.62,open),smoothstep(0.22,0.45,sealed))
 		if sealed>0 and sealed<0.45:
 			_bank_prize(sealed)
 		if phase==Phase.OPEN and open<0.64:
@@ -486,7 +503,11 @@ func _draw_stock(spread: float, sealed: float) -> void:
 			draw_polyline(PackedVector2Array([c+Vector2(-4*dir,-7),c+Vector2(4*dir,0),c+Vector2(-4*dir,7)]),INK,2.5)
 	if phase==Phase.CHOOSE and message.is_empty():
 		var hint := "← →  Browse     Enter  Choose or seal" if keyboard else "Tap a keepsake or slide it into the envelope."
-		_ink(hint,Vector2(21,field.y-21),field.x-42,14,PAPER,true)
+		if cursor.begins_with("card/"):
+			var index := int(cursor.get_slice("/",1))
+			if index>=0 and index<stock.size() and not str(stock[index].detail).is_empty():
+				hint = str(stock[index].detail)
+		_wrapped(hint,Rect2(23,row.end.y+8,field.x-46,field.y-row.end.y-18),14,PAPER,2,true)
 
 
 func _flying_choice() -> void:
@@ -533,50 +554,53 @@ func _press_stamp(envelope: Rect2, t: float) -> void:
 
 
 func _draw_receipt(amount: float) -> void:
-	var tear := clampf(elapsed/TEAR_TIME,0,1) if phase==Phase.TEAR else 0.0
-	var pull := clampf((pointer.y-origin.y)/75.0,0,1) if down=="tear" else 0.0
+	var tear := smoothstep(0,TEAR_TIME,elapsed) if phase==Phase.TEAR else 0.0
+	var tug := clampf((pointer.y-origin.y)/90,0,1) if down=="tear" else 0.0
 	var r := receipt
-	var feed := smoothstep(0,1,amount)
-	# The docket feeds out beneath the fixed brass slot. Its moving sheet is
-	# clipped to the mouth by covering the unfed portion with the tabletop.
-	var line_y := r.position.y
-	var port := Rect2(r.position-Vector2(12,11),Vector2(r.size.x+24,19))
-	draw_rect(port.grow(4),SHADOW)
+	var sheet := Rect2(r.position-Vector2(0,r.size.y*(1-amount)),r.size)
+	var w := sheet.size.x
+	var h := sheet.size.y
+	var seam := h*0.79
+	_space(sheet,sheet.size)
+	_paper(Rect2(0,0,w,seam),PAPER)
+	draw_rect(Rect2(9,8,w-18,seam-16),Color("#b4966b"),false,1)
+	_ink("HOUSE CASHIER",Vector2(18,h*0.095),w-36,13,WINE,true)
+	_ink("Paid in full",Vector2(18,h*0.215),w-36,36,INK,true,true)
+	_rule(h*0.275,18,w-18,WINE)
+	var reward_art: Texture2D = props.bullion
+	if route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID: reward_art = props.players_card
+	elif route==RunState.GRAND_CASINO_SHOWDOWN_ROUTE: reward_art = props.chip_rack
+	var entries := [[0.315,"ENDING PRIZE",prize,reward_art],[0.55,"STORED KEEPSAKE",selected.get("title",""),selected.get("texture")]]
+	for entry: Array in entries:
+		var y := h*float(entry[0])
+		var label_x := 102.0
+		_image(entry[3],Rect2(23,y+2,62,h*0.145))
+		_ink(str(entry[1]),Vector2(label_x,y+14),w-label_x-22,12,WINE)
+		_wrapped(str(entry[2]),Rect2(label_x,y+20,w-label_x-23,h*0.156),22,INK,2,false,true)
+	_rule(seam,5,w-5,WINE,7)
+
+	var stub := Rect2(sheet.position+Vector2(0,seam+tear*tear*field.y*0.65+tug*8),Vector2(w,h-seam))
+	_space(stub,stub.size,0.10*tear+0.025*tug)
+	var teeth := PackedVector2Array([Vector2(0,stub.size.y),Vector2.ZERO])
+	var cuts := ceili(w/12.0)
+	for i in cuts:
+		var x := w*i/cuts
+		teeth.append(Vector2(x+w/cuts*0.5,3.5))
+		teeth.append(Vector2(w*(i+1)/cuts,0))
+	teeth.append(stub.size)
+	draw_colored_polygon(teeth,BRASS if cursor=="tear" else CREAM)
+	_ink("Tear off run report   ↓",Vector2(11,stub.size.y*0.57),w-22,21,INK,true,true)
+	for i in 7:
+		draw_line(Vector2(14+i*3.5,12),Vector2(14+i*3.5,stub.size.y-12),Color("#95785d"),1+i%2)
+	draw_set_transform_matrix(board)
+	# Cover the unfed paper with the exact same portion of felt as the table.
+	var mask := Rect2(r.position.x-16,0,r.size.x+32,r.position.y)
+	var mask_pixels := board*mask
+	var uv := Rect2(mask_pixels.position/size*MAT.get_size(),mask_pixels.size/size*MAT.get_size())
+	draw_texture_rect_region(MAT,mask,uv,Color("#c2d4c6"))
+	var port := Rect2(r.position-Vector2(13,13),Vector2(w+26,19))
+	draw_rect(Rect2(port.position+Vector2(0,4),port.size),SHADOW)
 	draw_rect(port,BRASS)
 	draw_rect(port.grow(-4),INK)
-	var paper_height := r.size.y*feed
-	var feed_offset := r.size.y-paper_height
-	var tail := r.position.y+paper_height
-	var paper := Rect2(r.position+Vector2(0,5),Vector2(r.size.x,maxf(0,paper_height-5)))
-	if paper.size.y<2: return
-	_paper(paper,PAPER)
-	var y := line_y-feed_offset
-	var x := r.position.x
-	var w := r.size.x
-	var h := r.size.y
-	# Only the lines which have passed the printer mouth are visible.
-	if y+h*0.12>line_y+27:
-		_ink("HOUSE CASHIER",Vector2(x+20,y+h*0.12),w-40,15,WINE,true)
-	if y+h*0.25>line_y+30:
-		_ink("Paid in full",Vector2(x+20,y+h*0.25),w-40,36,INK,true,true)
-	if y+h*0.32>line_y+8: _rule(y+h*0.32,x+19,x+w-19,WINE)
-	var rows := [[0.39,"ENDING PRIZE",prize],[0.60,"STORED KEEPSAKE",selected.get("title","")]]
-	for entry: Array in rows:
-		var baseline := y+h*float(entry[0])
-		if baseline<line_y+24: continue
-		_ink(str(entry[1]),Vector2(x+25,baseline),w-50,12,WINE)
-		_wrapped(str(entry[2]),Rect2(x+25,baseline+3,w-50,h*0.13),23,INK,2,false,true)
-	var seam := y+h*0.79
-	if seam>line_y+6:
-		_rule(seam,x+2,x+w-2,WINE,8)
-		var tug := (tear*tear)*field.y*0.8+pull*9
-		var stub := Rect2(x,seam+tug,w,h*0.21)
-		if tug>0:
-			draw_rect(Rect2(x,seam+1,w,maxf(0,tail-seam)),Color("#32453e"))
-		_paper(stub,BRASS if cursor=="tear" else CREAM)
-		_rule(stub.position.y+2,x+2,x+w-2,WINE,8)
-		_ink("Tear off run report   ↓",Vector2(x+10,stub.get_center().y+7),w-20,21,INK,true,true)
-		if tear==0:
-			for i in 6:
-				draw_line(Vector2(x+18+i*4,stub.position.y+12),Vector2(x+18+i*4,stub.end.y-10),Color("#95785d"),1 if i%2==0 else 2)
-	draw_set_transform_matrix(board)
+	for x: float in [port.position.x+7,port.end.x-7]:
+		draw_circle(Vector2(x,port.get_center().y),2.0,CREAM)
