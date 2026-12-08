@@ -7,6 +7,7 @@ signal toggle_pile
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const Market := preload("res://scripts/core/scratch_ticket_market.gd")
 const MatStyle := preload("res://scripts/ui/scratch_mat_style.gd")
 const INK := VisualStyle.WHITE
 const MUTED := VisualStyle.SOFT
@@ -84,6 +85,7 @@ func _add_label(parent: Control, label: Label, pixels: int, color: Color) -> voi
 
 
 var reduced_motion := false
+var market_run: RunState
 
 
 func inspect(row: Dictionary, from_global: Rect2, absent: bool, reduce_motion: bool) -> void:
@@ -121,13 +123,16 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	else:
 		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
 		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])
-		if row.foil and row.condition == "Untouched": lines.append("2× print value · 2× winning prizes")
+		if row.foil and row.condition == "Untouched": lines.append("Foil premium · 2× winning prizes")
 		if row.misprint: lines.append("Double-struck misprint")
 		lines.append(row.collection)
 		if row.condition == "Untouched" and not row.get("sal_trade", false):
 			lines.append("Face $%d  ·  Market $%d" % [row.face,row.value])
 		else:
 			lines.append("Face $%d" % row.face)
+	if market_run != null and not row.get("sal_trade",false) and int(row.get("value",0)) > 0:
+		if Paper.PRODUCTS.has(row.get("product","")) or row.get("condition","") == "Untouched":
+			lines.append(Market.Factors.description(market_run,row,Market.elapsed_minutes(market_run)))
 	attributes.text = "\n".join(lines)
 	talk.disabled = absent
 	talk.text = "Vince is away" if absent else "Talk to Vince"

@@ -141,6 +141,7 @@ func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> vo
 	for id: String in Cargo.Paper.Series.titles(str(item.series)):
 		definitions.append(Cargo.Paper.Series.definition(id))
 	var timestamps := {0: true}
+	Market.add_premium_ticks(_run, timestamps, 0, minute)
 	for row in Market.histories(_run, definitions):
 		for mark: Vector2 in row.samples:
 			timestamps[int(mark.x)] = true

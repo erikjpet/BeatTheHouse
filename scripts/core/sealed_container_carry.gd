@@ -28,6 +28,7 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
 		if bag.has("purchase_cash"): cargo[id].purchase_cash = bag.purchase_cash
 		if bag.has("collation"): cargo[id].collation = bag.collation
+		cargo[id].market_lot = Market.Factors.lot_id(bag)
 		if bag.get("bundle_pack", false): cargo[id].bundle_pack = true
 		loans.append(id)
 	run.narrative_flags[CARGO] = cargo
@@ -156,13 +157,14 @@ static func seal_broken(run: RunState, bag: Dictionary) -> bool:
 
 
 static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
+	minute = Market.elapsed_minutes(run) if minute < 0 else mini(minute,Market.elapsed_minutes(run))
 	var paper := 0
 	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
 	for title: String in titles:
 		var definition := Paper.Series.definition(title)
-		paper += Market.quote_at(run, definition, minute if minute >= 0 else Market.elapsed_minutes(run))
+		paper += Market.quote_at(run, definition, minute)
 	var average_print := float(paper) / maxi(1,titles.size())
-	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0)
+	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0) * Market.Factors.level(run,"foil",minute)
 	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)
 	var guarantee := foil_premium * (1.0-1.0/Paper.NATURAL_FOIL_ODDS)
 	if Paper.has_bundle_draw(bag) or bag.get("bundle_pack", false):
@@ -173,10 +175,10 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 	var grade := CollectionItemResolver.TIERS.find(str(pool.tier))
 	var item := 6 * (1 << maxi(0, grade))
 	match str(bag.get("product", "")):
-		"pack": return maxi(1,roundi(pack + (guarantee if bag.get("guaranteed_foil", false) else 0.0)))
+		"pack": return maxi(1,roundi((pack + (guarantee if bag.get("guaranteed_foil", false) else 0.0)) * Market.Factors.wrapper_multiplier(run,bag,minute)))
 		"bundle","booster":
 			var count := int(Paper.PRODUCTS[bag.product].packs)
-			return roundi(count*pack + item + (guarantee if bag.product=="booster" else 0.0))
+			return maxi(1,roundi((count*pack + item + (guarantee if bag.product=="booster" else 0.0)) * Market.Factors.wrapper_multiplier(run,bag,minute)))
 		"": return item
 	return 0
 
