@@ -434,6 +434,9 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 		var tier_label := str(marker.get("tier_label", str(marker.get("tier", "")).capitalize())).strip_edges()
 		choices.append({
 			"marker_id": marker_id,
+			"product": str(marker.get("product", "")),
+			"series": str(marker.get("series", "")),
+			"edition": str(marker.get("edition", "")),
 			"icon_path": {"pack": "res://assets/art/scratch_tickets/ticket_pack.webp", "bundle": "res://assets/art/scratch_tickets/bundle_sleeve.webp",
 				"booster": "res://assets/art/scratch_tickets/booster_liner.webp"}.get(marker.get("product", ""), "res://assets/art/items/bag.png"),
 			"display_name": display_name,

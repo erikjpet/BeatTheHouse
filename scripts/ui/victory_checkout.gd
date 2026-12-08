@@ -1,15 +1,15 @@
-extends Control
+extends "res://scripts/ui/victory_cashout_art.gd"
 
 signal claim_requested(kind: String, id: String)
 signal report_requested
 signal retry_requested
 
-const INK := Color("#102421")
-const FELT := Color("#163b34")
-const BRASS := Color("#e6ba70")
-const PAPER := Color("#fff0cf")
-const MINT := Color("#b3d5c6")
-const WINE := Color("#a6444c")
+const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
+const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
+enum Phase { OPEN, CHOOSE, SAVING, SEAL, RECEIPT, TEAR, DONE }
+const OPEN_TIME := 2.85
+const SEAL_TIME := 2.65
+const TEAR_TIME := 0.56
 
 var run_id := 0
 var receipt_open := false
@@ -17,102 +17,74 @@ var reduced := false
 var retry_needed := false
 var route := ""
 var prize := ""
+var detail := ""
 var selected: Dictionary = {}
-var buttons: Array[Button] = []
-var backdrop: Texture2D
-var desk := Rect2()
-var layout := VBoxContainer.new()
-var footer := BoxContainer.new()
-var header := HBoxContainer.new()
-var engraving := Control.new()
-var heading := Label.new()
-var prize_label := Label.new()
-var detail := Label.new()
-var prompt := Label.new()
-var scroller := ScrollContainer.new()
-var options := GridContainer.new()
-var slip := Label.new()
-var action := Button.new()
-var motion: Tween
-var reveal := 1.0
-var stamp := 0.0
+var stock: Array[Dictionary] = []
+var phase := Phase.OPEN
+var elapsed := 0.0
+var page := 0
+var keyboard := false
+var cursor := ""
+var down := ""
+var pointer := Vector2.ZERO
+var origin := Vector2.ZERO
+var dragging := false
+var message := ""
+var placed := 1.0
+var deal := 1.0
+var flight_from := Vector2.ZERO
+var sound := Foley.new()
+var row := Rect2()
+var pocket := Rect2()
+var bond := Rect2()
+var receipt := Rect2()
+var per_page := 4
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(layout)
-	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layout.add_theme_constant_override("separation", 12)
-	layout.add_child(header)
-	header.add_theme_constant_override("separation", 15)
-	header.add_child(engraving)
-	engraving.clip_contents = true
-	engraving.draw.connect(_draw_engraving)
-	var caption := VBoxContainer.new()
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(caption)
-	_label(caption, heading, 26, PAPER)
-	_label(caption, prize_label, 20, BRASS)
-	_label(caption, detail, 13, MINT)
-	_label(layout, prompt, 16, PAPER)
-	layout.add_child(scroller)
-	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroller.follow_focus = true
-	scroller.add_child(options)
-	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	options.add_theme_constant_override("h_separation", 8)
-	options.add_theme_constant_override("v_separation", 6)
-	layout.add_child(footer)
-	footer.add_theme_constant_override("separation", 8)
-	_label(footer, slip, 15, INK)
-	slip.add_theme_stylebox_override("normal", _box(PAPER, BRASS))
-	slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(action)
-	action.custom_minimum_size = Vector2(168, 40)
-	action.add_theme_stylebox_override("normal", _box(Color("#344f40"), BRASS))
-	action.pressed.connect(_activate)
-	resized.connect(_arrange)
-	_arrange()
+	mouse_filter = MOUSE_FILTER_STOP
+	focus_mode = FOCUS_ALL
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	clip_contents = true
+	accessibility_name = "Victory cashout table"
+	prepare_plates()
+	add_child(sound)
+	resized.connect(_layout)
+	mouse_exited.connect(func():
+		if not keyboard and down.is_empty():
+			cursor = ""
+			queue_redraw())
+	_layout()
 
 
-func _label(parent: Control, label: Label, point_size: int, ink: Color) -> void:
-	parent.add_child(label)
-	label.add_theme_font_size_override("font_size", point_size)
-	label.add_theme_color_override("font_color", ink)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-
-func _box(fill: Color, edge: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = edge
-	box.set_border_width_all(1)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 5
-	box.content_margin_bottom = 5
-	return box
-
-
-func _arrange() -> void:
-	var compact := size.x < 600 or size.y < 420
-	var padding := 12.0 if compact else 23.0
-	var width := minf(size.x - (8.0 if compact else 50.0), 860)
-	options.columns = 1 if size.x < 610 else 2
-	footer.vertical = size.x < 575
-	engraving.custom_minimum_size = Vector2(94, 64) if compact else Vector2(208, 117)
-	var rows := ceili(float(buttons.size()) / options.columns)
-	var content_height := (206 if compact else 255) + (0 if receipt_open else mini(rows, 4) * 58)
-	if footer.vertical: content_height += 48
-	var height := minf(size.y - (8.0 if compact else 42.0), content_height + padding * 2)
-	desk = Rect2(((size - Vector2(width, height)) * 0.5).floor(), Vector2(width, height))
-	layout.offset_left = desk.position.x + padding
-	layout.offset_right = -layout.offset_left
-	layout.offset_top = desk.position.y + padding
-	layout.offset_bottom = -layout.offset_top
-	engraving.queue_redraw()
+func _layout() -> void:
+	if size.x <= 0 or size.y <= 0: return
+	var ratio := size.aspect()
+	if ratio >= 1.53:
+		field = Vector2(1000,576)
+		bond = Rect2(46,98,444,211)
+		pocket = Rect2(566,94,374,203)
+		row = Rect2(67,369,866,157)
+		per_page = 4
+	elif ratio >= 1.12:
+		field = Vector2(740,516)
+		bond = Rect2(29,91,339,164)
+		pocket = Rect2(419,80,284,175)
+		row = Rect2(48,314,644,153)
+		per_page = 3
+	else:
+		field = Vector2(500,730)
+		bond = Rect2(26,86,344,164)
+		pocket = Rect2(168,247,298,159)
+		row = Rect2(38,480,424,183)
+		per_page = 2
+	var unit := minf(size.x/field.x,size.y/field.y)
+	board = Transform2D(0,Vector2.ONE*unit,0,(size-field*unit)*0.5)
+	var w := minf(500,field.x-64)
+	receipt = Rect2((field.x-w)*0.5,field.y*0.16,w,field.y*0.70)
+	page = clampi(page,0,_pages()-1)
+	if keyboard and cursor.begins_with("card/"):
+		page = floori(float(int(cursor.get_slice("/",1))) / per_page)
 	queue_redraw()
 
 
@@ -121,197 +93,490 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 	run_id = owner_id
 	route = ending
 	reduced = reduce_motion
-	match route:
-		RunState.CREW_HEIST_ROUTE: heading.text = "The crew made it out"
-		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID: heading.text = "Linda signed your card"
-		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: heading.text = "You walked out of Rourke’s room"
-		_: heading.text = "You beat the House"
-	prize = str(reward.get("prize", ""))
-	prize_label.text = "Ending prize   •   " + prize if not prize.is_empty() else "Victory"
-	detail.text = str(reward.get("detail", ""))
+	prize = str(reward.get("prize",""))
+	detail = str(reward.get("detail",""))
+	if not fresh and receipt_open: return
+	stock.clear()
+	for offer: Dictionary in offered:
+		var texture: Texture2D
+		var product := str(offer.get("product",""))
+		if product in ["booster","bundle","pack"]:
+			var print_set := PrintArt.print_for(offer)
+			match product:
+				"booster": texture = print_set.lid
+				"bundle": texture = print_set.sleeve
+				"pack": texture = print_set.single_pack
+		stock.append(_stock_entry("offer",str(offer.marker_id),offer,texture))
+	for item: Dictionary in carried:
+		stock.append(_stock_entry("hand",str(item.id),item,null))
 	if fresh:
-		var path := "res://assets/art/environments/punchline_back_room.png" if route == RunState.CREW_HEIST_ROUTE else "res://assets/art/environments/grand_casino.png"
-		backdrop = load(path)
-		receipt_open = false
+		page = 0
 		selected = {}
-		_animate(false)
-	if receipt_open:
-		return
-	for child in options.get_children():
-		options.remove_child(child)
-		child.queue_free()
-	buttons.clear()
-	prompt.text = "Choose one keepsake to take home"
-	for row: Dictionary in offered:
-		_add_option("offer", str(row.marker_id), str(row.display_name), "House offer · %s" % row.tier_label, str(row.get("icon_path", "")), "%s · %s" % [row.collection_name, row.get("contents", "")])
-	for row: Dictionary in carried:
-		_add_option("hand", str(row.id), str(row.display_name), "From your hand", str(row.icon_path), str(row.detail))
-	scroller.show()
-	_arrange()
-	var available := ready_to_claim and not buttons.is_empty()
-	retry_needed = not available
-	action.text = "Bring this home" if available else "Retry settlement"
-	action.disabled = available and selected.is_empty()
-	slip.text = _slip_text() if available else "Your rewards are waiting for the completed run to save."
-	if fresh and visible:
-		var first := buttons.front() as Button if available else action
-		first.grab_focus.call_deferred()
-
-
-func _add_option(kind: String, id: String, title: String, source: String, icon_path: String, description: String) -> void:
-	var button := Button.new()
-	button.toggle_mode = true
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.text = title + "\n" + source
-	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.tooltip_text = title + "\n" + source + "\n" + description
-	button.add_theme_font_size_override("font_size", 14)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 50
-	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
-		button.icon = load(icon_path)
-		button.add_theme_constant_override("icon_max_width", 42)
-	button.add_theme_stylebox_override("normal", _box(INK, Color("#497365")))
-	button.add_theme_stylebox_override("pressed", _box(Color("#375543"), BRASS))
-	button.add_theme_stylebox_override("hover", _box(Color("#234d42"), MINT))
-	button.set_pressed_no_signal(selected.get("kind") == kind and selected.get("id") == id)
-	button.pressed.connect(func():
-		selected = {"kind": kind, "id": id, "title": title}
-		for candidate in buttons:
-			candidate.set_pressed_no_signal(candidate == button)
-		slip.text = _slip_text()
-		if not retry_needed:
-			action.disabled = false)
-	options.add_child(button)
-	buttons.append(button)
-
-
-func _slip_text() -> String:
-	var kept := str(selected.get("title", "Choose a keepsake"))
-	return "Going home   •   " + (prize + "  +  " + kept if not prize.is_empty() else kept)
-
-
-func _activate() -> void:
-	if receipt_open:
-		report_requested.emit()
-	elif retry_needed:
-		retry_requested.emit()
+		message = ""
+		receipt_open = false
+		phase = Phase.CHOOSE if reduced else Phase.OPEN
+		elapsed = 0.0
+		placed = 1.0
+		deal = 1.0
+		down = ""
+		dragging = false
+		cursor = ""
+		keyboard = false
+		if not reduced: _cue(Foley.TAB_FREE)
+		grab_focus.call_deferred()
 	elif not selected.is_empty():
-		action.disabled = true
-		claim_requested.emit(str(selected.kind), str(selected.id))
+		if not stock.any(func(item): return _same_item(item,selected)):
+			selected = {}
+	retry_needed = not ready_to_claim or stock.is_empty()
+	if retry_needed:
+		message = "Your payout is waiting to save."
+	elif not fresh:
+		message = ""
+		if phase == Phase.SAVING: phase = Phase.CHOOSE
+	_layout()
+	_describe()
 
 
-func show_error(message: String) -> void:
-	slip.text = message
-	action.disabled = false
+func _stock_entry(kind: String, id: String, data: Dictionary, texture: Texture2D) -> Dictionary:
+	var path := str(data.get("icon_path",""))
+	if texture == null and not path.is_empty() and ResourceLoader.exists(path):
+		texture = load(path)
+	return {"kind":kind,"id":id,"title":str(data.display_name),"texture":texture,
+		"detail":str(data.get("contents",data.get("detail","")))}
+
+
+func _same_item(a: Dictionary, b: Dictionary) -> bool:
+	return a.get("kind")==b.get("kind") and a.get("id")==b.get("id")
+
+
+func _pages() -> int:
+	return maxi(1,ceili(float(stock.size())/per_page))
+
+
+func _turn_page(direction: int) -> void:
+	var next := clampi(page+direction,0,_pages()-1)
+	if next==page: return
+	page = next
+	deal = 1.0 if reduced else 0.0
+	if keyboard: cursor = "card/%d" % (page*per_page)
+	_cue(Foley.SLIP)
+	_describe()
+	queue_redraw()
+
+
+func _choose(index: int, start: Vector2) -> void:
+	if phase!=Phase.CHOOSE or index<0 or index>=stock.size(): return
+	selected = stock[index]
+	flight_from = start
+	placed = 1.0 if reduced else 0.0
+	message = ""
+	_cue(Foley.SLEEVE_FREE)
+	if keyboard: cursor = "seal"
+	_describe()
+	queue_redraw()
+
+
+func _activate(target: String) -> void:
+	match phase:
+		Phase.OPEN:
+			phase = Phase.CHOOSE
+			elapsed = 0.0
+			cursor = "card/0" if keyboard and not stock.is_empty() else ""
+		Phase.CHOOSE:
+			if target.begins_with("card/"):
+				var index := int(target.get_slice("/",1))
+				_choose(index,_card_rect(index).get_center())
+			elif target == "back": _turn_page(-1)
+			elif target == "next": _turn_page(1)
+			elif target == "seal":
+				if retry_needed:
+					retry_requested.emit()
+				elif not selected.is_empty():
+					phase = Phase.SAVING
+					claim_requested.emit(str(selected.kind),str(selected.id))
+		Phase.SEAL:
+			_finish_seal()
+		Phase.RECEIPT:
+			if target == "tear":
+				phase = Phase.TEAR
+				elapsed = 0.0
+				_cue(Foley.RELEASE)
+				if reduced: _finish_tear()
+	_describe()
+	queue_redraw()
+
+
+func _finish_tear() -> void:
+	phase = Phase.DONE
+	report_requested.emit()
+
+
+func show_error(text: String) -> void:
+	phase = Phase.CHOOSE
+	message = text
+	cursor = "seal"
+	_describe()
+	queue_redraw()
 
 
 func show_receipt(kept: String) -> void:
 	receipt_open = true
+	# Keep the identity and artwork of the durable claim on recovery.
+	if not selected.is_empty() and (kept==str(selected.title) or kept.begins_with(str(selected.title)+":")):
+		kept = str(selected.title)
+	else:
+		selected = {}
+		for item in stock:
+			if kept == str(item.title) or kept.begins_with(str(item.title)+":"):
+				selected = item.duplicate()
+				kept = str(item.title)
+				break
 	selected["title"] = kept
-	scroller.hide()
-	_arrange()
-	prompt.text = "Stored at home"
-	slip.text = _slip_text()
-	action.text = "Open run report"
-	action.disabled = false
-	action.grab_focus()
-	_animate(true)
+	placed = 1
+	phase = Phase.SEAL
+	elapsed = 0.0
+	down = ""
+	dragging = false
+	message = ""
+	_cue(Foley.SLIP)
+	if reduced: _finish_seal()
+	_describe()
+	queue_redraw()
+
+
+func _finish_seal() -> void:
+	phase = Phase.RECEIPT
+	elapsed = 0.0
+	cursor = "tear" if keyboard else ""
+	_cue(Foley.FOIL_PRINT)
+	_describe()
 
 
 func reset() -> void:
 	run_id = 0
 	receipt_open = false
-	scroller.show()
-	if motion: motion.kill()
+	down = ""
+	cursor = ""
+	dragging = false
+	if sound.is_node_ready(): sound.silence()
 	hide()
 
 
-func _animate(sealing: bool) -> void:
-	if motion: motion.kill()
-	reveal = 1.0 if reduced or sealing else 0.0
-	stamp = 1.0 if reduced and sealing else 0.0
-	engraving.queue_redraw()
-	if reduced: return
-	motion = create_tween()
-	motion.tween_method(func(t: float):
-		if sealing: stamp = t
-		else: reveal = t
-		engraving.queue_redraw(), 0.0, 1.0, 0.65 if sealing else 1.15)
+func _cue(clip: AudioStreamWAV) -> void:
+	if sound.is_node_ready() and is_visible_in_tree(): sound.tap(clip,-12.5)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or run_id==0: return
+	var previous := elapsed
+	elapsed += delta
+	match phase:
+		Phase.OPEN:
+			if previous<0.58 and elapsed>=0.58:
+				_cue(Foley.LID_STOP if route==RunState.CREW_HEIST_ROUTE else Foley.SLEEVE_FREE)
+			if previous<1.33 and elapsed>=1.33:
+				_cue(Foley.FOIL_PRINT if route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID else Foley.LAND)
+			if elapsed>=OPEN_TIME:
+				_activate("spread")
+		Phase.SEAL:
+			if previous<0.73 and elapsed>=0.73: _cue(Foley.TOOTH)
+			if previous<1.47 and elapsed>=1.47: _cue(Foley.LID_STOP)
+			if previous<1.95 and elapsed>=1.95: _cue(Foley.SLIP)
+			if elapsed>=SEAL_TIME: _finish_seal()
+		Phase.TEAR:
+			if elapsed>=TEAR_TIME:
+				_finish_tear()
+				return
+		Phase.CHOOSE:
+			if placed>=1 and deal>=1: return
+			var before := placed
+			placed = minf(1,placed+delta/0.44)
+			deal = minf(1,deal+delta/0.32)
+			if before<1 and placed>=1: _cue(Foley.LAND)
+		_:
+			return
+	queue_redraw()
+
+
+func _heading() -> String:
+	match route:
+		RunState.CREW_HEIST_ROUTE: return "The crew made it out."
+		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID: return "Linda’s gold signature."
+		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: return "Rourke pays out."
+		_: return "You beat the House."
+
+
+func _card_rect(index: int) -> Rect2:
+	var first := page*per_page
+	var n := maxi(1,mini(per_page,stock.size()-first))
+	var w := minf(206,(row.size.x-15*(per_page-1))/per_page)
+	var left := row.get_center().x-(w*n+15*(n-1))*0.5
+	return Rect2(left+(index-first)*(w+15),row.position.y,w,row.size.y)
+
+
+func _page_tab(forward: bool) -> Rect2:
+	var w := maxf(34,row.position.x-15)
+	return Rect2(field.x-w-8 if forward else 8.0, row.get_center().y-31,w,62)
+
+
+func _target(at: Vector2) -> String:
+	match phase:
+		Phase.OPEN, Phase.SEAL: return "spread"
+		Phase.RECEIPT: return "tear" if receipt.grow(8).has_point(at) else ""
+		Phase.CHOOSE:
+			if pocket.grow(5).has_point(at) and (retry_needed or not selected.is_empty()): return "seal"
+			for index in range(page*per_page,mini(stock.size(),(page+1)*per_page)):
+				if _card_rect(index).grow(4).has_point(at): return "card/%d" % index
+			if page>0 and _page_tab(false).has_point(at): return "back"
+			if page+1<_pages() and _page_tab(true).has_point(at): return "next"
+	return ""
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		pointer = board.affine_inverse()*event.position
+		keyboard = false
+		cursor = _target(pointer)
+		if event is InputEventMouseMotion:
+			if down.begins_with("card/") and pointer.distance_to(origin)>8: dragging = true
+		elif event is InputEventMouseButton:
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and event.pressed and phase==Phase.CHOOSE:
+				_turn_page(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+			elif event.button_index==MOUSE_BUTTON_LEFT:
+				if event.canceled:
+					down = ""
+					dragging = false
+				elif event.pressed:
+					grab_focus()
+					down = cursor
+					origin = pointer
+				else:
+					var was := down
+					down = ""
+					if dragging:
+						if pocket.grow(12).has_point(pointer): _choose(int(was.get_slice("/",1)),pointer)
+						elif absf(pointer.x-origin.x)>70: _turn_page(1 if pointer.x<origin.x else -1)
+					elif was=="tear" and pointer.y-origin.y>18: _activate("tear")
+					elif not was.is_empty() and was==cursor: _activate(was)
+					dragging = false
+		mouse_default_cursor_shape = CURSOR_DRAG if dragging else (CURSOR_POINTING_HAND if not cursor.is_empty() else CURSOR_ARROW)
+		queue_redraw()
+		accept_event()
+	elif event.is_pressed() and not event.is_echo():
+		keyboard = true
+		if event.is_action_pressed("ui_accept"):
+			if cursor.is_empty() and phase==Phase.CHOOSE: _navigate(1)
+			_activate("tear" if phase==Phase.RECEIPT else cursor)
+		elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_focus_prev"):
+			_navigate(-1)
+		elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_focus_next"):
+			_navigate(1)
+		else: return
+		accept_event()
+
+
+func _navigate(direction: int) -> void:
+	if phase!=Phase.CHOOSE: return
+	var count := stock.size()
+	var total := count + int(not selected.is_empty() or retry_needed)
+	if total==0: return
+	var index := -1 if direction>0 else 0
+	if cursor.begins_with("card/"): index = int(cursor.get_slice("/",1))
+	elif cursor=="seal": index = count
+	index = posmod(index+direction,total)
+	cursor = "seal" if index==count else "card/%d" % index
+	if index<count:
+		var next := floori(float(index)/per_page)
+		if next!=page: _turn_page(next-page)
+		cursor = "card/%d" % index
+	_describe()
+	queue_redraw()
+
+
+func _describe() -> void:
+	var parts := PackedStringArray([_heading(),prize])
+	if not message.is_empty(): parts.append(message)
+	if phase==Phase.RECEIPT: parts.append("Stored at home. Tear off the run report.")
+	elif phase==Phase.CHOOSE:
+		parts.append("Choose one keepsake.")
+		if cursor.begins_with("card/"):
+			var index := int(cursor.get_slice("/",1))
+			if index>=0 and index<stock.size(): parts.append(str(stock[index].title))
+		if not selected.is_empty(): parts.append("In the envelope: "+str(selected.title)+". Seal for home.")
+	accessibility_description = " ".join(parts)
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	if backdrop != null and size.x > 0 and size.y > 0:
-		var scale_factor := maxf(size.x / backdrop.get_width(), size.y / backdrop.get_height())
-		var extent := backdrop.get_size() * scale_factor
-		draw_texture_rect(backdrop, Rect2((size-extent)*0.5, extent), false, Color(0.55,0.55,0.61))
-	if desk.size.x <= 0: return
-	draw_rect(Rect2(desk.position+Vector2(5, 7), desk.size), Color(0.015,0.012,0.022,0.8))
-	draw_rect(desk, Color("#413328"))
-	draw_rect(desk.grow(-3), BRASS, false, 1)
-	draw_rect(desk.grow(-6), FELT)
-	for x: float in [desk.position.x + 9, desk.end.x - 9]:
-		for y: float in [desk.position.y + 9, desk.end.y - 9]:
-			draw_circle(Vector2(x, y), 2, BRASS)
+	if props.is_empty() or run_id==0: return
+	_table()
+	var open := clampf(elapsed/OPEN_TIME,0,1) if phase==Phase.OPEN else 1.0
+	var spread := smoothstep(0.65,1.0,open)
+	var sealed := clampf(elapsed/SEAL_TIME,0,1) if phase==Phase.SEAL else (1.0 if receipt_open else 0.0)
+	var receipt_mix := smoothstep(0.64,1.0,sealed)
+	if receipt_mix<1:
+		var away := smoothstep(0.52,0.87,sealed)
+		var top := Vector2(0,-field.y*away)
+		var font_size := 38 if field.x>750 else 31
+		_ink("BEAT THE HOUSE   /   VICTORY CASHOUT",top+Vector2(31,33),field.x-62,12,BRASS)
+		_ink(_heading(),top+Vector2(30,72),field.x-60,font_size,CREAM,false,true)
+		var intro_width := minf(field.x-70,640)
+		var intro_size := Vector2(intro_width,intro_width*214/450)
+		var intro_at := Vector2(field.x*0.5,field.y*0.53)
+		var intro := Rect2(intro_at-intro_size*0.5,intro_size)
+		var stage := Rect2(intro.position.lerp(bond.position,spread)+top,intro.size.lerp(bond.size,spread))
+		if spread>0:
+			_draw_stock(spread,sealed)
+			var envelope := Rect2(pocket.position+Vector2(field.x*(1-spread),0.0)+top,pocket.size)
+			_envelope(envelope,str(selected.get("title","")) if placed>0.43 else "",smoothstep(0.29,0.48,sealed),
+				cursor=="seal",not selected.is_empty() and not retry_needed)
+			if retry_needed:
+				_ink("Retry payout",envelope.position+Vector2(0,envelope.size.y-6),envelope.size.x,17,CREAM,true,true)
+			if phase==Phase.CHOOSE and placed<1 and not selected.is_empty():
+				_flying_choice()
+			if dragging and down.begins_with("card/"):
+				var index := int(down.get_slice("/",1))
+				if index>=0 and index<stock.size():
+					_stock_card(Rect2(pointer-Vector2(68,57),Vector2(136,114)),stock[index],false,true,0.07)
+			if sealed>0:
+				_press_stamp(envelope,sealed)
+		_prize_plate(stage,route,prize,smoothstep(0.03,0.62,open),smoothstep(0.22,0.45,sealed))
+		if sealed>0 and sealed<0.45:
+			_bank_prize(sealed)
+		if phase==Phase.OPEN and open<0.64:
+			_ink("Tap to lay out the keepsakes",Vector2(0,field.y-33),field.x,15,PAPER,true)
+		if phase==Phase.CHOOSE and not message.is_empty():
+			var line := Rect2(22,field.y-42,field.x-44,32)
+			draw_rect(line,INK)
+			_wrapped(message,line.grow(-4),15,CREAM,2,true)
+	if receipt_mix>0:
+		_draw_receipt(receipt_mix)
 
 
+func _draw_stock(spread: float, sealed: float) -> void:
+	var retire := smoothstep(0.03,0.5,sealed)
+	var y := row.position.y-24
+	var visible_spread := spread*(1-retire)
+	if visible_spread<0.1: return
+	_ink("Choose one keepsake",Vector2(row.position.x,y),row.size.x,25,Color(CREAM,visible_spread),false,true)
+	if _pages()>1:
+		var page_label := "%d / %d" % [page+1,_pages()]
+		_ink(page_label,Vector2(row.end.x-66,y),66,15,BRASS,true)
+	draw_line(Vector2(row.position.x,y+8),Vector2(row.end.x,y+8),Color(BRASS,visible_spread*0.6),1)
+	var first := page*per_page
+	for i in range(first,mini(stock.size(),first+per_page)):
+		var item: Dictionary = stock[i]
+		var rect := _card_rect(i)
+		var index := i-first
+		var t := smoothstep(index*0.055,0.78+index*0.055,minf(spread,deal))
+		var dealt := Vector2(field.x*0.5-rect.size.x/2,field.y+rect.size.y)
+		rect.position = dealt.lerp(rect.position,t)
+		rect.position += Vector2((rect.get_center().x-field.x*0.5)*retire,field.y*0.65*retire)
+		var key := "card/%d" % i
+		var is_selected := _same_item(item,selected)
+		var focus := key==cursor and not dragging
+		rect.position.y -= 4 if is_selected or focus else 0
+		_stock_card(rect,item,is_selected,focus,lerpf(-0.18,(-0.014 if index%2==0 else 0.012),t))
+	if _pages()>1 and spread>0.9:
+		for forward: bool in [false,true]:
+			if (forward and page+1>=_pages()) or (not forward and page==0): continue
+			var tab := _page_tab(forward)
+			_paper(tab,BRASS if cursor==("next" if forward else "back") else PAPER)
+			var dir := 1 if forward else -1
+			var c := tab.get_center()
+			draw_polyline(PackedVector2Array([c+Vector2(-4*dir,-7),c+Vector2(4*dir,0),c+Vector2(-4*dir,7)]),INK,2.5)
+	if phase==Phase.CHOOSE and message.is_empty():
+		var hint := "← →  Browse     Enter  Choose or seal" if keyboard else "Tap a keepsake or slide it into the envelope."
+		_ink(hint,Vector2(21,field.y-21),field.x-42,14,PAPER,true)
 
-func _draw_engraving() -> void:
-	var scale_factor := minf(engraving.size.x / 156.0, engraving.size.y / 88.0)
-	if scale_factor <= 0: return
-	engraving.draw_set_transform((engraving.size - Vector2(156, 88) * scale_factor) * 0.5, 0, Vector2.ONE * scale_factor)
-	engraving.draw_rect(Rect2(1, 1, 154, 86), INK)
-	engraving.draw_rect(Rect2(3, 3, 150, 82), BRASS, false, 1)
-	match route:
-		RunState.CREW_HEIST_ROUTE:
-			# The vault wheel turns and the brass door slides off the bullion.
-			for i in 3:
-				var x := 44 + (i % 2) * 31 + (15 if i == 2 else 0)
-				var y := 50 - (17 if i == 2 else 0)
-				engraving.draw_colored_polygon(PackedVector2Array([Vector2(x,y),Vector2(x+6,y-12),Vector2(x+25,y-12),Vector2(x+30,y)]), BRASS)
-				engraving.draw_line(Vector2(x+7,y-11),Vector2(x+24,y-11), PAPER, 2)
-			# On collection the gold coins drop into the velvet counting tray.
-			if stamp > 0:
-				engraving.draw_rect(Rect2(61, 65, 57, 5), Color("#825d37"))
-				for coin in 4:
-					var fall := smoothstep(0.09 * coin, 0.56 + 0.09 * coin, stamp)
-					var coin_at := Vector2(67 + 13 * coin, lerpf(40, 61, fall) - 11 * sin(PI * fall))
-					engraving.draw_circle(coin_at, 5, BRASS)
-					engraving.draw_line(coin_at - Vector2(0, 3), coin_at + Vector2(0, 2), INK, 1)
-			var hub := Vector2(77 - 52 * smoothstep(0.22, 0.95, reveal), 42)
-			engraving.draw_circle(hub, 26, Color("#3e5550"))
-			engraving.draw_arc(hub, 24, 0, TAU, 32, MINT, 2)
-			for i in 5:
-				var spoke := Vector2.RIGHT.rotated(TAU * i / 5.0 + reveal * 2.5)
-				engraving.draw_line(hub + spoke * 4, hub + spoke * 17, BRASS, 3)
-		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
-			# Edge-on lacquer turns into a signed player's card.
-			var width := lerpf(5, 93, absf(cos(reveal * PI)))
-			var card := Rect2(78-width/2, 20 - sin(reveal*PI)*8, width, 46)
-			engraving.draw_rect(card, BRASS if reveal >= 0.5 else WINE)
-			if width > 38:
-				engraving.draw_rect(card.grow(-4), INK, false, 1)
-				engraving.draw_string(ThemeDB.fallback_font, card.position+Vector2(9,19), "GRAND", HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
-				var pen := card.position+Vector2(12,32)
-				# Linda signs only when the player hands over the claim slip.
-				engraving.draw_line(pen + Vector2(0, 4), pen + Vector2(width * 0.55, 4), Color("#9c7139"), 1)
-				for i in ceili(7 * smoothstep(0, 0.69, stamp)):
-					engraving.draw_line(pen+Vector2(i*4,sin(i*2.0)*3),pen+Vector2((i+1)*4,sin((i+1)*2.0)*3),INK,1.5)
-		_:
-			# Three columns slide across the felt and stack at the rail.
-			for i in 12:
-				var land := smoothstep(float(i)*0.042, 0.52+float(i)*0.042, reveal)
-				var at := Vector2(42 + (i%3)*34 + 30*(1-land), 65-floori(i/3.0)*7 - (1-land)*48)
-				var rake := smoothstep(0.08 * (i % 3), 0.68 + 0.08 * (i % 3), stamp)
-				at = at.lerp(Vector2(66 + (i % 2) * 30, 69 - floori(i / 2.0) * 6), rake)
-				var color := WINE if i%3 == 1 else Color("#438e83")
-				engraving.draw_rect(Rect2(at-Vector2(13,5),Vector2(26,7)), color)
-				engraving.draw_line(at-Vector2(11,5), at+Vector2(11,-5), PAPER, 2)
-				for notch in [-8, 0, 8]:
-					engraving.draw_rect(Rect2(at+Vector2(notch,-3),Vector2(3,4)), BRASS)
-	if stamp > 0:
-		var center := Vector2(115, lerpf(-14, 59, ease(minf(1,stamp*1.8), 2)))
-		engraving.draw_circle(center, 17, WINE)
-		engraving.draw_arc(center, 14, 0, TAU, 24, PAPER, 1.5)
-		engraving.draw_polyline(PackedVector2Array([center+Vector2(-7,0), center+Vector2(-2,5), center+Vector2(8,-6)]), PAPER, 3)
+
+func _flying_choice() -> void:
+	var t := smoothstep(0,1,placed)
+	var end := pocket.position+pocket.size*Vector2(0.5,0.35)
+	var center := flight_from.lerp(end,t)-Vector2(0,sin(PI*t)*48)
+	var extent := Vector2(112,84).lerp(Vector2(39,26),t)
+	if placed<0.92:
+		_space(Rect2(center-extent*0.5,extent),Vector2(112,84),-sin(PI*t)*0.16)
+		_paper(Rect2(0,0,112,84),CREAM)
+		draw_rect(Rect2(5,5,102,74),WINE,false,1.5)
+		_image(selected.get("texture"),Rect2(12,9,88,66))
+		draw_set_transform_matrix(board)
+
+
+func _bank_prize(t: float) -> void:
+	var start := bond.position+bond.size*Vector2(0.25,0.5)
+	var end := pocket.position+pocket.size*Vector2(0.48,0.33)
+	var is_card := route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID
+	var is_duel := route==RunState.GRAND_CASINO_SHOWDOWN_ROUTE
+	var texture: Texture2D = props.players_card if is_card else (props.chip_rack if is_duel else props.bullion)
+	for i in (1 if is_card else 3):
+		var fly := clampf((t-i*0.047)/0.29,0,1)
+		if fly<=0 or fly>=1: continue
+		var glide := smoothstep(0,1,fly)
+		var at := start.lerp(end,glide)
+		at.y -= sin(PI*fly)*(60 if is_card else 40+i*13)
+		var extent := Vector2(97,70).lerp(Vector2(40,30),glide)
+		if is_card: extent.x *= maxf(0.09,absf(cos(TAU*glide)))
+		var rotation := sin(PI*glide)*(-0.18 if is_card else 0.38)
+		_space(Rect2(at-extent*0.5,extent),Vector2(100,72),rotation)
+		_image(texture,Rect2(0,0,100,72))
+		draw_set_transform_matrix(board)
+
+
+func _press_stamp(envelope: Rect2, t: float) -> void:
+	if t<0.39 or t>0.72: return
+	var crush := smoothstep(0.39,0.56,t)
+	var lift := smoothstep(0.60,0.72,t)
+	var at := envelope.position+envelope.size*Vector2(0.85,0.73)
+	var height := envelope.size.y*0.66
+	at.y -= (1-crush+lift)*height*0.85
+	_image(props.stamp,Rect2(at.x-height*0.39,at.y-height,height*0.78,height),Color(1,1,1,crush*(1-lift)))
+
+
+func _draw_receipt(amount: float) -> void:
+	var tear := clampf(elapsed/TEAR_TIME,0,1) if phase==Phase.TEAR else 0.0
+	var pull := clampf((pointer.y-origin.y)/75.0,0,1) if down=="tear" else 0.0
+	var r := receipt
+	var feed := smoothstep(0,1,amount)
+	# The docket feeds out beneath the fixed brass slot. Its moving sheet is
+	# clipped to the mouth by covering the unfed portion with the tabletop.
+	var line_y := r.position.y
+	var port := Rect2(r.position-Vector2(12,11),Vector2(r.size.x+24,19))
+	draw_rect(port.grow(4),SHADOW)
+	draw_rect(port,BRASS)
+	draw_rect(port.grow(-4),INK)
+	var paper_height := r.size.y*feed
+	var feed_offset := r.size.y-paper_height
+	var tail := r.position.y+paper_height
+	var paper := Rect2(r.position+Vector2(0,5),Vector2(r.size.x,maxf(0,paper_height-5)))
+	if paper.size.y<2: return
+	_paper(paper,PAPER)
+	var y := line_y-feed_offset
+	var x := r.position.x
+	var w := r.size.x
+	var h := r.size.y
+	# Only the lines which have passed the printer mouth are visible.
+	if y+h*0.12>line_y+27:
+		_ink("HOUSE CASHIER",Vector2(x+20,y+h*0.12),w-40,15,WINE,true)
+	if y+h*0.25>line_y+30:
+		_ink("Paid in full",Vector2(x+20,y+h*0.25),w-40,36,INK,true,true)
+	if y+h*0.32>line_y+8: _rule(y+h*0.32,x+19,x+w-19,WINE)
+	var rows := [[0.39,"ENDING PRIZE",prize],[0.60,"STORED KEEPSAKE",selected.get("title","")]]
+	for entry: Array in rows:
+		var baseline := y+h*float(entry[0])
+		if baseline<line_y+24: continue
+		_ink(str(entry[1]),Vector2(x+25,baseline),w-50,12,WINE)
+		_wrapped(str(entry[2]),Rect2(x+25,baseline+3,w-50,h*0.13),23,INK,2,false,true)
+	var seam := y+h*0.79
+	if seam>line_y+6:
+		_rule(seam,x+2,x+w-2,WINE,8)
+		var tug := (tear*tear)*field.y*0.8+pull*9
+		var stub := Rect2(x,seam+tug,w,h*0.21)
+		if tug>0:
+			draw_rect(Rect2(x,seam+1,w,maxf(0,tail-seam)),Color("#32453e"))
+		_paper(stub,BRASS if cursor=="tear" else CREAM)
+		_rule(stub.position.y+2,x+2,x+w-2,WINE,8)
+		_ink("Tear off run report   ↓",Vector2(x+10,stub.get_center().y+7),w-20,21,INK,true,true)
+		if tear==0:
+			for i in 6:
+				draw_line(Vector2(x+18+i*4,stub.position.y+12),Vector2(x+18+i*4,stub.end.y-10),Color("#95785d"),1 if i%2==0 else 2)
+	draw_set_transform_matrix(board)

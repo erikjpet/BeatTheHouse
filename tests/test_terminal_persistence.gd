@@ -40,6 +40,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
+		failure = _check_envelope_handoff()
+	if failure.is_empty():
 		failure = _check_profile_recovery(app)
 	if failure.is_empty():
 		failure = _check_blackjack_autosave_frame_spacing(app)
@@ -51,6 +53,32 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_envelope_handoff() -> String:
+	var mat := preload("res://scripts/ui/victory_checkout.gd").new()
+	root.add_child(mat)
+	var claims: Array = []
+	var reports: Array = []
+	mat.claim_requested.connect(func(kind, id): claims.append([kind,id]))
+	mat.report_requested.connect(func(): reports.append(true))
+	mat.present(17, RunState.CREW_HEIST_ROUTE, {"prize":"74 gold"},
+		[{"marker_id":"house", "display_name":"House bag"}], [{"id":"pencil", "display_name":"Ledger pencil"}], true, true)
+	mat._activate("seal")
+	mat._activate("card/0")
+	mat._activate("card/1")
+	mat._activate("seal")
+	mat._activate("seal")
+	mat._activate("tear")
+	var success := claims == [["hand","pencil"]] and reports.is_empty()
+	mat.show_error("Try again")
+	mat._activate("seal")
+	mat.show_receipt("Ledger pencil")
+	mat._activate("tear")
+	mat._activate("tear")
+	success = success and claims == [["hand","pencil"],["hand","pencil"]] and reports.size() == 1
+	mat.queue_free()
+	return "" if success else "The cashout envelope must claim one selected item and release the report only after storage."
 
 
 func _check_blackjack_autosave_frame_spacing(app: FoundationMain) -> String:
