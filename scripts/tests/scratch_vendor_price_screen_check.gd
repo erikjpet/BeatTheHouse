@@ -62,6 +62,11 @@ func _run() -> void:
 	check(screen.samples[-1].x == now and int(screen.samples[-1].y) == int(desk.inspection.item.value), "The live endpoint must stay at the current print quote.")
 	await _capture("vince-ticket-inspection")
 	var old_reference = screen.reference.duplicate()
+	await process_frame
+	_click_tv(screen)
+	desk.tick_market(run)
+	check_index(screen, run, now)
+	check(desk.table_open() and desk.inspection.visible and desk.inspection.item.id == print_item.id, "Clicking the TV must keep the inspected ticket open.")
 	desk.close_table()
 	desk.open_table()
 	fixture = desk.table_view
@@ -99,6 +104,9 @@ func _run() -> void:
 		desk.step_back()
 		desk._table_touch("page", "1")
 		check(screen.item_id == other.id, "Turning the binder page must keep the last inspected ticket.")
+	_click_tv(screen)
+	check_index(screen, run, now)
+	check(desk.table_open() and not desk.inspection.visible, "Clicking the TV while browsing must keep Vince’s table open.")
 	desk._table_touch("select", box.id)
 	check(screen.item_id == desk.inspection.item.id and int(screen.samples[-1].y) == int(box.value), "Inspection must show that product’s market value.")
 	if desk.inspection.lift and desk.inspection.lift.is_running(): await desk.inspection.lift.finished
@@ -137,6 +145,24 @@ func _run() -> void:
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS Vince’s six-hour market index and pinned item history")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _click_tv(screen: Control) -> void:
+	var point := screen.get_global_transform_with_canvas() * (screen.size * 0.5)
+	root.gui_disable_input = false
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
+	for down: bool in [true, false]:
+		var button := InputEventMouseButton.new()
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		button.position = point
+		button.global_position = point
+		button.pressed = down
+		root.push_input(button, true)
+	root.gui_disable_input = true
 
 
 func check_index(screen, run: RunState, now: int) -> bool:
