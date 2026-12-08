@@ -841,6 +841,7 @@ func open_table() -> void:
 
 
 func _stock_table(run: RunState) -> void:
+	inspection.market_run = run
 	if displayed_run != run:
 		inspection.clear()
 		last_inspected_item = {}
@@ -967,6 +968,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
 	row.collation = wrapper.get("collation",1)
 	row.bundle_pack = wrapper.get("bundle_pack",false)
+	row.market_lot = Trade.Market.Factors.lot_id(wrapper)
 	row.grade = "" if row.product=="pack" else str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
 	row.value = 0 if row.seal_broken else Stock.Cargo.market_value(host.run_state,wrapper,resolver)
 	row.detail = row.contents
@@ -976,7 +978,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 		for title: String in titles:
 			blank_total += float(Trade.Market.payout_stats(Collection.Series.definition(title)).blank_percent)
 		if not titles.is_empty():
-			row.info = "About %.0f%% of this collection’s tickets pay no prize. Foils double print value and winning scratch prizes." % (blank_total/titles.size())
+			row.info = "About %.0f%% of this collection’s tickets pay no prize. Foils carry a market premium and double winning scratch prizes." % (blank_total/titles.size())
 
 
 func _turn_page(delta: int) -> void:

@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
-const Monitors := preload("res://scripts/ui/ticket_market_monitors.gd")
+const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const MainScene := preload("res://scenes/main.tscn")
 var failures := 0
 
@@ -43,14 +43,10 @@ func _run() -> void:
 	for i in definitions.size():
 		check(history[i].samples[-1].y == Market.current_quote(run, definitions[i]), "Current quote and chart endpoint disagree.")
 	check((history[1].samples as PackedVector2Array).has(Vector2(13, news_price)), "The public price change must keep the actual timestamp.")
-	var rect := Rect2(0, 0, 270, 140)
-	var before := Monitors._panel(opening[1], 0, rect, false)
-	var after := Monitors._panel(history[1], 689, rect, false)
-	check(after.executions.size() == 1 and after.high > 26 and after.plot.has_point(after.executions[0]), "Executed sale clipped from live price plot")
-	check(before.bars.size() == 1 and before.high > before.low, "Missing opening candle")
+	check(history[1].trades.has(Vector2(18,26)), "The executed sale must retain its actual price and minute.")
+	check(opening[1].bars.size() == 1, "Missing opening candle")
 	check(history[1].bars.size() == 46 and history[1].bars[0].minute == 0 and history[1].bars[-1].minute == 675, "Missing quarter-hour candles across travel")
-	for sample: Vector2 in history[1].samples:
-		check(after.low < sample.y and sample.y < after.high, "The price scale clipped historical extrema.")
+	_check_factors(run,restored,proof_copy,definitions[1])
 
 	var rallies := 0
 	var selloffs := 0
@@ -123,7 +119,7 @@ func _run() -> void:
 		push_error("The live crew room did not create its ticket monitors.")
 		quit(1)
 		return
-	check(room._monitor_button.is_visible_in_tree() and room.ticket_monitors.rows.size() == 7, "The back room must expose the seven monitors.")
+	check(room._monitor_button.is_visible_in_tree() and room.ticket_monitors.rows.size() == Market.index_names().size(), "The back room must expose every market index.")
 	await process_frame
 	await _capture("crew-room")
 	room._monitor_button.pressed.emit()
@@ -133,24 +129,22 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	check(room.ticket_monitors.elapsed == 690, "The live axis must advance between price changes.")
 	await process_frame
-	room.update_ticket_monitors(live_run, definitions)
-	var selector: OptionButton = room.ticket_monitors._grid.get_child(1).get_node("Print")
-	var entries := []
-	for index in selector.item_count: entries.append(selector.get_item_metadata(index))
-	check(selector.visible and entries.has("title/neon_sevens") and entries.has("monitor-proof"),"Pack title or issued copy missing from its monitor")
-	var selected := entries.find("monitor-proof")
-	selector.select(selected)
-	selector.item_selected.emit(selected)
+	room.update_ticket_monitors(live_run)
+	var levels := Market.index_levels(live_run,690)
+	for row: Dictionary in room.ticket_monitors.rows:
+		check(row.samples[0].x == 330 and row.samples[-1].x == 690 and is_equal_approx(row.samples[-1].y,levels[row.id]), "Crew history and the current index disagree for "+row.id)
+	for panel: Dictionary in room.ticket_monitors._wall_panels:
+		check(is_equal_approx(panel.last,levels[Market.index_names().find_key(panel.name)]), "Room fixture and detail board disagree.")
 	await process_frame
 	var instrument: Control = room.ticket_monitors._grid.get_child(1)
 	var motion := InputEventMouseMotion.new()
 	motion.position = (instrument.get_meta("price_plot") as Rect2).get_center()
 	instrument.gui_input.emit(motion)
-	check(room.ticket_monitors._inspected.has(1), "Historical candle inspection failed")
+	check(room.ticket_monitors._inspected.has(1), "Historical index inspection failed")
 	await _capture("ticket-monitors")
 	Market.register_copy(live_run, proof_copy, true)
-	room.update_ticket_monitors(live_run, definitions)
-	var closed_print := Market.print_history(live_run, live_run.narrative_flags[Market.PRINTS]["monitor-proof"], room.ticket_monitors.rows[1])
+	room.update_ticket_monitors(live_run)
+	var closed_print := Market.print_history(live_run, live_run.narrative_flags[Market.PRINTS]["monitor-proof"], Market.histories(live_run,[definitions[1]])[0])
 	check(closed_print.samples[0].x == 13 and closed_print.samples.size() > 3, "The selected print must retain its full trading history from issue.")
 	var reference: PackedVector2Array = closed_print.reference
 	check(reference[0].x == 0 and reference[-1].x == 13, "The crew chart must show the title until this print is issued.")
@@ -160,8 +154,42 @@ func _run() -> void:
 	app._refresh()
 	check(not room._monitor_button.visible and not room.ticket_monitors.visible, "Leaving the crew room must close the charts.")
 	if failures == 0:
-		print("PASS seven ticket monitors, historical quotes, reload, room access and live axes")
+		print("PASS independent market factors, historical quotes, reload, crew indexes and room wall")
 	quit(1 if failures else 0)
+
+
+func _check_factors(run: RunState, restored: RunState, ticket: Dictionary, definition: Dictionary) -> void:
+	var resolver := CollectionItemResolver.new()
+	var pack := Cargo.Paper.metadata("pack","price-proof","Blue","roadside")
+	pack.bagdef_id = resolver.bag_item_definitions("","blue")[0].itemdef_id
+	var foil := ticket.merged({"foil":true},true)
+	var prior := Market.index_levels(run,0)
+	for value: float in prior.values(): check(is_equal_approx(value,100.0), "Every index must open at 100.")
+	var previous_price := Cargo.market_value(run,pack,resolver,0)
+	var offset_seen := false
+	var foil_changed := false
+	var serial_changed := false
+	var copy2 := ticket.merged({"copy_id":"second-public-serial","serial":18},true)
+	for minute in range(5,Market.elapsed_minutes(run)+1,5):
+		var marks := Market.index_levels(run,minute)
+		var price := Cargo.market_value(run,pack,resolver,minute)
+		if not offset_seen and marks["set/roadside"] < prior["set/roadside"] and marks.pack > prior.pack and price >= previous_price:
+			print("MARKET offset at %dm: Roadside %.1f to %.1f, pack premium %.1f to %.1f, Blue pack $%d to $%d" % [minute,prior["set/roadside"],marks["set/roadside"],prior.pack,marks.pack,previous_price,price])
+			offset_seen = true
+		var quote := Market.quote_at(run,definition,minute)
+		var plain := Market.print_price(run,ticket,quote,minute)
+		foil_changed = foil_changed or absi(Market.print_price(run,foil,quote,minute)-2*plain)>1
+		serial_changed = serial_changed or not is_equal_approx(Market.Factors.level(run,Market.Factors.copy_key(ticket),minute),Market.Factors.level(run,Market.Factors.copy_key(copy2),minute))
+		prior = marks
+		previous_price = price
+	check(offset_seen, "A rising pack premium must sometimes offset a falling set.")
+	check(foil_changed and serial_changed, "Foil and serial demand must move independently.")
+	check(Market.index_levels(run,680) == Market.index_levels(restored,680) and previous_price == Cargo.market_value(restored,pack,resolver,685), "Reload must preserve premiums and package values.")
+	var older := run.to_dict()
+	older.narrative_flags.erase(Market.Factors.START)
+	var migrated := RunState.new()
+	migrated.from_dict(older)
+	check(Market.Factors.start(migrated)>Market.elapsed_minutes(migrated) and Market.Factors.level(migrated,"pack",685)==1.0, "Loading an old run must preserve its historical premiums.")
 
 
 func _capture(stem: String) -> void:

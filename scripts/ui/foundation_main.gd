@@ -1051,7 +1051,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	if not run_state.pending_talk_event("vince_swap_offer").is_empty():
 		_refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
-		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
+		environment_canvas.update_ticket_monitors(run_state)
 	var scenario_cycle_changed := _refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		_autosave_foundation_run("Venue situation changed.")
@@ -19706,7 +19706,7 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	if _travel_destination_preparation_matches_room():
 		travel_destination_preparation["canvas_publications"] = int(travel_destination_preparation.get("canvas_publications", 0)) + 1
 	if environment_canvas.environment_id == "punchline_back_room":
-		environment_canvas.update_ticket_monitors(run_state, library.scratch_ticket_types)
+		environment_canvas.update_ticket_monitors(run_state)
 	rendered_environment_snapshot_signature = _environment_snapshot_signature()
 	rendered_character_offer_presence_stamp = _character_offer_visible_cache_stamp()
 

@@ -1733,7 +1733,7 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
-	_monitor_button.tooltip_text = "Inspect all seven ticket prices since the start of the run"
+	_monitor_button.tooltip_text = "See the ticket market, set indexes and collector premiums over the last six game hours"
 	_monitor_button.hide()
 	header.add_child(_monitor_button)
 	_monitor_button.pressed.connect(_toggle_ticket_monitors)
@@ -1756,7 +1756,7 @@ func _sync_ticket_monitor_access() -> void:
 			_monitor_button.text = "Ticket monitors"
 
 
-func update_ticket_monitors(run: RunState, definitions: Array) -> void:
+func update_ticket_monitors(run: RunState) -> void:
 	if environment_id != "punchline_back_room" or run == null:
 		return
 	if ticket_monitors == null:
@@ -1764,7 +1764,7 @@ func update_ticket_monitors(run: RunState, definitions: Array) -> void:
 		add_child(ticket_monitors)
 		ticket_monitors.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ticket_monitors.hide()
-	ticket_monitors.update_quotes(run, definitions)
+	ticket_monitors.update_quotes(run)
 
 
 func _toggle_ticket_monitors() -> void:

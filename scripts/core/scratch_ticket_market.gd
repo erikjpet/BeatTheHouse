@@ -4,6 +4,7 @@ extends RefCounted
 # demand. Only public redemptions add news, so inspecting a quote reveals
 # nothing about the prize beneath an individual ticket.
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
+const Factors := preload("res://scripts/core/ticket_market_factors.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const BAR_MINUTES := Exchange.BAR
 const SET_MINUTES := 30
@@ -144,13 +145,16 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 
 static func print_price(run: RunState, ticket: Dictionary, reference: int, minute: int) -> int:
 	var start := Exchange.start(run)
-	# Keep each print’s edition and serial premium. Changes in demand flow through its title.
+	# Preserve the original issue premiums and apply the live collector markets on top.
 	var premium_minute := maxi(0, start - 1) if start >= 0 and minute >= start else minute
 	var period := premium_minute / SET_MINUTES
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("edition", "Original"), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
 	var multiplier := (100 + edition_demand + serial_demand) * 0.01
-	return maxi(1, roundi(reference * multiplier * (FOIL_MULTIPLIER if ticket.get("foil", false) else 1.0) * (2.4 if ticket.get("misprint", false) else 1.0)))
+	multiplier *= Factors.level(run, Factors.ink_key(ticket), minute) * Factors.level(run, Factors.copy_key(ticket), minute)
+	if ticket.get("foil",false): multiplier *= 1.0 + (FOIL_MULTIPLIER-1.0)*Factors.level(run,"foil",minute)
+	if ticket.get("misprint",false): multiplier *= 1.0 + 1.4*Factors.level(run,"misprint",minute)
+	return maxi(1, roundi(reference * multiplier))
 
 
 static func _legacy(run: RunState, definition: Dictionary, minute: int) -> int:
@@ -180,7 +184,7 @@ static func quote_at(run: RunState, definition: Dictionary, minute: int) -> int:
 		return _legacy(run, definition, minute)
 	var book := _book(run, definition, minute)
 	var index := (book.times as PackedInt32Array).bsearch(minute, false) - 1
-	return maxi(1, roundi(book.marks[index]))
+	return Factors.title_mark(run, definition.id, book.marks[index], minute)
 
 
 static func current_quote(run: RunState, definition: Dictionary) -> int:
@@ -188,13 +192,40 @@ static func current_quote(run: RunState, definition: Dictionary) -> int:
 
 
 static func index_level(run: RunState, minute: int) -> float:
-	# Give each title the same stake at the opening, regardless of its sticker price.
+	return index_levels(run, minute).market
+
+
+static func index_names() -> Dictionary:
+	var names := {"market":"Ticket market"}
+	for series: String in Series.SETS: names["set/"+series] = Series.name_of(series)
+	names.merge(Factors.PREMIUMS)
+	return names
+
+
+static func index_levels(run: RunState, minute: int) -> Dictionary:
+	minute = clampi(minute, 0, elapsed_minutes(run))
+	var revision := int(run.narrative_flags.get("scratch_market_revision",0))
+	var cache: Dictionary = run.ticket_exchange_cache.get_or_add("index_levels",{})
+	if cache.get("revision",-1) != revision or cache.size() > 400:
+		cache.clear()
+		cache.revision = revision
+	if cache.has(minute): return cache[minute]
+	var levels := {"market":0.0}
+	var counts := {}
 	var definitions := Series.catalog()
-	var total := 0.0
 	for definition: Dictionary in definitions:
-		var opening := quote_at(run, definition, 0)
-		total += float(quote_at(run, definition, minute)) / opening
-	return 100.0 * total / definitions.size()
+		var value := 100.0 * quote_at(run,definition,minute) / quote_at(run,definition,0)
+		levels.market += value
+		var set_id := Factors.set_of(definition.id)
+		if not set_id.is_empty():
+			var key := "set/"+set_id
+			levels[key] = float(levels.get(key,0.0)) + value
+			counts[key] = int(counts.get(key,0)) + 1
+	levels.market /= definitions.size()
+	for key: String in counts: levels[key] /= counts[key]
+	for key: String in Factors.PREMIUMS: levels[key] = 100.0 * Factors.level(run,key,minute)
+	cache[minute] = levels
+	return levels
 
 
 static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
@@ -225,7 +256,7 @@ static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
 			for i in book.times.size():
 				var minute: int = book.times[i]
 				if minute > end: break
-				var price := maxi(1, roundi(book.marks[i]))
+				var price := Factors.title_mark(run, title, book.marks[i], minute)
 				if samples.is_empty() or samples[-1].y != price:
 					samples.append(Vector2(minute, price))
 				var bar := minute / BAR_MINUTES
@@ -274,10 +305,16 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 	while cursor + 1 < reference.size() and reference[cursor + 1].x <= first:
 		cursor += 1
 	var samples := PackedVector2Array([Vector2(first, print_price(run, ticket, int(reference[cursor].y), first))])
+	var ticks := {}
 	for i in range(cursor + 1, reference.size()):
-		var minute := int(reference[i].x)
-		if minute > end: break
-		var price := print_price(run, ticket, int(reference[i].y), minute)
+		if reference[i].x > end: break
+		ticks[int(reference[i].x)] = true
+	add_premium_ticks(run, ticks, first, end)
+	var timeline := ticks.keys()
+	timeline.sort()
+	for minute: int in timeline:
+		while cursor+1 < reference.size() and reference[cursor+1].x <= minute: cursor += 1
+		var price := print_price(run, ticket, int(reference[cursor].y), minute)
 		if samples[-1].y != price:
 			samples.append(Vector2(minute, price))
 	var tape := traded_prices(run, ticket.type_id, ticket.copy_id)
@@ -290,3 +327,10 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 		samples.append(Vector2(end, 0))
 	return {"id": ticket.copy_id, "name": title_row.name, "samples": samples, "trades": tape,
 		"bars": bars, "closed": closed >= 0, "outlook": title_row.outlook, "reference": before_issue(reference, first)}
+
+
+static func add_premium_ticks(run: RunState, ticks: Dictionary, first: int, end: int) -> void:
+	var opening := Factors.start(run)
+	if opening < 0: return
+	var next := opening + (maxi(first-opening,0) / Exchange.INDICATION + 1) * Exchange.INDICATION
+	for minute in range(next, end+1, Exchange.INDICATION): ticks[minute] = true
