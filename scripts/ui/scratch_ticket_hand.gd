@@ -330,7 +330,7 @@ func _plate_input(event: InputEvent) -> void:
 		if event.pressed:
 			plate_pressed = not event.canceled
 		else:
-			var activate: bool = plate_pressed and not event.canceled and plate.get_local_rect().has_point(event.position)
+			var activate: bool = plate_pressed and not event.canceled and Rect2(Vector2.ZERO,plate.size).has_point(event.position)
 			plate_pressed = false
 			if activate and focused_index >= 0: chosen.emit(focused_index)
 		plate.accept_event()
