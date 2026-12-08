@@ -5572,7 +5572,7 @@ func _draw_scene_objects() -> void:
 			_draw_room_fixture_guide(_ticket_furniture_rect(), "Ticket Shelf", "Open")
 		if environment_id == "punchline_back_room" and ticket_monitors != null:
 			_draw_room_fixture_guide(TicketMarketMonitors.WALL, "Ticket monitors", "Check prices")
-	if focused_game_object.is_empty() and not developer_placement_mode and not developer_slot_placement_mode:
+	if focused_game_object.is_empty() and not ticket_table_focused and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
 
 
