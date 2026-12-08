@@ -77,7 +77,31 @@ func _run() -> void:
 	for shop: String in Stock.LABELS:
 		var fixture: Dictionary = app._interactable_object(shop)
 		check(not fixture.is_empty() and not str(fixture.get("slot_id", "")).is_empty(), "Missing pawn shop fixture: " + shop)
-		check(app.activate_interactable_object(shop, true) and app.ticket_desk.visible and app.ticket_desk.screen_mode == shop, "Cannot browse " + shop)
-		app.ticket_desk.hide()
+		check(app.activate_interactable_object(shop, true) and app.ticket_desk.screen_mode == shop, "Cannot browse " + shop)
+		var desk = app.ticket_desk
+		var home: MetaCollectionService = app.meta_collection_service
+		if shop == Stock.TABLE:
+			check(desk.table_open() and desk.table_view.sal_table, "Sal did not open the shared vendor table")
+			var print_offer := home.sal_print_offers(shop)[0]
+			var spare := Stock.mint(print_offer, shop)
+			spare.copy_id = "table-spare"
+			Paper.remember(home.ticket_shelf(), spare.copy_id, spare)
+			home.set_home_hand(spare.copy_id, false, true)
+			desk.sal_table.refresh()
+			desk.table_view.touch.emit("select", print_offer.id)
+			desk.inspection.discuss.emit()
+			desk.table_view.touch.emit("select", spare.copy_id)
+			desk.inspection.discuss.emit()
+			check(home.ticket_shelf().copies.has(print_offer.id) and not home.ticket_shelf().copies.has(spare.copy_id), "Table inspection and wallet failed to swap the selected prints")
+			desk.close_table()
+		else:
+			var cabinet = desk.sal_machine
+			check(cabinet.visible and cabinet.surface_game_module == app._game_module_for_id("scratch_tickets"), "Pawn machine did not open the game cabinet")
+			home.add_gold(10)
+			var print_offer := home.sal_print_offers(shop)[0]
+			cabinet.surface_action.emit("scratch_buy", int(print_offer.slot), false)
+			check(cabinet.tickets_in_tray.size() == 1 and home.ticket_shelf().copies.has(print_offer.id), "Cabinet failed to dispense the paid ticket")
+			cabinet.surface_action.emit("surface_back", -1, false)
+			check(not cabinet.visible, "Cabinet did not return to Sal's room")
 	app.free()
 	quit(1 if failures else 0)

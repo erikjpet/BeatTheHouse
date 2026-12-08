@@ -12,6 +12,7 @@ const INK := VisualStyle.WHITE
 const MUTED := VisualStyle.SOFT
 var item := {}
 var slip := PanelContainer.new()
+var letterhead := Label.new()
 var title := Label.new()
 var price := Label.new()
 var attributes := Label.new()
@@ -52,7 +53,6 @@ func _ready() -> void:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation",6)
 	scroll.add_child(text)
-	var letterhead := Label.new()
 	letterhead.text = "PUNCHLINE SWAP TABLE"
 	_add_label(text,letterhead,12,VisualStyle.CYAN)
 	_add_label(text,title,24,INK)
@@ -98,12 +98,13 @@ func inspect(row: Dictionary, from_global: Rect2, absent: bool, reduce_motion: b
 		lift = create_tween()
 		lift.tween_method(_set_progress, 0.0, 1.0, 0.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_set_progress(progress)
-	if absent: back.grab_focus()
+	if absent or talk.disabled: back.grab_focus()
 	else: talk.grab_focus()
 
 
 func update_item(row: Dictionary, absent: bool) -> void:
 	item = row
+	letterhead.text = "SAL'S TRADING TABLE" if row.get("sal_trade", false) else "PUNCHLINE SWAP TABLE"
 	title.text = row.name
 	var selling := bool(row.get("owned",false))
 	var quote := int(row.price)
@@ -123,7 +124,7 @@ func update_item(row: Dictionary, absent: bool) -> void:
 		if row.foil and row.condition == "Untouched": lines.append("2× print value · 2× winning prizes")
 		if row.misprint: lines.append("Double-struck misprint")
 		lines.append(row.collection)
-		if row.condition == "Untouched":
+		if row.condition == "Untouched" and not row.get("sal_trade", false):
 			lines.append("Face $%d  ·  Market $%d" % [row.face,row.value])
 		else:
 			lines.append("Face $%d" % row.face)
@@ -133,6 +134,12 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	visitors.visible = absent and row.side == "Vince"
 	pile_button.visible = selling and not row.get("seal_broken",false) and (row.get("cargo",false) or row.get("condition","") == "Untouched" or row.get("in_pile",false))
 	pile_button.text = "Return to wallet" if row.get("in_pile",false) else "Add to trade pile"
+	if row.get("sal_trade", false):
+		price.text = row.trade_terms
+		talk.text = row.trade_action if not str(row.trade_action).is_empty() else "Trade unavailable"
+		talk.disabled = str(row.trade_action).is_empty()
+		visitors.hide()
+		pile_button.hide()
 	var controls: Array = [talk,visitors,pile_button,back].filter(func(button): return button.visible and not button.disabled)
 	for i in controls.size():
 		var button: Button = controls[i]

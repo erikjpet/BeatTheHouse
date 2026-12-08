@@ -4844,6 +4844,10 @@ func _draw_punchline_club() -> void:
 
 func _ticket_furniture_rect() -> Rect2:
 	if ticket_desk_mode == "Swap Table": return Rect2(42, 170.2, 160, 96)
+	if ticket_desk_mode == "Sealed stock":
+		var table := _scene_object("sal_trade_table")
+		if not table.is_empty(): return _board_rect_for_object(table)
+		return Rect2(180, 279, 145, 79)
 	return HOME_TICKET_DISPLAYS.get(environment_id, Rect2())
 
 
@@ -5622,35 +5626,11 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		"sal_ticket_machine":
 			ScratchTicketRoomPropScript.draw(self, rect, object_data, C_AMBER, active, false, flicker)
 		"sal_trade_table":
-			_draw_sal_print_table(rect, object_data)
+			pass # The shared vendor tabletop occupies this fixture.
 		"home_console":
 			_draw_home_practice_console(rect, active)
 		_:
 			_draw_item_prop(rect, object_data, active, str(object_data.get("surface", "counter")))
-
-
-func _draw_sal_print_table(rect: Rect2, object_data: Dictionary) -> void:
-	const PaperArt := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
-	var pos := rect.position
-	var extent := rect.size
-	for x: float in [0.13, 0.82]:
-		draw_rect(Rect2(pos + extent * Vector2(x, 0.48), extent * Vector2(0.065, 0.49)), Color("#4e3430"))
-		draw_rect(Rect2(pos + extent * Vector2(x, 0.86), extent * Vector2(0.065, 0.09)), Color("#b18a50"))
-	var edge := PackedVector2Array([pos + extent * Vector2(0.1, 0.12), pos + extent * Vector2(0.87, 0.12),
-		pos + extent * Vector2(1, 0.54), pos + extent * Vector2(0, 0.54)])
-	draw_colored_polygon(edge, Color("#386655"))
-	draw_rect(Rect2(pos + extent * Vector2(0, 0.54), extent * Vector2(1, 0.14)), Color("#694737"))
-	draw_line(edge[3], edge[2], Color("#c7a665"), 2)
-	var offers: Array = object_data.get("visual_state", {}).get("stock_rows", [])
-	for i in 3:
-		var slip := Rect2(pos + extent * Vector2(0.20 + i * 0.22, 0.20), extent * Vector2(0.14, 0.24))
-		draw_rect(slip.grow(1), Color("#243f36"))
-		if i < offers.size():
-			var type_id: String = offers[i].type_id
-			var print_rect := PaperArt.RegionModelScript.art_frame(slip, PaperArt.RegionModelScript.art_size(type_id))
-			draw_rect(Rect2(print_rect.position + Vector2(1, 2), print_rect.size), Color("#152e25"))
-			PaperArt.draw_print(self, type_id, print_rect)
-	draw_string(get_theme_default_font(), pos + extent * Vector2(0.02, 0.65), "SAL'S", HORIZONTAL_ALIGNMENT_CENTER, extent.x * 0.96, 8, Color("#fff0c6"))
 
 
 func _draw_home_practice_console(rect: Rect2, active: bool) -> void:

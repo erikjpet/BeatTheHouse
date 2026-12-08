@@ -11,6 +11,8 @@ const VENDOR_SCALE := 4.1
 const VENDOR_FOOT := Vector2(539,273)
 var room: PixelSceneCanvas
 var vendor_character: Dictionary
+var sal_table := false
+var sal_note := ""
 var browsing := false
 const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
@@ -99,6 +101,12 @@ func _draw() -> void:
 	_wallet()
 	_trade_pile()
 	_draw_placement()
+	if sal_table and browsing:
+		draw_string(ThemeDB.fallback_font, Vector2(42, 412), sal_note, HORIZONTAL_ALIGNMENT_CENTER, 904, 17, Color("#f1e2bb"))
+		var leave := Rect2(40, 373, 112, 29)
+		draw_rect(leave, Color("#e7d8b9"))
+		draw_string(ThemeDB.fallback_font, leave.position + Vector2(0, 19), "Step back", HORIZONTAL_ALIGNMENT_CENTER, leave.size.x, 15, Color("#342f2c"))
+		_hit(leave, "leave", "")
 	if browsing and hover >= 0 and hover < hits.size():
 		var hit: Dictionary = hits[hover]
 		var bounds: Rect2 = hit.get("art_rect",hit.rect)
@@ -111,7 +119,7 @@ func _draw() -> void:
 		if room_label_opacity > 0.015:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var font := get_theme_default_font()
-			var text := "Swap Table · Browse"
+			var text := "Sal’s table · Browse" if sal_table else "Swap Table · Browse"
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
 			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
 			var accent := PixelSceneCanvas.RoomObjectGuide.tint(true, true, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
@@ -148,7 +156,11 @@ func _case() -> void:
 	draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
 	draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
 	var index := 0
+	if sal_table:
+		for n in glass.size():
+			_item(glass[n], Rect2(100 + n * 196, 180, 165, 133))
 	for series: String in Series.SETS:
+		if sal_table: break
 		var x := 78.0 + index * 139.0
 		var y := 170.0 - index
 		# A folded stock card sits inside each felt bay under the same pane.
@@ -296,7 +308,7 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 	if placement_queue.has(item.id): return
 	var art_slot := slot.grow(-2)
 	var pile_button := Rect2()
-	if show_wallet_offer:
+	if show_wallet_offer and not sal_table:
 		var can_add := TradePile.can_stage(item)
 		var slip := Rect2(Vector2(slot.end.x - 68, slot.position.y if can_add else slot.get_center().y - 17), Vector2(68, 34))
 		art_slot.size.x = slip.position.x - 3 - art_slot.position.x
@@ -522,10 +534,12 @@ func _prop_label(prop: Dictionary) -> String:
 			if int(row.get("price",0))>0:
 				label += " · %s $%d" % ["Bid" if row.get("owned",false) else "Ask",row.price]
 			return "Inspect " + label
-		"talk": return "Talk to Vince"
+		"leave": return "Step back from the table"
+		"talk": return "Talk to Sal" if sal_table else "Talk to Vince"
 		"chair": return "Read Vince’s restock note"
 		"page", "wallet_page": return "Previous page" if prop.id=="-1" else "Next page"
 		"wallet":
+			if sal_table: return "Close wallet" if wallet_open else "Open your ticket wallet"
 			if reviewing_pile: return "Open your wallet"
 			return "Back to the binder" if wallet_open else "Open your wallet to sell or build a trade pile"
 		"add_to_pile": return "Add %s to trade pile" % stock_items.get(prop.id, {}).get("name", "item")

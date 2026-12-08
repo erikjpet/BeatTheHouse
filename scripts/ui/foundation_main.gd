@@ -15050,8 +15050,10 @@ func _apply_focus_layout() -> void:
 	if room_focus_stage != null:
 		room_focus_stage.visible = not terminal_report
 		var target := "game:" + current_game_state_key if room_focus else ""
-		if ticket_desk != null and ticket_desk.table_open() and ticket_desk.location() == "Swap Table":
+		if ticket_desk != null and ticket_desk.table_open():
 			target = RoomFocusStage.TABLE
+		elif ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
+			target = "sal_ticket_machine"
 		room_focus_stage.focus(target, _reduce_motion_enabled())
 	if environment_canvas != null:
 		environment_canvas.visible = (not game_mode or room_focus) and not terminal_report
@@ -17005,6 +17007,9 @@ func _route_topmost_modal_cancel() -> bool:
 		return true
 	if _run_menu_is_visible():
 		close_run_menu()
+		return true
+	if ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
+		ticket_desk.sal_machine.close_counter()
 		return true
 	if run_state != null and ticket_desk != null and ticket_desk.table_open():
 		var offer := run_state.pending_talk_event("vince_swap_offer")
@@ -19581,7 +19586,7 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 	if environment_canvas != null:
 		var observers: Array = run_state.current_environment.get("room_observers", {}).values() if run_state != null else []
 		environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})
-		environment_canvas.focused_game_object = room_focus_stage.object_id if room_focus_stage != null and game_visible else ""
+		environment_canvas.focused_game_object = room_focus_stage.object_id if room_focus_stage != null and (game_visible or room_focus_stage.object_id == "sal_ticket_machine") else ""
 	if environment_canvas != null and environment_visible:
 		if prepared_environment_snapshot.is_empty():
 			_render_environment_canvas_snapshot()

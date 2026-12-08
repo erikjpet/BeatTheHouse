@@ -173,6 +173,10 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 	elif int(state.get("restock_event_count", 0)) > 0:
 		caption = "SUPPLY CHECK #%03d" % int(state.restock_event_count)
 		detail = str(state.restock_result)
+	if state.has("sal_gold"):
+		caption = "SAL'S DAILY TICKETS"
+		detail = str(state.get("sal_receipt", ""))
+		if detail.is_empty(): detail = "Unsold tickets clear at the daily reset."
 	var display := Rect2(at, Vector2(334, 45))
 	surface.draw_rect(display.grow(2), Color("#96a19a"))
 	surface.draw_rect(display, Color("#102329"))
@@ -303,11 +307,21 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var loading: Array = state.get("restock_slots", [])
 	var pending := loading.size() - _landed_count(_loader_elapsed(surface, state), loading.size())
 	var available := maxi(0, int(state.get("scratch_stock_available", 0)) - pending)
-	surface.surface_label_centered("%d TICKETS" % available, Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 12)), 9, C_SOFT)
+	surface.surface_label_centered("1 TICKET" if available == 1 else "%d TICKETS" % available, Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 12)), 9, C_SOFT)
 	var line := str(state.get("line", ""))
 	var front := line == "front"
 	var vince := bool(state.get("scratch_scalper_present", false))
 	var button := Rect2(rect.position + Vector2(5, 79), Vector2(rect.size.x - 10, 58))
+	if state.has("sal_gold"):
+		surface.draw_rect(button, Color("#12453e"))
+		surface.draw_rect(button, C_TEAL, false, 1)
+		surface.surface_label_centered("GOLD", Rect2(button.position, Vector2(button.size.x, 24)), 9, C_WHITE)
+		surface.surface_label_centered(str(state.sal_gold), Rect2(button.position + Vector2(0, 19), Vector2(button.size.x, 30)), 14, C_YELLOW)
+		var legend := Rect2(rect.position + Vector2(4, 150), Vector2(rect.size.x - 8, 65))
+		for n in 3:
+			var hint: String = ["SELECT A ROW", "TAKE TICKET", "FROM TRAY"][n]
+			surface.surface_label_centered(hint, Rect2(legend.position + Vector2(0, n * 15), Vector2(legend.size.x, 14)), 8, C_SOFT)
+		return
 	surface.draw_rect(button, Color("#12453e"))
 	surface.draw_rect(button, C_TEAL.lerp(ALARM_AMBER, heat_glow), false, 1.0 + heat_glow)
 	var caption := ["WAIT", "IN LINE"] if not vince else ["WAIT BEHIND", "VINCE"]
@@ -447,6 +461,10 @@ static func _hidden_dispensing_ids(surface, state: Dictionary) -> Dictionary:
 
 
 static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_index: int, action_index: int, incoming: int) -> void:
+	if slot.get("empty_bay", false):
+		surface.draw_rect(rect, Color("#0b1820"))
+		surface.draw_line(Vector2(rect.position.x, rect.end.y - 1), rect.end - Vector2(0, 1), Color("#354552"), 2)
+		return
 	var palette: Dictionary = slot.get("palette", {}) if typeof(slot.get("palette", {})) == TYPE_DICTIONARY else {}
 	var paper := Color(str(palette.get("paper", "#fff2c7")))
 	var ink := Color(str(palette.get("ink", "#35152e")))
@@ -467,6 +485,8 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 		surface.draw_circle(ticket.position + Vector2(8 + mark * 9, ticket.size.y * 0.70), 1.8, Color(trim.r, trim.g, trim.b, 0.30 if sold_out else 0.84))
 	surface.surface_label(_stock_label(slot) + " · " + str(slot.get("edition", "Original")), rect.position + Vector2(43, 12), 8, C_WHITE)
 	var stock_label := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
+	if slot.get("gold_price", false) and not sold_out:
+		stock_label = "%d GOLD  ·  %d LEFT" % [int(slot.price), on_shelf]
 	if feeding > 0:
 		stock_label = "$%d  %d + %d LOADING" % [int(slot.get("price", 1)), on_shelf, feeding]
 	surface.surface_label(stock_label, rect.position + Vector2(43, 25), 8, C_PINK if sold_out else C_SOFT)

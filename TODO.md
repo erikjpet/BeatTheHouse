@@ -2,7 +2,7 @@
 
 ## Home pawn shop
 
-- [x] Add Sal’s weekly ticket trades and a daily gold ticket machine that replaces unsold stock.
+- [x] Use the vendor tabletop and scratch-ticket vending cabinet for Sal’s weekly trades and daily gold stock.
 
 ## Room labels
 

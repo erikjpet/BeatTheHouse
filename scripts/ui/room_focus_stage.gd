@@ -10,6 +10,7 @@ var inspection: Inspection
 const PriceScreen := preload("res://scripts/ui/scratch_vendor_price_screen.gd")
 var price_screen: PriceScreen
 var room: PixelSceneCanvas
+var sal_machine: GameSurfaceCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
 var soft_focus := ColorRect.new()
@@ -34,6 +35,12 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 	add_child(surface)
 
 
+func install_sal_machine(machine: GameSurfaceCanvas) -> void:
+	sal_machine = machine
+	sal_machine.hide()
+	add_child(sal_machine)
+
+
 func install_table(display: VendorDisplay) -> void:
 	table = display
 	add_child(table)
@@ -55,8 +62,10 @@ func _table_geometry_changed() -> void:
 
 
 func _place_price_screen() -> void:
-	price_screen.visible = table.visible
-	if not table.visible: return
+	price_screen.visible = table.visible and not table.sal_table
+	if not price_screen.visible:
+		inspection.reserve_monitor(Rect2())
+		return
 	var bounds := table.get_transform() * table.price_screen_rect()
 	price_screen.fit_in(bounds)
 	inspection.reserve_monitor(inspection.get_transform().affine_inverse() * bounds)
@@ -93,6 +102,11 @@ func _process(_delta: float) -> void:
 
 
 func _outside_cabinet_input(event: InputEvent) -> void:
+	if object_id == "sal_ticket_machine" and sal_machine != null and sal_machine.visible:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			soft_focus.accept_event()
+			sal_machine.close_counter()
+		return
 	if object_id.is_empty() or (object_id != TABLE and not surface.visible): return
 	if object_id == TABLE and event is InputEventMouseMotion:
 		table_back.completed(event)
@@ -127,7 +141,9 @@ func _notification(what: int) -> void:
 	if object_id.is_empty() or object_id == TABLE:
 		fit_child_in_rect(surface, full)
 		return
-	var board := surface.surface_board_size()
+	var cabinet := sal_machine if object_id == "sal_ticket_machine" else surface
+	if cabinet == null: return
+	var board := cabinet.surface_board_size()
 	var scale_to_fit := minf(size.x * 0.85 / board.x, size.y * 0.995 / board.y)
 	var extent := board * scale_to_fit
 	var center := size * Vector2(0.44, 0.50)
@@ -137,4 +153,4 @@ func _notification(what: int) -> void:
 		source.position = get_global_transform().affine_inverse() * source.position
 	else:
 		source = Rect2(center - extent * 0.1, extent * 0.2)
-	fit_child_in_rect(surface, Rect2(source.position.lerp(target.position, progress), source.size.lerp(target.size, progress)))
+	fit_child_in_rect(cabinet, Rect2(source.position.lerp(target.position, progress), source.size.lerp(target.size, progress)))

@@ -12,7 +12,8 @@ var collection_panel: StyleBoxFlat
 
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const SalPrints := preload("res://scripts/core/sal_ticket_stock.gd")
-var sal_offer_id := ""
+var sal_table := preload("res://scripts/ui/sal_print_table.gd").new()
+var sal_machine: GameSurfaceCanvas
 var sal_calendar_day := -1
 var sal_clock := Timer.new()
 const SAL_TICKET_COUNTER := "Sal's ticket counter"
@@ -52,6 +53,7 @@ var retire_id := ""
 
 func install(app, header: HBoxContainer) -> void:
 	host = app
+	sal_table.desk = self
 	add_child(sal_clock)
 	sal_clock.wait_time = 1.0
 	sal_clock.timeout.connect(_check_sal_calendar)
@@ -125,14 +127,23 @@ func sync_entry() -> void:
 	entry.visible = not mode.is_empty() and mode not in ["Take tickets home","Swap Table","Scratch mat"]
 	if host.run_report_screen != null and host.run_report_screen.ticket_button != null:
 		host.run_report_screen.ticket_button.visible = mode == "Take tickets home"
-	if mode == "Swap Table":
-		_install_table()
+	var at_sal := mode == "Sealed stock"
+	if mode == "Swap Table" or at_sal: _install_table()
+	if sal_machine != null and sal_machine.visible and not at_sal: sal_machine.close_counter()
 	if table_view != null:
-		if table_open() and mode != "Swap Table": close_table()
-		var arriving: bool = mode == "Swap Table" and (not table_view.visible or displayed_run != host.run_state)
-		table_view.visible = mode == "Swap Table"
-		if arriving: _stock_table(host.run_state)
-		if table_view.visible: sync_vendor_trip(host.run_state)
+		var vendor_changed := table_view.sal_table != at_sal
+		if table_open() and (vendor_changed or mode not in ["Sealed stock", "Swap Table"]): close_table()
+		var arriving: bool = mode == "Swap Table" and (not table_view.visible or vendor_changed or displayed_run != host.run_state)
+		table_view.sal_table = at_sal
+		table_view.visible = mode == "Swap Table" or at_sal
+		if at_sal:
+			sal_table.refresh()
+		elif mode == "Swap Table":
+			if arriving:
+				table_view.vendor_character = host.library.character("vince_ticket_scalper")
+				_stock_table(host.run_state)
+			sync_vendor_trip(host.run_state)
+		host.room_focus_stage._place_price_screen()
 	if visible and screen_mode == "Shop tickets" and host._shopkeeper_available(): return
 	if visible and screen_mode != mode and not (mode == "Sealed stock" and (screen_mode == SAL_TICKET_COUNTER or SalPrints.LABELS.has(screen_mode))):
 		hide()
@@ -176,8 +187,25 @@ func open_sal_ticket_counter() -> void:
 
 func open_sal_shop(shop: String) -> void:
 	if location() != "Sealed stock" or not SalPrints.LABELS.has(shop): return
-	sal_offer_id = ""
-	_open_desk(shop)
+	if shop == SalPrints.TABLE:
+		if sal_machine != null and sal_machine.visible: sal_machine.close_counter()
+		_install_table()
+		sal_table.reset()
+		wallet_open = false
+		wallet_page = 0
+		screen_mode = shop
+		table_view.set_browsing(true)
+		sal_table.refresh()
+		host._apply_focus_layout()
+		table_view.grab_focus()
+	else:
+		if table_open(): close_table()
+		if sal_machine == null:
+			sal_machine = preload("res://scripts/ui/sal_ticket_machine.gd").new()
+			host.room_focus_stage.install_sal_machine(sal_machine)
+		screen_mode = shop
+		sal_machine.open_counter(self)
+		host._apply_focus_layout()
 
 
 func _check_sal_calendar() -> void:
@@ -185,9 +213,9 @@ func _check_sal_calendar() -> void:
 	if day == sal_calendar_day: return
 	sal_calendar_day = day
 	host._refresh()
-	if visible and SalPrints.LABELS.has(screen_mode):
-		sal_offer_id = ""
-		refresh()
+	if sal_machine != null and sal_machine.visible: sal_machine.refresh_stock()
+	if table_view != null and table_view.sal_table:
+		sal_table.refresh()
 
 
 func _open_desk(mode: String) -> void:
@@ -248,8 +276,6 @@ func refresh() -> void:
 					_line("Returned home")
 				else:
 					_button(_actions(), "Take this copy", _extract.bind(id))
-		SalPrints.MACHINE, SalPrints.TABLE:
-			_sal_stock(service)
 		SAL_TICKET_COUNTER:
 			var shelf := service.ticket_shelf()
 			var offers := Collection.gold_claims(shelf)
@@ -284,66 +310,12 @@ func refresh() -> void:
 						_button(_actions(), "Sell %s · %d gold" % [service.Collectibles.container_label(bag, resolver), quote.price], _sell_product.bind(int(bag.instance_id)))
 
 
-func _sal_stock(service: MetaCollectionService) -> void:
-	var table := screen_mode == SalPrints.TABLE
-	var gold := int(service.presentation_snapshot().gold_balance)
-	var shelf := service.ticket_shelf()
-	var full := Collection.loose_count(shelf) >= service.ticket_capacity()
-	var stock := service.sal_print_offers(screen_mode)
-	if table:
-		_line("Sal brings three prints on Mondays. Swap one untouched ticket from your hand for a print of equal or lower face value.")
-	else:
-		_line("%d gold on hand · New tickets at the Daily Challenge reset. Unsold tickets are cleared at midnight." % gold)
-		if full: _line("Your ticket box is full. File a ticket to make room.")
-	if stock.is_empty():
-		_line("All traded. Sal brings another batch on Monday." if table else "Sold out for today.")
-	for offer in stock:
-		var strip := HBoxContainer.new()
-		rows.add_child(strip)
-		var print_view := preload("res://scripts/ui/scratch_print_mount.gd").new()
-		print_view.custom_minimum_size = Vector2(65, 78)
-		strip.add_child(print_view)
-		print_view.configure(offer, true, true, false, host._reduce_motion_enabled())
-		var caption := Label.new()
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caption.text = "%s\n%s · $%d face" % [Trade.label(offer), Collection.Series.name_of(offer.series), offer.face_price]
-		strip.add_child(caption)
-		if not table:
-			_button(_actions(), "Buy for %d gold" % offer.gold, _take_sal_print.bind(screen_mode, offer.id, ""), gold < int(offer.gold) or full)
-		elif sal_offer_id != offer.id:
-			_button(_actions(), "Choose a ticket to trade", _select_sal_offer.bind(offer.id))
-		else:
-			var eligible := false
-			for id: String in shelf.hand_tickets:
-				if SalPrints.tradeable(shelf, id, offer.face_price):
-					eligible = true
-					_button(_actions(), "Give %s" % Trade.label(shelf.copies[id]), _take_sal_print.bind(screen_mode, offer.id, id))
-			if not eligible:
-				_line("Bring an untouched ticket worth at least $%d. Use Move to hand in your home ticket box." % offer.face_price)
-			_button(_actions(), "Cancel trade", _select_sal_offer.bind(""))
-
-
-func _select_sal_offer(id: String) -> void:
-	sal_offer_id = id
-	refresh()
-
-
-func _take_sal_print(shop: String, offer_id: String, trade_id: String) -> void:
-	if not visible or location() != "Sealed stock" or shop != screen_mode: return
-	var result: Dictionary = host.meta_collection_service.take_sal_print(shop, offer_id, trade_id)
-	notice.text = result.message
-	sal_offer_id = ""
-	host._refresh()
-	refresh()
-
-
 func _market_clock_text(run: RunState) -> String:
 	return "Cash $%d · %d min until the next set" % [run.bankroll, Trade.Market.SET_MINUTES - Trade.Market.elapsed_minutes(run) % Trade.Market.SET_MINUTES]
 
 
 func tick_market(run: RunState) -> void:
-	if not table_open(): return
+	if not table_open() or table_view.sal_table: return
 	if away != (Trade.Terms.trip(run)>=0) or quote_step != Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION or market_revision != int(run.narrative_flags.get("scratch_market_revision",0)):
 		_vendor_display(run)
 	else:
@@ -788,7 +760,8 @@ func step_back() -> void:
 		wallet_open = false
 		reviewing_pile = false
 		wallet_page = 0
-		_vendor_display(host.run_state)
+		if table_view.sal_table: sal_table.refresh()
+		else: _vendor_display(host.run_state)
 		table_view.grab_focus()
 	else:
 		close_table()
@@ -816,6 +789,9 @@ func _stage_trade_pile(id: String, from_inspection: bool) -> void:
 
 func _discuss_inspected(visitors: bool) -> void:
 	if not table_open() or not inspection.visible: return
+	if table_view.sal_table:
+		sal_table.trade()
+		return
 	var item: Dictionary = table_items.get(inspection.item.id, {})
 	if item.is_empty() or item.side != inspection.item.side: return
 	if visitors:
@@ -833,7 +809,8 @@ func close_table() -> void:
 	wallet_page = 0
 	table_view.set_browsing(false)
 	last_inspected_item = {}
-	_sync_price_screen()
+	if table_view.sal_table: sal_table.reset()
+	else: _sync_price_screen()
 	host._apply_focus_layout()
 
 
@@ -997,6 +974,10 @@ func _turn_page(delta: int) -> void:
 	_vendor_display(host.run_state)
 
 func _table_touch(kind: String,id: String) -> void:
+	if table_view.sal_table:
+		if kind == "browse": host.activate_interactable_object(SalPrints.TABLE, true)
+		elif table_open() and not inspection.visible: sal_table.touch(kind, id)
+		return
 	if kind == "browse":
 		open_table()
 		return
