@@ -31,6 +31,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Review the illustrated collector packaging for the twelve wrapper designs before publishing it to NEXT.
+
 - [x] Match the twelve Alternate tickets to the four wrapper artworks in each set.
 
 - [x] Soften wrapper contacts, land a fast reveal once, and let the foil or prize cue finish before the return cue plays.
