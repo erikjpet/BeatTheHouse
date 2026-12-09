@@ -172,6 +172,7 @@ func _run() -> void:
 	await _check_scratched_pockets(app,service)
 	await _check_full_shelf_opening(app,service)
 	await _check_hand_filing(app,service)
+	await _check_automatic_bundle_opening(app,service)
 	# Stop queuing loads and keep pumping frames until the current one finishes.
 	# Joining an active loader from the scene's delete notification can deadlock.
 	app.script_prewarm_stopping = true
@@ -436,6 +437,45 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 		check(service.ticket_shelf().copies.has(copy.copy_id), "Previously stuck pack lost its original contents")
 	check(not service.open_shelf_ticket_product(int(last.instance_id)).ok, "Opened pack could be claimed again after reload")
 
+
+
+func _check_automatic_bundle_opening(app, service: MetaCollectionService) -> void:
+	app.user_settings.reduce_motion = false
+	var bag := service.grant_bag(9000,"automatic-bundle",Paper.metadata("bundle","automatic-bundle",Edition.NORMAL,"roadside"))
+	app.ticket_desk.open()
+	app.ticket_desk._open_product(int(bag.instance_id))
+	var mat = app.ticket_desk.mat
+	for step in 4:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = true
+		mat.push_input(key,true)
+		key.pressed = false
+		mat.push_input(key,true)
+	var opening = mat.opening
+	var playback: Tween = opening.motion
+	check(playback != null and opening.rewards.size() == 3, "Opening the bundle did not start playback for both packs and the collectible")
+	if playback == null:
+		mat.hide()
+		return
+	check(mat.opening_speed.visible and mat.opening_speed.toggle_mode and not mat.primary_button.visible, "The active opening must offer a speed toggle")
+	mat.opening_speed.button_pressed = true
+	check(opening.playback_speed == 2.0 and opening.motion == playback, "Double speed did not update the live opening")
+	mat.opening_speed.button_pressed = false
+	check(opening.playback_speed == 1.0 and opening.motion == playback, "Turning double speed off restarted playback")
+	mat.opening_speed.button_pressed = true
+	var pulls: Array[int] = []
+	var record_pull := func():
+		if opening.current >= 0 and opening.current < opening.rewards.size():
+			pulls.append(opening.current)
+	opening.beat_changed.connect(record_pull)
+	var deadline := Time.get_ticks_msec() + 15000
+	while not opening.complete and Time.get_ticks_msec() < deadline:
+		await process_frame
+	opening.beat_changed.disconnect(record_pull)
+	check(opening.complete and pulls == [0, 1, 2] and opening.rewards.back().gear_texture != null, "The bundle did not reveal both packs and its envelope collectible automatically")
+	check(not mat.opening_speed.visible and mat.primary_button.visible, "The contents sheet did not restore its normal controls")
+	mat.hide()
 
 
 func _check_hand_filing(app, service: MetaCollectionService) -> void:

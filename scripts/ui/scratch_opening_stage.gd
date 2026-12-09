@@ -81,10 +81,10 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 
 
 static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper: Dictionary, tile: Reward,
-		phase: float, side: int, destination: Vector2, still: bool) -> Rect2:
-	if not source.has_area(): return Rect2()
-	var arrive := smoothstep(0.0, Envelope.FLAP_READY, phase)
-	var turn := smoothstep(0.065, Envelope.FLAP_READY, phase) * PI
+		phase: float, side: int, destination: Vector2, still: bool) -> void:
+	if not source.has_area(): return
+	var arrive := smoothstep(0.0, Envelope.FLAP_START, phase)
+	var turn := smoothstep(0.065, Envelope.FLAP_START, phase) * PI
 	var depart := smoothstep(0.69, 0.86, phase)
 	var width := minf(arena.size.x * 0.82, arena.size.y * 0.96)
 	var size := source.size.lerp(source.size * (width / source.size.x), arrive)
@@ -100,7 +100,7 @@ static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper
 	var pocket := Envelope.pocket_on(sleeve)
 	var series := str(wrapper.get("series", ""))
 	var plates := Reward.Art.STOCK.print_for(wrapper)
-	if phase < Envelope.FLAP_READY:
+	if phase < Envelope.FLAP_START:
 		var across := Vector2(maxf(0.016, absf(cos(turn))), side * 0.075 * lift_arc)
 		var pose := Transform2D(across, Vector2.DOWN, center).translated_local(-center)
 		c.draw_set_transform_matrix(pose)
@@ -110,7 +110,7 @@ static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper
 			Envelope.draw_back(c, sleeve, style.face_for(plates), 1.0)
 			Envelope.draw(c, pocket, series, 0.0, 1.0)
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		return pose * pocket
+		return
 	var opacity := 1.0 - depart
 	if opacity > 0: Envelope.draw_back(c, sleeve, style.face_for(plates), opacity)
 	var pull := smoothstep(0.49, 0.72, phase)
@@ -122,9 +122,8 @@ static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper
 	edge = lerpf(edge, tile.thumbnail().size.y, file)
 	var item_size := Vector2.ONE * edge
 	var item := Rect2(lift.lerp(destination, file) - item_size * 0.5, item_size)
-	var flap := smoothstep(Envelope.FLAP_READY, 0.54, phase)
+	var flap := smoothstep(Envelope.FLAP_START, 0.54, phase)
 	Envelope.draw(c, pocket, series, flap, opacity, tile.collectible_face.bind(c, item, display))
-	return pocket if is_zero_approx(flap) else item
 
 
 static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
@@ -173,10 +172,10 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var tile: Reward = rewards[index]
 	if envelope_pull:
 		var sleeve := Wrapper.bundle_sleeve_frame(container, 1.0, sleeve_side)
-		var item := _sleeve_pull(c, sleeve, arena, style, wrapper, tile, phase, sleeve_side, destination, still)
+		_sleeve_pull(c, sleeve, arena, style, wrapper, tile, phase, sleeve_side, destination, still)
 		if phase >= 0.68 and phase < 0.98:
 			_pull_label(c, label, index, tile, accent, compact, w)
-		return item
+		return Rect2()
 	var enter := smoothstep(0,0.32,phase)
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))

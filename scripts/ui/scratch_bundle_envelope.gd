@@ -5,7 +5,7 @@ const SEAM := Color("#8c6446")
 const KRAFT := Color("#d1a572")
 const FLAP := Color("#eed2a0")
 const LINER := Color("#794c3c")
-const FLAP_READY := 0.36
+const FLAP_START := 0.36
 
 
 static func pocket_on(sleeve: Rect2) -> Rect2:
