@@ -30,32 +30,35 @@ jobs:
       - name: Run core game tests
         shell: bash
         run: |
-          for attempt in 1 2 3 4 5; do
-            echo "Binder teardown attempt $attempt"
-            scratch="$(mktemp -d "$RUNNER_TEMP/binder.XXXXXX")"
-            (
-              for key in XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME APPDATA LOCALAPPDATA USERPROFILE TEMP TMP TMPDIR BTH_DISTRIBUTION_DATA_ROOT BTH_SAVE_DIR; do
-                export "$key=$scratch/${key,,}"
-                mkdir -p "${!key}"
-              done
-              exec godot --headless --path . --script res://tests/test_scratch_master_binder.gd
-            ) &
-            pid=$!
-            for delay in {1..30}; do
-              if ! kill -0 "$pid" 2>/dev/null; then break; fi
-              sleep 1
-            done
-            if kill -0 "$pid" 2>/dev/null; then
-              ps -L -o pid,tid,comm,stat,wchan:30 -p "$pid"
-              if command -v gdb >/dev/null; then
-                timeout 20s sudo gdb -nx -batch -ex 'set debuginfod enabled off' -ex 'thread apply all bt 16' -p "$pid" || true
+          trace="$RUNNER_TEMP/binder-teardown.log"
+          timeout --kill-after=10s 5m godot --headless --path . --script res://tests/run_all.gd &
+          timer=$!
+          binder_pid=
+          binder_started=0
+          while kill -0 "$timer" 2>/dev/null; do
+            suite_pid="$(pgrep -P "$timer" -x godot || true)"
+            if [[ -n "$suite_pid" ]]; then
+              current="$(pgrep -P "$suite_pid" -f 'res://tests/test_scratch_master_binder.gd' || true)"
+              if [[ -n "$current" && "$current" != "$binder_pid" ]]; then
+                binder_pid="$current"
+                binder_started=$SECONDS
               fi
-              kill -KILL "$pid" || true
-              wait "$pid" || true
-              exit 124
+              if [[ -n "$current" && $((SECONDS - binder_started)) -ge 40 ]]; then
+                echo "Binder process is still running after 40 seconds"
+                cat "$trace" || true
+                ps -L -o pid,tid,comm,stat,wchan:30 -p "$current" || true
+                if command -v gdb >/dev/null; then
+                  timeout 15s sudo gdb -nx -batch -ex 'set debuginfod enabled off' -ex 'thread apply all bt 16' -p "$current" || true
+                fi
+                kill -KILL "$current" || true
+                wait "$timer" || true
+                exit 124
+              fi
             fi
-            wait "$pid"
+            sleep 2
           done
+          cat "$trace" || true
+          wait "$timer"
       - name: Check no-input room and game animation
         run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
       - name: Validate environment art packs when present

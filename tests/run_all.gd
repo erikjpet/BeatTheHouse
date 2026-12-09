@@ -51,6 +51,7 @@ func _run() -> void:
 			print("FAIL ", test, ": could not prepare isolated data directories")
 			failures += 1
 			continue
+		print("RUN ", test)
 		var passed := _run_source_case(project, test)
 		print("PASS " if passed else "FAIL ", test)
 		failures += int(not passed)
@@ -68,6 +69,8 @@ func _run_source_case(project: String, test: String) -> bool:
 	var arguments := PackedStringArray([
 		"--headless", "--path", project, "--script", "res://tests/test_%s.gd" % test,
 	])
+	if test == "scratch_master_binder":
+		arguments.append_array(["--log-file", OS.get_environment("RUNNER_TEMP").path_join("binder-teardown.log")])
 	if test == "boot":
 		arguments.append_array(["--", "--bth_perf=1"])
 	var output: Array = []
