@@ -7,10 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from random import Random
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageColor, ImageDraw
 
 from collector_illustrations import DRAWS, illustration
-from render import ART, ROOT, image_from_svg, read, title_art
+from collector_lettering import edition_label, masthead, quantity
+from render import ART, image_from_svg
 
 
 @dataclass(frozen=True)
@@ -119,20 +120,21 @@ class PrintFace:
         if self.surface == "lid":
             wedge = ((.52, .023),(.976,.033),(.981,.945),(.54,.958),
                      (.558+tilt,.812),(.472+tilt,.71),(.516+tilt,.45),(.456+tilt,.29))
-            art_box = (.445,.061,.518,.829)
+            art_box = (.388,.025,.587,.934)
         elif self.surface == "sleeve":
             wedge = ((.508,.011),(.976,.014),(.981,.944),(.520,.958),
                      (.575+tilt,.783),(.485+tilt,.529),(.539+tilt,.351),(.483+tilt,.220))
-            art_box = (.448,.007,.514,.908)
+            art_box = (.376,.017,.601,.954)
         elif self.surface == "inner":
             wedge = ((.10,.235),(.86,.219),(.974,.65),(.881,.733),
                      (.172,.708),(.037,.586),(.086,.379))
-            art_box = (.085,.242,.848,.452)
+            art_box = (.018,.222,.964,.525)
         else:
             wedge = ((.16,.544),(.90,.546),(.968,.786),(.895,.934),
                      (.164,.943),(.045,.856),(.100,.664))
-            art_box = (.069,.552,.857,.384)
+            art_box = (.016,.498,.971,.464)
 
+        self.through_print()
         if self.family == "roadside":
             self.roadside_marks(wedge)
         elif self.family == "neon":
@@ -144,6 +146,29 @@ class PrintFace:
         figure = image_from_svg(source, round(self.w*art_box[2]*1.40))
         figure = figure.crop(figure.getbbox())
         self.paste(figure,art_box)
+
+    def through_print(self):
+        # Secondary ink and the long rules run behind the masthead and right
+        # across the foil. Their ends are trimmed by the actual pack die.
+        warm = ImageColor.getrgb(self.stock.accent)
+        dark = ImageColor.getrgb(self.stock.ground)
+        middle = tuple(round((a*2+b*3)/5) for a,b in zip(warm,dark))
+        if self.family == "roadside":
+            self.shape(((-.02,.79),(.95,.224),(1.045,.306),(.209,1.02),(-.02,1.04)),middle)
+            self.shape(((-.02,.91),(.98,.354),(1.019,.401),(.576,1.02),(.40,1.02)),self.stock.ink)
+            for shift in (.0,.028,.052):
+                self.line(((-.01,.81+shift),(.50,.52+shift),(1.019,.26+shift)),self.stock.metal)
+        elif self.family == "neon":
+            self.shape(((-.02,.74),(.236,.559),(.468,.46),(1.02,.343),(1.02,.985),(.68,1.02),(-.02,.96)),middle)
+            self.circle_arc(-.51,.466,1.68,.546,218,338,self.stock.spot,3)
+            self.circle_arc(-.51,.528,1.68,.481,218,337,self.stock.accent,2)
+            self.line(((-.01,.965),(.374,.879),(1.025,.73)),self.stock.spot,2)
+        else:
+            self.shape(((-.02,.81),(.303,.684),(.527,.584),(1.02,.619),(1.02,.967),(.322,1.05),(-.02,1.02)),middle)
+            for index in range(9):
+                offset = .013*index
+                self.line(((-.01,.79+offset),(.279,.683+offset),(.457,.626+offset)),
+                          self.stock.spot)
 
     def roadside_marks(self, wedge):
         # Broken speed lines are printed into the plate behind its record,
@@ -215,16 +240,19 @@ class PrintFace:
             count_text = "2 PACKS"
         else:
             bounds = (.091,.076,.819,.149 if self.surface == "inner" else .246)
-            count_x,count_y = .130,.390 if self.surface == "single" else .861
+            count_x,count_y = .123,.925
             count_text = "2 TICKETS"
         mark = self.wordmark.copy()
         mark.thumbnail(self.point(bounds[2],bounds[3]),RESAMPLE)
         x,y = self.point(bounds[0],bounds[1])
         self.printed.paste(mark,(x,y),mark)
-        self.line(((count_x,count_y-.020),(count_x+.204,count_y-.020)),self.stock.metal,2)
         wide = self.surface in {"lid","sleeve"}
-        count = title_art(count_text,"block",self.point(.189 if wide else .327,.059 if wide else .045),
-                          (self.stock.paper,self.stock.paper,self.stock.metal,self.stock.accent))
+        sign_right = count_x + (.205 if wide else .429)
+        self.shape(((count_x-.02,count_y-.016),(sign_right,count_y-.016),
+                    (sign_right-.014,count_y+.054),(count_x-.03,count_y+.054)),
+                   self.stock.ink,self.stock.metal)
+        count = image_from_svg(quantity(count_text,self.stock.paper),600)
+        count.thumbnail(self.point(.171 if wide else .370,.046),RESAMPLE)
         self.printed.paste(count,self.point(count_x,count_y),count)
         if self.surface in {"lid","sleeve"}:
             seal = self.product_mark.copy()
@@ -257,12 +285,10 @@ def dress_cutout(original, ink, bounds):
 
 
 def print_stock(keys, surfaces, output=None):
-    sets = read(ROOT/"data/games/scratch_print_catalog.json")["sets"]
     counter = image_from_svg((ART/"counter_mark.svg").read_text(encoding="utf8"),200)
     for key in keys:
         series = key.split("/",1)[0]
-        logo_source = (ROOT/"branding"/sets[series]["wordmark"]).read_text(encoding="utf8")
-        logo = image_from_svg(logo_source,800)
+        logo = image_from_svg(masthead(series,INKS[key]),800)
         logo = logo.crop(logo.getbbox())
         for surface in surfaces:
             native_size, bounds = SURFACES[surface]
@@ -280,6 +306,18 @@ def print_stock(keys, surfaces, output=None):
             print(f"{key} {surface}: {native_size[0]} x {native_size[1]}")
 
 
+def print_edition_slips(output=None):
+    editions = {
+        "normal": ("NORMAL","#e4d8b4","#917e54","#282f35",116),
+        "first": ("FIRST EDITION","#eee1bf","#b99452","#2c2922",116),
+        "alternate": ("ALTERNATE","#efc7a4","#ab633f","#3b2528",116),
+        "original": ("ORIGINAL","#d9cbaf","#8d775a","#292d2c",92),
+    }
+    for key,design in editions.items():
+        path = (output or ART) / f"edition_{key}.svg"
+        path.write_text(edition_label(*design)+"\n",encoding="utf8")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("issues", nargs="*", metavar="set/variant")
@@ -290,3 +328,5 @@ if __name__ == "__main__":
     if unknown:
         parser.error("Unknown wrapper issues: " + ", ".join(sorted(unknown)))
     print_stock(args.issues or DRAWS,args.surface or SURFACES,args.output_dir)
+    if not args.issues and not args.surface:
+        print_edition_slips(args.output_dir)

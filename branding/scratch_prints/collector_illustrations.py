@@ -1,73 +1,96 @@
 """Hand-drawn press illustrations for the Punchline collector packaging."""
 
 VINYL = """
-<path d="M34 231 76 71l43 73-8-110 43 98 47-106-13 142 98-49-58 68 85 36-137 16z" fill="ACCENT"/>
-<path d="M88 214 126 63l19 96 39-54-17 96z" fill="PAPER"/>
-<g transform="translate(211 149)">
- <circle r="117" fill="INK" stroke="PAPER" stroke-width="4"/>
- <circle r="105" fill="none" stroke="SPOT" stroke-width="2"/>
- <circle r="100" fill="none" stroke="PAPER" stroke-width="1.2" stroke-dasharray="100 90 180 110"/>
- <circle r="91" fill="none" stroke="SPOT" stroke-width="1.6"/>
- <circle r="78" fill="none" stroke="PAPER" stroke-width="1.8" stroke-dasharray="135 105"/>
- <circle r="68" fill="none" stroke="SPOT" stroke-width="1.4"/>
- <circle r="50" fill="ACCENT" stroke="METAL" stroke-width="2"/>
- <path d="M-43 23 46-15M-33 36l80-37" fill="none" stroke="PAPER" stroke-width="6"/>
- <circle r="5" fill="INK"/>
- <path d="M-61 -81A103 103 0 0 1 45 -92M19 92a94 94 0 0 0 63-52" fill="none" stroke="PAPER" stroke-width="3"/>
+<path d="m0 211 134-137-27 67 84-69-33 80 88-52-34 75 116-11-48 45 80 15v56H0z" fill="ACCENT"/>
+<path d="M8 224 169 128 152 178 252 133 223 198 360 187v72l-98-8-55 27-72-12-61 14H0z" fill="SPOT"/>
+<g transform="translate(245 117) rotate(-17) scale(1 .93)">
+ <circle r="122" fill="INK" stroke="PAPER" stroke-width="4"/>
+ <circle r="113" fill="none" stroke="SPOT" stroke-width="3"/>
+ <circle r="101" fill="none" stroke="METAL" stroke-width="1.4"/>
+ <circle r="96" fill="none" stroke="SPOT" stroke-width="4"/>
+ <circle r="86" fill="none" stroke="PAPER" stroke-width="2" stroke-dasharray="86 111 80 92"/>
+ <circle r="72" fill="none" stroke="SPOT" stroke-width="3"/>
+ <path d="M-96-42A105 105 0 0 1-22-101m-82 52a112 112 0 0 1 77-62M32 103a110 110 0 0 0 66-52" fill="none" stroke="PAPER" stroke-width="3"/>
+ <circle r="56" fill="ACCENT" stroke="METAL" stroke-width="2"/>
+ <path d="M-56 5H56m-53 23h50m-52 6h49" stroke="PAPER" stroke-width="5"/>
+ <path d="M-49-21h35m-38 7h39m-23 31h66m-30 7h48" stroke="INK" stroke-width="1.5"/>
+ <circle r="5" fill="INK" stroke="METAL" stroke-width="2"/>
 </g>
-<path d="M26 273q4-39 21-59l17-18 8-24-12-8q-5-9 3-12l23 3 18-24 22 8 4 23 19 18-18 6-6 19-22 5-13 24 27 34z" fill="INK" stroke="PAPER" stroke-width="3"/>
-<path d="m86 193 64 12 20 31-13 23-26 1-20-38 12-7 18 26 9-1 4-8-16-21-54-11z" fill="METAL" stroke="INK" stroke-width="3"/>
-<path d="M87 182q18 9 47-2m-49 27 17 28" stroke="SPOT" stroke-width="3" fill="none"/>
+<path d="M16 279q10-46 46-72l36-22 14-23-11-18 4-34 12-15 41-7 21 20 8 27 17 11-18 9-4 16-15 15-26 1-2 15q46 8 83 75z" fill="INK" stroke="METAL" stroke-width="4"/>
+<path d="M96 139q24-44 75-30l25 27q-65-12-100 8z" fill="SPOT" stroke="INK" stroke-width="5"/>
+<path d="M103 117q7-30 41-34 20-3 33 17l12 12-29-3-41 7z" fill="INK" stroke="PAPER" stroke-width="3"/>
+<path d="M104 136q40-17 77-7l5 14 12 4-15 10-7 16-21 5-15-8-8-18z" fill="METAL"/>
+<path d="M133 143q11-4 25-1m-7 30 13 3m4-25 11 2m-6 10 9 1" stroke="INK" stroke-width="3" fill="none"/>
+<path d="m53 229 45-27 29 37 15-31 19 25-25 45H72z" fill="SPOT"/>
+<path d="m53 236 40-27 25 22m13 16 14-35 11 11" fill="none" stroke="PAPER" stroke-width="3"/>
+<path d="M188 145 224 163l3 18-28 49q-10 25 8 22 29-4 75-71l16 11q-35 66-83 78-38 3-32-25l32-67-31-19z" fill="METAL" stroke="INK" stroke-width="4"/>
+<path d="m210 164 18 17-43 72m56-9 41-56" fill="none" stroke="PAPER" stroke-width="3"/>
+<ellipse cx="291" cy="186" rx="15" ry="8" transform="rotate(29 291 186)" fill="INK" stroke="PAPER" stroke-width="3"/>
+<path d="M222 218q-8-8-17-3l-24 22q-2 13 11 14l35-26z" fill="METAL" stroke="INK" stroke-width="3"/>
 """
 
 SAX = """
-<path d="M31 231q81-52 267-48l30 42-299 25z" fill="SPOT"/>
-<path d="M137 22q67-15 143 55l-48 8-37 62q-13 27-49 35-36 12-24 33 6 12 23 9 44-4 82-73l61-114 19 15-51 116q-47 90-116 91-40 0-55-32-15-46 47-69 25-10 36-31l28-57z" fill="METAL" stroke="INK" stroke-width="5"/>
-<path d="M122 28q15-22 84 8 63 26 62 47-6 21-78-7-72-29-68-48z" fill="PAPER" stroke="INK" stroke-width="5"/>
-<path d="M132 37q23-14 70 7 52 23 54 35-17 9-68-13-47-21-56-29z" fill="INK"/>
-<path d="M159 48q19-6 44 6 27 10 36 20-31-7-80-26z" fill="ACCENT"/>
-<path d="M177 110q-28 54-54 65-29 12-31 35 3 15 14 22M143 238q42-8 81-58l57-107" fill="none" stroke="PAPER" stroke-width="3"/>
-<g fill="PAPER" stroke="INK" stroke-width="2">
- <ellipse cx="258" cy="112" rx="10" ry="7" transform="rotate(-49 258 112)"/><ellipse cx="246" cy="138" rx="11" ry="8" transform="rotate(-45 246 138)"/>
- <ellipse cx="230" cy="162" rx="11" ry="8" transform="rotate(-47 230 162)"/><ellipse cx="214" cy="185" rx="13" ry="8" transform="rotate(-45 214 185)"/>
- <ellipse cx="193" cy="206" rx="11" ry="7" transform="rotate(-42 193 206)"/>
+<path d="M0 239 95 93l23 27 43-62 38 31 51-52 32 22 78-50v197l-37 57L0 280z" fill="SPOT"/>
+<path d="m0 268 74-77 80-22 87-79 119-27v91l-72 77-115 7-83 42H0z" fill="ACCENT"/>
+<path d="m238 115 35-62q17-32 46-33l30 8v-15l-21-7q-38-7-63 37l-53 83z" fill="METAL" stroke="INK" stroke-width="5"/>
+<path d="m310 20 23 7 13-2 4-15-23-6z" fill="INK" stroke="PAPER" stroke-width="3"/>
+<path d="M80 62q66-26 164 27l-38 44-37 57q-15 25 4 39 20 6 43-28l52-90 20 13-53 110q-45 71-105 37-29-16-31-50-3-28 15-58l35-57z" fill="METAL" stroke="INK" stroke-width="6"/>
+<path d="M148 120q-3 20-38 77-17 40 28 60 49 15 82-44l56-94" fill="none" stroke="PAPER" stroke-width="5"/>
+<path d="M187 134q-21 39-42 74-13 20 3 33 13 12 31 3" fill="none" stroke="ACCENT" stroke-width="7"/>
+<path d="M164 258q29-1 63-49l44-82" fill="none" stroke="INK" stroke-width="2"/>
+<path d="M74 51q15-28 81-9 79 21 102 51 15 28-47 22-71-7-115-35-25-16-21-29z" fill="METAL" stroke="PAPER" stroke-width="5"/>
+<path d="M88 56q17-16 67-6 69 16 87 45 5 12-29 8-79-11-125-47z" fill="INK"/>
+<path d="M115 57q26-6 58 6 31 11 46 25-54-11-104-31z" fill="SPOT"/>
+<path d="M100 78q36 27 88 37m-74-30q31 20 69 29" fill="none" stroke="PAPER" stroke-width="2"/>
+<path d="M178 225q39-39 66-88l20-49" stroke="INK" stroke-width="4" fill="none"/>
+<g fill="PAPER" stroke="INK" stroke-width="3">
+ <ellipse cx="253" cy="121" rx="10" ry="6" transform="rotate(-39 253 121)"/>
+ <ellipse cx="242" cy="147" rx="13" ry="7" transform="rotate(-44 242 147)"/>
+ <ellipse cx="226" cy="174" rx="11" ry="8" transform="rotate(-44 226 174)"/>
+ <ellipse cx="208" cy="194" rx="13" ry="8" transform="rotate(-42 208 194)"/>
+ <ellipse cx="193" cy="219" rx="12" ry="7" transform="rotate(-43 193 219)"/>
 </g>
-<path d="M259 100q21-18 28-50 10-31 34-32l18 2 1-11-20-2q-33 1-43 38l-26 53z" fill="METAL" stroke="INK" stroke-width="3"/>
-<path d="M23 153q48-17 82-61m-67 70q44-12 67-40m186 89 43-18m-61 35 74-14" fill="none" stroke="ACCENT" stroke-width="2"/>
+<path d="M37 177 92 109m-81 92 56-68m217 81 43-52m-28 61 61-69" fill="none" stroke="PAPER" stroke-width="2"/>
 """
 
 CRUISER = """
-<path d="M5 255 130 137h127l97 107-39 34H22z" fill="SPOT"/>
-<path d="m26 274 114-107m-25 111 83-109" fill="none" stroke="PAPER" stroke-width="4" stroke-dasharray="17 16"/>
-<path d="M86 219q-9-25 13-58l55-22 22-55q10-18 26-22h79q23 7 32 32l21 53 19 12 3 58-36 21-179 16z" fill="PAPER" stroke="INK" stroke-width="6"/>
-<path d="m170 133 18-48 25-11 62 2 18 15 16 46z" fill="SPOT" stroke="INK" stroke-width="4"/>
-<path d="M222 78q-8 36-4 55m25-47 13 11 22 2" stroke="PAPER" stroke-width="3" fill="none"/>
-<path d="M131 155q38-15 83-9l124 3-8 24-113 19-112 4z" fill="ACCENT" stroke="INK" stroke-width="3"/>
-<path d="M211 192q52-41 115-25l-2 48-113 15z" fill="INK"/>
-<path d="m219 202 102-15m-102 25 96-13m-93 24 90-12" fill="none" stroke="METAL" stroke-width="3"/>
-<ellipse cx="115" cy="219" rx="15" ry="30" fill="INK"/>
-<ellipse cx="290" cy="232" rx="21" ry="32" fill="INK"/>
-<ellipse cx="286" cy="231" rx="9" ry="16" fill="METAL"/>
-<circle cx="218" cy="179" r="24" fill="METAL" stroke="INK" stroke-width="5"/>
-<circle cx="218" cy="179" r="15" fill="PAPER" stroke="INK" stroke-width="2"/>
-<circle cx="329" cy="164" r="16" fill="PAPER" stroke="INK" stroke-width="4"/>
-<path d="M134 232 191 229l8 9 107-17 27 1 2 14-134 19-64-7z" fill="METAL" stroke="INK" stroke-width="3"/>
-<path d="M17 147h53m-36-9h65m208-80 34 1m-54-10 64 3" stroke="ACCENT" stroke-width="3" fill="none"/>
+<path d="m30 104 84-75 69-6 54 29 72-18 51 9v74l-49 37-87-7-89 44-103-22z" fill="SPOT"/>
+<path d="m20 76 46-21 25 26 28-12 28 45 42-42 33 9 31-14 107 39v55L8 186z" fill="METAL"/>
+<path d="M3 129 72 85l37 37 38-13 29 28 66-26 118 26v69L12 217z" fill="INK"/>
+<path d="M22 280 190 133h61l109 75-23 64-64-10-49 18-98-10z" fill="SPOT"/>
+<path d="m75 279 117-113m75 65 58 48m-188-14 46-45" stroke="PAPER" stroke-width="4" fill="none"/>
+<path d="M42 206q10-31 39-45l55-20 40-53q16-18 45-18l45 5q25 4 40 27l31 52 19 14 4 53-28 18-162 20-113-15z" fill="PAPER" stroke="INK" stroke-width="6"/>
+<path d="m146 142 35-46q8-12 28-13l57 5q27 6 43 40l12 24-116 5z" fill="SPOT" stroke="INK" stroke-width="4"/>
+<path d="M207 85q-13 22-13 64m37-60 28 37 33 3m-65-23 12 17m25-18 17 17" fill="none" stroke="PAPER" stroke-width="3"/>
+<path d="m80 165 64-21 60 11 103-1 31-2-14 43-100 25-44-23L56 212z" fill="ACCENT" stroke="INK" stroke-width="4"/>
+<path d="M226 174q76-7 112-20l8 18-44 19-79 11z" fill="METAL" stroke="INK" stroke-width="3"/>
+<path d="M214 206q93-7 136-35l1 47-60 17-71 7z" fill="INK"/>
+<path d="m226 217 115-26m-110 36 110-25m-102 34 102-22" stroke="METAL" stroke-width="3" fill="none"/>
+<path d="M70 221q6-24 31-26 22 2 19 26l-7 32-36-7zM176 226q10-25 30-25 21 5 14 28l-12 29-29-1z" fill="INK"/>
+<path d="M85 227q-3 13 6 16 9 1 13-13 0-13-8-12-6 0-11 9m103 3q-5 16 2 17 13 0 15-18 2-10-5-10-8 0-12 11" fill="METAL"/>
+<circle cx="239" cy="178" r="23" fill="METAL" stroke="INK" stroke-width="4"/>
+<circle cx="239" cy="178" r="15" fill="PAPER" stroke="INK" stroke-width="2"/>
+<circle cx="335" cy="150" r="13" fill="PAPER" stroke="INK" stroke-width="4"/>
+<path d="M148 236 222 244l62-5 74-21 1 14-71 22-72 6-74-14z" fill="METAL" stroke="INK" stroke-width="3"/>
+<path d="m63 184 83-28 13 5m-99 31 75-24M217 158l89-15" stroke="PAPER" stroke-width="3" fill="none"/>
 """
 
 MIC = """
-<path d="M28 236 336 71l-12 169-210 36z" fill="ACCENT"/>
-<path d="M36 248 336 88M69 255 333 131M114 259 335 193" stroke="PAPER" stroke-width="1.9" fill="none"/>
-<g transform="rotate(18 196 136)">
- <path d="M144 170v17q0 24 26 32l21 3 20-5q24-12 24-37v-21" fill="none" stroke="INK" stroke-width="13"/>
- <path d="M144 170v17q0 24 26 32l21 3 20-5q24-12 24-37v-21" fill="none" stroke="METAL" stroke-width="5"/>
- <path d="M183 219h17v52h-17z" fill="INK" stroke="PAPER" stroke-width="3"/>
- <rect x="128" y="28" width="120" height="159" rx="50" fill="METAL" stroke="INK" stroke-width="6"/>
- <rect x="137" y="36" width="101" height="141" rx="44" fill="url(#knurl)" stroke="PAPER" stroke-width="2"/>
- <path d="M149 61q31-15 77-3m-85 17q41-15 93-4m-97 20q45-16 101-4m-101 20q46-13 101-2m-98 18q44-13 95-1m-88 18q40-10 80-1m-65 17q28-6 56-1" fill="none" stroke="INK" stroke-width="8" stroke-linecap="round"/>
- <path d="M158 47q21-15 40-8m21 120 11-13" stroke="PAPER" stroke-width="4" fill="none"/>
+<path d="m12 54 70-39 76 263-102-25L0 280zm277-32L360 7v266l-59-18-69 22z" fill="SPOT"/>
+<path d="M21 53 79 262M46 40l66 228M327 18l-56 240M349 11l-32 245" stroke="INK" stroke-width="10" fill="none"/>
+<path d="m58 274 49-247 47 10 34 226-57-13zm90-6L278 9l41 11-32 238-60-8z" fill="ACCENT"/>
+<path d="M91 283 124 20m-3 263 25-221m76 221 73-235m-46 238 71-218" fill="none" stroke="PAPER" stroke-width="2"/>
+<path d="M113 261q22-19 72-18 55 4 81 21-30 15-80 14-50 0-73-17z" fill="INK" stroke="METAL" stroke-width="3"/>
+<g transform="translate(13 -6) rotate(15 185 129)">
+ <path d="M122 159v24q0 33 37 40l20 5 29-9q32-10 32-45v-20" fill="none" stroke="INK" stroke-width="17"/>
+ <path d="M122 159v24q0 33 37 40l20 5 29-9q32-10 32-45v-20" fill="none" stroke="METAL" stroke-width="7"/>
+ <path d="m169 227 20-3-1 71-23 2z" fill="INK" stroke="PAPER" stroke-width="3"/>
+ <path d="M125 61q1-38 36-50l48 4q34 8 36 53l-3 81-10 27-28 15-48-1q-39-9-40-50z" fill="METAL" stroke="INK" stroke-width="5"/>
+ <path d="M133 60q3-32 29-37l45 3q22 4 23 40l-1 76q-2 28-24 35l-45-2q-28-7-29-38z" fill="url(#knurl)" stroke="PAPER" stroke-width="3"/>
+ <path d="M145 48q39-15 72 2m-80 15q45-15 91 1m-92 18q46-15 92 1m-92 19q46-15 92 1m-93 20q46-14 92 1m-88 21q41-11 83 0m-65 16q26-5 55 1" stroke="INK" stroke-width="8" stroke-linecap="round" fill="none"/>
+ <path d="M144 40q18-17 47-12m-18 151 28 0 19-13m-40 59v40" stroke="PAPER" stroke-width="3" fill="none"/>
 </g>
-<path d="M42 99h48m-59 16h75m-65 16h59" fill="none" stroke="SPOT" stroke-width="2"/>
+<path d="M41 85l16-20 13 35M294 172l12-22 10 26m-31 20 16-12" stroke="PAPER" stroke-width="2" fill="none"/>
 """
 
 STAR = """
