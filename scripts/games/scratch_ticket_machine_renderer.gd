@@ -177,7 +177,7 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 	if state.has("sal_gold") and elapsed < 0:
 		caption = "SAL'S TICKET MACHINE"
 		detail = str(state.get("sal_receipt", ""))
-		if detail.is_empty(): detail = "Supply check every 3 game hours."
+		if detail.is_empty(): detail = "Supply check every 2 real minutes."
 	var display := Rect2(at, Vector2(334, 45))
 	surface.draw_rect(display.grow(2), Color("#96a19a"))
 	surface.draw_rect(display, Color("#102329"))
@@ -555,6 +555,8 @@ static func _mechanism_bay_rect(machine_rect: Rect2) -> Rect2:
 
 
 static func _stock_label(slot: Dictionary) -> String:
+	if slot.has("product"):
+		return str(slot.display_name).to_upper()
 	match str(slot.get("type_id", "")):
 		"crossword_corner": return "CROSSWORD"
 		"high_roller_holdem": return "HIGH ROLLER"

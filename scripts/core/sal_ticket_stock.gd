@@ -38,7 +38,6 @@ static func advance_machine(shelf: Dictionary, window: int) -> Dictionary:
 		rng.configure(draw(key, str(window)))
 		var definitions: Array = Paper.Series.catalog().filter(func(row): return not Paper.Series.PRINTS.has(row.id))
 		machine = {"stock":Cabinet.initial(definitions, rng, key + "/" + str(window)), "window":window, "loaded":[]}
-		# IDs from the retired daily dispenser cannot be tendered at the new cabinet.
 	while int(machine.window) < window:
 		machine.window = int(machine.window) + 1
 		machine.loaded = []

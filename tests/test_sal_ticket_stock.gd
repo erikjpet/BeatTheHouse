@@ -139,6 +139,7 @@ func check_run_cabinet(app) -> void:
 	var bought := game.resolve_with_context(action.action_id, slot.price, run, env, run.create_rng("sale"), action.ui_state)
 	var cargo: Dictionary = run.narrative_flags.get(Stock.Cabinet.Cargo.CARGO, {})
 	check(bought.ok and run.bankroll == cash - int(slot.price) and cargo.size() == 1, "Run machine did not charge and deliver once")
+	if cargo.is_empty(): return
 	var box: Dictionary = cargo.values()[0]
 	check(box.series == "sunday" and box.edition == slot.edition and box.purchase_cash <= 14 and box.product == "pack", "Purchased wrapper did not match the display")
 	var opened := Stock.Cabinet.Cargo.open_product(app.meta_collection_service, run, box.vendor_key, CollectionItemResolver.new())
@@ -150,3 +151,21 @@ func check_run_cabinet(app) -> void:
 	check(result.get("result", {}).get("payout", 0) == 3, "Cabinet missed a small winner carried from another room")
 	if result.has("result"): GameModule.apply_result(run, result.result, run.create_rng())
 	check(run.bankroll == cash - int(slot.price) + 3 and Paper.Trade.winner_quote(run).gross == 0, "Run machine left a paid copy in the wallet")
+
+	# Only the purchased bay can accept a delivery. Cross real supply windows and
+	# check the persisted shelf after the loader has finished, then try the old sale.
+	machine = env.game_states.scratch_tickets
+	for row: Dictionary in machine.stock:
+		if row.get("bay", "") != "sunday": row.remaining = row.capacity
+	for i in 24:
+		run.game_clock_minutes = int(machine.next_restock_absolute_minute)
+		game.advance_line(run, env, 0.01, true, 10000 + 5000 * i)
+		if machine.stock[9].remaining > 0:
+			check(machine.restock_slots == [9] and machine.has("restock_started_msec"), "Delivered pack was missing from the animated bay")
+			game.advance_line(run, env, 0.01, true, 14999 + 5000 * i)
+			break
+		check(not machine.has("restock_started_msec"), "A dry supply check animated a shipment")
+	check(machine.stock[9].remaining == 1 and machine.stock[9].stock_key != slot.stock_key, "Loaded pack failed to stay stocked")
+	var old_cash := run.bankroll
+	game.resolve_with_context(game.BUY_ACTION, slot.price, run, env, run.create_rng("retry"), action.ui_state)
+	check(run.bankroll == old_cash and env.game_states.scratch_tickets.stock[9].remaining == 1, "Old sale consumed the next shipment")

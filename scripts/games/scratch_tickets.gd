@@ -939,12 +939,12 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, index: int, ui: Dictionary, rng: RngStream) -> Dictionary:
 	var slot: Dictionary = machine.stock[index]
 	var id := "%s/vending/%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), _machine_identity(environment), slot.stock_key]
-	var cargo: Dictionary = run.narrative_flags.get("sealed_container_cargo", {})
+	var cargo: Dictionary = run.narrative_flags.get(CabinetStock.Cargo.CARGO, {})
 	var bag := CabinetStock.wrapper(slot, id, str(environment.get("display_name", "Ticket vending machine")))
 	var price := int(slot.price)
 	bag.purchase_cash = price
 	cargo[id] = bag
-	run.narrative_flags["sealed_container_cargo"] = cargo
+	run.narrative_flags[CabinetStock.Cargo.CARGO] = cargo
 	slot.remaining = 0
 	machine.sealed_dispense = true
 	machine.purchased_count = int(machine.get("purchased_count", 0)) + 1
