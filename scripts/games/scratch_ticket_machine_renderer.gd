@@ -123,21 +123,30 @@ static func _draw_product(c, slot: Dictionary, i: int, incoming: int, moving: bo
 	var stock_rect := Rect2(tile.end.x - 73, tile.position.y + 4, 68, 18)
 	c.surface_label_centered(availability, stock_rect, 13, Color("#26554a") if left else Color("#f3c8c3"))
 	c.surface_label_centered(str(slot.get("display_name", "Ticket")), Rect2(tile.position.x + 3, tile.end.y - 39, tile.size.x - 6, 21), 16, ink)
-	c.surface_label_centered(Edition.of(slot), Rect2(tile.position.x + 3, tile.end.y - 18, tile.size.x - 6, 16), 12, ink)
-	if not enabled: return
-	c.surface_add_hit(tile, "scratch_buy", action_index, false)
-	if slot.get("gold_price", false): return
-	for count in range(2, mini(3, left) + 1):
-		var b := Rect2(tile.end.x - 32, art.end.y - 24 - 28 * (count - 2), 29, 24)
-		c.draw_rect(b, Color("#234c48"))
-		c.draw_rect(b, BRASS, false, 1)
-		c.surface_label_centered("×%d" % count, b, 13, C_WHITE)
-		c.surface_add_hit(b, "scratch_buy", action_index + (count - 1) * 100, false)
+	var max_quantity := 1 if slot.get("gold_price", false) else clampi(left, 1, 3)
+	var quantity_size := Vector2(31, 19)
+	var edition_row := Rect2(tile.position.x + 5, tile.end.y - 22, tile.size.x - 10, 19)
+	var quantity_width := (max_quantity - 1) * (quantity_size.x + 4)
+	edition_row.size.x -= quantity_width
+	c.surface_label_centered(Edition.of(slot), edition_row, 12, ink)
+	if enabled:
+		c.surface_add_hit(tile, "scratch_buy", action_index, false)
+	for quantity in range(2, max_quantity + 1):
+		var button_left := edition_row.end.x + 4 + (quantity - 2) * (quantity_size.x + 4)
+		var button := Rect2(Vector2(button_left, edition_row.position.y), quantity_size)
+		var button_index := action_index + (quantity - 1) * 100
+		var focused: bool = enabled and c.surface_region_hovered("scratch_buy", button_index)
+		c.draw_rect(button, Color("#307066") if focused else Color("#234c48") if enabled else Color("#52595a"))
+		c.draw_rect(button, C_TEAL if focused else BRASS, false, 1)
+		c.surface_label_centered("×%d" % quantity, button, 13, C_WHITE)
+		if enabled:
+			c.surface_add_hit(button, "scratch_buy", button_index, false)
 
 
 static func _key(c, rect: Rect2, label: String, action: String, enabled: bool) -> void:
 	c.draw_rect(rect, Color("#204743") if enabled else Color("#32383e"))
-	c.draw_rect(rect, BRASS if enabled else Color("#59555a"), false, 1)
+	var focused: bool = enabled and c.surface_region_hovered(action, 0)
+	c.draw_rect(rect, C_TEAL if focused else BRASS if enabled else Color("#59555a"), false, 2 if focused else 1)
 	c.surface_label_centered(label, rect.grow(-3), 15, CREAM if enabled else C_SOFT)
 	if enabled: c.surface_add_hit(rect, action, 0)
 
@@ -180,7 +189,10 @@ static func _draw_tray(c, state: Dictionary) -> void:
 	if total == 0 and state.get("sealed_dispense", false): label = "Filed in bag"
 	if busy: label = "Dispensing…"
 	c.surface_label_centered(label, Rect2(TRAY.position + Vector2(91, 0), TRAY.size - Vector2(93, 0)), 15, C_YELLOW if busy or total else C_SOFT)
-	if total > 0 and not busy: c.surface_add_invisible_hit(TRAY, COLLECT_TRAY_ACTION, 0)
+	if total > 0 and not busy:
+		if c.surface_region_hovered(COLLECT_TRAY_ACTION, 0):
+			c.draw_rect(TRAY.grow(3), C_TEAL, false, 2)
+		c.surface_add_invisible_hit(TRAY, COLLECT_TRAY_ACTION, 0)
 
 
 static func _draw_sale(c, state: Dictionary, stock: Array, event: Dictionary, ms: int) -> void:

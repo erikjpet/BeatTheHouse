@@ -6,6 +6,7 @@
 
 ## Home pawn shop
 
+- [x] Keep bulk vending controls below the ticket artwork and show focus on pickup and cashout controls.
 - [x] Match the Lucky Road floor kiosk to its product gallery and carry the purchased ticket or wrapper from its own bay to the tray.
 
 - [x] Give both ticket cabinets a wide illustrated display and have Vince leave the last loose ticket for a player waiting behind him.
