@@ -17,6 +17,8 @@ const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
 const ScenarioVenueCycleScript := preload("res://scripts/core/scenario_venue_cycle.gd")
 const ENVIRONMENT_SITUATION_NONE_PERCENT := 25
 const ENVIRONMENT_SITUATION_CYCLE_KEY := "environment_situation_cycle_id"
+const REAL_RUN_ROURKE := "rourke_table"
+const REAL_RUN_GOLD := "gold_card_ready"
 
 var library: ContentLibrary
 var _last_environment_install_errors: Array = []
@@ -59,6 +61,61 @@ func cache_game_module_script(module_path: String, module_script: Script) -> voi
 # Stores the content library used for generation.
 func _init(p_library: ContentLibrary) -> void:
 	library = p_library
+
+
+func prepare_environment_real_run(run: RunState, preset: String) -> Dictionary:
+	if run == null or run.is_terminal() or not run.current_environment.is_empty():
+		return {"ok": false, "errors": ["A real-run start requires a fresh run."]}
+	if preset not in [REAL_RUN_ROURKE, REAL_RUN_GOLD]:
+		return {"ok": false, "errors": ["Unknown real-run start."]}
+	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
+	if preset == REAL_RUN_ROURKE:
+		run.change_bankroll(100 - run.bankroll)
+	# The chosen encounter owns the first visit. Later casino cycles can roll
+	# their usual scenarios, along with the rest of the town.
+	var casino := RunState.GRAND_CASINO_ARCHETYPE_ID
+	var cycle := EnvironmentHours.scenario_cycle_status(_archetype_by_id(casino), run.game_clock_minutes)
+	_remember_scenario_situation(run, casino, str(cycle.get("cycle_id", "")), "")
+	var arrival := travel_environment_result(run, casino, true)
+	if not bool(arrival.get("ok", false)):
+		return arrival
+	var start := _prepare_rourke_table_start(run) if preset == REAL_RUN_ROURKE else _prepare_gold_review_start(run)
+	if bool(start.get("ok", false)):
+		run.narrative_flags["environment_real_run_start"] = preset
+		run.log_story({"type": "environment_real_run_start", "preset_id": preset, "message": "Run started at a Night Bus terminal bookmark."})
+	return start
+
+
+func _prepare_rourke_table_start(run: RunState) -> Dictionary:
+	var showdown := EventModule.new()
+	showdown.setup(library.event(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID), library)
+	var objective := run.demo_objective_status()
+	run.add_suspicion("night_bus_rourke_start", maxi(0, int(objective.get("forced_showdown_heat_threshold", 95)) - run.suspicion_level()))
+	run.evaluate_environment_objective_state()
+	for choice_id in ["enter_back_room", "keep_everything", "face_rourke"]:
+		var response := showdown.resolve(run, run.current_environment, choice_id)
+		if not bool(response.get("ok", false)):
+			return {"ok": false, "errors": [str(response.get("message", "Rourke's opening could not be prepared."))]}
+	var arrival := enter_grand_casino_room_result(run, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
+	if not bool(arrival.get("ok", false)):
+		return arrival
+	# Resolve the configured number of ledger questions through the same event
+	# choices used at the table entrance. Leave hand one entirely undealt.
+	var beats := JsonCoerceScript._raw_string_array(run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
+	for _beat in beats:
+		var response := showdown.resolve(run, run.current_environment, "hold_steady")
+		if not bool(response.get("ok", false)):
+			return {"ok": false, "errors": [str(response.get("message", "Rourke's ledger could not be prepared."))]}
+	if not run.grand_casino_duel_active():
+		return {"ok": false, "errors": ["Rourke's blackjack table could not open."]}
+	return {"ok": true}
+
+
+func _prepare_gold_review_start(run: RunState) -> Dictionary:
+	var arrival := enter_grand_casino_room_result(run, RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
+	if not bool(arrival.get("ok", false)):
+		return arrival
+	return run.prepare_grand_casino_gold_review_start()
 
 
 func _install_environment(run_state: RunState, environment_data: Dictionary) -> Dictionary:

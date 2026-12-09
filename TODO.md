@@ -19,6 +19,8 @@
 
 ## Environment test mode
 
+- [x] Start a real run at Rourke’s first hand with $100 cash or at Linda’s Cage with the Gold Players Card review ready.
+
 - [x] Browse destination photos on the platform board and choose a scenario to see its arrival area.
 
 - [x] Keep room names, focus and selected cards in the same visual style. Show the way out and an example of use and inspection before the player selects anything.
@@ -256,6 +258,8 @@ it into Now.
 - Layered room-art system on the art branch: merge it when the new art arrives?
 
 ## Rourke Showdown
+
+- [x] Show the fixed bet, chip payouts, and the full wager for Double on the felt.
 
 - [x] Present the walk, search, interrogation, blackjack tells, and ending receipt using the live showdown state.
 - [ ] Playtest [the encounter presentation](docs/design/grand_casino_endgame_design.md#encounter-presentation) with a first-time player on a narrow touch screen and with reduced motion and muted audio.
