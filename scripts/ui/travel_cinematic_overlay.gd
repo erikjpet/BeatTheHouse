@@ -364,6 +364,8 @@ func advance_presentation(delta: float) -> void:
 			return
 		elapsed += maxf(0,delta)
 		_street_trip.set_fraction((elapsed-0.25)/MatchbookView.SECONDS)
+		_caption.text = _street_trip.travel_caption()
+		_caption.visible = true
 		if elapsed >= MatchbookView.SECONDS+0.65:
 			skip_to_receipt()
 		return
@@ -547,6 +549,8 @@ func _layout() -> void:
 	_skip.size = Vector2(176 * sx, 48 * sy)
 	_caption.position = Vector2(64 * sx, 536 * sy)
 	_caption.size = Vector2(1152 * sx, 42 * sy)
+	if _using_street_trip:
+		_caption.position = Vector2(_stage.position.x, _stage.end.y+12*sy)
 	_summary_scroll.position = Vector2(64 * sx, 636 * sy)
 	_summary_scroll.size = Vector2(890 * sx, 70 * sy)
 	_continue.position = Vector2(980 * sx, 646 * sy)

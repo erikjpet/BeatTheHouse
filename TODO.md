@@ -2,7 +2,8 @@
 
 ## Street-map pilot
 
-- [ ] Play the Back Alley to Gas Casino trip, compare the bus and taxi previews, and review the overhead journey before laying out the other districts.
+- [x] Play the Back Alley to Gas Casino trip, compare the bus and taxi previews, and record the overhead journey into the casino.
+- [ ] Review the single-trip video with Erik before laying out the other districts.
 
 ## End-of-run map
 

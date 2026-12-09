@@ -11,7 +11,7 @@ const PAPER := Color("#efe8c9")
 const ASPHALT := Color("#263237")
 const SIDEWALK := Color("#636766")
 const CURB := Color("#9b9b86")
-const ROOFS := [Color("#515d60"), Color("#665458"), Color("#50615c"), Color("#62615e")]
+const ROOFS := [Color("#526a74"), Color("#926c69"), Color("#4c7167"), Color("#87765e")]
 
 static func serves(origin: String, destination: String) -> bool:
 	return origin == "back_alley" and destination == "gas_station_casino"
@@ -24,8 +24,8 @@ static func legs(mode: String) -> Array:
 	if mode == "bus":
 		return [
 			PackedVector2Array([start, Vector2(94,291), Vector2(170,291), Vector2(170,305)]),
-			PackedVector2Array([Vector2(170,305), Vector2(DEPOT,305), Vector2(DEPOT, MARQUEE+4), Vector2(614,MARQUEE+4)]),
-			PackedVector2Array([Vector2(614,MARQUEE+4), Vector2(614,102), Vector2(666,102), Vector2(666,68), end])]
+			PackedVector2Array([Vector2(170,305), Vector2(DEPOT,305), Vector2(DEPOT, MARQUEE+4), Vector2(598,MARQUEE+4),Vector2(609,134),Vector2(625,134)]),
+			PackedVector2Array([Vector2(625,134), Vector2(625,144), Vector2(606,144), Vector2(606,100), Vector2(666,100), Vector2(666,68), end])]
 	return [
 		PackedVector2Array([start,Vector2(94,305)]),
 		PackedVector2Array([Vector2(94,305),Vector2(SIGNAL,305),Vector2(SIGNAL,MARQUEE+4),Vector2(657,MARQUEE+4),Vector2(657,82),Vector2(708,82)]),
@@ -53,7 +53,7 @@ func _draw() -> void:
 	for x in [52,253,363,410,525,566,728,770]:
 		draw_line(Vector2(x,121),Vector2(x+14,121),Color("#ba995d"),1.4)
 		draw_line(Vector2(x,124),Vector2(x+14,124),Color("#ba995d"),1)
-	for x in [SIGNAL-25, SIGNAL+21, DEPOT-25, DEPOT+21]:
+	for x in [SIGNAL-25, SIGNAL+21, DEPOT-25, DEPOT+21,606]:
 		for y in range(108,138,5):
 			draw_rect(Rect2(x,y,5,2),Color("#a5aaa0"))
 	for y in [164,193,227,258]:
@@ -66,6 +66,10 @@ func _draw() -> void:
 		var x := 8 + i*48
 		_roof(Rect2(x,16+(i%2)*8,36,49), i, true)
 		_tree(Vector2(x+9,81+(i%2)*5), 5)
+	for i in 6:
+		var x := 8+i*48
+		draw_rect(Rect2(x+13,68,11,10),Color("#837a67"))
+		draw_line(Vector2(x+1,72),Vector2(x+1,91),Color("#928e78"),1)
 	for i in 4:
 		_roof(Rect2(8+i*64,156,54,42+(i%2)*9), i+1, true)
 	_roof(Rect2(12,223,68,55),2,true)
@@ -74,10 +78,26 @@ func _draw() -> void:
 	draw_rect(Rect2(84,212,17,78),Color("#3c4645"))
 	for y in range(219,272,10):
 		draw_rect(Rect2(87,y,2,4), Color("#788077"))
+	# The old cinema has a stepped parapet and a lamp-lined marquee.
 	_roof(Rect2(353,18,89,62),0,false)
+	draw_rect(Rect2(365,70,64,13),Color("#493c47"))
+	draw_rect(Rect2(370,75,55,10),Color("#b36970"))
+	draw_rect(Rect2(375,78,45,9),Color("#d19a85"))
+	for x in range(372,425,5):
+		draw_circle(Vector2(x,83),1.2,Color("#ffe1a3"))
+	draw_string(ThemeDB.fallback_font,Vector2(378,77),"RIALTO",HORIZONTAL_ALIGNMENT_LEFT,-1,10,PAPER)
 	_roof(Rect2(513,22,82,62),1,false)
 	_roof(Rect2(350,154,93,53),3,true)
 	_roof(Rect2(354,225,87,54),0,false)
+	# Fenced half courts beside the repair sheds.
+	var court := Rect2(670,254,93,32)
+	draw_rect(court.grow(2),Color("#758778"))
+	draw_rect(court,Color("#476659"))
+	draw_rect(court.grow(-3),Color("#bdbaa0"),false,1)
+	draw_line(Vector2(716,257),Vector2(716,282),Color("#aeb39a"),1)
+	draw_arc(Vector2(716,270),5,0,TAU,16,Color("#b1b69c"),1)
+	for x in [673,762]:
+		draw_arc(Vector2(x,270),10,-PI/2 if x==673 else PI/2,PI/2 if x==673 else 1.5*PI,16,Color("#c7ba97"),1)
 	# Motor Row repair sheds and marked parking bays.
 	_roof(Rect2(510,152,116,62),2,false)
 	_roof(Rect2(644,153,135,51),1,false)
@@ -104,7 +124,16 @@ func _draw() -> void:
 	for x in range(624,674,7):
 		draw_rect(Rect2(x,34,3,7), Color("#eee0b0"))
 	_shelter(Vector2(170,291))
-	_shelter(Vector2(614,102))
+	_shelter(Vector2(625,146))
+	# Freestanding price pylon at the entrance to the forecourt.
+	draw_rect(Rect2(676,79,3,17),Color("#bbc2ae"))
+	draw_rect(Rect2(671,73,17,13),Color("#304342"))
+	draw_rect(Rect2(671,73,17,3),Color("#df876c"))
+	draw_rect(Rect2(674,79,10,2),Color("#f9bd78"))
+	for light in [Vector2(303,104),Vector2(342,139),Vector2(149,287),Vector2(588,141),Vector2(679,97)]:
+		draw_circle(light,9,Color("#ffc478",0.08))
+		draw_circle(light,5,Color("#ffd590",0.14))
+		draw_rect(Rect2(light-Vector2(1,1),Vector2(3,2)),PAPER)
 	for i in 4:
 		_roof(Rect2(10+i*70,344,57,47),i,false)
 	_roof(Rect2(350,345,87,37),2,false)

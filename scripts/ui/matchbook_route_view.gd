@@ -102,8 +102,11 @@ func _draw() -> void:
 			heading = tx.get_rotation()
 			riding = not foot
 		remaining -= lengths[i]
+	if mode == "bus":
+		_stop_flag(Vector2(170,291),"Board",Vector2(-21,-17))
+		_stop_flag(Vector2(625,146),"Alight",Vector2(-5,14))
 	_pin(Streets.ALLEY,"BACK ALLEY","18 Matchbook Lane",Vector2(-42,-49),false)
-	_pin(Streets.CASINO,"GAS CASINO","240 Marquee Avenue",Vector2(-99,-55),true)
+	_pin(Streets.CASINO,"GAS CASINO","240 Marquee Avenue",Vector2(-241,-57),true)
 	if preview:
 		draw_circle(Streets.ALLEY,6,INK)
 		draw_circle(Streets.ALLEY,3.5,CREAM)
@@ -121,13 +124,30 @@ func _draw() -> void:
 func _pin(p: Vector2, title: String, address: String, offset: Vector2, destination: bool) -> void:
 	var box := Rect2(p+offset,Vector2(126,37))
 	var color := GOLD if destination else CYAN
-	draw_line(p,Vector2(p.x,box.end.y),color,1.4)
+	var leader := Vector2(clampf(p.x,box.position.x+4,box.end.x),box.end.y)
+	draw_line(p,leader,color,1.4)
 	draw_rect(box,Color("#12272b",0.97))
 	draw_rect(Rect2(box.position,Vector2(2,box.size.y)),color)
 	draw_string(ThemeDB.fallback_font,box.position+Vector2(7,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
 	draw_string(ThemeDB.fallback_font,box.position+Vector2(7,30),address,HORIZONTAL_ALIGNMENT_LEFT,-1,11,CREAM)
 	draw_circle(p,5,INK)
 	draw_arc(p,4,0,TAU,20,color,2,true)
+
+func _stop_flag(p: Vector2, caption: String, offset: Vector2) -> void:
+	var box := Rect2(p+offset-Vector2(0,9),Vector2(35,13))
+	draw_line(p,box.get_center(),CREAM,1)
+	draw_rect(box,INK)
+	draw_string(ThemeDB.fallback_font,box.position+Vector2(3,10),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10,CREAM)
+
+func travel_caption() -> String:
+	var distance := fraction*total
+	if mode == "walk":
+		return "On foot to 240 Marquee Avenue"
+	if lengths.size() < 3 or distance < lengths[0]:
+		return "Walking to the Matchbook Lane stop" if mode == "bus" else "Walking to the pickup curb"
+	if distance < lengths[0]+lengths[1]:
+		return "On board  ·  Depot Street to Marquee Avenue" if mode == "bus" else "In the cab  ·  Signal Street to Marquee Avenue"
+	return "On foot  ·  Gas Casino entrance"
 
 func _vehicle() -> void:
 	var bus := mode == "bus"
