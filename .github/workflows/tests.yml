@@ -52,10 +52,11 @@ jobs:
           app.back_to_environment()
           var loadout: Dictionary = visit.current_environment.game_states.scratch_tickets
           loadout.stock[1].remaining = 3
-          visit.bankroll = 100
+          visit.bankroll = 200
           visit.advance_game_clock_minutes(posmod(Paper.Trade.Terms.gas_phase(visit)+Paper.Trade.Terms.RETURN+2-visit.game_clock_minutes,Paper.Trade.Terms.PERIOD))
           check(app.enter_game("scratch_tickets"), "Could not open run cabinet")
           var game_canvas = app.game_surface_canvas
+          root.size = Vector2i(960, 540)
           await create_timer(0.8).timeout
           await RenderingServer.frame_post_draw
           root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("run-cabinet.png"))
@@ -90,6 +91,20 @@ jobs:
               game_canvas._activate_surface_at_position(tap, false)
               await process_frame
               check(app.run_state.bankroll == funds - 2 * price, "Bulk button did not dispense the selected quantity")
+          await create_timer(3.35).timeout
+          var pickup: Vector2 = game_canvas.local_position_for_surface_action("scratch_collect_tray", 0)
+          check(pickup.x >= 0, "Purchased tickets could not be collected")
+          game_canvas._activate_surface_at_position(pickup, false)
+          await process_frame
+          await RenderingServer.frame_post_draw
+          var buy_three: Vector2 = game_canvas.local_position_for_surface_action("scratch_buy", 204)
+          check(buy_three.x >= 0, "Wide Bonus Bingo card lost its three-ticket control")
+          if buy_three.x >= 0:
+              var funds: int = app.run_state.bankroll
+              var price: int = game_canvas.state.scratch_stock[4].price
+              game_canvas._activate_surface_at_position(buy_three, false)
+              await process_frame
+              check(app.run_state.bankroll == funds - 3 * price, "Three-ticket control did not charge for three tickets")
           """
           run_view = chr(10).join(chr(9) + line.replace("    ", chr(9)) for line in run_view.strip().splitlines())
           s = s.replace(chr(9) + "app.free()", run_view + chr(10) + chr(9) + "app.free()")
