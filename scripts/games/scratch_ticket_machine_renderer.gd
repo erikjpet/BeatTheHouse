@@ -46,7 +46,7 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 			if int(load[j]) == i: incoming += 1
 		var moving := not sale.is_empty() and int(sale.slot) == i
 		var lifted := moving and now - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
-		_draw_product(surface, stock[i], i, incoming, moving, lifted)
+		_draw_product(surface, stock[i], i, incoming, moving, lifted, not sale.is_empty())
 	_draw_controls(surface, state)
 	_draw_tray(surface, state)
 	if not sale.is_empty():
@@ -98,13 +98,13 @@ static func _print(c, item: Dictionary, area: Rect2) -> void:
 	StockArt.draw(c, display, area, false, true, false)
 
 
-static func _draw_product(c, slot: Dictionary, i: int, incoming: int, moving: bool, lifted: bool) -> void:
+static func _draw_product(c, slot: Dictionary, i: int, incoming: int, moving: bool, lifted: bool, dispensing: bool) -> void:
 	var tile := Layout.bay(GLASS, i)
 	var left := maxi(0, int(slot.get("remaining", 0)) - incoming)
 	var ink := INK if left > 0 else Color("#b1adb0")
 	var accent := Color(str(slot.get("palette", {}).get("accent", "#bb9870")))
 	var action_index := int(slot.get("source_stock_index", i))
-	var enabled: bool = left > 0 and not slot.get("blocked", false)
+	var enabled: bool = left > 0 and not dispensing and not slot.get("blocked", false)
 	var hover: bool = enabled and bool(c.surface_region_hovered("scratch_buy", action_index))
 	c.draw_rect(tile, CREAM if left > 0 else Color("#303944"))
 	var art := _art_area(tile)
@@ -176,7 +176,9 @@ static func _draw_tray(c, state: Dictionary) -> void:
 	for i in range(first, visible.size()): _print(c, visible[i], _tray_art(i - first))
 	var total := int(state.get("scratch_tray_count", 0))
 	var busy: bool = c.surface_animation_active(DISPENSE_CHANNEL) or (total > 0 and not state.get("scratch_tray_ready", true))
-	var label := "Dispensing…" if busy else "Collect  ·  %d" % total if total else "Delivery tray"
+	var label := "Collect  ·  %d" % total if total else "Delivery tray"
+	if total == 0 and state.get("sealed_dispense", false): label = "Filed in bag"
+	if busy: label = "Dispensing…"
 	c.surface_label_centered(label, Rect2(TRAY.position + Vector2(91, 0), TRAY.size - Vector2(93, 0)), 15, C_YELLOW if busy or total else C_SOFT)
 	if total > 0 and not busy: c.surface_add_invisible_hit(TRAY, COLLECT_TRAY_ACTION, 0)
 
@@ -190,27 +192,35 @@ static func _draw_sale(c, state: Dictionary, stock: Array, event: Dictionary, ms
 	var sequence := int(event.get("sequence_index", 0))
 	var tray_count := int(state.get("scratch_tray_count", 0))
 	var order_count := (state.get("scratch_dispense_events", []) as Array).size()
-	var dest := _tray_art(clampi(tray_count - order_count + sequence, 0, 3))
+	var filed: bool = state.get("sealed_dispense", false)
+	var dest := _tray_art(clampi(tray_count if filed else tray_count - order_count + sequence, 0, 3))
 	var arrive := int(event.get("lift_arrive_msec", 470))
 	var pick := int(event.get("pickup_msec", 650))
 	var land := int(event.get("tray_land_msec", 1360))
 	var start := _grip(item, dest)
 	var contact := _grip(item, source)
 	var rail := Vector2(contact.x, 428)
+	var hatch := Vector2(start.x, rail.y)
 	var bounds := source
 	if ms < arrive:
-		var t := smoothstep(0, arrive, ms)
-		var carriage := start.lerp(rail, minf(1.0, t * 2.0)).lerp(contact, maxf(0.0, t * 2.0 - 1.0))
+		var t := float(ms) / arrive
+		var carriage := start.lerp(hatch, smoothstep(0, 0.18, t))
+		if t >= 0.18: carriage = hatch.lerp(rail, smoothstep(0.18, 0.64, t))
+		if t >= 0.64: carriage = rail.lerp(contact, smoothstep(0.64, 1.0, t))
 		_draw_clamp(c, carriage, 30)
 		return
 	if ms >= pick:
-		var t := smoothstep(pick, land, ms)
-		var transfer := Rect2(dest.position + rail - start, dest.size)
-		if t < 0.5:
-			bounds = Rect2(source.position.lerp(transfer.position, t * 2.0), source.size.lerp(transfer.size, t * 2.0))
+		var t := float(ms - pick) / (land - pick)
+		var at_rail := Rect2(dest.position + rail - start, dest.size)
+		var at_hatch := Rect2(dest.position + hatch - start, dest.size)
+		if t < 0.4:
+			var drop := smoothstep(0.0, 0.4, t)
+			bounds = Rect2(source.position.lerp(at_rail.position, drop), source.size.lerp(dest.size, drop))
+		elif t < 0.82:
+			bounds = Rect2(at_rail.position.lerp(at_hatch.position, smoothstep(0.4, 0.82, t)), dest.size)
 		else:
-			bounds = Rect2(transfer.position.lerp(dest.position, t * 2.0 - 1.0), dest.size)
-	if ms < land or tray_count == 0:
+			bounds = Rect2(at_hatch.position.lerp(dest.position, smoothstep(0.82, 1.0, t)), dest.size)
+	if ms < land or filed or tray_count == 0:
 		_print(c, item, bounds)
 		_draw_clamp(c, _grip(item, bounds), 30)
 
