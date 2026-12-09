@@ -190,7 +190,7 @@ static func cash_with_vince(run: RunState, token: String) -> String:
 	return "Here’s your $%d. I took $%d in fees." % [quote.net, quote.fee]
 
 
-static func file_paid_winners(run: RunState, quote: Dictionary, redeemer: String, fee_per_ticket := 0) -> int:
+static func file_paid_winners(run: RunState, quote: Dictionary, redeemer: String, fee_per_ticket := 0, record_public_wins := true) -> int:
 	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
 	for pile: Dictionary in origins.values():
 		var winners: Array = pile.get("winner_pile", [])
@@ -210,7 +210,7 @@ static func file_paid_winners(run: RunState, quote: Dictionary, redeemer: String
 		receipt.merge({"settled":true, "paid":true, "redeemed_by":redeemer, "redemption_fee":fee_per_ticket,
 			"redeemed_cash":prize-fee_per_ticket}, true)
 		pocket(run, receipt)
-		if prize >= 10 * maxi(1, int(receipt.get("price", 1))):
+		if record_public_wins and prize >= 10 * maxi(1, int(receipt.get("price", 1))):
 			Market.record_public_win(run, receipt.type_id)
 		if prize >= BIG_WIN_THRESHOLD:
 			heat += 4

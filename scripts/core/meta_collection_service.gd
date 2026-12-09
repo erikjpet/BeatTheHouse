@@ -581,14 +581,14 @@ func sal_machine_state() -> Dictionary:
 	if is_same(machine, previous): return previous
 	shelf[SalPrints.MACHINE] = machine
 	if save() != OK:
-		shelf[SalPrints.MACHINE] = previous
+		ticket_shelf()[SalPrints.MACHINE] = previous
 		return {}
-	return machine
+	return ticket_shelf()[SalPrints.MACHINE]
 
 
 func _vend_sal_stock(id: String) -> Dictionary:
-	var shelf := ticket_shelf()
 	var machine := sal_machine_state()
+	var shelf := ticket_shelf()
 	for index in machine.get("stock", []).size():
 		var row: Dictionary = machine.stock[index]
 		if int(row.remaining) < 1: continue

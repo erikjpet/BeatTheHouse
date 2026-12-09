@@ -62,7 +62,7 @@ func _run() -> void:
 	var ask: Dictionary = table[0]
 	var offered := Stock.mint(ask, Stock.TABLE)
 	offered.copy_id = "my-spare"
-	Paper.remember(shelf, offered.copy_id, offered)
+	Paper.remember(service.ticket_shelf(), offered.copy_id, offered)
 	check(not service.take_sal_print(Stock.TABLE, ask.id, offered.copy_id).ok, "Sal took a stored ticket")
 	service.set_home_hand(offered.copy_id, false, true)
 	service.fail_save = true
@@ -148,7 +148,7 @@ func check_run_cabinet(app) -> void:
 	var pile := {"winner_pile":[winner]}
 	run.remember_portable_ticket_state("scratch_tickets", {"id":"other", "world_node_id":"other"}, pile)
 	var result := game.environment_action_command(game.REDEEM_HOOK_ID, "cash_cabinet_winners", run, env, run.create_rng())
-	check(result.get("result", {}).get("payout", 0) == 3, "Cabinet missed a small winner carried from another room")
+	check(result.get("result", {}).get("bankroll_delta", 0) == 3, "Cabinet missed a small winner carried from another room")
 	if result.has("result"): GameModule.apply_result(run, result.result, run.create_rng())
 	check(run.bankroll == cash - int(slot.price) + 3 and Paper.Trade.winner_quote(run).gross == 0, "Run machine left a paid copy in the wallet")
 

@@ -626,7 +626,7 @@ func environment_action_command(hook_id: String, action_id: String, run_state: R
 		var quote := TicketTrade.winner_quote(run_state)
 		if quote.copies.is_empty():
 			return {"handled": true, "message": "No unpaid winning tickets."}
-		var heat := TicketTrade.file_paid_winners(run_state, quote, "vending_machine")
+		var heat := TicketTrade.file_paid_winners(run_state, quote, "vending_machine", 0, not _is_practice_environment(environment))
 		var message := "Machine paid $%d for %d winning ticket(s)." % [quote.gross, quote.copies.size()]
 		var deltas := GameModule.empty_result_deltas()
 		deltas.bankroll_delta = quote.gross
