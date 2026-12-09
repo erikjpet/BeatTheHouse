@@ -40,7 +40,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Advance through sealed stock and pulls from one bottom-right Next button, with 2x immediately to its left.
+- [x] Advance through sealed stock and pulls from one bottom-right Next button, with 2x immediately to its left.
 
 - [x] Refine and approve the twelve illustrated collector wrapper designs for NEXT.
 
