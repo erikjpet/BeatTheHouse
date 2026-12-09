@@ -28,14 +28,7 @@ jobs:
       - name: Import resources
         run: godot --headless --path . --import
       - name: Run core game tests
-        run: |
-          profile="$(mktemp -d)"
-          export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
-          export APPDATA="$profile/appdata" LOCALAPPDATA="$profile/localappdata" USERPROFILE="$profile/userprofile"
-          export TEMP="$profile/temp" TMP="$profile/tmp" TMPDIR="$profile/tmpdir"
-          export BTH_DISTRIBUTION_DATA_ROOT="$profile/bth_distribution_data_root" BTH_SAVE_DIR="$profile/bth_save_dir"
-          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$APPDATA" "$LOCALAPPDATA" "$USERPROFILE" "$TEMP" "$TMP" "$TMPDIR" "$BTH_DISTRIBUTION_DATA_ROOT" "$BTH_SAVE_DIR"
-          timeout 70s godot --headless --path . --script res://tests/test_scratch_master_binder.gd
+        run: timeout 300s godot --headless --path . --script res://tests/run_all.gd
       - name: Check no-input room and game animation
         run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
       - name: Validate environment art packs when present
