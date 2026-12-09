@@ -73,6 +73,18 @@ func _check_run_statement() -> String:
 	report._next_page("money")
 	ok = ok and report.pages.money==0 and is_equal_approx(report.replay_progress,0.65)
 	ok = ok and report.map_canvas.visible and report.timeline_canvas.visible
+	# A round trip returns to the same pin with a later arrival and a different Heat.
+	model.timeline = {"start_game_clock_minutes":720,"end_game_clock_minutes":820,
+		"travel_keyframes":[{"node_id":"a","label":"Alley","progress":0.0},{"node_id":"b","label":"Bar","progress":0.4},{"node_id":"a","label":"Alley","progress":0.8}],
+		"replay_segments":[{"kind":"travel","leg_index":1,"from_node_id":"b","to_node_id":"a","from_label":"Bar","to_label":"Alley","start_progress":0.6,"end_progress":0.8}],
+		"heat_samples":[{"progress":0.0,"heat_value":0},{"progress":0.6,"heat_value":75},{"progress":0.8,"heat_value":23}]}
+	report.set_report(model)
+	report._jump_peak()
+	ok = ok and report.heat==75 and report.map_canvas.cursor.from_id=="b" and report.map_canvas.cursor.phase=="travel"
+	report._step_stop(1)
+	ok = ok and report.heat==23 and report.map_canvas.cursor.from_id=="a" and report.map_canvas.cursor.leg_index==2
+	report._step_stop(-1)
+	ok = ok and is_equal_approx(report.replay_progress,0.4) and report.heat==0
 	report.clear_report()
 	ok = ok and report.report_model.is_empty() and report._visible_rows("money").is_empty()
 	report.queue_free()

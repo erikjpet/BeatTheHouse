@@ -1196,35 +1196,60 @@ static func _edge_id(a: String, b: String) -> String:
 	if left < right:
 		return "%s--%s" % [left, right]
 	return "%s--%s" % [right, left]
-static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictionary:
-	var clamped := clampf(progress, 0.0, 1.0)
-	var max_action := maxi(1, int(timeline.get("max_action_index", 1)))
-	var sample_index := 0
-	var leg_index := 0
-	var samples: Array = timeline.get("heat_samples", [])
-	for index in range(samples.size()):
-		if float((samples[index] as Dictionary).get("progress", 0.0)) <= clamped:
-			sample_index = index
+
+
+
+static func _last_at(entries: Array, key: String, progress: float) -> int:
+	var low := 0
+	var high := entries.size()
+	while low < high:
+		var middle := low + floori(float(high-low)/2.0)
+		if float(entries[middle].get(key,0.0)) <= progress:
+			low = middle+1
 		else:
-			break
-	var phase := "dwell"
-	for segment_value in timeline.get("replay_segments", []):
-		if typeof(segment_value) != TYPE_DICTIONARY:
-			continue
-		var segment: Dictionary = segment_value
-		if str(segment.get("kind", "")) != "travel":
-			continue
-		var start := float(segment.get("start_progress", 0.0))
-		var finish := float(segment.get("end_progress", start))
-		if clamped >= finish:
-			leg_index = int(segment.get("leg_index", leg_index)) + 1
-		elif clamped >= start:
-			leg_index = int(segment.get("leg_index", leg_index))
-			phase = "travel"
-			break
-	var start_clock := int(timeline.get("start_game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE))
-	var end_clock := maxi(start_clock, int(timeline.get("end_game_clock_minutes", start_clock)))
-	return {"progress": clamped, "action_index": int(round(clamped * float(max_action))), "game_clock_minutes": int(round(lerpf(float(start_clock), float(end_clock), clamped))), "sample_index": sample_index, "leg_index": leg_index, "phase": phase}
+			high = middle
+	return low-1
+
+
+static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictionary:
+	var p := clampf(progress,0.0,1.0)
+	var frames: Array = timeline.get("travel_keyframes",[])
+	var segments: Array = timeline.get("replay_segments",[])
+	var samples: Array = timeline.get("heat_samples",[])
+	var start := int(timeline.get("start_game_clock_minutes",RunState.GAME_CLOCK_START_MINUTE))
+	var finish := maxi(start,int(timeline.get("end_game_clock_minutes",start)))
+	var sample_index := maxi(0,_last_at(samples,"progress",p))
+	var stop := maxi(0,_last_at(frames,"progress",p))
+	var frame: Dictionary = frames[stop] if not frames.is_empty() else {}
+	var segment_index := _last_at(segments,"start_progress",p)
+	var segment: Dictionary = segments[segment_index] if segment_index>=0 else {}
+	var traveling: bool = segment.get("kind")=="travel" and p<float(segment.get("end_progress",1.0))
+	var from_id := str(segment.get("from_node_id","")) if traveling else str(frame.get("node_id",segment.get("to_node_id","")))
+	var to_id := str(segment.get("to_node_id",from_id)) if traveling else from_id
+	var label := str(frame.get("label",segment.get("to_label","")))
+	var amount := 0.0
+	if traveling:
+		stop = int(segment.get("leg_index",stop))
+		label = "%s → %s" % [segment.get("from_label",""),segment.get("to_label","")]
+		amount = inverse_lerp(float(segment.start_progress),float(segment.end_progress),p)
+	elif segments.is_empty() and stop+1<frames.size():
+		# Early report snapshots have arrivals only. Interpolate between those known stops.
+		var next: Dictionary = frames[stop+1]
+		var since := float(frame.get("progress",0))
+		var until := float(next.get("progress",1))
+		if p>since and until>since:
+			traveling = true
+			amount = (p-since)/(until-since)
+			to_id = str(next.get("node_id",from_id))
+			label += " → "+str(next.get("label",to_id))
+	var duration := -1
+	if not segment.is_empty() and (traveling or (segment.get("kind")=="dwell" and str(segment.get("node_id",""))==from_id)):
+		duration = maxi(0,int(segment.get("end_game_clock_minutes",0))-int(segment.get("start_game_clock_minutes",0)))
+	var clock := roundi(lerpf(start,finish,p))
+	return {"progress":p,"game_clock_minutes":clock,"action_index":roundi(p*maxi(1,int(timeline.get("max_action_index",1)))),
+		"leg_index":stop,"phase":"travel" if traveling else "dwell","label":label,
+		"from_id":from_id,"to_id":to_id,"amount":amount,"segment_minutes":duration,"sample_index":sample_index,
+		"heat":int(samples[sample_index].get("heat_value",0)) if not samples.is_empty() else 0}
 
 
 static func format_game_clock(game_clock_minutes: int) -> String:

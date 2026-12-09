@@ -13,7 +13,7 @@ const Tab := preload("res://scripts/ui/run_report_tab.gd")
 const Model := preload("res://scripts/ui/run_report_view_model.gd")
 const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
 const TravelArt := preload("res://scripts/ui/travel_presentation_catalog.gd")
-const Map := preload("res://scripts/ui/world_map_canvas.gd")
+const Map := preload("res://scripts/ui/run_report_route_canvas.gd")
 const Timeline := preload("res://scripts/ui/run_report_timeline_canvas.gd")
 const REPLAY_SECONDS := 7.0
 
@@ -22,7 +22,7 @@ var small_screen_mode := false
 var replay_progress := 0.0
 var replay_playing := false
 var timeline_install_count := 0
-var map_canvas: WorldMapCanvas
+var map_canvas: Map
 var timeline_canvas: RunReportTimelineCanvas
 var ticket_button: Tab
 var new_run_button: Tab
@@ -47,11 +47,11 @@ func _ready() -> void:
 	add_child(stage)
 	map_canvas = Map.new()
 	map_canvas.clip_contents = true
-	map_canvas.tooltip_text = "Drag to pan. Scroll to zoom."
+	map_canvas.arrival_requested.connect(_on_timeline_seek)
 	stage.add_child(map_canvas)
 	timeline_canvas = Timeline.new()
 	timeline_canvas.seek_requested.connect(_on_timeline_seek)
-	timeline_canvas.accessibility_name = "Heat timeline. Use the arrow keys to seek."
+	timeline_canvas.accessibility_name = "Heat history. Left and right move to recorded changes. Home and End seek to the endpoints."
 	timeline_canvas.focus_mode = FOCUS_ALL
 	stage.add_child(timeline_canvas)
 	new_run_button = _button("New run","cloth",GREEN,func(): new_run_requested.emit())
@@ -60,7 +60,14 @@ func _ready() -> void:
 	ticket_button = _button("Take tickets home","paper",PAPER,func(): ticket_shelf_requested.emit())
 	ticket_button.hide()
 	buttons.seed = _button("Copy seed","paper",PAPER,func(): copy_seed_requested.emit(str(report_model.get("seed",""))))
-	buttons.play = _button("Play route","paper",PAPER,_on_play_pressed)
+	buttons.play = _button("Replay","cloth",GREEN,_on_play_pressed)
+	buttons.earlier = _button("‹","paper",PAPER,_step_stop.bind(-1))
+	buttons.later = _button("›","paper",PAPER,_step_stop.bind(1))
+	buttons.fit = _button("Fit map","paper",PAPER,map_canvas.reset_navigation_view)
+	buttons.peak = _button("Peak","paper",PAPER,_jump_peak)
+	buttons.earlier.accessibility_name = "Previous arrival"
+	buttons.later.accessibility_name = "Next arrival"
+	buttons.peak.tooltip_text = "Seek to the first recorded peak Heat."
 	for key in ROW_COUNTS:
 		page_buttons[key] = _button("More  ›","paper",PAPER,_next_page.bind(key))
 	buttons.previous = _button("‹","paper",PAPER,_step_choice.bind(-1))
@@ -133,17 +140,18 @@ func set_report(model: Dictionary) -> void:
 	map_canvas.set_map_snapshot(model.get("map_snapshot",{}))
 	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),reduce_motion,timeline.get("replay_segments",[]))
 	timeline_install_count += 1
-	peak_heat = 0
+	peak_heat = timeline_canvas.peak_value
+	stop_count = timeline.get("travel_keyframes",[]).size()
 	legs = 0
-	for sample: Dictionary in timeline.get("heat_samples",[]): peak_heat=maxi(peak_heat,int(sample.get("heat_value",0)))
 	for segment: Dictionary in timeline.get("replay_segments",[]):
 		if segment.get("kind")=="travel": legs+=1
 	replay_playing = false
-	_seek(1.0)
 	_describe()
 	if fresh:
 		issue = 1.0 if reduce_motion else 0.0
 		if not reduce_motion and is_visible_in_tree(): sound.tap(Foley.SLIP,-15)
+	timeline_canvas.reveal = 0.0 if issue<1 else 1.0
+	_seek(timeline_canvas.reveal)
 	_layout()
 	set_process(issue<1)
 	queue_redraw()
@@ -258,6 +266,7 @@ func clear_report() -> void:
 	issue = 1
 	set_process(false)
 	if map_canvas:
+		map_canvas.cursor = {}
 		map_canvas.set_map_snapshot({})
 		map_canvas.set_run_report_replay([],reduce_motion,[])
 		timeline_canvas.set_timeline({})
@@ -292,30 +301,65 @@ func _claim() -> void:
 	else: take_home_item_claim_requested.emit(choice.id)
 
 
+func _jump_peak() -> void:
+	_on_timeline_seek(timeline_canvas.peak_progress)
+
+
+func _step_stop(direction: int) -> void:
+	var times := map_canvas.replay_keyframes
+	if direction>0:
+		for frame: Dictionary in times:
+			if float(frame.progress)>replay_progress+0.000001:
+				_on_timeline_seek(float(frame.progress))
+				return
+	else:
+		for i in range(times.size()-1,-1,-1):
+			if float(times[i].progress)<replay_progress-0.000001:
+				_on_timeline_seek(float(times[i].progress))
+				return
+
+
+func _settle_intro() -> void:
+	issue = 1.0
+	timeline_canvas.reveal = 1.0
+
+
 func _on_play_pressed() -> void:
 	if reduce_motion: return
-	if not replay_playing and replay_progress>=1: _seek(0)
+	if issue<1:
+		_settle_intro()
+		_seek(0.0)
+	elif not replay_playing and replay_progress>=1:
+		_seek(0)
 	replay_playing = not replay_playing
 	_controls()
-	set_process(replay_playing or issue<1)
+	set_process(replay_playing)
 
 
 func _on_timeline_seek(progress: float) -> void:
+	_settle_intro()
 	replay_playing = false
 	_seek(progress)
 	_controls()
-	set_process(issue<1)
+	set_process(false)
 
 
 func _seek(value: float) -> void:
 	replay_progress = clampf(value,0,1)
-	map_canvas.set_run_report_replay_progress(replay_progress)
 	timeline_canvas.set_replay_progress(replay_progress)
-	var timeline: Dictionary = report_model.get("timeline",{})
-	var cursor := Model.cursor_for_progress(timeline,replay_progress)
-	current_clock = "%s · %s" % [Model.format_game_clock(cursor.game_clock_minutes),"Traveling" if cursor.phase=="travel" else "At venue"]
-	var samples: Array = timeline.get("heat_samples",[])
-	heat = int(samples[clampi(int(cursor.sample_index),0,samples.size()-1)].get("heat_value",0)) if not samples.is_empty() else 0
+	var cursor := timeline_canvas.readout
+	map_canvas.cursor = cursor
+	map_canvas.set_run_report_replay_progress(replay_progress)
+	map_canvas.queue_redraw()
+	current_clock = Model.format_game_clock(cursor.game_clock_minutes)
+	if int(cursor.segment_minutes)>0:
+		current_clock += "   ·   %s %d min" % ["Trip" if cursor.phase=="travel" else "Visit",cursor.segment_minutes]
+	place_line = "Leg %d · %s" % [cursor.leg_index+1,cursor.label] if cursor.phase=="travel" else "Stop %02d · %s" % [cursor.leg_index+1,cursor.label]
+	heat = cursor.heat
+	var frames := map_canvas.replay_keyframes
+	if frames.is_empty(): place_line = "No route recorded"
+	buttons.earlier.disabled = frames.is_empty() or replay_progress<=float(frames.front().get("progress",0))+0.000001
+	buttons.later.disabled = frames.is_empty() or replay_progress>=float(frames.back().get("progress",1))-0.000001
 	queue_redraw()
 
 
@@ -331,7 +375,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	var timeline: Dictionary = report_model.get("timeline",{})
 	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),enabled,timeline.get("replay_segments",[]))
 	replay_playing = false
-	issue = 1
+	_settle_intro()
 	_seek(1.0)
 	_controls()
 	set_process(false)
@@ -341,8 +385,11 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree(): return
 	if issue<1:
 		var before := issue
-		issue = minf(1,issue+delta/1.10)
+		issue = minf(1,issue+delta/1.24)
+		timeline_canvas.reveal = smoothstep(0.09,0.88,issue)
+		_seek(timeline_canvas.reveal)
 		if before<0.74 and issue>=0.74 and sound: sound.tap(Foley.LID_STOP,-14)
+		if issue>=1: _controls()
 		queue_redraw()
 	if replay_playing:
 		_seek(replay_progress+delta/REPLAY_SECONDS)
@@ -356,7 +403,7 @@ func _layout() -> void:
 	if not is_node_ready() or size.x<2 or size.y<2: return
 	var narrow := size.aspect()<1.17
 	var compact_width := mini(roundi(size.x),get_window().size.x)<750 or small_screen_mode
-	field = Vector2(660,812) if narrow else (Vector2(975,574) if compact_width else Vector2(1100,626))
+	field = Vector2(700,970) if narrow else (Vector2(1060,620) if compact_width else Vector2(1180,666))
 	var unit := minf(size.x/field.x,size.y/field.y)
 	board = Transform2D(0,Vector2.ONE*unit,0,(size-field*unit)*0.5)
 	stage.position = board.origin
@@ -364,23 +411,27 @@ func _layout() -> void:
 	stage.size = field
 	var w := field.x
 	var h := field.y
-	if narrow:
-		areas = {"header":Rect2(13,12,634,133),"route":Rect2(13,153,342,222),"heat":Rect2(13,382,342,111),
-			"payout":Rect2(363,153,284,161),"items":Rect2(363,323,284,170),"money":Rect2(13,501,335,154),
-			"debt":Rect2(356,501,291,154),"notes":Rect2(13,663,634,88)}
-	else:
-		var center := floorf(w*0.422)
-		var right := floorf(w*0.71)
-		var head := 123.0 if compact_width else 135.0
-		var y := head+21
-		var bottom := h-147
-		var height := bottom-y
-		var money_h := floorf(height*0.58)
-		var payout_h := floorf(height*0.51)
-		areas = {"header":Rect2(14,12,w-28,head),"route":Rect2(14,y,center-22,height-99),"heat":Rect2(14,bottom-91,center-22,91),
-			"money":Rect2(center,y,right-center-8,money_h),"debt":Rect2(center,y+money_h+8,right-center-8,height-money_h-8),
-			"payout":Rect2(right,y,w-right-14,payout_h),"items":Rect2(right,y+payout_h+8,w-right-14,height-payout_h-8),
-			"notes":Rect2(14,bottom+9,w-28,84)}
+	var head := 98.0 if compact_width else 105.0
+	areas.header = Rect2(13,12,w-26,head)
+	var top := head+20
+	var base := h-112
+	var monitor_w := w-26 if narrow else floorf(w*0.63)
+	var monitor_h := 361.0 if narrow else base-top
+	var graph_h := 137.0 if narrow else floorf(monitor_h*0.38)
+	areas.route = Rect2(13,top,monitor_w,monitor_h-graph_h)
+	areas.heat = Rect2(13,top+monitor_h-graph_h,monitor_w,graph_h)
+	var docket_x := 13.0 if narrow else 21+monitor_w
+	var docket_top := top+monitor_h+7 if narrow else top
+	var docket := Rect2(docket_x,docket_top,w-13-docket_x,base-docket_top)
+	areas.docket = docket
+	var payout_h := 90.0 if narrow else floorf(docket.size.y*0.25)
+	var accounts_h := floorf((docket.size.y-payout_h)*0.58)
+	var money_w := floorf(docket.size.x*0.55)
+	areas.payout = Rect2(docket.position,Vector2(docket.size.x,payout_h))
+	areas.money = Rect2(docket.position+Vector2(0,payout_h),Vector2(money_w,accounts_h))
+	areas.debt = Rect2(docket.position+Vector2(money_w,payout_h),Vector2(docket.size.x-money_w,accounts_h))
+	areas.items = Rect2(docket.position+Vector2(0,payout_h+accounts_h),Vector2(docket.size.x,docket.size.y-payout_h-accounts_h))
+	areas.notes = Rect2(13,base+7,w-26,53)
 	var footer_y := h-45
 	var widths: Array = [133,133,133,154,106] if not narrow else [117,117,117,139,102]
 	var x := 15.0
@@ -391,9 +442,13 @@ func _layout() -> void:
 		x+=float(widths[i])+6
 	var route: Rect2 = areas.route
 	var graph: Rect2 = areas.heat
-	_place(map_canvas,Rect2(route.position+Vector2(9,35),route.size-Vector2(18,69)))
+	_place(map_canvas,Rect2(route.position+Vector2(9,34),route.size-Vector2(18,73)))
 	_place(timeline_canvas,Rect2(graph.position+Vector2(9,34),graph.size-Vector2(18,42)))
-	_place(buttons.play,Rect2(route.end-Vector2(97,32),Vector2(88,29)))
+	_place(buttons.earlier,Rect2(route.end-Vector2(160,35),Vector2(32,32)))
+	_place(buttons.play,Rect2(route.end-Vector2(126,35),Vector2(79,32)))
+	_place(buttons.later,Rect2(route.end-Vector2(45,35),Vector2(32,32)))
+	_place(buttons.fit,Rect2(route.end.x-67,route.position.y+4,56,26))
+	_place(buttons.peak,Rect2(graph.end.x-100,graph.position.y+5,86,25))
 	for key in ROW_COUNTS:
 		var panel: Rect2 = areas[key]
 		_place(page_buttons[key],Rect2(panel.end.x-63,panel.position.y+3,53,26))
@@ -413,7 +468,9 @@ func _layout() -> void:
 func _controls() -> void:
 	if not is_node_ready(): return
 	buttons.play.visible = not reduce_motion
-	_caption(buttons.play,"Pause" if replay_playing else ("Replay route" if replay_progress>=1 else "Play route"))
+	_caption(buttons.play,"Pause" if replay_playing else ("Replay" if replay_progress>=1 else "Play"))
+	_caption(buttons.peak,"Peak  %d" % peak_heat)
+	buttons.peak.disabled = timeline_canvas.heat_samples.is_empty()
 	for key in ROW_COUNTS:
 		var count := _page_count(key)
 		page_buttons[key].visible = count>1

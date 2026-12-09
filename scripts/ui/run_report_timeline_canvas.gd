@@ -1,121 +1,165 @@
 class_name RunReportTimelineCanvas
 extends Control
 
-# Draws and replays the run-report travel/action timeline from prepared entries,
-# with presentation-only progress control.
-
 signal seek_requested(progress: float)
 
-
-const BAND_COLORS := [
-	Color("#245b78"), Color("#70406f"), Color("#6b5524"),
-	Color("#28614f"), Color("#573f7d"), Color("#75402e"),
-]
-
+const Model := preload("res://scripts/ui/run_report_view_model.gd")
+const MINT := Color("#72f0d1")
+const AMBER := Color("#ffcc78")
+const ROSE := Color("#ef85ad")
+const TEXT := Color("#eae7d2")
+const FAINT := Color("#9ab6b9")
+const BAND_COLORS := [Color("#285f69"),Color("#664264"),Color("#6e5537"),Color("#285d50"),Color("#4e4e79"),Color("#714249")]
+var timeline: Dictionary = {}
 var heat_samples: Array = []
 var environment_bands: Array = []
-var heat_points := PackedVector2Array()
-var replay_progress := 0.0
+var trace := PackedVector2Array()
+var changes := PackedFloat64Array()
+var replay_progress := 1.0
+var reveal := 1.0
+var peak_progress := 0.0
+var peak_value := 0
 var dragging := false
+var readout: Dictionary = {}
 
 
-func set_timeline(timeline: Dictionary) -> void:
-	heat_samples = timeline.get("heat_samples", [])
-	environment_bands = timeline.get("environment_bands", [])
-	replay_progress = 0.0
-	_rebuild_heat_points()
-	queue_redraw()
+func set_timeline(data: Dictionary) -> void:
+	timeline = data
+	heat_samples = data.get("heat_samples",[])
+	environment_bands = data.get("environment_bands",[])
+	changes = PackedFloat64Array([0])
+	var previous := -1
+	peak_value = 0
+	peak_progress = 0
+	for sample: Dictionary in heat_samples:
+		var value := int(sample.get("heat_value",0))
+		var p := clampf(float(sample.get("progress",0)),0,1)
+		if value!=previous and p>changes[-1]: changes.append(p)
+		if value>peak_value:
+			peak_value = value
+			peak_progress = p
+		previous = value
+	if changes[-1]<1: changes.append(1)
+	_rebuild()
+	set_replay_progress(1.0)
 
 
 func set_replay_progress(progress: float) -> void:
-	var next := clampf(progress, 0.0, 1.0)
-	if is_equal_approx(next, replay_progress):
-		return
-	replay_progress = next
+	replay_progress = clampf(progress,0,1)
+	readout = Model.cursor_for_progress(timeline,replay_progress)
 	queue_redraw()
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
-		seek_requested.emit(clampf(replay_progress+(-0.05 if event.is_action_pressed("ui_left") else 0.05),0,1))
-		accept_event()
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed: grab_focus()
-		dragging = event.pressed
-		_seek_from_x(event.position.x)
-		accept_event()
-	elif event is InputEventMouseMotion and dragging:
-		_seek_from_x(event.position.x)
-		accept_event()
-
-
-func _seek_from_x(local_x: float) -> void:
-	var graph := _graph_rect()
-	seek_requested.emit(clampf((local_x - graph.position.x) / maxf(1.0, graph.size.x), 0.0, 1.0))
-
-
-func _draw() -> void:
-	var graph := _graph_rect()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#ecdbb8"))
-	draw_line(Vector2(graph.position.x, graph.position.y), Vector2(graph.end.x, graph.position.y), Color("#814857", 0.72), 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(graph.position.x + 3.0, graph.position.y + 11.0), "CAPTURE 100", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#704251"))
-	for level in [0.25,0.5,0.75]:
-		var y := graph.position.y+graph.size.y*float(level)
-		draw_dashed_line(Vector2(graph.position.x,y),Vector2(graph.end.x,y),Color("#bda889"),1,4)
-	if heat_points.size() >= 2:
-		draw_polyline(heat_points, Color("#8d3f45"), 3.0, true)
-	var band_rect := Rect2(graph.position.x, graph.end.y + 4.0, graph.size.x, maxf(12.0, size.y - graph.end.y - 7.0))
-	for value in environment_bands:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var band: Dictionary = value
-		var start := clampf(float(band.get("start_progress", 0.0)), 0.0, 1.0)
-		var finish := clampf(float(band.get("end_progress", start)), start, 1.0)
-		var rect := Rect2(band_rect.position + Vector2(start * band_rect.size.x, 0.0), Vector2(maxf(2.0, (finish - start) * band_rect.size.x), band_rect.size.y))
-		var color: Color = BAND_COLORS[int(band.get("color_index", 0)) % BAND_COLORS.size()]
-		draw_rect(rect, color)
-		if rect.size.x >= 70.0:
-			draw_string(ThemeDB.fallback_font, rect.position + Vector2(3.0, rect.size.y - 3.0), str(band.get("label", "Venue")).left(16), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 6.0, 9, Color("#fff0cf"))
-	var cursor_x := graph.position.x + replay_progress * graph.size.x
-	draw_line(Vector2(cursor_x, graph.position.y), Vector2(cursor_x, band_rect.end.y), Color("#20594f"), 2.0)
-	draw_circle(Vector2(cursor_x, graph.position.y + 4.0), 4.0, Color("#20594f"))
-	draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), Color("#857351", 0.28), false, 1.0)
-	if has_focus(): draw_rect(Rect2(Vector2.ZERO,size).grow(-2),Color("#805b30"),false,2)
-
-
 func _graph_rect() -> Rect2:
-	return Rect2(Vector2(8.0, 5.0), Vector2(maxf(1.0, size.x - 16.0), maxf(24.0, size.y - 31.0)))
+	return Rect2(37,9,maxf(1,size.x-51),maxf(1,size.y-50))
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		_rebuild_heat_points()
-		queue_redraw()
+	if what==NOTIFICATION_RESIZED: _rebuild()
 
 
-func _rebuild_heat_points() -> void:
-	heat_points = PackedVector2Array()
-	var graph := _graph_rect()
-	var previous_point := Vector2.ZERO
-	var has_previous := false
-	for value in heat_samples:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var sample: Dictionary = value
-		var point := Vector2(
-			graph.position.x + clampf(float(sample.get("progress", 0.0)), 0.0, 1.0) * graph.size.x,
-			graph.end.y - clampf(float(sample.get("heat_value", 0)) / 100.0, 0.0, 1.0) * graph.size.y
-		)
-		if has_previous:
-			# Heat is state changed by discrete events. Hold the previous value until
-			# the event timestamp, then move vertically; diagonal interpolation made
-			# heat look as though it accumulated in the wrong location over hours.
-			heat_points.append(Vector2(point.x, previous_point.y))
-		heat_points.append(point)
-		previous_point = point
-		has_previous = true
-	if heat_points.size() == 1:
-		heat_points.append(Vector2(graph.end.x, heat_points[0].y))
-	elif heat_points.size() >= 2 and heat_points[-1].x < graph.end.x:
-		heat_points.append(Vector2(graph.end.x, heat_points[-1].y))
+func _rebuild() -> void:
+	var g := _graph_rect()
+	trace.clear()
+	var last := g.end.y
+	var started := false
+	for sample: Dictionary in heat_samples:
+		var x := g.position.x+clampf(float(sample.get("progress",0)),0,1)*g.size.x
+		var y := g.end.y-clampf(float(sample.get("heat_value",0))/100,0,1)*g.size.y
+		if started: trace.append(Vector2(x,last))
+		trace.append(Vector2(x,y))
+		last = y
+		started = true
+	if started: trace.append(Vector2(g.end.x,last))
+	queue_redraw()
+
+
+func _fraction(x: float) -> float:
+	var g := _graph_rect()
+	return clampf((x-g.position.x)/g.size.x,0,1)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed: grab_focus()
+		dragging = event.pressed and not event.canceled
+		if not event.canceled: seek_requested.emit(_fraction(event.position.x))
+	elif event is InputEventMouseMotion and dragging:
+		seek_requested.emit(_fraction(event.position.x))
+	elif event.is_action_pressed("ui_home"):
+		seek_requested.emit(0)
+	elif event.is_action_pressed("ui_end"):
+		seek_requested.emit(1)
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		var forward := event.is_action_pressed("ui_right")
+		var idx := changes.bsearch(replay_progress+(0.000001 if forward else -0.000001))
+		if not forward: idx-=1
+		if not changes.is_empty(): seek_requested.emit(changes[clampi(idx,0,changes.size()-1)])
+	else:
+		return
+	accept_event()
+
+
+func _get_tooltip(at: Vector2) -> String:
+	if timeline.is_empty(): return ""
+	var cursor := Model.cursor_for_progress(timeline,_fraction(at.x))
+	return "%s   ·   Heat %d\n%s" % [Model.format_game_clock(cursor.game_clock_minutes),cursor.heat,cursor.label]
+
+
+func _label(s: String, pos: Vector2, w: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, points := 12) -> void:
+	draw_string(ThemeDB.fallback_font,pos,s,align,w,points,color)
+
+
+func _draw() -> void:
+	var g := _graph_rect()
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b28"))
+	for level in [0,25,50,75,100]:
+		var y := g.end.y-g.size.y*level/100.0
+		var tone := ROSE if level==100 else Color("#40515c")
+		draw_dashed_line(Vector2(g.position.x,y),Vector2(g.end.x,y),tone,1,5)
+		if level%50==0: _label(str(level),Vector2(1,y+4),29,ROSE if level==100 else FAINT,HORIZONTAL_ALIGNMENT_RIGHT,11)
+	var bands_y := g.end.y+5
+	for band: Dictionary in environment_bands:
+		var start := clampf(float(band.get("start_progress",0)),0,1)
+		var end := clampf(float(band.get("end_progress",1)),start,1)
+		var rect := Rect2(g.position.x+g.size.x*start,bands_y,maxf(1,g.size.x*(end-start)-1),16)
+		draw_rect(rect,BAND_COLORS[posmod(int(band.get("color_index",0)),BAND_COLORS.size())])
+		if start>0: draw_dashed_line(Vector2(rect.position.x,g.position.y+2),Vector2(rect.position.x,g.end.y),Color("#738591",0.6),1,4)
+		if rect.size.x>32:
+			_label(str(band.get("label","Venue")),rect.position+Vector2(4,12),rect.size.x-7,TEXT,HORIZONTAL_ALIGNMENT_LEFT,11)
+	for i in range(0,trace.size()-1):
+		var a := trace[i]
+		var b := trace[i+1]
+		if is_equal_approx(a.y,b.y) and b.x>a.x:
+			draw_rect(Rect2(a,Vector2(b.x-a.x,maxf(0,g.end.y-a.y))),Color("#d19e62",0.12))
+	if trace.size()>=2:
+		draw_polyline(trace,Color("#747e87"),2,true)
+		var limit := g.position.x+g.size.x*reveal
+		var bright := PackedVector2Array()
+		for point in trace:
+			if point.x>limit:
+				if not bright.is_empty(): bright.append(Vector2(limit,bright[-1].y))
+				break
+			bright.append(point)
+		if bright.size()>=2: draw_polyline(bright,AMBER,2.5,true)
+	if peak_value>0 and peak_progress<=reveal:
+		var high := Vector2(g.position.x+peak_progress*g.size.x,g.end.y-g.size.y*peak_value/100.0)
+		draw_circle(high,5,Color("#151d2a"))
+		draw_arc(high,4,0,TAU,18,ROSE,2,true)
+	var cursor_x := g.position.x+g.size.x*replay_progress
+	var cursor_y := g.end.y-g.size.y*clampf(float(readout.get("heat",0))/100,0,1)
+	draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)
+	draw_circle(Vector2(cursor_x,cursor_y),4,MINT)
+	var start_clock := int(timeline.get("start_game_clock_minutes",RunState.GAME_CLOCK_START_MINUTE))
+	var end_clock := maxi(start_clock,int(timeline.get("end_game_clock_minutes",start_clock)))
+	var ticks := 4 if g.size.x>=470 else 2
+	if start_clock==end_clock: ticks=1
+	for i in ticks:
+		var p := float(i)/maxi(1,ticks-1)
+		var clock := Model.format_game_clock(roundi(lerpf(start_clock,end_clock,p)))
+		var pos_x := clampf(g.position.x+p*g.size.x-70,g.position.x,g.end.x-140)
+		var align := HORIZONTAL_ALIGNMENT_CENTER
+		if i==0: align=HORIZONTAL_ALIGNMENT_LEFT
+		elif i==ticks-1: align=HORIZONTAL_ALIGNMENT_RIGHT
+		_label(clock,Vector2(pos_x,size.y-3),140,FAINT,align,11)
+	if has_focus(): draw_rect(Rect2(Vector2.ZERO,size).grow(-1),MINT,false,1.5)

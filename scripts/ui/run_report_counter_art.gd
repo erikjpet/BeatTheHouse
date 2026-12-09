@@ -19,6 +19,8 @@ var issue := 1.0
 var peak_heat := 0
 var legs := 0
 var current_clock := ""
+var place_line := ""
+var stop_count := 0
 var heat := 0
 var kept_name := ""
 var kept_detail := ""
@@ -44,11 +46,31 @@ func _fit_line(text: String, at: Vector2, width: float, points: int, ink: Color)
 	_ink(text,at,width,points,ink)
 
 
-func _panel(key: String, title: String, ink: Color, offset: float) -> Vector2:
-	var dims := _paper_area(areas[key],CREAM,offset)
-	_ink(title,Vector2(12,24),dims.x-20,19,ink,false,true)
-	draw_line(Vector2(11,31),Vector2(dims.x-11,31),RULE,1)
+func _panel(key: String, title: String, ink: Color) -> Vector2:
+	var rect: Rect2 = areas[key]
+	var dims := rect.size
+	draw_set_transform_matrix(board.translated_local(rect.position+_docket_offset()))
+	_ink(title,Vector2(10,22),dims.x-19,17,ink,false,true)
+	draw_line(Vector2(10,29),Vector2(dims.x-10,29),RULE,1)
 	return dims
+
+
+func _docket_offset() -> Vector2:
+	return Vector2(30,-6)*(1.0-smoothstep(0.04,0.54,issue))
+
+
+func _docket() -> void:
+	var r: Rect2 = areas.docket
+	draw_set_transform_matrix(board.translated_local(r.position+_docket_offset()))
+	_paper(Rect2(Vector2.ZERO,r.size),CREAM)
+	draw_rect(Rect2(Vector2(4,4),r.size-Vector2(8,8)),RULE,false,1)
+	for key in ["money","items"]:
+		var y := (areas[key] as Rect2).position.y-r.position.y
+		_rule(y,6,r.size.x-6,RULE,7)
+		for x in [0.0,r.size.x]: draw_circle(Vector2(x,y),3.3,Color("#27372f"))
+	var account: Rect2 = areas.debt
+	var seam := account.position-r.position
+	draw_line(seam+Vector2(0,6),seam+Vector2(0,account.size.y-6),RULE,1)
 
 
 func _region(texture: Texture2D, rect: Rect2) -> void:
@@ -64,7 +86,7 @@ func _header() -> void:
 	var result: Dictionary = report_model.get("outcome",{})
 	var won := bool(result.get("won",false))
 	var color := GREEN if won else OXBLOOD
-	var photo_width := clampf(dims.x*0.22,115,226)
+	var photo_width := clampf(dims.x*0.15,95,180)
 	var photo := Rect2(10,10,photo_width,dims.y-20)
 	draw_rect(photo,Color("#28383c"))
 	if pictures.get("backdrop") or pictures.get("venue"):
@@ -83,8 +105,8 @@ func _header() -> void:
 	var width := divider-left-10
 	var status := "VICTORY" if won else ("WALKED AWAY" if result.get("key")=="abandoned" else "RUN CLOSED")
 	_ink("BEAT THE HOUSE   /   "+status,Vector2(left,23),width,12,color)
-	_wrapped(str(result.get("title","Run complete")),Rect2(left,29,width,48),32,INK,2,false,true)
-	_wrapped(str(result.get("how","")),Rect2(left,82,width,dims.y-88),16,MUTED,4)
+	_wrapped(str(result.get("title","Run complete")),Rect2(left,26,width,35),29,INK,2,false,true)
+	_wrapped(str(result.get("how","")),Rect2(left,65,width,dims.y-68),15,MUTED,4)
 	for y in range(7,int(dims.y-5),9):
 		draw_line(Vector2(divider,y),Vector2(divider,y+4),RULE,1.4)
 	var sx := divider+13
@@ -93,10 +115,10 @@ func _header() -> void:
 	var total := int(score.get("final_score",0))
 	var seal_size := 28.0 if score_width>208 else 0.0
 	var number := str(roundi(total*smoothstep(0.03,0.80,issue)))
-	_wrapped(number,Rect2(sx,28,score_width-23-seal_size*1.7,58),48,color,1,false,true)
+	_wrapped(number,Rect2(sx,23,score_width-23-seal_size*1.7,49),43,color,1,false,true)
 	var calc := "$%d put to work" % int(score.get("money_put_to_work",0))
 	if score.get("show_winner_bonus",false): calc += "  ×  %d" % int(score.get("winner_bonus",1))
-	_wrapped(calc,Rect2(sx,90,score_width-24,33),15,MUTED,2)
+	_wrapped(calc,Rect2(sx,76,score_width-24,23),14,MUTED,2)
 	var center := Vector2(dims.x-42,55)
 	if seal_size>0 and issue>=0.74:
 		_rosette(center,seal_size,color)
@@ -107,43 +129,58 @@ func _header() -> void:
 
 
 func _route_record() -> void:
-	var dims := _panel("route","Travel replay",GREEN,0.03)
-	_right("%d leg%s" % [legs,"" if legs==1 else "s"],Vector2(dims.x*0.48,23),dims.x*0.52-12,13,MUTED,ThemeDB.fallback_font)
-	_ink(current_clock,Vector2(12,dims.y-11),dims.x-127,14,GREEN)
-	dims = _panel("heat","Heat",OXBLOOD,0.06)
-	_right("%d now   /   %d peak" % [heat,peak_heat],Vector2(dims.x*0.34,23),dims.x*0.66-12,14,OXBLOOD,ThemeDB.fallback_font)
+	var route: Rect2 = areas.route
+	var graph: Rect2 = areas.heat
+	var face := route.merge(graph)
+	draw_set_transform_matrix(board)
+	draw_rect(Rect2(face.position+Vector2(2,4),face.size),SHADOW)
+	draw_rect(face,Color("#272e39"))
+	draw_rect(face.grow(-2),Color("#9d9273"),false,1)
+	draw_rect(face.grow(-5),Color("#101821"))
+	for x in [face.position.x+5,face.end.x-5]:
+		for y in [face.position.y+5,face.end.y-5]:
+			draw_circle(Vector2(x,y),2,BRASS)
+	draw_set_transform_matrix(board.translated_local(route.position))
+	var mint := Color("#86e6ce")
+	draw_circle(Vector2(17,17),3,mint)
+	_ink("Route replay",Vector2(28,25),190,21,CREAM,false,true)
+	var stops := "%d stop%s   /   %d leg%s" % [stop_count,"" if stop_count==1 else "s",legs,"" if legs==1 else "s"]
+	_right(stops,Vector2(route.size.x-300,23),226,13,mint,ThemeDB.fallback_font)
+	draw_rect(Rect2(8,route.size.y-36,route.size.x-16,32),Color("#1e3035"))
+	_fit_line(place_line,Vector2(15,route.size.y-22),route.size.x-178,16,CREAM)
+	_ink(current_clock,Vector2(15,route.size.y-8),route.size.x-178,11,mint)
+	draw_set_transform_matrix(board.translated_local(graph.position))
+	draw_line(Vector2(8,1),Vector2(graph.size.x-8,1),Color("#607572"),1)
+	_ink("Heat history",Vector2(14,26),174,20,CREAM,false,true)
+	_right("Heat  %d / 100" % heat,Vector2(graph.size.x-288,24),173,14,mint,ThemeDB.fallback_font)
 
 
 func _settlement() -> void:
-	var dims := _panel("payout","Cashier’s record",GREEN,0.12)
+	var dims := _panel("payout","Cashier’s record",GREEN)
 	if pending_choice: return
 	var reward: Dictionary = report_model.get("meta_reward",{})
-	var x := minf(83,dims.x*0.30)
-	var top := 39.0
-	var art := Rect2(12,top+2,x-16,minf(73,dims.y*0.47))
-	draw_circle(art.get_center(),minf(art.size.x,art.size.y)*0.48,Color("#dec391"))
-	_rosette(art.get_center(),minf(art.size.x,art.size.y)*0.50,Color("#957444"))
-	_image(pictures.get("reward"),art.grow(3))
-	var reward_title := "$%d" % int(report_model.get("closing_cash",0))
-	var label := "CLOSING BANKROLL"
+	var label := "CLOSING CASH"
+	var title := "$%d" % int(report_model.get("closing_cash",0))
 	if reward.get("visible",false):
-		reward_title = str(reward.get("prize",reward.get("title","")))
+		title = str(reward.get("prize",reward.get("title","")))
 		label = "ENDING PRIZE" if report_model.get("outcome",{}).get("won",false) else "COLLECTION"
-	_ink(label,Vector2(x,top+11),dims.x-x-10,11,OXBLOOD)
-	_wrapped(reward_title,Rect2(x,top+15,dims.x-x-12,46),23,INK,2,false,true)
-	var mid := dims.y-52
-	_rule(mid,12,dims.x-12,RULE)
-	if not kept_name.is_empty():
-		_image(pictures.get("keepsake"),Rect2(13,mid+6,40,39))
-		var tx := 59 if pictures.get("keepsake") else 13
-		_ink("TAKEN HOME",Vector2(tx,mid+14),dims.x-tx-10,11,GREEN)
-		_wrapped(kept_name,Rect2(tx,mid+16,dims.x-tx-12,33),16,INK,2,false,true)
-	else:
-		_wrapped(str(report_model.get("outcome",{}).get("where","")),Rect2(13,mid+6,dims.x-26,42),15,MUTED,3)
-
-
+	var mid := floorf(dims.x*0.49)
+	var diameter := minf(55,dims.y-47)
+	var art := Rect2(10,39,diameter,diameter)
+	_rosette(art.get_center(),diameter*0.48,Color("#b49057"))
+	_image(pictures.get("reward"),art)
+	_ink(label,Vector2(art.end.x+4,48),mid-art.end.x-7,11,OXBLOOD)
+	_wrapped(title,Rect2(art.end.x+4,53,mid-art.end.x-7,dims.y-57),18,INK,3,false,true)
+	draw_line(Vector2(mid,38),Vector2(mid,dims.y-8),RULE,1)
+	var has_kept := not kept_name.is_empty()
+	var icon := Rect2(mid+6,43,diameter*0.63,diameter*0.70)
+	_image(pictures.get("keepsake") if has_kept else pictures.get("wallet"),icon)
+	var start := icon.end.x+4
+	_ink("TAKEN HOME" if has_kept else "LAST STOP",Vector2(start,48),dims.x-start-6,11,GREEN)
+	var copy := kept_name if has_kept else str(report_model.get("outcome",{}).get("where",""))
+	_wrapped(copy,Rect2(start,54,dims.x-start-8,dims.y-58),16,INK,3)
 func _money() -> void:
-	var dims := _panel("money","Money flow",GREEN,0.09)
+	var dims := _panel("money","Money flow",GREEN)
 	var data: Array = lists.money
 	if data.is_empty():
 		_empty_entry("wallet","No recorded money moved.",dims)
@@ -172,7 +209,7 @@ func _money() -> void:
 
 
 func _debt() -> void:
-	var dims := _panel("debt","Debt ledger",OXBLOOD,0.13)
+	var dims := _panel("debt","Debts",OXBLOOD)
 	if lists.debt.is_empty():
 		_empty_entry("debt","No loans this run.",dims)
 		return
@@ -198,12 +235,12 @@ func _debt() -> void:
 
 
 func _inventory() -> void:
-	var dims := _panel("items","Item tray",GREEN,0.18)
+	var dims := _panel("items","Item tray",GREEN)
 	var rows := _visible_rows("items")
 	if rows.is_empty():
 		_empty_entry("bag","No items carried, pawned or sold.",dims)
 		return
-	if rows.size()>4:
+	if rows.size()>4 or dims.y<118:
 		var width := (dims.x-18)*0.5
 		var height := (dims.y-40)/ceili(float(rows.size())/2)
 		for i in rows.size():
@@ -212,7 +249,7 @@ func _inventory() -> void:
 			var icon := minf(height-2,38)
 			_image(item.get("texture"),Rect2(pos,Vector2(icon,icon)))
 			_fit_line(str(item.label),pos+Vector2(icon+2,12),width-icon-5,13,INK)
-			_ink(str(item.fate),pos+Vector2(icon+2,24),width-icon-5,10,OXBLOOD)
+			_ink(str(item.fate),pos+Vector2(icon+2,minf(24,height-1)),width-icon-5,10,OXBLOOD)
 		return
 	var cell := (dims.x-19)/rows.size()
 	for i in rows.size():
@@ -243,16 +280,20 @@ func _visible_rows(key: String) -> Array:
 
 
 func _note_strip() -> void:
-	var dims := _paper_area(areas.notes,Color("#e9d3a9"),0.21)
-	var cell := (dims.x-16)/5
+	var r: Rect2 = areas.notes
+	var dims := r.size
+	draw_set_transform_matrix(board.translated_local(r.position))
+	draw_rect(Rect2(Vector2.ZERO,dims),Color("#203a37"))
+	draw_line(Vector2(2,1),Vector2(dims.x-2,1),Color("#948b69"),1)
+	var cell := (dims.x-12)/5
 	for i in 5:
-		var x := 9+i*cell
-		var art_size := clampf(cell*0.25,24,48)
-		if i>0: draw_line(Vector2(x-2,9),Vector2(x-2,dims.y-9),RULE,1)
-		_image(pictures.get(NOTE_NAMES[i]),Rect2(x+2,9,art_size,art_size))
-		_ink(NOTE_NAMES[i],Vector2(x+art_size+6,23),cell-art_size-8,16,GREEN,false,true)
-		_wrapped(str(notes[i]) if i<notes.size() else "—",Rect2(x+art_size+6,27,cell-art_size-12,28),14,INK,2)
-		if i<note_details.size(): _fit_line(str(note_details[i]),Vector2(x+5,dims.y-12),cell-12,13,MUTED)
+		var x := 6+i*cell
+		var art := minf(cell*0.22,34)
+		if i>0: draw_line(Vector2(x-1,6),Vector2(x-1,dims.y-6),Color("#5a7367"),1)
+		_image(pictures.get(NOTE_NAMES[i]),Rect2(x+3,5,art,art))
+		_ink(NOTE_NAMES[i],Vector2(x+art+7,17),cell-art-11,14,CREAM,false,true)
+		if i<notes.size(): _fit_line(str(notes[i]),Vector2(x+art+7,33),cell-art-11,13,Color("#b6e6d1"))
+		if i<note_details.size(): _fit_line(str(note_details[i]),Vector2(x+6,dims.y-7),cell-12,11,Color("#d9d1b7"))
 
 
 func _draw() -> void:
@@ -260,6 +301,7 @@ func _draw() -> void:
 	_table()
 	_header()
 	_route_record()
+	_docket()
 	_money()
 	_debt()
 	_settlement()
