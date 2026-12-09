@@ -44,9 +44,17 @@ jobs:
           s = s.replace(buy, pause + capture % "pawn-cabinet" + click("scratch_buy", "int(offer_row.slot)"))
           s = s.replace(cash, pause + capture % "cash-winners" + click("cash_in_tickets", "0"), 1)
           run_view = """
-          app.close_game_test_menu()
-          app.test_game = "scratch_tickets"
-          check(app.start_game_test_session("scratch_tickets").get("ok", false), "Cannot open a run cabinet")
+          app.start_foundation_run("TICKET-CABINET", {}, false)
+          app.continuous_environment_clock_enabled = false
+          var visit: RunState = app.run_state
+          var installed: Dictionary = app.generator.environment_test_result(visit, {"archetype_id":"gas_station_casino", "scenario_id":"__none"})
+          check(installed.get("ok", false), "Could not install gas station")
+          app.back_to_environment()
+          var loadout: Dictionary = visit.current_environment.game_states.scratch_tickets
+          loadout.stock[1].remaining = 3
+          visit.bankroll = 100
+          visit.advance_game_clock_minutes(posmod(Paper.Trade.Terms.gas_phase(visit)+Paper.Trade.Terms.RETURN+2-visit.game_clock_minutes,Paper.Trade.Terms.PERIOD))
+          check(app.enter_game("scratch_tickets"), "Could not open run cabinet")
           var game_canvas = app.game_surface_canvas
           await create_timer(0.8).timeout
           await RenderingServer.frame_post_draw
