@@ -21,11 +21,14 @@ func check(ok: bool, detail: String) -> void:
 
 
 func _run() -> void:
+	print("CHECK var app = preload")
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
+	print("CHECK app.open_meta_home")
 	app.open_meta_home()
 	var service: MetaCollectionService = app.meta_collection_service
 	_check_bundle_foil_draw(service)
+	print("CHECK _check_developer_boxes")
 	_check_developer_boxes(app, service)
 	var run := RunState.new()
 	run.start_new("MASTER-BINDER")
@@ -89,6 +92,7 @@ func _run() -> void:
 	service.load()
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Refiling repaid gold")
 	app.ticket_desk.open()
+	print("CHECK app.ticket_desk._toggle_binders")
 	app.ticket_desk._toggle_binders()
 	var binder = app.ticket_desk.rows.get_child(0)
 	check(binder.get_script() == preload("res://scripts/ui/scratch_master_binder.gd"), "Home frame binder entry")
@@ -97,6 +101,7 @@ func _run() -> void:
 	check(binder.pockets.size() == 24 and binder.pockets.has(regular_key) and binder.pockets.has(foil_key), "Expected every regular variant on the same set spread")
 	binder.pockets[foil_key].button.pressed.emit()
 	await process_frame
+	print("CHECK binder._change")
 	binder._change(foil_key, title, true)
 	check(Paper.loose_count(service.ticket_shelf()) == 1, "Home binder could not remove the print")
 	# A player can switch drawers or refile while the previous print is still moving.
@@ -139,9 +144,13 @@ func _run() -> void:
 	var before_gold := int(failed.snapshot().gold_balance)
 	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
+	print("CHECK await _check_scratched_pockets")
 	await _check_scratched_pockets(app,service)
+	print("CHECK await _check_full_shelf_opening")
 	await _check_full_shelf_opening(app,service)
+	print("CHECK await _check_hand_filing")
 	await _check_hand_filing(app,service)
+	print("CHECK app.queue_free")
 	app.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
