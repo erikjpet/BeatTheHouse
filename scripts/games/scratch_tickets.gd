@@ -179,7 +179,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var sweep_duration := 0 if reduce_motion else SWEEP_DURATION_MSEC
 	_configure_active_ticket_layout(active_ticket, compact_mode)
 	var result_ready := bool(active_ticket.get("result_ready", false))
-	var cabinet_quote := {} if environment.get("inventory_mat", false) else TicketTrade.winner_quote(run_state)
+	var cabinet_quote := {} if run_state == null or environment.get("inventory_mat", false) else TicketTrade.winner_quote(run_state)
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
 	var spec := GameModule.surface_spec({
 		"inventory_mat": bool(environment.get("inventory_mat",false)),

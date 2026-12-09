@@ -139,15 +139,21 @@ static func vince_cash_quote(run: RunState) -> Dictionary:
 	return winner_quote(run, VINCE_REDEMPTION_FEE)
 
 
+static func _winner_receipt(pile: Dictionary, index: int) -> Dictionary:
+	var ticket: Dictionary = pile.winner_pile[index]
+	if not str(ticket.get("id", "")).is_empty(): return ticket
+	# Looking at a cabinet must not modify a legacy receipt in the player's save.
+	var receipt := ticket.duplicate(false)
+	receipt.id = "%s/receipt/%d" % [pile.origin_key, int(pile.get("redeemed_count", 0)) + index]
+	return receipt
+
+
 static func winner_quote(run: RunState, fee_per_ticket := 0) -> Dictionary:
 	var filed := {}
 	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets", {}).values():
 		var winners: Array = pile.get("winner_pile", [])
 		for index in winners.size():
-			var ticket: Dictionary = winners[index]
-			if str(ticket.get("id", "")).is_empty():
-				# Older receipts use the same identity the shop counter assigns.
-				ticket["id"] = "%s/receipt/%d" % [pile.origin_key, int(pile.get("redeemed_count", 0)) + index]
+			var ticket := _winner_receipt(pile, index)
 			filed[copy_key(run, ticket)] = ticket
 	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
 	for id in wallet:
@@ -194,7 +200,10 @@ static func file_paid_winners(run: RunState, quote: Dictionary, redeemer: String
 	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
 	for pile: Dictionary in origins.values():
 		var winners: Array = pile.get("winner_pile", [])
-		var remaining := winners.filter(func(ticket: Dictionary): return not quote.copies.has(copy_key(run, ticket)))
+		var remaining := []
+		for index in winners.size():
+			var ticket := _winner_receipt(pile, index)
+			if not quote.copies.has(copy_key(run, ticket)): remaining.append(ticket)
 		if remaining.size() == winners.size():
 			continue
 		pile["winner_pile"] = remaining
