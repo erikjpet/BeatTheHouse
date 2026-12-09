@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Show city labels only for the selected stop and its route. Give lookalike venue pins distinct silhouettes.
+
 - [x] Integrate the surveyed 3D city into run travel. Show the quoted street route with a pulsing neon core, a faint glow behind buildings and one handoff to the venue arrival.
 
 - [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.

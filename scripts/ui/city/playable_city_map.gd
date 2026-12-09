@@ -4,6 +4,16 @@ const Survey := preload("res://scripts/ui/city/street_survey.gd")
 const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
 const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
 const TravelMarker := preload("res://scripts/ui/city/travel_marker.gd")
+const PIN_SHEET := preload("res://assets/city/venue_pins.png")
+const PIN_CELL := 24
+# Row order in the 4-column pixel-art sheet.
+const PIN_ARCHETYPES := [
+	"gas_station_casino", "corner_store", "pawn_shop", "bar",
+	"small_underground_casino", "kitty_cat_lounge", "motel", "motel_room",
+	"grand_casino", "grand_casino_high_limit", "grand_casino_back_room", "grand_casino_cage",
+]
+var venue_symbols := {}
+
 const MODEL := "res://assets/city/night_city.glb"
 var survey := Survey.new()
 var buildings := Buildings.new()
@@ -36,6 +46,12 @@ var railway := Curve3D.new()
 var rail_distance := 0.0
 
 func _ready() -> void:
+	for i in PIN_ARCHETYPES.size():
+		var symbol := AtlasTexture.new()
+		symbol.atlas = PIN_SHEET
+		symbol.region = Rect2((i % 4) * PIN_CELL, floori(i / 4.0) * PIN_CELL, PIN_CELL, PIN_CELL)
+		symbol.filter_clip = true
+		venue_symbols[PIN_ARCHETYPES[i]] = symbol
 	super()
 	city_view.world_3d = World3D.new()
 	city_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -138,6 +154,16 @@ func _move_train(delta: float) -> void:
 
 func _active_city() -> bool:
 	return city_enabled and is_instance_valid(city)
+
+func allows_node_title(node_id: String) -> bool:
+	return not city_enabled or (not node_id.is_empty() and node_id == snapshot.get("selected_node_id", ""))
+
+func _texture_for_node(node: Dictionary) -> Texture2D:
+	if city_enabled:
+		var symbol: Texture2D = venue_symbols.get(node.get("archetype_id", node.get("id", "")))
+		if symbol:
+			return symbol
+	return super(node)
 
 func _archetype(node_id: String) -> String:
 	return str(nodes_by_id_cache.get(node_id,{}).get("archetype_id",node_id))

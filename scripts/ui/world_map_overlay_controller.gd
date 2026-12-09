@@ -561,7 +561,7 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		button.visible = in_view
 		button.disabled = not in_view
 		var label := _node_label(node, node_id)
-		button.tooltip_text = label
+		button.tooltip_text = label if not snapshot.has("city_seed") else ""
 		# The canvas owns the visible, bordered nameplate below the icon. This
 		# pooled Button is only its hit/focus target; drawing its text here places
 		# a duplicate location name across the icon itself.
@@ -594,7 +594,7 @@ func _position_node_buttons(snapshot: Dictionary) -> void:
 		button.visible = in_view
 		button.disabled = not in_view
 		var label := _node_label(node, node_id)
-		button.tooltip_text = label
+		button.tooltip_text = label if not snapshot.has("city_seed") else ""
 		button.text = ""
 		button.accessibility_name = label
 		button.set_meta("node_id", node_id)

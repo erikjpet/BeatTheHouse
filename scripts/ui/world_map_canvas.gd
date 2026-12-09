@@ -250,6 +250,10 @@ func local_position_for_node(node_id: String) -> Vector2:
 	return node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
 
 
+func allows_node_title(_node_id: String) -> bool:
+	return true
+
+
 func local_visual_rect_for_node(node_id: String) -> Rect2:
 	_ensure_layout_cache()
 	if not node_screen_position_cache.has(node_id):
@@ -258,6 +262,8 @@ func local_visual_rect_for_node(node_id: String) -> Rect2:
 	var current := node_id == str(snapshot.get("current_node_id", ""))
 	var radius := MARKER_RADIUS + (13.0 if current else 5.0)
 	var visual_rect := Rect2(center - Vector2(radius, radius), Vector2(radius * 2.0, radius * 2.0))
+	if not allows_node_title(node_id):
+		return visual_rect
 	if current:
 		visual_rect = visual_rect.merge(_current_node_label_rect(center))
 	else:
@@ -578,8 +584,10 @@ func _draw_nodes() -> void:
 		else:
 			draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
 		if is_current:
-			_draw_current_node_pin(pos, node)
-		elif travel_target or node_id == selected_id:
+			_draw_current_node_pin(pos)
+			if allows_node_title(node_id):
+				_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
+		elif (travel_target or node_id == selected_id) and allows_node_title(node_id):
 			_draw_destination_node_label(pos, node, color)
 		if travel_target:
 			var status_color := Color("#5df2a2", alpha)
@@ -646,12 +654,11 @@ func _destination_node_label(node: Dictionary) -> String:
 	return str(node.get("label", node.get("display_name", str(node.get("id", "")).replace("_", " ").capitalize()))).strip_edges()
 
 
-func _draw_current_node_pin(pos: Vector2, node: Dictionary) -> void:
+func _draw_current_node_pin(pos: Vector2) -> void:
 	var pin_tip := pos + Vector2(0.0, MARKER_RADIUS + 15.0)
 	draw_line(pos + Vector2(-5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
 	draw_line(pos + Vector2(5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
 	draw_circle(pin_tip, 3.0, CURRENT_MARKER_CORE)
-	_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
 
 
 func _draw_current_node_label(pos: Vector2, node_label: String) -> void:
