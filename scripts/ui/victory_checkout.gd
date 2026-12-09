@@ -490,7 +490,7 @@ func _draw() -> void:
 			_paper(button, BRASS if cursor == "report" else PAPER)
 			_ink("View run recap", button.position + Vector2(5, 28), button.size.x - 10, 19, INK, true, true)
 		if phase==Phase.OPEN and open<0.64:
-			_ink("Tap to reveal the card" if prize_only else "Tap to lay out the keepsakes", Vector2(0,field.y-33), field.x, 15, PAPER, true)
+			_ink("Tap to reveal the prize" if prize_only else "Tap to lay out the keepsakes", Vector2(0,field.y-33), field.x, 15, PAPER, true)
 		if phase==Phase.CHOOSE and not message.is_empty():
 			var line := Rect2(22,field.y-42,field.x-44,32)
 			draw_rect(line,INK)

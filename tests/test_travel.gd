@@ -533,8 +533,19 @@ func _check_environment_real_run_starts(app) -> String:
 	app._refresh()
 	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
 		return "The Rourke victory fixture did not reach the successful showdown ending."
-	if not app.victory_checkout.visible or app.run_report_screen.visible:
-		return "Reproduced: Rourke's winning run skipped the chip reveal on its way to the recap."
+	var checkout = app.victory_checkout
+	if not checkout.visible or app.run_report_screen.visible or checkout.phase != checkout.Phase.OPEN \
+			or checkout.route != RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		return "Rourke's winning run skipped the chip reveal on its way to the recap."
+	var chip_amount := int(run.narrative_flags.get("grand_casino_duel_cashed_chip_amount", 0))
+	if chip_amount <= 0:
+		chip_amount = int(run.grand_casino_duel_status().get("player_stack", 0))
+	if not checkout.prize_only or checkout.retry_needed or chip_amount <= 0 or not str(chip_amount) in checkout.prize:
+		return "The Rourke reveal did not show the recorded chips without a Home claim."
+	checkout._activate("spread")
+	checkout._activate("report")
+	if not app.run_report_screen.visible or checkout.visible:
+		return "Rourke's chip reveal did not hand off to the recap."
 
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
@@ -560,7 +571,6 @@ func _check_environment_real_run_starts(app) -> String:
 	app.talk_dock.choice_requested.emit("dialogue:linda_gold_review", "accept_gold_card")
 	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
 		return "Taking Linda's card did not end the run on the Gold route."
-	var checkout = app.victory_checkout
 	if not checkout.visible or app.run_report_screen.visible or checkout.phase != checkout.Phase.OPEN \
 			or checkout.route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
 		return "Linda awarded Gold but the recap appeared without the Gold sequence."
