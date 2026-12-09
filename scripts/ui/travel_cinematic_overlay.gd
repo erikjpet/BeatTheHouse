@@ -393,9 +393,10 @@ func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 
 
 func _end_street_travel() -> void:
-	if _city_picture.visible and is_instance_valid(city_map):
-		city_map.finish_ride()
+	var was_traveling := _city_picture.visible
 	_city_picture.hide()
+	if was_traveling and is_instance_valid(city_map):
+		city_map.finish_ride()
 	_city_picture.texture = null
 
 func skip_to_receipt() -> void:
@@ -539,6 +540,8 @@ func _layout() -> void:
 	_stage = Rect2(64 * sx, 116 * sy, 1152 * sx, 500 * sy)
 	_city_picture.position = _stage.position
 	_city_picture.size = _stage.size
+	if _city_picture.visible and is_instance_valid(city_map):
+		city_map.resize_ride(_stage.size)
 	_title.position = Vector2(64 * sx, 26 * sy)
 	_title.size = Vector2(890 * sx, 50 * sy)
 	_details.position = Vector2(64 * sx, 76 * sy)

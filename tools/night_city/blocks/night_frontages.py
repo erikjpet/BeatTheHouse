@@ -145,10 +145,12 @@ def waterfront(s,queen,beach,gangway):
     L.box(0,.25,8,40,.65,2.5,'#9e7b65')
     # Board from the shore end of the timber pier. Parasols sit on the
     # surveyed beach to the west of the berth.
+    s.layer='Queen boarding pier'
     shore,landing=gangway;length=math.dist(shore,landing);steps=math.ceil(length/.85)
     for i in range(steps):
         f=(i+.5)/steps
         L.box(shore[0]+f*(landing[0]-shore[0])-x,.18,shore[1]+f*(landing[1]-shore[1])-z,2.3,.48,length/steps-.035,'#ac866b')
+    s.layer='Beach parasols'
     bx,bz=beach['ref']
     for dx,dz in [(-2,0),(2.4,1.8),(7,3.5)]:
         u,v=bx+dx-x,bz+dz-z

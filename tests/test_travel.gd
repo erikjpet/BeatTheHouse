@@ -675,6 +675,15 @@ func _travel(app) -> String:
 		return "The playable city did not connect the selected venue to the current entrance."
 	if not city.allows_node_title(DESTINATION) or city.allows_node_title(run.current_world_node_id()) or city.street.street_labels.is_empty():
 		return "City labels did not follow the selected destination and route."
+	var venue = city.buildings.leases[city.survey.venue(DESTINATION)]
+	if venue.material_overlay != city.buildings.venue_light or city.buildings.faded.has(venue):
+		return "Selecting a destination must light its occupied building and keep it solid."
+	var camera_focus: Vector3 = city.center
+	var camera_span: float = city.span
+	city.reset_navigation_view()
+	city._on_city_resize()
+	if not camera_focus.is_equal_approx(city.center) or not is_equal_approx(camera_span,city.span):
+		return "Refreshing the selected stop moved the player's map camera."
 	var origin_pin: Vector3 = city.survey.pin("back_alley")
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
 	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:

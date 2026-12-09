@@ -235,8 +235,9 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var preferred_rect := Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
 	var reserved_rect := _reserved_overlay_holder_rect()
 	if nodes_layer.has_method("preview_card_inset") and nodes_layer.preview_card_inset() > 0.0:
-		var docked := Rect2(Vector2(holder_size.x-popup_size.x-margin,margin),popup_size)
-		if not docked.intersects(reserved_rect) and not docked.intersects(icon_keepout):
+		var dock_x := margin if nodes_layer.dock_left else holder_size.x-popup_size.x-margin
+		var docked := Rect2(Vector2(dock_x,margin),popup_size)
+		if not docked.intersects(reserved_rect):
 			detail_popup.position = docked.position.round()
 			return
 	var candidates: Array[Rect2] = [

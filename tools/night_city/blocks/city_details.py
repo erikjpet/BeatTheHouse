@@ -113,10 +113,10 @@ def rail_structure(s,rail,data,net):
     from night_plan import WIDTH
     ground=unary_union(data['reservations']+[g for g,_,k in data['water_landscape'] if k in ('sand','water')]+
                        [LineString(e['p']).buffer(WIDTH[e['kind']]+.35) for e in net['edges']])
-    s.layer='Elevated freight viaduct'
     def sample(d):return rail.interpolate(d).coords[0]
     previous=None
     for i in range(0,int(rail.length)+6,6):
+        s.layer=f'Elevated freight span {i//30}'
         d=min(rail.length,i);x,z=sample(d);u,v=sample(min(rail.length,d+.1)) if d<rail.length else (x+(x-previous[0]),z+(z-previous[1]))
         length=hypot(u-x,v-z) or 1;nx,nz=-(v-z)/length,(u-x)/length
         if previous:
@@ -148,7 +148,7 @@ def rail_structure(s,rail,data,net):
         previous=(x,z,nx,nz)
 
 def crane(s,x,z):
-    s.layer='Wharf cranes'
+    s.layer=f'Wharf crane {x:.1f} {z:.1f}'
     for dx in [-2.4,2.4]:
         for dz in [-2.1,2.1]:s.beam((x+dx,0,z+dz),(x+dx*.55,11,z+dz*.55),.45,BRASS)
     s.box(x,10,z,5.5,3,4,'#ba885d')

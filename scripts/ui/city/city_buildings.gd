@@ -1,25 +1,50 @@
 extends RefCounted
 
+const OVERVIEW := preload("res://scripts/ui/city/city_overview.gdshader")
+const SELECTED := preload("res://scripts/ui/city/selected_venue.gdshader")
+const FIXED_VENUES := {"Motel west wing":"room", "Delta Queen":"queen",
+	"Delta Queen paddle":"queen", "Beach parasols":"beach"}
+
 var buildings: Array[MeshInstance3D] = []
 var bounds: Array[AABB] = []
 var leases := {}
 var baseline := {}
+var owners := {}
+var venue_meshes := {}
+var highlighted := {}
 var faded := {}
 var ghost_materials := {}
+var overview_materials := {}
+var venue_light := ShaderMaterial.new()
+var overview_amount := -1.0
 
 func register(city: Node3D) -> void:
+	venue_light.shader = SELECTED
+	venue_light.render_priority = 5
 	for item in city.find_children("*","MeshInstance3D",true,false):
 		var building := item as MeshInstance3D
+		if not building.mesh:
+			continue
 		var title := String(building.name)
+		var owner: String = FIXED_VENUES.get(title,"")
 		if title.begins_with("Lease "):
-			leases[title.trim_prefix("Lease ")] = building
+			owner = title.trim_prefix("Lease ")
+			leases[owner] = building
 			baseline[building] = building.position
-		# Large survey-wide batches contain road markings, public passages and
-		# terrain. They are ground-level and must never fade as a single object.
 		var box := building.global_transform * building.get_aabb()
-		if building.mesh != null and box.size.y > 1.8 and maxf(box.size.x,box.size.z) < 135:
-			buildings.append(building)
-			bounds.append(box)
+		# Survey-wide ground and street-furniture batches have no building volume.
+		# The elevated railway and cranes are individually addressable spans.
+		if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x,box.size.z) >= 135):
+			continue
+		buildings.append(building)
+		bounds.append(box)
+		if not owner.is_empty():
+			owners[building] = owner
+			if not venue_meshes.has(owner):
+				venue_meshes[owner] = []
+			venue_meshes[owner].append(building)
+		else:
+			_paint(building,1.0)
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
@@ -29,47 +54,91 @@ func place(survey: RefCounted) -> void:
 	for i in buildings.size():
 		bounds[i] = buildings[i].global_transform * buildings[i].get_aabb()
 
-func reveal(survey: RefCounted, archetype: String, toward_camera: Vector3) -> void:
-	var next := {}
-	var lot: Dictionary = survey.site(archetype)
-	if not lot.is_empty():
-		var selected: MeshInstance3D = leases.get(survey.venue(archetype))
-		var ref: Array = lot.ref
-		var focus_box := AABB(Vector3(ref[0]-6,0,ref[1]-5),Vector3(12,11,10))
-		if selected:
-			focus_box = selected.global_transform * selected.get_aabb()
-		var center := focus_box.get_center()
-		var right := Vector3.UP.cross(toward_camera).normalized()
-		var width := absf(right.x)*focus_box.size.x + absf(right.z)*focus_box.size.z
-		var samples := PackedVector3Array()
-		for across: float in [-0.4,0.0,0.4]:
-			for height: float in [.12,.45,.78]:
-				var point := center + right*width*across
-				point.y = focus_box.position.y + focus_box.size.y*height
-				samples.append(point)
-		for i in buildings.size():
-			var building := buildings[i]
-			if building == selected or (survey.venue(archetype) == "queen" and String(building.name).begins_with("Delta Queen")) or (survey.venue(archetype) == "room" and String(building.name).begins_with("Motel west wing")):
-				continue
-			var box := bounds[i]
-			for point in samples:
-				if not box.has_point(point) and box.intersects_segment(point, point+toward_camera*1100.0) != null:
-					next[building] = true
-					break
-	for item in faded:
-		if not next.has(item):
-			for surface in item.mesh.get_surface_count():
-				item.set_surface_override_material(surface,null)
-	for item in next:
-		if faded.has(item):
+func set_overview(amount: float) -> void:
+	if absf(amount-overview_amount) < 0.01:
+		return
+	overview_amount = amount
+	for mat: ShaderMaterial in overview_materials.values():
+		mat.set_shader_parameter("survey_scale",amount)
+
+func _paint(item: MeshInstance3D, opacity: float) -> void:
+	for surface in item.mesh.get_surface_count():
+		var original := item.mesh.surface_get_material(surface) as BaseMaterial3D
+		if original == null:
 			continue
-		for surface in item.mesh.get_surface_count():
-			var original: Material = item.mesh.surface_get_material(surface)
-			if original is BaseMaterial3D:
-				if not ghost_materials.has(original):
-					var ghost: BaseMaterial3D = original.duplicate()
-					ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					ghost.albedo_color.a = 0.10
-					ghost_materials[original] = ghost
-				item.set_surface_override_material(surface,ghost_materials[original])
+		if opacity < 1.0:
+			if not ghost_materials.has(opacity):
+				ghost_materials[opacity] = {}
+			var variants: Dictionary = ghost_materials[opacity]
+			if not variants.has(original):
+				var translucent := original.duplicate() as BaseMaterial3D
+				translucent.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				translucent.albedo_color.a = opacity
+				translucent.cull_mode = BaseMaterial3D.CULL_BACK
+				variants[original] = translucent
+			item.set_surface_override_material(surface,variants[original])
+		elif owners.has(item):
+			item.set_surface_override_material(surface,null)
+		else:
+			if not overview_materials.has(original):
+				var mat := ShaderMaterial.new()
+				mat.shader = OVERVIEW
+				if original.albedo_texture:
+					mat.set_shader_parameter("facade",original.albedo_texture)
+				mat.set_shader_parameter("luminous",original.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
+				mat.set_shader_parameter("survey_scale",maxf(0,overview_amount))
+				overview_materials[original] = mat
+			item.set_surface_override_material(surface,overview_materials[original])
+
+func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vector3) -> void:
+	var selected_venue: String = survey.venue(selected)
+	var next_highlight := {}
+	for item: MeshInstance3D in venue_meshes.get(selected_venue,[]):
+		next_highlight[item] = true
+		item.material_overlay = venue_light
+	for item: MeshInstance3D in highlighted:
+		if not next_highlight.has(item):
+			item.material_overlay = null
+	highlighted = next_highlight
+
+	var targets := {}
+	for archetype: String in stops:
+		var venue: String = survey.venue(archetype)
+		if not venue_meshes.has(venue):
+			continue
+		if not targets.has(venue):
+			targets[venue] = []
+			for item: MeshInstance3D in venue_meshes[venue]:
+				targets[venue].append(item.global_transform * item.get_aabb())
+		var door: Vector3 = survey.pin(archetype)
+		targets[venue].append(AABB(door-Vector3(1.5,2.5,1.5),Vector3(3,5,3)))
+
+	var next := {}
+	for i in buildings.size():
+		var item := buildings[i]
+		if highlighted.has(item):
+			continue
+		var owner: String = owners.get(item,"")
+		for venue: String in targets:
+			if owner == venue:
+				continue
+			for target: AABB in targets[venue]:
+				# Sweep the full roof-to-door volume towards the camera. Expanding
+				# the blocker by the target half-extents reduces this to a slab test.
+				var half_size := target.size * 0.5
+				var box := AABB(bounds[i].position-half_size,bounds[i].size+target.size)
+				var start := target.get_center()
+				if box.intersects_segment(start,start+direction*1200.0) != null:
+					# Both venues should read when their silhouettes overlap in browse.
+					var opacity := 0.38 if targets.has(owner) and venue != selected_venue else 0.10
+					next[item] = minf(next.get(item,1.0),opacity)
+					break
+			if next.get(item,1.0) == 0.10:
+				break
+	for item: MeshInstance3D in faded:
+		if not next.has(item):
+			_paint(item,1.0)
+	for item: MeshInstance3D in next:
+		if next[item] != faded.get(item,1.0):
+			_paint(item,next[item])
 	faded = next

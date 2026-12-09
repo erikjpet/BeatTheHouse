@@ -38,7 +38,17 @@ var trip_mode := ""
 var current_street := ""
 var last_selection := ""
 var view_key := ""
-var framing: Tween
+var has_view := false
+var goal_center := Vector3.ZERO
+var goal_span := 0.0
+var goal_tilt := 42.0
+var goal_bearing := 10.0
+var moving_view := false
+var dock_left := false
+var stops: Array = []
+var reveal_angle := Vector2(INF,INF)
+var browse_center := Vector3.ZERO
+var browse_span := 0.0
 var start_span := 0.0
 var start_center := Vector3.ZERO
 var train_cars: Array[MeshInstance3D] = []
@@ -93,6 +103,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 		return
 	if moved:
 		buildings.place(survey)
+		has_view = false
 		view_key = ""
 	_apply_snapshot()
 
@@ -106,6 +117,8 @@ func _process(delta: float) -> void:
 	if not _active_city():
 		super(delta)
 	elif is_visible_in_tree() or trip_elapsed >= 0:
+		if moving_view and trip_elapsed < 0:
+			_advance_camera(delta)
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
 		queue_redraw()
@@ -178,89 +191,165 @@ func _apply_snapshot() -> void:
 	var selected := str(snapshot.get("selected_node_id",""))
 	var node: Dictionary = nodes_by_id_cache.get(selected,{})
 	var method := str(node.get("city_method","walk"))
+	var visible_stops: Array = []
+	for id in nodes_by_id_cache:
+		visible_stops.append(_archetype(id))
 	var key := "%s/%s/%s/%s/%s" % [survey.layout_seed,origin,selected,method,snapshot.get("reduce_motion",false)]
-	if key == view_key:
-		_rebuild_node_screen_position_cache()
+	var can_frame := size.x >= 2 and size.y >= 2
+	if key == view_key and stops == visible_stops and (has_view or not can_frame):
 		return
-	var ease_selection := not view_key.is_empty() and is_visible_in_tree() and not bool(snapshot.get("reduce_motion",false))
+	var selection_changed := last_selection != _archetype(selected) or not has_view
 	view_key = key
+	stops = visible_stops
 	last_selection = _archetype(selected)
 	var legs := survey.route(_archetype(origin),last_selection,method) if node.get("travel_enabled",false) else []
 	street.set_trip(legs,snapshot.get("reduce_motion",false))
-	fit_selection(ease_selection)
-	buildings.reveal(survey,last_selection,camera.global_basis.z)
+	if not has_view and can_frame:
+		fit_selection(false)
+	if selection_changed:
+		_stop_framing()
+	if selection_changed and can_frame and not last_selection.is_empty():
+		var position_on_map := camera.unproject_position(survey.pin(last_selection))
+		dock_left = position_on_map.x > size.x * 0.5
+		_keep_stop_visible(position_on_map)
+	_refresh_reveal()
 	layout_changed.emit()
 	queue_redraw()
 
-func fit_selection(animate := false) -> void:
+func _keep_stop_visible(pin: Vector2) -> void:
+	var inset := preview_card_inset()
+	var usable := Vector2(size.x-inset,size.y)
+	var margin := minf(32.0,minf(usable.x,usable.y)*0.15)
+	var clear := Rect2(Vector2.ZERO,usable).grow(-margin)
+	if dock_left:
+		clear.position.x += inset
+	if clear.has_point(pin):
+		return
+	var displacement := camera.project_position(pin,950) - camera.project_position(clear.get_center(),950)
+	_frame(center + _on_ground(displacement),span)
+
+func fit_selection(animate := true) -> void:
 	if not _active_city():
 		return
-	_stop_framing()
-	var previous_center := center
-	var previous_span := span
 	var points := PackedVector3Array()
-	if street.path.point_count >= 2:
-		for i in street.path.point_count:
-			points.append(street.path.get_point_position(i))
-	else:
+	for i in street.path.point_count:
+		points.append(street.path.get_point_position(i))
+	if points.is_empty():
 		for id in nodes_by_id_cache:
-			var p := survey.pin(_archetype(id))
-			if p != Vector3.ZERO:
-				points.append(p)
+			var pin := survey.pin(_archetype(id))
+			if pin != Vector3.ZERO:
+				points.append(pin)
 	if points.is_empty():
 		return
-	# Fit in camera space so both ends of a diagonal street retain margin.
-	var axes := Basis(Vector3.UP,deg_to_rad(bearing)) * Basis(Vector3.RIGHT,-deg_to_rad(tilt))
-	var first := axes.inverse()*points[0]
-	var box := AABB(first,Vector3.ZERO)
+	var axes := _view_axes(tilt,bearing)
+	var box := AABB(axes.inverse()*points[0],Vector3.ZERO)
 	for p in points:
 		box = box.expand(axes.inverse()*p)
-	center = axes*box.get_center()
 	var reserved := preview_card_inset() if street.path.point_count >= 2 else 0.0
 	var aspect := maxf(size.x-reserved,1)/maxf(size.y,1)
-	span = clampf(maxf(box.size.y*1.58+58,box.size.x*1.38/aspect+49),135,830)
-	center += axes.x * reserved*.5*span/maxf(size.y,1)
-	if street.path.point_count < 2:
-		span = maxf(span,235)
-		center.y += 12
-	if animate:
-		var destination := center
-		var fitted := span
-		center = previous_center
-		span = previous_span
-		framing = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		framing.tween_method(func(weight: float):
-			center = previous_center.lerp(destination,weight)
-			span = lerpf(previous_span,fitted,weight)
-			_update_camera(), 0.0,1.0,.4)
+	var fitted := maxf(box.size.y*1.25+30,box.size.x*1.25/aspect+30)
+	var focus := axes*box.get_center()
+	focus += axes.x * (-1 if dock_left else 1) * reserved*.5*minf(fitted,_span_limit(axes))/maxf(size.y,1)
+	has_view = true
+	_frame(_ground_at(focus,axes),fitted,animate)
+
+func _view_axes(pitch: float, yaw: float) -> Basis:
+	return Basis(Vector3.UP,deg_to_rad(yaw)) * Basis(Vector3.RIGHT,-deg_to_rad(pitch))
+
+func _ground_at(point: Vector3, axes: Basis) -> Vector3:
+	return point - axes.z * (point.y/axes.z.y)
+
+func _on_ground(vector: Vector3) -> Vector3:
+	return _ground_at(vector,camera.global_basis)
+
+func _survey_rect() -> Rect2:
+	var limits: Array = survey.data.bounds
+	return Rect2(Vector2(limits[0],limits[1]),Vector2(limits[2]-limits[0],limits[3]-limits[1])).grow(-3.0)
+
+func _footprint_per_unit(axes: Basis) -> Vector2:
+	# An orthographic unit on screen projects farther along the ground at a low pitch.
+	var aspect := float(city_view.size.x)/maxf(city_view.size.y,1)
+	var horizontal := Vector2(axes.x.x,axes.x.z).abs()*aspect
+	var vertical := _ground_at(axes.y,axes)
+	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
+
+func _span_limit(axes: Basis) -> float:
+	var footprint := _footprint_per_unit(axes)*2.0
+	var available := _survey_rect().size
+	return minf(available.x/footprint.x,available.y/footprint.y)
+
+func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
+	var survey_rect := _survey_rect()
+	var half_view := _footprint_per_unit(axes)*fitted
+	var low := survey_rect.position+half_view
+	var high := survey_rect.end-half_view
+	var ground := _ground_at(at,axes)
+	return Vector3(clampf(ground.x,low.x,maxf(low.x,high.x)),0,clampf(ground.z,low.y,maxf(low.y,high.y)))
+
+func _frame(at: Vector3, requested: float, animate := true) -> void:
+	var axes := _view_axes(goal_tilt,goal_bearing)
+	var limit := _span_limit(axes)
+	goal_span = clampf(requested,minf(60,limit),limit)
+	goal_center = _bounded_center(at,goal_span,axes)
+	moving_view = true
+	if not animate or bool(snapshot.get("reduce_motion",false)):
+		_settle_camera()
+
+func _settle_camera() -> void:
+	center = goal_center
+	span = goal_span
+	tilt = goal_tilt
+	bearing = goal_bearing
+	moving_view = false
+	_update_camera()
+
+func _advance_camera(delta: float) -> void:
+	var weight := 1.0-exp(-8.0*delta)
+	center = center.lerp(goal_center,weight)
+	span = lerpf(span,goal_span,weight)
+	tilt = lerpf(tilt,goal_tilt,weight)
+	bearing = rad_to_deg(lerp_angle(deg_to_rad(bearing),deg_to_rad(goal_bearing),weight))
+	if center.distance_to(goal_center)<.06 and absf(span-goal_span)<.04 and absf(tilt-goal_tilt)<.04 and absf(angle_difference(deg_to_rad(bearing),deg_to_rad(goal_bearing)))<.0007:
+		_settle_camera()
 	else:
 		_update_camera()
 
 func _stop_framing() -> void:
-	if framing:
-		framing.kill()
-		framing = null
+	moving_view = false
+	goal_center = center
+	goal_span = span
+	goal_tilt = tilt
+	goal_bearing = bearing
 
 func adjust_view(command: int) -> void:
 	if not _active_city():
 		return
-	_stop_framing()
 	match command:
-		0: tilt = maxf(22,tilt-8)
-		1: tilt = minf(78,tilt+8)
-		2: bearing = fposmod(bearing-15,360)
-		3: bearing = fposmod(bearing+15,360)
-		4: fit_selection()
-	_update_camera()
-	buildings.reveal(survey,last_selection,camera.global_basis.z)
+		0: goal_tilt = maxf(22,goal_tilt-8)
+		1: goal_tilt = minf(78,goal_tilt+8)
+		2: goal_bearing -= 15
+		3: goal_bearing += 15
+		4:
+			fit_selection()
+			return
+	_frame(center,span)
+
+func _refresh_reveal() -> void:
+	reveal_angle = Vector2(tilt,bearing)
+	buildings.reveal(survey,stops,last_selection,camera.global_basis.z)
 
 func _update_camera() -> void:
-	var yaw := deg_to_rad(bearing)
-	var pitch := deg_to_rad(tilt)
-	var eye := Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
-	camera.position = center+eye*950
-	camera.look_at(center,Vector3.UP)
+	var axes := _view_axes(tilt,bearing)
+	var limit := _span_limit(axes)
+	span = minf(span,limit)
+	center = _bounded_center(center,span,axes)
+	camera.transform = Transform3D(axes,center+axes.z*950)
 	camera.size = span
+	# At shallow pitch the entire survey fits at a smaller camera size.
+	# Use the usable zoom range so its outer end always settles into the overview.
+	buildings.set_overview(smoothstep(minf(100.0,limit*0.58),minf(245.0,limit),span))
+	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
+		_refresh_reveal()
 	_rebuild_node_screen_position_cache()
 	if trip_elapsed < 0:
 		layout_changed.emit()
@@ -270,7 +359,12 @@ func _on_city_resize() -> void:
 	if not _active_city() or trip_elapsed >= 0 or size.x < 2 or size.y < 2:
 		return
 	city_view.size = Vector2i(size.round())
-	fit_selection()
+	if not has_view:
+		_apply_snapshot()
+		return
+	_update_camera()
+	if moving_view:
+		_frame(goal_center,goal_span)
 
 func _rebuild_node_screen_position_cache() -> void:
 	if not _active_city() or not camera.is_inside_tree():
@@ -281,11 +375,16 @@ func _rebuild_node_screen_position_cache() -> void:
 		var p := survey.pin(_archetype(id))
 		node_screen_position_cache[id] = camera.unproject_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
 
+func node_is_in_view(node_id: String) -> bool:
+	return not (city_enabled and loading) and super(node_id)
+
 func _draw() -> void:
 	if not _active_city():
-		super()
 		if city_enabled and loading:
+			draw_rect(Rect2(Vector2.ZERO,size),Color("#141622"))
 			draw_string(ThemeDB.fallback_font,Vector2(14,size.y-12),"Loading city streets…",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+		else:
+			super()
 		return
 	draw_texture_rect(city_view.get_texture(),Rect2(Vector2.ZERO,size),false)
 	_draw_nodes()
@@ -295,20 +394,15 @@ func _draw() -> void:
 func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
 	if not _active_city():
 		return super(step,local_anchor)
-	_stop_framing()
 	var anchor := local_anchor if local_anchor.x >= 0 else size*.5
-	var before := camera.project_position(anchor,950)
-	span = clampf(span*pow(.82,step),60,850)
-	camera.size = span
-	_pan(before-camera.project_position(anchor,950))
+	var limit := _span_limit(camera.global_basis)
+	var requested := clampf((goal_span if moving_view else span)*pow(.82,step),minf(60,limit),limit)
+	var offset := _on_ground(camera.project_position(anchor,950)-center)
+	_frame(center+offset*(1.0-requested/span),requested)
 	return true
 
 func _pan(displacement: Vector3) -> void:
-	# Intersect the two parallel camera rays with the horizontal street plane.
-	displacement -= camera.global_basis.z*(displacement.y/camera.global_basis.z.y)
-	var limits: Array = survey.data.bounds
-	center.x = clampf(center.x+displacement.x,limits[0],limits[2])
-	center.z = clampf(center.z+displacement.z,limits[1],limits[3])
+	center += _on_ground(displacement)
 	_update_camera()
 
 func begin_navigation_drag(at: Vector2) -> void:
@@ -348,9 +442,9 @@ func end_navigation_drag() -> bool:
 	return dragged
 
 func reset_navigation_view() -> void:
-	if _active_city():
-		fit_selection()
-	else:
+	# The legacy canvas resets after every button press. The city owns its
+	# persistent camera and exposes an explicit Fit action in the View menu.
+	if not _active_city():
 		super()
 
 func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
@@ -364,11 +458,15 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 		return null
 	_stop_framing()
 	street.set_trip(legs,false)
-	buildings.reveal(survey,"",camera.global_basis.z)
+	browse_center = center
+	browse_span = span
+	last_selection = to
+	_refresh_reveal()
 	trip_elapsed = 0
-	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
 	start_center = center
-	start_span = span
+	var previous_height := maxi(1,city_view.size.y)
+	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
+	start_span = minf(span * city_view.size.y / previous_height,_span_limit(camera.global_basis))
 	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
 	rider.show()
 	advance_ride(0)
@@ -387,17 +485,25 @@ func advance_ride(delta: float) -> bool:
 	current_street = street.streets[leg]
 	var mode := "night_cab" if trip_mode=="night_cab" and street.modes[leg]=="taxi" else street.modes[leg]
 	rider.move_to(p,ahead,mode,d)
-	var ease := smoothstep(0,.19,t)
-	center = start_center.lerp(p+Vector3.UP*5,ease)
-	span = lerpf(start_span,81.0 if mode=="walk" else 101.0,ease)
+	var ease := smoothstep(0.0,1.2,trip_elapsed)
+	center = start_center.lerp(_on_ground(p+Vector3.UP*5),ease)
+	span = lerpf(start_span,81.0 if trip_mode=="walk" else 101.0,ease)
 	_update_camera()
 	return t < 1.0
+
+func resize_ride(display_size: Vector2) -> void:
+	if trip_elapsed >= 0 and Vector2i(display_size.round()) != city_view.size:
+		city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
+		_update_camera()
 
 func finish_ride() -> void:
 	if trip_elapsed < 0:
 		return
 	trip_elapsed = -1
 	rider.hide()
+	center = browse_center
+	span = browse_span
+	_stop_framing()
 	view_key = ""
 	_on_city_resize()
 	_apply_snapshot()

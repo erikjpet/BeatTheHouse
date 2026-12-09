@@ -68,6 +68,6 @@ def night_landmarks(s,net):
         t=i/6;s.pole(x-17+34*t,z+12-24*t,12,.55,.31,'#56ffdb','Neon')
     x,z=marks['turntable']['at'];s.layer='Turntable pit'
     ring(x,.65,z+1,13,'#df9867',steps=36,weight=.23)
-    x,z=marks['tank']['at'];ring(x,19.1,z,8.55,'#66e9dc',steps=24)
+    x,z=marks['tank']['at'];s.layer='Checker Tank';ring(x,19.1,z,8.55,'#66e9dc',steps=24)
     x,z=marks['wheel']['at'];s.layer='Pump gauge'
     for i in range(9):s.box(x-6+i*1.2,6.4,z+2.1,.52,1+.32*i,.24,'#7ee3d3' if i<6 else '#ff976e',mat='Neon')
