@@ -13,6 +13,10 @@ func _run() -> void:
 	app = MAIN.instantiate()
 	root.add_child(app)
 	await _frames(85)
+	var reduce := OS.get_cmdline_user_args().has("--muted-reduce-motion")
+	if reduce:
+		app.user_settings.reduce_motion = true
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), true)
 	app.game_library_button.pressed.emit()
 	await _frames(6)
 	var launch: Button = app.game_test_menu.find_child("Launch_craps", true, false)
@@ -32,6 +36,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var prep_cash := app.run_state.bankroll
+	var opening_funds := _funds(app.run_state)
+	_expect(bool(state.reduce_motion) == reduce, "The requested motion accessibility mode reaches the tabletop")
 	var start_roll := _rolls()
 	for index in practice.actors.size():
 		await _click("craps_practice_talk", index)
@@ -42,16 +48,18 @@ func _run() -> void:
 	var chip: int = state.chip_denominations.find(5)
 	var pass_line: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
 	_expect(chip >= 0 and pass_line >= 0, "The starter table offers a 5-chip Pass Line")
-	await _click("craps_chip",chip)
-	await _click("craps_bet",pass_line)
-	await _click("craps_throw")
+	await _drag("craps_chip", chip, "craps_bet", pass_line)
+	_expect(int(_state().craps_pending_bets.get("pass_line", 0)) == 5, "Dropping a selected physical chip places exactly one draft wager")
+	await _snapshot("craps-tabletop.png")
+	await _drag("craps_practice_toss", -1, "craps_practice_toss", -1, Vector2(20, -56))
 	await _settled()
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
+	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
 	_expect(app.run_state.closing_time_status().is_empty(), "Practice cannot inherit live closing-time eviction")
 	await _click("craps_practice_talk",0)
 	_expect(int(_state().working_bets.pass_line)==5, "Opening the dealer help keeps the wager live")
 	await _click("craps_practice_close")
-	await _click("craps_throw")
+	var held := _mouse_press("craps_throw")
 	await _settled()
 	_expect(_rolls()==2 and int(_state().working_bets.pass_line)==5, "The next throw advances with zero new wager")
 	var checkpoint := app.run_state.to_dict()
@@ -60,12 +68,28 @@ func _run() -> void:
 	var working: Dictionary = loaded.current_environment.game_states.craps.working_bets
 	_expect(working.pass_line==5 and int(loaded.current_environment.game_states.craps.roll_count)==2,
 		"Saved run state retains the point and the original wager")
-	await _click("craps_throw")
+	for i in 280:
+		if _rolls() >= 3:
+			break
+		await process_frame
+	var interrupted := RunState.new()
+	interrupted.from_dict(app.run_state.to_dict())
+	_expect(_funds(interrupted) == opening_funds + 5 and int(interrupted.current_environment.game_states.craps.roll_count) == 3,
+		"Serializing while the payout is still presenting preserves the credited result exactly once")
 	await _settled()
+	await create_timer(0.55).timeout
+	_mouse_release(held)
+	await _frames(3)
 	state = _state()
-	_expect(_rolls()==3 and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5,
-		"Point payout resolves once and credits 10 chips")
+	_expect(_rolls()==3 and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5 and _funds(app.run_state) == opening_funds + 5,
+		"Held roll advances and stops after the point payout credits 10 chips once")
 	await _snapshot("guided-table.png")
+	var sound: SfxPlayer = canvas.surface_sfx_player
+	var payout_cues := 0
+	for cue: Dictionary in sound._surface_selection_trace:
+		if cue.get("profile_id") == "craps_felt" and cue.get("event_class") == "payout":
+			payout_cues += 1
+	_expect(payout_cues == 1, "The payout cue fires once on the chip return boundary")
 	await _click("craps_practice_bets")
 	_expect(bool(_state().craps_table_practice.quick), "More bets opens the regular felt without leaving practice")
 	await _click("craps_practice_bets")
@@ -106,12 +130,16 @@ func _run() -> void:
 	app.queue_free()
 	await process_frame
 	if failures == 0:
-		print("BTH_CRAPS_REVIEW_PASS rail, Pass Line, serialized active wager, payout, clear switch, caught switch")
+		print("BTH_CRAPS_REVIEW_PASS talkable seats, chip drag, physical toss, held hand, serialized active wager, payout, clear switch, caught switch")
 	quit(0 if failures == 0 else 1)
 
 
 func _state() -> Dictionary:
 	return app.game_surface_canvas.realtime_surface_state()
+
+
+func _funds(run: RunState) -> int:
+	return run.bankroll + run.grand_casino_chips
 
 
 func _rolls() -> int:
@@ -134,10 +162,41 @@ func _frames(count: int) -> void:
 
 
 func _click(action: String, index := -1) -> void:
+	var press := _mouse_press(action, index)
+	await process_frame
+	_mouse_release(press)
+	await _frames(3)
+
+
+func _drag(action: String, index: int, target: String, target_index: int, offset := Vector2.ZERO) -> void:
+	var press := _mouse_press(action, index)
+	if press == null:
+		return
+	await process_frame
+	var canvas: Control = app.game_surface_canvas
+	var position: Vector2 = canvas.local_position_for_surface_action(target, target_index)
+	if not _expect(position.x >= 0, "Visible drag destination " + target):
+		_mouse_release(press)
+		return
+	var point := canvas.get_global_transform_with_canvas() * (position + offset)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
+	await _frames(2)
+	var started := Time.get_ticks_usec()
+	_mouse_release(press, point)
+	if action == "craps_practice_toss":
+		print("BTH_CRAPS_FIRST_TOSS_DISPATCH_MS ", (Time.get_ticks_usec() - started) / 1000.0)
+	await _frames(3)
+
+
+func _mouse_press(action: String, index := -1) -> InputEventMouseButton:
 	var canvas: Control = app.game_surface_canvas
 	var position: Vector2 = canvas.local_position_for_surface_action(action, index)
 	if not _expect(position.x >= 0, "Visible control %s (%d)" % [action, index]):
-		return
+		return null
 	var point := canvas.get_global_transform_with_canvas() * position
 	var input_event := InputEventMouseButton.new()
 	input_event.button_index = MOUSE_BUTTON_LEFT
@@ -145,11 +204,18 @@ func _click(action: String, index := -1) -> void:
 	input_event.global_position = point
 	input_event.pressed = true
 	root.push_input(input_event, true)
-	await process_frame
-	var release := input_event.duplicate() as InputEventMouseButton
+	return input_event
+
+
+func _mouse_release(press: InputEventMouseButton, point := Vector2.INF) -> void:
+	if press == null:
+		return
+	var release := press.duplicate() as InputEventMouseButton
 	release.pressed = false
+	if point.is_finite():
+		release.position = point
+		release.global_position = point
 	root.push_input(release, true)
-	await _frames(3)
 
 
 func _snapshot(name: String) -> void:

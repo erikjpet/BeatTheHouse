@@ -73,6 +73,24 @@
     }
   },
   {
+    "id": "craps_felt",
+    "profile": {
+      "bus": "SFX", "max_voices": 4, "steal_policy": "oldest_same_surface_then_oldest_global",
+      "hidden_state_policy": "public_fact_or_transition_op_only", "selection_seed_salt": "craps_felt",
+      "variation_pitch_steps": [-0.037, 0.018, -0.012, 0.042], "variation_volume_db_steps": [-0.5, 0.3, -0.8, 0.0],
+      "event_classes": {
+        "release": "craps_felt_release", "rail": "craps_felt_rail", "felt": "craps_felt_felt",
+        "rest": "craps_felt_rest", "chip_place": "craps_felt_chips", "chip_collect": "craps_felt_collect",
+        "payout": "craps_felt_payout", "prepare": "craps_felt_switch", "dice_shake": "craps_felt_release"
+      },
+      "visual_counterparts": {
+        "release": "craps.throw_motion", "rail": "craps.dice_contact", "felt": "craps.dice_contact",
+        "rest": "craps.dice_final", "chip_place": "craps.pending_bet", "chip_collect": "craps.collection",
+        "payout": "craps.payout", "prepare": "craps.dice_ready", "dice_shake": "craps.dice_offer"
+      }
+    }
+  },
+  {
     "id": "blackjack_table",
     "profile": {
       "bus": "SFX", "max_voices": 7, "steal_policy": "oldest_same_surface_then_oldest_global",

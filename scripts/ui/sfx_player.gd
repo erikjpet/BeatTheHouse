@@ -23,6 +23,16 @@ static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
 const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
+const CRAPS_FELT_STREAMS := {
+	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
+	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
+	"craps_felt_felt": preload("res://assets/audio/craps/felt.wav"),
+	"craps_felt_rest": preload("res://assets/audio/craps/rest.wav"),
+	"craps_felt_chips": preload("res://assets/audio/craps/chips.wav"),
+	"craps_felt_collect": preload("res://assets/audio/craps/collect.wav"),
+	"craps_felt_payout": preload("res://assets/audio/craps/payout.wav"),
+	"craps_felt_switch": preload("res://assets/audio/craps/switch.wav"),
+}
 const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
 const PCM_BYTES_PER_FRAME := 2
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
@@ -491,6 +501,20 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				_timing_elapsed(timing, "payout_animation_channel"),
 				_timing_active(timing, "payout_animation_channel"),
 				_timing_active_id(timing, "payout_animation_channel")
+			)
+		"craps_felt_state":
+			var beats := [["release", 0.06], ["rail", 0.55], ["felt", 0.83], ["rest", 1.13]]
+			if int(surface_state.get("last_payout", 0)) > 0:
+				beats.append(["payout", 1.24])
+			elif int(surface_state.get("last_net", 0)) < 0 and int(surface_state.get("at_risk_working_stake", 0)) == 0:
+				beats.append(["chip_collect", 1.24])
+			_sync_manifest_timed_events(
+				"craps_felt",
+				_timing_active_id(timing, "roll_animation_channel"),
+				_timing_elapsed(timing, "roll_animation_channel"),
+				_timing_active(timing, "roll_animation_channel"),
+				surface_state,
+				beats
 			)
 		"craps_table_state":
 			_sync_manifest_timed_events(
@@ -2013,6 +2037,8 @@ func _has_native_event_master(event_id: String) -> bool:
 
 
 func _event_stream(event_id: String) -> AudioStreamWAV:
+	if CRAPS_FELT_STREAMS.has(event_id):
+		return CRAPS_FELT_STREAMS[event_id]
 	var normalized := _normalized_event_id(event_id)
 	if _stream_cache.has(normalized):
 		return _stream_cache[normalized]

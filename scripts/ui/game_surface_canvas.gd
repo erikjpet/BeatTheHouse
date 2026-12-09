@@ -62,6 +62,7 @@ var captured_surface_action: String = ""
 var captured_surface_index: int = -1
 var captured_surface_board_position := Vector2.ZERO
 var captured_surface_keyboard := false
+var captured_repeat_elapsed := 0.0
 var captured_pointer_move_pending := false
 var captured_pointer_move_position := Vector2.ZERO
 var surface_animation_channels: Dictionary = {}
@@ -901,6 +902,13 @@ func surface_add_focusable_hit(rect: Rect2, action: String, index: int) -> void:
 	(hit_regions[-1] as Dictionary)["button_focus"] = true
 
 
+func surface_add_table_pointer_hit(rect: Rect2, action: String, index: int = -1, repeat_on_hold := false) -> void:
+	surface_add_hit(rect, action, index, false)
+	var region: Dictionary = hit_regions[-1]
+	region["drag"] = true
+	region["button_focus"] = repeat_on_hold
+
+
 func surface_set_button_focus_default(action: String) -> void:
 	if action == surface_button_default:
 		return
@@ -1301,7 +1309,17 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 	if activate:
 		var reason := _surface_action_block_reason(surface_button_action)
 		if reason.is_empty():
-			surface_action.emit(surface_button_action, surface_button_index, false)
+			if bool(button.get("drag", false)):
+				if captured_surface_action.is_empty():
+					reject_orphan_surface_events = false
+					captured_surface_action = surface_button_action
+					captured_surface_index = surface_button_index
+					var rect: Rect2 = button.rect
+					captured_surface_board_position = rect.get_center()
+					captured_surface_keyboard = true
+					surface_pointer_action.emit(captured_surface_action, captured_surface_index, "begin", captured_surface_board_position)
+			else:
+				surface_action.emit(surface_button_action, surface_button_index, false)
 		else:
 			surface_action_blocked.emit(surface_button_action, reason)
 	queue_redraw()
@@ -1361,6 +1379,7 @@ func _cancel_captured_surface_pointer() -> void:
 
 
 func _clear_captured_surface_pointer_state() -> void:
+	captured_repeat_elapsed = 0.0
 	captured_surface_action = ""
 	captured_surface_index = -1
 	captured_surface_board_position = Vector2.ZERO
@@ -1401,6 +1420,15 @@ func _process(delta: float) -> void:
 	if timed_feedback_paused:
 		return
 	_flush_captured_pointer_move()
+	var repeat_action := str(state.get("surface_repeat_action", ""))
+	if not environment_activity_paused and not repeat_action.is_empty() and captured_surface_action == repeat_action:
+		if bool(state.get("surface_repeat_ready", false)):
+			captured_repeat_elapsed += delta
+			if captured_repeat_elapsed >= 0.27:
+				captured_repeat_elapsed = 0.0
+				surface_pointer_action.emit(captured_surface_action, captured_surface_index, "repeat", captured_surface_board_position)
+		else:
+			captured_repeat_elapsed = 0.0
 	if transient_surface_loop_deadline_msec > 0 and Time.get_ticks_msec() >= transient_surface_loop_deadline_msec:
 		surface_stop_audio_loop(transient_surface_loop_id, _surface_audio_authority)
 	# Reduced motion freezes presentation clocks and redraws, not state-driven
