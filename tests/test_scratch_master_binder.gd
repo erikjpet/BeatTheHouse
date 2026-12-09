@@ -425,6 +425,9 @@ func _check_hand_filing(app, service: MetaCollectionService) -> void:
 		return
 	var binder = desk.rows.get_child(0)
 	check(binder.series=="sunday" and binder.selected==slot and binder.pockets[slot].mount.filed,"Filing opened a different pocket")
+	var deadline := Time.get_ticks_msec()+3000
+	while not mat.visible and Time.get_ticks_msec()<deadline: await process_frame
+	check(mat.visible and mat.browsing_hand and not mat.ids.has(copy.copy_id),"Filing did not return to the scratch mat")
 	service.load()
 	shelf = service.ticket_shelf()
 	check(shelf.binder_slots.get(slot)==copy.copy_id and not shelf.hand_tickets.has(copy.copy_id) and shelf.copies[copy.copy_id].serial==401,"Filing changed or duplicated the copy on reload")

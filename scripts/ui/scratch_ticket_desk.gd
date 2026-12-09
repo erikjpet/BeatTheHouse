@@ -1,5 +1,6 @@
 extends AcceptDialog
 
+const MasterBinder := preload("res://scripts/ui/scratch_master_binder.gd")
 const CollectionStyle := preload("res://scripts/ui/scratch_collection_style.gd")
 const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 const StorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
@@ -44,6 +45,8 @@ var market_revision := -1
 var show_album := false
 var show_binders := false
 var binder_bookmark := {}
+var filed_hand_copy := ""
+var binder_closing := false
 var shelf_selection := ""
 var shelf_selection_is_bag := false
 var ticket_box_page := 0
@@ -90,6 +93,9 @@ func install(app, header: HBoxContainer) -> void:
 	shelf_scroll.add_child(rows)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(notice)
+	window_input.connect(_binder_input)
+	close_requested.connect(func():
+		if show_binders: _close_collection())
 
 
 func location() -> String:
@@ -221,15 +227,64 @@ func _check_sal_calendar() -> void:
 func show_filed_hand_ticket(series: String, slot: String, id: String, message: String, completed_page: String) -> void:
 	binder_bookmark = {"series":series,"slot":slot}
 	shelf_scroll.scroll_vertical = 0
+	filed_hand_copy = id
 	_open_desk("Ticket Shelf",true)
 	notice.text = message
-	rows.get_child(0).reveal_filed_copy(slot,id,completed_page)
+	var binder := rows.get_child(0) as MasterBinder
+	binder.play(true,_present_hand_filing.bind(binder,slot,id,completed_page))
+
+
+func _present_hand_filing(binder: MasterBinder, slot: String, id: String, completed_page: String) -> void:
+	await get_tree().process_frame
+	if not visible or filed_hand_copy.is_empty() or binder_closing or not is_instance_valid(binder): return
+	var landing := binder.reveal_filed_copy(slot,id,completed_page)
+	if landing == null: landing = binder.create_tween()
+	landing.tween_interval(0.55)
+	landing.tween_callback(_close_collection)
+
+
+func _resume_after_filing() -> void:
+	var filed_message := notice.text
+	var id := filed_hand_copy
+	filed_hand_copy = ""
+	hide()
+	_resume_scratch_mat.call_deferred(id,filed_message)
+
+
+func _resume_scratch_mat(id: String, message: String) -> void:
+	if not visible and location() == "Ticket Shelf": mat.resume_after_binder(id,message)
+
+
+func _binder_input(event: InputEvent) -> void:
+	if show_binders and event.is_action_pressed("ui_cancel"):
+		set_input_as_handled()
+		_close_collection()
+
+
+func _close_collection() -> void:
+	if not visible: return
+	var destination := _resume_after_filing if not filed_hand_copy.is_empty() else hide
+	if show_binders: _put_binder_away(destination)
+	else: destination.call()
+
+
+func _put_binder_away(after: Callable) -> void:
+	if binder_closing: return
+	var binder := rows.get_child(0) as MasterBinder
+	if binder == null:
+		after.call()
+		return
+	binder_closing = true
+	binder.play(false,func():
+		binder_closing = false
+		after.call())
 
 
 func _open_desk(mode: String, binders := false) -> void:
 	screen_mode = mode
 	show_album = false
 	show_binders = binders
+	binder_closing = false
 	retire_id = ""
 	if screen_mode.is_empty():
 		return
@@ -258,7 +313,7 @@ func refresh() -> void:
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
 			if show_binders:
-				var binder := preload("res://scripts/ui/scratch_master_binder.gd").new()
+				var binder := MasterBinder.new()
 				rows.add_child(binder)
 				binder.setup(self, service)
 				return
@@ -421,6 +476,7 @@ func play_paper(removing: bool) -> void:
 func _home_chrome() -> void:
 	var home := screen_mode == "Ticket Shelf"
 	borderless = home
+	dialog_close_on_escape = not show_binders
 	add_theme_stylebox_override("panel", collection_panel if home else standard_panel)
 	get_ok_button().visible = not home
 	get_ok_button().get_parent().visible = not home
@@ -429,18 +485,35 @@ func _home_chrome() -> void:
 	for child in home_bar.get_children():
 		home_bar.remove_child(child)
 		child.queue_free()
+	if not filed_hand_copy.is_empty():
+		var space := Control.new()
+		space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		home_bar.add_child(space)
+		CollectionStyle.button(home_bar,"Back to scratch mat",_close_collection)
+		return
 	for section: String in ["Wall frame", "Master binders", "Collection album"]:
 		var active := section == ("Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
 		CollectionStyle.button(home_bar, section, _select_home.bind(section), "nav", active)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_bar.add_child(space)
-	CollectionStyle.button(home_bar, "Scratch mat", open_inventory.bind(false))
-	CollectionStyle.button(home_bar, "Close", hide)
+	CollectionStyle.button(home_bar, "Scratch mat", _scratch_from_collection)
+	CollectionStyle.button(home_bar, "Close", _close_collection)
+
+
+func _scratch_from_collection() -> void:
+	if show_binders: _put_binder_away(open_inventory.bind(false))
+	else: open_inventory(false)
 
 
 func _select_home(section: String) -> void:
 	if show_binders == (section == "Master binders") and show_album == (section == "Collection album"): return
+	if show_binders:
+		_put_binder_away(_show_home_section.bind(section))
+	else: _show_home_section(section)
+
+
+func _show_home_section(section: String) -> void:
 	show_binders = section == "Master binders"
 	show_album = section == "Collection album"
 	title = section
@@ -448,6 +521,10 @@ func _select_home(section: String) -> void:
 	notice.text = ""
 	shelf_scroll.scroll_vertical = 0
 	refresh()
+	if show_binders:
+		var binder := rows.get_child(0) as MasterBinder
+		binder.play(true)
+		play_paper(false)
 
 
 func _toggle_album() -> void:

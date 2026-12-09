@@ -3,13 +3,18 @@ extends VBoxContainer
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Style := preload("res://scripts/ui/scratch_collection_style.gd")
 const Mount := preload("res://scripts/ui/scratch_print_mount.gd")
-const BOOK := preload("res://assets/art/scratch_tickets/master_album.webp")
+const Book := preload("res://scripts/ui/scratch_binder_book.gd")
 var desk
 var service: MetaCollectionService
 var series := "roadside"
 var selected := ""
-var book: TextureRect
-var detail: HBoxContainer
+var book: Book
+var detail: HFlowContainer
+var finishes := HBoxContainer.new()
+var finish_buttons: Array[Button] = []
+var tabs: HFlowContainer
+var moving_book := false
+var compact_foil := false
 var pockets := {}
 var row_labels := {}
 var available := {}
@@ -22,14 +27,15 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	selected = desk.binder_bookmark.get("slot", "")
 	size_flags_vertical = SIZE_EXPAND_FILL
 	_render()
+	resized.connect(_layout_book)
 
 
 func _render() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	detail = HBoxContainer.new()
-	detail.add_theme_constant_override("separation", 12)
+	detail = HFlowContainer.new()
+	detail.add_theme_constant_override("h_separation", 12)
 	detail.custom_minimum_size.y = 34
 	pockets.clear()
 	row_labels.clear()
@@ -41,33 +47,37 @@ func _render() -> void:
 		var key := Paper.Trade.variant_key(shelf.copies[id])
 		if not available.has(key): available[key] = []
 		available[key].append(id)
-	var tabs := HFlowContainer.new()
+	tabs = HFlowContainer.new()
 	add_child(tabs)
 	for set_id: String in Paper.Series.SETS:
-		Style.button(tabs, Paper.Series.name_of(set_id), _choose_set.bind(set_id), "tab", set_id == series)
-	book = TextureRect.new()
-	book.texture = BOOK
-	book.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	book.stretch_mode = TextureRect.STRETCH_SCALE
-	book.custom_minimum_size.y = 380
+		var tab := Style.button(tabs, Paper.Series.name_of(set_id), _choose_set.bind(set_id), "tab", set_id == series)
+		tab.disabled = not desk.filed_hand_copy.is_empty()
+	finishes = HBoxContainer.new()
+	add_child(finishes)
+	finish_buttons.assign([
+		Style.button(finishes,"Standard",_choose_finish.bind(false),"tab"),
+		Style.button(finishes,"Foil",_choose_finish.bind(true),"tab"),
+	])
+	book = Book.new()
 	book.size_flags_vertical = SIZE_EXPAND_FILL
-	book.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(book)
+	var leaves: Array[Control] = []
 	var titles := Paper.Series.titles(series)
+	var max_rows := 3
 	for finish: bool in [false, true]:
 		var leaf := VBoxContainer.new()
+		leaf.mouse_filter = MOUSE_FILTER_IGNORE
 		book.add_child(leaf)
-		leaf.anchor_left = 0.542 if finish else 0.058
-		leaf.anchor_right = 0.941 if finish else 0.457
-		leaf.anchor_top = 0.058
-		leaf.anchor_bottom = 0.926
+		leaves.append(leaf)
+		var original := titles.any(func(t): return shelf.discoveries.has(Paper.slot_key(t,"Original",finish)))
+		if original: max_rows = 4
 		leaf.add_theme_constant_override("separation", 2)
 		var heading := HBoxContainer.new()
 		leaf.add_child(heading)
 		Style.label(heading, "Foil" if finish else "Standard", 22, Style.INK, true).size_flags_horizontal = SIZE_EXPAND_FILL
 		Style.label(heading, "%d gold per row" % Paper.page_bonus(finish), 13, Color("#715636"))
 		for ink: String in Paper.Trade.EDITIONS + ["Original"]:
-			if ink == "Original" and not titles.any(func(t): return shelf.discoveries.has(Paper.slot_key(t, ink, finish))): continue
+			if ink == "Original" and not original: continue
 			var line := HBoxContainer.new()
 			leaf.add_child(line)
 			Style.label(line, ink, 15, Style.INK, true).size_flags_horizontal = SIZE_EXPAND_FILL
@@ -81,6 +91,8 @@ func _render() -> void:
 			leaf.add_child(strip)
 			for title: String in titles:
 				_pocket(strip, shelf, title, ink, finish)
+	book.set_pages(leaves[0],leaves[1])
+	book.custom_minimum_size.y = 80+max_rows*91
 	add_child(detail)
 	if not pockets.has(selected):
 		selected = pockets.keys()[0]
@@ -89,6 +101,40 @@ func _render() -> void:
 				selected = key
 				break
 	_select(selected)
+
+
+func play(opening: bool, done: Callable = Callable()) -> void:
+	moving_book = true
+	_update_navigation()
+	if opening: book._set_open(0.0)
+	book.play(opening,desk.host._reduce_motion_enabled(),func():
+		moving_book = false
+		_update_navigation()
+		if done.is_valid(): done.call())
+
+
+func _update_navigation() -> void:
+	var locked: bool = moving_book or not desk.filed_hand_copy.is_empty()
+	for button: Button in tabs.get_children(): button.disabled = locked
+	for button in finish_buttons: button.disabled = locked
+	detail.process_mode = PROCESS_MODE_DISABLED if moving_book else PROCESS_MODE_INHERIT
+
+
+func _choose_finish(foil: bool) -> void:
+	if compact_foil == foil: return
+	for key: String in pockets:
+		if pockets[key].foil != foil: continue
+		_select(key)
+		break
+
+
+func _layout_book() -> void:
+	var narrow := size.x < 680.0
+	finishes.visible = narrow
+	book.set_single_page(narrow,compact_foil)
+	Style.dress(finish_buttons[0],"tab",not compact_foil)
+	Style.dress(finish_buttons[1],"tab",compact_foil)
+	_update_navigation()
 
 
 func _choose_set(set_id: String) -> void:
@@ -136,7 +182,7 @@ func _pocket(strip: Control, shelf: Dictionary, title: String, ink: String, fini
 	var state := condition + (" · #%03d" % int(copy.get("serial",0)) if not placed.is_empty() else " · Ready to file" if available.has(key) else "")
 	pick.tooltip_text = "%s · %s %s\n%s" % [title_text,ink,"foil" if finish else "standard",state]
 	pick.accessibility_name = pick.tooltip_text
-	pick.pressed.connect(_select.bind(key))
+	if desk.filed_hand_copy.is_empty(): pick.pressed.connect(_select.bind(key))
 	pockets[key] = {"button":pick, "mount":mount, "normal":outline, "title":title, "ink":ink, "foil":finish}
 
 
@@ -152,6 +198,8 @@ func _select(key: String) -> void:
 		var old: Dictionary = pockets[selected]
 		old.button.add_theme_stylebox_override("normal", old.normal)
 	selected = key
+	compact_foil = pockets[key].foil
+	_layout_book()
 	desk.binder_bookmark = {"series": series, "slot": key}
 	var slot: Dictionary = pockets[key]
 	slot.button.add_theme_stylebox_override("normal", Style.plate(Color("#a88e4240"), Color("#78592c"), 0))
@@ -168,6 +216,7 @@ func _select(key: String) -> void:
 	elif available.has(key): state += " · %d available" % available[key].size()
 	var context := "%s · %s" % [slot.ink, "Foil" if slot.foil else "Standard"]
 	Style.label(detail, context + ("  ·  " + state if not state.is_empty() else ""), 14, Style.BRASS).size_flags_horizontal = SIZE_EXPAND_FILL
+	if not desk.filed_hand_copy.is_empty(): return
 	var ids: Array = available.get(key,[])
 	var replace := not placed.is_empty()
 	if replace:
@@ -218,7 +267,7 @@ static func confirm_discard(parent: Node, shelf: Dictionary, placed: String, rep
 
 
 func _change(key: String, id: String, removing: bool, expected_replacement := "") -> void:
-	if desk.location() != "Ticket Shelf" or not pockets.has(key): return
+	if not desk.filed_hand_copy.is_empty() or desk.location() != "Ticket Shelf" or not pockets.has(key): return
 	var slot: Dictionary = pockets[key]
 	var before := service.ticket_shelf()
 	var previous := str(before.binder_slots.get(key, ""))
@@ -247,14 +296,13 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
 
 
-func reveal_filed_copy(key: String, id: String, completed_page: String) -> void:
+func reveal_filed_copy(key: String, id: String, completed_page: String) -> Tween:
 	var shelf := service.ticket_shelf()
-	if not pockets.has(key) or shelf.binder_slots.get(key,"") != id: return
+	if not pockets.has(key) or shelf.binder_slots.get(key,"") != id: return null
+	var pocket: Dictionary = pockets[key]
+	desk.shelf_scroll.ensure_control_visible(pocket.button)
 	_show_change(key,shelf.copies[id],false,completed_page)
-	# The scroll container needs the opened spread's final pocket positions.
-	await get_tree().process_frame
-	if is_visible_in_tree() and selected == key and pockets.has(key):
-		desk.shelf_scroll.ensure_control_visible(pockets[key].button)
+	return pocket.mount.motion
 
 
 func _show_change(key: String, copy: Dictionary, removing: bool, page: String) -> void:
