@@ -1,5 +1,7 @@
 # Beat the House - TODO
 
+- [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.
+
 ## End-of-run map
 
 - [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.
