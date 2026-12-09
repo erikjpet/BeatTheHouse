@@ -298,7 +298,7 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 	surface.draw_rect(glass, Color("#05090f"))
 	surface.surface_label("SINGLE TICKETS", glass.position + Vector2(6, 12), 9, C_SOFT)
 	var sealed := _stock_bay(glass, Layout.SINGLES)
-	surface.surface_label("SEALED STOCK", Vector2(sealed.position.x + 2, glass.position.y + 12), 9, C_YELLOW)
+	surface.surface_label("SEALED", Vector2(sealed.position.x + 2, glass.position.y + 12), 9, C_YELLOW)
 	var load: Array = state.get("restock_slots", [])
 	var elapsed := _loader_elapsed(surface, state)
 	var landed := _landed_count(elapsed, load.size())
@@ -323,7 +323,7 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 	], [Color(0.72, 0.94, 1.0, 0.075)])
 	var seal := Rect2(Vector2(glass.end.x - 32, glass.position.y + 4), Vector2(20, 8))
 	surface.draw_rect(seal, Color("#e8f2f4"))
-	surface.surface_label_centered("SEALED", seal, 5, Color("#243746"))
+	surface.draw_line(seal.position + Vector2(3, 4), seal.end - Vector2(3, 4), Color("#243746"), 1)
 
 
 static func _lift_busy(surface, state: Dictionary) -> bool:
