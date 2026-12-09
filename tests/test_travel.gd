@@ -537,9 +537,16 @@ func _check_environment_real_run_starts(app) -> String:
 	run = app.run_state
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID or app.dev_environment_test_mode or station.visible:
 		return "The Gold bookmark did not open the regular Cage room: %s" % station.real_run_status.text
-	var claim := run.claim_grand_casino_players_card_tier()
-	if not claim.get("ok", false) or not claim.get("review_required", false) or claim.get("tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-		return "The Gold Players Card was not redeemable through Linda's normal review."
+	if not app.activate_interactable_object("casino_fixture:cage_counter", true):
+		return "Could not open the Cage counter services."
+	app.talk_dock.choice_requested.emit("dialogue:linda_cage_services", "cage_claim_card")
+	if app.talk_dock.entry.get("event_id") != "dialogue:linda_gold_review":
+		return "Linda's Gold review was not available at the Cage."
+	app.talk_dock.choice_requested.emit("dialogue:linda_gold_review", "accept_gold_card")
+	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
+		return "Taking Linda's card did not end the run on the Gold route."
+	if not app.victory_checkout.visible or app.run_report_screen.visible:
+		return "Reproduced: Linda awarded Gold but the recap appeared without the Gold sequence."
 	return ""
 
 
