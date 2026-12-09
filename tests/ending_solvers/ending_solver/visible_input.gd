@@ -815,7 +815,20 @@ func _rendered_event_choice_card_snapshot(card: Control) -> Dictionary:
 		return {}
 	var event_id := str(card.get_meta("event_id", "")).strip_edges()
 	var choice_id := str(card.get_meta("choice_id", "")).strip_edges()
-	if event_id.is_empty() or choice_id.is_empty() or card.get_child_count() != 1:
+	if event_id.is_empty() or choice_id.is_empty():
+		return {}
+	if card is Button:
+		var action := card as Button
+		if not _button_text_is_fully_rendered(action):
+			return {}
+		return {
+			"event_id": event_id,
+			"id": choice_id,
+			"label": action.text.strip_edges(),
+			"text": "",
+			"enabled": not action.disabled,
+		}
+	if card.get_child_count() != 1:
 		return {}
 	var stack := card.get_child(0) as VBoxContainer
 	if stack == null or stack.get_child_count() < 3:
