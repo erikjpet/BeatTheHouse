@@ -147,7 +147,7 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 			"eye_offset": 2.0 if selected or actor.role == "Shooter" else 0.0,
 			"blink": fposmod(clock + i * 0.63, 3.1) > 2.94,
 		}, Vector2(x + shift, 128), 0.91, clock)
-		if i == 0:
+		if i == 0 and state.phase != "rolling":
 			var hand := Vector2(x + shift + 25, 109)
 			var tip := hand + (Vector2(42, 24) if practice.watched else Vector2(-39, 7))
 			surface.draw_line(hand, tip, Color("#9d7f55"), 2.4, true)
@@ -626,7 +626,7 @@ static func draw_controls(surface, state: Dictionary) -> void:
 	if ready:
 		surface.surface_add_exact_hit(throw_rect, "craps_throw")
 		surface.surface_add_table_pointer_hit(throw_rect, "craps_practice_hold", -1, true)
-		var hold_hint := "Throw clean skips the switch" if practice.gear == "ready" else "Hold to play out your live bet"
+	var hold_hint := "Throw clean skips the switch" if practice.gear == "ready" else "Hold to play out your live bet"
 	surface.surface_label_plain(hold_hint, Vector2(486, 453), 12, INK if ready else MUTED)
 
 

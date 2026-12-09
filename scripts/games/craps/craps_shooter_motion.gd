@@ -22,7 +22,12 @@ static func habit(shooter: Dictionary) -> Array:
 
 
 static func seat_x(index: int, count: int) -> float:
-	return 71.0 + 550.0 * float(index) / maxf(1.0, count - 1)
+	if index == 0:
+		return 343.0
+	var left_seats := floori(float(count) * 0.5)
+	if index <= left_seats:
+		return lerpf(71.0, 251.0, float(index - 1) / maxf(1.0, left_seats - 1))
+	return lerpf(459.0, 621.0, float(index - left_seats - 1) / maxf(1.0, count - left_seats - 2))
 
 
 static func ready_hand(shooter: Dictionary, seats: int) -> Vector2:

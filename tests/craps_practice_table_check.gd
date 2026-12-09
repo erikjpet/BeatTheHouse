@@ -71,7 +71,7 @@ func _run() -> void:
 	await _settled()
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
-	_expect(Guide.pass_line(_state(), 4).title == "Beat 7 with a 4" and Guide.result(_state()).call == "4 sets the point",
+	_expect(Guide.pass_line(_state(), 4).title == "Roll 4 before 7" and Guide.result(_state()).call == "4 sets the point",
 		"The guide explains the live target and why the first throw left the stake on the felt")
 	await _snapshot("guide-point.png")
 	_expect(str(_state().last_roll.shooter.id) == "player", "The player stays the recorded shooter for the entire throw")

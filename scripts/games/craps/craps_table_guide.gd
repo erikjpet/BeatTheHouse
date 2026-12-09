@@ -6,7 +6,7 @@ static func pass_line(state: Dictionary, point: int) -> Dictionary:
 	var live := int(state.working_bets.get("pass_line", 0))
 	if point > 0:
 		var context := "%d chips stay on Pass Line." % live if live > 0 else "The shooter needs another %d." % point
-		return _lesson("POINT IS ON", "Beat 7 with a %d" % point, [
+		return _lesson("POINT IS ON", "Roll %d before 7" % point, [
 			"A %d wins Pass Line. A 7 loses." % point, "Other totals keep the hand going.", context,
 		], "Throw again" if state.player_is_shooter else "Call the shooter's roll")
 	if pending > 0:
@@ -40,7 +40,7 @@ static func result(state: Dictionary) -> Dictionary:
 			lost += int(entry.get("stake", 0))
 	var line := "Bets stay in play" if int(state.at_risk_working_stake) > 0 else "Ready for a new hand"
 	if paid > 0:
-		line = "%d back / %d won" % [paid, maxi(0, paid - returned)]
+		line = "%d paid (+%d profit)" % [paid, maxi(0, paid - returned)]
 	elif lost > 0:
 		line = "%d chips lost" % lost
 	return {"call": headline, "chips": line, "paid": paid, "lost": lost, "total": total}
