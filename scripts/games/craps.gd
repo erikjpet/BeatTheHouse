@@ -7,6 +7,7 @@ extends GameModule
 const Practice := preload("res://scripts/games/craps/craps_practice_table.gd")
 const PracticeLayout := preload("res://scripts/games/craps/craps_felt_layout.gd")
 const PracticeMotion := preload("res://scripts/games/craps/craps_shooter_motion.gd")
+const PracticeGuide := preload("res://scripts/games/craps/craps_table_guide.gd")
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
 const CrapsSurfaceViewModelScript := preload("res://scripts/games/craps/craps_surface_view_model.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -168,7 +169,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var setting_active := not setting_challenge.is_empty() and str(setting_challenge.get("skill_grade", "")).is_empty()
 	var switching_active := not switching_challenge.is_empty() and str(switching_challenge.get("skill_grade", "")).is_empty()
 	var last_result := _dict(table.get("last_result", {}))
-	var accounting := _last_roll_accounting(last_result)
+	var accounting := CrapsRulesScript.wager_accounting(_array(last_result.get("bet_results", [])))
 	var available_cash := int(run_state.bankroll) if run_state != null else 0
 	var available_chips := int(run_state.grand_casino_chips) if run_state != null else 0
 	var patrons := GameModule.patrons_with_talk_focus(_patrons_for_surface(table), ui_state.get("focused_talk_speaker", {}))
@@ -256,6 +257,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"at_risk_working_stake": _working_wager_total(table.get("working_bets", {})),
 		"last_returned_stake": int(accounting.get("returned_stake", 0)),
 		"last_payout": int(accounting.get("payout", 0)),
+		"last_lost_stake": int(accounting.get("lost", 0)),
 		"last_net": int(last_result.get("bankroll_delta", 0)),
 		"table_minimum": int(table.get("table_minimum", 0)),
 		"table_maximum": int(table.get("table_maximum", 0)),
@@ -310,6 +312,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		spec["craps_table_practice"] = Practice.view(table, spec, ui_state, run_state.suspicion_level() if run_state != null else 0)
 		var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
 		spec["craps_last_shooter"] = prior_shooter
+		spec["craps_roll_receipt"] = _dict(table.get("practice_roll_receipt", {})).duplicate(true)
+		spec["craps_prior_receipt"] = _dict(table.get("practice_prior_receipt", {})).duplicate(true)
 		var style := PracticeMotion.habit(prior_shooter)
 		var seconds := float(duration) / 1000.0
 		spec["craps_contact_times"] = [float(style[1]) * seconds, float(style[2]) * seconds, float(style[3]) * seconds, PracticeMotion.LAND * seconds]
@@ -380,6 +384,13 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	var roll_duration := _roll_duration(environment)
 	var roll_active := int(last_roll.get("resolved_at_msec", 0)) > 0 and now_msec >= int(last_roll.get("resolved_at_msec", 0)) and now_msec < int(last_roll.get("resolved_at_msec", 0)) + roll_duration
 	var practice := is_table_practice(environment)
+	if practice and surface_action == "craps_practice_receipt":
+		session["craps_practice_receipt_open"] = not bool(session.get("craps_practice_receipt_open", false))
+		session["craps_practice_receipt_page"] = 0
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
+	if practice and surface_action == "craps_practice_receipt_page":
+		session["craps_practice_receipt_page"] = maxi(0, int(session.get("craps_practice_receipt_page", 0)) + index)
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 	if practice and surface_action == AUTO_THROW_ACTION:
 		if int(session.get(AUTO_THROW_ROLL, 0)) > 0:
 			return _stop_practice_auto_throw(session)
@@ -799,6 +810,13 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		return _empty_result(action_id, total_wager, environment, "The wager exceeds the funds available at this table.")
 	if not _can_roll(table, pending):
 		return _empty_result(action_id, total_wager, environment, "The shooter must back Pass or Don't Pass before the come-out roll, or pass the dice.")
+	var practice_receipt := {}
+	if is_table_practice(environment):
+		practice_receipt = _dict(table.get("practice_roll_receipt", {}))
+		if practice_receipt.is_empty():
+			practice_receipt = PracticeGuide.legacy_receipt(
+				_dict(table.get("last_roll", {})), _dict(table.get("last_result", {})),
+				CrapsSurfaceViewModelScript.working_rows(table))
 	var working := _dict(table.get("working_bets", {})).duplicate(true)
 	working["working_on_come_out"] = bool(ui_state.get("craps_working_on_come_out", working.get("working_on_come_out", false)))
 	table["working_bets"] = working
@@ -881,6 +899,11 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"cheat_heat": suspicion_delta,
 		"cheat_bias_applied": bool(roll.get("setting_bias_applied", false)),
 	}
+	if is_table_practice(environment):
+		table["practice_prior_receipt"] = practice_receipt
+		table["practice_roll_receipt"] = PracticeGuide.receipt(
+			last_roll, table.last_result, CrapsSurfaceViewModelScript.working_rows(table),
+			total_wager, luck_payout_bonus, int(cheat.get("bankroll_delta", 0)))
 	_update_environment_table(environment, table)
 
 	var action_kind := "legal" if action_id == "roll_craps" else "cheat"
@@ -1728,23 +1751,6 @@ func _trajectory_position(trajectory: Dictionary, die_id: String, progress: floa
 		Vector2(float(to.get("x", fallback.x)), float(to.get("y", fallback.y))),
 		local_progress
 	)
-
-
-func _last_roll_accounting(last_result: Dictionary) -> Dictionary:
-	var returned_stake := 0
-	var payout := 0
-	for row_value in _dictionary_array(last_result.get("bet_results", [])):
-		var row: Dictionary = row_value
-		var stake := maxi(0, int(row.get("stake", 0)))
-		var profit := int(row.get("profit", 0))
-		var outcome := str(row.get("outcome", ""))
-		if outcome in ["win", "push", "refund"]:
-			returned_stake += stake
-		if outcome == "win":
-			payout += stake + maxi(0, profit)
-		elif outcome in ["push", "refund"]:
-			payout += stake
-	return {"returned_stake": returned_stake, "payout": payout}
 
 
 func _energy_tier(table: Dictionary) -> String:

@@ -681,6 +681,28 @@ static func _commission(profit: int, rules: Dictionary) -> int:
 	return maxi(1, int(ceil(float(profit) * float(rules.get("commission_percent", 5)) / 100.0)))
 
 
+static func wager_accounting(results: Array) -> Dictionary:
+	var returned_stake := 0
+	var winnings := 0
+	var lost := 0
+	for value in results:
+		if not value is Dictionary:
+			continue
+		var wager: Dictionary = value
+		var stake := maxi(0, int(wager.get("stake", 0)))
+		match str(wager.get("outcome", "")):
+			"win":
+				returned_stake += stake
+				winnings += int(wager.get("profit", 0))
+			"win_working":
+				winnings += int(wager.get("profit", 0))
+			"push", "refund":
+				returned_stake += stake
+			"loss":
+				lost += stake
+	return {"returned_stake": returned_stake, "winnings": winnings, "lost": lost, "payout": returned_stake + winnings}
+
+
 static func _bet_result(label: String, stake: int, profit: int, outcome: String) -> Dictionary:
 	return {"label": label, "stake": stake, "profit": profit, "outcome": outcome}
 

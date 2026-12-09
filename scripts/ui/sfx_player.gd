@@ -507,10 +507,12 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 			var times: Array = surface_state.get("craps_contact_times", [0.16, 0.55, 0.83, 1.13])
 			var beats := [["rest", 0.04]] if reduced else [["release", times[0]], ["rail", times[1]], ["felt", times[2]], ["rest", times[3]]]
 			var chip_beat := 0.12 if reduced else float(times[3]) + 0.10
-			if int(surface_state.get("last_payout", 0)) > 0:
-				beats.append(["payout", chip_beat])
-			elif int(surface_state.get("last_net", 0)) < 0 and int(surface_state.get("at_risk_working_stake", 0)) == 0:
+			var paid := int(surface_state.get("last_payout", 0)) > 0
+			var lost := int(surface_state.get("last_lost_stake", 0)) > 0
+			if lost:
 				beats.append(["chip_collect", chip_beat])
+			if paid:
+				beats.append(["payout", chip_beat + (0.13 if lost else 0.0)])
 			_sync_manifest_timed_events(
 				"craps_felt",
 				_timing_active_id(timing, "roll_animation_channel"),

@@ -42,6 +42,7 @@ func _run() -> void:
 	var opening_funds := _funds(app.run_state)
 	_expect(bool(state.reduce_motion) == reduce, "The requested motion accessibility mode reaches the tabletop")
 	_check_layout(state)
+	_check_receipt_math()
 	_expect(Guide.pass_line(state, 0).tag == "FIRST HAND", "Empty felt teaches the beginner where to put the first chip")
 	var start_roll := _rolls()
 	for index in practice.actors.size():
@@ -84,6 +85,10 @@ func _run() -> void:
 	await _click("craps_practice_close")
 	await _click("craps_practice_auto_throw")
 	_expect(bool(_state().craps_practice_auto_enabled), "A released click leaves auto throw on")
+	_expect(int(Guide.visible_result(_state(), false).get("total", 0)) == 4, "The last result stays up while the dice are out")
+	await _click("craps_practice_receipt")
+	_expect(bool(_state().craps_table_practice.receipt_open) and bool(_state().craps_practice_auto_enabled), "Reviewing a receipt leaves auto throw on")
+	await _click("craps_practice_receipt")
 	await _snapshot("auto-throw-on.png")
 	await _settled()
 	_expect(_rolls()==2 and int(_state().working_bets.pass_line)==5, "Auto throw starts with the live wager and zero new stake")
@@ -178,12 +183,31 @@ func _run() -> void:
 	await create_timer(0.55).timeout
 	_expect(_rolls() == before_npc + 1 and npc_roll.get("shooter", {}).get("id") == next_shooter.id and not bool(_state().craps_practice_auto_enabled),
 		"An unfunded patron throw settles once, then auto throw switches off")
+	app.start_game_test_session("craps")
+	await _frames(25)
+	state = _state()
+	var field: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "field")
+	var any_seven: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "any_seven")
+	await _click("craps_chip", chip)
+	await _click("craps_bet", pass_line)
+	await _click("craps_bet", field)
+	await _click("craps_bet", any_seven)
+	await _click("craps_practice_auto_throw")
+	await _click("craps_practice_auto_throw")
+	await _settled()
+	var mixed := Guide.result(_state())
+	_expect(mixed.total == 4 and mixed.paid == 10 and mixed.won == 5 and mixed.returned == 5 and mixed.lost == 5 and mixed.working == 5,
+		"A single result reports the paid Field bet, lost Any Seven, and live Pass Line separately")
+	await _snapshot("roll-result.png")
+	await _click("craps_practice_receipt")
+	_expect(bool(_state().craps_table_practice.receipt_open) and mixed.rows.size() == 3, "The receipt opens with each wager's outcome")
+	await _snapshot("wager-details.png")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	if failures == 0:
-		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, auto toggle, stop mid-roll, payout, clear switch, caught switch")
+		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, auto toggle, stop mid-roll, mixed settlement, persistent receipt, payout, clear switch, caught switch")
 	quit(0 if failures == 0 else 1)
 
 
@@ -218,6 +242,19 @@ func _check_layout(state: Dictionary) -> void:
 				_expect(before_ground.distance_to(after_ground) < 2 and absf(float(before_contact.lift) - float(after_contact.lift)) < 1,
 					"The release, bumper, bounce, and rest stay continuous for both dice")
 	_expect(names.size() == shooters.size(), "Every seat has its own throw style")
+
+
+func _check_receipt_math() -> void:
+	var mixed := Guide.receipt(
+		{"dice": [3, 3], "total": 6, "point_before": 8, "point_after": 8},
+		{"bet_results": [
+			{"label": "Place 6", "outcome": "win_working", "stake": 6, "profit": 7},
+			{"label": "World", "outcome": "push", "stake": 5, "profit": 0},
+			{"label": "Field", "outcome": "loss", "stake": 5, "profit": -5},
+		]}, [{"label": "Place 6", "stake": 6}])
+	_expect(mixed.paid == 12 and mixed.returned == 5 and mixed.won == 7 and mixed.lost == 5 and mixed.working == 6,
+		"Profit on a working bet pays without returning its stake, whereas a push refunds its stake")
+	_expect(mixed.rows.size() == 3, "Each wager is itemized once, including a working winner")
 
 
 func _state() -> Dictionary:
