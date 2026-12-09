@@ -153,6 +153,7 @@ func _run() -> void:
 	print("CHECK app.queue_free")
 	app.queue_free()
 	await process_frame
+	print("CHECK app freed and quitting")
 	quit(1 if failures else 0)
 
 
