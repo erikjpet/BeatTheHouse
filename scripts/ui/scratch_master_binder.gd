@@ -10,7 +10,7 @@ var series := "roadside"
 var selected := ""
 var book: Book
 var detail: HFlowContainer
-var finishes := HBoxContainer.new()
+var finishes: HBoxContainer
 var finish_buttons: Array[Button] = []
 var tabs: HFlowContainer
 var moving_book := false
