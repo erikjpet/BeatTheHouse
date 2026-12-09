@@ -59,6 +59,20 @@ jobs:
           await create_timer(0.8).timeout
           await RenderingServer.frame_post_draw
           root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("run-cabinet.png"))
+          var bundle_tap: Vector2 = game_canvas.local_position_for_surface_action("scratch_buy", 10)
+          check(bundle_tap.x >= 0, "Bundle not selectable")
+          game_canvas._activate_surface_at_position(bundle_tap, false)
+          var photos := 0
+          var thresholds := [0.50, 0.88, 1.22]
+          var deadline := Time.get_ticks_msec() + 3500
+          while Time.get_ticks_msec() < deadline and photos < thresholds.size():
+              await RenderingServer.frame_post_draw
+              if game_canvas.surface_animation_active("scratch_ticket_dispense") and game_canvas.surface_elapsed("scratch_ticket_dispense") >= thresholds[photos]:
+                  root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("bundle-%d.png" % photos))
+                  photos += 1
+          check(photos == 3, "Bundle lift did not run through pickup, travel and drop")
+          check(game_canvas.state.scratch_dispense_events[0].slot == 10, "Bundle moved from the wrong bay")
+          await create_timer(0.6).timeout
           var tap = game_canvas.local_position_for_surface_action("scratch_buy", 101)
           check(tap.x >= 0, "Bulk control missing on run display")
           if tap.x >= 0:
