@@ -123,6 +123,9 @@ func check_run_cabinet(app) -> void:
 	app.start_foundation_run("CABINET-DELIVERY", {}, false)
 	var run: RunState = app.run_state
 	var game: ScratchTicketsGame = app._game_module_for_id("scratch_tickets")
+	var practice: Dictionary = app._game_test_environment("scratch_tickets", game)
+	var practice_stock: Array = practice.game_states.scratch_tickets.stock
+	check(practice_stock.size() == 11 and practice_stock.slice(0, 7).all(func(row): return row.remaining == 100) and practice_stock.slice(7).all(func(row): return row.has("product") and row.remaining == 1 and row.capacity == 1), "Practice must stock loose tickets in bulk and sealed products one per bay")
 	var env := {"id":"cabinet_room", "archetype_id":"cabinet_room", "game_states":{}, "game_ids":["scratch_tickets"]}
 	run.current_environment = env
 	var machine := game.generate_environment_state(run, env, run.create_rng("stock"))
@@ -140,6 +143,12 @@ func check_run_cabinet(app) -> void:
 	var cargo: Dictionary = run.narrative_flags.get(Stock.Cabinet.Cargo.CARGO, {})
 	check(bought.ok and run.bankroll == cash - int(slot.price) and cargo.size() == 1, "Run machine did not charge and deliver once")
 	if cargo.is_empty(): return
+	var event: Dictionary = game.surface_state(run, env).scratch_dispense_events[0]
+	check(event.slot == 9 and event.ticket.get("product") == "pack" and event.ticket.get("series") == slot.series and event.ticket.get("edition") == slot.edition, "Sunday pack lost its bay or artwork in the dispense event")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var saved_event: Dictionary = game.surface_state(restored, restored.current_environment).scratch_dispense_events[0]
+	check(saved_event == event, "Loading changed the pack's dispense receipt")
 	var box: Dictionary = cargo.values()[0]
 	check(box.series == "sunday" and box.edition == slot.edition and box.purchase_cash <= 14 and box.product == "pack", "Purchased wrapper did not match the display")
 	var opened := Stock.Cabinet.Cargo.open_product(app.meta_collection_service, run, box.vendor_key, CollectionItemResolver.new())

@@ -1603,7 +1603,7 @@ func start_foundation_run(seed_text: String = DEFAULT_SEED, challenge_config: Di
 	return _begin_foundation_run(seed_text, challenge_config, include_meta_home_modifiers, false)
 
 
-func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable()) -> bool:
+func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable(), real_run_preset: String = "") -> bool:
 	if _player_start_room_thread != null or _player_start_presentation_stage >= 0 or not _ensure_run_ui_built() or not _settle_terminal_meta_before_replacement(true):
 		return false
 	if library == null:
@@ -1620,23 +1620,27 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 	if profile_inventory != null:
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = profile_inventory.scratch_ticket_types_discovered.duplicate()
 	MetaCollectionService.TicketCollection.Trade.choose_favorite(starting_run, starting_run.narrative_flags.get("scratch_ticket_types_discovered", []), library.scratch_ticket_types)
-	_apply_meta_collection_loadout_to_run(starting_run)
+	if real_run_preset.is_empty():
+		_apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
 	var starting_generator := RunGenerator.new(library)
 	_publish_cached_game_module_scripts_to_generator(starting_generator)
-	if player_request and current_screen == SCREEN_START and not OS.has_feature("web"):
+	var generate := starting_generator.next_environment.bind(starting_run)
+	if not real_run_preset.is_empty():
+		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
+	var staged := player_request and current_screen == SCREEN_START
+	if staged and not OS.has_feature("web"):
 		# The worker owns the unpublished run and its generator. The rendered
 		# menu stays live. Host gameplay, input and script prewarm wait for the
 		# model handoff so they cannot enter generation's shared data caches.
 		if _start_player_room_worker(
-			starting_generator.next_environment.bind(starting_run),
-			_complete_generated_first_room.bind(starting_run, starting_generator, finished, include_meta_home_modifiers)
+			generate,
+			_accept_generated_foundation_run.bind(starting_run, starting_generator, true, finished, include_meta_home_modifiers, real_run_preset)
 		):
 			if start_status_label != null:
 				start_status_label.text = "Preparing the first room..."
 			return true
-	starting_generator.next_environment(starting_run)
-	return _accept_foundation_run_start(starting_run, starting_generator, player_request and current_screen == SCREEN_START, finished, include_meta_home_modifiers)
+	return _accept_generated_foundation_run(generate.call(), starting_run, starting_generator, staged, finished, include_meta_home_modifiers, real_run_preset)
 
 
 func _start_player_room_worker(work: Callable, completed: Callable) -> bool:
@@ -1658,8 +1662,19 @@ func _advance_player_start_room(wait: bool = false) -> void:
 	completed.call(loaded)
 
 
-func _complete_generated_first_room(_result: Variant, starting_run: RunState, starting_generator: RunGenerator, finished: Callable, include_meta_home_modifiers: bool) -> void:
-	_accept_foundation_run_start(starting_run, starting_generator, true, finished, include_meta_home_modifiers)
+func _accept_generated_foundation_run(result: Variant, starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool, real_run_preset: String) -> bool:
+	if not real_run_preset.is_empty():
+		var setup := JsonCoerceScript._copy_dict(result)
+		if not bool(setup.get("ok", false)) or not _environment_is_playable(starting_run):
+			var errors := JsonCoerceScript._raw_string_array(setup.get("errors", []))
+			if start_status_label != null:
+				start_status_label.text = ""
+			environment_test_menu.set_real_run_status(errors[0] if not errors.is_empty() else "Could not prepare this run.")
+			return false
+	var accepted := _accept_foundation_run_start(starting_run, starting_generator, staged, finished, include_meta_home_modifiers)
+	if not real_run_preset.is_empty() and staged and accepted:
+		_close_environment_selector_for_real_run()
+	return accepted
 
 
 func _accept_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool) -> bool:
@@ -12650,6 +12665,7 @@ func _build_environment_test_menu() -> void:
 	add_child(environment_test_menu)
 	environment_test_menu.terminal_cue.connect(_play_environment_audio_cue)
 	environment_test_menu.boarding_requested.connect(_board_environment_test_bus)
+	environment_test_menu.real_run_requested.connect(_request_environment_real_run)
 	environment_test_back_button = environment_test_menu.exit_sign
 	environment_test_back_button.pressed.connect(close_environment_test_menu)
 	environment_test_seed_input = environment_test_menu.seed
@@ -12694,6 +12710,50 @@ func _build_environment_test_menu() -> void:
 	environment_test_next_missing_button.pressed.connect(_load_next_missing_environment_layout)
 	environment_test_status_label = environment_test_menu.placement_status
 	_populate_environment_test_archetypes()
+
+
+func _request_environment_real_run(preset: String) -> bool:
+	if environment_test_menu == null or not environment_test_menu.visible or environment_test_menu.departing:
+		return false
+	if preset not in [RunGenerator.REAL_RUN_ROURKE, RunGenerator.REAL_RUN_GOLD]:
+		return false
+	return _request_new_run_start(_start_environment_real_run_confirmed.bind(preset), true)
+
+
+func _start_environment_real_run_confirmed(preset: String) -> bool:
+	if environment_test_menu == null or not environment_test_menu.visible:
+		return false
+	var seed := environment_test_seed_input.text.strip_edges()
+	if seed.is_empty():
+		seed = environment_test_seed_input.placeholder_text
+	environment_test_menu.set_real_run_status("Preparing your run…", true)
+	var accepted := _begin_foundation_run(seed, {}, false, true, _complete_environment_real_run.bind(preset), preset)
+	if not accepted and environment_test_menu.rourke_real_run_button.disabled:
+		environment_test_menu.set_real_run_status("Could not start a new run.")
+	return accepted
+
+
+func _close_environment_selector_for_real_run() -> void:
+	if environment_test_menu.visible:
+		environment_test_menu.hide()
+		if modal_focus_scope != null:
+			modal_focus_scope.call("pop_scope", environment_test_menu)
+	environment_test_menu.set_real_run_status()
+
+
+func _complete_environment_real_run(accepted: bool, preset: String) -> bool:
+	if not accepted:
+		environment_test_menu.set_real_run_status("Could not start a new run.")
+		return false
+	_close_environment_selector_for_real_run()
+	if run_screen != null:
+		run_screen.show()
+	if preset == RunGenerator.REAL_RUN_ROURKE:
+		return _enter_grand_casino_duel_surface()
+	_show_message("Linda is ready for your Gold Players Card review. Visit the Cashout Counter.")
+	focus_interactable_object("casino_fixture:cage_counter")
+	_refresh()
+	return true
 
 
 func _board_environment_test_bus() -> void:
@@ -20912,10 +20972,12 @@ func _confirm_first_lesson_skip() -> void:
 	_start_generated_foundation_run_confirmed(true)
 
 
-func _request_new_run_start(action: Callable) -> bool:
+func _request_new_run_start(action: Callable, replace_live_run: bool = false) -> bool:
 	if _crt_practice_active():
 		return false
-	if not _has_foundation_save():
+	var live_run := replace_live_run and current_screen != SCREEN_START and run_state != null \
+		and not run_state.is_terminal() and not dev_game_test_mode and not meta_session_active
+	if not live_run and not _has_foundation_save():
 		return bool(action.call())
 	if new_run_confirmation == null:
 		return false

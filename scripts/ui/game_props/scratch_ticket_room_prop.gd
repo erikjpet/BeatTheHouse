@@ -5,6 +5,7 @@ extends RefCounted
 # paths; the playable machine surface is owned by ScratchTicketsGame.
 
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
+const Layout := preload("res://scripts/games/scratch_vending_layout.gd")
 const EMPTY_STATE: Dictionary = {}
 const EMPTY_ROWS: Array = []
 const C_RED := Color("#d62e48")
@@ -94,24 +95,22 @@ static func _draw_dispensed_ticket(canvas: CanvasItem, rect: Rect2) -> void:
 
 static func _draw_stock_rows(canvas: CanvasItem, glass: Rect2, rows: Array) -> void:
 	if rows.is_empty(): return
-	var height := (glass.size.y - 2) / rows.size()
 	for index in rows.size():
-		if typeof(rows[index]) != TYPE_DICTIONARY: continue
-		var row: Dictionary = rows[index]
-		if row.get("empty_bay", false):
-			var rail_y := glass.position.y + (index + 1) * height
-			canvas.draw_line(Vector2(glass.position.x + 2, rail_y), Vector2(glass.end.x - 2, rail_y), Color("#3c4b4b"), 1)
+		if typeof(rows[index]) != TYPE_DICTIONARY:
 			continue
+		var row: Dictionary = rows[index]
+		var bay := Layout.bay(glass.grow(-1), index)
 		var stocked := int(row.get("remaining", 0)) > 0
-		var paper: Color = row.get("paper_color", Color("#fff1ba"))
-		var accent: Color = row.get("accent_color", C_PINK)
-		var top := glass.position + Vector2(2, 1 + height * index)
-		var sheet := Rect2(top, Vector2(glass.size.x * 0.32, maxf(1, height - 1)))
-		canvas.draw_rect(sheet, paper if stocked else paper.darkened(0.60))
-		if height >= 3:
-			canvas.draw_rect(Rect2(top, Vector2(sheet.size.x, 1)), accent)
-		var label := Vector2(sheet.end.x + 2, top.y + height * 0.4)
-		canvas.draw_rect(Rect2(label, Vector2(glass.size.x * 0.32, 1)), C_SOFT if stocked else C_PINK)
+		var palette: Dictionary = row.get("palette", {})
+		var paper: Color = row.get("paper_color", Color(str(palette.get("paper", "#fff1ba"))))
+		var accent: Color = row.get("accent_color", Color(str(palette.get("accent", "#f15a78"))))
+		var art := Rect2(bay.position + bay.size * Vector2(0.16, 0.13), bay.size * Vector2(0.68, 0.66))
+		if row.get("product", "") == "pack":
+			art = Rect2(art.position + Vector2(art.size.x * 0.25, 0), art.size * Vector2(0.5, 1))
+		canvas.draw_rect(bay, Color("#182a37"))
+		canvas.draw_rect(art, paper if stocked else paper.darkened(0.70))
+		if art.size.y >= 3:
+			canvas.draw_rect(Rect2(art.position, Vector2(art.size.x, 1)), accent)
 
 
 static func _draw_small(canvas: CanvasItem, safe: Rect2, rows: Array, tray_full: bool) -> void:

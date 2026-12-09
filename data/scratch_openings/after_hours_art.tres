@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=20 format=3]
+[gd_resource type="Resource" load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/scratch_packaging_art.gd" id="art"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/ticket_pack.webp" id="single_pack"]
@@ -12,10 +12,8 @@
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/carton_insert.webp" id="insert"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/lottery_mat.webp" id="counter"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/foil_inside.svg" id="foil_band"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_normal.svg" id="Normal"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_alternate.svg" id="Alternate"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_first.svg" id="First"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_original.svg" id="Original"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/roadside_seal.svg" id="roadside"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/neon_seal.svg" id="neon"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/sunday_seal.svg" id="sunday"]
@@ -33,7 +31,7 @@ lining = ExtResource("lining")
 insert = ExtResource("insert")
 counter = ExtResource("counter")
 foil_band = ExtResource("foil_band")
-editions = Dictionary[String, Texture2D]({"Normal": ExtResource("Normal"), "Alternate": ExtResource("Alternate"), "First Edition": ExtResource("First"), "Original": ExtResource("Original")})
+editions = Dictionary[String, Texture2D]({"Alternate": ExtResource("Alternate"), "First Edition": ExtResource("First")})
 collections = Dictionary[String, Texture2D]({"roadside": ExtResource("roadside"), "neon": ExtResource("neon"), "sunday": ExtResource("sunday")})
 ink = Color(1, 0.941176, 0.776471, 1)
 variants = Dictionary[String, String]({

@@ -160,15 +160,15 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var discovered := _active_discovered_ticket_types(_string_array(run_state.narrative_flags.get("scratch_ticket_types_discovered", [])) if run_state != null else [])
 	var collection_complete := discovered.size() >= COLLECTION_TOTAL
 	var last_dispense_id := str(machine.get("last_dispense_id", ""))
-	var dispense_events := _scratch_dispense_event_array(machine.get("last_dispense_events", []))
+	var dispense_events := _scratch_dispense_event_array(machine.get("last_dispense_events", []), int(machine.get("last_dispense_slot", -1)))
 	var dispense_duration_msec := _scratch_dispense_duration_msec(dispense_events)
 	var dispense_can_animate := _scratch_dispense_can_animate(machine, ui_state)
 	var dispense_start := int(machine.get("dispense_started_msec", 0))
 	var dispense_offset := 0
 	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty() or machine.get("line", "") == "checkout":
-		var remaining := float(machine.get("vince_seconds", 0)) if machine.has("vince_ticket") else float(machine.get("checkout_seconds", 0))
+		var remaining := float(machine.get("vince_seconds", 0)) if not (machine.get("vince_ticket", {}) as Dictionary).is_empty() else float(machine.get("checkout_seconds", 0))
 		dispense_offset = clampi(dispense_duration_msec - roundi(remaining * 1000), 0, dispense_duration_msec)
-		dispense_start = GameModule.deterministic_time_msec(run_state, ui_state)
+		dispense_start = _dispense_time_msec(run_state, ui_state)
 	var last_file_id := str(machine.get("last_file_id", ""))
 	var queue_alarm := run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty()
 	var reduce_motion := _reduce_motion_enabled(ui_state)
@@ -217,6 +217,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
+		"sealed_dispense": machine.get("sealed_dispense", false),
 		"scratch_tray_ready": not tray.is_empty() and float(machine.get("checkout_seconds", 0.0)) <= 0.001,
 		"scratch_queue": queue,
 		"scratch_queue_count": queue.size(),
@@ -234,7 +235,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_last_settled_ticket": _copy_dict(machine.get("last_settled_ticket", {})),
 		"scratch_last_settled_pile": str(machine.get("last_settled_pile", "")),
 		"scratch_machine_style": "physical_lottery_vending_cabinet",
-		"scratch_machine_art_features": ["floor_unit", "jackpot_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "tap_payment_reader", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "waste_basket", "cabinet_lighting"],
+		"scratch_machine_art_features": ["floor_unit", "jackpot_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "waste_basket", "security_camera"],
 		"scratch_ticket_face_style": "strict_three_layer_printed_ticket",
 		"scratch_ticket_render_layers": _ticket_render_layers(active_ticket),
 		"scratch_foil_style_id": _ticket_foil_style_id(active_ticket),
@@ -371,6 +372,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if stock_index < 0 or stock_index >= stock.size():
 				return GameModule.surface_command({"message": "That vending slot is empty."})
 			var slot: Dictionary = stock[stock_index]
+			if slot.has("product") and quantity > 1:
+				return GameModule.surface_command({"message": "Sealed packs and bundles vend one at a time."})
 			var price := maxi(1, int(slot.get("price", 1)))
 			if int(slot.get("remaining", 0)) < quantity:
 				return GameModule.surface_command({"message": "%s is sold out." % str(slot.get("display_name", "That ticket"))})
@@ -815,6 +818,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	if run_state.bankroll < total_price:
 		return _scratch_empty_result(BUY_ACTION, environment, "Not enough cash for this ticket stack.")
 	if slot.has("product"):
+		if quantity > 1:
+			return _scratch_empty_result(BUY_ACTION, environment, "Sealed packs and bundles vend one at a time.")
 		if ui_state.get("scratch_wrapper_key", "") != slot.stock_key:
 			return _scratch_empty_result(BUY_ACTION, environment, "The shelf has changed. Select the new pack or bundle.")
 		return _vend_wrapper(run_state, environment, machine, stock_index, ui_state, rng)
@@ -857,7 +862,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	machine["purchased_count"] = first_purchase_number + quantity - 1
 	var first_ticket: Dictionary = purchased_tickets[0] if not purchased_tickets.is_empty() else {}
 	machine["last_ticket_id"] = str(first_ticket.get("id", ""))
-	var dispense_started_msec := GameModule.deterministic_time_msec(run_state, ui_state)
+	var dispense_started_msec := _dispense_time_msec(run_state, ui_state)
 	machine["last_dispense_id"] = "scratch-dispense:%s:%d" % [str(first_ticket.get("id", first_purchase_number)), dispense_started_msec]
 	machine["last_dispense_slot"] = stock_index
 	machine["dispense_started_msec"] = dispense_started_msec
@@ -952,8 +957,8 @@ func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, 
 	machine.last_ticket_id = id
 	machine.last_dispense_id = id
 	machine.last_dispense_slot = index
-	machine.dispense_started_msec = GameModule.deterministic_time_msec(run, ui)
-	machine.last_dispense_events = _scratch_dispense_events_for_tickets([{"id":id,"display_name":slot.display_name,"face":{"palette":slot.palette}}], index)
+	machine.dispense_started_msec = _dispense_time_msec(run, ui)
+	machine.last_dispense_events = _scratch_dispense_events_for_tickets([bag.merged({"id": id})], index)
 	_write_machine_state(environment, machine, run, false)
 	var message := "%s · $%d. Filed sealed in your bag. Open it on the scratch mat." % [bag.display_name, price]
 	var deltas := GameModule.empty_result_deltas()
@@ -2633,6 +2638,12 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 		"scratch_settled_restock": int(machine.get("restock_cursor_absolute_minute", -1))}
 
 
+func _dispense_time_msec(run: RunState, ui: Dictionary) -> int:
+	if ui.has("surface_presentation_time_msec"):
+		return maxi(1, int(ui.surface_presentation_time_msec))
+	return GameModule.deterministic_time_msec(run, ui)
+
+
 func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) -> bool:
 	var receipt := str(machine.get("last_dispense_id", ""))
 	if receipt.is_empty() or receipt == str(ui_state.get("scratch_settled_dispense_id", "")):
@@ -2648,7 +2659,7 @@ func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) ->
 
 
 func _scratch_animation_channels(machine: Dictionary, reduce_motion: bool, ui_state: Dictionary = {}) -> Array:
-	var dispense_events := _scratch_dispense_event_array(machine.get("last_dispense_events", []))
+	var dispense_events := _scratch_dispense_event_array(machine.get("last_dispense_events", []), int(machine.get("last_dispense_slot", -1)))
 	return [
 		GameModule.surface_animation_channel(DISPENSE_CHANNEL, str(machine.get("last_dispense_id", "")), _scratch_dispense_duration_msec(dispense_events), int(machine.get("dispense_started_msec", 0)), {"active": _scratch_dispense_can_animate(machine, ui_state), "clock_source": "presentation", "metadata": {"event_count": dispense_events.size(), "ticket_id": str(machine.get("last_ticket_id", "")), "slot": int(machine.get("last_dispense_slot", 0))}}),
 		GameModule.surface_animation_channel(FILE_CHANNEL, str(machine.get("last_file_id", "")), FILE_DURATION_MSEC, int(machine.get("file_started_msec", 0)), {"metadata": {"pile": str(machine.get("last_settled_pile", ""))}}),
@@ -2680,13 +2691,11 @@ func _scratch_dispense_events_for_tickets(tickets: Array, stock_index: int) -> A
 func _scratch_ticket_animation_payload(ticket: Dictionary) -> Dictionary:
 	# The moving paper needs only its public print identity. Keep the fixed prize,
 	# mechanic result, and item hints out of the presentation/audio event stream.
-	return {
-		"id": str(ticket.get("id", "")),
-		"type_id": str(ticket.get("type_id", "")),
-		"display_name": str(ticket.get("display_name", "Scratch Ticket")),
-		"size_id": str(ticket.get("size_id", "medium_square")),
-		"face": _copy_dict(ticket.get("face", {})),
-	}
+	var art := {"id":str(ticket.get("id", "")), "display_name":str(ticket.get("display_name", "Ticket"))}
+	for field in ["type_id", "product", "series", "edition", "size_id", "foil"]:
+		if ticket.has(field): art[field] = ticket[field]
+	art["face"] = _copy_dict(ticket.get("face", {}))
+	return art
 
 
 func _scratch_dispense_duration_msec(events: Array) -> int:

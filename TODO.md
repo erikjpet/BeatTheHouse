@@ -6,6 +6,12 @@
 
 ## Home pawn shop
 
+- [x] Keep the original narrow Lucky Road cabinet dimensions with the larger two-row stock bubbles.
+- [x] Restore the original Lucky Road cabinet and rearrange the eleven stock bubbles behind its glass.
+- [x] Stock one pack or bundle per sealed vending bay in practice mode.
+- [x] Keep bulk vending controls below the ticket artwork and show focus on pickup and cashout controls.
+- [x] Match the Lucky Road floor kiosk to its product gallery and carry the purchased ticket or wrapper from its own bay to the tray.
+
 - [x] Give both ticket cabinets a wide illustrated display and have Vince leave the last loose ticket for a player waiting behind him.
 - [x] Use the vendor tabletop for Sal’s weekly trades. Stock both vending cabinets with loose tickets, three collectible packs and a rotating bundle, and pay winners at the machine.
 
@@ -16,6 +22,8 @@
 - [x] Choose the ambient room label from carried gear, payable winners and available run objectives.
 
 ## Environment test mode
+
+- [x] Start a real run at Rourke’s first hand with $100 cash or at Linda’s Cage with the Gold Players Card review ready.
 
 - [x] Browse destination photos on the platform board and choose a scenario to see its arrival area.
 
@@ -31,6 +39,8 @@
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+- [x] Refine and approve the twelve illustrated collector wrapper designs for NEXT.
 
 - [x] Match the twelve Alternate tickets to the four wrapper artworks in each set.
 
@@ -254,6 +264,8 @@ it into Now.
 - Layered room-art system on the art branch: merge it when the new art arrives?
 
 ## Rourke Showdown
+
+- [x] Show the fixed bet, chip payouts, and the full wager for Double on the felt.
 
 - [x] Present the walk, search, interrogation, blackjack tells, and ending receipt using the live showdown state.
 - [ ] Playtest [the encounter presentation](docs/design/grand_casino_endgame_design.md#encounter-presentation) with a first-time player on a narrow touch screen and with reduced motion and muted audio.

@@ -160,7 +160,8 @@ static func _carton(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, to
 	var issue: Texture2D = Art.STOCK.collections.get(bag.get("series","roadside"),Art.STOCK.collections.roadside)
 	c.draw_texture_rect(issue,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.04,0.28),face.size*Vector2(0.57,0.58)),issue.get_size()),false)
 	var edition: Texture2D = Art.STOCK.edition_slip(bag)
-	c.draw_texture_rect(edition,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.67,0.28),face.size*Vector2(0.27,0.56)),edition.get_size()),false)
+	if edition != null:
+		c.draw_texture_rect(edition,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.67,0.28),face.size*Vector2(0.27,0.56)),edition.get_size()),false)
 
 
 static func _bundle(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, end: bool) -> void:
