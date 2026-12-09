@@ -3,6 +3,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 const Layout := preload("res://scripts/games/scratch_vending_layout.gd")
+const StockArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const BRASS := Color("#d5b16b")
 const CREAM := Color("#f2e5c3")
 
@@ -32,9 +33,12 @@ static func draw(c: CanvasItem, rect: Rect2, object: Dictionary, accent: Color, 
 		var row: Dictionary = rows[i] if i < rows.size() else {}
 		var available := int(row.get("remaining", 1)) > 0
 		c.draw_rect(bay, CREAM if available else Color("#3c4650"))
-		var item_color: Color = row.get("accent_color", Color("#934d52") if i < Layout.SINGLES else Color("#35676e"))
+		var item_color: Color = row.get("accent_color", Color(str(row.get("palette", {}).get("accent", "#934d52" if i < Layout.SINGLES else "#35676e"))))
 		var art := Rect2(bay.position + bay.size * Vector2(0.24, 0.13), bay.size * Vector2(0.52, 0.62))
-		c.draw_rect(art, item_color if available else item_color.darkened(0.55))
+		if not row.is_empty() and available and art.size.y >= 11 and art.size.x >= 8:
+			StockArt.draw(c, row.merged({"box": row.has("product"), "condition": "Untouched"}, true), art, false, true, false)
+		else:
+			c.draw_rect(art, item_color if available else item_color.darkened(0.55))
 	var dock := Rect2(face.position + face.size * Vector2(0.04, 0.84), face.size * Vector2(0.92, 0.105))
 	c.draw_rect(Rect2(dock.position, dock.size * Vector2(0.25, 1.0)), Color("#090f16"))
 	if int(visual.get("tray_count", 0)) > 0: c.draw_rect(Rect2(dock.position + dock.size * 0.03, dock.size * Vector2(0.13, 0.52)), BRASS)
