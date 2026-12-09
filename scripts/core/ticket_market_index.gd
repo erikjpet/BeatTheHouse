@@ -2,6 +2,7 @@ extends RefCounted
 
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Market := Stock.Trade.Market
+const COMPONENTS := {"format/ticket":"Loose tickets", "format/pack":"Packs", "format/bundle":"Bundles", "format/booster":"Booster boxes"}
 static var _resolver := CollectionItemResolver.new()
 static var _baskets := {}
 
@@ -34,6 +35,7 @@ static func times(run: RunState, first: int, end: int) -> Array:
 static func names() -> Dictionary:
 	var labels := {"market":"Global market"}
 	for series: String in Market.Series.SETS: labels["set/"+series] = Market.Series.name_of(series)
+	labels.merge(COMPONENTS)
 	labels.merge(Market.Factors.PREMIUMS)
 	return labels
 
@@ -46,18 +48,19 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 		cache.clear()
 		cache.revision = revision
 	if cache.has(minute): return cache[minute]
-	var marks := {"market":0.0}
+	var marks := {}
+	var ticket_points := 0.0
 	var counts := {}
 	var definitions := Market.Series.catalog()
 	for definition: Dictionary in definitions:
 		var value := 100.0 * Market.quote_at(run,definition,minute) / Market.quote_at(run,definition,0)
-		marks.market += value
+		ticket_points += value
 		var set_id := Market.Factors.set_of(definition.id)
 		if not set_id.is_empty():
 			var key := "set/"+set_id
 			marks[key] = float(marks.get(key,0.0)) + value
 			counts[key] = int(counts.get(key,0)) + 1
-	marks.market /= definitions.size()
+	marks["format/ticket"] = ticket_points / definitions.size()
 	# Prices are rebased member by member, then averaged within each format.
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
@@ -72,8 +75,10 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 		for i in wrappers.size():
 			var price := Stock.Cargo.market_value(run, wrappers[i], _resolver, minute)
 			points += 100.0 * price / openings[format][i]
-		marks.market += points / wrappers.size()
-	marks.market /= 1 + baskets.size()
+		marks["format/"+format] = points / wrappers.size()
+	var total := 0.0
+	for component: String in COMPONENTS: total += marks[component]
+	marks.market = total / COMPONENTS.size()
 	for key: String in counts: marks[key] /= counts[key]
 	for key: String in Market.Factors.PREMIUMS: marks[key] = 100.0 * Market.Factors.level(run,key,minute)
 	cache[minute] = marks
