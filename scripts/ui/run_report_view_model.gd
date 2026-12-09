@@ -1164,7 +1164,6 @@ static func _synthetic_report_node(node_id: String, index: int, count: int, posi
 		"id": node_id,
 		"archetype_id": node_id,
 		"display_name": node_id.replace("_", " ").capitalize(),
-		"icon_path": "res://assets/art/map_icons/motel_room.png",
 		"position": {
 			"x": clampf(float(position.get("x", fallback_x)), 0.0, 1.0),
 			"y": clampf(float(position.get("y", fallback_y)), 0.0, 1.0),

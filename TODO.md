@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+## End-of-run map
+
+- [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.
+
 ## Home pawn shop
 
 - [x] Use the vendor tabletop and scratch-ticket vending cabinet for Sal’s weekly trades and daily gold stock.
