@@ -3,6 +3,7 @@ extends SceneTree
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := Paper.Trade
 const Edition := Paper.Edition
+const PrintArt := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
 var failures := 0
 
 
@@ -28,6 +29,10 @@ func _check_print_editions(service: MetaCollectionService) -> void:
 	check(counts[Edition.NORMAL] == 80 and counts[Edition.ALTERNATE] == 15 and counts[Edition.FIRST] == 5, "First Edition must be the rarest print")
 
 	for series: String in Paper.Series.SETS:
+		for title: String in Paper.Series.titles(series):
+			var original := PrintArt.texture_for(title, Edition.NORMAL)
+			var alternate := PrintArt.texture_for(title, Edition.ALTERNATE)
+			check(alternate != null and alternate != original, "Missing full Alternate plate for " + title)
 		var normal := Paper.metadata("booster", series, Edition.NORMAL, series)
 		normal.merge({"rng_seed":series, "bagdef_id":9000})
 		var standard := Paper.roll_contents(normal, service._collection_resolver(), RngStream.new())
