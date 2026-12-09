@@ -6,15 +6,19 @@ All paths below are relative to [assets/art/scratch_tickets](../../assets/art/sc
 
 ## Illustrated sets and print editions
 
-| Set | Normal and First Edition | Alternate | Original (older stock) |
-| --- | --- | --- | --- |
-| Roadside Lottery | Vinyl and sax player | Brass saxophone | Stage microphone |
-| Neon Nights | Motor-lodge star | Cocktail glass | Moonlit marquee |
-| Sunday Edition | Rotary press | Crossword and pencil | Weekend broadsheet |
+| Set | Normal and First Edition | Alternate | Original (older stock) | Ivory artwork |
+| --- | --- | --- | --- | --- |
+| Roadside Lottery | Vinyl and sax player | Brass saxophone | Stage microphone | Highway cruiser |
+| Neon Nights | Motor-lodge star | Cocktail glass | Moonlit marquee | Jukebox |
+| Sunday Edition | Rotary press | Crossword and pencil | Weekend broadsheet | Twin-reel projector |
 
 The art index registers the historical `blue` plate folders for Normal and First Edition, and `copper` for Alternate. Roadside uses the top-level files in the tables below for Normal and First Edition. The [set folders](../../assets/art/scratch_tickets/sets/) hold `lid.webp` (704 × 480, opaque), `sleeve.webp` (640 × 567, straight alpha), `inner.webp` and `single.webp` (330 × 592, straight alpha). All issues share the same cutting dies, seal, side wraps and unprinted lining. The sleeve clip, foil crimps and edition slips occupy the positions below.
 
 The art index maps each issue to its four textures in `print.tres`. The game reads the print from the saved series and edition at the vendor, on the shelf, in the hand, and throughout opening. An unrecognized series uses Roadside and an unrecognized edition uses Original. Use the [Neon Nights tube lettering](../../branding/punchline-neon-nights.svg) and the [Sunday Edition masthead](../../branding/punchline-sunday-edition.svg) when reworking those sets. The latter uses the repository’s Young Serif typeface.
+
+The Alternate wrappers borrow their dark stock, accent ink, and ruled lower print strip from Lucky 7s, Last Call, and Crossword Corner.
+
+Run `python branding/scratch_prints/render_collector_packs.py` to reprint the carton lids, bundle sleeves, single packs, inner packs, and the Alternate and First Edition slips. Edit the artwork in `branding/scratch_prints/collector_illustrations.py` and the packaging lettering paths in `branding/scratch_prints/collector_lettering.py`. The foil and sleeve printers preserve the cutout alpha and leave room for the live edition slip. Select an individual design with an argument such as `neon/copper` or preview it with `--output-dir`.
 
 ## Carton
 
@@ -33,13 +37,13 @@ Both wrap strips use the same unfolded layout, read left to right from outside t
 
 | Texture | Canvas | Registration |
 | --- | --- | --- |
-| `ticket_pack.webp` | 330 × 592, RGBA | Upright red single. Preserve the crimp, folded edges and transparent silhouette. The tear runs near row 63 and can curve between rows 40 and 88. Leave rows 268–343 in the central part of the face available for the edition slip. |
-| `ticket_pack_inner.webp` | 330 × 592, RGBA | Upright cobalt inner pack. Same crimp and tear track. Keep the star and record visible in the top third. Reserve the lower panel around rows 425–500 for the slip. This single texture supplies the carton, the two packs in the sleeve, the extracted pack, the hand and the torn flap. |
+| `ticket_pack.webp` | 330 × 592, RGBA | Upright single with red crimps. Preserve the folded edges and transparent silhouette. The tear runs near row 63 and can curve between rows 40 and 88. Leave rows 268–343 in the central part of the face available for the edition slip. |
+| `ticket_pack_inner.webp` | 330 × 592, RGBA | Upright inner pack with ivory crimps. Same tear track. Center the illustration above the lower edition slip around rows 425–500. This texture supplies the carton, the two packs in the sleeve, the extracted pack, the hand and the torn flap. |
 | `bundle_sleeve.webp` | 640 × 567, RGBA | Registered cutout of the sleeve and its clip. The upper 124 rows are transparent. Packets lie behind the sleeve at (17,3) and (324,3), each in a 300 × 554 rectangle. Keep the two packets out of this texture. Leave room for the edition under the wordmark, at roughly x=118–352, y=393–450. |
 | `lottery_mat.webp` | 1000 × 478, opaque | One uninterrupted linoleum surface. Keep the center low contrast and put any wear near the edges. |
 | `foil_inside.svg` | 300 × 44, transparent outside the printed band | Full-width security band with outlined lettering. A guaranteed pack displays it between about rows 500 and 545. Moving gold light is applied at runtime. |
 
-**Edition and series overlays.** The Normal, Alternate, and First Edition SVGs share a 507 × 116 canvas. Normal and First Edition share the same packaging plates. Alternate has a second set of plates. Older Original stock uses the 507 × 92 Original overlay. The three collection SVGs (`roadside_seal.svg`, `neon_seal.svg`, `sunday_seal.svg`) are 240 × 64. Packaging samples their left emblem at roughly x=7–55, y=5–58. Reserve the slip area for the edition overprint. Print the collection name directly on each illustrated face.
+**Edition and series overlays.** Only Alternate and First Edition have slips, on a shared 507 × 116 canvas. Normal and First Edition share packaging artwork. Alternate and older Original stock have their own artwork. The three collection SVGs (`roadside_seal.svg`, `neon_seal.svg`, `sunday_seal.svg`) are 240 × 64. When a slip is present, packaging samples the left emblem at roughly x=7–55, y=5–58. Reserve the slip area for the edition overprint. Print the collection name directly on each illustrated face.
 
 ## Scratch ticket faces
 

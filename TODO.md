@@ -6,6 +6,7 @@
 
 ## Home pawn shop
 
+- [x] Restore the original Lucky Road cabinet and rearrange the eleven stock bubbles behind its glass.
 - [x] Stock one pack or bundle per sealed vending bay in practice mode.
 - [x] Keep bulk vending controls below the ticket artwork and show focus on pickup and cashout controls.
 - [x] Match the Lucky Road floor kiosk to its product gallery and carry the purchased ticket or wrapper from its own bay to the tray.
@@ -37,6 +38,8 @@
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+- [x] Refine and approve the twelve illustrated collector wrapper designs for NEXT.
 
 - [x] Match the twelve Alternate tickets to the four wrapper artworks in each set.
 
