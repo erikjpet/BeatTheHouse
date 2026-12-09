@@ -14,6 +14,7 @@ func check(passed: bool, message: String) -> void:
 
 
 func _run() -> void:
+	_check_chart_candles()
 	# Drive the table's input handler directly, independent of the desktop pointer.
 	root.gui_disable_input = true
 	var app = Main.instantiate()
@@ -51,6 +52,7 @@ func _run() -> void:
 	desk.tick_market(run)
 	now = Market.elapsed_minutes(run)
 	check_index(screen, run, now)
+	check(screen.samples.has(Vector2(now-1, Market.index_level(run,now-1))), "An order between five-minute quotes must remain in the index candle.")
 	desk._table_touch("select", print_item.id)
 	var definition: Dictionary = desk._definition(print_item.type_id)
 	var issued := int(run.narrative_flags[Market.PRINTS][print_item.id].first)
@@ -145,6 +147,21 @@ func _run() -> void:
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS Vince’s six-hour market index and pinned item history")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_chart_candles() -> void:
+	var quotes := PackedVector2Array([Vector2(0,100.25), Vector2(5,103.5), Vector2(10,98.75), Vector2(20,102), Vector2(35,101)])
+	var chart := preload("res://scripts/ui/ticket_candle_chart.gd").new(quotes, 360, 24)
+	var first: Dictionary = chart.bars[0]
+	check(chart.interval == 15 and first.open == 100.25 and first.high == 103.5 and first.low == 98.75 and first.close == 98.75, "Candles must retain fractional index quotes and intrabar extremes.")
+	check(chart.bars[1].open == first.close and chart.bars[-1].close == quotes[-1].y, "Each candle must open at the prior close and preserve the live quote.")
+	var expected := 100.25
+	for bar in chart.bars: expected = lerpf(expected, bar.close, 0.4)
+	check(is_equal_approx(chart.trend[-1].y,expected), "The trend must end at the four-candle exponential moving average.")
+	for point in chart.trend:
+		check(point.y >= chart.low and point.y <= chart.high, "The trend introduced a price outside the quoted range.")
+	var long_chart := preload("res://scripts/ui/ticket_candle_chart.gd").new(quotes, 4320, 24)
+	check(long_chart.interval == 180 and long_chart.bars[0].high == first.high and long_chart.bars[0].low == first.low, "Grouping a three-day window must retain the underlying quotes.")
 
 
 func _click_tv(screen: Control) -> void:

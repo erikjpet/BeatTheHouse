@@ -1,6 +1,7 @@
 extends ScrollContainer
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Chart := preload("res://scripts/ui/ticket_candle_chart.gd")
 const WALL := Rect2(232, 3, 432, 70)
 const WINDOW := 360
 const INK := Color("#e6e9dc")
@@ -29,7 +30,7 @@ func _ready() -> void:
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(board)
 	var header := Label.new()
-	header.text = "Punchline market indexes   ·   Last 6h   ·   Open = 100"
+	header.text = "Punchline market indexes   ·   Last 6h   ·   Open = 100   ·   EMA 4"
 	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	board.add_child(header)
 	board.add_child(_grid)
@@ -64,13 +65,12 @@ func update_quotes(run: RunState) -> void:
 			screen.gui_input.connect(_inspect.bind(screen,index))
 			screen.mouse_exited.connect(_clear_inspection.bind(screen,index))
 	for row in rows: row.samples.clear()
-	var tick := maxi(0,now-WINDOW)
-	while true:
+	for tick: int in Market.index_times(run, maxi(0,now-WINDOW), now):
 		var levels := Market.index_levels(run,tick)
 		for row in rows: row.samples.append(Vector2(tick,levels[row.id]))
-		if tick == now: break
-		tick = mini(now,(tick / Market.Exchange.INDICATION+1)*Market.Exchange.INDICATION)
 	for index in rows.size():
+		var row := rows[index]
+		row.chart = Chart.new(row.samples, mini(now, WINDOW), 24)
 		var screen: Control = _grid.get_child(index)
 		screen.accessibility_name = "%s, %.1f points" % [rows[index].name, rows[index].samples[-1].y]
 		screen.queue_redraw()
@@ -102,7 +102,8 @@ func _draw_detail(screen: Control, index: int) -> void:
 	var samples: PackedVector2Array = rows[index].samples
 	var sample_index := clampi(int(_inspected[index]),0,samples.size()-1)
 	var mark := samples[sample_index]
-	var dot: Vector2 = panel.line[sample_index]
+	var chart: Chart = panel.chart
+	var dot := Vector2(Chart.time_x(mark.x,panel.plot,int(chart.first.x),int(chart.last.x)), Chart.price_y(mark.y,panel.plot,chart.low,chart.high))
 	screen.draw_line(Vector2(dot.x,panel.plot.position.y),Vector2(dot.x,panel.plot.end.y),DIM)
 	screen.draw_circle(dot,3,INK)
 	var age := elapsed-int(mark.x)
@@ -133,25 +134,16 @@ static func _panel(row: Dictionary, rect: Rect2, compact: bool) -> Dictionary:
 	var samples: PackedVector2Array = row.samples
 	var first := samples[0]
 	var last := samples[-1]
-	var low := first.y
-	var high := first.y
-	for mark in samples:
-		low = minf(low,mark.y)
-		high = maxf(high,mark.y)
+	var chart: Chart = Chart.new(samples, int(last.x-first.x), 12) if compact else row.chart
 	var plot := Rect2(rect.position+Vector2(4,13),rect.size-Vector2(8,16)) if compact else Rect2(rect.position+Vector2(38,48),rect.size-Vector2(46,67))
-	var line := PackedVector2Array()
-	for mark in samples:
-		var x := plot.position.x+(mark.x-first.x)*plot.size.x/maxf(1,last.x-first.x)
-		var y := plot.get_center().y if high == low else remap(mark.y,low,high,plot.end.y-1,plot.position.y+1)
-		line.append(Vector2(x,y))
 	var change := (last.y/first.y-1.0)*100.0
-	return {"rect":rect,"plot":plot,"name":row.name,"last":last.y,"change":change,"low":low,"high":high,"line":line}
+	return {"rect":rect,"plot":plot,"name":row.name,"last":last.y,"change":change,"low":chart.low,"high":chart.high,"chart":chart}
 
 
 static func _draw_panel(c: Control, panel: Dictionary, compact: bool) -> void:
 	var rect: Rect2 = panel.rect
 	var plot: Rect2 = panel.plot
-	var line: PackedVector2Array = panel.line
+	var chart: Chart = panel.chart
 	var color := DOWN if panel.change < 0 else UP
 	c.draw_rect(rect,CASE)
 	c.draw_rect(rect.grow(-1),GLASS)
@@ -168,8 +160,7 @@ static func _draw_panel(c: Control, panel: Dictionary, compact: bool) -> void:
 		for i in 3:
 			var y := plot.position.y+i*plot.size.y*0.5
 			c.draw_line(Vector2(plot.position.x,y),Vector2(plot.end.x,y),CASE)
-	if line.size()>1: c.draw_polyline(line,color,1.0 if compact else 1.6,true)
-	c.draw_circle(line[-1],1.4 if compact else 2.3,color)
+	chart.paint(c,plot,int(chart.first.x),int(chart.last.x),chart.low,chart.high)
 
 
 static func _text(c: Control, at: Vector2, value: String, pixels: int, color: Color, width: float, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:

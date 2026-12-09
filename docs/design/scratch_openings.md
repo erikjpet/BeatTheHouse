@@ -21,6 +21,8 @@ The reveal reads the actual finish, misprint, guaranteed-foil flag and collectib
 
 The market quotes every five game minutes. Broad buying and selling programs last seven to sixteen game hours, and titles ease toward the shared trend over several auctions. Set, packaging and collector demand move independently over several hours at a smaller scale. A public win or a glut can still move a title sharply. The crew room shows six hours of these indexes. The global index gives every title equal weight, and each set index does the same within its set. A premium index at 103 means that attribute carries 3% more weight than at the opening.
 
+On Vince’s CRT and the crew monitors, each candle shows the opening and closing quotes with a wick spanning the high and low. The pale line tracks a four-candle exponential moving average. Vince’s six-hour index uses 15-minute candles. Longer item histories group more time into each candle.
+
 A loose print starts with its title quote, including demand for its set. Ink and serial demand affect the individual copy. Foils start with a premium equal to the base print value, and misprints start with a 140% premium. Those premiums can rise or fall independently. A foil still doubles any winning scratch prize.
 
 Tickets, packs, bundles and booster boxes gain a shared premium of two percentage points per 24 hours of run time. It accrues on five-minute market quotes. With demand held steady, a $100 opening valuation becomes $102 after one day and $110 after five. The global and set indexes include appreciation. The individual premium indexes continue to measure demand for their respective attributes.

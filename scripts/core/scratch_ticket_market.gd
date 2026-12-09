@@ -195,6 +195,27 @@ static func index_level(run: RunState, minute: int) -> float:
 	return index_levels(run, minute).market
 
 
+static func index_times(run: RunState, first: int, end: int) -> Array:
+	var times := {first: true}
+	times[end] = true
+	for minute in range((first / Exchange.INDICATION + 1) * Exchange.INDICATION, end, Exchange.INDICATION):
+		times[minute] = true
+	# Orders and public news can set a high or low between two regular quotes.
+	for orders: Array in run.narrative_flags.get(Exchange.TAPE, {}).values():
+		for i in range(orders.size()-1, -1, -1):
+			var minute := int(orders[i].minute)
+			if minute < first: break
+			if minute <= end: times[minute] = true
+	if Exchange.start(run) < 0 or first < Exchange.start(run):
+		for key in [NEWS_KEY, SUPPLY_KEY]:
+			for events: Array in run.narrative_flags.get(key, {}).values():
+				for i in range(events.bsearch(first), events.bsearch(end, false)):
+					times[events[i]] = true
+	var ticks := times.keys()
+	ticks.sort()
+	return ticks
+
+
 static func index_names() -> Dictionary:
 	var names := {"market":"Ticket market"}
 	for series: String in Series.SETS: names["set/"+series] = Series.name_of(series)
@@ -266,18 +287,24 @@ static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
 	return rows
 
 
-static func candles(samples: PackedVector2Array, volume: Dictionary, end: int) -> Array[Dictionary]:
+static func candles(samples: PackedVector2Array, volume: Dictionary, end: int, quarters_per_bar := 1) -> Array[Dictionary]:
 	var bars: Array[Dictionary] = []
 	if samples.is_empty(): return bars
-	var price := int(samples[0].y)
+	quarters_per_bar = maxi(1, quarters_per_bar)
+	var price := samples[0].y
+	var interval := BAR_MINUTES * quarters_per_bar
 	var cursor := 0
-	for tick in range(int(samples[0].x) / BAR_MINUTES, end / BAR_MINUTES + 1):
-		var bar := {"minute": tick * BAR_MINUTES, "open": price, "high": price, "low": price, "close": price, "volume": int(volume.get(tick, 0))}
-		while cursor < samples.size() and samples[cursor].x < (tick + 1) * BAR_MINUTES:
-			price = int(samples[cursor].y)
-			if price > 0:
-				bar.high = maxi(bar.high, price)
-				bar.low = mini(bar.low, price)
+	for tick in range(int(samples[0].x) / interval, end / interval + 1):
+		var minute := tick * interval
+		var bar := {"minute": minute, "open": price, "high": price, "low": price, "close": price, "volume": 0}
+		if not volume.is_empty():
+			for quarter in range(minute / BAR_MINUTES, mini((tick + 1) * quarters_per_bar, end / BAR_MINUTES + 1)):
+				bar.volume += int(volume.get(quarter, 0))
+		while cursor < samples.size() and samples[cursor].x < minute + interval and samples[cursor].x <= end:
+			if samples[cursor].y > 0:
+				price = samples[cursor].y
+				bar.high = maxf(bar.high, price)
+				bar.low = minf(bar.low, price)
 				bar.close = price
 			cursor += 1
 		bars.append(bar)

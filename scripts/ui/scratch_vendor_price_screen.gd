@@ -2,6 +2,7 @@ extends BaseButton
 
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const Market := Cargo.Market
+const Chart := preload("res://scripts/ui/ticket_candle_chart.gd")
 const INDEX_MINUTES := 6 * 60
 const FACE := Vector2(288, 170)
 const PLOT := Rect2(56, 56, 180, 61)
@@ -15,6 +16,8 @@ var closed := false
 var minute := -1
 var samples := PackedVector2Array()
 var reference := PackedVector2Array()
+var _chart: Chart
+var _reference_chart: Chart
 var _history_count := 0
 var _run: RunState
 var _revision := -1
@@ -48,7 +51,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	if same_item and not id.is_empty() and minute / Market.Exchange.INDICATION == now / Market.Exchange.INDICATION and Market.Exchange.start(run) <= 0:
 		minute = now
 		_extend_to_now()
-		queue_redraw()
+		_update_chart()
 		return
 	if not same_item: _prices.clear()
 	_run = run
@@ -64,7 +67,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	reference.clear()
 	if item.is_empty():
 		title = "Ticket market index"
-		caption = "All titles · equal weight"
+		caption = "Open 100 · all titles"
 		_sample_index()
 	else:
 		if item.get("box", false):
@@ -103,6 +106,13 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	elif not samples.is_empty():
 		accessibility_description = "%s %s. Run price history. Current price $%d." % [title, caption, int(samples[-1].y)]
 	if not reference.is_empty(): accessibility_description += " The earlier trace shows the title price before this copy was issued."
+	_update_chart()
+
+
+func _update_chart() -> void:
+	var span := minute - _start_minute()
+	_chart = null if samples.is_empty() else Chart.new(samples, span, 24)
+	_reference_chart = null if reference.is_empty() else Chart.new(reference, span, 24)
 	queue_redraw()
 
 
@@ -119,10 +129,8 @@ func _start_minute() -> int:
 
 func _sample_index() -> void:
 	var first := _start_minute()
-	# Keep recent five-minute quotes plus the exact endpoints of the visible window.
 	var visible_prices := {}
-	var tick := first
-	while true:
+	for tick: int in Market.index_times(_run, first, minute):
 		var level: float
 		if _prices.has(tick):
 			level = _prices[tick]
@@ -130,8 +138,6 @@ func _sample_index() -> void:
 			level = Market.index_level(_run, tick)
 		visible_prices[tick] = level
 		samples.append(Vector2(tick, level))
-		if tick == minute: break
-		tick = mini(minute, (tick / Market.Exchange.INDICATION + 1) * Market.Exchange.INDICATION)
 	_prices = visible_prices
 
 
@@ -189,7 +195,9 @@ func _draw() -> void:
 	var start_label := "−%dm" % age if age < 60 else "−%dh%02dm" % [age / 60, age % 60]
 	_text(Vector2(PLOT.position.x, 136), start_label, 10, DIM)
 	if reference.is_empty():
-		_text(Vector2(100, 136), "Open = 100" if item_id.is_empty() else "Run history", 10, DIM, 105, HORIZONTAL_ALIGNMENT_CENTER)
+		if _chart != null:
+			var duration := "%dm" % _chart.interval if _chart.interval % 60 != 0 else "%dh" % (_chart.interval / 60)
+			_text(Vector2(100, 136), duration + " bars · EMA 4", 10, DIM, 105, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		draw_line(Vector2(102, 132), Vector2(111, 132), Color("#a4aab1"), 2)
 		_text(Vector2(115, 136), "Title before issue", 10, DIM, 91)
@@ -201,30 +209,19 @@ func _quote_label(value: float) -> String:
 
 
 func _draw_trace() -> void:
-	var low := reference[0].y if not reference.is_empty() else samples[0].y
-	var high := low
-	for sample in reference + samples:
-		low = minf(low, sample.y)
-		high = maxf(high, sample.y)
+	var primary := _chart if _chart != null else _reference_chart
+	var low := primary.low
+	var high := primary.high
+	if _reference_chart != null:
+		low = minf(low, _reference_chart.low)
+		high = maxf(high, _reference_chart.high)
 	var upper_y := PLOT.get_center().y + 4 if high == low else PLOT.position.y + 6
 	_text(Vector2(16, upper_y), _quote_label(high), 10, DIM, 36, HORIZONTAL_ALIGNMENT_RIGHT)
 	if high != low:
 		_text(Vector2(16, PLOT.end.y), _quote_label(low), 10, DIM, 36, HORIZONTAL_ALIGNMENT_RIGHT)
-	if not reference.is_empty(): _draw_series(reference, low, high, Color("#a4aab1"))
-	if not samples.is_empty(): _draw_series(samples, low, high, PHOSPHOR)
-
-
-func _draw_series(series: PackedVector2Array, low: float, high: float, color: Color) -> void:
-	var points := PackedVector2Array()
-	var start := _start_minute()
-	for sample in series:
-		var x := PLOT.position.x + (sample.x - start) * PLOT.size.x / maxi(1, minute - start)
-		var y := PLOT.get_center().y if high == low else remap(sample.y, low, high, PLOT.end.y - 3, PLOT.position.y + 3)
-		points.append(Vector2(x, y))
-	if points.size() > 1:
-		draw_polyline(points, color.darkened(0.60), 3.5, true)
-		draw_polyline(points, color, 1.6, true)
-	draw_circle(points[-1], 2.5, color)
+	var plot := PLOT.grow_individual(0,-3,0,-3)
+	if _reference_chart != null: _reference_chart.paint(self, plot, _start_minute(), minute, low, high, true)
+	if _chart != null: _chart.paint(self, plot, _start_minute(), minute, low, high)
 
 
 func _text(at: Vector2, copy: String, pixels: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
