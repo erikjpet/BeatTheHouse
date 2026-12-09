@@ -294,6 +294,16 @@ func open_mat() -> void:
 	hand.fan_out(host.user_settings.reduce_motion)
 
 
+func resume_after_binder(id: String, message: String) -> void:
+	var previous := hand.items.find_custom(func(item): return item.id == id)
+	open_mat()
+	if not visible: return
+	status.text = message
+	if previous >= 0 and not hand.items.is_empty():
+		hand._focus_item(mini(previous,hand.items.size()-1),true)
+		hand._reveal_highlight.call_deferred()
+
+
 func _process(_delta: float) -> void:
 	if not visible or not waiting_for_tray: return
 	if _pending_delivery(host.run_state): return
