@@ -52,15 +52,13 @@ func _place_captions() -> void:
 		if not Rect2(Vector2.ZERO,size).has_point(at): continue
 		var first: int = visits[id][0]
 		var label := str(replay_keyframes[first].get("label",id))
-		var icon := _texture_for_node(nodes_by_id_cache.get(id,{}))
-		var extra := 31.0 if icon else 12.0
-		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+extra,size.x*0.40),23)
+		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12,size.x*0.40),23)
 		var offsets := [Vector2(18,-dims.y/2),Vector2(-18-dims.x,-dims.y/2),Vector2(-dims.x/2,-18-dims.y),Vector2(-dims.x/2,18)]
 		for offset: Vector2 in offsets:
 			var r := Rect2(at+offset,dims)
 			if not Rect2(Vector2(2,2),size-Vector2(4,4)).encloses(r): continue
 			if used.any(func(other: Rect2): return other.intersects(r)): continue
-			captions.append({"id":id,"rect":r,"label":label,"icon":icon})
+			captions.append({"id":id,"rect":r,"label":label})
 			used.append(r.grow(2))
 			break
 
@@ -147,12 +145,7 @@ func _draw() -> void:
 	for card in captions:
 		var rect: Rect2 = card.rect
 		draw_rect(rect,Color("#0b1420",0.94))
-		draw_rect(Rect2(rect.position,Vector2(2,rect.size.y)),GOLD)
-		var text_x := 6.0
-		if card.icon:
-			draw_texture_rect(card.icon,Rect2(rect.position+Vector2(4,2),Vector2(19,19)),false)
-			text_x = 25.0
-		draw_string(ThemeDB.fallback_font,rect.position+Vector2(text_x,16),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-text_x-4,13,Color("#fff1cf"))
+		draw_string(ThemeDB.fallback_font,rect.position+Vector2(6,16),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-12,13,Color("#fff1cf"))
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
