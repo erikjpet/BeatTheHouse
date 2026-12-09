@@ -23,7 +23,7 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 		# The one profile record owns the sealed contents. The run holds its receipt.
 		shelf.container_leases[id] = run.narrative_flags.scratch_run_token
 		shelf.container_packed.erase(entry)
-		cargo[id] = {"instance_id": int(id), "seal_broken":bag.get("seal_broken",false), "display_name": bag.get("display_name", "Collection bag"),
+		cargo[id] = {"instance_id": int(id), "seal_broken":bag.get("seal_broken",false), "display_name": Paper.wrapper_name(bag),
 			"series":bag.get("series",Paper.Series.LEGACY), "edition":bag.get("edition",""),
 			"bagdef_id": bag.bagdef_id, "product": bag.get("product", ""), "guaranteed_foil": bag.get("guaranteed_foil", false)}
 		if bag.has("purchase_cash"): cargo[id].purchase_cash = bag.purchase_cash

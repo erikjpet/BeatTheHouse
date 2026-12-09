@@ -198,9 +198,13 @@ func _test_series() -> void:
 		var seen := {}
 		for product: String in Paper.PRODUCTS:
 			var service := MetaCollectionService.new()
-			service.add_gold(50)
+			service.add_gold(Paper.product_price(product, series))
 			service.buy_ticket_product(product,series)
-			var bag: Dictionary = service.unopened_bags().back()
+			var bags := service.unopened_bags()
+			check(bags.size() == 1, "Could not buy %s %s with its listed price" % [series, product])
+			if bags.is_empty():
+				continue
+			var bag: Dictionary = bags.back()
 			check(bag.product == product and bag.series == series,"Sal sold a different series or format")
 			formats[Catalog.wrapper_definition(bag)] = true
 			var marker := RunState._normalize_pending_bag_marker(bag)

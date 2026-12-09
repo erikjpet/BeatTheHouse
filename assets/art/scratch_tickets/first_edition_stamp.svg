@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="236" height="88" viewBox="0 0 236 88">
+  <rect x="3" y="3" width="230" height="82" rx="8" fill="#f0dcb4" stroke="#252b29" stroke-width="6"/>
+  <rect x="11" y="11" width="214" height="66" rx="3" fill="none" stroke="#252b29" stroke-width="2"/>
+  <circle cx="46" cy="44" r="24" fill="#252b29"/>
+  <path d="M40 38l8-8v25m-8 0h15" fill="none" stroke="#f0dcb4" stroke-width="5" stroke-linecap="square"/>
+  <g fill="none" stroke="#252b29" stroke-width="4" stroke-linecap="square" stroke-linejoin="round">
+    <polyline points="96,21 81,21 81,38.5"/><polyline points="81,28.5 91,28.5"/><polyline points="103.5,21 118.5,21"/><polyline points="111,21 111,38.5"/><polyline points="103.5,38.5 118.5,38.5"/><polyline points="126,38.5 126,21 138.5,21 141,21 141,28.5 136,28.5 126,28.5"/><polyline points="136,28.5 141,38.5"/><polyline points="163.5,21 151,21 148.5,21 148.5,26 156,28.5 163.5,28.5 163.5,38.5 163.5,38.5 148.5,38.5"/><polyline points="171,21 186,21"/><polyline points="178.5,21 178.5,38.5"/>
+    <polyline points="94.8,48 81,48 81,64.1 94.8,64.1"/><polyline points="81,54.9 87.9,54.9"/><polyline points="101.7,48 101.7,64.1"/><polyline points="101.7,48 110.9,48"/><polyline points="110.9,48 115.5,50.3 113.2,50.3 110.9,48"/><polyline points="110.9,48 110.9,64.1"/><polyline points="110.9,64.1 115.5,61.8 101.7,64.1"/><polyline points="122.4,48 136.20000000000002,48"/><polyline points="129.3,48 129.3,64.1"/><polyline points="122.4,64.1 136.20000000000002,64.1"/><polyline points="143.1,48 156.9,48"/><polyline points="150,48 150,64.1"/><polyline points="163.79999999999998,48 177.6,48"/><polyline points="170.7,48 170.7,64.1"/><polyline points="163.79999999999998,64.1 177.6,64.1"/><polyline points="186.79999999999998,48 195.99999999999997,48 198.29999999999998,48 198.29999999999998,61.8 195.99999999999997,64.1 184.49999999999997,64.1 184.49999999999997,48 186.79999999999998,48"/><polyline points="205.19999999999996,64.1 205.19999999999996,48 218.99999999999997,64.1 218.99999999999997,48"/>
+  </g>
+</svg>

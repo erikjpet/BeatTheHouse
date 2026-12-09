@@ -72,16 +72,16 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 	accent = style.accent.lerp(Reward.Art.Series.tint(bag),0.38)
 	receipt = str(bag.get("vendor_key",bag.get("instance_id",product)))
 	for ticket: Dictionary in result.get("tickets",[]):
-		var detail := "%s #%03d" % [ticket.get("edition","Original"),ticket.get("serial",0)]
+		var detail := "%s #%03d" % [Styles.Paper.Edition.of(ticket),ticket.get("serial",0)]
 		if ticket.get("foil",false): detail += " · Foil"
 		if ticket.get("misprint",false): detail += " · Double-struck"
 		_add_reward({"key":str(ticket.copy_id),"type_id":ticket.type_id,"title":ticket.display_name,
-			"condition":"Untouched","foil":ticket.get("foil",false),"misprint":ticket.get("misprint",false),"detail":detail})
+			"condition":"Untouched","edition":Styles.Paper.Edition.of(ticket),"foil":ticket.get("foil",false),"misprint":ticket.get("misprint",false),"detail":detail})
 	for pack: Dictionary in result.get("packs",[]):
 		var guaranteed := bool(pack.get("guaranteed_foil",false))
 		var kind := str(pack.get("product","pack"))
 		var detail := "Guaranteed foil" if guaranteed else str(pack.get("contents","Sealed"))
-		var edition := str(pack.get("edition",""))
+		var edition := Styles.Paper.Edition.of(pack)
 		if not edition.is_empty(): detail = "%s · %s" % [edition,detail]
 		var name := str(Styles.Paper.PRODUCTS.get(kind,{}).get("name",pack.display_name))
 		if pack.get("series",series)!=series: name = "%s · %s" % [Reward.Art.Series.name_of(pack.series),name]

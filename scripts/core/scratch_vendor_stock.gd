@@ -24,7 +24,10 @@ static func prepare(run: RunState, game: GameModule, definitions: Array) -> void
 		var definition: Dictionary = definitions[tier]
 		var id := "%s/stand/%d" % [token,i]
 		var ticket: Dictionary = game.call("_roll_ticket", definition, run.create_rng("stand/print/%d" % i), 0, id, false)
-		ticket.merge({"copy_id":id,"edition":Trade.EDITIONS[rng.randi_range(0,2)],"serial":rng.randi_range(1,999),"foil":rare or i >= 11,"source":"Vince’s swap table","stand_stock":true,"collection":"Roadside Lottery"},true)
+		var series := Paper.set_for_print(ticket)
+		ticket.merge({"copy_id":id,"edition":Paper.Edition.from_roll(rng.randi_range(0, 99)),"serial":rng.randi_range(1,999),
+			"foil":rare or i >= 11,"source":"Vince’s swap table","stand_stock":true,"series":series,
+			"collection":Paper.Series.name_of(series)},true)
 		if rare:
 			ticket.misprint = true
 			ticket.binder_sticker = 6

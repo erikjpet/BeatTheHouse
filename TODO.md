@@ -27,6 +27,9 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Replace the three color editions with Normal (80%), Alternate (15%), and stamped First Edition (5%) across Roadside Lottery, Neon Nights, and Sunday Edition.
+- [ ] Rerun the Godot checks and print preview with the final title and stamp placements after space is available under the shared `D:\CodexQA\BTH` storage limit.
+
 - [x] Keep Vince’s purchase offers within the player’s cash and let a short buyer offer their entire bankroll once per item each set.
 
 - [x] Slide the bundle sleeve aside, flip it, and let the player open the collectible pocket attached to its back.

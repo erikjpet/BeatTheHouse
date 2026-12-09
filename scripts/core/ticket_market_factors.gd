@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const START := "scratch_premium_market_start"
 const APPRECIATION_START := "scratch_appreciation_start"
@@ -14,7 +15,7 @@ const PROFILES := {
 }
 const PREMIUMS := {"sealed":"Sealed premium", "pack":"Pack premium", "bundle":"Bundle premium",
 	"booster":"Box premium", "foil":"Foil premium", "misprint":"Misprint premium",
-	"ink/Blue":"Blue ink", "ink/Copper":"Copper ink", "ink/Ivory":"Ivory ink", "ink/Original":"Original ink"}
+	"ink/Blue":Edition.NORMAL, "ink/Copper":Edition.ALTERNATE, "ink/Ivory":Edition.FIRST, "ink/Original":Edition.ORIGINAL}
 static var _sets_by_title := {}
 
 
@@ -88,7 +89,7 @@ static func title_mark(run: RunState, title: String, raw: float, minute: int, in
 
 
 static func ink_key(item: Dictionary) -> String:
-	var ink := str(item.get("edition","Original"))
+	var ink := Edition.saved_name(Edition.of(item))
 	return "ink/"+ink if PREMIUMS.has("ink/"+ink) else "ink/Original"
 
 

@@ -118,10 +118,10 @@ func update_item(row: Dictionary, absent: bool) -> void:
 		lines.append(row.contents)
 		if Paper.Series.SETS.has(row.get("series","")):
 			lines.append("Possible tickets · "+Paper.lineup(row.series))
-		if not str(row.edition).is_empty(): lines.append("%s edition" % row.edition)
+		if not str(row.edition).is_empty(): lines.append(str(row.edition))
 		if not str(row.grade).is_empty(): lines.append("%s collectible tier" % row.grade)
 	else:
-		lines.append("%s edition  ·  #%03d" % [row.edition,row.serial])
+		lines.append("%s  ·  #%03d" % [row.edition,row.serial])
 		lines.append("%s  ·  %s" % [row.condition,"Foil" if row.foil else "Standard finish"])
 		if row.foil and row.condition == "Untouched": lines.append("Foil premium · 2× winning prizes")
 		if row.misprint: lines.append("Double-struck misprint")

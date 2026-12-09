@@ -65,7 +65,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			sold_out_count += 1
 		public_rows.append({
 			"type_id": str(row.get("type_id", "ticket")),
-			"edition": str(row.get("edition", "Original")),
+			"edition": TicketTrade.Edition.of(row),
 			"remaining": remaining,
 			"capacity": maxi(1, int(row.get("capacity", 1))),
 			"paper_color": Color(str(palette.get("paper", "#fff2c7"))),
@@ -240,7 +240,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 		var remaining := PRACTICE_STOCK_COUNT if practice_session else (0 if stock_roll < 15 else mini(maximum, stock_roll - 14))
 		stock.append({
 			"type_id": str(ticket_type.get("id", "")),
-			"edition": TicketTrade.EDITIONS[RunState.text_to_seed(stream_key + str(ticket_type.id)) % 3],
+			"edition": TicketTrade.Edition.for_seed(stream_key + str(ticket_type.id)),
 			"next_serial": 1 + RunState.text_to_seed(stream_key + str(ticket_type.id) + "roll") % 90,
 			"display_name": str(ticket_type.get("display_name", "Ticket")),
 			"price": maxi(1, int(ticket_type.get("price", 1))),

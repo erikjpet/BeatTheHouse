@@ -1994,8 +1994,13 @@ func _draw_empty_ticket_outline(surface, state: Dictionary) -> void:
 
 
 func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: float) -> void:
-	if not str(ticket.get("type_id","")).is_empty():
+	var type_id := str(ticket.get("type_id",""))
+	if not type_id.is_empty():
 		rect = _ticket_art_frame(ticket,rect)
+		if BackgroundRendererScript.texture_for(type_id) != null:
+			surface.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color(0.0, 0.0, 0.0, 0.18 * alpha))
+			BackgroundRendererScript.draw_print(surface, ticket, rect, Color(1.0, 1.0, 1.0, alpha))
+			return
 	var face := _dict_ref(ticket.get("face", {}))
 	var palette := _dict_ref(face.get("palette", ticket.get("palette", {})))
 	var paper := Color(str(palette.get("paper", "#fff2c7")))
@@ -2100,7 +2105,9 @@ static func scalper_gift_reward_for_roll(roll: int) -> bool:
 func _stamp_roll(run: RunState, environment: Dictionary, slot: Dictionary, ticket: Dictionary) -> void:
 	var serial := int(slot.get("next_serial", 1))
 	slot["next_serial"] = serial + 1
-	ticket["edition"] = slot.get("edition", "Original")
+	ticket["edition"] = TicketTrade.Edition.of(slot)
+	ticket["series"] = TicketMarket.Factors.set_of(slot.type_id)
+	ticket["collection"] = TicketTrade.Series.name_of(ticket.series)
 	ticket["serial"] = serial
 	ticket["copy_id"] = "%s/%s/%s/%d" % [run.narrative_flags.get("scratch_run_token", run.seed_text), _machine_identity(environment), slot.type_id, serial]
 	ticket["foil"] = RunState.text_to_seed(ticket.copy_id + "/ink") % 40 == 0

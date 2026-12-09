@@ -382,12 +382,12 @@ func _list() -> void:
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		var copy: Dictionary = held[id]
-		var details := "%s #%03d · %s" % [copy.get("edition","Original"),int(copy.get("serial",0)),"Foil" if copy.get("foil",false) else "Standard"]
+		var details := "%s #%03d · %s" % [Trade.Edition.of(copy),int(copy.get("serial",0)),"Foil" if copy.get("foil",false) else "Standard"]
 		if copy.get("foil",false): details += " · 2× winning prizes"
 		if copy.get("misprint",false): details += " · Double-struck"
 		cards.append({"id":id,"label":Trade.label(copy),"name":copy.get("display_name","Ticket"),"collection":copy.get("collection","Roadside Lottery"),
 			"attributes":details,"note":"$%d face · %s" % [int(copy.get("price",0)),Trade.condition(copy)],
-			"type_id":copy.type_id,"foil":copy.get("foil",false),"condition":Trade.condition(copy)})
+			"type_id":copy.type_id,"edition":Trade.Edition.of(copy),"foil":copy.get("foil",false),"condition":Trade.condition(copy)})
 	wrappers.clear()
 	var service: MetaCollectionService = host.meta_collection_service
 	if home:
@@ -420,8 +420,8 @@ func _list() -> void:
 			bag = bag.duplicate()
 			bag.seal_broken = true
 			ordered_wrappers[id] = bag
-		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
-			"attributes":"%s edition · %s" % [bag.get("edition","Original"),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
+		cards.append({"id":id,"label":Cargo.Paper.wrapper_name(bag),"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
+			"attributes":"%s · %s" % [Trade.Edition.of(bag),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	wrappers = ordered_wrappers
@@ -699,7 +699,7 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	opening.present(bag,result,home,host.user_settings.reduce_motion,seal.tear,seal.sleeve_side,seal.quality)
 	selected_copy = str(opening.rewards.front().print_data.key) if not opening.rewards.is_empty() else ""
 	_list()
-	heading.text = str(bag.display_name)
+	heading.text = Cargo.Paper.wrapper_name(bag)
 	if Cargo.Paper.is_all_foil_pack(bag):
 		heading.text = "%s · All-foil pack" % Cargo.Paper.Series.name_of(bag.series)
 	_render_opening()
@@ -828,7 +828,7 @@ func _render() -> void:
 	elif wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
-		heading.text = str(wrapper.display_name)
+		heading.text = Cargo.Paper.wrapper_name(wrapper)
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),

@@ -41,7 +41,7 @@ static func wrapper(surface, state: Dictionary) -> void:
 	var item: Dictionary = state.scratch_wrapper
 	slip(surface, true, ItemArt.Series.name_of(item.series))
 	text_line(surface, Vector2(48, 169), str(item.name), 27, MatStyle.INK)
-	text_line(surface, Vector2(48, 196), "%s edition" % item.edition, 16, MUTED)
+	text_line(surface, Vector2(48, 196), Trade.Edition.of(item), 16, MUTED)
 	var condition := "FACTORY SEALED"
 	if item.get("seal_broken",false):
 		condition = ItemArt.Styles.Paper.seal_condition(item,true).to_upper()
@@ -64,7 +64,7 @@ static func focus_ticket(surface: Control, frame: Rect2, ticket: Dictionary, boa
 	surface.draw_string(font,pos,str(ticket.display_name),HORIZONTAL_ALIGNMENT_LEFT,width-15,13,VisualStyle.WHITE)
 	surface.draw_line(card.position+Vector2(0,24),card.position+Vector2(width,24),Color(VisualStyle.CYAN,0.34))
 	var finish := "Foil" if ticket.get("foil",false) else "Standard"
-	var detail := "%s · %s" % [ticket.get("edition","Original"),finish]
+	var detail := "%s · %s" % [Trade.Edition.of(ticket),finish]
 	surface.draw_string(font,pos+Vector2(0,24),detail,HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.SOFT)
 	surface.draw_string(font,pos+Vector2(0,40),"#%03d  ·  $%d face" % [ticket.get("serial",0),ticket.price],HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.YELLOW)
 	surface.draw_string(font,pos+Vector2(0,56),"Press felt to put back",HORIZONTAL_ALIGNMENT_LEFT,width-15,10,VisualStyle.SOFT)
@@ -79,7 +79,7 @@ static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> v
 		paragraph(surface, Vector2(48, 192), "%d loose prints  ·  %d sealed" % [int(state.get("scratch_mat_print_count", 0)), int(state.get("scratch_mat_sealed_count", 0))], 16)
 		return
 	text_line(surface, Vector2(48, 114), str(ticket.display_name), 23, MatStyle.INK)
-	text_line(surface, Vector2(48, 145), "%s  /  #%03d  /  $%d" % [ticket.get("edition", "Original"), int(ticket.get("serial", 0)), int(ticket.get("price", 0))], 15, MUTED)
+	text_line(surface, Vector2(48, 145), "%s  /  #%03d  /  $%d" % [Trade.Edition.of(ticket), int(ticket.get("serial", 0)), int(ticket.get("price", 0))], 15, MUTED)
 	var condition := Trade.condition(ticket)
 	if ticket.get("foil", false): condition += "  ·  Foil"
 	text_line(surface, Vector2(48, 186), condition, 17, MatStyle.WINE)

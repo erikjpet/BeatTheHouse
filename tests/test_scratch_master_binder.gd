@@ -2,6 +2,7 @@ extends SceneTree
 
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := Paper.Trade
+const Edition := Paper.Edition
 var failures := 0
 
 
@@ -20,11 +21,40 @@ func check(ok: bool, detail: String) -> void:
 		push_error(detail)
 
 
+func _check_print_editions(service: MetaCollectionService) -> void:
+	var counts := {Edition.NORMAL:0, Edition.ALTERNATE:0, Edition.FIRST:0}
+	for roll in 100:
+		counts[Edition.from_roll(roll)] += 1
+	check(counts[Edition.NORMAL] == 80 and counts[Edition.ALTERNATE] == 15 and counts[Edition.FIRST] == 5, "First Edition must be the rarest print")
+
+	for series: String in Paper.Series.SETS:
+		var normal := Paper.metadata("booster", series, Edition.NORMAL, series)
+		normal.merge({"rng_seed":series, "bagdef_id":9000})
+		var standard := Paper.roll_contents(normal, service._collection_resolver(), RngStream.new())
+		for edition: String in Edition.CURRENT:
+			var wrapper: Dictionary = normal.merged({"edition":edition}, true)
+			var saved: Dictionary = normal.merged({"edition":Edition.saved_name(edition)}, true)
+			check(service.Collectibles.wrapper_definition(wrapper) == service.Collectibles.wrapper_definition(saved), "Existing wrapper SKU changed")
+			var contents := Paper.roll_contents(wrapper, service._collection_resolver(), RngStream.new())
+			for index in contents.packs.size():
+				var pack: Dictionary = contents.packs[index]
+				check(pack.edition == edition and pack.series == series, "Child pack lost its edition or set")
+				var base := Paper.mint_pack(standard.packs[index])
+				var prints := Paper.mint_pack(pack)
+				for pull in prints.size():
+					var card: Dictionary = prints[pull]
+					var previous: Dictionary = card.merged({"edition":Edition.saved_name(edition)}, true)
+					check(card.edition == edition and card.type_id in Paper.Series.titles(series), "Pack did not issue the edition and set printed on the wrapper")
+					check(card.copy_id == base[pull].copy_id and card.foil == base[pull].foil and card.payout == base[pull].payout, "Edition changed the seeded pulls")
+					check(Trade.variant_key(card) == Trade.variant_key(previous) and service.Collectibles.ticket_definition(card) == service.Collectibles.ticket_definition(previous), "Existing binder slot or ticket SKU changed")
+
+
 func _run() -> void:
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.open_meta_home()
 	var service: MetaCollectionService = app.meta_collection_service
+	_check_print_editions(service)
 	_check_bundle_foil_draw(service)
 	_check_developer_boxes(app, service)
 	var run := RunState.new()
@@ -70,7 +100,7 @@ func _run() -> void:
 		var copy := {"copy_id":title, "id":title, "type_id":title, "edition":"Blue", "foil":true,
 			"display_name":Paper.Series.definition(title).display_name, "serial":1}
 		Paper.remember(service.ticket_shelf(), title, copy)
-		service.change_binder_slot("roadside", "Blue", true, title, title, false)
+		service.change_binder_slot("roadside", Edition.NORMAL, true, title, title, false)
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Completed page reward")
 	service.load()
 	shelf = service.ticket_shelf()
@@ -85,15 +115,15 @@ func _run() -> void:
 	Paper.reconcile_loans(shelf, run)
 	check(not shelf.leases.has(title) and not Trade.owned(run).has(title), "Restored run took a filed card")
 	service.change_binder_slot("roadside", "Blue", true, title, title, true)
-	service.change_binder_slot("roadside", "Blue", true, title, title, false)
+	service.change_binder_slot("roadside", Edition.NORMAL, true, title, title, false)
 	service.load()
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Refiling repaid gold")
 	app.ticket_desk.open()
 	app.ticket_desk._toggle_binders()
 	var binder = app.ticket_desk.rows.get_child(0)
 	check(binder.get_script() == preload("res://scripts/ui/scratch_master_binder.gd"), "Home frame binder entry")
-	var foil_key := Paper.slot_key(title, "Blue", true)
-	var regular_key := Paper.slot_key(title, "Blue", false)
+	var foil_key := Paper.slot_key(title, Edition.NORMAL, true)
+	var regular_key := Paper.slot_key(title, Edition.NORMAL, false)
 	check(binder.pockets.size() == 24 and binder.pockets.has(regular_key) and binder.pockets.has(foil_key), "Expected every regular variant on the same set spread")
 	binder.pockets[foil_key].button.pressed.emit()
 	await process_frame

@@ -5,6 +5,7 @@ extends RefCounted
 # transfer, output tray, lighting, and discard basket from surface state.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
 const C_YELLOW := VisualStyleScript.YELLOW
@@ -162,7 +163,7 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		else:
 			var slot := int(load[mini(fed, load.size() - 1)])
 			var sheet: Dictionary = state.scratch_stock[slot]
-			detail = "%s · %s · Slot %d" % [sheet.display_name, sheet.get("edition", "Original"), slot + 1]
+			detail = "%s · %s · Slot %d" % [sheet.display_name, Edition.of(sheet), slot + 1]
 	elif state.get("feeder_ready", false):
 		caption = "FEED MOTOR PRIMING"
 		detail = "Tickets queued in the cassette."
@@ -483,7 +484,7 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 	surface.draw_rect(Rect2(ticket.position, Vector2(ticket.size.x, maxf(6.0, ticket.size.y * 0.30))), Color(accent.r, accent.g, accent.b, 0.36 if on_shelf == 0 else 1.0))
 	for mark in range(3):
 		surface.draw_circle(ticket.position + Vector2(8 + mark * 9, ticket.size.y * 0.70), 1.8, Color(trim.r, trim.g, trim.b, 0.30 if sold_out else 0.84))
-	surface.surface_label(_stock_label(slot) + " · " + str(slot.get("edition", "Original")), rect.position + Vector2(43, 12), 8, C_WHITE)
+	surface.surface_label(_stock_label(slot) + " · " + Edition.of(slot), rect.position + Vector2(43, 12), 8, C_WHITE)
 	var stock_label := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
 	if slot.get("gold_price", false) and not sold_out:
 		stock_label = "%d GOLD  ·  %d LEFT" % [int(slot.price), on_shelf]

@@ -61,7 +61,7 @@ func _run() -> void:
 	machine = env.game_states.scratch_tickets
 	check(machine.tray_stack.size() == 2 and machine.line == "checkout", "Player order failed")
 	var ticket: Dictionary = machine.tray_stack[0]
-	check(ticket.edition == "Blue" and int(ticket.serial) == 17 and int(machine.tray_stack[1].serial) == 18, "Consecutive roll identity")
+	check(ticket.edition == Trade.Edition.NORMAL and int(ticket.serial) == 17 and int(machine.tray_stack[1].serial) == 18, "Consecutive roll identity")
 	var id := str(ticket.copy_id)
 	game.advance_line(run, env, 2.99, true, 2990)
 	check(not game.surface_state(run, env).scratch_tray_ready, "The cabinet offered pickup before the lift arrived")

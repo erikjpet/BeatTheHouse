@@ -165,7 +165,7 @@ func _pocket(strip: Control, shelf: Dictionary, title: String, ink: String, fini
 	focus.set_border_width_all(2)
 	pick.add_theme_stylebox_override("focus", focus)
 	strip.add_child(pick)
-	var copy: Dictionary = shelf.copies.get(placed, {"type_id": title, "foil": finish})
+	var copy: Dictionary = shelf.copies.get(placed, {"type_id": title, "edition": ink, "foil": finish})
 	var mount := Mount.new()
 	pick.add_child(mount)
 	mount.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

@@ -5,7 +5,8 @@ const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Wallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
-const EDITIONS := ["Blue", "Copper", "Ivory"]
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+const EDITIONS := Edition.CURRENT
 const TITLES := ["two_fer", "lucky_7s"]
 const VINCE_REDEMPTION_FEE := 5
 const BIG_WIN_THRESHOLD := 100
@@ -32,7 +33,7 @@ static func identify(run: RunState, ticket: Dictionary) -> Dictionary:
 
 
 static func label(ticket: Dictionary) -> String:
-	return "%s · %s #%03d%s%s" % [ticket.get("display_name", "Ticket"), ticket.get("edition", "Original"),
+	return "%s · %s #%03d%s%s" % [ticket.get("display_name", "Ticket"), Edition.of(ticket),
 		int(ticket.get("serial", 0)), " · Foil" if ticket.get("foil", false) else "", " · Double-struck" if ticket.get("misprint", false) else ""]
 
 
@@ -78,13 +79,13 @@ static func wallet_tickets(run: RunState) -> Dictionary:
 static func discover(run: RunState, ticket: Dictionary) -> void:
 	var found: Dictionary = run.narrative_flags.get("scratch_owned_prints", {})
 	var key := variant_key(ticket)
-	found[key] = {"type_id": ticket.type_id, "edition": ticket.edition, "foil": bool(ticket.get("foil", false)),
+	found[key] = {"type_id": ticket.type_id, "edition": Edition.of(ticket), "foil": bool(ticket.get("foil", false)),
 		"copy_id": copy_key(run, ticket), "misprint": bool(ticket.get("misprint", false))}
 	run.narrative_flags["scratch_owned_prints"] = found
 
 
 static func variant_key(ticket: Dictionary) -> String:
-	return "%s/%s/%s" % [ticket.type_id, ticket.get("edition", "Original"), bool(ticket.get("foil", false))]
+	return "%s/%s/%s" % [ticket.type_id, Edition.saved_name(Edition.of(ticket)), bool(ticket.get("foil", false))]
 
 
 static func register_surviving_copies(run: RunState) -> void:
@@ -251,13 +252,13 @@ static func _request(run: RunState, period: int) -> Dictionary:
 		return {"foil_series": sets[rng.randi_range(0, sets.size() - 1)]}
 	if not candidates.is_empty() and (market_version < 3 or rng.randi_range(0, 2) == 0):
 		var t: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
-		return {"type_id": t["type_id"], "edition": t.get("edition", "Original"), "digit": int(t.get("serial", 0)) % 10}
+		return {"type_id": t["type_id"], "edition": Edition.of(t), "digit": int(t.get("serial", 0)) % 10}
 	var titles := TITLES.duplicate()
 	if market_version >= 3:
 		for candidate: Dictionary in candidates:
 			if not titles.has(candidate.type_id):
 				titles.append(candidate.type_id)
-	return {"type_id": titles[rng.randi_range(0, titles.size() - 1)], "edition": EDITIONS[rng.randi_range(0, 2)], "digit": rng.randi_range(0, 9)}
+	return {"type_id": titles[rng.randi_range(0, titles.size() - 1)], "edition": Edition.from_roll(rng.randi_range(0, 99)), "digit": rng.randi_range(0, 9)}
 
 
 static func set_for(run: RunState) -> Dictionary:
@@ -300,7 +301,7 @@ static func listed_price(run: RunState, ticket: Dictionary, definition: Dictiona
 			if want.has("foil_series"):
 				var matches := bool(ticket.get("foil", false)) and Series.titles(want.foil_series).has(ticket.type_id)
 				return roundi(value * 2.15) if used == 0 and matches else 0
-			return roundi(value * 2.15) if used == 0 and ticket["type_id"] == want.type_id and ticket.get("edition", "Original") == want.edition and int(ticket.get("serial", 0)) % 10 == int(want.digit) else 0
+			return roundi(value * 2.15) if used == 0 and ticket["type_id"] == want.type_id and Edition.of(ticket) == Edition.of(want) and int(ticket.get("serial", 0)) % 10 == int(want.digit) else 0
 		"Ask":
 			return int(ticket.get("binder_sticker", Terms.dealer_ask(run, value)))
 	return 0

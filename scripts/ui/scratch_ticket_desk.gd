@@ -393,7 +393,7 @@ func tick_market(run: RunState) -> void:
 func _request_name(request: Dictionary) -> String:
 	if request.has("foil_series"):
 		return "any untouched %s foil" % Collection.Series.name_of(request.foil_series)
-	return "%s %s ending in %d" % [request.edition, _name_of(request.type_id), request.digit]
+	return "%s %s ending in %d" % [Trade.Edition.of(request), _name_of(request.type_id), request.digit]
 
 
 func _name_of(id: String) -> String:
@@ -542,7 +542,7 @@ func announce_discoveries(discoveries: Array) -> void:
 		var definition := Collection.Series.definition(copy.type_id)
 		if definition.is_empty(): continue
 		var finish := "Foil" if copy.get("foil", false) else "Standard"
-		var line := "%s · %s" % [copy.get("edition", "Original"), finish]
+		var line := "%s · %s" % [Trade.Edition.of(copy), finish]
 		for set_id: String in Collection.Series.SETS:
 			if Collection.Series.titles(set_id).has(copy.type_id):
 				line += "\n%s master binder" % Collection.Series.name_of(set_id)
@@ -981,7 +981,7 @@ func _vendor_display(run: RunState) -> void:
 			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
 			var side:="Vince" if player_owned else "Ask"
 			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
-			row.merge({"edition":ticket.get("edition","Original"),"serial":ticket.get("serial",0),
+			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),
 				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
 				"condition":Trade.condition(ticket),"face":def.price})
 			var odds := Trade.Market.payout_stats(def)
@@ -1050,7 +1050,9 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	row.purchase_cash = wrapper.get("purchase_cash", -1)
 	row.seal_broken = Stock.Cargo.seal_broken(host.run_state,wrapper)
 	row.contents = Collection.contents_label(wrapper)
-	row.edition = wrapper.get("edition","")
+	row.edition = Trade.Edition.of(wrapper)
+	row.name = Collection.wrapper_name(wrapper)
+	row.label = row.name
 	row.guaranteed_foil = wrapper.get("guaranteed_foil",false)
 	row.collation = wrapper.get("collation",1)
 	row.bundle_pack = wrapper.get("bundle_pack",false)
