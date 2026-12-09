@@ -1,5 +1,6 @@
 # Beat the House - TODO
 
+- [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
 - [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
 - [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.
 

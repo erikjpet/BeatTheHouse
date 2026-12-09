@@ -3,7 +3,7 @@ extends "res://scripts/ui/victory_cashout_art.gd"
 signal claim_requested(kind: String, id: String)
 signal report_requested
 signal retry_requested
-signal payout_sound(cue: String, gain_db: float)
+signal payout_sound(cue: String, gain_db: float, profile_id: String)
 
 const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
 const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
@@ -296,8 +296,10 @@ func _cue(clip: AudioStreamWAV) -> void:
 
 func _prize_sound(banking: bool) -> void:
 	match route:
-		RunState.CREW_HEIST_ROUTE: payout_sound.emit("coin_pusher_coin_stack" if banking else "coin_pusher_coin_metal",-10.0)
-		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: payout_sound.emit("roulette_chip_sweep" if banking else "roulette_chip_stack",-10.0)
+		RunState.CREW_HEIST_ROUTE:
+			payout_sound.emit("impact_stack" if banking else "impact_metal", -10.0, "coin_pusher")
+		RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+			payout_sound.emit("roulette_chip_sweep" if banking else "roulette_chip_stack", -10.0, "roulette_table")
 		_: _cue(Foley.FOIL_PRINT)
 
 

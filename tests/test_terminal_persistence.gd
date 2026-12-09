@@ -40,6 +40,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
+		failure = _check_victory_payout_cues()
+	if failure.is_empty():
 		failure = _check_envelope_handoff()
 	if failure.is_empty():
 		failure = _check_run_statement()
@@ -364,6 +366,27 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 	if int(app.meta_collection_service.snapshot().gold_balance) != gold_before + 42 or int(legacy.narrative_flags.get(drops.HEIST_GOLD_FLAG, 0)) != 42:
 		return "An interrupted legacy heist payout did not recover exactly once."
 	return ""
+
+
+func _check_victory_payout_cues() -> String:
+	var manifest := preload("res://scripts/core/surface_sfx_manifest.gd")
+	var checkout := preload("res://scripts/ui/victory_checkout.gd").new()
+	var events: Array[String] = []
+	checkout.payout_sound.connect(func(cue: String, _gain_db: float, profile_id: String):
+		var sound: Dictionary = manifest.select_event(profile_id, cue, 1, 0)
+		events.append(str(sound.get("event_id", "")))
+	)
+	checkout.route = RunState.CREW_HEIST_ROUTE
+	checkout._prize_sound(false)
+	checkout._prize_sound(true)
+	checkout.route = RunState.GRAND_CASINO_SHOWDOWN_ROUTE
+	checkout._prize_sound(false)
+	checkout._prize_sound(true)
+	checkout.free()
+	var expected: Array[String] = [
+		"coin_pusher_coin_metal", "coin_pusher_coin_stack", "roulette_chip_stack", "roulette_chip_sweep",
+	]
+	return "" if events == expected else "Victory payout cues did not resolve to their registered sounds."
 
 
 func _container_count(collection: MetaCollectionService) -> int:
