@@ -6,6 +6,12 @@ const BAR := 15
 const INDICATION := 5
 const TAPE := "scratch_exchange_orders"
 const REGIMES := ["Bear market", "Rangebound", "Bull market"]
+const SLOW_START := "scratch_slow_market_start"
+
+
+static func slow_at(run: RunState, minute: int) -> bool:
+	var first := int(run.narrative_flags.get(SLOW_START, -1))
+	return first >= 0 and minute >= first
 
 
 static func start(run: RunState) -> int:
@@ -63,12 +69,15 @@ static func board(run: RunState, tick: int) -> Dictionary:
 		var previous_risk := 0
 		var previous_direction := 0
 		var exposure := 0.0
-		var remaining := rng.randi_range(4, 10)
+		var slow := slow_at(run, index * BAR)
+		var remaining := rng.randi_range(28, 64) if slow else rng.randi_range(4, 10)
+		var demand := 0.0
 		if index > 0:
 			var previous: Dictionary = states.back()
 			previous_risk = previous.risk
 			previous_direction = previous.direction
 			exposure = previous.exposure
+			demand = previous.demand
 			if previous.remaining > 1:
 				program = previous.program
 				remaining = previous.remaining - 1
@@ -81,7 +90,10 @@ static func board(run: RunState, tick: int) -> Dictionary:
 		var direction := 0
 		if risk >= 6 or (previous_direction == 1 and risk >= 3): direction = 1
 		if risk <= -6 or (previous_direction == -1 and risk <= -3): direction = -1
-		states.append({"direction": direction, "program": program, "remaining": remaining, "risk": risk, "exposure": exposure * 0.91 + risk})
+		# A buying or selling program lasts 7–16 hours. The whole board leans
+		# toward it over several auctions, even when the latest flow is noisy.
+		if slow: demand = lerpf(demand, risk / 19.0 * 0.075, 0.09)
+		states.append({"direction": direction, "program": program, "remaining": remaining, "risk": risk, "exposure": exposure * 0.91 + risk, "demand": demand})
 	cache["board"] = states
 	return states[tick]
 
@@ -107,7 +119,7 @@ static func series(run: RunState, title: String, minute: int, fundamental: float
 			_clear(run, title, next, book)
 			book.next += INDICATION
 		else:
-			_fill(book, next, str(tape[book.cursor].kind))
+			_fill(book, next, str(tape[book.cursor].kind), slow_at(run, next))
 			book.cursor += 1
 	return book
 
@@ -117,6 +129,19 @@ static func _clear(run: RunState, title: String, minute: int, book: Dictionary) 
 	var auction := minute % BAR == 0
 	var market := board(run, tick)
 	var rng := _stream(run, "ticket-flow/%s/%d" % [title, minute])
+	if slow_at(run, minute):
+		if not book.has("anchor"):
+			# Continue an old book from its last traded level at the handover.
+			book.anchor = book.marks[0] if int(run.narrative_flags[SLOW_START]) == 0 else book.price
+		var customers := rng.randi_range(7, 18) if auction else rng.randi_range(2, 6)
+		var imbalance := rng.randi_range(-customers, customers)
+		var target: float = book.anchor * (1.0 + market.demand * book.beta)
+		var move := 0.055 * (target / float(book.price) - 1.0)
+		# Deeper books absorb more of the title-specific order imbalance.
+		move += 0.006 * (imbalance + float(book.pressure)) / float(book.depth)
+		book.pressure *= 0.92
+		_mark(book, minute, move, customers + absi(imbalance))
+		return
 	var scale := 1.0 if auction else 0.22
 	# Buyers follow breadth and recent returns. Value buyers and profit takers
 	# lean against a dislocation from prize value. Small books move further.
@@ -132,7 +157,7 @@ static func _clear(run: RunState, title: String, minute: int, book: Dictionary) 
 	_mark(book, minute, move, mini(buyers, sellers) + absi(imbalance))
 
 
-static func _fill(book: Dictionary, minute: int, kind: String) -> void:
+static func _fill(book: Dictionary, minute: int, kind: String, slow: bool) -> void:
 	var demand := 0.0
 	var lots := 0
 	match kind:
@@ -146,6 +171,7 @@ static func _fill(book: Dictionary, minute: int, kind: String) -> void:
 			lots = 1
 	# A collector's premium and a shop's face-value guarantee are individual
 	# executions. Their order direction affects the book, not their sticker price.
+	if slow and lots > 0: demand *= 0.4
 	book.pressure = clampf(book.pressure + demand * 0.30, -18, 18)
 	_mark(book, minute, demand / float(book.depth), lots)
 

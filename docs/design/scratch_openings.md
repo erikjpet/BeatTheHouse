@@ -19,7 +19,7 @@ The reveal reads the actual finish, misprint, guaranteed-foil flag and collectib
 
 ## How the ticket market prices a pull
 
-Every five game minutes, each set, wrapper format and collector attribute gets a new demand reading. Public wins and trades can also move a title between readings. The crew room shows six hours of these indexes. The global index gives every title equal weight, and each set index does the same within its set. A premium index at 120 means that attribute carries 20% more weight than at the opening.
+The market quotes every five game minutes. Broad buying and selling programs last seven to sixteen game hours, and titles ease toward the shared trend over several auctions. Set, packaging and collector demand move independently over several hours at a smaller scale. A public win or a glut can still move a title sharply. The crew room shows six hours of these indexes. The global index gives every title equal weight, and each set index does the same within its set. A premium index at 103 means that attribute carries 3% more weight than at the opening.
 
 A loose print starts with its title quote, including demand for its set. Ink and serial demand affect the individual copy. Foils start with a premium equal to the base print value, and misprints start with a 140% premium. Those premiums can rise or fall independently. A foil still doubles any winning scratch prize.
 
@@ -27,7 +27,7 @@ Tickets, packs, bundles and booster boxes gain a shared premium of two percentag
 
 A sealed wrapper uses the average quote of its possible titles and its published foil odds. Sealed stock starts with a 6% markup. Bundles add 4% and booster boxes add 9% on top of the value of their pack count, collectible tier and advertised guarantees. Pack, seal, format, ink and lot demand then move the quote. A falling set can therefore produce a flat or rising pack quote. Packs pulled from the same carton share its lot demand.
 
-A booster box tracks its appreciating opening valuation more closely than loose packs. Ordinary changes in its contents and packaging have a small effect on its quote. An unusually deep selloff can still take it below opening. Continuing a save from before daily appreciation starts the premium at the next auction and preserves its earlier price history.
+A booster box passes through a quarter of its underlying basket’s move and receives the full daily appreciation. A deep selloff can still take it below opening. Vince ordinarily sells for 3% above market and buys for 3% below, rounded to whole dollars. Around a $100 mark, holding through four steady game days covers both sides of the trade. A weaker set, travel fares or a poorly timed purchase can extend that wait. Haggling can narrow the spread further. Existing runs keep their earlier history and adopt the slower market at the next quarter-hour auction.
 
 ## Sound on the scratch mat
 
