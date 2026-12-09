@@ -5,8 +5,7 @@ const INK := Color("#f4eada")
 const MUTED := Color("#a8c1b5")
 const GOLD := Color("#e8bc70")
 const TURQUOISE := Color("#91debd")
-const CAST := preload("res://assets/art/games/craps_cast.png")
-const PORTRAIT := Vector2(72, 74)
+const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const TABLE := preload("res://assets/art/games/craps_felt.webp")
 const BOARD := Vector2(900, 474)
 const TABLE_RECT := Rect2(12, 107, 668, 277)
@@ -111,17 +110,33 @@ static func _draw_cast(surface, state: Dictionary, progress: float) -> void:
 		if selected or hovered:
 			surface.draw_circle(Vector2(x, 92), 30, Color("#c49a5538"), true, -1.0, true)
 
+		var pose := "idle"
 		var shift := 0.0
 		if i == 0:
+			pose = "watching" if practice.watched else "lookaway"
 			shift = 3.0 if practice.watched else -7.0
-		elif actor.role == "Shooter" and progress < LAND:
+		elif actor.role == "Shooter":
+			pose = "shoulder_roll" if progress < LAND else "watching"
 			shift = sin(progress * PI) * 5.0
-		var breathe := Vector2(sin(clock * 1.6 + i * 1.9) * 1.2, cos(clock * 1.6 + i) * 0.8)
-		var body := Rect2(Vector2(x - PORTRAIT.x * 0.5 + shift, 55) + breathe, PORTRAIT)
-		var portrait := Rect2(Vector2(i % 6 * PORTRAIT.x, 0), PORTRAIT)
-		surface.draw_texture_rect_region(CAST, body, portrait)
+		elif selected:
+			pose = "chin_touch"
+		elif actor.get("reaction", "") == "cheer":
+			pose = "counter_tap"
+		elif actor.get("reaction", "") == "blame":
+			pose = "arms_folded"
+
+		var color: Color = JACKETS[i % JACKETS.size()]
+		Cast._draw_table_character(surface, {
+			"skin": Color("#c49371"), "hair": Color("#201923"),
+			"jacket": Color("#4b2330") if i == 0 else Color("#25202b"),
+			"accent": GOLD if actor.role == "Shooter" else color.lightened(0.4),
+			"silhouette": actor.get("silhouette", ""), "pose": pose,
+			"show_shadow": false, "sway_amount": 1.4, "idle_phase": i * 1.9,
+			"eye_offset": 2.0 if selected or actor.role == "Shooter" else 0.0,
+			"blink": fposmod(clock + i * 0.63, 3.1) > 2.94,
+		}, Vector2(x + shift, 128), 0.91, clock)
 		if i == 0:
-			var hand := body.position + Vector2(61, 67)
+			var hand := Vector2(x + shift + 25, 109)
 			var tip := hand + (Vector2(42, 24) if practice.watched else Vector2(-39, 7))
 			surface.draw_line(hand, tip, Color("#9d7f55"), 2.4, true)
 			surface.draw_line(tip, tip + Vector2(0, 5), Color("#b89a68"), 1.8, true)
