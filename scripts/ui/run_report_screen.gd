@@ -130,7 +130,8 @@ func _art() -> void:
 	pictures.outcome = _texture(str(outcome.get("icon_path","")))
 	var reward_kind := str(report_model.get("meta_reward",{}).get("kind",""))
 	var plates := {"heist_gold":"bullion","players_card_minted":"players_card","grand_casino_chips":"chip_rack"}
-	pictures.reward = _texture("res://assets/art/victory/%s.webp" % plates[reward_kind]) if plates.has(reward_kind) else pictures.outcome
+	pictures.reward = pictures.outcome if report_model.get("meta_reward",{}).get("visible",false) else pictures.wallet
+	if plates.has(reward_kind): pictures.reward = _texture("res://assets/art/victory/%s.webp" % plates[reward_kind])
 	if not pictures.reward: pictures.reward = pictures.wallet
 
 

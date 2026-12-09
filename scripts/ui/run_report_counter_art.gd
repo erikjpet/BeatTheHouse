@@ -112,7 +112,7 @@ func _header() -> void:
 	_wrapped(str(roundi(total*smoothstep(0.03,0.80,issue))),Rect2(sx,31,score_w-14,36),31,color,1,true,true)
 	var calc := "$%d put to work" % int(score.get("money_put_to_work",0))
 	if score.get("show_winner_bonus",false): calc += " × %d" % int(score.get("winner_bonus",1))
-	_wrapped(calc,Rect2(sx,70,score_w-14,30),12,MUTED,2,true)
+	_fit_line(calc,Vector2(sx,84),score_w-14,12,MUTED)
 	if dims.y > 114 and issue >= 0.74:
 		var stamp := Rect2(sx+4,dims.y-29,score_w-22,19)
 		draw_rect(stamp, color, false, 1.4)
