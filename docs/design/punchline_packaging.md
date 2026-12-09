@@ -59,7 +59,7 @@ Keep the canvas upright and use the matching template’s normalized `art_rect` 
 
 The standalone Punchline prototypes are the packaging masters. Match their mastheads and edition inks. On the ticket, use a recognizable object from the game. The Roadside plates use a transfer’s punched ticks and road stripes. Neon uses a dark club stub, single-line tube lettering and a fan of stage light. Sunday uses a serif listings headline, a two-reel cut and a security rosette. The [B/H counter die](../../assets/art/scratch_tickets/counter_mark.svg) signs all twelve ticket faces and the end of every edition slip. Its clipped rule identifies the claim end.
 
-Alternate tickets use twelve illustrated mastheads from `layers/alternate_prints.png`. The background renderer registers each tile over its title area and reprints the title, so the existing foil and reveal geometry remains usable. First Edition prints use the Normal face with the small `first_edition_stamp.svg` overprint.
+Alternate tickets use complete opaque plates in `layers/alternate/<print-id>.webp`. Each plate shares its Normal counterpart’s canvas and registered scratch wells. Carry each set’s lettering, illustration and ink through the border, play field and claim strip. First Edition prints use the Normal face with the small `first_edition_stamp.svg` overprint.
 
 Working from top to bottom, reserve the price and top prize, collection masthead, ticket title and object, play instruction, registered scratch windows, payout legend and validation stub. The seven machine illustrations already use this order. Keep the game’s prices, bonus conditions and payout values authoritative. The renderer draws the live claim stamp in the middle of the stub.
 

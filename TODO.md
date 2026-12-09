@@ -27,6 +27,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [ ] Review the twelve full-face Alternate ticket redraws before publishing them to NEXT.
+
 - [x] Replace the three color editions with Normal (80%), Alternate (15%), and stamped First Edition (5%) across Roadside Lottery, Neon Nights, and Sunday Edition.
 - [x] Verify the final title and stamp placements in a rendered print sheet and pass the Godot suite and no-pointer animation check.
 
