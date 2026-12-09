@@ -1243,7 +1243,7 @@ static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictio
 	var amount := 0.0
 	if traveling:
 		stop = int(segment.get("leg_index",stop))
-		label = "%s → %s" % [segment.get("from_label",""),segment.get("to_label","")]
+		label = "%s to %s" % [segment.get("from_label",""),segment.get("to_label","")]
 		amount = inverse_lerp(float(segment.start_progress),float(segment.end_progress),p)
 	elif segments.is_empty() and stop+1<frames.size():
 		# Early report snapshots have arrivals only. Interpolate between those known stops.
@@ -1254,7 +1254,7 @@ static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictio
 			traveling = true
 			amount = (p-since)/(until-since)
 			to_id = str(next.get("node_id",from_id))
-			label += " → "+str(next.get("label",to_id))
+			label += " to "+str(next.get("label",to_id))
 	var duration := -1
 	if not segment.is_empty() and (traveling or (segment.get("kind")=="dwell" and str(segment.get("node_id",""))==from_id)):
 		duration = maxi(0,int(segment.get("end_game_clock_minutes",0))-int(segment.get("start_game_clock_minutes",0)))
