@@ -20,6 +20,7 @@ var reveal := 1.0
 var peak_progress := 0.0
 var peak_value := 0
 var dragging := false
+var touch_id := -1
 var readout: Dictionary = {}
 
 
@@ -80,7 +81,19 @@ func _fraction(x: float) -> float:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+	if event is InputEventScreenTouch:
+		if event.pressed and touch_id==-1:
+			touch_id = event.index
+			grab_focus()
+		elif event.index!=touch_id:
+			return
+		if not event.canceled: seek_requested.emit(_fraction(event.position.x))
+		if not event.pressed: touch_id = -1
+	elif event is InputEventScreenDrag and event.index==touch_id:
+		seek_requested.emit(_fraction(event.position.x))
+	elif event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:
+		return
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed: grab_focus()
 		dragging = event.pressed and not event.canceled
 		if not event.canceled: seek_requested.emit(_fraction(event.position.x))
@@ -113,7 +126,7 @@ func _label(s: String, pos: Vector2, w: float, color: Color, align := HORIZONTAL
 func _draw() -> void:
 	var g := _graph_rect()
 	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b28"))
-	for level in [0,25,50,75,100]:
+	for level: int in [0,25,50,75,100]:
 		var y := g.end.y-g.size.y*level/100.0
 		var tone := ROSE if level==100 else Color("#40515c")
 		draw_dashed_line(Vector2(g.position.x,y),Vector2(g.end.x,y),tone,1,5)

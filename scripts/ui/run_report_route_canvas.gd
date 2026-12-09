@@ -60,13 +60,15 @@ func _place_captions() -> void:
 		if not Rect2(Vector2.ZERO,size).has_point(at): continue
 		var first: int = visits[id][0]
 		var label := str(replay_keyframes[first].get("label",id))
-		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12,size.x*0.40),21)
+		var icon := _texture_for_node(nodes_by_id_cache.get(id,{}))
+		var extra := 31.0 if icon else 12.0
+		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+extra,size.x*0.40),23)
 		var offsets := [Vector2(18,-dims.y/2),Vector2(-18-dims.x,-dims.y/2),Vector2(-dims.x/2,-18-dims.y),Vector2(-dims.x/2,18)]
 		for offset: Vector2 in offsets:
 			var r := Rect2(at+offset,dims)
 			if not Rect2(Vector2(2,2),size-Vector2(4,4)).encloses(r): continue
 			if used.any(func(other: Rect2): return other.intersects(r)): continue
-			captions.append({"id":id,"rect":r,"label":label})
+			captions.append({"id":id,"rect":r,"label":label,"icon":icon})
 			used.append(r.grow(2))
 			break
 
@@ -96,7 +98,24 @@ func _get_tooltip(at: Vector2) -> String:
 	return "\n".join(lines)
 
 
+func _select_stop(at: Vector2) -> void:
+	var id := _stop_at(at)
+	if id.is_empty(): return
+	var selected: int = visits[id][0]
+	for i: int in visits[id]:
+		if float(replay_keyframes[i].get("progress",0))>replay_progress+0.00001:
+			selected = i
+			break
+	arrival_requested.emit(float(replay_keyframes[selected].get("progress",0)))
+
+
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION: return
+	if event is InputEventScreenTouch and not event.pressed and navigation_drag_active:
+		var moved := end_navigation_drag()
+		if not moved and not event.canceled: _select_stop(event.position)
+		accept_event()
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed and event.double_click and _stop_at(event.position).is_empty():
 			reset_navigation_view()
@@ -104,14 +123,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if not event.pressed and navigation_drag_active:
 			var moved := end_navigation_drag()
-			var id := _stop_at(event.position)
-			if not moved and not id.is_empty():
-				var selected: int = visits[id][0]
-				for i: int in visits[id]:
-					if float(replay_keyframes[i].get("progress",0))>replay_progress+0.00001:
-						selected = i
-						break
-				arrival_requested.emit(float(replay_keyframes[selected].get("progress",0)))
+			if not moved and not event.canceled: _select_stop(event.position)
 			accept_event()
 			return
 	super(event)
@@ -144,7 +156,11 @@ func _draw() -> void:
 		var rect: Rect2 = card.rect
 		draw_rect(rect,Color("#0b1420",0.94))
 		draw_rect(Rect2(rect.position,Vector2(2,rect.size.y)),GOLD)
-		draw_string(ThemeDB.fallback_font,rect.position+Vector2(6,15),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-10,13,Color("#fff1cf"))
+		var text_x := 6.0
+		if card.icon:
+			draw_texture_rect(card.icon,Rect2(rect.position+Vector2(4,2),Vector2(19,19)),false)
+			text_x = 25.0
+		draw_string(ThemeDB.fallback_font,rect.position+Vector2(text_x,16),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-text_x-4,13,Color("#fff1cf"))
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
