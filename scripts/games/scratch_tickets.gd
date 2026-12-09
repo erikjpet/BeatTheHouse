@@ -120,7 +120,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	# Warm the layouts a player can buy before the dispense animation starts.
 	for slot_value in stock:
 		var slot: Dictionary = slot_value
-		if int(slot.get("remaining", 0)) > 0:
+		if not slot.has("product") and int(slot.get("remaining", 0)) > 0:
 			MaskScript.prime(_ticket_type(str(slot.get("type_id", ""))))
 	var result := super.enter(run_state, environment)
 	result["message"] = "The scratcher vending machine hums beside %s's sales counter. The camera tracks the queue. Each second in line adds Heat. Take your order to the inventory mat to scratch it." % _redeemer_label(environment)
@@ -179,6 +179,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var sweep_duration := 0 if reduce_motion else SWEEP_DURATION_MSEC
 	_configure_active_ticket_layout(active_ticket, compact_mode)
 	var result_ready := bool(active_ticket.get("result_ready", false))
+	var cabinet_quote := {} if run_state == null or environment.get("inventory_mat", false) else TicketTrade.winner_quote(run_state)
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
 	var spec := GameModule.surface_spec({
 		"inventory_mat": bool(environment.get("inventory_mat",false)),
@@ -223,6 +224,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_result_summary": _ticket_result_summary(active_ticket),
 		"scratch_result_reason": _ticket_win_reason(active_ticket) if result_ready else "",
 		"scratch_pending_payout": _pending_payout(machine),
+		"cabinet_cashout": int(cabinet_quote.get("gross", 0)),
 		"scratch_current_winnings": _visible_pending_payout(machine),
 		"scratch_active_price": int(active_ticket.get("price", 0)),
 		"scratch_winner_count": _dictionary_array(machine.get("winner_pile", [])).size(),
@@ -377,6 +379,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			var next_state := ui_state.duplicate(true)
 			next_state["scratch_stock_index"] = stock_index
 			next_state["scratch_buy_quantity"] = quantity
+			if slot.has("product"): next_state["scratch_wrapper_key"] = slot.stock_key
 			next_state["scratch_compact_tab"] = "machine"
 			return GameModule.surface_command({
 				"ui_state": next_state,
@@ -620,6 +623,22 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 
 
 func environment_action_command(hook_id: String, action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
+	if hook_id == REDEEM_HOOK_ID and action_id == "cash_cabinet_winners":
+		var quote := TicketTrade.winner_quote(run_state)
+		if quote.copies.is_empty():
+			return {"handled": true, "message": "No unpaid winning tickets."}
+		var heat := TicketTrade.file_paid_winners(run_state, quote, "vending_machine", 0, not _is_practice_environment(environment))
+		var message := "Machine paid $%d for %d winning ticket(s)." % [quote.gross, quote.copies.size()]
+		var deltas := GameModule.empty_result_deltas()
+		deltas.bankroll_delta = quote.gross
+		deltas.suspicion_delta = heat
+		deltas.messages = [message]
+		deltas.story_log = [{"type":"scratch_ticket_redemption", "redeemer":"vending_machine", "game_id":get_id(),
+			"ticket_count":quote.copies.size(), "bankroll_delta":quote.gross, "suspicion_delta":heat}]
+		return {"handled":true, "result":GameModule.build_action_result({"ok":true, "type":"game_action",
+			"source_id":get_id(), "game_id":get_id(), "action_id":action_id, "action_kind":"legal", "stake":0,
+			"environment_id":environment.get("id",""), "won":true, "payout":quote.gross, "bankroll_delta":quote.gross,
+			"suspicion_delta":heat, "deltas":deltas, "message":message})}
 	if hook_id != REDEEM_HOOK_ID or action_id != REDEEM_ACTION_ID:
 		return {"handled": false}
 	return {"handled": true, "result": _resolve_redemption(run_state, environment, rng)}
@@ -795,6 +814,10 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	var total_price := price * quantity
 	if run_state.bankroll < total_price:
 		return _scratch_empty_result(BUY_ACTION, environment, "Not enough cash for this ticket stack.")
+	if slot.has("product"):
+		if ui_state.get("scratch_wrapper_key", "") != slot.stock_key:
+			return _scratch_empty_result(BUY_ACTION, environment, "The shelf has changed. Select the new pack or bundle.")
+		return _vend_wrapper(run_state, environment, machine, stock_index, ui_state, rng)
 	var ticket_type := _ticket_type(str(slot.get("type_id", "")))
 	if ticket_type.is_empty():
 		return _scratch_empty_result(BUY_ACTION, environment, "That ticket type is unavailable.")
@@ -826,6 +849,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	stock[stock_index] = slot
 	machine["stock"] = stock
 	machine["tray_stack"] = tray
+	machine.erase("sealed_dispense")
 	machine["player_pickup_priority"] = true
 	if machine.get("line", "") == "front":
 		machine["line"] = "checkout"
@@ -910,6 +934,39 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	result["scratch_fortune"] = str(first_ticket.get("fortune_tier", ""))
 	result["defer_bankroll_zero_failure"] = true
 	GameModule.apply_result(run_state, result, rng)
+	return result
+
+
+func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, index: int, ui: Dictionary, rng: RngStream) -> Dictionary:
+	var slot: Dictionary = machine.stock[index]
+	var id := "%s/vending/%s/%s" % [run.narrative_flags.get("scratch_run_token", run.seed_text), _machine_identity(environment), slot.stock_key]
+	var cargo: Dictionary = run.narrative_flags.get(CabinetStock.Cargo.CARGO, {})
+	var bag := CabinetStock.wrapper(slot, id, str(environment.get("display_name", "Ticket vending machine")))
+	var price := int(slot.price)
+	bag.purchase_cash = price
+	cargo[id] = bag
+	run.narrative_flags[CabinetStock.Cargo.CARGO] = cargo
+	slot.remaining = 0
+	machine.sealed_dispense = true
+	machine.purchased_count = int(machine.get("purchased_count", 0)) + 1
+	machine.last_ticket_id = id
+	machine.last_dispense_id = id
+	machine.last_dispense_slot = index
+	machine.dispense_started_msec = GameModule.deterministic_time_msec(run, ui)
+	machine.last_dispense_events = _scratch_dispense_events_for_tickets([{"id":id,"display_name":slot.display_name,"face":{"palette":slot.palette}}], index)
+	_write_machine_state(environment, machine, run, false)
+	var message := "%s · $%d. Filed sealed in your bag. Open it on the scratch mat." % [bag.display_name, price]
+	var deltas := GameModule.empty_result_deltas()
+	deltas.bankroll_delta = -price
+	deltas.messages = [message]
+	deltas.story_log = [{"type":"game_action","game_id":get_id(),"action_id":BUY_ACTION,"product":bag.product,
+		"series":bag.series,"cost":price,"bankroll_delta":-price,"environment_id":environment.get("id","")}]
+	var result := GameModule.build_action_result({"ok":true,"type":"game_action","source_id":get_id(),"game_id":get_id(),
+		"action_id":BUY_ACTION,"action_kind":"legal","stake":price,"bankroll_delta":-price,"deltas":deltas,
+		"environment_id":environment.get("id",""),"message":message})
+	result["surface_audio_cue"] = "ticket_dispenser"
+	result["defer_bankroll_zero_failure"] = true
+	GameModule.apply_result(run, result, rng)
 	return result
 
 
@@ -2174,7 +2231,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 	var saw_window := window > last_watched if last_watched >= 0 else crossed_window or window == run.game_clock_minutes
 	if at_cabinet and machine.has("restock_slots") and saw_window:
 		machine["watched_restock"] = window
-		machine["restock_started_msec"] = now_msec
+		if not machine.restock_slots.is_empty(): machine["restock_started_msec"] = now_msec
 		changed = true
 		if int(machine.get("last_restock_stocked_count", 0)) > 0:
 			learn_schedule(run, environment, machine)
@@ -2215,6 +2272,11 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		changed = true
 	if not _vince_first(machine):
 		return changed
+	# Stock is committed at the window. A waiting buyer sees it seated before Vince takes his turn.
+	if at_cabinet and machine.has("restock_started_msec"):
+		var elapsed := now_msec - int(machine.restock_started_msec)
+		if elapsed >= 0 and elapsed < MachineRendererScript.HATCH_MSEC + machine.restock_slots.size() * MachineRendererScript.LOAD_TICKET_MSEC:
+			return changed
 	if environment.get("archetype_id") == VendorTerms.GAS and VendorTerms.trip(run) > run.game_clock_minutes:
 		return changed
 	while delta > 0.000001:
@@ -2223,7 +2285,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 			var index := -1
 			for i in machine.stock.size():
 				var row: Dictionary = machine.stock[i]
-				if int(row.remaining) > 0:
+				if not row.has("product") and int(row.remaining) > 0:
 					index = i
 					break
 			if index == -1:
@@ -2567,7 +2629,7 @@ func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) ->
 	if receipt.is_empty() or receipt == str(ui_state.get("scratch_settled_dispense_id", "")):
 		return false
 	var tray_value: Variant = machine.get("tray_stack", [])
-	if typeof(tray_value) != TYPE_ARRAY or (tray_value as Array).is_empty():
+	if (typeof(tray_value) != TYPE_ARRAY or (tray_value as Array).is_empty()) and not machine.get("sealed_dispense", false):
 		return false
 	var started_msec := int(machine.get("dispense_started_msec", 0))
 	var now_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", started_msec)))
@@ -2656,4 +2718,4 @@ func _scratch_empty_result(action_id: String, environment: Dictionary, message: 
 
 
 func environment_hook_is_recovery(hook_id: String, action_id: String) -> bool:
-	return hook_id == "scratch_ticket_clerk" and action_id in ["", "redeem_scratch_winners"]
+	return hook_id == "scratch_ticket_clerk" and action_id in ["", "redeem_scratch_winners", "cash_cabinet_winners"]

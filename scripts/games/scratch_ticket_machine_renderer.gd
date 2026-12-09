@@ -72,7 +72,7 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 
 static func _loader_elapsed(surface, state: Dictionary) -> int:
 	var started := int(state.get("restock_started_msec", -1))
-	if started < 0 or state.get("scratch_reduce_motion", false): return -1
+	if started < 0 or state.get("restock_slots", []).is_empty() or state.get("scratch_reduce_motion", false): return -1
 	var elapsed := int(surface.surface_simulation_time_msec()) - started
 	var tickets: Array = state.get("restock_slots", [])
 	var duration := HATCH_MSEC + tickets.size() * LOAD_TICKET_MSEC + SEAL_MSEC
@@ -174,10 +174,10 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 	elif int(state.get("restock_event_count", 0)) > 0:
 		caption = "SUPPLY CHECK #%03d" % int(state.restock_event_count)
 		detail = str(state.restock_result)
-	if state.has("sal_gold"):
-		caption = "SAL'S DAILY TICKETS"
+	if state.has("sal_gold") and elapsed < 0:
+		caption = "SAL'S TICKET MACHINE"
 		detail = str(state.get("sal_receipt", ""))
-		if detail.is_empty(): detail = "Unsold tickets clear at the daily reset."
+		if detail.is_empty(): detail = "Supply check every 2 real minutes."
 	var display := Rect2(at, Vector2(334, 45))
 	surface.draw_rect(display.grow(2), Color("#96a19a"))
 	surface.draw_rect(display, Color("#102329"))
@@ -308,7 +308,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var loading: Array = state.get("restock_slots", [])
 	var pending := loading.size() - _landed_count(_loader_elapsed(surface, state), loading.size())
 	var available := maxi(0, int(state.get("scratch_stock_available", 0)) - pending)
-	surface.surface_label_centered("1 TICKET" if available == 1 else "%d TICKETS" % available, Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 12)), 9, C_SOFT)
+	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 12)), 9, C_SOFT)
 	var line := str(state.get("line", ""))
 	var front := line == "front"
 	var vince := bool(state.get("scratch_scalper_present", false))
@@ -318,10 +318,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 		surface.draw_rect(button, C_TEAL, false, 1)
 		surface.surface_label_centered("GOLD", Rect2(button.position, Vector2(button.size.x, 24)), 9, C_WHITE)
 		surface.surface_label_centered(str(state.sal_gold), Rect2(button.position + Vector2(0, 19), Vector2(button.size.x, 30)), 14, C_YELLOW)
-		var legend := Rect2(rect.position + Vector2(4, 150), Vector2(rect.size.x - 8, 65))
-		for n in 3:
-			var hint: String = ["SELECT A ROW", "TAKE TICKET", "FROM TRAY"][n]
-			surface.surface_label_centered(hint, Rect2(legend.position + Vector2(0, n * 15), Vector2(legend.size.x, 14)), 8, C_SOFT)
+		_draw_cash_button(surface, state, Rect2(rect.position + Vector2(5, 150), Vector2(rect.size.x - 10, 32)))
 		return
 	surface.draw_rect(button, Color("#12453e"))
 	surface.draw_rect(button, C_TEAL.lerp(ALARM_AMBER, heat_glow), false, 1.0 + heat_glow)
@@ -343,10 +340,15 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	surface.surface_label_centered("SCRATCH MAT", mat, 10, C_WHITE)
 	surface.surface_add_hit(mat, "open_inventory_scratch", 0)
 	var cash := Rect2(mat.position + Vector2(0, 36), mat.size)
-	var winners := int(state.get("scratch_winner_count", 0))
-	surface.draw_rect(cash, Color("#215640") if winners > 0 else Color("#212b30"))
-	surface.surface_label_centered("CASH WINNERS", cash, 9, C_WHITE if winners > 0 else C_SOFT)
-	if winners > 0:
+	_draw_cash_button(surface, state, cash)
+
+
+static func _draw_cash_button(surface, state: Dictionary, cash: Rect2) -> void:
+	var amount := int(state.get("cabinet_cashout", 0))
+	surface.draw_rect(cash, Color("#215640") if amount > 0 else Color("#212b30"))
+	var label := "CASH WINNERS" if amount <= 0 else "CASH %d GOLD" % amount if state.has("sal_gold") else "CASH $%d" % amount
+	surface.surface_label_centered(label, cash, 9, C_WHITE if amount > 0 else C_SOFT)
+	if amount > 0:
 		surface.draw_rect(cash, C_TEAL, false, 1)
 		surface.surface_add_hit(cash, "cash_in_tickets", 0)
 
@@ -371,8 +373,9 @@ static func _draw_delivery_mechanism(surface, state: Dictionary, machine_rect: R
 	if event.is_empty():
 		return
 	var local_msec := elapsed_msec - int(event.get("start_msec", 0))
-	var slot := clampi(int(event.get("slot", 0)), 0, 6)
-	var row_height := (glass.size.y - 8.0) / 7.0
+	var rows := maxi(1, state.get("scratch_stock", []).size())
+	var slot := clampi(int(event.get("slot", 0)), 0, rows - 1)
+	var row_height := (glass.size.y - 8.0) / rows
 	var pickup_y := glass.position.y + 4.0 + (float(slot) + 0.5) * row_height
 	var parked_y := bay.position.y + 4.0
 	var lift_arrive := maxi(1, int(event.get("lift_arrive_msec", 470)))
@@ -472,9 +475,9 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 	var accent := Color(str(palette.get("accent", "#ef3156")))
 	var trim := Color(str(palette.get("trim", "#f5c843")))
 	var remaining := int(slot.get("remaining", 0))
-	var sold_out := remaining <= 0
 	var feeding := mini(remaining, incoming)
 	var on_shelf := remaining - feeding
+	var sold_out := on_shelf <= 0
 	var hovered := bool(surface.surface_region_hovered("scratch_buy", action_index))
 	surface.draw_rect(rect, Color("#112233") if not hovered else Color("#19394d"))
 	surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.56 if hovered else 0.28), false, 1)
@@ -484,13 +487,16 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 	surface.draw_rect(Rect2(ticket.position, Vector2(ticket.size.x, maxf(6.0, ticket.size.y * 0.30))), Color(accent.r, accent.g, accent.b, 0.36 if on_shelf == 0 else 1.0))
 	for mark in range(3):
 		surface.draw_circle(ticket.position + Vector2(8 + mark * 9, ticket.size.y * 0.70), 1.8, Color(trim.r, trim.g, trim.b, 0.30 if sold_out else 0.84))
-	surface.surface_label(_stock_label(slot) + " · " + Edition.of(slot), rect.position + Vector2(43, 12), 8, C_WHITE)
+	if slot.has("product"):
+		var seam := ticket.end - Vector2(5, 2)
+		surface.draw_line(seam, Vector2(seam.x, ticket.position.y + 2), ink, 2)
+	surface.surface_label(_stock_label(slot) + " · " + Edition.of(slot), rect.position + Vector2(42, 9), 8, C_WHITE)
 	var stock_label := "OUT" if sold_out else "$%d  %d LEFT" % [int(slot.get("price", 1)), on_shelf]
 	if slot.get("gold_price", false) and not sold_out:
 		stock_label = "%d GOLD  ·  %d LEFT" % [int(slot.price), on_shelf]
 	if feeding > 0:
-		stock_label = "$%d  %d + %d LOADING" % [int(slot.get("price", 1)), on_shelf, feeding]
-	surface.surface_label(stock_label, rect.position + Vector2(43, 25), 8, C_PINK if sold_out else C_SOFT)
+		stock_label = "%d + %d LOADING" % [on_shelf, feeding]
+	surface.surface_label(stock_label, rect.position + Vector2(42, rect.size.y - 1), 8, C_PINK if sold_out else C_SOFT)
 	var select := Rect2(rect.end - Vector2(22, rect.size.y - 4), Vector2(18, rect.size.y - 8))
 	surface.draw_rect(select, Color("#43131b") if sold_out else Color("#126544"))
 	surface.draw_rect(select, C_PINK if sold_out else Color("#62e3a2"), false, 1 if not hovered else 2)
@@ -499,7 +505,7 @@ static func _paint_stock_row(surface, slot: Dictionary, rect: Rect2, display_ind
 		surface.draw_rect(rect, C_TEAL, false, 2)
 	if not sold_out and not slot.get("blocked", false):
 		surface.surface_add_hit(rect, "scratch_buy", action_index)
-		for quantity in range(2, mini(3, remaining) + 1):
+		for quantity in range(2, 1 if slot.get("gold_price", false) else mini(3, on_shelf) + 1):
 			var quantity_rect := Rect2(rect.position + Vector2(rect.size.x - 50.0 - float(quantity - 2) * 25.0, rect.size.y - 15.0), Vector2(23, 14))
 			surface.draw_rect(quantity_rect, Color("#1d4734"))
 			surface.draw_rect(quantity_rect, Color("#62e3a2"), false, 1)
@@ -549,6 +555,8 @@ static func _mechanism_bay_rect(machine_rect: Rect2) -> Rect2:
 
 
 static func _stock_label(slot: Dictionary) -> String:
+	if slot.has("product"):
+		return str(slot.display_name).to_upper()
 	match str(slot.get("type_id", "")):
 		"crossword_corner": return "CROSSWORD"
 		"high_roller_holdem": return "HIGH ROLLER"

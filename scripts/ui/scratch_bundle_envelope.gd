@@ -79,5 +79,6 @@ static func draw(c: CanvasItem, rect: Rect2, series: String, lift: float, opacit
 		c.draw_circle(seal, radius, Color("#9a4137", opacity))
 		c.draw_arc(seal, radius * 0.68, 0, TAU, 16, Color("#f0c081", opacity), line, true)
 		var die := radius * 0.45
-		c.draw_colored_polygon(PackedVector2Array([seal + Vector2.UP * die, seal + Vector2.RIGHT * die * 0.68,
-			seal + Vector2.DOWN * die, seal + Vector2.LEFT * die * 0.68]), Color("#f0c081", opacity))
+		if die >= 0.5:
+			c.draw_colored_polygon(PackedVector2Array([seal + Vector2.UP * die, seal + Vector2.RIGHT * die * 0.68,
+				seal + Vector2.DOWN * die, seal + Vector2.LEFT * die * 0.68]), Color("#f0c081", opacity))

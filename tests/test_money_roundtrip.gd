@@ -659,7 +659,8 @@ func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: 
 	canvas._activate_surface_at_position(position, false)
 	await _tick()
 	if not expected.get("ok", false) or int(expected.get("suspicion_delta", 0)) <= 0 \
-			or app.last_hook_result != expected or run.suspicion_level() != reference.suspicion_level() \
+			or not app.last_hook_result.get("ok", false) or app.last_hook_result.bankroll_delta != expected.bankroll_delta \
+			or app.last_hook_result.suspicion_delta != expected.suspicion_delta or run.suspicion_level() != reference.suspicion_level() \
 			or run.bankroll != reference.bankroll or run.grand_casino_chips != reference.grand_casino_chips \
 			or run.current_environment.turns != reference.current_environment.turns:
 		_fail(game_id, "machine redemption differed from the cashier's payout, Heat, or turn cost")

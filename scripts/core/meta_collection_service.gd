@@ -570,11 +570,72 @@ func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
 	return {"ok": true, "gold": total, "message": "Paid %d gold · Balance %d gold" % [total, _store.gold_balance]}
 
 
+func sal_machine_window() -> int:
+	return SalPrints.machine_window(int(Time.get_unix_time_from_system()), ticket_shelf().profile_namespace)
+
+
+func sal_machine_state() -> Dictionary:
+	var shelf := ticket_shelf()
+	var previous: Dictionary = shelf.get(SalPrints.MACHINE, {})
+	var machine := SalPrints.advance_machine(shelf, sal_machine_window())
+	if is_same(machine, previous): return previous
+	shelf[SalPrints.MACHINE] = machine
+	if save() != OK:
+		ticket_shelf()[SalPrints.MACHINE] = previous
+		return {}
+	return ticket_shelf()[SalPrints.MACHINE]
+
+
+func _vend_sal_stock(id: String) -> Dictionary:
+	var machine := sal_machine_state()
+	var shelf := ticket_shelf()
+	for index in machine.get("stock", []).size():
+		var row: Dictionary = machine.stock[index]
+		if int(row.remaining) < 1: continue
+		var offer := SalPrints.machine_offer(shelf, row, index)
+		if offer.id != id: continue
+		if int(_store.gold_balance) < int(offer.gold):
+			return {"ok":false, "message":"You need %d gold." % offer.gold}
+		if not row.has("product") and TicketCollection.loose_count(shelf) >= ticket_capacity():
+			return {"ok":false, "message":"Your ticket box is full."}
+		var before := snapshot()
+		var item: Dictionary
+		var where: String
+		if row.has("product"):
+			var bag := SalPrints.Cabinet.wrapper(row, id, SalPrints.LABELS[SalPrints.MACHINE])
+			bag.purchase_gold = offer.gold
+			item = grant_bag(bag.bagdef_id, id, bag)
+			where = "Bag Shelf"
+		else:
+			item = SalPrints.mint(offer, SalPrints.MACHINE)
+			TicketCollection.remember(shelf, id, item)
+			row.next_serial = int(row.next_serial) + 1
+			where = "ticket box"
+		row.remaining = int(row.remaining) - 1
+		_store.gold_balance = int(_store.gold_balance) - int(offer.gold)
+		if save() != OK:
+			_store = before
+			_rebuild_owned_instance_index()
+			_state_revision += 1
+			return {"ok":false, "message":"Could not save your purchase."}
+		gold_delta_applied.emit(-int(offer.gold))
+		return {"ok":true, "item":item, "message":"%s filed in your %s." % [item.display_name, where]}
+	return {"ok":false, "message":"That copy is no longer in the machine."}
+
+
 func sal_print_offers(shop: String) -> Array[Dictionary]:
+	if shop == SalPrints.MACHINE:
+		var offers: Array[Dictionary] = []
+		var stock: Array = sal_machine_state().get("stock", [])
+		for i in stock.size():
+			if stock[i].remaining > 0:
+				offers.append(SalPrints.machine_offer(ticket_shelf(), stock[i], i))
+		return offers
 	return SalPrints.offers(ticket_shelf(), shop, SalPrints.today())
 
 
 func take_sal_print(shop: String, offer_id: String, trade_id := "") -> Dictionary:
+	if shop == SalPrints.MACHINE: return _vend_sal_stock(offer_id) if trade_id.is_empty() else {"ok":false, "message":"The machine takes gold."}
 	var shelf := ticket_shelf()
 	var offer := {}
 	for row in sal_print_offers(shop):
@@ -582,34 +643,23 @@ func take_sal_print(shop: String, offer_id: String, trade_id := "") -> Dictionar
 			offer = row
 			break
 	if offer.is_empty(): return {"ok": false, "message": "That ticket is gone. Check the current stock."}
-	var cost := 0
-	if shop == SalPrints.TABLE:
-		if not SalPrints.tradeable(shelf, trade_id, offer.face_price):
-			return {"ok": false, "message": "Choose an untouched ticket in your hand with enough face value."}
-	else:
-		cost = int(offer.gold)
-		if not trade_id.is_empty() or int(_store.gold_balance) < cost:
-			return {"ok": false, "message": "You need %d gold for this ticket." % cost}
-		if TicketCollection.loose_count(shelf) >= ticket_capacity():
-			return {"ok": false, "message": "Your ticket box is full. File a ticket to make room."}
+	if not SalPrints.tradeable(shelf, trade_id, offer.face_price):
+		return {"ok": false, "message": "Choose an untouched ticket in your hand with enough face value."}
 	var before := snapshot()
 	var ticket := SalPrints.mint(offer, shop)
-	if shop == SalPrints.TABLE:
-		shelf.hand_tickets.erase(trade_id)
-		shelf.copies.erase(trade_id)
+	shelf.hand_tickets.erase(trade_id)
+	shelf.copies.erase(trade_id)
 	var ledger: Dictionary = shelf.get(shop, {})
 	if int(ledger.get("period", -1)) != offer.period:
 		ledger = {"period": offer.period, "taken": []}
 	ledger.taken.append(str(offer.slot))
 	shelf[shop] = ledger
 	TicketCollection.remember(shelf, offer_id, ticket)
-	_store.gold_balance = int(_store.gold_balance) - cost
 	if save() != OK:
 		_store = before
 		_rebuild_owned_instance_index()
 		_state_revision += 1
 		return {"ok": false, "message": "Could not save. Your gold, tickets and Sal's stock are unchanged."}
-	if cost > 0: gold_delta_applied.emit(-cost)
 	return {"ok": true, "message": "%s is in your home ticket box." % TicketCollection.Trade.label(ticket)}
 
 

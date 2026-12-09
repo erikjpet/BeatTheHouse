@@ -136,14 +136,24 @@ static func take(run: RunState, id: String) -> Dictionary:
 static func vince_cash_quote(run: RunState) -> Dictionary:
 	if not Terms.at_table(run) or Terms.trip(run) >= 0:
 		return {}
+	return winner_quote(run, VINCE_REDEMPTION_FEE)
+
+
+static func _winner_receipt(pile: Dictionary, index: int) -> Dictionary:
+	var ticket: Dictionary = pile.winner_pile[index]
+	if not str(ticket.get("id", "")).is_empty(): return ticket
+	# Looking at a cabinet must not modify a legacy receipt in the player's save.
+	var receipt := ticket.duplicate(false)
+	receipt.id = "%s/receipt/%d" % [pile.origin_key, int(pile.get("redeemed_count", 0)) + index]
+	return receipt
+
+
+static func winner_quote(run: RunState, fee_per_ticket := 0) -> Dictionary:
 	var filed := {}
 	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets", {}).values():
 		var winners: Array = pile.get("winner_pile", [])
 		for index in winners.size():
-			var ticket: Dictionary = winners[index]
-			if str(ticket.get("id", "")).is_empty():
-				# Older receipts use the same identity the shop counter assigns.
-				ticket["id"] = "%s/receipt/%d" % [pile.origin_key, int(pile.get("redeemed_count", 0)) + index]
+			var ticket := _winner_receipt(pile, index)
 			filed[copy_key(run, ticket)] = ticket
 	var wallet: Dictionary = run.narrative_flags.get(WALLET, {})
 	for id in wallet:
@@ -162,13 +172,13 @@ static func vince_cash_quote(run: RunState) -> Dictionary:
 		var prize := int(ticket.get("payout", 0))
 		if ticket.get("paid", false) or run.narrative_flags.get(Wallet.FILED, {}).has(id) or prize <= 0:
 			continue
-		if prize <= VINCE_REDEMPTION_FEE:
+		if prize <= fee_per_ticket:
 			small += 1
 			continue
 		copies[id] = ticket
 		amounts.append([id, prize])
 		gross += prize
-	var fee := copies.size() * VINCE_REDEMPTION_FEE
+	var fee := copies.size() * fee_per_ticket
 	return {"copies":copies, "gross":gross, "fee":fee, "net":gross-fee, "small":small,
 		"token":JSON.stringify(amounts).sha256_text()}
 
@@ -177,10 +187,23 @@ static func cash_with_vince(run: RunState, token: String) -> String:
 	var quote := vince_cash_quote(run)
 	if quote.is_empty() or quote.copies.is_empty() or quote.token != token:
 		return "Let me count those winners again."
+	var heat := file_paid_winners(run, quote, "vince", VINCE_REDEMPTION_FEE)
+	run.change_bankroll(quote.net)
+	if heat > 0:
+		run.add_suspicion("scratch_ticket_redemption", heat)
+	run.log_story({"type":"scratch_ticket_redemption", "game_id":"scratch_tickets", "redeemer":"vince",
+		"ticket_count":quote.copies.size(), "bankroll_delta":quote.net, "fee":quote.fee, "suspicion_delta":heat})
+	return "Here’s your $%d. I took $%d in fees." % [quote.net, quote.fee]
+
+
+static func file_paid_winners(run: RunState, quote: Dictionary, redeemer: String, fee_per_ticket := 0, record_public_wins := true) -> int:
 	var origins: Dictionary = run.portable_ticket_piles.get("scratch_tickets", {})
 	for pile: Dictionary in origins.values():
 		var winners: Array = pile.get("winner_pile", [])
-		var remaining := winners.filter(func(ticket: Dictionary): return not quote.copies.has(copy_key(run, ticket)))
+		var remaining := []
+		for index in winners.size():
+			var ticket := _winner_receipt(pile, index)
+			if not quote.copies.has(copy_key(run, ticket)): remaining.append(ticket)
 		if remaining.size() == winners.size():
 			continue
 		pile["winner_pile"] = remaining
@@ -193,19 +216,14 @@ static func cash_with_vince(run: RunState, token: String) -> String:
 	for winner: Dictionary in quote.copies.values():
 		var receipt := winner.duplicate(true)
 		var prize := int(receipt.payout)
-		receipt.merge({"settled":true, "paid":true, "redeemed_by":"vince", "redemption_fee":VINCE_REDEMPTION_FEE,
-			"redeemed_cash":prize-VINCE_REDEMPTION_FEE}, true)
+		receipt.merge({"settled":true, "paid":true, "redeemed_by":redeemer, "redemption_fee":fee_per_ticket,
+			"redeemed_cash":prize-fee_per_ticket}, true)
 		pocket(run, receipt)
-		if prize >= 10 * maxi(1, int(receipt.get("price", 1))):
+		if record_public_wins and prize >= 10 * maxi(1, int(receipt.get("price", 1))):
 			Market.record_public_win(run, receipt.type_id)
 		if prize >= BIG_WIN_THRESHOLD:
 			heat += 4
-	run.change_bankroll(quote.net)
-	if heat > 0:
-		run.add_suspicion("scratch_ticket_redemption", heat)
-	run.log_story({"type":"scratch_ticket_redemption", "game_id":"scratch_tickets", "redeemer":"vince",
-		"ticket_count":quote.copies.size(), "bankroll_delta":quote.net, "fee":quote.fee, "suspicion_delta":heat})
-	return "Here’s your $%d. I took $%d in fees." % [quote.net, quote.fee]
+	return heat
 
 
 static func lot(run: RunState, ticket: Dictionary) -> void:

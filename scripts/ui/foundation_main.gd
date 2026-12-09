@@ -119,7 +119,7 @@ const AUTOSAVE_RETRY_MAX_MSEC := 30000
 const AUTOSAVE_TRANSIENT_RETRY_LIMIT := 5
 # Environment time is continuous: one in-game hour passes every 40 real
 # seconds while the player is on an active, unpaused run surface.
-const GAME_CLOCK_REAL_SECONDS_PER_GAME_HOUR := 40.0
+const GAME_CLOCK_REAL_SECONDS_PER_GAME_HOUR := RunState.REAL_SECONDS_PER_GAME_HOUR
 const GAME_CLOCK_MINUTES_PER_REAL_SECOND := 60.0 / GAME_CLOCK_REAL_SECONDS_PER_GAME_HOUR
 const WEB_STORED_GRAND_CASINO_RUNTIME_INTERVAL_MSEC := 1500
 const TRAVEL_CLOCK_MINUTES_PER_BLOCK := 6
@@ -2526,7 +2526,8 @@ func _on_game_surface_action(action: String, index: int, confirm_requested: bool
 		var game_id := current_game.get_id()
 		if current_screen == SCREEN_GAME and TICKET_CASHIERS.has(game_id):
 			var cashier: Dictionary = TICKET_CASHIERS[game_id]
-			use_game_environment_hook(game_id, cashier.hook_id, cashier.action_id, true)
+			var action_id := "cash_cabinet_winners" if game_id == "scratch_tickets" else str(cashier.action_id)
+			use_game_environment_hook(game_id, cashier.hook_id, action_id, true)
 		return
 	if _guard_player_input_route(false, action):
 		return
