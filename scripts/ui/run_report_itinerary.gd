@@ -7,7 +7,6 @@ const MINT := Color("#85e8cd")
 const GOLD := Color("#edc277")
 const IVORY := Color("#fff0ce")
 const HEADER_HEIGHT := 25
-const ROW_HEIGHT := 36
 
 var frames: Array = []
 var dwell_minutes := {}
@@ -42,8 +41,13 @@ func install(timeline: Dictionary) -> void:
 	queue_redraw()
 
 
+func _row_height() -> int:
+	var visible_goal := clampi(frames.size(), 1, 6)
+	return clampi(floori((size.y - HEADER_HEIGHT - 2) / visible_goal), 29, 36)
+
+
 func _capacity() -> int:
-	return maxi(1, floori((size.y - HEADER_HEIGHT - 2) / float(ROW_HEIGHT)))
+	return maxi(1, floori((size.y - HEADER_HEIGHT - 2) / _row_height()))
 
 
 func set_visit(index: int, force := false) -> void:
@@ -73,7 +77,7 @@ func _detail(index: int) -> String:
 
 
 func _row_at(y: float) -> int:
-	var row := floori((y - HEADER_HEIGHT) / ROW_HEIGHT)
+	var row := floori((y - HEADER_HEIGHT) / _row_height())
 	var index := first + row
 	return index if row >= 0 and row < _capacity() and index < frames.size() else -1
 
@@ -109,7 +113,7 @@ func _gui_input(event: InputEvent) -> void:
 		if absf(distance) > 8:
 			touch_scrolled = true
 		if touch_scrolled:
-			_scroll_to(touch_first + roundi(distance / ROW_HEIGHT))
+			_scroll_to(touch_first + roundi(distance / _row_height()))
 	elif event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	elif event is InputEventMouseButton and event.pressed:
@@ -144,14 +148,14 @@ func _draw() -> void:
 	for index in range(first, mini(frames.size(), first + _capacity())):
 		var row := index - first
 		var opacity := smoothstep(row * 0.05, 0.37 + row * 0.05, exposure)
-		var y := HEADER_HEIGHT + row * ROW_HEIGHT + (1 - opacity) * 6
+		var y := HEADER_HEIGHT + row * _row_height() + (1 - opacity) * 6
 		var tint := MINT if index == selected else IVORY
 		if index == selected:
-			draw_rect(Rect2(4, y, size.x - 8, 33), Color("#23423e"))
-			draw_rect(Rect2(4, y, 2, 33), MINT)
+			draw_rect(Rect2(4, y, size.x - 8, _row_height() - 2), Color("#23423e"))
+			draw_rect(Rect2(4, y, 2, _row_height() - 2), MINT)
 		draw_string(font, Vector2(10, y + 14), "%02d" % (index + 1), HORIZONTAL_ALIGNMENT_LEFT, 22, 12, Color(GOLD, opacity))
 		draw_string(font, Vector2(35, y + 14), str(frames[index].get("label", "Stop")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 39, 14, Color(tint, opacity))
 		var detail := _detail(index).replace("Day ", "D") if size.x < 170 else _detail(index)
-		draw_string(font, Vector2(35, y + 29), detail, HORIZONTAL_ALIGNMENT_LEFT, size.x - 39, 11, Color("#c1cbc0", opacity))
+		draw_string(font, Vector2(35, y + mini(29, _row_height() - 2)), detail, HORIZONTAL_ALIGNMENT_LEFT, size.x - 39, 11, Color("#c1cbc0", opacity))
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1), GOLD, false, 1)
