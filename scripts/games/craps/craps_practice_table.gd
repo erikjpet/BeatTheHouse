@@ -67,7 +67,9 @@ static func draw(surface, state: Dictionary) -> void:
 	var path: Dictionary = roll.get("throw_trajectory", {})
 	var lanes: Array = path.get("die_a", [])
 	var lateral := float(lanes[2].x) - 426.0 if lanes.size() > 2 else 0.0
-	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence))
+	var grip: Array = roll.get("release_point", [])
+	var released_from := Vector2(float(grip[0]), float(grip[1])) if grip.size() == 2 else Vector2.INF
+	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence), released_from)
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#111918"))
 	_draw_room(surface, state, progress, shooter)
 	_draw_cast(surface, state, shooter)
@@ -175,7 +177,10 @@ static func _draw_felt(surface, state: Dictionary, point: int, progress: float) 
 	for row: Dictionary in state.working_bet_rows:
 		working[row.id] = int(row.stake)
 	if progress < LAND and not working.has("pass_line"):
-		working["pass_line"] = int(state.last_returned_stake)
+		for result: Dictionary in state.last_result.get("bet_results", []):
+			if result.label == "Pass Line":
+				working["pass_line"] = int(result.stake)
+				break
 	var focused := {}
 	var hint := ""
 	_draw_end_rails(surface)
@@ -192,13 +197,21 @@ static func _draw_felt(surface, state: Dictionary, point: int, progress: float) 
 		var on: bool = point > 0 and point == cell.number
 		var draft := int(state.craps_pending_bets.get(id, 0))
 		var live := int(working.get(id, 0))
-		var offer_pass := id == "pass_line" and mode != 3 and not practice.quick and not state.interaction_locked and can_bet and state.craps_pending_bets.is_empty()
+		var offer_pass: bool = id == "pass_line" and mode != 3 and not practice.quick and not state.interaction_locked and can_bet and state.craps_pending_bets.is_empty()
 		if highlighted or offer_pass:
 			surface.draw_rect(rect, Color("#8ecd9933") if highlighted else Color("#d1ce811e"))
 		elif cell.end == -1:
 			surface.draw_rect(rect, Color("#52745124"))
 		surface.draw_rect(rect, GOLD if on or highlighted or offer_pass else MARK, false, 1.4 if highlighted or offer_pass else 1)
 		_draw_print(surface, cell, mode, on)
+		if mode != 3 and cell.end == 0 and cell.number > 0:
+			var migrated := int(working.get("come_%d" % int(cell.number), 0))
+			var against := int(working.get("dont_come_%d" % int(cell.number), 0))
+			if migrated + against > 0:
+				var slip := Rect2(rect.position + Vector2(1, 27), Vector2(rect.size.x - 2, 11))
+				surface.draw_rect(slip, Color("#233b30"))
+				var amounts := ("C%d" % migrated if migrated > 0 else "") + (" D%d" % against if against > 0 else "")
+				surface.surface_label_centered_plain(amounts.strip_edges(), slip, 8, TURQUOISE)
 		if cell.end <= 0 and not str(cell.label).is_empty() and draft + live > 0:
 			var chip_center := rect.end - Vector2(12, rect.size.y * 0.5 + 1)
 			_chip_stack(surface, chip_center, draft + live, GOLD if live > 0 else TURQUOISE, 1.0, 8)
@@ -225,10 +238,12 @@ static func _draw_print(surface, cell: Dictionary, mode: int, on: bool) -> void:
 		return
 	if id == "field":
 		surface.surface_label_centered_plain("FIELD", Rect2(rect.position, Vector2(rect.size.x, 19)), 13, INK)
-		var line := Rect2(rect.position + Vector2(0, 17), Vector2(rect.size.x, 20))
-		surface.surface_label_centered_plain("2     3    4    9    10    11     12", line, 11, MUTED)
-		for x in [23.0, 175.0]:
-			surface.draw_circle(rect.position + Vector2(x, 27), 8, Color("#c0cba5a0"), false, 1.0, true)
+		var field := [2, 3, 4, 9, 10, 11, 12]
+		for i in field.size():
+			var center := rect.position + Vector2(20 + i * 26, 27)
+			if i == 0 or i == field.size() - 1:
+				surface.draw_circle(center, 8, Color("#c0cba5a0"), false, 1.0, true)
+			surface.surface_label_centered_plain(str(field[i]), Rect2(center - Vector2(12, 9), Vector2(24, 18)), 11, MUTED)
 		return
 	if id == "dont_come":
 		surface.surface_label_centered_plain("DON'T", Rect2(rect.position + Vector2(0, 5), Vector2(rect.size.x, 12)), 8, INK)
@@ -299,7 +314,7 @@ static func _paint_shooter(surface, state: Dictionary, progress: float, shooter:
 	if reach:
 		hand = Motion.hand(shot, progress)
 	elif player and dragging.is_finite():
-		hand = dragging.clamp(Vector2(55, 236), Vector2(207, 365))
+		hand = Motion.grip(dragging)
 	var shoulder := Motion.PLAYER_FOOT + Vector2(17, -44) if player else Vector2(Motion.seat_x(seat + 1, cast.size()) + 18 * side, 90)
 	var elbow := shoulder.lerp(hand, 0.52) + Vector2(-8 * side, 8 if player else 4)
 	var sleeve := Color("#25202b")
@@ -324,10 +339,11 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 		else:
 			surface.surface_add_table_pointer_hit(rect, "craps_practice_toss")
 	if drag.is_finite():
-		hand = drag.clamp(Vector2(55, 236), Vector2(207, 365))
+		hand = Motion.grip(drag)
 	if progress >= 1.0 or dice.size() != 2:
 		for i in 2:
-			_die(surface, hand + Vector2(-8 + i * 16, 0), [3, 5][i], Vector2(0.67, 0.55), -0.1 + i * 0.23, 0.0, armed)
+			var face: int = int(dice[i]) if dice.size() == 2 and not armed else 3 + i * 2
+			_die(surface, hand + Vector2(-8 + i * 16, 0), face, Vector2(0.67, 0.55), -0.14 + i * 0.28, 0.0, armed)
 		return
 	var style: Array = shot.style
 	var holding := progress < float(style[1])

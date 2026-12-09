@@ -37,19 +37,26 @@ static func direction(shooter: Dictionary, seats: int) -> float:
 	return 1.0 if seat < 0 or seat_x(seat + 1, seats) < 346.0 else -1.0
 
 
-static func build(shooter: Dictionary, seats: int, lateral: float, sequence: int) -> Dictionary:
+static func grip(position: Vector2) -> Vector2:
+	return position.clamp(Vector2(58, 294), Vector2(207, 365))
+
+
+static func build(shooter: Dictionary, seats: int, lateral: float, sequence: int, released_from := Vector2.INF) -> Dictionary:
 	var style := habit(shooter)
 	var side := direction(shooter, seats)
 	var from := ready_hand(shooter, seats)
 	var variation := float(posmod(sequence * 7, 11) - 5)
 	var player := int(shooter.get("seat", -1)) < 0
-	var launch := from + Vector2(39.0 * side, -23.0 if player else 37.0)
+	var dragged := player and released_from.is_finite()
+	if dragged:
+		from = grip(released_from)
+	var launch := from + (Vector2(17 * side, -9) if dragged else Vector2(39.0 * side, -23.0 if player else 37.0))
 	var wall := Vector2(634.0 if side > 0 else 53.0, 198.0 + lateral * 0.36 + variation * 3.1)
 	return {
 		"style": style, "side": side, "start": from, "launch": launch, "wall": wall,
 		"bounce": wall + Vector2(-side * (68.0 + variation * 3.0), 27),
 		"rest": wall + Vector2(-side * (112.0 + variation * 5.0), 49),
-		"player": player, "variation": variation,
+		"dragged": dragged, "return_hand": ready_hand(shooter, seats),
 	}
 
 
@@ -59,11 +66,13 @@ static func hand(shot: Dictionary, progress: float) -> Vector2:
 	var from: Vector2 = shot.start
 	var launch: Vector2 = shot.launch
 	if progress < release:
+		if shot.dragged:
+			return from.lerp(launch, smoothstep(0, release, progress))
 		var windup := from - Vector2(float(shot.side) * (10.0 + float(style[4]) * 0.29), 8)
 		if progress < release * 0.43:
 			return from.lerp(windup, smoothstep(0.0, release * 0.43, progress))
 		return windup.lerp(launch, smoothstep(release * 0.43, release, progress))
-	return launch.lerp(from, smoothstep(release + 0.05, release + 0.27, progress))
+	return launch.lerp(shot.return_hand, smoothstep(release + 0.05, release + 0.27, progress))
 
 
 static func die_pose(shot: Dictionary, progress: float, index: int) -> Dictionary:

@@ -11,7 +11,16 @@ const PROP_ROWS := [
 ]
 
 
+static var _printed: Dictionary = {}
+
+
 static func cells(mode: int) -> Array[Dictionary]:
+	if not _printed.has(mode):
+		_printed[mode] = _build_cells(mode)
+	return _printed[mode]
+
+
+static func _build_cells(mode: int) -> Array[Dictionary]:
 	var layout: Array[Dictionary] = []
 	for end in 2:
 		var x := 53.0 if end == 0 else 436.0
@@ -38,8 +47,10 @@ static func cells(mode: int) -> Array[Dictionary]:
 		layout.append(_cell("pass_odds" if mode == 3 else "pass_line", "Pass Odds" if mode == 3 else "PASS LINE", Rect2(line_x, 293, 164, 28), end))
 		# The line bets wrap around the caps. The straight sections are also the
 		# keyboard targets so focus never has to pass through duplicate stops.
-		var edge := x - 12 if end == 0 else x + 198
-		layout.append(_cell("pass_line", "", Rect2(edge, 191, 12, 117), end))
+		var edge := x - 12 if end == 0 else x + 204
+		var bar := x - 6 if end == 0 else x + 198
+		layout.append(_cell("pass_line", "", Rect2(edge, 191, 6, 117), end))
+		layout.append(_cell("dont_pass", "", Rect2(bar, 213, 6, 95), end))
 	var y := 173.0
 	for row_index in PROP_ROWS.size():
 		var row: Array = PROP_ROWS[row_index]

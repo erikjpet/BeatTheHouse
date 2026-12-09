@@ -69,6 +69,7 @@ func _run() -> void:
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
 	_expect(str(_state().last_roll.shooter.id) == "player", "The player stays the recorded shooter for the entire throw")
+	_expect(_state().last_roll.release_point.size() == 2, "A manual throw carries its release location into the animation")
 	var drag_after_roll: Vector2 = _state().craps_dice_drag
 	_expect(not drag_after_roll.is_finite(), "A completed throw clears the drag position and returns the dice to reach")
 	_expect(app.run_state.closing_time_status().is_empty(), "Practice cannot inherit live closing-time eviction")

@@ -664,6 +664,7 @@ func _practice_pointer(action: String, index: int, phase: String, position: Vect
 			patch["craps_dice_drag"] = Vector2.INF
 			if phase == "end" and position.y < origin.y - 18 and origin.distance_to(position) > 32:
 				session["craps_throw_vector"] = position - origin
+				session["craps_release_point"] = [position.x, position.y]
 				return surface_action_command(THROW_ACTION, -1, false, session, run, environment)
 	else:
 		return {"handled": false}
@@ -803,6 +804,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	if is_table_practice(environment):
 		last_roll["shooter"] = shooter_before.duplicate()
 		last_roll["shot_action"] = action_id
+		last_roll["release_point"] = _array(ui_state.get("craps_release_point", [])).duplicate()
 	table["last_roll"] = last_roll
 	var history := _dictionary_array(table.get("roll_history", []))
 	history.append(last_roll.duplicate(true))
@@ -929,7 +931,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	next_ui_state["craps_pending_bets"] = {}
 	next_ui_state["craps_pending_history"] = []
 	next_ui_state.erase("craps_last_pending_id")
-	for key in ["craps_throw_vector", "craps_throw_origin", "craps_throw_position"]:
+	for key in ["craps_throw_vector", "craps_throw_origin", "craps_throw_position", "craps_release_point"]:
 		next_ui_state.erase(key)
 	next_ui_state.erase("_host_wager_funding")
 	result["ui_state"] = next_ui_state
