@@ -504,7 +504,8 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 			)
 		"craps_felt_state":
 			var reduced := bool(surface_state.get("reduce_motion", false))
-			var beats := [["rest", 0.04]] if reduced else [["release", 0.06], ["rail", 0.55], ["felt", 0.83], ["rest", 1.13]]
+			var times: Array = surface_state.get("craps_contact_times", [0.16, 0.55, 0.83, 1.13])
+			var beats := [["rest", 0.04]] if reduced else [["release", times[0]], ["rail", times[1]], ["felt", times[2]], ["rest", times[3]]]
 			var chip_beat := 0.12 if reduced else 1.24
 			if int(surface_state.get("last_payout", 0)) > 0:
 				beats.append(["payout", chip_beat])

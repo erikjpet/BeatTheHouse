@@ -1,6 +1,8 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const Felt := preload("res://scripts/games/craps/craps_felt_layout.gd")
+const Motion := preload("res://scripts/games/craps/craps_shooter_motion.gd")
 var app: FoundationMain
 var failures := 0
 
@@ -38,6 +40,7 @@ func _run() -> void:
 	var prep_cash := app.run_state.bankroll
 	var opening_funds := _funds(app.run_state)
 	_expect(bool(state.reduce_motion) == reduce, "The requested motion accessibility mode reaches the tabletop")
+	_check_layout(state)
 	var start_roll := _rolls()
 	for index in practice.actors.size():
 		await _click("craps_practice_talk", index)
@@ -48,6 +51,16 @@ func _run() -> void:
 	var chip: int = state.chip_denominations.find(5)
 	var pass_line: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
 	_expect(chip >= 0 and pass_line >= 0, "The starter table offers a 5-chip Pass Line")
+	var hard_six: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "hard_6")
+	await _click("craps_bet", hard_six)
+	_expect(int(_state().craps_pending_bets.get("hard_6", 0)) > 0, "The central hardways grid takes a wager without changing views")
+	await _click("craps_undo")
+	await _click("craps_practice_numbers", 1)
+	var buy_five: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "buy_5")
+	await _click("craps_bet", buy_five)
+	_expect(int(_state().craps_pending_bets.get("buy_5", 0)) > 0, "Buy mode uses the numbered felt boxes")
+	await _click("craps_undo")
+	await _click("craps_practice_numbers", 0)
 	await _drag("craps_chip", chip, "craps_bet", pass_line)
 	_expect(int(_state().craps_pending_bets.get("pass_line", 0)) == 5, "Dropping a selected physical chip places exactly one draft wager")
 	await _snapshot("craps-tabletop.png")
@@ -55,6 +68,7 @@ func _run() -> void:
 	await _settled()
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
+	_expect(str(_state().last_roll.shooter.id) == "player", "The player stays the recorded shooter for the entire throw")
 	var drag_after_roll: Vector2 = _state().craps_dice_drag
 	_expect(not drag_after_roll.is_finite(), "A completed throw clears the drag position and returns the dice to reach")
 	_expect(app.run_state.closing_time_status().is_empty(), "Practice cannot inherit live closing-time eviction")
@@ -127,13 +141,56 @@ func _run() -> void:
 		"Caught switch removes the cup and adds Heat once")
 	_expect(str(_state().craps_table_practice.gear).is_empty(), "A resolved switch clears the gear arm state")
 	await _snapshot("caught-switch.png")
+	app.start_game_test_session("craps")
+	await _frames(25)
+	await _click("craps_pass_dice")
+	var next_shooter: Dictionary = _state().shooter
+	var before_npc := _rolls()
+	_expect(next_shooter.id != "player", "Passing the dice makes a seated patron the shooter")
+	await _click("craps_throw")
+	if not reduce:
+		for frame in 45:
+			var progress: float = canvas.surface_animation_progress("craps_roll")
+			if progress > 0.06 and progress < 0.32:
+				await _snapshot("patron-throw.png")
+				break
+			await process_frame
+	await _settled()
+	var npc_roll: Dictionary = _state().last_roll
+	_expect(_rolls() == before_npc + 1 and npc_roll.get("shooter", {}).get("id") == next_shooter.id,
+		"The patron's Call roll settles once and presents the throw from that patron")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	if failures == 0:
-		print("BTH_CRAPS_REVIEW_PASS talkable seats, chip drag, physical toss, held hand, serialized active wager, payout, clear switch, caught switch")
+		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, held hand, payout, clear switch, caught switch")
 	quit(0 if failures == 0 else 1)
+
+
+func _check_layout(state: Dictionary) -> void:
+	var keys := {}
+	for mode in Felt.NUMBER_MODES.size():
+		for zone: Dictionary in Felt.cells(mode):
+			keys[zone.id] = true
+	for bet: Dictionary in state.bet_targets:
+		_expect(keys.has(bet.id), "Casino felt maps wager " + str(bet.id))
+	var seats: Array = state.craps_table_practice.actors
+	var names := {}
+	var shooters: Array = [state.shooter]
+	shooters.append_array(seats.slice(1))
+	for shooter: Dictionary in shooters:
+		var shot := Motion.build(shooter, seats.size(), 0.0, 0)
+		var style: Array = shot.style
+		names[style[0]] = true
+		var release := float(style[1])
+		var pose := Motion.die_pose(shot, release - 0.001, 0)
+		var hold: Vector2 = Motion.hand(shot, release - 0.001)
+		_expect(hold.distance_to(pose.ground) < 10, "Each throw starts with dice in its own hand")
+		var launch: Vector2 = shot.launch
+		var wall: Vector2 = shot.wall
+		_expect(absf(launch.x - wall.x) > 190 and wall.y > 158 and wall.y < 256, "Shooter reaches the opposite bumper")
+	_expect(names.size() == shooters.size(), "Every seat has its own throw style")
 
 
 func _state() -> Dictionary:

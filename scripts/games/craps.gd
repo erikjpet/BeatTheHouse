@@ -5,6 +5,8 @@ extends GameModule
 # routing, surface interaction, rituals, advantage play, and rules projection.
 
 const Practice := preload("res://scripts/games/craps/craps_practice_table.gd")
+const PracticeLayout := preload("res://scripts/games/craps/craps_felt_layout.gd")
+const PracticeMotion := preload("res://scripts/games/craps/craps_shooter_motion.gd")
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
 const CrapsSurfaceViewModelScript := preload("res://scripts/games/craps/craps_surface_view_model.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -303,6 +305,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	})
 	if not street and is_table_practice(environment):
 		spec["craps_table_practice"] = Practice.view(table, spec, ui_state, run_state.suspicion_level() if run_state != null else 0)
+		var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
+		spec["craps_last_shooter"] = prior_shooter
+		var style := PracticeMotion.habit(prior_shooter)
+		var seconds := float(duration) / 1000.0
+		spec["craps_contact_times"] = [float(style[1]) * seconds, float(style[2]) * seconds, float(style[3]) * seconds, PracticeMotion.LAND * seconds]
 		spec["room_focus_size"] = Practice.BOARD
 		spec["surface_repeat_action"] = "craps_practice_hold"
 		spec["surface_repeat_ready"] = spec.can_roll and pending.is_empty() and int(spec.at_risk_working_stake) > 0
@@ -539,6 +546,8 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 			session["craps_bet_page"] = "line"
 			session["craps_practice_actor"] = ""
 			session["craps_practice_gear"] = ""
+		"craps_practice_numbers":
+			session["craps_practice_number_mode"] = clampi(index, 0, PracticeLayout.NUMBER_MODES.size() - 1)
 		"craps_practice_gear":
 			session["craps_practice_actor"] = ""
 			session["craps_practice_gear"] = "kit"
@@ -637,8 +646,8 @@ func _practice_pointer(action: String, index: int, phase: String, position: Vect
 				var selection := surface_action_command("craps_chip", index, false, session, run, environment)
 				var table := _table_state_preview(run, environment)
 				var targets := CrapsSurfaceViewModelScript.bet_targets(table, _dict(table.get("rules", {})))
-				var page := str(session.get("craps_bet_page", "line")) if bool(session.get("craps_practice_quick", false)) else ""
-				var target := Practice.bet_at(position, targets, page)
+				var mode := clampi(int(session.get("craps_practice_number_mode", 0)), 0, PracticeLayout.NUMBER_MODES.size() - 1)
+				var target := PracticeLayout.bet_at(position, targets, mode)
 				if target >= 0:
 					return surface_action_command("craps_bet", target, false, selection.get("ui_state", session), run, environment)
 				return selection
@@ -791,6 +800,9 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"resolved_at_msec": now_msec,
 		"throw_trajectory": _throw_trajectory(ui_state.get("craps_throw_vector", Vector2(0, -140))),
 	}
+	if is_table_practice(environment):
+		last_roll["shooter"] = shooter_before.duplicate()
+		last_roll["shot_action"] = action_id
 	table["last_roll"] = last_roll
 	var history := _dictionary_array(table.get("roll_history", []))
 	history.append(last_roll.duplicate(true))
