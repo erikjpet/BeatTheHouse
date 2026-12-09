@@ -16,6 +16,8 @@ The art index registers the historical `blue` plate folders for Normal and First
 
 The art index maps each issue to its four textures in `print.tres`. The game reads the print from the saved series and edition at the vendor, on the shelf, in the hand, and throughout opening. An unrecognized series uses Roadside and an unrecognized edition uses Original. Use the [Neon Nights tube lettering](../../branding/punchline-neon-nights.svg) and the [Sunday Edition masthead](../../branding/punchline-sunday-edition.svg) when reworking those sets. The latter uses the repository’s Young Serif typeface.
 
+The Alternate wrappers borrow their dark stock, accent ink, and ruled lower print strip from Lucky 7s, Last Call, and Crossword Corner.
+
 Run `python branding/scratch_prints/render_collector_packs.py` to reprint the carton lids, bundle sleeves, single packs, inner packs, and the Alternate and First Edition slips. Edit the artwork in `branding/scratch_prints/collector_illustrations.py` and the packaging lettering paths in `branding/scratch_prints/collector_lettering.py`. The foil and sleeve printers preserve the cutout alpha and leave room for the live edition slip. Select an individual design with an argument such as `neon/copper` or preview it with `--output-dir`.
 
 ## Carton

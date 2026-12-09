@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from random import Random
 
 from PIL import Image, ImageChops, ImageColor, ImageDraw
 
+from alternate_pack_art import WRAPPERS
 from collector_illustrations import DRAWS, illustration
 from collector_lettering import edition_label, masthead, quantity
 from render import ART, image_from_svg
@@ -41,6 +42,12 @@ INKS = {
     "sunday/copper": Stock("#392b24", "#261e1b", "#f4e1b8", "#a39370", "#c24836", "#d5ad70", -.048),
     "sunday/ivory": Stock("#25392b", "#172922", "#f2e7bf", "#86a17c", "#a67653", "#c3c99e", .036),
     "sunday/original": Stock("#213540", "#162731", "#f1e0bd", "#889ca0", "#a45843", "#d5a47c", -.043),
+}
+
+ALTERNATE_TICKETS = {
+    "roadside/copper": WRAPPERS["lucky_7s"],
+    "neon/copper": WRAPPERS["last_call"],
+    "sunday/copper": WRAPPERS["crossword_corner"],
 }
 
 # Print boundary on the original cutout. The silver clip and crimp teeth are
@@ -77,10 +84,10 @@ def silk_stock(size, stock, seed):
 
 
 class PrintFace:
-    def __init__(self, key, surface, size, wordmark):
+    def __init__(self, key, surface, size, wordmark, stock):
         self.key, self.surface = key, surface
         self.family = key.split("/", 1)[0]
-        self.stock = INKS[key]
+        self.stock = stock
         self.w, self.h = size
         self.printed = silk_stock(size, self.stock, f"{key}/{surface}")
         self.pen = ImageDraw.Draw(self.printed)
@@ -244,10 +251,24 @@ class PrintFace:
         self.printed.paste(mark,(x,y),mark)
         wide = self.surface in {"lid","sleeve"}
         sign_right = count_x + (.205 if wide else .429)
+        stock_fill, lettering_ink = self.stock.ink, self.stock.paper
+        if self.key in ALTERNATE_TICKETS:
+            # The ticket's claim strip becomes the wrapper's small print rule.
+            # Keep it on the left so it never intersects the subject or slip.
+            rule_y = count_y - .038
+            if self.family == "sunday":
+                self.line(((.049,rule_y),(.436,rule_y)),self.stock.metal)
+                self.line(((.049,rule_y+.007),(.436,rule_y+.007)),self.stock.accent)
+            else:
+                for i in range(12):
+                    dash = .05 + i*.033
+                    self.line(((dash,rule_y),(dash+.020,rule_y)),self.stock.metal)
+            if self.family != "neon":
+                stock_fill, lettering_ink = lettering_ink, stock_fill
         self.shape(((count_x-.02,count_y-.016),(sign_right,count_y-.016),
                     (sign_right-.014,count_y+.054),(count_x-.03,count_y+.054)),
-                   self.stock.ink,self.stock.metal)
-        count = image_from_svg(quantity(count_text,self.stock.paper),600)
+                   stock_fill,self.stock.metal)
+        count = image_from_svg(quantity(count_text,lettering_ink),600)
         count.thumbnail(self.point(.171 if wide else .370,.046),RESAMPLE)
         self.printed.paste(count,self.point(count_x,count_y),count)
 
@@ -279,13 +300,17 @@ def dress_cutout(original, ink, bounds):
 def print_stock(keys, surfaces, output=None):
     for key in keys:
         series = key.split("/",1)[0]
-        logo = image_from_svg(masthead(series,INKS[key]),800)
+        stock = INKS[key]
+        ticket = ALTERNATE_TICKETS.get(key)
+        if ticket is not None:
+            stock = replace(stock, ground=ticket.ink, accent=ticket.accent, metal=ticket.trim)
+        logo = image_from_svg(masthead(series,stock),800)
         logo = logo.crop(logo.getbbox())
         for surface in surfaces:
             native_size, bounds = SURFACES[surface]
             source = output_path(key,surface)
             x0,y0,x1,y1 = bounds
-            printed = PrintFace(key,surface,(x1-x0,y1-y0),logo).render()
+            printed = PrintFace(key,surface,(x1-x0,y1-y0),logo,stock).render()
             if surface != "lid":
                 with Image.open(source) as prior:
                     if prior.size != native_size:
