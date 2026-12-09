@@ -276,6 +276,61 @@ five hands determines the ladder:
 uncashed rack's face value in score and mints the full rack as a meta item.
 `taken_out_back` fails the run with the canonical failure reason.
 
+### Proposed encounter presentation
+
+The player should be able to sit down, play blackjack, and understand each
+consequence as it happens. Rourke's edge is an optional chance to improve
+their position. Keep the existing terms and outcome thresholds for this pass
+so the playtest measures whether players understand the encounter.
+
+| Beat | What the player sees and does |
+| --- | --- |
+| Summons | **The House Calls** takes focus in the current room. **Follow Rourke** is the single action. Let an open wager or settlement finish first. |
+| Walk | Rourke signals that he will search the player. Show their carried items in the existing inventory language, with **Keep everything**, **Ditch one item**, and **Hand off one item** when the Crew is available. Mark items that draw attention. Say whether the chosen item is lost or held and show the final choice before committing it. |
+| Pat-down | Show the item Rourke finds, what he confiscates, and what it costs. Carry any starting stack or ante penalty onto the felt with the same wording. A failed search explains which evidence ended the run. |
+| Interrogation | Open each exchange with one short line about something the player actually did. Give each response a plain-language tradeoff grounded in the run. When the questioning ends, put the final starting stacks and ante next to the table before the first Deal. |
+| Table | Show both stacks, stake, hand count, and the next blackjack action in their usual places. Use one short line under the available actions, such as “Hit for another card or Stand to keep this total.” Show the settlement on the felt with chips moving to the recipient. Hand the player the existing ending receipt with the reason, final margin, and what they take home. |
+
+#### Read Rourke at the table
+
+- **Challenge the shoe** replaces the label “Call the Stack.” The shoe is the
+  card holder Rourke deals from. He squares a packet twice when he has stacked
+  the next cards. Draw the movement at the shoe and use a small optional caption
+  there, “Rourke squared the cards twice.”
+- **Challenge the hidden card** replaces “Call the Swap.” Show his thumb
+  lingering under his face-down card when he is about to switch it. A matching
+  caption, “Rourke kept his thumb under the card,” conveys the same evidence.
+- Group the accusations under **Challenge Rourke** after Deal. One quiet line
+  explains the choice, “Saw something? You can challenge once this hand.”
+  The player can keep playing blackjack or inspect the two actions for a
+  one-line description and the current chip risk. Challenge availability
+  should give no clue about whether Rourke is cheating. A correct call stops
+  the edge and transfers chips. A false call costs chips. Show the exact
+  transfer as it happens.
+- Use the hand position, silhouette, and held caption to carry the tell on
+  smaller screens and with reduced motion or muted audio. A brief card or
+  shoe sound can reinforce the animation. Keep the evidence available to
+  inspect until the window to challenge closes. Place **Peek**, the player's
+  own cheat, with the player's tools.
+
+Show the live margin and a short explanation of the three finish bands in a
+table detail the player can open from either stack. Pull the values from the
+same rules that settle the duel. Each phase keeps one obvious next action and
+focus returns to it after inspecting details. Tap, click, keyboard and
+controller all reach the same choices.
+
+#### Acceptance before changing the balance
+
+- A first-time player can enter the Back Room, explain why an item was taken,
+  read their starting terms, and finish a legal duel using ordinary blackjack.
+- With the first-run help unopened, players can tell which object each challenge
+  concerns and can identify both tells in representative hands. Validate this
+  with audio off, reduced motion, and a narrow touch layout.
+- The board and receipt agree with the saved stacks, ante, chip changes, and
+  ending across a clean cash-out, a rack victory, and a loss.
+- Continue returns to the last phase with the same cards, tell, accusation use,
+  and chips. Reopening the table or replaying an input cannot repeat settlement.
+
 ## Meta Rewards and Prestige
 
 A clean Gold victory mints one unique `Grand Casino Players Card` collection

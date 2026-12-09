@@ -2420,7 +2420,7 @@
     "asset_path": "res://assets/art/events/pit_boss_sweep.png",
     "icon_key": "pit_boss_call",
     "environment_prop": "pit_boss",
-    "start_summary": "The next room is Rourke's.",
+    "start_summary": "Rourke is waiting in the Back Room. Follow him to continue.",
     "trigger": {
       "type": "manual"
     },
@@ -2431,7 +2431,7 @@
     },
     "payload": {
       "kind": "grand_casino_showdown",
-      "summary": "The next room is Rourke's.",
+      "summary": "Rourke is waiting in the Back Room. Follow him to continue.",
       "success_message": "Rourke can't prove enough to hold you. The casino lets you walk with your winnings. Rourke lets the elevator close; the house will remember your face.",
       "failure_message": "The story falls apart in the back room. The casino takes you out back and the run ends.",
       "showdown_tuning": {
