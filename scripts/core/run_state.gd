@@ -675,7 +675,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	unlocked_travel = []
 	ticket_exchange_cache = {}
 	broken_wrapper_seals = {}
-	narrative_flags = {"scratch_market_version": 4, "scratch_premium_market_start": 0, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
+	narrative_flags = {"scratch_market_version": 4, "scratch_premium_market_start": 0, "scratch_appreciation_start": 0, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
 	story_flags = {}
 	story_log = []
 	story_log_archive_count = 0
@@ -16290,14 +16290,15 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", GAME_CLOCK_START_MINUTE)))
 	ticket_exchange_cache = {}
 	broken_wrapper_seals = {}
+	var market_age := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
+	var next_auction := (market_age / 15 + 1) * 15
+	# New pricing rules begin at neutral after the saved quote and its history.
 	if not narrative_flags.has("scratch_premium_market_start"):
-		# Keep recorded history and the quote visible at save time. Start the new
-		# premium books at neutral on the next quarter hour.
-		var age := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
-		narrative_flags["scratch_premium_market_start"] = (age / 15 + 1) * 15
+		narrative_flags["scratch_premium_market_start"] = next_auction
+	if not narrative_flags.has("scratch_appreciation_start"):
+		narrative_flags["scratch_appreciation_start"] = next_auction
 	if int(narrative_flags.get("scratch_market_version", 1)) < 4 and not narrative_flags.has("scratch_exchange_start"):
-		var elapsed := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
-		narrative_flags["scratch_exchange_start"] = (elapsed / 15 + 1) * 15
+		narrative_flags["scratch_exchange_start"] = next_auction
 	_delivery_run_facade.bind(self)
 	_delivery_run_facade.delivery_migrate_crew_window()
 	_migrate_crew_delivery_obligations()

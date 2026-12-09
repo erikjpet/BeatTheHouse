@@ -23,7 +23,11 @@ Every five game minutes, each set, wrapper format and collector attribute gets a
 
 A loose print starts with its title quote, including demand for its set. Ink and serial demand affect the individual copy. Foils start with a premium equal to the base print value, and misprints start with a 140% premium. Those premiums can rise or fall independently. A foil still doubles any winning scratch prize.
 
+Tickets, packs, bundles and booster boxes gain a shared premium of two percentage points per 24 hours of run time. It accrues on five-minute market quotes. With demand held steady, a $100 opening valuation becomes $102 after one day and $110 after five. The global and set indexes include appreciation. The individual premium indexes continue to measure demand for their respective attributes.
+
 A sealed wrapper uses the average quote of its possible titles and its published foil odds. Sealed stock starts with a 6% markup. Bundles add 4% and booster boxes add 9% on top of the value of their pack count, collectible tier and advertised guarantees. Pack, seal, format, ink and lot demand then move the quote. A falling set can therefore produce a flat or rising pack quote. Packs pulled from the same carton share its lot demand.
+
+A booster box tracks its appreciating opening valuation more closely than loose packs. Ordinary changes in its contents and packaging have a small effect on its quote. An unusually deep selloff can still take it below opening. Continuing a save from before daily appreciation starts the premium at the next auction and preserves its earlier price history.
 
 ## Sound on the scratch mat
 

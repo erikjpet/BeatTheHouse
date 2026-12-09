@@ -3,6 +3,8 @@ extends RefCounted
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const START := "scratch_premium_market_start"
+const APPRECIATION_START := "scratch_appreciation_start"
+const DAILY_PREMIUM := 0.02
 # Maximum deviation from the opening multiplier and minutes between demand targets.
 const PROFILES := {
 	"set": Vector2(0.44, 80), "sealed": Vector2(0.28, 90),
@@ -53,9 +55,18 @@ static func level(run: RunState, key: String, minute: int) -> float:
 	return 1.0 + profile.x * pressure
 
 
-static func title_mark(run: RunState, title: String, raw: float, minute: int) -> int:
+static func run_premium(run: RunState, minute: int) -> float:
+	var opening := int(run.narrative_flags.get(APPRECIATION_START,-1))
+	if opening < 0 or minute <= opening: return 1.0
+	var quoted_minutes := (minute-opening) / Exchange.INDICATION * Exchange.INDICATION
+	return 1.0 + DAILY_PREMIUM * quoted_minutes / EnvironmentHours.MINUTES_PER_DAY
+
+
+static func title_mark(run: RunState, title: String, raw: float, minute: int, include_run_premium := true) -> int:
 	var series := set_of(title)
-	return maxi(1,roundi(raw * level(run,"set/"+series,minute))) if not series.is_empty() else maxi(1,roundi(raw))
+	if not series.is_empty(): raw *= level(run,"set/"+series,minute)
+	if include_run_premium: raw *= run_premium(run,minute)
+	return maxi(1,roundi(raw))
 
 
 static func ink_key(item: Dictionary) -> String:
@@ -103,6 +114,7 @@ static func description(run: RunState, item: Dictionary, minute: int) -> String:
 	keys.append(ink_key(item))
 	if item.has("serial"): keys.append(copy_key(item))
 	var changes := PackedStringArray()
+	changes.append("Run premium %+.1f%%" % (100.0*(run_premium(run,minute)-1.0)))
 	for key in keys:
 		var label := str(PREMIUMS.get(key,"Set demand"))
 		if key.begins_with("copy/"): label = "Serial demand"

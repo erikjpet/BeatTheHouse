@@ -177,14 +177,14 @@ static func _book(run: RunState, definition: Dictionary, minute: int) -> Diction
 	return Exchange.series(run, title, minute, fair, opening)
 
 
-static func quote_at(run: RunState, definition: Dictionary, minute: int) -> int:
+static func quote_at(run: RunState, definition: Dictionary, minute: int, include_run_premium := true) -> int:
 	minute = clampi(minute, 0, elapsed_minutes(run))
 	var start := Exchange.start(run)
 	if start < 0 or minute < start:
 		return _legacy(run, definition, minute)
 	var book := _book(run, definition, minute)
 	var index := (book.times as PackedInt32Array).bsearch(minute, false) - 1
-	return Factors.title_mark(run, definition.id, book.marks[index], minute)
+	return Factors.title_mark(run, definition.id, book.marks[index], minute, include_run_premium)
 
 
 static func current_quote(run: RunState, definition: Dictionary) -> int:

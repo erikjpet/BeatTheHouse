@@ -158,29 +158,48 @@ static func seal_broken(run: RunState, bag: Dictionary) -> bool:
 
 static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	minute = Market.elapsed_minutes(run) if minute < 0 else mini(minute,Market.elapsed_minutes(run))
+	var pool := resolver.bag_definition(int(bag.bagdef_id))
+	if pool.is_empty(): return 0
+	var grade := CollectionItemResolver.TIERS.find(str(pool.tier))
+	var collectible := 6 * (1 << maxi(0, grade))
+	var format := str(bag.get("product",""))
+	if format.is_empty(): return collectible
+	if not Paper.PRODUCTS.has(format): return 0
+	var spot := _wrapper_spot(run,bag,minute,collectible)
+	var start := int(run.narrative_flags.get(Market.Factors.APPRECIATION_START,-1))
+	if format == "booster" and start >= 0 and minute > start:
+		var opening := _wrapper_spot(run,bag,start,collectible)
+		spot = _box_mark(opening,spot)
+	return maxi(1,roundi(spot * Market.Factors.run_premium(run,minute)))
+
+
+static func _box_mark(opening: float, spot: float) -> float:
+	# Compare ratios so a doubling and a halving count as equally severe shocks.
+	# A sealed box passes through little ordinary volatility, but a severe
+	# dislocation in its contents and packaging can overwhelm its daily gain.
+	var skew := 1.0 - minf(opening,spot) / maxf(opening,spot)
+	var exposure := lerpf(0.025,0.45,smoothstep(0.60,0.95,skew))
+	return lerpf(opening,spot,exposure)
+
+
+static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectible: int) -> float:
 	var paper := 0
 	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
 	for title: String in titles:
 		var definition := Paper.Series.definition(title)
-		paper += Market.quote_at(run, definition, minute)
+		# Apply run appreciation once to the whole package, including its collectible.
+		paper += Market.quote_at(run, definition, minute, false)
 	var average_print := float(paper) / maxi(1,titles.size())
 	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0) * Market.Factors.level(run,"foil",minute)
 	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)
 	var guarantee := foil_premium * (1.0-1.0/Paper.NATURAL_FOIL_ODDS)
 	if Paper.has_bundle_draw(bag) or bag.get("bundle_pack", false):
 		pack += Paper.Series.PACK_SIZE * guarantee / Paper.ALL_FOIL_PACK_ODDS
-	var pool := resolver.bag_definition(int(bag.bagdef_id))
-	if pool.is_empty():
-		return 0
-	var grade := CollectionItemResolver.TIERS.find(str(pool.tier))
-	var item := 6 * (1 << maxi(0, grade))
-	match str(bag.get("product", "")):
-		"pack": return maxi(1,roundi((pack + (guarantee if bag.get("guaranteed_foil", false) else 0.0)) * Market.Factors.wrapper_multiplier(run,bag,minute)))
-		"bundle","booster":
-			var count := int(Paper.PRODUCTS[bag.product].packs)
-			return maxi(1,roundi((count*pack + item + (guarantee if bag.product=="booster" else 0.0)) * Market.Factors.wrapper_multiplier(run,bag,minute)))
-		"": return item
-	return 0
+	var contents := pack + (guarantee if bag.get("guaranteed_foil",false) else 0.0)
+	if bag.product != "pack":
+		var count := int(Paper.PRODUCTS[bag.product].packs)
+		contents = count*pack + collectible + (guarantee if bag.product=="booster" else 0.0)
+	return contents * Market.Factors.wrapper_multiplier(run,bag,minute)
 
 
 static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
