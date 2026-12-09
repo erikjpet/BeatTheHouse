@@ -763,10 +763,10 @@ func surface_elapsed(channel_id: String) -> float:
 	return _surface_elapsed_for_channel(channel)
 
 
-func _surface_elapsed_for_channel(channel: Dictionary) -> float:
+func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_motion := false) -> float:
 	if channel.is_empty() or not bool(channel.get("active", false)):
 		return 999.0
-	if reduce_motion:
+	if reduce_motion and not keep_timing_under_reduce_motion:
 		return _surface_animation_duration_for_channel(channel)
 	var started_msec := int(channel.get("started_msec", 0))
 	if started_msec <= 0:
@@ -1695,9 +1695,10 @@ func _surface_audio_timing(sync_spec: Dictionary) -> Dictionary:
 		var channel_id := str(sync_spec.get(key, ""))
 		var channel := _surface_animation_channel(channel_id)
 		var duration := _surface_animation_duration_for_channel(channel)
-		var elapsed := _surface_elapsed_for_channel(channel)
+		var keep_timing := bool(sync_spec.get("audible_with_reduce_motion", false))
+		var elapsed := _surface_elapsed_for_channel(channel, keep_timing)
 		var active := false
-		if (not reduce_motion or bool(sync_spec.get("audible_with_reduce_motion", false))) and not channel.is_empty() \
+		if (not reduce_motion or keep_timing) and not channel.is_empty() \
 				and bool(channel.get("active", false)) \
 				and not str(channel.get("active_id", "")).is_empty():
 			active = duration <= 0.0 or elapsed < duration
