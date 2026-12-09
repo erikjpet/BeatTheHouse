@@ -74,7 +74,6 @@ func present(result: Dictionary) -> void:
 	accessibility_description = "%s. %s. %s. Press Enter to show the recap." % [outcome.get("title", ""), outcome.get("how", ""), outcome.get("where", "")]
 	show()
 	grab_focus()
-	sound.tap(Foley.HINGE, -17)
 	set_process(true)
 	queue_redraw()
 
@@ -134,7 +133,10 @@ func handle_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var before := elapsed
 	elapsed += delta
+	if elapsed < 0.68:
+		sound.stroke(Foley.HINGE, 0.65, sin(PI * elapsed / 0.68), -16)
 	if before < 0.68 and elapsed >= 0.68:
+		sound.lift()
 		sound.tap(Foley.SLIP, -13)
 	if before < SEAL_AT and elapsed >= SEAL_AT:
 		sound.tap(Foley.LID_STOP, -9)
