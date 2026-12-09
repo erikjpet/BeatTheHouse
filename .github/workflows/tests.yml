@@ -91,8 +91,12 @@ jobs:
               game_canvas._activate_surface_at_position(tap, false)
               await process_frame
               check(app.run_state.bankroll == funds - 2 * price, "Bulk button did not dispense the selected quantity")
-          await create_timer(3.35).timeout
-          var pickup: Vector2 = game_canvas.local_position_for_surface_action("scratch_collect_tray", 0)
+          app.continuous_environment_clock_enabled = true
+          var pickup := Vector2(-1, -1)
+          var collect_deadline := Time.get_ticks_msec() + 8000
+          while pickup.x < 0 and Time.get_ticks_msec() < collect_deadline:
+              await RenderingServer.frame_post_draw
+              pickup = game_canvas.local_position_for_surface_action("scratch_collect_tray", 0)
           check(pickup.x >= 0, "Purchased tickets could not be collected")
           game_canvas._activate_surface_at_position(pickup, false)
           await process_frame
