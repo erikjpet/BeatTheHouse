@@ -23,6 +23,8 @@ The market quotes every five game minutes. Broad buying and selling programs las
 
 On Vince’s CRT and the crew monitors, each candle shows the opening and closing quotes with a wick spanning the high and low. The pale line tracks a four-candle exponential moving average. Vince’s six-hour index uses 15-minute candles. Longer item histories group more time into each candle.
 
+The crew monitor shows a chart for each of the four formats. Each chart reports how many points that format added to or took from the global index during the displayed window. A four-point rise in the pack index adds one global point. The wall keeps all four format charts in view alongside the global index.
+
 A loose print starts with its title quote, including demand for its set. Ink and serial demand affect the individual copy. Foils start with a premium equal to the base print value, and misprints start with a 140% premium. Those premiums can rise or fall independently. A foil still doubles any winning scratch prize.
 
 Tickets, packs, bundles and booster boxes gain a shared premium of two percentage points per 24 hours of run time. It accrues on five-minute market quotes. With demand held steady, a $100 opening valuation becomes $102 after one day and $110 after five. The global and set indexes include appreciation. The individual premium indexes continue to measure demand for their respective attributes.

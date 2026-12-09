@@ -1733,7 +1733,7 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
-	_monitor_button.tooltip_text = "See the global market, set indexes and collector premiums over the last six game hours"
+	_monitor_button.tooltip_text = "See how tickets, packs, bundles and boosters moved the global index over the last six game hours"
 	_monitor_button.hide()
 	header.add_child(_monitor_button)
 	_monitor_button.pressed.connect(_toggle_ticket_monitors)

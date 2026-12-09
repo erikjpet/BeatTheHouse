@@ -122,6 +122,7 @@ func _run() -> void:
 		check(row.samples[0].x == 330 and row.samples[-1].x == 690 and is_equal_approx(row.samples[-1].y,levels[row.id]), "Crew history and the current index disagree for "+row.id)
 	for panel: Dictionary in room.ticket_monitors._wall_panels:
 		check(is_equal_approx(panel.last,levels[Index.names().find_key(panel.name)]), "Room fixture and detail board disagree.")
+	_check_component_charts(live_run, room.ticket_monitors)
 	await process_frame
 	var instrument: Control = room.ticket_monitors._grid.get_child(1)
 	var motion := InputEventMouseMotion.new()
@@ -143,6 +144,40 @@ func _run() -> void:
 	if failures == 0:
 		print("PASS independent market factors, historical quotes, reload, crew indexes and room wall")
 	quit(1 if failures else 0)
+
+
+func _check_component_charts(run: RunState, monitor) -> void:
+	var charts := {}
+	for row: Dictionary in monitor.rows: charts[row.id] = row
+	var global: Dictionary = charts.market
+	var resolver := CollectionItemResolver.new()
+	var combined_move := 0.0
+	for product: String in ["ticket", "pack", "bundle", "booster"]:
+		var id := "format/" + product
+		check(charts.has(id), "Missing crew chart for " + product)
+		if not charts.has(id): return
+		var row: Dictionary = charts[id]
+		var chart = row.chart
+		var minute := int(chart.last.x)
+		var returns := PackedFloat64Array()
+		if product == "ticket":
+			for title: Dictionary in Market.Series.catalog():
+				returns.append(float(Market.quote_at(run,title,minute)) / Market.quote_at(run,title,0))
+		else:
+			for series: String in Market.Series.SETS:
+				for edition: String in Index.Stock.Trade.EDITIONS:
+					var bag := Cargo.Paper.metadata(product,"",edition,series)
+					bag.bagdef_id = Index.Stock.WRAPPER_BAGDEF_ID
+					returns.append(float(Cargo.market_value(run,bag,resolver,minute)) / Cargo.market_value(run,bag,resolver,0))
+		var total := 0.0
+		for value in returns: total += value
+		check(is_equal_approx(chart.last.y,100.0 * total / returns.size()), "Crew chart used the wrong product prices for " + product)
+		check(is_equal_approx(row.global_move,(chart.last.y-chart.first.y)/4.0), "Wrong global contribution for " + product)
+		combined_move += row.global_move
+		check(monitor._wall_panels.any(func(panel): return panel.name == row.name), "Wall omitted " + product)
+	check(absf(combined_move-global.global_move) < 0.0001, "Format contributions must sum to the six-hour global point move")
+	print("CREW six-hour contributions (global points): tickets %+.2f, packs %+.2f, bundles %+.2f, boosters %+.2f; global %+.2f" %
+		[charts["format/ticket"].global_move, charts["format/pack"].global_move, charts["format/bundle"].global_move, charts["format/booster"].global_move, global.global_move])
 
 
 func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> void:

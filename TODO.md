@@ -75,6 +75,7 @@
 - [x] Fit a CRT beside Vince’s table that follows the selected item and shows market prices from run start to now. Show title history before an individual print appears on both the table CRT and the crew monitors. Keep the last inspected item’s graph while browsing.
 - [x] Keep Vince’s CRT in its upper-left table position and fully lit while the enlarged item and offer controls fit around it.
 - [x] Show the last six game hours of the global market on Vince’s CRT, with equal weight for loose tickets, packs, bundles and booster boxes.
+- [x] Show all four format charts on the crew monitors and their signed contributions to the global move over the displayed window.
 - [x] Click Vince’s TV to return to the market index while inspecting an item or browsing the table.
 - [x] Price tickets and sealed stock using independent set, packaging and collector premiums. Show the global, set and premium indexes in the crew room.
 - [x] Add a shared 2% premium per elapsed game day and let booster boxes absorb ordinary price swings around their appreciating opening value.

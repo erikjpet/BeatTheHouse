@@ -62,6 +62,7 @@ func update_quotes(run: RunState) -> void:
 			screen.mouse_filter = Control.MOUSE_FILTER_PASS
 			screen.tooltip_text = "Equal-weight title prices" if id.begins_with("set/") else "Demand for this attribute, relative to opening"
 			if id == "market": screen.tooltip_text = "Loose tickets, packs, bundles and booster boxes each carry 25%."
+			if Index.COMPONENTS.has(id): screen.tooltip_text = "25% of the global index. Contribution is measured from the start of the displayed window."
 			_grid.add_child(screen)
 			screen.draw.connect(_draw_detail.bind(screen,index))
 			screen.gui_input.connect(_inspect.bind(screen,index))
@@ -72,24 +73,31 @@ func update_quotes(run: RunState) -> void:
 		for row in rows: row.samples.append(Vector2(tick,levels[row.id]))
 	for index in rows.size():
 		var row := rows[index]
-		row.chart = Chart.new(row.samples, mini(now, WINDOW), 24)
+		var chart := Chart.new(row.samples, mini(now, WINDOW), 24)
+		row.chart = chart
 		var screen: Control = _grid.get_child(index)
-		screen.accessibility_name = "%s, %.1f points" % [rows[index].name, rows[index].samples[-1].y]
+		screen.accessibility_name = "%s, %.1f points" % [row.name, chart.last.y]
+		if row.id == "market" or Index.COMPONENTS.has(row.id):
+			var move := chart.last.y - chart.first.y
+			row.global_move = move if row.id == "market" else move / Index.COMPONENTS.size()
+			var caption := "Global move  %+.2f pts" if row.id == "market" else "%+.2f pts to global"
+			row.move_label = caption % snappedf(row.global_move, 0.01)
+			screen.accessibility_description = row.move_label
 		screen.queue_redraw()
 	_update_wall()
 
 
 func _update_wall() -> void:
-	# The first tier keeps the broad market and the sets in sight. The second
-	# tier cycles through all premium indexes as the room clock advances.
 	_wall_panels.clear()
-	var baskets := 1 + Market.Series.SETS.size()
-	var rotating := rows.size()-baskets
-	for slot in 8:
-		var index := slot if slot < baskets else baskets + (elapsed / Market.SET_MINUTES * (8-baskets) + slot-baskets) % rotating
+	var rotating := rows.filter(func(row): return row.id != "market" and not Index.COMPONENTS.has(row.id))
+	var screens := [rows[0]]
+	for slot in 3:
+		screens.append(rotating[(elapsed / Market.SET_MINUTES * 3 + slot) % rotating.size()])
+	screens.append_array(rows.filter(func(row): return Index.COMPONENTS.has(row.id)))
+	for slot in screens.size():
 		var origin := WALL.position + Vector2(slot%4*109,slot/4*36)
 		var tile := Rect2(origin,Vector2(104,33))
-		_wall_panels.append(_panel(rows[index],tile,true))
+		_wall_panels.append(_panel(screens[slot],tile,true))
 
 
 func draw_wall(surface: Control) -> void:
@@ -100,7 +108,11 @@ func _draw_detail(screen: Control, index: int) -> void:
 	var panel := _panel(rows[index],Rect2(Vector2.ZERO,screen.size),false)
 	screen.set_meta("price_plot",panel.plot)
 	_draw_panel(screen,panel,false)
-	if not _inspected.has(index): return
+	if not _inspected.has(index):
+		if rows[index].has("move_label"):
+			var color := DOWN if rows[index].global_move < 0.0 else UP if rows[index].global_move > 0.0 else DIM
+			_text(screen,Vector2(8,screen.size.y-5),rows[index].move_label,11,color,screen.size.x-16)
+		return
 	var samples: PackedVector2Array = rows[index].samples
 	var sample_index := clampi(int(_inspected[index]),0,samples.size()-1)
 	var mark := samples[sample_index]
