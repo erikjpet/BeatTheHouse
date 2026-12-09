@@ -77,9 +77,9 @@ static func draw_first_hand(surface, state: Dictionary) -> void:
 	surface.surface_label_centered_plain("PASS LINE", Rect2(112, 219, 504, 35), 25, INK)
 	var prompt := "Place your chip"
 	if working > 0:
-		prompt = "%d chips working Ãƒâ€šÃ‚Â· Hit %d before 7" % [working, point]
+		prompt = "%d chips working | Hit %d before 7" % [working, point]
 	elif pending > 0:
-		prompt = "%d chips staged Ãƒâ€šÃ‚Â· Throw to start" % pending
+		prompt = "%d chips staged | Throw to start" % pending
 	surface.surface_label_centered_plain(prompt, Rect2(112, 259, 504, 34), 16, TURQUOISE)
 
 
@@ -98,7 +98,7 @@ static func draw_panel(surface, state: Dictionary) -> void:
 		lines.append("Last throw  %d" % int(state.last_roll.get("total", 0)))
 		if credit > 0:
 			lines.append("Returned  %d chips" % credit)
-			lines.append("Stake %d Ãƒâ€šÃ‚Â· Profit %d" % [state.last_returned_stake, maxi(0, credit - int(state.last_returned_stake))])
+			lines.append("Stake %d | Profit %d" % [state.last_returned_stake, maxi(0, credit - int(state.last_returned_stake))])
 		elif int(state.last_net) < 0 and int(state.at_risk_working_stake) == 0:
 			lines.append("Lost %d chips" % absi(int(state.last_net)))
 		elif int(state.at_risk_working_stake) > 0:
@@ -112,14 +112,14 @@ static func draw_panel(surface, state: Dictionary) -> void:
 		elif gear == "ready":
 			lines = PackedStringArray(["CLEAR", "The dealer calls bets.", "Switch on this throw.", "The dice can still lose."])
 		else:
-			lines = PackedStringArray(["Calipers + False-Bottom Cup", "MagsÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Dice boost the bias.", "Prepare on your throw.", "A caught switch costs gear."])
+			lines = PackedStringArray(["Calipers + False-Bottom Cup", "Mags' Dice boost the bias.", "Prepare on your throw.", "A caught switch costs gear."])
 	elif not actor_id.is_empty():
 		for person: Dictionary in practice.actors:
 			if person.id != actor_id:
 				continue
 			title = person.name
 			if person.role == "Shooter":
-				lines = PackedStringArray(["IÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢m shooting this hand.", "Hit %d before 7." % point if point else "WeÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢re coming out.", "You can bet on my roll."])
+				lines = PackedStringArray(["I have the dice.", "Hit %d before 7." % point if point else "This is the come-out roll.", "You can bet on my roll."])
 			elif person.id != "dealer":
 				lines = PackedStringArray(["I like " + str(person.bet) + ".", "The dealer is watching." if practice.watched else "The dealer is calling bets."])
 				if not state.last_roll.is_empty():
@@ -131,8 +131,8 @@ static func draw_panel(surface, state: Dictionary) -> void:
 	var cheat := str(result.get("skill_outcome", ""))
 	if not cheat.is_empty() and not (state.phase == "rolling" and not state.reduce_motion):
 		var status := "Switch held" if cheat == "applied" else "Switch caught"
-		surface.surface_label_plain("%s Ãƒâ€šÃ‚Â· +%d Heat" % [status, int(result.get("cheat_heat", 0))], PANEL.position + Vector2(13, 189), 12, GOLD)
-	surface.surface_label_plain("Heat %d  Ãƒâ€šÃ‚Â·  %s shoots" % [practice.heat, str(state.shooter_name).left(12)], PANEL.position + Vector2(13, 212), 12, MUTED)
+		surface.surface_label_plain("%s | +%d Heat" % [status, int(result.get("cheat_heat", 0))], PANEL.position + Vector2(13, 189), 12, GOLD)
+	surface.surface_label_plain("Heat %d | Shooter %s" % [practice.heat, str(state.shooter_name).left(12)], PANEL.position + Vector2(13, 212), 12, MUTED)
 
 
 static func draw_controls(surface, state: Dictionary) -> void:

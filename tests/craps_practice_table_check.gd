@@ -38,6 +38,7 @@ func _run() -> void:
 		_expect(_state().craps_table_practice.actor == practice.actors[index].id, "Every named person opens their own conversation")
 	_expect(_rolls() == start_roll and app.run_state.bankroll == prep_cash, "Talk does not spend funds or advance the dice")
 	await _click("craps_practice_close")
+	_expect(str(_state().craps_table_practice.actor).is_empty(), "Back to felt dismisses the conversation")
 	var chip: int = state.chip_denominations.find(5)
 	var pass_line: int = state.bet_targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
 	_expect(chip >= 0 and pass_line >= 0, "The starter table offers a 5-chip Pass Line")
@@ -98,6 +99,7 @@ func _run() -> void:
 	_expect(_rolls()==current+1 and str(_state().last_result.get("skill_outcome"))=="caught", "Watched switch resolves as caught")
 	_expect(not app.run_state.inventory.has("false_bottom_cup") and app.run_state.suspicion_level()>heat,
 		"Caught switch removes the cup and adds Heat once")
+	_expect(str(_state().craps_table_practice.gear).is_empty(), "A resolved switch clears the gear arm state")
 	await _snapshot("caught-switch.png")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()

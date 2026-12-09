@@ -320,7 +320,8 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 	var board := Vector2(900, 474)
 	surface.surface_begin_design_space(board)
 	var room_note := "POINT %s" % ("OFF" if int(state.get("point", 0)) == 0 else PlayerTextScript.whole_number(state.get("point", 0)))
-	TableGameVisualsScript.draw_room(surface, state, str(state.get("table_name", "CRAPS")), "FULL TABLE CRAPS", room_note)
+	var room_subtitle := "CRAPS PRACTICE" if state.has("craps_table_practice") else "FULL TABLE CRAPS"
+	TableGameVisualsScript.draw_room(surface, state, str(state.get("table_name", "CRAPS")), room_subtitle, room_note)
 	TableGameVisualsScript.draw_table(surface)
 	_draw_idle_rail_motion(surface)
 	if state.has("craps_table_practice"):
@@ -512,9 +513,9 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			# pointer throws use the same action id and settlement path.
 			if not _can_roll(table, pending):
 				return _message_command(session, "Back Pass or Don't Pass to shoot, or choose PASS DICE.")
-			session.erase("craps_practice_gear")
-			session.erase("craps_practice_actor")
-			session.erase("craps_practice_waited")
+			session["craps_practice_gear"] = ""
+			session["craps_practice_actor"] = ""
+			session["craps_practice_waited"] = false
 			session["craps_ritual_phase"] = "aiming_throw"
 			return _throw_resolve_command(session, pending)
 		"craps_setting":
@@ -532,17 +533,17 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 			var actors := Practice.actors(table, _current_shooter(table))
 			if index >= 0 and index < actors.size():
 				session["craps_practice_actor"] = actors[index].id
-				session.erase("craps_practice_gear")
+				session["craps_practice_gear"] = ""
 		"craps_practice_close":
-			session.erase("craps_practice_actor")
-			session.erase("craps_practice_gear")
+			session["craps_practice_actor"] = ""
+			session["craps_practice_gear"] = ""
 		"craps_practice_bets":
 			session["craps_practice_quick"] = not bool(session.get("craps_practice_quick", false))
 			session["craps_bet_page"] = "line"
-			session.erase("craps_practice_actor")
-			session.erase("craps_practice_gear")
+			session["craps_practice_actor"] = ""
+			session["craps_practice_gear"] = ""
 		"craps_practice_gear":
-			session.erase("craps_practice_actor")
+			session["craps_practice_actor"] = ""
 			session["craps_practice_gear"] = "kit"
 		"craps_practice_prepare":
 			if session.get("craps_practice_gear", "") != "kit" or not _switching_available(run):
@@ -559,8 +560,8 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 					or _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
 				return _message_command(session, "Prepare an eligible switch on your throw first.")
 			session["craps_switching_challenge"] = {"skill_grade": "miss" if Practice.watched(table, session) else "good"}
-			session.erase("craps_practice_gear")
-			session.erase("craps_practice_waited")
+			session["craps_practice_gear"] = ""
+			session["craps_practice_waited"] = false
 			session["craps_pending_bets"] = pending
 			return GameModule.surface_command({
 				"ui_state": session, "action_id": "dice_switching", "action_kind": "cheat",
