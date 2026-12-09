@@ -24,6 +24,9 @@ func _run() -> void:
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.open_meta_home()
+	# The binder exercises the home UI. Release speculative game script loads
+	# before the test starts yielding frames so teardown has no compiler to join.
+	app._settle_script_prewarm_before_runtime()
 	var service: MetaCollectionService = app.meta_collection_service
 	_check_bundle_foil_draw(service)
 	_check_developer_boxes(app, service)

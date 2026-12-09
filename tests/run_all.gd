@@ -51,6 +51,7 @@ func _run() -> void:
 			print("FAIL ", test, ": could not prepare isolated data directories")
 			failures += 1
 			continue
+		print("RUN ", test)
 		var passed := _run_source_case(project, test)
 		print("PASS " if passed else "FAIL ", test)
 		failures += int(not passed)
