@@ -481,6 +481,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 		"pending": won and meta_enabled and not extracted and not choices.is_empty(),
 		"choices": choices,
 		"selected_item_id": str(flags.get(TAKE_HOME_ITEM_ID_FLAG, "")),
+		"selected_icon": str(item_catalog.get(str(flags.get(TAKE_HOME_ITEM_ID_FLAG,"")),{}).get("asset_path","")),
 		"summary_line": str(flags.get(TAKE_HOME_ITEM_LINE_FLAG, "")),
 	}
 
@@ -554,6 +555,7 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 		"seam_line": seam_line,
 		"where": "%s · %s" % [environment_name, PlayerTextScript.format_game_clock(total_minutes, true, ", ")],
 		"environment_name": environment_name,
+		"venue_id": str(environment.get("archetype_id",environment.get("id",""))),
 		"icon_key": str(definition.get("icon_key", outcome_key)),
 		"icon_path": str(definition.get("icon_path", "res://assets/art/run_outcomes/%s.png" % str(definition.get("icon_key", outcome_key)))),
 	}

@@ -63,20 +63,18 @@ func _check_run_statement() -> String:
 	report.set_reduce_motion(true)
 	var model := {"seed":"STATEMENT","outcome":{"title":"Busted"},"money_rows":[],
 		"timeline":{"travel_keyframes":[],"replay_segments":[]}}
-	for i in 9:
+	for i in 13:
 		model.money_rows.append({"label":"Table %d" % i,"currency":"cash","net":i-4})
 	report.set_report(model)
-	report._choose_section(2)
-	report._step_sheet(1)
-	report._step_sheet(1)
-	var ok: bool = report.sheet==2 and report.slips[0].entries[8].amount=="+$4"
-	report._choose_section(1)
+	report._next_page("money")
+	report._next_page("money")
+	var ok: bool = report.pages.money==2 and report._visible_rows("money")[0].net==8
 	report._on_timeline_seek(0.65)
-	report._choose_section(0)
-	report._choose_section(1)
-	ok = ok and is_equal_approx(report.replay_progress,0.65)
+	report._next_page("money")
+	ok = ok and report.pages.money==0 and is_equal_approx(report.replay_progress,0.65)
+	ok = ok and report.map_canvas.visible and report.timeline_canvas.visible
 	report.clear_report()
-	ok = ok and report.report_model.is_empty() and report.slips[0].entries.is_empty()
+	ok = ok and report.report_model.is_empty() and report._visible_rows("money").is_empty()
 	report.queue_free()
 	return "" if ok else "The run statement lost recorded entries, replay position or retained a closed run."
 
