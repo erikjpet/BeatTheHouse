@@ -50,6 +50,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
 		if failure.is_empty():
+			failure = await _check_environment_real_run_starts(app)
+		if failure.is_empty():
 			failure = await _play_and_save(app)
 		if failure.is_empty():
 			app.exit_game()
@@ -479,6 +481,56 @@ func _check_rourke_showdown(app) -> String:
 	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
 	if int(run.grand_casino_duel_status().get("player_stack", 0)) != int(called.get("player_stack", 0)) - int(rules.get("false_call_cost", 0)):
 		return "A missed challenge charged a different amount from the table terms."
+	return ""
+
+
+func _check_environment_real_run_starts(app) -> String:
+	app._autosave_foundation_run("Test save before replacement.", true)
+	var original: RunState = app.run_state
+	app.open_environment_test_menu()
+	var station: NightBusSelector = app.environment_test_menu
+	station.timetable_hit.pressed.emit()
+	station.rourke_real_run_button.pressed.emit()
+	if not app.new_run_confirmation.visible or app.run_state != original:
+		return "A real-run start did not wait for the existing Resume Slot replacement confirmation."
+	app._cancel_new_run_start()
+	if app.run_state != original or not station.visible:
+		return "Cancel did not keep the current run and return to the departures board."
+	station.rourke_real_run_button.pressed.emit()
+	app._confirm_new_run_start()
+	await process_frame
+	var run: RunState = app.run_state
+	if run == original or not run.grand_casino_duel_active() or app.current_game == null or station.visible:
+		return "The Night Bus did not start a real run at Rourke's table: %s" % station.real_run_status.text
+	if run.bankroll != 100 or app.dev_game_test_mode or app.dev_environment_test_mode or not run.has_world_map():
+		return "The showdown bookmark lost its $100 cash or loaded a practice session."
+	var duel := run.grand_casino_duel_status()
+	var surface: Dictionary = app.current_game.surface_state(run, run.current_environment)
+	var ante := int(duel.get("ante", 0))
+	var payouts: Dictionary = surface.get("boss_bet_payouts", {})
+	if ante <= 0 or int(surface.get("selected_stake", 0)) != ante or int(surface.get("boss_double_stake", 0)) != ante * 2:
+		return "The duel did not project its actual fixed bet and doubled wager."
+	if int(duel.get("hand_index", -1)) != 0 or not surface.get("can_deal", false) or surface.get("boss_at_stake", -1) != 0:
+		return "Rourke's first hand had already been dealt at the bookmark."
+	if int(payouts.get("win", 0)) != mini(ante, int(duel.get("rourke_stack", 0))) or int(payouts.get("loss", 0)) != mini(ante, int(duel.get("player_stack", 0))):
+		return "The displayed win and loss amounts disagree with the live duel stacks."
+	if not app._autosave_foundation_run("Bookmark saved.", true):
+		return "The Rourke start could not be saved to the normal Resume Slot."
+	var saved: RunState = app.save_service.load_run(app.autosave_slot_id)
+	if saved == null or not saved.grand_casino_duel_active() or saved.bankroll != 100:
+		return "The Resume Slot did not retain the Rourke start."
+
+	app.open_environment_test_menu()
+	station.timetable_hit.pressed.emit()
+	station.gold_real_run_button.pressed.emit()
+	app._confirm_new_run_start()
+	await process_frame
+	run = app.run_state
+	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID or app.dev_environment_test_mode or station.visible:
+		return "The Gold bookmark did not open the regular Cage room: %s" % station.real_run_status.text
+	var claim := run.claim_grand_casino_players_card_tier()
+	if not claim.get("ok", false) or not claim.get("review_required", false) or claim.get("tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
+		return "The Gold Players Card was not redeemable through Linda's normal review."
 	return ""
 
 
