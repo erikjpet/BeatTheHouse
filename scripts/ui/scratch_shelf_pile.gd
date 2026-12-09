@@ -95,7 +95,7 @@ func slot_at(point: Vector2, area: Rect2, zoom: float) -> int:
 
 
 static func label(bag: Dictionary) -> String:
-	var name := str(bag.get("display_name","Collection bag"))
+	var name := Art.Styles.Paper.wrapper_name(bag)
 	if bag.get("guaranteed_foil",false): name += " · guaranteed foil"
 	return "%s  #%s" % [name,bag.instance_id]
 
@@ -159,7 +159,7 @@ static func _carton(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, to
 	_region(c,Art.STOCK.lid_wrap,rim,Rect2(0,0,0.29,1))
 	var issue: Texture2D = Art.STOCK.collections.get(bag.get("series","roadside"),Art.STOCK.collections.roadside)
 	c.draw_texture_rect(issue,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.04,0.28),face.size*Vector2(0.57,0.58)),issue.get_size()),false)
-	var edition: Texture2D = Art.STOCK.editions.get(bag.get("edition","Original"),Art.STOCK.editions.Original)
+	var edition: Texture2D = Art.STOCK.edition_slip(bag)
 	c.draw_texture_rect(edition,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.67,0.28),face.size*Vector2(0.27,0.56)),edition.get_size()),false)
 
 

@@ -29,7 +29,6 @@ var starts: Array[float] = []
 var sealed_count := 0
 var receipt := ""
 var summary_time := 0.0
-var flap_time := -1.0
 var elapsed := 0.0
 var progress := 0.0
 var current := -1
@@ -41,6 +40,7 @@ var complete := false
 var review_motion: Tween
 var review_mix := 0.0
 var motion: Tween
+var playback_speed := 1.0
 var skip_target := -1.0
 var drawn_ticket := ""
 var drawn_ticket_rect := Rect2()
@@ -72,16 +72,16 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 	accent = style.accent.lerp(Reward.Art.Series.tint(bag),0.38)
 	receipt = str(bag.get("vendor_key",bag.get("instance_id",product)))
 	for ticket: Dictionary in result.get("tickets",[]):
-		var detail := "%s #%03d" % [ticket.get("edition","Original"),ticket.get("serial",0)]
+		var detail := "%s #%03d" % [Styles.Paper.Edition.of(ticket),ticket.get("serial",0)]
 		if ticket.get("foil",false): detail += " · Foil"
 		if ticket.get("misprint",false): detail += " · Double-struck"
 		_add_reward({"key":str(ticket.copy_id),"type_id":ticket.type_id,"title":ticket.display_name,
-			"condition":"Untouched","foil":ticket.get("foil",false),"misprint":ticket.get("misprint",false),"detail":detail})
+			"condition":"Untouched","edition":Styles.Paper.Edition.of(ticket),"foil":ticket.get("foil",false),"misprint":ticket.get("misprint",false),"detail":detail})
 	for pack: Dictionary in result.get("packs",[]):
 		var guaranteed := bool(pack.get("guaranteed_foil",false))
 		var kind := str(pack.get("product","pack"))
 		var detail := "Guaranteed foil" if guaranteed else str(pack.get("contents","Sealed"))
-		var edition := str(pack.get("edition",""))
+		var edition := Styles.Paper.Edition.of(pack)
 		if not edition.is_empty(): detail = "%s · %s" % [edition,detail]
 		var name := str(Styles.Paper.PRODUCTS.get(kind,{}).get("name",pack.display_name))
 		if pack.get("series",series)!=series: name = "%s · %s" % [Reward.Art.Series.name_of(pack.series),name]
@@ -100,11 +100,8 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 	for tile in rewards:
 		starts.append(summary_time)
 		summary_time += style.pull_seconds + (style.special_hold if tile.featured() else 0.0)
-	if product == "bundle" and sealed_count < rewards.size() and rewards[sealed_count].print_data.has("icon"):
-		flap_time = lerpf(starts[sealed_count], summary_time, Stage.Envelope.FLAP_READY)
 	sound.emit(style.seal_cue,receipt+"/seal")
-	if reduce_motion and flap_time >= 0: _wait_at_flap()
-	elif reduce_motion or rewards.is_empty(): _settle_sheet()
+	if reduce_motion or rewards.is_empty(): _settle_sheet()
 	else: _play_from(0.0)
 
 
@@ -231,20 +228,24 @@ func clear() -> void:
 	sealed_count = 0
 	last_sounded = -1
 	last_stamped = -1
-	flap_time = -1.0
 	skip_target = -1.0
 	complete = false
 	custom_minimum_size.y = 0.0
 
 
+func set_double_speed(enabled: bool) -> void:
+	playback_speed = 2.0 if enabled else 1.0
+	if motion: motion.set_speed_scale(playback_speed)
+
+
 func _play_from(time: float, hurry_until := -1.0) -> void:
 	if motion: motion.kill()
 	holding_pull = false
-	var end := flap_time if flap_time >= 0 else summary_time + SPREAD_SECONDS
+	var end := summary_time + SPREAD_SECONDS
 	hurry_until = minf(hurry_until, end)
 	skip_target = hurry_until
 	_advance(time)
-	motion = create_tween()
+	motion = create_tween().set_speed_scale(playback_speed)
 	if hurry_until > time:
 		# Accelerate the existing extraction and filing path from its current pose.
 		var seconds := minf(hurry_until-time,0.22 if hurry_until < end else 0.58)
@@ -252,32 +253,11 @@ func _play_from(time: float, hurry_until := -1.0) -> void:
 		time = hurry_until
 	if end > time:
 		motion.tween_method(_advance,time,end,end-time)
-	motion.tween_callback(_wait_at_flap if flap_time >= 0 else _settle_sheet)
-
-
-func flap_ready() -> bool:
-	return flap_time >= 0 and is_equal_approx(elapsed, flap_time)
-
-
-func _wait_at_flap() -> void:
-	motion = null
-	_advance(flap_time)
-	beat_changed.emit()
+	motion.tween_callback(_settle_sheet)
 
 
 func next_pull() -> void:
 	if complete or product.is_empty(): return
-	if flap_ready():
-		flap_time = -1.0
-		mouse_default_cursor_shape = CURSOR_ARROW
-		if still: _settle_sheet()
-		else:
-			_play_from(elapsed)
-			beat_changed.emit()
-		return
-	if flap_time >= 0 and current == sealed_count:
-		if skip_target < flap_time: _play_from(elapsed, flap_time)
-		return
 	var next := current+1
 	if next>=rewards.size():
 		finish()
@@ -287,7 +267,6 @@ func next_pull() -> void:
 
 func finish() -> void:
 	if complete or product.is_empty(): return
-	flap_time = -1.0
 	if still:
 		_settle_sheet()
 		return
@@ -321,7 +300,7 @@ func _advance(time: float) -> void:
 		var next := starts[current+1] if current+1<starts.size() else summary_time
 		phase = clampf((time-starts[current])/(next-starts[current]),0,1)
 		var envelope_item := product == "bundle" and rewards[current].print_data.has("icon")
-		var sound_at := Stage.Envelope.FLAP_READY + 0.02 if envelope_item else 0.22
+		var sound_at := Stage.Envelope.FLAP_START + 0.02 if envelope_item else 0.22
 		if not still and last_sounded!=current and phase>=sound_at:
 			last_sounded = current
 			sound.emit(style.landing_cue,receipt+"/pull/"+str(current))
@@ -390,13 +369,6 @@ func _extent() -> Vector2:
 
 func _gui_input(event: InputEvent) -> void:
 	if product.is_empty() or (complete and review<0): return
-	if flap_ready() and event is InputEventMouse:
-		var on_pocket := drawn_ticket_rect.has_point(event.position)
-		mouse_default_cursor_shape = CURSOR_POINTING_HAND if on_pocket else CURSOR_ARROW
-		if click.completed(event, "flap" if on_pocket else ""):
-			accept_event()
-			next_pull()
-		return
 	if event is InputEventMouseMotion:
 		click.completed(event)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:

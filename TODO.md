@@ -27,9 +27,12 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Replace the three color editions with Normal (80%), Alternate (15%), and stamped First Edition (5%) across Roadside Lottery, Neon Nights, and Sunday Edition.
+- [x] Verify the final title and stamp placements in a rendered print sheet and pass the Godot suite and no-pointer animation check.
+
 - [x] Keep Vince’s purchase offers within the player’s cash and let a short buyer offer their entire bankroll once per item each set.
 
-- [x] Slide the bundle sleeve aside, flip it, and let the player open the collectible pocket attached to its back.
+- [x] Slide the bundle sleeve aside, flip it, and automatically reveal the collectible in the pocket on its back. Add a bottom-right **2×** toggle for opening playback.
 
 - [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.
 

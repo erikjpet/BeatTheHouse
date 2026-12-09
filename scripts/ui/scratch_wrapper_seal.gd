@@ -83,7 +83,7 @@ func prepare(item: Dictionary, reduce_motion: bool) -> void:
 	pointer = NO_POINTER
 	face.relax()
 	_restart_hint()
-	accessibility_name = str(bag.display_name)
+	accessibility_name = Wrapper.ItemArt.Styles.Paper.wrapper_name(bag)
 	accessibility_description = instructions()
 	queue_redraw()
 

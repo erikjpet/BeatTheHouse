@@ -4,15 +4,15 @@ The same print plates appear at Vince’s table, in the hand, on the scratch cou
 
 All paths below are relative to [assets/art/scratch_tickets](../../assets/art/scratch_tickets/). Dimensions are width × height in pixels. Export opaque plates in sRGB. Export cutouts with straight alpha, clean antialiased edges and the listed transparent margins. Paint the print front-on. The renderer supplies the box perspective, interior occlusion, contact shadows and moving foil reflection. For Roadside prints, keep the lettering from the [editable wordmark](../../branding/punchline-roadside-lottery.svg).
 
-## Illustrated sets and ink editions
+## Illustrated sets and print editions
 
-| Set | Blue | Copper | Ivory | Original |
-| --- | --- | --- | --- | --- |
-| Roadside Lottery | Vinyl and sax player | Brass saxophone | Highway cruiser | Stage microphone |
-| Neon Nights | Motor-lodge star | Cocktail glass | Jukebox | Moonlit marquee |
-| Sunday Edition | Rotary press | Crossword and pencil | Twin-reel projector | Weekend broadsheet |
+| Set | Normal and First Edition | Alternate | Original (older stock) |
+| --- | --- | --- | --- |
+| Roadside Lottery | Vinyl and sax player | Brass saxophone | Stage microphone |
+| Neon Nights | Motor-lodge star | Cocktail glass | Moonlit marquee |
+| Sunday Edition | Rotary press | Crossword and pencil | Weekend broadsheet |
 
-Each cell is a coordinated print run. The registered [set folders](../../assets/art/scratch_tickets/sets/) use `sets/<series>/<edition>/` with lowercase names. Replace `lid.webp` (704 × 480, opaque), `sleeve.webp` (640 × 567, straight alpha), `inner.webp` or `single.webp` (330 × 592, straight alpha). Roadside Blue uses the original top-level files in the tables below. All issues share the same cutting dies, seal, side wraps and unprinted lining. The sleeve clip, foil crimps and edition slips occupy the positions below.
+The art index registers the historical `blue` plate folders for Normal and First Edition, and `copper` for Alternate. Roadside uses the top-level files in the tables below for Normal and First Edition. The [set folders](../../assets/art/scratch_tickets/sets/) hold `lid.webp` (704 × 480, opaque), `sleeve.webp` (640 × 567, straight alpha), `inner.webp` and `single.webp` (330 × 592, straight alpha). All issues share the same cutting dies, seal, side wraps and unprinted lining. The sleeve clip, foil crimps and edition slips occupy the positions below.
 
 The art index maps each issue to its four textures in `print.tres`. The game reads the print from the saved series and edition at the vendor, on the shelf, in the hand, and throughout opening. An unrecognized series uses Roadside and an unrecognized edition uses Original. Use the [Neon Nights tube lettering](../../branding/punchline-neon-nights.svg) and the [Sunday Edition masthead](../../branding/punchline-sunday-edition.svg) when reworking those sets. The latter uses the repository’s Young Serif typeface.
 
@@ -39,7 +39,7 @@ Both wrap strips use the same unfolded layout, read left to right from outside t
 | `lottery_mat.webp` | 1000 × 478, opaque | One uninterrupted linoleum surface. Keep the center low contrast and put any wear near the edges. |
 | `foil_inside.svg` | 300 × 44, transparent outside the printed band | Full-width security band with outlined lettering. A guaranteed pack displays it between about rows 500 and 545. Moving gold light is applied at runtime. |
 
-**Edition and series overlays.** The edition SVGs use transparent canvases. Keep their viewBoxes and italic slip alignment: `edition_blue.svg` 443 × 92, `edition_copper.svg` 522 × 92, `edition_ivory.svg` 475 × 92, and `edition_original.svg` 507 × 92. The three collection SVGs (`roadside_seal.svg`, `neon_seal.svg`, `sunday_seal.svg`) are 240 × 64. Packaging samples their left emblem at roughly x=7–55, y=5–58. Reserve the slip area for the edition overprint. Print the collection name directly on each illustrated face.
+**Edition and series overlays.** The Normal, Alternate, and First Edition SVGs share a 507 × 116 canvas. Normal and First Edition share the same packaging plates. Alternate has a second set of plates. Older Original stock uses the 507 × 92 Original overlay. The three collection SVGs (`roadside_seal.svg`, `neon_seal.svg`, `sunday_seal.svg`) are 240 × 64. Packaging samples their left emblem at roughly x=7–55, y=5–58. Reserve the slip area for the edition overprint. Print the collection name directly on each illustrated face.
 
 ## Scratch ticket faces
 
@@ -58,6 +58,8 @@ Keep the canvas upright and use the matching template’s normalized `art_rect` 
 ### House print system
 
 The standalone Punchline prototypes are the packaging masters. Match their mastheads and edition inks. On the ticket, use a recognizable object from the game. The Roadside plates use a transfer’s punched ticks and road stripes. Neon uses a dark club stub, single-line tube lettering and a fan of stage light. Sunday uses a serif listings headline, a two-reel cut and a security rosette. The [B/H counter die](../../assets/art/scratch_tickets/counter_mark.svg) signs all twelve ticket faces and the end of every edition slip. Its clipped rule identifies the claim end.
+
+Alternate tickets use twelve illustrated mastheads from `layers/alternate_prints.png`. The background renderer registers each tile over its title area and reprints the title, so the existing foil and reveal geometry remains usable. First Edition prints use the Normal face with the small `first_edition_stamp.svg` overprint.
 
 Working from top to bottom, reserve the price and top prize, collection masthead, ticket title and object, play instruction, registered scratch windows, payout legend and validation stub. The seven machine illustrations already use this order. Keep the game’s prices, bonus conditions and payout values authoritative. The renderer draws the live claim stamp in the middle of the stub.
 

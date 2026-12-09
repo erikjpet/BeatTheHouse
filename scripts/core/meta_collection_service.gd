@@ -498,7 +498,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 	var titles := TicketCollection.Series.titles(series)
 	if not TicketCollection.Series.SETS.has(series) or not titles.has(title):
 		return "That page is unavailable."
-	if edition != "Original" and not TicketCollection.Trade.EDITIONS.has(edition):
+	if not Collectibles.EDITIONS.has(TicketCollection.Edition.canonical(edition)):
 		return "Unknown edition."
 	var slot := TicketCollection.slot_key(title, edition, foil)
 	var copy: Dictionary = shelf.copies.get(id, {})
@@ -691,7 +691,7 @@ func open_bag(instance_id: int) -> Dictionary:
 		bags.remove_at(bag_index)
 		_store.unopened_bags = bags
 		_rebuild_owned_instance_index()
-		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": bag.display_name, "tier": "blue"}, "message": "\n".join(names)}
+		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": TicketCollection.wrapper_name(bag), "tier": "blue"}, "message": "\n".join(names)}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
 	# A ticket box already owns its packs and bonus. Opening it unpacks those contents.
 	if child_count == 0 and not can_accept_owned_instance():
@@ -721,7 +721,7 @@ func open_bag(instance_id: int) -> Dictionary:
 	}
 	return {
 		"ok": true,
-		"message": "%s and %d sealed %s packs." % [definition.display_name, child_count, bag.edition] if child_count > 0 else "Opened %s." % str(bag.get("display_name", "bag")),
+		"message": "%s and %d sealed %s packs." % [definition.display_name, child_count, TicketCollection.Edition.of(bag)] if child_count > 0 else "Opened %s." % str(bag.get("display_name", "bag")),
 		"packs": children,
 		"definition": definition,
 		"bag": bag.duplicate(true),

@@ -43,7 +43,7 @@ static func offers(shelf: Dictionary, shop: String, day: int) -> Array[Dictionar
 		var face_price := int(definition.price)
 		rows.append({"id": "%s/%s" % [shelf.profile_namespace, key], "period": current, "slot": slot, "type_id": definition.id,
 			"display_name": definition.display_name, "condition": "Untouched", "series": Paper.set_for_print({"type_id": definition.id}),
-			"serial": 1 + draw(key, "serial") % 999, "edition": Paper.Trade.EDITIONS[draw(key, "edition") % Paper.Trade.EDITIONS.size()],
+			"serial": 1 + draw(key, "serial") % 999, "edition": Paper.Edition.from_roll(draw(key, "edition")),
 			"foil": draw(key, "finish") % Paper.NATURAL_FOIL_ODDS == 0, "face_price": face_price,
 			"gold": Paper.gold_for_prize(face_price)})
 	return rows

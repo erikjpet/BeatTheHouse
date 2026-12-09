@@ -1,6 +1,7 @@
 extends "res://scripts/ui/scratch_packaging_print.gd"
 
 const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 
 ## Physical print plates for the scratch counter, independent of opening rules.
 @export var lid_wrap: Texture2D
@@ -17,11 +18,16 @@ const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
 var _loaded: Dictionary[String, PrintSet]
 
 
+func edition_slip(item: Dictionary) -> Texture2D:
+	return editions.get(Edition.of(item), editions[Edition.ORIGINAL])
+
+
 func print_for(item: Dictionary) -> PrintSet:
 	var series := str(item.get("series","roadside"))
-	var edition := str(item.get("edition","Original"))
+	var edition := Edition.of(item)
+	if edition == Edition.FIRST: edition = Edition.NORMAL
 	if not collections.has(series): series = "roadside"
-	if not editions.has(edition): edition = "Original"
+	if not editions.has(edition): edition = Edition.ORIGINAL
 	var key := series+"/"+edition
 	if not variants.has(key): return self
 	if not _loaded.has(key):

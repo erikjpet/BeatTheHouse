@@ -1,6 +1,6 @@
 extends RefCounted
 
-# A series determines its collation. Ink editions and foil are independent finishes.
+# A series determines its titles. Print edition and foil are independent.
 const PACK_SIZE := 2
 const LEGACY := "legacy"
 # Stable IDs belong to saves. The print catalog owns display names, stock and artwork.

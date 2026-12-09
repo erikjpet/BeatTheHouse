@@ -22,7 +22,7 @@ static func stamp(canvas: CanvasItem, product: String, item: Dictionary, frame: 
 	if corners.is_empty(): corners = stamp_corners(product,item)
 	var points := PackedVector2Array()
 	for corner in corners: points.append(frame.position+corner*frame.size)
-	var paper: Texture2D = STOCK.editions.get(item.get("edition","Original"),STOCK.editions.Original)
+	var paper: Texture2D = STOCK.edition_slip(item)
 	var tint := Color(1,1,1,alpha)
 	# Print the same counter die at the tear-off end of every edition slip.
 	var cut_top := points[0].lerp(points[1], 0.80)

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+
 # Quotes are set in whole dollars for each title. The run seed fixes ordinary
 # demand. Only public redemptions add news, so inspecting a quote reveals
 # nothing about the prize beneath an individual ticket.
@@ -148,7 +150,7 @@ static func print_price(run: RunState, ticket: Dictionary, reference: int, minut
 	# Preserve the original issue premiums and apply the live collector markets on top.
 	var premium_minute := maxi(0, start - 1) if start >= 0 and minute >= start else minute
 	var period := premium_minute / SET_MINUTES
-	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("edition", "Original"), period]) % 19 - 9
+	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, Edition.saved_name(Edition.of(ticket)), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
 	var multiplier := (100 + edition_demand + serial_demand) * 0.01
 	multiplier *= Factors.level(run, Factors.ink_key(ticket), minute) * Factors.level(run, Factors.copy_key(ticket), minute)

@@ -2,6 +2,7 @@ extends RefCounted
 
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
+const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 const INDEPENDENT_DRAWS := 2
 const BUNDLE_FOIL_DRAW := 3
 const COLLATION := BUNDLE_FOIL_DRAW
@@ -112,10 +113,19 @@ static func metadata(product: String, seed_text: String, edition: String = "", s
 	if series.is_empty():
 		series = Series.SETS.keys()[RunState.text_to_seed(seed_text + "/series") % Series.SETS.size()]
 	if edition.is_empty():
-		edition = Trade.EDITIONS[RunState.text_to_seed(seed_text + "/edition") % Trade.EDITIONS.size()]
-	var name := str(PRODUCTS[product].name)
-	var label := "%s %s" % [edition,name] if series == Series.LEGACY else "%s · %s %s" % [Series.name_of(series),edition,name]
-	return {"product":product, "collation":collation, "series":series, "edition":edition, "display_name":label, "contents":PRODUCTS[product].contents}
+		edition = Edition.for_seed(seed_text)
+	var bag := {"product":product, "collation":collation, "series":series, "edition":Edition.canonical(edition), "contents":PRODUCTS[product].contents}
+	bag.display_name = wrapper_name(bag)
+	return bag
+
+
+static func wrapper_name(bag: Dictionary) -> String:
+	var product := str(bag.get("product",""))
+	if not PRODUCTS.has(product):
+		return str(bag.get("display_name", "Collection bag"))
+	var name := "%s %s" % [Edition.of(bag), PRODUCTS[product].name.to_lower()]
+	var series := str(bag.get("series", Series.LEGACY))
+	return name if series == Series.LEGACY else "%s · %s" % [Series.name_of(series), name]
 
 
 static func seal_condition(bag: Dictionary, broken: bool) -> String:
@@ -178,7 +188,7 @@ static func page_bonus(foil: bool) -> int:
 
 
 static func page_key(series: String, edition: String, foil: bool) -> String:
-	return "%s/%s/%s" % [series, edition, foil]
+	return "%s/%s/%s" % [series, Edition.saved_name(edition), foil]
 
 
 static func slot_key(title: String, edition: String, foil: bool) -> String:
@@ -219,7 +229,7 @@ static func _child_packs(bag: Dictionary, seed: String, seed_text: String, count
 	for i in count:
 		var key := "%s/pack%d" % [seed_text,i]
 		var child := metadata("pack",key,bag.edition,bag.get("series",Series.LEGACY),int(bag.get("collation",1)))
-		child.merge({"rng_seed":key,"bagdef_id":bag.bagdef_id,"source":bag.display_name,
+		child.merge({"rng_seed":key,"bagdef_id":bag.bagdef_id,"source":wrapper_name(bag),
 			"source_bag_instance_id":int(bag.get("instance_id",0)),
 			"opening_seed":"%s/pack%d" % [bag.get("opening_seed",seed_text),i]})
 		if stable_keys:
@@ -302,8 +312,8 @@ static func mint_pack(bag: Dictionary) -> Array:
 		rng.configure(RunState.text_to_seed(roll + "/prize"))
 		var ticket: Dictionary = module._roll_ticket(definition, rng, 0, id, false)
 		# Keep serials in the original three-number blocks for saved wrapper identities.
-		ticket.merge({"copy_id": id, "edition": bag.edition, "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
-			"series": series, "collection": Series.name_of(series), "source": bag.display_name, "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
+		ticket.merge({"copy_id": id, "edition": Edition.of(bag), "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
+			"series": series, "collection": Series.name_of(series), "source": wrapper_name(bag), "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
 		Trade.Market.apply_foil_prize(ticket)
 		result.append(ticket)

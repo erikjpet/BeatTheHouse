@@ -251,7 +251,7 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 		mount.custom_minimum_size.y = 90
 		inspector.add_child(mount)
 		mount.configure(copy,true,true,true,desk.host._reduce_motion_enabled())
-	var info := "#%03d  ·  %s  ·  %s" % [int(copy.get("serial",0)),copy.get("edition","Original"),"Foil" if copy.get("foil",false) else "Standard"]
+	var info := "#%03d  ·  %s  ·  %s" % [int(copy.get("serial",0)),Paper.Edition.of(copy),"Foil" if copy.get("foil",false) else "Standard"]
 	if copy.get("misprint",false): info += "  ·  Double-struck"
 	_text(info)
 	_text("%s  ·  %s" % [Paper.Trade.condition(copy),copy.get("collection","Roadside Lottery")]).tooltip_text = str(copy.get("source",copy.get("origin_name","Vending machine")))

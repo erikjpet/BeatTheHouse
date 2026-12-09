@@ -38,6 +38,7 @@ var selected_wrapper := ""
 var wrapper_generation := 0
 var primary_button := Button.new()
 var next_pull := Button.new()
+var opening_speed := Button.new()
 var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
 var home := false
@@ -187,7 +188,15 @@ func install(app) -> void:
 	MatStyle.button(primary_button,true)
 	primary_button.pressed.connect(_primary_pressed)
 	footer.add_child(primary_button)
-	for action: Button in [cash,next_pull,primary_button]:
+	MatStyle.button(opening_speed)
+	opening_speed.text = "2×"
+	opening_speed.accessibility_name = "Double opening speed"
+	opening_speed.tooltip_text = "Toggle double opening speed"
+	opening_speed.toggle_mode = true
+	opening_speed.hide()
+	opening_speed.toggled.connect(opening.set_double_speed)
+	footer.add_child(opening_speed)
+	for action: Button in [cash,next_pull,primary_button,opening_speed]:
 		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
 	discard_changes.title = "Put away without saving?"
 	discard_changes.dialog_text = "Your last scratch could not be saved. Keep the mat open to retry, or discard the unsaved changes."
@@ -237,7 +246,6 @@ func _primary_pressed() -> void:
 	if opening_scroll.visible:
 		if opening.review>=0: opening.close_review()
 		elif opening.complete: _return_to_hand()
-		else: opening.finish()
 	elif primary_action == "open_scratch_wrapper":
 		_open_wrapper(wrapper_generation)
 	elif not primary_action.is_empty():
@@ -382,12 +390,12 @@ func _list() -> void:
 		if in_tray.has(id) or held[id].get("settled",false) or held[id].get("paid",false): continue
 		ids.append(id)
 		var copy: Dictionary = held[id]
-		var details := "%s #%03d · %s" % [copy.get("edition","Original"),int(copy.get("serial",0)),"Foil" if copy.get("foil",false) else "Standard"]
+		var details := "%s #%03d · %s" % [Trade.Edition.of(copy),int(copy.get("serial",0)),"Foil" if copy.get("foil",false) else "Standard"]
 		if copy.get("foil",false): details += " · 2× winning prizes"
 		if copy.get("misprint",false): details += " · Double-struck"
 		cards.append({"id":id,"label":Trade.label(copy),"name":copy.get("display_name","Ticket"),"collection":copy.get("collection","Roadside Lottery"),
 			"attributes":details,"note":"$%d face · %s" % [int(copy.get("price",0)),Trade.condition(copy)],
-			"type_id":copy.type_id,"foil":copy.get("foil",false),"condition":Trade.condition(copy)})
+			"type_id":copy.type_id,"edition":Trade.Edition.of(copy),"foil":copy.get("foil",false),"condition":Trade.condition(copy)})
 	wrappers.clear()
 	var service: MetaCollectionService = host.meta_collection_service
 	if home:
@@ -420,8 +428,8 @@ func _list() -> void:
 			bag = bag.duplicate()
 			bag.seal_broken = true
 			ordered_wrappers[id] = bag
-		cards.append({"id":id,"label":bag.display_name,"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
-			"attributes":"%s edition · %s" % [bag.get("edition","Original"),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
+		cards.append({"id":id,"label":Cargo.Paper.wrapper_name(bag),"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
+			"attributes":"%s · %s" % [Trade.Edition.of(bag),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
 			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	wrappers = ordered_wrappers
@@ -699,7 +707,7 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	opening.present(bag,result,home,host.user_settings.reduce_motion,seal.tear,seal.sleeve_side,seal.quality)
 	selected_copy = str(opening.rewards.front().print_data.key) if not opening.rewards.is_empty() else ""
 	_list()
-	heading.text = str(bag.display_name)
+	heading.text = Cargo.Paper.wrapper_name(bag)
 	if Cargo.Paper.is_all_foil_pack(bag):
 		heading.text = "%s · All-foil pack" % Cargo.Paper.Series.name_of(bag.series)
 	_render_opening()
@@ -725,9 +733,9 @@ func _render_opening() -> void:
 	scratch_pull.visible = not opening.current_ticket().is_empty()
 	cash.hide()
 	primary_action = ""
-	primary_button.show()
+	primary_button.visible = opening.complete
+	opening_speed.visible = not opening.complete
 	next_pull.visible = not opening.complete and opening.current<opening.rewards.size()
-	next_pull.text = "Open flap" if opening.flap_ready() else "Next pull"
 	if opening.review>=0:
 		primary_button.text = "Back to contents"
 		status.text = "Collectible added to your inventory."
@@ -738,9 +746,7 @@ func _render_opening() -> void:
 		var balance := materials.return_text()
 		if not balance.is_empty(): status.text += "  ·  "+balance
 	else:
-		primary_button.text = "Reveal all"
-		if opening.flap_ready(): status.text = "Tap the sealed pocket on the back of the sleeve."
-		elif opening.current<0: status.text = "Seal opened."
+		if opening.current<0: status.text = "Seal opened."
 		elif scratch_pull.visible: status.text = "Tap the ticket to scratch it, or reveal the next pull."
 		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
 		else: status.text = "Laying out the contents."
@@ -792,6 +798,7 @@ func _clear_opening() -> void:
 	_restore_inspection()
 	seal.hide()
 	next_pull.hide()
+	opening_speed.hide()
 	opening_scroll.hide()
 	opening.clear()
 
@@ -828,7 +835,7 @@ func _render() -> void:
 	elif wrappers.has(selected_wrapper):
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
-		heading.text = str(wrapper.display_name)
+		heading.text = Cargo.Paper.wrapper_name(wrapper)
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
