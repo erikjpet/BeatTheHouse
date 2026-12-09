@@ -372,6 +372,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if stock_index < 0 or stock_index >= stock.size():
 				return GameModule.surface_command({"message": "That vending slot is empty."})
 			var slot: Dictionary = stock[stock_index]
+			if slot.has("product") and quantity > 1:
+				return GameModule.surface_command({"message": "Sealed packs and bundles vend one at a time."})
 			var price := maxi(1, int(slot.get("price", 1)))
 			if int(slot.get("remaining", 0)) < quantity:
 				return GameModule.surface_command({"message": "%s is sold out." % str(slot.get("display_name", "That ticket"))})
@@ -816,6 +818,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	if run_state.bankroll < total_price:
 		return _scratch_empty_result(BUY_ACTION, environment, "Not enough cash for this ticket stack.")
 	if slot.has("product"):
+		if quantity > 1:
+			return _scratch_empty_result(BUY_ACTION, environment, "Sealed packs and bundles vend one at a time.")
 		if ui_state.get("scratch_wrapper_key", "") != slot.stock_key:
 			return _scratch_empty_result(BUY_ACTION, environment, "The shelf has changed. Select the new pack or bundle.")
 		return _vend_wrapper(run_state, environment, machine, stock_index, ui_state, rng)

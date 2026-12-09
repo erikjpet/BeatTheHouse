@@ -123,6 +123,9 @@ func check_run_cabinet(app) -> void:
 	app.start_foundation_run("CABINET-DELIVERY", {}, false)
 	var run: RunState = app.run_state
 	var game: ScratchTicketsGame = app._game_module_for_id("scratch_tickets")
+	var practice: Dictionary = app._game_test_environment("scratch_tickets", game)
+	var practice_stock: Array = practice.game_states.scratch_tickets.stock
+	check(practice_stock.size() == 11 and practice_stock.slice(0, 7).all(func(row): return row.remaining == 100) and practice_stock.slice(7).all(func(row): return row.has("product") and row.remaining == 1 and row.capacity == 1), "Practice must stock loose tickets in bulk and sealed products one per bay")
 	var env := {"id":"cabinet_room", "archetype_id":"cabinet_room", "game_states":{}, "game_ids":["scratch_tickets"]}
 	run.current_environment = env
 	var machine := game.generate_environment_state(run, env, run.create_rng("stock"))
