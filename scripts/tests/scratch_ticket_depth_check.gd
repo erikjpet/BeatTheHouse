@@ -73,6 +73,8 @@ func _run() -> void:
 	run.advance_game_clock_minutes(Trade.Terms.LEAD)
 	game.advance_line(run,env,0.001,true,3000)
 	machine=env.game_states.scratch_tickets
+	# Finish the feeder before measuring three new purchases.
+	machine.erase("restock_started_msec")
 	# Leave exactly three prints on the shelf to measure three complete lifts.
 	for row: Dictionary in machine.stock: row.remaining=0
 	machine.stock[1].remaining=3
@@ -225,13 +227,13 @@ func test_windows(game: ScratchTicketsGame, run: RunState, machine: Dictionary, 
 		game.advance_line(run, env, 0.001, true, 1100)
 		var view := game.surface_state(run, env)
 		var loaded: Array = view.restock_slots
-		check(view.restock_started_msec == 1100 and loaded.size() == machine.last_restock_stocked_count, "Attending a window missed its committed shipment")
+		check(view.restock_started_msec == (-1 if loaded.is_empty() else 1100) and loaded.size() == machine.last_restock_stocked_count, "Attending a window missed its committed shipment")
 		for index in machine.stock.size():
 			var slot: Dictionary = machine.stock[index]
 			check(slot.remaining == (slot.capacity if full else loaded.count(index)), "Delivery receipt disagreed with shelf stock")
 		var event_count := int(machine.restock_event_count)
 		game.advance_line(run, env, 0.001, true, 1300)
-		check(machine.restock_event_count == event_count and machine.restock_started_msec == 1100, "Repeated tick stocked or announced one window twice")
+		check(machine.restock_event_count == event_count and machine.get("restock_started_msec", -1) == (-1 if loaded.is_empty() else 1100), "Repeated tick stocked or announced one window twice")
 		if int(machine.last_restock_stocked_count) > 0:
 			check(str(machine.last_delivery).contains("Restocked") and not FoundationHudViewModel.ticket_schedule(run).is_empty(), "Delivery did not light a slot and teach the schedule")
 		else:

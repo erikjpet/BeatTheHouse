@@ -8,9 +8,13 @@ var failures := 0
 class TestShop extends MetaCollectionService:
 	var day := 13 # Wednesday, 1970-01-14. This refill has unsold stock.
 	var fail_save := false
+	var window := 13
+
+	func sal_machine_window() -> int:
+		return window
 
 	func sal_print_offers(shop: String) -> Array[Dictionary]:
-		return SalPrints.offers(ticket_shelf(), shop, day)
+		return SalPrints.offers(ticket_shelf(), shop, day) if shop == Stock.TABLE else super.sal_print_offers(shop)
 
 	func save() -> Error:
 		return ERR_CANT_CREATE if fail_save else super.save()
@@ -32,27 +36,28 @@ func _run() -> void:
 	shelf.profile_namespace = "sal-calendar-example"
 	var table := service.sal_print_offers(Stock.TABLE)
 	var machine := service.sal_print_offers(Stock.MACHINE)
-	var counts := [0, 0, 0, 0]
-	for roll in 100: counts[Stock.machine_count(roll)] += 1
-	check(counts == [0, 80, 17, 3], "Machine stock rarity or cap changed")
-	check(machine.size() > 1, "Calendar example needs a second, unsold ticket")
-	var offer: Dictionary = machine[0]
-	check(offer.gold == Paper.gold_for_prize(offer.face_price), "Ticket price is off Sal's gold scale")
+	var counts := [0, 0, 0]
+	for roll in 100: counts[Stock.Cabinet.delivery_count(roll)] += 1
+	check(counts == [50, 40, 10], "Run and home supply checks lost their shared distribution")
+	var sealed := machine.filter(func(row): return row.has("product"))
+	check(sealed.size() == 4 and service.sal_machine_state().stock.size() == 11, "Missing pack or bundle bay")
+	var offer: Dictionary = sealed.back()
+	check(offer.product == "bundle" and offer.gold == Paper.gold_for_prize(offer.face_price), "Incorrect bundle or gold price")
 	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Machine sold without gold")
 	service.add_gold(10)
 	service.fail_save = true
-	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok and service.presentation_snapshot().gold_balance == 10 and service.ticket_shelf().copies.is_empty() and service.sal_print_offers(Stock.MACHINE) == machine, "Failed purchase changed money, copies or stock")
+	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok and service.presentation_snapshot().gold_balance == 10 and service.unopened_bags().is_empty() and service.sal_print_offers(Stock.MACHINE) == machine, "Failed purchase changed gold, wrappers or stock")
 	service.fail_save = false
-	check(service.take_sal_print(Stock.MACHINE, offer.id).ok, "Machine did not vend the displayed ticket")
+	var sale := service.take_sal_print(Stock.MACHINE, offer.id)
+	check(sale.ok and sale.item.edition == offer.edition and sale.item.series == offer.series, "Wrong bundle dispensed")
 	service.load()
 	shelf = service.ticket_shelf()
-	check(shelf.copies.has(offer.id) and not shelf.hand_tickets.has(offer.id) and service.presentation_snapshot().gold_balance == 10 - int(offer.gold), "Purchase did not persist to ticket box")
-	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Sold ticket vended twice")
-	service.day += 1
-	var tomorrow := service.sal_print_offers(Stock.MACHINE)
-	check(tomorrow.size() in [1, 2, 3] and tomorrow[0].period == service.day and not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Daily reset carried stock")
-	for stale in machine:
-		check(not tomorrow.any(func(fresh): return fresh.id == stale.id) and not service.take_sal_print(Stock.MACHINE, stale.id).ok, "Expired ticket could be purchased after reset")
+	check(service.unopened_bags().size() == 1 and service.presentation_snapshot().gold_balance == 10 - int(offer.gold), "Reload lost bag or charged twice")
+	check(not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Sold bundle vended twice")
+	service.window += 350
+	var later := service.sal_print_offers(Stock.MACHINE)
+	check(later.size() == 11 and not service.take_sal_print(Stock.MACHINE, offer.id).ok, "Empty bays failed to refill with new copies")
+	check(later.any(func(row): return row.id == sealed[0].id), "A supply check replaced an unsold pack")
 	check(service.sal_print_offers(Stock.TABLE) == table and table.size() == 3, "Table restocked before Monday")
 	var ask: Dictionary = table[0]
 	var offered := Stock.mint(ask, Stock.TABLE)
@@ -98,10 +103,50 @@ func _run() -> void:
 			var cabinet = desk.sal_machine
 			check(cabinet.visible and cabinet.surface_game_module == app._game_module_for_id("scratch_tickets"), "Pawn machine did not open the game cabinet")
 			home.add_gold(10)
-			var print_offer := home.sal_print_offers(shop)[0]
-			cabinet.surface_action.emit("scratch_buy", int(print_offer.slot), false)
-			check(cabinet.tickets_in_tray.size() == 1 and home.ticket_shelf().copies.has(print_offer.id), "Cabinet failed to dispense the paid ticket")
+			var offer_row: Dictionary = home.sal_print_offers(shop).filter(func(row): return row.get("product") == "pack")[0]
+			cabinet.surface_action.emit("scratch_buy", int(offer_row.slot), false)
+			check(cabinet.tickets_in_tray.size() == 1 and not home.unopened_bags().is_empty(), "Home cabinet failed to dispense a sealed pack")
+			var winner := {"id":"sal-winner","copy_id":"sal-winner","type_id":"two_fer","settled":true,"payout":50}
+			Paper.remember(home.ticket_shelf(), winner.id, winner)
+			cabinet.refresh_stock()
+			var gold := int(home.presentation_snapshot().gold_balance)
+			cabinet.surface_action.emit("cash_in_tickets", 0, false)
+			cabinet.surface_action.emit("cash_in_tickets", 0, false)
+			check(home.presentation_snapshot().gold_balance == gold + Paper.gold_for_prize(50) and not cabinet.claims.has(winner.id), "Home cabinet failed to pay a winner exactly once")
 			cabinet.surface_action.emit("surface_back", -1, false)
 			check(not cabinet.visible, "Cabinet did not return to Sal's room")
+	check_run_cabinet(app)
 	app.free()
 	quit(1 if failures else 0)
+
+func check_run_cabinet(app) -> void:
+	app.start_foundation_run("CABINET-DELIVERY", {}, false)
+	var run: RunState = app.run_state
+	var game: ScratchTicketsGame = app._game_module_for_id("scratch_tickets")
+	var env := {"id":"cabinet_room", "archetype_id":"cabinet_room", "game_states":{}, "game_ids":["scratch_tickets"]}
+	run.current_environment = env
+	var machine := game.generate_environment_state(run, env, run.create_rng("stock"))
+	machine.stock = machine.stock.slice(0, 7)
+	machine.stock[0].remaining = 0
+	machine.version = 6
+	env.game_states.scratch_tickets = machine
+	game.enter(run, env)
+	var cash := run.bankroll
+	machine.line = "front"
+	check(machine.stock.size() == 11 and machine.stock[0].remaining == 0, "Old machine lost stock or failed to gain the sealed bays")
+	var slot: Dictionary = machine.stock[9]
+	var action := game.surface_action_command("scratch_buy", 9, false, {}, run, env)
+	var bought := game.resolve_with_context(action.action_id, slot.price, run, env, run.create_rng("sale"), action.ui_state)
+	var cargo: Dictionary = run.narrative_flags.get(Stock.Cabinet.Cargo.CARGO, {})
+	check(bought.ok and run.bankroll == cash - int(slot.price) and cargo.size() == 1, "Run machine did not charge and deliver once")
+	var box: Dictionary = cargo.values()[0]
+	check(box.series == "sunday" and box.edition == slot.edition and box.purchase_cash <= 14 and box.product == "pack", "Purchased wrapper did not match the display")
+	var opened := Stock.Cabinet.Cargo.open_product(app.meta_collection_service, run, box.vendor_key, CollectionItemResolver.new())
+	check(opened.ok and opened.tickets.size() == 2 and opened.tickets[0].edition == slot.edition, "Machine pack did not open on the mat")
+	var winner := {"id":"test-win", "copy_id":"test-win", "type_id":"two_fer", "settled":true, "payout":3, "price":2}
+	var pile := {"winner_pile":[winner]}
+	run.remember_portable_ticket_state("scratch_tickets", {"id":"other", "world_node_id":"other"}, pile)
+	var result := game.environment_action_command(game.REDEEM_HOOK_ID, "cash_cabinet_winners", run, env, run.create_rng())
+	check(result.get("result", {}).get("payout", 0) == 3, "Cabinet missed a small winner carried from another room")
+	if result.has("result"): GameModule.apply_result(run, result.result, run.create_rng())
+	check(run.bankroll == cash - int(slot.price) + 3 and Paper.Trade.winner_quote(run).gross == 0, "Run machine left a paid copy in the wallet")

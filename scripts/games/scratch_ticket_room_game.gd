@@ -23,7 +23,8 @@ const PRACTICE_STOCK_COUNT := 100
 const DEFAULT_MASK_COLUMNS := MaskSchemaScript.MASK_COLUMNS
 const DEFAULT_MASK_ROWS := MaskSchemaScript.MASK_ROWS
 const ACTIVE_TICKET_TYPE_IDS := ["two_fer", "lucky_7s", "tic_tac_gold", "crossword_corner", "bonus_bingo", "high_roller_holdem", "golden_vault"]
-const MACHINE_STATE_VERSION := 6
+const CabinetStock := preload("res://scripts/core/scratch_cabinet_stock.gd")
+const MACHINE_STATE_VERSION := 7
 const REGION_LAYOUT_VERSION := MaskSchemaScript.REGION_LAYOUT_VERSION
 
 static var _legacy_mask_script: Script
@@ -229,29 +230,8 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	if run_state != null and environment.get("archetype_id") == VendorTerms.GAS and not _is_practice_environment(environment):
 		restock_phase_minute = VendorTerms.gas_phase(run_state)
 	var practice_session := _is_practice_environment(environment)
-	var stock: Array = []
-	for ticket_type_value in _ticket_types():
-		var ticket_type: Dictionary = ticket_type_value
-		var count_range := _int_array(ticket_type.get("stock_count", [0, 5]))
-		var maximum := PRACTICE_STOCK_COUNT if practice_session else clampi(int(count_range[1]) if count_range.size() > 1 else 5, 1, 5)
-		var stock_roll := machine_rng.randi_range(0, 19)
-		# Consume one stable roll per family so stock remains deterministic when
-		# ticket families are added or migrated.
-		var remaining := PRACTICE_STOCK_COUNT if practice_session else (0 if stock_roll < 15 else mini(maximum, stock_roll - 14))
-		stock.append({
-			"type_id": str(ticket_type.get("id", "")),
-			"edition": TicketTrade.Edition.for_seed(stream_key + str(ticket_type.id)),
-			"next_serial": 1 + RunState.text_to_seed(stream_key + str(ticket_type.id) + "roll") % 90,
-			"display_name": str(ticket_type.get("display_name", "Ticket")),
-			"price": maxi(1, int(ticket_type.get("price", 1))),
-			"remaining": remaining,
-			"capacity": maximum,
-			"stock_weight": maxi(1, int(ticket_type.get("stock_weight", 1))),
-			"size_id": str(ticket_type.get("size_id", "medium_square")),
-			"palette": _copy_dict(_copy_dict(ticket_type.get("face", {})).get("palette", {})),
-			"release_availability": "active",
-		})
-	var initially_empty := _stock_total_from_rows(stock) <= 0
+	var stock := CabinetStock.initial(_ticket_types(), machine_rng, stream_key, practice_session, run_state)
+	var initially_empty := _stock_total_from_rows(stock, true) <= 0
 	var initial_scalper_present := initially_empty and run_state != null and not run_state.is_tutorial_run()
 	var initial_scalper_knows := initial_scalper_present and scalper_knows_for_roll(machine_rng.randi_range(0, 99))
 	if environment.get("archetype_id")==VendorTerms.GAS and not practice_session:
@@ -358,12 +338,7 @@ func _stock_view(machine: Dictionary) -> Array:
 
 
 static func restock_count_for_roll(roll: int) -> int:
-	var normalized_roll := posmod(roll, 100)
-	if normalized_roll < RESTOCK_ZERO_PERCENT:
-		return 0
-	if normalized_roll < RESTOCK_ZERO_PERCENT + RESTOCK_ONE_PERCENT:
-		return 1
-	return 2
+	return CabinetStock.delivery_count(roll)
 
 
 func restock_notice(run: RunState, environment: Dictionary) -> String:
@@ -416,7 +391,7 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 		var before := []
 		for slot: Dictionary in machine.stock:
 			before.append(int(slot.remaining))
-		var loaded_slots := _add_restock_tickets(machine, scheduled_count, rng)
+		var loaded_slots := CabinetStock.refill(machine.stock, scheduled_count, rng, "%s/%d" % [machine.get("stock_stream_key", _machine_identity(environment)), next_boundary], run_state)
 		var stocked_count := loaded_slots.size()
 		machine["restock_slots"] = loaded_slots
 		machine.erase("restock_started_msec")
@@ -455,35 +430,6 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 	return changed
 
 
-func _add_restock_tickets(machine: Dictionary, count: int, rng: RngStream) -> Array[int]:
-	var stock := _dictionary_array(machine.get("stock", []))
-	var loaded_slots: Array[int] = []
-	for _ticket_index in range(clampi(count, 0, 2)):
-		var eligible_indexes: Array[int] = []
-		var total_weight := 0
-		for index in range(stock.size()):
-			var slot: Dictionary = stock[index]
-			if int(slot.get("remaining", 0)) >= int(slot.get("capacity", 5)):
-				continue
-			eligible_indexes.append(index)
-			total_weight += maxi(1, int(slot.get("stock_weight", 1)))
-		if eligible_indexes.is_empty() or total_weight <= 0:
-			break
-		var pick := rng.randi_range(1, total_weight)
-		var chosen_index := int(eligible_indexes.back())
-		for index in eligible_indexes:
-			pick -= maxi(1, int((stock[index] as Dictionary).get("stock_weight", 1)))
-			if pick <= 0:
-				chosen_index = index
-				break
-		var chosen: Dictionary = stock[chosen_index]
-		chosen["remaining"] = int(chosen.get("remaining", 0)) + 1
-		stock[chosen_index] = chosen
-		loaded_slots.append(chosen_index)
-	machine["stock"] = stock
-	return loaded_slots
-
-
 func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, machine: Dictionary, reconcile_membership: bool = true) -> bool:
 	if run_state == null:
 		return false
@@ -520,13 +466,13 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 	var same_visit := visit_token == str(machine.get("scalper_visit_token", ""))
 	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty():
 		return false
-	if same_visit and (scalper_was_present or _stock_total(machine) > 0 or machine.get("departed_visit", "") == visit_token):
+	if same_visit and (scalper_was_present or _stock_total(machine, true) > 0 or machine.get("departed_visit", "") == visit_token):
 		return false
 	machine["scalper_visit_token"] = visit_token
 	var rng := run_state.create_rng("scratch-scalper:%s:%s" % [_machine_identity(environment), visit_token])
 	# Empty-on-arrival is the encounter condition itself. The percentage roll is
 	# only needed to decide whether Vince joins a stocked machine.
-	var present := _stock_total(machine) <= 0 or scalper_present_for_roll(rng.randi_range(0, 99))
+	var present := _stock_total(machine, true) <= 0 or scalper_present_for_roll(rng.randi_range(0, 99))
 	var knows_schedule := present and scalper_knows_for_roll(rng.randi_range(0, 99))
 	machine["scalper_present"] = present
 	machine["scalper_knows_schedule"] = knows_schedule
@@ -549,15 +495,15 @@ func _clear_machine_stock(machine: Dictionary) -> int:
 	return cleared
 
 
-func _stock_total(machine: Dictionary) -> int:
-	return _stock_total_from_rows(_dictionary_array(machine.get("stock", [])))
+func _stock_total(machine: Dictionary, loose_only := false) -> int:
+	return _stock_total_from_rows(_dictionary_array(machine.get("stock", [])), loose_only)
 
 
-func _stock_total_from_rows(stock: Array) -> int:
+func _stock_total_from_rows(stock: Array, loose_only := false) -> int:
 	var total := 0
 	for slot_value in stock:
 		var slot: Dictionary = slot_value
-		if str(slot.get("type_id", "")).is_empty():
+		if str(slot.get("type_id", "")).is_empty() or (loose_only and slot.has("product")):
 			continue
 		total += maxi(0, int(slot.get("remaining", 0)))
 	return total
@@ -621,6 +567,8 @@ func _normalize_machine_state(machine: Dictionary, run_state: RunState = null) -
 					tickets[index] = ticket
 			machine[field] = tickets
 	var stock := _dictionary_array(machine.get("stock", []))
+	if int(machine.get("version", 1)) < MACHINE_STATE_VERSION:
+		CabinetStock.append_product_bays(stock, str(machine.get("stock_stream_key", "cabinet")), run_state)
 	for index in range(stock.size()):
 		var slot: Dictionary = stock[index]
 		var ticket_type := _ticket_type(str(slot.get("type_id", "")))

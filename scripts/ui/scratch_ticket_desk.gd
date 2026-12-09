@@ -215,6 +215,8 @@ func open_sal_shop(shop: String) -> void:
 
 
 func _check_sal_calendar() -> void:
+	if sal_machine != null and sal_machine.visible and host.meta_collection_service.sal_machine_window() > sal_machine.shown_window:
+		sal_machine.refresh_stock()
 	var day := SalPrints.today()
 	if day == sal_calendar_day: return
 	sal_calendar_day = day

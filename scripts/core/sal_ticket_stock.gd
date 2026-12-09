@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
+const Cabinet := preload("res://scripts/core/scratch_cabinet_stock.gd")
 const TABLE := "sal_trade_table"
 const MACHINE := "sal_ticket_machine"
 const LABELS := {TABLE: "Sal's Trading Table", MACHINE: "Ticket Vending Machine"}
@@ -21,19 +22,58 @@ static func draw(key: String, stream: String) -> int:
 	return (key + "/" + stream).sha256_text().left(8).hex_to_int()
 
 
-static func machine_count(roll: int) -> int:
-	if roll < 80: return 1
-	if roll < 97: return 2
-	return 3
+# Home has no run clock. Advance the feeder at the run clock's normal speed.
+static func machine_window(seconds: int, profile_key: String) -> int:
+	var phase := draw(profile_key, "cabinet-phase") % Cabinet.Terms.PERIOD
+	return floori((seconds * 60.0 / RunState.REAL_SECONDS_PER_GAME_HOUR - phase) / Cabinet.Terms.PERIOD)
+
+
+static func advance_machine(shelf: Dictionary, window: int) -> Dictionary:
+	var previous: Dictionary = shelf.get(MACHINE, {})
+	if previous.has("stock") and int(previous.window) >= window: return previous
+	var key := "%s/sal-cabinet" % shelf.profile_namespace
+	var machine := previous.duplicate(true)
+	if not machine.has("stock"):
+		var rng := RngStream.new()
+		rng.configure(draw(key, str(window)))
+		var definitions: Array = Paper.Series.catalog().filter(func(row): return not Paper.Series.PRINTS.has(row.id))
+		machine = {"stock":Cabinet.initial(definitions, rng, key + "/" + str(window)), "window":window, "loaded":[]}
+		# IDs from the retired daily dispenser cannot be tendered at the new cabinet.
+	while int(machine.window) < window:
+		machine.window = int(machine.window) + 1
+		machine.loaded = []
+		if machine.stock.all(func(row): return int(row.remaining) >= int(row.capacity)):
+			machine.window = window
+			break
+		var shipment := key + "/" + str(machine.window)
+		var rng := RngStream.new()
+		rng.configure(draw(shipment, "delivery"))
+		var count := Cabinet.delivery_count(rng.randi_range(0, 99))
+		machine.loaded = Cabinet.refill(machine.stock, count, rng, shipment)
+	return machine
+
+
+static func machine_offer(shelf: Dictionary, row: Dictionary, slot: int) -> Dictionary:
+	var offer := row.duplicate(false)
+	var serial := int(row.get("next_serial", 1))
+	offer.id = "%s/sal/%s/%s" % [shelf.profile_namespace, row.type_id, row.get("stock_key", str(serial))]
+	offer.slot = slot
+	offer.serial = serial
+	offer.face_price = row.price
+	offer.gold = Paper.gold_for_prize(int(row.price))
+	if not row.has("product"):
+		offer.series = Paper.set_for_print(row)
+		offer.foil = draw(offer.id, "finish") % Paper.NATURAL_FOIL_ODDS == 0
+	return offer
 
 
 static func offers(shelf: Dictionary, shop: String, day: int) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	if not LABELS.has(shop): return rows
+	if shop != TABLE: return rows
 	var ledger: Dictionary = shelf.get(shop, {})
 	var current := maxi(period(shop, day), int(ledger.get("period", -1)))
 	var seed := "%s/%d" % [shop, current]
-	var count := machine_count(draw(seed, "count") % 100) if shop == MACHINE else 3
+	var count := 3
 	var pool := Paper.Series.catalog().duplicate()
 	for slot in count:
 		var key := "%s/%d" % [seed, slot]
