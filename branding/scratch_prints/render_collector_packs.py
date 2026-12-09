@@ -77,7 +77,7 @@ def silk_stock(size, stock, seed):
 
 
 class PrintFace:
-    def __init__(self, key, surface, size, wordmark, product_mark):
+    def __init__(self, key, surface, size, wordmark):
         self.key, self.surface = key, surface
         self.family = key.split("/", 1)[0]
         self.stock = INKS[key]
@@ -85,7 +85,6 @@ class PrintFace:
         self.printed = silk_stock(size, self.stock, f"{key}/{surface}")
         self.pen = ImageDraw.Draw(self.printed)
         self.wordmark = wordmark
-        self.product_mark = product_mark
 
     def point(self, x, y):
         return (round(self.w*x), round(self.h*y))
@@ -225,9 +224,6 @@ class PrintFace:
         self.line(((.894,.966),(.979,.966),(.979,.902)),w.metal,2)
         if self.family == "sunday":
             self.line(((.034,.06),(.034,.033),(.137,.033)),w.spot)
-        else:
-            for y in (.168, .203):
-                self.line(((.020,y),(.045,y-.016)),w.accent,2)
 
     def lettering(self):
         if self.surface == "lid":
@@ -254,10 +250,6 @@ class PrintFace:
         count = image_from_svg(quantity(count_text,self.stock.paper),600)
         count.thumbnail(self.point(.171 if wide else .370,.046),RESAMPLE)
         self.printed.paste(count,self.point(count_x,count_y),count)
-        if self.surface in {"lid","sleeve"}:
-            seal = self.product_mark.copy()
-            seal.thumbnail(self.point(.048,.057),RESAMPLE)
-            self.printed.paste(seal,self.point(.361,.866),seal)
 
     def render(self):
         self.artwork()
@@ -285,7 +277,6 @@ def dress_cutout(original, ink, bounds):
 
 
 def print_stock(keys, surfaces, output=None):
-    counter = image_from_svg((ART/"counter_mark.svg").read_text(encoding="utf8"),200)
     for key in keys:
         series = key.split("/",1)[0]
         logo = image_from_svg(masthead(series,INKS[key]),800)
@@ -294,7 +285,7 @@ def print_stock(keys, surfaces, output=None):
             native_size, bounds = SURFACES[surface]
             source = output_path(key,surface)
             x0,y0,x1,y1 = bounds
-            printed = PrintFace(key,surface,(x1-x0,y1-y0),logo,counter).render()
+            printed = PrintFace(key,surface,(x1-x0,y1-y0),logo).render()
             if surface != "lid":
                 with Image.open(source) as prior:
                     if prior.size != native_size:

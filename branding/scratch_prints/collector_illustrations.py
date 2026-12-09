@@ -1,5 +1,7 @@
 """Hand-drawn press illustrations for the Punchline collector packaging."""
 
+from collector_scenes import DETAIL, SETTINGS
+
 VINYL = """
 <path d="m0 211 134-137-27 67 84-69-33 80 88-52-34 75 116-11-48 45 80 15v56H0z" fill="ACCENT"/>
 <path d="M8 224 169 128 152 178 252 133 223 198 360 187v72l-98-8-55 27-72-12-61 14H0z" fill="SPOT"/>
@@ -222,6 +224,23 @@ DRAWS = {
 
 def illustration(key, inks):
     """Return the set illustration as a separable, recolorable press drawing."""
+    scenery = SETTINGS[key]
+    body = scenery + DRAWS[key] + DETAIL[key]
+    # Light holds the same two tones as the ink separations. Metallic objects
+    # get a narrow reflected strip. Paper and backgrounds get a softer roll.
+    paper, ink, spot, accent, metal = inks
+    pigments = (
+        ("metal", ((0,ink),(.17,metal),(.38,paper),(.51,metal),(.83,accent),(1,metal))),
+        ("paper", ((0,paper),(.41,paper),(.82,_tint(paper,metal,.26)),(1,_tint(paper,metal,.40)))),
+        ("spot", ((0,_tint(spot,paper,.23)),(.53,spot),(1,_tint(spot,ink,.34)))),
+    )
+    plate_tones = "".join(
+        '<linearGradient id="shade_'+name+'" x1="0%" y1="0%" x2="87%" y2="94%">'
+        + "".join(f'<stop offset="{position}" stop-color="{color}"/>' for position,color in stops)
+        + "</linearGradient>" for name,stops in pigments
+    )
+    for name,_ in pigments:
+        body = body.replace(f'fill="{name.upper()}"', f'fill="url(#shade_{name})"')
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" width="360" height="280">'
         '<defs>'
@@ -231,8 +250,16 @@ def illustration(key, inks):
         '<rect width="5" height="5" fill="METAL"/><path d="m0 1 4 4M1 0l4 4" stroke="SPOT" stroke-width="1"/></pattern>'
         '<pattern id="speaker" width="6" height="5" patternUnits="userSpaceOnUse">'
         '<path d="M1 2h2" stroke="SPOT" stroke-width="1.5"/></pattern>'
-        '</defs>' + DRAWS[key] + '</svg>'
+        '<pattern id="proof" width="5" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">'
+        '<rect width="5" height="6" fill="PAPER"/><path d="M0 0v6" stroke="SPOT" stroke-width="1.25"/></pattern>'
+        + plate_tones + '</defs>' + body + '</svg>'
     )
     for name, color in zip(("PAPER", "INK", "SPOT", "ACCENT", "METAL"), inks):
         svg = svg.replace(name, color)
     return svg
+
+
+def _tint(a, b, mix):
+    a = bytes.fromhex(a[1:])
+    b = bytes.fromhex(b[1:])
+    return "#" + bytes(round(left*(1-mix)+right*mix) for left,right in zip(a,b)).hex()
