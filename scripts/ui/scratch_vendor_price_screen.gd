@@ -2,6 +2,7 @@ extends BaseButton
 
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const Market := Cargo.Market
+const Index := preload("res://scripts/core/ticket_market_index.gd")
 const Chart := preload("res://scripts/ui/ticket_candle_chart.gd")
 const INDEX_MINUTES := 6 * 60
 const FACE := Vector2(288, 170)
@@ -56,7 +57,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	if not same_item: _prices.clear()
 	_run = run
 	item_id = id
-	tooltip_text = "" if id.is_empty() else "Show the ticket market index"
+	tooltip_text = "" if id.is_empty() else "Show the global market index"
 	mouse_default_cursor_shape = CURSOR_ARROW if id.is_empty() else CURSOR_POINTING_HAND
 	_revision = revision
 	closed = market_closed
@@ -66,8 +67,8 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	samples.clear()
 	reference.clear()
 	if item.is_empty():
-		title = "Ticket market index"
-		caption = "Open 100 · all titles"
+		title = "Global market index"
+		caption = "Open 100 · all formats"
 		_sample_index()
 	else:
 		if item.get("box", false):
@@ -100,7 +101,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	_extend_to_now()
 	accessibility_description = "Inspect an item to see market prices since the start of this run."
 	if item.is_empty():
-		accessibility_description = "Ticket market index, last six game hours. All titles equally weighted. Opened at 100 points. Current index %.1f points." % samples[-1].y
+		accessibility_description = "Global market index, last six game hours. Loose tickets, packs, bundles and booster boxes each carry a quarter of the index. Opened at 100 points. Current index %.1f points." % samples[-1].y
 	elif closed:
 		accessibility_description = "%s %s. Sealed market closed." % [title, caption]
 	elif not samples.is_empty():
@@ -130,12 +131,12 @@ func _start_minute() -> int:
 func _sample_index() -> void:
 	var first := _start_minute()
 	var visible_prices := {}
-	for tick: int in Market.index_times(_run, first, minute):
+	for tick: int in Index.times(_run, first, minute):
 		var level: float
 		if _prices.has(tick):
 			level = _prices[tick]
 		else:
-			level = Market.index_level(_run, tick)
+			level = Index.level(_run, tick)
 		visible_prices[tick] = level
 		samples.append(Vector2(tick, level))
 	_prices = visible_prices

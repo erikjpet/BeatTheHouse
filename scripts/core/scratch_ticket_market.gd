@@ -191,64 +191,6 @@ static func current_quote(run: RunState, definition: Dictionary) -> int:
 	return quote_at(run, definition, elapsed_minutes(run))
 
 
-static func index_level(run: RunState, minute: int) -> float:
-	return index_levels(run, minute).market
-
-
-static func index_times(run: RunState, first: int, end: int) -> Array:
-	var times := {first: true}
-	times[end] = true
-	for minute in range((first / Exchange.INDICATION + 1) * Exchange.INDICATION, end, Exchange.INDICATION):
-		times[minute] = true
-	# Orders and public news can set a high or low between two regular quotes.
-	for orders: Array in run.narrative_flags.get(Exchange.TAPE, {}).values():
-		for i in range(orders.size()-1, -1, -1):
-			var minute := int(orders[i].minute)
-			if minute < first: break
-			if minute <= end: times[minute] = true
-	if Exchange.start(run) < 0 or first < Exchange.start(run):
-		for key in [NEWS_KEY, SUPPLY_KEY]:
-			for events: Array in run.narrative_flags.get(key, {}).values():
-				for i in range(events.bsearch(first), events.bsearch(end, false)):
-					times[events[i]] = true
-	var ticks := times.keys()
-	ticks.sort()
-	return ticks
-
-
-static func index_names() -> Dictionary:
-	var names := {"market":"Ticket market"}
-	for series: String in Series.SETS: names["set/"+series] = Series.name_of(series)
-	names.merge(Factors.PREMIUMS)
-	return names
-
-
-static func index_levels(run: RunState, minute: int) -> Dictionary:
-	minute = clampi(minute, 0, elapsed_minutes(run))
-	var revision := int(run.narrative_flags.get("scratch_market_revision",0))
-	var cache: Dictionary = run.ticket_exchange_cache.get_or_add("index_levels",{})
-	if cache.get("revision",-1) != revision or cache.size() > 400:
-		cache.clear()
-		cache.revision = revision
-	if cache.has(minute): return cache[minute]
-	var levels := {"market":0.0}
-	var counts := {}
-	var definitions := Series.catalog()
-	for definition: Dictionary in definitions:
-		var value := 100.0 * quote_at(run,definition,minute) / quote_at(run,definition,0)
-		levels.market += value
-		var set_id := Factors.set_of(definition.id)
-		if not set_id.is_empty():
-			var key := "set/"+set_id
-			levels[key] = float(levels.get(key,0.0)) + value
-			counts[key] = int(counts.get(key,0)) + 1
-	levels.market /= definitions.size()
-	for key: String in counts: levels[key] /= counts[key]
-	for key: String in Factors.PREMIUMS: levels[key] = 100.0 * Factors.level(run,key,minute)
-	cache[minute] = levels
-	return levels
-
-
 static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var end := elapsed_minutes(run)
