@@ -60,6 +60,7 @@ static func view(table: Dictionary, state: Dictionary, ui: Dictionary, heat: int
 		"quick": bool(ui.get("craps_practice_quick", false)),
 		"receipt_open": bool(ui.get("craps_practice_receipt_open", false)),
 		"receipt_page": int(ui.get("craps_practice_receipt_page", 0)),
+		"payout_page": int(ui.get("craps_practice_payout_page", 0)),
 		"mode": clampi(int(ui.get("craps_practice_number_mode", 0)), 0, Layout.NUMBER_MODES.size() - 1),
 		"gear": str(ui.get("craps_practice_gear", "")),
 		"watched": watched(table, ui),
@@ -85,6 +86,7 @@ static func draw(surface, state: Dictionary) -> void:
 	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence), released_from)
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#111918"))
 	_draw_room(surface, state, progress, shooter)
+	_draw_patron_control(surface, state)
 	_draw_cast(surface, state, shooter)
 	surface.draw_texture_rect(TABLE, TABLE_RECT, false)
 	_draw_seat_rail(surface, state, shooter)
@@ -95,6 +97,64 @@ static func draw(surface, state: Dictionary) -> void:
 	draw_panel(surface, state, point, progress, receipt)
 	draw_controls(surface, state)
 	_draw_chip_drag(surface, state)
+	if state.craps_payout_open and not receipt.is_empty():
+		_draw_payout_popup(surface, receipt, int(practice.payout_page))
+
+
+
+static func _draw_patron_control(surface, state: Dictionary) -> void:
+	var count: int = state.craps_patron_count
+	var can_change: bool = state.craps_can_change_patrons
+	var rect := Rect2(685, 72, 200, 34)
+	surface.draw_rect(rect, Color("#182520"))
+	surface.draw_rect(rect, Color("#425a4e"), false)
+	surface.surface_label_plain("Patrons", Vector2(696, 94), 12, INK)
+	_button(surface, Rect2(762, 77, 27, 24), "craps_practice_patrons", "-", can_change and count > 0, count - 1)
+	surface.surface_label_centered_plain(str(count), Rect2(791, 78, 34, 23), 14, GOLD)
+	_button(surface, Rect2(830, 77, 27, 24), "craps_practice_patrons", "+", can_change and count < int(state.craps_max_patrons), count + 1)
+
+
+static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
+	# Replace the table's hit regions for the life of the popup. The player's
+	# underlying draft, wagers and automatic throw setting stay on the table.
+	surface.hit_regions.clear()
+	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#080f0cc9"))
+	var rect := Rect2(226, 96, 448, 290)
+	surface.draw_rect(rect, Color("#15241e"))
+	surface.draw_rect(rect, Color("#a6905a"), false, 2)
+	surface.draw_rect(Rect2(228, 98, 444, 4), Color("#a6905a"))
+	var tag := "STAKE RETURNED" if int(result.won) == 0 else "PAYOUT"
+	surface.surface_label_plain(tag, Vector2(246, 125), 11, TURQUOISE)
+	surface.surface_label_plain("%d chips paid" % int(result.paid), Vector2(246, 159), 26, INK)
+	surface.surface_label_plain(_dice_equation(result), Vector2(520, 155), 18, GOLD)
+	surface.surface_label_plain("%d stake back + %d won" % [result.returned, result.won], Vector2(246, 185), 13, TURQUOISE)
+	var rows: Array = result.rows.filter(func(row: Dictionary) -> bool:
+		return row.outcome in ["win", "win_working", "push", "refund"])
+	var pages := maxi(1, ceili(float(rows.size()) / 2.0))
+	page = clampi(page, 0, pages - 1)
+	for index in range(page * 2, mini(rows.size(), page * 2 + 2)):
+		var row: Dictionary = rows[index]
+		var y := 212 + (index % 2) * 51
+		surface.draw_line(Vector2(246, y - 11), Vector2(653, y - 11), Color("#425a4e"))
+		surface.surface_label_plain(row.label, Vector2(246, y + 3), 13, GOLD)
+		surface.surface_label_plain(row.text, Vector2(462, y + 3), 11, TURQUOISE)
+		var reason := str(row.get("reason", ""))
+		if not reason.is_empty():
+			surface.surface_label_plain(reason, Vector2(246, y + 22), 11, INK)
+	var other := PackedStringArray()
+	if int(result.lost) > 0:
+		other.append("%d lost" % int(result.lost))
+	if int(result.working) > 0:
+		other.append("%d still on the felt" % int(result.working))
+	if int(result.adjustment) != 0:
+		other.append("Cheat adjustment %d" % int(result.adjustment))
+	if not other.is_empty():
+		surface.surface_label_plain("   /   ".join(other), Vector2(246, 320), 11, INK)
+	if pages > 1:
+		_button(surface, Rect2(246, 340, 55, 29), "craps_practice_payout_page", "Prev", page > 0, page - 1)
+		surface.surface_label_centered_plain("%d / %d" % [page + 1, pages], Rect2(303, 340, 45, 29), 11, MUTED)
+		_button(surface, Rect2(351, 340, 55, 29), "craps_practice_payout_page", "Next", page + 1 < pages, page + 1)
+	_button(surface, Rect2(541, 337, 113, 34), "craps_practice_payout_continue", "Continue", true, -1, true)
 
 
 static func _draw_room(surface, state: Dictionary, progress: float, shooter: Dictionary) -> void:
@@ -164,7 +224,8 @@ static func _draw_seat_rail(surface, state: Dictionary, shooter: Dictionary) -> 
 		var actor: Dictionary = cast[i]
 		var x := Motion.seat_x(i, cast.size())
 		var selected: bool = practice.actor == actor.id
-		var plate := Rect2(x - 41, 116, 82, 23)
+		var width := 76.0 if cast.size() >= 7 else 82.0
+		var plate := Rect2(x - width * 0.5, 116, width, 23)
 		surface.draw_rect(plate, Color("#191811"))
 		surface.draw_rect(plate, GOLD if selected else Color("#7d6444"), false)
 		var has_role: bool = i == 0 or actor.id == shooter.get("id")
@@ -573,9 +634,9 @@ static func _draw_receipt_details(surface, result: Dictionary, page: int) -> voi
 		var empty := "You had no wager on this roll." if bool(result.get("known_wagers", true)) else "Wager details unavailable."
 		surface.surface_label_plain(empty, Vector2(698, 220), 11, MUTED)
 	if pages > 1:
-		_button(surface, Rect2(698, 343, 48, 21), "craps_practice_receipt_page", "Prev", page > 0, -1)
+		_button(surface, Rect2(698, 343, 48, 21), "craps_practice_receipt_page", "Prev", page > 0, page - 1)
 		surface.surface_label_centered_plain("%d / %d" % [page + 1, pages], Rect2(750, 343, 69, 21), 10, MUTED)
-		_button(surface, Rect2(824, 343, 48, 21), "craps_practice_receipt_page", "Next", page + 1 < pages, 1)
+		_button(surface, Rect2(824, 343, 48, 21), "craps_practice_receipt_page", "Next", page + 1 < pages, page + 1)
 
 
 static func _dice_equation(result: Dictionary) -> String:
@@ -678,7 +739,7 @@ static func draw_controls(surface, state: Dictionary) -> void:
 		var gesture := "Drag a chip to Pass Line, or tap the felt." if state.craps_pending_bets.is_empty() else "%d chips staged for the next throw." % int(state.total_wager_cost)
 		surface.surface_label_plain(gesture, Vector2(23, 452), 12, MUTED)
 	_draw_kit(surface, Rect2(685, 385, 200, 30), unlocked, practice)
-	surface.surface_set_button_focus_default("craps_bet")
+	surface.surface_set_button_focus_default("craps_practice_payout_continue" if state.craps_payout_open else "craps_bet")
 	var throw_rect := Rect2(685, 423, 200, 40)
 	var enabled := bool(state.craps_practice_auto_enabled)
 	var ready: bool = enabled or state.can_roll

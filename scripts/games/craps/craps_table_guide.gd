@@ -88,7 +88,8 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 					text = "%d chips moved to %s" % [stake, number]
 					described[_wager_label(label + " " + number)] = true
 		if not text.is_empty():
-			rows.append({"label": label, "text": text, "outcome": outcome})
+			rows.append({"label": label, "text": text, "outcome": outcome,
+				"reason": _payout_reason(label, outcome, total, point_before)})
 	var live := 0
 	for wager: Dictionary in working:
 		var stake := int(wager.get("stake", 0))
@@ -97,7 +98,7 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 		if not described.has(_wager_label(label)):
 			rows.append({"label": label, "text": "%d chips stay on felt" % stake, "outcome": "working"})
 	if bonus != 0:
-		rows.append({"label": "Win bonus", "text": (("+" if bonus > 0 else "") + "%d chips") % bonus, "outcome": "win"})
+		rows.append({"label": "Win bonus", "text": (("+" if bonus > 0 else "") + "%d chips") % bonus, "outcome": "win", "reason": "Your win bonus applied to this payout."})
 	if adjustment != 0:
 		rows.append({"label": "Cheat adjustment", "text": (("+" if adjustment > 0 else "") + "%d chips") % adjustment, "outcome": "loss" if adjustment < 0 else "win"})
 	return {
@@ -108,6 +109,33 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 		"switch_outcome": str(last_result.get("skill_outcome", "")),
 		"cheat_heat": int(last_result.get("cheat_heat", 0)),
 	}
+
+
+static func _payout_reason(label: String, outcome: String, total: int, point_before: int) -> String:
+	if outcome == "push":
+		return "The bet tied on %d. Your stake came back." % total
+	if outcome == "refund":
+		return "The table returned your stake."
+	if outcome not in ["win", "win_working"]:
+		return ""
+	var wager := label.to_lower()
+	if wager == "pass line" or wager == "pass odds":
+		return "You rolled the point before a 7." if point_before > 0 else "%d wins Pass Line on the come-out roll." % total
+	if wager.begins_with("don't pass"):
+		return "A 7 came before the point." if point_before > 0 else "%d wins Don't Pass on the come-out roll." % total
+	if wager == "field":
+		return "%d is one of the Field numbers." % total
+	if wager.begins_with("hard "):
+		return "Both dice matched to make hard %d." % total
+	if wager.begins_with("lay "):
+		return "A 7 came before your Lay number."
+	if wager.begins_with("come "):
+		return "Your Come number hit before a 7."
+	if wager.begins_with("don't come "):
+		return "A 7 came before your Don't Come number."
+	if wager.begins_with("place ") or wager.begins_with("buy ") or wager.begins_with("big "):
+		return "The dice hit your number, %d." % total
+	return "The roll of %d met this bet's winning condition." % total
 
 
 static func _wager_label(label: String) -> String:

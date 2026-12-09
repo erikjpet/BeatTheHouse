@@ -278,7 +278,7 @@ it into Now.
 
 ## Later
 
-- Review the casino felt and seat-specific Craps throws, then carry the table to live rooms and Street Craps. Profile Windows throw and payout hitches.
+- Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
   and debug library links from player builds.

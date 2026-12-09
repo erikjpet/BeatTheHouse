@@ -41,6 +41,11 @@ func _run() -> void:
 	var prep_cash := app.run_state.bankroll
 	var opening_funds := _funds(app.run_state)
 	_expect(bool(state.reduce_motion) == reduce, "The requested motion accessibility mode reaches the tabletop")
+	await _click("craps_practice_patrons", 6)
+	state = _state()
+	practice = state.craps_table_practice
+	_expect(int(state.craps_patron_count) == 6 and practice.actors.size() == 7, "The full table has six patrons and the stickperson")
+	await _snapshot("six-patrons.png")
 	_check_layout(state)
 	_check_receipt_math()
 	_expect(Guide.pass_line(state, 0).tag == "FIRST HAND", "Empty felt teaches the beginner where to put the first chip")
@@ -64,6 +69,14 @@ func _run() -> void:
 	_expect(int(_state().craps_pending_bets.get("buy_5", 0)) > 0, "Buy mode uses the numbered felt boxes")
 	await _click("craps_undo")
 	await _click("craps_practice_numbers", 0)
+	for count in range(5, -1, -1):
+		await _click("craps_practice_patrons", count)
+	_expect(int(_state().craps_patron_count) == 0 and _state().craps_table_practice.actors.size() == 1 and not bool(_state().can_pass_dice),
+		"A solo table has no patrons and cannot pass the dice")
+	var solo := RunState.new()
+	solo.from_dict(app.run_state.to_dict())
+	_expect(int(solo.current_environment.game_states.craps.practice_patron_count) == 0, "A save preserves the solo table")
+	await _snapshot("solo-table.png")
 	await _drag("craps_chip", chip, "craps_bet", pass_line)
 	_expect(int(_state().craps_pending_bets.get("pass_line", 0)) == 5, "Dropping a selected physical chip places exactly one draft wager")
 	_expect(Guide.pass_line(_state(), 0).tag == "COME-OUT ROLL", "The draft explains the come-out rules at the moment they apply")
@@ -111,6 +124,10 @@ func _run() -> void:
 	state = _state()
 	_expect(_rolls()==3 and not bool(state.craps_practice_auto_enabled) and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5 and _funds(app.run_state) == opening_funds + 5,
 		"Released auto throw advances and switches itself off when the payout credits 10 chips once")
+	_expect(bool(state.craps_payout_open) and Guide.result(state).rows[0].reason == "You rolled the point before a 7.",
+		"Winning the Pass Line opens a popup explaining the payout")
+	await _snapshot("pass-payout-popup.png")
+	await _close_payout()
 	await _snapshot("guided-table.png")
 	var sound: SfxPlayer = canvas.surface_sfx_player
 	var payout_cues := 0
@@ -139,6 +156,7 @@ func _run() -> void:
 	_expect(_rolls()==before+1 and str(_state().last_result.get("skill_outcome"))=="applied",
 		"A clear switch resolves through the existing cheat handler")
 	_expect(app.run_state.inventory.has("false_bottom_cup"), "A clean switch leaves the cup in the practice kit")
+	await _close_payout()
 	if not bool(_state().can_roll):
 		await _click("craps_bet",pass_line)
 	await _click("craps_practice_gear")
@@ -193,11 +211,22 @@ func _run() -> void:
 	await _click("craps_bet", field)
 	await _click("craps_bet", any_seven)
 	await _click("craps_practice_auto_throw")
-	await _click("craps_practice_auto_throw")
 	await _settled()
+	await create_timer(0.55).timeout
+	_expect(_rolls() == 1 and bool(_state().craps_payout_open) and bool(_state().craps_practice_auto_enabled),
+		"Auto throw waits at the payout even when a second wager stays live")
 	var mixed := Guide.result(_state())
 	_expect(mixed.total == 4 and mixed.paid == 10 and mixed.won == 5 and mixed.returned == 5 and mixed.lost == 5 and mixed.working == 5,
 		"A single result reports the paid Field bet, lost Any Seven, and live Pass Line separately")
+	_expect(mixed.rows[0].reason == "4 is one of the Field numbers.", "The popup identifies why the Field bet won")
+	await _snapshot("payout-popup.png")
+	await _close_payout()
+	for frame in 55:
+		if _rolls() >= 2:
+			break
+		await process_frame
+	_expect(_rolls() == 2, "Continue resumes the live automatic hand")
+	await _click("craps_practice_auto_throw")
 	await _snapshot("roll-result.png")
 	await _click("craps_practice_receipt")
 	_expect(bool(_state().craps_table_practice.receipt_open) and mixed.rows.size() == 3, "The receipt opens with each wager's outcome")
@@ -207,8 +236,13 @@ func _run() -> void:
 	app.queue_free()
 	await process_frame
 	if failures == 0:
-		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, auto toggle, stop mid-roll, mixed settlement, persistent receipt, payout, clear switch, caught switch")
+		print("BTH_CRAPS_REVIEW_PASS zero and six patrons, payout explanation, mirrored bets, distinct shooter styles, player toss, patron toss, auto toggle, stop mid-roll, mixed settlement, persistent receipt, payout, clear switch, caught switch")
 	quit(0 if failures == 0 else 1)
+
+
+func _close_payout() -> void:
+	if bool(_state().craps_payout_open):
+		await _click("craps_practice_payout_continue")
 
 
 func _check_layout(state: Dictionary) -> void:

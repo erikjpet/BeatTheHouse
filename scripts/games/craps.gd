@@ -17,6 +17,7 @@ const THROW_ACTION := "craps_throw"
 const AUTO_THROW_ACTION := "craps_practice_auto_throw"
 const AUTO_THROW_ROLL := "craps_practice_auto_roll"
 const AUTO_THROW_GAP_MSEC := 270
+const PRACTICE_MAX_PATRONS := 6
 const THROW_REGION := Rect2(260, 112, 330, 142)
 const THROW_MIN_DISTANCE := 34.0
 const THROW_MAX_DISTANCE := 360.0
@@ -313,6 +314,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
 		spec["craps_last_shooter"] = prior_shooter
 		spec["craps_roll_receipt"] = _dict(table.get("practice_roll_receipt", {})).duplicate(true)
+		spec["craps_payout_open"] = not roll_active and _practice_payout_pending(table, ui_state)
+		spec["craps_patron_count"] = table.patrons.size()
+		spec["craps_max_patrons"] = PRACTICE_MAX_PATRONS
+		spec["craps_can_change_patrons"] = not roll_active and not table_talk_active and int(table.point) == 0 and int(ui_state.get(AUTO_THROW_ROLL, 0)) == 0
+		spec["can_pass_dice"] = bool(spec.can_pass_dice) and not table.patrons.is_empty()
 		spec["craps_prior_receipt"] = _dict(table.get("practice_prior_receipt", {})).duplicate(true)
 		var style := PracticeMotion.habit(prior_shooter)
 		var seconds := float(duration) / 1000.0
@@ -384,12 +390,27 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	var roll_duration := _roll_duration(environment)
 	var roll_active := int(last_roll.get("resolved_at_msec", 0)) > 0 and now_msec >= int(last_roll.get("resolved_at_msec", 0)) and now_msec < int(last_roll.get("resolved_at_msec", 0)) + roll_duration
 	var practice := is_table_practice(environment)
+	if practice and not roll_active and _practice_payout_pending(table, session):
+		if surface_action == "craps_practice_payout_continue":
+			session["craps_practice_payout_seen"] = int(table.roll_count)
+			session["craps_practice_payout_page"] = 0
+		elif surface_action == "craps_practice_payout_page":
+			session["craps_practice_payout_page"] = maxi(0, index)
+		else:
+			return {"handled": false}
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
+	if practice and surface_action == "craps_practice_patrons":
+		if roll_active or int(table.point) != 0 or int(session.get(AUTO_THROW_ROLL, 0)) > 0:
+			return _message_command(session, "Change the patron count between hands.")
+		_set_practice_patrons(environment, table, clampi(index, 0, PRACTICE_MAX_PATRONS))
+		session["craps_practice_actor"] = ""
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 	if practice and surface_action == "craps_practice_receipt":
 		session["craps_practice_receipt_open"] = not bool(session.get("craps_practice_receipt_open", false))
 		session["craps_practice_receipt_page"] = 0
 		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 	if practice and surface_action == "craps_practice_receipt_page":
-		session["craps_practice_receipt_page"] = maxi(0, int(session.get("craps_practice_receipt_page", 0)) + index)
+		session["craps_practice_receipt_page"] = maxi(0, index)
 		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 	if practice and surface_action == AUTO_THROW_ACTION:
 		if int(session.get(AUTO_THROW_ROLL, 0)) > 0:
@@ -457,6 +478,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"surface_audio_cue": "chip_collect",
 			})
 		"craps_pass_dice":
+			if practice and table.patrons.is_empty():
+				return _message_command(session, "There is nobody at the table to pass the dice to.")
 			if str(_current_shooter(table).get("id", "player")) != "player" or int(table.get("point", 0)) != 0:
 				return _message_command(session, "The dice can only be passed before your come-out roll.")
 			return GameModule.surface_command({
@@ -693,7 +716,7 @@ func surface_auto_tick_may_be_active(retained_ui_state: Dictionary) -> bool:
 
 
 func surface_auto_tick_state_keys() -> Array:
-	return [AUTO_THROW_ROLL]
+	return [AUTO_THROW_ROLL, "craps_practice_payout_seen"]
 
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
@@ -705,6 +728,8 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 		return true
 	var last_roll := _dict(table.get("last_roll", {}))
 	var end_msec := int(last_roll.get("resolved_at_msec", 0)) + PracticeMotion.DURATION_MSEC
+	if int(table.get("point", 0)) != 0 and _working_wager_total(table.get("working_bets", {})) > 0 and _practice_payout_pending(table, ui_state):
+		return false
 	return GameModule.deterministic_time_msec(run_state, ui_state) >= end_msec + AUTO_THROW_GAP_MSEC
 
 
@@ -720,6 +745,11 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			or not _pending_bets(session.get("craps_pending_bets", {})).is_empty():
 		return _stop_practice_auto_throw(session)
 	return _practice_auto_throw(table, session, {})
+
+
+func _practice_payout_pending(table: Dictionary, session: Dictionary) -> bool:
+	var latest := _dict(table.get("practice_roll_receipt", {}))
+	return int(latest.get("paid", 0)) > 0 and int(table.get("roll_count", 0)) > int(session.get("craps_practice_payout_seen", 0))
 
 
 func _practice_auto_throw(table: Dictionary, session: Dictionary, pending: Dictionary) -> Dictionary:
@@ -1489,7 +1519,7 @@ func _normalize_table_state(value: Variant, environment: Dictionary) -> Dictiona
 	table["last_resolved_bets"] = _pending_bets(table.get("last_resolved_bets", {}))
 	table["ritual_sequence"] = maxi(0, int(table.get("ritual_sequence", 0)))
 	table["patrons"] = _dictionary_array(table.get("patrons", []))
-	if table["patrons"].is_empty():
+	if table["patrons"].is_empty() and not (is_table_practice(environment) and int(table.get("practice_patron_count", -1)) == 0):
 		table["patrons"] = _generate_table_group(_fallback_rng(environment), _is_street_variant(environment))
 	table["shooter_index"] = clampi(int(table.get("shooter_index", 0)), 0, table["patrons"].size())
 	table["shooter_rotation_count"] = maxi(0, int(table.get("shooter_rotation_count", 0)))
@@ -1884,13 +1914,46 @@ func _first_chip(table: Dictionary) -> int:
 	return maxi(table_minimum, int(chips[chips.size() - 1]))
 
 
-func _generate_table_group(rng: RngStream, street: bool) -> Array:
+func _set_practice_patrons(environment: Dictionary, table: Dictionary, count: int) -> void:
+	var active := _dictionary_array(table.get("patrons", []))
+	var roster := _dictionary_array(table.get("practice_patron_pool", []))
+	for index in active.size():
+		if index < roster.size():
+			roster[index] = active[index]
+		else:
+			roster.append(active[index])
+	if roster.size() < PRACTICE_MAX_PATRONS:
+		var names := {}
+		for member: Dictionary in roster:
+			names[member.name] = true
+		for candidate: Dictionary in _generate_table_group(_fallback_rng(environment), false, PRACTICE_MAX_PATRONS):
+			if names.has(candidate.name):
+				continue
+			var seat := roster.size()
+			candidate["id"] = "casino_patron_%d" % seat
+			candidate["seat"] = seat
+			names[candidate.name] = true
+			roster.append(candidate)
+	table["practice_patron_pool"] = roster
+	table["practice_patron_count"] = count
+	table["patrons"] = roster.slice(0, count)
+	if int(table.get("shooter_index", 0)) > count:
+		table["shooter_index"] = 0
+	var seated := {}
+	for member: Dictionary in table.patrons:
+		seated[member.id] = true
+	var bets := _dictionary_array(table.get("npc_bets", []))
+	table["npc_bets"] = bets.filter(func(bet: Dictionary) -> bool: return seated.has(bet.get("patron_id", "")))
+	_update_environment_table(environment, table)
+
+
+func _generate_table_group(rng: RngStream, street: bool, override_count := -1) -> Array:
 	var group_config := _dict(_config().get("table_group", {}))
 	var names := _string_array(group_config.get("street_names" if street else "casino_names", []))
 	if names.is_empty():
-		names = ["June", "Lowell", "Mina", "Patch", "Cal"] if street else ["Mara", "Doyle", "Kit", "Len", "Nia"]
+		names = ["June", "Lowell", "Mina", "Patch", "Cal"] if street else ["Mara", "Doyle", "Kit", "Len", "Nia", "Sol"]
 	var requested_count := int(group_config.get("street_patron_count" if street else "patron_count", names.size()))
-	var patron_count := clampi(requested_count, 1, names.size())
+	var patron_count := clampi(override_count if override_count >= 0 else requested_count, 1, names.size())
 	var bet_ladder := _int_array(group_config.get("street_bet_ladder" if street else "bet_ladder", [5, 10, 15, 20, 25]))
 	if bet_ladder.is_empty():
 		bet_ladder = [5]

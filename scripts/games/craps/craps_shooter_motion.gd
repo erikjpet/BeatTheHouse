@@ -9,6 +9,7 @@ const STYLES := [
 	["Wrist flick", 0.13, 0.41, 0.55, 21.0, 25.0, 3.5],
 	["Soft pitch", 0.23, 0.51, 0.65, 32.0, 7.0, 1.5],
 	["Sidearm", 0.15, 0.43, 0.58, 16.0, 33.0, 2.9],
+	["Short toss", 0.18, 0.45, 0.61, 14.0, 15.0, 1.9],
 ]
 const DURATION_MSEC := 1840
 const LAND := 0.75
