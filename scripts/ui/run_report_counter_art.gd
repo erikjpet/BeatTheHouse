@@ -8,6 +8,7 @@ const NOTE_NAMES := ["Crew","World","Numbers","Games","Deliveries"]
 const ROW_COUNTS := {"money":6,"debt":6,"items":8}
 
 var report_model: Dictionary = {}
+var expanded_map := false
 var areas: Dictionary = {}
 var pictures: Dictionary = {}
 var lists := {"money":[],"debt":[],"items":[]}
@@ -84,48 +85,41 @@ func _region(texture: Texture2D, rect: Rect2) -> void:
 func _header() -> void:
 	var dims := _paper_area(areas.header,PAPER)
 	var result: Dictionary = report_model.get("outcome",{})
-	var won := bool(result.get("won",false))
-	var color := GREEN if won else OXBLOOD
-	var photo_width := clampf(dims.x*0.15,95,180)
-	var photo := Rect2(10,10,photo_width,dims.y-20)
-	draw_rect(photo,Color("#28383c"))
-	if pictures.get("backdrop") or pictures.get("venue"):
-		_region(pictures.get("backdrop"),photo)
-		_region(pictures.get("venue"),photo)
-	else:
-		_image(pictures.get("outcome"),photo.grow(-14))
-	draw_rect(photo,Color("#a68a60"),false,2)
-	draw_rect(Rect2(photo.position.x,photo.end.y-21,photo.size.x,21),Color("#252c29",0.93))
-	_ink(str(result.get("environment_name","Last stop")),Vector2(photo.position.x+5,photo.end.y-5),photo.size.x-10,13,CREAM)
-	for x in [14,photo.end.x-9]:
-		draw_line(Vector2(x,12),Vector2(x+5,17),BRASS,3)
-	var score_width := clampf(dims.x*0.27,145,280)
-	var divider := dims.x-score_width
-	var left := photo.end.x+16
-	var width := divider-left-10
-	var status := "VICTORY" if won else ("WALKED AWAY" if result.get("key")=="abandoned" else "RUN CLOSED")
-	_ink("BEAT THE HOUSE   /   "+status,Vector2(left,23),width,12,color)
-	_wrapped(str(result.get("title","Run complete")),Rect2(left,26,width,35),29,INK,2,false,true)
-	_wrapped(str(result.get("how","")),Rect2(left,65,width,dims.y-68),15,MUTED,4)
-	for y in range(7,int(dims.y-5),9):
-		draw_line(Vector2(divider,y),Vector2(divider,y+4),RULE,1.4)
-	var sx := divider+13
-	_ink("FINAL SCORE",Vector2(sx,23),score_width-18,12,color)
+	var kind := str(result.get("kind", "win" if result.get("won",false) else "closed"))
+	var status := str({"win":"VICTORY", "loss":"LOSS", "walkaway":"WALKED AWAY"}.get(kind,"RUN CLOSED"))
+	var color := OXBLOOD if kind == "loss" else GREEN
 	var score: Dictionary = report_model.get("score",{})
 	var total := int(score.get("final_score",0))
-	var seal_size := 28.0 if score_width>208 else 0.0
-	var number := str(roundi(total*smoothstep(0.03,0.80,issue)))
-	_wrapped(number,Rect2(sx,23,score_width-23-seal_size*1.7,49),43,color,1,false,true)
+	var score_w := clampf(dims.x * 0.29, 98, 163)
+	var divider := dims.x - score_w
+	var title_w := divider - 22
+	draw_rect(Rect2(9, 9, divider-15, 21), color)
+	_ink("BEAT THE HOUSE   /   " + status, Vector2(14,24), title_w, 12, CREAM)
+	_wrapped(str(result.get("title","Run complete")), Rect2(13,34,title_w,dims.y * 0.33), 25, INK, 2, false, true)
+	var photo_h := minf(38, dims.y * 0.30)
+	var photo := Rect2(13, dims.y-photo_h-10, 55, photo_h)
+	draw_rect(photo, Color("#28383c"))
+	_region(pictures.get("backdrop"), photo)
+	_region(pictures.get("venue"), photo)
+	if not pictures.get("venue"):
+		_image(pictures.get("outcome"),photo)
+	draw_rect(photo, RULE, false, 1)
+	_wrapped(str(result.get("how","")), Rect2(photo.end.x + 6, photo.position.y, divider-photo.end.x-13, photo_h), 13, MUTED, 3)
+	for y in range(8, int(dims.y-7), 8):
+		draw_line(Vector2(divider, y), Vector2(divider, y+4), RULE, 1.3)
+	var sx := divider + 7
+	_ink("FINAL SCORE",Vector2(sx,25),score_w-14,12,color,true)
+	_wrapped(str(roundi(total*smoothstep(0.03,0.80,issue))),Rect2(sx,31,score_w-14,36),31,color,1,true,true)
 	var calc := "$%d put to work" % int(score.get("money_put_to_work",0))
-	if score.get("show_winner_bonus",false): calc += "  ×  %d" % int(score.get("winner_bonus",1))
-	_wrapped(calc,Rect2(sx,76,score_width-24,23),14,MUTED,2)
-	var center := Vector2(dims.x-42,55)
-	if seal_size>0 and issue>=0.74:
-		_rosette(center,seal_size,color)
-		_ink("WON" if won else "FILED",center+Vector2(-24,5),48,12,color,true,true)
-	if seal_size>0 and issue>0.43 and issue<0.98:
+	if score.get("show_winner_bonus",false): calc += " × %d" % int(score.get("winner_bonus",1))
+	_fit_line(calc,Vector2(sx,84),score_w-14,12,MUTED)
+	if dims.y > 114 and issue >= 0.74:
+		var stamp := Rect2(sx+4,dims.y-29,score_w-22,19)
+		draw_rect(stamp, color, false, 1.4)
+		_ink("WON" if kind == "win" else ("LOSS" if kind == "loss" else "FILED"),stamp.position+Vector2(0,14),stamp.size.x,12,color,true,true)
+	if dims.y > 114 and issue > 0.43 and issue < 0.98:
 		var drop := smoothstep(0.43,0.74,issue)-smoothstep(0.77,0.98,issue)
-		_image(pictures.get("stamp"),Rect2(center-Vector2(28,68-24*drop),Vector2(56,57)),Color(1,1,1,minf(1,5*drop)))
+		_image(pictures.get("stamp"),Rect2(sx + score_w*0.5-28,dims.y-97+14*drop,43,55),Color(1,1,1,minf(1,5*drop)))
 
 
 func _route_record() -> void:
@@ -145,7 +139,7 @@ func _route_record() -> void:
 	draw_circle(Vector2(17,17),3,mint)
 	_ink("Route replay",Vector2(28,25),190,21,CREAM,false,true)
 	var stops := "%d stop%s   /   %d leg%s" % [stop_count,"" if stop_count==1 else "s",legs,"" if legs==1 else "s"]
-	_right(stops,Vector2(route.size.x-300,23),226,13,mint,ThemeDB.fallback_font)
+	_right(stops,Vector2(route.size.x-339,23),161,13,mint,ThemeDB.fallback_font)
 	draw_rect(Rect2(8,route.size.y-36,route.size.x-16,32),Color("#1e3035"))
 	_fit_line(place_line,Vector2(15,route.size.y-22),route.size.x-178,16,CREAM)
 	_ink(current_clock,Vector2(15,route.size.y-8),route.size.x-178,11,mint)
@@ -301,8 +295,9 @@ func _note_strip() -> void:
 func _draw() -> void:
 	if report_model.is_empty() or areas.is_empty(): return
 	_table()
-	_header()
 	_route_record()
+	if expanded_map: return
+	_header()
 	_docket()
 	_money()
 	_debt()

@@ -815,6 +815,8 @@ var environment_result_body_label: Label
 var run_report_screen
 const VictoryCheckoutScript := preload("res://scripts/ui/victory_checkout.gd")
 var victory_checkout: VictoryCheckoutScript
+const LossCloseoutScript := preload("res://scripts/ui/run_loss_closeout.gd")
+var loss_closeout: LossCloseoutScript
 var run_report_model: Dictionary = {}
 var run_report_model_key := ""
 var status_label: Label
@@ -1134,6 +1136,14 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 
 
 func _input(event: InputEvent) -> void:
+	if loss_closeout != null and loss_closeout.is_visible_in_tree():
+		get_viewport().set_input_as_handled()
+		loss_closeout.handle_input(event)
+		return
+	if run_report_screen != null and run_report_screen.is_visible_in_tree() and run_report_screen.expanded_map and event.is_action_pressed("ui_cancel"):
+		run_report_screen.toggle_map_size()
+		get_viewport().set_input_as_handled()
+		return
 	if not _pending_cabinet_open.is_empty():
 		if event.is_action_pressed("ui_cancel"):
 			_clear_cabinet_open()
@@ -1695,6 +1705,8 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	run_report_model_key = ""
 	if run_report_screen != null:
 		run_report_screen.clear_report()
+	if loss_closeout != null:
+		loss_closeout.reset()
 	run_item_icon_texture_cache.clear()
 	close_content_group_config()
 	close_challenge_selection()
@@ -8332,7 +8344,7 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 			_persist_victory_container_claim("", true)
 			_route_ended_run_if_needed()
 		else:
-			_route_failed_run_if_needed()
+			_route_failed_run_if_needed({}, true)
 		return true
 	# Saved placement hints describe the old catalog projection. Rebuild the
 	# derived physical envelope with the trusted current catalog before publishing
@@ -13770,6 +13782,14 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	run_report_screen.bag_claim_requested.connect(claim_victory_collection_bag)
 	run_report_screen.take_home_item_claim_requested.connect(claim_victory_container_item)
 	parent.add_child(run_report_screen)
+	loss_closeout = LossCloseoutScript.new()
+	run_screen.add_child(loss_closeout)
+	loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loss_closeout.reveal_report.connect(func():
+		if _is_failure_screen() and loss_closeout.run_id == run_state.get_instance_id():
+			run_report_model_key = ""
+			_render_run_report()
+			run_report_screen.new_run_button.grab_focus())
 	victory_checkout = VictoryCheckoutScript.new()
 	victory_checkout.hide()
 	victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -14556,6 +14576,8 @@ func _world_object_summary_text(object_data: Dictionary) -> String:
 
 func _set_current_screen(screen_id: String) -> void:
 	var previous_screen := current_screen
+	if previous_screen == SCREEN_FAILURE and screen_id != SCREEN_FAILURE and loss_closeout != null:
+		loss_closeout.reset()
 	if previous_screen == SCREEN_GAME and screen_id != SCREEN_GAME and run_state != null:
 		var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
 		if machine.has("player_pickup_priority"):
@@ -15076,7 +15098,7 @@ func _apply_focus_layout() -> void:
 		game_surface_canvas.custom_minimum_size = GAME_SURFACE_FOCUSED_MIN_SIZE if game_mode else GAME_SURFACE_PREVIEW_MIN_SIZE
 		game_surface_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if run_report_screen != null:
-		run_report_screen.visible = terminal_report and not _victory_checkout_active()
+		run_report_screen.visible = terminal_report and not _victory_checkout_active() and not _loss_closeout_pending()
 		run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if terminal_report and environment_result_panel != null:
 		environment_result_panel.visible = false
@@ -15135,7 +15157,8 @@ func _render_run_report() -> void:
 		return
 	var terminal := _is_failure_screen() or _is_victory_screen()
 	var checkout := terminal and _victory_checkout_active()
-	run_report_screen.visible = terminal and not checkout
+	var loss_pending := terminal and _loss_closeout_pending()
+	run_report_screen.visible = terminal and not checkout and not loss_pending
 	if victory_checkout != null:
 		if checkout:
 			victory_checkout.show()
@@ -15163,6 +15186,9 @@ func _render_run_report() -> void:
 		"items": RunReportViewModelScript.catalog_by_id(library.items if library != null else []),
 		"games": RunReportViewModelScript.catalog_by_id(library.games if library != null else []),
 	})
+	if loss_pending:
+		loss_closeout.present(run_report_model.outcome)
+		return
 	if checkout:
 		victory_checkout.present(run_state.get_instance_id(), str(run_state.narrative_flags.get("demo_victory_route", "")),
 			run_report_model.meta_reward, run_report_model.bag_reward.get("choices", []), run_report_model.take_home_item_reward.get("choices", []),
@@ -15173,8 +15199,12 @@ func _render_run_report() -> void:
 	run_report_screen.set_report(run_report_model)
 
 
+func _loss_closeout_pending() -> bool:
+	return _is_failure_screen() and loss_closeout != null and loss_closeout.covers_report(run_state.get_instance_id())
+
+
 func _victory_checkout_active() -> bool:
-	return victory_checkout != null and run_state != null and (_terminal_reward_selection_pending() or
+	return victory_checkout != null and run_state != null and run_state.run_status == RunState.RUN_STATUS_ENDED and (_terminal_reward_selection_pending() or
 		(victory_checkout.receipt_open and victory_checkout.run_id == run_state.get_instance_id()))
 
 
@@ -23899,9 +23929,16 @@ func _enter_tutorial_meta_home_handoff() -> void:
 	_enter_meta_location(META_LOCATION_HOME, true)
 
 
-func _route_failed_run_if_needed(terminal_result: Dictionary = {}) -> bool:
+func _route_failed_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if run_state == null or run_state.run_status != RunState.RUN_STATUS_FAILED:
 		return false
+	# A completed save opens its record directly. A live failure keeps its last presented frame.
+	if loss_closeout != null:
+		if restoring:
+			loss_closeout.reset()
+		elif current_screen != SCREEN_FAILURE and not _reduce_motion_enabled() and RunReportViewModelScript.outcome_kind(
+				run_state.run_status, run_state.run_failure_reason, false) == "loss":
+			loss_closeout.arm(run_state.get_instance_id())
 	var tutorial_exit := run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
 	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and _complete_tutorial_profile())

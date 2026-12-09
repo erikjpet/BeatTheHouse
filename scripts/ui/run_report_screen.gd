@@ -31,6 +31,7 @@ var new_run_button: Tab
 var home_button: Tab
 var main_menu_button: Tab
 var stage := Control.new()
+var records_stage := Control.new()
 var buttons := {}
 var page_buttons := {}
 var note_labels := {}
@@ -47,6 +48,8 @@ func _ready() -> void:
 	accessibility_name = "End-of-run recap"
 	stage.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(stage)
+	records_stage.mouse_filter = MOUSE_FILTER_IGNORE
+	stage.add_child(records_stage)
 	map_canvas = Map.new()
 	map_canvas.clip_contents = true
 	map_canvas.arrival_requested.connect(_on_timeline_seek)
@@ -69,6 +72,7 @@ func _ready() -> void:
 	buttons.earlier = _button("‹","paper",PAPER,_step_stop.bind(-1))
 	buttons.later = _button("›","paper",PAPER,_step_stop.bind(1))
 	buttons.fit = _button("Fit map","paper",PAPER,map_canvas.reset_navigation_view)
+	buttons.expand = _button("Enlarge","paper",PAPER,toggle_map_size)
 	buttons.peak = _button("Peak","paper",PAPER,_jump_peak)
 	buttons.earlier.accessibility_name = "Previous arrival"
 	buttons.later.accessibility_name = "Next arrival"
@@ -81,6 +85,8 @@ func _ready() -> void:
 	for key in ["header","payout","money","debt","items"]:
 		hints[key] = _hint()
 	for name in NOTE_NAMES: note_labels[name] = _hint()
+	for control: Control in hints.values() + note_labels.values() + [new_run_button, home_button, main_menu_button, ticket_button, buttons.seed, buttons.claim, buttons.previous, buttons.next] + page_buttons.values():
+		control.reparent(records_stage, false)
 	resized.connect(_layout)
 	get_window().size_changed.connect(_layout)
 	set_process(false)
@@ -124,7 +130,8 @@ func _art() -> void:
 	pictures.outcome = _texture(str(outcome.get("icon_path","")))
 	var reward_kind := str(report_model.get("meta_reward",{}).get("kind",""))
 	var plates := {"heist_gold":"bullion","players_card_minted":"players_card","grand_casino_chips":"chip_rack"}
-	pictures.reward = _texture("res://assets/art/victory/%s.webp" % plates[reward_kind]) if plates.has(reward_kind) else pictures.outcome
+	pictures.reward = pictures.outcome if report_model.get("meta_reward",{}).get("visible",false) else pictures.wallet
+	if plates.has(reward_kind): pictures.reward = _texture("res://assets/art/victory/%s.webp" % plates[reward_kind])
 	if not pictures.reward: pictures.reward = pictures.wallet
 
 
@@ -154,6 +161,7 @@ func set_report(model: Dictionary) -> void:
 	replay_playing = false
 	_describe()
 	if fresh:
+		expanded_map = false
 		issue = 1.0 if reduce_motion else 0.0
 		if not reduce_motion and is_visible_in_tree(): sound.tap(Foley.SLIP,-15)
 	timeline_canvas.reveal = 0.0 if issue<1 else 1.0
@@ -263,6 +271,7 @@ func _describe_area(area: Control, description: String) -> void:
 
 func clear_report() -> void:
 	report_model = {}
+	expanded_map = false
 	lists = {"money":[],"debt":[],"items":[]}
 	notes.clear()
 	note_details.clear()
@@ -409,6 +418,12 @@ func _process(delta: float) -> void:
 	set_process(replay_playing or issue<1)
 
 
+func toggle_map_size() -> void:
+	expanded_map = not expanded_map
+	_layout()
+	buttons.expand.grab_focus()
+
+
 func _layout() -> void:
 	if not is_node_ready() or size.x<2 or size.y<2: return
 	var narrow := size.aspect()<1.17
@@ -421,18 +436,24 @@ func _layout() -> void:
 	stage.size = field
 	var w := field.x
 	var h := field.y
-	var head := 98.0 if compact_width else 105.0
-	areas.header = Rect2(13,12,w-26,head)
-	var top := head+20
-	var base := h-112
-	var monitor_w := w-26 if narrow else floorf(w*0.63)
-	var monitor_h := 361.0 if narrow else base-top
-	var graph_h := 137.0 if narrow else floorf(monitor_h*0.38)
-	areas.route = Rect2(13,top,monitor_w,monitor_h-graph_h)
-	areas.heat = Rect2(13,top+monitor_h-graph_h,monitor_w,graph_h)
-	var docket_x := 13.0 if narrow else 21+monitor_w
-	var docket_top := top+monitor_h+7 if narrow else top
-	var docket := Rect2(docket_x,docket_top,w-13-docket_x,base-docket_top)
+	var base := h - 107
+	var monitor_w := w - 26 if narrow else floorf(w * 0.65)
+	var right_x := 21 + monitor_w
+	var head := 107.0 if narrow else 128.0
+	var top := head + 20 if narrow else 12.0
+	var monitor_h := 395.0 if narrow else base - top
+	var graph_h := 137.0 if narrow else 151.0
+	areas.header = Rect2(13, 12, w - 26, head) if narrow else Rect2(right_x, 12, w - 13 - right_x, head)
+	var docket := Rect2(13, top + monitor_h + 7, w - 26, base - top - monitor_h - 7) if narrow else Rect2(right_x, head + 20, w - 13 - right_x, base - head - 20)
+	if expanded_map:
+		top = 12
+		monitor_w = w - 26
+		monitor_h = h - 24
+		graph_h = maxf(145, floorf(monitor_h * 0.22))
+	areas.route = Rect2(13, top, monitor_w, monitor_h - graph_h)
+	areas.heat = Rect2(13, top + monitor_h - graph_h, monitor_w, graph_h)
+	records_stage.visible = not expanded_map
+	records_stage.size = field
 	areas.docket = docket
 	var payout_h := 90.0 if narrow else floorf(docket.size.y*0.25)
 	var accounts_h := floorf((docket.size.y-payout_h)*0.58)
@@ -453,13 +474,15 @@ func _layout() -> void:
 	var route: Rect2 = areas.route
 	var graph: Rect2 = areas.heat
 	var glass := Rect2(route.position+Vector2(9,34),route.size-Vector2(18,73))
-	var manifest_width := clampf(glass.size.x*0.27,147,194)
-	_place(map_canvas,Rect2(glass.position,glass.size-Vector2(manifest_width+3,0)))
-	_place(itinerary,Rect2(glass.end-Vector2(manifest_width,glass.size.y),Vector2(manifest_width,glass.size.y)))
+	var strip_h := 39.0
+	_place(map_canvas, Rect2(glass.position, glass.size - Vector2(0, strip_h + 2)))
+	_place(itinerary, Rect2(glass.position.x, glass.end.y - strip_h, glass.size.x, strip_h))
 	_place(timeline_canvas,Rect2(graph.position+Vector2(9,34),graph.size-Vector2(18,42)))
 	_place(buttons.earlier,Rect2(route.end-Vector2(160,35),Vector2(32,32)))
 	_place(buttons.play,Rect2(route.end-Vector2(126,35),Vector2(79,32)))
 	_place(buttons.later,Rect2(route.end-Vector2(45,35),Vector2(32,32)))
+	_place(buttons.expand,Rect2(route.end.x-167,route.position.y+4,94,26))
+	_caption(buttons.expand,"Back to recap" if expanded_map else "Enlarge map")
 	_place(buttons.fit,Rect2(route.end.x-67,route.position.y+4,56,26))
 	_place(buttons.peak,Rect2(graph.end.x-100,graph.position.y+5,86,25))
 	for key in ROW_COUNTS:
