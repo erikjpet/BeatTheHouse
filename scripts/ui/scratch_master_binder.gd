@@ -296,11 +296,17 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
 
 
+func prepare_filed_copy(key: String) -> void:
+	if pockets.has(key) and not desk.host._reduce_motion_enabled():
+		pockets[key].mount.moving_print.hide()
+
+
 func reveal_filed_copy(key: String, id: String, completed_page: String) -> Tween:
 	var shelf := service.ticket_shelf()
 	if not pockets.has(key) or shelf.binder_slots.get(key,"") != id: return null
 	var pocket: Dictionary = pockets[key]
 	desk.shelf_scroll.ensure_control_visible(pocket.button)
+	pocket.mount.moving_print.show()
 	_show_change(key,shelf.copies[id],false,completed_page)
 	return pocket.mount.motion
 

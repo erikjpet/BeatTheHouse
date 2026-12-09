@@ -93,10 +93,14 @@ func _set_open(value: float) -> void:
 	if extent.x <= 0 or extent.y <= 0: return
 	var cover_angle := smoothstep(0.0,0.88,value)*PI
 	var sheet_angle := smoothstep(0.12,1.0,value)*PI
-	hinge = Vector2((size.x-extent.x)*0.5,23.0+(1.0-value)*6.0)
-	if not single_page: hinge.x += extent.x*value*0.5
 	cover_width = cos(cover_angle)*(extent.x+6.0)
 	sheet_width = cos(sheet_angle)*extent.x
+	hinge = Vector2((size.x-extent.x)*0.5,23.0+(1.0-value)*6.0)
+	if not single_page:
+		# Centre the projected book as its silhouette grows instead of
+		# sliding a fully swung cover off the desk.
+		var left_extent := clampf(maxf(-cover_width,-sheet_width),0,extent.x)
+		hinge.x += left_extent*0.5
 	if single_page:
 		# The facing leaf folds behind the spine in the compact view.
 		cover_width = maxf(cover_width,-9.0)

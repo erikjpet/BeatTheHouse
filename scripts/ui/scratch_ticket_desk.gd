@@ -231,6 +231,7 @@ func show_filed_hand_ticket(series: String, slot: String, id: String, message: S
 	_open_desk("Ticket Shelf",true)
 	notice.text = message
 	var binder := rows.get_child(0) as MasterBinder
+	binder.prepare_filed_copy(slot)
 	binder.play(true,_present_hand_filing.bind(binder,slot,id,completed_page))
 
 
