@@ -169,3 +169,26 @@ func check_run_cabinet(app) -> void:
 	var old_cash := run.bankroll
 	game.resolve_with_context(game.BUY_ACTION, slot.price, run, env, run.create_rng("retry"), action.ui_state)
 	check(run.bankroll == old_cash and env.game_states.scratch_tickets.stock[9].remaining == 1, "Old sale consumed the next shipment")
+
+	# Vince can finish an in-flight purchase, then yields the last loose copy
+	# even with sealed merchandise still on display.
+	machine = env.game_states.scratch_tickets
+	for row: Dictionary in machine.stock:
+		if not row.has("product"): row.remaining = 0
+	machine.stock[0].remaining = 1
+	machine.stock[1].remaining = 1
+	machine.line = ""
+	machine.player_pickup_priority = false
+	machine.scalper_present = true
+	machine.scalper_visit_token = game._scratch_visit_token(run, env)
+	game.advance_line(run, env, 0.1, true, 150000)
+	game.surface_action_command("scratch_wait", 0, false, {}, run, env)
+	machine = env.game_states.scratch_tickets
+	check(machine.line == "behind", "Player could not queue behind Vince mid-purchase")
+	game.advance_line(run, env, 4.0, true, 154000)
+	check(machine.stock[1].remaining == 1 and machine.line == "front" and not machine.scalper_present, "Vince took the last loose ticket from the waiting player")
+	var last := game.surface_action_command("scratch_buy", 1, false, {}, run, env)
+	check(last.get("direct_resolve", false), "Player could not select the ticket Vince left")
+	machine.scalper_present = true
+	game.advance_line(run, env, 4.0, false, 158000)
+	check(machine.stock[1].remaining == 0, "Vince reserved a ticket after the player left the queue")

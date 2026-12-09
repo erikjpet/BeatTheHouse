@@ -144,9 +144,11 @@ func _notification(what: int) -> void:
 	var cabinet := sal_machine if object_id == "sal_ticket_machine" else surface
 	if cabinet == null: return
 	var board := cabinet.surface_board_size()
-	var scale_to_fit := minf(size.x * 0.85 / board.x, size.y * 0.995 / board.y)
+	var wide_cabinet := object_id in ["game:scratch_tickets", "sal_ticket_machine"]
+	var width_fraction := 0.98 if wide_cabinet else 0.85
+	var scale_to_fit := minf(size.x * width_fraction / board.x, size.y * 0.995 / board.y)
 	var extent := board * scale_to_fit
-	var center := size * Vector2(0.44, 0.50)
+	var center := size * Vector2(0.50 if wide_cabinet else 0.44, 0.50)
 	var target := Rect2(center - extent * 0.5, extent)
 	var source := room.global_rect_for_object(object_id)
 	if source.has_area():

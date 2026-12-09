@@ -94,7 +94,7 @@ func _run() -> void:
 	game.advance_line(run, env, 3.89, true, 7490)
 	check(run.narrative_flags.get(Trade.BINDER, {}).size() == 2, "Vince skipped a delivery")
 	game.advance_line(run, env, 0.01, true, 7500)
-	check(run.narrative_flags.get(Trade.BINDER, {}).size() == 3 and machine.scalper_present, "Last ticket must take 4.5 seconds")
+	check(run.narrative_flags.get(Trade.BINDER, {}).size() == 2 and machine.stock[1].remaining == 1 and machine.scalper_present, "Vince must leave the queued player a ticket")
 	game.advance_line(run, env, 2.0, true, 9500)
 	check(machine.line == "front" and not machine.scalper_present, "Last pickup must precede departure")
 	game.learn_schedule(run, env, machine)

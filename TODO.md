@@ -6,6 +6,7 @@
 
 ## Home pawn shop
 
+- [x] Give both ticket cabinets a wide illustrated display and have Vince leave the last loose ticket for a player waiting behind him.
 - [x] Use the vendor tabletop for Sal’s weekly trades. Stock both vending cabinets with loose tickets, three collectible packs and a rotating bundle, and pay winners at the machine.
 
 ## Room labels
