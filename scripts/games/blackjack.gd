@@ -1332,6 +1332,8 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["boss_call_result"] = "" if not bool(spec["boss_callout_used"]) else _rourke_call_feedback(edge)
 	spec["boss_table_detail"] = str(session.get("boss_table_detail", ""))
 	spec["boss_margin"] = int(spec["boss_player_stack"]) - int(spec["boss_rourke_stack"])
+	var player_hand := _active_hand(session)
+	spec["boss_at_stake"] = ante * (2 if bool(player_hand.get("doubled", false)) else 1) if _has_dealt_hand(session) else 0
 	spec["boss_finish_bands"] = _local_copy_dict(terms.get("margin_thresholds", {}))
 	spec["boss_search_penalties"] = _local_copy_dict(terms.get("handicaps", {}))
 	spec["boss_challenge_rules"] = _local_copy_dict(terms.get("rules", {}))
@@ -4032,7 +4034,11 @@ func _draw_rourke_duel_hud(surface, surface_state: Dictionary) -> void:
 	surface.surface_label("HAND %d / %d" % [int(surface_state.get("boss_hand_number", 1)), int(surface_state.get("boss_hand_limit", 5))], Vector2(32, 57), 12, C_WHITE)
 	_draw_rourke_stack(surface, Rect2(170, 20, 150, 46), "YOU", int(surface_state.get("boss_player_stack", 0)), 0, C_CYAN)
 	_draw_rourke_stack(surface, Rect2(328, 20, 178, 46), "ROURKE", int(surface_state.get("boss_rourke_stack", 0)), 1, C_PINK)
-	surface.surface_label("ANTE %d  ·  MARGIN %+d" % [int(surface_state.get("selected_stake", 0)), int(surface_state.get("boss_margin", 0))], Vector2(522, 37), 15, C_YELLOW)
+	var terms_line := "ANTE %d  ·  MARGIN %+d" % [int(surface_state.get("selected_stake", 0)), int(surface_state.get("boss_margin", 0))]
+	var at_stake := int(surface_state.get("boss_at_stake", 0))
+	if at_stake > 0:
+		terms_line += "  ·  IN PLAY %d" % at_stake
+	surface.surface_label(terms_line, Vector2(522, 37), 14, C_YELLOW)
 	var last_result := _draw_dict_view(surface_state.get("last_result", {}))
 	var status := str(surface_state.get("boss_bark", "Rourke waits."))
 	if bool(surface_state.get("between_hands", false)) and not last_result.is_empty():

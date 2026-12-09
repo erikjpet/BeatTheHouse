@@ -392,8 +392,10 @@ func _check_rourke_showdown(app) -> String:
 	if choice == null:
 		return "The walk did not show the carried Marked Cards."
 	choice.pressed.emit()
-	if not run.carries_item("marked_cards") or _rourke_choice_button(app, "change_walk_choice") == null:
+	if not run.carries_item("marked_cards"):
 		return "Choosing an item changed the inventory before confirming."
+	if _rourke_choice_button(app, "change_walk_choice") == null:
+		return "Selecting the discard skipped the review controls."
 	if not await _press_rourke_choice(app, TRASH):
 		return "Could not confirm the walk choice."
 	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
@@ -454,6 +456,19 @@ func _check_rourke_showdown(app) -> String:
 	app.autosave_slot_id = travel_slot
 	if not resumed or app.run_state.grand_casino_duel_session() != saved_session or app.run_state.grand_casino_duel_status() != called:
 		return "Continue changed the dealt cards, chip stacks, or spent accusation."
+	run = app.run_state
+	blackjack = app.current_game
+	env = run.current_environment
+	var alternate: Dictionary = called.duplicate(true)
+	var alternate_schedule: Array = alternate.get("edge_schedule", [])
+	alternate_schedule[0] = (catalog[1] as Dictionary).merged({"active": true})
+	run.narrative_flags["grand_casino_duel_state"] = alternate
+	var hidden: Dictionary = blackjack.surface_state(run, env)
+	if hidden.get("boss_tell_id") != "hole_swap" or not hidden.get("boss_can_challenge", false):
+		return "A hidden-card edge changed the challenge controls or omitted its tell."
+	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
+	if int(run.grand_casino_duel_status().get("player_stack", 0)) != int(called.get("player_stack", 0)) - int(rules.get("false_call_cost", 0)):
+		return "A missed challenge charged a different amount from the table terms."
 	return ""
 
 
