@@ -276,7 +276,7 @@ five hands determines the ladder:
 uncashed rack's face value in score and mints the full rack as a meta item.
 `taken_out_back` fails the run with the canonical failure reason.
 
-### Proposed encounter presentation
+### Encounter presentation
 
 The player should be able to sit down, play blackjack, and understand each
 consequence as it happens. Rourke's edge is an optional chance to improve
@@ -293,13 +293,13 @@ so the playtest measures whether players understand the encounter.
 
 #### Read Rourke at the table
 
-- **Challenge the shoe** replaces the label “Call the Stack.” The shoe is the
+- **Challenge the shoe** calls out a stacked deck. The shoe is the
   card holder Rourke deals from. He squares a packet twice when he has stacked
   the next cards. Draw the movement at the shoe and use a small optional caption
-  there, “Rourke squared the cards twice.”
-- **Challenge the hidden card** replaces “Call the Swap.” Show his thumb
+  there, “Rourke squares the cards twice.”
+- **Challenge the hidden card** calls out a card swap. Show his thumb
   lingering under his face-down card when he is about to switch it. A matching
-  caption, “Rourke kept his thumb under the card,” conveys the same evidence.
+  caption, “Rourke's thumb stays under the card,” conveys the same evidence.
 - Group the accusations under **Challenge Rourke** after Deal. One quiet line
   explains the choice, “Saw something? You can challenge once this hand.”
   The player can keep playing blackjack or inspect the two actions for a

@@ -73,9 +73,9 @@ func _run() -> void:
 	run.advance_game_clock_minutes(Trade.Terms.LEAD)
 	game.advance_line(run,env,0.001,true,3000)
 	machine=env.game_states.scratch_tickets
-	# Finish the feeder before measuring three new purchases.
+	# Finish the feeder before measuring the queued purchases.
 	machine.erase("restock_started_msec")
-	# Leave exactly three prints on the shelf to measure three complete lifts.
+	# Stock three prints so Vince can lift two and leave the last for the player.
 	for row: Dictionary in machine.stock: row.remaining=0
 	machine.stock[1].remaining=3
 	game.surface_action_command("scratch_wait", 0, false, {}, run, env)

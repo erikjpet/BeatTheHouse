@@ -77,7 +77,8 @@ func grand_casino_room_access_status(target_archetype_id: String, high_limit_buy
 		if target_id == _run.GRAND_CASINO_ARCHETYPE_ID or target_id == _run.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 			return {"available": true, "access_method": "tutorial_main_floor", "cost": 0}
 	if bool(_run.narrative_flags.get("grand_casino_showdown_active", false)):
-		if target_id == _run.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID and str(_run.narrative_flags.get("grand_casino_showdown_step", "")) == _run.GRAND_CASINO_SHOWDOWN_STEP_DUEL:
+		var showdown_step := str(_run.narrative_flags.get("grand_casino_showdown_step", ""))
+		if target_id == _run.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID and showdown_step in [_run.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION, _run.GRAND_CASINO_SHOWDOWN_STEP_DUEL]:
 			return {"available": true, "access_method": "showdown", "cost": 0}
 		return {"available": false, "locked": true, "reason": "Rourke keeps that door shut until the duel is done."}
 	if target_id == _run.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:

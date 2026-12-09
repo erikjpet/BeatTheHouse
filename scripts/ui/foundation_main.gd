@@ -2173,6 +2173,8 @@ func _enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> 
 	selected_stake = maxi(1, int(duel.get("ante", 20)))
 	_show_message(str(result.get("message", "Rourke cuts the cards.")))
 	_autosave_foundation_run("Duel autosaved.")
+	if game_surface_canvas != null:
+		game_surface_canvas.call_deferred("grab_focus")
 	_refresh()
 
 
@@ -4890,7 +4892,10 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 				_refresh()
 			return {"ok": false, "errors": [str(layer_entry.get("message", "The event could not enter its destination room safely."))]}
 		entered_layer = true
-	if bool(result.get("ok", false)) and bool(result.get("duel_ready", false)):
+	var duel_ready := bool(result.get("duel_ready", false))
+	var takes_chair := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID and str(result.get("choice_id", "")) == "face_rourke"
+	var in_back_room := str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID
+	if (duel_ready or takes_chair) and not in_back_room:
 		var room_result := generator.enter_grand_casino_room_result(run_state, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
 		if not bool(room_result.get("ok", false)):
 			var room_errors := JsonCoerceScript._copy_array(room_result.get("errors", []))
@@ -4900,6 +4905,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 				_show_message(room_error)
 				_refresh()
 			return {"ok": false, "errors": [room_error]}
+	if duel_ready:
 		prepared_duel_surface = _prepare_grand_casino_duel_surface()
 		if prepared_duel_surface.is_empty():
 			var surface_failure := {"ok": false, "errors": ["Rourke's Back Room table could not open."]}
@@ -8404,6 +8410,10 @@ func _complete_loaded_foundation_presentation(_accepted: bool, saved_line: Strin
 	if run_state.grand_casino_duel_active(run_state.current_environment):
 		if _enter_grand_casino_duel_surface():
 			return true
+	if bool(run_state.narrative_flags.get("grand_casino_showdown_active", false)) and not run_state.is_terminal():
+		var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+		if not _eligible_event_option(event_id).is_empty():
+			return _activate_event_object(event_id)
 	if _show_next_pending_triggered_event():
 		_refresh()
 	return true
@@ -17007,7 +17017,7 @@ func _add_wager_confirmation_card(label: String, text: String, _impact: String, 
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.max_lines_visible = -1 if full_text else EVENT_CHOICE_TEXT_MAX_LINES
-	body.clip_text = not (full_text and rendered_event_id == "crew_planning_table")
+	body.clip_text = not (full_text and rendered_event_id in ["crew_planning_table", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID])
 	body.custom_minimum_size.y = EVENT_CHOICE_TEXT_MIN_HEIGHT
 	stack.add_child(body)
 	_add_attribute_badge_row(stack, badges_value, 16)
@@ -17060,10 +17070,14 @@ func _present_event_choice_popup() -> void:
 		var popup_viewport := get_viewport()
 		event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
 	var summons := bool(pending_event_choice_popup_snapshot.get("rourke_call", false))
+	var showdown := str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	rourke_call_scrim.visible = summons
-	_set_control_font_size(event_choice_popup_title_label, 28 if summons else VisualStyle.TYPE_HEADING)
-	_set_control_font_size(event_choice_popup_summary_label, 16 if summons else 12)
-	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if summons else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
+	_set_control_font_size(event_choice_popup_title_label, 26 if showdown else VisualStyle.TYPE_HEADING)
+	_set_control_font_size(event_choice_popup_summary_label, 16 if showdown else 12)
+	event_choice_popup_summary_label.max_lines_visible = -1 if showdown else EVENT_CHOICE_SUMMARY_MAX_LINES
+	event_choice_popup_summary_label.clip_text = not showdown
+	event_choice_popup_scroll.follow_focus = showdown
+	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	event_choice_popup_overlay.visible = true
 	event_choice_popup_overlay.move_to_front()
 	if summons:
@@ -17103,12 +17117,11 @@ func _focus_first_event_choice() -> void:
 
 
 func _trap_event_choice_popup_focus(event: InputEvent) -> bool:
-	if _rourke_call_notice_visible() and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
-			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
-		_focus_first_event_choice()
-		return true
 	var forward := event.is_action_pressed("ui_focus_next")
 	var backward := event.is_action_pressed("ui_focus_prev")
+	if str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+		forward = forward or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
+		backward = backward or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
 	if not forward and not backward:
 		return false
 	var controls := _event_choice_focus_controls()
@@ -19418,7 +19431,7 @@ func _activate_event_object(event_id: String) -> bool:
 	return true
 
 
-func _show_interactable_event_popup(event_id: String) -> bool:
+func _show_interactable_event_popup(event_id: String, confirm_walk_choice: String = "") -> bool:
 	var event_option := _eligible_event_option(event_id)
 	if event_option.is_empty() or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
 		return false
@@ -19426,6 +19439,23 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 	pending_event_choice_popup_focus_choice_id = ""
 	var rourke_event := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	var summons := rourke_event and _rourke_call_pending()
+	var phase := str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) if rourke_event else ""
+	var title := str(event_option.get("display_name", event_id))
+	var phase_titles := {
+		RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK: "The Walk",
+		RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN: "The Search",
+		RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION: "Rourke's Ledger",
+	}
+	if not summons:
+		title = str(phase_titles.get(phase, title))
+	var walk_choice := _event_choice(event_option, confirm_walk_choice) if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK else {}
+	var confirming_walk := str(walk_choice.get("showdown_method", "")) in ["crew", "trash"]
+	var choices: Array = [walk_choice] if confirming_walk else JsonCoerceScript._copy_array(event_option.get("choices", []))
+	var summary := str(event_option.get("summary", "Something is available here."))
+	if confirming_walk:
+		title = "Confirm handoff" if str(walk_choice.get("showdown_method", "")) == "crew" else "Confirm discard"
+		summary = "You can move one item. Rourke searches you after this choice."
+		pending_event_choice_popup_focus_choice_id = confirm_walk_choice
 	pending_event_choice_popup_snapshot = {
 		"visible": true,
 		"blocking": rourke_event,
@@ -19435,16 +19465,16 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 		"rourke_call": summons,
 		"event_id": event_id,
 		"trigger_context": {},
-		"summary": str(event_option.get("summary", "")),
-		"choices": JsonCoerceScript._copy_array(event_option.get("choices", [])),
+		"summary": summary,
+		"choices": choices,
 	}
 	if event_choice_popup_title_label != null:
-		event_choice_popup_title_label.text = str(event_option.get("display_name", event_id))
+		event_choice_popup_title_label.text = title
 	if event_choice_popup_summary_label != null:
-		event_choice_popup_summary_label.text = str(event_option.get("summary", "Something is available here."))
+		event_choice_popup_summary_label.text = summary
 	_clear_event_choice_popup_choices()
 	var has_explicit_dismissal := false
-	for choice_value in JsonCoerceScript._copy_array(event_option.get("choices", [])):
+	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
 		var choice: Dictionary = choice_value
@@ -19453,6 +19483,8 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 		# responses. This acknowledges the click before the event boundary, shares
 		# one rollback owner, and keeps tutorial action completion consistent.
 		var choice_callback := Callable(self, "_dismiss_interactable_event_popup") if bool(choice.get("dismissal", false)) else Callable(self, "_activate_event_response_action").bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
+		if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK and not confirming_walk and str(choice.get("showdown_method", "")) in ["crew", "trash"]:
+			choice_callback = Callable(self, "_show_interactable_event_popup").bind(event_id, str(choice.get("id", "")))
 		if summons:
 			var button := _button(str(choice.get("label", "")), Callable(self, "_activate_event_choice_popup_callback").bind(choice_callback))
 			button.custom_minimum_size.y = maxf(56.0, button.custom_minimum_size.y)
@@ -19468,17 +19500,20 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 			_event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
 			str(choice.get("consequence_summary", "")),
 			choice_callback,
-			false,
+			confirming_walk or phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN,
 			[],
 			event_id,
 			str(choice.get("id", "")),
-			event_id == "crew_planning_table"
+			event_id == "crew_planning_table" or rourke_event
 		)
 		if event_id == "crew_planning_table":
 			var choice_card := event_choice_popup_choices_list.get_child(event_choice_popup_choices_list.get_child_count() - 1)
 			for button in choice_card.find_children("*", "Button", true, false):
 				if button is Button and button.has_meta("choice_id"):
 					button.disabled = bool(choice.get("disabled", false)) or not bool(choice.get("enabled", true))
+	if confirming_walk:
+		_add_wager_confirmation_card("Choose another item", "Return to your inventory choices.", "",
+			Callable(self, "_show_interactable_event_popup").bind(event_id), false, [], event_id, "change_walk_choice", true)
 	if not has_explicit_dismissal and not rourke_event:
 		_add_wager_confirmation_card(
 			"Leave It",
@@ -24881,7 +24916,8 @@ func _position_event_choice_popup() -> void:
 	var margin := float(VisualStyle.SPACE_5)
 	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
 	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if _rourke_call_notice_visible() else EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
+	var showdown := str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if showdown else EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
 	event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
 	if event_choice_popup_choices_list != null:
 		event_choice_popup_choices_list.custom_minimum_size.x = maxf(

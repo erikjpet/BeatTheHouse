@@ -8642,7 +8642,7 @@ func persist_grand_casino_duel_session(session: Dictionary) -> void:
 	if str(state.get("status", "")) != "active":
 		return
 	var saved := session.duplicate(true)
-	for key in ["surface_time_msec", "drunk_scaled_surface_time_msec"]:
+	for key in ["surface_time_msec", "drunk_scaled_surface_time_msec", "boss_table_detail"]:
 		saved.erase(key)
 	state["blackjack_session"] = saved
 	narrative_flags["grand_casino_duel_state"] = state
@@ -8704,11 +8704,12 @@ func _finalize_grand_casino_duel_if_complete(state: Dictionary) -> void:
 				if not bool(cashout.get("ok", false)):
 					return
 			narrative_flags["grand_casino_duel_cashed_chip_amount"] = cashed_chips
-			_complete_grand_casino_showdown_success("You take Rourke's stack. Linda kisses the rack goodbye. The elevator opens.")
+			_complete_grand_casino_showdown_success("Rourke closes the table. Linda cashes your casino chips and the elevator opens.")
 		GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR:
 			_complete_grand_casino_showdown_shown_door()
 		_:
-			_complete_grand_casino_showdown_failure("Rourke takes the last hand. The casino takes you where neon does not follow.")
+			var ending_reason := "Your duel stack is empty." if int(state.get("player_stack", 0)) <= 0 else "You finished below the margin needed to walk out."
+			_complete_grand_casino_showdown_failure("%s Security takes you through the back door." % ending_reason)
 
 
 func _complete_grand_casino_showdown_shown_door() -> void:
@@ -8745,7 +8746,8 @@ func _apply_grand_casino_showdown_pat_down(config: Dictionary) -> Dictionary:
 	)
 	var confiscated := JsonCoerceScript._copy_array(pat_down.get("confiscated_items", []))
 	for item_value in confiscated:
-		remove_item(str(item_value))
+		while grand_casino_showdown_walk_item_index(str(item_value)) >= 0:
+			remove_available_carried_item(str(item_value))
 	narrative_flags["grand_casino_showdown_pat_down"] = pat_down.duplicate(true)
 	narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN
 	var tier := str(pat_down.get("tier", "clean"))
@@ -8762,7 +8764,11 @@ func _apply_grand_casino_showdown_pat_down(config: Dictionary) -> Dictionary:
 		"message": message,
 	})
 	if tier == "blatant":
-		message = str(pat_down_config.get("blatant_failure_message", "Rourke finds a loaded cheating kit. The back door gets impatient."))
+		var seized := PackedStringArray()
+		for item_value in confiscated:
+			seized.append(str(item_value).replace("_", " ").capitalize())
+		message = "%s Confiscated: %s." % [str(pat_down_config.get("blatant_failure_message", "Rourke ends the search.")), ", ".join(seized)]
+		message += " A watched cheat with contraband ends the run." if bool(pat_down.get("watched_escalation", false)) else " The contraband ends the run before the first hand."
 		narrative_flags["grand_casino_showdown_success"] = false
 		_complete_grand_casino_showdown_failure(message)
 	return {"tier": tier, "message": message, "pat_down": pat_down}

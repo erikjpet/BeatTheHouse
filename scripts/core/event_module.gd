@@ -1565,8 +1565,7 @@ func _grand_casino_showdown_choices(payload: Dictionary, run_state: RunState, en
 				return []
 			var pat_down := JsonCoerceScript._copy_dict(run_state.narrative_flags.get("grand_casino_showdown_pat_down", {}))
 			var tier := str(pat_down.get("tier", "clean"))
-			var tier_message := str(JsonCoerceScript._copy_dict(pat_down_config.get("tier_messages", {})).get(tier, "Rourke's search ends."))
-			continue_choice["scene_summary"] = "Pat-down: %s. %s" % [tier.capitalize(), tier_message]
+			continue_choice["scene_summary"] = _grand_casino_pat_down_summary(payload, pat_down, tier)
 			continue_choice["presentation_consequence_summary"] = str(continue_choice.get("consequence_summary", ""))
 			return [continue_choice]
 		RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
@@ -1576,6 +1575,7 @@ func _grand_casino_showdown_choices(payload: Dictionary, run_state: RunState, en
 				if typeof(choices[index]) == TYPE_DICTIONARY:
 					var choice_data := (choices[index] as Dictionary).duplicate(true)
 					choice_data["scene_summary"] = scene_summary
+					choice_data["text"] = "%s %s" % [str(choice_data.get("text", "")), _grand_casino_answer_effect(choice_data)]
 					choice_data["presentation_consequence_summary"] = str(choice_data.get("consequence_summary", ""))
 					choices[index] = choice_data
 			return choices
@@ -1655,6 +1655,8 @@ func _grand_casino_showdown_walk_choices(payload: Dictionary, run_state: RunStat
 	if bool(status.get("ditch_used", false)):
 		return []
 	var inventory_items := JsonCoerceScript._copy_array(status.get("inventory", []))
+	var pat_down_config := JsonCoerceScript._copy_dict(payload.get("pat_down", {}))
+	var summary := "Rourke will search you at the door. You can move one item before he does."
 	var result: Array = []
 	for option_value in JsonCoerceScript._copy_array(walk_config.get("choices", [])):
 		if typeof(option_value) != TYPE_DICTIONARY:
@@ -1665,24 +1667,30 @@ func _grand_casino_showdown_walk_choices(payload: Dictionary, run_state: RunStat
 			var keep_choice := option.duplicate(true)
 			keep_choice["showdown_method"] = method
 			keep_choice["item_id"] = ""
-			keep_choice["scene_summary"] = "The walk: change one pocket before Rourke's door."
+			keep_choice["scene_summary"] = summary
 			keep_choice["presentation_consequence_summary"] = str(keep_choice.get("consequence_summary", ""))
 			result.append(keep_choice)
 			continue
 		if bool(option.get("requires_crew", false)) and not bool(status.get("crew_available", false)):
 			continue
+		var offered_items := {}
 		for item_value in inventory_items:
 			var item_id := RunState._inventory_item_id(item_value)
-			if run_state.grand_casino_showdown_walk_item_index(item_id) < 0:
+			var item_index := run_state.grand_casino_showdown_walk_item_index(item_id)
+			if item_index < 0 or offered_items.has(item_id):
 				continue
-			var item_label := _grand_casino_showdown_item_label(item_value)
+			offered_items[item_id] = true
+			var item_label := _grand_casino_showdown_item_label(inventory_items[item_index])
 			var choice_data := option.duplicate(true)
 			choice_data["id"] = "%s__%s" % [str(option.get("id", method)), item_id]
 			choice_data["label"] = str(option.get("label", item_label)).replace("{item}", item_label)
 			choice_data["text"] = str(option.get("text", "")).replace("{item}", item_label)
 			choice_data["showdown_method"] = method
 			choice_data["item_id"] = item_id
-			choice_data["scene_summary"] = "The walk: change one pocket before Rourke's door."
+			choice_data["scene_summary"] = summary
+			var classification := RunState.GrandCasinoShowdownModelScript.item_classification_id(item_id, pat_down_config)
+			if not classification.is_empty():
+				choice_data["text"] = "%s Rourke looks for this %s." % [choice_data["text"], "tool" if classification == "surveillance" else "contraband"]
 			choice_data["presentation_consequence_summary"] = str(choice_data.get("consequence_summary", ""))
 			result.append(choice_data)
 	return result
@@ -1705,23 +1713,34 @@ func _grand_casino_showdown_item_label(item_value: Variant) -> String:
 	return label
 
 
+func _grand_casino_pat_down_summary(payload: Dictionary, search: Dictionary, tier: String) -> String:
+	var seized := PackedStringArray()
+	for item in JsonCoerceScript._raw_string_array(search.get("confiscated_items", [])):
+		seized.append(_grand_casino_showdown_item_label(item))
+	if seized.is_empty():
+		return "Rourke finds nothing to take. Your opening stack and ante get no search penalties."
+	var summary := "Rourke confiscates %s." % ", ".join(seized)
+	if tier == "serious":
+		var terms := JsonCoerceScript._copy_dict(payload.get("duel_terms", {}))
+		summary += " Search penalty: −%d starting chips and +%d to the ante." % [
+			int(search.get("handicap", 0)), maxi(0, int(terms.get("serious_forced_ante", 5))),
+		]
+	return summary
+
+
 func _grand_casino_interrogation_scene_summary(status: Dictionary) -> String:
-	var stakes := JsonCoerceScript._copy_dict(status.get("stakes", {}))
-	return "Beat %d/%d. Rourke: %s Stakes: heat %s; proof %s; clean %s; items %s; drink/debt %s; history %s." % [
-		int(status.get("beat_number", 0)),
-		int(status.get("beat_count", 0)),
+	return "Question %d of %d\n%s" % [
+		int(status.get("beat_number", 0)), int(status.get("beat_count", 0)),
 		str(status.get("evidence_text", "Rourke opens the ledger.")),
-		_signed_value(-int(stakes.get("heat_penalty", 0))),
-		_signed_value(-int(stakes.get("evidence_penalty", 0))),
-		_signed_value(int(stakes.get("clean_play_modifier", 0))),
-		_signed_value(int(stakes.get("item_modifier", 0))),
-		_signed_value(-int(stakes.get("alcohol_debt_penalty", 0))),
-		_signed_value(int(stakes.get("prior_boss_event_modifier", 0))),
 	]
 
 
-func _signed_value(value: int) -> String:
-	return "+%d" % value if value > 0 else str(value)
+func _grand_casino_answer_effect(choice: Dictionary) -> String:
+	var strength := int(choice.get("strength", 0))
+	if strength == 0:
+		return "This answer gives you no leverage with the opening stack."
+	var direction := "helps" if strength > 0 else "hurts"
+	return "This answer %s your case for the opening stack (%+d leverage)." % [direction, strength]
 
 
 func _grand_casino_high_roller_choices(payload: Dictionary, run_state: RunState, _environment: Dictionary) -> Array:
