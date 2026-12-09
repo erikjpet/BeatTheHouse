@@ -1697,7 +1697,7 @@ func _surface_audio_timing(sync_spec: Dictionary) -> Dictionary:
 		var duration := _surface_animation_duration_for_channel(channel)
 		var elapsed := _surface_elapsed_for_channel(channel)
 		var active := false
-		if not reduce_motion and not channel.is_empty() \
+		if (not reduce_motion or bool(sync_spec.get("audible_with_reduce_motion", false))) and not channel.is_empty() \
 				and bool(channel.get("active", false)) \
 				and not str(channel.get("active_id", "")).is_empty():
 			active = duration <= 0.0 or elapsed < duration

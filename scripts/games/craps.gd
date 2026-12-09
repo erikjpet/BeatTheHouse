@@ -312,6 +312,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		spec["craps_dice_drag"] = ui_state.get("craps_throw_position", Vector2.INF)
 		spec.surface_audio.profile_id = "craps_felt"
 		spec.surface_audio.state_sync.method = "craps_felt_state"
+		spec.surface_audio.state_sync.audible_with_reduce_motion = true
 		spec.surface_audio.action_cues = {"craps_practice_prepare": "prepare", "craps_practice_wait": "prepare"}
 	if street:
 		spec["craps_variant"] = "street_craps"
