@@ -151,7 +151,7 @@ static func box_price(run: RunState, id: String, _definitions: Array, resolver: 
 	return wrapper_ask(run,box,resolver,minute)
 
 static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItemResolver, minute := -1) -> int:
-	return ceili(Cargo.market_value(run,box,resolver,minute)*1.2)
+	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute), minute)
 
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."

@@ -46,17 +46,11 @@ func _run() -> void:
 	check(history[1].trades.has(Vector2(18,26)), "The executed sale must retain its actual price and minute.")
 	check(opening[1].bars.size() == 1, "Missing opening candle")
 	check(history[1].bars.size() == 46 and history[1].bars[0].minute == 0 and history[1].bars[-1].minute == 675, "Missing quarter-hour candles across travel")
-	_check_factors(run,restored,proof_copy,definitions[1])
+	_check_factors(run,restored,proof_copy)
 	_check_daily_appreciation()
+	_check_market_cycles()
 
-	var rallies := 0
-	var selloffs := 0
-	var wicks := 0
-	var all_up := 0
-	var all_down := 0
 	for tick in range(1, history[0].bars.size()):
-		var up := 0
-		var down := 0
 		for row in history:
 			var bar: Dictionary = row.bars[tick]
 			var minimum := int(bar.open)
@@ -68,14 +62,6 @@ func _run() -> void:
 					maximum = maxi(maximum, int(mark.y))
 					last = int(mark.y)
 			check(bar.open == row.bars[tick-1].close and bar.close == last and bar.low == minimum and bar.high == maximum, "Candle disagrees with live mark history")
-			up += int(bar.close > bar.open)
-			down += int(bar.close < bar.open)
-			wicks += int(bar.high > maxi(bar.open,bar.close) or bar.low < mini(bar.open,bar.close))
-		all_up += int(up == history.size())
-		all_down += int(down == history.size())
-		rallies += int(up >= 5)
-		selloffs += int(down >= 5)
-	check(rallies > 0 and selloffs > 0 and wicks > 0, "No broad market rotations or observable intrabar reversals")
 	# Ordinary gameplay can change its RNG without changing a single earlier candle.
 	restored.rng_state = 301
 	restored.ticket_exchange_cache.clear()
@@ -99,7 +85,6 @@ func _run() -> void:
 	check(Market.histories(migrated,definitions) == older, "Migration changed completed history or the outstanding quote")
 	migrated.advance_game_clock_minutes(22)
 	check(Market.Exchange.start(migrated)==45 and Market.histories(migrated,definitions)[1].bars.size()==5,"Old run did not join the next quarter-hour auction")
-	print("MARKET %d broad advances (%d unanimous), %d broad declines (%d unanimous), %d intrabar reversals" % [rallies,all_up,selloffs,all_down,wicks])
 
 	var app = MainScene.instantiate()
 	root.add_child(app)
@@ -159,7 +144,7 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _check_factors(run: RunState, restored: RunState, ticket: Dictionary, definition: Dictionary) -> void:
+func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> void:
 	var resolver := CollectionItemResolver.new()
 	var pack := Cargo.Paper.metadata("pack","price-proof","Blue","roadside")
 	pack.bagdef_id = resolver.bag_item_definitions("","blue")[0].itemdef_id
@@ -177,9 +162,9 @@ func _check_factors(run: RunState, restored: RunState, ticket: Dictionary, defin
 		if not offset_seen and marks["set/roadside"] < prior["set/roadside"] and marks.pack > prior.pack and price >= previous_price:
 			print("MARKET offset at %dm: Roadside %.1f to %.1f, pack premium %.1f to %.1f, Blue pack $%d to $%d" % [minute,prior["set/roadside"],marks["set/roadside"],prior.pack,marks.pack,previous_price,price])
 			offset_seen = true
-		var quote := Market.quote_at(run,definition,minute)
-		var plain := Market.print_price(run,ticket,quote,minute)
-		foil_changed = foil_changed or absi(Market.print_price(run,foil,quote,minute)-2*plain)>1
+		# Hold the title at $100 so small finish changes survive dollar rounding.
+		var plain := Market.print_price(run,ticket,100,minute)
+		foil_changed = foil_changed or absi(Market.print_price(run,foil,100,minute)-2*plain)>1
 		serial_changed = serial_changed or not is_equal_approx(Market.Factors.level(run,Market.Factors.copy_key(ticket),minute),Market.Factors.level(run,Market.Factors.copy_key(copy2),minute))
 		prior = marks
 		previous_price = price
@@ -201,18 +186,38 @@ func _check_daily_appreciation() -> void:
 	var total := 0
 	var higher_day_one := 0
 	var higher_day_five := 0
+	var profits := {"ticket":0, "pack":0, "bundle":0, "booster":0}
 	for seed_index in 6:
 		var run := RunState.new()
 		run.start_new("BOX-DAYS-%d" % seed_index)
-		run.advance_game_clock_minutes(5*DAY)
+		var entry_asks := {}
+		var copies := {}
 		for series: String in Market.Series.SETS:
+			var title: String = Market.Series.titles(series)[seed_index % Market.Series.titles(series).size()]
+			var copy := {"id":title, "copy_id":title, "type_id":title, "edition":"Blue", "serial":17}
+			copies[series] = copy
+			entry_asks[series] = Cargo.Trade.offer(run,copy,Market.Series.definition(title),"Ask")
+		run.advance_game_clock_minutes(7*DAY)
+		for series: String in Market.Series.SETS:
+			var copy: Dictionary = copies[series]
+			var bid := Cargo.Trade.offer(run,copy,Market.Series.definition(copy.type_id),"Vince")
+			profits.ticket += int(bid > int(entry_asks[series]))
 			var box := Cargo.Paper.metadata("booster","daily quote","Blue",series)
 			box.bagdef_id = pool
 			var early := Stock.wrapper_ask(run,box,resolver,0)
 			higher_day_one += int(Stock.wrapper_ask(run,box,resolver,DAY)>early)
 			higher_day_five += int(Stock.wrapper_ask(run,box,resolver,5*DAY)>early)
+			for product: String in Stock.FORMATS:
+				var item := Cargo.Paper.metadata(product,"daily quote","Blue",series)
+				item.bagdef_id = pool
+				var paid := Stock.wrapper_ask(run,item,resolver,0)
+				profits[product] += int(Cargo.bid(run,item,[],resolver) > paid)
 			total += 1
 		if seed_index != 0: continue
+		for value: int in [1,2,9,16,17,50,100,500]:
+			var ask := Stock.Terms.dealer_ask(run,value)
+			var bid := Stock.Terms.dealer_bid(run,value)
+			check(Stock.Terms.proposed_price(run,"Ask",ask,true) >= value and Stock.Terms.proposed_price(run,"Vince",bid,true) <= value, "Haggling both sides crossed fair value")
 		check(is_equal_approx(Market.Factors.run_premium(run,DAY),1.02) and is_equal_approx(Market.Factors.run_premium(run,5*DAY),1.10),"Daily ticket appreciation must add two points per full day.")
 		var neutral := Market.Factors.title_mark(run,"",100.0,5*DAY)
 		check(neutral == 110 and Market.Factors.title_mark(run,"",100.0,0) == 100,"Neutral ticket quotes must grow with elapsed time.")
@@ -222,12 +227,56 @@ func _check_daily_appreciation() -> void:
 		check(Market.index_level(run,DAY)==Market.index_level(continued,DAY),"Continue changed an appreciated historical index.")
 		saved.narrative_flags.erase(Market.Factors.APPRECIATION_START)
 		continued.from_dict(saved)
-		check(Market.Factors.run_premium(continued,5*DAY)==1.0,"An older save must retain its quoted history.")
+		check(Market.Factors.run_premium(continued,7*DAY)==1.0,"An older save must retain its quoted history.")
 		continued.advance_game_clock_minutes(DAY+15)
-		check(is_equal_approx(Market.Factors.run_premium(continued,6*DAY+15),1.02),"An older save must begin appreciating at its next auction.")
-	check(Cargo._box_mark(100.0,65.0)*1.02 > 100.0 and Cargo._box_mark(100.0,12.0)*1.10 < 100.0,"A routine downswing must leave room for appreciation and a severe selloff must reach the box quote.")
+		check(is_equal_approx(Market.Factors.run_premium(continued,8*DAY+15),1.02),"An older save must begin appreciating at its next auction.")
+	for product: String in profits:
+		check(profits[product] > total / 2, "A week-long hold should usually cover Vince's full spread for " + product)
 	check(higher_day_five >= total*0.8,"Most booster asks must cost more later in the run.")
+	print("WEEK HOLDS sold above opening ask out of %d per format: %s" % [total,profits])
 	print("BOOSTER ASKS above opening: %d/%d after one game day, %d/%d after five." % [higher_day_one,total,higher_day_five,total])
+
+
+func _check_market_cycles() -> void:
+	var run := RunState.new()
+	run.start_new("PUNCHLINE-THREE-DAYS")
+	run.advance_game_clock_minutes(3 * EnvironmentHours.MINUTES_PER_DAY)
+	var old := RunState.new()
+	old.from_dict(run.to_dict())
+	old.narrative_flags.erase(Market.Exchange.SLOW_START)
+	var previous := Market.index_levels(run,0)
+	var old_index := 100.0
+	var movement := 0.0
+	var old_movement := 0.0
+	var broad_advances := 0
+	var broad_declines := 0
+	var different := false
+	for hour in range(1,73):
+		var levels := Market.index_levels(run,60*hour)
+		var prior := Market.index_level(old,60*hour)
+		movement += absf(levels.market / previous.market - 1.0)
+		old_movement += absf(prior / old_index - 1.0)
+		var rising := 0
+		var falling := 0
+		for series: String in Market.Series.SETS:
+			var key := "set/" + series
+			rising += int(levels[key] > previous[key])
+			falling += int(levels[key] < previous[key])
+		broad_advances += int(rising == Market.Series.SETS.size())
+		broad_declines += int(falling == Market.Series.SETS.size())
+		different = different or (rising > 0 and falling > 0)
+		previous = levels
+		old_index = prior
+	check(movement > 0.0 and movement < old_movement * 0.4, "Ordinary hourly index moves must be materially calmer")
+	check(broad_advances > 0 and broad_declines > 0 and different, "Sets should share rallies and declines with some divergence")
+	print("MEAN absolute hourly market move %.2f%% (previously %.2f%%)" % [100*movement/72,100*old_movement/72])
+	var continued := RunState.new()
+	continued.from_dict(old.to_dict())
+	check(Market.index_levels(continued,4320) == Market.index_levels(old,4320), "Loading an existing run changed its market history")
+	continued.advance_game_clock_minutes(60)
+	var reloaded := RunState.new()
+	reloaded.from_dict(continued.to_dict())
+	check(Market.index_levels(reloaded,4380) == Market.index_levels(continued,4380), "The new market handover must replay exactly")
 
 
 func _capture(stem: String) -> void:

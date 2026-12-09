@@ -49,6 +49,18 @@ static func level(run: RunState, key: String, minute: int) -> float:
 	if opening < 0 or minute <= opening: return 1.0
 	var age := (minute - opening) / Exchange.INDICATION * Exchange.INDICATION
 	var profile: Vector2 = PROFILES[key.get_slice("/",0)]
+	if Exchange.slow_at(run, minute):
+		var handover := maxi(opening, int(run.narrative_flags[Exchange.SLOW_START]))
+		var baseline := 1.0
+		if handover > opening:
+			baseline = _profile_level(run, key, handover-opening, profile)
+		# The attribute books still diverge, on six-hour to thirteen-hour
+		# cycles and at a fraction of the old amplitude.
+		return baseline * _profile_level(run, key, age-(handover-opening), Vector2(profile.x*0.14, profile.y*8))
+	return _profile_level(run, key, age, profile)
+
+
+static func _profile_level(run: RunState, key: String, age: int, profile: Vector2) -> float:
 	var span := int(profile.y)
 	# Short buying cycles can oppose the slower collecting cycle in the same segment.
 	var pressure := 0.70 * _demand(run,key,age,span) + 0.30 * _demand(run,key+"/slow",age,span*3)

@@ -169,7 +169,17 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 	var start := int(run.narrative_flags.get(Market.Factors.APPRECIATION_START,-1))
 	if format == "booster" and start >= 0 and minute > start:
 		var opening := _wrapper_spot(run,bag,start,collectible)
-		spot = _box_mark(opening,spot)
+		if Market.Exchange.slow_at(run, minute):
+			var handover := int(run.narrative_flags[Market.Exchange.SLOW_START])
+			var base := opening
+			if handover > start:
+				base = _wrapper_spot(run,bag,handover,collectible)
+				opening = _box_mark(opening,base)
+			# A sealed box follows one quarter of its basket's moves while the
+			# full daily premium accrues to its whole opening value.
+			spot = opening * lerpf(1.0, spot / base, 0.25)
+		else:
+			spot = _box_mark(opening,spot)
 	return maxi(1,roundi(spot * Market.Factors.run_premium(run,minute)))
 
 
@@ -207,7 +217,7 @@ static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: C
 	var value := market_value(run,bag,resolver,minute)
 	# Ordinary collection bags have a fixed consignment value.
 	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
-	return maxi(1,floori(value*0.85))
+	return Trade.Terms.dealer_bid(run, value, minute, true)
 
 
 static func sell(run: RunState, id: String, displayed: int, period: int, definitions: Array, resolver: CollectionItemResolver) -> String:
