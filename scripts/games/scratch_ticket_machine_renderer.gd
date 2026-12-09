@@ -317,12 +317,12 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var dispensing := _lift_busy(surface, state)
 	var status := "LIFTING" if dispensing else "COLLECT" if tray_count > 0 else "SELECT"
 	var status_color := C_YELLOW if dispensing or tray_count > 0 else Color("#69efb3")
-	surface.surface_label_centered("FEEDER ARMED" if state.get("feeder_ready", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 7), Vector2(screen.size.x - 4, 10)), 8, Color("#b9f7ff"))
-	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 23), Vector2(screen.size.x - 4, 17)), 10, status_color)
+	surface.surface_label_centered("FEEDER ARMED" if state.get("feeder_ready", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 5), Vector2(screen.size.x - 4, 17)), 12, Color("#b9f7ff"))
+	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 21), Vector2(screen.size.x - 4, 23)), 18, status_color)
 	var loading: Array = state.get("restock_slots", [])
 	var pending := loading.size() - _landed_count(_loader_elapsed(surface, state), loading.size())
 	var available := maxi(0, int(state.get("scratch_stock_available", 0)) - pending)
-	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 48), Vector2(screen.size.x - 4, 12)), 9, C_SOFT)
+	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 44), Vector2(screen.size.x - 4, 18)), 13, C_SOFT)
 	var line := str(state.get("line", ""))
 	var front := line == "front"
 	var vince := bool(state.get("scratch_scalper_present", false))
@@ -330,8 +330,8 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	if state.has("sal_gold"):
 		surface.draw_rect(button, Color("#12453e"))
 		surface.draw_rect(button, C_TEAL, false, 1)
-		surface.surface_label_centered("GOLD", Rect2(button.position, Vector2(button.size.x, 24)), 9, C_WHITE)
-		surface.surface_label_centered(str(state.sal_gold), Rect2(button.position + Vector2(0, 19), Vector2(button.size.x, 30)), 14, C_YELLOW)
+		surface.surface_label_centered("GOLD", Rect2(button.position, Vector2(button.size.x, 24)), 13, C_WHITE)
+		surface.surface_label_centered(str(state.sal_gold), Rect2(button.position + Vector2(0, 19), Vector2(button.size.x, 30)), 20, C_YELLOW)
 		_draw_cash_button(surface, state, Rect2(rect.position + Vector2(5, 150), Vector2(rect.size.x - 10, 32)))
 		return
 	surface.draw_rect(button, Color("#12453e"))
@@ -342,16 +342,16 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	if line == "checkout":
 		caption = ["CHECKOUT", "PICK UP AT TRAY"]
 	for row in caption.size():
-		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 5 + row * 16), Vector2(button.size.x, 14)), 9, C_WHITE)
+		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 2 + row * 17), Vector2(button.size.x, 19)), 13, C_WHITE)
 	var security := "CAM · SWEEP" if line.is_empty() else "REC   HEAT %02d" % int(state.get("queue_heat", 0))
 	surface.draw_rect(Rect2(button.position + Vector2(3, 38), Vector2(button.size.x - 6, 16)), Color("#15232b").lerp(Color("#88460e"), heat_glow))
-	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 40), Vector2(button.size.x, 12)), 8, C_TEAL if line.is_empty() else C_YELLOW.lerp(Color("#fff6de"), heat_glow))
+	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 38), Vector2(button.size.x, 16)), 11, C_TEAL if line.is_empty() else C_YELLOW.lerp(Color("#fff6de"), heat_glow))
 	if line != "checkout":
 		surface.surface_add_hit(button, "scratch_wait", 0)
 	var mat := Rect2(rect.position + Vector2(5, 148), Vector2(rect.size.x - 10, 30))
 	surface.draw_rect(mat, Color("#43334d"))
 	surface.draw_rect(mat, Color("#aa8fba"), false, 1)
-	surface.surface_label_centered("SCRATCH MAT", mat, 10, C_WHITE)
+	surface.surface_label_centered("SCRATCH MAT", mat, 15, C_WHITE)
 	surface.surface_add_hit(mat, "open_inventory_scratch", 0)
 	var cash := Rect2(mat.position + Vector2(0, 36), mat.size)
 	_draw_cash_button(surface, state, cash)
@@ -361,7 +361,7 @@ static func _draw_cash_button(surface, state: Dictionary, cash: Rect2) -> void:
 	var amount := int(state.get("cabinet_cashout", 0))
 	surface.draw_rect(cash, Color("#215640") if amount > 0 else Color("#212b30"))
 	var label := "CASH WINNERS" if amount <= 0 else "CASH %d GOLD" % amount if state.has("sal_gold") else "CASH $%d" % amount
-	surface.surface_label_centered(label, cash, 9, C_WHITE if amount > 0 else C_SOFT)
+	surface.surface_label_centered(label, cash, 15, C_WHITE if amount > 0 else C_SOFT)
 	if amount > 0:
 		surface.draw_rect(cash, C_TEAL, false, 1)
 		surface.surface_add_hit(cash, "cash_in_tickets", 0)
@@ -444,7 +444,7 @@ static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: fl
 	var dispensing := _lift_busy(surface, state)
 	var label := "LIFT IN MOTION" if dispensing else "COLLECT TICKETS  •  %d" % total if total > 0 else "DELIVERY TRAY"
 	var color := C_YELLOW if dispensing or total > 0 else C_SOFT
-	surface.surface_label_centered(label, Rect2(rect.position + Vector2(4, rect.size.y - 14), Vector2(rect.size.x - 8, 10)), 6, color)
+	surface.surface_label_centered(label, Rect2(rect.position + Vector2(108 if total > 0 else 4, 5), Vector2(rect.size.x - (112 if total > 0 else 8), rect.size.y - 10)), 14, color)
 	if total > 0 and not dispensing:
 		surface.draw_rect(rect.grow(2), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.35 + pulse * 0.30), false, 2)
 		surface.surface_add_invisible_hit(rect.grow(3), COLLECT_TRAY_ACTION, 0)
