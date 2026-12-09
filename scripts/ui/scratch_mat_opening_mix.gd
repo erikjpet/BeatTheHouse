@@ -10,6 +10,7 @@ var pulls := {}
 var quotes := {}
 var pack_ask := 0
 var heard := {}
+var landed := false
 
 func use_mat(active_run: RunState, at_home: bool) -> void:
 	if run != active_run or home != at_home:
@@ -34,6 +35,7 @@ func accept_opening(key: String, bag: Dictionary, contents: Dictionary, resolver
 	pulls.clear()
 	quotes.clear()
 	heard.clear()
+	landed = false
 	var ordinary := bag.merged({"product":"pack","guaranteed_foil":false},true)
 	pack_ask = current.ask(ordinary,resolver)
 	for ticket: Dictionary in contents.get("tickets",[]):
@@ -55,17 +57,19 @@ func _show_price(key: String) -> void:
 		current.held[key] = quotes[key]
 		current.pending.erase(key)
 
-func _accent(key: String) -> bool:
-	if heard.has(key) or not pulls.has(key): return false
+func _accent_rank(key: String) -> int:
+	if heard.has(key) or not pulls.has(key): return 0
 	var item: Dictionary = pulls[key]
-	if item.get("foil",false) or item.get("misprint",false) or (item.has("type_id") and quotes[key] >= pack_ask and pack_ask > 0):
-		tap(FOIL_PRINT,-7.5)
-	elif item.get("guaranteed_foil",false):
-		tap(FOIL_BAND,-13.0)
-	else:
-		return false
+	if item.get("foil",false) or item.get("misprint",false): return 3
+	if item.get("guaranteed_foil",false): return 2
+	return 1 if item.has("type_id") and quotes[key] >= pack_ask and pack_ask > 0 else 0
+
+func _accent(key: String) -> void:
+	var rank := _accent_rank(key)
+	if rank == 0: return
+	if rank == 2: tap(FOIL_BAND,-13.0)
+	else: tap(FOIL_PRINT,-7.5 if rank == 3 else -10.0)
 	heard[key] = true
-	return true
 
 func pull_cue(opening, receipt: String) -> void:
 	if opening.current < 0 or opening.current >= opening.rewards.size() or opening.elapsed < opening.skip_target: return
@@ -73,27 +77,40 @@ func pull_cue(opening, receipt: String) -> void:
 	var key := str(item.key)
 	if opening.product == "bundle" and item.has("icon"):
 		if receipt.begins_with(opening.receipt+"/pull/"): tap(SLIP,-11.0)
-		elif receipt.begins_with(opening.receipt+"/stamp/"): tap(LAND,-12.0)
+		elif receipt.begins_with(opening.receipt+"/stamp/"):
+			landed = true
+			tap(LAND,-12.0)
 		return
 	if receipt.begins_with(opening.receipt+"/pull/"):
-		tap(LAND,-12.0)
+		landed = true
+		tap(LAND,-13.5)
 		_show_price(key)
 		if not item.get("foil",false) and not item.get("guaranteed_foil",false): _accent(key)
 	elif receipt.begins_with(opening.receipt+"/stamp/"):
 		_accent(key)
 
 func finish_sheet() -> void:
-	var accent := false
+	var best := ""
+	var best_rank := 0
 	for key: String in pulls:
 		_show_price(key)
-		if not accent: accent = _accent(key)
-	_sound_return(0.68 if accent else 0.18)
+		var rank := _accent_rank(key)
+		if rank > best_rank:
+			best = key
+			best_rank = rank
+	if not landed:
+		landed = true
+		tap(LAND,-15.0)
+	if heard.is_empty() or _return_gap() == 0.0:
+		_accent(best)
+	_sound_return(0.18)
 
 func scratch_started(key: String) -> void:
-	if groups.has(key):
-		var value: Value = groups[key]
-		value.start_scratch(key)
-	cancel_return()
+	if not groups.has(key): return
+	var value: Value = groups[key]
+	if value.pending.has(key): return
+	value.start_scratch(key)
+	if value == current: cancel_return()
 
 func filed(key: String, ticket: Dictionary, prize: int) -> void:
 	current = _value_for(key,ticket)

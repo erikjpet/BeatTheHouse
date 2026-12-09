@@ -45,6 +45,15 @@ func _try_wallet() -> bool:
 	if not mat.opening.complete or sound.current.paid!=123 or sound.return_voice.stream!=sound.RETURN_BEHIND:
 		_fail("The wallet must score the two revealed tickets against their recorded package price.")
 		return false
+	var foil_key: String
+	for tile in mat.opening.rewards:
+		if tile.print_data.foil: foil_key = str(tile.print_data.key)
+	if not sound.landed or sound.last_take.get(sound.LAND,-1)<0 or not sound.heard.has(foil_key):
+		_fail("The instant sheet must land once and highlight its foil pull.")
+		return false
+	if sound.return_delay.is_stopped() or sound.return_voice.playing:
+		_fail("The price cue must wait for the foil accent.")
+		return false
 	var key: String = mat.opening.rewards[0].print_data.key
 	mat.opening.rewards[0].pressed.emit()
 	var ticket: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
@@ -54,11 +63,13 @@ func _try_wallet() -> bool:
 	var point := rect.position+(Vector2(cell%columns,floori(float(cell)/columns))+Vector2(0.5,0.5))/Vector2(columns,ticket.scratch.mask_rows)*rect.size
 	mat._pointer("scratch_scrub",0,"begin",point)
 	mat._pointer("scratch_scrub",0,"move",point+Vector2(8,2))
-	if sound.friction.stream!=sound.SCRATCH or not sound.current.pending.has(key):
+	if sound.friction.stream!=sound.SCRATCH or not sound.current.pending.has(key) or not sound.return_delay.is_stopped():
 		_fail("Scratching a real wallet print must drive the recording and suspend its untouched quote.")
 		return false
-	mat._pointer("scratch_scrub",0,"end",point+Vector2(8,2))
 	mat._action("scratch_all",0,false)
+	if sound.target_gain!=0.0:
+		_fail("Clearing the ticket must let the scratch texture fade before the result.")
+		return false
 	if sound.current.pending.has(key) or sound.current.held.get(key,-1)!=int(ticket.payout):
 		_fail("Filing the wallet print must replace its quote with the revealed prize.")
 		return false

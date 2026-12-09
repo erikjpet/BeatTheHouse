@@ -40,13 +40,14 @@ var target_pitch := 1.0
 var grip_pitch := 1.0
 var last_motion := 0
 var last_fleck := 0
+var tonal_tail_usec := 0
 
 func _ready() -> void:
 	rng.randomize()
 	slip.one_shot = true
 	slip.wait_time = 0.07
 	add_child(slip)
-	slip.timeout.connect(func(): tap(SLIP,-7.5))
+	slip.timeout.connect(func(): tap(SLIP,-10.0))
 	for player: AudioStreamPlayer in [friction,sheen,return_voice]:
 		player.bus = &"SFX"
 		add_child(player)
@@ -88,13 +89,13 @@ func begin_wrapper() -> void:
 
 func opened_wrapper() -> void:
 	lift()
-	if seal.quality > 0: tap(FOIL_BAND,-13.0)
+	if seal.quality > 0 and not seal.still: tap(FOIL_BAND,-15.0)
 	match str(seal.bag.product):
 		"pack":
-			tap(RELEASE,-9.0)
+			tap(RELEASE,-11.0)
 			slip.start()
 		"bundle": tap(SLEEVE_FREE,-10.5)
-		"booster": tap(LID_STOP,-8.5)
+		"booster": tap(LID_STOP,-10.0)
 
 func _speed(distance: float) -> float:
 	var now := Time.get_ticks_usec()
@@ -104,7 +105,7 @@ func _speed(distance: float) -> float:
 
 func _tear(distance: float) -> void:
 	if first_tooth:
-		tap(TOOTH,-6.0)
+		tap(TOOTH,-8.0)
 		first_tooth = false
 	stroke(TEAR,_speed(distance),1.0,-8.5,seal.quality)
 
@@ -117,7 +118,7 @@ func _wrapper_moved(previous: float, current: float) -> void:
 		stroke(ADHESIVE,_speed(distance/peel_end),1.0,-9.5)
 		if current>=peel_end:
 			lift()
-			tap(TAB_FREE,-9.0)
+			tap(TAB_FREE,-10.5)
 			last_move_usec = 0
 	else:
 		var lid_fraction := (current-peel_end)/(1.0-peel_end)
@@ -197,11 +198,19 @@ func tap(source: AudioStreamWAV, gain_db: float) -> void:
 	player.stream = _next_take(source)
 	player.volume_db = gain_db + rng.randf_range(-0.65,0.45)
 	# Keep pitched finishes in the room's key. The material takes can flex.
-	player.pitch_scale = 1.0 if source in [FOIL_PRINT,FOIL_BAND] else rng.randf_range(0.95,1.045)
+	var tonal := source in [FOIL_PRINT,FOIL_BAND]
+	player.pitch_scale = 1.0 if tonal else rng.randf_range(0.95,1.045)
 	player.play()
+	if tonal:
+		var tail := Time.get_ticks_usec() + roundi(player.stream.get_length()*1000000.0)
+		tonal_tail_usec = maxi(tonal_tail_usec,tail)
+		var gap := _return_gap()
+		if not return_delay.is_stopped() and return_delay.time_left < gap:
+			return_delay.start(gap)
 
 func silence() -> void:
 	slip.stop()
+	tonal_tail_usec = 0
 	lift()
 	cancel_return()
 	friction.stop()
@@ -215,8 +224,12 @@ func cancel_return() -> void:
 func play_return(delta_cash: int, delay: float) -> void:
 	cancel_return()
 	return_voice.stream = RETURN_AHEAD if delta_cash>0 else (RETURN_BEHIND if delta_cash<0 else RETURN_EVEN)
-	return_voice.volume_db = -8.0
-	return_delay.start(delay)
+	return_voice.volume_db = -9.0
+	return_delay.start(maxf(delay,_return_gap()))
+
+func _return_gap() -> float:
+	# Leave room for the pitched pull or payout cue before the value phrase.
+	return maxf(0.0,(tonal_tail_usec-Time.get_ticks_usec())*0.000001+0.075)
 
 func _follow(player: AudioStreamPlayer, gain: float, delta: float) -> void:
 	if not player.playing: return

@@ -48,6 +48,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = _check_roadside_map_scout(app)
 		if failure.is_empty():
+			failure = await _check_rourke_summons(app)
+		if failure.is_empty():
 			failure = await _play_and_save(app)
 		if failure.is_empty():
 			app.exit_game()
@@ -336,6 +338,48 @@ func _check_expired_scenario_reentry(app) -> String:
 		return "A completed motel scenario blocked the return trip: %s." % str(reentry.get("errors", []))
 	if run.current_environment.get("scenario_sequence_state", {}).get("status") != "cleaned":
 		return "Motel reentry did not preserve the completed scenario."
+	return ""
+
+
+func _check_rourke_summons(app) -> String:
+	if not app.start_foundation_run("ROURKE-SUMMONS", {}, false):
+		return "Could not start the Rourke summons run."
+	var run: RunState = app.run_state
+	var library: ContentLibrary = app.library
+	var high_limit := library.environment_archetype(RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID)
+	var room := EnvironmentInstance.from_archetype(high_limit, 2, run.create_rng("summons_room"), library)
+	if not run.set_environment(room.to_dict()).get("ok", false):
+		return "Could not set up the Grand Casino High-Limit room."
+	run.add_suspicion("rourke_summons_fixture", 95)
+	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
+		return "Could not trigger the Rourke summons."
+	if not app.generator.enter_grand_casino_room_result(run, RunState.GRAND_CASINO_ARCHETYPE_ID).get("ok", false):
+		return "Could not bring the pending summons into the Grand Casino main room."
+	app._refresh()
+	await process_frame
+	await process_frame
+	var overlay_state: Dictionary = app.current_overlay_state_snapshot()
+	if not overlay_state.get("event_choice_popup_blocking", false) or app.pending_event_choice_popup_snapshot.get("dismissible", true):
+		return "The pending Rourke summons did not open as a mandatory notice."
+	var controls: Array[Control] = app._event_choice_focus_controls()
+	if controls.size() != 1 or not controls[0] is Button or controls[0].get_meta("choice_id", "") != "enter_back_room" or not controls[0].has_focus():
+		return "The Rourke summons did not focus its sole Follow Rourke button."
+	var follow := controls[0] as Button
+	var cash := run.bankroll
+	follow.release_focus()
+	app._on_environment_object_focused("travel:leave")
+	if not follow.has_focus() or app.activate_interactable_object("travel:leave"):
+		return "Trying to focus or activate Leave bypassed the Rourke summons."
+	if not app._route_topmost_modal_cancel() or not follow.has_focus() or not app._event_choice_popup_is_visible():
+		return "Cancel closed the mandatory Rourke summons."
+	follow.pressed.emit()
+	for frame in range(60):
+		if not app.event_choice_resolution_pending:
+			break
+		await process_frame
+	var showdown: Dictionary = app.run_state.grand_casino_showdown_status()
+	if app.event_choice_resolution_pending or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK or run.bankroll != cash:
+		return "Follow Rourke failed to start the Back Room walk without moving cash."
 	return ""
 
 

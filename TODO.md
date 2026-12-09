@@ -29,6 +29,8 @@
 
 - [ ] Review the twelve full-face Alternate ticket redraws before publishing them to NEXT.
 
+- [x] Soften wrapper contacts, land a fast reveal once, and let the foil or prize cue finish before the return cue plays.
+
 - [x] Replace the three color editions with Normal (80%), Alternate (15%), and stamped First Edition (5%) across Roadside Lottery, Neon Nights, and Sunday Edition.
 - [x] Verify the final title and stamp placements in a rendered print sheet and pass the Godot suite and no-pointer animation check.
 
@@ -247,6 +249,8 @@ it into Now.
 - Layered room-art system on the art branch: merge it when the new art arrives?
 
 ## Later
+
+- Implement and playtest the [Rourke encounter presentation](docs/design/grand_casino_endgame_design.md#proposed-encounter-presentation), including first-time comprehension of the two blackjack tells.
 
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
