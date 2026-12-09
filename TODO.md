@@ -248,6 +248,8 @@ it into Now.
 
 ## Later
 
+- Implement and playtest the [Rourke encounter presentation](docs/design/grand_casino_endgame_design.md#proposed-encounter-presentation), including first-time comprehension of the two blackjack tells.
+
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
   and debug library links from player builds.
