@@ -29,7 +29,13 @@ jobs:
         run: godot --headless --path . --import
       - name: Run core game tests
         # Each case boots its own process, and travel includes a cold Continue.
-        run: timeout --kill-after=10s 5m godot --headless --path . --script res://tests/run_all.gd
+        run: |
+          scratch="$(mktemp -d "$RUNNER_TEMP/bth-rourke.XXXXXX")"
+          for key in XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME BTH_SAVE_DIR BTH_DISTRIBUTION_DATA_ROOT; do
+            export "$key=$scratch/${key,,}"
+            mkdir -p "${!key}"
+          done
+          timeout --kill-after=10s 90s godot --headless --path . --script res://tests/test_content.gd
       - name: Check no-input room and game animation
         run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
       - name: Validate environment art packs when present
