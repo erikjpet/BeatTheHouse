@@ -1,6 +1,7 @@
 extends ScrollContainer
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Index := preload("res://scripts/core/ticket_market_index.gd")
 const Chart := preload("res://scripts/ui/ticket_candle_chart.gd")
 const WALL := Rect2(232, 3, 432, 70)
 const WINDOW := 360
@@ -51,7 +52,7 @@ func update_quotes(run: RunState) -> void:
 	elapsed = now
 	_revision = revision
 	if rows.is_empty():
-		var names := Market.index_names()
+		var names := Index.names()
 		for id: String in names:
 			var index := rows.size()
 			rows.append({"id":id, "name":names[id], "samples":PackedVector2Array()})
@@ -59,14 +60,15 @@ func update_quotes(run: RunState) -> void:
 			screen.custom_minimum_size.y = 116
 			screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			screen.mouse_filter = Control.MOUSE_FILTER_PASS
-			screen.tooltip_text = "Equal-weight title prices" if id == "market" or id.begins_with("set/") else "Demand for this attribute, relative to opening"
+			screen.tooltip_text = "Equal-weight title prices" if id.begins_with("set/") else "Demand for this attribute, relative to opening"
+			if id == "market": screen.tooltip_text = "Loose tickets, packs, bundles and booster boxes each carry 25%."
 			_grid.add_child(screen)
 			screen.draw.connect(_draw_detail.bind(screen,index))
 			screen.gui_input.connect(_inspect.bind(screen,index))
 			screen.mouse_exited.connect(_clear_inspection.bind(screen,index))
 	for row in rows: row.samples.clear()
-	for tick: int in Market.index_times(run, maxi(0,now-WINDOW), now):
-		var levels := Market.index_levels(run,tick)
+	for tick: int in Index.times(run, maxi(0,now-WINDOW), now):
+		var levels := Index.levels(run,tick)
 		for row in rows: row.samples.append(Vector2(tick,levels[row.id]))
 	for index in rows.size():
 		var row := rows[index]

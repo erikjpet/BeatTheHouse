@@ -5,6 +5,7 @@ const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const FORMATS := ["bundle","booster","pack"]
+const WRAPPER_BAGDEF_ID := 9000
 const Terms := Trade.Terms
 const BOXES := "scratch_vendor_boxes"
 
@@ -52,7 +53,7 @@ static func prepare_wrappers(run: RunState) -> void:
 
 static func _wrapper(product: String, series: String, id: String) -> Dictionary:
 	var box := Paper.metadata(product,id,"",series)
-	box.merge({"bagdef_id":9000,"vendor_key":id,"rng_seed":id,"source":"Vince’s swap table"},true)
+	box.merge({"bagdef_id":WRAPPER_BAGDEF_ID,"vendor_key":id,"rng_seed":id,"source":"Vince’s swap table"},true)
 	return box
 
 

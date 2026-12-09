@@ -2,6 +2,7 @@ extends SceneTree
 
 const Main := preload("res://scenes/main.tscn")
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Index := preload("res://scripts/core/ticket_market_index.gd")
 var failures: Array[String] = []
 
 
@@ -52,7 +53,7 @@ func _run() -> void:
 	desk.tick_market(run)
 	now = Market.elapsed_minutes(run)
 	check_index(screen, run, now)
-	check(screen.samples.has(Vector2(now-1, Market.index_level(run,now-1))), "An order between five-minute quotes must remain in the index candle.")
+	check(screen.samples.has(Vector2(now-1, Index.level(run,now-1))), "An order between five-minute quotes must remain in the index candle.")
 	desk._table_touch("select", print_item.id)
 	var definition: Dictionary = desk._definition(print_item.type_id)
 	var issued := int(run.narrative_flags[Market.PRINTS][print_item.id].first)
@@ -187,13 +188,25 @@ func check_index(screen, run: RunState, now: int) -> bool:
 	check(screen.item_id.is_empty() and not trace.is_empty(), "Opening Vince’s table must show the market before any item is inspected.")
 	if trace.is_empty(): return false
 	check(trace[0].x == maxi(0, now - 360) and trace[-1].x == now, "The index must span the most recent six game hours.")
-	var titles := preload("res://scripts/core/scratch_pack_series.gd").catalog()
+	var titles := Market.Series.catalog()
+	var resolver := CollectionItemResolver.new()
 	for mark: Vector2 in [trace[0], trace[trace.size() / 2], trace[-1]]:
-		var returns := 0.0
+		var tickets := 0.0
 		for title: Dictionary in titles:
-			var opening := Market.quote_at(run, title, 0)
-			returns += float(Market.quote_at(run, title, int(mark.x)) - opening) / opening
-		check(is_equal_approx(mark.y, 100.0 + 100.0 * returns / titles.size()), "The index must reflect every title’s return from its opening quote.")
+			tickets += float(Market.quote_at(run, title, int(mark.x))) / Market.quote_at(run, title, 0)
+		var expected := 25.0 * tickets / titles.size()
+		for product in ["pack", "bundle", "booster"]:
+			var total := 0.0
+			var count := 0
+			for series: String in Market.Series.SETS:
+				for ink: String in Index.Stock.Trade.EDITIONS:
+					var wrapper := Index.Stock.Paper.metadata(product, "", ink, series)
+					wrapper.bagdef_id = Index.Stock.WRAPPER_BAGDEF_ID
+					var opening := Index.Stock.Cargo.market_value(run, wrapper, resolver, 0)
+					total += float(Index.Stock.Cargo.market_value(run, wrapper, resolver, int(mark.x))) / opening
+					count += 1
+			expected += 25.0 * total / count
+		check(is_equal_approx(mark.y, expected), "Vince’s TV must give tickets, packs, bundles and boosters one quarter of the index each.")
 	return failures.is_empty()
 
 
