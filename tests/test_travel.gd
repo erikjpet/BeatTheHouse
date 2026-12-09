@@ -454,11 +454,21 @@ func _check_rourke_showdown(app) -> String:
 	app.save_service.wait_for_async_save()
 	resumed = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
 	app.autosave_slot_id = travel_slot
-	if not resumed or app.run_state.grand_casino_duel_session() != saved_session or app.run_state.grand_casino_duel_status() != called:
-		return "Continue changed the dealt cards, chip stacks, or spent accusation."
+	if not resumed or app.current_game == null:
+		return "Continue did not reopen the saved blackjack duel."
 	run = app.run_state
 	blackjack = app.current_game
 	env = run.current_environment
+	var restored_session := run.grand_casino_duel_session()
+	for key in ["player_hands", "dealer_cards", "shoe", "cards_consumed"]:
+		# Save/Continue can widen JSON numbers; these are the same card and cursor values.
+		if JSON.parse_string(JSON.stringify(restored_session.get(key))) != JSON.parse_string(JSON.stringify(saved_session.get(key))):
+			return "Continue changed the saved duel field %s." % key
+	var restored_surface: Dictionary = blackjack.surface_state(run, env)
+	if not restored_surface.get("boss_callout_used", false) or restored_surface.get("boss_can_challenge", true):
+		return "Continue reopened a spent accusation."
+	if int(restored_surface.get("boss_player_stack", 0)) != int(called.get("player_stack", 0)) or int(restored_surface.get("boss_rourke_stack", 0)) != int(called.get("rourke_stack", 0)):
+		return "Continue changed a duel chip stack."
 	var alternate: Dictionary = called.duplicate(true)
 	var alternate_schedule: Array = alternate.get("edge_schedule", [])
 	alternate_schedule[0] = (catalog[1] as Dictionary).merged({"active": true})
