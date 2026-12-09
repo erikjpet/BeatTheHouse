@@ -138,12 +138,16 @@ func _score() -> void:
 		_ink("$%d" % int(model.get("closing_cash",0)),Vector2(23,y+58),394,43,INK,false,true)
 		y += 91
 	var item := str(model.get("take_home_item_reward",{}).get("summary_line",""))
-	var bags: Array = model.get("bag_reward",{}).get("summary_lines",[])
+	var bag: Dictionary = model.get("bag_reward",{})
+	var bags: Array = bag.get("stored_lines",bag.get("summary_lines",[]))
 	var keep := item if not item.is_empty() else " · ".join(bags)
 	_rule(y,23,417,RULE)
 	if not keep.is_empty():
 		_ink("TAKEN HOME",Vector2(23,y+22),395,12,GREEN)
-		_wrapped(keep,Rect2(23,y+30,394,67),19,INK,4,false,true)
+		var name := keep.get_slice(":",0)
+		_wrapped(name,Rect2(23,y+30,394,48),23,INK,2,false,true)
+		if name.length()<keep.length():
+			_wrapped(keep.substr(name.length()+1).strip_edges(),Rect2(23,y+76,394,25),14,MUTED,2)
 	else:
 		_ink("Travel legs",Vector2(24,y+32),180,17,MUTED)
 		draw_string(DISPLAY,Vector2(270,y+32),str(stops),HORIZONTAL_ALIGNMENT_RIGHT,142,20,GREEN)

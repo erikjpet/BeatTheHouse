@@ -193,6 +193,8 @@ func _prepare_records() -> void:
 			if int(row.get("count",1))>1: info += " ×%d" % int(row.count)
 			records[6].append({"label":row.get("label","Item"),"detail":info,"amount":amount,
 				"texture":load(path) if not path.is_empty() and ResourceLoader.exists(path) else null})
+	var stock_update := str(report_model.get("bag_reward",{}).get("stock_update",""))
+	if not stock_update.is_empty(): records[7].append({"label":"Sal’s stock","detail":stock_update})
 	for line in report_model.get("release_0_6",{}).get("summary_lines",[]):
 		var parts := str(line).split(" | ")
 		var name := parts[0]
@@ -263,7 +265,8 @@ func _bind_slips() -> void:
 		if slip.page_id==1:
 			words.append(str(report_model.get("meta_reward",{}).get("title","")))
 			words.append(str(report_model.get("take_home_item_reward",{}).get("summary_line","")))
-			words.append(" ".join(report_model.get("bag_reward",{}).get("summary_lines",[])))
+			var bag: Dictionary = report_model.get("bag_reward",{})
+			words.append(" ".join(bag.get("stored_lines",bag.get("summary_lines",[]))))
 		slip.accessibility_description = ". ".join(words)
 
 
@@ -527,7 +530,7 @@ func _draw() -> void:
 		_wrapped("Run report",Rect2(16,13,146,41),24,CREAM,1,false,true)
 	else:
 		_ink(title,Vector2(19 if tall else 49,33),420,19,CREAM,false,true)
-	if not compact:
+	if not compact and section!=0:
 		var seed := str(report_model.get("seed",""))
 		draw_string(ThemeDB.fallback_font,Vector2(608,52),seed,HORIZONTAL_ALIGNMENT_RIGHT,267,14,Color("#d9cfb7"))
 	# Paired brass feed slots sit behind the paper so the teeth emerge in order.

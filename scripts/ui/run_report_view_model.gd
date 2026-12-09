@@ -445,7 +445,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 			"contents": marker.get("contents", ""),
 			"tier_label": tier_label,
 		})
-	var summary_lines := JsonCoerceScript._string_array(flags.get(BAG_GRANTS_FLAG, []))
+	var stored_lines := JsonCoerceScript._string_array(flags.get(BAG_GRANTS_FLAG, []))
+	var summary_lines := stored_lines.duplicate()
 	var sal_line := str(flags.get(SAL_STOCK_SUMMARY_FLAG, "")).strip_edges()
 	if not sal_line.is_empty() and not summary_lines.has(sal_line):
 		summary_lines.append(sal_line)
@@ -457,6 +458,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 		"pending": won and not flushed and not choices.is_empty(),
 		"choices": choices,
 		"summary_lines": summary_lines,
+		"stored_lines": stored_lines,
+		"stock_update": sal_line,
 		"selected_marker_id": str(flags.get(BAG_SELECTED_FLAG, "")),
 	}
 
