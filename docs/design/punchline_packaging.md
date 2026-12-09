@@ -61,7 +61,9 @@ The standalone Punchline prototypes are the packaging masters. Match their masth
 
 Alternate tickets use complete opaque plates in `layers/alternate/<print-id>.webp`. Each plate shares its Normal counterpart’s canvas and registered scratch wells. Carry each set’s lettering, illustration and ink through the border, play field and claim strip. First Edition prints use the Normal face with the small `first_edition_stamp.svg` overprint.
 
-Rebuild the Alternate plates with `python branding/scratch_prints/render_alternate.py` using the same Pillow and resvg-py dependencies as the regular print tool. Roadside uses transfer stock and angled solid lettering, Neon uses a dark club stub and tube lettering, and Sunday uses editorial rules and relief-cut illustrations. Edit the individual vector drawings in `branding/scratch_prints/alternate_illustrations.py`.
+Each set uses its four historical wrapper illustrations once across the four Alternate tickets. The assignments and illustration crops are defined in `branding/scratch_prints/alternate_pack_art.py`. They use the artwork from the matching flat carton lid and the set's own masthead. The historical wrapper folder names identify artwork sources. The ticket edition still comes from the print-edition roll.
+
+Rebuild the Alternate plates with `python branding/scratch_prints/render_alternate.py` using the same Pillow and resvg-py dependencies as the regular print tool.
 
 Working from top to bottom, reserve the price and top prize, collection masthead, ticket title and object, play instruction, registered scratch windows, payout legend and validation stub. The seven machine illustrations already use this order. Keep the game’s prices, bonus conditions and payout values authoritative. The renderer draws the live claim stamp in the middle of the stub.
 

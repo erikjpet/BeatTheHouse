@@ -27,7 +27,7 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
-- [ ] Review the twelve full-face Alternate ticket redraws before publishing them to NEXT.
+- [ ] Review the twelve wrapper-matched Alternate ticket faces before publishing them to NEXT.
 
 - [x] Soften wrapper contacts, land a fast reveal once, and let the foil or prize cue finish before the return cue plays.
 

@@ -5,30 +5,15 @@ from pathlib import Path
 
 from PIL import Image
 
-from alternate_illustrations import drawing
+from alternate_pack_art import WRAPPERS
 from render import ART, ROOT, SERIF, Ticket, fitted_text, image_from_svg, read, title_art
 
 
-# Paper and key ink belong to the set. Each ticket gets its own two spot inks.
-PRINTS = {
-    "two_fer": (("2-FER",), "Diner counter", "#83a099", "#c34f36"),
-    "lucky_7s": (("LUCKY", "7S"), "Route marker", "#d4b572", "#b54d3e"),
-    "mile_marker": (("MILE MARKER",), "Trip counter", "#798e74", "#c8613f"),
-    "pit_stop_gold": (("PIT STOP", "GOLD"), "Service bay", "#a2a578", "#c98932"),
-    "tic_tac_gold": (("TIC TAC", "GOLD"), "Marquee board", "#6d8e88", "#dfa65f"),
-    "high_roller_holdem": (("HIGH ROLLER", "HOLD’EM"), "Poker room", "#79a494", "#dc7e82"),
-    "neon_sevens": (("NEON", "SEVENS"), "Glass number", "#77b7b8", "#db7ca7"),
-    "last_call": (("LAST CALL",), "Bar clock", "#8fb0a4", "#e5817b"),
-    "crossword_corner": (("Crossword Corner",), "Puzzles", "#a2ada1", "#a94833"),
-    "bonus_bingo": (("Bonus Bingo",), "Sunday games", "#a8ac86", "#ab593f"),
-    "golden_vault": (("The Golden", "Vault"), "Prize desk", "#b4a081", "#a35732"),
-    "double_feature": (("Double Feature",), "Show times", "#a2ada8", "#a64933"),
-}
 RESAMPLE = Image.Resampling.LANCZOS
 
 
 class AlternatePlate(Ticket):
-    def __init__(self, key, profile, design, game, plans):
+    def __init__(self, key, series, profile, design, game, plans):
         self.key = key
         self.layout = game["id"]
         dimensions = plans["source_art"][self.layout]
@@ -40,7 +25,11 @@ class AlternatePlate(Ticket):
         self.regions = plans["regions"][self.layout]
         self.wide = self.w > self.h
         self.dark = self.style == "tube"
-        self.lines, self.caption, self.trim, self.accent = PRINTS[key]
+        self.series = series
+        self.wrapper = WRAPPERS[key]
+        self.ink = self.wrapper.ink
+        self.accent = self.wrapper.accent
+        self.trim = self.wrapper.trim
         self.field_ink = self.paper if self.dark else self.ink
         self.weight = round(min(self.w, self.h)*.003)
 
@@ -52,9 +41,6 @@ class AlternatePlate(Ticket):
 
     def line(self, points, color, weight=1):
         self.d.line([self.point(x,y) for x,y in points], fill=color, width=self.weight*weight, joint="curve")
-
-    def polygon(self, points, color):
-        self.d.polygon([self.point(x,y) for x,y in points], fill=color)
 
     def dot(self, x, y, radius, color, outline=None):
         a,b = self.point(x,y)
@@ -72,7 +58,7 @@ class AlternatePlate(Ticket):
         h = .092 if self.wide else .081
         price_end = .108 if self.wide else .163
         self.rect(0,0,1,h,self.ink)
-        self.rect(0,0,price_end,h,self.accent)
+        self.rect(0,0,price_end,h,self.trim)
         price = self.game["price"]
         top = max(row["payout"] for row in self.game["prize_table"])
         self.text(price_end*.5,h*.5,"$%d" % price,h*.72,price_end*.89,self.ink,family=SERIF)
@@ -84,116 +70,57 @@ class AlternatePlate(Ticket):
         self.text(.961,h*.49,"Top prize  $"+f"{top:,}",h*.44,.42,self.paper,"rm")
         self.rule(0,h,1,self.trim)
 
-    def roadside(self, end):
-        if self.key == "two_fer":
-            self.polygon(((0,.094),(.49,.094),(.435,end),(0,end)), self.trim)
-            for i in range(3):
-                x = .438 + i*.01
-                self.line(((x+.055,.095),(x,end)), self.accent)
-            for index in range(17):
-                x = .024 + index*.024
-                self.rect(x, .102 + index%2*.011, .019, .009, self.ink)
-        else:
-            self.polygon(((.60,.094),(1,.094),(1,end),(.54,end)), self.trim)
-            for i in range(3):
-                x = .56 + i*.01
-                self.line(((x+.054,.095),(x,end)), self.accent)
-        self.rule(0,end,1,self.ink,2)
-        for x in (.017,.983):
-            self.line(((x,end+.013),(x,.89)),self.trim)
-            for y in (.469,.574,.679,.785):
-                if y > end and self.layout != "two_fer":
-                    self.dot(x,y,2,self.ink)
+    def face_stock(self, end):
+        self.rect(0,0,1,1,self.ink)
+        if not self.dark:
+            self.rect(.013,end,.974,.909-end,self.paper)
+        self.rule(0,end,1,self.trim,2)
+        for x in (.015,.985):
+            self.line(((x,end+.011),(x,.901)),self.trim)
+        self.rule(.029,.904,.971,self.accent)
 
-    def neon(self, end):
-        self.rect(0,.084,1,.823,self.ink)
-        frames = {
-            "tic_tac_gold": ((.63,.106),(.946,.106),(.973,.125),(.973,end-.015),(.55,end-.015)),
-            "high_roller_holdem": ((.579,.110),(.529,end-.045),(.597,end-.017),(.974,end-.017)),
-            "neon_sevens": ((.613,.101),(.546,end-.022),(.569,end-.01),(.973,end-.01),(.973,.109)),
-            "last_call": ((.982,.120),(.982,end-.033),(.937,end-.01),(.601,end-.01)),
-        }
-        for offset,color in ((0,self.trim),(.009,self.accent)):
-            self.line([(x-offset,y-offset*.55) for x,y in frames[self.key]], color)
-        for x in (.023,.977):
-            self.line(((x,end+.014),(x,.882)),self.trim)
-            for y in (.422,.538,.655,.772,.882):
-                if y > end+.016:
-                    self.dot(x,y,2,self.accent,self.ink)
-        self.rule(.035,end,.965,self.trim)
-
-    def sunday(self, end):
-        self.line(((.565,.104),(.565,end-.012)),self.trim)
-        self.rule(.032,end,.968,self.ink,2)
-        self.rule(.032,end+.008,.968,self.accent)
-        self.rule(.583,.102,.968,self.trim)
-        for x in (.025,.975):
-            self.line(((x,end+.018),(x,.888)),self.trim)
-        for y in (.81,.87):
-            self.rule(.032,y,.039,self.accent)
-            self.rule(.961,y,.968,self.accent)
+    def wrapper_art(self, end):
+        # Bleed the original carton illustration to the top and right of the
+        # ticket's title field. The fade blends the card stock with the source
+        # ink without scaling individual objects out of proportion.
+        top = .094 if self.wide else .084
+        width,height = self.point(self.wrapper.art_span,end-top)
+        image = self.wrapper.illustration(self.series,(width,height))
+        fade_width = max(1, round(width*.20))
+        fade = Image.linear_gradient("L").transpose(Image.Transpose.ROTATE_90)
+        mask = Image.new("L",(width,height),255)
+        mask.paste(fade.resize((fade_width,height),RESAMPLE),(0,0))
+        self.im.paste(image,(self.w-width,round(top*self.h)),mask)
 
     def hero(self):
-        end = {"two_fer":.425,"bonus_bingo":.226,"crossword_corner":.285,
-               "high_roller_holdem":.286}.get(self.layout,.352)
-        stocks = {"block":self.roadside,"tube":self.neon,"serif":self.sunday}
-        stocks[self.style](end)
-        left = .531 if self.key == "two_fer" else .044
-        shallow = self.layout in {"crossword_corner","bonus_bingo"}
-        y_caption = .114 if shallow else (.123 if self.wide else .113)
-        self.text(left,y_caption,self.caption,.029 if self.wide else .023,.45,self.field_ink,"lm")
-        title_top = y_caption + (.029 if shallow else (.044 if self.wide else .026))
-        step = (end-.022-title_top)/len(self.lines)
-        for i,line in enumerate(self.lines):
+        end = {"two_fer":.419, "bonus_bingo":.225, "crossword_corner":.284,
+               "high_roller_holdem":.286}.get(self.layout,.351)
+        self.face_stock(end)
+        self.wrapper_art(end)
+        left = .046
+        title_top = .123 if self.wide else .106
+        title_floor = end-.026
+        lines = self.wrapper.lines
+        step = (title_floor-title_top)/len(lines)
+        for i,line in enumerate(lines):
             y = title_top+i*step
             if self.style == "serif":
-                scale = 1.39 if shallow else .94
-                self.text(left,y+step*.50,line,step*scale,.521,self.ink,"lm",SERIF)
+                self.text(left,y+step*.5,line,step*.85,.477,self.paper,"lm",SERIF)
             else:
-                limit = .351 if self.key == "two_fer" else min(.49,len(line)*step*.60)
-                title = title_art(line,self.style,self.point(limit,step*.76),
-                                  (self.paper,self.ink,self.trim,self.accent))
-                self.im.paste(title,self.point(left,y+step*.08),title)
-        source = drawing(self.key,(self.paper,self.ink,self.trim,self.accent))
-        fig = image_from_svg(source,round(self.w*.402))
-        fig = fig.crop(fig.getbbox())
-        art_left = .033 if self.key == "two_fer" else .568
-        art_width = .398
-        art_top = .108 if self.wide else .096
-        art_height = end-.018-art_top
-        fig.thumbnail(self.point(art_width,art_height),RESAMPLE)
-        origin = self.point(art_left+(art_width-fig.width/self.w)*.5,
-                            art_top+(art_height-fig.height/self.h)*.5)
-        self.im.paste(fig,origin,fig)
+                limit = .327 if self.key == "two_fer" else min(.477,len(line)*step*.56)
+                inks = (self.paper,self.ink,self.trim,self.accent)
+                if self.style == "block":
+                    inks = (self.paper,self.paper,self.trim,self.accent)
+                title = title_art(line,self.style,self.point(limit,step*.74),inks)
+                self.im.paste(title,self.point(left,y+step*.105),title)
+        self.rule(left,end-.014,.441,self.accent)
 
     def pair_bed(self):
-        if self.key == "two_fer":
-            self.rect(0,.495,1,.239,self.trim)
-            for y in (.516,.714):
-                self.rule(.021,y,.979,self.paper)
-                for i in range(31):
-                    x = .023+i*.031
-                    self.rect(x,y+(i%2)*.011,.025,.010,self.ink)
-            for x in (.067,.358,.639):
-                self.line(((x,.569),(x,.653),(x+.014,.653)),self.paper)
-        elif self.style == "block":
-            self.rect(0,.495,1,.239,self.trim)
-            route = ((0,.66),(.064,.66),(.101,.588),(.488,.588),(.526,.639),(.937,.639),(1,.58))
-            for offset,color in ((0,self.paper),(.013,self.ink)):
-                self.line([(x,y+offset) for x,y in route],color)
-            for x,y in (route[1],route[-2]):
-                self.dot(x,y,4,self.paper,self.ink)
-        elif self.style == "tube":
-            for y in (.551,.608,.665):
-                self.rule(.037,y,.963,self.trim)
-                for x in (.054,.946):
-                    self.dot(x,y,3,self.accent,self.paper)
-        else:
-            self.rect(.027,.490,.946,.246,self.ink)
-            for i in range(31):
-                x = .036 + i*.0304
-                for y in (.500,.716):
-                    self.rect(x,y,.012,.012,self.paper)
+        self.rect(.026,.493,.948,.243,self.ink)
+        for y in (.521,.708):
+            self.rule(.027,y,.973,self.trim)
+            for x in (.055,.947):
+                self.dot(x,y,3,self.accent,self.trim)
 
     def label(self, x, y, value, width=.84, size=.025):
         self.text(x,y,value,size,width,self.field_ink)
@@ -319,17 +246,18 @@ class AlternatePlate(Ticket):
 
     def claim_strip(self):
         if self.style == "serif":
-            self.rule(.029,.915,.971,self.ink,2)
-            self.rule(.029,.922,.971,self.trim)
+            self.rule(.029,.915,.971,self.trim)
         else:
-            self.perforation(.915)
-        self.text(.042,.953,"Alternate print",.031 if self.wide else .024,.225,self.ink,"lm")
-        self.text(.840,.953,"Claim",.031 if self.wide else .024,.128,self.ink,"mm")
+            for i in range(1,48):
+                x = i/49
+                self.rule(x,.915,x+.011,self.trim)
+        self.text(.042,.953,"Alternate print",.031 if self.wide else .024,.225,self.paper,"lm")
+        self.text(.840,.953,"Claim",.031 if self.wide else .024,.128,self.paper,"mm")
         self.rect(0,.99,1,.01,self.accent)
 
     def render(self):
-        self.masthead()
         self.hero()
+        self.masthead()
         builders = {
             "two_fer":self.pair_game, "lucky_7s":self.number_game, "tic_tac_gold":self.tic_game,
             "high_roller_holdem":self.holdem, "crossword_corner":self.crossword,
@@ -344,13 +272,16 @@ def print_editions(selected, output):
     definitions = {row["id"]:row for row in read(ROOT / "data/games/scratch_tickets.json")}
     plans = read(ROOT / "data/games/scratch_ticket_regions.json")
     output.mkdir(parents=True,exist_ok=True)
-    for profile in catalog["sets"].values():
+    for series, profile in catalog["sets"].items():
+        wrapper_variants = {WRAPPERS[key].variant for key in profile["titles"]}
+        if len(profile["titles"]) != 4 or wrapper_variants != {"blue", "copper", "ivory", "original"}:
+            raise ValueError(f"{series} needs one Alternate plate per wrapper artwork")
         for key in profile["titles"]:
             if key not in selected:
                 continue
             design = catalog["prints"].get(key,{})
             game = definitions[design.get("layout",key)]
-            plate = AlternatePlate(key,profile,design,game,plans)
+            plate = AlternatePlate(key,series,profile,design,game,plans)
             plate.render()
             plate.im.save(output / f"{key}.webp","WEBP",lossless=True,method=6)
             print(f"{key}: {plate.w} × {plate.h}")
@@ -361,7 +292,7 @@ if __name__ == "__main__":
     parser.add_argument("ids",nargs="*",metavar="print-id")
     parser.add_argument("--output-dir",type=Path,default=ART / "layers/alternate")
     args = parser.parse_args()
-    invalid = set(args.ids) - PRINTS.keys()
+    invalid = set(args.ids) - WRAPPERS.keys()
     if invalid:
         parser.error("Unknown print IDs: " + ", ".join(sorted(invalid)))
-    print_editions(args.ids or PRINTS,args.output_dir)
+    print_editions(args.ids or WRAPPERS, args.output_dir)
