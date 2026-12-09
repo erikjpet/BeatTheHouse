@@ -158,6 +158,7 @@ const ACCESSIBILITY_STYLEBOX_META_PREFIX := "accessibility_base_stylebox_"
 const DEFAULT_CONTROL_FONT_SIZE := 13
 const MIN_NATIVE_TOUCH_TARGET_HEIGHT := 40.0
 const EVENT_CHOICE_POPUP_BASE_SIZE := Vector2(460, 320)
+const ROURKE_CALL_POPUP_WIDTH := 620.0
 const CONFIRMATION_DIALOG_SIZE := Vector2i(704, 176)
 const CONFIRMATION_FRAME_HEADER := 82.0
 const CONFIRMATION_FRAME_FOOTER := 40.0
@@ -705,6 +706,7 @@ var _sealed_action_host: RefCounted
 var boot_telemetry_events: Array = []
 var boot_start_msec := 0
 var event_choice_popup_overlay: Control
+var rourke_call_scrim: ColorRect
 var event_choice_popup_panel: PanelContainer
 var event_choice_popup_icon: TextureRect
 var event_choice_popup_title_label: Label
@@ -973,6 +975,7 @@ func _process(delta: float) -> void:
 		_timed("autosave_flush", _flush_pending_autosave_callable)
 	_flush_money_feedback()
 	_advance_terminal_game_result_presentation()
+	_maybe_present_rourke_call()
 
 
 func _advance_game_surface_frame() -> void:
@@ -1221,6 +1224,9 @@ func _input(event: InputEvent) -> void:
 		elif not (environment_test_seed_input.has_focus() and event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT]) and modal_focus_scope != null:
 			if modal_focus_scope.call("handle_input", event):
 				get_viewport().set_input_as_handled()
+		return
+	if event.is_pressed() and _maybe_present_rourke_call():
+		get_viewport().set_input_as_handled()
 		return
 	if _handle_environment_test_random_scenario_hotkey(event):
 		get_viewport().set_input_as_handled()
@@ -11948,6 +11954,12 @@ func _build_event_choice_popup_overlay() -> void:
 	event_choice_popup_overlay.gui_input.connect(Callable(self, "_on_event_choice_popup_overlay_gui_input"))
 	add_child(event_choice_popup_overlay)
 
+	rourke_call_scrim = ColorRect.new()
+	rourke_call_scrim.color = Color("#050511", 0.78)
+	rourke_call_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rourke_call_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	event_choice_popup_overlay.add_child(rourke_call_scrim)
+
 	event_choice_popup_panel = _panel_container(Color("#080817", 0.98), VisualStyle.AMBER)
 	event_choice_popup_panel.custom_minimum_size = Vector2(EVENT_CHOICE_POPUP_BASE_SIZE.x, VisualStyle.FLEXIBLE_SIZE)
 	event_choice_popup_panel.clip_contents = true
@@ -16621,6 +16633,42 @@ func _blocking_modal_message() -> String:
 	return ""
 
 
+func _rourke_call_pending() -> bool:
+	return run_state != null and bool(run_state.narrative_flags.get("the_house_calls_pending", false)) \
+		and not bool(run_state.narrative_flags.get("grand_casino_showdown_active", false))
+
+
+func _rourke_call_notice_visible() -> bool:
+	return bool(pending_event_choice_popup_snapshot.get("rourke_call", false)) and _event_choice_popup_is_visible()
+
+
+func _maybe_present_rourke_call() -> bool:
+	if not _rourke_call_pending() or run_state.is_terminal() or not run_state.is_grand_casino_environment():
+		return false
+	if current_screen != SCREEN_ENVIRONMENT and current_screen != SCREEN_GAME and current_screen != SCREEN_RESULT:
+		return false
+	# Respect the current wager, settlement and modal owners. The frame loop
+	# retries after their existing presentation has finished.
+	if _modal_contract_blocks_player_input() or _simulation_progression_paused() \
+			or (settings_overlay != null and settings_overlay.visible) \
+			or _player_continue_staged or _player_map_travel_staged or _player_map_travel_thread != null \
+			or not _pending_player_map_travel.is_empty() or not _pending_cabinet_open.is_empty() \
+			or event_choice_resolution_pending or game_exit_settle_active or presented_bankroll_hold_active \
+			or not terminal_game_result_presentation.is_empty() or _current_wager_activity_incomplete():
+		return false
+	var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	if event_choice_popup_overlay == null or _eligible_event_option(event_id).is_empty():
+		return false
+	return _activate_event_object(event_id)
+
+
+func _rourke_call_captures_room_input() -> bool:
+	if _rourke_call_notice_visible():
+		_focus_first_event_choice()
+		return true
+	return _maybe_present_rourke_call()
+
+
 func _guard_player_input_route(force_closing_allowed: bool = false, coach_action_id: String = "ui:any", notify_coach: bool = true) -> bool:
 	input_route_guard_visit_count += 1
 	if not _pending_cabinet_open.is_empty() or not terminal_game_result_presentation.is_empty():
@@ -16630,6 +16678,8 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 	# A step is synchronous and never yields while dispatching its existing
 	# internal host calls. Between steps, every other public input stays blocked.
 	if not _event_response_transaction.is_empty() and not _event_response_dispatch_active:
+		return true
+	if _rourke_call_captures_room_input():
 		return true
 	var message := _blocking_modal_message()
 	if message.is_empty():
@@ -16650,6 +16700,8 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 
 
 func _guard_blocking_decision_or_transition() -> bool:
+	if _rourke_call_captures_room_input():
+		return true
 	if travel_transition_active or travel_presentation_active:
 		_show_message("Travel is already in progress.")
 		_refresh_modal_contract_owner()
@@ -17006,8 +17058,15 @@ func _present_event_choice_popup() -> void:
 	if not event_choice_popup_overlay.visible:
 		var popup_viewport := get_viewport()
 		event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
+	var summons := bool(pending_event_choice_popup_snapshot.get("rourke_call", false))
+	rourke_call_scrim.visible = summons
+	_set_control_font_size(event_choice_popup_title_label, 28 if summons else VisualStyle.TYPE_HEADING)
+	_set_control_font_size(event_choice_popup_summary_label, 16 if summons else 12)
+	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if summons else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	event_choice_popup_overlay.visible = true
 	event_choice_popup_overlay.move_to_front()
+	if summons:
+		_focus_first_event_choice()
 	_sync_coach_focus_visibility()
 	_position_event_choice_popup()
 	call_deferred("_position_event_choice_popup")
@@ -17043,6 +17102,10 @@ func _focus_first_event_choice() -> void:
 
 
 func _trap_event_choice_popup_focus(event: InputEvent) -> bool:
+	if _rourke_call_notice_visible() and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
+			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
+		_focus_first_event_choice()
+		return true
 	var forward := event.is_action_pressed("ui_focus_next")
 	var backward := event.is_action_pressed("ui_focus_prev")
 	if not forward and not backward:
@@ -17067,6 +17130,9 @@ func _route_topmost_modal_cancel() -> bool:
 		structured_hud.close_details()
 		return true
 	if _event_choice_popup_is_visible():
+		if _rourke_call_notice_visible():
+			_focus_first_event_choice()
+			return true
 		if bool(pending_event_choice_popup_snapshot.get("dismissible", false)):
 			if str(pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
 				_dismiss_interactable_event_popup()
@@ -17104,6 +17170,8 @@ func _route_topmost_modal_cancel() -> bool:
 
 
 func _on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
+	if _rourke_call_notice_visible() and event.is_pressed():
+		_focus_first_event_choice()
 	# A settling popup can move the pressed Button before release. The stationary
 	# overlay still receives that release, just as the world-map holder does.
 	if event is InputEventMouseButton:
@@ -17664,6 +17732,8 @@ func focus_interactable_object_from_view(object_data: Dictionary) -> bool:
 
 func _focus_interactable_object_with_data(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool = true) -> bool:
 	if object_data.is_empty() or str(object_data.get("object_id", "")) != object_id:
+		return false
+	if _rourke_call_captures_room_input():
 		return false
 	selected_object_id = object_id
 	focus_target_id = object_id
@@ -18962,20 +19032,10 @@ func _activate_cage_atm_action(object_id: String) -> bool:
 	return bool(result.get("ok", false))
 
 
-func _event_allows_canvas_inline_response(event_id: String, choices: Array) -> bool:
+func _event_allows_canvas_inline_response(event_id: String, _choices: Array) -> bool:
 	# A locked planning map has more detailed rows than the floating room card
 	# can hold. Keep every response on the existing scrollable offer surface.
-	if event_id == "crew_planning_table":
-		return false
-	if event_id != RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
-		return true
-	if run_state != null and bool(run_state.narrative_flags.get("grand_casino_showdown_active", false)):
-		return false
-	if bool(pending_event_choice_popup_snapshot.get("visible", false)) and str(pending_event_choice_popup_snapshot.get("event_id", "")) == event_id:
-		return false
-	if choices.size() != 1 or typeof(choices[0]) != TYPE_DICTIONARY:
-		return false
-	return str((choices[0] as Dictionary).get("id", "")) == "enter_back_room"
+	return not _event_uses_canonical_popup_choice_surface(event_id)
 
 
 func _event_uses_canonical_popup_choice_surface(event_id: String) -> bool:
@@ -19369,13 +19429,15 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 		return false
 	pending_event_choice_popup_event_id = event_id
 	pending_event_choice_popup_focus_choice_id = ""
-	var showdown_sequence := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID and run_state != null and bool(run_state.narrative_flags.get("grand_casino_showdown_active", false))
+	var rourke_event := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	var summons := rourke_event and _rourke_call_pending()
 	pending_event_choice_popup_snapshot = {
 		"visible": true,
-		"blocking": showdown_sequence,
+		"blocking": rourke_event,
 		"popup_type": "interactable_event",
 		"interaction_kind": "event",
-		"dismissible": not showdown_sequence,
+		"dismissible": not rourke_event,
+		"rourke_call": summons,
 		"event_id": event_id,
 		"trigger_context": {},
 		"summary": str(event_option.get("summary", "")),
@@ -19396,6 +19458,15 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 		# responses. This acknowledges the click before the event boundary, shares
 		# one rollback owner, and keeps tutorial action completion consistent.
 		var choice_callback := Callable(self, "_dismiss_interactable_event_popup") if bool(choice.get("dismissal", false)) else Callable(self, "_activate_event_response_action").bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
+		if summons:
+			var button := _button(str(choice.get("label", "")), Callable(self, "_activate_event_choice_popup_callback").bind(choice_callback))
+			button.custom_minimum_size.y = maxf(56.0, button.custom_minimum_size.y)
+			_set_control_font_size(button, 18)
+			button.set_meta("choice_id", str(choice.get("id", "")))
+			button.button_down.connect(Callable(self, "_capture_event_choice_popup_button_press").bind(button, choice_callback))
+			button.button_up.connect(Callable(self, "_defer_event_choice_popup_button_press_recovery"))
+			event_choice_popup_choices_list.add_child(button)
+			continue
 		_add_wager_confirmation_card(
 			str(choice.get("label", choice.get("id", ""))),
 			_event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
@@ -19412,7 +19483,7 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 			for button in choice_card.find_children("*", "Button", true, false):
 				if button is Button and button.has_meta("choice_id"):
 					button.disabled = bool(choice.get("disabled", false)) or not bool(choice.get("enabled", true))
-	if not has_explicit_dismissal and not showdown_sequence:
+	if not has_explicit_dismissal and not rourke_event:
 		_add_wager_confirmation_card(
 			"Leave It",
 			"Walk away without changing the run.",
@@ -19428,6 +19499,9 @@ func _show_interactable_event_popup(event_id: String) -> bool:
 
 
 func _dismiss_interactable_event_popup() -> void:
+	if _rourke_call_notice_visible():
+		_focus_first_event_choice()
+		return
 	if str(pending_event_choice_popup_snapshot.get("popup_type", "")) != "interactable_event":
 		return
 	_hide_event_choice_popup()
@@ -19551,6 +19625,8 @@ func _on_environment_object_hovered(object_id: String) -> void:
 
 
 func _on_environment_object_focused(object_id: String) -> void:
+	if _rourke_call_captures_room_input():
+		return
 	# A completed purchase owns the result beat until the player deliberately
 	# chooses another room object. Tutorial/programmatic focus uses
 	# focus_interactable_object() directly and therefore cannot erase the result.
@@ -19576,6 +19652,8 @@ func _activate_tutorial_map_object(object_id: String, lesson_id: String) -> void
 
 
 func _on_environment_object_activated(object_id: String) -> void:
+	if _rourke_call_captures_room_input():
+		return
 	if object_id.begins_with("room_action:"):
 		var parts := object_id.split(":")
 		if parts.size() == 3:
@@ -24807,7 +24885,7 @@ func _position_event_choice_popup() -> void:
 	var margin := float(VisualStyle.SPACE_5)
 	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
 	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var preferred_width := minf(EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
+	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if _rourke_call_notice_visible() else EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
 	event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
 	if event_choice_popup_choices_list != null:
 		event_choice_popup_choices_list.custom_minimum_size.x = maxf(
