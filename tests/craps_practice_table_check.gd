@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const Felt := preload("res://scripts/games/craps/craps_felt_layout.gd")
 const Motion := preload("res://scripts/games/craps/craps_shooter_motion.gd")
+const Guide := preload("res://scripts/games/craps/craps_table_guide.gd")
 var app: FoundationMain
 var failures := 0
 
@@ -41,6 +42,7 @@ func _run() -> void:
 	var opening_funds := _funds(app.run_state)
 	_expect(bool(state.reduce_motion) == reduce, "The requested motion accessibility mode reaches the tabletop")
 	_check_layout(state)
+	_expect(Guide.pass_line(state, 0).tag == "FIRST HAND", "Empty felt teaches the beginner where to put the first chip")
 	var start_roll := _rolls()
 	for index in practice.actors.size():
 		await _click("craps_practice_talk", index)
@@ -63,11 +65,15 @@ func _run() -> void:
 	await _click("craps_practice_numbers", 0)
 	await _drag("craps_chip", chip, "craps_bet", pass_line)
 	_expect(int(_state().craps_pending_bets.get("pass_line", 0)) == 5, "Dropping a selected physical chip places exactly one draft wager")
+	_expect(Guide.pass_line(_state(), 0).tag == "COME-OUT ROLL", "The draft explains the come-out rules at the moment they apply")
 	await _snapshot("craps-tabletop.png")
 	await _drag("craps_practice_toss", -1, "craps_practice_toss", -1, Vector2(20, -56))
 	await _settled()
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
+	_expect(Guide.pass_line(_state(), 4).title == "Beat 7 with a 4" and Guide.result(_state()).call == "4 sets the point",
+		"The guide explains the live target and why the first throw left the stake on the felt")
+	await _snapshot("guide-point.png")
 	_expect(str(_state().last_roll.shooter.id) == "player", "The player stays the recorded shooter for the entire throw")
 	_expect(_state().last_roll.release_point.size() == 2, "A manual throw carries its release location into the animation")
 	var drag_after_roll: Vector2 = _state().craps_dice_drag
@@ -191,6 +197,14 @@ func _check_layout(state: Dictionary) -> void:
 		var launch: Vector2 = shot.launch
 		var wall: Vector2 = shot.wall
 		_expect(absf(launch.x - wall.x) > 190 and wall.y > 158 and wall.y < 256, "Shooter reaches the opposite bumper")
+		for index in 2:
+			for impact in [release, float(style[2]) + index * 0.014, float(style[3]) + index * 0.017, Motion.LAND]:
+				var before_contact := Motion.die_pose(shot, impact - 0.0001, index)
+				var after_contact := Motion.die_pose(shot, impact + 0.0001, index)
+				var before_ground: Vector2 = before_contact.ground
+				var after_ground: Vector2 = after_contact.ground
+				_expect(before_ground.distance_to(after_ground) < 2 and absf(float(before_contact.lift) - float(after_contact.lift)) < 1,
+					"The release, bumper, bounce, and rest stay continuous for both dice")
 	_expect(names.size() == shooters.size(), "Every seat has its own throw style")
 
 

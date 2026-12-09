@@ -156,7 +156,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var total_wager := CrapsRulesScript.pending_wager_total(pending)
 	var last_roll := _dict(table.get("last_roll", {}))
 	var roll_started := int(last_roll.get("resolved_at_msec", 0))
-	var duration := int(_config().get("roll_animation_duration_msec", 0))
+	var duration := _roll_duration(environment)
 	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	var roll_active := roll_started > 0 and now_msec >= roll_started and now_msec < roll_started + duration
 	var presentation_phase := _presentation_phase(last_roll, now_msec, duration, dispersed, "warning" if warning else str(ui_state.get("craps_ritual_phase", "")))
@@ -375,7 +375,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	var pending := _pending_bets(session.get("craps_pending_bets", {}))
 	var last_roll := _dict(table.get("last_roll", {}))
 	var now_msec := GameModule.deterministic_time_msec(run_state, session)
-	var roll_duration := int(_config().get("roll_animation_duration_msec", 0))
+	var roll_duration := _roll_duration(environment)
 	var roll_active := int(last_roll.get("resolved_at_msec", 0)) > 0 and now_msec >= int(last_roll.get("resolved_at_msec", 0)) and now_msec < int(last_roll.get("resolved_at_msec", 0)) + roll_duration
 	if is_table_practice(environment) and surface_action.begins_with("craps_practice_"):
 		if roll_active:
@@ -804,6 +804,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	if is_table_practice(environment):
 		last_roll["shooter"] = shooter_before.duplicate()
 		last_roll["shot_action"] = action_id
+		last_roll["switch_outcome"] = str(cheat.get("skill_outcome", ""))
 		last_roll["release_point"] = _array(ui_state.get("craps_release_point", [])).duplicate()
 	table["last_roll"] = last_roll
 	var history := _dictionary_array(table.get("roll_history", []))
@@ -1300,6 +1301,10 @@ func _security_band_multiplier(environment: Dictionary, config: Dictionary) -> f
 	var security: Dictionary = environment.get("security_profile", {}) if typeof(environment.get("security_profile", {})) == TYPE_DICTIONARY else {}
 	var band := str(security.get("strictness", "standard"))
 	return float(_dict(config.get("security_band_multipliers", {})).get(band, config.get("default_security_multiplier", 1.0)))
+
+
+func _roll_duration(environment: Dictionary) -> int:
+	return PracticeMotion.DURATION_MSEC if is_table_practice(environment) else int(_config().get("roll_animation_duration_msec", 0))
 
 
 func _can_roll(table: Dictionary, pending: Dictionary) -> bool:
