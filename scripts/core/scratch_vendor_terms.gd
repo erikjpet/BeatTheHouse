@@ -6,6 +6,21 @@ const UNVISITED := "vince_unvisited_gas_stock"
 const PERIOD := 180
 const LEAD := 18
 const RETURN := 12
+const Exchange := preload("res://scripts/core/ticket_exchange.gd")
+const DEALER_PERCENT := 3
+
+
+static func dealer_ask(run: RunState, value: int, minute: int = -1) -> int:
+	if minute < 0: minute = run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE
+	if not Exchange.slow_at(run, minute): return ceili(value * 1.2)
+	return value + roundi(value * DEALER_PERCENT / 100.0)
+
+
+static func dealer_bid(run: RunState, value: int, minute: int = -1, sealed := false) -> int:
+	if minute < 0: minute = run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE
+	if not Exchange.slow_at(run, minute):
+		return maxi(1, floori(value*0.85) if sealed else roundi(value*0.8))
+	return maxi(1, value - roundi(value * DEALER_PERCENT / 100.0))
 
 static func gas_phase(run: RunState) -> int:
 	if run.narrative_flags.has("vince_gas_phase"):
@@ -49,6 +64,18 @@ static func price(run: RunState, id: String, side: String, period: int, listed: 
 	var deal := receipt(run,id,side,period)
 	return int(deal.price) if listed > 0 and int(deal.get("listed",-1)) == listed else listed
 
+static func proposed_price(run: RunState, side: String, listed: int, bold: bool) -> int:
+	var buying := side in ["Ask", "Box"]
+	var change := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
+	if Exchange.slow_at(run, run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE):
+		# A counter can give up the spread. Round the recovered bid down so
+		# negotiating both sides at the same market value cannot yield a profit.
+		var midpoint := listed * 100 / (100 - DEALER_PERCENT)
+		if buying: midpoint = roundi(listed * 100.0 / (100 + DEALER_PERCENT))
+		var concession := absi(midpoint - listed)
+		change = concession if bold else ceili(concession * 0.5)
+	return maxi(1, listed + (-change if buying else change))
+
 static func counter(run: RunState, id: String, side: String, period: int, listed: int, bold: bool, move: float, marked: int) -> Dictionary:
 	var buying := side in ["Ask", "Box"]
 	var stance := 2 if move >= 0.30 else 1 if move >= 0.12 else -1 if move <= -0.12 else 0
@@ -60,8 +87,7 @@ static func counter(run: RunState, id: String, side: String, period: int, listed
 	var odds := 32 if bold else 72
 	odds += (-stance if buying else stance) * 16
 	var accepted := rng.randi_range(0, 99) < odds
-	var change := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
-	var price := maxi(1, listed + (-change if buying else change)) if accepted else listed
+	var price := proposed_price(run, side, listed, bold) if accepted else listed
 	if buying and stance == 2:
 		# The sticker stays a bargain on a misfiled foil. Vince only reprices
 		# the sticker's movement, never its hidden collector premium.

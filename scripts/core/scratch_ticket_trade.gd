@@ -290,7 +290,7 @@ static func listed_price(run: RunState, ticket: Dictionary, definition: Dictiona
 	var used := int(desk.used.get(buyer, 0))
 	match buyer:
 		"Vince":
-			return maxi(1, roundi(value * 0.8)) if used < 2 else 0
+			return Terms.dealer_bid(run, value) if used < 2 else 0
 		"Gambler":
 			if used == 0 and visiting_print(run, ticket):
 				return roundi(value * 1.25)
@@ -302,7 +302,7 @@ static func listed_price(run: RunState, ticket: Dictionary, definition: Dictiona
 				return roundi(value * 2.15) if used == 0 and matches else 0
 			return roundi(value * 2.15) if used == 0 and ticket["type_id"] == want.type_id and ticket.get("edition", "Original") == want.edition and int(ticket.get("serial", 0)) % 10 == int(want.digit) else 0
 		"Ask":
-			return int(ticket.get("binder_sticker", ceili(value * 1.2)))
+			return int(ticket.get("binder_sticker", Terms.dealer_ask(run, value)))
 	return 0
 
 

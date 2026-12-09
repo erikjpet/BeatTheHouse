@@ -1333,8 +1333,7 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 		if style.is_empty():
 			summary = "I’m asking $%d." % live.listed if c.side in ["Ask","Box"] else "I can give you $%d for yours." % live.listed
 			for bold: bool in [false, true]:
-				var change := maxi(1, roundi(int(live.listed) * (0.15 if bold else 0.08)))
-				var proposed := maxi(1, int(live.listed) + (change if c.side in ["Vince","Cargo"] else -change))
+				var proposed := Trade.Terms.proposed_price(run, c.side, live.listed, bold)
 				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
 		else:
 			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
