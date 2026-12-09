@@ -166,6 +166,7 @@ static func buy_box(run: RunState,id: String,displayed: int,period: int,definiti
 	if Cargo.seal_broken(run,cargo[id]): cargo[id].seal_broken = true
 	boxes.erase(id)
 	run.narrative_flags[Cargo.CARGO] = cargo
+	Terms.fill_cash_offer(run,id,"Box",period)
 	run.change_bankroll(-price)
 	return "Bought sealed for $%d. Open it on your scratch mat or bring it home with a win." % price
 

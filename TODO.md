@@ -27,6 +27,8 @@
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
 
+- [x] Keep Vince’s purchase offers within the player’s cash and let a short buyer offer their entire bankroll once per item each set.
+
 - [x] Slide the bundle sleeve aside, flip it, and let the player open the collectible pocket attached to its back.
 
 - [x] Give bundle packs a hidden 1-in-15 all-foil draw and reveal the collectible from its envelope on the mat.

@@ -356,6 +356,7 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		ticket.erase("stand_stock")
 		ticket.purchase_cash = price
 		pocket(run, ticket)
+		Terms.fill_cash_offer(run,id,buyer,period)
 		run.change_bankroll(-price)
 	else:
 		ticket = take(run, id)

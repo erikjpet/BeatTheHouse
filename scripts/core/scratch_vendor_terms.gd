@@ -55,14 +55,27 @@ static func trip(run: RunState) -> int:
 static func at_table(run: RunState) -> bool:
 	return run != null and not run.is_terminal() and run.current_environment.get("archetype_id") == "small_underground_casino" and run.current_environment.get("current_layer_id") == "club"
 
-static func receipt(run: RunState, id: String, side: String, period: int) -> Dictionary:
+static func receipt(run: RunState, id: String, side: String, period: int, book_key := "offers") -> Dictionary:
 	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
 	if int(book.get("period", -1)) != period: return {}
-	return book.get("offers", {}).get(side + "/" + id, {})
+	return book.get(book_key, {}).get(side + "/" + id, {})
 
 static func price(run: RunState, id: String, side: String, period: int, listed: int) -> int:
+	var cash := receipt(run, id, side, period, "cash_offers")
+	if cash_price_stands(cash, listed):
+		return int(cash.price)
 	var deal := receipt(run,id,side,period)
 	return int(deal.price) if listed > 0 and int(deal.get("listed",-1)) == listed else listed
+
+
+static func cash_price_stands(cash: Dictionary, listed: int) -> bool:
+	return cash.get("accepted", false) and not cash.get("filled", false) and int(cash.listed) == listed
+
+
+static func fill_cash_offer(run: RunState, id: String, side: String, period: int) -> void:
+	var cash := receipt(run, id, side, period, "cash_offers")
+	if not cash.is_empty(): cash["filled"] = true
+
 
 static func proposed_price(run: RunState, side: String, listed: int, bold: bool) -> int:
 	var buying := side in ["Ask", "Box"]
@@ -96,9 +109,24 @@ static func counter(run: RunState, id: String, side: String, period: int, listed
 	return {"listed": listed, "price": price, "bold": bold, "stance": stance, "accepted": accepted}
 
 
-static func save_counter(run: RunState, id: String, side: String, period: int, deal: Dictionary) -> void:
+static func offer_all_cash(run: RunState, id: String, side: String, period: int, listed: int, asking: int, amount: int) -> void:
+	if side not in ["Ask", "Box"] or amount != run.bankroll or amount <= 0 or amount >= asking or listed <= 0:
+		return
+	if not receipt(run, id, side, period, "cash_offers").is_empty():
+		return
+	# One decision per item and market set, including after walking away or loading a save.
+	var rng := RngStream.new()
+	rng.configure(RunState.text_to_seed("%s/cash-offer/%d/%s/%s" % [run.seed_text, period, side, id]))
+	var fraction := float(amount) / asking
+	var odds := maxi(1, roundi(800 * fraction * fraction))
+	var accepted := rng.randi_range(0, 9999) < odds
+	save_counter(run, id, side, period, {"listed":listed, "price":amount, "accepted":accepted}, "cash_offers")
+
+
+static func save_counter(run: RunState, id: String, side: String, period: int, deal: Dictionary, book_key := "offers") -> void:
 	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
 	if int(book.get("period", -1)) != period:
 		book = {"period": period, "offers": {}}
-	book.offers[side + "/" + id] = deal
+	var offers: Dictionary = book.get_or_add(book_key, {})
+	offers[side + "/" + id] = deal
 	run.narrative_flags["scratch_negotiations"] = book

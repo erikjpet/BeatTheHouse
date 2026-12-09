@@ -257,6 +257,7 @@ func _run() -> void:
 	check(run.pending_talk_event("vince_swap_offer").is_empty() and not app.talk_dock.visible and run.bankroll==after_purchase,"An old paid receipt reopened Vince’s conversation or charged again")
 	var asset_key: String=app.meta_collection_service.Collectibles.instance_key(app.meta_collection_service.ticket_shelf().profile_namespace,box)
 	check(app.meta_collection_service.collectible_inventory(run).assets.any(func(r):return r.asset_id==asset_key and r.custody=="in_run"),"Bought wrapper missing its collectible identity")
+	test_cash_offers(app,run)
 	test_sealed_negotiation(app,run,box)
 	test_vince_cashier(app,run)
 	await test_trade_pile(app,run,box)
@@ -884,6 +885,91 @@ func test_case_exchange(original: RunState) -> void:
 	check(slot>=0 and layout.placing.slice(0,2)==[before[slot],ticket.copy_id] and layout.binder.has(before[slot]),"Vince did not sleeve the displaced copy before placing the new one")
 	for i in before.size():
 		if i!=slot: check(layout.glass[i]==before[i],"Restocking moved a neighboring print")
+
+
+func test_cash_offers(app, original: RunState) -> void:
+	var desk = app.ticket_desk
+	for example in ["decline", "ticket", "pack"]:
+		var run := RunState.new()
+		run.from_dict(original.to_dict())
+		app.run_state = run
+		run.narrative_flags.erase("scratch_negotiations")
+		run.narrative_flags.erase(Stock.Cargo.CARGO)
+		run.narrative_flags.erase(Trade.WALLET)
+		var side := "Box" if example == "pack" else "Ask"
+		var id: String = run.narrative_flags[Trade.BINDER].keys()[0]
+		if side == "Box":
+			for key: String in run.narrative_flags[Stock.BOXES]:
+				if run.narrative_flags[Stock.BOXES][key].product == "pack":
+					id = key
+					break
+		var period := 0
+		var listed := 0
+		# Find both answers in actual market windows of the same seeded run.
+		for window in 256:
+			if window > 0: run.game_clock_minutes += Trade.Market.SET_MINUTES
+			if Trade.Terms.trip(run) >= 0: continue
+			period = int(Trade.set_for(run).period)
+			listed = desk._quote(id,side,true)
+			run.bankroll = listed - 1
+			Trade.Terms.offer_all_cash(run,id,side,period,listed,listed,run.bankroll)
+			var sample := Trade.Terms.receipt(run,id,side,period,"cash_offers")
+			run.narrative_flags.erase("scratch_negotiations")
+			if sample.get("accepted") == (example != "decline"): break
+		desk.open_table()
+		desk._start_table_talk(id,side,"item")
+		var offer: String = app.talk_dock.option.choices[0].id
+		app._on_talk_dock_choice_requested("vince_swap_offer","haggle")
+		run.bankroll = 0
+		var unfunded: Dictionary = desk.haggle_option(run.pending_talk_event("vince_swap_offer"))
+		check(unfunded.choices.all(func(row):return row.id == "leave"), "Vince showed a player bid with an empty wallet")
+		app._on_talk_dock_choice_requested("vince_swap_offer",offer)
+		app._on_talk_dock_choice_requested("vince_swap_offer","bold")
+		check(Trade.Terms.receipt(run,id,side,period,"cash_offers").is_empty() and Trade.Terms.receipt(run,id,side,period).is_empty(), "A stale all-cash or unfunded normal offer reached Vince")
+		run.bankroll = listed - 1
+		app._refresh_talk_dock()
+		app._on_talk_dock_choice_requested("vince_swap_offer",offer)
+		var cash := Trade.Terms.receipt(run,id,side,period,"cash_offers")
+		check(cash.get("accepted") == (example != "decline") and run.bankroll == listed-1 and not desk.purchase_delivered(run,{"id":id,"side":side}), "Submitting cash should record an answer without buying")
+		if cash.is_empty(): break
+		var restored := RunState.new()
+		restored.from_dict(run.to_dict())
+		app.run_state = restored
+		run = restored
+		desk.open_table()
+		app._refresh_talk_dock()
+		app._on_talk_dock_choice_requested("vince_swap_offer",offer)
+		check(Trade.Terms.receipt(run,id,side,period,"cash_offers") == cash, "Continue or repeating the offer changed Vince’s answer")
+		if example == "decline":
+			check(desk._quote(id,side) == listed, "A refused offer changed the sticker")
+			check(app.talk_dock.option.choices.all(func(row):return row.id not in ["modest","bold"]), "Vince entertained a lower bid after declining the player's cash")
+			app._on_talk_dock_choice_requested("vince_swap_offer","leave")
+		else:
+			var pay: String = app.talk_dock.option.choices[0].id
+			check(pay == "trade/%s/%d/%d" % [side,period,run.bankroll], "Continue lost the agreed payment for %s (choice %s, sticker %d, live sticker %d)" % [side,pay,listed,desk._quote(id,side,true)])
+			run.bankroll -= 1
+			app._on_talk_dock_choice_requested("vince_swap_offer",pay)
+			check(not desk.purchase_delivered(run,{"id":id,"side":side}), "An accepted deal overspent the available cash")
+			run.bankroll += 1
+			app._refresh_talk_dock()
+			app._on_talk_dock_choice_requested("vince_swap_offer",pay)
+			app._on_talk_dock_choice_requested("vince_swap_offer",pay)
+			var delivered: bool = desk.purchase_delivered(run,{"id":id,"side":side})
+			check(run.bankroll == 0 and not run.is_terminal() and delivered, "Last-dollar %s purchase failed (choice %s, bankroll %d, status %s, delivered %s)" % [side,pay,run.bankroll,run.run_status,delivered])
+			if not delivered: break
+			check(Trade.Terms.price(run,id,side,period,listed) == listed, "A completed concession could be reused to buy the same item again")
+			var broke := RunState.new()
+			broke.from_dict(run.to_dict())
+			if side == "Box":
+				var opened := Stock.Cargo.open_product(app.meta_collection_service,broke,id,desk.resolver)
+				check(opened.get("ok",false) and opened.tickets.size()==2, "A zero-cash pack failed to open after Continue")
+			check(not broke.is_terminal() and not RunTerminalEvaluator.evaluate(broke).terminal, "Continue stranded an unresolved paid ticket")
+			var ticket: Dictionary = broke.narrative_flags[Trade.WALLET].values()[0]
+			Stock.shop_sale(broke,ticket.copy_id,Stock.Paper.Series.catalog(),true)
+			check(broke.bankroll > 0, "A zero-cash buyer could not recover by selling a ticket")
+		desk.close_table()
+	app.run_state = original
+	desk.open_table()
 
 
 func test_sealed_negotiation(app, original: RunState, id: String) -> void:

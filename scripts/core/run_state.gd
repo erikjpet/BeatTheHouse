@@ -18427,6 +18427,14 @@ static func _scratch_ticket_is_unresolved(ticket: Dictionary) -> bool:
 
 
 func _scratch_ticket_has_pending_resolution() -> bool:
+	# Vince delivers to the wallet and cargo before debiting the last dollar.
+	# Opening a wrapper replaces it with child packs or unresolved tickets.
+	for ticket: Dictionary in narrative_flags.get(ScratchTicketWallet.POCKET, {}).values():
+		if not str(ticket.get("id", "")).is_empty() and not ScratchTicketWallet.spent(ticket):
+			return true
+	for wrapper: Dictionary in narrative_flags.get("sealed_container_cargo", {}).values():
+		if wrapper.get("product", "") in ["pack", "bundle", "booster"]:
+			return true
 	# Portable player state supersedes stale venue fields, including an
 	# explicitly empty player tray. Older saves retain the machine fallback.
 	var player_state := portable_ticket_state("scratch_tickets", current_environment)

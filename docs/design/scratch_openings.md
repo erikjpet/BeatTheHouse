@@ -31,6 +31,8 @@ A sealed wrapper uses the average quote of its possible titles and its published
 
 A booster box passes through a quarter of its underlying basket’s move and receives the full daily appreciation. A deep selloff can still take it below opening. Vince ordinarily sells for 3% above market and buys for 3% below, rounded to whole dollars. Around a $100 mark, holding through four steady game days covers both sides of the trade. A weaker set, travel fares or a poorly timed purchase can extend that wait. Haggling can narrow the spread further. Existing runs keep their earlier history and adopt the slower market at the next quarter-hour auction.
 
+When the player is short of Vince’s asking price, **Offer all** puts their remaining cash on the table. Vince hears one such offer per item per market set. At half his price the chance is 2%. It approaches 8% just below his price. Walking away or reloading preserves his answer. The player confirms an accepted price before any money changes hands. An unopened ticket product or unresolved ticket in the wallet keeps a zero-cash run playable so the player can open, redeem or resell it.
+
 ## Sound on the scratch mat
 
 Players hear this mix when they open a pack, bundle or booster on the wallet or home shelf mat. The vending cabinet and the mat also play the recorded scratch texture as coating comes off. In a run, the return phrase compares the revealed paper's estimated dollar value with the recorded purchase price. At home, a purchase from Sal is priced in gold and its return resolves when the prizes are known. A package with no recorded price still gets its material and pull sounds.

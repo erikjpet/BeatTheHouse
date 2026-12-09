@@ -1216,6 +1216,15 @@ func _sale_choice(id: String, side: String) -> Dictionary:
 	return _response("trade/%s/%d/%d" % [side,period,price], label, not buying or host.run_state.bankroll >= price)
 
 
+func _all_cash_choice(c: Dictionary, period: int, listed: int, asking: int) -> Dictionary:
+	var run: RunState = host.run_state
+	if c.side not in ["Ask", "Box"] or run.bankroll <= 0 or run.bankroll >= asking:
+		return {}
+	if not Trade.Terms.receipt(run, c.id, c.side, period, "cash_offers").is_empty():
+		return {}
+	return _response("all_cash/%d/%d/%d/%d/%s" % [period, listed, asking, run.bankroll, c.id], "Offer all $%d · long shot" % run.bankroll)
+
+
 func _browse_option(c: Dictionary) -> Dictionary:
 	var run: RunState = host.run_state
 	var choices: Array = []
@@ -1305,7 +1314,10 @@ func _browse_option(c: Dictionary) -> Dictionary:
 				if c.side in ["Ask","Box"]:
 					if dollars > run.bankroll: summary += " You’re $%d short." % (dollars-run.bankroll)
 					summary += " Open it on the scratch mat in your inventory, or keep it sealed to trade." if c.side=="Box" else " Shops pay face value while it’s untouched."
-				choices.append(offer)
+				var cash_choice := {}
+				if not selling and not offer.enabled:
+					cash_choice = _all_cash_choice(c, int(Trade.set_for(run).period), _quote(c.id,c.side,true), dollars)
+				choices.append(offer if cash_choice.is_empty() else cash_choice)
 				if c.side != "Cargo" or Collection.PRODUCTS.has(run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(c.id,{}).get("product","")):
 					if not selling:
 						var live := _live_offer(c)
@@ -1328,18 +1340,34 @@ func haggle_option(entry: Dictionary) -> Dictionary:
 	if not live.is_empty():
 		var quoted := int(live.listed)
 		var prior := Trade.Terms.receipt(run, c.id, c.side, live.period)
+		var cash := Trade.Terms.receipt(run, c.id, c.side, live.period, "cash_offers")
+		var buying: bool = c.side in ["Ask", "Box"]
 		var style := str(c.get("offer_style", ""))
 		if style.is_empty() and not prior.is_empty(): style = "bold" if prior.get("bold", false) else "modest"
-		if style.is_empty():
+		if Trade.Terms.cash_price_stands(cash, quoted):
+			quoted = int(cash.price)
+			summary = "All right. I’ll take your $%d." % quoted
+			choices.append(_sale_choice(c.id, c.side))
+		elif style.is_empty():
 			summary = "I’m asking $%d." % live.listed if c.side in ["Ask","Box"] else "I can give you $%d for yours." % live.listed
 			for bold: bool in [false, true]:
 				var proposed := Trade.Terms.proposed_price(run, c.side, live.listed, bold)
+				if buying and (proposed > run.bankroll or (proposed == run.bankroll and proposed < quoted)):
+					continue
+				if not cash.is_empty() and not cash.accepted and proposed <= int(cash.price):
+					continue
 				choices.append({"id":"bold" if bold else "modest", "label":"Push for $%d" % proposed if bold else "Suggest $%d" % proposed, "enabled":true})
 		else:
 			var deal := Trade.Terms.counter(run, c.id, c.side, live.period, live.listed, style == "bold", live.move, live.marked)
 			quoted = int(deal.price)
 			summary = "The price is $%d now." % deal.price if deal.price > live.listed and c.side in ["Ask","Box"] else "We can do $%d." % deal.price if deal.accepted else "I’m staying at $%d." % deal.price
 			choices.append({"id":"deal/%d" % deal.price, "label":"Take $%d" % deal.price if c.side in ["Vince","Cargo"] else "Pay $%d" % deal.price, "enabled":c.side in ["Vince","Cargo"] or run.bankroll >= int(deal.price)})
+		var cash_choice := _all_cash_choice(c, live.period, live.listed, quoted)
+		if not cash_choice.is_empty(): choices.append(cash_choice)
+		if not cash.is_empty() and not cash.accepted:
+			summary = "I’ll pass on $%d. " % cash.price + summary
+		elif buying and run.bankroll <= 0:
+			summary += " Come back when you’ve got cash to offer."
 		var paid := int(c.get("print_info", {}).get("purchase_cash", -1))
 		if c.side in ["Vince", "Cargo"]:
 			sell_price = quoted
@@ -1401,6 +1429,12 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		return
 	if choice.begins_with("cash/"):
 		_finish_trade(run,c,Trade.cash_with_vince(run,choice.get_slice("/",1)))
+		return
+	if choice.begins_with("all_cash/"):
+		# The refreshed choice above binds this click to its displayed price, window and bankroll.
+		Trade.Terms.offer_all_cash(run, c.id, c.side, int(choice.get_slice("/",1)),
+			int(choice.get_slice("/",2)), int(choice.get_slice("/",3)), int(choice.get_slice("/",4)))
+		_change_topic(run, "haggle")
 		return
 	if choice in ["stand", "redeem", "buyers", "item", "details", "visitors", "haggle"]:
 		_change_topic(run,choice)
