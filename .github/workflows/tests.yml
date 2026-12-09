@@ -73,6 +73,15 @@ jobs:
           check(photos == 3, "Bundle lift did not run through pickup, travel and drop")
           check(game_canvas.state.scratch_dispense_events[0].slot == 10, "Bundle moved from the wrong bay")
           await create_timer(0.6).timeout
+          for bay in range(7, 10):
+              var pending: Dictionary = game_canvas.state.scratch_stock[bay]
+              var at: Vector2 = game_canvas.local_position_for_surface_action("scratch_buy", bay)
+              check(at.x >= 0, "Pack bay missing")
+              game_canvas._activate_surface_at_position(at, false)
+              await process_frame
+              var receipt: Dictionary = game_canvas.state.scratch_dispense_events[0]
+              check(receipt.slot == bay and receipt.ticket.product == "pack" and receipt.ticket.series == pending.series and receipt.ticket.edition == pending.edition, "Incorrect package picked by the arm")
+              await create_timer(1.65).timeout
           var tap = game_canvas.local_position_for_surface_action("scratch_buy", 101)
           check(tap.x >= 0, "Bulk control missing on run display")
           if tap.x >= 0:
