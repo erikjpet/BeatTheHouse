@@ -65,6 +65,10 @@ var to_bus: Button
 var rourke_real_run_button: Button
 var gold_real_run_button: Button
 var real_run_status: Label
+var real_run_tab: Button
+var real_run_panel: Control
+var scenario_title: Label
+var scenario_scroll: ScrollContainer
 var scenario_list := VBoxContainer.new()
 var no_specials: Label
 var scenario_model: OptionButton
@@ -148,29 +152,45 @@ func _build_timetable() -> void:
 	to_bus.add_theme_color_override("font_color", INK)
 	to_bus.pressed.connect(_take_ticket)
 
-	_label(timetable, Rect2(696, 12, 285, 38), "Choose a scenario", 23, PRINT)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	timetable.add_child(scroll)
-	_place(scroll, Rect2(696, 56, 285, 245))
+	scenario_title = _label(timetable, Rect2(695, 12, 150, 38), "Scenarios", 22, PRINT)
+	real_run_tab = _button(timetable, Rect2(847, 11, 134, 40), "Real Run Starts", 15)
+	real_run_tab.pressed.connect(func() -> void: _show_real_run_starts(not real_run_panel.visible, true))
+	scenario_scroll = ScrollContainer.new()
+	scenario_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scenario_scroll.follow_focus = true
+	timetable.add_child(scenario_scroll)
+	_place(scenario_scroll, Rect2(696, 56, 285, 422))
 	scenario_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scenario_list.add_theme_constant_override("separation", 3)
-	scroll.add_child(scenario_list)
+	scenario_scroll.add_child(scenario_list)
 	no_specials = _label(scenario_list, Rect2(), "This stop has no named scenarios.", 16, PRINT)
 	no_specials.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	no_specials.custom_minimum_size.y = 52
 
-	_label(timetable, Rect2(696, 310, 285, 31), "Real Run Starts", 22, PRINT)
-	rourke_real_run_button = _button(timetable, Rect2(701, 346, 274, 44), "Rourke’s table · $100 cash", 17)
-	gold_real_run_button = _button(timetable, Rect2(701, 397, 274, 44), "Cage · Gold Card ready", 17)
+	real_run_panel = Control.new()
+	timetable.add_child(real_run_panel)
+	_place(real_run_panel, Rect2(696, 56, 285, 422))
+	rourke_real_run_button = _button(real_run_panel, Rect2(5, 12, 274, 53), "Rourke’s table · $100 cash", 19)
+	gold_real_run_button = _button(real_run_panel, Rect2(5, 143, 274, 53), "Cage · Gold Card ready", 19)
 	rourke_real_run_button.pressed.connect(func() -> void: real_run_requested.emit(RunGenerator.REAL_RUN_ROURKE))
 	gold_real_run_button.pressed.connect(func() -> void: real_run_requested.emit(RunGenerator.REAL_RUN_GOLD))
-	rourke_real_run_button.tooltip_text = "Sit down at hand one in the Back Room with $100 in your wallet."
-	gold_real_run_button.tooltip_text = "Start at the Cage with Linda’s Gold Players Card review ready."
-	real_run_status = _label(timetable, Rect2(697, 445, 281, 43), "", 14, PRINT)
+	var rourke_hint := _label(real_run_panel, Rect2(10, 75, 265, 52), "Start at the first Deal in the Back Room.", 17, PRINT)
+	rourke_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var gold_hint := _label(real_run_panel, Rect2(10, 206, 265, 56), "Start at the Cage with Linda’s Gold Players Card review ready.", 17, PRINT)
+	gold_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	real_run_status = _label(real_run_panel, Rect2(10, 282, 265, 85), "", 16, PRINT)
 	real_run_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	set_real_run_status()
+	_show_real_run_starts(false)
+
+
+func _show_real_run_starts(show_starts: bool, take_focus: bool = false) -> void:
+	real_run_panel.visible = show_starts
+	scenario_scroll.visible = not show_starts
+	scenario_title.text = "Real Run Starts" if show_starts else "Scenarios"
+	real_run_tab.text = "Practice" if show_starts else "Real Run Starts"
+	if take_focus and show_starts and not rourke_real_run_button.disabled:
+		rourke_real_run_button.grab_focus()
 
 
 func set_real_run_status(message: String = "Uses the regular Resume Slot.", preparing: bool = false) -> void:
@@ -288,6 +308,7 @@ func _set_view(next: View, take_focus: bool = true) -> void:
 	var target: Control
 	match view:
 		View.TIMETABLE:
+			_show_real_run_starts(false)
 			page = maxi(selected_stop, 0) / PER_PAGE
 			_display_page()
 			target = stops.get_child(selected_stop) if selected_stop >= 0 else step_back

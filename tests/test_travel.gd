@@ -491,6 +491,7 @@ func _check_environment_real_run_starts(app) -> String:
 	app.open_environment_test_menu()
 	var station: NightBusSelector = app.environment_test_menu
 	station.timetable_hit.pressed.emit()
+	station.real_run_tab.pressed.emit()
 	station.rourke_real_run_button.pressed.emit()
 	if not app.new_run_confirmation.visible or app.run_state != original:
 		return "A real-run start did not wait for the existing Resume Slot replacement confirmation."
@@ -524,6 +525,7 @@ func _check_environment_real_run_starts(app) -> String:
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
 	station.timetable_hit.pressed.emit()
+	station.real_run_tab.pressed.emit()
 	station.gold_real_run_button.pressed.emit()
 	app._confirm_new_run_start()
 	for _step in range(600):
