@@ -4,6 +4,7 @@ extends GameModule
 # Production casino/street Craps host. It owns table persistence, sealed action
 # routing, surface interaction, rituals, advantage play, and rules projection.
 
+const Practice := preload("res://scripts/games/craps/craps_practice_table.gd")
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
 const CrapsSurfaceViewModelScript := preload("res://scripts/games/craps/craps_surface_view_model.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -13,6 +14,12 @@ const THROW_ACTION := "craps_throw"
 const THROW_REGION := Rect2(260, 112, 330, 142)
 const THROW_MIN_DISTANCE := 34.0
 const THROW_MAX_DISTANCE := 360.0
+
+
+static func is_table_practice(environment: Dictionary) -> bool:
+	var flags: Dictionary = JsonCoerceScript._copy_dict(environment.get("local_narrative_flags", {}))
+	return environment.get("id", "") == "practice_craps" and bool(flags.get("practice_session", false)) \
+		and bool(flags.get("craps_table_practice", false))
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -294,6 +301,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			"state_sync": {"method": "craps_table_state", "roll_animation_channel": ROLL_CHANNEL},
 		}),
 	})
+	if not street and is_table_practice(environment):
+		spec["craps_table_practice"] = Practice.view(table, spec, ui_state, run_state.suspicion_level() if run_state != null else 0)
 	if street:
 		spec["craps_variant"] = "street_craps"
 		spec["street_presentation"] = str(_street_config().get("presentation", "street_circle"))
@@ -314,6 +323,10 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 	TableGameVisualsScript.draw_room(surface, state, str(state.get("table_name", "CRAPS")), "FULL TABLE CRAPS", room_note)
 	TableGameVisualsScript.draw_table(surface)
 	_draw_idle_rail_motion(surface)
+	if state.has("craps_table_practice"):
+		_draw_practice_table(surface, state)
+		surface.surface_end_design_space()
+		return true
 	_draw_casino_ritual_cast(surface, state)
 	_draw_bet_page_tabs(surface, state)
 	_draw_targets(surface, state)
@@ -324,6 +337,18 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 	_draw_controls(surface, state)
 	surface.surface_end_design_space()
 	return true
+
+
+func _draw_practice_table(surface, state: Dictionary) -> void:
+	var practice: Dictionary = state.craps_table_practice
+	Practice.draw_rail(surface, state)
+	if practice.quick:
+		_draw_bet_page_tabs(surface, state, true)
+		_draw_targets(surface, state, true)
+	else:
+		Practice.draw_first_hand(surface, state)
+	Practice.draw_panel(surface, state)
+	Practice.draw_controls(surface, state)
 
 
 func surface_motion_signature(surface, _surface_state: Dictionary) -> Dictionary:
@@ -347,6 +372,10 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	var now_msec := GameModule.deterministic_time_msec(run_state, session)
 	var roll_duration := int(_config().get("roll_animation_duration_msec", 0))
 	var roll_active := int(last_roll.get("resolved_at_msec", 0)) > 0 and now_msec >= int(last_roll.get("resolved_at_msec", 0)) and now_msec < int(last_roll.get("resolved_at_msec", 0)) + roll_duration
+	if is_table_practice(environment) and surface_action.begins_with("craps_practice_"):
+		if roll_active:
+			return _message_command(session, "Wait for the dice to settle.")
+		return _practice_action(surface_action, index, session, run_state, table, pending)
 	if roll_active and surface_action in ["craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
 	var warning_reason := _street_disperse_reason(run_state, environment, 0) if street else ""
@@ -483,6 +512,9 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			# pointer throws use the same action id and settlement path.
 			if not _can_roll(table, pending):
 				return _message_command(session, "Back Pass or Don't Pass to shoot, or choose PASS DICE.")
+			session.erase("craps_practice_gear")
+			session.erase("craps_practice_actor")
+			session.erase("craps_practice_waited")
 			session["craps_ritual_phase"] = "aiming_throw"
 			return _throw_resolve_command(session, pending)
 		"craps_setting":
@@ -492,6 +524,52 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				return _message_command(session, "Nobody in this circle lets a second pair near the brick.")
 			return _timing_command("switching", session, run_state, table, environment)
 	return {"handled": false}
+
+
+func _practice_action(action: String, index: int, session: Dictionary, run: RunState, table: Dictionary, pending: Dictionary) -> Dictionary:
+	match action:
+		"craps_practice_talk":
+			var actors := Practice.actors(table, _current_shooter(table))
+			if index >= 0 and index < actors.size():
+				session["craps_practice_actor"] = actors[index].id
+				session.erase("craps_practice_gear")
+		"craps_practice_close":
+			session.erase("craps_practice_actor")
+			session.erase("craps_practice_gear")
+		"craps_practice_bets":
+			session["craps_practice_quick"] = not bool(session.get("craps_practice_quick", false))
+			session["craps_bet_page"] = "line"
+			session.erase("craps_practice_actor")
+			session.erase("craps_practice_gear")
+		"craps_practice_gear":
+			session.erase("craps_practice_actor")
+			session["craps_practice_gear"] = "kit"
+		"craps_practice_prepare":
+			if session.get("craps_practice_gear", "") != "kit" or not _switching_available(run):
+				return _message_command(session, "The switch requires Dice Calipers and a False-Bottom Cup.")
+			if _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
+				return _message_command(session, "Get the dice and back a line bet to prepare the switch.")
+			session["craps_practice_gear"] = "ready"
+		"craps_practice_wait":
+			if session.get("craps_practice_gear", "") != "ready" or not Practice.watched(table, session):
+				return _message_command(session, "The dealer is calling the bets. The window is open.")
+			session["craps_practice_waited"] = true
+		"craps_practice_commit":
+			if session.get("craps_practice_gear", "") != "ready" or not _switching_available(run) \
+					or _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
+				return _message_command(session, "Prepare an eligible switch on your throw first.")
+			session["craps_switching_challenge"] = {"skill_grade": "miss" if Practice.watched(table, session) else "good"}
+			session.erase("craps_practice_gear")
+			session.erase("craps_practice_waited")
+			session["craps_pending_bets"] = pending
+			return GameModule.surface_command({
+				"ui_state": session, "action_id": "dice_switching", "action_kind": "cheat",
+				"resolve": true, "preserve_surface_ui_state": true, "skip_stake_validation": pending.is_empty(),
+				"set_stake": CrapsRulesScript.pending_wager_total(pending),
+			})
+		_:
+			return {"handled": false}
+	return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 
 
 func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
@@ -676,6 +754,9 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"bet_results": _dictionary_array(settlement.get("bet_results", [])),
 		"action_id": action_id,
 		"skill_grade": str(cheat.get("skill_grade", "")),
+		"skill_outcome": str(cheat.get("skill_outcome", "")),
+		"cheat_heat": suspicion_delta,
+		"cheat_bias_applied": bool(roll.get("setting_bias_applied", false)),
 	}
 	_update_environment_table(environment, table)
 
@@ -767,7 +848,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	result["craps_hot_shooter_streak"] = int(table.get("hot_shooter_streak", 0))
 	result["craps_shooter"] = _current_shooter(table)
 	result["craps_npc_bets"] = _dictionary_array(table.get("npc_bets", []))
-	if not chatter_request.is_empty():
+	if not chatter_request.is_empty() and not is_table_practice(environment):
 		result["craps_table_talk_request"] = chatter_request.duplicate(true)
 	result["craps_public_facts"] = _public_craps_facts(table, settlement, bankroll_delta, action_id, post_disperse_reason)
 	result["craps_ritual_receipt"] = "craps.ritual.%d" % int(table.get("ritual_sequence", 0))
@@ -1005,7 +1086,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			"display_name": "Street Craps",
 			"environment_prop": "street_craps_circle",
 			"status_label": status_label,
-			"status_detail": "Cash returned; gone for tonight" if dispersed else "$%d-$%d · Pass / Don't Pass" % [int(table.get("table_minimum", 0)), int(table.get("table_maximum", 0))],
+			"status_detail": "Cash returned; gone for tonight" if dispersed else "$%d-$%d Â· Pass / Don't Pass" % [int(table.get("table_minimum", 0)), int(table.get("table_maximum", 0))],
 			"active": not dispersed,
 			"runtime_state": {
 				"active": dispersed,
@@ -2133,7 +2214,7 @@ func _draw_street_controls(surface, state: Dictionary) -> void:
 			surface.surface_add_exact_hit(rect, str(action.get("id", "")))
 
 
-func _draw_targets(surface, state: Dictionary) -> void:
+func _draw_targets(surface, state: Dictionary, focusable := false) -> void:
 	var targets := _array(state.get("bet_targets", []))
 	var pending := _dict(state.get("craps_pending_bets", {}))
 	var page := str(state.get("bet_page", "line"))
@@ -2150,22 +2231,28 @@ func _draw_targets(surface, state: Dictionary) -> void:
 		surface.surface_label_centered(str(target.get("label", "BET")), Rect2(rect.position + Vector2(2, 3), Vector2(rect.size.x - 4, rect.size.y - 16)), 10, accent)
 		surface.surface_label_centered(str(target.get("payout", "")), Rect2(rect.position + Vector2(2, rect.size.y - 15), Vector2(rect.size.x - 4, 11)), 7, Color("#d1dfd7"))
 		if enabled:
-			surface.surface_add_exact_hit(rect, "craps_bet", index)
+			if focusable:
+				surface.surface_add_focusable_hit(rect, "craps_bet", index)
+			else:
+				surface.surface_add_exact_hit(rect, "craps_bet", index)
 	_draw_npc_bet_chips(surface, state, targets, page)
 
 
-func _draw_bet_page_tabs(surface, state: Dictionary) -> void:
+func _draw_bet_page_tabs(surface, state: Dictionary, focusable := false) -> void:
 	var pages := ["line", "numbers", "props", "odds"]
 	var selected := str(state.get("bet_page", "line"))
 	for index in range(pages.size()):
 		var page := str(pages[index])
-		var rect := Rect2(86 + index * 132, 96, 124, 28)
+		var rect := Rect2(86 + index * 132, 106 if focusable else 96, 124, 28)
 		var active := page == selected
 		surface.draw_rect(rect, Color("#9a6d2a") if active else Color("#172e29"))
 		surface.draw_rect(rect, Color("#fff0bd") if active else Color("#6f9588"), false, 1.0)
 		surface.surface_label_centered(page.to_upper(), rect, 10, Color("#fff5d2"))
 		if not bool(state.get("interaction_locked", false)):
-			surface.surface_add_exact_hit(rect, "craps_bet_page", index)
+			if focusable:
+				surface.surface_add_focusable_hit(rect, "craps_bet_page", index)
+			else:
+				surface.surface_add_exact_hit(rect, "craps_bet_page", index)
 
 
 func _draw_npc_bet_chips(surface, state: Dictionary, targets: Array, page: String) -> void:
@@ -2305,7 +2392,7 @@ func _draw_history(surface, state: Dictionary) -> void:
 		var row: Dictionary = rows[index]
 		var dice := _array(row.get("dice", []))
 		if dice.size() == 2:
-			surface.surface_label_centered("%d  ·  %d + %d" % [int(row.get("total", 0)), int(dice[0]), int(dice[1])], Rect2(780, 82 + index * 22, 100, 18), 9, Color("#d1dfd7"))
+			surface.surface_label_centered("%d  Â·  %d + %d" % [int(row.get("total", 0)), int(dice[0]), int(dice[1])], Rect2(780, 82 + index * 22, 100, 18), 9, Color("#d1dfd7"))
 
 
 func _draw_working_bets(surface, state: Dictionary) -> void:

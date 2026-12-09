@@ -5110,6 +5110,8 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 func _apply_closing_time_action_boundary(_source: String) -> bool:
 	if run_state == null or library == null or run_state.current_environment.is_empty():
 		return false
+	if dev_game_test_mode and CrapsGame.is_table_practice(run_state.current_environment):
+		return false
 	var current_archetype := _current_environment_archetype()
 	var open_status := _environment_open_status(current_archetype)
 	var closing_matches_current := _closing_time_state_matches_current_environment()
@@ -5156,6 +5158,8 @@ func _apply_closing_time_action_boundary(_source: String) -> bool:
 
 func _apply_closing_time_clock_boundary() -> bool:
 	if run_state == null or library == null or run_state.current_environment.is_empty():
+		return false
+	if dev_game_test_mode and CrapsGame.is_table_practice(run_state.current_environment):
 		return false
 	var open_status := _environment_open_status(_current_environment_archetype())
 	var closing_matches_current := _closing_time_state_matches_current_environment()
@@ -23156,6 +23160,10 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 
 func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 	if run_state == null:
+		return
+	if game_id == "craps" and CrapsGame.is_table_practice(environment):
+		run_state.inventory.append_array(["dice_calipers", "false_bottom_cup", "mags_loaded_dice"])
+		run_state.invalidate_inventory_effect_cache()
 		return
 	var states := JsonCoerceScript._copy_dict(environment.get("game_states", {}))
 	var table := JsonCoerceScript._copy_dict(states.get(game_id, {}))

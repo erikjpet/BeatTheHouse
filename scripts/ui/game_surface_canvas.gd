@@ -1124,13 +1124,13 @@ func _gui_input(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
 		accept_event()
 		return
-	if event is InputEventJoypadMotion and bool(state.get("boss_duel_active", false)) and _handle_surface_button_input(event):
+	if event is InputEventJoypadMotion and (state.has("craps_table_practice") or bool(state.get("boss_duel_active", false))) and _handle_surface_button_input(event):
 		accept_event()
 		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		if event is InputEventKey and (event as InputEventKey).echo:
 			return
-		if bool(state.get("boss_duel_active", false)) and _handle_surface_button_input(event):
+		if (state.has("craps_table_practice") or bool(state.get("boss_duel_active", false))) and _handle_surface_button_input(event):
 			accept_event()
 			return
 		if event.is_action_pressed("ui_accept"):

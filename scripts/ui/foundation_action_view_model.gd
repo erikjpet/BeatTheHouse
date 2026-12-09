@@ -499,6 +499,8 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 	var environment_overrides = JsonCoerceScript._copy_dict(overrides.get("environment", {}))
 	if not environment_overrides.is_empty():
 		host._deep_merge_dict(environment, environment_overrides)
+	if game_id == "craps" and variant_id.is_empty():
+		environment.local_narrative_flags.craps_table_practice = true
 	if game_id == "slot":
 		# Its six cabinets need their own exact placement authority; the ordinary
 		# casino has fewer free slots and must retain its saved geometry hashes.
