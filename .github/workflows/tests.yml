@@ -35,7 +35,7 @@ jobs:
           p = Path('tests/test_sal_ticket_stock.gd')
           s = p.read_text()
           t = chr(9)*3
-          pause = t + "await process_frame\n"+t+"await RenderingServer.frame_post_draw\n"
+          pause = t + "await create_timer(0.55).timeout\n" + t + "await process_frame\n"+t+"await RenderingServer.frame_post_draw\n"
           capture = t + 'root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("%s.png"))\n'
           def click(action, idx):
               return t + 'cabinet._activate_surface_at_position(cabinet.local_position_for_surface_action("' + action + '", ' + idx + '), false)'
@@ -43,6 +43,25 @@ jobs:
           cash = t + 'cabinet.surface_action.emit("cash_in_tickets", 0, false)'
           s = s.replace(buy, pause + capture % "pawn-cabinet" + click("scratch_buy", "int(offer_row.slot)"))
           s = s.replace(cash, pause + capture % "cash-winners" + click("cash_in_tickets", "0"), 1)
+          run_view = """
+          app.close_game_test_menu()
+          app.test_game = "scratch_tickets"
+          check(app.start_game_test_session("scratch_tickets").get("ok", false), "Cannot open a run cabinet")
+          var game_canvas = app.game_surface_canvas
+          await create_timer(0.8).timeout
+          await RenderingServer.frame_post_draw
+          root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("run-cabinet.png"))
+          var tap = game_canvas.local_position_for_surface_action("scratch_buy", 101)
+          check(tap.x >= 0, "Bulk control missing on run display")
+          if tap.x >= 0:
+              var funds: int = app.run_state.bankroll
+              var price: int = game_canvas.state.scratch_stock[1].price
+              game_canvas._activate_surface_at_position(tap, false)
+              await process_frame
+              check(app.run_state.bankroll == funds - 2 * price, "Bulk button did not dispense the selected quantity")
+          """
+          run_view = chr(10).join(chr(9) + line.replace("    ", chr(9)) for line in run_view.strip().splitlines())
+          s = s.replace(chr(9) + "app.free()", run_view + chr(10) + chr(9) + "app.free()")
           p.write_text(s)
           PY
           export BTH_CABINET_VIEWS="$RUNNER_TEMP/cabinet-views"
