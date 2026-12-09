@@ -67,7 +67,6 @@ func _render() -> void:
 	for finish: bool in [false, true]:
 		var leaf := VBoxContainer.new()
 		leaf.mouse_filter = MOUSE_FILTER_IGNORE
-		book.add_child(leaf)
 		leaves.append(leaf)
 		var original := titles.any(func(t): return shelf.discoveries.has(Paper.slot_key(t,"Original",finish)))
 		if original: max_rows = 4

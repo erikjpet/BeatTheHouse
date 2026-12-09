@@ -22,6 +22,7 @@ var cover_width := 0.0
 var cover_raise := 0.0
 var sheet := Node2D.new()
 var fixed_page := Node2D.new()
+var standard_page := Node2D.new()
 var board := Node2D.new()
 var hardware := Node2D.new()
 var folio: StyleBoxFlat
@@ -39,9 +40,11 @@ func _ready() -> void:
 	add_child(fixed_page)
 	add_child(board)
 	add_child(sheet)
+	add_child(standard_page)
 	add_child(hardware)
 	fixed_page.z_index = 1
 	sheet.z_index = 4
+	standard_page.z_index = 5
 	hardware.z_index = 8
 	board.draw.connect(_draw_cover)
 	sheet.draw.connect(_draw_sheet)
@@ -51,19 +54,15 @@ func _ready() -> void:
 
 func set_pages(standard: Control, foil: Control) -> void:
 	pages.assign([standard,foil])
-	_place_pages()
+	standard_page.add_child(standard)
+	fixed_page.add_child(foil)
+	_layout()
 
 
 func set_single_page(enabled: bool, foil: bool) -> void:
+	if single_page == enabled and compact_foil == foil: return
 	single_page = enabled
 	compact_foil = foil
-	_place_pages()
-
-
-func _place_pages() -> void:
-	for i in pages.size():
-		var layer := sheet if i==0 and not single_page else fixed_page
-		if pages[i].get_parent() != layer: pages[i].reparent(layer,false)
 	_layout()
 
 
@@ -116,6 +115,8 @@ func _set_open(value: float) -> void:
 	var tilt := sheet_raise/extent.x if sheet_width < 0 else -sheet_raise/extent.x
 	var origin := hinge+Vector2(sheet_width,-sheet_raise) if sheet_width < 0 else hinge
 	sheet.transform = Transform2D(Vector2(span/extent.x,tilt),Vector2.DOWN,origin)
+	standard_page.z_index = 1 if single_page else 5
+	standard_page.transform = Transform2D(0,hinge) if single_page else sheet.transform
 	hardware.position = hinge
 	var stationary := openness >= 1.0
 	if not pages.is_empty():
