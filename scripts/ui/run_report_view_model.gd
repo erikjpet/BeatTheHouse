@@ -96,6 +96,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 	var report_map := build_report_map_snapshot(JsonCoerceScript._copy_dict(run_data.get("world_map", {})), timeline)
 	return {
 		"outcome": outcome,
+		"closing_cash": int(run_data.get("bankroll", 0)),
 		"score": {
 			"money_put_to_work": int(score.get("base_spending", 0)),
 			"winner_bonus": maxi(1, int(score.get("multiplier", 1))),

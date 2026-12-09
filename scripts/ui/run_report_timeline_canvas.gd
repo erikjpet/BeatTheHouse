@@ -6,6 +6,7 @@ extends Control
 
 signal seek_requested(progress: float)
 
+
 const BAND_COLORS := [
 	Color("#245b78"), Color("#70406f"), Color("#6b5524"),
 	Color("#28614f"), Color("#573f7d"), Color("#75402e"),
@@ -35,7 +36,12 @@ func set_replay_progress(progress: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		seek_requested.emit(clampf(replay_progress+(-0.05 if event.is_action_pressed("ui_left") else 0.05),0,1))
+		accept_event()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed: grab_focus()
 		dragging = event.pressed
 		_seek_from_x(event.position.x)
 		accept_event()
@@ -51,11 +57,14 @@ func _seek_from_x(local_x: float) -> void:
 
 func _draw() -> void:
 	var graph := _graph_rect()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#080b18"))
-	draw_line(Vector2(graph.position.x, graph.position.y), Vector2(graph.end.x, graph.position.y), Color("#ff6eb4", 0.72), 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(graph.position.x + 3.0, graph.position.y + 11.0), "CAPTURE 100", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#ff9bc7"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#ecdbb8"))
+	draw_line(Vector2(graph.position.x, graph.position.y), Vector2(graph.end.x, graph.position.y), Color("#814857", 0.72), 1.0)
+	draw_string(ThemeDB.fallback_font, Vector2(graph.position.x + 3.0, graph.position.y + 11.0), "CAPTURE 100", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#704251"))
+	for level in [0.25,0.5,0.75]:
+		var y := graph.position.y+graph.size.y*float(level)
+		draw_dashed_line(Vector2(graph.position.x,y),Vector2(graph.end.x,y),Color("#bda889"),1,4)
 	if heat_points.size() >= 2:
-		draw_polyline(heat_points, Color("#ffb32d"), 3.0, true)
+		draw_polyline(heat_points, Color("#8d3f45"), 3.0, true)
 	var band_rect := Rect2(graph.position.x, graph.end.y + 4.0, graph.size.x, maxf(12.0, size.y - graph.end.y - 7.0))
 	for value in environment_bands:
 		if typeof(value) != TYPE_DICTIONARY:
@@ -67,11 +76,12 @@ func _draw() -> void:
 		var color: Color = BAND_COLORS[int(band.get("color_index", 0)) % BAND_COLORS.size()]
 		draw_rect(rect, color)
 		if rect.size.x >= 70.0:
-			draw_string(ThemeDB.fallback_font, rect.position + Vector2(3.0, rect.size.y - 3.0), str(band.get("label", "Venue")).left(16), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 6.0, 9, Color("#d8e8ea"))
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(3.0, rect.size.y - 3.0), str(band.get("label", "Venue")).left(16), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 6.0, 9, Color("#fff0cf"))
 	var cursor_x := graph.position.x + replay_progress * graph.size.x
-	draw_line(Vector2(cursor_x, graph.position.y), Vector2(cursor_x, band_rect.end.y), Color("#00f5ff"), 2.0)
-	draw_circle(Vector2(cursor_x, graph.position.y + 4.0), 4.0, Color("#00f5ff"))
-	draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), Color("#2ee9ff", 0.28), false, 1.0)
+	draw_line(Vector2(cursor_x, graph.position.y), Vector2(cursor_x, band_rect.end.y), Color("#20594f"), 2.0)
+	draw_circle(Vector2(cursor_x, graph.position.y + 4.0), 4.0, Color("#20594f"))
+	draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), Color("#857351", 0.28), false, 1.0)
+	if has_focus(): draw_rect(Rect2(Vector2.ZERO,size).grow(-2),Color("#805b30"),false,2)
 
 
 func _graph_rect() -> Rect2:
