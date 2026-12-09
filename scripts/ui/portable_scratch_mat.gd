@@ -37,7 +37,7 @@ var wrappers := {}
 var selected_wrapper := ""
 var wrapper_generation := 0
 var primary_button := Button.new()
-var next_pull := Button.new()
+var next_button := Button.new()
 var opening_speed := Button.new()
 var resolver := CollectionItemResolver.new()
 var waiting_for_tray := false
@@ -180,11 +180,6 @@ func install(app) -> void:
 	cash.text = "Cash in winners"
 	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
 	footer.add_child(cash)
-	MatStyle.button(next_pull)
-	next_pull.text = "Next pull"
-	next_pull.hide()
-	next_pull.pressed.connect(opening.next_pull)
-	footer.add_child(next_pull)
 	MatStyle.button(primary_button,true)
 	primary_button.pressed.connect(_primary_pressed)
 	footer.add_child(primary_button)
@@ -196,7 +191,12 @@ func install(app) -> void:
 	opening_speed.hide()
 	opening_speed.toggled.connect(opening.set_double_speed)
 	footer.add_child(opening_speed)
-	for action: Button in [cash,next_pull,primary_button,opening_speed]:
+	MatStyle.button(next_button,true)
+	next_button.text = "Next"
+	next_button.hide()
+	next_button.pressed.connect(_advance_opening)
+	footer.add_child(next_button)
+	for action: Button in [cash,primary_button,opening_speed,next_button]:
 		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
 	discard_changes.title = "Put away without saving?"
 	discard_changes.dialog_text = "Your last scratch could not be saved. Keep the mat open to retry, or discard the unsaved changes."
@@ -242,14 +242,47 @@ func _fit_window() -> void:
 
 
 func _primary_pressed() -> void:
-	if seal.visible: return
-	if opening_scroll.visible:
-		if opening.review>=0: opening.close_review()
-		elif opening.complete: _return_to_hand()
-	elif primary_action == "open_scratch_wrapper":
+	if seal.visible or opening_scroll.visible: return
+	if primary_action == "open_scratch_wrapper":
 		_open_wrapper(wrapper_generation)
 	elif not primary_action.is_empty():
 		_action(primary_action,0,false)
+
+
+func _advance_opening() -> void:
+	if filing or not next_button.visible: return
+	if seal.visible:
+		seal.advance_opening()
+	elif opening_scroll.visible:
+		if opening.review >= 0:
+			opening.close_review()
+		elif not opening.complete:
+			opening.next_pull(true)
+		else:
+			var next := _next_revealed_wrapper()
+			if next.is_empty(): _return_to_hand()
+			else: _choose_reward(next)
+	elif browsing_hand:
+		_select(hand.items.find_custom(func(item): return wrappers.has(item.id)))
+	elif wrappers.has(selected_wrapper):
+		_open_wrapper(wrapper_generation)
+	else:
+		_return_to_hand()
+
+
+func _next_revealed_wrapper() -> String:
+	for tile in opening.rewards:
+		var key := str(tile.print_data.key)
+		if wrappers.has(key): return key
+	return ""
+
+
+func _set_next_step(description: String) -> void:
+	next_button.visible = not description.is_empty()
+	next_button.tooltip_text = description
+	next_button.accessibility_description = description
+	opening_speed.visible = next_button.visible
+
 
 func open_mat() -> void:
 	pack_followups.clear()
@@ -644,6 +677,7 @@ func prepare_wrapper(id: String) -> void:
 	heading.text = str(wrappers[id].display_name)
 	status.text = seal.instructions()
 	seal.show()
+	_set_next_step("Advance the wrapper")
 	seal.grab_focus()
 
 
@@ -711,9 +745,9 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	if Cargo.Paper.is_all_foil_pack(bag):
 		heading.text = "%s · All-foil pack" % Cargo.Paper.Series.name_of(bag.series)
 	_render_opening()
-	if next_pull.visible: next_pull.grab_focus()
+	if not opening.complete: next_button.grab_focus()
 	elif not opening.rewards.is_empty(): opening.rewards.front().grab_focus()
-	else: primary_button.grab_focus()
+	else: next_button.grab_focus()
 
 
 func _announce_pull(id: String) -> void:
@@ -729,23 +763,22 @@ func _render_opening() -> void:
 		var id: String = opening.rewards[index].print_data.key
 		_announce_pull(id)
 	filed.hide()
-	show_hand.hide()
+	show_hand.visible = opening.complete and opening.review < 0
 	scratch_pull.visible = not opening.current_ticket().is_empty()
 	cash.hide()
 	primary_action = ""
-	primary_button.visible = opening.complete
-	opening_speed.visible = not opening.complete
-	next_pull.visible = not opening.complete and opening.current<opening.rewards.size()
+	primary_button.hide()
 	if opening.review>=0:
-		primary_button.text = "Back to contents"
+		_set_next_step("Back to contents")
 		status.text = "Collectible added to your inventory."
-		primary_button.grab_focus()
+		next_button.grab_focus()
 	elif opening.complete:
-		primary_button.text = "Show hand"
+		_set_next_step("Select the next pack" if not _next_revealed_wrapper().is_empty() else "Show hand")
 		status.text = "Choose a ticket to scratch, or show your hand to keep it untouched." if opening.product=="pack" else "Choose a sealed pack to open, or show your hand to keep the packs sealed."
 		var balance := materials.return_text()
 		if not balance.is_empty(): status.text += "  ·  "+balance
 	else:
+		_set_next_step("Reveal the next pull" if opening.current+1 < opening.rewards.size() else "Show contents")
 		if opening.current<0: status.text = "Seal opened."
 		elif scratch_pull.visible: status.text = "Tap the ticket to scratch it, or reveal the next pull."
 		elif opening.current<opening.rewards.size(): status.text = "Pull %d of %d · Hold to inspect" % [opening.current+1,opening.rewards.size()]
@@ -797,8 +830,7 @@ func _clear_opening() -> void:
 	scratch_pull.hide()
 	_restore_inspection()
 	seal.hide()
-	next_pull.hide()
-	opening_speed.hide()
+	_set_next_step("")
 	opening_scroll.hide()
 	opening.clear()
 
@@ -831,8 +863,10 @@ func _render() -> void:
 		filed.text = "%d gold" % int(host.meta_collection_service.presentation_snapshot().gold_balance)
 	if browsing_hand:
 		heading.text = "Your hand  ·  %d" % hand.items.size()
+		_set_next_step("" if wrappers.is_empty() else "Select the next sealed item")
 		if hand.items.is_empty(): tip = "Choose Move to hand at the storage shelf or ticket box." if home else "Collect tickets or open packs to fill your hand."
 	elif wrappers.has(selected_wrapper):
+		_set_next_step("Open this wrapper")
 		var wrapper: Dictionary = wrappers[selected_wrapper]
 		var spec: Dictionary = Cargo.Paper.PRODUCTS[wrapper.product]
 		heading.text = Cargo.Paper.wrapper_name(wrapper)
@@ -844,14 +878,17 @@ func _render() -> void:
 		state.wrapper_generation = wrapper_generation
 		tip = Cargo.Paper.seal_condition(wrapper,true) + ". Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
 	elif not ticket.is_empty():
+		_set_next_step("" if wrappers.is_empty() else "Show hand")
 		primary_action = "scratch_all"
 		primary_button.text = "Clear all"
 		heading.text = Trade.label(ticket)
 		tip = "Rub the foil to scratch. Finished tickets file automatically."
 		if home:
 			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
-	elif ids.is_empty() and wrappers.is_empty():
-		tip = "Tickets and sealed packs you collect appear here."
+	else:
+		_set_next_step("")
+		if ids.is_empty() and wrappers.is_empty():
+			tip = "Tickets and sealed packs you collect appear here."
 	_update_binder_action()
 	primary_button.visible = not primary_action.is_empty()
 	cash.visible = not home and browsing_hand and winners > 0
@@ -951,6 +988,7 @@ func _after_file(face: Dictionary) -> void:
 		surface.render_game_snapshot(state)
 		show_hand.hide()
 		primary_button.hide()
+		_set_next_step("")
 		surface.show()
 		heading.text = receipt.display_name
 		status.text = result

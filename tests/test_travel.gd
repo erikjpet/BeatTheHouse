@@ -522,6 +522,31 @@ func _check_environment_real_run_starts(app) -> String:
 	if saved == null or not saved.grand_casino_duel_active() or saved.bankroll != 100:
 		return "The Resume Slot did not retain the Rourke start."
 
+	# Feed settled winning hands into the live run's duel ledger. This fixture
+	# exercises the terminal handoff independently of how the cards were dealt.
+	for _hand in int(duel.get("hand_limit", 0)):
+		if run.is_terminal():
+			break
+		if not run.apply_grand_casino_duel_hand({"transfer": ante}).get("ok", false):
+			return "The Rourke victory fixture could not settle a hand."
+	app.user_settings.reduce_motion = false
+	app._refresh()
+	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		return "The Rourke victory fixture did not reach the successful showdown ending."
+	var checkout = app.victory_checkout
+	if not checkout.visible or app.run_report_screen.visible or checkout.phase != checkout.Phase.OPEN \
+			or checkout.route != RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		return "Rourke's winning run skipped the chip reveal on its way to the recap."
+	var chip_amount := int(run.narrative_flags.get("grand_casino_duel_cashed_chip_amount", 0))
+	if chip_amount <= 0:
+		chip_amount = int(run.grand_casino_duel_status().get("player_stack", 0))
+	if not checkout.prize_only or checkout.retry_needed or chip_amount <= 0 or not str(chip_amount) in checkout.prize:
+		return "The Rourke reveal did not show the recorded chips without a Home claim."
+	checkout._activate("spread")
+	checkout._activate("report")
+	if not app.run_report_screen.visible or checkout.visible:
+		return "Rourke's chip reveal did not hand off to the recap."
+
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
 	station.timetable_hit.pressed.emit()
@@ -537,9 +562,30 @@ func _check_environment_real_run_starts(app) -> String:
 	run = app.run_state
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID or app.dev_environment_test_mode or station.visible:
 		return "The Gold bookmark did not open the regular Cage room: %s" % station.real_run_status.text
-	var claim := run.claim_grand_casino_players_card_tier()
-	if not claim.get("ok", false) or not claim.get("review_required", false) or claim.get("tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-		return "The Gold Players Card was not redeemable through Linda's normal review."
+	if not app.activate_interactable_object("casino_fixture:cage_counter", true):
+		return "Could not open the Cage counter services."
+	app.talk_dock.choice_requested.emit("dialogue:linda_cage_services", "cage_claim_card")
+	if app.talk_dock.entry.get("event_id") != "dialogue:linda_gold_review":
+		return "Linda's Gold review was not available at the Cage."
+	app.user_settings.reduce_motion = false
+	app.talk_dock.choice_requested.emit("dialogue:linda_gold_review", "accept_gold_card")
+	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
+		return "Taking Linda's card did not end the run on the Gold route."
+	if not checkout.visible or app.run_report_screen.visible or checkout.phase != checkout.Phase.OPEN \
+			or checkout.route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
+		return "Linda awarded Gold but the recap appeared without the Gold sequence."
+	if not checkout.prize_only or checkout.retry_needed or not checkout.stock.is_empty():
+		return "The Gold reveal incorrectly required a keepsake or a Home reward save."
+	checkout._activate("spread")
+	var accept := InputEventAction.new()
+	accept.action = "ui_accept"
+	accept.pressed = true
+	checkout._gui_input(accept)
+	app._refresh()
+	if not app.run_report_screen.visible or checkout.visible:
+		return "The Gold reveal could not advance to the recap or reopened after dismissal."
+	if not app.load_foundation_run() or not app.run_report_screen.visible or checkout.visible:
+		return "Continue did not reopen the completed Gold recap."
 	return ""
 
 

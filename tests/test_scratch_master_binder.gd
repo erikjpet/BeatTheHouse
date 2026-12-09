@@ -446,7 +446,7 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 			check(false,"Pack %d of %d returned to hand with %d loose tickets (capacity %d): %s" % [i+1,count,Paper.loose_count(service.ticket_shelf()),service.ticket_capacity(),mat.status.text])
 			mat.hide()
 			return
-		mat.primary_button.pressed.emit()
+		mat.next_button.pressed.emit()
 		await process_frame
 	mat.hide()
 	service.load()
@@ -463,13 +463,7 @@ func _check_automatic_bundle_opening(app, service: MetaCollectionService) -> voi
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(int(bag.instance_id))
 	var mat = app.ticket_desk.mat
-	for step in 4:
-		var key := InputEventKey.new()
-		key.keycode = KEY_ENTER
-		key.pressed = true
-		mat.push_input(key,true)
-		key.pressed = false
-		mat.push_input(key,true)
+	mat.next_button.pressed.emit()
 	var opening = mat.opening
 	var playback: Tween = opening.motion
 	check(playback != null and opening.rewards.size() == 3, "Opening the bundle did not start playback for both packs and the collectible")
@@ -492,7 +486,35 @@ func _check_automatic_bundle_opening(app, service: MetaCollectionService) -> voi
 		await process_frame
 	opening.beat_changed.disconnect(record_pull)
 	check(opening.complete and pulls == [0, 1, 2] and opening.rewards.back().gear_texture != null, "The bundle did not reveal both packs and its envelope collectible automatically")
-	check(not mat.opening_speed.visible and mat.primary_button.visible, "The contents sheet did not restore its normal controls")
+	check(mat.next_button.visible and mat.opening_speed.visible and mat.show_hand.visible, "The contents sheet hid its opening controls")
+	if not opening.complete:
+		mat.hide()
+		return
+	var first := str(opening.rewards.front().print_data.key)
+	var second := str(opening.rewards[1].print_data.key)
+	mat.next_button.pressed.emit()
+	check(mat.seal.visible and mat.selected_wrapper == first and not mat.seal.exposure_recorded, "Next did not select the first sealed child for inspection")
+	mat.next_button.pressed.emit()
+	check(opening.product == "pack" and opening.rewards.size() == 2 and mat.wrappers.has(second), "Next did not open just the selected child")
+	for press in 4:
+		mat.next_button.pressed.emit()
+	check(opening.complete and opening.rewards.size() == 2, "Repeated Next presses did not advance all the way through the pack's pulls")
+	mat.next_button.pressed.emit()
+	var next_in_hand: int = mat.hand.items.find_custom(func(item): return mat.wrappers.has(item.id))
+	check(mat.browsing_hand and next_in_hand >= 0, "Next did not return to the remaining sealed stock")
+	if next_in_hand >= 0:
+		var expected: String = mat.hand.items[next_in_hand].id
+		mat.next_button.pressed.emit()
+		check(mat.seal.visible and mat.selected_wrapper == expected, "Next did not select the first sealed item in hand order")
+	mat.hide()
+
+	var carton := service.grant_bag(9000,"next-button-carton",Paper.metadata("booster","next-button-carton",Edition.FIRST,"neon"))
+	app.ticket_desk.open()
+	app.ticket_desk._open_product(int(carton.instance_id))
+	mat.next_button.pressed.emit()
+	check(mat.seal.visible and not mat.seal.exposure_recorded, "The first carton step must leave the lid closed and the carton sealed")
+	mat.next_button.pressed.emit()
+	check(opening.product == "booster" and opening.sealed_count == 4, "The next carton step did not lift the lid and deliver its packs")
 	mat.hide()
 
 

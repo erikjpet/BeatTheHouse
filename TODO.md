@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+- [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
+- [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
+- [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.
+
 ## End-of-run map
 
 - [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.
@@ -39,6 +43,8 @@
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+- [x] Advance through sealed stock and pulls from one bottom-right Next button, with 2x immediately to its left.
 
 - [x] Refine and approve the twelve illustrated collector wrapper designs for NEXT.
 

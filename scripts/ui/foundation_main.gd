@@ -817,6 +817,7 @@ var environment_result_body_label: Label
 var run_report_screen
 const VictoryCheckoutScript := preload("res://scripts/ui/victory_checkout.gd")
 var victory_checkout: VictoryCheckoutScript
+var victory_prize_intro_run_id := 0
 const LossCloseoutScript := preload("res://scripts/ui/run_loss_closeout.gd")
 var loss_closeout: LossCloseoutScript
 var run_report_model: Dictionary = {}
@@ -8374,7 +8375,7 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		if run_state.run_status == RunState.RUN_STATUS_ENDED:
 			_persist_victory_bag_claim("", true)
 			_persist_victory_container_claim("", true)
-			_route_ended_run_if_needed()
+			_route_ended_run_if_needed({}, true)
 		else:
 			_route_failed_run_if_needed({}, true)
 		return true
@@ -13885,6 +13886,7 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	victory_checkout.retry_requested.connect(_retry_victory_checkout)
 	victory_checkout.payout_sound.connect(_play_environment_audio_cue)
 	victory_checkout.report_requested.connect(func():
+		victory_prize_intro_run_id = 0
 		victory_checkout.reset()
 		run_report_model_key = ""
 		_render_run_report())
@@ -15277,9 +15279,14 @@ func _render_run_report() -> void:
 		loss_closeout.present(run_report_model.outcome)
 		return
 	if checkout:
-		victory_checkout.present(run_state.get_instance_id(), str(run_state.narrative_flags.get("demo_victory_route", "")),
-			run_report_model.meta_reward, run_report_model.bag_reward.get("choices", []), run_report_model.take_home_item_reward.get("choices", []),
-			_reduce_motion_enabled(), not collection_drop_service.terminal_special_outcome_pending(run_state))
+		var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
+		var prize_only := victory_prize_intro_run_id == run_state.get_instance_id()
+		var reward: Dictionary = run_report_model.meta_reward
+		if prize_only and not reward.has("prize"):
+			reward = _victory_prize_from_run(route)
+		victory_checkout.present(run_state.get_instance_id(), route,
+			reward, run_report_model.bag_reward.get("choices", []), run_report_model.take_home_item_reward.get("choices", []),
+			_reduce_motion_enabled(), not collection_drop_service.terminal_special_outcome_pending(run_state), prize_only)
 		return
 	run_report_screen.set_reduce_motion(_reduce_motion_enabled())
 	run_report_screen.set_small_screen_mode(_small_screen_enabled())
@@ -15291,8 +15298,25 @@ func _loss_closeout_pending() -> bool:
 
 
 func _victory_checkout_active() -> bool:
-	return victory_checkout != null and run_state != null and run_state.run_status == RunState.RUN_STATUS_ENDED and (_terminal_reward_selection_pending() or
-		(victory_checkout.receipt_open and victory_checkout.run_id == run_state.get_instance_id()))
+	if victory_checkout == null or run_state == null or run_state.run_status != RunState.RUN_STATUS_ENDED:
+		return false
+	var run_id := run_state.get_instance_id()
+	return _terminal_reward_selection_pending() or victory_prize_intro_run_id == run_id \
+		or (victory_checkout.receipt_open and victory_checkout.run_id == run_id)
+
+
+func _victory_prize_from_run(route: String) -> Dictionary:
+	if route == RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		var flags := run_state.narrative_flags
+		var cashed := int(flags.get("grand_casino_duel_cashed_chip_amount", 0))
+		if cashed > 0:
+			return {"prize": "%d Grand Casino chips" % cashed, "detail": "Cashed out by Linda at the Cage."}
+		var uncashed := int(flags.get("grand_casino_uncashed_chip_amount", 0))
+		if uncashed > 0:
+			return {"prize": "%d Grand Casino chips" % uncashed, "detail": "Carried out uncashed through the service door."}
+		var final_stack := int(run_state.grand_casino_duel_status().get("player_stack", 0))
+		return {"prize": "%d duel chips" % final_stack, "detail": "Final stack at Rourke’s table."}
+	return {"prize": "Gold Players Card", "detail": "Awarded by Linda at the Cage."}
 
 
 func _retry_victory_checkout() -> void:
@@ -24052,9 +24076,16 @@ func _clear_terminal_interaction_state() -> void:
 		environment_canvas.set_selected_object("")
 
 
-func _route_ended_run_if_needed(terminal_result: Dictionary = {}) -> bool:
+func _route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if run_state == null or run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return false
+	# The Night Bus runs can complete these endings with no Home keepsake claim.
+	# Let their prize presentation own the live handoff to the recap as well.
+	var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
+	if not restoring and current_screen != SCREEN_VICTORY and not _crt_practice_active() and not dev_game_test_mode \
+			and not run_state.meta_collection_enabled_for_run() \
+			and route in [RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID, RunState.GRAND_CASINO_SHOWDOWN_ROUTE]:
+		victory_prize_intro_run_id = run_state.get_instance_id()
 	var tutorial_exit := run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
 	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and _complete_tutorial_profile())

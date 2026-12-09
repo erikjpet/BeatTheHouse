@@ -256,8 +256,14 @@ func _play_from(time: float, hurry_until := -1.0) -> void:
 	motion.tween_callback(_settle_sheet)
 
 
-func next_pull() -> void:
+func next_pull(advance_pending := false) -> void:
 	if complete or product.is_empty(): return
+	if advance_pending and skip_target > elapsed:
+		# A repeated footer press starts from the pull already requested.
+		if skip_target >= summary_time + SPREAD_SECONDS:
+			_settle_sheet()
+			return
+		_advance(skip_target)
 	var next := current+1
 	if next>=rewards.size():
 		finish()

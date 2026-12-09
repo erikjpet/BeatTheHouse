@@ -3,11 +3,11 @@ extends "res://scripts/ui/victory_cashout_art.gd"
 signal claim_requested(kind: String, id: String)
 signal report_requested
 signal retry_requested
-signal payout_sound(cue: String, gain_db: float)
+signal payout_sound(cue: String, gain_db: float, profile_id: String)
 
 const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
 const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
-enum Phase { OPEN, CHOOSE, SAVING, SEAL, RECEIPT, TEAR, DONE }
+enum Phase { OPEN, CHOOSE, SAVING, SEAL, RECEIPT, TEAR, DONE, PRIZE }
 const OPEN_TIME := 2.85
 const SEAL_TIME := 2.65
 const TEAR_TIME := 0.56
@@ -16,6 +16,7 @@ var run_id := 0
 var receipt_open := false
 var reduced := false
 var retry_needed := false
+var prize_only := false
 var route := ""
 var prize := ""
 var detail := ""
@@ -95,7 +96,7 @@ func _layout() -> void:
 	queue_redraw()
 
 
-func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, carried: Array, reduce_motion: bool, ready_to_claim: bool) -> void:
+func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, carried: Array, reduce_motion: bool, ready_to_claim: bool, ending_only := false) -> void:
 	if props.is_empty():
 		prepare_plates()
 		sound = Foley.new()
@@ -104,28 +105,30 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 	run_id = owner_id
 	route = ending
 	reduced = reduce_motion
+	prize_only = ending_only
 	prize = str(reward.get("prize",""))
 	detail = str(reward.get("detail",""))
 	if not fresh and receipt_open: return
 	stock.clear()
-	for offer: Dictionary in offered:
-		var texture: Texture2D
-		var product := str(offer.get("product",""))
-		if product in ["booster","bundle","pack"]:
-			var print_set := PrintArt.print_for(offer)
-			match product:
-				"booster": texture = print_set.lid
-				"bundle": texture = print_set.sleeve
-				"pack": texture = print_set.single_pack
-		stock.append(_stock_entry("offer",str(offer.marker_id),offer,texture))
-	for item: Dictionary in carried:
-		stock.append(_stock_entry("hand",str(item.id),item,null))
+	if not prize_only:
+		for offer: Dictionary in offered:
+			var texture: Texture2D
+			var product := str(offer.get("product",""))
+			if product in ["booster","bundle","pack"]:
+				var print_set := PrintArt.print_for(offer)
+				match product:
+					"booster": texture = print_set.lid
+					"bundle": texture = print_set.sleeve
+					"pack": texture = print_set.single_pack
+			stock.append(_stock_entry("offer",str(offer.marker_id),offer,texture))
+		for item: Dictionary in carried:
+			stock.append(_stock_entry("hand",str(item.id),item,null))
 	if fresh:
 		page = 0
 		selected = {}
 		message = ""
 		receipt_open = false
-		phase = Phase.CHOOSE if reduced else Phase.OPEN
+		phase = _revealed_phase() if reduced else Phase.OPEN
 		elapsed = 0.0
 		placed = 1.0
 		deal = 1.0
@@ -138,7 +141,7 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 	elif not selected.is_empty():
 		if not stock.any(func(item): return _same_item(item,selected)):
 			selected = {}
-	retry_needed = not ready_to_claim or stock.is_empty()
+	retry_needed = not prize_only and (not ready_to_claim or stock.is_empty())
 	if retry_needed:
 		message = "Your payout is waiting to save."
 	elif not fresh:
@@ -188,12 +191,25 @@ func _choose(index: int, start: Vector2) -> void:
 	queue_redraw()
 
 
+func _revealed_phase() -> Phase:
+	return Phase.PRIZE if prize_only else Phase.CHOOSE
+
+
+func _recap_button() -> Rect2:
+	return Rect2(field.x * 0.5 - 110, field.y - 69, 220, 44)
+
+
 func _activate(target: String) -> void:
 	match phase:
 		Phase.OPEN:
-			phase = Phase.CHOOSE
+			phase = _revealed_phase()
 			elapsed = 0.0
 			cursor = "card/0" if keyboard and not stock.is_empty() else ""
+		Phase.PRIZE:
+			if target == "report":
+				phase = Phase.DONE
+				report_requested.emit()
+				return
 		Phase.CHOOSE:
 			if target.begins_with("card/"):
 				var index := int(target.get_slice("/",1))
@@ -280,8 +296,10 @@ func _cue(clip: AudioStreamWAV) -> void:
 
 func _prize_sound(banking: bool) -> void:
 	match route:
-		RunState.CREW_HEIST_ROUTE: payout_sound.emit("coin_pusher_coin_stack" if banking else "coin_pusher_coin_metal",-10.0)
-		RunState.GRAND_CASINO_SHOWDOWN_ROUTE: payout_sound.emit("roulette_chip_sweep" if banking else "roulette_chip_stack",-10.0)
+		RunState.CREW_HEIST_ROUTE:
+			payout_sound.emit("impact_stack" if banking else "impact_metal", -10.0, "coin_pusher")
+		RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+			payout_sound.emit("roulette_chip_sweep" if banking else "roulette_chip_stack", -10.0, "roulette_table")
 		_: _cue(Foley.FOIL_PRINT)
 
 
@@ -342,6 +360,7 @@ func _page_tab(forward: bool) -> Rect2:
 func _target(at: Vector2) -> String:
 	match phase:
 		Phase.OPEN, Phase.SEAL: return "spread"
+		Phase.PRIZE: return "report" if _recap_button().has_point(at) else ""
 		Phase.RECEIPT: return "tear" if receipt.grow(8).has_point(at) else ""
 		Phase.CHOOSE:
 			if pocket.grow(5).has_point(at) and (retry_needed or not selected.is_empty()): return "seal"
@@ -386,7 +405,10 @@ func _gui_input(event: InputEvent) -> void:
 		keyboard = true
 		if event.is_action_pressed("ui_accept"):
 			if cursor.is_empty() and phase==Phase.CHOOSE: _navigate(1)
-			_activate("tear" if phase==Phase.RECEIPT else cursor)
+			match phase:
+				Phase.RECEIPT: _activate("tear")
+				Phase.PRIZE: _activate("report")
+				_: _activate(cursor)
 		elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_focus_prev"):
 			_navigate(-1)
 		elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_focus_next"):
@@ -416,7 +438,8 @@ func _navigate(direction: int) -> void:
 func _describe() -> void:
 	var parts := PackedStringArray([_heading(),prize])
 	if not message.is_empty(): parts.append(message)
-	if phase==Phase.RECEIPT: parts.append("Stored at home. Tear off the run report.")
+	if phase == Phase.PRIZE: parts.append("Press Accept to view the run recap.")
+	elif phase==Phase.RECEIPT: parts.append("Stored at home. Tear off the run report.")
 	elif phase==Phase.CHOOSE:
 		parts.append("Use the arrows to browse. Press accept to put one keepsake in the envelope, then press again to seal it.")
 		if cursor.begins_with("card/"):
@@ -441,11 +464,14 @@ func _draw() -> void:
 		_ink("BEAT THE HOUSE   /   VICTORY CASHOUT",top+Vector2(31,21 if short_table else 33),field.x-62,11 if short_table else 12,BRASS)
 		_ink(_heading(),top+Vector2(30,47 if short_table else 72),field.x-60,font_size,CREAM,false,true)
 		var intro_width := minf(field.x-70,640)
-		var intro_size := Vector2(intro_width,intro_width*214/450)
 		var intro_at := Vector2(field.x*0.5,field.y*0.53)
+		if prize_only:
+			var height_before_button := 2.0 * (_recap_button().position.y - intro_at.y - 12.0)
+			intro_width = minf(intro_width, height_before_button * 450.0 / 214.0)
+		var intro_size := Vector2(intro_width,intro_width*214/450)
 		var intro := Rect2(intro_at-intro_size*0.5,intro_size)
-		var stage := Rect2(intro.position.lerp(bond.position,spread)+top,intro.size.lerp(bond.size,spread))
-		if spread>0:
+		var stage := intro if prize_only else Rect2(intro.position.lerp(bond.position,spread)+top,intro.size.lerp(bond.size,spread))
+		if spread>0 and not prize_only:
 			_draw_stock(spread,sealed)
 			var envelope := Rect2(pocket.position+Vector2(field.x*(1-spread),0.0)+top,pocket.size)
 			_envelope(envelope,selected if placed>0.43 else {},smoothstep(0.29,0.48,sealed),
@@ -461,8 +487,12 @@ func _draw() -> void:
 		_prize_plate(stage,route,prize,detail,smoothstep(0.03,0.62,open),smoothstep(0.22,0.45,sealed))
 		if sealed>0 and sealed<0.45:
 			_bank_prize(sealed)
+		if phase == Phase.PRIZE:
+			var button := _recap_button()
+			_paper(button, BRASS if cursor == "report" else PAPER)
+			_ink("View run recap", button.position + Vector2(5, 28), button.size.x - 10, 19, INK, true, true)
 		if phase==Phase.OPEN and open<0.64:
-			_ink("Tap to lay out the keepsakes",Vector2(0,field.y-33),field.x,15,PAPER,true)
+			_ink("Tap to reveal the prize" if prize_only else "Tap to lay out the keepsakes", Vector2(0,field.y-33), field.x, 15, PAPER, true)
 		if phase==Phase.CHOOSE and not message.is_empty():
 			var line := Rect2(22,field.y-42,field.x-44,32)
 			draw_rect(line,INK)

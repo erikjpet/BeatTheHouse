@@ -316,6 +316,22 @@ func _cut_to(uv: Vector2) -> void:
 		foil_crinkled.emit()
 	_advance(tear.progress)
 
+
+func advance_opening() -> void:
+	if not visible or not style or fraction >= 1.0 or pointer != NO_POINTER: return
+	if tear:
+		if reform and reform.is_running():
+			_stop_reform()
+			_reform_to(0.0)
+		if not tear.has_cut: tear.begin(Vector2(0.0, PackFace.Tear.SEAM_Y))
+		_cut_to(Vector2(1.0 if tear.side == 1 else 0.0, tear.tip.y))
+	elif style.seam == "booster":
+		_box_step(Wrapper.PEEL_END if fraction < Wrapper.PEEL_END else 1.0)
+	else:
+		if sleeve_side == 0: sleeve_side = 1
+		_advance(1.0)
+
+
 func _key_tear(event: InputEvent) -> bool:
 	var side := 0
 	if event.is_action_pressed("ui_left",true): side = -1
