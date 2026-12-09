@@ -350,6 +350,8 @@ func _check_rourke_summons(app) -> String:
 	var room := EnvironmentInstance.from_archetype(high_limit, 2, run.create_rng("summons_room"), library)
 	if not run.set_environment(room.to_dict()).get("ok", false):
 		return "Could not set up the Grand Casino High-Limit room."
+	run.add_item("marked_cards")
+	run.add_item("xray_glasses")
 	run.add_suspicion("rourke_summons_fixture", 95)
 	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
 		return "Could not trigger the Rourke summons."
@@ -380,7 +382,96 @@ func _check_rourke_summons(app) -> String:
 	var showdown: Dictionary = app.run_state.grand_casino_showdown_status()
 	if app.event_choice_resolution_pending or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK or run.bankroll != cash:
 		return "Follow Rourke failed to start the Back Room walk without moving cash."
+	return await _check_rourke_showdown(app)
+
+
+func _check_rourke_showdown(app) -> String:
+	const TRASH := "trash_item__marked_cards"
+	var run: RunState = app.run_state
+	var choice := _rourke_choice_button(app, TRASH)
+	if choice == null:
+		return "The walk did not show the carried Marked Cards."
+	choice.pressed.emit()
+	if not run.carries_item("marked_cards") or _rourke_choice_button(app, "change_walk_choice") == null:
+		return "Choosing an item changed the inventory before confirming."
+	if not await _press_rourke_choice(app, TRASH):
+		return "Could not confirm the walk choice."
+	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
+	if run.carries_item("marked_cards") or run.carries_item("xray_glasses") or search.get("tier") != "serious":
+		return "The search did not confiscate the surveillance gear after the discard."
+	if not await _press_rourke_choice(app, "face_rourke"):
+		return "Could not take the chair after the search."
+	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
+		return "Rourke did not question the player in the Back Room."
+	var travel_slot: String = app.autosave_slot_id
+	app.autosave_slot_id = "test_rourke_showdown"
+	app.save_service.wait_for_async_save()
+	var resumed: bool = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
+	app.autosave_slot_id = travel_slot
+	if not resumed or _rourke_choice_button(app, "hold_steady") == null:
+		return "Continue did not reopen the saved interrogation."
+	for i in range(3):
+		if not await _press_rourke_choice(app, "hold_steady"):
+			return "Rourke stopped before recording all three answers."
+	run = app.run_state
+	var blackjack: GameModule = app.current_game
+	if blackjack == null or not run.grand_casino_duel_active():
+		return "The interrogation did not open the blackjack table."
+	var env := run.current_environment
+	var terms := run.grand_casino_duel_terms()
+	var duel := run.grand_casino_duel_status()
+	var schedule: Array = duel.get("edge_schedule", [])
+	var catalog: Array = terms.get("edge_catalog", [])
+	# Use the authored tell as deterministic fixture input. Ordinary edge rolls
+	# remain under the encounter model and are outside the public controls.
+	schedule[0] = (catalog[0] as Dictionary).merged({"active": true})
+	run.narrative_flags["grand_casino_duel_state"] = duel
+	var before: Dictionary = blackjack.surface_state(run, env)
+	if not str(before.get("boss_tell", "")).is_empty() or before.get("boss_can_challenge", true) or int(before.get("selected_stake", 0)) != int(duel.get("ante", 0)):
+		return "The table revealed the tell before Deal or misreported the ante."
+	var help: Dictionary = blackjack.surface_action_command("blackjack_boss_help", 0, false, {}, run, env)
+	if help.get("ui_state", {}).get("boss_table_detail") != "challenges" or run.grand_casino_duel_status() != duel:
+		return "Inspecting challenge help changed the authoritative duel."
+	blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
+	var dealt: Dictionary = blackjack.surface_state(run, env)
+	if dealt.get("boss_tell_id") != "deck_stack" or not dealt.get("boss_can_challenge", false):
+		return "The dealt stacked shoe did not expose the expected challenge window."
+	var player_before := int(duel.get("player_stack", 0))
+	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
+	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
+	var called := run.grand_casino_duel_status()
+	var after: Dictionary = blackjack.surface_state(run, env)
+	var rules: Dictionary = terms.get("rules", {})
+	var swing := mini(int(rules.get("correct_call_swing", 0)), int(duel.get("rourke_stack", 0)))
+	if after.get("boss_can_challenge", true) or int(called.get("player_stack", 0)) != player_before + swing:
+		return "The shoe challenge transferred the wrong amount or was accepted twice."
+	var saved_session := run.grand_casino_duel_session()
+	app.autosave_slot_id = "test_rourke_showdown"
+	app.save_service.wait_for_async_save()
+	resumed = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
+	app.autosave_slot_id = travel_slot
+	if not resumed or app.run_state.grand_casino_duel_session() != saved_session or app.run_state.grand_casino_duel_status() != called:
+		return "Continue changed the dealt cards, chip stacks, or spent accusation."
 	return ""
+
+
+func _press_rourke_choice(app, choice_id: String) -> bool:
+	var choice := _rourke_choice_button(app, choice_id)
+	if choice == null:
+		return false
+	choice.pressed.emit()
+	for frame in range(90):
+		if not app.event_choice_resolution_pending:
+			return true
+		await process_frame
+	return false
+
+
+func _rourke_choice_button(app, choice_id: String) -> Button:
+	for control: Control in app._event_choice_focus_controls():
+		if control is Button and str(control.get_meta("choice_id", "")) == choice_id:
+			return control as Button
+	return null
 
 
 func _check_roadside_map_scout(app) -> String:
