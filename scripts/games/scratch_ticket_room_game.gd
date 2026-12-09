@@ -576,7 +576,7 @@ func _normalize_machine_state(machine: Dictionary, run_state: RunState = null) -
 		slot["release_availability"] = "active"
 		stock[index] = slot
 	machine["stock"] = stock
-	machine["last_dispense_events"] = _scratch_dispense_event_array(machine.get("last_dispense_events", []))
+	machine["last_dispense_events"] = _scratch_dispense_event_array(machine.get("last_dispense_events", []), int(machine.get("last_dispense_slot", -1)))
 	var phase_fallback := posmod(RunState.text_to_seed(str(machine.get("stock_stream_key", "scratch-restock"))), RESTOCK_INTERVAL_MINUTES)
 	var phase := clampi(int(machine.get("restock_phase_minute", phase_fallback)), 0, RESTOCK_INTERVAL_MINUTES - 1)
 	var current_absolute_minute := maxi(0, run_state.game_clock_minutes) if run_state != null else maxi(0, int(machine.get("stock_day", 0)) * 1440)
@@ -819,7 +819,7 @@ func _pending_payout(machine: Dictionary) -> int:
 	return total
 
 
-func _scratch_dispense_event_array(value: Variant) -> Array:
+func _scratch_dispense_event_array(value: Variant, purchased_slot := -1) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:
 		return result
@@ -827,7 +827,10 @@ func _scratch_dispense_event_array(value: Variant) -> Array:
 		if typeof(event_value) != TYPE_DICTIONARY:
 			continue
 		var event := (event_value as Dictionary).duplicate(true)
-		event["slot"] = clampi(int(event.get("slot", 0)), 0, maxi(0, ACTIVE_TICKET_TYPE_IDS.size() - 1))
+		event["slot"] = maxi(0, int(event.get("slot", 0)))
+		# Older saves could clip the sealed bay to the final loose-ticket address.
+		if purchased_slot >= ACTIVE_TICKET_TYPE_IDS.size() and event.slot == ACTIVE_TICKET_TYPE_IDS.size() - 1:
+			event.slot = purchased_slot
 		event["start_msec"] = maxi(0, int(event.get("start_msec", result.size() * DISPENSE_DURATION_MSEC)))
 		event["duration_msec"] = DISPENSE_DURATION_MSEC
 		result.append(event)

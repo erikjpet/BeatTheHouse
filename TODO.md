@@ -6,6 +6,8 @@
 
 ## Home pawn shop
 
+- [x] Match the Lucky Road floor kiosk to its product gallery and carry the purchased ticket or wrapper from its own bay to the tray.
+
 - [x] Give both ticket cabinets a wide illustrated display and have Vince leave the last loose ticket for a player waiting behind him.
 - [x] Use the vendor tabletop for Sal’s weekly trades. Stock both vending cabinets with loose tickets, three collectible packs and a rotating bundle, and pay winners at the machine.
 
@@ -31,6 +33,8 @@
 - [x] Make the Leave hotspot reopen the environment selector even in rooms with no street destinations.
 
 ## Scratch tickets, the Punchline Swap Table, and the home Ticket Shelf
+
+- [x] Match the twelve Alternate tickets to the four wrapper artworks in each set.
 
 - [x] Soften wrapper contacts, land a fast reveal once, and let the foil or prize cue finish before the return cue plays.
 
@@ -258,6 +262,8 @@ it into Now.
 
 ## Later
 
+- Redesign Craps as a talkable table with guided play and item-based dice cheats.
+  Cover the practice Pass Line stall and Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
   and debug library links from player builds.
