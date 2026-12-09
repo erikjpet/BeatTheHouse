@@ -522,6 +522,20 @@ func _check_environment_real_run_starts(app) -> String:
 	if saved == null or not saved.grand_casino_duel_active() or saved.bankroll != 100:
 		return "The Resume Slot did not retain the Rourke start."
 
+	# Feed settled winning hands into the live run's duel ledger. This fixture
+	# exercises the terminal handoff independently of how the cards were dealt.
+	for _hand in int(duel.get("hand_limit", 0)):
+		if run.is_terminal():
+			break
+		if not run.apply_grand_casino_duel_hand({"transfer": ante}).get("ok", false):
+			return "The Rourke victory fixture could not settle a hand."
+	app.user_settings.reduce_motion = false
+	app._refresh()
+	if run.run_status != RunState.RUN_STATUS_ENDED or run.narrative_flags.get("demo_victory_route") != RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+		return "The Rourke victory fixture did not reach the successful showdown ending."
+	if not app.victory_checkout.visible or app.run_report_screen.visible:
+		return "Reproduced: Rourke's winning run skipped the chip reveal on its way to the recap."
+
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
 	station.timetable_hit.pressed.emit()
