@@ -64,6 +64,8 @@ func _init(p_library: ContentLibrary) -> void:
 
 
 func prepare_environment_real_run(run: RunState, preset: String) -> Dictionary:
+	if run == null or run.is_terminal() or not run.current_environment.is_empty():
+		return {"ok": false, "errors": ["A real-run start requires a fresh run."]}
 	if preset not in [REAL_RUN_ROURKE, REAL_RUN_GOLD]:
 		return {"ok": false, "errors": ["Unknown real-run start."]}
 	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true

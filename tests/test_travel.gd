@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const SCENARIO_SCHEMA := preload("res://scripts/core/scenario_sequence_schema.gd")
 const DESTINATION := "gas_station_casino"
@@ -520,11 +521,17 @@ func _check_environment_real_run_starts(app) -> String:
 	if saved == null or not saved.grand_casino_duel_active() or saved.bankroll != 100:
 		return "The Resume Slot did not retain the Rourke start."
 
+	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
 	station.timetable_hit.pressed.emit()
 	station.gold_real_run_button.pressed.emit()
 	app._confirm_new_run_start()
-	await process_frame
+	for _step in range(600):
+		if app._player_start_room_thread == null and app._player_start_presentation_stage < 0:
+			break
+		await create_timer(0.01).timeout
+	if app._player_start_room_thread != null or app._player_start_presentation_stage >= 0:
+		return "The Gold start did not finish its title-screen transition."
 	run = app.run_state
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID or app.dev_environment_test_mode or station.visible:
 		return "The Gold bookmark did not open the regular Cage room: %s" % station.real_run_status.text
