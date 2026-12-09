@@ -400,7 +400,7 @@ func _run() -> void:
 		var pull_count: int = cargo.size()
 		click_popup_control(item_tile)
 		check(mat.opening.review==mat.opening.rewards.size()-1 and cargo.size()==pull_count,"Inspecting the box collectible changed its contents")
-		mat.primary_button.pressed.emit()
+		mat.next_button.pressed.emit()
 		check(mat.opening.complete and mat.opening.review<0,"Collectible inspection did not return to the opened box")
 		check(item_tile.print_data.tier==loot[0].meta_collection.tier and item_tile.print_data.title==app.ticket_desk.mat.resolver.item_definition(loot[0].meta_collection.itemdef_id).display_name and item_tile.gear_texture!=null,"Booster revealed a different collectible or lost its artwork")
 		mat.surface.surface_action.emit("open_scratch_wrapper",generation,false)
@@ -523,7 +523,7 @@ func _run() -> void:
 			if not mat.opening.complete:
 				if mat.opening.current<0:
 					check(not is_instance_valid(desk.discovery_layer), "Breaking the seal announced a hidden ticket")
-					mat.next_pull.pressed.emit()
+					mat.next_button.pressed.emit()
 					if mat.opening.current<0: await mat.opening.beat_changed
 				check(mat.opening.current==0 and not mat.opening.complete,"The opened pack did not lead into its first actual pull")
 				check(is_instance_valid(desk.discovery_layer) == (first_variant == last_variant), "The first pull announced the wrong print")
@@ -554,7 +554,7 @@ func _run() -> void:
 				mat.show_hand.pressed.emit()
 			else:
 				await capture("pack-contents",mat)
-				mat.primary_button.pressed.emit()
+				mat.show_hand.pressed.emit()
 			check(is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "The pack should announce just its newly acquired print")
 			check(minted.all(func(t): return app.meta_collection_service.ticket_shelf().discoveries.get(Trade.variant_key(t), false)), "Pack pulls must count as acquired prints")
 			check(mat.browsing_hand and minted.all(func(t): return mat.ids.has(t.copy_id)),"Pack opening did not deal both prints into the hand")
@@ -769,7 +769,7 @@ func _run() -> void:
 				while not mat.opening.complete and Time.get_ticks_msec() < opening_deadline: await process_frame
 				check(mat.opening.complete, "The bundle collectible did not reveal automatically")
 			await capture("bundle-contents",mat)
-			mat.primary_button.pressed.emit()
+			mat.show_hand.pressed.emit()
 			var children: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(r): return r.parent_asset_id==asset_key)
 			check(children.size()==3 and children.filter(func(r): return r.kind=="container").size()==2 and not mat.wrappers.has(bundle_id),"Home mat lost the bundle's two sealed packs or rolled item")
 	if not kept.is_empty():
