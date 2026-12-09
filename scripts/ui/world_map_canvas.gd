@@ -1264,6 +1264,8 @@ func _prewarm_map_icon_directory() -> void:
 
 func _texture_for_path(path: String) -> Texture2D:
 	if not ResourceLoader.exists(path):
+		if not FileAccess.file_exists(path):
+			return null
 		var image := Image.new()
 		if image.load(path) != OK:
 			return null

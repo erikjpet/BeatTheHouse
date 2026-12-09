@@ -2207,6 +2207,20 @@ func advance_unvisited_gas(run: RunState, seconds: float) -> void:
 	run.narrative_flags[VendorTerms.UNVISITED]=cabinet
 	advance_line(run,room,seconds,false,0)
 
+# Vince only buys loose tickets. When someone queues, count physical copies
+# across bays before starting his next purchase; an in-flight sale is already his.
+func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
+	var first := -1
+	var available := 0
+	for index in stock.size():
+		var slot: Dictionary = stock[index]
+		if slot.has("product") or int(slot.remaining) <= 0: continue
+		if first == -1: first = index
+		available += int(slot.remaining)
+		if not player_waiting or available > 1: return first
+	return -1
+
+
 func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> bool:
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	if machine.is_empty() or delta <= 0:
@@ -2282,12 +2296,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 	while delta > 0.000001:
 		var ticket: Dictionary = machine.get("vince_ticket", {})
 		if ticket.is_empty():
-			var index := -1
-			for i in machine.stock.size():
-				var row: Dictionary = machine.stock[i]
-				if not row.has("product") and int(row.remaining) > 0:
-					index = i
-					break
+			var index := _next_scalper_slot(machine.stock, line == "behind")
 			if index == -1:
 				var left := float(machine.get("vince_leave_seconds", 2.0)) - delta
 				machine["vince_leave_seconds"] = maxf(0, left)

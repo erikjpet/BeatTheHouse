@@ -1,7 +1,12 @@
 # Beat the House - TODO
 
+## End-of-run map
+
+- [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.
+
 ## Home pawn shop
 
+- [x] Give both ticket cabinets a wide illustrated display and have Vince leave the last loose ticket for a player waiting behind him.
 - [x] Use the vendor tabletop for Sal’s weekly trades. Stock both vending cabinets with loose tickets, three collectible packs and a rotating bundle, and pay winners at the machine.
 
 ## Room labels
@@ -247,6 +252,8 @@ it into Now.
 - Layered room-art system on the art branch: merge it when the new art arrives?
 
 ## Later
+
+- Implement and playtest the [Rourke encounter presentation](docs/design/grand_casino_endgame_design.md#proposed-encounter-presentation), including first-time comprehension of the two blackjack tells.
 
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,

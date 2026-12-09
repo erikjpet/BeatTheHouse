@@ -61,6 +61,7 @@ func _run() -> void:
 
 func _check_run_statement() -> String:
 	var report := preload("res://scripts/ui/run_report_screen.gd").new()
+	report.size = Vector2(1180,666)
 	root.add_child(report)
 	report.set_reduce_motion(true)
 	var model := {"seed":"STATEMENT","outcome":{"title":"Busted"},"money_rows":[],
@@ -99,6 +100,16 @@ func _check_run_statement() -> String:
 	ok = ok and report.heat==23 and report.map_canvas.cursor.from_id=="back_alley" and report.map_canvas.cursor.leg_index==2
 	report._step_stop(-1)
 	ok = ok and is_equal_approx(report.replay_progress,0.4) and report.heat==0
+	var map := report.map_canvas
+	var legacy := REPORT.build_report_map_snapshot({}, {"visited_node_ids":["bar","unmapped_stop"]})
+	var bar_icon := map._texture_for_node(map.nodes_by_id_cache.bar)
+	ok = ok and bar_icon != null and map._texture_for_node(legacy.nodes[0]) == bar_icon
+	ok = ok and map._texture_for_node(legacy.nodes[1]) == null
+	for expanded in [false,true]:
+		if report.expanded_map != expanded: report.toggle_map_size()
+		report._on_timeline_seek(0.4)
+		map._select_stop(map.local_position_for_node("back_alley") + Vector2(0,20))
+		ok = ok and is_equal_approx(report.replay_progress,0.8)
 	report.clear_report()
 	ok = ok and report.report_model.is_empty() and report._visible_rows("money").is_empty()
 	report.queue_free()

@@ -5,6 +5,8 @@ signal arrival_requested(progress: float)
 const GOLD := Color("#ffd27d")
 const AQUA := Color("#70f5df")
 const GLASS := Color("#0e1725")
+# The number tab sits below the venue artwork. Both pieces select the same stop.
+const STOP_BOUNDS := Rect2(-18, -18, 36, 43)
 var cursor: Dictionary = {}
 var visits := {}
 var captions: Array[Dictionary] = []
@@ -45,7 +47,7 @@ func _place_captions() -> void:
 	for id in visits:
 		if node_screen_position_cache.has(id):
 			var pin: Vector2 = node_screen_position_cache[id]
-			used.append(Rect2(pin-Vector2(15,15),Vector2(30,30)))
+			used.append(Rect2(pin + STOP_BOUNDS.position, STOP_BOUNDS.size))
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
@@ -53,7 +55,7 @@ func _place_captions() -> void:
 		var first: int = visits[id][0]
 		var label := str(replay_keyframes[first].get("label",id))
 		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12,size.x*0.40),23)
-		var offsets := [Vector2(18,-dims.y/2),Vector2(-18-dims.x,-dims.y/2),Vector2(-dims.x/2,-18-dims.y),Vector2(-dims.x/2,18)]
+		var offsets := [Vector2(20,-dims.y/2),Vector2(-20-dims.x,-dims.y/2),Vector2(-dims.x/2,-20-dims.y),Vector2(-dims.x/2,27)]
 		for offset: Vector2 in offsets:
 			var r := Rect2(at+offset,dims)
 			if not Rect2(Vector2(2,2),size-Vector2(4,4)).encloses(r): continue
@@ -64,11 +66,13 @@ func _place_captions() -> void:
 
 
 func _stop_at(at: Vector2) -> String:
-	var best := 17.0
+	var best := INF
 	var result := ""
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
-		var dist := at.distance_to(node_screen_position_cache[id])
+		var offset: Vector2 = at - node_screen_position_cache[id]
+		if not STOP_BOUNDS.has_point(offset): continue
+		var dist := offset.length_squared()
 		if dist<=best:
 			best = dist
 			result = str(id)
@@ -149,19 +153,39 @@ func _draw() -> void:
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
-		if not face.grow(20).has_point(at): continue
+		if not face.intersects(Rect2(at + STOP_BOUNDS.position, STOP_BOUNDS.size)): continue
 		var number: int = visits[id][0]+1
-		if cursor.get("phase")=="dwell" and str(id)==str(cursor.get("from_id","")): number=int(cursor.get("leg_index",0))+1
-		draw_circle(at,13,GLASS)
-		draw_arc(at,12,0,TAU,32,GOLD,2,true)
-		draw_string(ThemeDB.fallback_font,at+Vector2(-12,5),str(number),HORIZONTAL_ALIGNMENT_CENTER,24,13,Color.WHITE)
+		if cursor.get("phase")=="dwell" and str(id)==str(cursor.get("from_id","")):
+			number = int(cursor.get("leg_index",0))+1
+			_draw_cursor_ring(at, 20)
+		_draw_stop(at, nodes_by_id_cache[id], number)
 	var from := str(cursor.get("from_id",""))
 	var to := str(cursor.get("to_id",from))
-	if node_screen_position_cache.has(from) and node_screen_position_cache.has(to):
+	if cursor.get("phase") == "travel" and node_screen_position_cache.has(from) and node_screen_position_cache.has(to):
 		var at: Vector2 = node_screen_position_cache[from]
 		at = at.lerp(node_screen_position_cache[to],float(cursor.get("amount",0)))
-		draw_arc(at,17,0,TAU,48,Color(AQUA,0.23),5,true)
-		draw_arc(at,16,0,TAU,48,AQUA,2,true)
-		if cursor.get("phase")=="travel":
-			draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
+		_draw_cursor_ring(at, 16)
+		draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
 	draw_rect(face.grow(-0.5),Color("#507775"),false,1)
+
+
+func _draw_cursor_ring(at: Vector2, radius: float) -> void:
+	draw_arc(at,radius+1,0,TAU,48,Color(AQUA,0.23),5,true)
+	draw_arc(at,radius,0,TAU,48,AQUA,2,true)
+
+
+func _draw_stop(at: Vector2, node: Dictionary, number: int) -> void:
+	var icon := _texture_for_node(node)
+	draw_circle(at, MARKER_RADIUS, GLASS)
+	draw_arc(at, MARKER_RADIUS - 1, 0, TAU, 32, GOLD, 2, true)
+	var font := ThemeDB.fallback_font
+	var text := str(number)
+	if icon == null:
+		draw_string(font, at + Vector2(-16,5), text, HORIZONTAL_ALIGNMENT_CENTER, 32, 13, Color.WHITE)
+		return
+	draw_texture_rect(icon, Rect2(at - ICON_SIZE * 0.5, ICON_SIZE), false)
+	var width := maxf(15, ceilf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x) + 6)
+	var tab := Rect2(at + Vector2(-width * 0.5,10), Vector2(width,14))
+	draw_rect(tab, GOLD)
+	draw_rect(tab.grow(-1), GLASS)
+	draw_string(font, tab.position + Vector2(0,11), text, HORIZONTAL_ALIGNMENT_CENTER, width, 10, Color.WHITE)
