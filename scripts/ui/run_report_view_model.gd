@@ -96,6 +96,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 	var report_map := build_report_map_snapshot(JsonCoerceScript._copy_dict(run_data.get("world_map", {})), timeline)
 	return {
 		"outcome": outcome,
+		"closing_cash": int(run_data.get("bankroll", 0)),
 		"score": {
 			"money_put_to_work": int(score.get("base_spending", 0)),
 			"winner_bonus": maxi(1, int(score.get("multiplier", 1))),
@@ -444,7 +445,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 			"contents": marker.get("contents", ""),
 			"tier_label": tier_label,
 		})
-	var summary_lines := JsonCoerceScript._string_array(flags.get(BAG_GRANTS_FLAG, []))
+	var stored_lines := JsonCoerceScript._string_array(flags.get(BAG_GRANTS_FLAG, []))
+	var summary_lines := stored_lines.duplicate()
 	var sal_line := str(flags.get(SAL_STOCK_SUMMARY_FLAG, "")).strip_edges()
 	if not sal_line.is_empty() and not summary_lines.has(sal_line):
 		summary_lines.append(sal_line)
@@ -456,6 +458,8 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 		"pending": won and not flushed and not choices.is_empty(),
 		"choices": choices,
 		"summary_lines": summary_lines,
+		"stored_lines": stored_lines,
+		"stock_update": sal_line,
 		"selected_marker_id": str(flags.get(BAG_SELECTED_FLAG, "")),
 	}
 
@@ -477,6 +481,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 		"pending": won and meta_enabled and not extracted and not choices.is_empty(),
 		"choices": choices,
 		"selected_item_id": str(flags.get(TAKE_HOME_ITEM_ID_FLAG, "")),
+		"selected_icon": str(item_catalog.get(str(flags.get(TAKE_HOME_ITEM_ID_FLAG,"")),{}).get("asset_path","")),
 		"summary_line": str(flags.get(TAKE_HOME_ITEM_LINE_FLAG, "")),
 	}
 
@@ -550,6 +555,7 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 		"seam_line": seam_line,
 		"where": "%s · %s" % [environment_name, PlayerTextScript.format_game_clock(total_minutes, true, ", ")],
 		"environment_name": environment_name,
+		"venue_id": str(environment.get("archetype_id",environment.get("id",""))),
 		"icon_key": str(definition.get("icon_key", outcome_key)),
 		"icon_path": str(definition.get("icon_path", "res://assets/art/run_outcomes/%s.png" % str(definition.get("icon_key", outcome_key)))),
 	}

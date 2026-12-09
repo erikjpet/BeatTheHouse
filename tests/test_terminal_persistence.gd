@@ -42,6 +42,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_envelope_handoff()
 	if failure.is_empty():
+		failure = _check_run_statement()
+	if failure.is_empty():
 		failure = _check_profile_recovery(app)
 	if failure.is_empty():
 		failure = _check_blackjack_autosave_frame_spacing(app)
@@ -53,6 +55,28 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_run_statement() -> String:
+	var report := preload("res://scripts/ui/run_report_screen.gd").new()
+	root.add_child(report)
+	report.set_reduce_motion(true)
+	var model := {"seed":"STATEMENT","outcome":{"title":"Busted"},"money_rows":[],
+		"timeline":{"travel_keyframes":[],"replay_segments":[]}}
+	for i in 13:
+		model.money_rows.append({"label":"Table %d" % i,"currency":"cash","net":i-4})
+	report.set_report(model)
+	report._next_page("money")
+	report._next_page("money")
+	var ok: bool = report.pages.money==2 and report._visible_rows("money")[0].net==8
+	report._on_timeline_seek(0.65)
+	report._next_page("money")
+	ok = ok and report.pages.money==0 and is_equal_approx(report.replay_progress,0.65)
+	ok = ok and report.map_canvas.visible and report.timeline_canvas.visible
+	report.clear_report()
+	ok = ok and report.report_model.is_empty() and report._visible_rows("money").is_empty()
+	report.queue_free()
+	return "" if ok else "The run statement lost recorded entries, replay position or retained a closed run."
 
 
 func _check_envelope_handoff() -> String:

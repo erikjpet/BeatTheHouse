@@ -1,723 +1,435 @@
 class_name RunReportScreen
-extends Control
-
-# Responsive terminal run-report screen for route, economy, Heat, collections,
-# ending details, and timeline replay.
+extends "res://scripts/ui/run_report_counter_art.gd"
 
 signal new_run_requested
 signal home_requested
 signal main_menu_requested
 signal copy_seed_requested(seed: String)
 signal ticket_shelf_requested
-var ticket_button: Button
 signal bag_claim_requested(marker_id: String)
 signal take_home_item_claim_requested(item_id: String)
 
-const WorldMapCanvasScript := preload("res://scripts/ui/world_map_canvas.gd")
-const TimelineCanvasScript := preload("res://scripts/ui/run_report_timeline_canvas.gd")
-const RunReportViewModelScript := preload("res://scripts/ui/run_report_view_model.gd")
-const UIArtScript := preload("res://scripts/ui/ui_art.gd")
+const Tab := preload("res://scripts/ui/run_report_tab.gd")
+const Model := preload("res://scripts/ui/run_report_view_model.gd")
+const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
+const TravelArt := preload("res://scripts/ui/travel_presentation_catalog.gd")
+const Map := preload("res://scripts/ui/world_map_canvas.gd")
+const Timeline := preload("res://scripts/ui/run_report_timeline_canvas.gd")
 const REPLAY_SECONDS := 7.0
 
-var report_model: Dictionary = {}
 var reduce_motion := false
 var small_screen_mode := false
 var replay_progress := 0.0
 var replay_playing := false
 var timeline_install_count := 0
-
-var section_panels := {}
-var section_titles := {}
-var outcome_icon: TextureRect
-var outcome_title: Label
-var outcome_how: Label
-var outcome_where: Label
-var outcome_meta_reward: Label
-var release_ledger_rows: VBoxContainer
-var score_formula: Label
-var score_detail: Label
 var map_canvas: WorldMapCanvas
 var timeline_canvas: RunReportTimelineCanvas
-var play_button: Button
-var replay_clock_label: Label
-var story_rows: VBoxContainer
-var item_rows: GridContainer
-var take_home_item_reward_row: HBoxContainer
-var take_home_item_reward_label: Label
-var take_home_item_reward_selector: OptionButton
-var take_home_item_claim_button: Button
-var bag_reward_row: VBoxContainer
-var bag_reward_label: Label
-var bag_reward_selector: OptionButton
-var bag_claim_button: Button
-var debt_rows: VBoxContainer
-var seed_label: Label
-var button_row: HBoxContainer
-var new_run_button: Button
-var home_button: Button
-var main_menu_button: Button
-var _built := false
+var ticket_button: Tab
+var new_run_button: Tab
+var home_button: Tab
+var main_menu_button: Tab
+var stage := Control.new()
+var buttons := {}
+var page_buttons := {}
+var note_labels := {}
+var hints := {}
+var sound: Foley
+var claim_options: Array = []
+var claim_index := 0
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	clip_contents = true
-	mouse_filter = Control.MOUSE_FILTER_PASS
-	_ensure_built()
+	mouse_filter = MOUSE_FILTER_STOP
+	accessibility_name = "End-of-run recap"
+	stage.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(stage)
+	map_canvas = Map.new()
+	map_canvas.clip_contents = true
+	map_canvas.tooltip_text = "Drag to pan. Scroll to zoom."
+	stage.add_child(map_canvas)
+	timeline_canvas = Timeline.new()
+	timeline_canvas.seek_requested.connect(_on_timeline_seek)
+	timeline_canvas.accessibility_name = "Heat timeline. Use the arrow keys to seek."
+	timeline_canvas.focus_mode = FOCUS_ALL
+	stage.add_child(timeline_canvas)
+	new_run_button = _button("New run","cloth",GREEN,func(): new_run_requested.emit())
+	home_button = _button("Home","cloth",OXBLOOD,func(): home_requested.emit())
+	main_menu_button = _button("Main menu","cloth",BLUE,func(): main_menu_requested.emit())
+	ticket_button = _button("Take tickets home","paper",PAPER,func(): ticket_shelf_requested.emit())
+	ticket_button.hide()
+	buttons.seed = _button("Copy seed","paper",PAPER,func(): copy_seed_requested.emit(str(report_model.get("seed",""))))
+	buttons.play = _button("Play route","paper",PAPER,_on_play_pressed)
+	for key in ROW_COUNTS:
+		page_buttons[key] = _button("More  ›","paper",PAPER,_next_page.bind(key))
+	buttons.previous = _button("‹","paper",PAPER,_step_choice.bind(-1))
+	buttons.next = _button("›","paper",PAPER,_step_choice.bind(1))
+	buttons.claim = _button("Bring home","cloth",GREEN,_claim)
+	for key in ["header","payout","money","debt","items"]:
+		hints[key] = _hint()
+	for name in NOTE_NAMES: note_labels[name] = _hint()
+	resized.connect(_layout)
+	get_window().size_changed.connect(_layout)
 	set_process(false)
+	_layout()
+
+
+func _hint() -> Control:
+	var area := Control.new()
+	area.mouse_filter = MOUSE_FILTER_PASS
+	area.focus_mode = FOCUS_ACCESSIBILITY
+	stage.add_child(area)
+	stage.move_child(area,0)
+	return area
+
+
+func _button(caption: String, material: String, color: Color, action: Callable) -> Tab:
+	var button := Tab.new()
+	button.setup(caption,material,color)
+	button.pressed.connect(action)
+	stage.add_child(button)
+	return button
+
+
+func _texture(path: String) -> Texture2D:
+	return load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
+
+
+func _art() -> void:
+	if not sound:
+		sound = Foley.new()
+		add_child(sound)
+		for i in NOTE_NAMES.size():
+			pictures[NOTE_NAMES[i]] = _texture("res://assets/art/"+str(NOTE_ART[i]))
+		for key in ["wallet","debt"]: pictures[key] = _texture("res://assets/art/ui/icons/"+key+".png")
+		pictures.bag = _texture("res://assets/art/items/backpack.png")
+		pictures.stamp = _texture("res://assets/art/victory/stamp.webp")
+	var outcome: Dictionary = report_model.get("outcome",{})
+	var venue := TravelArt.exterior_contract(str(outcome.get("venue_id","")))
+	pictures.venue = _texture(str(venue.get("texture","")))
+	pictures.backdrop = _texture(str(venue.get("backdrop_texture","")))
+	pictures.outcome = _texture(str(outcome.get("icon_path","")))
+	var reward_kind := str(report_model.get("meta_reward",{}).get("kind",""))
+	var plates := {"heist_gold":"bullion","players_card_minted":"players_card","grand_casino_chips":"chip_rack"}
+	pictures.reward = _texture("res://assets/art/victory/%s.webp" % plates[reward_kind]) if plates.has(reward_kind) else pictures.outcome
+	if not pictures.reward: pictures.reward = pictures.wallet
 
 
 func set_report(model: Dictionary) -> void:
-	_ensure_built()
+	var fresh: bool = report_model.is_empty() or report_model.get("seed")!=model.get("seed") or report_model.get("outcome")!=model.get("outcome")
 	report_model = model
-	var tutorial_failure := bool(model.get("tutorial_failure", false))
-	new_run_button.text = "Restart Tutorial" if tutorial_failure else "New Run"
-	home_button.text = "Start Normal Run" if tutorial_failure else "Home"
-	new_run_button.tooltip_text = "Restart the First Night tutorial from the beginning." if tutorial_failure else "Start a new run."
-	home_button.tooltip_text = "Leave the tutorial and begin a normal run." if tutorial_failure else "Return to the collection home."
-	var outcome := _dict(model.get("outcome", {}))
-	var outcome_accent := VisualStyle.TEAL if bool(outcome.get("won", false)) else VisualStyle.PINK
-	var result_panel := section_panels.get("result") as PanelContainer
-	if result_panel != null:
-		result_panel.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#080817", 0.98), outcome_accent, 1))
-	var result_title := section_titles.get("result") as Label
-	if result_title != null:
-		result_title.add_theme_color_override("font_color", outcome_accent)
-	outcome_title.text = str(outcome.get("title", "Run complete"))
-	outcome_how.text = str(outcome.get("how", "The run ended here."))
-	outcome_where.text = str(outcome.get("where", "Unknown room"))
-	var meta_reward := _dict(model.get("meta_reward", {}))
-	outcome_meta_reward.visible = bool(meta_reward.get("visible", false))
-	outcome_meta_reward.text = "%s - %s" % [str(meta_reward.get("title", "")), str(meta_reward.get("detail", ""))]
-	outcome_meta_reward.tooltip_text = outcome_meta_reward.text
-	_set_icon(outcome_icon, str(outcome.get("icon_path", "")))
-	var score := _dict(model.get("score", {}))
-	var base := int(score.get("money_put_to_work", 0))
-	var multiplier := maxi(1, int(score.get("winner_bonus", 1)))
-	var final_score := int(score.get("final_score", base * multiplier))
-	score_formula.text = "$%d × %d = %d" % [base, multiplier, final_score] if bool(score.get("show_winner_bonus", false)) else "$%d = %d" % [base, final_score]
-	score_detail.text = "Money put to work  ×  Winner's bonus  =  Final score" if bool(score.get("show_winner_bonus", false)) else "Money put to work  =  Final score"
-	seed_label.text = "Seed: %s" % str(model.get("seed", ""))
-	_render_story(model.get("money_rows", []), _dict(model.get("money_coverage", {})))
-	_render_release_ledger(_dict(model.get("release_0_6", {})))
-	_render_take_home_item_reward(_dict(model.get("take_home_item_reward", {})))
-	_render_bag_reward(_dict(model.get("bag_reward", {})))
-	_render_items(_dict(model.get("items", {})))
-	_render_debts(model.get("debts", []))
-	var timeline := _dict(model.get("timeline", {}))
+	_art()
+	_records()
+	_rewards()
+	_ledger()
+	for key in pages:
+		pages[key] = 0 if fresh else clampi(pages[key],0,_page_count(key)-1)
+	var tutorial := bool(model.get("tutorial_failure",false))
+	_caption(new_run_button,"Restart tutorial" if tutorial else "New run")
+	_caption(home_button,"Start normal run" if tutorial else "Home")
+	var timeline: Dictionary = model.get("timeline",{})
 	timeline_canvas.set_timeline(timeline)
+	map_canvas.set_map_snapshot(model.get("map_snapshot",{}))
+	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),reduce_motion,timeline.get("replay_segments",[]))
 	timeline_install_count += 1
-	map_canvas.set_map_snapshot(_dict(model.get("map_snapshot", {})))
-	map_canvas.set_run_report_replay(timeline.get("travel_keyframes", []), reduce_motion, timeline.get("replay_segments", []))
-	replay_progress = 1.0 if reduce_motion else 0.0
-	timeline_canvas.set_replay_progress(replay_progress)
-	_update_replay_clock()
-	_set_play_button_content("Replay ready" if reduce_motion else "Play", "play")
-	play_button.disabled = reduce_motion
-	play_button.visible = not reduce_motion
+	peak_heat = 0
+	legs = 0
+	for sample: Dictionary in timeline.get("heat_samples",[]): peak_heat=maxi(peak_heat,int(sample.get("heat_value",0)))
+	for segment: Dictionary in timeline.get("replay_segments",[]):
+		if segment.get("kind")=="travel": legs+=1
 	replay_playing = false
-	set_process(false)
-	# Report content changes the minimum size of several sections. Re-apply the
-	# fixed one-screen layout immediately so terminal transitions are correct in
-	# the same frame, before the container's deferred sort notification arrives.
-	_layout_sections()
+	_seek(1.0)
+	_describe()
+	if fresh:
+		issue = 1.0 if reduce_motion else 0.0
+		if not reduce_motion and is_visible_in_tree(): sound.tap(Foley.SLIP,-15)
+	_layout()
+	set_process(issue<1)
 	queue_redraw()
+
+
+func _records() -> void:
+	lists.money = report_model.get("money_rows",[])
+	lists.debt = report_model.get("debts",[])
+	lists.items = []
+	money_max = {"cash":1,"chips":1}
+	for row: Dictionary in lists.money:
+		var currency := str(row.get("currency","cash"))
+		money_max[currency] = maxi(int(money_max.get(currency,1)),absi(int(row.get("net",0))))
+	for kind in ["kept","pawned","sold"]:
+		for row: Dictionary in report_model.get("items",{}).get(kind,[]):
+			var fate := "Carried"
+			if kind=="pawned": fate = str(row.get("fate","Pawned")).capitalize()
+			if kind=="sold": fate = "Sold $%d" % int(row.get("price",0))
+			var name := str(row.get("label","Item"))
+			if int(row.get("count",1))>1: name += " ×%d" % int(row.count)
+			lists.items.append({"label":name,"fate":fate,"texture":_texture(str(row.get("icon_path","")))})
+
+
+func _rewards() -> void:
+	var item: Dictionary = report_model.get("take_home_item_reward",{})
+	var bag: Dictionary = report_model.get("bag_reward",{})
+	var text := str(item.get("summary_line",""))
+	if text.is_empty(): text = " · ".join(bag.get("stored_lines",bag.get("summary_lines",[])))
+	kept_name = text.get_slice(":",0)
+	kept_detail = text
+	pictures.keepsake = _texture(str(item.get("selected_icon","")))
+	if not pictures.keepsake and not kept_name.is_empty():
+		var art := "cashout_envelope.png"
+		if kept_name.to_lower().contains("bag"): art = "bag.png"
+		pictures.keepsake = _texture("res://assets/art/items/"+art)
+	claim_options.clear()
+	for key in ["bag_reward","take_home_item_reward"]:
+		var reward: Dictionary = report_model.get(key,{})
+		if not reward.get("pending",false): continue
+		for choice: Dictionary in reward.get("choices",[]):
+			var id := str(choice.get("marker_id" if key=="bag_reward" else "id",""))
+			if not id.is_empty(): claim_options.append({"kind":key,"id":id,"name":str(choice.get("display_name",id))})
+	pending_choice = not claim_options.is_empty()
+	claim_index = clampi(claim_index,0,maxi(0,claim_options.size()-1))
+	for button: Tab in [new_run_button,home_button,main_menu_button]: button.disabled = pending_choice
+
+
+func _ledger() -> void:
+	var ledger: Dictionary = report_model.get("release_0_6",{})
+	var crew: Dictionary = ledger.get("crew",{})
+	var world: Dictionary = ledger.get("world",{})
+	var numbers: Dictionary = ledger.get("numbers",{})
+	var deliveries: Dictionary = ledger.get("deliveries",{})
+	var games: Array = ledger.get("games",[])
+	var plays := 0
+	for game: Dictionary in games: plays += int(game.get("value",0))
+	notes = ["%s · %d jobs" % [str(crew.get("standing","stranger")).capitalize(),int(crew.get("jobs_completed",0))],
+		"%d nights · %d scenarios" % [int(world.get("nights_survived",0)),world.get("scenarios",[]).size()],
+		"%d slips · %d hits" % [int(numbers.get("slips_placed",0)),int(numbers.get("hits",0))],
+		"%d played · %d types" % [plays,games.size()],
+		"%d complete · %d lost" % [int(deliveries.get("runs_completed",0)),int(deliveries.get("packages_lost",0))]]
+	var most_played := {}
+	for game: Dictionary in games:
+		if int(game.get("value",0))>int(most_played.get("value",0)): most_played = game
+	note_details = ["%d met · %d abandoned" % [crew.get("members_met",[]).size(),int(crew.get("jobs_abandoned",0))],
+		"%d aftermath · %d sweeps" % [world.get("notable_outcomes",[]).size(),int(world.get("sweeps_encountered",0))],
+		"Rig used" if numbers.get("rig_route_used",false) else "Rig unused",
+		"Most played · "+str(most_played.get("label","")) if not most_played.is_empty() else "No tables played",
+		str(report_model.get("bag_reward",{}).get("stock_update",""))]
+	for i in NOTE_NAMES.size():
+		var label: Control = note_labels[NOTE_NAMES[i]]
+		var lines := PackedStringArray([NOTE_NAMES[i]+" · "+str(notes[i])])
+		for value in ledger.get("summary_lines",[]):
+			if str(value).begins_with(NOTE_NAMES[i]+" |") or (i==0 and str(value).begins_with("The Turn")):
+				lines.append(str(value).replace(" | "," · "))
+		if i==1 and not str(report_model.get("bag_reward",{}).get("stock_update","")).is_empty():
+			lines.append(str(report_model.bag_reward.stock_update))
+		_describe_area(label,"\n".join(lines))
+
+
+func _describe() -> void:
+	var outcome: Dictionary = report_model.get("outcome",{})
+	var seed := str(report_model.get("seed",""))
+	var summary := "%s. %s. %s. Final score %d. Seed %s." % [outcome.get("title",""),outcome.get("how",""),outcome.get("where",""),int(report_model.get("score",{}).get("final_score",0)),seed]
+	accessibility_description = summary
+	_describe_area(hints.header,summary)
+	var prize: Dictionary = report_model.get("meta_reward",{})
+	_describe_area(hints.payout," ".join([str(prize.get("prize",prize.get("title",""))),str(prize.get("detail","")),kept_detail,str(outcome.get("where",""))]).strip_edges())
+	for key in ROW_COUNTS:
+		var lines := PackedStringArray()
+		for row: Dictionary in _visible_rows(key):
+			if key=="items": lines.append("%s · %s" % [row.label,row.fate])
+			elif key=="debt": lines.append("%s · $%d · %s" % [row.get("lender",""),int(row.get("amount",0)),row.get("outcome","")])
+			else: lines.append("%s · %+d %s" % [row.get("label",""),int(row.get("net",0)),row.get("currency","cash")])
+		_describe_area(hints[key],"\n".join(lines))
+	buttons.seed.tooltip_text = seed
+
+
+func _describe_area(area: Control, description: String) -> void:
+	area.tooltip_text = description
+	area.accessibility_name = description
 
 
 func clear_report() -> void:
-	_ensure_built()
 	report_model = {}
-	replay_progress = 0.0
+	lists = {"money":[],"debt":[],"items":[]}
+	notes.clear()
+	note_details.clear()
+	claim_options.clear()
+	pending_choice = false
 	replay_playing = false
+	issue = 1
 	set_process(false)
-	# Both canvases own deep copies of the report timeline/map. Clearing only the
-	# top-level model leaves those completed-run graphs alive throughout the next
-	# run, which becomes material after several terminal runs in one session.
-	timeline_canvas.set_timeline({})
-	map_canvas.set_map_snapshot({})
-	map_canvas.set_run_report_replay([], reduce_motion, [])
-	# Report rows are runtime Controls. Hiding the report alone retains the last
-	# run's money-flow bars and item icons across a new run, so release them at
-	# the same ownership boundary that clears the report model.
-	_clear(story_rows, 1)
-	_clear(release_ledger_rows)
-	_clear(item_rows)
-	_clear(debt_rows, 1)
-	take_home_item_reward_selector.clear()
-	bag_reward_selector.clear()
-	take_home_item_reward_row.visible = false
-	bag_reward_row.visible = false
-	take_home_item_claim_button.visible = false
-	bag_claim_button.visible = false
-	_update_reward_navigation_lock()
-	outcome_icon.texture = null
-	outcome_meta_reward.visible = false
+	if map_canvas:
+		map_canvas.set_map_snapshot({})
+		map_canvas.set_run_report_replay([],reduce_motion,[])
+		timeline_canvas.set_timeline({})
+	if sound: sound.silence()
+	for key in ["venue","backdrop","reward","outcome","keepsake"]: pictures.erase(key)
+	for area in hints.values()+note_labels.values(): _describe_area(area,"")
 	queue_redraw()
 
 
-func set_reduce_motion(enabled: bool) -> void:
-	reduce_motion = enabled
-	if play_button == null or map_canvas == null or timeline_canvas == null:
-		replay_playing = false
-		set_process(false)
-		return
-	if not report_model.is_empty():
-		var timeline := _dict(report_model.get("timeline", {}))
-		map_canvas.set_run_report_replay(timeline.get("travel_keyframes", []), reduce_motion, timeline.get("replay_segments", []))
-		replay_progress = 1.0 if reduce_motion else 0.0
-		timeline_canvas.set_replay_progress(replay_progress)
-		_update_replay_clock()
-	play_button.visible = not reduce_motion
-	play_button.disabled = reduce_motion
+func _page_count(key: String) -> int:
+	return maxi(1,ceili(float(lists[key].size())/int(ROW_COUNTS[key])))
+
+
+func _next_page(key: String) -> void:
+	pages[key] = (int(pages[key])+1)%_page_count(key)
+	if sound and not reduce_motion: sound.tap(Foley.SLIP,-17)
+	_describe()
+	_controls()
+	queue_redraw()
+
+
+func _step_choice(amount: int) -> void:
+	if pending_choice:
+		claim_index = posmod(claim_index+amount,claim_options.size())
+		_controls()
+
+
+func _claim() -> void:
+	if not pending_choice: return
+	var choice: Dictionary = claim_options[claim_index]
+	if choice.kind=="bag_reward": bag_claim_requested.emit(choice.id)
+	else: take_home_item_claim_requested.emit(choice.id)
+
+
+func _on_play_pressed() -> void:
+	if reduce_motion: return
+	if not replay_playing and replay_progress>=1: _seek(0)
+	replay_playing = not replay_playing
+	_controls()
+	set_process(replay_playing or issue<1)
+
+
+func _on_timeline_seek(progress: float) -> void:
 	replay_playing = false
-	set_process(false)
+	_seek(progress)
+	_controls()
+	set_process(issue<1)
+
+
+func _seek(value: float) -> void:
+	replay_progress = clampf(value,0,1)
+	map_canvas.set_run_report_replay_progress(replay_progress)
+	timeline_canvas.set_replay_progress(replay_progress)
+	var timeline: Dictionary = report_model.get("timeline",{})
+	var cursor := Model.cursor_for_progress(timeline,replay_progress)
+	current_clock = "%s · %s" % [Model.format_game_clock(cursor.game_clock_minutes),"Traveling" if cursor.phase=="travel" else "At venue"]
+	var samples: Array = timeline.get("heat_samples",[])
+	heat = int(samples[clampi(int(cursor.sample_index),0,samples.size()-1)].get("heat_value",0)) if not samples.is_empty() else 0
+	queue_redraw()
 
 
 func set_small_screen_mode(enabled: bool) -> void:
 	small_screen_mode = enabled
-	if button_row == null:
-		return
-	button_row.add_theme_constant_override("separation", 12 if enabled else 9)
-	for child in button_row.get_children():
-		if child is Button:
-			(child as Button).custom_minimum_size.y = 52.0 if enabled else 42.0
-	if bag_reward_selector != null:
-		bag_reward_selector.custom_minimum_size.y = 52.0 if enabled else 42.0
-	if bag_claim_button != null:
-		bag_claim_button.custom_minimum_size.y = 52.0 if enabled else 42.0
-	if take_home_item_reward_selector != null:
-		take_home_item_reward_selector.custom_minimum_size.y = 52.0 if enabled else 42.0
-	if take_home_item_claim_button != null:
-		take_home_item_claim_button.custom_minimum_size.y = 52.0 if enabled else 42.0
-	_layout_sections()
+	_layout()
 
 
-func _process(delta: float) -> void:
-	if not replay_playing or reduce_motion:
-		set_process(false)
-		return
-	replay_progress = minf(1.0, replay_progress + delta / REPLAY_SECONDS)
-	map_canvas.set_run_report_replay_progress(replay_progress)
-	timeline_canvas.set_replay_progress(replay_progress)
-	_update_replay_clock()
-	if replay_progress >= 1.0:
-		replay_playing = false
-		_set_play_button_content("Replay", "replay")
-		set_process(false)
-
-
-func _on_play_pressed() -> void:
-	if reduce_motion:
-		return
-	if replay_progress >= 1.0:
-		replay_progress = 0.0
-	map_canvas.set_run_report_replay_progress(replay_progress)
-	timeline_canvas.set_replay_progress(replay_progress)
-	_update_replay_clock()
-	replay_playing = true
-	_set_play_button_content("Playing…", "play")
-	set_process(true)
-
-
-func _on_timeline_seek(progress: float) -> void:
-	replay_progress = clampf(progress, 0.0, 1.0)
+func set_reduce_motion(enabled: bool) -> void:
+	if reduce_motion==enabled: return
+	reduce_motion = enabled
+	if report_model.is_empty(): return
+	var timeline: Dictionary = report_model.get("timeline",{})
+	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),enabled,timeline.get("replay_segments",[]))
 	replay_playing = false
-	map_canvas.set_run_report_replay_progress(replay_progress)
-	timeline_canvas.set_replay_progress(replay_progress)
-	_update_replay_clock()
-	_set_play_button_content("Continue" if replay_progress < 1.0 else "Replay", "play" if replay_progress < 1.0 else "replay")
+	issue = 1
+	_seek(1.0)
+	_controls()
 	set_process(false)
 
 
-func _set_play_button_content(label: String, icon_id: String) -> void:
-	play_button.text = label
-	UIArtScript.apply_control_icon(play_button, icon_id, label, 18)
-	play_button.tooltip_text = label
+func _process(delta: float) -> void:
+	if not is_visible_in_tree(): return
+	if issue<1:
+		var before := issue
+		issue = minf(1,issue+delta/1.10)
+		if before<0.74 and issue>=0.74 and sound: sound.tap(Foley.LID_STOP,-14)
+		queue_redraw()
+	if replay_playing:
+		_seek(replay_progress+delta/REPLAY_SECONDS)
+		if replay_progress>=1:
+			replay_playing = false
+			_controls()
+	set_process(replay_playing or issue<1)
 
 
-func _ensure_built() -> void:
-	if _built:
-		return
-	_build()
-	_built = true
-
-
-func _build() -> void:
-	var result_stack := _section("result", "RESULT", VisualStyle.PINK)
-	var result_row := HBoxContainer.new()
-	result_row.add_theme_constant_override("separation", 10)
-	result_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	result_stack.add_child(result_row)
-	outcome_icon = TextureRect.new()
-	outcome_icon.custom_minimum_size = Vector2(68, 68)
-	outcome_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	outcome_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	result_row.add_child(outcome_icon)
-	var result_copy := VBoxContainer.new()
-	result_copy.add_theme_constant_override("separation", 1)
-	result_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_row.add_child(result_copy)
-	outcome_title = _label("Run complete", 20, VisualStyle.WHITE)
-	outcome_how = _label("", 11, VisualStyle.SOFT)
-	outcome_how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	outcome_how.max_lines_visible = 2
-	outcome_where = _label("", 11, VisualStyle.CYAN_2)
-	outcome_meta_reward = _label("", 10, VisualStyle.YELLOW)
-	outcome_meta_reward.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	outcome_meta_reward.visible = false
-	result_copy.add_child(outcome_title)
-	result_copy.add_child(outcome_how)
-	result_copy.add_child(outcome_where)
-	result_copy.add_child(outcome_meta_reward)
-	var ledger_separator := VSeparator.new()
-	ledger_separator.add_theme_constant_override("separation", 3)
-	result_row.add_child(ledger_separator)
-	release_ledger_rows = VBoxContainer.new()
-	release_ledger_rows.custom_minimum_size = Vector2(330, 0)
-	release_ledger_rows.add_theme_constant_override("separation", 0)
-	release_ledger_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_row.add_child(release_ledger_rows)
-
-	var score_stack := _section("score", "SCORE", VisualStyle.YELLOW)
-	score_formula = _label("0 = 0", 28, VisualStyle.YELLOW)
-	score_formula.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	score_formula.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	score_formula.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	score_stack.add_child(score_formula)
-	score_detail = _label("Money put to work = Final score", 10, VisualStyle.SOFT)
-	score_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	score_stack.add_child(score_detail)
-
-	var travel_stack := _section("travel", "TRAVEL REPLAY", VisualStyle.CYAN)
-	var travel_holder := Control.new()
-	travel_holder.clip_contents = true
-	travel_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	travel_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	travel_stack.add_child(travel_holder)
-	map_canvas = WorldMapCanvasScript.new()
-	map_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
-	map_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
-	map_canvas.tooltip_text = "Scroll to zoom. Click and drag to move the map."
-	travel_holder.add_child(map_canvas)
-	play_button = Button.new()
-	_set_play_button_content("Play", "play")
-	play_button.position = Vector2(8, 8)
-	play_button.custom_minimum_size = Vector2(104, 38)
-	play_button.pressed.connect(_on_play_pressed)
-	travel_holder.add_child(play_button)
-	replay_clock_label = _label("Day 1 12:00 PM · AT VENUE", 11, VisualStyle.WHITE)
-	replay_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	replay_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	replay_clock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	replay_clock_label.offset_left = -230.0
-	replay_clock_label.offset_top = 9.0
-	replay_clock_label.offset_right = -9.0
-	replay_clock_label.offset_bottom = 31.0
-	replay_clock_label.add_theme_color_override("font_shadow_color", Color("#000000", 0.95))
-	replay_clock_label.add_theme_constant_override("shadow_offset_x", 2)
-	replay_clock_label.add_theme_constant_override("shadow_offset_y", 2)
-	travel_holder.add_child(replay_clock_label)
-
-	story_rows = _section("story", "STORY · MONEY FLOW", VisualStyle.TEAL)
-	var item_stack := _section("items", "ITEMS · KEPT / PAWNED / SOLD", VisualStyle.AMBER)
-	take_home_item_reward_row = HBoxContainer.new()
-	take_home_item_reward_row.add_theme_constant_override("separation", 5)
-	take_home_item_reward_row.visible = false
-	item_stack.add_child(take_home_item_reward_row)
-	take_home_item_reward_label = _label("ITEM EARNED", 10, VisualStyle.YELLOW)
-	take_home_item_reward_label.custom_minimum_size = Vector2(92, 0)
-	take_home_item_reward_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	take_home_item_reward_row.add_child(take_home_item_reward_label)
-	take_home_item_reward_selector = OptionButton.new()
-	take_home_item_reward_selector.custom_minimum_size = Vector2(138, 42)
-	take_home_item_reward_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	take_home_item_reward_row.add_child(take_home_item_reward_selector)
-	take_home_item_claim_button = _action_button("Take Home")
-	take_home_item_claim_button.custom_minimum_size.x = 96
-	take_home_item_claim_button.pressed.connect(_on_take_home_item_claim_pressed)
-	take_home_item_reward_row.add_child(take_home_item_claim_button)
-	ticket_button = _action_button("Take tickets home")
-	ticket_button.hide()
-	ticket_button.pressed.connect(func(): ticket_shelf_requested.emit())
-	item_stack.add_child(ticket_button)
-	bag_reward_row = VBoxContainer.new()
-	bag_reward_row.add_theme_constant_override("separation", 5)
-	bag_reward_row.visible = false
-	item_stack.add_child(bag_reward_row)
-	bag_reward_label = _label("Choose one sealed reward", 10, VisualStyle.YELLOW)
-	bag_reward_label.custom_minimum_size = Vector2(118, 0)
-	bag_reward_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	bag_reward_row.add_child(bag_reward_label)
-	var bag_reward_actions := HBoxContainer.new()
-	bag_reward_actions.add_theme_constant_override("separation", 5)
-	bag_reward_row.add_child(bag_reward_actions)
-	bag_reward_selector = OptionButton.new()
-	bag_reward_selector.custom_minimum_size = Vector2(150, 42)
-	bag_reward_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bag_reward_actions.add_child(bag_reward_selector)
-	bag_claim_button = _action_button("Bring Home")
-	bag_claim_button.custom_minimum_size.x = 104
-	bag_claim_button.pressed.connect(_on_bag_claim_pressed)
-	bag_reward_actions.add_child(bag_claim_button)
-	item_rows = GridContainer.new()
-	item_rows.columns = 2
-	item_rows.add_theme_constant_override("h_separation", 5)
-	item_rows.add_theme_constant_override("v_separation", 3)
-	item_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	item_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	item_stack.add_child(item_rows)
-
-	var heat_stack := _section("heat", "HEAT TIMELINE · DRAG TO SEEK", VisualStyle.ORANGE)
-	timeline_canvas = TimelineCanvasScript.new()
-	timeline_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	timeline_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	timeline_canvas.seek_requested.connect(_on_timeline_seek)
-	heat_stack.add_child(timeline_canvas)
-
-	debt_rows = _section("debt", "DEBT · FULL LEDGER", VisualStyle.PURPLE_2)
-
-	button_row = HBoxContainer.new()
-	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	button_row.add_theme_constant_override("separation", 9)
-	add_child(button_row)
-	new_run_button = _action_button("New Run")
-	new_run_button.pressed.connect(func() -> void: new_run_requested.emit())
-	button_row.add_child(new_run_button)
-	home_button = _action_button("Home")
-	home_button.pressed.connect(func() -> void: home_requested.emit())
-	button_row.add_child(home_button)
-	main_menu_button = _action_button("Main Menu")
-	main_menu_button.tooltip_text = "Return to the main menu."
-	main_menu_button.pressed.connect(func() -> void: main_menu_requested.emit())
-	button_row.add_child(main_menu_button)
-	var copy_seed := _action_button("Copy Seed")
-	copy_seed.pressed.connect(func() -> void: copy_seed_requested.emit(str(report_model.get("seed", ""))))
-	button_row.add_child(copy_seed)
-	seed_label = _label("Seed:", 10, VisualStyle.SOFT)
-	seed_label.custom_minimum_size = Vector2(250, 0)
-	seed_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button_row.add_child(seed_label)
-	_layout_sections()
-
-
-func _on_bag_claim_pressed() -> void:
-	if bag_reward_selector.item_count <= 0:
-		return
-	var marker_id := str(bag_reward_selector.get_item_metadata(bag_reward_selector.selected)).strip_edges()
-	if not marker_id.is_empty():
-		bag_claim_requested.emit(marker_id)
-
-
-func _on_take_home_item_claim_pressed() -> void:
-	if take_home_item_reward_selector.item_count <= 0:
-		return
-	var item_id := str(take_home_item_reward_selector.get_item_metadata(take_home_item_reward_selector.selected)).strip_edges()
-	if not item_id.is_empty():
-		take_home_item_claim_requested.emit(item_id)
-
-
-func _update_replay_clock() -> void:
-	if replay_clock_label == null:
-		return
-	var timeline := _dict(report_model.get("timeline", {}))
-	var cursor: Dictionary = RunReportViewModelScript.cursor_for_progress(timeline, replay_progress)
-	var phase := "TRAVELING" if str(cursor.get("phase", "dwell")) == "travel" else "AT VENUE"
-	replay_clock_label.text = "%s · %s" % [RunReportViewModelScript.format_game_clock(int(cursor.get("game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE))), phase]
-
-
-func _section(key: String, title_text: String, accent: Color) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.clip_contents = true
-	panel.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#080817", 0.98), accent, 1))
-	add_child(panel)
-	section_panels[key] = panel
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 6)
-	panel.add_child(margin)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 3)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(stack)
-	var title_label := _label(title_text, 11, accent)
-	section_titles[key] = title_label
-	stack.add_child(title_label)
-	return stack
-
-
-func _layout_sections() -> void:
-	if section_panels.is_empty():
-		return
-	var width := maxf(1.0, size.x)
-	var height := maxf(1.0, size.y)
-	var gap: float = 5.0 if small_screen_mode else 7.0
-	var margin: float = 5.0 if small_screen_mode else 8.0
-	var buttons_h: float = 58.0 if small_screen_mode else 48.0
-	var top_h: float = floor(height * (0.22 if small_screen_mode else 0.19))
-	var bottom_h: float = floor(height * 0.245)
-	var body_bottom: float = height - margin - buttons_h - gap
-	var bottom_y: float = body_bottom - bottom_h
-	var middle_y: float = margin + top_h + gap
-	var middle_h: float = bottom_y - middle_y - gap
-	var left_w: float = floor((width - margin * 2.0 - gap) * 0.65)
-	var right_x: float = margin + left_w + gap
-	var right_w: float = width - margin - right_x
-	_set_rect(section_panels["result"], Rect2(margin, margin, left_w, top_h))
-	_set_rect(section_panels["score"], Rect2(right_x, margin, right_w, top_h))
-	_set_rect(section_panels["travel"], Rect2(margin, middle_y, left_w, middle_h))
-	var story_h: float = floor((middle_h - gap) * 0.48)
-	_set_rect(section_panels["story"], Rect2(right_x, middle_y, right_w, story_h))
-	_set_rect(section_panels["items"], Rect2(right_x, middle_y + story_h + gap, right_w, middle_h - story_h - gap))
-	_set_rect(section_panels["heat"], Rect2(margin, bottom_y, left_w, bottom_h))
-	_set_rect(section_panels["debt"], Rect2(right_x, bottom_y, right_w, bottom_h))
-	_set_rect(button_row, Rect2(margin, body_bottom + gap, width - margin * 2.0, buttons_h))
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		_layout_sections()
-
-
-func _render_story(rows_value: Variant, coverage: Dictionary = {}) -> void:
-	_clear(story_rows, 1)
-	var rows: Array = rows_value if typeof(rows_value) == TYPE_ARRAY else []
-	var unknown := maxi(0, int(coverage.get("unknown_entry_count", 0)))
-	if unknown > 0:
-		var notice := _label("Partial: %d older entries unknown." % unknown, 9, VisualStyle.AMBER)
-		notice.tooltip_text = "Money Flow includes recorded totals only; %d older story entries have no saved money summary." % unknown
-		story_rows.add_child(notice)
-	var maxima := {"cash": 1, "chips": 1}
-	for value in rows:
-		if typeof(value) == TYPE_DICTIONARY:
-			var currency := str((value as Dictionary).get("currency", "cash"))
-			maxima[currency] = maxi(int(maxima.get(currency, 1)), absi(int(value.get("net", 0))))
-	for value in rows.slice(0, 5 if unknown > 0 else 6):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var row: Dictionary = value
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 4)
-		var label := _label(str(row.get("label", "Source")).left(20), 10, VisualStyle.SOFT)
-		label.custom_minimum_size = Vector2(120, 0)
-		line.add_child(label)
-		var bar := ProgressBar.new()
-		bar.min_value = 0
-		bar.max_value = int(maxima.get(str(row.get("currency", "cash")), 1))
-		bar.value = absi(int(row.get("net", 0)))
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(70, 12)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tone := VisualStyle.TEAL if int(row.get("net", 0)) >= 0 else VisualStyle.PINK
-		bar.add_theme_stylebox_override("fill", VisualStyle.pixel_box(Color(tone, 0.78), tone, 1))
-		line.add_child(bar)
-		var amount_text := "%+d chips" % int(row.get("net", 0)) if str(row.get("currency", "cash")) == "chips" else "%s$%d" % ["+" if int(row.get("net", 0)) >= 0 else "-", absi(int(row.get("net", 0)))]
-		var amount := _label(amount_text, 10, tone)
-		amount.custom_minimum_size = Vector2(55, 0)
-		amount.tooltip_text = amount_text
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		line.add_child(amount)
-		story_rows.add_child(line)
-	if rows.is_empty():
-		story_rows.add_child(_label("No recorded money moved." if unknown > 0 else "No money moved.", 10, VisualStyle.SOFT))
-
-
-func _render_release_ledger(ledger: Dictionary) -> void:
-	_clear(release_ledger_rows)
-	var title := _label("RUN LEDGER", 9, VisualStyle.CYAN_2)
-	release_ledger_rows.add_child(title)
-	var lines: Array = ledger.get("summary_lines", []) if typeof(ledger.get("summary_lines", [])) == TYPE_ARRAY else []
-	for line_value in lines:
-		var line_text := str(line_value)
-		var line := _label(line_text, 9, VisualStyle.SOFT)
-		# The report is deliberately a fixed, no-scroll surface. Autowrap inside
-		# the RESULT row creates a circular minimum-height calculation before its
-		# horizontal allocation is known and can make the panel thousands of
-		# pixels tall for one frame. Keep each ledger summary to one visible line;
-		# the complete value remains available through its tooltip and snapshot.
-		line.clip_text = true
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		line.max_lines_visible = 1
-		line.tooltip_text = line_text
-		release_ledger_rows.add_child(line)
-	if lines.is_empty():
-		release_ledger_rows.add_child(_label("No new ledger entries this run.", 9, VisualStyle.SOFT))
-
-
-func _render_items(items: Dictionary) -> void:
-	_clear(item_rows)
-	var shown := 0
-	var maximum_shown := 4 if _reward_selection_pending() else 8
-	for group_key in ["kept", "pawned", "sold"]:
-		var rows: Array = items.get(group_key, []) if typeof(items.get(group_key, [])) == TYPE_ARRAY else []
-		for value in rows:
-			if typeof(value) != TYPE_DICTIONARY or shown >= maximum_shown:
-				continue
-			var row: Dictionary = value
-			var cell := HBoxContainer.new()
-			cell.add_theme_constant_override("separation", 4)
-			var icon := TextureRect.new()
-			icon.custom_minimum_size = Vector2(25, 25)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			_set_icon(icon, str(row.get("icon_path", "")))
-			cell.add_child(icon)
-			var suffix := " ×%d" % int(row.get("count", 1)) if int(row.get("count", 1)) > 1 else ""
-			if group_key == "pawned": suffix += " · %s" % str(row.get("fate", "held"))
-			if group_key == "sold": suffix += " · $%d" % int(row.get("price", 0))
-			cell.add_child(_label((str(row.get("label", "Item")) + suffix).left(26), 9, VisualStyle.SOFT))
-			item_rows.add_child(cell)
-			shown += 1
-	if shown == 0:
-		item_rows.add_child(_label("No items carried, pawned, or sold.", 10, VisualStyle.SOFT))
-
-
-func _render_take_home_item_reward(reward: Dictionary) -> void:
-	take_home_item_reward_selector.clear()
-	var choices: Array = reward.get("choices", []) if typeof(reward.get("choices", [])) == TYPE_ARRAY else []
-	for value in choices:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var choice: Dictionary = value
-		var item_id := str(choice.get("id", "")).strip_edges()
-		if item_id.is_empty():
-			continue
-		var display_name := str(choice.get("display_name", item_id.replace("_", " ").capitalize()))
-		var capacity := maxi(0, int(choice.get("capacity", 0)))
-		take_home_item_reward_selector.add_item(display_name)
-		var index := take_home_item_reward_selector.item_count - 1
-		take_home_item_reward_selector.set_item_metadata(index, item_id)
-		take_home_item_reward_selector.set_item_tooltip(index, "%s · stores %d items" % [display_name, capacity])
-		var icon_path := str(choice.get("icon_path", "")).strip_edges()
-		if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
-			take_home_item_reward_selector.set_item_icon(index, load(icon_path) as Texture2D)
-	var pending := bool(reward.get("pending", false)) and take_home_item_reward_selector.item_count > 0
-	take_home_item_reward_row.visible = bool(reward.get("visible", false))
-	take_home_item_reward_selector.visible = pending
-	take_home_item_claim_button.visible = pending
-	if pending:
-		take_home_item_reward_label.text = "ITEM EARNED"
-		take_home_item_reward_label.tooltip_text = "Choose one earned container item to keep at home before leaving this report."
+func _layout() -> void:
+	if not is_node_ready() or size.x<2 or size.y<2: return
+	var narrow := size.aspect()<1.17
+	var compact_width := mini(roundi(size.x),get_window().size.x)<750 or small_screen_mode
+	field = Vector2(660,812) if narrow else (Vector2(975,574) if compact_width else Vector2(1100,626))
+	var unit := minf(size.x/field.x,size.y/field.y)
+	board = Transform2D(0,Vector2.ONE*unit,0,(size-field*unit)*0.5)
+	stage.position = board.origin
+	stage.scale = Vector2.ONE*unit
+	stage.size = field
+	var w := field.x
+	var h := field.y
+	if narrow:
+		areas = {"header":Rect2(13,12,634,133),"route":Rect2(13,153,342,222),"heat":Rect2(13,382,342,111),
+			"payout":Rect2(363,153,284,161),"items":Rect2(363,323,284,170),"money":Rect2(13,501,335,154),
+			"debt":Rect2(356,501,291,154),"notes":Rect2(13,663,634,88)}
 	else:
-		var summary := str(reward.get("summary_line", "")).strip_edges()
-		take_home_item_reward_label.text = summary if not summary.is_empty() else "Item stored at home"
-		take_home_item_reward_label.tooltip_text = take_home_item_reward_label.text
-	_update_reward_navigation_lock()
+		var center := floorf(w*0.422)
+		var right := floorf(w*0.71)
+		var head := 123.0 if compact_width else 135.0
+		var y := head+21
+		var bottom := h-147
+		var height := bottom-y
+		var money_h := floorf(height*0.58)
+		var payout_h := floorf(height*0.51)
+		areas = {"header":Rect2(14,12,w-28,head),"route":Rect2(14,y,center-22,height-99),"heat":Rect2(14,bottom-91,center-22,91),
+			"money":Rect2(center,y,right-center-8,money_h),"debt":Rect2(center,y+money_h+8,right-center-8,height-money_h-8),
+			"payout":Rect2(right,y,w-right-14,payout_h),"items":Rect2(right,y+payout_h+8,w-right-14,height-payout_h-8),
+			"notes":Rect2(14,bottom+9,w-28,84)}
+	var footer_y := h-45
+	var widths: Array = [133,133,133,154,106] if not narrow else [117,117,117,139,102]
+	var x := 15.0
+	for i in 5:
+		var btn: Control = [new_run_button,home_button,main_menu_button,ticket_button,buttons.seed][i]
+		if i==4: x = w-float(widths[i])-16
+		_place(btn,Rect2(x,footer_y,float(widths[i]),33))
+		x+=float(widths[i])+6
+	var route: Rect2 = areas.route
+	var graph: Rect2 = areas.heat
+	_place(map_canvas,Rect2(route.position+Vector2(9,35),route.size-Vector2(18,69)))
+	_place(timeline_canvas,Rect2(graph.position+Vector2(9,34),graph.size-Vector2(18,42)))
+	_place(buttons.play,Rect2(route.end-Vector2(97,32),Vector2(88,29)))
+	for key in ROW_COUNTS:
+		var panel: Rect2 = areas[key]
+		_place(page_buttons[key],Rect2(panel.end.x-63,panel.position.y+3,53,26))
+	var payout: Rect2 = areas.payout
+	_place(buttons.previous,Rect2(payout.position+Vector2(10,53),Vector2(35,39)))
+	_place(buttons.next,Rect2(payout.end.x-45,payout.position.y+53,35,39))
+	_place(buttons.claim,Rect2(payout.position+Vector2(48,50),Vector2(payout.size.x-96,59)))
+	for key in hints: _place(hints[key],areas[key])
+	var band: Rect2 = areas.notes
+	var cw := (band.size.x-16)/5
+	for i in NOTE_NAMES.size():
+		_place(note_labels[NOTE_NAMES[i]],Rect2(band.position+Vector2(8+i*cw,4),Vector2(cw,band.size.y-8)))
+	_controls()
+	queue_redraw()
 
 
-func _render_bag_reward(reward: Dictionary) -> void:
-	bag_reward_selector.clear()
-	var choices: Array = reward.get("choices", []) if typeof(reward.get("choices", [])) == TYPE_ARRAY else []
-	for value in choices:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var choice: Dictionary = value
-		var marker_id := str(choice.get("marker_id", "")).strip_edges()
-		if marker_id.is_empty():
-			continue
-		var display_name := str(choice.get("display_name", "Collection Bag")).strip_edges()
-		bag_reward_selector.add_item(display_name if not display_name.is_empty() else "Collection Bag")
-		var index := bag_reward_selector.item_count - 1
-		bag_reward_selector.set_item_metadata(index, marker_id)
-		var detail_parts: Array[String] = []
-		for detail_key in ["collection_name", "tier_label", "contents"]:
-			var detail := str(choice.get(detail_key, "")).strip_edges()
-			if not detail.is_empty() and not detail_parts.has(detail):
-				detail_parts.append(detail)
-		bag_reward_selector.set_item_tooltip(index, " · ".join(detail_parts))
-	var pending := bool(reward.get("pending", false)) and bag_reward_selector.item_count > 0
-	bag_reward_row.visible = bool(reward.get("visible", false))
-	bag_reward_selector.visible = pending
-	bag_claim_button.visible = pending
-	if pending:
-		bag_reward_label.text = "Choose one sealed reward"
-		bag_reward_label.tooltip_text = "Choose a sealed reward to bring home."
-	else:
-		var summary_lines: Array = reward.get("summary_lines", []) if typeof(reward.get("summary_lines", [])) == TYPE_ARRAY else []
-		bag_reward_label.text = "Stored: %s" % str(summary_lines[0]) if not summary_lines.is_empty() else "Collection bag stored"
-		bag_reward_label.tooltip_text = bag_reward_label.text
-	_update_reward_navigation_lock()
+func _controls() -> void:
+	if not is_node_ready(): return
+	buttons.play.visible = not reduce_motion
+	_caption(buttons.play,"Pause" if replay_playing else ("Replay route" if replay_progress>=1 else "Play route"))
+	for key in ROW_COUNTS:
+		var count := _page_count(key)
+		page_buttons[key].visible = count>1
+		_caption(page_buttons[key],"%d/%d ›" % [int(pages[key])+1,count])
+		page_buttons[key].accessibility_name = "More "+str(key)+" entries"
+	for id in ["claim","previous","next"]: buttons[id].visible = pending_choice
+	if pending_choice: _caption(buttons.claim,"Keep "+str(claim_options[claim_index].name))
 
 
-func _reward_selection_pending() -> bool:
-	return (bag_claim_button != null and bag_claim_button.visible) or (take_home_item_claim_button != null and take_home_item_claim_button.visible)
-
-
-func _update_reward_navigation_lock() -> void:
-	var pending := _reward_selection_pending()
-	new_run_button.disabled = pending
-	home_button.disabled = pending
-	main_menu_button.disabled = pending
-
-
-func _render_debts(rows_value: Variant) -> void:
-	_clear(debt_rows, 1)
-	var rows: Array = rows_value if typeof(rows_value) == TYPE_ARRAY else []
-	for value in rows.slice(0, 6):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var row: Dictionary = value
-		var tone := VisualStyle.YELLOW
-		if str(row.get("tone", "")) == "settled": tone = VisualStyle.TEAL
-		elif str(row.get("tone", "")) == "burned": tone = VisualStyle.PINK
-		debt_rows.add_child(_label("%s · $%d · %s" % [str(row.get("lender", "Lender")), int(row.get("amount", 0)), str(row.get("outcome", "outstanding"))], 10, tone))
-	if rows.is_empty():
-		debt_rows.add_child(_label("No loans this run.", 10, VisualStyle.SOFT))
-
-
-func debug_layout_snapshot() -> Dictionary:
-	var rects := {}
-	for key in section_panels.keys():
-		rects[str(key)] = (section_panels[key] as Control).get_rect()
-	return {"size": size, "section_rects": rects, "button_rect": button_row.get_rect(), "small_screen_mode": small_screen_mode, "reduce_motion": reduce_motion, "replay_progress": replay_progress, "replay_clock_text": replay_clock_label.text, "timeline_install_count": timeline_install_count, "timeline_heat_sample_count": timeline_canvas.heat_samples.size(), "timeline_environment_band_count": timeline_canvas.environment_bands.size(), "map_snapshot_node_count": (map_canvas.snapshot.get("nodes", []) as Array).size(), "map_replay_keyframe_count": map_canvas.replay_keyframes.size(), "map_replay_segment_count": map_canvas.replay_segments.size(), "has_scroll_container": _has_scroll_container(self), "release_ledger_text": _release_ledger_text(), "release_ledger_line_count": maxi(0, release_ledger_rows.get_child_count() - 1), "release_ledger_rect": release_ledger_rows.get_global_rect(), "result_panel_rect": (section_panels.get("result") as Control).get_global_rect(), "bag_reward_visible": bag_reward_row.visible, "bag_reward_pending": bag_claim_button.visible, "bag_reward_choice_count": bag_reward_selector.item_count, "take_home_item_reward_visible": take_home_item_reward_row.visible, "take_home_item_reward_pending": take_home_item_claim_button.visible, "take_home_item_reward_choice_count": take_home_item_reward_selector.item_count, "take_home_item_reward_label": take_home_item_reward_label.text, "meta_reward_visible": outcome_meta_reward.visible, "meta_reward_text": outcome_meta_reward.text, "new_run_disabled": new_run_button.disabled, "home_disabled": home_button.disabled, "main_menu_disabled": main_menu_button.disabled, "main_menu_text": main_menu_button.text}
-
-
-func _release_ledger_text() -> String:
-	var parts: Array[String] = []
-	for child in release_ledger_rows.get_children():
-		if child is Label:
-			parts.append((child as Label).text)
-	return "\n".join(parts)
-
-
-func _has_scroll_container(node: Node) -> bool:
-	for child in node.get_children():
-		if child is ScrollContainer or _has_scroll_container(child):
-			return true
-	return false
-
-
-func _set_rect(control: Control, rect: Rect2) -> void:
-	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+func _place(control: Control, rect: Rect2) -> void:
 	control.position = rect.position
 	control.size = rect.size
 
 
-func _action_button(text_value: String) -> Button:
-	var button := Button.new()
-	button.text = text_value
-	button.custom_minimum_size = Vector2(138, 42)
-	return button
-
-
-func _label(text_value: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text_value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.clip_text = true
-	return label
-
-
-func _set_icon(target: TextureRect, path: String) -> void:
-	target.texture = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
-
-
-func _clear(container: Node, keep_count: int = 0) -> void:
-	while container.get_child_count() > keep_count:
-		var child := container.get_child(keep_count)
-		container.remove_child(child)
-		child.queue_free()
-
-
-func _dict(value: Variant) -> Dictionary:
-	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
+func _caption(button: Tab, label: String) -> void:
+	if button.caption==label: return
+	button.caption = label
+	button.accessibility_name = label
+	button.queue_redraw()
