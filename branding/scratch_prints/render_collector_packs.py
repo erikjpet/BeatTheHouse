@@ -299,10 +299,8 @@ def print_stock(keys, surfaces, output=None):
 
 def print_edition_slips(output=None):
     editions = {
-        "normal": ("NORMAL","#e4d8b4","#917e54","#282f35",116),
         "first": ("FIRST EDITION","#eee1bf","#b99452","#2c2922",116),
         "alternate": ("ALTERNATE","#efc7a4","#ab633f","#3b2528",116),
-        "original": ("ORIGINAL","#d9cbaf","#8d775a","#292d2c",92),
     }
     for key,design in editions.items():
         path = (output or ART) / f"edition_{key}.svg"

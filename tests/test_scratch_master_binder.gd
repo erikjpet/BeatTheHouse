@@ -4,6 +4,7 @@ const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := Paper.Trade
 const Edition := Paper.Edition
 const PrintArt := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
+const WrapperStock := preload("res://data/scratch_openings/after_hours_art.tres")
 var failures := 0
 
 
@@ -28,6 +29,14 @@ func _check_print_editions(service: MetaCollectionService) -> void:
 		counts[Edition.from_roll(roll)] += 1
 	check(counts[Edition.NORMAL] == 80 and counts[Edition.ALTERNATE] == 15 and counts[Edition.FIRST] == 5, "First Edition must be the rarest print")
 
+	for edition: String in [Edition.NORMAL, Edition.ORIGINAL, "Blue", "unknown"]:
+		check(WrapperStock.edition_slip({"edition":edition}) == null, "Unexpected wrapper tag for " + edition)
+	check(WrapperStock.edition_slip({}) == null, "Legacy wrapper without an edition received a tag")
+	var alternate_slip := WrapperStock.edition_slip({"edition":Edition.ALTERNATE})
+	var first_slip := WrapperStock.edition_slip({"edition":Edition.FIRST})
+	check(alternate_slip != null and first_slip != null and alternate_slip != first_slip, "Alternate and First Edition need distinct wrapper tags")
+	check(WrapperStock.edition_slip({"edition":"Copper"}) == alternate_slip and WrapperStock.edition_slip({"edition":"Ivory"}) == first_slip, "Saved Alternate or First Edition wrappers lost their tag")
+
 	for series: String in Paper.Series.SETS:
 		for title: String in Paper.Series.titles(series):
 			var original := PrintArt.texture_for(title, Edition.NORMAL)
@@ -35,6 +44,10 @@ func _check_print_editions(service: MetaCollectionService) -> void:
 			check(alternate != null and alternate != original, "Missing full Alternate plate for " + title)
 		var normal := Paper.metadata("booster", series, Edition.NORMAL, series)
 		normal.merge({"rng_seed":series, "bagdef_id":9000})
+		var first := normal.merged({"edition":Edition.FIRST}, true)
+		var original_stock := WrapperStock.print_for({"series":series})
+		check(WrapperStock.print_for(normal) == WrapperStock.print_for(first), "First Edition stopped using Normal wrapper art")
+		check(WrapperStock.print_for(normal) != original_stock, "Normal wrapper art fell through to Original")
 		var standard := Paper.roll_contents(normal, service._collection_resolver(), RngStream.new())
 		for edition: String in Edition.CURRENT:
 			var wrapper: Dictionary = normal.merged({"edition":edition}, true)
