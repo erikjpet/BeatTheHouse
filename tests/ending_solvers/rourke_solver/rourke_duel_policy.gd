@@ -143,9 +143,9 @@ static func _rourke_call(game: Dictionary, actions: Array) -> String:
 		return ""
 	var tell := str(game.get("boss_tell", ""))
 	var wanted := ""
-	if tell.begins_with("Rourke squares one slug twice"):
+	if tell.begins_with("Rourke squares the cards twice") or tell.begins_with("Rourke squares one slug twice"):
 		wanted = "deck_stack"
-	elif tell.begins_with("His thumb stays under the down card"):
+	elif tell.begins_with("Rourke's thumb stays under the card") or tell.begins_with("His thumb stays under the down card"):
 		wanted = "hole_swap"
 	if wanted.is_empty():
 		return ""

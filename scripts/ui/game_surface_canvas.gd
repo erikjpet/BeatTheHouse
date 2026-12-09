@@ -85,6 +85,9 @@ var active_design_offset := Vector2.ZERO
 var active_design_local_offset := Vector2.ZERO
 var design_space_active := false
 var reduce_motion := false
+var surface_button_action := ""
+var surface_button_index := -1
+var surface_button_default := ""
 var small_screen_mode := false
 var drunk_time_scale := 1.0
 var last_mouse_press_msec: int = -100000
@@ -893,6 +896,23 @@ func surface_add_exact_hit(rect: Rect2, action: String, index: int = -1) -> void
 	surface_add_hit(rect, action, index, false)
 
 
+func surface_add_focusable_hit(rect: Rect2, action: String, index: int) -> void:
+	surface_add_hit(rect, action, index, false)
+	(hit_regions[-1] as Dictionary)["button_focus"] = true
+
+
+func surface_set_button_focus_default(action: String) -> void:
+	if action == surface_button_default:
+		return
+	surface_button_default = action
+	surface_button_action = action
+	surface_button_index = 0
+
+
+func surface_has_button_focus(action: String, index: int) -> bool:
+	return has_focus() and action == surface_button_action and index == surface_button_index
+
+
 # Registers a normal click/touch target that also activates once when the mouse
 # enters it. Repeated motion inside the same target does not emit again.
 func surface_add_exact_hover_hit(rect: Rect2, action: String, index: int = -1) -> void:
@@ -1104,8 +1124,14 @@ func _gui_input(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
 		accept_event()
 		return
+	if event is InputEventJoypadMotion and bool(state.get("boss_duel_active", false)) and _handle_surface_button_input(event):
+		accept_event()
+		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		if event is InputEventKey and (event as InputEventKey).echo:
+			return
+		if bool(state.get("boss_duel_active", false)) and _handle_surface_button_input(event):
+			accept_event()
 			return
 		if event.is_action_pressed("ui_accept"):
 			reject_orphan_surface_events = false
@@ -1238,6 +1264,48 @@ func _emit_captured_surface_pointer(phase: String, screen_position: Vector2) -> 
 	if phase == "end":
 		_clear_captured_surface_pointer_state()
 	accept_event()
+
+
+func _handle_surface_button_input(event: InputEvent) -> bool:
+	var backwards := event.is_action_pressed("ui_focus_prev") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
+	var forwards := event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
+	var activate := event.is_action_pressed("ui_accept")
+	if event.is_action_pressed("ui_cancel"):
+		var detail := str(state.get("boss_table_detail", ""))
+		if not detail.is_empty():
+			surface_action.emit("blackjack_boss_terms" if detail == "terms" else "blackjack_boss_help", 0, false)
+			return true
+	if not backwards and not forwards and not activate:
+		return false
+	var buttons: Array[Dictionary] = []
+	var selected := -1
+	var default_index := -1
+	for region in hit_regions:
+		if not bool(region.get("button_focus", false)):
+			continue
+		var action := str(region.get("action", ""))
+		if action == surface_button_default:
+			default_index = buttons.size()
+		if action == surface_button_action and int(region.get("index", -1)) == surface_button_index:
+			selected = buttons.size()
+		buttons.append(region)
+	if buttons.is_empty():
+		return false
+	if selected < 0:
+		selected = maxi(0, default_index)
+	elif not activate:
+		selected = posmod(selected + (-1 if backwards else 1), buttons.size())
+	var button := buttons[selected]
+	surface_button_action = str(button.get("action", ""))
+	surface_button_index = int(button.get("index", 0))
+	if activate:
+		var reason := _surface_action_block_reason(surface_button_action)
+		if reason.is_empty():
+			surface_action.emit(surface_button_action, surface_button_index, false)
+		else:
+			surface_action_blocked.emit(surface_button_action, reason)
+	queue_redraw()
+	return true
 
 
 func _activate_keyboard_hold() -> void:
