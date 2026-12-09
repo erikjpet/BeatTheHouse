@@ -80,7 +80,15 @@ func _check_run_statement() -> String:
 		"travel_keyframes":[{"node_id":"a","label":"Alley","progress":0.0},{"node_id":"b","label":"Bar","progress":0.4},{"node_id":"a","label":"Alley","progress":0.8}],
 		"replay_segments":[{"kind":"travel","leg_index":1,"from_node_id":"b","to_node_id":"a","from_label":"Bar","to_label":"Alley","start_progress":0.6,"end_progress":0.8}],
 		"heat_samples":[{"progress":0.2,"heat_value":0},{"progress":0.6,"heat_value":75},{"progress":0.6,"heat_value":51},{"progress":0.8,"heat_value":23}]}
+	var city := {"nodes":[{"id":"a","position":{"x":0.46,"y":0.40}},{"id":"b","position":{"x":0.51,"y":0.67}}]}
+	model.map_snapshot = REPORT.build_report_map_snapshot(city, {"visited_node_ids":["a","b","a"]})
 	report.set_report(model)
+	# Fitting a short route must still expose the entire city after a manual zoom.
+	var full_city := Rect2(Vector2.ZERO, Vector2.ONE)
+	ok = ok and report.map_canvas.target_map_view_bounds_cache.is_equal_approx(full_city)
+	ok = ok and report.map_canvas.zoom_map(1)
+	report.buttons.fit.pressed.emit()
+	ok = ok and report.map_canvas.target_map_view_bounds_cache.is_equal_approx(full_city)
 	report._on_timeline_seek(0.0)
 	ok = ok and report.heat < 0
 	report._jump_peak()
