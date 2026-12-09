@@ -168,7 +168,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	if not (machine.get("vince_ticket", {}) as Dictionary).is_empty() or machine.get("line", "") == "checkout":
 		var remaining := float(machine.get("vince_seconds", 0)) if not (machine.get("vince_ticket", {}) as Dictionary).is_empty() else float(machine.get("checkout_seconds", 0))
 		dispense_offset = clampi(dispense_duration_msec - roundi(remaining * 1000), 0, dispense_duration_msec)
-		dispense_start = GameModule.deterministic_time_msec(run_state, ui_state)
+		dispense_start = _dispense_time_msec(run_state, ui_state)
 	var last_file_id := str(machine.get("last_file_id", ""))
 	var queue_alarm := run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty()
 	var reduce_motion := _reduce_motion_enabled(ui_state)
@@ -217,6 +217,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
+		"sealed_dispense": machine.get("sealed_dispense", false),
 		"scratch_tray_ready": not tray.is_empty() and float(machine.get("checkout_seconds", 0.0)) <= 0.001,
 		"scratch_queue": queue,
 		"scratch_queue_count": queue.size(),
@@ -234,7 +235,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_last_settled_ticket": _copy_dict(machine.get("last_settled_ticket", {})),
 		"scratch_last_settled_pile": str(machine.get("last_settled_pile", "")),
 		"scratch_machine_style": "physical_lottery_vending_cabinet",
-		"scratch_machine_art_features": ["floor_unit", "jackpot_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "tap_payment_reader", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "waste_basket", "cabinet_lighting"],
+		"scratch_machine_art_features": ["floor_unit", "stock_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "security_camera"],
 		"scratch_ticket_face_style": "strict_three_layer_printed_ticket",
 		"scratch_ticket_render_layers": _ticket_render_layers(active_ticket),
 		"scratch_foil_style_id": _ticket_foil_style_id(active_ticket),
@@ -857,7 +858,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	machine["purchased_count"] = first_purchase_number + quantity - 1
 	var first_ticket: Dictionary = purchased_tickets[0] if not purchased_tickets.is_empty() else {}
 	machine["last_ticket_id"] = str(first_ticket.get("id", ""))
-	var dispense_started_msec := GameModule.deterministic_time_msec(run_state, ui_state)
+	var dispense_started_msec := _dispense_time_msec(run_state, ui_state)
 	machine["last_dispense_id"] = "scratch-dispense:%s:%d" % [str(first_ticket.get("id", first_purchase_number)), dispense_started_msec]
 	machine["last_dispense_slot"] = stock_index
 	machine["dispense_started_msec"] = dispense_started_msec
@@ -952,7 +953,7 @@ func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, 
 	machine.last_ticket_id = id
 	machine.last_dispense_id = id
 	machine.last_dispense_slot = index
-	machine.dispense_started_msec = GameModule.deterministic_time_msec(run, ui)
+	machine.dispense_started_msec = _dispense_time_msec(run, ui)
 	machine.last_dispense_events = _scratch_dispense_events_for_tickets([bag.merged({"id": id})], index)
 	_write_machine_state(environment, machine, run, false)
 	var message := "%s · $%d. Filed sealed in your bag. Open it on the scratch mat." % [bag.display_name, price]
@@ -2631,6 +2632,12 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	# receipt must stay settled even when the new clock eventually catches up.
 	return {"scratch_settled_dispense_id": str(machine.get("last_dispense_id", "")),
 		"scratch_settled_restock": int(machine.get("restock_cursor_absolute_minute", -1))}
+
+
+func _dispense_time_msec(run: RunState, ui: Dictionary) -> int:
+	if ui.has("surface_presentation_time_msec"):
+		return maxi(1, int(ui.surface_presentation_time_msec))
+	return GameModule.deterministic_time_msec(run, ui)
 
 
 func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) -> bool:
