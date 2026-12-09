@@ -1249,7 +1249,9 @@ func _input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		printerr("APP: predelete")
 		_drain_script_prewarm_requests_for_shutdown()
+		printerr("APP: predelete drain complete")
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		set_application_pause_owner("focus_out", true)
 		_flush_pending_autosave_for_lifecycle()

@@ -24,6 +24,9 @@ func _run() -> void:
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.open_meta_home()
+	# The binder exercises the home UI. Release speculative game script loads
+	# before the test starts yielding frames so teardown has no compiler to join.
+	app._settle_script_prewarm_before_runtime()
 	var service: MetaCollectionService = app.meta_collection_service
 	_check_bundle_foil_draw(service)
 	_check_developer_boxes(app, service)
@@ -139,8 +142,11 @@ func _run() -> void:
 	var before_gold := int(failed.snapshot().gold_balance)
 	failed.change_binder_slot("roadside", "Blue", false, title, title, false)
 	check(failed.ticket_shelf().binder_slots.size() == 3 and failed.ticket_shelf().claimed_pages.is_empty() and int(failed.snapshot().gold_balance) == before_gold, "Failed write consumed a page bonus")
+	printerr("BINDER: checking scratched pockets")
 	await _check_scratched_pockets(app,service)
+	printerr("BINDER: checking full shelf")
 	await _check_full_shelf_opening(app,service)
+	printerr("BINDER: checking hand filing")
 	await _check_hand_filing(app,service)
 	printerr("BINDER: queueing app teardown")
 	app.queue_free()
