@@ -14,6 +14,7 @@ func _run() -> void:
 		failures.append(str(failure))
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
+	_check_rourke_call_follows_rooms(library, failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
@@ -131,6 +132,52 @@ func _check_practice_back_room(library: ContentLibrary, failures: Array[String])
 	replacement.restore_environment_test_player_state(player.environment_test_player_state())
 	if not generator.environment_test_result(replacement, request).get("ok", false) or replacement.crew_reputation() != player.crew_reputation():
 		failures.append("Changing practice rooms lost or increased the player's earned reputation.")
+
+
+func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("ROURKE-CALL-REENTRY")
+	run.bankroll = 25
+	var generator := RunGenerator.new(library)
+	var archetype := library.environment_archetype(RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID)
+	var high_limit := EnvironmentInstance.from_archetype(archetype, 2, run.create_rng("room"), library)
+	if not run.set_environment(high_limit.to_dict()).get("ok", false):
+		failures.append("Could not establish the High-Limit visit.")
+		return
+	run.add_suspicion("rourke_reentry_fixture", 95)
+	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
+		failures.append("The High-Limit visit did not produce a pending showdown.")
+		return
+
+	var call_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	var event := EventModule.new()
+	event.setup(library.event(call_id), library)
+	for room_id: String in [RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID, RunState.GRAND_CASINO_ARCHETYPE_ID]:
+		var arrived := generator.enter_grand_casino_room_result(run, room_id)
+		if not arrived.get("ok", false):
+			failures.append("The Rourke call fixture could not enter %s: %s" % [room_id, arrived.get("errors", [])])
+			return
+		var bindings: Dictionary = run.current_environment.get("layout", {}).get("slot_bindings", {})
+		if not event.can_trigger(run, run.current_environment) \
+				or int(run.current_environment.get("event_ids", []).count(call_id)) != 1 \
+				or bindings.get("event:" + call_id, {}).get("presentation_mode") != "room":
+			failures.append("Rourke's pending call did not follow the player into %s." % room_id)
+			return
+	if run.grand_casino_room_access_status(RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID).get("available", false):
+		failures.append("The pending call gave the player regular High-Limit access.")
+		return
+
+	# Model a pre-fix save made after leaving the room with the pending call.
+	var saved := run.to_dict()
+	saved["current_environment"]["event_ids"].erase(call_id)
+	var restored := RunState.new()
+	restored.from_dict(saved)
+	restored.reconcile_current_environment_object_manifest()
+	var response := event.resolve(restored, restored.current_environment, "enter_back_room")
+	var showdown := restored.grand_casino_showdown_status()
+	if not response.get("ok", false) or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK \
+			or restored.bankroll != run.bankroll:
+		failures.append("Continuing a stranded save did not restore Rourke's call: %s" % response.get("messages", []))
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:

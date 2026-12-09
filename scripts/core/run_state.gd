@@ -1644,8 +1644,9 @@ func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: boo
 		return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
 	if current_environment.is_empty():
 		return {}
+	var showdown_changed := _sync_grand_casino_showdown_event(current_environment)
 	_sync_all_runtime_object_manifest_entries(current_environment)
-	if refresh_layout:
+	if refresh_layout or showdown_changed:
 		current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
 	else:
 		EnvironmentInstance.reconcile_object_manifest(current_environment)
@@ -1669,6 +1670,8 @@ func reconcile_environment_object_membership(environment: Dictionary, publish_cu
 		return {"ok": false, "errors": legacy_rejection, "manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {}))}
 	if environment.is_empty():
 		return {"ok": false, "errors": ["Environment membership reconciliation requires an environment."], "manifest": {}}
+	if is_same(environment, current_environment):
+		_sync_grand_casino_showdown_event(environment)
 	_sync_all_runtime_object_manifest_entries(environment)
 	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
 	var errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(environment))
@@ -8008,7 +8011,19 @@ func _is_grand_casino_invitation_table_win_environment(environment: Dictionary) 
 	return not source_environment_id.is_empty() and str(environment.get("id", "")).strip_edges() == source_environment_id
 
 
-func _set_environment_event_presence(environment: Dictionary, event_id: String, present: bool) -> bool:
+# The pending call belongs to the run. Restore its room object whenever the
+# player changes casino rooms or continues a save made away from the call.
+func _sync_grand_casino_showdown_event(environment: Dictionary) -> bool:
+	if not _is_grand_casino_environment(environment) or is_terminal() or tutorial_main_floor_only():
+		return false
+	if not bool(narrative_flags.get("the_house_calls_pending", false)):
+		return false
+	if str(narrative_flags.get("grand_casino_showdown_step", "")) == GRAND_CASINO_SHOWDOWN_STEP_DUEL:
+		return false
+	return _set_environment_event_presence(environment, GRAND_CASINO_SHOWDOWN_EVENT_ID, true, false)
+
+
+func _set_environment_event_presence(environment: Dictionary, event_id: String, present: bool, refresh_layout: bool = true) -> bool:
 	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
 	var changed := false
 	if present:
@@ -8025,7 +8040,8 @@ func _set_environment_event_presence(environment: Dictionary, event_id: String, 
 		changed = true
 	if changed:
 		environment["event_ids"] = event_ids
-		environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
+		if refresh_layout:
+			environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
 	return changed
 
 
