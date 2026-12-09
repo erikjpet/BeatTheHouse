@@ -149,9 +149,12 @@ func _draw() -> void:
 		var x := g.position.x+float(leg.get("start_progress",0))*g.size.x
 		var span := g.size.x*(float(leg.get("end_progress",1))-float(leg.get("start_progress",0)))
 		draw_rect(Rect2(x,bands_y,maxf(1,span-1),16),Color("#32434d"))
-		if span>13:
-			var label := "→ "+str(leg.get("to_label","")) if span>58 else "→"
-			_label(label,Vector2(x+2,bands_y+12),span-3,AMBER,HORIZONTAL_ALIGNMENT_LEFT,11)
+		if span > 13:
+			var tip := Vector2(x + 11, bands_y + 8)
+			draw_line(tip - Vector2(8, 0), tip, AMBER, 1.5, true)
+			draw_polyline(PackedVector2Array([tip - Vector2(4, 4), tip, tip + Vector2(-4, 4)]), AMBER, 1.5, true)
+		if span > 58:
+			_label(str(leg.get("to_label", "")), Vector2(x + 15, bands_y + 12), span - 17, AMBER, HORIZONTAL_ALIGNMENT_LEFT, 11)
 	for band: Dictionary in environment_bands:
 		var start := clampf(float(band.get("start_progress",0)),0,1)
 		var end := clampf(float(band.get("end_progress",1)),start,1)

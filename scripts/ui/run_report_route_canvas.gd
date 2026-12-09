@@ -13,7 +13,7 @@ var captions: Array[Dictionary] = []
 func _ready() -> void:
 	super()
 	layout_changed.connect(_place_captions)
-	tooltip_text = "Select a stop to seek. Drag to pan or scroll to zoom. Double-click the map to fit the route."
+	tooltip_text = "Select a stop to seek. Drag to pan or scroll to zoom. Double-click the background to show the whole city."
 
 
 func set_run_report_replay(frames: Array, reduced: bool, segments: Array = []) -> void:
@@ -28,21 +28,13 @@ func set_run_report_replay(frames: Array, reduced: bool, segments: Array = []) -
 
 
 func _compute_map_view_bounds() -> Rect2:
-	if navigation_user_view_active: return navigation_user_view_bounds
-	var bounds := super()
-	var center := bounds.get_center()
-	var aspect := maxf(0.01,_normalized_view_aspect())
-	# Expand the camera aperture around every visited stop; retain street-map proportions.
-	if bounds.size.aspect()<aspect: bounds.size.x = minf(1,bounds.size.y*aspect)
-	else: bounds.size.y = minf(1,bounds.size.x/aspect)
-	bounds.position = (center-bounds.size*0.5).clamp(Vector2.ZERO,Vector2.ONE-bounds.size)
-	return bounds
+	# The recap opens on the whole city, including districts outside this run.
+	return _navigation_or_authored_bounds(Rect2(Vector2.ZERO, Vector2.ONE))
 
 
-func _background_destination_rect(rect: Rect2, bounds: Rect2) -> Rect2:
-	var texture := _background_texture()
-	if not texture: return rect
-	return _aspect_fitted_destination_rect(rect,texture.get_size()*bounds.size)
+func _background_destination_rect(rect: Rect2, _bounds: Rect2) -> Rect2:
+	# Streets and pins share this projection. Keep labels and markers in screen units.
+	return rect
 
 
 func _place_captions() -> void:

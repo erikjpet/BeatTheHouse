@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Index := preload("res://scripts/core/ticket_market_index.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 const MainScene := preload("res://scenes/main.tscn")
 var failures := 0
@@ -105,7 +106,7 @@ func _run() -> void:
 		push_error("The live crew room did not create its ticket monitors.")
 		quit(1)
 		return
-	check(room._monitor_button.is_visible_in_tree() and room.ticket_monitors.rows.size() == Market.index_names().size(), "The back room must expose every market index.")
+	check(room._monitor_button.is_visible_in_tree() and room.ticket_monitors.rows.size() == Index.names().size(), "The back room must expose every market index.")
 	await process_frame
 	await _capture("crew-room")
 	room._monitor_button.pressed.emit()
@@ -116,11 +117,11 @@ func _run() -> void:
 	check(room.ticket_monitors.elapsed == 690, "The live axis must advance between price changes.")
 	await process_frame
 	room.update_ticket_monitors(live_run)
-	var levels := Market.index_levels(live_run,690)
+	var levels := Index.levels(live_run,690)
 	for row: Dictionary in room.ticket_monitors.rows:
 		check(row.samples[0].x == 330 and row.samples[-1].x == 690 and is_equal_approx(row.samples[-1].y,levels[row.id]), "Crew history and the current index disagree for "+row.id)
 	for panel: Dictionary in room.ticket_monitors._wall_panels:
-		check(is_equal_approx(panel.last,levels[Market.index_names().find_key(panel.name)]), "Room fixture and detail board disagree.")
+		check(is_equal_approx(panel.last,levels[Index.names().find_key(panel.name)]), "Room fixture and detail board disagree.")
 	await process_frame
 	var instrument: Control = room.ticket_monitors._grid.get_child(1)
 	var motion := InputEventMouseMotion.new()
@@ -149,7 +150,7 @@ func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> vo
 	var pack := Cargo.Paper.metadata("pack","price-proof","Blue","roadside")
 	pack.bagdef_id = resolver.bag_item_definitions("","blue")[0].itemdef_id
 	var foil := ticket.merged({"foil":true},true)
-	var prior := Market.index_levels(run,0)
+	var prior := Index.levels(run,0)
 	for value: float in prior.values(): check(is_equal_approx(value,100.0), "Every index must open at 100.")
 	var previous_price := Cargo.market_value(run,pack,resolver,0)
 	var offset_seen := false
@@ -157,7 +158,7 @@ func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> vo
 	var serial_changed := false
 	var copy2 := ticket.merged({"copy_id":"second-public-serial","serial":18},true)
 	for minute in range(5,Market.elapsed_minutes(run)+1,5):
-		var marks := Market.index_levels(run,minute)
+		var marks := Index.levels(run,minute)
 		var price := Cargo.market_value(run,pack,resolver,minute)
 		if not offset_seen and marks["set/roadside"] < prior["set/roadside"] and marks.pack > prior.pack and price >= previous_price:
 			print("MARKET offset at %dm: Roadside %.1f to %.1f, pack premium %.1f to %.1f, Blue pack $%d to $%d" % [minute,prior["set/roadside"],marks["set/roadside"],prior.pack,marks.pack,previous_price,price])
@@ -170,7 +171,7 @@ func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> vo
 		previous_price = price
 	check(offset_seen, "A rising pack premium must sometimes offset a falling set.")
 	check(foil_changed and serial_changed, "Foil and serial demand must move independently.")
-	check(Market.index_levels(run,680) == Market.index_levels(restored,680) and previous_price == Cargo.market_value(restored,pack,resolver,685), "Reload must preserve premiums and package values.")
+	check(Index.levels(run,680) == Index.levels(restored,680) and previous_price == Cargo.market_value(restored,pack,resolver,685), "Reload must preserve premiums and package values.")
 	var older := run.to_dict()
 	older.narrative_flags.erase(Market.Factors.START)
 	var migrated := RunState.new()
@@ -224,7 +225,7 @@ func _check_daily_appreciation() -> void:
 		var saved := run.to_dict()
 		var continued := RunState.new()
 		continued.from_dict(saved)
-		check(Market.index_level(run,DAY)==Market.index_level(continued,DAY),"Continue changed an appreciated historical index.")
+		check(Index.level(run,DAY)==Index.level(continued,DAY),"Continue changed an appreciated historical index.")
 		saved.narrative_flags.erase(Market.Factors.APPRECIATION_START)
 		continued.from_dict(saved)
 		check(Market.Factors.run_premium(continued,7*DAY)==1.0,"An older save must retain its quoted history.")
@@ -245,7 +246,7 @@ func _check_market_cycles() -> void:
 	old.from_dict(run.to_dict())
 	old.narrative_flags.erase(Market.Exchange.SLOW_START)
 	old.narrative_flags.erase(Market.Exchange.INTRADAY_START)
-	var previous := Market.index_levels(run,0)
+	var previous := Index.levels(run,0)
 	var old_index := 100.0
 	var movement := 0.0
 	var old_movement := 0.0
@@ -253,8 +254,8 @@ func _check_market_cycles() -> void:
 	var broad_declines := 0
 	var different := false
 	for hour in range(1,73):
-		var levels := Market.index_levels(run,60*hour)
-		var prior := Market.index_level(old,60*hour)
+		var levels := Index.levels(run,60*hour)
+		var prior := Index.level(old,60*hour)
 		movement += absf(levels.market / previous.market - 1.0)
 		old_movement += absf(prior / old_index - 1.0)
 		var rising := 0
@@ -274,30 +275,30 @@ func _check_market_cycles() -> void:
 	_check_intraday_swings(run)
 	var continued := RunState.new()
 	continued.from_dict(old.to_dict())
-	check(Market.index_levels(continued,4320) == Market.index_levels(old,4320), "Loading an existing run changed its market history")
+	check(Index.levels(continued,4320) == Index.levels(old,4320), "Loading an existing run changed its market history")
 	continued.advance_game_clock_minutes(60)
 	var reloaded := RunState.new()
 	reloaded.from_dict(continued.to_dict())
-	check(Market.index_levels(reloaded,4380) == Market.index_levels(continued,4380), "The new market handover must replay exactly")
+	check(Index.levels(reloaded,4380) == Index.levels(continued,4380), "The new market handover must replay exactly")
 	var previous_model := RunState.new()
 	previous_model.from_dict(run.to_dict())
 	previous_model.narrative_flags.erase(Market.Exchange.INTRADAY_START)
 	continued.from_dict(previous_model.to_dict())
-	check(Market.index_levels(continued,4320) == Market.index_levels(previous_model,4320), "Intraday pricing rewrote the last saved quote")
+	check(Index.levels(continued,4320) == Index.levels(previous_model,4320), "Intraday pricing rewrote the last saved quote")
 	continued.advance_game_clock_minutes(60)
 	reloaded.from_dict(continued.to_dict())
-	check(Market.index_levels(reloaded,4380) == Market.index_levels(continued,4380), "Reload changed the first intraday quotes")
+	check(Index.levels(reloaded,4380) == Index.levels(continued,4380), "Reload changed the first intraday quotes")
 
 
 func _check_intraday_swings(run: RunState) -> void:
 	# Count a turn only after the actual index retraces at least 1.5%.
-	var extreme := Vector2(0, Market.index_level(run,0))
+	var extreme := Vector2(0, Index.level(run,0))
 	var turns := PackedVector2Array([extreme])
 	var direction := 0
 	var low := extreme.y
 	var high := extreme.y
 	for minute in range(5, Market.elapsed_minutes(run)+1, 5):
-		var price := Market.index_level(run,minute)
+		var price := Index.level(run,minute)
 		low = minf(low,price)
 		high = maxf(high,price)
 		if direction == 0:
