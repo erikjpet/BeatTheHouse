@@ -69,7 +69,7 @@ func _check_run_statement() -> String:
 	report._choose_section(2)
 	report._step_sheet(1)
 	report._step_sheet(1)
-	var ok := report.sheet==2 and report.slips[0].entries[8].amount=="+$4"
+	var ok: bool = report.sheet==2 and report.slips[0].entries[8].amount=="+$4"
 	report._choose_section(1)
 	report._on_timeline_seek(0.65)
 	report._choose_section(0)
