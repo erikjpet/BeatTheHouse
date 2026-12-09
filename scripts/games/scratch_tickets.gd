@@ -235,7 +235,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_last_settled_ticket": _copy_dict(machine.get("last_settled_ticket", {})),
 		"scratch_last_settled_pile": str(machine.get("last_settled_pile", "")),
 		"scratch_machine_style": "physical_lottery_vending_cabinet",
-		"scratch_machine_art_features": ["floor_unit", "stock_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "security_camera"],
+		"scratch_machine_art_features": ["floor_unit", "jackpot_marquee", "glass_stock_rows", "touch_selection_console", "foil_pack_display", "selection_buttons", "motorized_lift_rails", "moving_pickup_shelf", "dispensing_tray", "waste_basket", "security_camera"],
 		"scratch_ticket_face_style": "strict_three_layer_printed_ticket",
 		"scratch_ticket_render_layers": _ticket_render_layers(active_ticket),
 		"scratch_foil_style_id": _ticket_foil_style_id(active_ticket),
