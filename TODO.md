@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Frame the selected building from entrance to roof and subdue inactive storefronts in the city overview.
+
 - [x] Stabilize the city camera, contain the view within the survey, simplify distant detail and reveal destination buildings.
 
 - [x] Show city labels only for the selected stop and its route. Give lookalike venue pins distinct silhouettes.

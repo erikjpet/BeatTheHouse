@@ -11,6 +11,7 @@ var leases := {}
 var baseline := {}
 var owners := {}
 var venue_meshes := {}
+var active_venues := {}
 var highlighted := {}
 var faded := {}
 var ghost_materials := {}
@@ -43,8 +44,7 @@ func register(city: Node3D) -> void:
 			if not venue_meshes.has(owner):
 				venue_meshes[owner] = []
 			venue_meshes[owner].append(building)
-		else:
-			_paint(building,1.0)
+		_paint(building,1.0)
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
@@ -77,7 +77,7 @@ func _paint(item: MeshInstance3D, opacity: float) -> void:
 				translucent.cull_mode = BaseMaterial3D.CULL_BACK
 				variants[original] = translucent
 			item.set_surface_override_material(surface,variants[original])
-		elif owners.has(item):
+		elif active_venues.has(owners.get(item,"")):
 			item.set_surface_override_material(surface,null)
 		else:
 			if not overview_materials.has(original):
@@ -112,6 +112,18 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 				targets[venue].append(item.global_transform * item.get_aabb())
 		var door: Vector3 = survey.pin(archetype)
 		targets[venue].append(AABB(door-Vector3(1.5,2.5,1.5),Vector3(3,5,3)))
+
+	# The survey includes unoccupied tenant slots. Only the destinations
+	# present in this run should retain full contrast in the overview.
+	var previous_venues := active_venues
+	active_venues = {}
+	for venue: String in targets:
+		active_venues[venue] = true
+	for venue: String in venue_meshes:
+		if previous_venues.has(venue) != active_venues.has(venue):
+			for item: MeshInstance3D in venue_meshes[venue]:
+				if not faded.has(item):
+					_paint(item,1.0)
 
 	var next := {}
 	for i in buildings.size():

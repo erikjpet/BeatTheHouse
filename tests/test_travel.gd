@@ -678,6 +678,12 @@ func _travel(app) -> String:
 	var venue = city.buildings.leases[city.survey.venue(DESTINATION)]
 	if venue.material_overlay != city.buildings.venue_light or city.buildings.faded.has(venue):
 		return "Selecting a destination must light its occupied building and keep it solid."
+	var surveyed_height: float = city.survey.pin(DESTINATION).y
+	for point: Vector3 in city.selection_points:
+		surveyed_height = maxf(surveyed_height,point.y)
+	var roof: float = (venue.global_transform * venue.get_aabb()).end.y
+	if surveyed_height < roof-0.01:
+		return "The selected stop's framing data omits its roof."
 	var camera_focus: Vector3 = city.center
 	var camera_span: float = city.span
 	city.reset_navigation_view()

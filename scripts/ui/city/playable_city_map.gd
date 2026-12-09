@@ -37,6 +37,7 @@ var trip_duration := 0.0
 var trip_mode := ""
 var current_street := ""
 var last_selection := ""
+var selection_points := PackedVector3Array()
 var view_key := ""
 var has_view := false
 var goal_center := Vector3.ZERO
@@ -202,6 +203,13 @@ func _apply_snapshot() -> void:
 	view_key = key
 	stops = visible_stops
 	last_selection = _archetype(selected)
+	selection_points.clear()
+	if not last_selection.is_empty():
+		selection_points.append(survey.pin(last_selection))
+		for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection),[]):
+			var box := part.get_aabb()
+			for i in 8:
+				selection_points.append(part.global_transform*box.get_endpoint(i))
 	var legs := survey.route(_archetype(origin),last_selection,method) if node.get("travel_enabled",false) else []
 	street.set_trip(legs,snapshot.get("reduce_motion",false))
 	if not has_view and can_frame:
@@ -209,29 +217,53 @@ func _apply_snapshot() -> void:
 	if selection_changed:
 		_stop_framing()
 	if selection_changed and can_frame and not last_selection.is_empty():
-		var position_on_map := camera.unproject_position(survey.pin(last_selection))
-		dock_left = position_on_map.x > size.x * 0.5
-		_keep_stop_visible(position_on_map)
+		var subject := _selected_building_rect()
+		dock_left = subject.get_center().x > size.x * 0.5
+		_keep_stop_visible(subject)
 	_refresh_reveal()
 	layout_changed.emit()
 	queue_redraw()
 
-func _keep_stop_visible(pin: Vector2) -> void:
+func _selected_building_rect() -> Rect2:
+	if selection_points.is_empty():
+		return Rect2()
+	var rect := Rect2(camera.unproject_position(selection_points[0]),Vector2.ZERO)
+	for i in range(1,selection_points.size()):
+		rect = rect.expand(camera.unproject_position(selection_points[i]))
+	return rect
+
+func local_visual_rect_for_node(node_id: String) -> Rect2:
+	var marker := super(node_id)
+	if _active_city() and not selection_points.is_empty() and node_id == snapshot.get("selected_node_id",""):
+		return marker.merge(_selected_building_rect())
+	return marker
+
+func _keep_stop_visible(subject: Rect2) -> void:
 	var inset := preview_card_inset()
 	var usable := Vector2(size.x-inset,size.y)
 	var margin := minf(32.0,minf(usable.x,usable.y)*0.15)
 	var clear := Rect2(Vector2.ZERO,usable).grow(-margin)
 	if dock_left:
 		clear.position.x += inset
-	if clear.has_point(pin):
+	if clear.encloses(subject):
 		return
-	var displacement := camera.project_position(pin,950) - camera.project_position(clear.get_center(),950)
-	_frame(center + _on_ground(displacement),span)
+	# Zoom only for a building larger than the available space, then move
+	# the smallest distance that brings its roof, facades and entrance inside.
+	var needed := maxf(subject.size.x/clear.size.x,subject.size.y/clear.size.y)
+	var fitted := minf(span*maxf(1.0,needed),_span_limit(camera.global_basis))
+	var ratio := span/fitted
+	var screen_mid := size*.5
+	var projected := Rect2(screen_mid+(subject.position-screen_mid)*ratio,subject.size*ratio)
+	var low := clear.position-projected.position
+	var high := clear.end-projected.end
+	var shift := Vector2(clampf(0,low.x,high.x),clampf(0,low.y,high.y))
+	var offset := camera.project_position(screen_mid,950)-camera.project_position(screen_mid+shift,950)
+	_frame(center+_on_ground(offset)/ratio,fitted)
 
 func fit_selection(animate := true) -> void:
 	if not _active_city():
 		return
-	var points := PackedVector3Array()
+	var points := selection_points.duplicate()
 	for i in street.path.point_count:
 		points.append(street.path.get_point_position(i))
 	if points.is_empty():
