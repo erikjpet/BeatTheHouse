@@ -565,6 +565,8 @@ static func _set_scratch_ticket_practice_stock(machine_state: Dictionary) -> voi
 		if typeof(stock[index]) != TYPE_DICTIONARY:
 			continue
 		var slot: Dictionary = stock[index]
+		if slot.has("product"):
+			continue
 		slot["capacity"] = 100
 		slot["remaining"] = 100
 		stock[index] = slot
