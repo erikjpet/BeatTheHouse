@@ -140,6 +140,12 @@ func check_run_cabinet(app) -> void:
 	var cargo: Dictionary = run.narrative_flags.get(Stock.Cabinet.Cargo.CARGO, {})
 	check(bought.ok and run.bankroll == cash - int(slot.price) and cargo.size() == 1, "Run machine did not charge and deliver once")
 	if cargo.is_empty(): return
+	var event: Dictionary = game.surface_state(run, env).scratch_dispense_events[0]
+	check(event.slot == 9 and event.ticket.get("product") == "pack" and event.ticket.get("series") == slot.series and event.ticket.get("edition") == slot.edition, "Sunday pack lost its bay or artwork in the dispense event")
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var saved_event: Dictionary = game.surface_state(restored, restored.current_environment).scratch_dispense_events[0]
+	check(saved_event == event, "Loading changed the pack's dispense receipt")
 	var box: Dictionary = cargo.values()[0]
 	check(box.series == "sunday" and box.edition == slot.edition and box.purchase_cash <= 14 and box.product == "pack", "Purchased wrapper did not match the display")
 	var opened := Stock.Cabinet.Cargo.open_product(app.meta_collection_service, run, box.vendor_key, CollectionItemResolver.new())
