@@ -287,7 +287,7 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	return choices
 
 
-static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = []) -> Dictionary:
+static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = [], matchbook_bus: bool = false) -> Dictionary:
 	if host._is_meta_session():
 		return host._meta_travel_choice(target_id)
 	var target_ids = known_target_ids if not known_target_ids.is_empty() else host._travel_target_ids()
@@ -300,6 +300,13 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 	var archetype = host._environment_archetype(target_id)
 	var forced_walk_target = host._closing_time_walk_fallback_target_id() if host._closing_time_blocks_environment_actions() else ""
 	var forced_walk = not forced_walk_target.is_empty() and forced_walk_target == target_id
+	if matchbook_bus and not forced_walk and host.run_state.current_world_node_id() == "back_alley" and target_id == "gas_station_casino" and WorldMap.travel_method_kind(route) == "taxi":
+		route = route.duplicate(true)
+		route["travel_method_kind"] = "bus"
+		route["travel_method"] = WorldMap.travel_method_label("bus")
+		route["method"] = route["travel_method"]
+		route["cost"] = maxi(1, ceili(int(route.get("cost", 0)) * 0.5)) if int(route.get("cost", 0)) > 0 else 0
+		route["matchbook_bus_minutes"] = 12
 	if forced_walk:
 		route = route.duplicate(true)
 		route["cost"] = 0
@@ -697,7 +704,7 @@ static func travel_clock_minutes_for_route(host: Variant, route: Dictionary, for
 	var blocks = maxi(1, int(route.get("distance_blocks", 1)))
 	var method = str(route.get("travel_method", route.get("method", ""))).strip_edges().to_lower()
 	var per_block = host.WALK_CLOCK_MINUTES_PER_BLOCK if force_walk or method == "walk" else host.TRAVEL_CLOCK_MINUTES_PER_BLOCK
-	return maxi(1, blocks * per_block)
+	return maxi(1, blocks * per_block + int(route.get("matchbook_bus_minutes", 0)))
 
 
 static func arrival_minute_for_route(host: Variant, route: Dictionary, force_walk: bool = false) -> int:

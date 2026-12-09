@@ -760,6 +760,11 @@ var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
 var world_map_title_label: Label
+const MatchbookView := preload("res://scripts/ui/matchbook_route_view.gd")
+var matchbook_view: MatchbookView
+var matchbook_mode_button: Button
+var matchbook_back_button: Button
+var matchbook_bus := false
 var world_map_detail_popup: PanelContainer
 var world_map_detail_label: Label
 var world_map_badge_slot: VBoxContainer
@@ -4391,6 +4396,9 @@ func _world_map_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if world_map_overlay_controller == null or not world_map_overlay_controller.has_method("focus_controls"):
 		return controls
+	for button in [matchbook_back_button, matchbook_mode_button]:
+		if is_instance_valid(button) and button.is_visible_in_tree():
+			controls.append(button)
 	for value in world_map_overlay_controller.call("focus_controls"):
 		var control := value as Control
 		if control != null:
@@ -4424,6 +4432,9 @@ func _hide_world_map_overlay() -> void:
 
 
 func _clear_world_map_selection(refresh_overlay: bool = true) -> void:
+	matchbook_bus = false
+	if matchbook_view != null:
+		_set_matchbook_layout(false)
 	_ensure_world_map_overlay_controller()
 	world_map_overlay_controller.clear_selection()
 	_sync_world_map_overlay_controller_to_host()
@@ -4437,6 +4448,8 @@ func select_world_map_node(node_id: String) -> bool:
 	var clean_id := node_id.strip_edges()
 	if clean_id.is_empty():
 		return false
+	if clean_id != selected_world_map_node_id:
+		matchbook_bus = false
 	_sync_world_map_overlay_controller_from_host()
 	if _is_meta_session():
 		return _select_meta_world_map_node(clean_id)
@@ -4467,7 +4480,7 @@ func select_world_map_node(node_id: String) -> bool:
 func _queue_player_map_travel() -> void:
 	if not _pending_player_map_travel.is_empty() or _guard_blocking_decision_or_transition():
 		return
-	var choice := _travel_choice(selected_world_map_node_id)
+	var choice := _selected_map_choice(selected_world_map_node_id)
 	if _is_meta_session() or not bool(choice.get("enabled", false)):
 		confirm_world_map_travel()
 		return
@@ -4532,7 +4545,7 @@ func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
 		"presentation_key": TravelJourneyReceiptScript.PRESENTATION_KEY if source_archetype == "back_alley" and archetype == "bar" else TravelJourneyReceiptScript.STANDARD_PRESENTATION_KEY,
 		"travel_method_kind": method, "travel_method_label": WorldMapScript.travel_method_label(method),
 		"base_minutes": int(choice.get("travel_minutes", 0)), "quoted_departure_fare": int(choice.get("cost", 0)),
-		"origin_label": str(run_state.current_environment.get("display_name", "")),
+		"origin_label": str(run_state.current_environment.get("display_name", "")), "origin_archetype_id": source_archetype,
 		"effective_destination_archetype_id": archetype, "destination_label": str(choice.get("label", target_id)),
 	}
 
@@ -4574,7 +4587,7 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 			_restore_foundation_lifecycle_snapshot(caller_rollback)
 		return meta_result
 	var coach_travel_action := "travel:%s" % confirmed_target_id
-	var choice := _travel_choice(confirmed_target_id)
+	var choice := _selected_map_choice(confirmed_target_id)
 	var result: Dictionary = world_map_overlay_controller.confirm_run_selection(choice)
 	_sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "travel":
@@ -12331,6 +12344,12 @@ func _build_world_map_overlay() -> void:
 	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_set_control_font_color(world_map_title_label, VisualStyle.YELLOW)
 	header.add_child(world_map_title_label)
+	matchbook_back_button = _button("City map", _clear_world_map_selection)
+	matchbook_back_button.hide()
+	header.add_child(matchbook_back_button)
+	matchbook_mode_button = _button("Preview bus", _toggle_matchbook_bus)
+	matchbook_mode_button.hide()
+	header.add_child(matchbook_mode_button)
 
 	world_map_close_button = _button("Close", Callable(self, "close_world_map"))
 	world_map_close_button.custom_minimum_size = Vector2(96, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
@@ -12358,6 +12377,10 @@ func _build_world_map_overlay() -> void:
 	if world_map_nodes_layer.has_signal("layout_changed"):
 		world_map_nodes_layer.connect("layout_changed", Callable(self, "_on_world_map_canvas_layout_changed"))
 	world_map_holder.add_child(world_map_nodes_layer)
+	matchbook_view = MatchbookView.new()
+	world_map_holder.add_child(matchbook_view)
+	matchbook_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	matchbook_view.hide()
 
 	world_map_detail_popup = _panel_container(Color("#070915", 0.97), VisualStyle.CYAN_2)
 	world_map_detail_popup.name = "WorldMapDetailPopup"
@@ -12367,7 +12390,8 @@ func _build_world_map_overlay() -> void:
 	world_map_detail_popup.visible = false
 	world_map_holder.add_child(world_map_detail_popup)
 
-	var popup_stack := VBoxContainer.new()
+	var popup_stack := BoxContainer.new()
+	popup_stack.vertical = true
 	popup_stack.add_theme_constant_override("separation", 6)
 	world_map_detail_popup.add_child(popup_stack)
 
@@ -25904,7 +25928,15 @@ func _position_world_map_detail_popup(snapshot: Dictionary) -> void:
 	if talk_dock != null and talk_dock.visible:
 		reserved_rect = talk_dock.environment_reserved_global_rect()
 	world_map_overlay_controller.set_reserved_overlay_global_rect(reserved_rect)
-	world_map_overlay_controller.position_detail_popup(snapshot)
+	if matchbook_view != null and matchbook_view.visible:
+		var width := world_map_holder.size.x
+		world_map_detail_label.custom_minimum_size = Vector2(maxf(80,width-186),0)
+		world_map_detail_popup.size = Vector2(width,0)
+		world_map_detail_popup.position = Vector2(0, maxf(0,world_map_holder.size.y-world_map_detail_popup.size.y))
+		matchbook_view.offset_bottom = -world_map_detail_popup.size.y-4.0
+		world_map_detail_popup.show()
+	else:
+		world_map_overlay_controller.position_detail_popup(snapshot)
 	# Detail visibility changes whether Travel belongs to the focus ring. Rebuild
 	# both directions only after the popup has taken its final visible state.
 	if world_map_overlay_controller.has_method("refresh_focus_neighbors"):
@@ -25915,6 +25947,8 @@ func _position_world_map_detail_popup(snapshot: Dictionary) -> void:
 func _refresh_world_map_detail() -> void:
 	if world_map_detail_label == null or run_state == null:
 		return
+	var street_trip := not _is_meta_session() and MatchbookView.Streets.serves(run_state.current_world_node_id(),selected_world_map_node_id)
+	_set_matchbook_layout(street_trip)
 	if _is_meta_session():
 		_refresh_meta_world_map_detail()
 		return
@@ -25940,8 +25974,8 @@ func _refresh_world_map_detail() -> void:
 		if str(candidate.get("id", "")) == selected_world_map_node_id:
 			choice = candidate
 			break
-	if choice.is_empty():
-		choice = _travel_choice(selected_world_map_node_id)
+	if choice.is_empty() or street_trip:
+		choice = _selected_map_choice(selected_world_map_node_id)
 	var node_archetype := _environment_archetype(str(node.get("archetype_id", selected_world_map_node_id)))
 	var arrival_minute := run_state.game_minute_of_day()
 	if not choice.is_empty():
@@ -25994,10 +26028,56 @@ func _refresh_world_map_detail() -> void:
 		var disabled_reason := str(choice.get("disabled_reason", "")).strip_edges()
 		if not disabled_reason.is_empty():
 			detail_lines.append(disabled_reason)
+	if street_trip:
+		var method := _world_map_travel_method_kind(choice)
+		matchbook_view.show_trip(method,true,user_settings != null and user_settings.reduce_motion)
+		matchbook_mode_button.visible = not choice.is_empty() and (method == "taxi" or matchbook_bus) and not bool(choice.get("force_walk_fallback",false))
+		matchbook_mode_button.text = "Preview taxi" if matchbook_bus else "Preview bus"
+		var directions := "Matchbook Lane  ›  %s  ›  Marquee Avenue" % ("Depot Street" if method == "bus" else "Signal Street")
+		var summary := "%s    ·    $%d    ·    %d min    ·    Arrive %s" % [WorldMapScript.travel_method_label(method),choice.get("cost",0),choice.get("travel_minutes",0),PlayerTextScript.format_game_clock(arrival_minute,false)]
+		detail_lines = [directions,summary]
+		if not risk_summary.is_empty():
+			detail_lines.append(risk_summary)
+		if not can_travel:
+			detail_lines.append(str(choice.get("disabled_reason","Route unavailable.")))
+		if not heard_rumor.is_empty():
+			detail_lines.append("Heard: %s" % heard_rumor)
+		if has_full_preview:
+			detail_lines.append_array(preview.get("lines",[]))
+		for target in delivery_layer.get("targets",[]):
+			if target is Dictionary and target.get("node_id") == selected_world_map_node_id:
+				detail_lines.append("Courier target · %s" % target.get("timing_text",delivery_layer.get("timing_text","")))
+				break
 	world_map_detail_label.text = "\n".join(detail_lines)
 	_set_world_map_confirm_enabled(can_travel)
 	_set_world_map_detail_badges([])
 
+
+func _set_matchbook_layout(enabled: bool) -> void:
+	if matchbook_view == null or matchbook_back_button.visible == enabled:
+		return
+	matchbook_back_button.visible = enabled
+	if not enabled:
+		matchbook_view.hide()
+	world_map_nodes_layer.visible = not enabled
+	var stack := world_map_detail_popup.get_child(0) as BoxContainer
+	stack.vertical = not enabled
+	world_map_detail_label.custom_minimum_size = Vector2.ZERO if enabled else Vector2(316,84)
+	world_map_detail_popup.custom_minimum_size = Vector2.ZERO if enabled else Vector2(340,0)
+	if not enabled:
+		matchbook_mode_button.hide()
+		world_map_detail_popup.size = Vector2(340,0)
+
+func _selected_map_choice(target_id: String) -> Dictionary:
+	if matchbook_bus and run_state != null and MatchbookView.Streets.serves(run_state.current_world_node_id(),target_id):
+		return _travel_choice(target_id,[],true)
+	return _travel_choice(target_id)
+
+func _toggle_matchbook_bus() -> void:
+	if not _pending_player_map_travel.is_empty() or not matchbook_mode_button.is_visible_in_tree():
+		return
+	matchbook_bus = not matchbook_bus
+	_refresh_world_map_overlay()
 
 func _set_world_map_detail_badges(badges_value: Variant) -> void:
 	_ensure_world_map_overlay_controller()
@@ -26139,8 +26219,8 @@ func _travel_choice_view_list() -> Array:
 	return FoundationTravelViewModelScript.travel_choice_view_list(self)
 
 
-func _travel_choice(target_id: String, known_target_ids: Array = []) -> Dictionary:
-	var choice: Dictionary = FoundationTravelViewModelScript.travel_choice(self, target_id, known_target_ids)
+func _travel_choice(target_id: String, known_target_ids: Array = [], street_bus: bool = false) -> Dictionary:
+	var choice: Dictionary = FoundationTravelViewModelScript.travel_choice(self, target_id, known_target_ids, street_bus)
 	if choice.is_empty():
 		return choice
 	var method_kind := _world_map_travel_method_kind(choice)

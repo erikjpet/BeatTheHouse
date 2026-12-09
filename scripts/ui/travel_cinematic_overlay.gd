@@ -17,6 +17,9 @@ const INK := Color("#060912")
 const CYAN := Color("#58e9df")
 const PAPER := Color("#f6edcc")
 
+const MatchbookView := preload("res://scripts/ui/matchbook_route_view.gd")
+var _street_trip: MatchbookView
+var _using_street_trip := false
 var force_missing_art_for_test := false
 var focus_scope: RefCounted
 var completion_ready: Callable
@@ -109,6 +112,9 @@ func _ready() -> void:
 	_stage_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_tint.visible = false
 	add_child(_stage_tint)
+	_street_trip = MatchbookView.new()
+	add_child(_street_trip)
+	_street_trip.hide()
 	_title = _label(28, PAPER)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_details = _label(17, CYAN)
@@ -162,6 +168,9 @@ func present_departure(quote: Dictionary, high_contrast: bool, text_scale: float
 
 
 func queue_departure_art(quote: Dictionary) -> void:
+	if _is_matchbook_trip(quote):
+		_wanted_departure_art.clear()
+		return
 	var profile := CatalogScript.profile(quote)
 	var vehicle: Dictionary = profile.get("vehicle", {})
 	var paths: Array[String] = []
@@ -237,24 +246,11 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	# remain explicit, readable summaries rather than replaying a journey.
 	_auto_complete = receipt.has("base_minutes") and not reduced_motion and not receipt_only \
 		and bool(_receipt.get("arrival_context_current", true))
-	_street = _load_art(str(_scene["street_path"]))
-	_backdrop = _load_art(str(_scene["background_path"]))
-	_doorway = _load_art(str(_scene.get("doorway_path", "")))
-	var vehicle_contract: Dictionary = _scene["vehicle"]
-	_vehicle = _load_art(str(vehicle_contract.get("texture", ""))) if not vehicle_contract.is_empty() else null
-	_vehicle_interior = _load_art(str(vehicle_contract.get("interior_texture", ""))) if _mode != "walk" else null
-	if _vehicle_interior != null:
-		var interior_reference: Array = vehicle_contract.get("interior_reference_size", [])
-		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
-			_vehicle_interior = null
-	_prepare_sprite_geometry()
-	_avatar_view.set_appearance(appearance_snapshot)
-	_vehicle_view.configure(_vehicle, _vehicle_source, _vehicle_door_uv, _vehicle_wheels, vehicle_contract.get("door_animation", {}), _vehicle_interior)
-	_entrance_back.configure(_street, _scene.get("exterior", {}), false, _doorway)
-	_entrance_front.configure(_street, _scene.get("exterior", {}), true, _doorway)
-	_static = _static or not _has_scene_art()
-	_main_scene_atlas.atlas = _street
-	_main_scene_view.texture = _main_scene_atlas if _street != null else null
+	_using_street_trip = not _static and _is_matchbook_trip(receipt)
+	if _using_street_trip:
+		_street_trip.show_trip(_mode,false,false)
+	else:
+		_prepare_cinematic_art(appearance_snapshot)
 	_title.text = str(_scene["title"])
 	_details.text = _journey_details(receipt)
 	if not receipt.has("base_minutes"):
@@ -287,6 +283,29 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 		set_process(true)
 		_focus_action(_skip)
 
+
+func _is_matchbook_trip(receipt: Dictionary) -> bool:
+	return MatchbookView.Streets.serves(str(receipt.get("origin_archetype_id","")),str(receipt.get("effective_destination_archetype_id","")))
+
+func _prepare_cinematic_art(appearance_snapshot: Dictionary) -> void:
+	_street = _load_art(str(_scene["street_path"]))
+	_backdrop = _load_art(str(_scene["background_path"]))
+	_doorway = _load_art(str(_scene.get("doorway_path", "")))
+	var vehicle_contract: Dictionary = _scene["vehicle"]
+	_vehicle = _load_art(str(vehicle_contract.get("texture", ""))) if not vehicle_contract.is_empty() else null
+	_vehicle_interior = _load_art(str(vehicle_contract.get("interior_texture", ""))) if _mode != "walk" else null
+	if _vehicle_interior != null:
+		var interior_reference: Array = vehicle_contract.get("interior_reference_size", [])
+		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
+			_vehicle_interior = null
+	_prepare_sprite_geometry()
+	_avatar_view.set_appearance(appearance_snapshot)
+	_vehicle_view.configure(_vehicle, _vehicle_source, _vehicle_door_uv, _vehicle_wheels, vehicle_contract.get("door_animation", {}), _vehicle_interior)
+	_entrance_back.configure(_street, _scene.get("exterior", {}), false, _doorway)
+	_entrance_front.configure(_street, _scene.get("exterior", {}), true, _doorway)
+	_static = _static or not _has_scene_art()
+	_main_scene_atlas.atlas = _street
+	_main_scene_view.texture = _main_scene_atlas if _street != null else null
 
 func confirm_departure(receipt: Dictionary) -> bool:
 	if not _departure_pending:
@@ -340,6 +359,14 @@ func advance_presentation(delta: float) -> void:
 		return
 	# A quote can depict the approach. Entry, Skip, and receipt completion
 	# wait for the host to publish the committed trip.
+	if _using_street_trip:
+		if _departure_pending:
+			return
+		elapsed += maxf(0,delta)
+		_street_trip.set_fraction((elapsed-0.25)/MatchbookView.SECONDS)
+		if elapsed >= MatchbookView.SECONDS+0.65:
+			skip_to_receipt()
+		return
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
 	elapsed = minf(end_time, elapsed + maxf(0.0, delta))
 	if elapsed >= DURATION_SECONDS:
@@ -380,6 +407,8 @@ func skip_to_receipt() -> void:
 		_skip.disabled = true
 		return
 	phase = "receipt"
+	if _using_street_trip:
+		_street_trip.set_fraction(1.0)
 	elapsed = DURATION_SECONDS
 	_caption.text = ""
 	_caption.visible = false
@@ -428,6 +457,8 @@ func cancel() -> void:
 	# Invalidate queued completion even when a replacement has the same receipt.
 	_presentation_generation += 1
 	_sampled_elapsed = -1.0
+	_using_street_trip = false
+	if _street_trip != null: _street_trip.hide()
 	_departure_pending = false
 	_departure_skip_requested = false
 	_room_acknowledgement_waiting = false
@@ -481,7 +512,7 @@ func _input(event: InputEvent) -> void:
 func snapshot() -> Dictionary:
 	var vehicle_frame: Dictionary = _vehicle_view.draw_snapshot() if is_instance_valid(_vehicle_view) else {}
 	return {"active": active, "phase": phase, "journey_id": str(_receipt.get("journey_id", "")),
-		"elapsed_seconds": elapsed, "duration_seconds": DURATION_SECONDS, "static": _static,
+		"elapsed_seconds": elapsed, "duration_seconds": MatchbookView.SECONDS+0.65 if _using_street_trip else DURATION_SECONDS, "static": _static,
 		"mode": _mode, "origin_label": _scene.get("origin_label", ""),
 		"exterior_id": _scene.get("exterior_id", ""), "background_path": _scene.get("background_path", ""),
 		"main_scene_path": _scene.get("main_scene_path", ""), "backdrop_path": _scene.get("backdrop_path", ""),
@@ -528,6 +559,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK if _high_contrast else INK)
 	if _stage.size.x <= 0:
 		return
+	if _using_street_trip:
+		draw_rect(_stage,Color("#19282b"))
+		draw_rect(_stage,Color("#727b70"),false,1)
+		return
 	var choreography := _choreography()
 	if _backdrop != null:
 		_draw_environment_layer(_backdrop, choreography)
@@ -565,6 +600,10 @@ func _world_point(uv: Vector2, choreography: Dictionary) -> Vector2:
 
 
 func _update_scene_views() -> void:
+	if _using_street_trip:
+		_street_trip.position = _stage.position
+		_street_trip.size = _stage.size
+		return
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
 		return
 	var choreography := _choreography()

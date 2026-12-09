@@ -1,5 +1,9 @@
 # Beat the House - TODO
 
+## Street-map pilot
+
+- [ ] Play the Back Alley to Gas Casino trip, compare the bus and taxi previews, and review the overhead journey before laying out the other districts.
+
 ## End-of-run map
 
 - [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.

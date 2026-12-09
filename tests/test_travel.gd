@@ -420,6 +420,16 @@ func _travel(app) -> String:
 	var clock_before := run.game_clock_minutes
 	if not app.open_world_map() or not app.select_world_map_node(DESTINATION):
 		return "The world map did not accept the quoted route."
+	if not app.matchbook_view.is_visible_in_tree() or app.matchbook_view.mode != quote.travel_method_kind:
+		return "The Gas Casino route must preview the quoted mode."
+	if app.matchbook_mode_button.is_visible_in_tree():
+		app.matchbook_mode_button.pressed.emit()
+		var bus: Dictionary = app._selected_map_choice(DESTINATION)
+		if bus.travel_method_kind != "bus" or app.matchbook_view.mode != "bus" or bus.cost > fare or bus.travel_minutes <= quote.travel_minutes:
+			return "The local bus must quote its own fare, walking legs and extra travel time."
+		app.matchbook_mode_button.pressed.emit()
+		if run.bankroll != cash_before or run.game_clock_minutes != clock_before or app.matchbook_view.mode != quote.travel_method_kind:
+			return "Trying a route must preserve cash, time and the original quote."
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:
