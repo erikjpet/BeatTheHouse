@@ -19,6 +19,7 @@ var backing: StyleBoxFlat
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	clip_contents = true
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	folio = Style.plate(Color("#d9c69e"), EDGE, 0)
 	folio.set_corner_radius_all(8)
@@ -42,11 +43,11 @@ func set_single_page(enabled: bool, foil: bool) -> void:
 
 func _page_extent() -> Vector2:
 	var width := minf(size.x-18, 1100.0)
-	return Vector2(maxf(0,(width-20.0)*0.5 if not single_page else minf(width,570.0)),maxf(0,size.y-30.0))
+	return Vector2(maxf(0,(width-20.0)*0.5 if not single_page else minf(width,570.0)),maxf(0,size.y-39.0))
 
 
 func _spine() -> Vector2:
-	return Vector2(size.x*0.5-(_page_extent().x*0.5 if single_page else 0),11.0)
+	return Vector2(size.x*0.5-(_page_extent().x*0.5 if single_page else 0),23.0)
 
 
 func _layout() -> void:
@@ -146,7 +147,7 @@ func _draw_spine(spine: Vector2, height: float) -> void:
 
 func _cover(spine: Vector2, extent: Vector2, reach: float, lift: float) -> void:
 	var front := reach < 0
-	var edge := Vector2(-reach*(0.20 if single_page and not front else 1.0),-lift*clampf(extent.y*0.13,26.0,68.0))
+	var edge := Vector2(-reach*(0.20 if single_page and not front else 1.0),-lift*minf(25.0,extent.y*0.08))
 	var origin := spine+Vector2(0,-5)
 	var bottom := Vector2(0,extent.y+10)
 	var turn := PackedVector2Array([origin,origin+edge,origin+edge+bottom*(1.0-lift*0.08),origin+bottom])
@@ -184,9 +185,10 @@ func _paper_turn(spine: Vector2, extent: Vector2, lift: float) -> void:
 	var reach := cos(turn*PI)*extent.x*0.96
 	if single_page: reach = absf(reach)
 	if absf(reach)<1.5: return
-	var edge := Vector2(reach,-lift*extent.y*0.09)
+	var edge := Vector2(reach,-lift*minf(23.0,extent.y*0.07))
 	var page := PackedVector2Array([spine+Vector2(0,4),spine+edge+Vector2(0,4),spine+edge+Vector2(0,extent.y-10),spine+Vector2(0,extent.y-4)])
-	var tint := Color(1,0.98,0.9,sin(turn*PI)*0.94)
+	var opacity := smoothstep(0.24,0.35,openness)*(1.0-smoothstep(0.78,0.88,openness))
+	var tint := Color(0.94,0.91,0.83,opacity)
 	draw_polygon(page,PackedColorArray([tint]),_tile_coordinates(extent,STOCK),STOCK)
 
 

@@ -248,7 +248,11 @@ func _resume_after_filing() -> void:
 	var id := filed_hand_copy
 	filed_hand_copy = ""
 	hide()
-	if location() == "Ticket Shelf": mat.resume_after_binder(id,filed_message)
+	_resume_scratch_mat.call_deferred(id,filed_message)
+
+
+func _resume_scratch_mat(id: String, message: String) -> void:
+	if not visible and location() == "Ticket Shelf": mat.resume_after_binder(id,message)
 
 
 func _binder_input(event: InputEvent) -> void:
