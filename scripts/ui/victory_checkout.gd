@@ -462,8 +462,11 @@ func _draw() -> void:
 		_ink("BEAT THE HOUSE   /   VICTORY CASHOUT",top+Vector2(31,21 if short_table else 33),field.x-62,11 if short_table else 12,BRASS)
 		_ink(_heading(),top+Vector2(30,47 if short_table else 72),field.x-60,font_size,CREAM,false,true)
 		var intro_width := minf(field.x-70,640)
-		var intro_size := Vector2(intro_width,intro_width*214/450)
 		var intro_at := Vector2(field.x*0.5,field.y*0.53)
+		if prize_only:
+			var height_before_button := 2.0 * (_recap_button().position.y - intro_at.y - 12.0)
+			intro_width = minf(intro_width, height_before_button * 450.0 / 214.0)
+		var intro_size := Vector2(intro_width,intro_width*214/450)
 		var intro := Rect2(intro_at-intro_size*0.5,intro_size)
 		var stage := intro if prize_only else Rect2(intro.position.lerp(bond.position,spread)+top,intro.size.lerp(bond.size,spread))
 		if spread>0 and not prize_only:
