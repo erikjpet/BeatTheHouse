@@ -663,6 +663,16 @@ func _travel(app) -> String:
 	var clock_before := run.game_clock_minutes
 	if not app.open_world_map() or not app.select_world_map_node(DESTINATION):
 		return "The world map did not accept the quoted route."
+	var city = app.world_map_nodes_layer
+	var load_deadline := Time.get_ticks_msec()+20000
+	while city.loading and Time.get_ticks_msec() < load_deadline:
+		await process_frame
+	if not city._active_city() or city.street.path.point_count < 2:
+		return "The playable city did not connect the selected venue to the current entrance."
+	var origin_pin: Vector3 = city.survey.pin("back_alley")
+	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
+	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
+		return "The route does not meet the entrance of each seeded tenant."
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:

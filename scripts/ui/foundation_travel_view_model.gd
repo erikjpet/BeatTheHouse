@@ -39,6 +39,8 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 	if host.run_state == null or not host.run_state.has_world_map():
 		return snapshot
 	var enriched = snapshot.duplicate(true)
+	enriched["city_seed"] = host.run_state.seed_value
+	enriched["reduce_motion"] = host._reduce_motion_enabled()
 	var current_id = host.run_state.current_world_node_id()
 	var target_ids = host._travel_target_ids()
 	var closing_walk_target_id = host._closing_time_walk_fallback_target_id()
@@ -135,7 +137,9 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				displayed_lookup[node_id] = true
 				visible_node_ids.append(node_id)
 				continue
-			node["travel_method"] = host._world_map_travel_method({"route": route, "distance": str(status.get("distance", route.get("distance", "near")))})
+			var route_choice: Dictionary = closing_walk_choice if not closing_walk_choice.is_empty() else {"route": route, "distance": str(status.get("distance", route.get("distance", "near")))}
+			node["city_method"] = host._world_map_travel_method_kind(route_choice)
+			node["travel_method"] = host.WorldMapScript.travel_method_label(node["city_method"])
 			node["distance"] = str(status.get("distance", route.get("distance", "")))
 			node["distance_blocks"] = int(route.get("distance_blocks", 0))
 			node["cost"] = int(closing_walk_choice.get("cost", status.get("cost", route.get("cost", 0))))

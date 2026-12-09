@@ -61,6 +61,8 @@ var _static := false
 var _auto_complete := false
 var _high_contrast := false
 var _departure_pending := false
+var city_map: Control
+var _city_picture := TextureRect.new()
 var _departure_skip_requested := false
 var _departure_art_thread: Thread
 var _wanted_departure_art: Array[String] = []
@@ -109,6 +111,10 @@ func _ready() -> void:
 	_stage_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_tint.visible = false
 	add_child(_stage_tint)
+	_city_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_city_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_city_picture.hide()
+	add_child(_city_picture)
 	_title = _label(28, PAPER)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_details = _label(17, CYAN)
@@ -280,6 +286,14 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	visible = true
 	move_to_front()
 	_layout()
+	if not _static and is_instance_valid(city_map) and not bool(receipt.get("route_risk",{}).get("triggered",false)):
+		_city_picture.texture = city_map.start_ride(receipt,_stage.size)
+		if _city_picture.texture != null:
+			_city_picture.position = _stage.position
+			_city_picture.size = _stage.size
+			_city_picture.show()
+			phase = "street_travel"
+
 	if _static:
 		if not _departure_pending:
 			skip_to_receipt()
@@ -338,6 +352,13 @@ func _process(delta: float) -> void:
 func advance_presentation(delta: float) -> void:
 	if not active or phase == "receipt":
 		return
+	if _city_picture.visible:
+		if city_map.advance_ride(delta):
+			_details.text = "%s  ·  %s" % [_journey_details(_receipt),city_map.current_street]
+			return
+		_end_street_travel()
+		elapsed = ArrivalTimelineScript.WALK_TRANSIT_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
+		_details.text = _journey_details(_receipt)
 	# A quote can depict the approach. Entry, Skip, and receipt completion
 	# wait for the host to publish the committed trip.
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
@@ -371,7 +392,14 @@ func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 	return Rect2(Vector2(float(value[0]), float(value[1])) * scale_value, Vector2(float(value[2]), float(value[3])) * scale_value)
 
 
+func _end_street_travel() -> void:
+	if _city_picture.visible and is_instance_valid(city_map):
+		city_map.finish_ride()
+	_city_picture.hide()
+	_city_picture.texture = null
+
 func skip_to_receipt() -> void:
+	_end_street_travel()
 	if not active or phase == "receipt":
 		return
 	if _departure_pending:
@@ -425,6 +453,7 @@ func release_prepared_arrival() -> void:
 
 
 func cancel() -> void:
+	_end_street_travel()
 	# Invalidate queued completion even when a replacement has the same receipt.
 	_presentation_generation += 1
 	_sampled_elapsed = -1.0
@@ -508,6 +537,8 @@ func _layout() -> void:
 	var sx := size.x / 1280.0
 	var sy := size.y / 720.0
 	_stage = Rect2(64 * sx, 116 * sy, 1152 * sx, 500 * sy)
+	_city_picture.position = _stage.position
+	_city_picture.size = _stage.size
 	_title.position = Vector2(64 * sx, 26 * sy)
 	_title.size = Vector2(890 * sx, 50 * sy)
 	_details.position = Vector2(64 * sx, 76 * sy)

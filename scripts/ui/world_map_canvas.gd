@@ -167,7 +167,7 @@ func current_view_snapshot() -> Dictionary:
 		var node_id := str(node.get("id", ""))
 		if not node_is_in_view(node_id):
 			continue
-		var center := _normalized_position(JsonCoerceScript._copy_dict(node.get("position", {})))
+		var center := local_position_for_node(node_id)
 		var marker_rect := Rect2(center - ICON_SIZE * 0.5, ICON_SIZE)
 		markers.append({
 			"id": node_id,

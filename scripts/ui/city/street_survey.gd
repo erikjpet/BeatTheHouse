@@ -1,0 +1,63 @@
+extends RefCounted
+
+const VENUES := {
+	"corner_store":"store", "back_alley":"alley", "motel":"motel", "bar":"bar",
+	"gas_station_casino":"gas", "small_underground_casino":"punch", "jazz_club":"jazz",
+	"kitty_cat_lounge":"lounge", "delta_queen":"queen", "beach":"beach", "pawn_shop":"pawn",
+	"grand_casino":"grand", "motel_room":"room", "apartment":"apartment", "house":"house",
+}
+# The three rooms share the Palace Ward building. Their individual pins belong
+# to that building, while crossing an interior door stays a local game action.
+const GRAND_ROOMS := {"grand_casino_high_limit":Vector2(-11,-7),
+	"grand_casino_back_room":Vector2(12,-6), "grand_casino_cage":Vector2(9,5)}
+var data: Dictionary
+var assigned := {}
+var layout_seed := -1
+
+func _init() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city_streets.json"))
+	set_seed(0)
+
+func set_seed(value: int) -> void:
+	if layout_seed == value:
+		return
+	layout_seed = value
+	assigned.clear()
+	for key in data.sites:
+		assigned[key] = key
+	var state := posmod(value,2147483646)+1
+	for group: Array in data.groups:
+		var tenants := group.duplicate()
+		for i in range(tenants.size()-1,0,-1):
+			state = state*48271 % 2147483647
+			var j := state % (i+1)
+			var previous: String = tenants[i]
+			tenants[i] = tenants[j]
+			tenants[j] = previous
+		for i in tenants.size():
+			assigned[tenants[i]] = group[i]
+
+func venue(archetype: String) -> String:
+	if GRAND_ROOMS.has(archetype):
+		return "grand"
+	return VENUES.get(archetype,"")
+
+func site(archetype: String) -> Dictionary:
+	return data.sites.get(assigned.get(venue(archetype),""),{})
+
+func pin(archetype: String) -> Vector3:
+	var lot := site(archetype)
+	if lot.is_empty():
+		return Vector3.ZERO
+	var p: Array = lot.door
+	var offset: Vector2 = GRAND_ROOMS.get(archetype,Vector2.ZERO)
+	return Vector3(p[0]+offset.x,3.0,p[1]+offset.y)
+
+func route(origin: String, destination: String, method: String) -> Array:
+	var key := "%s/%s" % [assigned.get(venue(origin),""), assigned.get(venue(destination),"")]
+	var mode := "taxi" if method == "night_cab" else method
+	var ids: Array = data.trips.get(key,{}).get(mode,[])
+	var legs := []
+	for index in ids:
+		legs.append(data.segments[int(index)])
+	return legs

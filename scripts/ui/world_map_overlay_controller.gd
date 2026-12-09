@@ -234,6 +234,11 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var icon_center := icon_rect.get_center()
 	var preferred_rect := Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
 	var reserved_rect := _reserved_overlay_holder_rect()
+	if nodes_layer.has_method("preview_card_inset") and nodes_layer.preview_card_inset() > 0.0:
+		var docked := Rect2(Vector2(holder_size.x-popup_size.x-margin,margin),popup_size)
+		if not docked.intersects(reserved_rect) and not docked.intersects(icon_keepout):
+			detail_popup.position = docked.position.round()
+			return
 	var candidates: Array[Rect2] = [
 		preferred_rect,
 		Rect2(Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5), popup_size),
@@ -399,7 +404,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion and _navigation_drag_in_progress():
 		var moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventMouseMotion).position))
 		if moved:
-			if not selected_node_id.is_empty():
+			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
 				clear_selection()
 			reset_button_layout()
 		return true
@@ -425,7 +430,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 	if event is InputEventScreenDrag and _navigation_drag_in_progress():
 		var touch_moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventScreenDrag).position))
 		if touch_moved:
-			if not selected_node_id.is_empty():
+			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
 				clear_selection()
 			reset_button_layout()
 		return true

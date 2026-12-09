@@ -211,7 +211,7 @@ const EnvironmentRuntimeSchedulerScript := preload("res://scripts/core/environme
 # complete stage atomically so a missing script cannot leave a partial run UI.
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
-	"WorldMapCanvasScript": "res://scripts/ui/world_map_canvas.gd",
+	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/run_inventory_screen.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/meta_item_interaction_screen.gd",
 	"BagOpenReelScript": "res://scripts/ui/bag_open_reel.gd",
@@ -759,6 +759,7 @@ var world_map_overlay: Control
 var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
+var city_view_menu: MenuButton
 var world_map_title_label: Label
 var world_map_detail_popup: PanelContainer
 var world_map_detail_label: Label
@@ -4409,6 +4410,8 @@ func _world_map_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if world_map_overlay_controller == null or not world_map_overlay_controller.has_method("focus_controls"):
 		return controls
+	if is_instance_valid(city_view_menu) and city_view_menu.is_visible_in_tree():
+		controls.append(city_view_menu)
 	for value in world_map_overlay_controller.call("focus_controls"):
 		var control := value as Control
 		if control != null:
@@ -4504,6 +4507,8 @@ func _queue_player_map_travel() -> void:
 
 
 func _advance_player_map_travel() -> void:
+	if is_instance_valid(world_map_nodes_layer) and world_map_nodes_layer.loading:
+		return
 	var frames_waited := Engine.get_process_frames() - int(_pending_player_map_travel["frame"])
 	if frames_waited < 2:
 		return
@@ -4547,6 +4552,7 @@ func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
 	var archetype := str(target.get("archetype_id", target_id))
 	var source_archetype := str(run_state.current_environment.get("archetype_id", ""))
 	return {
+		"origin_archetype_id": source_archetype,
 		"presentation_key": TravelJourneyReceiptScript.PRESENTATION_KEY if source_archetype == "back_alley" and archetype == "bar" else TravelJourneyReceiptScript.STANDARD_PRESENTATION_KEY,
 		"travel_method_kind": method, "travel_method_label": WorldMapScript.travel_method_label(method),
 		"base_minutes": int(choice.get("travel_minutes", 0)), "quoted_departure_fare": int(choice.get("cost", 0)),
@@ -4562,6 +4568,7 @@ func _begin_quoted_map_departure(quote: Dictionary) -> void:
 	var contrast := user_settings != null and user_settings.high_contrast
 	var text_scale := user_settings.text_scale() * user_settings.ui_scale if user_settings != null else 1.0
 	var appearance := CharacterAppearanceSnapshotScript.from_run(run_state, library)
+	travel_cinematic_overlay.city_map = world_map_nodes_layer
 	travel_cinematic_overlay.present_departure(quote, contrast, text_scale, appearance)
 
 
@@ -10384,6 +10391,7 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 	var reduced := user_settings != null and user_settings.reduce_motion
 	var contrast := user_settings != null and user_settings.high_contrast
 	var text_scale := user_settings.text_scale() * user_settings.ui_scale if user_settings != null else 1.0
+	travel_cinematic_overlay.city_map = world_map_nodes_layer
 	var presentation_receipt := receipt.duplicate(true)
 	var matches_arrival := str(receipt.get("effective_destination_environment_id", "")) == str(run_state.current_environment.get("id", "")) \
 		and str(receipt.get("effective_destination_node_id", "")) == run_state.current_world_node_id() \
@@ -12361,8 +12369,18 @@ func _build_world_map_overlay() -> void:
 	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_set_control_font_color(world_map_title_label, VisualStyle.YELLOW)
 	header.add_child(world_map_title_label)
+	city_view_menu = MenuButton.new()
+	city_view_menu.text = "View"
+	city_view_menu.tooltip_text = "City camera"
+	city_view_menu.focus_mode = Control.FOCUS_ALL
+	header.add_child(city_view_menu)
+	for label in ["Lower camera angle", "Raise camera angle", "Rotate left", "Rotate right", "Fit route or city"]:
+		city_view_menu.get_popup().add_item(label)
+	city_view_menu.get_popup().id_pressed.connect(func(command: int): world_map_nodes_layer.adjust_view(command))
+
 
 	world_map_close_button = _button("Close", Callable(self, "close_world_map"))
+	world_map_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	world_map_close_button.custom_minimum_size = Vector2(96, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(world_map_close_button)
 
@@ -12446,7 +12464,8 @@ func _bounded_centered_modal_rect(viewport_size: Vector2, maximum_size: Vector2,
 func _world_map_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
 	var compact := _small_screen_enabled() or viewport_size.x < 960.0 or viewport_size.y < 540.0
 	var margin := Vector2(12.0, 12.0) if compact else Vector2(24.0, 24.0)
-	return _bounded_centered_modal_rect(viewport_size, Vector2(860.0, 540.0), margin)
+	var preferred := Vector2(860,540) if _is_meta_session() else Vector2(1220,690)
+	return _bounded_centered_modal_rect(viewport_size, preferred, margin)
 
 
 func _run_menu_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
@@ -25956,6 +25975,7 @@ func _refresh_world_map_overlay() -> void:
 		selected_travel_label = ""
 		world_map_snapshot_cache_key = ""
 		snapshot = _world_map_snapshot()
+	city_view_menu.visible = snapshot.has("city_seed")
 	world_map_overlay_controller.sync_canvas_snapshot(snapshot, world_map_snapshot_cache_key)
 	_sync_world_map_overlay_controller_to_host()
 	world_map_overlay_controller.sync_node_buttons(snapshot)
@@ -26131,6 +26151,9 @@ func _refresh_world_map_detail() -> void:
 		var disabled_reason := str(choice.get("disabled_reason", "")).strip_edges()
 		if not disabled_reason.is_empty():
 			detail_lines.append(disabled_reason)
+	var address: String = world_map_nodes_layer.address_for_node(selected_world_map_node_id)
+	if not address.is_empty():
+		detail_lines[0] = "%s  ·  %s" % [detail_lines[0],address]
 	world_map_detail_label.text = "\n".join(detail_lines)
 	_set_world_map_confirm_enabled(can_travel)
 	_set_world_map_detail_badges([])

@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Integrate the surveyed 3D city into playable map travel with an animated, depth-aware neon route.
+- [x] Integrate the surveyed 3D city into run travel. Show the quoted street route with a pulsing neon core, a faint glow behind buildings and one handoff to the venue arrival.
 
 - [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
 - [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
