@@ -401,6 +401,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			var reveal := {
 				"environment_changed": true,
 				"message": "The remaining latex crumbles away. Read the result, then click the ticket to file it.",
+				"surface_audio_loop_stop": SCRATCH_AUDIO_LOOP,
 				"surface_audio_cue": "ticket_win" if int(active_ticket.get("payout", 0)) > 0 else SCRATCH_POP_CUE,
 			}
 			_add_revealed_return(reveal,active_ticket)
