@@ -229,8 +229,8 @@ func _debt() -> void:
 			_ink(status,Vector2(dims.x*0.53,at+12),dims.x*0.26,11,color)
 			_right("$%d" % int(row.get("amount",0)),Vector2(dims.x*0.74,at+12),dims.x*0.26-10,12,color)
 		else:
-			_ink(label,Vector2(text_x,at+14),dims.x-text_x-68,15,INK,false,true)
-			_right("$%d" % int(row.get("amount",0)),Vector2(dims.x-86,at+14),73,15,color)
+			_fit_line(label,Vector2(text_x,at+14),dims.x-text_x-51,15,INK)
+			_right("$%d" % int(row.get("amount",0)),Vector2(dims.x-55,at+14),43,14,color)
 			_ink(status,Vector2(text_x,at+29),dims.x-text_x-10,12,MUTED)
 
 

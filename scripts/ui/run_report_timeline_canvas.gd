@@ -11,6 +11,7 @@ const TEXT := Color("#eae7d2")
 const FAINT := Color("#9ab6b9")
 const BAND_COLORS := [Color("#285f69"),Color("#664264"),Color("#6e5537"),Color("#285d50"),Color("#4e4e79"),Color("#714249")]
 var timeline: Dictionary = {}
+var transit: Array[Dictionary] = []
 var heat_samples: Array = []
 var environment_bands: Array = []
 var trace := PackedVector2Array()
@@ -28,6 +29,9 @@ func set_timeline(data: Dictionary) -> void:
 	timeline = data
 	heat_samples = data.get("heat_samples",[])
 	environment_bands = data.get("environment_bands",[])
+	transit.clear()
+	for segment: Dictionary in data.get("replay_segments",[]):
+		if segment.get("kind")=="travel": transit.append(segment)
 	changes = PackedFloat64Array([0])
 	var previous := -1
 	peak_value = 0
@@ -132,6 +136,13 @@ func _draw() -> void:
 		draw_dashed_line(Vector2(g.position.x,y),Vector2(g.end.x,y),tone,1,5)
 		if level%50==0: _label(str(level),Vector2(1,y+4),29,ROSE if level==100 else FAINT,HORIZONTAL_ALIGNMENT_RIGHT,11)
 	var bands_y := g.end.y+5
+	for leg in transit:
+		var x := g.position.x+float(leg.get("start_progress",0))*g.size.x
+		var span := g.size.x*(float(leg.get("end_progress",1))-float(leg.get("start_progress",0)))
+		draw_rect(Rect2(x,bands_y,maxf(1,span-1),16),Color("#32434d"))
+		if span>13:
+			var label := "→ "+str(leg.get("to_label","")) if span>58 else "→"
+			_label(label,Vector2(x+2,bands_y+12),span-3,AMBER,HORIZONTAL_ALIGNMENT_LEFT,11)
 	for band: Dictionary in environment_bands:
 		var start := clampf(float(band.get("start_progress",0)),0,1)
 		var end := clampf(float(band.get("end_progress",1)),start,1)
@@ -159,6 +170,9 @@ func _draw() -> void:
 		var high := Vector2(g.position.x+peak_progress*g.size.x,g.end.y-g.size.y*peak_value/100.0)
 		draw_circle(high,5,Color("#151d2a"))
 		draw_arc(high,4,0,TAU,18,ROSE,2,true)
+		var tag_pos := Vector2(clampf(high.x-34,g.position.x+2,g.end.x-64),high.y-20 if high.y>g.position.y+19 else high.y+5)
+		draw_rect(Rect2(tag_pos,Vector2(62,15)),Color("#302332",0.96))
+		_label("PEAK  %d" % peak_value,tag_pos+Vector2(2,12),58,ROSE,HORIZONTAL_ALIGNMENT_CENTER,10)
 	var cursor_x := g.position.x+g.size.x*replay_progress
 	var cursor_y := g.end.y-g.size.y*clampf(float(readout.get("heat",0))/100,0,1)
 	draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)

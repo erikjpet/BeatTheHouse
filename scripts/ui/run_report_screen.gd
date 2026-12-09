@@ -14,6 +14,7 @@ const Model := preload("res://scripts/ui/run_report_view_model.gd")
 const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
 const TravelArt := preload("res://scripts/ui/travel_presentation_catalog.gd")
 const Map := preload("res://scripts/ui/run_report_route_canvas.gd")
+const Itinerary := preload("res://scripts/ui/run_report_itinerary.gd")
 const Timeline := preload("res://scripts/ui/run_report_timeline_canvas.gd")
 const REPLAY_SECONDS := 7.0
 
@@ -24,6 +25,7 @@ var replay_playing := false
 var timeline_install_count := 0
 var map_canvas: Map
 var timeline_canvas: RunReportTimelineCanvas
+var itinerary: Itinerary
 var ticket_button: Tab
 var new_run_button: Tab
 var home_button: Tab
@@ -49,6 +51,9 @@ func _ready() -> void:
 	map_canvas.clip_contents = true
 	map_canvas.arrival_requested.connect(_on_timeline_seek)
 	stage.add_child(map_canvas)
+	itinerary = Itinerary.new()
+	itinerary.seek_requested.connect(_on_timeline_seek)
+	stage.add_child(itinerary)
 	timeline_canvas = Timeline.new()
 	timeline_canvas.seek_requested.connect(_on_timeline_seek)
 	timeline_canvas.accessibility_name = "Heat history. Left and right move to recorded changes. Home and End seek to the endpoints."
@@ -137,6 +142,7 @@ func set_report(model: Dictionary) -> void:
 	_caption(home_button,"Start normal run" if tutorial else "Home")
 	var timeline: Dictionary = model.get("timeline",{})
 	timeline_canvas.set_timeline(timeline)
+	itinerary.install(timeline)
 	map_canvas.set_map_snapshot(model.get("map_snapshot",{}))
 	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),reduce_motion,timeline.get("replay_segments",[]))
 	timeline_install_count += 1
@@ -270,6 +276,7 @@ func clear_report() -> void:
 		map_canvas.set_map_snapshot({})
 		map_canvas.set_run_report_replay([],reduce_motion,[])
 		timeline_canvas.set_timeline({})
+		itinerary.install({})
 	if sound: sound.silence()
 	for key in ["venue","backdrop","reward","outcome","keepsake"]: pictures.erase(key)
 	for area in hints.values()+note_labels.values(): _describe_area(area,"")
@@ -348,6 +355,9 @@ func _seek(value: float) -> void:
 	replay_progress = clampf(value,0,1)
 	timeline_canvas.set_replay_progress(replay_progress)
 	var cursor := timeline_canvas.readout
+	itinerary.exposure = issue
+	itinerary.set_visit(cursor.leg_index)
+	if issue<1: itinerary.queue_redraw()
 	map_canvas.cursor = cursor
 	map_canvas.set_run_report_replay_progress(replay_progress)
 	map_canvas.queue_redraw()
@@ -442,7 +452,10 @@ func _layout() -> void:
 		x+=float(widths[i])+6
 	var route: Rect2 = areas.route
 	var graph: Rect2 = areas.heat
-	_place(map_canvas,Rect2(route.position+Vector2(9,34),route.size-Vector2(18,73)))
+	var glass := Rect2(route.position+Vector2(9,34),route.size-Vector2(18,73))
+	var manifest_width := clampf(glass.size.x*0.27,147,194)
+	_place(map_canvas,Rect2(glass.position,glass.size-Vector2(manifest_width+3,0)))
+	_place(itinerary,Rect2(glass.end-Vector2(manifest_width,glass.size.y),Vector2(manifest_width,glass.size.y)))
 	_place(timeline_canvas,Rect2(graph.position+Vector2(9,34),graph.size-Vector2(18,42)))
 	_place(buttons.earlier,Rect2(route.end-Vector2(160,35),Vector2(32,32)))
 	_place(buttons.play,Rect2(route.end-Vector2(126,35),Vector2(79,32)))
