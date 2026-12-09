@@ -31,7 +31,7 @@ static func pat_down(inventory: Array, config: Dictionary, watched_cheat: bool) 
 	var contraband_ids: Array = []
 	var surveillance_ids: Array = []
 	for item_value in inventory:
-		var item_id := str(item_value).strip_edges()
+		var item_id := str((item_value as Dictionary).get("id", "") if item_value is Dictionary else item_value).strip_edges()
 		var classification_id := item_classification_id(item_id, config)
 		if classification_id == "contraband" and not contraband_ids.has(item_id):
 			contraband_ids.append(item_id)

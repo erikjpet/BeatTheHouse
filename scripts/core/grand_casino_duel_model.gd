@@ -86,6 +86,7 @@ static func call_out(state: Dictionary, edge_id: String, terms: Dictionary) -> D
 	transfer = int(next_state.get("player_stack", 0)) - player_before
 	edge["stripped"] = correct
 	edge["correct_call"] = correct
+	edge["stack_swing"] = transfer
 	edge["called_edge_id"] = edge_id
 	schedule[hand_index] = edge
 	next_state["edge_schedule"] = schedule

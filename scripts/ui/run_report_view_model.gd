@@ -551,6 +551,18 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 		how = str(flags.get("demo_victory_message", definition.get("how", "You beat the house and made it out.")))
 	elif how.strip_edges().is_empty():
 		how = str(definition.get("how", "The run ended here."))
+	var duel_outcome := str(flags.get("grand_casino_duel_outcome", ""))
+	if duel_outcome != "" and flags.has("grand_casino_showdown_margin"):
+		var margin := int(flags["grand_casino_showdown_margin"])
+		var receipt := "Final table margin: %+d chips." % margin
+		match duel_outcome:
+			"walk_out_clean":
+				receipt += " Cashed out %d casino chips." % int(flags.get("grand_casino_duel_cashed_chip_amount", 0))
+			"shown_the_door":
+				receipt += " Took home an uncashed rack of %d chips." % int(flags.get("grand_casino_uncashed_chip_amount", 0))
+			"taken_out_back":
+				receipt += " No rack or cash-out."
+		how += " " + receipt
 	var seam_line := ""
 	if won and str(flags.get("demo_victory_route", "")) == RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID and bool(flags.get("act_two_seam_ready", false)):
 		seam_line = RunState.GRAND_CASINO_ACT_TWO_SEAM_MESSAGE
