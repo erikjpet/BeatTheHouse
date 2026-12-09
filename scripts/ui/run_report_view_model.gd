@@ -1218,7 +1218,7 @@ static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictio
 	var samples: Array = timeline.get("heat_samples",[])
 	var start := int(timeline.get("start_game_clock_minutes",RunState.GAME_CLOCK_START_MINUTE))
 	var finish := maxi(start,int(timeline.get("end_game_clock_minutes",start)))
-	var sample_index := maxi(0,_last_at(samples,"progress",p))
+	var sample_index := _last_at(samples,"progress",p)
 	var stop := maxi(0,_last_at(frames,"progress",p))
 	var frame: Dictionary = frames[stop] if not frames.is_empty() else {}
 	var segment_index := _last_at(segments,"start_progress",p)
@@ -1249,7 +1249,7 @@ static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictio
 	return {"progress":p,"game_clock_minutes":clock,"action_index":roundi(p*maxi(1,int(timeline.get("max_action_index",1)))),
 		"leg_index":stop,"phase":"travel" if traveling else "dwell","label":label,
 		"from_id":from_id,"to_id":to_id,"amount":amount,"segment_minutes":duration,"sample_index":sample_index,
-		"heat":int(samples[sample_index].get("heat_value",0)) if not samples.is_empty() else 0}
+		"heat":int(samples[sample_index].get("heat_value",0)) if sample_index >= 0 else -1}
 
 
 static func format_game_clock(game_clock_minutes: int) -> String:

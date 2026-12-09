@@ -152,7 +152,9 @@ func _route_record() -> void:
 	draw_set_transform_matrix(board.translated_local(graph.position))
 	draw_line(Vector2(8,1),Vector2(graph.size.x-8,1),Color("#607572"),1)
 	_ink("Heat history",Vector2(14,26),174,20,CREAM,false,true)
-	_right("Heat  %d / 100" % heat,Vector2(graph.size.x-288,24),173,14,mint,ThemeDB.fallback_font)
+	_ink("Capture at 100",Vector2(159,24),148,12,Color("#ef9ab2"))
+	var reading := "Heat  %d / 100" % heat if heat >= 0 else "Heat unrecorded"
+	_right(reading,Vector2(graph.size.x-288,24),173,14,mint,ThemeDB.fallback_font)
 
 
 func _settlement() -> void:

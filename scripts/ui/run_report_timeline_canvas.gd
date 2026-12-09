@@ -20,6 +20,7 @@ var replay_progress := 1.0
 var reveal := 1.0
 var peak_progress := 0.0
 var peak_value := 0
+var peak_sample_index := -1
 var dragging := false
 var touch_id := -1
 var readout: Dictionary = {}
@@ -36,11 +37,14 @@ func set_timeline(data: Dictionary) -> void:
 	var previous := -1
 	peak_value = 0
 	peak_progress = 0
-	for sample: Dictionary in heat_samples:
+	peak_sample_index = -1
+	for index in heat_samples.size():
+		var sample: Dictionary = heat_samples[index]
 		var value := int(sample.get("heat_value",0))
 		var p := clampf(float(sample.get("progress",0)),0,1)
 		if value!=previous and p>changes[-1]: changes.append(p)
-		if value>peak_value:
+		if peak_sample_index < 0 or value > peak_value:
+			peak_sample_index = index
 			peak_value = value
 			peak_progress = p
 		previous = value
@@ -49,9 +53,13 @@ func set_timeline(data: Dictionary) -> void:
 	set_replay_progress(1.0)
 
 
-func set_replay_progress(progress: float) -> void:
+func set_replay_progress(progress: float, show_peak := false) -> void:
 	replay_progress = clampf(progress,0,1)
 	readout = Model.cursor_for_progress(timeline,replay_progress)
+	# Several Heat changes can share a game minute. The Peak button selects that exact observation.
+	if show_peak and peak_sample_index >= 0:
+		readout.sample_index = peak_sample_index
+		readout.heat = peak_value
 	queue_redraw()
 
 
@@ -120,7 +128,8 @@ func _gui_input(event: InputEvent) -> void:
 func _get_tooltip(at: Vector2) -> String:
 	if timeline.is_empty(): return ""
 	var cursor := Model.cursor_for_progress(timeline,_fraction(at.x))
-	return "%s   ·   Heat %d\n%s" % [Model.format_game_clock(cursor.game_clock_minutes),cursor.heat,cursor.label]
+	var reading := "Heat %d" % cursor.heat if cursor.heat >= 0 else "Heat unrecorded"
+	return "%s   ·   %s\n%s" % [Model.format_game_clock(cursor.game_clock_minutes),reading,cursor.label]
 
 
 func _label(s: String, pos: Vector2, w: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, points := 12) -> void:
@@ -176,7 +185,8 @@ func _draw() -> void:
 	var cursor_x := g.position.x+g.size.x*replay_progress
 	var cursor_y := g.end.y-g.size.y*clampf(float(readout.get("heat",0))/100,0,1)
 	draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)
-	draw_circle(Vector2(cursor_x,cursor_y),4,MINT)
+	if int(readout.get("heat",-1)) >= 0:
+		draw_circle(Vector2(cursor_x,cursor_y),4,MINT)
 	var start_clock := int(timeline.get("start_game_clock_minutes",RunState.GAME_CLOCK_START_MINUTE))
 	var end_clock := maxi(start_clock,int(timeline.get("end_game_clock_minutes",start_clock)))
 	var ticks := 4 if g.size.x>=470 else 2

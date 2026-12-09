@@ -309,7 +309,7 @@ func _claim() -> void:
 
 
 func _jump_peak() -> void:
-	_on_timeline_seek(timeline_canvas.peak_progress)
+	_on_timeline_seek(timeline_canvas.peak_progress, true)
 
 
 func _step_stop(direction: int) -> void:
@@ -343,17 +343,17 @@ func _on_play_pressed() -> void:
 	set_process(replay_playing)
 
 
-func _on_timeline_seek(progress: float) -> void:
+func _on_timeline_seek(progress: float, show_peak := false) -> void:
 	_settle_intro()
 	replay_playing = false
-	_seek(progress)
+	_seek(progress, show_peak)
 	_controls()
 	set_process(false)
 
 
-func _seek(value: float) -> void:
+func _seek(value: float, show_peak := false) -> void:
 	replay_progress = clampf(value,0,1)
-	timeline_canvas.set_replay_progress(replay_progress)
+	timeline_canvas.set_replay_progress(replay_progress, show_peak)
 	var cursor := timeline_canvas.readout
 	itinerary.exposure = issue
 	itinerary.set_visit(cursor.leg_index)
