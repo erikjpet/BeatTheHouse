@@ -251,9 +251,12 @@ it into Now.
 - Scenario polish: what should it cover?
 - Layered room-art system on the art branch: merge it when the new art arrives?
 
-## Later
+## Rourke Showdown
 
-- Implement and playtest the [Rourke encounter presentation](docs/design/grand_casino_endgame_design.md#proposed-encounter-presentation), including first-time comprehension of the two blackjack tells.
+- [x] Present the walk, search, interrogation, blackjack tells, and ending receipt using the live showdown state.
+- [ ] Playtest [the encounter presentation](docs/design/grand_casino_endgame_design.md#encounter-presentation) with a first-time player on a narrow touch screen and with reduced motion and muted audio.
+
+## Later
 
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,

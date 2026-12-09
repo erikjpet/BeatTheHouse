@@ -2460,23 +2460,23 @@
           {
             "id": "hand_to_crew",
             "method": "crew",
-            "label": "Crew: {item}",
-            "text": "The Crew holds {item} outside.",
+            "label": "Hand off {item}",
+            "text": "The Crew holds it outside and returns it if you survive the showdown.",
             "consequence_summary": "Saved if you survive",
             "requires_crew": true
           },
           {
             "id": "trash_item",
             "method": "trash",
-            "label": "Trash: {item}",
-            "text": "Lose {item} before the search.",
+            "label": "Ditch {item}",
+            "text": "Lose it for good. Your Heat rises if staff see you.",
             "consequence_summary": "Lost; small heat risk"
           },
           {
             "id": "keep_everything",
             "method": "keep",
-            "label": "Keep Everything",
-            "text": "Carry everything through Rourke's door.",
+            "label": "Keep everything",
+            "text": "Carry every item into the search.",
             "consequence_summary": "Pat-down checks every item"
           }
         ]
@@ -2589,19 +2589,19 @@
           {
             "id": "hold_steady",
             "label": "Hold Steady",
-            "text": "Let the run record answer.",
+            "text": "Point to your clean play and the gear you kept. Cheating evidence weakens your answer.",
             "consequence_summary": "Record strength {strength}"
           },
           {
             "id": "talk_down",
             "label": "Name Your People",
-            "text": "Put Linda and the Crew between the claims.",
+            "text": "Lean on your standing with Linda and the Crew. Drink and debt weaken your case.",
             "consequence_summary": "Social strength {strength}"
           },
           {
             "id": "take_the_edge",
             "label": "Take the Edge",
-            "text": "Risk one fresh tell under Rourke's stare.",
+            "text": "Press for better terms with your tools. Rourke records this as a watched cheat.",
             "consequence_summary": "Edge strength {strength}; watched"
           }
         ]
