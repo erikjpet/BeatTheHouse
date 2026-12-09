@@ -1,0 +1,13 @@
+# Playable city
+
+Run the Godot 4.6 project from the repository root and open **Travel** during a run. The **View** menu adjusts camera tilt and bearing. The game supplies the visible stops, available transport, fare and destination. A run seed assigns compatible tenants to street addresses.
+
+The city mesh and street directions are checked in. To change geometry or the survey, run the following from the repository root with Python, NumPy, Pillow, Shapely 2.1 and Node.js installed.
+
+```powershell
+python tools/night_city/blocks/build_city.py
+```
+
+`streets.py` and `survey.gpkg` hold the underlying alignments and parcels. The architecture and facade generators are in `blocks/`. The builder writes `assets/city/night_city.glb` and `data/city_streets.json` together so the roads, seeded entrances and bus stops stay aligned.
+
+Camera framing, marker placement and travel follow live in `scripts/ui/city/playable_city_map.gd`. The two neon shaders there control the exposed street ribbon and its softer glow behind foreground geometry.
