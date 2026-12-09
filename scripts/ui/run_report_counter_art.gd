@@ -37,6 +37,13 @@ func _right(label: String, at: Vector2, width: float, points: int, ink: Color, f
 	draw_string(font,at,label,HORIZONTAL_ALIGNMENT_RIGHT,width,points,ink)
 
 
+func _fit_line(text: String, at: Vector2, width: float, points: int, ink: Color) -> void:
+	var font := ThemeDB.fallback_font
+	while points>9 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x>width:
+		points-=1
+	_ink(text,at,width,points,ink)
+
+
 func _panel(key: String, title: String, ink: Color, offset: float) -> Vector2:
 	var dims := _paper_area(areas[key],CREAM,offset)
 	_ink(title,Vector2(12,24),dims.x-20,19,ink,false,true)
@@ -204,7 +211,7 @@ func _inventory() -> void:
 			var pos := Vector2(10+(i%2)*width,35+floori(float(i)/2)*height)
 			var icon := minf(height-2,38)
 			_image(item.get("texture"),Rect2(pos,Vector2(icon,icon)))
-			_ink(str(item.label),pos+Vector2(icon+2,12),width-icon-5,13,INK)
+			_fit_line(str(item.label),pos+Vector2(icon+2,12),width-icon-5,13,INK)
 			_ink(str(item.fate),pos+Vector2(icon+2,24),width-icon-5,10,OXBLOOD)
 		return
 	var cell := (dims.x-19)/rows.size()
@@ -245,7 +252,7 @@ func _note_strip() -> void:
 		_image(pictures.get(NOTE_NAMES[i]),Rect2(x+2,9,art_size,art_size))
 		_ink(NOTE_NAMES[i],Vector2(x+art_size+6,23),cell-art_size-8,16,GREEN,false,true)
 		_wrapped(str(notes[i]) if i<notes.size() else "—",Rect2(x+art_size+6,27,cell-art_size-12,28),14,INK,2)
-		if i<note_details.size(): _wrapped(str(note_details[i]),Rect2(x+5,56,cell-12,dims.y-62),12,MUTED,2)
+		if i<note_details.size(): _fit_line(str(note_details[i]),Vector2(x+5,dims.y-12),cell-12,13,MUTED)
 
 
 func _draw() -> void:

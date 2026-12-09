@@ -205,12 +205,13 @@ func _ledger() -> void:
 		"%d slips · %d hits" % [int(numbers.get("slips_placed",0)),int(numbers.get("hits",0))],
 		"%d played · %d types" % [plays,games.size()],
 		"%d complete · %d lost" % [int(deliveries.get("runs_completed",0)),int(deliveries.get("packages_lost",0))]]
-	var table_names := PackedStringArray()
-	for game: Dictionary in games: table_names.append(str(game.get("label","")))
+	var most_played := {}
+	for game: Dictionary in games:
+		if int(game.get("value",0))>int(most_played.get("value",0)): most_played = game
 	note_details = ["%d met · %d abandoned" % [crew.get("members_met",[]).size(),int(crew.get("jobs_abandoned",0))],
 		"%d aftermath · %d sweeps" % [world.get("notable_outcomes",[]).size(),int(world.get("sweeps_encountered",0))],
 		"Rig used" if numbers.get("rig_route_used",false) else "Rig unused",
-		", ".join(table_names) if not table_names.is_empty() else "No tables played",
+		"Most played · "+str(most_played.get("label","")) if not most_played.is_empty() else "No tables played",
 		str(report_model.get("bag_reward",{}).get("stock_update",""))]
 	for i in NOTE_NAMES.size():
 		var label: Control = note_labels[NOTE_NAMES[i]]
