@@ -8163,6 +8163,24 @@ func _grant_grand_casino_players_card_tier(target_tier: String, queue_dialogue: 
 	return true
 
 
+func prepare_grand_casino_gold_review_start() -> Dictionary:
+	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
+		return {"ok": false, "errors": ["Linda's Gold review starts at the Cage."]}
+	_initialize_grand_casino_objective_runtime()
+	for tier in [GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, GRAND_CASINO_PLAYERS_CARD_TIER_SILVER]:
+		if not _grant_grand_casino_players_card_tier(tier, false):
+			return {"ok": false, "errors": ["The previous Players Card tiers could not be set up."]}
+	var requirements := demo_objective_status()
+	var games := maxi(0, int(requirements.get("players_card_next_min_games", 0)))
+	var winnings := maxi(0, int(requirements.get("players_card_next_net_winnings", 0)))
+	narrative_flags["grand_casino_games_played"] = int(narrative_flags.get("grand_casino_games_played", 0)) + games
+	change_bankroll(winnings)
+	var status := evaluate_environment_objective_state()
+	if str(status.get("players_card_next_tier", "")) != GRAND_CASINO_PLAYERS_CARD_TIER_GOLD or not bool(status.get("players_card_can_claim", false)):
+		return {"ok": false, "errors": ["Linda's Gold review could not be made ready."]}
+	return {"ok": true}
+
+
 func claim_grand_casino_players_card_tier() -> Dictionary:
 	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return {"ok": false, "message": "Linda awards Players Card tiers only at the Cage counter."}

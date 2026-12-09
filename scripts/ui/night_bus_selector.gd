@@ -2,6 +2,7 @@ extends ColorRect
 
 signal stop_selected(index: int)
 signal boarding_requested
+signal real_run_requested(preset: String)
 signal terminal_cue(cue_id: String)
 
 enum View { PLATFORM, TIMETABLE, BOOTH }
@@ -61,6 +62,9 @@ var board_title: Label
 var room_caption: Label
 var ticket_scenario: Label
 var to_bus: Button
+var rourke_real_run_button: Button
+var gold_real_run_button: Button
+var real_run_status: Label
 var scenario_list := VBoxContainer.new()
 var no_specials: Label
 var scenario_model: OptionButton
@@ -149,13 +153,30 @@ func _build_timetable() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	timetable.add_child(scroll)
-	_place(scroll, Rect2(696, 56, 285, 422))
+	_place(scroll, Rect2(696, 56, 285, 245))
 	scenario_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scenario_list.add_theme_constant_override("separation", 3)
 	scroll.add_child(scenario_list)
 	no_specials = _label(scenario_list, Rect2(), "This stop has no named scenarios.", 16, PRINT)
 	no_specials.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	no_specials.custom_minimum_size.y = 52
+
+	_label(timetable, Rect2(696, 310, 285, 31), "Real Run Starts", 22, PRINT)
+	rourke_real_run_button = _button(timetable, Rect2(701, 346, 274, 44), "Rourke’s table · $100 cash", 17)
+	gold_real_run_button = _button(timetable, Rect2(701, 397, 274, 44), "Cage · Gold Card ready", 17)
+	rourke_real_run_button.pressed.connect(func() -> void: real_run_requested.emit(RunGenerator.REAL_RUN_ROURKE))
+	gold_real_run_button.pressed.connect(func() -> void: real_run_requested.emit(RunGenerator.REAL_RUN_GOLD))
+	rourke_real_run_button.tooltip_text = "Sit down at hand one in the Back Room with $100 in your wallet."
+	gold_real_run_button.tooltip_text = "Start at the Cage with Linda’s Gold Players Card review ready."
+	real_run_status = _label(timetable, Rect2(697, 445, 281, 43), "", 14, PRINT)
+	real_run_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	set_real_run_status()
+
+
+func set_real_run_status(message: String = "Uses the regular Resume Slot.", preparing: bool = false) -> void:
+	rourke_real_run_button.disabled = preparing
+	gold_real_run_button.disabled = preparing
+	real_run_status.text = message
 
 
 func _paper(box: Rect2) -> void:
@@ -309,7 +330,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func initial_focus() -> Control:
-	platform_hint.text = "Choose your destination and scenario at the departures board."
+	platform_hint.text = "Plan a practice trip or choose a real-run start at the departures board."
 	_set_view(View.PLATFORM, false)
 	return timetable_hit
 
