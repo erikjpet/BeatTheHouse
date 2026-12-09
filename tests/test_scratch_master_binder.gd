@@ -142,8 +142,10 @@ func _run() -> void:
 	await _check_scratched_pockets(app,service)
 	await _check_full_shelf_opening(app,service)
 	await _check_hand_filing(app,service)
+	printerr("BINDER: queueing app teardown")
 	app.queue_free()
 	await process_frame
+	printerr("BINDER: app freed, quitting")
 	quit(1 if failures else 0)
 
 

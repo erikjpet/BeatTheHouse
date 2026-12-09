@@ -1338,6 +1338,7 @@ func _remove_web_lifecycle_callbacks() -> void:
 
 
 func _exit_tree() -> void:
+	printerr("APP: _exit_tree")
 	_remove_web_lifecycle_callbacks()
 	_cancel_rourke_resolution(false)
 	_cancel_travel_presentation()
@@ -1351,6 +1352,7 @@ func _exit_tree() -> void:
 		var save_error := save_service.wait_for_async_save()
 		if save_error != OK:
 			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
+	printerr("APP: _exit_tree complete")
 
 
 func _drain_script_prewarm_requests_for_shutdown() -> void:
@@ -1376,7 +1378,9 @@ func _drain_script_prewarm_requests_for_shutdown() -> void:
 		_player_start_content_thread = null
 	if script_prewarm_thread != null:
 		if script_prewarm_thread.is_started():
+			printerr("APP: waiting for ", script_prewarm_active_path)
 			script_prewarm_thread.wait_to_finish()
+			printerr("APP: finished waiting for ", script_prewarm_active_path)
 		script_prewarm_thread = null
 	script_prewarm_active_path = ""
 	run_ui_script_prewarm_requests.clear()
