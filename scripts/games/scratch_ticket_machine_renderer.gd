@@ -197,7 +197,8 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		if detail.is_empty(): detail = "Supply check every 2 real minutes."
 	var stock: Array = state.get("scratch_stock", [])
 	var focus := int(surface.surface_hovered_index("scratch_buy"))
-	if elapsed < 0 and focus >= 0 and focus % 100 < stock.size():
+	var receipt := str(state.get("sal_receipt", ""))
+	if elapsed < 0 and receipt.is_empty() and not _lift_busy(surface, state) and focus >= 0 and focus % 100 < stock.size():
 		var slot: Dictionary = stock[focus % 100]
 		caption = str(slot.display_name)
 		detail = Edition.of(slot)
