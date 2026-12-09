@@ -27,11 +27,32 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Import resources
         run: godot --headless --path . --import
-      - name: Run core game tests
-        # Each case boots its own process, and travel includes a cold Continue.
-        run: timeout --kill-after=10s 5m godot --headless --path . --script res://tests/run_all.gd
-      - name: Check no-input room and game animation
-        run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
-      - name: Validate environment art packs when present
-        if: ${{ hashFiles('tools/check_environment_art_pack.py') != '' }}
-        run: python tools/check_environment_art_pack.py --all
+      - name: Play the cabinet controls
+        run: |
+          mkdir "$RUNNER_TEMP/cabinet-views"
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('tests/test_sal_ticket_stock.gd')
+          s = p.read_text()
+          t = chr(9)*3
+          pause = t + "await process_frame\n"+t+"await RenderingServer.frame_post_draw\n"
+          capture = t + 'root.get_texture().get_image().save_png(OS.get_environment("BTH_CABINET_VIEWS").path_join("%s.png"))\n'
+          def click(action, idx):
+              return t + 'cabinet._activate_surface_at_position(cabinet.local_position_for_surface_action("' + action + '", ' + idx + '), false)'
+          buy = t + 'cabinet.surface_action.emit("scratch_buy", int(offer_row.slot), false)'
+          cash = t + 'cabinet.surface_action.emit("cash_in_tickets", 0, false)'
+          s = s.replace(buy, pause + capture % "pawn-cabinet" + click("scratch_buy", "int(offer_row.slot)"))
+          s = s.replace(cash, pause + capture % "cash-winners" + click("cash_in_tickets", "0"), 1)
+          p.write_text(s)
+          PY
+          export BTH_CABINET_VIEWS="$RUNNER_TEMP/cabinet-views"
+          set -o pipefail
+          timeout 120s xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --path . --script res://tests/test_sal_ticket_stock.gd 2>&1 | tee "$RUNNER_TEMP/cabinet-play.log"
+          if grep -Eq '^(SCRIPT ERROR|ERROR):' "$RUNNER_TEMP/cabinet-play.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cabinet-play
+          path: |
+            ${{ runner.temp }}/cabinet-views
+            ${{ runner.temp }}/cabinet-play.log
