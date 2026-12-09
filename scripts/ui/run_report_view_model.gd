@@ -78,7 +78,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 	var score := JsonCoerceScript._copy_dict(run_data.get("terminal_score", {}))
 	if score.is_empty():
 		var base := maxi(0, int(run_data.get("run_spending_score", 0)))
-		var won := str(run_data.get("run_status", "")) == "ended" and bool(JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {})).get("demo_victory", false))
+		var won := bool(outcome.won)
 		var multiplier := RunState.TERMINAL_SCORE_VICTORY_MULTIPLIER if won else 1
 		score = {"base_spending": base, "multiplier": multiplier, "score": base * multiplier}
 	var end_game_clock_minutes := maxi(RunState.GAME_CLOCK_START_MINUTE, int(run_data.get("game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE)))
@@ -370,15 +370,16 @@ static func _positive_value_count(values: Dictionary) -> int:
 
 static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var won := outcome_kind(str(run_data.get("run_status","")), str(run_data.get("run_failure_reason","")), bool(flags.get("demo_victory",false))) == "win"
 	var gold := int(flags.get("_meta_heist_gold", 0))
-	if gold > 0:
+	if won and gold > 0:
 		return {"visible": true, "kind": "heist_gold", "title": "%d gold" % gold, "prize": "%d gold" % gold, "detail": "Your cut of the heist, deposited at home."}
 	var card := JsonCoerceScript._copy_dict(flags.get(PLAYERS_CARD_REWARD_FLAG, {}))
 	var chips := JsonCoerceScript._copy_dict(flags.get(GRAND_CASINO_CHIPS_REWARD_FLAG, {}))
 	var destroyed := _dict_array(flags.get(PLAYERS_CARD_DESTROYED_FLAG, []))
 	var prestige := JsonCoerceScript._copy_dict(flags.get(PRESTIGE_RESULT_FLAG, {}))
 	var prestige_suffix := " · Prestige card retained" if bool(prestige.get("active", false)) else ""
-	if not card.is_empty():
+	if won and not card.is_empty():
 		var stamp := JsonCoerceScript._copy_dict(card.get("instance_data", {}))
 		return {
 			"visible": true,
@@ -388,7 +389,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 			"detail": "%s · Score %d · Day %d · %s%s" % [str(stamp.get("tier_reached", "Gold")).capitalize(), int(stamp.get("final_score", 0)), int(stamp.get("days_survived", 1)), str(stamp.get("seed", "")), prestige_suffix],
 			"instance_id": int(card.get("instance_id", 0)),
 		}
-	if not chips.is_empty():
+	if won and not chips.is_empty():
 		return {
 			"visible": true,
 			"kind": "grand_casino_chips",
@@ -514,11 +515,22 @@ static func _is_tutorial_failure(run_data: Dictionary) -> bool:
 	return bool(modifiers.get("tutorial_run", false))
 
 
+static func outcome_kind(status: String, reason: String, victory: bool) -> String:
+	if status == RunState.RUN_STATUS_FAILED:
+		return "walkaway" if reason == RunState.FAILURE_ABANDONED else "loss"
+	if status == RunState.RUN_STATUS_ENDED and victory:
+		return "win"
+	return "closed"
+
+
 static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Dictionary:
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
-	var won := str(run_data.get("run_status", "")) == "ended" and bool(flags.get("demo_victory", false))
+	var kind := outcome_kind(str(run_data.get("run_status", "")), str(run_data.get("run_failure_reason", "")), bool(flags.get("demo_victory", false)))
+	var won := kind == "win"
 	var tutorial_failure := _is_tutorial_failure(run_data)
-	var outcome_key := str(run_data.get("run_failure_reason", RunState.FAILURE_BANKROLL_ZERO))
+	var outcome_key := str(run_data.get("run_failure_reason", ""))
+	if kind == "closed":
+		outcome_key = "run_closed"
 	if won:
 		var victory_route := str(flags.get("demo_victory_route", ""))
 		outcome_key = RunState.report_outcome_key_for_runtime(victory_route, str(flags.get("crew_heist_outcome", "")))
@@ -549,6 +561,7 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 	var total_minutes := maxi(0, int(run_data.get("game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE)))
 	return {
 		"key": outcome_key,
+		"kind": kind,
 		"won": won,
 		"title": title,
 		"how": how,

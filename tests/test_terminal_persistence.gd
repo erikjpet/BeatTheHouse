@@ -44,6 +44,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_run_statement()
 	if failure.is_empty():
+		failure = _check_loss_closeout()
+	if failure.is_empty():
 		failure = _check_profile_recovery(app)
 	if failure.is_empty():
 		failure = _check_blackjack_autosave_frame_spacing(app)
@@ -93,6 +95,36 @@ func _check_run_statement() -> String:
 	ok = ok and report.report_model.is_empty() and report._visible_rows("money").is_empty()
 	report.queue_free()
 	return "" if ok else "The run statement lost recorded entries, replay position or retained a closed run."
+
+
+func _check_loss_closeout() -> String:
+	var model := {"run_status":RunState.RUN_STATUS_FAILED, "run_failure_reason":"", "narrative_flags":{"demo_victory":true,"_meta_heist_gold":74}}
+	var definitions := REPORT.load_outcome_registry()
+	for reason: String in [RunState.FAILURE_BANKROLL_ZERO, RunState.FAILURE_STRANDED, RunState.FAILURE_POLICE_CAPTURE, RunState.FAILURE_CASINO_TAKEN_OUT_BACK, RunState.FAILURE_ABANDONED]:
+		model.run_failure_reason = reason
+		var outcome := REPORT.build_outcome(model, definitions)
+		var expected := "walkaway" if reason == RunState.FAILURE_ABANDONED else "loss"
+		if outcome.kind != expected or outcome.won or outcome.key != reason or REPORT.build_meta_reward(model).visible:
+			return "A terminal failure inherited a victory or lost its recorded cause."
+	model.run_status = RunState.RUN_STATUS_ENDED
+	if REPORT.build_outcome(model, definitions).kind != "win":
+		return "A completed victory was routed as a failure."
+	var closeout := preload("res://scripts/ui/run_loss_closeout.gd").new()
+	root.add_child(closeout)
+	var reveals := []
+	closeout.reveal_report.connect(func(): reveals.append(closeout.run_id))
+	for owner in [11, 12]:
+		closeout.arm(owner)
+		closeout.present({"kind":"loss","title":"Stranded"})
+		if not closeout.covers_report(owner): return "The loss closeout did not take the handoff."
+		if owner == 11:
+			closeout.skip()
+		else:
+			closeout._process(closeout.END_AT)
+		closeout.skip()
+		if closeout.visible or closeout.covers_report(owner): return "The recap stayed covered after a loss."
+	closeout.queue_free()
+	return "" if reveals == [11,12] else "A loss handed off to the recap more than once."
 
 
 func _check_envelope_handoff() -> String:

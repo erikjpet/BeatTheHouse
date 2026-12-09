@@ -6,7 +6,8 @@ const Model := preload("res://scripts/ui/run_report_view_model.gd")
 const MINT := Color("#85e8cd")
 const GOLD := Color("#edc277")
 const IVORY := Color("#fff0ce")
-const HEADER_HEIGHT := 25
+const CELL_WIDTH := 124.0
+const SCROLL_MARGIN := 20.0
 
 var frames: Array = []
 var dwell_minutes := {}
@@ -14,7 +15,7 @@ var selected := -1
 var first := 0
 var exposure := 1.0
 var touch_id := -1
-var touch_start_y := 0.0
+var touch_start_x := 0.0
 var touch_first := 0
 var touch_scrolled := false
 
@@ -41,13 +42,19 @@ func install(timeline: Dictionary) -> void:
 	queue_redraw()
 
 
-func _row_height() -> int:
-	var visible_goal := clampi(frames.size(), 1, 6)
-	return clampi(floori((size.y - HEADER_HEIGHT - 2) / visible_goal), 29, 36)
-
-
 func _capacity() -> int:
-	return maxi(1, floori((size.y - HEADER_HEIGHT - 2) / _row_height()))
+	var count := maxi(1, floori(size.x / CELL_WIDTH))
+	if frames.size() > count:
+		count = maxi(1, floori((size.x - SCROLL_MARGIN * 2) / CELL_WIDTH))
+	return count
+
+
+func _margin() -> float:
+	return SCROLL_MARGIN if frames.size() > _capacity() else 0.0
+
+
+func _cell_width() -> float:
+	return (size.x - _margin() * 2) / maxi(1, mini(frames.size(), _capacity()))
 
 
 func set_visit(index: int, force := false) -> void:
@@ -76,10 +83,19 @@ func _detail(index: int) -> String:
 	return text
 
 
-func _row_at(y: float) -> int:
-	var row := floori((y - HEADER_HEIGHT) / _row_height())
-	var index := first + row
-	return index if row >= 0 and row < _capacity() and index < frames.size() else -1
+func _index_at(x: float) -> int:
+	if x < _margin() or x >= size.x - _margin(): return -1
+	var index := first + floori((x - _margin()) / maxf(1, _cell_width()))
+	return index if index < frames.size() else -1
+
+
+func _tap(x: float) -> void:
+	if x < _margin():
+		_scroll_to(first - 1)
+	elif x >= size.x - _margin():
+		_scroll_to(first + 1)
+	else:
+		_choose(_index_at(x))
 
 
 func _choose(index: int) -> void:
@@ -88,7 +104,7 @@ func _choose(index: int) -> void:
 
 
 func _get_tooltip(at: Vector2) -> String:
-	var index := _row_at(at.y)
+	var index := _index_at(at.x)
 	if index < 0:
 		return "Select an arrival to seek. Scroll for more stops."
 	return "%02d  %s\n%s" % [index + 1, frames[index].get("label", "Stop"), _detail(index)]
@@ -99,38 +115,38 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed and touch_id == -1:
 			grab_focus()
 			touch_id = event.index
-			touch_start_y = event.position.y
+			touch_start_x = event.position.x
 			touch_first = first
 			touch_scrolled = false
 		elif event.index == touch_id and not event.pressed:
 			if not event.canceled and not touch_scrolled:
-				_choose(_row_at(event.position.y))
+				_tap(event.position.x)
 			touch_id = -1
 		else:
 			return
 	elif event is InputEventScreenDrag and event.index == touch_id:
-		var distance: float = touch_start_y - event.position.y
+		var distance: float = touch_start_x - event.position.x
 		if absf(distance) > 8:
 			touch_scrolled = true
 		if touch_scrolled:
-			_scroll_to(touch_first + roundi(distance / _row_height()))
+			_scroll_to(touch_first + roundi(distance / maxf(1, _cell_width())))
 	elif event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				grab_focus()
-				_choose(_row_at(event.position.y))
-			MOUSE_BUTTON_WHEEL_UP:
+				_tap(event.position.x)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT:
 				_scroll_to(first - 1)
-			MOUSE_BUTTON_WHEEL_DOWN:
+			MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_RIGHT:
 				_scroll_to(first + 1)
 			_:
 				return
-	elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
 		if frames.is_empty():
 			return
-		var step := 1 if event.is_action_pressed("ui_down") else -1
+		var step := 1 if event.is_action_pressed("ui_right") else -1
 		_choose(clampi(selected + step, 0, frames.size() - 1))
 	else:
 		return
@@ -140,22 +156,23 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#17252d"))
-	draw_rect(Rect2(0, 0, 2, size.y), Color("#47635f"))
-	draw_string(font, Vector2(9, 17), "ITINERARY", HORIZONTAL_ALIGNMENT_LEFT, size.x - 18, 12, GOLD)
-	if frames.size() > _capacity():
-		var window := "%d–%d / %d" % [first + 1, mini(first + _capacity(), frames.size()), frames.size()]
-		draw_string(font, Vector2(size.x - 63, 17), window, HORIZONTAL_ALIGNMENT_RIGHT, 57, 10, MINT)
+	var margin := _margin()
+	var cell := _cell_width()
 	for index in range(first, mini(frames.size(), first + _capacity())):
-		var row := index - first
-		var opacity := smoothstep(row * 0.05, 0.37 + row * 0.05, exposure)
-		var y := HEADER_HEIGHT + row * _row_height() + (1 - opacity) * 6
-		var tint := MINT if index == selected else IVORY
+		var slot := index - first
+		var x := margin + slot * cell
+		var opacity := smoothstep(slot * 0.04, 0.35 + slot * 0.04, exposure)
+		var color := MINT if index == selected else IVORY
 		if index == selected:
-			draw_rect(Rect2(4, y, size.x - 8, _row_height() - 2), Color("#23423e"))
-			draw_rect(Rect2(4, y, 2, _row_height() - 2), MINT)
-		draw_string(font, Vector2(10, y + 14), "%02d" % (index + 1), HORIZONTAL_ALIGNMENT_LEFT, 22, 12, Color(GOLD, opacity))
-		draw_string(font, Vector2(35, y + 14), str(frames[index].get("label", "Stop")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 39, 14, Color(tint, opacity))
-		var detail := _detail(index).replace("Day ", "D") if size.x < 170 else _detail(index)
-		draw_string(font, Vector2(35, y + mini(29, _row_height() - 2)), detail, HORIZONTAL_ALIGNMENT_LEFT, size.x - 39, 11, Color("#c1cbc0", opacity))
+			draw_rect(Rect2(x, 0, cell-1, size.y), Color("#23423e"))
+			draw_rect(Rect2(x, 0, cell-1, 2), MINT)
+		elif slot > 0:
+			draw_line(Vector2(x, 5), Vector2(x, size.y-5), Color("#45605d"), 1)
+		draw_string(font, Vector2(x+5, 16), "%02d" % (index+1), HORIZONTAL_ALIGNMENT_LEFT, 24, 12, Color(GOLD, opacity))
+		draw_string(font, Vector2(x+28, 16), str(frames[index].get("label","Stop")), HORIZONTAL_ALIGNMENT_LEFT, cell-32, 14, Color(color, opacity))
+		draw_string(font, Vector2(x+6, 32), _detail(index).replace("Day ","D"), HORIZONTAL_ALIGNMENT_LEFT, cell-10, 11, Color("#c1cbc0", opacity))
+	if margin > 0:
+		draw_string(font, Vector2(0, 26), "‹", HORIZONTAL_ALIGNMENT_CENTER, margin, 21, GOLD if first > 0 else Color("#536668"))
+		draw_string(font, Vector2(size.x-margin, 26), "›", HORIZONTAL_ALIGNMENT_CENTER, margin, 21, GOLD if first + _capacity() < frames.size() else Color("#536668"))
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1), GOLD, false, 1)
