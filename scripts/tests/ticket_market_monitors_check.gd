@@ -244,6 +244,7 @@ func _check_market_cycles() -> void:
 	var old := RunState.new()
 	old.from_dict(run.to_dict())
 	old.narrative_flags.erase(Market.Exchange.SLOW_START)
+	old.narrative_flags.erase(Market.Exchange.INTRADAY_START)
 	var previous := Market.index_levels(run,0)
 	var old_index := 100.0
 	var movement := 0.0
@@ -270,6 +271,7 @@ func _check_market_cycles() -> void:
 	check(movement > 0.0 and movement < old_movement * 0.4, "Ordinary hourly index moves must be materially calmer")
 	check(broad_advances > 0 and broad_declines > 0 and different, "Sets should share rallies and declines with some divergence")
 	print("MEAN absolute hourly market move %.2f%% (previously %.2f%%)" % [100*movement/72,100*old_movement/72])
+	_check_intraday_swings(run)
 	var continued := RunState.new()
 	continued.from_dict(old.to_dict())
 	check(Market.index_levels(continued,4320) == Market.index_levels(old,4320), "Loading an existing run changed its market history")
@@ -277,6 +279,46 @@ func _check_market_cycles() -> void:
 	var reloaded := RunState.new()
 	reloaded.from_dict(continued.to_dict())
 	check(Market.index_levels(reloaded,4380) == Market.index_levels(continued,4380), "The new market handover must replay exactly")
+	var previous_model := RunState.new()
+	previous_model.from_dict(run.to_dict())
+	previous_model.narrative_flags.erase(Market.Exchange.INTRADAY_START)
+	continued.from_dict(previous_model.to_dict())
+	check(Market.index_levels(continued,4320) == Market.index_levels(previous_model,4320), "Intraday pricing rewrote the last saved quote")
+	continued.advance_game_clock_minutes(60)
+	reloaded.from_dict(continued.to_dict())
+	check(Market.index_levels(reloaded,4380) == Market.index_levels(continued,4380), "Reload changed the first intraday quotes")
+
+
+func _check_intraday_swings(run: RunState) -> void:
+	# Count a turn only after the actual index retraces at least 1.5%.
+	var extreme := Vector2(0, Market.index_level(run,0))
+	var turns := PackedVector2Array([extreme])
+	var direction := 0
+	var low := extreme.y
+	var high := extreme.y
+	for minute in range(5, Market.elapsed_minutes(run)+1, 5):
+		var price := Market.index_level(run,minute)
+		low = minf(low,price)
+		high = maxf(high,price)
+		if direction == 0:
+			if absf(price / extreme.y - 1.0) < 0.015: continue
+			direction = 1 if price > extreme.y else -1
+		elif (price / extreme.y - 1.0) * direction <= -0.015:
+			turns.append(extreme)
+			direction = -direction
+		elif (price - extreme.y) * direction <= 0: continue
+		extreme = Vector2(minute,price)
+	var durations := PackedInt32Array()
+	var full_range_swings := 0
+	for i in range(1,turns.size()):
+		durations.append(int(turns[i].x - turns[i-1].x))
+		full_range_swings += int(absf(turns[i].y-turns[i-1].y) >= 0.8*(high-low))
+	check(durations.size() >= 20, "The index spent too long waiting for a meaningful reversal")
+	if durations.is_empty(): return
+	durations.sort()
+	var median := durations[durations.size()/2]
+	check(median >= 25 and median <= 115 and full_range_swings*3 < durations.size(), "Index swings should develop within a session and usually turn inside the range")
+	print("INTRADAY %d swings, median %dm, %d crossed 80%% of the three-day range." % [durations.size(),median,full_range_swings])
 
 
 func _capture(stem: String) -> void:

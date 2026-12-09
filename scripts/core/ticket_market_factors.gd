@@ -54,9 +54,15 @@ static func level(run: RunState, key: String, minute: int) -> float:
 		var baseline := 1.0
 		if handover > opening:
 			baseline = _profile_level(run, key, handover-opening, profile)
-		# The attribute books still diverge, on six-hour to thirteen-hour
-		# cycles and at a fraction of the old amplitude.
-		return baseline * _profile_level(run, key, age-(handover-opening), Vector2(profile.x*0.14, profile.y*8))
+		var slow_profile := Vector2(profile.x * 0.14, profile.y * 8)
+		var intraday_start := int(run.narrative_flags.get(Exchange.INTRADAY_START, -1))
+		if intraday_start >= 0 and minute >= intraday_start:
+			var changeover := maxi(handover, intraday_start)
+			if changeover > handover:
+				baseline *= _profile_level(run, key, changeover - handover, slow_profile)
+			var intraday_profile := Vector2(profile.x * 0.13, clampf(profile.y, 45, 90))
+			return baseline * _profile_level(run, key, age - (changeover - opening), intraday_profile)
+		return baseline * _profile_level(run, key, age - (handover - opening), slow_profile)
 	return _profile_level(run, key, age, profile)
 
 

@@ -19,7 +19,7 @@ The reveal reads the actual finish, misprint, guaranteed-foil flag and collectib
 
 ## How the ticket market prices a pull
 
-The market quotes every five game minutes. Broad buying and selling programs last seven to sixteen game hours, and titles ease toward the shared trend over several auctions. Set, packaging and collector demand move independently over several hours at a smaller scale. A public win or a glut can still move a title sharply. The crew room shows six hours of these indexes. The global index gives every title equal weight, and each set index does the same within its set. A premium index at 103 means that attribute carries 3% more weight than at the opening.
+The market quotes every five game minutes. Broad buying and selling programs last 45–90 in-game minutes. Each has its own strength, so a pullback can fade partway through the previous move. Smaller orders move individual titles between auctions. Set, packaging and collector demand have their own rhythms over a similar span. A public win or a glut can still move a title sharply. The crew room shows six hours of these indexes. The global index gives every title equal weight, and each set index does the same within its set. A premium index at 103 means that attribute carries 3% more weight than at the opening.
 
 On Vince’s CRT and the crew monitors, each candle shows the opening and closing quotes with a wick spanning the high and low. The pale line tracks a four-candle exponential moving average. Vince’s six-hour index uses 15-minute candles. Longer item histories group more time into each candle.
 

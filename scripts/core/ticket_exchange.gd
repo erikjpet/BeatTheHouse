@@ -7,6 +7,7 @@ const INDICATION := 5
 const TAPE := "scratch_exchange_orders"
 const REGIMES := ["Bear market", "Rangebound", "Bull market"]
 const SLOW_START := "scratch_slow_market_start"
+const INTRADAY_START := "scratch_intraday_start"
 
 
 static func slow_at(run: RunState, minute: int) -> bool:
@@ -62,6 +63,7 @@ static func _public_flow(run: RunState) -> Dictionary:
 static func board(run: RunState, tick: int) -> Dictionary:
 	var cache := run.ticket_exchange_cache
 	var states: Array = cache.get("board", [])
+	var intraday_start := int(run.narrative_flags.get(INTRADAY_START, -1))
 	while states.size() <= tick:
 		var index := states.size()
 		var rng := _stream(run, "ticket-board/%d" % index)
@@ -70,7 +72,14 @@ static func board(run: RunState, tick: int) -> Dictionary:
 		var previous_direction := 0
 		var exposure := 0.0
 		var slow := slow_at(run, index * BAR)
-		var remaining := rng.randi_range(28, 64) if slow else rng.randi_range(4, 10)
+		var intraday := slow and intraday_start >= 0 and index * BAR >= intraday_start
+		var remaining: int
+		var strength := 1.0
+		if intraday:
+			remaining = rng.randi_range(3, 6)
+			strength = rng.randi_range(35, 100) / 100.0
+		else:
+			remaining = rng.randi_range(28, 64) if slow else rng.randi_range(4, 10)
 		var demand := 0.0
 		if index > 0:
 			var previous: Dictionary = states.back()
@@ -78,9 +87,10 @@ static func board(run: RunState, tick: int) -> Dictionary:
 			previous_direction = previous.direction
 			exposure = previous.exposure
 			demand = previous.demand
-			if previous.remaining > 1:
+			if previous.remaining > 1 and not (intraday and index * BAR == intraday_start):
 				program = previous.program
 				remaining = previous.remaining - 1
+				strength = previous.strength
 			else:
 				program = posmod(int(previous.program) + 1 + rng.randi_range(1, 2), 3) - 1
 		# Outside buyers work orders over several auctions. Last quarter's public
@@ -90,10 +100,13 @@ static func board(run: RunState, tick: int) -> Dictionary:
 		var direction := 0
 		if risk >= 6 or (previous_direction == 1 and risk >= 3): direction = 1
 		if risk <= -6 or (previous_direction == -1 and risk <= -3): direction = -1
-		# A buying or selling program lasts 7–16 hours. The whole board leans
-		# toward it over several auctions, even when the latest flow is noisy.
-		if slow: demand = lerpf(demand, risk / 19.0 * 0.075, 0.09)
-		states.append({"direction": direction, "program": program, "remaining": remaining, "risk": risk, "exposure": exposure * 0.91 + risk, "demand": demand})
+		# Each fresh program has its own strength. A reversal can peter out
+		# well inside the previous range or carry on to a new local extreme.
+		if intraday:
+			demand = lerpf(demand, risk / 19.0 * 0.13 * strength, 0.42)
+		elif slow:
+			demand = lerpf(demand, risk / 19.0 * 0.075, 0.09)
+		states.append({"direction": direction, "program": program, "remaining": remaining, "risk": risk, "exposure": exposure * 0.91 + risk, "demand": demand, "strength": strength, "intraday": intraday})
 	cache["board"] = states
 	return states[tick]
 
@@ -136,9 +149,10 @@ static func _clear(run: RunState, title: String, minute: int, book: Dictionary) 
 		var customers := rng.randi_range(7, 18) if auction else rng.randi_range(2, 6)
 		var imbalance := rng.randi_range(-customers, customers)
 		var target: float = book.anchor * (1.0 + market.demand * book.beta)
-		var move := 0.055 * (target / float(book.price) - 1.0)
-		# Deeper books absorb more of the title-specific order imbalance.
-		move += 0.006 * (imbalance + float(book.pressure)) / float(book.depth)
+		var adjustment := 0.22 if market.intraday else 0.055
+		var noise := 0.035 if market.intraday else 0.006
+		var move := adjustment * (target / float(book.price) - 1.0)
+		move += noise * (imbalance + float(book.pressure)) / float(book.depth)
 		book.pressure *= 0.92
 		_mark(book, minute, move, customers + absi(imbalance))
 		return
