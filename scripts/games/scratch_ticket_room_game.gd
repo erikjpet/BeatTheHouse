@@ -61,7 +61,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		stock_total += remaining
 		if remaining <= 0:
 			sold_out_count += 1
-		public_rows.append({
+		var display := {
 			"type_id": str(row.get("type_id", "ticket")),
 			"edition": TicketTrade.Edition.of(row),
 			"remaining": remaining,
@@ -69,7 +69,10 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			"paper_color": Color(str(palette.get("paper", "#fff2c7"))),
 			"accent_color": Color(str(palette.get("accent", "#ef3156"))),
 			"ink_color": Color(str(palette.get("ink", "#35152e"))),
-		})
+		}
+		for field in ["product", "series"]:
+			if row.has(field): display[field] = row[field]
+		public_rows.append(display)
 	return {
 		"runtime_state": {
 			"active": stock_total <= 0,

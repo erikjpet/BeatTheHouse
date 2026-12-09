@@ -104,8 +104,8 @@ static func _draw_product(c, slot: Dictionary, i: int, incoming: int, moving: bo
 	var ink := INK if left > 0 else Color("#b1adb0")
 	var accent := Color(str(slot.get("palette", {}).get("accent", "#bb9870")))
 	var action_index := int(slot.get("source_stock_index", i))
-	var enabled := left > 0 and not slot.get("blocked", false)
-	var hover := enabled and bool(c.surface_region_hovered("scratch_buy", action_index))
+	var enabled: bool = left > 0 and not slot.get("blocked", false)
+	var hover: bool = enabled and bool(c.surface_region_hovered("scratch_buy", action_index))
 	c.draw_rect(tile, CREAM if left > 0 else Color("#303944"))
 	var art := _art_area(tile)
 	c.draw_rect(Rect2(tile.position + Vector2.ONE * 2, Vector2(tile.size.x - 4, art.end.y - tile.position.y)), Color("#fff6de") if left else Color("#46505a"))
@@ -194,21 +194,31 @@ static func _draw_sale(c, state: Dictionary, stock: Array, event: Dictionary, ms
 	var arrive := int(event.get("lift_arrive_msec", 470))
 	var pick := int(event.get("pickup_msec", 650))
 	var land := int(event.get("tray_land_msec", 1360))
-	var rail := Vector2(source.get_center().x, 428)
-	var start := dest.get_center()
+	var start := _grip(item, dest)
+	var contact := _grip(item, source)
+	var rail := Vector2(contact.x, 428)
 	var bounds := source
 	if ms < arrive:
 		var t := smoothstep(0, arrive, ms)
-		var carriage := start.lerp(rail, minf(1.0, t * 2.0)).lerp(source.get_center(), maxf(0.0, t * 2.0 - 1.0))
+		var carriage := start.lerp(rail, minf(1.0, t * 2.0)).lerp(contact, maxf(0.0, t * 2.0 - 1.0))
 		_draw_clamp(c, carriage, 30)
 		return
 	if ms >= pick:
 		var t := smoothstep(pick, land, ms)
-		var transfer := Rect2(rail - dest.size * 0.5, dest.size)
-		bounds = source.lerp(transfer, minf(1.0, t * 2.0)).lerp(dest, maxf(0.0, t * 2.0 - 1.0))
+		var transfer := Rect2(dest.position + rail - start, dest.size)
+		if t < 0.5:
+			bounds = Rect2(source.position.lerp(transfer.position, t * 2.0), source.size.lerp(transfer.size, t * 2.0))
+		else:
+			bounds = Rect2(transfer.position.lerp(dest.position, t * 2.0 - 1.0), dest.size)
 	if ms < land or tray_count == 0:
 		_print(c, item, bounds)
-		_draw_clamp(c, Vector2(bounds.get_center().x, bounds.end.y - 2), minf(46, bounds.size.x * 0.5))
+		_draw_clamp(c, _grip(item, bounds), 30)
+
+
+static func _grip(item: Dictionary, area: Rect2) -> Vector2:
+	var size := StockArt.physical_size(item.merged({"box":item.has("product")}, true))
+	var print_frame := StockArt.Regions.art_frame(area, size)
+	return Vector2(print_frame.get_center().x, print_frame.end.y - 2)
 
 
 static func _draw_clamp(c, at: Vector2, width: float) -> void:

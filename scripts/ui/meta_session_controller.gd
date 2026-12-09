@@ -698,17 +698,20 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 	for shop: String in SalPrints.LABELS:
 		var table := shop == SalPrints.TABLE
 		var stock_rows := []
-		for offer in meta_collection_service.sal_print_offers(shop):
-			var inks: Array = SalPrints.Paper.Series.SETS[offer.series].inks
-			stock_rows.append({"type_id": offer.type_id, "remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
-		var remaining := stock_rows.size()
-		if not table:
-			while stock_rows.size() < 3: stock_rows.append({"empty_bay": true})
+		var remaining := 0
+		if table:
+			for offer in meta_collection_service.sal_print_offers(shop):
+				var inks: Array = SalPrints.Paper.Series.SETS[offer.series].inks
+				stock_rows.append({"type_id": offer.type_id, "remaining": 1, "paper_color": Color(inks[0]), "accent_color": Color(inks[3])})
+			remaining = stock_rows.size()
+		else:
+			stock_rows = meta_collection_service.sal_machine_state().get("stock", [])
+			for row in stock_rows: remaining += int(row.remaining)
 		objects.append(_make_interactable_object({
 			"object_id": shop, "object_type": shop, "source_id": shop, "label": SalPrints.LABELS[shop],
 			"visual_key": shop, "prop": shop, "surface": "floor", "placement_class": "floor_fixture",
-			"short_description": "Swap an untouched ticket from your hand. Sal changes his offers on Mondays." if table else "Loose scratch tickets for gold. Unsold tickets leave at the daily reset.",
-			"action_summary": "Browse trades" if table else "Buy a ticket",
+			"short_description": "Swap an untouched ticket from your hand. Sal changes his offers on Mondays." if table else "Buy tickets, packs and bundles for gold, or cash your winning tickets.",
+			"action_summary": "Browse trades" if table else "Browse the machine",
 			"status_summary": "%d remaining" % remaining, "visual_state": {"stock_rows": stock_rows},
 			"available_actions": [{"id": shop, "label": "Browse"}], "confirm_action_id": shop,
 			"focus_rect": _generated_object_interaction_rect(run_state, shop),
