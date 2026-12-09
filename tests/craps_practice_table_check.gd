@@ -82,9 +82,11 @@ func _run() -> void:
 	await _click("craps_practice_talk",0)
 	_expect(int(_state().working_bets.pass_line)==5, "Opening the dealer help keeps the wager live")
 	await _click("craps_practice_close")
-	var held := _mouse_press("craps_throw")
+	await _click("craps_practice_auto_throw")
+	_expect(bool(_state().craps_practice_auto_enabled), "A released click leaves auto throw on")
+	await _snapshot("auto-throw-on.png")
 	await _settled()
-	_expect(_rolls()==2 and int(_state().working_bets.pass_line)==5, "The next throw advances with zero new wager")
+	_expect(_rolls()==2 and int(_state().working_bets.pass_line)==5, "Auto throw starts with the live wager and zero new stake")
 	var checkpoint := app.run_state.to_dict()
 	var loaded := RunState.new()
 	loaded.from_dict(checkpoint)
@@ -101,11 +103,9 @@ func _run() -> void:
 		"Serializing while the payout is still presenting preserves the credited result exactly once")
 	await _settled()
 	await create_timer(0.55).timeout
-	_mouse_release(held)
-	await _frames(3)
 	state = _state()
-	_expect(_rolls()==3 and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5 and _funds(app.run_state) == opening_funds + 5,
-		"Held roll advances and stops after the point payout credits 10 chips once")
+	_expect(_rolls()==3 and not bool(state.craps_practice_auto_enabled) and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5 and _funds(app.run_state) == opening_funds + 5,
+		"Released auto throw advances and switches itself off when the payout credits 10 chips once")
 	await _snapshot("guided-table.png")
 	var sound: SfxPlayer = canvas.surface_sfx_player
 	var payout_cues := 0
@@ -150,11 +150,22 @@ func _run() -> void:
 	await _snapshot("caught-switch.png")
 	app.start_game_test_session("craps")
 	await _frames(25)
+	await _click("craps_chip", chip)
+	await _click("craps_bet", pass_line)
+	await _click("craps_practice_auto_throw")
+	_expect(_state().phase == "rolling" and bool(_state().craps_practice_auto_enabled), "Auto throw exposes the stop toggle while the dice move")
+	await _click("craps_practice_auto_throw")
+	await _settled()
+	await create_timer(0.55).timeout
+	_expect(_rolls() == 1 and not bool(_state().craps_practice_auto_enabled) and int(_state().working_bets.pass_line) == 5,
+		"Stopping mid-roll settles the current throw and keeps the live wager without another roll")
+	app.start_game_test_session("craps")
+	await _frames(25)
 	await _click("craps_pass_dice")
 	var next_shooter: Dictionary = _state().shooter
 	var before_npc := _rolls()
 	_expect(next_shooter.id != "player", "Passing the dice makes a seated patron the shooter")
-	await _click("craps_throw")
+	await _click("craps_practice_auto_throw")
 	if not reduce:
 		for frame in 45:
 			var progress: float = canvas.surface_animation_progress("craps_roll")
@@ -164,14 +175,15 @@ func _run() -> void:
 			await process_frame
 	await _settled()
 	var npc_roll: Dictionary = _state().last_roll
-	_expect(_rolls() == before_npc + 1 and npc_roll.get("shooter", {}).get("id") == next_shooter.id,
-		"The patron's Call roll settles once and presents the throw from that patron")
+	await create_timer(0.55).timeout
+	_expect(_rolls() == before_npc + 1 and npc_roll.get("shooter", {}).get("id") == next_shooter.id and not bool(_state().craps_practice_auto_enabled),
+		"An unfunded patron throw settles once, then auto throw switches off")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	if failures == 0:
-		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, held hand, payout, clear switch, caught switch")
+		print("BTH_CRAPS_REVIEW_PASS mirrored bets, six shooter styles, player toss, patron toss, auto toggle, stop mid-roll, payout, clear switch, caught switch")
 	quit(0 if failures == 0 else 1)
 
 

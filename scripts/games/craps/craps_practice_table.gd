@@ -618,16 +618,16 @@ static func draw_controls(surface, state: Dictionary) -> void:
 	_draw_kit(surface, Rect2(685, 385, 200, 30), unlocked, practice)
 	surface.surface_set_button_focus_default("craps_bet")
 	var throw_rect := Rect2(685, 423, 200, 40)
-	var throw_label := "Throw clean" if practice.gear == "ready" else "Throw dice" if state.player_is_shooter else "Call roll"
-	if state.phase == "rolling":
-		throw_label = "Dice out"
-	var ready := bool(state.can_roll)
-	_button(surface, throw_rect, "craps_practice_hold", throw_label, ready, -1, ready, false)
-	if ready:
-		surface.surface_add_exact_hit(throw_rect, "craps_throw")
-		surface.surface_add_table_pointer_hit(throw_rect, "craps_practice_hold", -1, true)
-	var hold_hint := "Throw clean skips the switch" if practice.gear == "ready" else "Hold to play out your live bet"
-	surface.surface_label_plain(hold_hint, Vector2(486, 453), 12, INK if ready else MUTED)
+	var enabled := bool(state.craps_practice_auto_enabled)
+	var ready: bool = enabled or state.can_roll
+	var label := "Auto throw   ON" if enabled else "Auto throw   OFF"
+	_button(surface, throw_rect, "craps_practice_auto_throw", label, ready, -1, enabled)
+	var hint := "Tap to play out this hand"
+	if enabled:
+		hint = "Tap again to stop"
+	elif practice.gear == "ready":
+		hint = "Auto throw uses clean dice"
+	surface.surface_label_plain(hint, Vector2(486, 453), 12, INK if ready else MUTED)
 
 
 static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary) -> void:
@@ -638,7 +638,7 @@ static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary
 	surface.draw_line(origin + Vector2(3, 11), origin + Vector2(13, 11), Color("#472e23"), 1.0, true)
 
 
-static func _button(surface, rect: Rect2, action: String, label: String, enabled: bool, index := -1, selected := false, register_hit := true) -> void:
+static func _button(surface, rect: Rect2, action: String, label: String, enabled: bool, index := -1, selected := false) -> void:
 	var focus: bool = surface.surface_has_button_focus(action, index)
 	var hover: bool = surface.surface_region_hovered(action, index) and enabled
 	var background := Color("#5e472a") if selected else Color("#22372f") if enabled else Color("#192621")
@@ -648,5 +648,5 @@ static func _button(surface, rect: Rect2, action: String, label: String, enabled
 	if not label.is_empty():
 		var label_size := 11 if rect.size.y < 32 else 14
 		surface.surface_label_centered_plain(label, rect, label_size, INK if enabled else MUTED)
-	if enabled and register_hit:
+	if enabled:
 		surface.surface_add_focusable_hit(rect, action, index)

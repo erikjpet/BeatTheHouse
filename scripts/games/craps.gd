@@ -13,6 +13,9 @@ const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.
 
 const ROLL_CHANNEL := "craps_roll"
 const THROW_ACTION := "craps_throw"
+const AUTO_THROW_ACTION := "craps_practice_auto_throw"
+const AUTO_THROW_ROLL := "craps_practice_auto_roll"
+const AUTO_THROW_GAP_MSEC := 270
 const THROW_REGION := Rect2(260, 112, 330, 142)
 const THROW_MIN_DISTANCE := 34.0
 const THROW_MAX_DISTANCE := 360.0
@@ -311,8 +314,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		var seconds := float(duration) / 1000.0
 		spec["craps_contact_times"] = [float(style[1]) * seconds, float(style[2]) * seconds, float(style[3]) * seconds, PracticeMotion.LAND * seconds]
 		spec["room_focus_size"] = Practice.BOARD
-		spec["surface_repeat_action"] = "craps_practice_hold"
-		spec["surface_repeat_ready"] = spec.can_roll and pending.is_empty() and int(spec.at_risk_working_stake) > 0
+		spec["craps_practice_auto_enabled"] = int(ui_state.get(AUTO_THROW_ROLL, 0)) > 0
 		spec["surface_pointer_coalesce_moves"] = true
 		spec["craps_chip_drag"] = ui_state.get("craps_chip_drag", Vector2.INF)
 		spec["craps_chip_drag_index"] = int(ui_state.get("craps_chip_drag_index", -1))
@@ -377,12 +379,22 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	var now_msec := GameModule.deterministic_time_msec(run_state, session)
 	var roll_duration := _roll_duration(environment)
 	var roll_active := int(last_roll.get("resolved_at_msec", 0)) > 0 and now_msec >= int(last_roll.get("resolved_at_msec", 0)) and now_msec < int(last_roll.get("resolved_at_msec", 0)) + roll_duration
-	if is_table_practice(environment) and surface_action.begins_with("craps_practice_"):
+	var practice := is_table_practice(environment)
+	if practice and surface_action == AUTO_THROW_ACTION:
+		if int(session.get(AUTO_THROW_ROLL, 0)) > 0:
+			return _stop_practice_auto_throw(session)
+		if roll_active or not _can_roll(table, pending):
+			return _message_command(session, "Auto throw needs the dice ready to roll.")
+		return _practice_auto_throw(table, session, pending)
+	if practice and surface_action.begins_with("craps_practice_"):
 		if roll_active:
 			return _message_command(session, "Wait for the dice to settle.")
+		session[AUTO_THROW_ROLL] = 0
 		return _practice_action(surface_action, index, session, run_state, table, pending)
 	if roll_active and surface_action in ["craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
+	if practice:
+		session[AUTO_THROW_ROLL] = 0
 	var warning_reason := _street_disperse_reason(run_state, environment, 0) if street else ""
 	if not warning_reason.is_empty():
 		if surface_action == "craps_roll":
@@ -517,11 +529,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			# pointer throws use the same action id and settlement path.
 			if not _can_roll(table, pending):
 				return _message_command(session, "Back Pass or Don't Pass to shoot, or choose PASS DICE.")
-			session["craps_practice_gear"] = ""
-			session["craps_practice_actor"] = ""
-			session["craps_practice_waited"] = false
-			session["craps_ritual_phase"] = "aiming_throw"
-			return _throw_resolve_command(session, pending, false, is_table_practice(environment))
+			return _clean_throw(session, pending, practice)
 		"craps_setting":
 			return _timing_command("setting", session, run_state, table, environment)
 		"craps_switch":
@@ -622,22 +630,16 @@ func surface_pointer_command(surface_action: String, index: int, phase: String, 
 
 
 func _practice_pointer(action: String, index: int, phase: String, position: Vector2, ui_state: Dictionary, run: RunState, environment: Dictionary) -> Dictionary:
-	if action == "craps_practice_hold":
-		if phase != "begin" and phase != "repeat":
-			return {"handled": false}
-		if phase == "repeat":
-			var table := _table_state_preview(run, environment)
-			if _working_wager_total(table.get("working_bets", {})) == 0 or not _pending_bets(ui_state.get("craps_pending_bets", {})).is_empty():
-				return {"handled": false}
-		return surface_action_command(THROW_ACTION, -1, false, ui_state, run, environment)
-
 	var session := ui_state.duplicate(false)
 	var patch: Dictionary = {}
+	if phase == "begin" and int(session.get(AUTO_THROW_ROLL, 0)) > 0:
+		session[AUTO_THROW_ROLL] = 0
+		patch["craps_practice_auto_enabled"] = false
 	if action == "craps_practice_chip":
 		if phase == "begin" or phase == "move":
 			session["craps_chip_drag"] = position
 			session["craps_chip_drag_index"] = index
-			patch = {"craps_chip_drag": position, "craps_chip_drag_index": index}
+			patch.merge({"craps_chip_drag": position, "craps_chip_drag_index": index})
 		else:
 			session.erase("craps_chip_drag")
 			session.erase("craps_chip_drag_index")
@@ -669,6 +671,62 @@ func _practice_pointer(action: String, index: int, phase: String, position: Vect
 	else:
 		return {"handled": false}
 	return GameModule.surface_command({"ui_state": session, "surface_state_patch": patch, "preserve_surface_ui_state": true}, true)
+
+
+func surface_uses_auto_tick() -> bool:
+	return true
+
+
+func surface_auto_tick_may_be_active(retained_ui_state: Dictionary) -> bool:
+	return int(retained_ui_state.get(AUTO_THROW_ROLL, 0)) > 0
+
+
+func surface_auto_tick_state_keys() -> Array:
+	return [AUTO_THROW_ROLL]
+
+
+func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
+	var expected := int(ui_state.get(AUTO_THROW_ROLL, 0))
+	if expected == 0 or not is_table_practice(environment):
+		return false
+	var table := _dict(_dict(environment.get("game_states", {})).get(get_id(), {}))
+	if int(table.get("roll_count", 0)) != expected:
+		return true
+	var last_roll := _dict(table.get("last_roll", {}))
+	var end_msec := int(last_roll.get("resolved_at_msec", 0)) + PracticeMotion.DURATION_MSEC
+	return GameModule.deterministic_time_msec(run_state, ui_state) >= end_msec + AUTO_THROW_GAP_MSEC
+
+
+func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
+	var session := ui_state.duplicate()
+	var table := _dict(_dict(environment.get("game_states", {})).get(get_id(), {}))
+	# Repeat only a committed throw within the same live point. A declined
+	# first throw, chip placement, or table conversation ends the session.
+	if int(table.get("roll_count", 0)) != int(session.get(AUTO_THROW_ROLL, 0)) \
+			or int(table.get("point", 0)) == 0 \
+			or _working_wager_total(table.get("working_bets", {})) <= 0 \
+			or not _dict(session.get("focused_talk_speaker", {})).is_empty() \
+			or not _pending_bets(session.get("craps_pending_bets", {})).is_empty():
+		return _stop_practice_auto_throw(session)
+	return _practice_auto_throw(table, session, {})
+
+
+func _practice_auto_throw(table: Dictionary, session: Dictionary, pending: Dictionary) -> Dictionary:
+	session[AUTO_THROW_ROLL] = int(table.get("roll_count", 0)) + 1
+	return _clean_throw(session, pending, true)
+
+
+func _clean_throw(session: Dictionary, pending: Dictionary, on_felt: bool) -> Dictionary:
+	session["craps_practice_gear"] = ""
+	session["craps_practice_actor"] = ""
+	session["craps_practice_waited"] = false
+	session["craps_ritual_phase"] = "aiming_throw"
+	return _throw_resolve_command(session, pending, false, on_felt)
+
+
+func _stop_practice_auto_throw(session: Dictionary) -> Dictionary:
+	session[AUTO_THROW_ROLL] = 0
+	return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 
 
 func _throw_resolve_command(session: Dictionary, pending: Dictionary, direct: bool = false, on_felt: bool = false) -> Dictionary:
