@@ -24,9 +24,6 @@ func _run() -> void:
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.open_meta_home()
-	# The binder exercises the home UI. Release speculative game script loads
-	# before the test starts yielding frames so teardown has no compiler to join.
-	app._settle_script_prewarm_before_runtime()
 	var service: MetaCollectionService = app.meta_collection_service
 	_check_bundle_foil_draw(service)
 	_check_developer_boxes(app, service)
@@ -148,6 +145,13 @@ func _run() -> void:
 	await _check_full_shelf_opening(app,service)
 	printerr("BINDER: checking hand filing")
 	await _check_hand_filing(app,service)
+	# Stop queuing loads and keep pumping frames until the current one finishes.
+	# Joining an active loader from the scene's delete notification can deadlock.
+	app.script_prewarm_stopping = true
+	var prewarm: Thread = app.script_prewarm_thread
+	printerr("BINDER: active script at teardown: ", app.script_prewarm_active_path)
+	while prewarm != null and prewarm.is_alive():
+		await process_frame
 	printerr("BINDER: queueing app teardown")
 	app.queue_free()
 	await process_frame
