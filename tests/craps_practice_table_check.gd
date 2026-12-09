@@ -255,6 +255,8 @@ func _check_receipt_math() -> void:
 	_expect(mixed.paid == 12 and mixed.returned == 5 and mixed.won == 7 and mixed.lost == 5 and mixed.working == 6,
 		"Profit on a working bet pays without returning its stake, whereas a push refunds its stake")
 	_expect(mixed.rows.size() == 3, "Each wager is itemized once, including a working winner")
+	var earlier := Guide.legacy_receipt({"dice": [5, 4], "total": 9}, {"action_id": "pass_craps_dice"}, [])
+	_expect(earlier.total == 9 and not bool(earlier.known_wagers), "Older saves retain the dice without guessing wager amounts")
 
 
 func _state() -> Dictionary:

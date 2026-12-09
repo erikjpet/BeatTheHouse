@@ -28,9 +28,14 @@ static func result(state: Dictionary) -> Dictionary:
 
 
 static func legacy_receipt(roll: Dictionary, last_result: Dictionary, working: Array) -> Dictionary:
-	if last_result.get("action_id", "roll_craps") not in ["roll_craps", "dice_switching", "dice_setting"]:
+	if roll.is_empty():
+		return {}
+	var action := str(last_result.get("action_id", "roll_craps"))
+	if last_result.is_empty() or action not in ["roll_craps", "dice_switching", "dice_setting"]:
 		# Pass the dice and take-down actions replace last_result independently.
-		return receipt(roll, {}, [])
+		var older := receipt(roll, {}, [])
+		older["known_wagers"] = false
+		return older
 	return receipt(roll, last_result, working)
 
 
@@ -99,7 +104,7 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 		"dice": dice.duplicate(), "total": total, "call": headline,
 		"paid": int(accounting.payout) + maxi(0, bonus), "returned": int(accounting.returned_stake),
 		"won": int(accounting.winnings) + maxi(0, bonus), "lost": int(accounting.lost), "working": live,
-		"adjustment": adjustment, "staged": staged, "rows": rows,
+		"adjustment": adjustment, "staged": staged, "rows": rows, "known_wagers": true,
 		"switch_outcome": str(last_result.get("skill_outcome", "")),
 		"cheat_heat": int(last_result.get("cheat_heat", 0)),
 	}

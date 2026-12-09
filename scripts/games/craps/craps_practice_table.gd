@@ -549,7 +549,7 @@ static func _draw_roll_card(surface, result: Dictionary) -> void:
 	if int(result.adjustment) != 0:
 		lines.append(["Cheat %s%d chips" % ["+" if int(result.adjustment) > 0 else "", result.adjustment], INK])
 	if lines.is_empty():
-		lines.append(["No wager on this roll", MUTED])
+		lines.append(["No wager on this roll" if result.get("known_wagers", true) else "Wager details unavailable", MUTED])
 	for i in lines.size():
 		surface.surface_label_plain(lines[i][0], Vector2(705, 275 + i * 11), 10, lines[i][1])
 
@@ -570,7 +570,8 @@ static func _draw_receipt_details(surface, result: Dictionary, page: int) -> voi
 		surface.surface_label_plain(row.label, Vector2(698, y), 11, tint)
 		surface.surface_label_plain(row.text, Vector2(698, y + 14), 10, INK)
 	if rows.is_empty():
-		surface.surface_label_plain("You had no wager on this roll.", Vector2(698, 220), 11, MUTED)
+		var empty := "You had no wager on this roll." if bool(result.get("known_wagers", true)) else "Wager details unavailable."
+		surface.surface_label_plain(empty, Vector2(698, 220), 11, MUTED)
 	if pages > 1:
 		_button(surface, Rect2(698, 343, 48, 21), "craps_practice_receipt_page", "Prev", page > 0, -1)
 		surface.surface_label_centered_plain("%d / %d" % [page + 1, pages], Rect2(750, 343, 69, 21), 10, MUTED)
@@ -591,7 +592,7 @@ static func _roll_strip(result: Dictionary) -> String:
 	if int(result.working) > 0:
 		labels.append("%d still on felt" % int(result.working))
 	if labels.size() == 1:
-		labels.append("No wager")
+		labels.append("No wager" if result.get("known_wagers", true) else "Wager details unavailable")
 	return "   /   ".join(labels)
 
 
