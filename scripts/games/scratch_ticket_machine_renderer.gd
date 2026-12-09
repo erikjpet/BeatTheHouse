@@ -19,10 +19,19 @@ const HATCH_MSEC := 1050
 const LOAD_TICKET_MSEC := 1850
 const SEAL_MSEC := 750
 const ALARM_AMBER := Color("#ffb64a")
-const DESIGN := Vector2(998, 490)
+const DESIGN := Vector2(390, 478)
 const Layout := preload("res://scripts/games/scratch_vending_layout.gd")
-const CASE := Rect2(8, 9, 970, 462)
-const LEAVE_BUTTON := {"x": 821, "y": 300, "w": 140, "h": 37}
+const CASE := Rect2(8, 9, 362, 450)
+const LEAVE_BUTTON := {"x": 277, "y": 299, "w": 79, "h": 34}
+const TICKET_LABELS := {
+	"two_fer": ["2-fer"],
+	"lucky_7s": ["Lucky 7s"],
+	"tic_tac_gold": ["Tic Tac", "Gold"],
+	"crossword_corner": ["Crossword", "Corner"],
+	"bonus_bingo": ["Bonus", "Bingo"],
+	"high_roller_holdem": ["High Roller", "Hold’em"],
+	"golden_vault": ["Golden", "Vault"],
+}
 
 
 static func draw(surface, state: Dictionary, heat_glow: float) -> void:
@@ -65,13 +74,13 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	_draw_delivery_mechanism(surface, state, machine_rect, glass, stock, sale, elapsed)
 	_draw_stock_loader(surface, state, glass)
 
-	var basket := Rect2(machine_rect.position + Vector2(855, 340), Vector2(56, 58))
+	var basket := Rect2(machine_rect.position + Vector2(279, 328), Vector2(56, 58))
 	_paint_waste_basket(surface, basket)
-	var collection := Rect2(machine_rect.position + Vector2(806, 403), Vector2(153, 19))
+	var collection := Rect2(machine_rect.position + Vector2(266, 385), Vector2(85, 12))
 	var complete := bool(state.get("scratch_collection_complete", false))
-	surface.surface_label_centered(str(state.get("scratch_collection_status", "0/7 PRINTS FOUND")), collection, 10, C_YELLOW if not complete else Color("#fff3a0"))
+	surface.surface_label_centered(str(state.get("scratch_collection_status", "0/7 PRINTS FOUND")), collection, 7, C_YELLOW if not complete else Color("#fff3a0"))
 	_draw_touch_console(surface, state, controls_rect, pulse, heat_glow)
-	_draw_feeder_display(surface, state, machine_rect.position + Vector2(313, 402))
+	_draw_feeder_display(surface, state, machine_rect.position + Vector2(14, 398))
 
 
 static func _loader_elapsed(surface, state: Dictionary) -> int:
@@ -186,7 +195,13 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		caption = "SAL'S TICKET MACHINE"
 		detail = str(state.get("sal_receipt", ""))
 		if detail.is_empty(): detail = "Supply check every 2 real minutes."
-	var display := Rect2(at, Vector2(478, 46))
+	var stock: Array = state.get("scratch_stock", [])
+	var focus := int(surface.surface_hovered_index("scratch_buy"))
+	if elapsed < 0 and focus >= 0 and focus % 100 < stock.size():
+		var slot: Dictionary = stock[focus % 100]
+		caption = str(slot.display_name)
+		detail = Edition.of(slot)
+	var display := Rect2(at, Vector2(334, 45))
 	surface.draw_rect(display.grow(2), Color("#96a19a"))
 	surface.draw_rect(display, Color("#102329"))
 	surface.draw_rect(Rect2(at, Vector2(3, 45)), ink)
@@ -268,21 +283,21 @@ static func _draw_marquee(surface, rect: Rect2, pulse: float) -> void:
 
 
 static func _stock_bay(glass: Rect2, slot: int) -> Rect2:
-	var shelf_space := Rect2(glass.position + Vector2(6, 22), glass.size - Vector2(23, 27))
+	var shelf_space := Rect2(glass.position + Vector2(4, 17), glass.size - Vector2(19, 21))
 	return Layout.bay(shelf_space, slot)
 
 
 static func _stock_art_area(bubble: Rect2) -> Rect2:
-	return Rect2(bubble.position + Vector2(5, 19), bubble.size - Vector2(10, 52))
+	return Rect2(bubble.position + Vector2(2, 21), bubble.size - Vector2(4, 61))
 
 
 static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass: Rect2, sale: Dictionary, now: int) -> void:
 	surface.draw_rect(glass.grow(4), Color("#c7d6df"))
 	surface.draw_rect(glass.grow(2), Color("#14283a"))
 	surface.draw_rect(glass, Color("#05090f"))
-	surface.surface_label("SINGLE TICKETS", glass.position + Vector2(9, 15), 12, C_SOFT)
+	surface.surface_label("SINGLE TICKETS", glass.position + Vector2(6, 12), 9, C_SOFT)
 	var sealed := _stock_bay(glass, Layout.SINGLES)
-	surface.surface_label("SEALED STOCK", Vector2(sealed.position.x + 4, glass.position.y + 15), 12, C_YELLOW)
+	surface.surface_label("SEALED STOCK", Vector2(sealed.position.x + 2, glass.position.y + 12), 9, C_YELLOW)
 	var load: Array = state.get("restock_slots", [])
 	var elapsed := _loader_elapsed(surface, state)
 	var landed := _landed_count(elapsed, load.size())
@@ -305,7 +320,7 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 		glass.position + Vector2(88, glass.size.y - 2),
 		glass.position + Vector2(66, glass.size.y - 2),
 	], [Color(0.72, 0.94, 1.0, 0.075)])
-	var seal := Rect2(Vector2(glass.end.x - 47, glass.position.y + 4), Vector2(27, 9))
+	var seal := Rect2(Vector2(glass.end.x - 32, glass.position.y + 4), Vector2(20, 8))
 	surface.draw_rect(seal, Color("#e8f2f4"))
 	surface.surface_label_centered("SEALED", seal, 5, Color("#243746"))
 
@@ -324,12 +339,12 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	var dispensing := _lift_busy(surface, state)
 	var status := "LIFTING" if dispensing else "COLLECT" if tray_count > 0 else "SELECT"
 	var status_color := C_YELLOW if dispensing or tray_count > 0 else Color("#69efb3")
-	surface.surface_label_centered("FEEDER ARMED" if state.get("feeder_ready", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 5), Vector2(screen.size.x - 4, 17)), 12, Color("#b9f7ff"))
+	surface.surface_label_centered("FEEDER ARMED" if state.get("feeder_ready", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 5), Vector2(screen.size.x - 4, 17)), 9, Color("#b9f7ff"))
 	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 21), Vector2(screen.size.x - 4, 23)), 18, status_color)
 	var loading: Array = state.get("restock_slots", [])
 	var pending := loading.size() - _landed_count(_loader_elapsed(surface, state), loading.size())
 	var available := maxi(0, int(state.get("scratch_stock_available", 0)) - pending)
-	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 44), Vector2(screen.size.x - 4, 18)), 13, C_SOFT)
+	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 44), Vector2(screen.size.x - 4, 18)), 10, C_SOFT)
 	var line := str(state.get("line", ""))
 	var front := line == "front"
 	var vince := bool(state.get("scratch_scalper_present", false))
@@ -349,16 +364,16 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	if line == "checkout":
 		caption = ["CHECKOUT", "PICK UP AT TRAY"]
 	for row in caption.size():
-		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 2 + row * 17), Vector2(button.size.x, 19)), 13, C_WHITE)
+		surface.surface_label_centered(caption[row], Rect2(button.position + Vector2(0, 2 + row * 17), Vector2(button.size.x, 19)), 10, C_WHITE)
 	var security := "CAM · SWEEP" if line.is_empty() else "REC   HEAT %02d" % int(state.get("queue_heat", 0))
 	surface.draw_rect(Rect2(button.position + Vector2(3, 38), Vector2(button.size.x - 6, 16)), Color("#15232b").lerp(Color("#88460e"), heat_glow))
-	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 38), Vector2(button.size.x, 16)), 11, C_TEAL if line.is_empty() else C_YELLOW.lerp(Color("#fff6de"), heat_glow))
+	surface.surface_label_centered(security, Rect2(button.position + Vector2(0, 38), Vector2(button.size.x, 16)), 9, C_TEAL if line.is_empty() else C_YELLOW.lerp(Color("#fff6de"), heat_glow))
 	if line != "checkout":
 		surface.surface_add_hit(button, "scratch_wait", 0)
 	var mat := Rect2(rect.position + Vector2(5, 148), Vector2(rect.size.x - 10, 30))
 	surface.draw_rect(mat, Color("#43334d"))
 	surface.draw_rect(mat, Color("#aa8fba"), false, 1)
-	surface.surface_label_centered("SCRATCH MAT", mat, 15, C_WHITE)
+	surface.surface_label_centered("SCRATCH MAT", mat, 11, C_WHITE)
 	surface.surface_add_hit(mat, "open_inventory_scratch", 0)
 	var cash := Rect2(mat.position + Vector2(0, 36), mat.size)
 	_draw_cash_button(surface, state, cash)
@@ -368,7 +383,7 @@ static func _draw_cash_button(surface, state: Dictionary, cash: Rect2) -> void:
 	var amount := int(state.get("cabinet_cashout", 0))
 	surface.draw_rect(cash, Color("#215640") if amount > 0 else Color("#212b30"))
 	var label := "CASH WINNERS" if amount <= 0 else "CASH %d GOLD" % amount if state.has("sal_gold") else "CASH $%d" % amount
-	surface.surface_label_centered(label, cash, 15, C_WHITE if amount > 0 else C_SOFT)
+	surface.surface_label_centered(label, cash, 11, C_WHITE if amount > 0 else C_SOFT)
 	if amount > 0:
 		var focused: bool = surface.surface_region_hovered("cash_in_tickets", 0)
 		surface.draw_rect(cash, C_TEAL, false, 2 if focused else 1)
@@ -461,7 +476,7 @@ static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: fl
 	if not dispensing and total == 0 and state.get("sealed_dispense", false):
 		label = "FILED IN BAG"
 	var color := C_YELLOW if dispensing or total > 0 else C_SOFT
-	surface.surface_label_centered(label, Rect2(rect.position + Vector2(108, 5), Vector2(rect.size.x - 112, rect.size.y - 10)), 14, color)
+	surface.surface_label_centered(label, Rect2(rect.position + Vector2(94, 5), Vector2(rect.size.x - 98, rect.size.y - 10)), 11, color)
 	if total > 0 and not dispensing:
 		surface.draw_rect(rect.grow(2), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.35 + pulse * 0.30), false, 2)
 		surface.surface_add_invisible_hit(rect.grow(3), COLLECT_TRAY_ACTION, 0)
@@ -512,25 +527,36 @@ static func _paint_stock_bubble(surface, slot: Dictionary, rect: Rect2, action_i
 		if sold_out and not moving:
 			surface.draw_rect(well, Color(0.04, 0.06, 0.08, 0.56))
 
-	var price := "%d gold" % int(slot.price) if slot.get("gold_price", false) else "$%d" % int(slot.price)
-	surface.surface_label(price, rect.position + Vector2(6, 14), 12, C_SOFT if sold_out else C_YELLOW)
-	var inventory := "%d loading" % incoming if incoming > 0 else "Sold out" if sold_out else "%d left" % on_shelf
-	surface.surface_label_centered(inventory, Rect2(rect.end.x - 58, rect.position.y + 2, 56, 15), 11, C_PINK if sold_out else C_SOFT)
-	surface.surface_label_centered(str(slot.display_name), Rect2(rect.position.x + 4, rect.end.y - 32, rect.size.x - 8, 16), 14, C_SOFT if sold_out else C_WHITE)
+	var price := "%dg" % int(slot.price) if slot.get("gold_price", false) else "$%d" % int(slot.price)
+	var label_x := rect.position.x + 1
+	var label_width := rect.size.x - 2
+	surface.surface_label_centered(price, Rect2(label_x, rect.position.y + 1, label_width, 10), 10, C_SOFT if sold_out else C_YELLOW)
+	var inventory := "Loading" if incoming > 0 else "Sold out" if sold_out else "%d left" % on_shelf
+	surface.surface_label_centered(inventory, Rect2(label_x, rect.position.y + 11, label_width, 9), 8, C_PINK if sold_out else C_SOFT)
+	var names: Array = TICKET_LABELS.get(str(slot.type_id), [str(slot.display_name)])
+	if slot.has("product"):
+		names = [str(slot.series).capitalize(), str(slot.product).capitalize()]
+	for line in names.size():
+		var title_y := rect.end.y - 40 + 9 * line + (4 if names.size() == 1 else 0)
+		surface.surface_label_centered(names[line], Rect2(label_x, title_y, label_width, 9), 9, C_SOFT if sold_out else C_WHITE)
 
 	var single_purchase: bool = slot.has("product") or slot.get("gold_price", false)
 	var quantity := 1 if single_purchase else clampi(on_shelf, 1, 3)
-	var edition_row := Rect2(rect.position.x + 4, rect.end.y - 16, rect.size.x - 8 - (quantity - 1) * 26, 14)
-	surface.surface_label_centered(Edition.of(slot), edition_row, 11, C_SOFT if sold_out else accent.lightened(0.48))
+	var edition := Edition.of(slot)
+	if edition == Edition.FIRST:
+		edition = "First Ed."
+	surface.surface_label_centered(edition, Rect2(label_x, rect.end.y - 21, label_width, 9), 8, C_SOFT if sold_out else accent.lightened(0.48))
 	if enabled:
 		surface.surface_add_hit(rect, "scratch_buy", action_index, false)
 	for count in range(2, quantity + 1):
-		var button := Rect2(Vector2(edition_row.end.x + 3 + (count - 2) * 26, edition_row.position.y), Vector2(23, 14))
+		var button_width := (rect.size.x - 6) * 0.5
+		var button_x := rect.position.x + 2 + (button_width + 2) * (count - 2)
+		var button := Rect2(button_x, rect.end.y - 12, button_width, 10)
 		var index := action_index + (count - 1) * 100
 		var focused: bool = enabled and surface.surface_region_hovered("scratch_buy", index)
 		surface.draw_rect(button, Color("#35756a") if focused else Color("#1d4734"))
 		surface.draw_rect(button, C_TEAL if focused else Color("#52897d"), false, 1)
-		surface.surface_label_centered("×%d" % count, button, 11, C_WHITE if enabled else C_SOFT)
+		surface.surface_label_centered("×%d" % count, button, 8, C_WHITE if enabled else C_SOFT)
 		if enabled:
 			surface.surface_add_hit(button, "scratch_buy", index, false)
 
@@ -544,11 +570,11 @@ static func _paint_print(surface, item: Dictionary, rect: Rect2) -> void:
 
 
 static func _tray_print_area(tray: Rect2, stack_index: int) -> Rect2:
-	return Rect2(tray.position + Vector2(9 + stack_index * 5, 8 - stack_index), Vector2(79, 32))
+	return Rect2(tray.position + Vector2(9 + stack_index * 5, 8 - stack_index), Vector2(70, tray.size.y - 12))
 
 
 static func output_tray_rect(machine_rect: Rect2) -> Rect2:
-	return Rect2(machine_rect.position + Vector2(14, 400), Vector2(286, 48))
+	return Rect2(machine_rect.position + Vector2(14, 352), Vector2(242, 39))
 
 
 static func waste_basket_rect(machine_rect: Rect2) -> Rect2:
@@ -565,15 +591,15 @@ static func _marquee_rect(machine_rect: Rect2) -> Rect2:
 
 
 static func _stock_glass_rect(machine_rect: Rect2) -> Rect2:
-	return Rect2(machine_rect.position + Vector2(14, 66), Vector2(778, 284))
+	return Rect2(machine_rect.position + Vector2(14, 66), Vector2(242, 238))
 
 
 static func _console_rect(machine_rect: Rect2) -> Rect2:
-	return Rect2(machine_rect.position + Vector2(808, 66), Vector2(150, 268))
+	return Rect2(machine_rect.position + Vector2(264, 66), Vector2(89, 265))
 
 
 static func _mechanism_bay_rect(machine_rect: Rect2) -> Rect2:
-	return Rect2(machine_rect.position + Vector2(14, 356), Vector2(778, 36))
+	return Rect2(machine_rect.position + Vector2(14, 309), Vector2(242, 39))
 
 
 static func _paint_waste_basket(surface, rect: Rect2) -> void:
