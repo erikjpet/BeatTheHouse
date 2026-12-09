@@ -1295,7 +1295,7 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 		selected = maxi(0, default_index)
 	elif not activate:
 		selected = posmod(selected + (-1 if backwards else 1), buttons.size())
-	var button := buttons[selected]
+	var button: Dictionary = buttons[selected]
 	surface_button_action = str(button.get("action", ""))
 	surface_button_index = int(button.get("index", 0))
 	if activate:

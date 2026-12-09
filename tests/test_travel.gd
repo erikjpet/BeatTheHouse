@@ -440,6 +440,8 @@ func _check_rourke_showdown(app) -> String:
 	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
 	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
 	var called := run.grand_casino_duel_status()
+	if not _check_rourke_late_challenge(blackjack):
+		return "Undoing the stacked edge lost a player draw or put it back into the shoe."
 	var after: Dictionary = blackjack.surface_state(run, env)
 	var rules: Dictionary = terms.get("rules", {})
 	var swing := mini(int(rules.get("correct_call_swing", 0)), int(duel.get("rourke_stack", 0)))
@@ -453,6 +455,24 @@ func _check_rourke_showdown(app) -> String:
 	if not resumed or app.run_state.grand_casino_duel_session() != saved_session or app.run_state.grand_casino_duel_status() != called:
 		return "Continue changed the dealt cards, chip stacks, or spent accusation."
 	return ""
+
+
+func _check_rourke_late_challenge(blackjack: GameModule) -> bool:
+	var two := {"rank": 2, "suit": 0, "deck": 0}
+	var three := {"rank": 3, "suit": 0, "deck": 0}
+	var four := {"rank": 4, "suit": 0, "deck": 0}
+	var six := {"rank": 6, "suit": 0, "deck": 0}
+	var seven := {"rank": 7, "suit": 0, "deck": 0}
+	var nine := {"rank": 9, "suit": 0, "deck": 0}
+	var session := {
+		"player_hands": [{"cards": [six, four, three], "stood": false}],
+		"dealer_cards": [seven, nine],
+		"shoe": [two],
+		"cards_consumed": 5,
+		"boss_edge_original": {"player_hands": [{"cards": [three, four]}], "dealer_cards": [seven, nine], "shoe": [six, two]},
+	}
+	blackjack.call("_restore_rourke_edge_session", session)
+	return session["player_hands"][0]["cards"] == [three, four, six] and session["shoe"] == [two] and session["cards_consumed"] == 5
 
 
 func _press_rourke_choice(app, choice_id: String) -> bool:

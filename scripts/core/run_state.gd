@@ -8704,11 +8704,12 @@ func _finalize_grand_casino_duel_if_complete(state: Dictionary) -> void:
 				if not bool(cashout.get("ok", false)):
 					return
 			narrative_flags["grand_casino_duel_cashed_chip_amount"] = cashed_chips
-			_complete_grand_casino_showdown_success("You take Rourke's stack. Linda kisses the rack goodbye. The elevator opens.")
+			_complete_grand_casino_showdown_success("Rourke closes the table. Linda cashes your casino chips and the elevator opens.")
 		GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR:
 			_complete_grand_casino_showdown_shown_door()
 		_:
-			_complete_grand_casino_showdown_failure("Rourke takes the last hand. The casino takes you where neon does not follow.")
+			var ending_reason := "Your duel stack is empty." if int(state.get("player_stack", 0)) <= 0 else "You finished below the margin needed to walk out."
+			_complete_grand_casino_showdown_failure("%s Security takes you through the back door." % ending_reason)
 
 
 func _complete_grand_casino_showdown_shown_door() -> void:

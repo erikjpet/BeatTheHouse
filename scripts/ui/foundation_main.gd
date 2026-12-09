@@ -17076,6 +17076,7 @@ func _present_event_choice_popup() -> void:
 	_set_control_font_size(event_choice_popup_summary_label, 16 if showdown else 12)
 	event_choice_popup_summary_label.max_lines_visible = -1 if showdown else EVENT_CHOICE_SUMMARY_MAX_LINES
 	event_choice_popup_summary_label.clip_text = not showdown
+	event_choice_popup_scroll.follow_focus = showdown
 	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	event_choice_popup_overlay.visible = true
 	event_choice_popup_overlay.move_to_front()
@@ -17116,12 +17117,11 @@ func _focus_first_event_choice() -> void:
 
 
 func _trap_event_choice_popup_focus(event: InputEvent) -> bool:
-	if _rourke_call_notice_visible() and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
-			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
-		_focus_first_event_choice()
-		return true
 	var forward := event.is_action_pressed("ui_focus_next")
 	var backward := event.is_action_pressed("ui_focus_prev")
+	if str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+		forward = forward or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
+		backward = backward or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
 	if not forward and not backward:
 		return false
 	var controls := _event_choice_focus_controls()
@@ -19453,6 +19453,7 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 	var choices: Array = [walk_choice] if confirming_walk else JsonCoerceScript._copy_array(event_option.get("choices", []))
 	var summary := str(event_option.get("summary", "Something is available here."))
 	if confirming_walk:
+		title = "Confirm handoff" if str(walk_choice.get("showdown_method", "")) == "crew" else "Confirm discard"
 		summary = "You can move one item. Rourke searches you after this choice."
 		pending_event_choice_popup_focus_choice_id = confirm_walk_choice
 	pending_event_choice_popup_snapshot = {
