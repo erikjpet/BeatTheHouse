@@ -551,7 +551,7 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 			if session.get("craps_practice_gear", "") != "ready" or not Practice.watched(table, session):
 				return _message_command(session, "The dealer is calling the bets. The window is open.")
 			session["craps_practice_waited"] = true
-		"craps_practice_commit":
+		"craps_practice_commit", "craps_practice_switch_dice":
 			if session.get("craps_practice_gear", "") != "ready" or not _switching_available(run) \
 					or _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
 				return _message_command(session, "Prepare an eligible switch on your throw first.")
@@ -916,7 +916,8 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	next_ui_state["craps_pending_bets"] = {}
 	next_ui_state["craps_pending_history"] = []
 	next_ui_state.erase("craps_last_pending_id")
-	next_ui_state.erase("craps_throw_vector")
+	for key in ["craps_throw_vector", "craps_throw_origin", "craps_throw_position"]:
+		next_ui_state.erase(key)
 	next_ui_state.erase("_host_wager_funding")
 	result["ui_state"] = next_ui_state
 	result["preserve_surface_ui_state"] = true

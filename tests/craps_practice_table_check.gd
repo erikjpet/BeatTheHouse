@@ -55,6 +55,8 @@ func _run() -> void:
 	await _settled()
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
+	var drag_after_roll: Vector2 = _state().craps_dice_drag
+	_expect(not drag_after_roll.is_finite(), "A completed throw clears the drag position and returns the dice to reach")
 	_expect(app.run_state.closing_time_status().is_empty(), "Practice cannot inherit live closing-time eviction")
 	await _click("craps_practice_talk",0)
 	_expect(int(_state().working_bets.pass_line)==5, "Opening the dealer help keeps the wager live")
@@ -106,7 +108,7 @@ func _run() -> void:
 	_expect(_state().craps_table_practice.gear == "ready" and not _state().craps_table_practice.watched, "Player can reach the clear window")
 	await _snapshot("switch-window.png")
 	var before := _rolls()
-	await _click("craps_practice_commit")
+	await _click("craps_practice_switch_dice")
 	await _settled()
 	_expect(_rolls()==before+1 and str(_state().last_result.get("skill_outcome"))=="applied",
 		"A clear switch resolves through the existing cheat handler")

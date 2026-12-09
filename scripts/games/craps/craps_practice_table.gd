@@ -250,7 +250,7 @@ static func _draw_dice(surface, state: Dictionary, progress: float) -> void:
 	var armed: bool = state.craps_table_practice.gear == "ready"
 	var ready: bool = state.can_roll and state.player_is_shooter
 	var cradle_color := GOLD if ready else MARK
-	var direct_action := "craps_practice_commit" if armed else "craps_practice_toss"
+	var direct_action := "craps_practice_switch_dice" if armed else "craps_practice_toss"
 	var hover: bool = surface.surface_region_hovered(direct_action)
 	surface.draw_rect(CRADLE, Color("#102c24") if not hover else Color("#24564a"))
 	surface.draw_rect(CRADLE, cradle_color, false)
