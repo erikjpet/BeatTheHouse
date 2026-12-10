@@ -3,6 +3,7 @@ from collections import defaultdict
 from math import sin, cos, pi
 import io, json, struct, math
 import numpy as np
+from ground_materials import KINDS as GROUND_MATERIALS, REPEAT
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
@@ -33,6 +34,8 @@ class Scene:
     def face(self,p,col,mat='Paint',uv=None,n=None):
         if n is None:
             a,b,c=np.asarray(p[:3]);n=np.cross(b-a,c-a);n=n/(np.linalg.norm(n) or 1)
+        if mat in GROUND_MATERIALS and abs(n[1]) > .7:
+            uv = [(x/REPEAT,z/REPEAT) for x,y,z in p]
         if mat=='Outer estuary':
             uv=[(x/64,z/64) for x,y,z in p]
         if mat=='Paint':
@@ -57,7 +60,7 @@ class Scene:
                     self.face([(x,y,z) for x,z in ring],col,mat,n=(0,1,0))
     def extrude(self,shape,base,top,wall,roof,mat='Paint',floor=2.5,phase=0,bays_per_tile=4,floors_per_tile=4):
         for p in parts(shape):
-            p=orient(p);self.slab(p,top,roof)
+            p=orient(p);self.slab(p,top,roof,mat if mat in GROUND_MATERIALS else 'Paint')
             for ring in [p.exterior,*p.interiors]:
                 pts=list(ring.coords)
                 for (x,z),(u,v) in zip(pts,pts[1:]):

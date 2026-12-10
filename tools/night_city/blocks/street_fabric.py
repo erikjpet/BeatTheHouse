@@ -83,9 +83,11 @@ PAVING={'loop':('#888592','#b7a38c'),'lantern':('#675066','#a87672'),
         'malt':('#9a7865','#c8a27a'),'quay':('#89705d','#bb997b'),
         'iron':('#677481','#92a2a9'),'stoop':('#845e60','#b38777')}
 
+from ground_materials import WALK
+
 def pavement_ink(data,poly,stroke):
     for land,line,start,end,side,near,far,style in data['sidewalks']:
-        color,joint=PAVING[style];poly(land,color)
+        color,joint=PAVING[style];poly(land,color,WALK[style])
         duty={'quay':1.25,'lantern':2.8,'loop':4.5,'stoop':3.1,'malt':3.7,'iron':4.5}[style]
         n=math.ceil((end-start)/duty)
         for j in range(n):
@@ -98,8 +100,8 @@ def pavement_ink(data,poly,stroke):
                 for path in lines_of(LineString(points).intersection(land)):
                     stroke(path.coords,{'loop':'#ceb782','lantern':'#d3a660','iron':'#536371'}[style],.27 if style=='loop' else .45)
     for path,width,estate in data['passages']:
-        stroke(path.coords,'#38434c',width*2)
-        if estate['form'] in ('gallery','arcade'):stroke(path.coords,'#886b66',width*1.48)
+        stroke(path.coords,'#43566a',width*2,'Asphalt')
+        if estate['form'] in ('gallery','arcade'):stroke(path.coords,'#886b66',width*1.48,'Setts')
         for i in range(4,int(path.length)-2,8):
             stroke([along(path,i,-width*.8),along(path,i,width*.8)],'#89918c',.24)
 

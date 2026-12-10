@@ -123,7 +123,7 @@ def rail_structure(s,rail,data,net):
             ax,az,onx,onz=previous
             def surf(off,h):return [(ax+onx*off,h,az+onz*off),(x+nx*off,h,z+nz*off)]
             l,r=surf(-2.75,7.55),surf(2.75,7.55)
-            s.face([l[0],l[1],r[1],r[0]],'#615672',n=(0,1,0))
+            s.face([l[0],l[1],r[1],r[0]],'#606573',mat='Ballast',n=(0,1,0))
             for off in [-2.75,2.75]:
                 upper=surf(off,7.53);lower=surf(off,5.65)
                 for a,b in (upper,lower):s.beam(a,b,.22,'#678587')

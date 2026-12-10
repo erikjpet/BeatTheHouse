@@ -12,7 +12,7 @@ def venue(s,site):
     if key=='gas':
         # A Streamline filling station: a long pump island, an analog gauge
         # in the skyline and a pink blade sign visible from the next corner.
-        L.box(0,.015,0,40,.11,23,'#62616c')
+        L.box(0,.015,0,40,.11,23,'#62616c','Asphalt')
         for u in (-12,-4,4,12):
             L.box(u,.14,7,.16,.04,5.5,'#c1ae88')
         for u in (-18,18):L.box(u,.16,-6,1.65,.35,8.5,'#93948a')
@@ -56,7 +56,7 @@ def venue(s,site):
         L.sign(word,0,h,5.3,14)
     elif key=='grand':
         # A terraced hotel with two blade towers flanking a sunburst crown.
-        L.box(0,.02,1,48,.12,31,'#a29186')
+        L.box(0,.02,1,48,.12,31,'#a29186','Concrete')
         for j in range(-5,6):
             L.tube((0,.16,15.7),(j*3.4,.16,10.1),.095,'#dcca9e')
         for u in (-20,20):
@@ -81,7 +81,7 @@ def venue(s,site):
     elif key=='jazz':
         # Brass bandstand under a scalloped canopy. The three flared horns
         # form the club's rooftop sign from the locked aerial camera.
-        L.box(0,.02,.7,34,.14,21,'#796674')
+        L.box(0,.02,.7,34,.14,21,'#796674','Setts')
         for u in (-15,15):
             L.drum(u,.18,8,.42,3.3,'#b99970',n=8)
             L.drum(u,3.48,8,.76,.65,'#a6e0e4','Neon',n=10)
@@ -142,14 +142,14 @@ def waterfront(s,queen,beach,gangway):
         L.tube((-11,3,3.9),(u,h,3.9),.2,BONE);L.box(u,h,3.9,.95,.52,3.1,L.p)
     L.static()
     for u in [-18,18]:L.drum(u,0,8,.65,2,'#ac8368');L.drum(u,2,8,.7,.65,L.q,'Neon')
-    L.box(0,.25,8,40,.65,2.5,'#9e7b65')
+    L.box(0,.25,8,40,.65,2.5,'#9e7b65','Deck boards')
     # Board from the shore end of the timber pier. Parasols sit on the
     # surveyed beach to the west of the berth.
     s.layer='Queen boarding pier'
     shore,landing=gangway;length=math.dist(shore,landing);steps=math.ceil(length/.85)
     for i in range(steps):
         f=(i+.5)/steps
-        L.box(shore[0]+f*(landing[0]-shore[0])-x,.18,shore[1]+f*(landing[1]-shore[1])-z,2.3,.48,length/steps-.035,'#ac866b')
+        L.box(shore[0]+f*(landing[0]-shore[0])-x,.18,shore[1]+f*(landing[1]-shore[1])-z,2.3,.48,length/steps-.035,'#ac866b','Deck boards')
     s.layer='Beach parasols'
     bx,bz=beach['ref']
     for dx,dz in [(-2,0),(2.4,1.8),(7,3.5)]:

@@ -99,7 +99,7 @@ def frontage(s,shape,use,rng,street,estate,order):
         # read as a property even at the neighborhood zoom.
         lawn=use=='houses'
         yard=rect(x+.85*nx,z+.85*nz,length*.94,1.85,facing)
-        s.slab(yard,.055,rng.choice(('#526953','#4a6055','#5f684e')) if lawn else '#776f70')
+        s.slab(yard,.055,rng.choice(('#526953','#4a6055','#5f684e')) if lawn else '#776f70','Turf' if lawn else 'Setts')
         s.box(x+nx,.075,z+nz,1.35,.07,2.04,'#ae9680',angle=facing)
         s.box(x+.04*nx,.12,z+.04*nz,1.3,min(h-.2,2.12),.22,'#3b4750',angle=facing)
         if lawn:

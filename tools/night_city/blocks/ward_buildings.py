@@ -25,7 +25,7 @@ def courtyard(s, v):
     s.box(side*10.5,.2,2.1,7,wing,9,'#c7b5aa','#615b61',mat=brick)
     if v!=1:
         s.box(-side*11,.2,1,5.8,7+v*2,7.4,'#c6b7aa','#6a5b59',mat=brick)
-    s.box(-side*2,.17,2.3,8,.26,5,'#658270')
+    s.box(-side*2,.17,2.3,8,.26,5,'#658270',mat='Turf')
     for h in range(3,rear,3):
         s.box(0,h,-1.98,25,.28,1.5,trim)
         s.box(0,h+.8,-1.28,25,.13,.14,trim)
@@ -183,6 +183,8 @@ BUILDINGS={'sky inn':sky_inn,'court flats':courtyard,'picture house':cinema,'par
 
 def building_model(kind, variant):
     scene=Scene()
-    scene.box(0,.012,0,32,.1,18,('#756b70','#6b7174','#82766e')[variant])
+    finish = {'grain elevator':'Ballast','boat shed':'Deck boards','covered market':'Setts',
+              'court flats':'Setts','parking decks':'Asphalt'}.get(kind,'Concrete')
+    scene.box(0,.012,0,32,.1,18,('#74818c','#748088','#938883')[variant],mat=finish)
     BUILDINGS[kind](scene,variant)
     return scene

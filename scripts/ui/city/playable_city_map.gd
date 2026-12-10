@@ -105,11 +105,11 @@ func _light_city(clock_minutes: float) -> void:
 	night_mix = amount
 	RenderingServer.global_shader_parameter_set("city_night_mix", amount)
 	var env := city_view.world_3d.environment
-	env.background_color = Color("#292634").lerp(Color("#0e122b"), amount)
-	env.ambient_light_color = Color("#dbced1").lerp(Color("#ada9dd"), amount)
-	env.ambient_light_energy = lerpf(0.73, 0.67, amount)
-	key_light.light_color = Color("#fff1df").lerp(Color("#c8d8ff"), amount)
-	key_light.light_energy = lerpf(0.85, 0.77, amount)
+	env.background_color = Color("#91bad6").lerp(Color("#0e122b"), amount)
+	env.ambient_light_color = Color("#aacbf2").lerp(Color("#ada9dd"), amount)
+	env.ambient_light_energy = lerpf(0.96, 0.67, amount)
+	key_light.light_color = Color("#fff3de").lerp(Color("#c8d8ff"), amount)
+	key_light.light_energy = lerpf(1.08, 0.77, amount)
 
 func set_map_snapshot(value: Dictionary) -> void:
 	city_enabled = value.has("city_seed")

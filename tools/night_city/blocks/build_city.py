@@ -9,6 +9,7 @@ from shapely.geometry import LineString, mapping
 from city_after_dark import night_landmarks
 from city_details import model_landmarks, rail_structure
 from city_mesh import Scene
+from ground_materials import KINDS, tile
 from city_surfaces import facade, ground, lettering, SIGNS
 from night_architecture import architecture, Lot
 from night_edges import build_edges
@@ -42,6 +43,8 @@ grain[::32]=226;grain[31::32]=249
 grain[:32,::48]=229;grain[32:,24::48]=229
 for y,x in [(2,2),(29,46),(34,26),(61,22)]:grain[y:y+2,x]=217
 s.image('Paint',Image.fromarray(grain).convert('RGB'))
+for kind in KINDS:
+    s.image(kind,tile(kind).convert('RGB'))
 s.image('Lettering',lettering())
 s.image('Shop enamel',sign_art())
 s.image('Sky media',media_image())

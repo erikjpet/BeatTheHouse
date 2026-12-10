@@ -94,7 +94,7 @@ def working_harbor(scene, sea, land, core):
             if apron.intersects(core) or not sea.covers(berth):
                 continue
             scene.layer=f'Wharf {int(p.x)} {int(p.y)}'
-            scene.extrude(apron,.1,1.0,'#5f5e64','#998576')
+            scene.extrude(apron,.1,1.0,'#5f5e64','#998576','Deck boards')
             for depth in (3,11,19):
                 for along in (-2.5,2.5):
                     px,pz=site(depth,along)
@@ -102,7 +102,7 @@ def working_harbor(scene, sea, land, core):
                     scene.pole(px,pz,2.1,.28,.39,'#d5be90',sides=6)
             # The T-head provides moorings parallel to the channel.
             px,pz=site(21)
-            scene.box(px,.2,pz,29,.83,4.3,'#8e8077',angle=heading)
+            scene.box(px,.2,pz,29,.83,4.3,'#8e8077',angle=heading,mat='Deck boards')
             for along in (-12,12):
                 px,pz=site(21,along)
                 scene.pole(px,pz,.9,2.8,.18,'#77878c',sides=6)
@@ -142,7 +142,7 @@ def build_outskirts(scene, net, data):
     sea = outer_water(data,core,frame)
     land = apron.difference(sea)
     scene.layer = 'Outer harbor and terraces'
-    scene.slab(apron,-.11,'#343746')
+    scene.slab(apron,-.11,'#455161','Ballast')
     water_texture = Image.new('RGB',(128,128),'#113750')
     brush = ImageDraw.Draw(water_texture)
     ripples = random.Random(871)
@@ -152,7 +152,7 @@ def build_outskirts(scene, net, data):
     scene.image('Outer estuary', water_texture)
     scene.slab(sea,-.085,'#ffffff','Outer estuary')
     shore = sea.boundary.buffer(1.3).intersection(land)
-    scene.slab(shore,-.06,'#536a72')
+    scene.slab(shore,-.06,'#536a72','Ballast')
 
     # Match the tangent at each street mouth before adding the outer service roads.
     streets = []
@@ -182,8 +182,8 @@ def build_outskirts(scene, net, data):
             marked.append((road,len(streets)))
         streets.append(road.buffer(2.3))
     roads = unary_union(streets).intersection(land)
-    scene.slab(roads.buffer(.9).intersection(land),-.045,'#626068')
-    scene.slab(roads,-.022,'#3d3948')
+    scene.slab(roads.buffer(.9).intersection(land),-.045,'#85919b','Concrete')
+    scene.slab(roads,-.022,'#435971','Asphalt')
     # End lane paint at intersections; the curb and pavement follow the same polygons.
     from shapely.strtree import STRtree
     street_index=STRtree(streets)

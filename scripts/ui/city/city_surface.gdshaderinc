@@ -9,6 +9,7 @@ uniform bool window_glass = false;
 
 // Reflectance of the night materials. Source-color uniforms work in both the
 // Compatibility renderer's sRGB space and the linear lighting renderers.
+uniform vec4 sky_fill : source_color = vec4(0.62, 0.84, 1.0, 1.0);
 uniform vec4 navy : source_color = vec4(0.31, 0.55, 1.0, 1.0);
 uniform vec4 violet : source_color = vec4(0.65, 0.39, 0.97, 1.0);
 uniform vec4 harbor : source_color = vec4(0.23, 0.72, 0.98, 1.0);
@@ -33,7 +34,14 @@ void fragment() {
 		float green = (ink.g - ink.r) / peak;
 		vec3 tint = mix(navy.rgb, violet.rgb, smoothstep(-0.28, 0.52, warmth));
 		tint = mix(tint, harbor.rgb, 0.80 * smoothstep(0.10, 0.52, green));
-		ALBEDO = mix(ink, value * tint, mix(0.08, 0.91, city_night_mix));
+		// Blue skylight lifts dark materials while sunlit brick keeps its warmth.
+		float shade = OUTPUT_IS_SRGB ? 1.0 - smoothstep(0.18, 0.68, value) : 1.0 - smoothstep(0.025, 0.42, value);
+		vec3 day = mix(ink, value * sky_fill.rgb, 0.18 + 0.32 * shade);
+		if (window_glass) {
+			day = mix(day, value * sky_fill.rgb, 0.28);
+		}
+		vec3 night = mix(ink, value * tint, 0.91);
+		ALBEDO = mix(day, night, city_night_mix);
 
 		// Only the lit panes on the three glass atlases catch this extra light.
 		float pane = OUTPUT_IS_SRGB ? smoothstep(0.37, 0.82, value) : smoothstep(0.11, 0.64, value);

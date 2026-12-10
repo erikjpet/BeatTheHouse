@@ -5,6 +5,7 @@ import random
 from shapely import affinity
 from shapely.geometry import Point, Polygon, box
 
+from ground_materials import WALK
 from city_mesh import Scene, parts, rect
 from skyline import draw_tower
 from street_trades import STREETS, storefront
@@ -37,7 +38,7 @@ def shop_row(style, variant, detailed):
     """Model a 32 by 18 metre lot facing local +Z, including its front walk."""
     s = Scene()
     rng = random.Random(131*list(STREETS).index(style)+variant)
-    s.box(0,.012,0,32,.10,18,'#807779')
+    s.box(0,.012,0,32,.10,18,'#889098',mat=WALK[style])
     widths = FRONTAGES[variant]
     x = -15.3
     for i, width in enumerate(widths):
@@ -77,7 +78,7 @@ def shop_row(style, variant, detailed):
 
 def public_court(kind):
     s = Scene()
-    s.box(0,.015,0,31.5,.13,17.5,'#66626a')
+    s.box(0,.015,0,31.5,.13,17.5,'#777f86',mat='Ballast' if kind=='machine hall' else 'Concrete')
     if kind=='glasshouse':
         # Two lantern-like conservatories alongside a fruit-tree court.
         for x in (-10,-1):
@@ -310,7 +311,7 @@ def populate_wards(scene, parcels, core, sea):
         yard = {'iron':'#645f69','malt':'#776a65','quay':'#586d72','stoop':'#635d63',
                 'lantern':'#655766','loop':'#626573'}[style]
         scene.layer='Ward pavements'
-        scene.slab(block,-.013,yard)
+        scene.slab(block,-.013,yard,'Ballast' if style in ('iron','malt') else WALK[style])
         tower_used = False
         for x,z,angle,w,d in lots:
             point = Point(x,z)

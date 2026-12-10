@@ -68,7 +68,7 @@ def fill_courts(s,data,net):
                 if not free.covers(pad):continue
                 data['reservations'].append(pad)
                 if house:
-                    s.slab(pad,.08,rng.choice(['#485d50','#536750','#4d6559']))
+                    s.slab(pad,.08,rng.choice(['#485d50','#536750','#4d6559']),'Turf')
                     if count%4==2:
                         s.box(x,.13,z,3.8,1.8,2.5,'#957b6d',angle=angle)
                         s.box(x,1.93,z,4,.28,2.7,'#65736c',angle=angle)
@@ -82,7 +82,7 @@ def fill_courts(s,data,net):
                         s.pole(xx,zz,.24,1,.21,'#9a9fa1',sides=5)
                         s.pole(xx,zz,1.25,.18,.8,'#cb9a76',sides=8)
                 else:
-                    s.slab(pad,.09,'#706870')
+                    s.slab(pad,.09,'#706870','Setts')
                     for side in [-1,1]:s.box(x+side*uz,0,z-side*ux,4.4,.58,.51,'#a18077',angle=angle)
                 count+=1
                 if count>=cap:break
@@ -90,7 +90,7 @@ def fill_courts(s,data,net):
         if name in GREEN or name=='Lantern School':
             route=LineString([point(t,3.6*math.sin(t*.064)) for t in range(-120,121,3)])
             walks=route.buffer(1.25).union(parcel.buffer(-4).boundary.buffer(.68)).intersection(free)
-            for path in parts(walks):s.slab(path,.05,'#8e857c' if name=='Palace Gardens' else '#728277')
+            for path in parts(walks):s.slab(path,.05,'#8e857c' if name=='Palace Gardens' else '#728277','Ballast')
             free=free.difference(walks.buffer(.5))
         def bench(x,z):
             s.box(x,.42,z,3.2,.34,.68,'#ae8469',angle=angle)
@@ -100,7 +100,7 @@ def fill_courts(s,data,net):
             for c in [g.representative_point(),g.centroid]:
                 x,z=c.coords[0];court=rect(x,z,19,12,angle)
                 if not free.covers(court):continue
-                s.slab(court,.08,'#468480');inner=court.buffer(-.65)
+                s.slab(court,.08,'#468480','Asphalt');inner=court.buffer(-.65)
                 for v,w in zip(inner.exterior.coords,list(inner.exterior.coords)[1:]):s.beam((v[0],.13,v[1]),(w[0],.13,w[1]),.085,'#ddca9c')
                 s.pole(x+ux*8,z+uz*8,0,3.8,.2,'#c49d7b',sides=5)
                 s.box(x+ux*8,3.1,z+uz*8,.26,1.1,2.05,'#e6d5b9',angle=angle)

@@ -5,6 +5,7 @@ import numpy as np
 from PIL import ImageChops, Image, ImageDraw, ImageFont, ImageFilter
 from shapely.geometry import Point
 from city_mesh import parts
+from ground_materials import KINDS, texture_survey
 
 def font(size,bold=False):
     for name in (('bahnschrift.ttf' if bold else 'segoeui.ttf'),'DejaVuSans.ttf'):
@@ -82,36 +83,40 @@ def ground(data,network,footprints):
     # Ground is a continuous survey. All raised structures and props are separate meshes.
     S=4;W,H=int(1200*S),int(800*S)
     im=Image.new('RGB',(W,H),'#28283b');d=ImageDraw.Draw(im)
+    classes=Image.new('L',im.size,KINDS.index('Concrete'))
+    masks=ImageDraw.Draw(classes)
     def scaled(points):return [(round(x*S),round(y*S)) for x,y in points]
-    def poly(p,fill):
+    def poly(p,fill,material=None):
         for part in parts(p):
-            d.polygon(scaled(part.exterior.coords),fill=fill)
-            for h in part.interiors:d.polygon(scaled(h.coords),fill='#272638')
-    def stroke(points,fill,w):d.line(scaled(points),fill=fill,width=max(1,round(w*S)),joint='curve')
+            ring=scaled(part.exterior.coords)
+            d.polygon(ring,fill=fill)
+            if material: masks.polygon(ring,fill=KINDS.index(material))
+            for hole in part.interiors:
+                ring=scaled(hole.coords)
+                d.polygon(ring,fill='#303f4a')
+                if material: masks.polygon(ring,fill=KINDS.index('Concrete'))
+    def stroke(points,fill,w,material=None):
+        path=scaled(points)
+        width=max(1,round(w*S))
+        d.line(path,fill=fill,width=width,joint='curve')
+        if material: masks.line(path,fill=KINDS.index(material),width=width,joint='curve')
+    finishes={'green':('Turf','#345742'),'employment':('Ballast','#536271'),
+              'housing':('Turf','#475c51'),'civic':('Concrete','#687787'),
+              'commercial':('Setts','#695966'),'quayside':('Deck boards','#6a6261'),
+              'mixed':('Setts','#625767')}
     for geom,typ,site in data['land_use']:
-        poly(geom,{'green':'#28453e','employment':'#343346','housing':'#343f40','civic':'#38404a','commercial':'#433546','quayside':'#30424c'}.get(typ,'#373443'))
-        # Paving joints follow the block boundary and stay off the roads.
-        left,top,right,bottom=geom.bounds
-        if typ in ('civic','commercial','mixed','quayside'):
-            from shapely.geometry import LineString
-            interval=3 if typ=='civic' else 5
-            col={'civic':'#48505a','commercial':'#514252','mixed':'#454150','quayside':'#3e515b'}[typ]
-            for xx in range(int(left),int(right),interval):
-                tile=geom.intersection(LineString([(xx,top),(xx,bottom)]))
-                if tile.geom_type=='LineString' and not tile.is_empty:stroke(tile.coords,col,.19)
-            for zz in range(int(top),int(bottom),interval):
-                tile=geom.intersection(LineString([(left,zz),(right,zz)]))
-                if tile.geom_type=='LineString' and not tile.is_empty:stroke(tile.coords,col,.19)
+        material,color=finishes[typ]
+        poly(geom,color,material)
     for paving,tint in data['promenades']:
         for walk in parts(paving):
-            poly(walk,'#8a817d')
+            poly(walk,'#919096','Concrete')
             stroke(walk.exterior.coords,tint,.18)
     for geom,_,access in data['rear_lanes']:
         for g in getattr(geom,'geoms',[geom]):
-            if g.geom_type=='LineString':stroke(g.coords,'#70666d',1.0)
+            if g.geom_type=='LineString':stroke(g.coords,'#5a687a',1.0,'Asphalt')
     for geom,name,typ in data['water_landscape']:
         if typ not in ('water','sand','landscape'):continue
-        poly(geom,'#113750' if typ=='water' else '#ab8e7f' if typ=='sand' else '#36524b')
+        poly(geom,'#113750' if typ=='water' else '#ab8e7f' if typ=='sand' else '#36524b',{'water':'Bay water','sand':'Sand','landscape':'Turf'}[typ])
         if typ=='water':
             from shapely.geometry import box
             cut = box(*network['bounds']).boundary.buffer(.1)
@@ -127,14 +132,35 @@ def ground(data,network,footprints):
     pavement_ink(data,poly,stroke)
     widths={'arterial':10.4,'collector':7.4,'east':8.1,'west':8.1,'local':4.6,'foot':2.1}
     for e in network['edges']:
-        w=widths[e['kind']];stroke(e['p'],'#a29290' if e['kind']=='arterial' else '#746e7f',w+2.7)
-    pavement={'arterial':'#666071','east':'#53566b','west':'#53566b','collector':'#495265','local':'#383d50','foot':'#7d8a81'}
+        w=widths[e['kind']];stroke(e['p'],'#9ca7ad' if e['kind']=='arterial' else '#8693a0',w+2.7,'Concrete')
+    pavement={'arterial':'#626f83','east':'#546882','west':'#546882','collector':'#4b6078','local':'#43576c','foot':'#7d8a81'}
     for e in network['edges']:
-        color={'Crown Turnpike':'#655661','Gable Terrace':'#504956','Lantern Lane':'#4c4653','Palace Crescent':'#514c62','Levee Drive':'#435561','Quayside Walk':'#8b8279','Market Passage':'#937576'}.get(e['name'],pavement[e['kind']])
-        stroke(e['p'],color,widths[e['kind']])
+        color={'Crown Turnpike':'#5c718b','Gable Terrace':'#576679','Lantern Lane':'#465a70','Palace Crescent':'#526479','Levee Drive':'#435561','Quayside Walk':'#8b8279','Market Passage':'#937576'}.get(e['name'],pavement[e['kind']])
+        material = 'Asphalt'
+        if e['kind']=='foot':
+            material = 'Deck boards' if e['name'] in ('Queen Gangway','Quayside Walk') else 'Setts'
+        stroke(e['p'],color,widths[e['kind']],material)
     for e in network['edges']:
         from shapely.geometry import LineString
         line=LineString(e['p']);k=e['kind']
+        # Drain slots follow the gutter. Access covers sit inside the traffic lane,
+        # away from junctions, crossings and the doorways on short driveways.
+        if k!='foot' and not e.get('driveway') and line.length>24:
+            for station in range(13+e['a']%8,int(line.length)-7,29):
+                mid=line.interpolate(station)
+                ahead=line.interpolate(station+1)
+                angle=math.atan2(ahead.y-mid.y,ahead.x-mid.x)
+                along,across=(math.cos(angle),math.sin(angle)),(-math.sin(angle),math.cos(angle))
+                def local(u,v):
+                    return (mid.x+along[0]*u+across[0]*v,mid.y+along[1]*u+across[1]*v)
+                curb=widths[k]*.5-.46
+                stroke([local(-.8,curb),local(.8,curb)],'#283c4c',.72)
+                for slot in (-.52,0,.52):
+                    stroke([local(slot,curb-.25),local(slot,curb+.25)],'#80909c',.18)
+            if line.length>40 and e['a']%3==1:
+                cover=line.interpolate(line.length*.54)
+                poly(cover.buffer(.83,quad_segs=4),'#374958')
+                poly(cover.buffer(.60,quad_segs=4),'#717e86')
         if k not in ('arterial','collector','east','west'):continue
         for i in range(4,int(line.length)-2,8):
             def pos(t):return line.interpolate(t).coords[0]
@@ -153,8 +179,14 @@ def ground(data,network,footprints):
                 stroke([(cx,cz),(cx+vx*1.4,cz+vz*1.4)],'#c8bbc4',.55)
     # A small directional contact shadow for every building grounds it in its parcel.
     from shapely.affinity import translate
+    shade=Image.new('L',im.size)
+    shadow_ink=ImageDraw.Draw(shade)
     for geom,name,typ in footprints:
-        if not name.startswith('Lease '):poly(translate(geom,xoff=1.8,yoff=-1.35),'#242334')
+        if name.startswith('Lease '):continue
+        for part in parts(translate(geom,xoff=1.8,yoff=-1.35)):
+            shadow_ink.polygon(scaled(part.exterior.coords),fill=114)
+            for hole in part.interiors:shadow_ink.polygon(scaled(hole.coords),fill=0)
+    im.paste('#293c58',(0,0,W,H),shade.filter(ImageFilter.GaussianBlur(S*.24)))
     # Parcel paving expresses the use of each working yard.
     for geom,typ,name in data['land_use']:
         x,z=geom.centroid.coords[0]
@@ -172,16 +204,16 @@ def ground(data,network,footprints):
     origin=(x,z+8);angles=[math.radians(a) for a in range(-135,-44,3)]
     def sector(r):
         return Polygon([origin]+[(x+r*math.cos(a),z+8+r*math.sin(a)) for a in angles])
-    poly(sector(30),'#ab826a');grass=sector(28.8);poly(grass,'#42775b')
+    poly(sector(30),'#ab826a','Sand');grass=sector(28.8);poly(grass,'#42775b','Turf')
     for j in range(-25,27,6):
         strip=grass.intersection(box(x+j,z-25,x+j+3,z+9))
         poly(strip,'#4d8460')
-    poly(sector(13.5),'#bd916e')
+    poly(sector(13.5),'#bd916e','Sand')
     bases=[(x,z+8),(x-6.3,z+1.7),(x,z-4.6),(x+6.3,z+1.7),(x,z+8)]
-    poly(Polygon(bases).buffer(-.95),'#507e56')
+    poly(Polygon(bases).buffer(-.95),'#507e56','Turf')
     for a in [angles[0],angles[-1]]:stroke([origin,(x+30*math.cos(a),z+8+30*math.sin(a))],'#e8dbbd',.35)
     for px,pz in bases[:-1]:poly(Point(px,pz).buffer(.42,quad_segs=1),'#f5e5c4')
-    poly(Point(x,z+1.7).buffer(1.35),'#ba8c66')
+    poly(Point(x,z+1.7).buffer(1.35),'#ba8c66','Sand')
     for e in network['edges']:
         if e['kind']=='foot':continue
         if e['m']<55:continue
@@ -200,4 +232,4 @@ def ground(data,network,footprints):
         glow.ellipse((x-r,z-r*.62,x+r,z+r*.62),fill=tone)
     soft=ImageChops.add(pools.filter(ImageFilter.GaussianBlur(6)),pools.filter(ImageFilter.GaussianBlur(13)),scale=1.65)
     result=ImageChops.screen(im,soft.resize(im.size,Image.Resampling.BILINEAR))
-    return result.crop(tuple(round(a*S) for a in network['bounds']))
+    return texture_survey(result,classes,tuple(round(a*S) for a in network['bounds']),S)

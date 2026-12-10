@@ -224,18 +224,18 @@ def design_blocks(s,data,net):
             # Piers run across their slats, workshops open onto loading aprons.
             if gardens:
                 pad=rect(x,z,2.45*r,1.72*r,axis).buffer(.16*r,quad_segs=3).intersection(open_space)
-                s.slab(pad,.075,'#486651')
+                s.slab(pad,.075,'#486651','Turf')
                 hard=LineString([(x-.92*r*math.cos(axis),z-.92*r*math.sin(axis)),entry]).buffer(.80)
-                s.slab(hard.intersection(pad),.085,'#948778')
+                s.slab(hard.intersection(pad),.085,'#948778','Ballast')
             elif workshops:
                 pad=rect(x,z,2.2*r,1.68*r,axis).intersection(open_space)
-                s.slab(pad,.08,'#5d5d67')
+                s.slab(pad,.08,'#5d5d67','Concrete')
             elif marine:
                 pad=rect(x,z,2.42*r,1.38*r,axis).intersection(open_space)
-                s.slab(pad,.08,'#806957')
+                s.slab(pad,.08,'#806957','Deck boards')
             else:
                 pad=rect(x,z,1.98*r,1.58*r,axis).buffer(.18*r,quad_segs=1).intersection(open_space)
-                s.slab(pad,.08,'#736477')
+                s.slab(pad,.08,'#736477','Setts')
             def at(u,v):
                 return (x+r*(math.cos(axis)*u-math.sin(axis)*v),
                         z+r*(math.sin(axis)*u+math.cos(axis)*v))
@@ -257,7 +257,7 @@ def design_blocks(s,data,net):
             feature(L,motif,r*.78)
             # Build a public entrance through the unoccupied part of the block.
             approach=LineString([center,entry]).buffer(.81).intersection(open_space).difference(pad)
-            s.slab(approach,.055,'#8b837d' if gardens else '#74717a')
+            s.slab(approach,.055,'#8b837d' if gardens else '#74717a','Ballast' if gardens else 'Concrete')
             data['reservations'].extend([pad.buffer(2),approach.buffer(.45)])
         record=dict(name=name,form=form,motif=motif,color=p,at=[x,z],inlay=inlay)
         estates[idx]=record;net['districts'].append(record)
