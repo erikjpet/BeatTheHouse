@@ -28,6 +28,7 @@ class Batch:
 
 class Scene:
     def __init__(self):
+        self.instances=defaultdict(list)
         self.layer='City';self.batches=defaultdict(Batch);self.textures={};self.tracks={};self.footprints=[]
     def face(self,p,col,mat='Paint',uv=None,n=None):
         if n is None:
@@ -87,6 +88,15 @@ class Scene:
         self.layer=name
         self.tracks[name]=(tuple(pivot),axis,pose)
 
+    def share_model(self, name, model):
+        """Collect a locally authored building group into one reusable glTF mesh."""
+        self.instances[name] = []
+        for (_, material), source in model.batches.items():
+            target = self.batches[name, material]
+            offset = len(target.vertices)
+            target.vertices.extend(source.vertices)
+            target.index.extend(i + offset for i in source.index)
+
     def glb(self,meters_per_unit=1.6,plan_scale=1.0,origin=(0,0,0)):
         binary=bytearray();doc={'asset':{'version':'2.0','generator':'Beat the House city survey'},'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'name':'City survey · metric','scale':[meters_per_unit,1.6/plan_scale,meters_per_unit],'children':[]}],'meshes':[],'materials':[],'textures':[],'images':[],'samplers':[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}],'bufferViews':[],'accessors':[],'extensionsUsed':['KHR_materials_unlit']}
         doc['samplers'].append({'magFilter':9728,'minFilter':9986,'wrapS':10497,'wrapT':10497})
@@ -112,7 +122,7 @@ class Scene:
             arr=np.array(b.vertices)
             pivot=self.tracks[layer][0] if layer in self.tracks else (0,0,0)
             coords=(arr[:,:3]-pivot)*plan_scale
-            if layer not in self.tracks:coords+=origin
+            if layer not in self.tracks and layer not in self.instances:coords+=origin
             pos=np.ascontiguousarray(coords,dtype='<f4')
             normals=np.ascontiguousarray(arr[:,3:6],dtype='<f4')
             colors=np.ascontiguousarray(arr[:,8:11],dtype='u1')
@@ -128,6 +138,16 @@ class Scene:
         clock=attr(times,'SCALAR',5126,None,min=[0],max=[24])
         for name,prim in layers.items():
             doc['meshes'].append({'name':name,'primitives':prim})
+            if name in self.instances:
+                for i, (x, z, angle, sx, sz, batchable) in enumerate(self.instances[name]):
+                    node = {'name':f'{name} {i}', 'mesh':len(doc['meshes'])-1,
+                            'translation':[x*plan_scale+origin[0], origin[1], z*plan_scale+origin[2]],
+                            'rotation':[0,-sin(angle/2),0,cos(angle/2)], 'scale':[sx,1,sz]}
+                    if batchable:
+                        node['extras'] = {'ward_chunk':f'{int(x//150)}_{int(z//150)}'}
+                    doc['nodes'][0]['children'].append(len(doc['nodes']))
+                    doc['nodes'].append(node)
+                continue
             doc['nodes'][0]['children'].append(len(doc['nodes']));doc['nodes'].append({'name':name,'mesh':len(doc['meshes'])-1})
             if name in self.tracks:
                 pivot,axis,pose=self.tracks[name];poses=[pose(float(t)) for t in times]

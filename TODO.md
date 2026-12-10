@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Build out the neighborhoods and working harbor surrounding the playable city.
+
 - [x] Fit all revealed stops, including the motel, on map entry and make room for their buildings and markers at the city edges.
 
 - [x] Frame the selected building from entrance to roof and subdue inactive storefronts in the city overview.
