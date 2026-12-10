@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Give the city overview a midnight-blue and violet palette with bright neon accents.
+
 - [x] Vary outer-district building silhouettes and separate repeating designs across neighboring blocks.
 
 - [x] Show reachable street routes in amber, highlight the selected trip in blue, and correct GPS detours.

@@ -79,14 +79,14 @@ func _ready() -> void:
 	city_surface.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#141622")
+	env.background_color = Color("#0e122b")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#bcc1d2")
+	env.ambient_light_color = Color("#ada9dd")
 	env.ambient_light_energy = .67
 	city_view.world_3d.environment = env
 	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-52,-36,0)
-	key_light.light_color = Color("#ffe4d4")
+	key_light.light_color = Color("#c8d8ff")
 	key_light.light_energy = .77
 	city_view.add_child(key_light)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -453,7 +453,7 @@ func _update_camera() -> void:
 	camera.size = span
 	# At shallow pitch the entire survey fits at a smaller camera size.
 	# Use the usable zoom range so its outer end always settles into the overview.
-	buildings.set_overview(smoothstep(minf(100.0,limit*0.58),minf(245.0,limit),span))
+	buildings.set_overview(smoothstep(minf(85.0,limit*0.5),minf(200.0,limit),span))
 	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
 		_refresh_reveal()
 	_rebuild_node_screen_position_cache()

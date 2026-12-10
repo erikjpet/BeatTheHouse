@@ -1,6 +1,6 @@
 extends RefCounted
 
-const OVERVIEW := preload("res://scripts/ui/city/city_overview.gdshader")
+const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const SELECTED := preload("res://scripts/ui/city/selected_venue.gdshader")
 const FIXED_VENUES := {"Motel west wing":"room", "Delta Queen":"queen",
 	"Delta Queen paddle":"queen", "Beach parasols":"beach"}
@@ -32,6 +32,7 @@ func register(city: Node3D) -> void:
 			owner = title.trim_prefix("Lease ")
 			leases[owner] = building
 			baseline[building] = building.position
+		_paint(building,1.0)
 		var box := building.global_transform * building.get_aabb()
 		# Survey-wide ground and street-furniture batches have no building volume.
 		# The elevated railway and cranes are individually addressable spans.
@@ -44,7 +45,6 @@ func register(city: Node3D) -> void:
 			if not venue_meshes.has(owner):
 				venue_meshes[owner] = []
 			venue_meshes[owner].append(building)
-		_paint(building,1.0)
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
@@ -81,13 +81,7 @@ func _paint(item: MeshInstance3D, opacity: float) -> void:
 			item.set_surface_override_material(surface,null)
 		else:
 			if not overview_materials.has(original):
-				var mat := ShaderMaterial.new()
-				mat.shader = OVERVIEW
-				if original.albedo_texture:
-					mat.set_shader_parameter("facade",original.albedo_texture)
-				mat.set_shader_parameter("luminous",original.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
-				mat.set_shader_parameter("survey_scale",maxf(0,overview_amount))
-				overview_materials[original] = mat
+				overview_materials[original] = Palette.surface(original,maxf(0,overview_amount))
 			item.set_surface_override_material(surface,overview_materials[original])
 
 func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vector3) -> void:

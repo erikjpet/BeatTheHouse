@@ -1,7 +1,7 @@
 @tool
 extends EditorScenePostImport
 
-const OVERVIEW := preload("res://scripts/ui/city/city_overview.gdshader")
+const Palette := preload("res://scripts/ui/city/city_palette.gd")
 
 # The glTF embeds PNGs. Godot imports their full-size images, even when the
 # glTF sampler requests mipmaps. Store one prefiltered pyramid per city atlas.
@@ -62,13 +62,7 @@ func _post_import(scene: Node) -> Object:
 				if not original:
 					continue
 				if not materials.has(original):
-					var mat := ShaderMaterial.new()
-					mat.shader = OVERVIEW
-					mat.set_shader_parameter("survey_scale",0.85)
-					mat.set_shader_parameter("luminous",original.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
-					if original.albedo_texture:
-						mat.set_shader_parameter("facade",original.albedo_texture)
-					materials[original] = mat
+					materials[original] = Palette.surface(original,0.85)
 				mesh.surface_set_material(i,materials[original])
 			distant_meshes[source] = mesh
 		var batch := MultiMesh.new()
