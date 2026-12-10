@@ -646,6 +646,28 @@ func _check_roadside_map_scout(app) -> String:
 		await process_frame
 	if not city._active_city():
 		return "The motel scout requires the playable city."
+	if city.night_mix != 0.0 or city.snapshot.clock_minute_of_day != app.run_state.game_minute_of_day():
+		return "The city did not open in the starting daytime palette."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(7 * 60)
+	if not app.open_world_map() or not is_equal_approx(city.night_mix, 0.5):
+		return "Reopening travel at 19:00 did not pick up dusk from the run clock."
+	city.zoom_map(9)
+	city._settle_camera()
+	if not is_equal_approx(city.night_mix, 0.5):
+		return "Zooming in changed the dusk palette."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(6 * 60)
+	if not app.open_world_map() or city.night_mix != 1.0:
+		return "The city did not stay in its night palette across midnight."
+	city.zoom_map(-12)
+	city._settle_camera()
+	if city.night_mix != 1.0:
+		return "Zooming out changed the night palette."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(6 * 60)
+	if not app.open_world_map() or not is_equal_approx(city.night_mix, 0.5):
+		return "The city did not pick up dawn on the following day."
 	city.zoom_map(3)
 	app.close_world_map()
 	if not app.open_world_map() or not city.overview_active:

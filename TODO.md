@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Tie the city palette to the run clock at every zoom level, including travel through dawn and dusk.
+
 - [x] Give the city overview a midnight-blue and violet palette with bright neon accents.
 
 - [x] Vary outer-district building silhouettes and separate repeating designs across neighboring blocks.

@@ -62,7 +62,7 @@ func _post_import(scene: Node) -> Object:
 				if not original:
 					continue
 				if not materials.has(original):
-					materials[original] = Palette.surface(original,0.85)
+					materials[original] = Palette.surface(original)
 				mesh.surface_set_material(i,materials[original])
 			distant_meshes[source] = mesh
 		var batch := MultiMesh.new()

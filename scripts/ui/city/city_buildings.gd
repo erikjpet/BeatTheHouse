@@ -14,10 +14,8 @@ var venue_meshes := {}
 var active_venues := {}
 var highlighted := {}
 var faded := {}
-var ghost_materials := {}
-var overview_materials := {}
+var surface_variants := {}
 var venue_light := ShaderMaterial.new()
-var overview_amount := -1.0
 
 func register(city: Node3D) -> void:
 	venue_light.shader = SELECTED
@@ -54,35 +52,20 @@ func place(survey: RefCounted) -> void:
 	for i in buildings.size():
 		bounds[i] = buildings[i].global_transform * buildings[i].get_aabb()
 
-func set_overview(amount: float) -> void:
-	if absf(amount-overview_amount) < 0.01:
-		return
-	overview_amount = amount
-	for mat: ShaderMaterial in overview_materials.values():
-		mat.set_shader_parameter("survey_scale",amount)
-
 func _paint(item: MeshInstance3D, opacity: float) -> void:
+	var venue := active_venues.has(owners.get(item, ""))
+	# Stops and translucent blockers share the city lighting while retaining their contrast.
+	var style := Vector2(opacity, 1.0 if venue else 0.0)
+	if not surface_variants.has(style):
+		surface_variants[style] = {}
+	var materials: Dictionary = surface_variants[style]
 	for surface in item.mesh.get_surface_count():
 		var original := item.mesh.surface_get_material(surface) as BaseMaterial3D
 		if original == null:
 			continue
-		if opacity < 1.0:
-			if not ghost_materials.has(opacity):
-				ghost_materials[opacity] = {}
-			var variants: Dictionary = ghost_materials[opacity]
-			if not variants.has(original):
-				var translucent := original.duplicate() as BaseMaterial3D
-				translucent.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				translucent.albedo_color.a = opacity
-				translucent.cull_mode = BaseMaterial3D.CULL_BACK
-				variants[original] = translucent
-			item.set_surface_override_material(surface,variants[original])
-		elif active_venues.has(owners.get(item,"")):
-			item.set_surface_override_material(surface,null)
-		else:
-			if not overview_materials.has(original):
-				overview_materials[original] = Palette.surface(original,maxf(0,overview_amount))
-			item.set_surface_override_material(surface,overview_materials[original])
+		if not materials.has(original):
+			materials[original] = Palette.surface(original, opacity, venue)
+		item.set_surface_override_material(surface, materials[original])
 
 func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vector3) -> void:
 	var selected_venue: String = survey.venue(selected)
@@ -116,8 +99,7 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 	for venue: String in venue_meshes:
 		if previous_venues.has(venue) != active_venues.has(venue):
 			for item: MeshInstance3D in venue_meshes[venue]:
-				if not faded.has(item):
-					_paint(item,1.0)
+				_paint(item, faded.get(item, 1.0))
 
 	var next := {}
 	for i in buildings.size():

@@ -40,6 +40,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		return snapshot
 	var enriched = snapshot.duplicate(true)
 	enriched["city_seed"] = host.run_state.seed_value
+	enriched["clock_minute_of_day"] = host.run_state.game_minute_of_day()
 	enriched["reduce_motion"] = host._reduce_motion_enabled()
 	var current_id = host.run_state.current_world_node_id()
 	var target_ids = host._travel_target_ids()

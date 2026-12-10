@@ -4557,6 +4557,7 @@ func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
 	var source_archetype := str(run_state.current_environment.get("archetype_id", ""))
 	return {
 		"origin_archetype_id": source_archetype,
+		"departed_game_clock_minutes": run_state.game_clock_minutes,
 		"presentation_key": TravelJourneyReceiptScript.PRESENTATION_KEY if source_archetype == "back_alley" and archetype == "bar" else TravelJourneyReceiptScript.STANDARD_PRESENTATION_KEY,
 		"travel_method_kind": method, "travel_method_label": WorldMapScript.travel_method_label(method),
 		"base_minutes": int(choice.get("travel_minutes", 0)), "quoted_departure_fare": int(choice.get("cost", 0)),

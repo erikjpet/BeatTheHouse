@@ -1,6 +1,7 @@
 extends "res://scripts/ui/world_map_canvas.gd"
 
 const Survey := preload("res://scripts/ui/city/street_survey.gd")
+const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
 const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
 const TravelMarker := preload("res://scripts/ui/city/travel_marker.gd")
@@ -20,6 +21,10 @@ var buildings := Buildings.new()
 var city_view := SubViewport.new()
 var city_surface := CanvasTexture.new()
 var camera := Camera3D.new()
+var key_light := DirectionalLight3D.new()
+var night_mix := -1.0
+var trip_departure_minute := 0
+var trip_arrival_minute := 0
 var street := StreetRoute.new()
 var rider := TravelMarker.new()
 var city: Node3D
@@ -79,15 +84,9 @@ func _ready() -> void:
 	city_surface.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0e122b")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#ada9dd")
-	env.ambient_light_energy = .67
 	city_view.world_3d.environment = env
-	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-52,-36,0)
-	key_light.light_color = Color("#c8d8ff")
-	key_light.light_energy = .77
 	city_view.add_child(key_light)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.near = 1
@@ -98,6 +97,19 @@ func _ready() -> void:
 	city_view.add_child(rider)
 	rider.hide()
 	resized.connect(_on_city_resize)
+
+func _light_city(clock_minutes: float) -> void:
+	var amount := Palette.night_mix(clock_minutes)
+	if is_equal_approx(amount, night_mix):
+		return
+	night_mix = amount
+	RenderingServer.global_shader_parameter_set("city_night_mix", amount)
+	var env := city_view.world_3d.environment
+	env.background_color = Color("#292634").lerp(Color("#0e122b"), amount)
+	env.ambient_light_color = Color("#dbced1").lerp(Color("#ada9dd"), amount)
+	env.ambient_light_energy = lerpf(0.73, 0.67, amount)
+	key_light.light_color = Color("#fff1df").lerp(Color("#c8d8ff"), amount)
+	key_light.light_energy = lerpf(0.85, 0.77, amount)
 
 func set_map_snapshot(value: Dictionary) -> void:
 	city_enabled = value.has("city_seed")
@@ -197,6 +209,7 @@ func address_for_node(node_id: String) -> String:
 func _apply_snapshot() -> void:
 	if not _active_city() or trip_elapsed >= 0:
 		return
+	_light_city(snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
 	var origin := str(snapshot.get("current_node_id",""))
 	var selected := str(snapshot.get("selected_node_id",""))
 	var node: Dictionary = nodes_by_id_cache.get(selected,{})
@@ -451,9 +464,6 @@ func _update_camera() -> void:
 	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
 	camera.transform = Transform3D(axes,rendered+axes.z*distance)
 	camera.size = span
-	# At shallow pitch the entire survey fits at a smaller camera size.
-	# Use the usable zoom range so its outer end always settles into the overview.
-	buildings.set_overview(smoothstep(minf(85.0,limit*0.5),minf(200.0,limit),span))
 	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
 		_refresh_reveal()
 	_rebuild_node_screen_position_cache()
@@ -587,6 +597,8 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	browse_span = span
 	last_selection = to
 	_refresh_reveal()
+	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
+	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
 	trip_elapsed = 0
 	start_center = center
 	var previous_height := maxi(1,city_view.size.y)
@@ -602,6 +614,7 @@ func advance_ride(delta: float) -> bool:
 		return false
 	trip_elapsed += maxf(0,delta)
 	var t := clampf(trip_elapsed/trip_duration,0,1)
+	_light_city(lerpf(trip_departure_minute, trip_arrival_minute, t))
 	var length := street.path.get_baked_length()
 	var d := length*smoothstep(0,1,t)
 	var p := street.path.sample_baked(d)
