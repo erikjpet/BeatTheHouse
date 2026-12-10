@@ -18,6 +18,7 @@ const MODEL := "res://assets/city/night_city.glb"
 var survey := Survey.new()
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
+var city_surface := CanvasTexture.new()
 var camera := Camera3D.new()
 var street := StreetRoute.new()
 var rider := TravelMarker.new()
@@ -70,8 +71,11 @@ func _ready() -> void:
 	super()
 	city_view.world_3d = World3D.new()
 	city_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	city_view.msaa_3d = Viewport.MSAA_4X
 	city_view.handle_input_locally = false
 	add_child(city_view)
+	city_surface.diffuse_texture = city_view.get_texture()
+	city_surface.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#141622")
@@ -423,7 +427,13 @@ func _update_camera() -> void:
 	center = _bounded_center(center,span,axes)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
 	camera.far = maxf(2500.0,distance*2.0+300.0)
-	camera.transform = Transform3D(axes,center+axes.z*distance)
+	# Anchor the orthographic sample lattice to the city. Keep the logical camera
+	# continuous so slow drags accumulate and rotation/zoom never discard input.
+	var pixel := span / maxf(1.0,city_view.size.y)
+	var u := center.dot(axes.x)
+	var v := center.dot(axes.y)
+	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
+	camera.transform = Transform3D(axes,rendered+axes.z*distance)
 	camera.size = span
 	# At shallow pitch the entire survey fits at a smaller camera size.
 	# Use the usable zoom range so its outer end always settles into the overview.
@@ -470,7 +480,7 @@ func _draw() -> void:
 		else:
 			super()
 		return
-	draw_texture_rect(city_view.get_texture(),Rect2(Vector2.ZERO,size),false)
+	draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
 	_draw_nodes()
 	_draw_courier_header()
 	_draw_sweep_marker()
@@ -566,7 +576,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
 	rider.show()
 	advance_ride(0)
-	return city_view.get_texture()
+	return city_surface
 
 func advance_ride(delta: float) -> bool:
 	if trip_elapsed < 0:

@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Stabilize building and road detail while dragging the zoomed-out city map.
+
 - [x] Build out the neighborhoods and working harbor surrounding the playable city.
 
 - [x] Fit all revealed stops, including the motel, on map entry and make room for their buildings and markers at the city edges.

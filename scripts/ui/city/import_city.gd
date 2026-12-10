@@ -3,13 +3,46 @@ extends EditorScenePostImport
 
 const OVERVIEW := preload("res://scripts/ui/city/city_overview.gdshader")
 
+# The glTF embeds PNGs. Godot imports their full-size images, even when the
+# glTF sampler requests mipmaps. Store one prefiltered pyramid per city atlas.
+func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
+	var original := material.albedo_texture
+	if not original:
+		return
+	if not textures.has(original):
+		var img := original.get_image()
+		if not img:
+			return
+		if img.is_compressed() and img.decompress() != OK:
+			return
+		if not img.has_mipmaps() and img.generate_mipmaps() != OK:
+			return
+		var filtered := ImageTexture.create_from_image(img)
+		filtered.resource_name = original.resource_name
+		textures[original] = filtered
+	material.albedo_texture = textures[original]
+	if material.texture_filter in [BaseMaterial3D.TEXTURE_FILTER_NEAREST,BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS]:
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+	else:
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
 # glTF keeps individually placed models for art tools. Only the far scenery is
 # batched on import. Buildings near playable stops still participate in reveal.
 func _post_import(scene: Node) -> Object:
 	var chunks := {}
 	var distant_meshes := {}
 	var materials := {}
+	var textures := {}
+	var prepared_meshes := {}
+	var prepared_materials := {}
 	for item: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
+		if item.mesh and not prepared_meshes.has(item.mesh):
+			for surface in item.mesh.get_surface_count():
+				var source := item.mesh.surface_get_material(surface) as BaseMaterial3D
+				if source and not prepared_materials.has(source):
+					prepare_material(source,textures)
+					prepared_materials[source] = true
+			prepared_meshes[item.mesh] = true
 		var extras: Dictionary = item.get_meta("extras",{})
 		if not extras.has("ward_chunk"):
 			continue
