@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Fit all revealed stops, including the motel, on map entry and make room for their buildings and markers at the city edges.
+
 - [x] Frame the selected building from entrance to roof and subdue inactive storefronts in the city overview.
 
 - [x] Stabilize the city camera, contain the view within the survey, simplify distant detail and reveal destination buildings.

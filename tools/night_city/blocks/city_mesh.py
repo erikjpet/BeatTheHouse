@@ -32,6 +32,8 @@ class Scene:
     def face(self,p,col,mat='Paint',uv=None,n=None):
         if n is None:
             a,b,c=np.asarray(p[:3]);n=np.cross(b-a,c-a);n=n/(np.linalg.norm(n) or 1)
+        if mat=='Outer estuary':
+            uv=[(x/64,z/64) for x,y,z in p]
         if mat=='Paint':
             # Tile at a fixed physical pitch on roofs and along each wall tangent.
             from night_plan import PLAY_SCALE

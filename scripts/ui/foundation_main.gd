@@ -760,6 +760,7 @@ var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
 var city_view_menu: MenuButton
+var city_overview_button: Button
 var world_map_title_label: Label
 var world_map_detail_popup: PanelContainer
 var world_map_detail_label: Label
@@ -4360,6 +4361,8 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	_sync_coach_focus_visibility()
 	_request_world_map_button_relayout()
 	_refresh()
+	if world_map_nodes_layer.has_method("show_all_stops"):
+		world_map_nodes_layer.show_all_stops(false)
 	if modal_focus_scope != null and world_map_overlay != null:
 		var map_controls := _world_map_focus_controls()
 		var initial_focus: Control = map_controls[0] if not map_controls.is_empty() else world_map_close_button
@@ -4411,6 +4414,7 @@ func _world_map_focus_controls() -> Array[Control]:
 	if world_map_overlay_controller == null or not world_map_overlay_controller.has_method("focus_controls"):
 		return controls
 	if is_instance_valid(city_view_menu) and city_view_menu.is_visible_in_tree():
+		controls.append(city_overview_button)
 		controls.append(city_view_menu)
 	for value in world_map_overlay_controller.call("focus_controls"):
 		var control := value as Control
@@ -12369,6 +12373,11 @@ func _build_world_map_overlay() -> void:
 	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_set_control_font_color(world_map_title_label, VisualStyle.YELLOW)
 	header.add_child(world_map_title_label)
+	city_overview_button = _button("All stops", func():
+		_clear_world_map_selection()
+		world_map_nodes_layer.show_all_stops())
+	city_overview_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header.add_child(city_overview_button)
 	city_view_menu = MenuButton.new()
 	city_view_menu.text = "View"
 	city_view_menu.tooltip_text = "City camera"
@@ -25976,6 +25985,7 @@ func _refresh_world_map_overlay() -> void:
 		world_map_snapshot_cache_key = ""
 		snapshot = _world_map_snapshot()
 	city_view_menu.visible = snapshot.has("city_seed")
+	city_overview_button.visible = city_view_menu.visible
 	world_map_overlay_controller.sync_canvas_snapshot(snapshot, world_map_snapshot_cache_key)
 	_sync_world_map_overlay_controller_to_host()
 	world_map_overlay_controller.sync_node_buttons(snapshot)

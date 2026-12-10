@@ -113,7 +113,12 @@ def ground(data,network,footprints):
         if typ not in ('water','sand','landscape'):continue
         poly(geom,'#113750' if typ=='water' else '#ab8e7f' if typ=='sand' else '#36524b')
         if typ=='water':
-            for part in parts(geom):stroke(part.exterior.coords,'#407187',1.4)
+            from shapely.geometry import box
+            cut = box(*network['bounds']).boundary.buffer(.1)
+            for part in parts(geom):
+                coast = part.exterior.difference(cut)
+                for bank in getattr(coast,'geoms',[coast]):
+                    if not bank.is_empty:stroke(bank.coords,'#407187',1.4)
             r=random.Random(name);x0,y0,x1,y1=geom.bounds
             for _ in range(800):
                 x=r.uniform(x0,x1);z=r.uniform(y0,y1)

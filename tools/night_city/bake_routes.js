@@ -161,4 +161,4 @@ for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
   trips[a.id+'/'+b.id] = tripsByMode;
 }
 fs.writeFileSync(process.argv[2], JSON.stringify({sites, groups:model.leaseGroups, meters:model.metersPerUnit,
-  bounds:model.bounds, rail:model.rail, segments,trips}));
+  bounds:model.bounds, terrainBounds:model.terrainBounds, rail:model.rail, segments,trips}));

@@ -47,7 +47,7 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
-			failure = _check_roadside_map_scout(app)
+			failure = await _check_roadside_map_scout(app)
 		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
 		if failure.is_empty():
@@ -640,6 +640,19 @@ func _check_roadside_map_scout(app) -> String:
 	for line in scout_lines:
 		if not str(line) in app.world_map_detail_label.text:
 			return "The selected map stop omitted part of its full scout."
+	var city = app.world_map_nodes_layer
+	var load_deadline := Time.get_ticks_msec()+20000
+	while city.loading and Time.get_ticks_msec() < load_deadline:
+		await process_frame
+	if not city._active_city():
+		return "The motel scout requires the playable city."
+	city.zoom_map(3)
+	app.close_world_map()
+	if not app.open_world_map() or not city.overview_active:
+		return "Reopening Travel kept the previous inspection crop."
+	for id in city.nodes_by_id_cache:
+		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
+			return "The overview omitted a revealed stop: %s." % id
 	app.close_world_map()
 	return ""
 

@@ -312,7 +312,8 @@ def compact_network(net):
     k=PLAY_SCALE;ox=600*(1-k);oz=400*(1-k)
     def point(p):return [round(ox+k*p[0],5),round(oz+k*p[1],5)]
     def line(coords):return [point(p) for p in coords]
-    bounds=net['bounds'];net['bounds']=point(bounds[:2])+point(bounds[2:])
+    for key in ('bounds','terrainBounds'):
+        bounds=net[key];net[key]=point(bounds[:2])+point(bounds[2:])
     for key in ('nodes','rail','bus','gangway'):net[key]=line(net[key])
     for e in net['edges']:
         e['p']=line(e['p'])

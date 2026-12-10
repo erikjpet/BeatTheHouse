@@ -12,6 +12,7 @@ from city_mesh import Scene
 from city_surfaces import facade, ground, lettering, SIGNS
 from night_architecture import architecture, Lot
 from night_edges import build_edges
+from city_outskirts import build_outskirts
 from night_frontages import venue, waterfront, STORE_SIGNS
 from night_streetwalls import build_neighborhoods
 from street_courts import fill_courts
@@ -88,13 +89,11 @@ data['footprints']=s.footprints
 net['blockFrontages']=dress_blocks(s,data,net)
 net['civicSites']=[{k:b[k] for k in ('name','style','at','color')} for b in blocks]
 
-# A finished embankment makes the city's edge legible at the overview zoom.
+build_outskirts(s,net,data)
 xmin,zmin,xmax,zmax=net['bounds']
 s.layer='Survey terrain'
 s.image('Ground',ground(data,net,data['footprints']))
 s.face([(xmin,-.10,zmin),(xmin,-.10,zmax),(xmax,-.10,zmax),(xmax,-.10,zmin)],'#ffffff','Ground',[(0,0),(0,1),(1,1),(1,0)],(0,1,0))
-for (x,z),(u,v) in zip([(xmin,zmin),(xmax,zmin),(xmax,zmax),(xmin,zmax)],[(xmax,zmin),(xmax,zmax),(xmin,zmax),(xmin,zmin)]):
-    s.face([(x,-4,z),(x,-.1,z),(u,-.1,v),(u,-4,v)],'#232a3c')
 # Connect visible shoreline furniture to the actual basin contour.
 for water,name,kind in data['water_landscape']:
     if kind!='water':continue
@@ -110,6 +109,6 @@ plan_scale,origin=compact_network(net)
 assets=OUTPUT/'assets/city'
 assets.mkdir(parents=True,exist_ok=True)
 (assets/'night_city.glb').write_bytes(s.glb(net['metersPerUnit'],plan_scale,origin))
-network={k:net[k] for k in ('venues','leases','leaseGroups','nodes','edges','bus','metersPerUnit','bounds','rail','alleys')}
+network={k:net[k] for k in ('venues','leases','leaseGroups','nodes','edges','bus','metersPerUnit','bounds','terrainBounds','rail','alleys')}
 network['survey']={'bus_service':net['survey']['bus_service']}
 subprocess.run(['node',str(PLAN/'bake_routes.js'),str(OUTPUT/'data/city_streets.json')],input=json.dumps(network),text=True,check=True)
