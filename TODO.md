@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Vary outer-district building silhouettes and separate repeating designs across neighboring blocks.
+
 - [x] Show reachable street routes in amber, highlight the selected trip in blue, and correct GPS detours.
 
 - [x] Stabilize building and road detail while dragging the zoomed-out city map.

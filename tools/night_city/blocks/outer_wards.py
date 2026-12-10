@@ -8,6 +8,7 @@ from shapely.geometry import Point, Polygon, box
 from city_mesh import Scene, parts, rect
 from skyline import draw_tower
 from street_trades import STREETS, storefront
+from ward_buildings import BUILDINGS, building_model, pitched_roof
 
 
 def tree(s, x, z, size):
@@ -21,17 +22,33 @@ NEIGHBORS = {'loop':('lantern','stoop','iron'),'lantern':('stoop','loop','malt')
              'malt':('iron','stoop','lantern'),'iron':('malt','quay','loop')}
 
 
+# Narrow terraces, a double shop, a corner anchor and four small stalls.
+FRONTAGES = ((10,7,11),(13,15),(6,10,12),(9,12,7),
+             (17,9),(7,18),(5.8,7.2,6.4,6.2),(12,5.8,8.2))
+USES = {'loop':('picture house','parking decks','court flats','covered market','sky inn'),
+        'lantern':('covered market','public baths','picture house','court flats','sky inn'),
+        'malt':('grain elevator','court flats','covered market','public baths'),
+        'quay':('boat shed','covered market','grain elevator','public baths'),
+        'stoop':('court flats','public baths','picture house','covered market'),
+        'iron':('grain elevator','parking decks','boat shed','court flats')}
+
+
 def shop_row(style, variant, detailed):
     """Model a 32 by 18 metre lot facing local +Z, including its front walk."""
     s = Scene()
     rng = random.Random(131*list(STREETS).index(style)+variant)
     s.box(0,.012,0,32,.10,18,'#807779')
-    widths = ((10,7,11),(13,15),(6,10,12),(9,12,7))[variant]
+    widths = FRONTAGES[variant]
     x = -15.3
     for i, width in enumerate(widths):
         depth = rng.uniform(10.5,14.4)
         front = 5.5-rng.uniform(0,1.3)
+        if variant>=4:
+            front = 6.1 - (2.45 if i==1 else .6)
+            depth = min(front+8.0,rng.uniform(9.0,15.0))
         shape = rect(x+width/2,front-depth/2,width,depth)
+        if variant>=4 and width>9:
+            shape = shape.difference(box(x-.1,front-depth-.1,x+width*.38,front-depth*.55))
         bay = variant*3+i
         trade = NEIGHBORS[style][variant%3] if i == variant%len(widths) else style
         wall, light, roof, material, _ = STREETS[trade]
@@ -41,7 +58,12 @@ def shop_row(style, variant, detailed):
             high = {'lantern':29,'loop':36,'iron':19,'malt':14,'stoop':13,'quay':11}[trade]
             h = rng.uniform(high*.48,high)
             s.extrude(shape,.1,h,'#ddd5cd',roof,material,2.65)
-            s.box(x+width/2,h,front-depth*.48,width*.62,2,depth*.46,roof)
+            if variant in (2,5,7):
+                pitched_roof(s,x+width*.58,front-depth*.43,width*.66,depth*.54,h,2.1,roof)
+            elif variant in (1,6):
+                s.pole(x+width*.66,front-depth*.38,h,2.1,min(1.9,width*.2),'#92918c',sides=8)
+            else:
+                s.box(x+width/2,h,front-depth*.48,width*.62,2,depth*.46,roof)
             s.box(x+width/2,2.9,front+.58,width*.85,.43,1.35,wall)
             s.box(x+width*.65,3.25,front+1.1,width*.36,.22,.28,light,mat='Neon')
         x += width+rng.uniform(.8,1.55)
@@ -173,7 +195,7 @@ COURTS = ('machine hall','glasshouse','concourse')
 
 def models(scene):
     for style in STREETS:
-        for variant in range(4):
+        for variant in range(len(FRONTAGES)):
             for detailed in (False, True):
                 name = f'Ward {style} {variant} '+('frontage' if detailed else 'skyline')
                 scene.share_model(name,shop_row(style,variant,detailed))
@@ -181,6 +203,9 @@ def models(scene):
         model = Scene()
         draw_tower(model,0,0,24,15,0,-1,(52,64,72,58,44,55,69,58,81)[i],form,2*i+1,14311+i,Polygon())
         scene.share_model('Ward tower '+form,model)
+    for kind in BUILDINGS:
+        for v in range(3):
+            scene.share_model(f'Ward {kind} {v}',building_model(kind,v))
     for name in CIVIC_SITES:
         scene.share_model(name,civic_site(name))
     for kind in COURTS:
@@ -223,9 +248,52 @@ def aligned_lots(block):
             yield (x*c-z*s,x*s+z*c,angle+(math.pi if row<nz/2 else 0),width,depth)
 
 
+class NeighborhoodPalette:
+    """Keep copies and similar silhouettes apart, including across street corners."""
+    def __init__(self):
+        self.cells = {}
+        self.rng = random.Random(200719)
+
+    def choose(self, x, z, preferred, alternatives, gap=84):
+        cx,cz = math.floor(x/84),math.floor(z/84)
+        radius = math.ceil(gap/84)
+        nearby = {}
+        families = {}
+        for i in range(cx-radius,cx+radius+1):
+            for j in range(cz-radius,cz+radius+1):
+                for px,pz,name,family in self.cells.get((i,j),()):
+                    distance = math.hypot(px-x,pz-z)
+                    nearby[name] = min(nearby.get(name,gap),distance)
+                    families[family] = min(families.get(family,gap),distance)
+
+        def spacing(option):
+            name,family = option
+            return min(1,nearby.get(name,gap)/gap,families.get(family,gap)/(gap*.43))
+
+        for pool in (preferred,alternatives):
+            clear = [option for option in pool if spacing(option)>=1]
+            if clear:
+                chosen = self.rng.choice(clear)
+                break
+        else:
+            chosen = max(preferred+alternatives,key=lambda o:(spacing(o),self.rng.random()))
+        self.cells.setdefault((cx,cz),[]).append((x,z,*chosen))
+        return chosen[0]
+
+
+def row_options(trade, detailed):
+    suffix = 'frontage' if detailed else 'skyline'
+    return [(f'Ward {trade} {i} {suffix}',trade+' row') for i in range(len(FRONTAGES))]
+
+
+def building_options(style):
+    return [(f'Ward {kind} {v}',kind) for kind in USES[style] for v in range(3)]
+
+
 def populate_wards(scene, parcels, core, sea):
     models(scene)
     rng = random.Random(71211)
+    palette = NeighborhoodPalette()
     blocks = [(p,list(aligned_lots(p))) for p in sorted(parts(parcels),key=lambda p:(p.bounds[1],p.bounds[0])) if p.area>=65]
     sites = [(x,z) for _,lots in blocks for x,z,_,w,d in lots if w>=23 and d>=13]
     civic = {}
@@ -254,19 +322,31 @@ def populate_wards(scene, parcels, core, sea):
                 sx = sz = min(1.17,w/31,d/17)
                 height = 46
             elif w>20 and d>13 and not tower_used and coast>35 and rng.random()<hub*.43:
-                name = 'Ward tower '+rng.choice(FORMS)
+                form = rng.choice(FORMS)
+                name = palette.choose(x,z,[('Ward tower '+form,form)],
+                                      [('Ward tower '+other,other) for other in FORMS],165)
                 sx = sz = min(1.12,w/26,d/17)
                 tower_used = True
                 height = 90
             elif w>20 and d>11 and rng.random()<(.13 if style in ('iron','malt','quay') else .07):
                 kind = {'iron':'machine hall','malt':'machine hall','quay':'concourse',
                         'stoop':'glasshouse','lantern':'concourse','loop':'glasshouse'}[style]
-                name = 'Ward '+kind
+                name = palette.choose(x,z,[('Ward '+kind,kind)],building_options(style),110)
                 sx,sz = w/32,d/18
-                height = 14
+                height = 43
             else:
                 trade = rng.choice(NEIGHBORS[style]) if rng.random()<.26 else style
-                name = f'Ward {trade} {rng.randrange(4)} '+('frontage' if detailed else 'skyline')
+                bay = rng.randrange(4)
+                rows = row_options(trade,detailed)
+                compounds = building_options(style)
+                if w >= 19 and d >= 10 and palette.rng.random() < .43:
+                    name = palette.choose(x,z,compounds,rows)
+                else:
+                    related = [o for neighbor in NEIGHBORS[trade] for o in row_options(neighbor,detailed)]
+                    alternate = rows+related
+                    if w>=19 and d>=10:
+                        alternate += compounds
+                    name = palette.choose(x,z,[rows[bay],rows[bay+4]],alternate)
                 sx,sz = w/32,d/18
                 height = 58
             # Near buildings remain individually addressable by the venue reveal.
