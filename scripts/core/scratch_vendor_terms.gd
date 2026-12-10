@@ -39,6 +39,10 @@ static func delivery(run: RunState, boundary: int) -> bool:
 	# Use the same roll table as the vending motor.
 	return int(rng.randi_range(0, 99)) >= DRY_PERCENT
 
+static func needs_unvisited_gas_tick(run: RunState) -> bool:
+	return run.narrative_flags.has(UNVISITED) or trip(run) >= 0
+
+
 static func trip(run: RunState) -> int:
 	if run == null or run.is_tutorial_run(): return -1
 	var now := run.game_clock_minutes

@@ -77,6 +77,7 @@ var perf_draw_frame_usec_samples: Array = []
 var perf_draw_frame_total_count := 0
 var perf_patch_redraw_requests := 0
 var perf_reduced_motion_measurement_redraw_requests := 0
+var surface_label_font: Font
 var surface_label_fit_cache: Dictionary = {}
 var surface_text_protected_rects: Array = []
 var hit_region_group_cache: Dictionary = {}
@@ -1003,22 +1004,19 @@ func surface_native_action_selected(action: String) -> bool:
 
 func surface_label(text: String, pos: Vector2, font_size: int, color: Color) -> void:
 	_register_surface_text_rect(text, pos, font_size)
-	# Animated tables redraw dozens of labels at production cadence. Resolve the
-	# themed font once per label instead of repeating the theme lookup for its
-	# shadow and foreground command.
-	var font := get_theme_default_font()
+	var font := _surface_label_font()
 	draw_string(font, pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.0, 0.0, 0.62))
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func surface_label_plain(text: String, pos: Vector2, font_size: int, color: Color) -> void:
 	_register_surface_text_rect(text, pos, font_size)
-	draw_string(get_theme_default_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_string(_surface_label_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func surface_label_centered(text: String, rect: Rect2, font_size: int, color: Color) -> void:
 	_register_surface_text_panel_rect(rect)
-	var font := get_theme_default_font()
+	var font := _surface_label_font()
 	var fitted_size := _centered_label_fit_size(font, text, rect, font_size)
 	var ascent := font.get_ascent(fitted_size)
 	var descent := font.get_descent(fitted_size)
@@ -1030,7 +1028,7 @@ func surface_label_centered(text: String, rect: Rect2, font_size: int, color: Co
 
 func surface_label_centered_plain(text: String, rect: Rect2, font_size: int, color: Color) -> void:
 	_register_surface_text_panel_rect(rect)
-	var font := get_theme_default_font()
+	var font := _surface_label_font()
 	var fitted_size := _centered_label_fit_size(font, text, rect, font_size)
 	var ascent := font.get_ascent(fitted_size)
 	var descent := font.get_descent(fitted_size)
@@ -1042,15 +1040,21 @@ func surface_label_centered_plain(text: String, rect: Rect2, font_size: int, col
 # already short and size-bounded by the renderer, so avoid general-purpose text
 # fitting, shadow, and protected-UI bookkeeping on this hot path.
 func surface_reel_symbol_label(text: String, rect: Rect2, font_size: int, color: Color) -> void:
-	var font := get_theme_default_font()
+	var font := _surface_label_font()
 	var ascent := font.get_ascent(font_size)
 	var descent := font.get_descent(font_size)
 	var baseline_y := rect.position.y + (rect.size.y - ascent - descent) * 0.5 + ascent
 	draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 
 
+func _surface_label_font() -> Font:
+	if surface_label_font == null:
+		surface_label_font = get_theme_default_font()
+	return surface_label_font
+
+
 func _centered_label_fit_size(font: Font, text: String, rect: Rect2, font_size: int) -> int:
-	var cache_key := "%s|%.1f|%.1f|%d" % [text, rect.size.x, rect.size.y, font_size]
+	var cache_key := [text, rect.size, font_size]
 	if surface_label_fit_cache.has(cache_key):
 		return int(surface_label_fit_cache.get(cache_key, font_size))
 	var fitted_size := maxi(1, font_size)
@@ -1060,8 +1064,8 @@ func _centered_label_fit_size(font: Font, text: String, rect: Rect2, font_size: 
 		if text_size.x <= rect.size.x and line_height <= rect.size.y:
 			break
 		fitted_size -= 1
-	if surface_label_fit_cache.size() > 512:
-		surface_label_fit_cache.clear()
+	if surface_label_fit_cache.size() >= 512:
+		surface_label_fit_cache.erase(surface_label_fit_cache.keys()[0])
 	surface_label_fit_cache[cache_key] = fitted_size
 	return fitted_size
 
@@ -1375,7 +1379,10 @@ func _clear_captured_surface_pointer_state() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_FOCUS_EXIT:
+	if what == NOTIFICATION_THEME_CHANGED:
+		surface_label_font = null
+		surface_label_fit_cache.clear()
+	elif what == NOTIFICATION_FOCUS_EXIT:
 		_cancel_captured_surface_pointer()
 	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready():
 		if is_visible_in_tree():

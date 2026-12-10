@@ -344,6 +344,39 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	return spec
 
 
+func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
+	var table := _peek_table_state(environment)
+	var last_roll := _dict(table.get("last_roll", {}))
+	var published_roll := _dict(current_surface_state.get("last_roll", {}))
+	var started := int(last_roll.get("resolved_at_msec", 0))
+	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
+	var duration := _roll_duration(environment)
+	if str(current_surface_state.get("phase", "")) != "rolling" \
+			or started <= 0 or now_msec < started or now_msec >= started + duration \
+			or int(published_roll.get("resolved_at_msec", 0)) != started \
+			or str(published_roll.get("animation_id", "")) != str(last_roll.get("animation_id", "")):
+		# Rebuild at the motion boundary. This re-enables wagers and publishes
+		# the unlocked payout and practice controls from the committed roll.
+		return surface_state(run_state, environment, ui_state)
+	var phase := _presentation_phase(last_roll, now_msec, duration, false)
+	var patch := {
+		"surface_time_msec": now_msec,
+		"surface_presentation_time_msec": int(ui_state.get("surface_presentation_time_msec", now_msec)),
+	}
+	# The already-published channel drives the dice and stickperson. Only the
+	# named animation phase changes inside its active window.
+	if phase != str(current_surface_state.get("ritual_phase", "")):
+		patch["ritual_phase"] = phase
+		patch["ritual_scene_objects"] = _ritual_scene_objects(table, _is_street_table(table, environment), phase)
+	var practice := _dict(current_surface_state.get("craps_table_practice", {}))
+	var heat := run_state.suspicion_level() if run_state != null else 0
+	if not practice.is_empty() and int(practice.get("heat", 0)) != heat:
+		var updated_practice := practice.duplicate(false)
+		updated_practice["heat"] = heat
+		patch["craps_table_practice"] = updated_practice
+	return patch
+
+
 func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	if str(state.get("craps_variant", "")) == "street_craps":
 		return _draw_street_surface(surface, state)

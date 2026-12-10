@@ -131,6 +131,24 @@ const OBJECT_INFO_MIN_WIDTH := 148.0
 const OBJECT_INFO_MIN_HEIGHT := 58.0
 const OBJECT_INFO_LINE_HEIGHT := 12.0
 const OBJECT_INFO_MAX_LINES := 6
+const INFO_TEXT_CACHE_LIMIT := 128
+const INFO_PHRASE_REPLACEMENTS := {
+	"clean-play odds": "clean odds",
+	"better odds": "odds",
+	"risky-play heat": "risky heat",
+	"loss cushion": "loss cut",
+	"win payout": "win pay",
+	"story changes": "story",
+}
+const INFO_TEXT_REPLACEMENTS := {
+	"Buy this item.": "Useful shop item.",
+	"Double-click to sell gear.": "Double-click to sell.",
+	"Double-click this machine to enter.": "Double-click to enter.",
+	"Double-click to review this response.": "Double-click to review.",
+	"Choose where to go next. Double-click to travel.": "Double-click to travel.",
+	"Needs more bankroll before it can be used.": "Needs more bankroll.",
+	"Merchant sales.": "Sell items.",
+}
 const OBJECT_INFO_MAX_CHARS := 52
 const OBJECT_INFO_ITEM_MAX_CHARS := 44
 const OBJECT_INFO_DESCRIPTION_MAX_CHARS := 52
@@ -251,6 +269,7 @@ var object_label_layout_stats: Dictionary = {}
 var object_labels_and_borders_enabled := true
 var draw_text_width_cache: Dictionary = {}
 var fit_draw_text_cache: Dictionary = {}
+var compact_info_text_cache: Dictionary = {}
 var object_animation_phase_cache: Dictionary = {}
 var character_idle_profile_cache: Dictionary = {}
 var slot_prop_static_layer_cache: Dictionary = {}
@@ -1168,7 +1187,7 @@ func _toggle_developer_placement_panel_minimized() -> void:
 
 
 func _queue_developer_placement_panel_layout() -> void:
-	if developer_placement_panel_layout_queued or not is_inside_tree():
+	if developer_placement_panel_layout_queued or not is_inside_tree() or not _developer_placement_mode_active():
 		return
 	developer_placement_panel_layout_queued = true
 	call_deferred("_layout_developer_placement_panel")
@@ -1176,7 +1195,8 @@ func _queue_developer_placement_panel_layout() -> void:
 
 func _layout_developer_placement_panel() -> void:
 	developer_placement_panel_layout_queued = false
-	if developer_placement_panel == null or developer_placement_content == null or developer_placement_stack == null:
+	if not _developer_placement_mode_active() or developer_placement_panel == null \
+			or developer_placement_content == null or developer_placement_stack == null:
 		return
 	_apply_developer_panel_fixed_metrics(developer_placement_panel)
 	_apply_developer_panel_fixed_metrics(developer_placement_restore_button)
@@ -8156,28 +8176,15 @@ func _cycle_interactive_object(direction: int) -> bool:
 
 
 func _compact_info_text(text: String) -> String:
+	if compact_info_text_cache.has(text):
+		return compact_info_text_cache[text]
 	var compact := text.replace("\n", " ").replace("\t", " ").strip_edges()
-	var phrase_replacements := {
-		"clean-play odds": "clean odds",
-		"better odds": "odds",
-		"risky-play heat": "risky heat",
-		"loss cushion": "loss cut",
-		"win payout": "win pay",
-		"story changes": "story",
-	}
-	for phrase in phrase_replacements.keys():
-		compact = compact.replace(str(phrase), str(phrase_replacements[phrase]))
-	var replacements := {
-		"Buy this item.": "Useful shop item.",
-		"Double-click to sell gear.": "Double-click to sell.",
-		"Double-click this machine to enter.": "Double-click to enter.",
-		"Double-click to review this response.": "Double-click to review.",
-		"Choose where to go next. Double-click to travel.": "Double-click to travel.",
-		"Needs more bankroll before it can be used.": "Needs more bankroll.",
-		"Merchant sales.": "Sell items.",
-	}
-	if replacements.has(compact):
-		return str(replacements[compact])
+	for phrase: String in INFO_PHRASE_REPLACEMENTS:
+		compact = compact.replace(phrase, INFO_PHRASE_REPLACEMENTS[phrase])
+	compact = INFO_TEXT_REPLACEMENTS.get(compact, compact)
+	if compact_info_text_cache.size() >= INFO_TEXT_CACHE_LIMIT:
+		compact_info_text_cache.erase(compact_info_text_cache.keys()[0])
+	compact_info_text_cache[text] = compact
 	return compact
 
 

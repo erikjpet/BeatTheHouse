@@ -4826,7 +4826,7 @@ func _table_state_preview(run_state: RunState, environment: Dictionary) -> Dicti
 	var stored: Variant = game_states.get(get_id(), {})
 	var table: Dictionary = _duplicate_table_with_immutable_authority(stored as Dictionary) if typeof(stored) == TYPE_DICTIONARY and not (stored as Dictionary).is_empty() else _fallback_state(run_state, environment)
 	_apply_grand_casino_dealer_assignment(table, run_state, environment, true)
-	var normalized := _normalize_table_state(table)
+	var normalized := _normalize_table_state(table, true)
 	# Tutorial repair is also a projection here. Action boundaries persist it via
 	# _table_state(); passive activation must never rewrite a resumed save.
 	_ensure_tutorial_peek_distractions(normalized, run_state, environment)
@@ -6723,7 +6723,13 @@ func _duplicate_table_with_immutable_authority(table: Dictionary) -> Dictionary:
 	var source := table.duplicate(false)
 	var authority_value: Variant = source.get(BLACKJACK_HOST_LEDGER_KEY, null)
 	source.erase(BLACKJACK_HOST_LEDGER_KEY)
+	var shoe: Variant = source.get("shoe")
+	source.erase("shoe")
 	var copy := source.duplicate(true)
+	# Shoe cards are read by cursor. Draws copy the cards they hand out, and
+	# shuffling and settlement replace the shoe instead of editing its rows.
+	if typeof(shoe) == TYPE_ARRAY:
+		copy["shoe"] = (shoe as Array).duplicate(false)
 	if typeof(authority_value) == TYPE_DICTIONARY:
 		copy[BLACKJACK_HOST_LEDGER_KEY] = (authority_value as Dictionary).duplicate(false)
 	return copy

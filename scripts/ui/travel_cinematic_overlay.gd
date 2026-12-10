@@ -65,6 +65,9 @@ var _departure_skip_requested := false
 var _departure_art_thread: Thread
 var _wanted_departure_art: Array[String] = []
 var _departure_art: Dictionary = {}
+# One trip's worth of textures, shared by the quoted and direct travel paths.
+const ART_CACHE_LIMIT := 6
+var _art_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -182,14 +185,23 @@ func poll_departure_art() -> bool:
 			return false
 		var loaded: Variant = _departure_art_thread.wait_to_finish()
 		if loaded is Dictionary:
-			_departure_art.merge(loaded, true)
+			for path in _wanted_departure_art:
+				if loaded.has(path):
+					var texture := loaded[path] as Texture2D
+					_departure_art[path] = texture
+					_remember_art(path, texture)
 		_departure_art_thread = null
 	for path in _departure_art.keys():
 		if not _wanted_departure_art.has(path):
 			_departure_art.erase(path)
 	var missing: Array[String] = []
 	for path in _wanted_departure_art:
-		if not _departure_art.has(path):
+		if _departure_art.has(path):
+			continue
+		var cached := _cached_art(path)
+		if cached != null:
+			_departure_art[path] = cached
+		else:
 			missing.append(path)
 	if missing.is_empty():
 		return true
@@ -197,7 +209,9 @@ func poll_departure_art() -> bool:
 		# The browser export has no loading thread. Decode a single texture
 		# between map draws and hold the results until the approach starts.
 		var path := missing[0]
-		_departure_art[path] = ResourceLoader.load(path, "Texture2D") if ResourceLoader.exists(path, "Texture2D") else null
+		var texture := ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
+		_departure_art[path] = texture
+		_remember_art(path, texture)
 		return false
 	_departure_art_thread = Thread.new()
 	if _departure_art_thread.start(_load_departure_art.bind(missing), Thread.PRIORITY_LOW) == OK:
@@ -312,11 +326,33 @@ func departure_pending() -> bool:
 
 
 func _load_art(path: String) -> Texture2D:
-	if force_missing_art_for_test or path.is_empty() or not ResourceLoader.exists(path, "Texture2D"):
+	if force_missing_art_for_test or path.is_empty():
 		return null
 	if _departure_art.has(path):
 		return _departure_art[path] as Texture2D
-	return load(path) as Texture2D
+	var cached := _cached_art(path)
+	if cached != null:
+		return cached
+	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
+	_remember_art(path, texture)
+	return texture
+
+
+func _cached_art(path: String) -> Texture2D:
+	var texture := _art_cache.get(path) as Texture2D
+	if texture != null:
+		_art_cache.erase(path)
+		_art_cache[path] = texture
+	return texture
+
+
+func _remember_art(path: String, texture: Texture2D) -> void:
+	if texture == null:
+		return
+	_art_cache.erase(path)
+	if _art_cache.size() >= ART_CACHE_LIMIT:
+		_art_cache.erase(_art_cache.keys()[0])
+	_art_cache[path] = texture
 
 
 func _fare_text(fare: int) -> String:

@@ -13,62 +13,66 @@ const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
 const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
 
 
-static func snapshot_signature(run_state: RunState) -> String:
+static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 	if run_state == null:
-		return ""
+		return PackedByteArray()
 	var environment := run_state.current_environment
-	return "|".join([
-		str(environment.get("id", "")),
-		str(environment.get("archetype_id", "")),
-		str(environment.get("world_node_id", "")),
-		str(environment.get("kind", "")),
-		str(environment.get("display_name", "")),
-		str(environment.get("game_ids", [])),
-		str(environment.get("event_ids", [])),
-		str(environment.get("item_offers", [])),
-		str(environment.get("service_ids", [])),
-		str(environment.get("lender_hooks", [])),
-		str(environment.get("next_archetypes", [])),
-		str(environment.get("travel_hooks", [])),
-		str(environment.get("object_fixtures", [])),
-		str(environment.get("object_manifest_revision", JsonCoerceScript._copy_dict(environment.get("object_manifest", {})).get("revision", 0))),
-		str(environment.get("object_manifest_digest", JsonCoerceScript._copy_dict(environment.get("object_manifest", {})).get("digest", ""))),
-		str(environment.get("current_layer_id", "")),
-		str(environment.get("layer_discovery", {})),
-		str(environment.get("layer_ambient_line", "")),
-		str(environment.get("scenario_id", "")),
-		str(environment.get("scenario_phase_index", 0)),
-		str(environment.get("scenario_presentation", {})),
-		str(environment.get("scenario_sequence_projection", {})),
-		str(environment.get("scenario_render_snapshot", {})),
-		str(environment.get("crew_presence", [])),
-		str(environment.get("home_containers", [])),
-		str(environment.get("cage_gift_shop_state", {})),
-		str(environment.get("layout", {})),
+	var manifest: Variant = environment.get("object_manifest", {})
+	var manifest_fields: Dictionary = manifest if manifest is Dictionary else {}
+	# Encode typed data in native code instead of formatting each subtree.
+	# Keep the complete comparison key so two different rooms cannot collide.
+	return var_to_bytes([
+		environment.get("id", ""),
+		environment.get("archetype_id", ""),
+		environment.get("world_node_id", ""),
+		environment.get("kind", ""),
+		environment.get("display_name", ""),
+		environment.get("game_ids", []),
+		environment.get("event_ids", []),
+		environment.get("item_offers", []),
+		environment.get("service_ids", []),
+		environment.get("lender_hooks", []),
+		environment.get("next_archetypes", []),
+		environment.get("travel_hooks", []),
+		environment.get("object_fixtures", []),
+		environment.get("object_manifest_revision", manifest_fields.get("revision", 0)),
+		environment.get("object_manifest_digest", manifest_fields.get("digest", "")),
+		environment.get("current_layer_id", ""),
+		environment.get("layer_discovery", {}),
+		environment.get("layer_ambient_line", ""),
+		environment.get("scenario_id", ""),
+		environment.get("scenario_phase_index", 0),
+		environment.get("scenario_presentation", {}),
+		environment.get("scenario_sequence_projection", {}),
+		environment.get("scenario_render_snapshot", {}),
+		environment.get("crew_presence", []),
+		environment.get("home_containers", []),
+		environment.get("cage_gift_shop_state", {}),
+		environment.get("layout", {}),
 		# Delivery arrival state changes the physical room catalog without changing
 		# the environment envelope. Keep the rendered canvas on the same revision as
 		# the interaction catalog so a newly active handoff cannot remain hidden
 		# behind the previous room snapshot.
-		str(run_state.delivery_physical_interactions()),
-		str(run_state.delivery_arrival_interaction()),
-		str(run_state.rourke_current_room),
-		str(run_state.rourke_current_spot),
-		str(run_state.rourke_facing),
-		str(run_state.rourke_actions_until_move),
-		str(run_state.rourke_off_floor_actions),
-		str(run_state.linda_cage_state),
-		str(run_state.inventory_presentation_revision()),
-		str(run_state.bankroll),
-		str(run_state.grand_casino_chips),
-		str(run_state.suspicion_level()),
-		str(run_state.drunk_level),
-		str(run_state.grand_casino_room_heat_accumulators),
-		str(run_state.rival_cheaters),
-		str(run_state.rourke_escort_state),
-		str(run_state.grand_casino_staffing),
-		str(run_state.game_clock_minutes),
-		str(run_state.closing_time_status()),
-		str(CharacterOfferModelScript.interaction_cache_stamp(run_state)),
+		run_state.delivery_physical_interactions(),
+		run_state.delivery_arrival_interaction(),
+		run_state.rourke_current_room,
+		run_state.rourke_current_spot,
+		run_state.rourke_facing,
+		run_state.rourke_actions_until_move,
+		run_state.rourke_off_floor_actions,
+		run_state.linda_cage_state,
+		run_state.inventory_presentation_revision(),
+		run_state.bankroll,
+		run_state.grand_casino_chips,
+		run_state.suspicion_level(),
+		run_state.drunk_level,
+		run_state.grand_casino_room_heat_accumulators,
+		run_state.rival_cheaters,
+		run_state.rourke_escort_state,
+		run_state.grand_casino_staffing,
+		run_state.game_clock_minutes,
+		run_state.closing_time_status(),
+		CharacterOfferModelScript.interaction_cache_stamp(run_state),
 	])
 
 

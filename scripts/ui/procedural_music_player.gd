@@ -2845,24 +2845,20 @@ func _feed_float_pcm_player(player_id: int, prefill: bool) -> void:
 	if available <= 0:
 		return
 	var requested := available if prefill else mini(available, FLOAT_PCM_FEED_MAX_FRAMES)
-	var buffer := PackedVector2Array()
-	buffer.resize(requested)
 	var cursor := int(state.get("cursor", 0))
 	var written := 0
 	while written < requested:
 		if cursor >= stream.loop_end_frame:
-			if stream.loop_enabled:
+			if stream.loop_enabled and stream.loop_begin_frame < stream.loop_end_frame:
 				cursor = stream.loop_begin_frame
 			else:
 				state["finished"] = true
 				break
-		buffer[written] = stream.frame_at(cursor)
-		cursor += 1
-		written += 1
-	if written > 0:
-		if written < buffer.size():
-			buffer.resize(written)
-		playback.push_buffer(buffer)
+		var count := mini(requested - written, stream.loop_end_frame - cursor)
+		if not playback.push_buffer(stream.pcm_frames.slice(cursor, cursor + count)):
+			break
+		cursor += count
+		written += count
 	state["cursor"] = cursor
 	if bool(state.get("finished", false)):
 		state["drain_deadline_msec"] = Time.get_ticks_msec() + int(ceil(float(written) * 1000.0 / float(stream.mix_rate))) + 300

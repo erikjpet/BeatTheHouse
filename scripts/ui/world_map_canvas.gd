@@ -42,7 +42,6 @@ var courier_edge_reads_by_id: Dictionary = {}
 var courier_active := false
 var courier_header_text := ""
 var cached_layout_size := Vector2(-1.0, -1.0)
-var snapshot_signature := ""
 var map_view_bounds_signature := ""
 var map_view_basis_signature := ""
 var map_view_focus_node_ids_cache: Array = []
@@ -87,14 +86,12 @@ func _process(delta: float) -> void:
 
 
 func set_map_snapshot(map_snapshot: Dictionary) -> void:
-	var next_signature := JSON.stringify(map_snapshot)
-	if next_signature == snapshot_signature:
+	if map_snapshot == snapshot:
 		return
 	var next_navigation_signature := _navigation_content_signature(map_snapshot)
 	if next_navigation_signature != navigation_content_signature:
 		navigation_content_signature = next_navigation_signature
 		_reset_navigation_view_state()
-	snapshot_signature = next_signature
 	snapshot = map_snapshot.duplicate(true)
 	_rebuild_snapshot_cache()
 	queue_redraw()

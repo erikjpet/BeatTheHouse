@@ -39,6 +39,7 @@ const TICKET_CASHIERS := {
 	"pull_tabs": {"hook_id": "ticket_redeemer", "action_id": "redeem_pull_tab_winners"},
 	"scratch_tickets": {"hook_id": "scratch_ticket_clerk", "action_id": "redeem_scratch_winners"},
 }
+const ScratchVendorTermsScript := preload("res://scripts/core/scratch_vendor_terms.gd")
 const WEB_GAME_SCRIPT_BUNDLE_PATH := "res://scripts/core/web_game_script_bundle.gd"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
@@ -784,7 +785,7 @@ var world_map_snapshot_cache_key: String = ""
 var world_map_snapshot_cache: Dictionary = {}
 var world_map_canvas_snapshot_key: String = ""
 var world_map_detail_badges_key: String = "__unset__"
-var rendered_environment_snapshot_signature: String = ""
+var rendered_environment_snapshot_signature := PackedByteArray()
 var rendered_character_offer_presence_stamp: int = 0
 var action_panel_refresh_scheduled := false
 var action_panel_refresh_generation_counter := 0
@@ -884,6 +885,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Animated room and table labels regularly exceed the default shaped-text cache.
+	var shared_font := ThemeDB.fallback_font
+	if shared_font != null:
+		shared_font.set_cache_capacity(2048, 128)
 	get_tree().auto_accept_quit = false
 	boot_start_msec = Time.get_ticks_msec()
 	boot_telemetry_events = []
@@ -1017,8 +1022,12 @@ func _advance_run_game_clock(delta: float) -> void:
 		var old_collected := int(scratch_machine.get("scalper_cleared_count", 0))
 		var old_delivery := int(scratch_machine.get("restock_event_count", 0))
 		var old_line := str(scratch_machine.get("line", ""))
+		var old_heat := run_state.suspicion_level()
 		if game != null and game.call("advance_line", run_state, scratch_env, delta, at_cabinet, _current_game_surface_input_time_msec() if at_cabinet else 0):
-			if old_collected != int(scratch_machine.get("scalper_cleared_count", 0)) or old_delivery != int(scratch_machine.get("restock_event_count", 0)) or old_line != str(scratch_machine.get("line", "")) or (at_cabinet and run_state.suspicion_level() % 5 == 0):
+			var heat_milestone := at_cabinet and floori(old_heat / 5.0) != floori(run_state.suspicion_level() / 5.0)
+			if old_collected != int(scratch_machine.get("scalper_cleared_count", 0)) \
+					or old_delivery != int(scratch_machine.get("restock_event_count", 0)) \
+					or old_line != str(scratch_machine.get("line", "")) or heat_milestone:
 				_autosave_foundation_run("Ticket machine saved.")
 			if at_cabinet or current_screen == SCREEN_ENVIRONMENT:
 				_refresh()
@@ -1039,9 +1048,13 @@ func _advance_run_game_clock(delta: float) -> void:
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
 	for node: Dictionary in run_state.world_map.get("nodes", []):
 		var stored: Dictionary = node.get("environment", {})
-		if node.get("id")=="gas_station_casino" and scratch_env.get("archetype_id")!="gas_station_casino" and not stored.get("game_states",{}).has("scratch_tickets"):
-			var gas_game := _game_module_for_id("scratch_tickets")
-			if gas_game!=null: gas_game.call("advance_unvisited_gas",run_state,elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+		if node.get("id") == ScratchVendorTermsScript.GAS and scratch_env.get("archetype_id") != ScratchVendorTermsScript.GAS \
+				and not stored.get("game_states", {}).has("scratch_tickets"):
+			# Leave the renderer and cabinet module unloaded until the vendor has work.
+			if ScratchVendorTermsScript.needs_unvisited_gas_tick(run_state):
+				var gas_game := _game_module_for_id("scratch_tickets")
+				if gas_game != null:
+					gas_game.call("advance_unvisited_gas", run_state, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
 			continue
 		if stored.get("id", "") == scratch_env.get("id", "") or not stored.get("game_states", {}).has("scratch_tickets"):
 			continue
@@ -4275,41 +4288,45 @@ func select_travel_option(target_id: String) -> bool:
 func confirm_selected_travel(require_immediate_result: bool = false, prepared_lifecycle_rollback: Dictionary = {}) -> bool:
 	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(caller_rollback)
-	var travel_ok := _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result, caller_rollback)
-	_commit_foundation_coach_attention(caller_rollback)
-	return travel_ok
+	var result := _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result, caller_rollback)
+	if not bool(result.get("preparing", false)):
+		_commit_foundation_coach_attention(caller_rollback)
+	return bool(result.get("ok", false))
 
 
-func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: bool, caller_rollback: Dictionary) -> bool:
+func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: bool, caller_rollback: Dictionary) -> Dictionary:
 	if not _room_action_authority_available():
-		return false
+		return {"ok": false}
 	if run_state == null:
-		return false
+		return {"ok": false}
 	if _guard_player_input_route(_closing_time_blocks_environment_actions()):
-		return false
+		return {"ok": false}
 	if selected_travel_target_id.is_empty():
 		_show_message("Select a travel destination first.")
-		return false
+		return {"ok": false}
 	var choice := _travel_choice(selected_travel_target_id)
 	if travel_transition_active or travel_presentation_active:
 		_show_message("Travel is already in progress.")
-		return false
+		return {"ok": false}
 	if choice.is_empty():
 		_show_message("No open route leads there from this room.")
 		_clear_selected_travel()
 		_refresh()
-		return false
+		return {"ok": false}
 	if not bool(choice.get("enabled", true)):
 		_show_message(str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")))
 		_refresh()
-		return false
+		return {"ok": false}
 	# Only an explicit travel-menu confirmation opts into the world cinematic.
 	# Keep this on the submitted choice, never a cached route or screen state.
 	choice = choice.duplicate(true)
 	choice["presentation_from_travel_menu"] = true
-	var travel_result: Variant = _travel_to_with_lifecycle_snapshot(str(choice.get("id", "")), str(choice.get("label", choice.get("id", ""))), choice, require_immediate_result, caller_rollback)
-	var travel_ok := bool((travel_result as Dictionary).get("ok", false)) if typeof(travel_result) == TYPE_DICTIONARY else true
-	return travel_ok
+	# Player-initiated world trips can publish through the detached preparation
+	# boundary. Keep the synchronous path for result-returning callers and local rooms.
+	var prepare_for_player := not require_immediate_result and is_inside_tree() and run_state.has_world_map() \
+			and not bool(choice.get("local_casino_room", false)) and not bool(choice.get("local_door", false))
+	return _travel_to_with_lifecycle_snapshot(str(choice.get("id", "")),
+		str(choice.get("label", choice.get("id", ""))), choice, require_immediate_result, caller_rollback, prepare_for_player)
 
 
 func wait_out_police_sweep() -> bool:
@@ -10375,7 +10392,7 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 		"journey_id":travel_presentation_journey_id, "stage":0, "requested":false,
 		"ready":false, "start_frame":Engine.get_process_frames(),
 		"next_frame":Engine.get_process_frames() + 2, "stages":[],
-		"started_usec":Time.get_ticks_usec(), "snapshot":{}, "signature":"", "canvas_publications":0,
+		"started_usec":Time.get_ticks_usec(), "snapshot":{}, "signature":PackedByteArray(), "canvas_publications":0,
 	}
 	if talk_dock != null:
 		talk_dock.visible = false
@@ -10523,10 +10540,10 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
 		5:
 			# Do not publish a model replaced by a same-room presentation change.
-			if str(travel_destination_preparation["signature"]) != _environment_snapshot_signature():
+			if travel_destination_preparation["signature"] != _environment_snapshot_signature():
 				travel_destination_preparation["stage"] = 0
 				travel_destination_preparation["snapshot"] = {}
-				travel_destination_preparation["signature"] = ""
+				travel_destination_preparation["signature"] = PackedByteArray()
 				return
 			label = "canvas_publication"
 			_render_foundation_snapshots(travel_destination_preparation["snapshot"])
@@ -14086,17 +14103,17 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 	if _travel_destination_preparation_is_current():
 		# A later refresh can deliver a new presentation revision while retaining
 		# the same room object. Discard its old model instead of publishing it.
-		var prepared_signature := str(travel_destination_preparation.get("signature", ""))
+		var prepared_signature: PackedByteArray = travel_destination_preparation.get("signature", PackedByteArray())
 		if not prepared_signature.is_empty() and prepared_signature != _environment_snapshot_signature():
 			travel_destination_preparation["stage"] = 0
 			travel_destination_preparation["ready"] = false
 			travel_destination_preparation["snapshot"] = {}
-			travel_destination_preparation["signature"] = ""
+			travel_destination_preparation["signature"] = PackedByteArray()
 		travel_destination_preparation["requested"] = true
 		return
 	if travel_destination_reuse_on_refresh and _travel_destination_preparation_matches_room() \
 			and bool(travel_destination_preparation.get("ready", false)) \
-			and str(travel_destination_preparation.get("signature", "")) == _environment_snapshot_signature():
+			and travel_destination_preparation.get("signature", PackedByteArray()) == _environment_snapshot_signature():
 		# Receipt acknowledgment/event modal ownership does not replace the room.
 		# Retain its published canvas and refresh only the newly unblocked chrome.
 		_refresh_financial_hud_if_dirty()
@@ -19998,7 +20015,7 @@ func _environment_canvas_snapshot_is_stale() -> bool:
 	return rendered_environment_snapshot_signature != _environment_snapshot_signature()
 
 
-func _environment_snapshot_signature() -> String:
+func _environment_snapshot_signature() -> PackedByteArray:
 	return EnvironmentInteractionViewModelScript.snapshot_signature(run_state)
 
 

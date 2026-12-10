@@ -2204,7 +2204,8 @@ func _update_feeder_ready(run: RunState, environment: Dictionary, machine: Dicti
 # Vince uses the normal cabinet motor even before the player first visits Gas Station.
 # On first arrival the room generator takes over this exact stock and any ticket in the lift.
 func advance_unvisited_gas(run: RunState, seconds: float) -> void:
-	if not run.narrative_flags.has(VendorTerms.UNVISITED) and VendorTerms.trip(run)<0: return
+	if not VendorTerms.needs_unvisited_gas_tick(run):
+		return
 	var room := {"id":VendorTerms.GAS,"world_node_id":VendorTerms.GAS,"archetype_id":VendorTerms.GAS,"display_name":"Gas Station","vendor_projection":true,"game_states":{}}
 	var cabinet: Dictionary = run.narrative_flags.get(VendorTerms.UNVISITED,{})
 	if cabinet.is_empty(): cabinet=_generate_machine_state(run,room,run.create_rng("gas-vendor-stock"))

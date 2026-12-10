@@ -17,6 +17,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	var cheat_actions = host._game_action_view_list("cheat")
 	var module_surface_state = {}
 	var surface_ui_state := {}
+	var shared_stake_range: Dictionary = {}
 	if host.current_game != null:
 		display_name = host.current_game.get_display_name()
 		game_id = host.current_game.get_id()
@@ -24,7 +25,11 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		surface_renderer = host._surface_renderer_for_game_definition(host.current_game.definition)
 		surface_life = host._surface_life_for_renderer(surface_renderer)
 		surface_cast = host._surface_cast_for_renderer(surface_renderer)
-		surface_ui_state = host._current_game_surface_ui_state()
+		# These table projections never update wager authority as they render.
+		if game_id in ["craps", "blackjack"]:
+			shared_stake_range = host._stake_range()
+		surface_ui_state = host._current_game_surface_ui_state() if shared_stake_range.is_empty() \
+				else current_game_surface_ui_state(host, shared_stake_range)
 		module_surface_state = host.current_game.surface_state(host.run_state, host.run_state.current_environment, surface_ui_state)
 		if typeof(module_surface_state) != TYPE_DICTIONARY:
 			module_surface_state = {}
@@ -56,8 +61,8 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 			result_message = host._player_facing_text(host.message_label.text)
 	var drunk_time_scale = host.run_state.drunk_time_scale()
 	var drunk_world_speed_percent = host.run_state.drunk_time_scale_percent()
-	var stake_range = host._stake_range()
-	var snapshot_selected_stake = host._selected_stake_for_range(stake_range)
+	var stake_range: Dictionary = host._stake_range() if shared_stake_range.is_empty() else shared_stake_range
+	var snapshot_selected_stake: int = host._selected_stake_for_range(stake_range)
 	var snapshot = {
 		"game_id": game_id,
 		"display_name": display_name,
@@ -74,7 +79,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		"selected_action_id": host.selected_action_id,
 		"selected_action_kind": host.selected_action_kind,
 		"selected_action_label": host.selected_action_label,
-		"selected_action_summary": host._selected_action_summary() if not host.selected_action_id.is_empty() else "",
+		"selected_action_summary": selected_action_summary(host, shared_stake_range) if not host.selected_action_id.is_empty() else "",
 		"risk_cue": host._cheat_action_risk_cue(cheat_actions) if host.current_game != null else "",
 		"surface_renderer": surface_renderer,
 		"surface_life": surface_life,
@@ -321,11 +326,11 @@ static func _merge_dict_copy_on_write(target: Dictionary, overrides: Dictionary)
 			target[key] = override_value
 
 
-static func current_game_surface_ui_state(host: Variant) -> Dictionary:
+static func current_game_surface_ui_state(host: Variant, stake_range: Dictionary = {}) -> Dictionary:
 	var ui_state = host.game_surface_ui_state.duplicate(true)
 	ui_state["selected_action_id"] = host.selected_action_id
 	ui_state["selected_action_kind"] = host.selected_action_kind
-	ui_state["selected_stake"] = host._current_selected_stake()
+	ui_state["selected_stake"] = host._current_selected_stake() if stake_range.is_empty() else host._selected_stake_for_range(stake_range)
 	ui_state["surface_runtime_status"] = host._current_game_surface_status()
 	ui_state["focused_talk_speaker"] = host._focused_talk_speaker_snapshot()
 	ui_state["reduce_motion"] = host._reduce_motion_enabled()
@@ -630,7 +635,7 @@ static func cheat_action_risk_cue(host: Variant, actions: Variant) -> String:
 	return "Risk cue: risky actions can draw up to %d heat." % largest_risk
 
 
-static func selected_action_summary(host: Variant) -> String:
+static func selected_action_summary(host: Variant, stake_range: Dictionary = {}) -> String:
 	if host.selected_action_id.is_empty():
 		return "No action selected."
 	var kind = "risky" if host.selected_action_kind == "cheat" else "legal"
@@ -643,7 +648,7 @@ static func selected_action_summary(host: Variant) -> String:
 	return "%s action: %s at stake %d. %s" % [
 		kind.capitalize(),
 		host.selected_action_label,
-		host._current_selected_stake(),
+		host._current_selected_stake() if stake_range.is_empty() else host._selected_stake_for_range(stake_range),
 		detail,
 	]
 
@@ -694,9 +699,7 @@ static func stake_range_from_action_view(host: Variant, action_view: Dictionary 
 static func game_action_view_list(host: Variant, action_kind: String) -> Array:
 	if host.current_game == null or host.run_state == null:
 		return []
-	var source = host.current_game.legal_actions(host.run_state, host.run_state.current_environment)
-	if action_kind == "cheat":
-		source = host.current_game.cheat_actions(host.run_state, host.run_state.current_environment)
+	var source := _actions_for_kind(host, action_kind)
 	return _game_action_view_list_from_source(host, source, action_kind)
 
 
@@ -724,11 +727,14 @@ static func _game_action_view_list_from_source(host: Variant, source: Variant, a
 	return actions
 
 
-static func available_game_action(host: Variant, action_id: String, action_kind: String) -> Dictionary:
-	var source = host.current_game.legal_actions(host.run_state, host.run_state.current_environment)
+static func _actions_for_kind(host: Variant, action_kind: String) -> Array:
 	if action_kind == "cheat":
-		source = host.current_game.cheat_actions(host.run_state, host.run_state.current_environment)
-	for action in source:
+		return host.current_game.cheat_actions(host.run_state, host.run_state.current_environment)
+	return host.current_game.legal_actions(host.run_state, host.run_state.current_environment)
+
+
+static func available_game_action(host: Variant, action_id: String, action_kind: String) -> Dictionary:
+	for action in _actions_for_kind(host, action_kind):
 		if typeof(action) == TYPE_DICTIONARY and str((action as Dictionary).get("id", "")) == action_id:
 			return (action as Dictionary).duplicate(true)
 	return {}

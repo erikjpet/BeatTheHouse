@@ -33,6 +33,11 @@ const ROW_KEYS := [
 	"metadata",
 ]
 
+const MEMO_MAX_ENTRIES := 48
+const MEMO_MAX_INPUT_BYTES := 64 * 1024
+static var _verified_manifests: Dictionary = {}
+static var _fingerprints: Dictionary = {}
+
 
 # Rebuilds only from already-selected environment content. This method never
 # receives an RNG and never selects gameplay content.
@@ -162,6 +167,10 @@ static func validate(manifest_value: Variant) -> Array:
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return ["Environment object manifest must be a dictionary."]
 	var manifest := manifest_value as Dictionary
+	var key := _memo_key(manifest)
+	var verified: Array = _verified_manifests.get(key, [])
+	if not verified.is_empty() and verified[0] == manifest:
+		return errors
 	if typeof(manifest.get("schema_version")) != TYPE_INT or int(manifest.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("Environment object manifest has an unsupported schema version.")
 	if typeof(manifest.get("revision")) != TYPE_INT or int(manifest.get("revision", 0)) <= 0:
@@ -200,6 +209,8 @@ static func validate(manifest_value: Variant) -> Array:
 			presentation_ids[presentation_id] = true
 	if not _valid_digest(str(manifest.get("digest", ""))) or str(manifest.get("digest", "")) != digest(manifest):
 		errors.append("Environment object manifest digest is missing or stale.")
+	if errors.is_empty():
+		_remember(_verified_manifests, key, manifest, null)
 	return errors
 
 
@@ -883,7 +894,35 @@ static func _valid_digest(value: String) -> bool:
 
 
 static func _fingerprint(value: Variant) -> String:
-	return JSON.stringify(_canonical(value)).sha256_text()
+	var key := _memo_key(value)
+	var cached: Array = _fingerprints.get(key, [])
+	if not cached.is_empty() and cached[0] == value:
+		return cached[1]
+	var result := JSON.stringify(_canonical(value)).sha256_text()
+	_remember(_fingerprints, key, value, result)
+	return result
+
+
+static func _memo_key(value: Variant) -> PackedByteArray:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return PackedByteArray()
+	# Native Variant encoding preserves nested types. The complete bytes are
+	# the dictionary key, so a hash collision cannot reuse a different input.
+	var key := var_to_bytes(value)
+	return key if key.size() <= MEMO_MAX_INPUT_BYTES else PackedByteArray()
+
+
+static func _remember(cache: Dictionary, key: PackedByteArray, input: Variant, result: Variant) -> void:
+	# Constructible manifests are plain data. A malformed input containing
+	# values the encoding cannot represent must never seed an authority cache.
+	if key.is_empty():
+		return
+	var detached: Variant = bytes_to_var(key)
+	if detached != input:
+		return
+	if cache.size() >= MEMO_MAX_ENTRIES:
+		cache.erase(cache.keys()[0])
+	cache[key] = [detached, result]
 
 
 static func _canonical(value: Variant) -> Variant:
