@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Show reachable street routes in amber, highlight the selected trip in blue, and correct GPS detours.
+
 - [x] Stabilize building and road detail while dragging the zoomed-out city map.
 
 - [x] Build out the neighborhoods and working harbor surrounding the playable city.

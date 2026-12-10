@@ -2,35 +2,6 @@
 const fs = require('node:fs');
 const model = JSON.parse(fs.readFileSync(0,'utf8'));
 const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
-const graph=model.nodes.map(()=>[]);model.edges.forEach((e,i)=>{graph[e.a].push([e.b,i,false]);graph[e.b].push([e.a,i,true])});
-function route(start,end,kind){
-  if(start===end)return [];
-  const count=model.nodes.length, walking=kind==='walk';
-  // Phases allow a walking approach on either end of a ride. A taxi cannot
-  // cut through a footway and then rejoin vehicle traffic on the far side.
-  const roadDoor=n=>graph[n].some(([,i])=>model.edges[i].kind!=='foot');
-  const startState=start+(walking||!roadDoor(start)?0:count),destOnFoot=!roadDoor(end);
-  const dist=Array(count*3).fill(Infinity),prev=Array(count*3),done=new Set();
-  dist[startState]=0;let finish=-1;
-  while(true){
-    let st=-1,min=Infinity;for(let i=0;i<dist.length;i++)if(!done.has(i)&&dist[i]<min){min=dist[i];st=i}
-    if(st<0)break;
-    const n=st%count,phase=Math.floor(st/count);if(n===end){finish=st;break}done.add(st);
-    for(const [next,ei,reverse] of graph[n]){
-      const e=model.edges[ei],foot=e.kind==='foot';let nextPhase=phase;
-      if(!walking){
-        if(!foot&&(phase===2||(e.one&&reverse)))continue;
-        if(foot&&phase===1&&!destOnFoot)continue;
-        nextPhase=foot?(phase===0?0:2):1;
-      }
-      const ns=next+nextPhase*count,cost=e.m*(foot&&!walking?3:1);
-      if(min+cost<dist[ns]){dist[ns]=min+cost;prev[ns]=[st,ei,reverse]}
-    }
-  }
-  if(finish<0)return null;const result=[];
-  for(let s=finish;s!==startState;){const [p,i,r]=prev[s];result.unshift({edge:model.edges[i],pts:r?[...model.edges[i].p].reverse():model.edges[i].p,reverse:r});s=p}
-  return result;
-}
 function arc(points){const lengths=[0];for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));return {points,lengths,length:lengths.at(-1)}}
 function at(path,d){d=clamp(d,0,path.length);let lo=1,hi=path.lengths.length-1;while(lo<hi){const k=(lo+hi)>>1;if(path.lengths[k]<d)lo=k+1;else hi=k}
  const a=path.points[lo-1],b=path.points[lo],t=(d-path.lengths[lo-1])/(path.lengths[lo]-path.lengths[lo-1]||1);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,Math.atan2(b[1]-a[1],b[0]-a[0])]}
@@ -51,93 +22,225 @@ function section(path,a,b){
  if(a>b)return section(path,b,a).reverse();
  return [at(path,a).slice(0,2),...path.points.filter((_,i)=>path.lengths[i]>a+.001&&path.lengths[i]<b-.001),at(path,b).slice(0,2)];
 }
-// Walking uses the public cuts between street walls. Split the adjoining road
-// at each mouth, so two passages on one block connect without backtracking.
-const pedestrianGraph=model.nodes.map(()=>[]),cuts=new Map();
-function walkLink(a,b,pts,name){
- const m=arc(pts).length*model.metersPerUnit;
- const edge={name,kind:'foot',m};
- pedestrianGraph[a].push({to:b,edge,pts,reverse:false});
- pedestrianGraph[b].push({to:a,edge,pts:[...pts].reverse(),reverse:true});
-}
-const streetsForMouth=model.edges.flatMap((edge,i)=>edge.driveway||['Motel Mews','Beach Steps','Queen Gangway'].includes(edge.name)?[]:[{i,edge,path:arc(edge.p)}]);
-function mouth(p){
- let nearest=null;
- for(const street of streetsForMouth){const hit=locateOn(street.path,p);if(!nearest||hit.distance<nearest.distance)nearest={...street,...hit}}
- const n=nearest,path=n.path;
- if(n.at<.02)return {node:n.edge.a,pt:path.points[0]};
- if(path.length-n.at<.02)return {node:n.edge.b,pt:path.points.at(-1)};
- if(!cuts.has(n.i))cuts.set(n.i,[]);
- const splits=cuts.get(n.i),existing=splits.find(v=>Math.abs(v.s-n.at)<.02);
- if(existing)return existing;
- const node=pedestrianGraph.length;pedestrianGraph.push([]);
- const value={s:n.at,node,pt:at(path,n.at).slice(0,2)};splits.push(value);return value;
-}
-for(const alley of model.alleys){
- const a=mouth(alley.path[0]),b=mouth(alley.path.at(-1));
- walkLink(a.node,b.node,[a.pt,...alley.path,b.pt],alley.block+' passage');
-}
-for(const [i,e] of model.edges.entries()){
- const extra=cuts.get(i);
- if(!extra){walkLink(e.a,e.b,e.p,e.name);continue}
- const path=arc(e.p),list=[{s:0,node:e.a},...extra.sort((a,b)=>a.s-b.s),{s:path.length,node:e.b}];
- for(let k=1;k<list.length;k++)walkLink(list[k-1].node,list[k].node,section(path,list[k-1].s,list[k].s),e.name);
-}
-const footTrees=new Map();
-function walkRoute(start,end){
- if(!footTrees.has(start)){
-  const n=pedestrianGraph.length,dist=new Float64Array(n).fill(Infinity),seen=new Uint8Array(n),prev=new Array(n);
-  dist[start]=0;
-  for(;;){let next=-1,cost=Infinity;for(let i=0;i<n;i++)if(!seen[i]&&dist[i]<cost){next=i;cost=dist[i]}
-   if(next<0)break;seen[next]=1;
-   for(const leg of pedestrianGraph[next])if(cost+leg.edge.m<dist[leg.to]){dist[leg.to]=cost+leg.edge.m;prev[leg.to]={from:next,leg}}
+// Use the same centerline cuts for driving, walking and stop access. A bus stop
+// on the same block as a passage is reachable without walking to an end first.
+const roads = model.edges.map((edge, i) => ({edge, i, path:arc(edge.p), cuts:[]}));
+const nodes = model.nodes.slice();
+const foot = nodes.map(() => []);
+const cars = nodes.map(() => []);
+const passengerAccess = new Set(model.edges.filter(e=>e.kind==='foot').flatMap(e=>[e.a,e.b]));
+const publicRoads = roads.filter(({edge}) => !edge.driveway &&
+  !['Motel Mews','Beach Steps','Queen Gangway'].includes(edge.name));
+
+function insertCut(road, distance, existingNode) {
+  const {edge, path, cuts} = road;
+  if (distance < .001) return edge.a;
+  if (path.length-distance < .001) return edge.b;
+  const match = cuts.find(cut => Math.abs(cut.s-distance) < .001);
+  if (match) return match.node;
+  const node = existingNode ?? nodes.length;
+  if (existingNode === undefined) {
+    nodes.push(at(path,distance).slice(0,2)); foot.push([]); cars.push([]);
   }
-  footTrees.set(start,prev);
- }
- const prev=footTrees.get(start),steps=[];
- for(let n=end;n!==start;){if(!prev[n])return null;steps.unshift(prev[n].leg);n=prev[n].from}
- return steps;
+  cuts.push({node, s:distance});
+  return node;
 }
-const stops=model.survey.bus_service.filter(([,fields])=>fields[1]==='stop').map(([g,[name]])=>{
- const p=g.coordinates;
- const segments=model.edges.filter(e=>e.name===name&&!e.driveway&&e.kind!=='foot').map(edge=>{
-  const path=arc(edge.p);return {edge,path,...locateOn(path,p)};
- });
- const {edge,path,at:s}=segments.reduce((a,b)=>a.distance<=b.distance?a:b);
- const corners=[edge.a,edge.b].map(n=>({n,other:graph[n].map(([,i])=>model.edges[i]).find(e=>e.name!==name&&!e.driveway&&e.kind!=='foot')?.name}));
- const nearest=(s<path.length/2?corners:corners.reverse()).find(c=>c.other);
- return {name:nearest?name+' at '+nearest.other:name,p,s:locateOn(bus,p).at,ends:[[edge.a,section(path,0,s)],[edge.b,section(path,path.length,s)]]};
-}).sort((a,b)=>a.s-b.s);
-const stopCache=new Map();
-function walksToStops(node){
- if(stopCache.has(node))return stopCache.get(node);
- const results=stops.map(stop=>{
-  let best=null;
-  for(const [n,connector] of stop.ends){
-   const legs=walkRoute(node,n);if(!legs)continue;
-   const pts=[...legs.flatMap(l=>l.pts.slice(0,-1)),...connector];pts[pts.length-1]=stop.p;
-   const m=arc(pts).length*model.metersPerUnit;
-   if(!best||m<best.m)best={pts,m};
+function nearestRoad(point, candidates) {
+  let best;
+  for (const road of candidates) {
+    const hit = locateOn(road.path,point);
+    if (!best || hit.distance < best.distance) best = {road,...hit};
   }
   return best;
- });stopCache.set(node,results);return results;
 }
+// Survey rounding left the end of Canal Road just short of Floodgate Road.
+// Weld only street terminals lying on another public centerline, never flyovers.
+const incidents = model.nodes.map(() => []);
+for (const road of publicRoads) {
+  incidents[road.edge.a].push(road); incidents[road.edge.b].push(road);
+}
+for (const [node, touching] of incidents.entries()) {
+  if (touching.length !== 1) continue;
+  const near = nearestRoad(nodes[node], publicRoads.filter(r => r.edge.name !== touching[0].edge.name));
+  if (near && near.distance < .10) insertCut(near.road,near.at,node);
+}
+function link(graph,a,b,points,name,kind) {
+  const pts = points.filter((p,i) => !i || Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>.00001);
+  if (a===b || pts.length<2) return;
+  graph[a].push({to:b,pts,edge:{name,kind,m:arc(pts).length*model.metersPerUnit}});
+}
+for (const alley of model.alleys) {
+  const mouths = [alley.path[0],alley.path.at(-1)].map(p => {
+    const hit = nearestRoad(p,publicRoads); return insertCut(hit.road,hit.at);
+  });
+  const [a,b] = mouths, pts = [nodes[a],...alley.path,nodes[b]];
+  link(foot,a,b,pts,alley.block+' passage','foot');
+  link(foot,b,a,pts.slice().reverse(),alley.block+' passage','foot');
+}
+const stops = model.survey.bus_service.filter(([,fields])=>fields[1]==='stop').map(([g,[name]])=>{
+  const point = g.coordinates;
+  const hit = nearestRoad(point,publicRoads.filter(r=>r.edge.name===name));
+  const {edge,path} = hit.road;
+  const ends = hit.at < path.length/2 ? [edge.a,edge.b] : [edge.b,edge.a];
+  const cross = ends.flatMap(n=>incidents[n]).find(r=>r.edge.name!==name && r.edge.kind!=='foot');
+  return {name:cross?name+' at '+cross.edge.name:name, node:insertCut(hit.road,hit.at), p:point, s:locateOn(bus,point).at};
+}).sort((a,b)=>a.s-b.s);
+for (const {edge,path,cuts} of roads) {
+  const splits=[{s:0,node:edge.a},...cuts.sort((a,b)=>a.s-b.s),{s:path.length,node:edge.b}];
+  for (let i=1;i<splits.length;i++) {
+    const a=splits[i-1], b=splits[i], pts=section(path,a.s,b.s);
+    pts[0]=nodes[a.node]; pts[pts.length-1]=nodes[b.node];
+    const back=pts.slice().reverse();
+    link(foot,a.node,b.node,pts,edge.name,'foot'); link(foot,b.node,a.node,back,edge.name,'foot');
+    if (edge.kind!=='foot') {
+      link(cars,a.node,b.node,pts,edge.name,edge.kind);
+      if (!edge.one) link(cars,b.node,a.node,back,edge.name,edge.kind);
+    }
+  }
+}
+
+// Trees are reused across all destinations. On equal-distance alternatives
+// prefer fewer turns, with the same treatment for left and right. Arrival
+// via a different oriented edge is a different state at the same junction.
+function routeTree(graph,start, depart=null, arrive=null) {
+  const heap=[], best=new Map(), destinations=new Map();
+  const better=(a,b)=>a.cost<b.cost || (a.cost===b.cost && a.turns<b.turns);
+  function push(row) {
+    let i=heap.length; heap.push(row);
+    while(i>0) {
+      const p=(i-1)>>1; if (!better(row,heap[p])) break;
+      heap[i]=heap[p]; i=p;
+    }
+    heap[i]=row;
+  }
+  function pop() {
+    const first=heap[0], last=heap.pop();
+    if (heap.length) {
+      let i=0;
+      while(i*2+1<heap.length) {
+        let child=i*2+1;
+        if (child+1<heap.length && better(heap[child+1],heap[child])) child++;
+        if (!better(heap[child],last)) break;
+        heap[i]=heap[child]; i=child;
+      }
+      heap[i]=last;
+    }
+    return first;
+  }
+  const origin={node:start,cost:0,turns:0};
+  push(origin);
+  while (heap.length) {
+    const here=pop();
+    if (here.leg && best.get(here.leg)!==here) continue;
+    if (!destinations.has(here.node) && (!here.leg || !arrive || arrive(here.node,here.leg))) destinations.set(here.node,here);
+    for (const leg of graph[here.node]) {
+      if (leg.to===here.prev?.node || (!here.leg && depart && !depart(leg))) continue;
+      let turns=here.turns;
+      if (here.leg) {
+        const p=here.leg.pts.at(-2), q=leg.pts[0], r=leg.pts[1];
+        const u=Math.atan2(q[1]-p[1],q[0]-p[0]),v=Math.atan2(r[1]-q[1],r[0]-q[0]);
+        if (Math.cos(v-u)<Math.cos(Math.PI/6)) turns++;
+      }
+      // A corner costs a little travel time. Either turn direction has the
+      // same delay, so a negligible distance saving cannot justify a zigzag.
+      const delay=(turns-here.turns)*(graph===foot ? 650 : 5500);
+      const row={node:leg.to,cost:here.cost+Math.round(leg.edge.m*1000)+delay,turns,prev:here,leg};
+      if (!best.has(leg) || better(row,best.get(leg))) {best.set(leg,row);push(row);}
+    }
+  }
+  return destinations;
+}
+function steps(arrival) {
+  const legs=[];
+  for (let row=arrival;row?.leg;row=row.prev) legs.push(row.leg);
+  return legs.reverse();
+}
+const walks=new Map(),drives=new Map();
+function tree(cache,graph,node) {
+  if (!cache.has(node)) cache.set(node,routeTree(graph,node));
+  return cache.get(node);
+}
+const curbCache=new Map(), WALK_WEIGHT=3, CURB_WALK_METRES=48;
+function curbs(site) {
+  if (curbCache.has(site)) return curbCache.get(site);
+  const choices=[];
+  for (const [node,access] of tree(walks,foot,site)) {
+    // Pickups and drop-offs use actual street junctions or this venue's door.
+    if (!cars[node].length || (node!==site && !passengerAccess.has(node) && !(incidents[node]?.length>=2))) continue;
+    choices.push({node,access});
+  }
+  const nearest=Math.min(...choices.map(c=>c.access.cost));
+  const nearby=choices.filter(c=>c.access.cost<=nearest+CURB_WALK_METRES*1000);
+  curbCache.set(site,nearby); return nearby;
+}
+function reverseWalk(access) {
+  return steps(access).reverse().map(leg=>({...leg,pts:leg.pts.slice().reverse()}));
+}
+function cabTrip(a,b) {
+  // An adjoining room or gangway can be reached entirely on its own footway.
+  const direct=steps(tree(walks,foot,a).get(b));
+  if (direct.length && direct.every(l=>['Motel Mews','Beach Steps','Queen Gangway','Quayside Walk'].includes(l.edge.name))) return direct;
+  let best;
+  for (const head of curbs(a)) {
+    const rides=tree(drives,cars,head.node);
+    for (const tail of curbs(b)) {
+      const ride=rides.get(tail.node);
+      if (!ride?.leg) continue;
+      const walk=head.access.cost+tail.access.cost;
+      const cost=ride.cost+WALK_WEIGHT*walk;
+      if (!best || cost<best.cost || (cost===best.cost && walk<best.walk)) best={head,tail,ride,walk,cost};
+    }
+  }
+  if (!best) return null;
+  return [...steps(best.head.access),...steps(best.ride),...reverseWalk(best.tail.access)];
+}
+const stopCache=new Map();
+function walksToStops(node) {
+  if (stopCache.has(node)) return stopCache.get(node);
+  const routes=tree(walks,foot,node);
+  const result=stops.map(stop=>{
+    const arrival=routes.get(stop.node);
+    if (!arrival) return null;
+    const pts=[...steps(arrival).flatMap(leg=>leg.pts.slice(0,-1)),nodes[stop.node]];
+    if (Math.hypot(stop.p[0]-pts.at(-1)[0],stop.p[1]-pts.at(-1)[1])>.001) pts.push(stop.p);
+    return {pts,m:arc(pts).length*model.metersPerUnit};
+  });
+  stopCache.set(node,result);return result;
+}
+// A limited-stop bus may turn onto a connecting street. Keep the published
+// loop as an option and board and alight on the side with the actual shelter.
+const stopNodes=new Map(stops.map(s=>[s.node,s]));
+function followsCurb(stop,points,entering) {
+  const a=entering?points.at(-2):points[0], b=entering?points.at(-1):points[1];
+  const bearing=at(bus,stop.s)[2];
+  return (b[0]-a[0])*Math.cos(bearing)+(b[1]-a[1])*Math.sin(bearing)>0;
+}
+const stopServices=stops.map(pickup=>{
+  const express=routeTree(cars,pickup.node,leg=>followsCurb(pickup,leg.pts,false),
+    (n,leg)=>!stopNodes.has(n)||followsCurb(stopNodes.get(n),leg.pts,true));
+  return stops.map(drop=>{
+    const loopLength=(drop.s-pickup.s+bus.length)%bus.length;
+    const loopCost=loopLength*model.metersPerUnit;
+    const ride=express.get(drop.node);
+    if (ride?.leg && ride.cost/1000<loopCost) return {cost:ride.cost/1000,legs:steps(ride)};
+    const pts=drop.s>pickup.s?section(bus,pickup.s,drop.s):[...section(bus,pickup.s,bus.length),...section(bus,0,drop.s).slice(1)];
+    pts[0]=pickup.p;pts[pts.length-1]=drop.p;
+    return {cost:loopCost,legs:[{pts,edge:{kind:'bus',name:'Market circuit to '+drop.name,m:loopCost}}]};
+  });
+});
 function marketBusTrip(a,b){
  const head=walksToStops(a),tail=walksToStops(b);let best=null;
  for(let i=0;i<stops.length;i++)for(let j=0;j<stops.length;j++){
   if(i===j||!head[i]||!tail[j])continue;
-  const length=(stops[j].s-stops[i].s+bus.length)%bus.length;
-  const cost=(head[i].m+tail[j].m)*2.8+length*model.metersPerUnit;
+  const cost=(head[i].m+tail[j].m)*2.8+stopServices[i][j].cost;
   if(!best||cost<best.cost)best={i,j,cost};
  }
  if(!best)return null;
  const {i,j}=best, pickup=stops[i],drop=stops[j];
- const ride=drop.s>pickup.s?section(bus,pickup.s,drop.s):[...section(bus,pickup.s,bus.length),...section(bus,0,drop.s).slice(1)];
- ride[0]=pickup.p;ride[ride.length-1]=drop.p;
  function leg(pts,kind,name){return {pts,reverse:false,edge:{kind,name,m:arc(pts).length*model.metersPerUnit}}}
  return {pickup:pickup.name,drop:drop.name,legs:[
   leg(head[i].pts,'foot','Walk to '+pickup.name),
-  leg(ride,'bus','Market circuit to '+drop.name),
+  ...stopServices[i][j].legs,
   leg([...tail[j].pts].reverse(),'foot','Walk from '+drop.name)
  ].filter(l=>l.edge.m>.001)};
 }
@@ -155,7 +258,7 @@ for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
   const tripsByMode = {};
   for (const mode of ['walk','taxi','bus']) {
     const legs = mode==='bus' ? marketBusTrip(a.node,b.node)?.legs :
-      mode==='walk' ? walkRoute(a.node,b.node) : route(a.node,b.node,mode);
+      mode==='walk' ? steps(tree(walks,foot,a.node).get(b.node)) : cabTrip(a.node,b.node);
     if (legs?.length) tripsByMode[mode] = legs.map(l=>segment(l,mode==='walk'||l.edge.kind==='foot'?'walk':mode));
   }
   trips[a.id+'/'+b.id] = tripsByMode;

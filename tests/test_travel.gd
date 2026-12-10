@@ -650,7 +650,12 @@ func _check_roadside_map_scout(app) -> String:
 	app.close_world_map()
 	if not app.open_world_map() or not city.overview_active:
 		return "Reopening Travel kept the previous inspection crop."
+	if not city.street.previews.mesh or not city.street.current_legs.is_empty():
+		return "Browsing travel must preview the available routes without an active trip."
 	for id in city.nodes_by_id_cache:
+		var option: Dictionary = city.nodes_by_id_cache[id]
+		if city.route_options.has(id) != (id != app.run_state.current_world_node_id() and bool(option.get("travel_enabled",false))):
+			return "Route previews do not match the available travel choices."
 		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
 			return "The overview omitted a revealed stop: %s." % id
 	app.close_world_map()

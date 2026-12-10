@@ -10,15 +10,43 @@ var neon := ShaderMaterial.new()
 var occluded := ShaderMaterial.new()
 var street_labels: Array[Label3D] = []
 
+var previews := MeshInstance3D.new()
+var current_legs: Array = []
+var preview_edges := {}
+
 func _init() -> void:
 	neon.shader = NEON
 	occluded.shader = OCCLUDED
+	neon.render_priority = 1
 	occluded.render_priority = 2
 	neon.next_pass = occluded
 	material_override = neon
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	var amber := ShaderMaterial.new()
+	amber.shader = NEON
+	amber.render_priority = -4
+	amber.set_shader_parameter("line_color",Color("#ed9c3e"))
+	amber.set_shader_parameter("core_color",Color("#ffdb94"))
+	amber.set_shader_parameter("strength",0.82)
+	amber.set_shader_parameter("motion",0.0)
+	var haze := ShaderMaterial.new()
+	haze.shader = OCCLUDED
+	haze.render_priority = -3
+	haze.set_shader_parameter("line_color",Color("#f8bd65"))
+	haze.set_shader_parameter("strength",0.57)
+	haze.set_shader_parameter("motion",0.0)
+	amber.next_pass = haze
+	previews.material_override = amber
+	previews.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(previews)
+
 func set_trip(legs: Array, reduce_motion: bool) -> void:
+	for material in [neon, occluded]:
+		material.set_shader_parameter("motion", 0.0 if reduce_motion else 1.0)
+	if current_legs == legs:
+		return
+	current_legs = legs
 	for label in street_labels:
 		label.hide()
 		label.queue_free()
@@ -28,38 +56,111 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	streets.clear()
 	modes.clear()
 	mesh = null
+	var points := PackedVector3Array()
+	var length := 0.0
 	for leg: Array in legs:
 		for p: Array in leg[2]:
-			var point := Vector3(p[0], 0.58, p[1])
-			if path.point_count == 0 or point.distance_squared_to(path.get_point_position(path.point_count - 1)) > 0.0004:
-				path.add_point(point)
-		ends.append(path.get_baked_length())
+			var point := Vector3(p[0],0.58,p[1])
+			if not points.is_empty():
+				var distance := point.distance_to(points[-1])
+				if distance <= 0.02:
+					continue
+				length += distance
+			points.append(point)
+			path.add_point(point)
+		ends.append(length)
 		streets.append(leg[0])
 		modes.append(leg[1])
-	if path.point_count < 2:
+	if points.size() < 2:
 		return
-	for material in [neon, occluded]:
-		material.set_shader_parameter("motion", 0.0 if reduce_motion else 1.0)
 	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var distance := 0.0
-	for i in path.point_count:
-		var point := path.get_point_position(i)
-		var before := path.get_point_position(maxi(0,i-1))
-		var after := path.get_point_position(mini(i+1,path.point_count-1))
-		var incoming := (point-before).normalized() if i > 0 else (after-point).normalized()
-		var outgoing := (after-point).normalized() if i+1 < path.point_count else incoming
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_strip(strip,points,3.0)
+	mesh = strip.commit()
+	_place_street_names()
+
+# Undirected centerline pieces shared by multiple trips are lit just once.
+# Keep the selected road clear of amber, even where another trip follows it.
+func _edges(routes: Array) -> Dictionary:
+	var edges := {}
+	for legs: Array in routes:
+		for leg: Array in legs:
+			var points: Array = leg[2]
+			for i in range(1,points.size()):
+				var a := Vector2(points[i-1][0],points[i-1][1])
+				var b := Vector2(points[i][0],points[i][1])
+				if a != b:
+					var key := Vector4(a.x,a.y,b.x,b.y) if a < b else Vector4(b.x,b.y,a.x,a.y)
+					edges[key] = true
+	return edges
+
+func set_previews(routes: Array, selected: Array) -> void:
+	var edges := _edges(routes)
+	for key: Vector4 in _edges([selected]):
+		edges.erase(key)
+	if edges == preview_edges:
+		return
+	preview_edges = edges
+	previews.mesh = null
+	if edges.is_empty():
+		return
+	var adjacent := {}
+	for key: Vector4 in edges:
+		var a := Vector2(key.x,key.y)
+		var b := Vector2(key.z,key.w)
+		if not adjacent.has(a):
+			adjacent[a] = []
+		if not adjacent.has(b):
+			adjacent[b] = []
+		adjacent[a].append(b)
+		adjacent[b].append(a)
+	# Continue through bends with a miter. A new strip starts at each branch.
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for endpoint: Vector2 in adjacent:
+		if adjacent[endpoint].size() != 2:
+			while not adjacent[endpoint].is_empty():
+				_add_strip(strip,_take_chain(adjacent,endpoint),2.15)
+	# Closed rings can have no endpoints.
+	for endpoint: Vector2 in adjacent:
+		while not adjacent[endpoint].is_empty():
+			_add_strip(strip,_take_chain(adjacent,endpoint),2.15)
+	previews.mesh = strip.commit()
+
+func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
+	var points := PackedVector3Array([Vector3(start.x,0.56,start.y)])
+	var at := start
+	while not adjacent[at].is_empty():
+		var next: Vector2 = adjacent[at].pop_back()
+		var degree: int = adjacent[next].size()
+		adjacent[next].erase(at)
+		points.append(Vector3(next.x,0.56,next.y))
+		at = next
+		if degree != 2:
+			break
+	return points
+
+func _add_strip(strip: SurfaceTool,points: PackedVector3Array,width: float) -> void:
+	var length := 0.0
+	var previous_side := Vector3.ZERO
+	for i in points.size():
+		var point := points[i]
+		var before := points[maxi(0,i-1)]
+		var after := points[mini(i+1,points.size()-1)]
+		var incoming := (point-before).normalized() if i>0 else (after-point).normalized()
+		var outgoing := (after-point).normalized() if i+1<points.size() else incoming
 		var side := (incoming+outgoing).cross(Vector3.UP).normalized()
 		if side.is_zero_approx():
 			side = outgoing.cross(Vector3.UP)
-		# Miter the outside edge, with a limit for hairpin turns.
-		side *= 3.0 / maxf(0.55, absf(side.dot(outgoing.cross(Vector3.UP))))
-		distance += point.distance_to(before)
-		for sign_value: float in [-1.0,1.0]:
-			strip.set_uv(Vector2(sign_value,distance))
-			strip.add_vertex(point + side * sign_value)
-	mesh = strip.commit()
-	_place_street_names()
+		side *= width / maxf(0.55,absf(side.dot(outgoing.cross(Vector3.UP))))
+		if i>0:
+			var end := length+point.distance_to(before)
+			for corner: int in [0,1,2,2,1,3]:
+				var sign_value := -1.0 if corner%2==0 else 1.0
+				strip.set_uv(Vector2(sign_value,length if corner<2 else end))
+				strip.add_vertex(before+previous_side*sign_value if corner<2 else point+side*sign_value)
+			length=end
+		previous_side=side
 
 func _place_street_names() -> void:
 	var start := 0.0

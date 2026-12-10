@@ -40,6 +40,7 @@ var current_street := ""
 var last_selection := ""
 var selection_points := PackedVector3Array()
 var view_key := ""
+var route_options := {}
 var has_view := false
 var overview_active := true
 var orbiting_overview := false
@@ -201,15 +202,20 @@ func _apply_snapshot() -> void:
 	var node: Dictionary = nodes_by_id_cache.get(selected,{})
 	var method := str(node.get("city_method","walk"))
 	var visible_stops: Array = []
+	var available := {}
 	for id in nodes_by_id_cache:
 		visible_stops.append(_archetype(id))
+		var option: Dictionary = nodes_by_id_cache[id]
+		if id != origin and option.get("travel_enabled",false):
+			available[id] = str(option.get("city_method","walk"))
 	var key := "%s/%s/%s/%s/%s" % [survey.layout_seed,origin,selected,method,snapshot.get("reduce_motion",false)]
 	var can_frame := size.x >= 2 and size.y >= 2
-	if key == view_key and stops == visible_stops and (has_view or not can_frame):
+	if key == view_key and route_options == available and stops == visible_stops and (has_view or not can_frame):
 		return
 	var stops_changed := stops != visible_stops or not has_view
 	var selection_changed := last_selection != _archetype(selected) or not has_view
 	view_key = key
+	route_options = available
 	stops = visible_stops
 	last_selection = _archetype(selected)
 	if stops_changed:
@@ -220,7 +226,17 @@ func _apply_snapshot() -> void:
 		for point in overview_points:
 			overview_height = maxf(overview_height,point.y)
 	selection_points = _stop_points(last_selection)
-	var legs := survey.route(_archetype(origin),last_selection,method) if node.get("travel_enabled",false) else []
+	var legs := []
+	var previews := []
+	var from := _archetype(origin)
+	for id: String in available:
+		var trip := survey.route(from,_archetype(id),available[id])
+		if id == selected:
+			legs = trip
+		else:
+			previews.append(trip)
+	street.previews.show()
+	street.set_previews(previews,legs)
 	street.set_trip(legs,snapshot.get("reduce_motion",false))
 	if selection_changed:
 		_stop_framing()
@@ -558,12 +574,15 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 		return null
 	var from := str(receipt.get("origin_archetype_id",""))
 	var to := str(receipt.get("effective_destination_archetype_id",""))
+	if survey.venue(from) == survey.venue(to):
+		return null
 	trip_mode = str(receipt.get("travel_method_kind",""))
 	var legs := survey.route(from,to,trip_mode)
 	if legs.is_empty():
 		return null
 	_stop_framing()
-	street.set_trip(legs,false)
+	street.previews.hide()
+	street.set_trip(legs,bool(snapshot.get("reduce_motion",false)))
 	browse_center = center
 	browse_span = span
 	last_selection = to

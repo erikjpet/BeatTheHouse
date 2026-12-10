@@ -60,4 +60,12 @@ func route(origin: String, destination: String, method: String) -> Array:
 	var legs := []
 	for index in ids:
 		legs.append(data.segments[int(index)])
+	if origin == destination or (legs.is_empty() and venue(origin) != venue(destination)):
+		return []
+	if GRAND_ROOMS.has(origin):
+		var entry := pin(origin)
+		legs.push_front(["Palace entrance","walk",[[entry.x,entry.z],site(origin).door]])
+	if GRAND_ROOMS.has(destination):
+		var room := pin(destination)
+		legs.append(["Palace entrance","walk",[site(destination).door,[room.x,room.z]]])
 	return legs
