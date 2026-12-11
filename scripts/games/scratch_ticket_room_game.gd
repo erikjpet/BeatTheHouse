@@ -184,21 +184,15 @@ func advance_room_presentation_boundary(run_state: RunState, stage: Dictionary) 
 	if run_state == null or stage.get("run") != run_state or not is_same(stage.get("environment"), run_state.current_environment):
 		return {"ok": false, "changed": false, "errors": ["Scratch presentation changed before the candidate was ready."]}
 	var candidate: RunState = stage["candidate"]
-	var membership: Dictionary
-	if stage.has("publication"):
-		var publication: MembershipPublication = stage["publication"]
-		publication.advance.emit()
-		if publication.result.is_empty():
-			return stage
-		membership = publication.result
+	if not stage.has("publication"):
+		var publication := MembershipPublication.new()
+		stage["publication"] = publication
+		_finish_detached_membership(candidate, publication.advance, weakref(publication))
 	else:
-		var preparation := candidate.begin_current_environment_membership_publication(true)
-		membership = preparation["result"]
-		if bool(preparation["validation_pending"]):
-			var publication := MembershipPublication.new()
-			stage["publication"] = publication
-			_finish_detached_membership(candidate, membership, publication.advance, weakref(publication))
-			return stage
+		stage["publication"].advance.emit()
+	var membership: Dictionary = stage["publication"].result
+	if membership.is_empty():
+		return stage
 	var proof := candidate.validate_room_action_authority() if bool(membership.get("ok", false)) else membership
 	if not bool(proof.get("ok", false)):
 		return {"ok": false, "changed": false, "errors": JsonCoerceScript._copy_array(proof.get("errors", []))}
@@ -206,8 +200,8 @@ func advance_room_presentation_boundary(run_state: RunState, stage: Dictionary) 
 	return {"ok": true, "changed": true, "errors": []}
 
 
-static func _finish_detached_membership(candidate: RunState, membership: Dictionary, frame_boundary: Signal, output: WeakRef) -> void:
-	var result := await candidate.finish_current_environment_membership_publication(membership, frame_boundary)
+static func _finish_detached_membership(candidate: RunState, frame_boundary: Signal, output: WeakRef) -> void:
+	var result := await candidate.prepare_current_environment_membership_in_steps(true, frame_boundary)
 	var publication := output.get_ref() as MembershipPublication
 	if publication != null:
 		publication.result = result

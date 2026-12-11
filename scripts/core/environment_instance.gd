@@ -115,8 +115,12 @@ var layer_ambient_line: String = ""
 
 # Builds one environment from an archetype and content library.
 static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary = null, challenge_config: Dictionary = {}, selected_scenario: Dictionary = {}) -> EnvironmentInstance:
+	return from_archetype_in_steps.call(archetype, p_depth, rng, library, challenge_config, selected_scenario)
+
+
+static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
 	if _is_layered_archetype(archetype):
-		return _from_layered_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario)
+		return await _from_layered_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario, frame_boundary)
 	if library != null:
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
 	# Sequence definitions also publish their own schema_version. Runtime scenario
@@ -204,6 +208,8 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 			scenario_environment["current_layer_id"] = str(archetype.get("current_layer_id", "")).strip_edges()
 		ScenarioEngineScript.attach_to_environment(scenario_environment, selected_state, selected_scenario)
 		construction_render_snapshot = JsonCoerceScript._copy_dict(scenario_environment.get("scenario_render_snapshot", {}))
+		if not frame_boundary.is_null():
+			await frame_boundary
 		environment = from_dict(scenario_environment)
 	var finalized_environment_data := environment.to_dict()
 	# Renderer snapshots are deliberately non-durable, so from_dict strips the
@@ -219,7 +225,9 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 		finalized_environment_data.erase("object_manifest_revision")
 	if not construction_render_snapshot.is_empty():
 		finalized_environment_data["scenario_render_snapshot"] = construction_render_snapshot
-	environment.layout = ensure_generated_layout(finalized_environment_data, library)
+	if not frame_boundary.is_null():
+		await frame_boundary
+	environment.layout = await ensure_generated_layout_in_steps(finalized_environment_data, library, {}, frame_boundary)
 	environment.object_manifest = JsonCoerceScript._copy_dict(finalized_environment_data.get("object_manifest", {}))
 	environment.object_manifest_digest = str(environment.object_manifest.get("digest", ""))
 	environment.object_manifest_revision = maxi(0, int(environment.object_manifest.get("revision", 0)))
@@ -546,7 +554,7 @@ static func _durable_layer_states(value: Variant) -> Dictionary:
 
 # Generates every layer from independent deterministic data while exposing the
 # active layer through the unchanged flat environment contract.
-static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary) -> EnvironmentInstance:
+static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal) -> EnvironmentInstance:
 	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
 	var ids := JsonCoerceScript._string_array(layers.keys())
 	if ids.is_empty():
@@ -576,7 +584,9 @@ static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: Rn
 		var layer_id := str(layer_id_value)
 		var layer_rng: RngStream = rng if layer_id == primary_layer_id else forked_rngs.get(layer_id) as RngStream
 		var flat := _archetype_for_layer(archetype, layer_id)
-		var layer_environment := from_archetype(flat, p_depth, layer_rng, library, challenge_config, selected_scenario)
+		if not frame_boundary.is_null() and not generated_states.is_empty():
+			await frame_boundary
+		var layer_environment := await from_archetype_in_steps(flat, p_depth, layer_rng, library, challenge_config, selected_scenario, frame_boundary)
 		var layer_data := layer_environment.to_dict()
 		_apply_layer_metadata(layer_data, archetype, layer_id, ids, discovery)
 		generated_states[layer_id] = _layer_state_body(layer_data)
@@ -647,10 +657,16 @@ static func _is_layered_archetype(archetype: Dictionary) -> bool:
 
 # Ensures a generated environment owns stable object placement keyed by object id.
 static func ensure_generated_layout(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
+	return ensure_generated_layout_in_steps.call(environment_data, library, placement_context)
+
+
+static func ensure_generated_layout_in_steps(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
 	# The physical inventory is sealed before geometry so every binder and caller
 	# sees the same zero-RNG source of truth. Dictionary arguments are shared in
 	# GDScript, so this also refreshes the caller's durable manifest envelope.
 	reconcile_object_manifest(environment_data, library, placement_context)
+	if not frame_boundary.is_null():
+		await frame_boundary
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	# Town/scenario modifiers can add catalog objects after the EnvironmentInstance
 	# was first built. reconcile_object_manifest refreshed and persisted those
@@ -674,13 +690,13 @@ static func ensure_generated_layout(environment_data: Dictionary, library: Conte
 	if current_slot_map_digest.is_empty():
 		current_slot_map_digest = EnvironmentSlotBinderScript.slot_map_digest(surface_map)
 	var validation_context := {"surface_map": surface_map, "slot_map_digest": current_slot_map_digest}
-	var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context)
 	if int(layout.get("generated_object_rect_version", 0)) == GENERATED_LAYOUT_VERSION \
 			and str(layout.get("grounding_signature", "")) == grounding_signature \
 			and int(layout.get("slot_schema_version", 0)) == EnvironmentSlotBinderScript.SLOT_SCHEMA_VERSION \
-			and str(layout.get("slot_map_digest", "")) == current_slot_map_digest \
-			and bool(persisted_slot_authority.get("ok", false)):
-		return layout
+			and str(layout.get("slot_map_digest", "")) == current_slot_map_digest:
+		var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context)
+		if bool(persisted_slot_authority.get("ok", false)):
+			return layout
 	var room_slot_occupancy: Dictionary = {}
 	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy, validation_context)
 	if not bool(binding_result.get("ok", false)):

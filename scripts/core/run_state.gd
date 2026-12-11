@@ -1684,6 +1684,10 @@ func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: boo
 # published or a room snapshot is persisted; a manifest without the matching
 # slot bindings is not a complete room state.
 func reconcile_environment_object_membership(environment: Dictionary, publish_current: bool = true) -> Dictionary:
+	return _reconcile_environment_membership_in_steps.call(environment, publish_current)
+
+
+func _reconcile_environment_membership_in_steps(environment: Dictionary, publish_current: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	var legacy_rejection := _scratch_scalper_legacy_rejection_errors(environment)
 	if not legacy_rejection.is_empty():
 		return {"ok": false, "errors": legacy_rejection, "manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {}))}
@@ -1692,7 +1696,9 @@ func reconcile_environment_object_membership(environment: Dictionary, publish_cu
 	if is_same(environment, current_environment):
 		_sync_grand_casino_showdown_event(environment)
 	_sync_all_runtime_object_manifest_entries(environment)
-	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
+	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, {}, frame_boundary)
+	if not frame_boundary.is_null():
+		await frame_boundary
 	var errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(environment))
 	var layout := JsonCoerceScript._copy_dict(environment.get("layout", {}))
 	for error_value in JsonCoerceScript._copy_array(layout.get("placement_errors", [])):
@@ -1703,7 +1709,7 @@ func reconcile_environment_object_membership(environment: Dictionary, publish_cu
 		if not errors.is_empty():
 			_room_presentation_publication = null
 		elif publish_current:
-			publish_room_presentation()
+			await _publish_room_presentation_in_steps(frame_boundary)
 	return {
 		"ok": errors.is_empty(),
 		"errors": errors,
@@ -1859,39 +1865,24 @@ func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
 # on detached action candidates after changing manifest-backed source state and
 # before publication. The live RunState remains untouched if validation fails.
 func prepare_current_environment_object_membership_for_publication(reuse_accepted_membership: bool = false) -> Dictionary:
-	return _prepare_current_environment_membership_in_steps.call(reuse_accepted_membership)
+	return prepare_current_environment_membership_in_steps.call(reuse_accepted_membership)
 
 
-func _prepare_current_environment_membership_in_steps(reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
-	var preparation := begin_current_environment_membership_publication(reuse_accepted_membership)
-	if not bool(preparation.get("validation_pending", false)):
-		return preparation["result"]
-	if not frame_boundary.is_null():
-		await frame_boundary
-	return await _finish_current_environment_membership_publication(preparation["result"], frame_boundary)
-
-
-func begin_current_environment_membership_publication(reuse_accepted_membership: bool) -> Dictionary:
+func prepare_current_environment_membership_in_steps(reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	if reuse_accepted_membership and _room_presentation_publication != null \
 			and not is_layered_environment() and not _is_grand_casino_environment(current_environment) \
 			and not _room_presentation_publication.proof_for_live_environment(current_environment).is_empty():
 		# A machine-only checkpoint can change stock or a visit token without
 		# changing geometry. Retain the exact matching proof, but update its
 		# durable room aliases with the newly settled machine.
-		return {"validation_pending": false, "result": _store_current_published_environment_membership({
+		return await _store_current_published_environment_membership({
 			"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})),
-		})}
-	var reconciled := reconcile_environment_object_membership(current_environment, false)
-	return {"validation_pending": bool(reconciled.get("ok", false)), "result": reconciled}
-
-
-func finish_current_environment_membership_publication(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
+		}, frame_boundary)
+	var reconciled := await _reconcile_environment_membership_in_steps(current_environment, false, frame_boundary)
 	if not bool(reconciled.get("ok", false)):
 		return reconciled
-	return await _finish_current_environment_membership_publication(reconciled, frame_boundary)
-
-
-func _finish_current_environment_membership_publication(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
+	if not frame_boundary.is_null():
+		await frame_boundary
 	# Physical membership alone is not a published room. A completed loan or
 	# service must not commit its economy while the manifest/layout join rejects
 	# every control. Validate at this publication boundary, after any pending
@@ -1901,10 +1892,10 @@ func _finish_current_environment_membership_publication(reconciled: Dictionary, 
 		return publication
 	if not frame_boundary.is_null():
 		await frame_boundary
-	return _store_current_published_environment_membership(reconciled)
+	return await _store_current_published_environment_membership(reconciled, frame_boundary)
 
 
-func _store_current_published_environment_membership(reconciled: Dictionary) -> Dictionary:
+func _store_current_published_environment_membership(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
 	if is_layered_environment():
 		_store_current_environment_layer_state_reconciled()
 	if _is_grand_casino_environment(current_environment):
@@ -1925,11 +1916,8 @@ func _store_current_published_environment_membership(reconciled: Dictionary) -> 
 				var main_errors := JsonCoerceScript._copy_array(main_reconciled.get("errors", []))
 				return {"ok": false, "errors": main_errors, "manifest": reconciled.get("manifest", {})}
 			stored_environment = main_floor
-	world_map = WorldMap.store_runtime_environment(
-		world_map,
-		node_id,
-		_environment_for_persistent_storage(stored_environment)
-	)
+	var stored := await _environment_for_persistent_storage_in_steps(stored_environment, true, false, {}, frame_boundary)
+	world_map = WorldMap.store_runtime_environment(world_map, node_id, stored)
 	reconciled["stored_world_node_id"] = node_id
 	return reconciled
 
@@ -2730,7 +2718,7 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 		if frame_boundary.is_null():
 			store_current_world_node_environment()
 		else:
-			await _prepare_current_environment_membership_in_steps(false, frame_boundary)
+			await prepare_current_environment_membership_in_steps(false, frame_boundary)
 		# Travel advances the clock before installing the destination, but stamps
 		# the actual departure first. Preserve that boundary so the report can
 		# animate the journey instead of collapsing it to a zero-length teleport.
@@ -6274,9 +6262,14 @@ func grand_casino_room_access_status(target_archetype_id: String, high_limit_buy
 
 
 func enter_world_node(node_id: String, environment_data: Dictionary) -> void:
+	enter_world_node_in_steps.call(node_id, environment_data)
+
+
+func enter_world_node_in_steps(node_id: String, environment_data: Dictionary, frame_boundary: Signal = Signal()) -> void:
 	if world_map.is_empty() or node_id.strip_edges().is_empty():
 		return
-	world_map = WorldMap.enter_runtime_node(world_map, node_id, _environment_for_persistent_storage(environment_data))
+	var stored := await _environment_for_persistent_storage_in_steps(environment_data, true, false, {}, frame_boundary)
+	world_map = WorldMap.enter_runtime_node(world_map, node_id, stored)
 	_reconcile_tier_two_casino_spawn_eligibility()
 	_apply_town_sweep_generation_context(current_environment)
 	_check_police_sweep_boundary()
@@ -16797,6 +16790,10 @@ func _sync_portable_ticket_inventory_markers() -> void:
 
 
 static func _environment_for_persistent_storage(environment: Dictionary, deep_copy: bool = true, preserve_runtime_projection: bool = false, authority: Dictionary = {}) -> Dictionary:
+	return _environment_for_persistent_storage_in_steps.call(environment, deep_copy, preserve_runtime_projection, authority)
+
+
+static func _environment_for_persistent_storage_in_steps(environment: Dictionary, deep_copy: bool, preserve_runtime_projection: bool, authority: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
 	if environment.is_empty():
 		return {}
 	var stored: Dictionary = {}
@@ -16807,7 +16804,7 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		stored[key] = _persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
-		_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority)
+		await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
 		return stored
 	var stored_states: Dictionary = {}
 	for game_key_value in (states_value as Dictionary).keys():
@@ -16826,11 +16823,13 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		else:
 			stored_states[game_key] = _persistent_copy_value(state_value) if deep_copy else state_value
 	stored["game_states"] = stored_states
-	_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority)
+	await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
 	return stored
 
 
-static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary = {}) -> void:
+static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary, frame_boundary: Signal) -> void:
+	if not frame_boundary.is_null():
+		await frame_boundary
 	# Take ownership once so each persistence pass can work on the same layers.
 	var layers_value: Variant = environment.get("layer_states", {})
 	var layers: Dictionary = layers_value if layers_value is Dictionary else {}
@@ -16838,12 +16837,14 @@ static func _finalize_environment_storage_projection(environment: Dictionary, ow
 		layers = layers.duplicate(true)
 	var room_authority: Dictionary = authority.get("room", {})
 	var layer_authority: Dictionary = authority.get("layers", {})
-	_refresh_scenario_object_manifest_for_storage(environment, room_authority)
+	if _refresh_scenario_object_manifest_for_storage(environment, room_authority) and not frame_boundary.is_null():
+		await frame_boundary
 	for layer_id in layers:
 		var value: Variant = layers[layer_id]
 		var layer: Dictionary = value if value is Dictionary else {}
 		layer.erase("layer_states")
-		_refresh_scenario_object_manifest_for_storage(layer, layer_authority.get(layer_id, {}))
+		if _refresh_scenario_object_manifest_for_storage(layer, layer_authority.get(layer_id, {})) and not frame_boundary.is_null():
+			await frame_boundary
 		_strip_scenario_room_ephemera(layer)
 		layer.erase("active_game_id")
 		layers[layer_id] = layer
@@ -16851,23 +16852,27 @@ static func _finalize_environment_storage_projection(environment: Dictionary, ow
 	environment.erase("active_game_id")
 	environment["layer_states"] = layers
 	if not preserve_current:
-		_remove_inactive_runtime_projection(environment, room_authority)
+		await _remove_inactive_runtime_projection(environment, room_authority, frame_boundary)
 	for layer_id in layers:
 		var layer: Dictionary = layers[layer_id]
 		if not layer.is_empty():
-			_remove_inactive_runtime_projection(layer, layer_authority.get(layer_id, {}))
+			if not frame_boundary.is_null():
+				await frame_boundary
+			await _remove_inactive_runtime_projection(layer, layer_authority.get(layer_id, {}), frame_boundary)
 
 
 # Scenario renderer snapshots are intentionally omitted from persistent storage,
 # but they are the trusted source for the current phase's scenario manifest rows.
 # Refresh the copied manifest while that snapshot is still present so rendererless
 # restore can retain the exact validated rows under its unchanged source digest.
-static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary, placement_context: Dictionary = {}) -> void:
+static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary, placement_context: Dictionary = {}) -> bool:
 	var snapshot_value: Variant = environment.get("scenario_render_snapshot", {})
 	if typeof(snapshot_value) == TYPE_DICTIONARY:
 		var snapshot := snapshot_value as Dictionary
 		if bool(snapshot.get("ok", false)) and typeof(snapshot.get("visual_objects")) == TYPE_ARRAY:
 			EnvironmentInstance.reconcile_object_manifest(environment, null, placement_context)
+			return true
+	return false
 
 
 # Runtime-owned physical rows (Crew presence, delivery props/contacts, Numbers
@@ -16876,9 +16881,9 @@ static func _refresh_scenario_object_manifest_for_storage(environment: Dictionar
 # round trips, but remove those rows from every inactive room/layer so a later
 # restore cannot resurrect stale occupants. The manifest source digest excludes
 # runtime entries, allowing trusted scenario rows to survive this rebuild.
-static func _remove_inactive_runtime_projection(environment: Dictionary, placement_context: Dictionary = {}) -> void:
+static func _remove_inactive_runtime_projection(environment: Dictionary, placement_context: Dictionary, frame_boundary: Signal) -> void:
 	environment.erase("runtime_object_manifest_entries")
-	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment, null, placement_context)
+	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, placement_context, frame_boundary)
 
 
 static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:

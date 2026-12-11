@@ -996,11 +996,13 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if _world_environment_timing_enabled:
 		perf_stages["map_configure"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	_prime_town_scenarios(run_state, map_data)
+	await _prime_town_scenarios(run_state, map_data, frame_boundary)
 	if _world_environment_timing_enabled:
 		perf_stages["scenario_prime"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stages["scenario_prime_nodes"] = _world_scenario_prime_stages_usec.duplicate(true)
 		perf_stage_started_usec = Time.get_ticks_usec()
+	if not frame_boundary.is_null():
+		await frame_boundary
 	var target_id := target_archetype_id.strip_edges()
 	var current_node_id := run_state.current_world_node_id()
 	if run_state.current_environment.is_empty() and target_id.is_empty():
@@ -1078,7 +1080,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 		perf_stage_started_usec = Time.get_ticks_usec()
 	if not frame_boundary.is_null():
 		await frame_boundary
-	run_state.enter_world_node(target_id, run_state.current_environment)
+	await run_state.enter_world_node_in_steps(target_id, run_state.current_environment, frame_boundary)
 	_apply_scenario_authored_travel_targets(run_state, target_id)
 	if not frame_boundary.is_null():
 		await frame_boundary
@@ -1259,7 +1261,9 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 		var restored_definition := _apply_scenario_pin_suppression(run_state, node_id, run_state._seeded_scenario_definition_for_node_readonly(node_id))
 		_apply_scenario_sequence_travel_targets(restored, restored_definition)
 		ScenarioEngineScript.ensure_sequence_state(restored, restored_definition)
-		restored["layout"] = EnvironmentInstance.ensure_generated_layout(restored, library)
+		if not frame_boundary.is_null():
+			await frame_boundary
+		restored["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(restored, library, {}, frame_boundary)
 		_align_world_map_scenario_layout_baseline(restored)
 		return restored
 	var depth := maxi(0, int(generation_options.get("depth", run_state.environment_travel_count())))
@@ -1282,12 +1286,14 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["scenario_select"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	var environment := EnvironmentInstance.from_archetype(archetype, depth, rng, library, run_state.challenge_config, scenario)
+	var environment := await EnvironmentInstance.from_archetype_in_steps(archetype, depth, rng, library, run_state.challenge_config, scenario, frame_boundary)
 	var environment_data := environment.to_dict()
 	environment_data[ENVIRONMENT_SITUATION_CYCLE_KEY] = _environment_situation_cycle_id(run_state, str(archetype.get("id", node_id)))
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["environment_from_archetype"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
+	if not frame_boundary.is_null():
+		await frame_boundary
 	run_state.apply_town_generation_modifiers(environment_data, rng)
 	# Game generation hooks may publish node-scoped facts. Give them the stable
 	# world-node identity before generating their canonical machine state.
@@ -1331,7 +1337,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	environment_data.erase("object_manifest")
 	environment_data.erase("object_manifest_digest")
 	environment_data.erase("object_manifest_revision")
-	environment_data["layout"] = EnvironmentInstance.ensure_generated_layout(environment_data, library)
+	environment_data["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment_data, library, {}, frame_boundary)
 	_align_world_map_scenario_layout_baseline(environment_data)
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["targets_and_layout"] = Time.get_ticks_usec() - perf_stage_started_usec
@@ -1835,7 +1841,7 @@ func _archetype_by_id(id: String) -> Dictionary:
 	return {}
 
 
-func _prime_town_scenarios(run_state: RunState, map_data: Dictionary) -> void:
+func _prime_town_scenarios(run_state: RunState, map_data: Dictionary, frame_boundary: Signal = Signal()) -> void:
 	_world_scenario_prime_stages_usec = {}
 	_world_scenario_select_stages_usec = {}
 	if run_state == null or library == null:
@@ -1851,7 +1857,11 @@ func _prime_town_scenarios(run_state: RunState, map_data: Dictionary) -> void:
 		if not node_id.is_empty():
 			node_ids.append(node_id)
 	node_ids.sort()
+	var deadline_usec := Time.get_ticks_usec() + 6000 if not frame_boundary.is_null() else 0
 	for node_id_value in node_ids:
+		if deadline_usec != 0 and Time.get_ticks_usec() >= deadline_usec:
+			await frame_boundary
+			deadline_usec = Time.get_ticks_usec() + 6000
 		var node_id := str(node_id_value)
 		var perf_node_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 		var scenario_rng := run_state.create_rng("town_scenario_seed:%s" % node_id)
