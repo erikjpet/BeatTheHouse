@@ -151,6 +151,13 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 
 
 func prepare_environment_presentation_boundary(run_state: RunState, environment: Dictionary) -> Dictionary:
+	var stage := begin_room_presentation_boundary(run_state, environment)
+	while stage.has("candidate"):
+		stage = advance_room_presentation_boundary(run_state, stage)
+	return stage
+
+
+func begin_room_presentation_boundary(run_state: RunState, environment: Dictionary) -> Dictionary:
 	if run_state == null or not is_same(environment, run_state.current_environment):
 		return {"ok": false, "changed": false, "errors": ["Scratch presence requires the owned current room boundary."]}
 	var prior_proof := run_state.validate_room_action_authority()
@@ -165,7 +172,22 @@ func prepare_environment_presentation_boundary(run_state: RunState, environment:
 	# are paired, including a negative visit roll so later reads cannot reroll it.
 	var candidate := run_state.detached_host_action_candidate(get_id())
 	_ensure_machine_state(candidate, candidate.current_environment, true, false)
-	var membership := candidate.prepare_current_environment_object_membership_for_publication(true)
+	return {"run": run_state, "environment": environment, "candidate": candidate}
+
+
+func advance_room_presentation_boundary(run_state: RunState, stage: Dictionary) -> Dictionary:
+	if run_state == null or stage.get("run") != run_state or not is_same(stage.get("environment"), run_state.current_environment):
+		return {"ok": false, "changed": false, "errors": ["Scratch presentation changed before the candidate was ready."]}
+	var candidate: RunState = stage["candidate"]
+	var membership: Dictionary
+	if stage.has("membership"):
+		membership = candidate.finish_current_environment_membership_publication(stage["membership"])
+	else:
+		var preparation := candidate.begin_current_environment_membership_publication(true)
+		membership = preparation["result"]
+		if bool(preparation["validation_pending"]):
+			stage["membership"] = membership
+			return stage
 	var proof := candidate.validate_room_action_authority() if bool(membership.get("ok", false)) else membership
 	if not bool(proof.get("ok", false)):
 		return {"ok": false, "changed": false, "errors": JsonCoerceScript._copy_array(proof.get("errors", []))}

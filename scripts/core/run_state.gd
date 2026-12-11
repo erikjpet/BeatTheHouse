@@ -1863,20 +1863,35 @@ func prepare_current_environment_object_membership_for_publication(reuse_accepte
 
 
 func _prepare_current_environment_membership_in_steps(reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
+	var preparation := begin_current_environment_membership_publication(reuse_accepted_membership)
+	if not bool(preparation.get("validation_pending", false)):
+		return preparation["result"]
+	if not frame_boundary.is_null():
+		await frame_boundary
+	return await _finish_current_environment_membership_publication(preparation["result"], frame_boundary)
+
+
+func begin_current_environment_membership_publication(reuse_accepted_membership: bool) -> Dictionary:
 	if reuse_accepted_membership and _room_presentation_publication != null \
 			and not is_layered_environment() and not _is_grand_casino_environment(current_environment) \
 			and not _room_presentation_publication.proof_for_live_environment(current_environment).is_empty():
 		# A machine-only checkpoint can change stock or a visit token without
 		# changing geometry. Retain the exact matching proof, but update its
 		# durable room aliases with the newly settled machine.
-		return _store_current_published_environment_membership({
+		return {"validation_pending": false, "result": _store_current_published_environment_membership({
 			"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})),
-		})
+		})}
 	var reconciled := reconcile_environment_object_membership(current_environment, false)
+	return {"validation_pending": bool(reconciled.get("ok", false)), "result": reconciled}
+
+
+func finish_current_environment_membership_publication(reconciled: Dictionary) -> Dictionary:
 	if not bool(reconciled.get("ok", false)):
 		return reconciled
-	if not frame_boundary.is_null():
-		await frame_boundary
+	return _finish_current_environment_membership_publication.call(reconciled)
+
+
+func _finish_current_environment_membership_publication(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
 	# Physical membership alone is not a published room. A completed loan or
 	# service must not commit its economy while the manifest/layout join rejects
 	# every control. Validate at this publication boundary, after any pending

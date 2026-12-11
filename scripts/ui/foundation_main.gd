@@ -10763,7 +10763,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	# The ordinary path has completed these behind the cinematic many frames ago.
 	if not bool(travel_destination_preparation.get("requested", false)):
 		_refresh()
-	for _stage in range(11 + library.games.size()):
+	for _stage in range(13 + library.games.size()):
 		if not _travel_destination_preparation_is_current() or bool(travel_destination_preparation.get("ready", false)):
 			break
 		_advance_travel_destination_preparation(true)
@@ -10887,11 +10887,17 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				if index < game_ids.size():
 					var game_id := str(game_ids[index])
 					label = "room_game_source:%s" % game_id
-					var ready := _prepare_room_presentation_game_source(game_id)
-					travel_destination_preparation["catalog_sources_ready"] = ready
-					travel_destination_preparation["game_source_index"] = index + 1
-					if ready and index + 1 < game_ids.size():
+					var preparation := _advance_arrival_game_source(game_id)
+					if preparation.has("candidate"):
+						travel_destination_preparation["game_source_preparation"] = preparation
 						next_stage = stage
+					else:
+						travel_destination_preparation.erase("game_source_preparation")
+						var ready := _accept_room_game_source_preparation(preparation)
+						travel_destination_preparation["catalog_sources_ready"] = ready
+						travel_destination_preparation["game_source_index"] = index + 1
+						if ready and index + 1 < game_ids.size():
+							next_stage = stage
 		2:
 			label = "room_catalog_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
@@ -14439,9 +14445,23 @@ func _prepare_room_presentation_game_source(game_id: String) -> bool:
 	# must commit that state and the complete physical envelope before the shared
 	# catalog joins it to sealed records; getters cannot mint room membership.
 	var game := _room_game_source_for_id(game_id)
+	return game == null or _accept_room_game_source_preparation(game.prepare_environment_presentation_boundary(run_state, run_state.current_environment))
+
+
+func _advance_arrival_game_source(game_id: String) -> Dictionary:
+	var game := _room_game_source_for_id(game_id)
 	if game == null:
-		return true
-	var prepared: Dictionary = game.prepare_environment_presentation_boundary(run_state, run_state.current_environment)
+		return {"ok": true}
+	# Clock and cabinet simulation wait for arrival publication. Keep the
+	# Scratch candidate private across its projection, reconciliation and proof.
+	if not game.has_method("begin_room_presentation_boundary"):
+		return game.prepare_environment_presentation_boundary(run_state, run_state.current_environment)
+	if travel_destination_preparation.has("game_source_preparation"):
+		return game.call("advance_room_presentation_boundary", run_state, travel_destination_preparation["game_source_preparation"])
+	return game.call("begin_room_presentation_boundary", run_state, run_state.current_environment)
+
+
+func _accept_room_game_source_preparation(prepared: Dictionary) -> bool:
 	if not bool(prepared.get("ok", false)):
 		_install_room_catalog([])
 		var errors := JsonCoerceScript._copy_array(prepared.get("errors", []))
