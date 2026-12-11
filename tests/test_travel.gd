@@ -754,6 +754,8 @@ func _travel(app) -> String:
 		await process_frame
 	if not city._active_city() or city.street.path.point_count < 2:
 		return "The playable city did not connect the selected venue to the current entrance."
+	if not city.inspecting_venue or not city.has_venue_callout():
+		return "Choosing a city destination must start inspecting its building."
 	if not city.allows_node_title(DESTINATION) or city.allows_node_title(run.current_world_node_id()) or city.street.street_labels.is_empty():
 		return "City labels did not follow the selected destination and route."
 	var venue = city.buildings.leases[city.survey.venue(DESTINATION)]

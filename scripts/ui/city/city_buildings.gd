@@ -15,6 +15,7 @@ var active_venues := {}
 var highlighted := {}
 var faded := {}
 var surface_variants := {}
+const SELECTION_LAYER := 1 << 19
 var venue_light := ShaderMaterial.new()
 
 func register(city: Node3D) -> void:
@@ -73,9 +74,11 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 	for item: MeshInstance3D in venue_meshes.get(selected_venue,[]):
 		next_highlight[item] = true
 		item.material_overlay = venue_light
+		item.layers |= SELECTION_LAYER
 	for item: MeshInstance3D in highlighted:
 		if not next_highlight.has(item):
 			item.material_overlay = null
+			item.layers &= ~SELECTION_LAYER
 	highlighted = next_highlight
 
 	var targets := {}

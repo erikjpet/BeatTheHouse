@@ -759,11 +759,13 @@ var world_map_overlay: Control
 var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
+const MapVenueCard := preload("res://scripts/ui/city/map_venue_card.gd")
+
 var city_destinations_menu: MenuButton
 var city_view_menu: MenuButton
 var city_overview_button: Button
 var world_map_title_label: Label
-var world_map_detail_popup: PanelContainer
+var world_map_detail_popup: MapVenueCard
 var world_map_detail_label: Label
 var world_map_badge_slot: VBoxContainer
 var world_map_confirm_button: Button
@@ -8704,6 +8706,10 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 		"summary": event_choice_popup_summary_label.text if event_choice_popup_summary_label != null else "",
 	}
 	snapshot["world_map_popup_presentation"] = {
+		"venue": world_map_detail_popup.venue_name.text if world_map_detail_popup else "",
+		"address": world_map_detail_popup.address.text if world_map_detail_popup else "",
+		"status": world_map_detail_popup.status.text if world_map_detail_popup else "",
+		"fare": world_map_detail_popup.fare.text if world_map_detail_popup else "",
 		"title": world_map_title_label.text if world_map_title_label != null else "",
 		"detail": world_map_detail_label.text if world_map_detail_label != null else "",
 		"detail_visible": world_map_detail_popup.visible if world_map_detail_popup != null else false,
@@ -8804,6 +8810,8 @@ func _restore_foundation_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	if world_map_detail_label != null:
 		world_map_detail_label.text = str(world_map_popup_presentation.get("detail", ""))
 	if world_map_detail_popup != null:
+		world_map_detail_popup.set_venue(world_map_popup_presentation.get("venue", ""), world_map_popup_presentation.get("address", ""),
+			world_map_popup_presentation.get("status", ""), world_map_popup_presentation.get("fare", ""))
 		world_map_detail_popup.visible = bool(world_map_popup_presentation.get("detail_visible", false))
 	if world_map_confirm_button != null:
 		world_map_confirm_button.text = str(world_map_popup_presentation.get("confirm_text", ""))
@@ -12348,7 +12356,8 @@ func _build_world_map_overlay() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	world_map_overlay.add_child(dim)
 
-	world_map_panel = _panel_container(Color("#050611", 0.98), VisualStyle.PURPLE_2)
+	world_map_panel = PanelContainer.new()
+	world_map_panel.add_theme_stylebox_override("panel", MapVenueCard.surface(MapVenueCard.INK, MapVenueCard.EDGE, 8, 8, 8))
 	world_map_panel.custom_minimum_size = Vector2.ZERO
 	world_map_panel.anchor_left = 0.5
 	world_map_panel.anchor_top = 0.5
@@ -12370,12 +12379,18 @@ func _build_world_map_overlay() -> void:
 	header.add_theme_constant_override("separation", 10)
 	root.add_child(header)
 
-	world_map_title_label = _label("World Map", 16)
+	var map_name := _label("City map", 22)
+	map_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	map_name.add_theme_font_override("font", MapVenueCard.DISPLAY)
+	_set_control_font_color(map_name, MapVenueCard.PAPER)
+	header.add_child(map_name)
+	world_map_title_label = _label("", 13)
+	world_map_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	world_map_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	world_map_title_label.max_lines_visible = 1
 	world_map_title_label.clip_text = true
 	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_set_control_font_color(world_map_title_label, VisualStyle.YELLOW)
+	_set_control_font_color(world_map_title_label, MapVenueCard.MUTED)
 	header.add_child(world_map_title_label)
 	city_destinations_menu = MenuButton.new()
 	city_destinations_menu.flat = false
@@ -12391,7 +12406,7 @@ func _build_world_map_overlay() -> void:
 	city_overview_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header.add_child(city_overview_button)
 	city_view_menu = MenuButton.new()
-	city_view_menu.text = "View"
+	city_view_menu.text = "View  ▾"
 	city_view_menu.tooltip_text = "City camera"
 	city_view_menu.focus_mode = Control.FOCUS_ALL
 	header.add_child(city_view_menu)
@@ -12402,8 +12417,11 @@ func _build_world_map_overlay() -> void:
 
 	world_map_close_button = _button("Close", Callable(self, "close_world_map"))
 	world_map_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	world_map_close_button.custom_minimum_size = Vector2(96, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	world_map_close_button.text = "×  Close"
+	world_map_close_button.custom_minimum_size = Vector2(76, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(world_map_close_button)
+	for control: Button in [city_destinations_menu, city_overview_button, city_view_menu, world_map_close_button]:
+		MapVenueCard.style_button(control)
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -12428,7 +12446,7 @@ func _build_world_map_overlay() -> void:
 		world_map_nodes_layer.connect("layout_changed", Callable(self, "_on_world_map_canvas_layout_changed"))
 	world_map_holder.add_child(world_map_nodes_layer)
 
-	world_map_detail_popup = _panel_container(Color("#070915", 0.97), VisualStyle.CYAN_2)
+	world_map_detail_popup = MapVenueCard.new()
 	world_map_detail_popup.name = "WorldMapDetailPopup"
 	world_map_detail_popup.custom_minimum_size = Vector2(340, 0)
 	world_map_detail_popup.size = Vector2(340, 0)
@@ -12436,27 +12454,15 @@ func _build_world_map_overlay() -> void:
 	world_map_detail_popup.visible = false
 	world_map_holder.add_child(world_map_detail_popup)
 
-	var popup_stack := VBoxContainer.new()
-	popup_stack.add_theme_constant_override("separation", 6)
-	world_map_detail_popup.add_child(popup_stack)
-
-	world_map_badge_slot = VBoxContainer.new()
-	world_map_badge_slot.add_theme_constant_override("separation", 4)
-	world_map_badge_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_map_badge_slot.visible = false
-	popup_stack.add_child(world_map_badge_slot)
-
-	world_map_detail_label = _label("Select a revealed stop.", 13)
-	world_map_detail_label.custom_minimum_size = Vector2(316, 84)
-	world_map_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	world_map_detail_label.max_lines_visible = 8
-	world_map_detail_label.clip_text = false
-	world_map_detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	popup_stack.add_child(world_map_detail_label)
-
+	world_map_badge_slot = world_map_detail_popup.badges
+	world_map_detail_label = world_map_detail_popup.details
 	world_map_confirm_button = _button("Travel", Callable(self, "_queue_player_map_travel"))
-	world_map_confirm_button.custom_minimum_size = Vector2(132, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	popup_stack.add_child(world_map_confirm_button)
+	world_map_confirm_button.custom_minimum_size = Vector2(84, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	world_map_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	MapVenueCard.style_button(world_map_confirm_button, true)
+	world_map_detail_popup.footer.add_child(world_map_confirm_button)
+	world_map_detail_popup.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
+	world_map_detail_label.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
 	world_map_overlay_controller.configure_nodes(world_map_overlay, world_map_holder, world_map_nodes_layer, world_map_title_label, world_map_detail_popup, world_map_detail_label, world_map_badge_slot, world_map_confirm_button, world_map_close_button)
 	_layout_world_map_panel()
 
@@ -17489,7 +17495,7 @@ func current_screen_snapshot() -> Dictionary:
 		"world_map_overlay_visible": world_map_overlay != null and world_map_overlay.visible,
 		"world_map_title_text": world_map_title_label.text if world_map_title_label != null else "",
 		"selected_world_map_node_id": selected_world_map_node_id,
-		"world_map_detail_text": world_map_detail_label.text if world_map_detail_label != null else "",
+		"world_map_detail_text": world_map_detail_popup.summary_text() if world_map_detail_popup != null else "",
 		"world_map_detail_popup_visible": world_map_detail_popup != null and world_map_detail_popup.visible,
 		"world_map_detail_popup_rect": _rect_to_dict(world_map_detail_popup.get_global_rect()) if world_map_detail_popup != null and world_map_detail_popup.visible else {},
 		"world_map_holder_rect": _rect_to_dict(world_map_holder.get_global_rect()) if world_map_holder != null else {},
@@ -26000,7 +26006,7 @@ func _sync_city_destinations(snapshot: Dictionary) -> void:
 		menu.add_radio_check_item(label if method.is_empty() else "%s   ·   %s" % [label, method])
 		menu.set_item_metadata(index, node.id)
 		menu.set_item_checked(index, node.id == snapshot.get("selected_node_id", ""))
-	city_destinations_menu.text = "Destinations (%d)" % menu.item_count
+	city_destinations_menu.text = "Destinations (%d)  ▾" % menu.item_count
 	city_destinations_menu.disabled = menu.item_count == 0
 
 
@@ -26086,10 +26092,10 @@ func _world_map_node_ids(snapshot: Dictionary) -> Array:
 
 func _world_map_title_text(current_label: String) -> String:
 	if run_state == null:
-		return "World Map"
-	var title := "World Map | Day %d %s | Here: %s" % [
+		return ""
+	var title := "Day %d   ·   %s   ·   %s" % [
 		run_state.game_day(),
-		run_state.clock_display_text(),
+		run_state.clock_display_text(false),
 		current_label,
 	]
 	if run_state.delivery_has_active_run():
@@ -26158,27 +26164,25 @@ func _refresh_world_map_detail() -> void:
 		# The map uses a compact description instead of the classic route-risk
 		# field. Keep the actual chance and cash consequence in that visible quote.
 		description = "%s. %s" % [risk_summary, description]
-	var travel_line := "0 min * 0$ * Walk"
+	var travel_line := "You are here"
 	if not choice.is_empty():
 		travel_line = _world_map_travel_summary_line(choice)
 	elif selected_world_map_node_id != current_id:
 		travel_line = "Not on the route list from here right now."
 	var detail_lines: Array = [
-		str(node.get("label", selected_world_map_node_id)),
 		_world_map_hours_line(open_status),
 		description,
-		travel_line,
 	]
 	if selected_world_map_node_id != current_id and choice.has("scratch_fare_hint"):
 		detail_lines.insert(2, choice.scratch_fare_hint)
 	var heard_rumor := _world_map_heard_rumor_line(node)
 	if not heard_rumor.is_empty():
-		detail_lines.insert(3, "Heard: %s" % heard_rumor)
+		detail_lines.append("Heard: %s" % heard_rumor)
 	var preview: Dictionary = choice.get("preview", {})
 	var has_full_preview := str(preview.get("level", "")) == "full"
 	if has_full_preview:
 		detail_lines.append_array(preview.get("lines", []))
-	world_map_detail_label.max_lines_visible = -1 if has_full_preview else 8
+	world_map_detail_label.max_lines_visible = -1
 	var delivery_layer := run_state.delivery_map_layer()
 	if not delivery_layer.is_empty():
 		for target_value in JsonCoerceScript._copy_array(delivery_layer.get("targets", [])):
@@ -26194,8 +26198,8 @@ func _refresh_world_map_detail() -> void:
 		if not disabled_reason.is_empty():
 			detail_lines.append(disabled_reason)
 	var address: String = world_map_nodes_layer.address_for_node(selected_world_map_node_id)
-	if not address.is_empty():
-		detail_lines[0] = "%s  ·  %s" % [detail_lines[0],address]
+	world_map_detail_popup.set_venue(str(node.get("label", selected_world_map_node_id)), address,
+		"Open" if open_status.get("open", true) else "Closed", travel_line)
 	world_map_detail_label.text = "\n".join(detail_lines)
 	_set_world_map_confirm_enabled(can_travel)
 	_set_world_map_detail_badges([])
@@ -26261,21 +26265,17 @@ func _world_map_travel_method_kind(choice: Dictionary) -> String:
 func _world_map_travel_summary_line(choice: Dictionary) -> String:
 	var method := _world_map_travel_method(choice)
 	var cost := 0 if _world_map_travel_method_kind(choice) == WorldMapScript.TRAVEL_METHOD_WALK else maxi(0, int(choice.get("cost", 0)))
-	return "%d min * %d$ * %s" % [maxi(0, int(choice.get("travel_minutes", 0))), cost, method]
+	return "%s  ·  %d min  ·  $%d" % [method, maxi(0, int(choice.get("travel_minutes", 0))), cost]
 
 
 func _world_map_hours_line(open_status: Dictionary) -> String:
-	var is_open := bool(open_status.get("open", true))
-	var status_label := "OPEN" if is_open else "CLOSED"
 	if bool(open_status.get("tutorial_override", false)):
-		return "Hours: Open for lessons (%s)" % status_label
-	if bool(open_status.get("always_open", false)):
-		return "Hours: Open 24 hours (%s)" % status_label
+		return "Open for lessons"
 	var opens_at := str(open_status.get("opens_at", "")).strip_edges()
 	var closes_at := str(open_status.get("closes_at", "")).strip_edges()
-	if opens_at.is_empty() or closes_at.is_empty():
-		return "Hours: Open 24 hours (%s)" % status_label
-	return "Hours: %s to %s (%s)" % [opens_at, closes_at, status_label]
+	if open_status.get("always_open", false) or opens_at.is_empty() or closes_at.is_empty():
+		return "Open 24 hours"
+	return "%s – %s" % [opens_at, closes_at]
 
 
 func _meta_map_node_ids() -> Array:
@@ -26304,6 +26304,7 @@ func _meta_archetype_id_for_location(node_id: String) -> String:
 
 
 func _refresh_meta_world_map_detail() -> void:
+	world_map_detail_popup.set_venue("", "", "", "")
 	world_map_detail_label.max_lines_visible = 8
 	_ensure_meta_session_controller()
 	var detail := meta_session_controller.world_map_detail_view(meta_session_location_id, selected_world_map_node_id)

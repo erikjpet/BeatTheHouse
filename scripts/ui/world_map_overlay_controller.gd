@@ -219,9 +219,7 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var holder_size := holder.size
 	if holder_size.x <= 0.0 or holder_size.y <= 0.0:
 		holder_size = Vector2(800, 430)
-	detail_popup.custom_minimum_size = Vector2(340.0, VisualStyleScript.FLEXIBLE_SIZE)
-	var content_minimum := detail_popup.get_combined_minimum_size()
-	var popup_size := FoundationWidgetsScript.autosize_popup(detail_popup, holder_size, content_minimum)
+	var popup_size: Vector2 = detail_popup.fit_to_map(holder_size)
 	detail_popup.visible = true
 	var center := holder_size * 0.5
 	if nodes_layer != null and nodes_layer.has_method("local_position_for_node") and bool(nodes_layer.call("node_is_in_view", node_id)):
@@ -234,12 +232,20 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var icon_center := icon_rect.get_center()
 	var preferred_rect := Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
 	var reserved_rect := _reserved_overlay_holder_rect()
-	if nodes_layer.has_method("preview_card_inset") and nodes_layer.preview_card_inset() > 0.0:
-		var dock_x := margin if nodes_layer.dock_left else holder_size.x-popup_size.x-margin
-		var docked := Rect2(Vector2(dock_x,margin),popup_size)
-		if not docked.intersects(reserved_rect):
-			detail_popup.position = docked.position.round()
+	if nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout():
+		nodes_layer.set_callout_height(popup_size.y)
+		if not nodes_layer.node_is_in_view(node_id):
+			detail_popup.hide()
 			return
+		center = nodes_layer.local_position_for_node(node_id)
+		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
+		var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
+		var above := _clamp_popup_rect(preferred_rect, bounds)
+		if not above.intersects(reserved_rect):
+			detail_popup.position = above.position.round()
+			detail_popup.point_to(center.x - detail_popup.position.x if above.end.y <= center.y - 22 else -1.0)
+			return
+	detail_popup.point_to(-1.0)
 	var candidates: Array[Rect2] = [
 		preferred_rect,
 		Rect2(Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5), popup_size),

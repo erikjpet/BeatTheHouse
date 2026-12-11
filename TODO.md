@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Anchor travel details above the selected venue, frame its model closely, and refine the map controls.
+
 - [x] Remove unnecessary driving on travel routes, including the Back Alley bus to either bar address.
 
 - [x] Restore the closer travel-map scale and keep the unfinished bridge ends outside the camera.
