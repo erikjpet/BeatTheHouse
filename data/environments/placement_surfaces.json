@@ -6235,6 +6235,16 @@
           "foreground_art_id": "bar_main_counter"
         },
         {
+          "id": "bar_tap_counter",
+          "x0": 226,
+          "x1": 303,
+          "top_y": 225,
+          "front_y": 230,
+          "classes": [
+            "surface_item"
+          ]
+        },
+        {
           "id": "bar_games_table",
           "x0": 804,
           "x1": 856,
@@ -6656,8 +6666,8 @@
           "id": "fixed.service_house_drink",
           "kind": "fixed",
           "pos": [
-            198.0,
-            104.0
+            264.0,
+            225.0
           ],
           "footprint_class": "surface_item",
           "physical_role": "House drink service",
@@ -6667,19 +6677,19 @@
           "runtime_reserve": false,
           "reserve_reason": "",
           "hit_rect": [
-            162.0,
-            56.0,
+            228.0,
+            177.0,
             72.0,
             48.0
           ],
           "label_anchor": [
-            198.0,
-            50.0
+            264.0,
+            171.0
           ],
           "facing": "none",
           "priority": 60,
           "zone_id": "room",
-          "support_id": "bottle_rail",
+          "support_id": "bar_tap_counter",
           "walk_lane_ids": [],
           "occupancy_required": false
         },

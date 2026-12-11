@@ -275,7 +275,7 @@ static func object_plane(foot_y: float, layer: int, tabletop: String) -> Furnitu
 		return FurnitureDepth.CARDS
 	if tabletop == "pool_table" or foot_y >= 543.0:
 		return FurnitureDepth.POOL
-	if tabletop == "bar_counter" or foot_y >= 501.0:
+	if tabletop in ["bar_counter", "bar_tap_counter"] or foot_y >= 501.0:
 		return FurnitureDepth.COUNTER
 	return FurnitureDepth.BACK
 

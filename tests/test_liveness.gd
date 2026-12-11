@@ -350,6 +350,9 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 
 func _check_bar_furniture_picking(canvas: Control) -> bool:
 	const Art := preload("res://scripts/ui/bar_interior_art.gd")
+	if Art.object_plane(377.0, 0, "bar_tap_counter") != Art.FurnitureDepth.COUNTER:
+		push_error("Drink service on the tap counter is hidden behind its own surface.")
+		return false
 	canvas.set_object_labels_and_borders_enabled(false)
 	# A partially hidden prop can be inspected from its exposed part, at either
 	# end of the panorama. Clicks on the furniture should leave the hidden body alone.
