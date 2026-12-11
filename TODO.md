@@ -320,7 +320,8 @@ it into Now.
 
 ## Later
 
-- Reduce the remaining cold travel frames in the Windows and pinned single-thread Web exports. Profile the first visible Compatibility city-map draw separately from pre-arrival generation and the Scratch room's layout reconciliation and durable storage.
+- Bring Windows round trips under about 50 ms per frame. Profile confirmation and the first 3D ride viewport draw separately. Check how Compatibility shader warmup affects cold startup on lower-end GPUs.
+- Reduce pinned single-thread Web whole-frame time at travel confirmation. Time the input callbacks and browser rendering separately.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
