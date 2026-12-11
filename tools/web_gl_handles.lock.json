@@ -1,12 +1,12 @@
 {
   "schema": "bth.web_gl_handles.lock/v1",
-  "policy_version": 3,
+  "policy_version": 4,
   "profile": "godot-4.6-emscripten-4.0.20-dlink-nothreads-release-3d",
   "godot_commit": "89cea143987d564363e15d207438530651d943ac",
   "emscripten_version": "4.0.20",
   "template_sha256": "de9415777f6bd9a5f29cc8ebbc12a0448fce9797e87d5c520518cb3121f6cd83",
   "input_sha256": "47266112cc7c0b0db5cc17fb7fa6b86b06976c95a932d093f24d34a96033e460",
-  "output_sha256": "f839f5e754f66dfc67fc71774651a6430abde406fe0e81e01b1638c83c1e878b",
+  "output_sha256": "9e0d16685f146c155b0ecda456a9cae1fd93eeb083a34f63a5c0c9d2ea620e1c",
   "allocator_file": "web_gl_handles_allocator.txt",
   "allocator_sha256": "e07f1157319c45dce251b06ad9cb73cae20c96745f689ee1b7f8332390be4da8",
   "tables": [
@@ -161,5 +161,6 @@
     "index.side.wasm": "023d93b02dea362bca50e7ab08b890d9c1b91428b6a10c28c3117c10f603cb96"
   },
   "emscripten_commit": "e4fe26ef59168ff44f4c23c466e497bf60b3411e",
-  "compiler_commit": "6913738ec5371a88c4af5a80db0ab42bad3de681"
+  "compiler_commit": "6913738ec5371a88c4af5a80db0ab42bad3de681",
+  "startup_sha256": "cbc7e4045f5e069f5cd2f5023b937f8c5e37cb3a4a5c88ba9f7099a6e95f801b"
 }

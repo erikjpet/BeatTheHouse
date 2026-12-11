@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Make the 3D Web game start reliably and restore a saved run after refreshing the same tab.
+
 - [x] Qualify the 3D-capable Web export template for the playable city. Verified the modeled city, route selection and travel to Sal's Pawn Shop in WebGL 2.
 
 - [x] Keep route switches at a readable zoom and restore a site-ready HTML map that follows the game's city.

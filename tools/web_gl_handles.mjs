@@ -1,5 +1,6 @@
 // Deterministic Web-only build-time transform; no browser/global-template mutation.
 import fs from "node:fs";
+import {patchWebStartup} from "./web_game_boot.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import {fileURLToPath} from "node:url";
@@ -12,10 +13,11 @@ const sourceBytes=file=>Buffer.from(fs.readFileSync(file,"utf8").replace(/\r\n/g
 const count=(text,token)=>text.split(token).length-1;
 export function loadPolicy(){
  const lockFile=path.join(here,"web_gl_handles.lock.json"),bytes=sourceBytes(lockFile),lock=JSON.parse(bytes);
- if(lock.schema!=="bth.web_gl_handles.lock/v1"||lock.policy_version!==3||lock.profile!==PROFILE||lock.input_sha256!==INPUT||lock.source_hash_format!=="utf8_lf_v1"||lock.tracking_cap!==65536||lock.receipt_file!==RECEIPT_FILE||JSON.stringify(lock.tables)!==JSON.stringify(["buffers","textures","vaos","syncs"])||!/^([0-9a-f]{64})$/.test(lock.output_sha256??""))throw Error("unsupported Web GL policy/version/profile");
+ if(lock.schema!=="bth.web_gl_handles.lock/v1"||lock.policy_version!==4||lock.profile!==PROFILE||lock.input_sha256!==INPUT||lock.source_hash_format!=="utf8_lf_v1"||lock.tracking_cap!==65536||lock.receipt_file!==RECEIPT_FILE||JSON.stringify(lock.tables)!==JSON.stringify(["buffers","textures","vaos","syncs"])||!/^([0-9a-f]{64})$/.test(lock.output_sha256??""))throw Error("unsupported Web GL policy/version/profile");
  const repo=path.resolve(here,".."),actual=JSON.parse(sourceBytes(path.join(repo,"native","coin_pusher","toolchain.lock.json")));
  if(lock.godot_commit!=="89cea143987d564363e15d207438530651d943ac"||lock.emscripten_version!=="4.0.20"||lock.template_sha256!=="de9415777f6bd9a5f29cc8ebbc12a0448fce9797e87d5c520518cb3121f6cd83"||actual.godot?.commit!==lock.godot_commit||actual.web?.version!==lock.emscripten_version||actual.web?.template_sha256!==lock.template_sha256||actual.web?.commit!==lock.emscripten_commit||actual.web?.compiler_commit!==lock.compiler_commit||hash(sourceBytes(path.join(repo,"native","coin_pusher","godot_web_release_build_profile.json")))!==lock.build_profile_sha256)throw Error("current repository Godot/Web toolchain or release build profile differs from mitigation policy");
  if(JSON.stringify(Object.keys(lock.engine_assets??{}).sort())!==JSON.stringify(["index.side.wasm","index.wasm"])||Object.values(lock.engine_assets).some(v=>!/^([0-9a-f]{64})$/.test(v)))throw Error("locked engine WASM asset inventory required");
+ if(hash(sourceBytes(path.join(here,"web_game_boot.mjs")))!==lock.startup_sha256)throw Error("startup source does not match versioned lock");
  const fragmentFile=path.join(here,"web_gl_handles_allocator.txt"),fragmentBytes=sourceBytes(fragmentFile);
  if(lock.allocator_file!==path.basename(fragmentFile)||hash(fragmentBytes)!==lock.allocator_sha256)throw Error("allocator source fragment does not match versioned lock");
  if(lock.anchors?.length!==5||lock.support_anchors?.length!==17)throw Error("exact anchor inventory required");
@@ -38,10 +40,10 @@ export function transformSource(input,policy=loadPolicy()){
  for(const a of policy.lock.support_anchors)if(count(text,a.source)!==1)throw Error("original creator/import alias anchor count mismatch: "+a.name);
  const replacements=replacementDefinitions(policy);
  for(const a of policy.lock.anchors){if(count(text,a.before)!==1)throw Error("original function anchor count mismatch: "+a.name);text=text.replace(a.before,replacements[a.name]);}
- const output=Buffer.from(text,"utf8");if(hash(output)!==policy.lock.output_sha256)throw Error("deterministic patched engine does not match locked EXPECTED output SHA256");return output;
+ const output=Buffer.from(patchWebStartup(text),"utf8");if(hash(output)!==policy.lock.output_sha256)throw Error("deterministic patched engine does not match locked EXPECTED output SHA256");return output;
 }
 export function expectedReceipt(policy=loadPolicy()){
- return{schema:"bth.web_gl_handles/v1",policy_version:policy.lock.policy_version,profile:policy.lock.profile,source_hash_format:"utf8_lf_v1",policy_sha256:policy.policy_sha256,tool_sha256:policy.tool_sha256,allocator_sha256:policy.allocator_sha256,godot_commit:policy.lock.godot_commit,emscripten_version:policy.lock.emscripten_version,template_sha256:policy.lock.template_sha256,build_profile_sha256:policy.lock.build_profile_sha256,engine_assets:policy.lock.engine_assets,input_sha256:policy.lock.input_sha256,output_sha256:policy.lock.output_sha256,tables:policy.lock.tables,rewrites:{allocator:1,delete_buffers:1,delete_textures:1,delete_vaos:1,delete_syncs:1}};
+ return{schema:"bth.web_gl_handles/v1",policy_version:policy.lock.policy_version,profile:policy.lock.profile,source_hash_format:"utf8_lf_v1",policy_sha256:policy.policy_sha256,tool_sha256:policy.tool_sha256,allocator_sha256:policy.allocator_sha256,startup_sha256:policy.lock.startup_sha256,godot_commit:policy.lock.godot_commit,emscripten_version:policy.lock.emscripten_version,template_sha256:policy.lock.template_sha256,build_profile_sha256:policy.lock.build_profile_sha256,engine_assets:policy.lock.engine_assets,input_sha256:policy.lock.input_sha256,output_sha256:policy.lock.output_sha256,tables:policy.lock.tables,rewrites:{allocator:1,delete_buffers:1,delete_textures:1,delete_vaos:1,delete_syncs:1}};
 }
 function exists(p){try{fs.lstatSync(p);return true;}catch(e){if(e.code==="ENOENT")return false;throw e;}}
 function plainDir(p){const resolved=path.resolve(p);let q=resolved;while(true){const st=fs.lstatSync(q);if(!st.isDirectory()||st.isSymbolicLink()||fs.realpathSync(q).toLowerCase()!==q.toLowerCase())throw Error("plain non-aliased directory ancestors required");const n=path.dirname(q);if(n===q)break;q=n;}return resolved;}
