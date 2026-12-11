@@ -1581,10 +1581,17 @@ func _load_and_publish_script_prewarm_path(
 	return loaded_script
 
 
+func _run_ui_script_path(field_name: String) -> String:
+	# Some export templates omit the 3D classes. Choose before script prewarming.
+	if field_name == "WorldMapCanvasScript" and not ClassDB.class_exists(&"Camera3D"):
+		return "res://scripts/ui/world_map_canvas.gd"
+	return str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
+
+
 func _installed_run_ui_script_for_path(script_path: String) -> Script:
 	for field_name_value in RUN_UI_SCRIPT_PATHS.keys():
 		var field_name := str(field_name_value)
-		if str(RUN_UI_SCRIPT_PATHS.get(field_name, "")) != script_path:
+		if _run_ui_script_path(field_name) != script_path:
 			continue
 		var installed_script := get(field_name) as Script
 		if installed_script != null:
@@ -4628,9 +4635,9 @@ func _world_map_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if world_map_overlay_controller == null or not world_map_overlay_controller.has_method("focus_controls"):
 		return controls
+	if is_instance_valid(city_destinations_menu) and city_destinations_menu.is_visible_in_tree() and not city_destinations_menu.disabled:
+		controls.append(city_destinations_menu)
 	if is_instance_valid(city_view_menu) and city_view_menu.is_visible_in_tree():
-		if not city_destinations_menu.disabled:
-			controls.append(city_destinations_menu)
 		controls.append(city_overview_button)
 		controls.append(city_view_menu)
 	for value in world_map_overlay_controller.call("focus_controls"):
@@ -4729,7 +4736,7 @@ func _queue_player_map_travel() -> void:
 
 
 func _advance_player_map_travel() -> void:
-	if is_instance_valid(world_map_nodes_layer) and world_map_nodes_layer.loading:
+	if is_instance_valid(world_map_nodes_layer) and bool(world_map_nodes_layer.get("loading")):
 		return
 	var frames_waited := Engine.get_process_frames() - int(_pending_player_map_travel["frame"])
 	if frames_waited < 2:
@@ -11598,7 +11605,7 @@ func _request_run_ui_script_prewarm() -> void:
 			ordered_fields.append(field_name_value)
 	for field_name_value in ordered_fields:
 		var field_name := str(field_name_value)
-		var script_path := str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
+		var script_path := _run_ui_script_path(field_name)
 		if script_path.is_empty() \
 				or get(field_name) is Script \
 				or run_ui_script_prewarm_results.has(script_path) \
@@ -11663,7 +11670,7 @@ func _run_ui_stage_scripts_ready(stage_index: int) -> bool:
 		var field_name := str(field_name_value)
 		if get(field_name) is Script:
 			continue
-		var script_path := str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
+		var script_path := _run_ui_script_path(field_name)
 		if not run_ui_script_prewarm_requests.has(script_path):
 			continue
 		if not run_ui_script_prewarm_results.has(script_path):
@@ -11680,7 +11687,7 @@ func _ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 		var field_name := str(field_name_value)
 		if get(field_name) is Script:
 			continue
-		var script_path := str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
+		var script_path := _run_ui_script_path(field_name)
 		if script_path.is_empty():
 			_fail_run_ui_build(field_name, "an unregistered script path")
 			return false
@@ -26483,7 +26490,7 @@ func _refresh_world_map_overlay() -> void:
 		world_map_snapshot_cache_key = ""
 		snapshot = _world_map_snapshot()
 	_sync_city_destinations(snapshot)
-	city_view_menu.visible = snapshot.has("city_seed")
+	city_view_menu.visible = snapshot.has("city_seed") and world_map_nodes_layer.has_method("adjust_view")
 	city_overview_button.visible = city_view_menu.visible
 	world_map_overlay_controller.sync_canvas_snapshot(snapshot, world_map_snapshot_cache_key)
 	_sync_world_map_overlay_controller_to_host()
@@ -26658,7 +26665,7 @@ func _refresh_world_map_detail() -> void:
 		var disabled_reason := str(choice.get("disabled_reason", "")).strip_edges()
 		if not disabled_reason.is_empty():
 			detail_lines.append(disabled_reason)
-	var address: String = world_map_nodes_layer.address_for_node(selected_world_map_node_id)
+	var address: String = world_map_nodes_layer.address_for_node(selected_world_map_node_id) if world_map_nodes_layer.has_method("address_for_node") else ""
 	world_map_detail_popup.set_venue(str(node.get("label", selected_world_map_node_id)), address,
 		"Open" if open_status.get("open", true) else "Closed", travel_line)
 	world_map_detail_label.text = "\n".join(detail_lines)
