@@ -108,6 +108,9 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	var game := app.current_game
 	var before := _account()
 	var initial_history := run.story_log.size()
+	var compare_rollback := game_id == "craps" and not reload
+	var before_round := run.to_dict().duplicate(true) if compare_rollback else {}
+	var runtime_rollback := run.capture_runtime_rollback() if compare_rollback else {}
 	var offered := game.actions(run, run.current_environment)
 	if not offered.get("ok", false) or game.legal_actions(run, run.current_environment).is_empty():
 		_fail(game_id, "entered game offers no legal action")
@@ -144,6 +147,11 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	if _account(check) != settled:
 		_fail(game_id, "restoring already settled state duplicates or loses a settlement")
 		return {}
+	if compare_rollback:
+		run.restore_runtime_rollback(runtime_rollback)
+		if run.to_dict() != before_round:
+			_fail(game_id, "runtime rollback changed the serialized run after a settled round")
+			return {}
 	return settled
 
 

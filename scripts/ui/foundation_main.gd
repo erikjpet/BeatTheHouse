@@ -3689,8 +3689,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	# cabinet spin. Other games retain the conservative whole-run rollback.
 	var compact_action_rollback := game.host_action_rollback_snapshot("spin", run_state, environment_data) if same_environment else {}
 	var uses_compact_action_rollback := bool(compact_action_rollback.get("supported", false))
-	var boundary_rollback_run := run_state.to_dict() if same_environment and not uses_compact_action_rollback else {}
-	var boundary_rollback_environment := run_state.current_environment.duplicate(true) if same_environment and not uses_compact_action_rollback else {}
+	var boundary_rollback_run := run_state.capture_runtime_rollback() if same_environment and not uses_compact_action_rollback else {}
 	var active_keys_value: Variant = environment_data.get("active_game_state_keys", null)
 	var using_scratch_active_keys := typeof(active_keys_value) != TYPE_DICTIONARY
 	var active_keys: Dictionary
@@ -3739,8 +3738,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 					if not game.restore_host_action_rollback(compact_action_rollback, run_state, environment_data):
 						push_error("Game module failed to restore its background runtime rollback token.")
 				else:
-					run_state.from_dict(boundary_rollback_run)
-					run_state.current_environment = boundary_rollback_environment
+					run_state.restore_runtime_rollback(boundary_rollback_run)
 				_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 				game.set_transient_state_key_context(previous_state_key_context)
 				_refresh_runtime_environment_views()
@@ -6750,8 +6748,7 @@ func _resolve_scratch_scalper_gift(entry: Dictionary) -> void:
 		_refresh_talk_dock()
 		_refresh()
 		return
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var inventory_before := _run_inventory_id_set()
 	var rng := run_state.create_rng()
 	var result: Dictionary = game.call("resolve_scalper_gift", run_state, run_state.current_environment, rng)
@@ -6761,8 +6758,7 @@ func _resolve_scratch_scalper_gift(entry: Dictionary) -> void:
 		_refresh()
 		return
 	if not _advance_environment_turns_checked(1):
-		run_state.from_dict(rollback_run)
-		run_state.current_environment = rollback_environment
+		run_state.restore_runtime_rollback(rollback_run)
 		_refresh_talk_dock()
 		_refresh()
 		return
@@ -7432,8 +7428,7 @@ func _use_active_item(item_id: String) -> bool:
 		_show_environment_action_acknowledgement("That active item needs a game surface.")
 		_refresh_environment_result_feedback()
 		return false
-	var boundary_rollback_run := run_state.to_dict()
-	var boundary_rollback_environment := run_state.current_environment.duplicate(true)
+	var boundary_rollback_run := run_state.capture_runtime_rollback()
 	var command: Dictionary = current_game.active_item_command(item_id, run_state, run_state.current_environment, run_state.create_rng("active_item:%s" % item_id))
 	if not bool(command.get("handled", false)):
 		_show_message("%s has no use here." % str(detail.get("display_name", item_id)))
@@ -7443,8 +7438,7 @@ func _use_active_item(item_id: String) -> bool:
 	if not result.is_empty():
 		if bool(result.get("ok", false)):
 			if not _advance_environment_turns_checked(1):
-				run_state.from_dict(boundary_rollback_run)
-				run_state.current_environment = boundary_rollback_environment
+				run_state.restore_runtime_rollback(boundary_rollback_run)
 				_refresh_runtime_environment_views()
 				return false
 		GameModule.apply_result(run_state, result, run_state.create_rng("active_item_apply:%s" % item_id))
@@ -7909,8 +7903,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		_show_message("That contact has nothing to do right now.")
 		_refresh()
 		return false
-	var boundary_rollback_run := run_state.to_dict()
-	var boundary_rollback_environment := run_state.current_environment.duplicate(true)
+	var boundary_rollback_run := run_state.capture_runtime_rollback()
 	var rng := run_state.create_rng()
 	var command := game.environment_action_command(hook_id, resolved_action_id, run_state, run_state.current_environment, rng)
 	if command.is_empty() or not bool(command.get("handled", false)):
@@ -7924,8 +7917,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		return true
 	if bool(result.get("ok", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(boundary_rollback_run)
-			run_state.current_environment = boundary_rollback_environment
+			run_state.restore_runtime_rollback(boundary_rollback_run)
 			_refresh_runtime_environment_views()
 			return false
 		GameModule.apply_result(run_state, result, rng)
@@ -16334,10 +16326,9 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	# path. Keep a complete pre-resolution fallback for the exceptional cache
 	# generation/token failure so an accepted module action cannot leak through a
 	# rejected environment-turn boundary.
-	var boundary_rollback_run := {} if authority_owns_action_rollback else run_state.to_dict()
+	var boundary_rollback_run := {} if authority_owns_action_rollback else run_state.capture_runtime_rollback()
 	if debug_coin_pusher_host:
 		debug_host_timing["host_rollback_snapshot"] = Time.get_ticks_usec() - debug_rollback_started_usec
-	var boundary_rollback_environment := {} if authority_owns_action_rollback else run_state.current_environment.duplicate(true)
 	var boundary_rollback_deferred_failure := run_state.defer_next_bankroll_zero_failure
 	var confirmed_all_in_wager := wager_confirmed and _wager_needs_final_bankroll_confirmation(current_game, action_id, stake, wager_cost, action_surface_ui_state)
 	if confirmed_all_in_wager:
@@ -16411,13 +16402,11 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		if not result.get("continues_paid_attempt", false) and not _advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
 			if uses_compact_action_rollback:
 				if not current_game.restore_host_action_rollback(compact_action_rollback, run_state, run_state.current_environment):
-					run_state.from_dict(boundary_rollback_run)
-					run_state.current_environment = boundary_rollback_environment
+					run_state.restore_runtime_rollback(boundary_rollback_run)
 					var rollback_failure: Dictionary = current_game.call("host_action_rollback_failure_payload") as Dictionary if current_game.has_method("host_action_rollback_failure_payload") else {}
 					push_error("Game module failed to restore its declared compact host-action rollback token; full fallback applied: %s" % JSON.stringify(rollback_failure))
 			elif not authority_owns_action_rollback:
-				run_state.from_dict(boundary_rollback_run)
-				run_state.current_environment = boundary_rollback_environment
+				run_state.restore_runtime_rollback(boundary_rollback_run)
 			run_state.defer_next_bankroll_zero_failure = boundary_rollback_deferred_failure
 			_refresh_runtime_environment_views()
 			return
@@ -16798,8 +16787,7 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 		_show_message("That background game is no longer available.")
 		_refresh()
 		return
-	var boundary_rollback_run := run_state.to_dict()
-	var boundary_rollback_environment := run_state.current_environment.duplicate(true)
+	var boundary_rollback_run := run_state.capture_runtime_rollback()
 	var boundary_rollback_deferred_failure := run_state.defer_next_bankroll_zero_failure
 	var original_active_game_state_keys := JsonCoerceScript._copy_dict(run_state.current_environment.get("active_game_state_keys", {}))
 	var previous_state_key_context := game.transient_state_key_context()
@@ -16816,8 +16804,7 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 		result["defer_bankroll_zero_failure"] = true
 	if bool(result.get("ok", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(boundary_rollback_run)
-			run_state.current_environment = boundary_rollback_environment
+			run_state.restore_runtime_rollback(boundary_rollback_run)
 			run_state.defer_next_bankroll_zero_failure = boundary_rollback_deferred_failure
 			game.set_transient_state_key_context(previous_state_key_context)
 			_refresh_runtime_environment_views()
@@ -19361,8 +19348,7 @@ func _activate_cage_atm_action(object_id: String) -> bool:
 	var parts := object_id.split(":")
 	if parts.size() < 3:
 		return false
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var result: Dictionary = {}
 	if str(parts[1]) == "borrow":
 		result = run_state.borrow_from_grand_casino_atm(int(parts[2]))
@@ -19372,8 +19358,7 @@ func _activate_cage_atm_action(object_id: String) -> bool:
 		return false
 	if bool(result.get("ok", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(rollback_run)
-			run_state.current_environment = rollback_environment
+			run_state.restore_runtime_rollback(rollback_run)
 			_refresh_runtime_environment_views()
 			return false
 		_autosave_foundation_run("Autosaved.")
@@ -19401,13 +19386,11 @@ func _start_linda_cage_services(object_data: Dictionary) -> bool:
 func _buy_cage_chips(amount: int) -> bool:
 	if run_state == null:
 		return false
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var result := run_state.buy_grand_casino_chips(amount, run_state.grand_casino_chip_exchange_rate())
 	if bool(result.get("ok", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(rollback_run)
-			run_state.current_environment = rollback_environment
+			run_state.restore_runtime_rollback(rollback_run)
 			_refresh_runtime_environment_views()
 			return false
 		if coach_overlay != null: coach_overlay.notify_action("cage:buy_chips")
@@ -19421,13 +19404,11 @@ func _buy_cage_chips(amount: int) -> bool:
 func _cash_out_cage_chips() -> void:
 	if run_state == null:
 		return
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var result := run_state.cash_out_grand_casino_chips(-1, run_state.grand_casino_chip_exchange_rate())
 	if bool(result.get("ok", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(rollback_run)
-			run_state.current_environment = rollback_environment
+			run_state.restore_runtime_rollback(rollback_run)
 			_refresh_runtime_environment_views()
 			return
 		if coach_overlay != null: coach_overlay.notify_action("cage:cash_out")
@@ -19440,8 +19421,7 @@ func _cash_out_cage_chips() -> void:
 func _complete_cage_players_card_review() -> void:
 	if run_state == null or library == null:
 		return
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var claim_result := run_state.claim_grand_casino_players_card_tier()
 	if not bool(claim_result.get("ok", false)):
 		_show_message(str(claim_result.get("message", "The Players Card tier is not ready.")))
@@ -19449,8 +19429,7 @@ func _complete_cage_players_card_review() -> void:
 		return
 	if not bool(claim_result.get("review_required", false)):
 		if not _advance_environment_turns_checked(1):
-			run_state.from_dict(rollback_run)
-			run_state.current_environment = rollback_environment
+			run_state.restore_runtime_rollback(rollback_run)
 			_refresh_runtime_environment_views()
 			return
 		if coach_overlay != null: coach_overlay.notify_action("cage:review")
@@ -19474,8 +19453,7 @@ func _complete_cage_players_card_review() -> void:
 func _use_cage_players_card_comp(comp_id: String) -> void:
 	if run_state == null:
 		return
-	var rollback_run := run_state.to_dict()
-	var rollback_environment := run_state.current_environment.duplicate(true)
+	var rollback_run := run_state.capture_runtime_rollback()
 	var result := run_state.grand_casino_players_card_comp_result(comp_id)
 	if bool(result.get("ok", false)):
 		GameModule.apply_result(run_state, result)
@@ -19484,15 +19462,13 @@ func _use_cage_players_card_comp(comp_id: String) -> void:
 		if duration_minutes > 0:
 			var clock_result := run_state.advance_game_clock_minutes(duration_minutes)
 			if not bool(clock_result.get("ok", false)):
-				run_state.from_dict(rollback_run)
-				run_state.current_environment = rollback_environment
+				run_state.restore_runtime_rollback(rollback_run)
 				_show_message(str(JsonCoerceScript._copy_array(clock_result.get("errors", []))[0]) if not JsonCoerceScript._copy_array(clock_result.get("errors", [])).is_empty() else "Time could not advance safely.")
 				_refresh_runtime_environment_views()
 				return
 		else:
 			if not _advance_environment_turns_checked(1):
-				run_state.from_dict(rollback_run)
-				run_state.current_environment = rollback_environment
+				run_state.restore_runtime_rollback(rollback_run)
 				_refresh_runtime_environment_views()
 				return
 		last_hook_result = result.duplicate(true)
