@@ -5702,7 +5702,7 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	if not bool(object_data.get("manifest_physical", false)):
 		return false
 	var render_key := str(object_data.get("manifest_render_key", object_data.get("visual_key", ""))).strip_edges().to_lower()
-	var metadata := _copy_dictionary(object_data.get("manifest_metadata", {}))
+	var metadata := _dictionary_view(object_data.get("manifest_metadata"))
 	var feet := Vector2(rect.get_center().x, rect.end.y - 2.0)
 	if render_key == "fixed_host_linda":
 		_draw_linda_cage_silhouette(feet)
@@ -7333,6 +7333,10 @@ func _array_view(value: Variant) -> Array:
 	if typeof(value) != TYPE_ARRAY:
 		return []
 	return value as Array
+
+
+func _dictionary_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 func _copy_dictionary(value: Variant) -> Dictionary:
@@ -11514,7 +11518,7 @@ func _slot_prop_profile(object_data: Dictionary, fallback_accent: Color) -> Dict
 					"glass": Color("#dffbff"),
 					"marker": "table",
 				}, true)
-	var palette := _copy_dictionary(visual.get("cabinet_palette", {}))
+	var palette := _dictionary_view(visual.get("cabinet_palette"))
 	for key in ["primary", "secondary", "accent", "light", "trim", "glass"]:
 		var color_text := str(palette.get(key, "")).strip_edges()
 		if not color_text.is_empty():
@@ -11718,7 +11722,7 @@ func _draw_slot_prop_feature_strip(strip: Rect2, profile: Dictionary, pulse: flo
 	var marker := str(profile.get("marker", "generic"))
 	var accent_color: Color = profile.get("accent", C_PINK)
 	var light_color: Color = profile.get("light", C_CYAN)
-	var bonus: Dictionary = _copy_dictionary(preview.get("bonus", {}))
+	var bonus := _dictionary_view(preview.get("bonus"))
 	var bonus_active := bool(bonus.get("active", false))
 	draw_rect(strip, Color("#07070c"))
 	draw_rect(strip, Color(accent_color.r, accent_color.g, accent_color.b, 0.16 + pulse * (0.18 if bonus_active else 0.10)), false, 1)
@@ -11749,7 +11753,7 @@ func _draw_slot_prop_feature_panel(panel: Rect2, profile: Dictionary, pulse: flo
 	var accent_color: Color = profile.get("accent", C_PINK)
 	var light_color: Color = profile.get("light", C_CYAN)
 	var trim_color: Color = profile.get("trim", C_YELLOW)
-	var bonus: Dictionary = _copy_dictionary(preview.get("bonus", {}))
+	var bonus := _dictionary_view(preview.get("bonus"))
 	var bonus_active := bool(bonus.get("active", false))
 	draw_rect(panel, Color("#05060b"))
 	draw_rect(panel, Color(light_color.r, light_color.g, light_color.b, 0.12 + pulse * (0.20 if bonus_active else 0.12)), false, 1)
@@ -11779,13 +11783,13 @@ func _draw_slot_prop_feature_panel(panel: Rect2, profile: Dictionary, pulse: flo
 
 
 func _draw_slot_prop_nudge_chain_overlay(screen: Rect2, preview: Dictionary, profile: Dictionary, phase: float, pulse: float) -> void:
-	var chain: Dictionary = _copy_dictionary(preview.get("nudge_chain", {}))
+	var chain := _dictionary_view(preview.get("nudge_chain"))
 	if not bool(chain.get("active", false)):
 		return
-	var coins: Array = JsonCoerceScript._copy_array(chain.get("coins", []))
+	var coins := _array_view(chain.get("coins"))
 	var row_count := maxi(1, int(preview.get("row_count", 1)))
 	var active_index := clampi(int(chain.get("active_index", 0)), 0, maxi(0, coins.size() - 1))
-	var active_coin: Dictionary = _copy_dictionary(coins[active_index]) if active_index < coins.size() else {}
+	var active_coin := _dictionary_view(coins[active_index]) if active_index < coins.size() else {}
 	var active_row := clampi(int(active_coin.get("row", active_index)), 0, row_count - 1)
 	var side := str(active_coin.get("side", "left"))
 	var trim_color: Color = profile.get("trim", C_YELLOW)
@@ -11811,7 +11815,7 @@ func _draw_slot_prop_nudge_chain_overlay(screen: Rect2, preview: Dictionary, pro
 func _draw_slot_prop_runtime_marker(body: Rect2, deck: Rect2, runtime: Dictionary, profile: Dictionary, pulse: float, preview: Dictionary = {}) -> void:
 	var visual_payout := 0
 	var payout := maxi(int(preview.get("payout", runtime.get("slot_last_payout", visual_payout))), 0)
-	var bonus: Dictionary = _copy_dictionary(preview.get("bonus", {}))
+	var bonus := _dictionary_view(preview.get("bonus"))
 	var free_spins := int(bonus.get("free_spins", runtime.get("slot_free_spins", 0)))
 	var bonus_active := bool(bonus.get("active", runtime.get("slot_bonus_active", false)))
 	var pending_feature := bool(preview.get("pending_feature", runtime.get("slot_pending_feature", bonus_active)))
