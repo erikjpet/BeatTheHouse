@@ -16713,10 +16713,7 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		stored[key] = _persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
-		_refresh_scenario_object_manifest_for_storage(stored)
-		_strip_scenario_semantic_ephemera(stored)
-		_strip_persistent_active_game_bindings(stored)
-		_canonicalize_runtime_projection_for_storage(stored, preserve_runtime_projection)
+		_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection)
 		return stored
 	var stored_states: Dictionary = {}
 	for game_key_value in (states_value as Dictionary).keys():
@@ -16735,36 +16732,45 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		else:
 			stored_states[game_key] = _persistent_copy_value(state_value) if deep_copy else state_value
 	stored["game_states"] = stored_states
-	_refresh_scenario_object_manifest_for_storage(stored)
-	_strip_scenario_semantic_ephemera(stored)
-	_strip_persistent_active_game_bindings(stored)
-	_canonicalize_runtime_projection_for_storage(stored, preserve_runtime_projection)
+	_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection)
 	return stored
+
+
+static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool) -> void:
+	# Take ownership once so each persistence pass can work on the same layers.
+	var layers_value: Variant = environment.get("layer_states", {})
+	var layers: Dictionary = layers_value if layers_value is Dictionary else {}
+	if not owns_layers:
+		layers = layers.duplicate(true)
+	_refresh_scenario_object_manifest_for_storage(environment)
+	for layer_id in layers:
+		var value: Variant = layers[layer_id]
+		var layer: Dictionary = value if value is Dictionary else {}
+		layer.erase("layer_states")
+		_refresh_scenario_object_manifest_for_storage(layer)
+		_strip_scenario_room_ephemera(layer)
+		layer.erase("active_game_id")
+		layers[layer_id] = layer
+	_strip_scenario_room_ephemera(environment)
+	environment.erase("active_game_id")
+	environment["layer_states"] = layers
+	if not preserve_current:
+		_remove_inactive_runtime_projection(environment)
+	for layer: Dictionary in layers.values():
+		if not layer.is_empty():
+			_remove_inactive_runtime_projection(layer)
 
 
 # Scenario renderer snapshots are intentionally omitted from persistent storage,
 # but they are the trusted source for the current phase's scenario manifest rows.
 # Refresh the copied manifest while that snapshot is still present so rendererless
 # restore can retain the exact validated rows under its unchanged source digest.
-# Nested layer snapshots own independent manifests and receive the same treatment.
 static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary) -> void:
-	if environment.is_empty():
-		return
 	var snapshot_value: Variant = environment.get("scenario_render_snapshot", {})
 	if typeof(snapshot_value) == TYPE_DICTIONARY:
 		var snapshot := snapshot_value as Dictionary
 		if bool(snapshot.get("ok", false)) and typeof(snapshot.get("visual_objects")) == TYPE_ARRAY:
 			EnvironmentInstance.reconcile_object_manifest(environment)
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		if layer_body.is_empty():
-			continue
-		layer_body.erase("layer_states")
-		_refresh_scenario_object_manifest_for_storage(layer_body)
-		layer_states[layer_id_value] = layer_body
-	if not layer_states.is_empty():
-		environment["layer_states"] = layer_states
 
 
 # Runtime-owned physical rows (Crew presence, delivery props/contacts, Numbers
@@ -16773,39 +16779,25 @@ static func _refresh_scenario_object_manifest_for_storage(environment: Dictionar
 # round trips, but remove those rows from every inactive room/layer so a later
 # restore cannot resurrect stale occupants. The manifest source digest excludes
 # runtime entries, allowing trusted scenario rows to survive this rebuild.
-static func _canonicalize_runtime_projection_for_storage(environment: Dictionary, preserve_current: bool) -> void:
-	if environment.is_empty():
-		return
-	if not preserve_current:
-		environment.erase("runtime_object_manifest_entries")
-		environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		if layer_body.is_empty():
-			continue
-		layer_body.erase("layer_states")
-		_canonicalize_runtime_projection_for_storage(layer_body, false)
-		layer_states[layer_id_value] = layer_body
-	if not layer_states.is_empty():
-		environment["layer_states"] = layer_states
-
-
-static func _strip_persistent_active_game_bindings(environment: Dictionary) -> void:
-	# This Foundation-to-game capability exists only while its surface is live.
-	# Scrub nested venue-layer snapshots as well as the current room projection.
-	environment.erase("active_game_id")
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		layer_body.erase("layer_states")
-		_strip_persistent_active_game_bindings(layer_body)
-		layer_states[layer_id_value] = layer_body
-	if not layer_states.is_empty():
-		environment["layer_states"] = layer_states
+static func _remove_inactive_runtime_projection(environment: Dictionary) -> void:
+	environment.erase("runtime_object_manifest_entries")
+	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
 
 
 static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
+	_strip_scenario_room_ephemera(environment)
+	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
+	if not layer_states.is_empty():
+		for layer_id_value in layer_states.keys():
+			var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
+			layer_body.erase("layer_states")
+			_strip_scenario_room_ephemera(layer_body)
+			layer_body["layer_states"] = {}
+			layer_states[layer_id_value] = layer_body
+	environment["layer_states"] = layer_states
+
+
+static func _strip_scenario_room_ephemera(environment: Dictionary) -> void:
 	# ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1 persists every causal and
 	# authority-bearing field exactly. Only named presentation projections and
 	# caches are rebuilt from those trusted bytes after restore.
@@ -16826,14 +16818,6 @@ static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
 		var world_instances := CrewWorldSequenceAdapterScript.durable_container(environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {}))
 		if world_instances.is_empty(): environment.erase(CrewWorldSequenceAdapterScript.CONTAINER_KEY)
 		else: environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = world_instances
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	if not layer_states.is_empty():
-		for layer_id_value in layer_states.keys():
-			var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-			layer_body.erase("layer_states")
-			_strip_scenario_semantic_ephemera(layer_body)
-			layer_states[layer_id_value] = layer_body
-		environment["layer_states"] = layer_states
 
 
 static func _mark_scenario_restore_pending_trusted_rebuild(environment: Dictionary) -> void:

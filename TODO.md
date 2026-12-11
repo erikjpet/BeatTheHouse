@@ -279,7 +279,7 @@ it into Now.
 ## Later
 
 - Profile cold music in the pinned single-thread Web export and split the remaining cold travel frame spikes by stage.
-- Measure Windows save capture and memory use with many visited rooms. Reduce active-room capture work while preserving the exact save projection and cold Continue.
+- Reduce the remaining Windows save capture cost with many visited rooms.
 - Profile Crew and Rourke actions on a long run and reduce the cost of their full authority replay where it preserves the same proof.
 - Profile arrival presentation after repeated visits with completed room events.
 - Profile cold first visits to large venues and non-scratch cabinets in exported builds.
