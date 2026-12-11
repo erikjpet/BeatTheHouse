@@ -687,6 +687,9 @@ var _web_manual_save_pending := false
 var _web_manual_save_slow := false
 var _web_manual_save_reconciling := false
 var _manual_save_error := ""
+var _desktop_manual_save_generation := 0
+var _desktop_manual_save_after_frame := 0
+var _exit_after_desktop_manual_save := false
 var _web_save_durability_bridge: Variant = null
 var _web_lifecycle_callback: Variant = null
 var _web_lifecycle_document: Variant = null
@@ -977,7 +980,7 @@ func _process(delta: float) -> void:
 		_timed("snapshot_builds", _advance_presented_bankroll_callable)
 	if (current_screen == SCREEN_ENVIRONMENT or current_screen == SCREEN_GAME) and not meta_session_active:
 		_timed("environment_runtime", _advance_environment_game_runtime_callable)
-	if pending_autosave or (save_service != null and save_service.async_save_in_flight()):
+	if _desktop_manual_save_generation > 0 or pending_autosave or (save_service != null and save_service.async_save_in_flight()):
 		_timed("autosave_flush", _flush_pending_autosave_callable)
 	_flush_money_feedback()
 	_advance_terminal_game_result_presentation()
@@ -1184,6 +1187,9 @@ func _input(event: InputEvent) -> void:
 			_finish_crt_entry_wait()
 		get_viewport().set_input_as_handled()
 		return
+	if _desktop_manual_save_generation > 0:
+		get_viewport().set_input_as_handled()
+		return
 	if _web_manual_save_pending:
 		if event.is_action_pressed("ui_cancel"):
 			_cancel_web_manual_save_wait()
@@ -1310,7 +1316,7 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 	# The manual request already owns a physical sync and fences its saved bytes.
 	# A newer dirty generation must wait; trying to write it here would report
 	# a false autosave failure while the browser is backgrounding.
-	if _web_manual_save_pending or _web_manual_save_reconciling:
+	if _desktop_manual_save_generation > 0 or _web_manual_save_pending or _web_manual_save_reconciling:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight():
 		return false
@@ -7840,36 +7846,40 @@ func save_foundation_run() -> void:
 
 
 func _autosave_foundation_run(status_text: String = "Autosaved.", force: bool = false) -> bool:
-	if _crt_practice_active():
-		return false
-	if run_state == null:
-		return false
-	if run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
-		return false
-	if _is_meta_session():
-		return false
-	if dev_game_test_mode:
-		save_status_message = "Practice sessions are not autosaved."
-		return false
-	if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
-		_mark_autosave_dirty()
-		save_status_message = PlayerTextScript.support_message("Save waits for the live machine to settle.") if force else status_text
-		return not force
-	# Capture the completed action while it is still the active context. This is
-	# deliberately separate from JSON serialization/disk I/O: a later deferred
-	# flush must not mutate RunState during an unrelated hover/focus frame.
-	_prepare_foundation_run_save()
-	if run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
-		return false
-	# Never make a player action wait for disk I/O. The pending slot coalesces
-	# rapid/repeating actions and the game-surface guard waits out animations.
-	# Always leave at least one draw boundary before serialization so a newly
-	# opened dialogue/context panel becomes visible before any save work begins.
+	var readiness := _prepare_run_save_request(status_text, force)
+	if readiness != OK:
+		return readiness == ERR_BUSY and not force
+	# Queue automatic writes beyond the action's first draw boundary.
 	if not force:
 		_queue_pending_autosave(status_text, 1)
 		return true
 	_mark_autosave_dirty()
 	return _write_foundation_run_save(status_text, true)
+
+
+func _prepare_run_save_request(status_text: String, force: bool) -> Error:
+	if _crt_practice_active():
+		return ERR_UNAVAILABLE
+	if run_state == null:
+		return ERR_UNAVAILABLE
+	if run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
+		return ERR_UNAVAILABLE
+	if _is_meta_session():
+		return ERR_UNAVAILABLE
+	if dev_game_test_mode:
+		save_status_message = "Practice sessions are not autosaved."
+		return ERR_UNAVAILABLE
+	if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
+		_mark_autosave_dirty()
+		save_status_message = PlayerTextScript.support_message("Save waits for the live machine to settle.") if force else status_text
+		return ERR_BUSY
+	# Capture the completed action while it is still the active context. This is
+	# deliberately separate from JSON serialization/disk I/O: a later deferred
+	# flush must not mutate RunState during an unrelated hover/focus frame.
+	_prepare_foundation_run_save()
+	if run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
+		return ERR_UNAVAILABLE
+	return OK
 
 
 func _prepare_foundation_run_save() -> void:
@@ -7946,6 +7956,9 @@ func _write_foundation_run_save(status_text: String = "Autosaved.", synchronous:
 
 func _flush_pending_autosave_if_ready() -> void:
 	if _crt_practice_active():
+		return
+	if _desktop_manual_save_generation > 0:
+		_advance_desktop_manual_save()
 		return
 	if _web_manual_save_pending or _web_manual_save_reconciling:
 		return
@@ -8198,7 +8211,7 @@ func load_foundation_run() -> bool:
 func _load_foundation_run_from_slot(return_to_start_on_missing: bool, player_request: bool = false) -> bool:
 	if _player_continue_staged or _crt_practice_active():
 		return false
-	if _web_manual_save_pending:
+	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		return false
 	if run_state != null and run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
 		_show_message(save_status_message)
@@ -8484,7 +8497,7 @@ func open_run_menu() -> void:
 
 
 func close_run_menu() -> void:
-	if _web_manual_save_pending:
+	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		return
 	_hide_run_menu()
 	_sync_coach_focus_visibility()
@@ -8513,7 +8526,7 @@ func repay_family_loan_from_menu() -> void:
 
 
 func save_run_from_menu() -> void:
-	if _crt_practice_active():
+	if _crt_practice_active() or _desktop_manual_save_generation > 0:
 		return
 	if _web_manual_save_pending:
 		_cancel_web_manual_save_wait()
@@ -8531,14 +8544,17 @@ func save_run_from_menu() -> void:
 		_refresh_run_menu()
 		return
 	var web_save := OS.has_feature("web")
+	if not web_save and is_inside_tree():
+		if _prepare_run_save_request("Saving to Resume Slot...", true) != OK:
+			_show_manual_save_failure()
+			return
+		_mark_autosave_dirty()
+		_desktop_manual_save_generation = autosave_dirty_generation
+		_desktop_manual_save_after_frame = Engine.get_process_frames() + 1
+		_refresh_run_menu()
+		return
 	if not _autosave_foundation_run("Saving to Resume Slot..." if web_save else "Saved to Resume Slot.", true):
-		# The status message outside this modal is hidden. Keep a refused manual
-		# attempt visible here, including the normal exit path for live physics.
-		_manual_save_error = "Not saved. " + save_status_message
-		if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
-			_manual_save_error = "Not saved. Resume, then Leave the machine and save from the floor."
-		_show_message(save_status_message)
-		_refresh()
+		_show_manual_save_failure()
 		return
 	if web_save:
 		var saved_run := run_state
@@ -8608,6 +8624,51 @@ func save_run_from_menu() -> void:
 	_refresh()
 
 
+func _advance_desktop_manual_save() -> void:
+	if Engine.get_process_frames() < _desktop_manual_save_after_frame:
+		return
+	_poll_async_foundation_save()
+	if autosave_completed_generation >= _desktop_manual_save_generation:
+		_finish_desktop_manual_save(true)
+		return
+	if autosave_failure_generation >= _desktop_manual_save_generation:
+		_finish_desktop_manual_save(false)
+		return
+	# An older autosave keeps the writer until it finishes. The explicit
+	# request then installs its own generation with the existing backup checks.
+	if save_service != null and save_service.async_save_in_flight():
+		return
+	if _room_publication_save_blocked():
+		save_status_message = PlayerTextScript.support_message("Room check pending; existing save retained.")
+		_finish_desktop_manual_save(false)
+		return
+	if not _write_foundation_run_save():
+		_finish_desktop_manual_save(false)
+
+
+func _finish_desktop_manual_save(saved: bool) -> void:
+	_desktop_manual_save_generation = 0
+	_desktop_manual_save_after_frame = 0
+	if saved:
+		save_status_message = "Saved to Resume Slot."
+		_clear_input_guard_modal_state()
+		_refresh()
+	else:
+		_show_manual_save_failure()
+	if _exit_after_desktop_manual_save:
+		_exit_after_desktop_manual_save = false
+		exit_game.call_deferred()
+
+
+func _show_manual_save_failure() -> void:
+	# The status message outside the menu is hidden until it closes.
+	_manual_save_error = "Not saved. " + save_status_message
+	if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
+		_manual_save_error = "Not saved. Resume, then Leave the machine and save from the floor."
+	_show_message(save_status_message)
+	_refresh()
+
+
 func _cancel_web_manual_save_wait() -> void:
 	if _web_manual_save_pending and _web_save_durability_bridge != null:
 		_web_save_durability_bridge.cancel()
@@ -8618,7 +8679,7 @@ func load_run_from_menu() -> void:
 
 
 func abandon_run_from_menu() -> void:
-	if _crt_practice_active():
+	if _crt_practice_active() or _desktop_manual_save_generation > 0:
 		return
 	if _web_manual_save_pending:
 		return
@@ -21378,7 +21439,7 @@ func _save_foundation_run_before_leaving(status_text: String) -> bool:
 
 
 func return_to_main_menu() -> bool:
-	if _player_map_travel_staged:
+	if _desktop_manual_save_generation > 0 or _player_map_travel_staged:
 		# The travel overlay owns player input until its transaction settles.
 		return false
 	if _crt_practice_active():
@@ -21482,6 +21543,9 @@ func _restore_main_menu_surface_visibility() -> void:
 
 
 func exit_game() -> void:
+	if _desktop_manual_save_generation > 0:
+		_exit_after_desktop_manual_save = true
+		return
 	if _player_map_travel_staged:
 		# An explicit window close can arrive outside the input guard. Finish
 		# the detached trip before using the existing durable exit path.
@@ -23447,7 +23511,7 @@ func _run_menu_is_visible() -> bool:
 
 
 func _hide_run_menu() -> void:
-	if _web_manual_save_pending:
+	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		return
 	if run_menu_overlay != null:
 		if run_menu_overlay.visible and modal_focus_scope != null:
@@ -23459,10 +23523,14 @@ func _hide_run_menu() -> void:
 func _refresh_run_menu() -> void:
 	if run_menu_overlay == null:
 		return
-	if _web_manual_save_pending:
+	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		for action_control in run_menu_action_controls:
 			if action_control is BaseButton:
 				(action_control as BaseButton).disabled = true
+		if _desktop_manual_save_generation > 0:
+			if run_menu_status_label != null:
+				run_menu_status_label.text = "Saving to Resume Slot..."
+			return
 		if run_menu_status_label != null:
 			run_menu_status_label.text = "Save not confirmed yet. Still waiting for browser storage." if _web_manual_save_slow else "Saving to Resume Slot... Keep this tab open."
 		if run_menu_save_button != null:

@@ -225,6 +225,19 @@ func _play_and_save(app) -> String:
 	var generation: int = app.autosave_completed_generation
 	app.open_run_menu()
 	app.save_run_from_menu()
+	if not OS.has_feature("web"):
+		var manual_generation: int = app.autosave_dirty_generation
+		if not app._run_menu_is_visible() or app._desktop_manual_save_generation != manual_generation \
+				or app.autosave_completed_generation >= manual_generation:
+			return "Desktop Save should keep the menu open until its new generation is confirmed."
+		app.save_run_from_menu()
+		if app.autosave_dirty_generation != manual_generation:
+			return "A repeated Save started a second manual generation."
+		var deadline := Time.get_ticks_msec() + 10000
+		while app._desktop_manual_save_generation > 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		if app._run_menu_is_visible():
+			return "Desktop Save did not confirm and close the run menu."
 	if app.autosave_completed_generation <= generation or not app.save_service.last_save_outcome.get("ok", false):
 		return "The run menu did not complete a new Save."
 	var expected := JSON.stringify(_resume_state(run, machine_key))

@@ -281,7 +281,7 @@ it into Now.
 - Keep direct doors and offered rides responsive while their destinations prepare, including Grand Casino interiors.
 - Keep Web play responsive during travel and saves on browsers running the game on one thread.
 - Keep the scratch cabinet responsive when its art first appears and while the player waits in line.
-- Keep long runs responsive as visited rooms and saved state accumulate, including when saving from the menu.
+- Keep long runs responsive as visited rooms and saved state accumulate.
 - Keep music transitions smooth while authored stems load, especially on Web.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
