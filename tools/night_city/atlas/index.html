@@ -85,11 +85,11 @@ function placeTenants(city,seed){
  return {offsets,assignments};
 }
 const cityUrl=new URL(location.href),freshSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-let seedText=cityUrl.searchParams.get('seed');
-if(!/^\d{1,10}$/.test(seedText||'')||Number(seedText)>0xffffffff){
- seedText=String(freshSeed());cityUrl.searchParams.set('seed',seedText);try{history.replaceState(null,'',cityUrl)}catch{}
-}
-const leases=placeTenants(model,Number(seedText));
+// Plain site links open the showcase layout. A shared or newly shuffled
+// city carries its seed in the URL and uses the game's tenant assignments.
+const seedText=cityUrl.searchParams.get('seed');
+const seed=/^\d{1,10}$/.test(seedText||'')&&Number(seedText)<=0xffffffff?Number(seedText):0;
+const leases=placeTenants(model,seed);
 $('newCity').onclick=()=>{const url=new URL(location.href);url.searchParams.set('seed',String(freshSeed()));location.assign(url.href)};
 
 for(const id of ['grand','gas','jazz']){
@@ -347,15 +347,74 @@ async function loadModel(){
   const rows=instances.flatMap(p=>[...p.pos,...p.rot,...p.scale]);
   batches.set(index,upload(gl.ARRAY_BUFFER,new Float32Array(rows)));
  }
- for(const [index,mesh] of doc.meshes.entries())for(const pr of mesh.primitives){const vao=gl.createVertexArray();gl.bindVertexArray(vao);
- for(const [key,loc,num] of [['POSITION',0,3],['NORMAL',1,3],['COLOR_0',2,4],['TEXCOORD_0',3,2]]){if(pr.attributes[key]===undefined)continue;const a=bind(pr.attributes[key],gl.ARRAY_BUFFER);attr(loc,num,a.componentType,!!a.normalized)}
- const ind=bind(pr.indices,gl.ELEMENT_ARRAY_BUFFER),m=doc.materials[pr.material],tex=m.pbrMetallicRoughness.baseColorTexture;
- const instances=poses.get(index);
- if(batches.has(index)){
-  gl.bindBuffer(gl.ARRAY_BUFFER,batches.get(index));
-  for(const [loc,n,off] of [[7,3,0],[8,4,12],[9,3,28]]){attr(loc,n,gl.FLOAT,false,40,off);gl.vertexAttribDivisor(loc,1)}
+ const surfaces=doc.materials.map(m=>{
+  const slot=m.pbrMetallicRoughness.baseColorTexture;
+  const tex=slot?textures[doc.textures[slot.index].source]:null;
+  const kind=({'Hologram':5,'Neon':1,'Ground':3,'Sky media':6,'Lettering':4,'Shop enamel':4})[m.name]??(tex?2:0);
+  return {tex,kind,ground:m.name==='Ground'};
+ });
+ const channels=[['POSITION',0,3,Float32Array],['NORMAL',1,3,Float32Array],['COLOR_0',2,4,Uint8Array],['TEXCOORD_0',3,2,Float32Array]];
+ const groups=new Map();
+ for(const [index,mesh] of doc.meshes.entries()){
+  const instances=poses.get(index),pose=instances[0],upper=mesh.name==='Upper city';
+  const translatedOnly=instances.length===1&&!pose.animated&&pose.rot[3]===1&&pose.scale.every(n=>n===1);
+  for(const pr of mesh.primitives){
+   if(translatedOnly){
+    const key=pr.material+'/'+upper;
+    if(!groups.has(key))groups.set(key,{parts:[],upper,surface:surfaces[pr.material]});
+    groups.get(key).parts.push({pr,move:pose.pos});
+    continue;
+   }
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   for(const [key,loc,num] of channels){
+    if(pr.attributes[key]===undefined)continue;
+    const a=bind(pr.attributes[key],gl.ARRAY_BUFFER);attr(loc,num,a.componentType,!!a.normalized);
+   }
+   const ind=bind(pr.indices,gl.ELEMENT_ARRAY_BUFFER);
+   if(batches.has(index)){
+    gl.bindBuffer(gl.ARRAY_BUFFER,batches.get(index));
+    for(const [loc,n,off] of [[7,3,0],[8,4,12],[9,3,28]]){attr(loc,n,gl.FLOAT,false,40,off);gl.vertexAttribDivisor(loc,1)}
+   }
+   stationary.push({vao,instances:instances.length,count:ind.count,type:ind.componentType,...surfaces[pr.material],upper,pose});
+  }
  }
- stationary.push({vao,instances:instances.length,count:ind.count,type:ind.componentType,tex:tex?textures[doc.textures[tex.index].source]:null,kind:m.name==='Hologram'?5:m.name==='Neon'?1:m.name==='Ground'?3:m.name==='Sky media'?6:(m.name==='Lettering'||m.name==='Shop enamel')?4:tex?2:0,upper:doc.meshes[index].name==='Upper city',ground:m.name==='Ground',pose:instances[0]});}
+ // The game stores individual buildings for selection. The atlas can submit
+ // stationary parts using the same material together, including seeded leases.
+ const identity={pos:[0,0,0],rot:[0,0,0,1],scale:[1,1,1],animated:false};
+ function values(id,Type,width){
+  const a=doc.accessors[id],view=slices[a.bufferView];
+  return new Type(view.buffer,view.byteOffset+(a.byteOffset||0),a.count*width);
+ }
+ for(const {parts,upper,surface} of groups.values()){
+  const vertices=parts.reduce((n,{pr})=>n+doc.accessors[pr.attributes.POSITION].count,0);
+  const count=parts.reduce((n,{pr})=>n+doc.accessors[pr.indices].count,0);
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  for(const [key,loc,width,Type] of channels){
+   if(!parts.some(({pr})=>pr.attributes[key]!==undefined))continue;
+   const combined=new Type(vertices*width);
+   let offset=0;
+   for(const {pr,move} of parts){
+    const length=doc.accessors[pr.attributes.POSITION].count*width;
+    if(pr.attributes[key]!==undefined)combined.set(values(pr.attributes[key],Type,width),offset);
+    if(key==='POSITION'&&(move[0]||move[1]||move[2])){
+     for(let i=offset;i<offset+length;i+=3){combined[i]+=move[0];combined[i+1]+=move[1];combined[i+2]+=move[2]}
+    }
+    offset+=length;
+   }
+   upload(gl.ARRAY_BUFFER,combined);
+   attr(loc,width,Type===Uint8Array?gl.UNSIGNED_BYTE:gl.FLOAT,Type===Uint8Array);
+  }
+  const indices=new Uint32Array(count);
+  let vertex=0,offset=0;
+  for(const {pr} of parts){
+   const type=doc.accessors[pr.indices].componentType;
+   const input=values(pr.indices,type===5125?Uint32Array:type===5121?Uint8Array:Uint16Array,1);
+   for(const i of input)indices[offset++]=vertex+i;
+   vertex+=doc.accessors[pr.attributes.POSITION].count;
+  }
+  upload(gl.ELEMENT_ARRAY_BUFFER,indices);
+  stationary.push({vao,instances:1,count,type:gl.UNSIGNED_INT,...surface,upper,pose:identity});
+ }
  gl.bindVertexArray(null);
 }
 function drawCityMesh(p,o){
@@ -688,7 +747,8 @@ function render(now=performance.now(),seconds=now/1000){if(!ready)return;update(
  actors(seconds);finishNightFrame(w,h);if(camDirty||travel){drawMapInk();labels();}}
 window.addEventListener('resize',()=>{if(travel)return;if(active)fitRoute(true);else if($('district').value==='all'||framingSites.has(views[$('district').value]))go(views[$('district').value],true)});
 function loop(t){raf=requestAnimationFrame(loop);if(!document.hidden&&!window.captureMode){sceneTime=t/1000;render(t,sceneTime)}}
-async function boot(){gl=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:false});if(!gl)throw Error('WebGL 2 is unavailable');setup();await loadModel();prepareShadow();prepareCube();ready=true;$('loading').hidden=true;if(location.hash==='#taxi')$('dest').value='gas';else{const id=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'skyline';$('district').value=id;go(views[id],true)}pick();render();raf=requestAnimationFrame(loop)}
+async function boot(){gl=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:false});if(!gl)throw Error('WebGL 2 is unavailable');setup();$('loading').firstElementChild.textContent='Loading city blocks…';await loadModel();
+ $('loading').firstElementChild.textContent='Lighting the city…';prepareShadow();prepareCube();ready=true;$('loading').hidden=true;if(location.hash==='#taxi')$('dest').value='gas';else{const id=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'skyline';$('district').value=id;go(views[id],true)}pick();render();raf=requestAnimationFrame(loop)}
 
 await boot();
 })().catch(error=>{
