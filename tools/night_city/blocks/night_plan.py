@@ -51,7 +51,7 @@ PLACES = [
  ('comet','Blue Comet Drive-In','commercial',(330,551),(-16,-14,16,11),'45eeff','ff548a'),
  ('wheel','Tide Engine','quayside',(980,589),(-22,-16,15,10),'57c4f3','fa9366'),
  ('glass','Crown Glassworks','employment',(616,627),(-25,-18,25,11),'45eac6','c697ff'),
- ('fish','Net Exchange','quayside',(796,144),(-20,-16,20,10),'38efbc','ff9677'),
+ ('fish','Net Exchange','quayside',(782,199),(-20,-16,20,10),'38efbc','ff9677'),
  ('school','Lantern School','civic',(202,356),(-21,-16,17,10),'ffbd49','f77486'),
  ('quay','Custom House Pier','quayside',(992,233),(-25,-16,20,9),'48dbdd','ffa759'),
  ('bus','Union Terminal','civic',(468,119),(-24,-18,24,11),'ffc155','50c4f1'),
@@ -74,8 +74,8 @@ PLACES = [
 SPARES = {
  'home1':('Garden Duplex',(188,134),'Reservoir Rise','West Ward'), 'home2':('Pump House',(249,477),'Foundry Road','West Ward'),
  'shop1':('Bluefin Supply',(152,663),'Garden Street','West Ward'),'shop2':('Lot Office',(344,735),'Canal Road','Foundry Ward'),
- 'club1':('Club Seventy-Seven',(818,422),'Arcade Street','The Exchange'),'club2':('Steam Room',(770,85),'Depot Road','Station Ward'),
- 'station1':('Dynamo Service',(1020,325),'Harbor Road','North Quay')}
+ 'club1':('Club Seventy-Seven',(818,422),'Arcade Street','The Exchange'),'club2':('Steam Room',(676,49),'Depot Road','Station Ward'),
+ 'station1':('Dynamo Service',(889,241),'Crown Turnpike','North Quay')}
 
 def xy(pt):
     return [round(X0+pt[0]*SCALE,3),round(Z0+pt[1]*SCALE,3)]
@@ -145,7 +145,7 @@ def plan(base):
         options=[100*(i+1)+2*j+side for j in sorted(range(50),key=lambda j:abs(rank-j))]
         number=next(v for v in options if v not in taken);taken.add(number)
         return number
-    used=[];flagships=[];addresses=[]
+    used=[];flagships=[];addresses={}
     street_frontages=defaultdict(list)
     block_shapes=[g for g,_ in data['blocks']];block_tree=STRtree(block_shapes)
     for key in ['grand','alley','jazz','club1','gas','station1','motel','store','house','apartment','pawn','bar','lounge','punch',*(k for k in SPARES if k not in ('station1','club1'))]:
@@ -157,25 +157,33 @@ def plan(base):
         if key=='grand':preferred='Harbor Road'
         if key=='alley':target,preferred,ward=(362,376),'Exchange Street','Station Ward'
         if key=='pawn':target,preferred=(337,76),'Depot Road'
-        if key=='gas':target,preferred=(780,170),'Marquee Avenue'
+        if key=='gas':target,preferred=(650,126),'Marquee Avenue'
         if key=='store':preferred='Lantern Lane'
         family = 'gas' if key in ('gas','station1') else 'jazz' if key in ('jazz','club1') else key
         left,back,right,front=lease_extent(key)
         target=Point(xy(target));options=[]
+        # Both seeded pump sites have an assigned block. Keep the complete
+        # forecourt inside it, including at the bend west of Palace Crescent.
+        forecourt_block=block_shapes[int(block_tree.nearest(target))] if family=='gas' else None
+        setback=18 if key=='station1' else 3.6
         for i in road_tree.query(target.buffer(166)):
             if src[i]['kind']=='foot':continue
+            if forecourt_block is not None and src[i]['name']!=preferred:continue
             road=roads[i]
             for d in range(3,int(road.length)-2,3):
                 p=road.interpolate(d);a=road.interpolate(d-1);b=road.interpolate(d+1)
                 if abs(b.x-a.x)<.48:continue
-                cx,cz=p.x,p.y-front-3.6-WIDTH[src[i]['kind']]
+                cx,cz=p.x,p.y-front-setback-WIDTH[src[i]['kind']]
                 lot=box(cx-left,cz-back,cx+right,cz+front)
+                if forecourt_block is not None and not forecourt_block.covers(lot):continue
                 score=target.distance(Point(cx,cz))+(0 if src[i]['name']==preferred else 32)
                 options.append((score,int(i),d,cx,cz,lot))
         for _,i,d,cx,cz,lot in sorted(options,key=lambda a:a[0]):
             if not frame.covers(lot) or corridors.intersects(lot) or any(lot.intersects(g) for g in used):continue
             center=Point(cx,cz)
-            if any(center.distance(at)<72 for at in addresses):continue
+            # Steam Room and the Marquee pumps face opposite streets of one block.
+            if any(center.distance(at)<(60 if (key,neighbor)==('club2','gas') else 72)
+                   for neighbor,at in addresses.items()):continue
             # Reserve all alternate leases, too. Even an unlucky seed cannot line
             # three destinations up on one street, or put two on the same block face.
             street=src[i]['name']
@@ -183,8 +191,11 @@ def plan(base):
             if len(frontages)>=2 or any(edge==i or center.distance(at)<150 for edge,at in frontages):continue
             if family in ('gas','jazz','grand'):
                 face=block_shapes[int(block_tree.nearest(center))]
-                if any(other!=family and (center.distance(at)<103 or face.equals(block) or
-                                         len(public_tree.query(LineString([center,at]),predicate='intersects'))<2)
+                # The alternate pump island faces the club across the turnpike.
+                # It still needs a separate block and the normal 72-unit gap.
+                min_gap,min_crossings=(72,1) if key=='station1' else (103,2)
+                if any(other!=family and (center.distance(at)<min_gap or face.equals(block) or
+                                         len(public_tree.query(LineString([center,at]),predicate='intersects'))<min_crossings)
                        for other,at,block in flagships):continue
             curb=cut(i,d);door=[round(cx,3),round(cz+(-4 if key=='alley' else front-.7),3)]
             access=LineString([curb,door]).buffer(1.8)
@@ -198,7 +209,7 @@ def plan(base):
             site=dict(id=key,name=name,ref=[round(cx,3),round(cz,3)],door=door,node=nd,address=addr,street=street,number=number,ward=ward,height=12,width=left+right)
             net['leases'].append(site)
             if v:v.update(site)
-            addresses.append(center);used.append(lot.union(access).buffer(2.5));reserve(used[-1])
+            addresses[key]=center;used.append(lot.union(access).buffer(2.5));reserve(used[-1])
             frontages.append((i,center))
             if family in ('gas','jazz','grand'):flagships.append((family,center,face))
             break

@@ -827,6 +827,20 @@ func _check_roadside_map_scout(app) -> String:
 		await process_frame
 	if not city._active_city():
 		return "The motel scout requires the playable city."
+	# Each pump site needs a working entrance whichever tenant the seed assigns.
+	var streets: Dictionary = city.survey.data
+	for lot in ["gas", "station1"]:
+		var door: Array = streets.sites[lot].door
+		var entrance := Vector2(door[0], door[1])
+		for mode in ["walk", "bus", "taxi"]:
+			var inbound: Array = streets.trips["alley/" + lot].get(mode, [])
+			var outbound: Array = streets.trips[lot + "/alley"].get(mode, [])
+			if inbound.is_empty() or outbound.is_empty():
+				return "A gas station is missing its round trip by %s." % mode
+			var arrival: Array = streets.segments[inbound.back()][2].back()
+			var departure: Array = streets.segments[outbound.front()][2].front()
+			if entrance.distance_to(Vector2(arrival[0], arrival[1])) > 0.01 or entrance.distance_to(Vector2(departure[0], departure[1])) > 0.01:
+				return "The %s route misses the gas station entrance." % mode
 	# The bar and Punchline swap leases. Both have a direct public-road trip
 	# from the alley, with only the two frontage approaches on foot.
 	for stop in ["bar", "small_underground_casino"]:
