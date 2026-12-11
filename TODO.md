@@ -321,7 +321,7 @@ it into Now.
 ## Later
 
 - Bring Windows round trips under about 50 ms per frame. Profile confirmation and the first 3D ride viewport draw separately. Check how Compatibility shader warmup affects cold startup on lower-end GPUs.
-- Reduce pinned single-thread Web whole-frame time at travel confirmation. Time the input callbacks and browser rendering separately.
+- Reduce the work between the travel confirmation callback and rendering in the pinned single-thread Web export. Profile the first Scratch room render separately.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
