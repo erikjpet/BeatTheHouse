@@ -432,7 +432,7 @@ function labels(){const w=canvas.clientWidth,h=canvas.clientHeight,origin=$('ori
  for(const e of [...vs,...ms].sort((a,b)=>a.rank-b.rank)){const b=badges.get(e.key),[x,y]=project(e.p[0],e.y,e.p[1]);const bw=!showLabels&&e.rank>1?16:b.textContent.length*5.8+18,rect=[x-bw/2,y-17,x+bw/2,y+5];
  const dot=!showLabels&&e.rank>1&&!marks.has(e.id);
  b.classList.toggle('door',dot);
- const reject=(!showLabels&&e.rank>1&&!dot)||travel&&e.rank>1||x<30||x>w-30||y<44||y>h-50||used.some(r=>r[0]<rect[2]&&r[2]>rect[0]&&r[1]<rect[3]&&r[3]>rect[1]);b.hidden=!!reject;if(reject)continue;used.push(rect);b.classList.toggle('current',e.id===origin);b.classList.toggle('selected',e.id===dest);b.style.left=x+'px';b.style.top=(y-(e.rank<=1?13:4))+'px';}
+ const reject=(!showLabels&&e.rank>1&&!dot)||travel&&e.rank>1||x<30||x>w-30||y<44||y>h-50||used.some(r=>r[0]<rect[2]&&r[2]>rect[0]&&r[1]<rect[3]&&r[3]>rect[1]);b.hidden=!!reject;if(reject)continue;used.push(rect);b.classList.toggle('current',e.id===origin);b.classList.toggle('selected',e.id===dest);b.style.left=clamp(x,bw/2+4,w-bw/2-4)+'px';b.style.top=(y-(e.rank<=1?13:4))+'px';}
  camDirty=false;}
 
 const ink = $('mapInk'), pen = ink.getContext('2d'), tripCard = $('tripTitle').closest('.trip');
