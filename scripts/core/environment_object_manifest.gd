@@ -168,9 +168,10 @@ static func validate(manifest_value: Variant) -> Array:
 		return ["Environment object manifest must be a dictionary."]
 	var manifest := manifest_value as Dictionary
 	var key := _memo_key(manifest)
-	var verified: Array = _verified_manifests.get(key, [])
-	if not verified.is_empty() and verified[0] == manifest:
-		return errors
+	if not key.is_empty():
+		var verified: Array = _verified_manifests.get(key, [])
+		if not verified.is_empty() and verified[0] == manifest:
+			return errors
 	if typeof(manifest.get("schema_version")) != TYPE_INT or int(manifest.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("Environment object manifest has an unsupported schema version.")
 	if typeof(manifest.get("revision")) != TYPE_INT or int(manifest.get("revision", 0)) <= 0:
@@ -209,7 +210,7 @@ static func validate(manifest_value: Variant) -> Array:
 			presentation_ids[presentation_id] = true
 	if not _valid_digest(str(manifest.get("digest", ""))) or str(manifest.get("digest", "")) != digest(manifest):
 		errors.append("Environment object manifest digest is missing or stale.")
-	if errors.is_empty():
+	if errors.is_empty() and not key.is_empty():
 		_remember(_verified_manifests, key, manifest, null)
 	return errors
 
@@ -895,11 +896,13 @@ static func _valid_digest(value: String) -> bool:
 
 static func _fingerprint(value: Variant) -> String:
 	var key := _memo_key(value)
-	var cached: Array = _fingerprints.get(key, [])
-	if not cached.is_empty() and cached[0] == value:
-		return cached[1]
+	if not key.is_empty():
+		var cached: Array = _fingerprints.get(key, [])
+		if not cached.is_empty() and cached[0] == value:
+			return cached[1]
 	var result := JSON.stringify(_canonical(value)).sha256_text()
-	_remember(_fingerprints, key, value, result)
+	if not key.is_empty():
+		_remember(_fingerprints, key, value, result)
 	return result
 
 
