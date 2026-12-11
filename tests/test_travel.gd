@@ -659,9 +659,12 @@ func _check_environment_real_run_starts(app) -> String:
 	var saved: RunState = app.save_service.load_run(app.autosave_slot_id)
 	if saved == null or not saved.grand_casino_duel_active() or saved.bankroll != 100:
 		return "The Resume Slot did not retain the Rourke start."
+	if run.meta_collection_enabled_for_run():
+		return "The Rourke bookmark gained active-run Home perks."
 
 	# Feed settled winning hands into the live run's duel ledger. This fixture
 	# exercises the terminal handoff independently of how the cards were dealt.
+	run.add_item("creased_luck_card")
 	for _hand in int(duel.get("hand_limit", 0)):
 		if run.is_terminal():
 			break
@@ -678,12 +681,12 @@ func _check_environment_real_run_starts(app) -> String:
 	var chip_amount := int(run.narrative_flags.get("grand_casino_duel_cashed_chip_amount", 0))
 	if chip_amount <= 0:
 		chip_amount = int(run.grand_casino_duel_status().get("player_stack", 0))
-	if not checkout.prize_only or checkout.retry_needed or chip_amount <= 0 or not str(chip_amount) in checkout.prize:
-		return "The Rourke reveal did not show the recorded chips without a Home claim."
+	if chip_amount <= 0 or not str(chip_amount) in checkout.prize:
+		return "The Rourke reveal did not show the recorded chips."
 	checkout._activate("spread")
-	checkout._activate("report")
-	if not app.run_report_screen.visible or checkout.visible:
-		return "Rourke's chip reveal did not hand off to the recap."
+	var handoff := _check_bookmark_keepsake_handoff(app, "hand", "creased_luck_card")
+	if not handoff.is_empty():
+		return "Rourke: " + handoff
 
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app.open_environment_test_menu()
@@ -700,6 +703,8 @@ func _check_environment_real_run_starts(app) -> String:
 	run = app.run_state
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID or app.dev_environment_test_mode or station.visible:
 		return "The Gold bookmark did not open the regular Cage room: %s" % station.real_run_status.text
+	if run.meta_collection_enabled_for_run():
+		return "The Gold bookmark gained active-run Home perks."
 	if not app.activate_interactable_object("casino_fixture:cage_counter", true):
 		return "Could not open the Cage counter services."
 	app.talk_dock.choice_requested.emit("dialogue:linda_cage_services", "cage_claim_card")
@@ -712,19 +717,37 @@ func _check_environment_real_run_starts(app) -> String:
 	if not checkout.visible or app.run_report_screen.visible or checkout.phase != checkout.Phase.OPEN \
 			or checkout.route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
 		return "Linda awarded Gold but the recap appeared without the Gold sequence."
-	if not checkout.prize_only or checkout.retry_needed or not checkout.stock.is_empty():
-		return "The Gold reveal incorrectly required a keepsake or a Home reward save."
+	if not checkout.prize.contains("Gold Players Card"):
+		return "Linda's reveal did not show the Gold Players Card."
 	checkout._activate("spread")
-	var accept := InputEventAction.new()
-	accept.action = "ui_accept"
-	accept.pressed = true
-	checkout._gui_input(accept)
-	app._refresh()
-	if not app.run_report_screen.visible or checkout.visible:
-		return "The Gold reveal could not advance to the recap or reopened after dismissal."
+	if not app.load_foundation_run() or not checkout.visible or app.run_report_screen.visible:
+		return "Continue skipped an unclaimed Gold keepsake."
+	checkout._activate("spread")
+	handoff = _check_bookmark_keepsake_handoff(app, "offer")
+	if not handoff.is_empty():
+		return "Gold: " + handoff
 	if not app.load_foundation_run() or not app.run_report_screen.visible or checkout.visible:
 		return "Continue did not reopen the completed Gold recap."
 	return ""
+
+
+func _check_bookmark_keepsake_handoff(app: FoundationMain, kind: String, item_id := "") -> String:
+	var checkout = app.victory_checkout
+	if checkout.phase != checkout.Phase.CHOOSE or not checkout.visible or app.run_report_screen.visible or checkout.retry_needed:
+		return "The prize reveal skipped the keepsake selection."
+	for index in checkout.stock.size():
+		var item: Dictionary = checkout.stock[index]
+		if item.kind != kind or (not item_id.is_empty() and item.id != item_id):
+			continue
+		checkout._activate("card/%d" % index)
+		checkout._activate("seal")
+		if not checkout.receipt_open or app._terminal_reward_selection_pending() or app.run_report_screen.visible:
+			return "The keepsake did not save before the recap."
+		checkout._activate("spread")
+		checkout._activate("tear")
+		checkout._finish_tear()
+		return "" if app.run_report_screen.visible and not checkout.visible else "The receipt did not open the recap."
+	return "No eligible keepsake of the expected kind was offered."
 
 
 func _check_rourke_late_challenge(blackjack: GameModule) -> bool:

@@ -470,9 +470,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 	var won := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED and bool(flags.get("demo_victory", false))
 	var challenge := JsonCoerceScript._copy_dict(run_data.get("challenge_config", {}))
 	var modifiers := JsonCoerceScript._copy_dict(challenge.get("modifiers", {}))
-	var meta_enabled := str(challenge.get("mode", "standard")).strip_edges().to_lower() == "standard" \
-		and str(challenge.get("completion_flag", "")).strip_edges().is_empty() \
-		and bool(modifiers.get("meta_collection_enabled", false))
+	var meta_enabled := RunState.meta_collection_enabled_for_state(challenge, str(run_data.get("run_status", "")), flags)
 	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog, modifiers.get("meta_collection_loadout", []))
 	var extracted := bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false))
 	if not extracted and has_kept_sealed_reward(flags):
