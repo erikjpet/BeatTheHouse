@@ -686,6 +686,7 @@ var run_menu_main_menu_button: Button
 var run_menu_skip_tutorial_button: Button
 var run_menu_family_repay_button: Button
 var _web_manual_save_pending := false
+var _web_manual_save_writing := false
 var _web_manual_save_slow := false
 var _web_manual_save_reconciling := false
 var _manual_save_error := ""
@@ -1323,18 +1324,18 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 		return true
 	if _lifecycle_save_flush_active or save_service == null or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0:
 		return false
-	# The manual request already owns a physical sync and fences its saved bytes.
-	# A newer dirty generation must wait; trying to write it here would report
-	# a false autosave failure while the browser is backgrounding.
-	if _desktop_manual_save_generation > 0 or _web_manual_save_pending or _web_manual_save_reconciling:
+	# A manual Save that reached browser storage owns its own physical sync.
+	# A Save still writing can use the lifecycle barrier before the tab pauses.
+	if _desktop_manual_save_generation > 0 or (_web_manual_save_pending and not _web_manual_save_writing) or _web_manual_save_reconciling:
 		return false
-	if not pending_autosave and not save_service.async_save_in_flight():
+	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
 	# Match the ordinary autosave owner: never capture a partial accepted action.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
-	var saved := _autosave_foundation_run("Autosaved before backgrounding.", true)
+	var saved := _write_foundation_run_save("Saving to Resume Slot...", true) if _web_manual_save_writing \
+		else _autosave_foundation_run("Autosaved before backgrounding.", true)
 	if saved and OS.has_feature("web"):
 		if _web_save_durability_bridge == null:
 			_web_save_durability_bridge = WebSaveDurabilityBridgeScript.new()
@@ -8653,25 +8654,40 @@ func save_run_from_menu() -> void:
 		_show_message("No active run to save.")
 		_refresh_run_menu()
 		return
-	var web_save := OS.has_feature("web")
-	if not web_save and is_inside_tree():
+	var web_save := is_inside_tree() and OS.has_feature("web")
+	if is_inside_tree():
 		if _prepare_run_save_request("Saving to Resume Slot...", true) != OK:
 			_show_manual_save_failure()
 			return
 		_mark_autosave_dirty()
-		_desktop_manual_save_generation = autosave_dirty_generation
-		_desktop_manual_save_after_frame = Engine.get_process_frames() + 1
-		_refresh_run_menu()
-		return
-	if not _autosave_foundation_run("Saving to Resume Slot..." if web_save else "Saved to Resume Slot.", true):
+		if not web_save:
+			_desktop_manual_save_generation = autosave_dirty_generation
+			_desktop_manual_save_after_frame = Engine.get_process_frames() + 1
+			_refresh_run_menu()
+			return
+	elif not _autosave_foundation_run("Saved to Resume Slot.", true):
 		_show_manual_save_failure()
 		return
 	if web_save:
 		var saved_run := run_state
 		var saved_slot := autosave_slot_id
 		var saved_dirty_generation := autosave_dirty_generation
+		_web_manual_save_pending = true
+		_web_manual_save_writing = true
+		_web_manual_save_slow = false
+		_refresh_run_menu()
+		var write_result := await _await_web_manual_save_write(saved_run, saved_slot, saved_dirty_generation)
+		_web_manual_save_writing = false
+		if write_result != OK:
+			_web_manual_save_pending = false
+			if is_inside_tree():
+				if write_result == ERR_SKIP:
+					save_status_message = "Save was interrupted. Choose Save to retry."
+				_show_manual_save_failure()
+			return
 		var saved_digest := save_service.begin_web_manual_durability_fence(saved_slot)
 		if saved_digest.is_empty():
+			_web_manual_save_pending = false
 			_manual_save_error = "Could not confirm this save. Keep this tab open and choose Save to retry."
 			save_status_message = _manual_save_error
 			_refresh_run_menu()
@@ -8679,8 +8695,6 @@ func save_run_from_menu() -> void:
 			return
 		var saved_generation := "%s:%s:%s:%s" % [saved_slot, str(saved_run.get_instance_id()),
 			str(saved_dirty_generation), saved_digest]
-		_web_manual_save_pending = true
-		_web_manual_save_slow = false
 		_refresh_run_menu()
 		if _web_save_durability_bridge == null:
 			_web_save_durability_bridge = WebSaveDurabilityBridgeScript.new()
@@ -8737,23 +8751,37 @@ func save_run_from_menu() -> void:
 func _advance_desktop_manual_save() -> void:
 	if Engine.get_process_frames() < _desktop_manual_save_after_frame:
 		return
+	var error := _advance_explicit_save_write(_desktop_manual_save_generation)
+	if error != ERR_BUSY:
+		_finish_desktop_manual_save(error == OK)
+
+
+func _await_web_manual_save_write(saved_run: RunState, saved_slot: String, generation: int) -> Error:
+	var tree := get_tree()
+	while is_inside_tree():
+		await tree.process_frame
+		if not is_inside_tree() or run_state != saved_run or autosave_slot_id != saved_slot or autosave_dirty_generation != generation:
+			return ERR_SKIP
+		var error := _advance_explicit_save_write(generation)
+		if error != ERR_BUSY:
+			return error
+	return ERR_SKIP
+
+
+func _advance_explicit_save_write(generation: int) -> Error:
 	_poll_async_foundation_save()
-	if autosave_completed_generation >= _desktop_manual_save_generation:
-		_finish_desktop_manual_save(true)
-		return
-	if autosave_failure_generation >= _desktop_manual_save_generation:
-		_finish_desktop_manual_save(false)
-		return
+	if autosave_completed_generation >= generation:
+		return OK
+	if autosave_failure_generation >= generation:
+		return FAILED
 	# An older autosave keeps the writer until it finishes. The explicit
 	# request then installs its own generation with the existing backup checks.
 	if save_service != null and save_service.async_save_in_flight():
-		return
+		return ERR_BUSY
 	if _room_publication_save_blocked():
 		save_status_message = PlayerTextScript.support_message("Room check pending; existing save retained.")
-		_finish_desktop_manual_save(false)
-		return
-	if not _write_foundation_run_save():
-		_finish_desktop_manual_save(false)
+		return ERR_UNAVAILABLE
+	return ERR_BUSY if _write_foundation_run_save() else FAILED
 
 
 func _finish_desktop_manual_save(saved: bool) -> void:
@@ -8780,7 +8808,7 @@ func _show_manual_save_failure() -> void:
 
 
 func _cancel_web_manual_save_wait() -> void:
-	if _web_manual_save_pending and _web_save_durability_bridge != null:
+	if _web_manual_save_pending and not _web_manual_save_writing and _web_save_durability_bridge != null:
 		_web_save_durability_bridge.cancel()
 
 
@@ -23623,7 +23651,7 @@ func _refresh_run_menu() -> void:
 		for action_control in run_menu_action_controls:
 			if action_control is BaseButton:
 				(action_control as BaseButton).disabled = true
-		if _desktop_manual_save_generation > 0:
+		if _desktop_manual_save_generation > 0 or _web_manual_save_writing:
 			if run_menu_status_label != null:
 				run_menu_status_label.text = "Saving to Resume Slot..."
 			return
