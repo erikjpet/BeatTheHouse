@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Qualify a 3D-capable Web export template for the playable city. The current NEXT engine omits Camera3D and uses the 2D travel map.
+
 - [x] Keep route switches at a readable zoom and restore a site-ready HTML map that follows the game's city.
 
 - [x] Build the Back Alley inside a dense block and spread travel stops across separate street frontages.

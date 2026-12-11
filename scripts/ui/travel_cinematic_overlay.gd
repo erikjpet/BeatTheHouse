@@ -306,7 +306,7 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	visible = true
 	move_to_front()
 	_layout()
-	if not _static and is_instance_valid(city_map) and not bool(receipt.get("route_risk",{}).get("triggered",false)):
+	if not _static and is_instance_valid(city_map) and city_map.has_method("start_ride") and not bool(receipt.get("route_risk",{}).get("triggered",false)):
 		_city_picture.texture = city_map.start_ride(receipt,_stage.size)
 		if _city_picture.texture != null:
 			_city_picture.position = _stage.position
