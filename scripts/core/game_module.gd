@@ -52,6 +52,10 @@ func presentation_actions(run: RunState, environment: Dictionary) -> Dictionary:
 	return _presentation_value("actions", run, environment, actions.bind(run, environment))
 
 
+func presentation_stake_view(run: RunState, environment: Dictionary) -> Dictionary:
+	return presentation_actions(run, environment)
+
+
 func presentation_actions_for_kind(run: RunState, environment: Dictionary, kind: String) -> Array:
 	var read := cheat_actions if kind == "cheat" else legal_actions
 	return _presentation_value(kind, run, environment, read.bind(run, environment))

@@ -659,7 +659,7 @@ static func stake_range(host: Variant, action_view: Dictionary = {}) -> Dictiona
 	if host.current_game != null:
 		var view = action_view
 		if view.is_empty():
-			view = host.current_game.presentation_actions(host.run_state, host.run_state.current_environment)
+			view = host.current_game.presentation_stake_view(host.run_state, host.run_state.current_environment)
 		return host._stake_range_from_action_view(view)
 	return host._stake_range_from_action_view(action_view)
 

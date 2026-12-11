@@ -555,12 +555,22 @@ func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.actions(run_state, environment)
-	result["stake_floor"] = _surface_stake_floor(run_state, environment)
-	result["stake_ceiling"] = _surface_stake_ceiling(run_state, environment)
-	result["base_stake_ceiling"] = _blackjack_base_stake_ceiling(run_state, environment)
-	result["economy_stake_ceiling"] = _surface_stake_ceiling(run_state, environment)
-	result["economy_pressure_applied"] = false
+	result.merge(presentation_stake_view(run_state, environment), true)
 	return result
+
+
+func presentation_stake_view(run: RunState, environment: Dictionary) -> Dictionary:
+	# The stake selector can read current funds and table limits directly.
+	# Only the action menu needs the legal and cheat option catalogs.
+	var ceiling := _surface_stake_ceiling(run, environment)
+	return {
+		"stake_floor": _surface_stake_floor(run, environment),
+		"stake_ceiling": ceiling,
+		"base_stake_ceiling": _blackjack_base_stake_ceiling(run, environment),
+		"economy_stake_ceiling": ceiling,
+		"economy_state": run.economy(),
+		"economy_pressure_applied": false,
+	}
 
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
