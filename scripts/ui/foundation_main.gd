@@ -378,6 +378,7 @@ var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
 var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
+var _blackjack_surface_opened := false
 var _abandoned_cabinet_art_paths: Array[String] = []
 var _scratch_cabinet_entry_art: Array = []
 var _presentation_reading := false
@@ -2029,7 +2030,7 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 # enter_game(). A slot click can complete an anchored lesson or refresh a modal
 # at that boundary; the duplicate pass then consumed the click without opening
 # the machine even though the same room's other games remained available.
-func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: String, object_id: String, from_room_input: bool = false, prepared_room_revision: int = 0, stage_scratch_presentation: bool = false) -> bool:
+func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: String, object_id: String, from_room_input: bool = false, prepared_room_revision: int = 0, stage_cabinet_presentation: bool = false) -> bool:
 	var definition := library.game(clean_game_id)
 	if definition.is_empty():
 		_show_message("Game definition is missing.")
@@ -2043,6 +2044,10 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], _game_display_name(clean_game_id))
 		if not script_prewarm_terminal_results.has(module_path):
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, load_paths, _game_display_name(clean_game_id))
+	if from_room_input and clean_game_id == "blackjack" and not _blackjack_surface_opened \
+			and _cabinet_is_available(clean_game_id, object_id):
+		var script_paths := [] if ResourceLoader.has_cached(module_path) else load_paths
+		return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths, _game_display_name(clean_game_id))
 	if from_room_input and clean_game_id == "scratch_tickets" \
 			and _cabinet_is_available(clean_game_id, object_id):
 		var scratch_module: GameModule = game_module_cache.get(clean_game_id)
@@ -2089,7 +2094,7 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	if bool(slot_wager_recovery.get("handled", false)):
 		_show_message(str(slot_wager_recovery.get("message", "")))
 		_autosave_foundation_run("Autosaved recovered wager.")
-	if stage_scratch_presentation:
+	if stage_cabinet_presentation:
 		_pending_cabinet_open = {
 			"run": run_state, "environment": run_state.current_environment, "game": game_module,
 			"simulation_msec": _environment_simulation_time_msec(), "presentation_stage": 0,
@@ -2103,7 +2108,10 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	_clear_selected_stake()
 	if restored_surface_wager > 0:
 		selected_stake = restored_surface_wager
-	return current_screen == SCREEN_GAME and current_game == game_module
+	var opened := current_screen == SCREEN_GAME and current_game == game_module
+	if opened and clean_game_id == "blackjack":
+		_blackjack_surface_opened = true
+	return opened
 
 
 func _should_stage_cabinet_open() -> bool:
@@ -2137,7 +2145,7 @@ func _queue_cabinet_open(game_id: String, state_key: String, object_id: String, 
 func _advance_cabinet_open() -> void:
 	var opening := _pending_cabinet_open
 	if opening.has("presentation_stage"):
-		_advance_scratch_open_presentation(opening)
+		_advance_cabinet_open_presentation(opening)
 		return
 	if run_state == null or run_state != opening["run"] or current_screen != opening["screen"] \
 			or current_game != null or not is_same(run_state.current_environment, opening["environment"]):
@@ -2192,14 +2200,14 @@ func _advance_cabinet_open() -> void:
 		return
 	if _cabinet_is_available(game_id, object_id):
 		_scratch_cabinet_entry_art = opening.get("art_resources", [])
-		var stage_scratch := game_id == "scratch_tickets"
-		if not _enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)), stage_scratch):
+		var stage_presentation := game_id == "scratch_tickets" or (game_id == "blackjack" and not _blackjack_surface_opened)
+		if not _enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)), stage_presentation):
 			_scratch_cabinet_entry_art.clear()
-		elif stage_scratch:
+		elif stage_presentation:
 			_cabinet_loading_overlay.show()
 
 
-func _advance_scratch_open_presentation(opening: Dictionary) -> void:
+func _advance_cabinet_open_presentation(opening: Dictionary) -> void:
 	if current_game != opening["game"] or run_state != opening["run"] \
 			or not is_same(run_state.current_environment, opening["environment"]):
 		_clear_cabinet_open()
@@ -2227,6 +2235,8 @@ func _advance_scratch_open_presentation(opening: Dictionary) -> void:
 			_clear_selected_stake()
 			if int(opening["restored_stake"]) > 0:
 				selected_stake = int(opening["restored_stake"])
+			if current_game.get_id() == "blackjack":
+				_blackjack_surface_opened = true
 			_clear_cabinet_open()
 
 
