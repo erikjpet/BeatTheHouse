@@ -25,6 +25,7 @@ const PIN_ARCHETYPES := [
 var venue_symbols := {}
 
 const MODEL := "res://assets/city/night_city.glb"
+const SCENE_REGISTRATION_BUDGET_USEC := 4000
 var survey := Survey.new()
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
@@ -40,6 +41,10 @@ var trip_arrival_minute := 0
 var street := StreetRoute.new()
 var rider := TravelMarker.new()
 var city: Node3D
+var _city_ready := false
+var _first_city_draw_frame := -1
+var _pending_city_meshes: Array[Node] = []
+var _next_city_mesh := 0
 var center := Vector3(600,15,400)
 var span := 460.0
 var tilt := 42.0
@@ -155,8 +160,8 @@ func set_map_snapshot(value: Dictionary) -> void:
 	super(value)
 	if not city_enabled:
 		return
-	if city == null:
-		if not loading and ResourceLoader.exists(MODEL):
+	if not _city_ready:
+		if city == null and not loading and ResourceLoader.exists(MODEL):
 			loading = ResourceLoader.load_threaded_request(MODEL,"PackedScene") == OK
 		return
 	if moved:
@@ -171,7 +176,9 @@ func _process(delta: float) -> void:
 		if ResourceLoader.load_threaded_get_status(MODEL) == ResourceLoader.THREAD_LOAD_LOADED:
 			var resource := ResourceLoader.load_threaded_get(MODEL) as PackedScene
 			if resource:
-				_install_city(resource)
+				city = resource.instantiate() as Node3D
+	elif city != null and not _city_ready:
+		_advance_city_installation()
 	if not _active_city():
 		super(delta)
 	elif is_visible_in_tree() or trip_elapsed >= 0:
@@ -181,13 +188,33 @@ func _process(delta: float) -> void:
 			_move_train(delta)
 		queue_redraw()
 
-func _install_city(resource: PackedScene) -> void:
-	var metric := Node3D.new()
-	metric.scale = Vector3.ONE / float(survey.data.meters)
-	city_view.add_child(metric)
-	city = resource.instantiate()
-	metric.add_child(city)
-	buildings.register(city)
+func _exit_tree() -> void:
+	if is_instance_valid(city) and city.get_parent() == null:
+		city.free()
+
+
+func _advance_city_installation() -> void:
+	if city.get_parent() == null:
+		var metric := Node3D.new()
+		metric.scale = Vector3.ONE / float(survey.data.meters)
+		city.hide()
+		city_view.add_child(metric)
+		metric.add_child(city)
+		_pending_city_meshes = city.find_children("*", "MeshInstance3D", true, false)
+		return
+	if _next_city_mesh < _pending_city_meshes.size():
+		var deadline := Time.get_ticks_usec() + SCENE_REGISTRATION_BUDGET_USEC
+		while _next_city_mesh < _pending_city_meshes.size():
+			buildings.register_mesh(_pending_city_meshes[_next_city_mesh] as MeshInstance3D)
+			_next_city_mesh += 1
+			if Time.get_ticks_usec() >= deadline:
+				break
+		return
+	_pending_city_meshes.clear()
+	_finish_city_installation()
+
+
+func _finish_city_installation() -> void:
 	buildings.place(survey)
 	for anim in city.find_children("*","AnimationPlayer",true,false):
 		for animation in anim.get_animation_list():
@@ -211,6 +238,8 @@ func _install_city(resource: PackedScene) -> void:
 		city_view.add_child(car)
 		train_cars.append(car)
 	_move_train(0)
+	_city_ready = true
+	city.show()
 	_on_city_resize()
 	_apply_snapshot()
 
@@ -227,7 +256,7 @@ func _move_train(delta: float) -> void:
 		train_cars[i].rotation.y = atan2(p.x-next.x,p.z-next.z)
 
 func _active_city() -> bool:
-	return city_enabled and is_instance_valid(city)
+	return city_enabled and _city_ready and is_instance_valid(city)
 
 func allows_node_title(node_id: String) -> bool:
 	return not city_enabled or (not node_id.is_empty() and node_id == snapshot.get("selected_node_id", ""))
@@ -634,6 +663,9 @@ func _update_camera() -> void:
 		span = minf(span,limit)
 		center = _bounded_center(center,span,axes)
 		rendered_span = span
+	# The map can finish mounting while hidden during a player's first trip.
+	# Keep the render projection valid before its browse camera has been framed.
+	rendered_span = maxf(1.0, rendered_span)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
 	camera.far = maxf(2500.0,distance*2.0+300.0)
 	# Anchor the orthographic sample lattice to the city. Keep the logical camera
@@ -651,8 +683,8 @@ func _update_camera() -> void:
 		silhouette_camera.far = camera.far
 	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
 		_refresh_reveal()
-	_rebuild_node_screen_position_cache()
 	if trip_elapsed < 0:
+		_rebuild_node_screen_position_cache()
 		layout_changed.emit()
 	queue_redraw()
 
@@ -705,18 +737,13 @@ func route_overlaps_card(card: Rect2) -> bool:
 			return true
 	return false
 
-func node_is_in_view(node_id: String) -> bool:
-	return not (city_enabled and loading) and super(node_id)
-
 func _draw() -> void:
 	if not _active_city():
 		silhouette.hide()
-		if city_enabled and loading:
-			draw_rect(Rect2(Vector2.ZERO,size),Color("#141622"))
-			draw_string(ThemeDB.fallback_font,Vector2(14,size.y-12),"Loading city streetsâ€¦",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
-		else:
-			super()
+		super()
 		return
+	if _first_city_draw_frame < 0 and is_visible_in_tree():
+		_first_city_draw_frame = Engine.get_process_frames()
 	draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
 	if has_venue_callout():
 		var pin := local_position_for_node(snapshot.selected_node_id)
@@ -789,7 +816,11 @@ func reset_navigation_view() -> void:
 		super()
 
 func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
-	if not _active_city() or not is_inside_tree():
+	# Compatibility compiles city shaders on their first visible draw. The
+	# existing street cinematic can start immediately while the city map is
+	# still cold; use the live city view after it has presented a whole frame.
+	if not _active_city() or not is_inside_tree() or _first_city_draw_frame < 0 \
+			or Engine.get_process_frames() <= _first_city_draw_frame:
 		return null
 	var from := str(receipt.get("origin_archetype_id",""))
 	var to := str(receipt.get("effective_destination_archetype_id",""))
@@ -813,7 +844,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	start_center = center
 	var previous_height := maxi(1,city_view.size.y)
 	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
-	start_span = minf(span * city_view.size.y / previous_height,_span_limit(camera.global_basis))
+	start_span = maxf(1.0, minf(span * city_view.size.y / previous_height, _span_limit(camera.global_basis)))
 	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
 	rider.show()
 	advance_ride(0)

@@ -16,30 +16,28 @@ var faded := {}
 var surface_variants := {}
 const SELECTION_LAYER := 1 << 19
 
-func register(city: Node3D) -> void:
-	for item in city.find_children("*","MeshInstance3D",true,false):
-		var building := item as MeshInstance3D
-		if not building.mesh:
-			continue
-		var title := String(building.name)
-		var owner: String = FIXED_VENUES.get(title,"")
-		if title.begins_with("Lease "):
-			owner = title.trim_prefix("Lease ")
-			leases[owner] = building
-			baseline[building] = building.position
-		_paint(building,1.0)
-		var box := building.global_transform * building.get_aabb()
-		# Survey-wide ground and street-furniture batches have no building volume.
-		# The elevated railway and cranes are individually addressable spans.
-		if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x,box.size.z) >= 135):
-			continue
-		buildings.append(building)
-		bounds.append(box)
-		if not owner.is_empty():
-			owners[building] = owner
-			if not venue_meshes.has(owner):
-				venue_meshes[owner] = []
-			venue_meshes[owner].append(building)
+func register_mesh(building: MeshInstance3D) -> void:
+	if not building.mesh:
+		return
+	var title := String(building.name)
+	var owner: String = FIXED_VENUES.get(title, "")
+	if title.begins_with("Lease "):
+		owner = title.trim_prefix("Lease ")
+		leases[owner] = building
+		baseline[building] = building.position
+	_paint(building, 1.0)
+	var box := building.global_transform * building.get_aabb()
+	# Survey-wide ground and street-furniture batches have no building volume.
+	# The elevated railway and cranes are individually addressable spans.
+	if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x, box.size.z) >= 135):
+		return
+	buildings.append(building)
+	bounds.append(box)
+	if not owner.is_empty():
+		owners[building] = owner
+		if not venue_meshes.has(owner):
+			venue_meshes[owner] = []
+		venue_meshes[owner].append(building)
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
