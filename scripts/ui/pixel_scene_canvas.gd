@@ -6255,7 +6255,13 @@ func showing_room_names() -> bool:
 	return room_names_button != null and room_names_button.button_pressed
 
 
+func _is_bar_exit_caption(id: String) -> bool:
+	return id == "travel:leave" and _bar_panorama_active()
+
+
 func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> bool:
+	if _is_bar_exit_caption(id):
+		return true
 	if id == selected_object_id:
 		return false
 	if all_names or caption.route or id == hovered_object_id or room_unlock_time.has(id):
@@ -6267,6 +6273,15 @@ func _room_caption_rect(id: String) -> Rect2:
 	var caption: Dictionary = room_captions.get(id, {})
 	if caption.is_empty() or not _room_caption_visible(id, caption, showing_room_names()):
 		return Rect2()
+	if _is_bar_exit_caption(id):
+		var exit_rect: Rect2 = caption.compact
+		var door: Rect2 = room_marker_bounds[id]
+		# Keep the label beside the entrance while it is visible, then pin it
+		# to the left edge as the room pans away from the doorway.
+		var visible := _visible_board_rect().grow(-4.0)
+		var anchor := Vector2(door.end.x + OBJECT_LABEL_GAP, door.position.y)
+		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
+		return exit_rect
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.rect if (id == room_landmark_id or id == room_alternative_id) and selected_object_id.is_empty() else caption.compact
 		if id == "travel:leave" and camera_zoom > 1.0:
@@ -6281,6 +6296,8 @@ func _room_caption_rect(id: String) -> Rect2:
 
 
 func _room_caption_at(point: Vector2) -> String:
+	if _is_bar_exit_caption("travel:leave") and _room_caption_rect("travel:leave").has_point(point):
+		return "travel:leave"
 	if not hovered_object_id.is_empty() and _room_caption_rect(hovered_object_id).has_point(point):
 		return hovered_object_id
 	var hit := ""
@@ -6291,11 +6308,14 @@ func _room_caption_at(point: Vector2) -> String:
 
 
 func _draw_room_captions() -> void:
+	var top_caption := hovered_object_id
+	if _is_bar_exit_caption("travel:leave") and room_captions.has("travel:leave"):
+		top_caption = "travel:leave"
 	for id: String in room_captions:
-		if id != hovered_object_id:
+		if id != top_caption:
 			_draw_room_caption(id)
-	if room_captions.has(hovered_object_id):
-		_draw_room_caption(hovered_object_id)
+	if room_captions.has(top_caption):
+		_draw_room_caption(top_caption)
 
 
 func _room_readiness(id: String, actionable: bool) -> float:

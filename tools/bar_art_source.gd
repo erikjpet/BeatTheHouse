@@ -56,6 +56,7 @@ func draw_atlas(target: CanvasItem) -> void:
 	_art_transform(art_offset)
 	draw_backdrop()
 	entrance_wall()
+	draw_exit_sign()
 	floor_crack()
 	broken_beer_bottle()
 	games_ceiling()
@@ -93,6 +94,15 @@ func draw_atlas(target: CanvasItem) -> void:
 	for i in range(17):
 		_art_transform(BOTTLE_ORIGIN + Vector2(i * BOTTLE_CELL.x + 17, 86))
 		draw_bottle_face(i)
+
+
+func draw_exit_sign() -> void:
+	var door := exit_door_bounds()
+	var sign_at := Vector2(door.position.x + 3, door.position.y - 21)
+	rect(sign_at.x + 1, sign_at.y + 2, 35, 16, "181624")
+	rect(sign_at.x, sign_at.y, 35, 16, "4e2839")
+	rect(sign_at.x + 2, sign_at.y + 2, 31, 12, "9f384e")
+	label_at("EXIT", sign_at + Vector2(6, 12), 11, "fff0c6")
 
 
 func counter_face() -> void:

@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Keep the Bar exit label on screen while panning and add an EXIT sign above the door.
+
 - [x] Add 3 Heat each time a bottle falls from the Bar shelf.
 
 - [x] Accelerate Bar panning as the mouse approaches either edge of the screen, beginning in the outer 5%.

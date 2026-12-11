@@ -387,6 +387,16 @@ func _check_bar_door_exit(canvas: Control) -> bool:
 			or canvas._object_ids_at_local_position(canvas._board_to_local_position(former_exit)).has("travel:leave"):
 		push_error("The Leave action was not attached to the Bar's illustrated doorway.")
 		return false
+	canvas.set_object_labels_and_borders_enabled(true)
+	canvas._set_bar_pan(1.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var caption: Rect2 = canvas._room_caption_rect("travel:leave")
+	var target: Vector2 = canvas._board_to_local_position(caption.get_center())
+	if not caption.has_area() or not Rect2(Vector2.ZERO, canvas.size).has_point(target) \
+			or not canvas._object_ids_at_local_position(target).has("travel:leave"):
+		push_error("The exit label stopped offering Leave at the other end of the Bar.")
+		return false
 	return true
 
 
