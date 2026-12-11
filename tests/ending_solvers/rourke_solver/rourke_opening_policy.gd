@@ -8,6 +8,7 @@ var opening_profile := "standard"
 var visits: Dictionary = {}
 var last_node := ""
 var map_rejections: Dictionary = {}
+var map_overview_rejections := -1
 var funding_scanned: Dictionary = {}
 var chips_prepared := false
 var funding_target := 0
@@ -30,6 +31,7 @@ func decide(view: Dictionary) -> String:
 		visits[node] = int(visits.get(node, 0)) + 1
 		last_node = node
 		map_rejections.clear()
+		map_overview_rejections = -1
 	if bool(hud.get("chips_rendered", false)) and int(hud.get("chips", 0)) >= CHIP_RESERVE:
 		chips_prepared = true
 	var cash := int(hud.get("bankroll", 0)) if bool(hud.get("bankroll_rendered", false)) else -1
@@ -157,6 +159,13 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			best = node
 			best_score = score
 	if best.is_empty():
+		# A rejected route can leave the camera tight on an unreachable stop.
+		# Fit the city once per new set of rejected routes to find other markers.
+		if map_overview_rejections != map_rejections.size():
+			var overview := button(view, ["All stops"])
+			if not overview.is_empty():
+				map_overview_rejections = map_rejections.size()
+				return overview
 		return ""
 	var target := str(best.get("id", ""))
 	if target != selected:
