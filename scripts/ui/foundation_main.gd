@@ -1887,7 +1887,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	return true
 
 
-func _advance_player_start_presentation() -> void:
+func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> void:
 	var stage := _player_start_presentation_stage
 	_player_start_presentation_stage += 1
 	match stage:
@@ -1930,7 +1930,8 @@ func _advance_player_start_presentation() -> void:
 		5:
 			# Compatibility builds compile their city materials during the loading
 			# menu. Finish those draws before handing control to the first room.
-			if world_map_nodes_layer.has_method("preparing_city_shaders") and world_map_nodes_layer.preparing_city_shaders():
+			if wait_for_city_shaders and world_map_nodes_layer.has_method("preparing_city_shaders") \
+					and world_map_nodes_layer.preparing_city_shaders():
 				_player_start_presentation_stage = stage
 				return
 			start_screen.hide()
@@ -22019,7 +22020,7 @@ func exit_game() -> void:
 		_finish_crt_entry_wait()
 	while _player_start_presentation_stage >= 0:
 		if _player_start_room_thread == null:
-			_advance_player_start_presentation()
+			_advance_player_start_presentation(false)
 			if _player_continue_staged:
 				_exit_after_staged_continue = true
 				return
