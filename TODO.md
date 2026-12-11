@@ -278,11 +278,8 @@ it into Now.
 
 ## Later
 
-- Profile cold music in the pinned single-thread Web export and split the remaining cold travel frame spikes by stage.
-- Reduce the remaining Windows save capture cost with many visited rooms.
-- Profile Crew and Rourke actions on a long run and reduce the cost of their full authority replay where it preserves the same proof.
-- Profile arrival presentation after repeated visits with completed room events.
-- Profile cold first visits to large venues and non-scratch cabinets in exported builds.
+- Break down the remaining whole-frame spikes while the travel worker runs on Windows and during cold arrival in the pinned single-thread Web export. Profile first visits to large venues and non-Scratch cabinets in those exports.
+- Measure late-run Crew and Rourke settlement through the live controls in a run with many visited rooms. Verify the same balances and authority receipts if any further replay work moves across frames.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
