@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Reset the Bar bottles and pool rack on re-entry. Let players shoot a full rack in a mouse-controlled solo pool game.
+
 - [x] Move Buy a Drink onto the Bar counter next to the taps.
 
 - [x] Keep the Bar exit label on screen while panning and add an EXIT sign above the door.

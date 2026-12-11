@@ -4,6 +4,10 @@ extends Control
 
 signal bottles_dropped(count: int)
 
+const Pool := preload("res://scripts/ui/bar_pool.gd")
+const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const POOL_PLAY_RECT := Rect2(1061, 450, 108, 22)
+
 const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
 const NO_POINTER := Vector2(-1000, -1000)
@@ -83,15 +87,7 @@ var stool_speed: Array[float] = [0,0,0,0,0,0]
 var stool_mouse := NO_POINTER
 var lamp_angle: float = 0.0
 var lamp_velocity: float = 0.0
-var balls: Array[Vector2] = [Vector2(1065,400),Vector2(1105,416),Vector2(1125,394),Vector2(1145,422),Vector2(1185,407)]
-var velocities: Array[Vector2] = [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
-var ball_inside: Array[bool] = [false,false,false,false,false]
-const POOL_POCKETS = [Vector2(970,382),Vector2(1260,382),Vector2(958,432),Vector2(1272,432),Vector2(1115,382),Vector2(1115,432)]
-const POOL_START = [Vector2(1065,400),Vector2(1105,416),Vector2(1125,394),Vector2(1145,422),Vector2(1185,407)]
-var pool_sink: Array[float] = [-1,-1,-1,-1,-1]
-var pool_target: Array[Vector2] = [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
-var pool_drop: float = -1.0
-var pool_reset_wait: float = 0.0
+var pool := Pool.new()
 var moth_position := Vector2(1110, 275)
 var moth_velocity := Vector2.ZERO
 
@@ -106,13 +102,24 @@ func _ready() -> void:
 	moving_art = Node2D.new()
 	add_child(moving_art)
 	moving_art.draw.connect(_draw_moving_art)
-	for index in range(26):
-		bottle_angles.append(0.0)
-		bottle_speeds.append(0.0)
-		bottle_wait.append(0.0)
-		bottle_fall.append(-1.0)
-		bottle_drop.append(0.0)
-		bottle_lean.append(0.0)
+	reset_visit()
+
+
+func reset_visit() -> void:
+	# The same art node is reused across venues. A new visit gets a straight
+	# shelf and a fresh break, with no pointer gesture from the previous room.
+	for values in [bottle_angles, bottle_speeds, bottle_wait, bottle_drop, bottle_lean]:
+		var bottles: Array[float] = values
+		bottles.resize(26)
+		bottles.fill(0.0)
+	bottle_fall.resize(26)
+	bottle_fall.fill(-1.0)
+	previous_mouse = NO_POINTER
+	stool_mouse = NO_POINTER
+	mouse = NO_POINTER
+	mouse_ready = false
+	pool.rack()
+	moving_art.queue_redraw()
 
 
 func fit_room(room_rect: Rect2) -> void:
@@ -195,7 +202,6 @@ func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 	lamp_angle = clampf(lamp_angle+lamp_velocity*delta,-0.38,0.38)
 	if absf(lamp_angle) >= 0.38 and lamp_angle*lamp_velocity > 0.0:
 		lamp_velocity = 0.0
-	update_pool(delta, swipe)
 	update_moth(delta)
 	var opener_near: bool = mouse.distance_to(Vector2(815,278)) < 22.0
 	if opener_near and not opener_inside:
@@ -255,6 +261,7 @@ func draw_furniture(room: CanvasItem, plane: int) -> void:
 		FurnitureDepth.POOL:
 			paint.draw_texture_rect_region(atlas, Rect2(POOL_ORIGIN, POOL.size), POOL)
 			pool_balls()
+			draw_pool_play_label()
 			lamp_beam()
 			lamp()
 			draw_moth()
@@ -338,101 +345,23 @@ func stool_stitching(p: Vector2, shift: float) -> void:
 	_art_transform(art_offset,0,Vector2.ONE)
 
 
-func update_pool(delta: float, swipe: Vector2) -> void:
-	if pool_drop >= 0.0:
-		pool_drop += delta
-		if pool_drop >= 1.25:
-			pool_drop = -1.0
-		return
-	var all_sunk := true
-	for i in range(balls.size()):
-		if pool_sink[i] >= 0.0:
-			pool_sink[i] = minf(1.0,pool_sink[i]+delta*4.0)
-			balls[i] = balls[i].lerp(pool_target[i],1.0-exp(-18.0*delta))
-			if pool_sink[i] < 1.0:
-				all_sunk = false
-			continue
-		all_sunk = false
-		var nearest := Geometry2D.get_closest_point_to_segment(balls[i],mouse-swipe,mouse) if swipe.length_squared()>0.01 else mouse
-		var near := nearest.distance_to(balls[i]) < 12.0
-		if near and swipe.length_squared()>0.1:
-			velocities[i] += swipe.limit_length(35.0)*8.0*motion_strength
-		ball_inside[i] = near
-		velocities[i] = velocities[i].limit_length(240.0)
-	for step in range(4):
-		var dt := delta/4.0
-		for i in range(balls.size()):
-			if pool_sink[i]>=0.0:
-				continue
-			balls[i] += velocities[i]*dt
-			velocities[i] *= exp(-1.9*dt)
-			for pocket in POOL_POCKETS:
-				if balls[i].distance_to(pocket)<17.0:
-					pool_sink[i]=0.0
-					pool_target[i]=pocket
-					velocities[i]=Vector2.ZERO
-					break
-			if pool_sink[i]>=0.0:
-				continue
-			var left := lerpf(975.0,965.0,clampf((balls[i].y-388.0)/40.0,0.0,1.0))+5.0
-			var right := 2230.0-left
-			if balls[i].x<left or balls[i].x>right:
-				balls[i].x=clampf(balls[i].x,left,right)
-				velocities[i].x *= -0.78
-			if balls[i].y<393.0 or balls[i].y>423.0:
-				balls[i].y=clampf(balls[i].y,393.0,423.0)
-				velocities[i].y *= -0.78
-		for i in range(balls.size()):
-			if pool_sink[i]>=0.0:
-				continue
-			for j in range(i+1,balls.size()):
-				if pool_sink[j]>=0.0:
-					continue
-				var diff := balls[j]-balls[i]
-				var dist := diff.length()
-				if dist<10.0:
-					var normal := diff/dist if dist>0.001 else Vector2.RIGHT
-					balls[i]-=normal*(10.0-dist)*0.5
-					balls[j]+=normal*(10.0-dist)*0.5
-					var closing := (velocities[i]-velocities[j]).dot(normal)
-					if closing>0.0:
-						velocities[i]-=normal*closing*0.94
-						velocities[j]+=normal*closing*0.94
-	if all_sunk:
-		pool_reset_wait += delta
-		if pool_reset_wait>0.65:
-			pool_reset_wait=0.0
-			pool_drop=0.0
-			for i in range(balls.size()):
-				balls[i]=POOL_START[i]
-				pool_sink[i]=-1.0
-				velocities[i]=Vector2.ZERO
-				ball_inside[i]=false
-
-
 func pool_balls() -> void:
-	var cols: Array[String] = ["fff0d4","d9a43c","b74767","4766a4","d77b44"]
-	for i in range(balls.size()):
-		if pool_sink[i]>=1.0:
+	for ball in range(Pool.BALL_COUNT):
+		if pool.pocketed[ball]:
 			continue
-		var height := 0.0
-		var radius := 5.0
-		if pool_drop>=0.0:
-			var t := pool_drop-float(i)*0.12
-			if t<0.0:
-				continue
-			if t<0.42:
-				height=65.0*(1.0-pow(t/0.42,2.0))
-			else:
-				var bounce := t-0.42
-				height=absf(sin(bounce*22.0))*8.0*exp(-bounce*10.0)
-		if pool_sink[i]>=0.0:
-			radius *= 1.0-pool_sink[i]
-		var pos := balls[i]-Vector2(0,height)
-		if pool_sink[i]<0.0:
-			paint.draw_circle(balls[i]+Vector2(2,3),6,Color(0.05,0.20,0.19,lerpf(0.65,0.15,clampf(height/65.0,0.0,1.0))))
-		paint.draw_circle(pos,radius,Color(cols[i]))
-		paint.draw_circle(pos+Vector2(-2,-2)*(radius/5.0),radius*0.3,Color("fff0d4"))
+		var point := pool.balls[ball] / Pool.TABLE_SIZE
+		var back := Vector2(970, 382).lerp(Vector2(1260, 382), point.x)
+		var front := Vector2(958, 432).lerp(Vector2(1272, 432), point.x)
+		var center := back.lerp(front, point.y)
+		PoolView.draw_ball(paint, ball, center - Vector2(0, 2.5), lerpf(3.5, 4.8, point.y))
+
+
+func draw_pool_play_label() -> void:
+	var button := POOL_PLAY_RECT
+	var hovered := button.has_point(mouse)
+	paint.draw_rect(button, Color("3f3444") if hovered else Color("261d2a"))
+	paint.draw_rect(button, Color("d0a879") if hovered else Color("956d71"), false, 1.0)
+	label_at("Play Pool", button.position + Vector2(27, 15), 12, "f8e0bb")
 
 
 func lamp_beam() -> void:

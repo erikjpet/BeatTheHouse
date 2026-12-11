@@ -113,6 +113,7 @@ const C_BLUE := VisualStyleScript.BLUE
 const C_POLICE_BLUE := Color("#1f64ff")
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
+const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
 const BAR_EDGE_PAN_ZONE := 0.05
 const BAR_EDGE_PAN_MAX_SPEED := 0.5 # Viewport widths per second.
@@ -224,6 +225,7 @@ var room_board_size := Vector2(BOARD_SIZE)
 var board_base_axes := Vector2.ONE
 var board_base_offset := Vector2.ZERO
 var bar_interior: BarInteriorArt
+var bar_pool_view: BarPoolView
 var bar_pointer := BarInteriorArt.NO_POINTER
 var bar_edge_mouse_active := false
 var bar_pan_row: HBoxContainer
@@ -1853,6 +1855,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	# its composition actually changed; the rebuilt scene array does not mutate
 	# the outgoing dictionary.
 	var previous_camera_focus_source := _camera_focus_source()
+	var room_visit_changed := _person_transit_snapshot_key(foundation_snapshot) != _person_transit_snapshot_key(snapshot)
 	var previous_slot_context := _developer_slot_snapshot_context_key(foundation_snapshot)
 	var next_slot_context := _developer_slot_snapshot_context_key(snapshot)
 	_preserve_developer_slot_edit_before_context_change(snapshot)
@@ -1866,7 +1869,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var visual_context: Dictionary = foundation_snapshot.get("visual_context", {}) if typeof(foundation_snapshot.get("visual_context", {})) == TYPE_DICTIONARY else {}
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
-	_sync_bar_interior()
+	_sync_bar_interior(room_visit_changed)
 	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
 	if texture_scope_key.is_empty():
@@ -2488,6 +2491,8 @@ func _gui_input(event: InputEvent) -> void:
 		_set_hovered_object(object_id_at_local_position(motion.position))
 		var point := _local_to_board_position(motion.position)
 		var fixture := _room_fixture_at(point, hovered_object_id.is_empty())
+		if _bar_pool_play_at(motion.position):
+			fixture = "Play Pool"
 		if not fixture.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			tooltip_text = fixture if selected_object_id.is_empty() else ""
@@ -2505,7 +2510,9 @@ func _gui_input(event: InputEvent) -> void:
 			if _activate_selected_info_action_at_local_position(mouse_event.position):
 				accept_event()
 				return
-			if mouse_event.double_click:
+			if _bar_pool_play_at(mouse_event.position):
+				_open_bar_pool()
+			elif mouse_event.double_click:
 				_activate_object_at_local_position(mouse_event.position)
 			else:
 				_focus_object_at_local_position(mouse_event.position)
@@ -4014,6 +4021,9 @@ func _process(delta: float) -> void:
 	var was_info_animating := info_card_animating
 	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
+	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.pool.advance(delta)
+	if pool_changed and bar_pool_view != null:
+		bar_pool_view.refresh()
 	if reduce_motion:
 		flicker = 0.0
 		_update_camera_target_if_needed()
@@ -4021,7 +4031,7 @@ func _process(delta: float) -> void:
 		camera_offset = target_camera_offset
 		_snap_info_card_to_target()
 		var snapped_camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
-		if snapped_camera_changed or was_info_animating or person_transit_changed:
+		if snapped_camera_changed or was_info_animating or person_transit_changed or pool_changed:
 			queue_redraw()
 		if snapped_camera_changed or person_transit_changed:
 			view_geometry_changed.emit()
@@ -4104,7 +4114,7 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
-func _sync_bar_interior() -> void:
+func _sync_bar_interior(visit_changed: bool) -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
 		bar_interior = BarInteriorArt.new()
@@ -4114,7 +4124,11 @@ func _sync_bar_interior() -> void:
 		)
 		bar_interior.hide()
 		add_child(bar_interior)
-	if bar_interior != null and bar_interior.visible != use_bar_art:
+	if bar_interior != null and (bar_interior.visible != use_bar_art or (use_bar_art and visit_changed)):
+		if bar_pool_view != null and bar_pool_view.visible:
+			bar_pool_view.close()
+		if use_bar_art:
+			bar_interior.reset_visit()
 		bar_interior.visible = use_bar_art
 		_refresh_room_projection()
 		bar_pointer = BarInteriorArt.NO_POINTER
@@ -4126,6 +4140,34 @@ func _sync_bar_interior() -> void:
 		_invalidate_camera_target()
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
+
+
+func _bar_pool_play_at(local_position: Vector2) -> bool:
+	if not _bar_panorama_active() or not focused_game_object.is_empty() or ticket_table_focused:
+		return false
+	var art_point := _local_to_board_position(local_position) * (BarInteriorArt.ART_SIZE / room_board_size) - BarInteriorArt.ART_ORIGIN
+	return BarInteriorArt.POOL_PLAY_RECT.has_point(art_point)
+
+
+func _open_bar_pool() -> void:
+	if bar_pool_view == null:
+		bar_pool_view = BarPoolView.new()
+		add_child(bar_pool_view)
+		bar_pool_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bar_pool_view.closed.connect(func():
+			if is_visible_in_tree():
+				grab_focus()
+			queue_redraw()
+		)
+	bar_pointer = BarInteriorArt.NO_POINTER
+	bar_pool_view.open(bar_interior.pool)
+
+
+func close_bar_pool() -> bool:
+	if bar_pool_view == null or not bar_pool_view.is_visible_in_tree():
+		return false
+	bar_pool_view.close()
+	return true
 
 
 func _bar_panorama_active() -> bool:
@@ -4154,6 +4196,8 @@ static func _bar_edge_pan_speed(screen_fraction: float) -> float:
 
 func _advance_bar_edge_pan(delta: float) -> void:
 	if not _bar_panorama_active() or bar_pointer == BarInteriorArt.NO_POINTER or not bar_edge_mouse_active:
+		return
+	if bar_pool_view != null and bar_pool_view.visible:
 		return
 	# Inspection and room-focus games own their camera until the player backs out.
 	if not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:

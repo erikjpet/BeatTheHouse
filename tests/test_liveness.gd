@@ -4,6 +4,7 @@ const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd"
 const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.gd")
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
+const Pool := preload("res://scripts/ui/bar_pool.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 
@@ -57,7 +58,7 @@ func _run() -> void:
 
 	environment_canvas.set_developer_slot_placement_mode(false)
 	if not _check_bar_door_exit(environment_canvas) or not _check_bar_edge_pan() \
-			or not _check_bar_bottle_heat(environment_canvas):
+			or not _check_bar_bottle_heat(environment_canvas) or not _check_bar_pool_visit(environment_canvas):
 		quit(1)
 		return
 
@@ -439,5 +440,58 @@ func _check_bar_bottle_heat(canvas: Control) -> bool:
 		art.update_bottles(0.03)
 	if run.suspicion_level() != before + 6:
 		push_error("Two falling bottles did not add exactly 3 Heat apiece.")
+		return false
+	return true
+
+
+func _check_bar_pool_visit(canvas: Control) -> bool:
+	var visit := {"id": "bar", "environment_visit_id": "pool-visit-1", "interactable_objects": []}
+	canvas.render_environment_snapshot(visit)
+	var art = canvas.bar_interior
+	var pool: Pool = art.pool
+	art.bottle_angles[2] = 0.48
+	art.bottle_lean[2] = 0.48
+	pool.balls[1] = Vector2(120, 36)
+	canvas.render_environment_snapshot(visit)
+	if art.bottle_angles[2] == 0.0 or pool.balls[1] == Pool.RACK_TIP:
+		push_error("Refreshing the same room interrupted its ongoing table or shelf state.")
+		return false
+	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "pool-away"})
+	visit.environment_visit_id = "pool-visit-2"
+	canvas.render_environment_snapshot(visit)
+	if art.bottle_angles[2] != 0.0 or art.bottle_lean[2] != 0.0 or pool.balls.size() != 16 or pool.balls[1] != Pool.RACK_TIP:
+		push_error("Returning to the Bar did not restore the shelf and the full rack.")
+		return false
+	return _check_pool_shots(pool)
+
+
+func _check_pool_shots(pool: Pool) -> bool:
+	if not pool.shoot(Vector2(-55, 0)) or pool.shoot(Vector2(-55, 0)):
+		push_error("The pool table did not accept exactly one break shot.")
+		return false
+	var rack_tip: Vector2 = pool.RACK_TIP
+	for step in range(220):
+		pool.advance(0.02)
+	if pool.moving or pool.balls[1].distance_to(rack_tip) < 8.0:
+		push_error("The break did not transfer momentum to the rack and settle.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[1] = Vector2(144, 24)
+	pool.shoot(Vector2(0, 22))
+	for step in range(220):
+		pool.advance(0.02)
+	if not pool.pocketed[1] or pool.sunk != 1:
+		push_error("A lined-up shot did not pocket its object ball.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = Vector2(144, 25)
+	pool.shoot(Vector2(0, 27))
+	for step in range(220):
+		pool.advance(0.02)
+	if not pool.scratched or not pool.can_shoot() or pool.sunk != 0 or pool.balls[0] != pool.CUE_SPOT:
+		push_error("A scratched cue ball did not return for the next shot.")
 		return false
 	return true

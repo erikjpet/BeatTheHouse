@@ -17882,6 +17882,8 @@ func _route_topmost_modal_cancel() -> bool:
 	if _run_menu_is_visible():
 		close_run_menu()
 		return true
+	if environment_canvas != null and environment_canvas.close_bar_pool():
+		return true
 	if ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
 		ticket_desk.sal_machine.close_counter()
 		return true
