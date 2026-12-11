@@ -609,8 +609,14 @@ func _check_rourke_showdown(app) -> String:
 	var previous_hands := int(run.grand_casino_duel_status().get("hand_index", 0))
 	var previous_balance := run.bankroll
 	var previous_chips := run.grand_casino_chips
-	app._resolve_game_action("play_basic", true, false, true, run.grand_casino_duel_session(), true)
-	if not app.last_game_result.get("blackjack_boss_duel", false) \
+	app._on_game_surface_action("blackjack_deal", 0, true)
+	if app._rourke_resolution.is_empty() or int(run.grand_casino_duel_status().get("hand_index", 0)) != previous_hands:
+		return "Rourke's surface did not keep settlement private until replay."
+	for frame in range(24):
+		if app._rourke_resolution.is_empty():
+			break
+		await process_frame
+	if not app._rourke_resolution.is_empty() or not app.last_game_result.get("blackjack_boss_duel", false) \
 			or int(run.grand_casino_duel_status().get("hand_index", 0)) != previous_hands + 1 \
 			or run.bankroll != previous_balance or run.grand_casino_chips != previous_chips:
 		return "The sealed proposal did not settle one duel hand at the fixed internal wager."

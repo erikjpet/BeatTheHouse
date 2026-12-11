@@ -3285,7 +3285,7 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 
 
 func _rourke_resolution_uses_frames(command: Dictionary) -> bool:
-	if not OS.has_feature("web") or not OS.has_feature("nothreads") or current_game == null:
+	if current_game == null or not is_inside_tree():
 		return false
 	var predicate := StringName(action_authority_contract.get("prepared_surface_direct_resolve_predicate_method", &""))
 	return bool(command.get("direct_resolve", false)) and command.has("_sealed_action_host_prepared") \
