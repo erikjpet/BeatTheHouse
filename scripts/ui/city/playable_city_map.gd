@@ -423,28 +423,32 @@ func fit_selection(animate := true) -> void:
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
 	for i in street.path.point_count:
 		points.append(street.path.get_point_position(i))
-	# Keep the requested bearing whenever possible. A turn is only necessary
-	# if the trip and an unfinished rail end share the same projected bounds.
+	# First fit the itinerary and markers. Keep the current bearing and give
+	# the card a side position before widening past the normal browse scale.
+	var best := {}
+	var best_bearing := goal_bearing
 	for turn in [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90]:
 		var axes := _view_axes(goal_tilt, goal_bearing + turn)
-		var context := minf(_span_limit(axes), maxf(120.0, _fit_pose(overview_points, axes).span))
-		var pose := RouteFraming.fit(points, selection_anchor, axes, size, context, callout_height,
-				ROOF_PIN_OFFSET + 33.0, rail_ends, _rail_end_padding(axes))
-		if not pose.is_empty():
-			goal_bearing += turn
-			if turn != 0:
-				selection_anchor = _roof_anchor(axes)
-			has_view = true
-			_frame(pose.center, pose.span, animate)
-			return
-	# A very short viewport may have no room for the card above the streets.
-	# Use the available map for the trip; card placement can use its sides.
-	var axes := _view_axes(goal_tilt, goal_bearing)
-	var pose := RouteFraming.fit(points, selection_anchor, axes, size, 120.0, 0.0,
-			ROOF_PIN_OFFSET, rail_ends, _rail_end_padding(axes))
-	if not pose.is_empty():
+		var roof := selection_anchor if turn == 0 else _roof_anchor(axes)
+		var padding := _rail_end_padding(axes)
+		var pose := RouteFraming.fit(points, roof, axes, size, minf(span,120.0), 0.0,
+				ROOF_PIN_OFFSET, rail_ends, padding)
+		if pose.is_empty():
+			continue
+		if best.is_empty() or pose.span < best.span:
+			best = pose
+			best_bearing = goal_bearing + turn
+		if pose.span <= _span_limit(axes):
+			var above := RouteFraming.fit(points, roof, axes, size, pose.span, callout_height,
+					ROOF_PIN_OFFSET + 33.0, rail_ends, padding)
+			best = above if not above.is_empty() and above.span <= pose.span + 0.1 else pose
+			best_bearing = goal_bearing + turn
+			break
+	if not best.is_empty():
+		goal_bearing = best_bearing
+		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
 		has_view = true
-		_frame(pose.center, pose.span, animate)
+		_frame(best.center, best.span, animate)
 
 func show_all_stops(animate := true) -> void:
 	inspecting_venue = false

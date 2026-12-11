@@ -1,5 +1,6 @@
 """Bake the game city and the seeded street routing table from one survey."""
 import subprocess
+import sys
 import json
 import math
 from pathlib import Path
@@ -115,3 +116,15 @@ assets.mkdir(parents=True,exist_ok=True)
 network={k:net[k] for k in ('venues','leases','leaseGroups','nodes','edges','bus','metersPerUnit','bounds','terrainBounds','rail','alleys')}
 network['survey']={'bus_service':net['survey']['bus_service']}
 subprocess.run(['node',str(PLAN/'bake_routes.js'),str(OUTPUT/'data/city_streets.json')],input=json.dumps(network),text=True,check=True)
+
+# Survey annotations used by the HTML map. All geometry, doors and directions
+# are loaded separately from the exact files consumed by the game.
+atlas_keys = ('camera', 'landmarks', 'civicSites', 'districts', 'skyline',
+              'sightlines', 'streetLife', 'shopWalks', 'blockFrontages',
+              'edges', 'bus', 'planScale')
+atlas = {key: net[key] for key in atlas_keys}
+atlas['venueIds'] = [venue['id'] for venue in net['venues']]
+(PLAN/'atlas'/'districts.json').write_text(json.dumps(atlas, separators=(',', ':')), encoding='utf8')
+
+# Refresh the portable site page whenever the game city is baked.
+subprocess.run([sys.executable, str(PLAN/'export_atlas.py')], check=True)

@@ -24,6 +24,19 @@ class ContinueHost extends CabinetEntryHost:
 		return true
 
 
+# A longer destination description must not change the travel scale when
+# there is already clearance above its roof along the itinerary.
+func _check_route_switch_scale() -> String:
+	var framing := preload("res://scripts/ui/city/route_framing.gd")
+	var roof := Vector3(-150, -65, 0)
+	var route := PackedVector3Array([Vector3(-160, -80, 0), roof, Vector3(160, 80, 0)])
+	var plain := framing.fit(route, roof, Basis.IDENTITY, Vector2(1200, 600), 100, 0, 38, [], Vector2.ZERO)
+	var detailed := framing.fit(route, roof, Basis.IDENTITY, Vector2(1200, 600), 100, 240, 38, [], Vector2.ZERO)
+	if plain.is_empty() or detailed.is_empty() or not is_equal_approx(plain.span, detailed.span):
+		return "Switching to the more detailed destination unnecessarily widened the route."
+	return ""
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -41,7 +54,9 @@ func _run() -> void:
 	app.autosave_slot_id = "test_travel"
 	var failure: String
 	if arguments.is_empty():
-		failure = _check_resident_movement(app)
+		failure = _check_route_switch_scale()
+		if failure.is_empty():
+			failure = _check_resident_movement(app)
 		if failure.is_empty():
 			failure = await _check_practice_exit(app)
 		if failure.is_empty():

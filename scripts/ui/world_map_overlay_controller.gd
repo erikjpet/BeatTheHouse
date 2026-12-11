@@ -254,11 +254,19 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	detail_popup.point_to(-1.0)
 	var candidates: Array[Rect2] = [
 		preferred_rect,
+		Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size),
 		Rect2(Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5), popup_size),
 		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y), popup_size),
 		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y), popup_size),
 	]
 	var holder_rect := Rect2(Vector2(margin, margin), holder_size - Vector2(margin * 2.0, margin * 2.0))
+	if nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout():
+		# A route can cross every pin-adjacent slot. Include the clear space
+		# along the map edges before allowing the popup to cover a street.
+		for x: float in [holder_rect.position.x, icon_keepout.position.x - popup_size.x - 12.0,
+				icon_keepout.end.x + 12.0, holder_rect.end.x - popup_size.x]:
+			for y: float in [holder_rect.position.y, (holder_size.y - popup_size.y) * 0.5, holder_rect.end.y - popup_size.y]:
+				candidates.append(Rect2(Vector2(x, y), popup_size))
 	var best_rect := _clamp_popup_rect(preferred_rect, holder_rect)
 	var best_score := INF
 	for candidate_index in range(candidates.size()):

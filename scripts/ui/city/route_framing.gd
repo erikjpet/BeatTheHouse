@@ -10,8 +10,10 @@ static func fit(points: PackedVector3Array, roof: Vector3, axes: Basis, viewport
 	for point in points:
 		bounds = bounds.expand(local * point)
 	var margin := minf(44.0, minf(viewport.x, viewport.y) * 0.1)
-	var top := minf(card_height + 16.0, viewport.y * 0.48)
-	var roof_top := minf(top + pin_height, viewport.y - 2.0 * margin)
+	# Only the roof pin needs clearance for an attached card. Streets to
+	# either side remain usable all the way to the viewport margin.
+	var top := margin
+	var roof_top := minf(maxf(margin, card_height + 16.0) + pin_height, viewport.y - 2.0 * margin)
 	var roof_y := (local * roof).y
 	var required := maxf(bounds.size.x / (viewport.x - 2.0 * margin),
 			bounds.size.y / (viewport.y - top - margin))

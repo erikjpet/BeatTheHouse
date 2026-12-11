@@ -11,3 +11,5 @@ python tools/night_city/blocks/build_city.py
 `streets.py` and `survey.gpkg` hold the underlying alignments and parcels. The architecture and facade generators are in `blocks/`. The builder writes `assets/city/night_city.glb` and `data/city_streets.json` together so the roads, seeded entrances and bus stops stay aligned.
 
 Camera framing, marker placement and travel follow live in `scripts/ui/city/playable_city_map.gd`. The two neon shaders there control the exposed street ribbon and its softer glow behind foreground geometry.
+
+The browser atlas in `atlas/index.html` loads the same GLB, seeded lots and baked travel legs as the game. Serve the repository root to explore it in a browser. To make a standalone HTML file for a site, run `python tools/night_city/export_atlas.py`. The city bake also refreshes `builds/Night-City.html`.

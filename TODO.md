@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Keep route switches at a readable zoom and restore a site-ready HTML map that follows the game's city.
+
 - [x] Build the Back Alley inside a dense block and spread travel stops across separate street frontages.
 
 - [x] Frame the whole selected trip and outline the destination in its original colors.
