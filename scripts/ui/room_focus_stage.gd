@@ -14,7 +14,7 @@ var sal_machine: GameSurfaceCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
 var soft_focus := ColorRect.new()
-var _distortion_capture := BackBufferCopy.new()
+var _distortion_capture := Node2D.new()
 var _focused_distortion := DrunkDistortionOverlay.new()
 var _compositing_distortion := false
 var table_back := preload("res://scripts/ui/table_click.gd").new()
@@ -36,9 +36,8 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 	soft_focus.hide()
 	add_child(soft_focus)
 	add_child(surface)
-	# Capture after the cabinet. The focus blur has already sampled the room
-	# underneath it, so an implicit screen copy would make the cabinet vanish.
-	_distortion_capture.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+	# Capture after the cabinet and its room blur. A plain canvas item keeps the
+	# same draw order in the trimmed Web template.
 	add_child(_distortion_capture)
 	_focused_distortion.name = "FocusedDrunkDistortionOverlay"
 	_focused_distortion.protected_rect_limit = DrunkDistortionOverlay.SHADER_RECT_CAPACITY
@@ -125,7 +124,7 @@ func _update_focused_distortion() -> void:
 		_compositing_distortion = use_combined
 		room_overlay.set_composited_by_stage(use_combined)
 		cabinet_overlay.set_composited_by_stage(use_combined)
-		_distortion_capture.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT if use_combined else BackBufferCopy.COPY_MODE_DISABLED
+		RenderingServer.canvas_item_set_copy_to_backbuffer(_distortion_capture.get_canvas_item(), use_combined, Rect2())
 		if not use_combined:
 			_focused_distortion.set_drunk_level(0)
 	if not use_combined:
