@@ -1,5 +1,45 @@
 # Beat the House - TODO
 
+## Now
+
+- [x] Keep route switches at a readable zoom and restore a site-ready HTML map that follows the game's city.
+
+- [x] Build the Back Alley inside a dense block and spread travel stops across separate street frontages.
+
+- [x] Frame the whole selected trip and outline the destination in its original colors.
+
+- [x] Anchor travel details above the selected venue, frame its model closely, and refine the map controls.
+
+- [x] Remove unnecessary driving on travel routes, including the Back Alley bus to either bar address.
+
+- [x] Restore the closer travel-map scale and keep the unfinished bridge ends outside the camera.
+
+- [x] Make travel routes prominent across zoom levels and clearly identify the player and reachable stops.
+
+- [x] Cool daytime streets and shadows and give the city ground textures appropriate to its use.
+
+- [x] Tie the city palette to the run clock at every zoom level, including travel through dawn and dusk.
+
+- [x] Give the city overview a midnight-blue and violet palette with bright neon accents.
+
+- [x] Vary outer-district building silhouettes and separate repeating designs across neighboring blocks.
+
+- [x] Show reachable street routes in amber, highlight the selected trip in blue, and correct GPS detours.
+
+- [x] Stabilize building and road detail while dragging the zoomed-out city map.
+
+- [x] Build out the neighborhoods and working harbor surrounding the playable city.
+
+- [x] Fit all revealed stops, including the motel, on map entry and make room for their buildings and markers at the city edges.
+
+- [x] Frame the selected building from entrance to roof and subdue inactive storefronts in the city overview.
+
+- [x] Stabilize the city camera, contain the view within the survey, simplify distant detail and reveal destination buildings.
+
+- [x] Show city labels only for the selected stop and its route. Give lookalike venue pins distinct silhouettes.
+
+- [x] Integrate the surveyed 3D city into run travel. Show the quoted street route with a pulsing neon core, a faint glow behind buildings and one handoff to the venue arrival.
+
 - [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
 - [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
 - [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.

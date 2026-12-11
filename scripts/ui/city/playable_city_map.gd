@@ -1,0 +1,857 @@
+extends "res://scripts/ui/world_map_canvas.gd"
+
+const Survey := preload("res://scripts/ui/city/street_survey.gd")
+const Palette := preload("res://scripts/ui/city/city_palette.gd")
+const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
+const RouteFraming := preload("res://scripts/ui/city/route_framing.gd")
+const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
+const TravelMarker := preload("res://scripts/ui/city/travel_marker.gd")
+const PIN_SHEET := preload("res://assets/city/venue_pins.png")
+const PIN_CELL := 24
+# Half-extents of the exposed rail cross section, including a little clearance
+# for the train and the subpixel camera snap. The survey rail uses ground X/Z.
+const RAIL_END_HALF_SIZE := Vector3(5, 7, 5)
+const PLAYER_PIN := Color("#69ffda")
+const OPTION_PIN := Color("#ffb742")
+const ROUTE_PIN := Color("#49adff")
+const PIN_INK := Color("#081425")
+
+# Row order in the 4-column pixel-art sheet.
+const PIN_ARCHETYPES := [
+	"gas_station_casino", "corner_store", "pawn_shop", "bar",
+	"small_underground_casino", "kitty_cat_lounge", "motel", "motel_room",
+	"grand_casino", "grand_casino_high_limit", "grand_casino_back_room", "grand_casino_cage",
+]
+var venue_symbols := {}
+
+const MODEL := "res://assets/city/night_city.glb"
+var survey := Survey.new()
+var buildings := Buildings.new()
+var city_view := SubViewport.new()
+var city_surface := CanvasTexture.new()
+var silhouette_view := SubViewport.new()
+var silhouette_camera := Camera3D.new()
+var silhouette := TextureRect.new()
+var camera := Camera3D.new()
+var key_light := DirectionalLight3D.new()
+var night_mix := -1.0
+var trip_departure_minute := 0
+var trip_arrival_minute := 0
+var street := StreetRoute.new()
+var rider := TravelMarker.new()
+var city: Node3D
+var center := Vector3(600,15,400)
+var span := 460.0
+var tilt := 42.0
+var bearing := 10.0
+var loading := false
+var city_enabled := false
+var city_drag := false
+var drag_start := Vector2.ZERO
+var drag_last := Vector2.ZERO
+var dragged := false
+var trip_elapsed := -1.0
+var trip_duration := 0.0
+var trip_mode := ""
+var current_street := ""
+var last_selection := ""
+var selection_points := PackedVector3Array()
+var selection_anchor := Vector3.ZERO
+var route_screen_points := PackedVector2Array()
+var view_key := ""
+var route_options := {}
+var has_view := false
+var overview_active := true
+var orbiting_overview := false
+var overview_points := PackedVector3Array()
+var overview_height := 0.0
+var goal_center := Vector3.ZERO
+var goal_span := 0.0
+var goal_tilt := 42.0
+var goal_bearing := 10.0
+var moving_view := false
+var inspecting_venue := false
+var callout_height := 180.0
+const ROOF_PIN_OFFSET := 38.0
+var stops: Array = []
+var reveal_angle := Vector2(INF,INF)
+var browse_center := Vector3.ZERO
+var browse_span := 0.0
+var start_span := 0.0
+var start_center := Vector3.ZERO
+var train_cars: Array[MeshInstance3D] = []
+var railway := Curve3D.new()
+var rail_ends := PackedVector3Array()
+var rail_distance := 0.0
+
+func _ready() -> void:
+	for i in PIN_ARCHETYPES.size():
+		var symbol := AtlasTexture.new()
+		symbol.atlas = PIN_SHEET
+		symbol.region = Rect2((i % 4) * PIN_CELL, floori(i / 4.0) * PIN_CELL, PIN_CELL, PIN_CELL)
+		symbol.filter_clip = true
+		venue_symbols[PIN_ARCHETYPES[i]] = symbol
+	super()
+	city_view.world_3d = World3D.new()
+	city_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	city_view.msaa_3d = Viewport.MSAA_4X
+	city_view.handle_input_locally = false
+	add_child(city_view)
+	city_surface.diffuse_texture = city_view.get_texture()
+	city_surface.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	city_view.world_3d.environment = env
+	key_light.rotation_degrees = Vector3(-52,-36,0)
+	city_view.add_child(key_light)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.near = 1
+	camera.far = 2500
+	city_view.add_child(camera)
+	camera.current = true
+	silhouette_view.world_3d = city_view.world_3d
+	silhouette_view.transparent_bg = true
+	silhouette_view.handle_input_locally = false
+	silhouette_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(silhouette_view)
+	silhouette_camera.cull_mask = Buildings.SELECTION_LAYER
+	silhouette_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	silhouette_camera.near = camera.near
+	silhouette_view.add_child(silhouette_camera)
+	silhouette_camera.current = true
+	silhouette.texture = silhouette_view.get_texture()
+	silhouette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	silhouette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stroke := ShaderMaterial.new()
+	stroke.shader = preload("res://scripts/ui/city/venue_silhouette.gdshader")
+	silhouette.material = stroke
+	silhouette.hide()
+	add_child(silhouette)
+	silhouette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	city_view.add_child(street)
+	city_view.add_child(rider)
+	rider.hide()
+	resized.connect(_on_city_resize)
+
+func _light_city(clock_minutes: float) -> void:
+	var amount := Palette.night_mix(clock_minutes)
+	if is_equal_approx(amount, night_mix):
+		return
+	night_mix = amount
+	RenderingServer.global_shader_parameter_set("city_night_mix", amount)
+	var env := city_view.world_3d.environment
+	env.background_color = Color("#91bad6").lerp(Color("#0e122b"), amount)
+	env.ambient_light_color = Color("#aacbf2").lerp(Color("#ada9dd"), amount)
+	env.ambient_light_energy = lerpf(0.96, 0.67, amount)
+	key_light.light_color = Color("#fff3de").lerp(Color("#c8d8ff"), amount)
+	key_light.light_energy = lerpf(1.08, 0.77, amount)
+
+func set_map_snapshot(value: Dictionary) -> void:
+	city_enabled = value.has("city_seed")
+	var new_seed: int = int(value.get("city_seed",0))
+	var moved := survey.layout_seed != new_seed
+	survey.set_seed(new_seed)
+	super(value)
+	if not city_enabled:
+		return
+	if city == null:
+		if not loading and ResourceLoader.exists(MODEL):
+			loading = ResourceLoader.load_threaded_request(MODEL,"PackedScene") == OK
+		return
+	if moved:
+		buildings.place(survey)
+		has_view = false
+		view_key = ""
+	_apply_snapshot()
+
+func _process(delta: float) -> void:
+	if loading and ResourceLoader.load_threaded_get_status(MODEL) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		loading = false
+		if ResourceLoader.load_threaded_get_status(MODEL) == ResourceLoader.THREAD_LOAD_LOADED:
+			var resource := ResourceLoader.load_threaded_get(MODEL) as PackedScene
+			if resource:
+				_install_city(resource)
+	if not _active_city():
+		super(delta)
+	elif is_visible_in_tree() or trip_elapsed >= 0:
+		if moving_view and trip_elapsed < 0:
+			_advance_camera(delta)
+		if not bool(snapshot.get("reduce_motion",false)):
+			_move_train(delta)
+		queue_redraw()
+
+func _install_city(resource: PackedScene) -> void:
+	var metric := Node3D.new()
+	metric.scale = Vector3.ONE / float(survey.data.meters)
+	city_view.add_child(metric)
+	city = resource.instantiate()
+	metric.add_child(city)
+	buildings.register(city)
+	buildings.place(survey)
+	for anim in city.find_children("*","AnimationPlayer",true,false):
+		for animation in anim.get_animation_list():
+			if animation != "RESET":
+				anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR
+				anim.play(animation)
+				break
+	for p: Array in survey.data.rail:
+		railway.add_point(Vector3(p[0],8.9,p[1]))
+	for i: int in [0, railway.point_count-1]:
+		var tip := railway.get_point_position(i)
+		rail_ends.append(Vector3(tip.x, RAIL_END_HALF_SIZE.y, tip.z))
+	for i in 5:
+		var car := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(2.5,2.2,7.8)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("#bc887b") if i == 0 else Color("#9094a6")
+		box.material = paint
+		car.mesh = box
+		city_view.add_child(car)
+		train_cars.append(car)
+	_move_train(0)
+	_on_city_resize()
+	_apply_snapshot()
+
+func _move_train(delta: float) -> void:
+	var length := railway.get_baked_length()
+	if length < 2:
+		return
+	rail_distance += delta*10
+	for i in train_cars.size():
+		var d := fposmod(rail_distance+length*.45-i*8.3,length)
+		var p := railway.sample_baked(d)
+		var next := railway.sample_baked(minf(d+1,length))
+		train_cars[i].position = p
+		train_cars[i].rotation.y = atan2(p.x-next.x,p.z-next.z)
+
+func _active_city() -> bool:
+	return city_enabled and is_instance_valid(city)
+
+func allows_node_title(node_id: String) -> bool:
+	return not city_enabled or (not node_id.is_empty() and node_id == snapshot.get("selected_node_id", ""))
+
+func _texture_for_node(node: Dictionary) -> Texture2D:
+	if city_enabled:
+		var symbol: Texture2D = venue_symbols.get(node.get("archetype_id", node.get("id", "")))
+		if symbol:
+			return symbol
+	return super(node)
+
+func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
+		color: Color, fill: Color, alpha: float) -> void:
+	if not _active_city() or (not is_current and not node.get("travel_enabled", false)):
+		super(pos, node, is_current, selected, color, fill, alpha)
+		return
+	var accent := PLAYER_PIN if is_current else (ROUTE_PIN if selected else OPTION_PIN)
+	var radius := 20.0 if is_current or selected else 18.0
+	draw_circle(pos, radius + 4.0, PIN_INK, true, -1.0, true)
+	draw_circle(pos, radius, accent, false, 3.5, true)
+	var icon := _texture_for_node(node)
+	if icon:
+		draw_texture_rect(icon, Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE), false)
+	else:
+		draw_circle(pos, 6.0, accent)
+	if is_current:
+		var pulse := 0.0 if snapshot.get("reduce_motion", false) else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.003)
+		draw_circle(pos, radius + 7.0 + 3.0*pulse, Color(accent, 0.48-pulse*0.18), false, 2.5, true)
+	elif selected:
+		draw_arc(pos, radius + 6.5, -PI*0.75, PI*0.75, 32, ROUTE_PIN, 2.5, true)
+
+func _you_tag_rect(pos: Vector2) -> Rect2:
+	var tag_size := Vector2(39, 18)
+	var y := pos.y - 39 if pos.y >= 41 else pos.y + 22
+	return Rect2(Vector2(clampf(pos.x - tag_size.x/2, 2, maxf(2, size.x - tag_size.x - 2)), y).round(), tag_size)
+
+func _draw_you_tag() -> void:
+	var current := str(snapshot.get("current_node_id", ""))
+	if current.is_empty() or current == snapshot.get("selected_node_id", "") or not node_is_in_view(current):
+		return
+	var rect := _you_tag_rect(local_position_for_node(current))
+	draw_rect(rect.grow(2), PIN_INK)
+	draw_rect(rect, PLAYER_PIN)
+	var font := ThemeDB.fallback_font
+	var baseline := rect.position + Vector2(0, roundf((rect.size.y - font.get_height(12))/2 + font.get_ascent(12)))
+	draw_string(font, baseline, "YOU", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PIN_INK)
+
+func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) -> void:
+	if not has_venue_callout():
+		super(pos, node, color)
+
+func _archetype(node_id: String) -> String:
+	return str(nodes_by_id_cache.get(node_id,{}).get("archetype_id",node_id))
+
+func address_for_node(node_id: String) -> String:
+	return str(survey.site(_archetype(node_id)).get("address","")) if city_enabled else ""
+
+func _apply_snapshot() -> void:
+	if not _active_city() or trip_elapsed >= 0:
+		return
+	_light_city(snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
+	var origin := str(snapshot.get("current_node_id",""))
+	var selected := str(snapshot.get("selected_node_id",""))
+	var node: Dictionary = nodes_by_id_cache.get(selected,{})
+	var method := str(node.get("city_method","walk"))
+	var visible_stops: Array = []
+	var available := {}
+	for id in nodes_by_id_cache:
+		visible_stops.append(_archetype(id))
+		var option: Dictionary = nodes_by_id_cache[id]
+		if id != origin and option.get("travel_enabled",false):
+			available[id] = str(option.get("city_method","walk"))
+	var key := "%s/%s/%s/%s/%s" % [survey.layout_seed,origin,selected,method,snapshot.get("reduce_motion",false)]
+	var can_frame := size.x >= 2 and size.y >= 2
+	if key == view_key and route_options == available and stops == visible_stops and (has_view or not can_frame):
+		return
+	var stops_changed := stops != visible_stops or not has_view
+	var selection_changed := last_selection != _archetype(selected) or not has_view
+	view_key = key
+	route_options = available
+	stops = visible_stops
+	last_selection = _archetype(selected)
+	if stops_changed:
+		overview_points.clear()
+		for stop: String in stops:
+			overview_points.append_array(_stop_points(stop))
+		overview_height = 0.0
+		for point in overview_points:
+			overview_height = maxf(overview_height,point.y)
+	selection_points = _stop_points(last_selection)
+	if selection_changed and not selection_points.is_empty():
+		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
+	silhouette.visible = has_venue_callout()
+	var legs := []
+	var previews := []
+	var from := _archetype(origin)
+	for id: String in available:
+		var trip := survey.route(from,_archetype(id),available[id])
+		if id == selected:
+			legs = trip
+		else:
+			previews.append(trip)
+	street.previews.show()
+	street.set_previews(previews,legs)
+	var route_changed := legs != street.current_legs
+	street.set_trip(legs,snapshot.get("reduce_motion",false))
+	if selection_changed:
+		_stop_framing()
+	if (selection_changed or route_changed) and can_frame and not selection_points.is_empty():
+		fit_selection(has_view and is_visible_in_tree())
+	elif can_frame and (not has_view or (stops_changed and last_selection.is_empty())):
+		show_all_stops(has_view and is_visible_in_tree())
+	elif last_selection.is_empty():
+		inspecting_venue = false
+	_refresh_reveal()
+	layout_changed.emit()
+	queue_redraw()
+
+func _stop_points(archetype: String) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var door := survey.pin(archetype)
+	if door == Vector3.ZERO:
+		return points
+	points.append(door)
+	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(archetype),[]):
+		var box := part.get_aabb()
+		for i in 8:
+			points.append(part.global_transform*box.get_endpoint(i))
+	return points
+
+# The bounding box includes empty space above sloped roofs. Intersect a
+# vertical line through the model with its projected triangles so the pin's
+# leader meets the rendered roof. Recompute only on selection or rotation.
+func _roof_anchor(axes: Basis) -> Vector3:
+	var bounds := AABB(axes.inverse() * selection_points[0], Vector3.ZERO)
+	for p in selection_points:
+		bounds = bounds.expand(axes.inverse() * p)
+	var middle := bounds.get_center().x
+	var best := -INF
+	var anchor := selection_points[0]
+	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection), []):
+		var faces := part.mesh.get_faces()
+		var to_view := Transform3D(axes.inverse(), Vector3.ZERO) * part.global_transform
+		for i in range(0, faces.size(), 3):
+			var a := to_view * faces[i+2]
+			for j in 3:
+				var b := to_view * faces[i+j]
+				var width := b.x-a.x
+				if absf(width) > 0.0001 and middle >= minf(a.x,b.x) and middle <= maxf(a.x,b.x):
+					var hit := a.lerp(b, (middle-a.x)/width)
+					if hit.y > best:
+						best = hit.y
+						anchor = axes * hit
+				a = b
+	return anchor
+
+func _selected_building_rect() -> Rect2:
+	if selection_points.is_empty():
+		return Rect2()
+	var rect := Rect2(camera.unproject_position(selection_points[0]),Vector2.ZERO)
+	for i in range(1,selection_points.size()):
+		rect = rect.expand(camera.unproject_position(selection_points[i]))
+	return rect
+
+func local_visual_rect_for_node(node_id: String) -> Rect2:
+	var marker := super(node_id)
+	if _active_city() and node_id == snapshot.get("current_node_id", "") and not allows_node_title(node_id):
+		marker = marker.merge(_you_tag_rect(local_position_for_node(node_id)).grow(2))
+	if _active_city() and not selection_points.is_empty() and node_id == snapshot.get("selected_node_id",""):
+		return marker.merge(_selected_building_rect())
+	return marker
+
+func has_venue_callout() -> bool:
+	return _active_city() and not selection_points.is_empty() and not snapshot.get("selected_node_id","").is_empty()
+
+func set_callout_height(height: float) -> void:
+	if is_equal_approx(height, callout_height):
+		return
+	callout_height = height
+	if inspecting_venue and has_venue_callout() and trip_elapsed < 0:
+		fit_selection()
+
+func fit_selection(animate := true) -> void:
+	if not _active_city():
+		return
+	if selection_points.is_empty():
+		show_all_stops(animate)
+		return
+	inspecting_venue = true
+	overview_active = false
+	orbiting_overview = false
+	var points := selection_points.duplicate()
+	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
+	for i in street.path.point_count:
+		points.append(street.path.get_point_position(i))
+	# First fit the itinerary and markers. Keep the current bearing and give
+	# the card a side position before widening past the normal browse scale.
+	var best := {}
+	var best_bearing := goal_bearing
+	for turn in [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90]:
+		var axes := _view_axes(goal_tilt, goal_bearing + turn)
+		var roof := selection_anchor if turn == 0 else _roof_anchor(axes)
+		var padding := _rail_end_padding(axes)
+		var pose := RouteFraming.fit(points, roof, axes, size, minf(span,120.0), 0.0,
+				ROOF_PIN_OFFSET, rail_ends, padding)
+		if pose.is_empty():
+			continue
+		if best.is_empty() or pose.span < best.span:
+			best = pose
+			best_bearing = goal_bearing + turn
+		if pose.span <= _span_limit(axes):
+			var above := RouteFraming.fit(points, roof, axes, size, pose.span, callout_height,
+					ROOF_PIN_OFFSET + 33.0, rail_ends, padding)
+			best = above if not above.is_empty() and above.span <= pose.span + 0.1 else pose
+			best_bearing = goal_bearing + turn
+			break
+	if not best.is_empty():
+		goal_bearing = best_bearing
+		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
+		has_view = true
+		_frame(best.center, best.span, animate)
+
+func show_all_stops(animate := true) -> void:
+	inspecting_venue = false
+	orbiting_overview = false
+	overview_active = true
+	if _active_city() and not overview_points.is_empty():
+		_fit_points(overview_points,animate)
+
+func _fit_points(points: PackedVector3Array, animate: bool) -> void:
+	var pose := _fit_pose(points,_view_axes(goal_tilt,goal_bearing))
+	has_view = true
+	_frame(pose.center,pose.span,animate)
+
+func _fit_pose(points: PackedVector3Array, axes: Basis) -> Dictionary:
+	var box := AABB(axes.inverse()*points[0],Vector3.ZERO)
+	for i in range(1,points.size()):
+		box = box.expand(axes.inverse()*points[i])
+	var usable := Vector2(maxf(size.x,1),maxf(size.y,1))
+	# The marker and current-location halo have fixed pixel sizes at every zoom.
+	var margin := minf(42.0, minf(usable.x,usable.y)*0.15)
+	usable -= Vector2.ONE*margin*2.0
+	var fitted := maxf(box.size.y/usable.y,box.size.x/usable.x)*size.y
+	fitted = clampf(fitted,60.0,_span_limit(axes))
+	var focus := axes*box.get_center()
+	return {"center":_bounded_center(focus,fitted,axes),"span":fitted}
+
+func _view_axes(pitch: float, yaw: float) -> Basis:
+	return Basis(Vector3.UP,deg_to_rad(yaw)) * Basis(Vector3.RIGHT,-deg_to_rad(pitch))
+
+func _ground_at(point: Vector3, axes: Basis) -> Vector3:
+	return point - axes.z * (point.y/axes.z.y)
+
+func _on_ground(vector: Vector3) -> Vector3:
+	return _ground_at(vector,camera.global_basis)
+
+func _survey_rect(terrain := false) -> Rect2:
+	var limits: Array = survey.data.terrainBounds if terrain else survey.data.bounds
+	return Rect2(Vector2(limits[0],limits[1]),Vector2(limits[2]-limits[0],limits[3]-limits[1])).grow(-3.0)
+
+func _footprint_per_unit(axes: Basis) -> Vector2:
+	# An orthographic unit on screen projects farther along the ground at a low pitch.
+	var aspect := float(city_view.size.x)/maxf(city_view.size.y,1)
+	var horizontal := Vector2(axes.x.x,axes.x.z).abs()*aspect
+	var vertical := _ground_at(axes.y,axes)
+	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
+
+func _span_limit(axes: Basis) -> float:
+	# The original playable district sets the scale. The surrounding wards only
+	# provide scenery when looking past an edge venue.
+	var footprint := _footprint_per_unit(axes)*2.0
+	var district := _survey_rect()
+	var limit := minf(district.size.x/footprint.x, district.size.y/footprint.y)
+	var middle := district.get_center()
+	var home := axes.inverse() * Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y)
+	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var padding := _rail_end_padding(axes)
+	for end: Vector3 in rail_ends:
+		var tip := axes.inverse() * end
+		var gap := Vector2(absf(tip.x-home.x), absf(tip.y-home.y)) - padding - Vector2.ONE
+		limit = minf(limit, 2.0 * maxf(gap.x/aspect, gap.y))
+	return limit
+
+func _rail_end_padding(axes: Basis) -> Vector2:
+	return Vector2(axes.x.abs().dot(RAIL_END_HALF_SIZE), axes.y.abs().dot(RAIL_END_HALF_SIZE))
+
+func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
+	var city_rect := _survey_rect()
+	# Looking across a high roof puts its projected focus beyond the ground lot.
+	var roof_offset := _ground_at(Vector3.UP*overview_height,axes)
+	city_rect = city_rect.merge(Rect2(city_rect.position+Vector2(roof_offset.x,roof_offset.z),city_rect.size))
+	var terrain := _survey_rect(true)
+	var half_view := _footprint_per_unit(axes)*fitted
+	var low := city_rect.position.max(terrain.position+half_view)
+	var high := city_rect.end.min(terrain.end-half_view)
+	var ground := _ground_at(at,axes)
+	var bounded := Vector3(clampf(ground.x,low.x,maxf(low.x,high.x)),0,clampf(ground.z,low.y,maxf(low.y,high.y)))
+	# Clip the pan from the district center in the camera plane. Only a view
+	# that would expose a rail cutoff is stopped; edge venues stay pannable.
+	var middle := _survey_rect().get_center()
+	var home := _ground_at(Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y), axes)
+	var start := axes.inverse() * home
+	var target := axes.inverse() * bounded
+	start.z = 0
+	target.z = 0
+	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var half := Vector2(aspect, 1) * fitted * 0.5 + _rail_end_padding(axes)
+	for end: Vector3 in rail_ends:
+		var tip := axes.inverse() * end
+		var region := AABB(Vector3(tip.x-half.x, tip.y-half.y, -1), Vector3(half.x*2, half.y*2, 2))
+		var hit: Variant = region.intersects_segment(start, target)
+		if hit != null:
+			target = hit
+	return _ground_at(axes * target, axes)
+
+func _frame(at: Vector3, requested: float, animate := true) -> void:
+	var axes := _view_axes(goal_tilt,goal_bearing)
+	var limit := _span_limit(axes)
+	if inspecting_venue:
+		goal_span = requested
+		goal_center = _ground_at(at, axes)
+	else:
+		goal_span = clampf(requested,minf(60,limit),limit)
+		goal_center = _bounded_center(at,goal_span,axes)
+	moving_view = true
+	if not animate or bool(snapshot.get("reduce_motion",false)):
+		_settle_camera()
+
+func _settle_camera() -> void:
+	orbiting_overview = false
+	center = goal_center
+	span = goal_span
+	tilt = goal_tilt
+	bearing = goal_bearing
+	moving_view = false
+	_update_camera()
+
+func _advance_camera(delta: float) -> void:
+	var weight := 1.0-exp(-8.0*delta)
+	center = center.lerp(goal_center,weight)
+	span = lerpf(span,goal_span,weight)
+	tilt = lerpf(tilt,goal_tilt,weight)
+	bearing = rad_to_deg(lerp_angle(deg_to_rad(bearing),deg_to_rad(goal_bearing),weight))
+	if orbiting_overview and not overview_points.is_empty():
+		# A diagonal silhouette can be wider midway through a turn than at either end.
+		var pose := _fit_pose(overview_points,_view_axes(tilt,bearing))
+		center = pose.center
+		span = pose.span
+	if center.distance_to(goal_center)<.06 and absf(span-goal_span)<.04 and absf(tilt-goal_tilt)<.04 and absf(angle_difference(deg_to_rad(bearing),deg_to_rad(goal_bearing)))<.0007:
+		_settle_camera()
+	else:
+		_update_camera()
+
+func _stop_framing() -> void:
+	orbiting_overview = false
+	moving_view = false
+	goal_center = center
+	goal_span = span
+	goal_tilt = tilt
+	goal_bearing = bearing
+
+func adjust_view(command: int) -> void:
+	if not _active_city():
+		return
+	match command:
+		0: goal_tilt = maxf(22,goal_tilt-8)
+		1: goal_tilt = minf(78,goal_tilt+8)
+		2: goal_bearing -= 15
+		3: goal_bearing += 15
+		4:
+			fit_selection()
+			return
+	if has_venue_callout():
+		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
+	if inspecting_venue and has_venue_callout():
+		fit_selection()
+	elif overview_active and not overview_points.is_empty():
+		orbiting_overview = orbiting_overview or not moving_view
+		_fit_points(overview_points,true)
+	else:
+		_frame(center,span)
+
+func _refresh_reveal() -> void:
+	reveal_angle = Vector2(tilt,bearing)
+	buildings.reveal(survey,stops,last_selection,camera.global_basis.z)
+
+func _update_camera() -> void:
+	var axes := _view_axes(tilt,bearing)
+	var limit := _span_limit(axes)
+	var rendered_span := span
+	if inspecting_venue and trip_elapsed < 0:
+		# During an eased pan/rotation keep the cutoffs and the terrain boundary
+		# offscreen as well. The final pose already satisfies these bounds.
+		var rect := _survey_rect(true)
+		var ground := Vector2(center.x, center.z)
+		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
+		rendered_span = minf(span, minf(room.x, room.y))
+		var aspect := float(city_view.size.x) / maxf(1, city_view.size.y)
+		for tip in rail_ends:
+			var delta := axes.inverse() * (tip-center)
+			var gap := Vector2(absf(delta.x), absf(delta.y)) - _rail_end_padding(axes)
+			rendered_span = minf(rendered_span, maxf(1.0, 2.0 * maxf(gap.x/aspect, gap.y)))
+	else:
+		span = minf(span,limit)
+		center = _bounded_center(center,span,axes)
+		rendered_span = span
+	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
+	camera.far = maxf(2500.0,distance*2.0+300.0)
+	# Anchor the orthographic sample lattice to the city. Keep the logical camera
+	# continuous so slow drags accumulate and rotation/zoom never discard input.
+	var pixel := rendered_span / maxf(1.0,city_view.size.y)
+	var u := center.dot(axes.x)
+	var v := center.dot(axes.y)
+	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
+	camera.transform = Transform3D(axes,rendered+axes.z*distance)
+	camera.size = rendered_span
+	if silhouette.visible:
+		silhouette_view.size = city_view.size
+		silhouette_camera.transform = camera.transform
+		silhouette_camera.size = rendered_span
+		silhouette_camera.far = camera.far
+	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
+		_refresh_reveal()
+	_rebuild_node_screen_position_cache()
+	if trip_elapsed < 0:
+		layout_changed.emit()
+	queue_redraw()
+
+func _on_city_resize() -> void:
+	if not _active_city() or trip_elapsed >= 0 or size.x < 2 or size.y < 2:
+		return
+	var viewport_changed := city_view.size != Vector2i(size.round())
+	city_view.size = Vector2i(size.round())
+	if not has_view:
+		_apply_snapshot()
+		return
+	if viewport_changed and inspecting_venue and has_venue_callout():
+		fit_selection(false)
+		return
+	if viewport_changed and overview_active:
+		show_all_stops(false)
+		return
+	_update_camera()
+	if moving_view:
+		_frame(goal_center,goal_span)
+
+func _rebuild_node_screen_position_cache() -> void:
+	if not _active_city() or not camera.is_inside_tree():
+		super()
+		return
+	route_screen_points.clear()
+	for i in street.path.point_count:
+		route_screen_points.append(camera.unproject_position(street.path.get_point_position(i)))
+	node_screen_position_cache.clear()
+	for id in nodes_by_id_cache:
+		var p := survey.pin(_archetype(id))
+		node_screen_position_cache[id] = camera.unproject_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
+
+	if has_venue_callout():
+		node_screen_position_cache[snapshot.selected_node_id] = camera.unproject_position(selection_anchor) - Vector2(0, ROOF_PIN_OFFSET)
+
+func route_overlaps_card(card: Rect2) -> bool:
+	if route_screen_points.is_empty():
+		return false
+	var origin := str(snapshot.get("current_node_id", ""))
+	if origin != snapshot.get("selected_node_id", "") and card.intersects(local_visual_rect_for_node(origin)):
+		return true
+	# A long street can cross the card with both vertices outside it.
+	var padded := card.grow(10)
+	var slab := AABB(Vector3(padded.position.x, padded.position.y, -1), Vector3(padded.size.x, padded.size.y, 2))
+	for i in range(1, route_screen_points.size()):
+		var a := route_screen_points[i-1]
+		var b := route_screen_points[i]
+		if slab.intersects_segment(Vector3(a.x,a.y,0), Vector3(b.x,b.y,0)) != null:
+			return true
+	return false
+
+func node_is_in_view(node_id: String) -> bool:
+	return not (city_enabled and loading) and super(node_id)
+
+func _draw() -> void:
+	if not _active_city():
+		silhouette.hide()
+		if city_enabled and loading:
+			draw_rect(Rect2(Vector2.ZERO,size),Color("#141622"))
+			draw_string(ThemeDB.fallback_font,Vector2(14,size.y-12),"Loading city streetsâ€¦",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+		else:
+			super()
+		return
+	draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
+	if has_venue_callout():
+		var pin := local_position_for_node(snapshot.selected_node_id)
+		var anchor := camera.unproject_position(selection_anchor)
+		draw_line(pin, anchor, PIN_INK, 4.0, true)
+		draw_line(pin, anchor, ROUTE_PIN, 2.0, true)
+		draw_circle(anchor, 3.0, ROUTE_PIN, true, -1.0, true)
+	_draw_nodes()
+	_draw_you_tag()
+	_draw_courier_header()
+	_draw_sweep_marker()
+
+func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
+	if not _active_city():
+		return super(step,local_anchor)
+	inspecting_venue = false
+	var anchor := local_anchor if local_anchor.x >= 0 else size*.5
+	var axes := camera.global_basis
+	var limit := _span_limit(axes)
+	var requested := clampf((goal_span if moving_view else span)*pow(NAVIGATION_ZOOM_INCREMENT,step),minf(60,limit),limit)
+	overview_active = false
+	orbiting_overview = false
+	var offset := _on_ground(camera.project_position(anchor,950)-center)
+	_frame(center+offset*(1.0-requested/span),requested)
+	return true
+
+func _pan(displacement: Vector3) -> void:
+	center += _on_ground(displacement)
+	_update_camera()
+
+func begin_navigation_drag(at: Vector2) -> void:
+	if not _active_city():
+		super(at)
+		return
+	_stop_framing()
+	city_drag = true
+	dragged = false
+	drag_start = at
+	drag_last = at
+
+func update_navigation_drag(at: Vector2) -> bool:
+	if not _active_city():
+		return super(at)
+	if not city_drag:
+		return false
+	dragged = dragged or at.distance_to(drag_start) >= NAVIGATION_DRAG_THRESHOLD
+	if dragged:
+		inspecting_venue = false
+		overview_active = false
+		_pan(camera.project_position(drag_last,950)-camera.project_position(at,950))
+		drag_last = at
+	return dragged
+
+func preserves_route_on_pan() -> bool:
+	return _active_city()
+
+func navigation_drag_in_progress() -> bool:
+	return city_drag if _active_city() else super()
+
+func end_navigation_drag() -> bool:
+	if not _active_city():
+		return super()
+	city_drag = false
+	return dragged
+
+func reset_navigation_view() -> void:
+	# The legacy canvas resets after every button press. The city owns its
+	# persistent camera and exposes an explicit Fit action in the View menu.
+	if not _active_city():
+		super()
+
+func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
+	if not _active_city() or not is_inside_tree():
+		return null
+	var from := str(receipt.get("origin_archetype_id",""))
+	var to := str(receipt.get("effective_destination_archetype_id",""))
+	if survey.venue(from) == survey.venue(to):
+		return null
+	trip_mode = str(receipt.get("travel_method_kind",""))
+	var legs := survey.route(from,to,trip_mode)
+	if legs.is_empty():
+		return null
+	_stop_framing()
+	silhouette.hide()
+	street.previews.hide()
+	street.set_trip(legs,bool(snapshot.get("reduce_motion",false)))
+	browse_center = center
+	browse_span = span
+	last_selection = to
+	_refresh_reveal()
+	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
+	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
+	trip_elapsed = 0
+	start_center = center
+	var previous_height := maxi(1,city_view.size.y)
+	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
+	start_span = minf(span * city_view.size.y / previous_height,_span_limit(camera.global_basis))
+	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
+	rider.show()
+	advance_ride(0)
+	return city_surface
+
+func advance_ride(delta: float) -> bool:
+	if trip_elapsed < 0:
+		return false
+	trip_elapsed += maxf(0,delta)
+	var t := clampf(trip_elapsed/trip_duration,0,1)
+	_light_city(lerpf(trip_departure_minute, trip_arrival_minute, t))
+	var length := street.path.get_baked_length()
+	var d := length*smoothstep(0,1,t)
+	var p := street.path.sample_baked(d)
+	var ahead := street.path.sample_baked(minf(length,d+2))
+	var leg := street.leg_at(d)
+	current_street = street.streets[leg]
+	var mode := "night_cab" if trip_mode=="night_cab" and street.modes[leg]=="taxi" else street.modes[leg]
+	rider.move_to(p,ahead,mode,d)
+	var ease := smoothstep(0.0,1.2,trip_elapsed)
+	center = start_center.lerp(_on_ground(p+Vector3.UP*5),ease)
+	span = lerpf(start_span,81.0 if trip_mode=="walk" else 101.0,ease)
+	_update_camera()
+	return t < 1.0
+
+func resize_ride(display_size: Vector2) -> void:
+	if trip_elapsed >= 0 and Vector2i(display_size.round()) != city_view.size:
+		city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
+		_update_camera()
+
+func finish_ride() -> void:
+	if trip_elapsed < 0:
+		return
+	trip_elapsed = -1
+	rider.hide()
+	center = browse_center
+	span = browse_span
+	_stop_framing()
+	view_key = ""
+	_on_city_resize()
+	_apply_snapshot()

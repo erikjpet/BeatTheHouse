@@ -31,6 +31,19 @@ class ContinueHost extends CabinetEntryHost:
 		return true
 
 
+# A longer destination description must not change the travel scale when
+# there is already clearance above its roof along the itinerary.
+func _check_route_switch_scale() -> String:
+	var framing := preload("res://scripts/ui/city/route_framing.gd")
+	var roof := Vector3(-150, -65, 0)
+	var route := PackedVector3Array([Vector3(-160, -80, 0), roof, Vector3(160, 80, 0)])
+	var plain := framing.fit(route, roof, Basis.IDENTITY, Vector2(1200, 600), 100, 0, 38, [], Vector2.ZERO)
+	var detailed := framing.fit(route, roof, Basis.IDENTITY, Vector2(1200, 600), 100, 240, 38, [], Vector2.ZERO)
+	if plain.is_empty() or detailed.is_empty() or not is_equal_approx(plain.span, detailed.span):
+		return "Switching to the more detailed destination unnecessarily widened the route."
+	return ""
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -48,13 +61,15 @@ func _run() -> void:
 	app.autosave_slot_id = "test_travel"
 	var failure: String
 	if arguments.is_empty():
-		failure = _check_resident_movement(app)
+		failure = _check_route_switch_scale()
+		if failure.is_empty():
+			failure = _check_resident_movement(app)
 		if failure.is_empty():
 			failure = await _check_practice_exit(app)
 		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
-			failure = _check_roadside_map_scout(app)
+			failure = await _check_roadside_map_scout(app)
 		if failure.is_empty():
 			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
@@ -743,13 +758,33 @@ func _rourke_choice_button(app, choice_id: String) -> Button:
 	return null
 
 
+func _door_to_door_distance(legs: Array) -> float:
+	var points := PackedVector2Array()
+	for leg: Array in legs:
+		for p: Array in leg[2]:
+			points.append(Vector2(p[0], p[1]))
+	var distance := 0.0
+	for i in range(1, points.size()):
+		distance += points[i-1].distance_to(points[i])
+	return distance
+
+
 func _check_roadside_map_scout(app) -> String:
 	const SCOUT_STOP := "motel"
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-2", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		return "Could not start the Roadside Map run."
 	app.run_state.add_item("roadside_map")
-	if not app.open_world_map() or not app.select_world_map_node(SCOUT_STOP) or not app.world_map_detail_label.is_visible_in_tree():
-		return "The revealed destination must open its map details."
+	if not app.open_world_map():
+		return "Could not open the city to choose a destination."
+	var menu: PopupMenu = app.city_destinations_menu.get_popup()
+	var listed: Array = []
+	for i in menu.item_count:
+		listed.append(menu.get_item_metadata(i))
+	if listed != app.world_map_nodes_layer.snapshot.travel_enabled_node_ids or not listed.has(SCOUT_STOP):
+		return "The destinations menu must offer the currently reachable stops."
+	menu.index_pressed.emit(listed.find(SCOUT_STOP))
+	if app.selected_world_map_node_id != SCOUT_STOP or not app.world_map_detail_label.is_visible_in_tree() or not app._pending_player_map_travel.is_empty():
+		return "Choosing a destination must preview it and wait for Travel confirmation."
 	var scout: Dictionary = app._travel_choice(SCOUT_STOP).get("preview", {})
 	var scout_lines: Array = scout.get("lines", [])
 	if scout.get("level", "") != "full" or scout_lines.size() < 2:
@@ -757,12 +792,78 @@ func _check_roadside_map_scout(app) -> String:
 	for line in scout_lines:
 		if not str(line) in app.world_map_detail_label.text:
 			return "The selected map stop omitted part of its full scout."
+	var city = app.world_map_nodes_layer
+	var load_deadline := Time.get_ticks_msec()+20000
+	while city.loading and Time.get_ticks_msec() < load_deadline:
+		await process_frame
+	if not city._active_city():
+		return "The motel scout requires the playable city."
+	# The bar and Punchline swap leases. Both have a direct public-road trip
+	# from the alley, with only the two frontage approaches on foot.
+	for stop in ["bar", "small_underground_casino"]:
+		var bus: Array = city.survey.route("back_alley", stop, "bus")
+		var direct: Array = city.survey.route("back_alley", stop, "taxi")
+		if direct.is_empty() or direct.front()[1] != "walk" or not direct.any(func(leg): return leg[1] == "taxi"):
+			return "Leaving the Back Alley by cab must start on foot and pick up on a public street."
+		if bus.size() < 3 or bus.front()[1] != "walk" or bus.back()[1] != "walk":
+			return "The bar bus must board and alight at public curbs."
+		if not bus.slice(1, -1).all(func(leg): return leg[1] == "bus"):
+			return "The bar bus must actually drive the street portion."
+		if not is_equal_approx(_door_to_door_distance(bus), _door_to_door_distance(direct)):
+			return "The bus took a detour on a directly served bar route."
+	if city.night_mix != 0.0 or city.snapshot.clock_minute_of_day != app.run_state.game_minute_of_day():
+		return "The city did not open in the starting daytime palette."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(7 * 60)
+	if not app.open_world_map() or not is_equal_approx(city.night_mix, 0.5):
+		return "Reopening travel at 19:00 did not pick up dusk from the run clock."
+	city.zoom_map(9)
+	city._settle_camera()
+	if not is_equal_approx(city.night_mix, 0.5):
+		return "Zooming in changed the dusk palette."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(6 * 60)
+	if not app.open_world_map() or city.night_mix != 1.0:
+		return "The city did not stay in its night palette across midnight."
+	city.zoom_map(-12)
+	city._settle_camera()
+	if city.night_mix != 1.0:
+		return "Zooming out changed the night palette."
+	# At the widest view the player can still pan to a stop. Another outward
+	# wheel notch must leave their inspection there.
+	city.begin_navigation_drag(city.size * 0.5)
+	city.update_navigation_drag(city.size * 0.45)
+	city.end_navigation_drag()
+	var inspected: Vector3 = city.center
+	city.zoom_map(-1)
+	city._settle_camera()
+	if not city.center.is_equal_approx(inspected):
+		return "Scrolling past the widest travel scale moved the player away from their stop."
+	app.close_world_map()
+	app.run_state.advance_game_clock_minutes(6 * 60)
+	if not app.open_world_map() or not is_equal_approx(city.night_mix, 0.5):
+		return "The city did not pick up dawn on the following day."
+	city.zoom_map(3)
+	app.close_world_map()
+	if not app.open_world_map() or not city.overview_active:
+		return "Reopening Travel kept the previous inspection crop."
+	if not city.street.previews.mesh or not city.street.current_legs.is_empty():
+		return "Browsing travel must preview the available routes without an active trip."
+	for id in city.nodes_by_id_cache:
+		var option: Dictionary = city.nodes_by_id_cache[id]
+		if city.route_options.has(id) != (id != app.run_state.current_world_node_id() and bool(option.get("travel_enabled",false))):
+			return "Route previews do not match the available travel choices."
+		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
+			return "The overview omitted a revealed stop: %s." % id
 	var path_query: Dictionary = app.world_route_path_query
 	var route: Dictionary = app._world_route_for_target(SCOUT_STOP)
 	app.run_state.bankroll += 1
 	app.run_state.advance_game_clock_minutes(1)
 	if not is_same(path_query, app.world_route_path_query) or app._world_route_for_target(SCOUT_STOP) != route:
 		return "Map path geometry changed with cash and clock."
+	app._refresh_world_map_overlay()
+	if city.snapshot.clock_minute_of_day != app.run_state.game_minute_of_day():
+		return "Cached travel routes left the city clock behind."
 	var canvas: PixelSceneCanvas = app.environment_canvas
 	var generation := canvas.environment_snapshot_render_generation
 	app.close_world_map()
@@ -849,8 +950,41 @@ func _travel(app) -> String:
 	var items_before := run.inventory.duplicate(true)
 	var count_before := run.environment_travel_count()
 	var clock_before := run.game_clock_minutes
-	if not app.open_world_map() or not app.select_world_map_node(DESTINATION):
+	if not app.open_world_map():
+		return "The world map did not open."
+	var city = app.world_map_nodes_layer
+	if city.allows_node_title(DESTINATION) or city.allows_node_title(run.current_world_node_id()) or not city.street.street_labels.is_empty():
+		return "Browsing the city revealed an unselected venue or route label."
+	if not app.select_world_map_node(DESTINATION):
 		return "The world map did not accept the quoted route."
+	var load_deadline := Time.get_ticks_msec()+20000
+	while city.loading and Time.get_ticks_msec() < load_deadline:
+		await process_frame
+	if not city._active_city() or city.street.path.point_count < 2:
+		return "The playable city did not connect the selected venue to the current entrance."
+	if not city.inspecting_venue or not city.has_venue_callout():
+		return "Choosing a city destination must start inspecting its building."
+	if not city.allows_node_title(DESTINATION) or city.allows_node_title(run.current_world_node_id()) or city.street.street_labels.is_empty():
+		return "City labels did not follow the selected destination and route."
+	var venue = city.buildings.leases[city.survey.venue(DESTINATION)]
+	if venue.material_overlay != null or not (venue.layers & city.buildings.SELECTION_LAYER) or city.buildings.faded.has(venue):
+		return "Selecting a destination must outline its solid building with its original materials."
+	var surveyed_height: float = city.survey.pin(DESTINATION).y
+	for point: Vector3 in city.selection_points:
+		surveyed_height = maxf(surveyed_height,point.y)
+	var roof: float = (venue.global_transform * venue.get_aabb()).end.y
+	if surveyed_height < roof-0.01:
+		return "The selected stop's framing data omits its roof."
+	var camera_focus: Vector3 = city.center
+	var camera_span: float = city.span
+	city.reset_navigation_view()
+	city._on_city_resize()
+	if not camera_focus.is_equal_approx(city.center) or not is_equal_approx(camera_span,city.span):
+		return "Refreshing the selected stop moved the player's map camera."
+	var origin_pin: Vector3 = city.survey.pin("back_alley")
+	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
+	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
+		return "The route does not meet the entrance of each seeded tenant."
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:

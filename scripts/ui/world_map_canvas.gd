@@ -164,7 +164,7 @@ func current_view_snapshot() -> Dictionary:
 		var node_id := str(node.get("id", ""))
 		if not node_is_in_view(node_id):
 			continue
-		var center := _normalized_position(JsonCoerceScript._copy_dict(node.get("position", {})))
+		var center := local_position_for_node(node_id)
 		var marker_rect := Rect2(center - ICON_SIZE * 0.5, ICON_SIZE)
 		markers.append({
 			"id": node_id,
@@ -247,6 +247,10 @@ func local_position_for_node(node_id: String) -> Vector2:
 	return node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
 
 
+func allows_node_title(_node_id: String) -> bool:
+	return true
+
+
 func local_visual_rect_for_node(node_id: String) -> Rect2:
 	_ensure_layout_cache()
 	if not node_screen_position_cache.has(node_id):
@@ -255,6 +259,8 @@ func local_visual_rect_for_node(node_id: String) -> Rect2:
 	var current := node_id == str(snapshot.get("current_node_id", ""))
 	var radius := MARKER_RADIUS + (13.0 if current else 5.0)
 	var visual_rect := Rect2(center - Vector2(radius, radius), Vector2(radius * 2.0, radius * 2.0))
+	if not allows_node_title(node_id):
+		return visual_rect
 	if current:
 		visual_rect = visual_rect.merge(_current_node_label_rect(center))
 	else:
@@ -559,24 +565,11 @@ func _draw_nodes() -> void:
 		if is_current:
 			color = Color("#5df2a2", 1.0)
 			fill = Color("#173927", 0.98)
-		if node_id == selected_id:
-			draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
+		_draw_stop_marker(pos, node, is_current, node_id == selected_id, color, fill, alpha)
 		if is_current:
-			_draw_current_node_ring(pos, radius)
-		draw_circle(pos, radius, fill)
-		draw_circle(pos, radius, color, false, 2.0)
-		if travel_enabled and not is_current:
-			draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
-		var texture := _texture_for_node(node)
-		if texture != null:
-			var icon_rect := Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE)
-			var tint := Color(1.0, 1.0, 1.0, 1.0 if is_current or travel_enabled else alpha)
-			draw_texture_rect(texture, icon_rect, false, tint)
-		else:
-			draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
-		if is_current:
-			_draw_current_node_pin(pos, node)
-		elif travel_target or node_id == selected_id:
+			if allows_node_title(node_id):
+				_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
+		elif (travel_target or node_id == selected_id) and allows_node_title(node_id):
 			_draw_destination_node_label(pos, node, color)
 		if travel_target:
 			var status_color := Color("#5df2a2", alpha)
@@ -590,6 +583,29 @@ func _draw_nodes() -> void:
 			var delivery_color := Color("#5df2a2") if delivered else Color("#f27fb3")
 			draw_arc(pos, radius + 8.0, 0.0, TAU, 4, delivery_color, 3.0)
 			draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, radius + 24.0), str(node.get("delivery_marker_label", "DROP")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, delivery_color)
+
+
+func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
+		color: Color, fill: Color, alpha: float) -> void:
+	var radius := MARKER_RADIUS
+	var travel_enabled := bool(node.get("travel_enabled", false))
+	if selected:
+		draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
+	if is_current:
+		_draw_current_node_ring(pos, radius)
+	draw_circle(pos, radius, fill)
+	draw_circle(pos, radius, color, false, 2.0)
+	if travel_enabled and not is_current:
+		draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
+	var texture := _texture_for_node(node)
+	if texture != null:
+		var icon_rect := Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE)
+		var tint := Color(1.0, 1.0, 1.0, 1.0 if is_current or travel_enabled else alpha)
+		draw_texture_rect(texture, icon_rect, false, tint)
+	else:
+		draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
+	if is_current:
+		_draw_current_node_pin(pos)
 
 
 func _draw_current_node_ring(pos: Vector2, radius: float) -> void:
@@ -643,12 +659,11 @@ func _destination_node_label(node: Dictionary) -> String:
 	return str(node.get("label", node.get("display_name", str(node.get("id", "")).replace("_", " ").capitalize()))).strip_edges()
 
 
-func _draw_current_node_pin(pos: Vector2, node: Dictionary) -> void:
+func _draw_current_node_pin(pos: Vector2) -> void:
 	var pin_tip := pos + Vector2(0.0, MARKER_RADIUS + 15.0)
 	draw_line(pos + Vector2(-5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
 	draw_line(pos + Vector2(5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
 	draw_circle(pin_tip, 3.0, CURRENT_MARKER_CORE)
-	_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
 
 
 func _draw_current_node_label(pos: Vector2, node_label: String) -> void:
