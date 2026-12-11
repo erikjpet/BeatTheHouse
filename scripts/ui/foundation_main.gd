@@ -9965,11 +9965,11 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	previous_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
 	travel_run.current_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
 	var expected_home_node_id := str(choice_data.get("expected_active_home_node_id", "")).strip_edges()
-	# Midnight rebuilds the departing room's membership. Ordinary native trips
-	# already own an unpublished candidate, so run that boundary before the
-	# worker builds the destination. Offered rides still validate on arrival
-	# time before submitting their transaction.
-	var defer_midnight_clock := detached_install and not web_atomic_travel \
+	# Midnight rebuilds the departing room's membership. Run that boundary on
+	# the detached candidate before building the destination, using the worker
+	# on native and the staged membership rebuild on Web. Offered rides still
+	# validate arrival time before submitting their transaction.
+	var defer_midnight_clock := detached_install and not require_immediate_result \
 		and expected_home_node_id.is_empty() and expected_offer_target_id.is_empty() \
 		and travel_run.game_minute_of_day() + travel_minutes >= EnvironmentHours.MINUTES_PER_DAY
 	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(travel_minutes)
@@ -10017,15 +10017,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 				"route_risk": route_risk,
 			}, _should_use_atomic_web_travel_transition())
 		var offered_ride := not expected_home_node_id.is_empty() or not expected_offer_target_id.is_empty()
+		var staged_clock_minutes := travel_minutes if defer_midnight_clock else 0
 		if _should_use_atomic_web_travel_transition():
 			if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 				_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			_player_map_travel_staged = true
-			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move, offered_ride)
+			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback,
+				local_casino_room_move, offered_ride, route, staged_clock_minutes)
 			return {"ok": true, "preparing": true}
-		var worker_clock_minutes := travel_minutes if defer_midnight_clock else 0
 		var prepare := _prepare_native_travel_with_modules.bind(generator, travel_run, target_id,
-			local_casino_room_move, route, worker_clock_minutes)
+			local_casino_room_move, route, staged_clock_minutes)
 		_player_map_travel_thread = Thread.new()
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
@@ -10034,7 +10035,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
 		_player_map_travel_thread = null
-		var clock_failure := _prepare_native_travel_clock(travel_run, route, worker_clock_minutes)
+		var clock_failure: Dictionary = _prepare_detached_travel_clock.call(travel_run, route, staged_clock_minutes)
 		if not clock_failure.is_empty():
 			if not caller_owns_lifecycle_rollback:
 				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
@@ -10052,7 +10053,9 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	return finish.call(install_result)
 
 
-func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, local_casino_room_move: bool, offered_ride: bool) -> void:
+func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable,
+		lifecycle_rollback: Dictionary, local_casino_room_move: bool, offered_ride: bool,
+		route: Dictionary, staged_clock_minutes: int) -> void:
 	var travel_generator := generator
 	var frame_boundary := get_tree().process_frame
 	await frame_boundary
@@ -10063,11 +10066,14 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 		await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
-	var result: Dictionary
-	if local_casino_room_move:
-		result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
-	else:
-		result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
+	var result := await _prepare_detached_travel_clock(candidate, route, staged_clock_minutes, frame_boundary)
+	if not _player_map_travel_staged or not is_inside_tree():
+		return
+	if result.is_empty():
+		if local_casino_room_move:
+			result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
+		else:
+			result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	# Give the last preparation step its own draw before publishing the trip.
@@ -10091,10 +10097,10 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	return paths
 
 
-func _prepare_native_travel_clock(candidate: RunState, route: Dictionary, minutes: int) -> Dictionary:
+func _prepare_detached_travel_clock(candidate: RunState, route: Dictionary, minutes: int, frame_boundary: Signal = Signal()) -> Dictionary:
 	if minutes <= 0:
 		return {}
-	var clock_result := candidate.advance_game_clock_minutes(minutes)
+	var clock_result := await candidate.advance_game_clock_minutes_in_steps(minutes, frame_boundary)
 	if not bool(clock_result.get("ok", false)):
 		var errors := JsonCoerceScript._copy_array(clock_result.get("errors", []))
 		var reason := str(errors[0]) if not errors.is_empty() else "Travel time could not advance safely."
@@ -10105,7 +10111,7 @@ func _prepare_native_travel_clock(candidate: RunState, route: Dictionary, minute
 
 func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candidate: RunState, target_id: String,
 		local_move: bool, route: Dictionary, worker_clock_minutes: int) -> Dictionary:
-	var clock_failure := _prepare_native_travel_clock(candidate, route, worker_clock_minutes)
+	var clock_failure: Dictionary = _prepare_detached_travel_clock.call(candidate, route, worker_clock_minutes)
 	if not clock_failure.is_empty():
 		return clock_failure
 	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id) if local_move \

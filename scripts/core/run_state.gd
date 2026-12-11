@@ -975,6 +975,10 @@ func clock_display_text(include_day: bool = true) -> String:
 
 
 func advance_game_clock_minutes(amount: int) -> Dictionary:
+	return advance_game_clock_minutes_in_steps.call(amount)
+
+
+func advance_game_clock_minutes_in_steps(amount: int, frame_boundary: Signal = Signal()) -> Dictionary:
 	if amount <= 0 or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
 	var previous_minutes := game_clock_minutes
@@ -1008,7 +1012,9 @@ func advance_game_clock_minutes(amount: int) -> Dictionary:
 		_advance_grand_casino_staff_day_rollovers(previous_day, next_day)
 		_advance_home_day_rollovers(previous_day, next_day)
 	if clock_membership_will_change and not current_environment.is_empty():
-		var membership := prepare_current_environment_object_membership_for_publication()
+		if not frame_boundary.is_null():
+			await frame_boundary
+		var membership := await prepare_current_environment_membership_in_steps(false, frame_boundary)
 		if not bool(membership.get("ok", false)):
 			restore_runtime_rollback(rollback_run)
 			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
