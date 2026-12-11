@@ -378,7 +378,8 @@ var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
 var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
-var _abandoned_cabinet_art_path := ""
+var _abandoned_cabinet_art_paths: Array[String] = []
+var _scratch_cabinet_entry_art: Array = []
 var _cabinet_loading_overlay: CenterContainer
 var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
@@ -1995,7 +1996,7 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], _game_display_name(clean_game_id))
 		if not script_prewarm_terminal_results.has(module_path):
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, load_paths, _game_display_name(clean_game_id))
-	if from_room_input and clean_game_id == "scratch_tickets" and not _should_stage_cabinet_open() \
+	if from_room_input and clean_game_id == "scratch_tickets" \
 			and _cabinet_is_available(clean_game_id, object_id):
 		var scratch_module: GameModule = game_module_cache.get(clean_game_id)
 		if scratch_module == null:
@@ -2089,6 +2090,20 @@ func _advance_cabinet_open() -> void:
 	# eventual cabinet refresh so the room can draw between them.
 	var step := int(opening["step"])
 	var load_paths: Array = opening["load_paths"]
+	if step < load_paths.size() and not _should_stage_cabinet_open():
+		var module_path: String = load_paths.back()
+		if script_prewarm_thread != null:
+			if script_prewarm_thread.is_alive():
+				return
+			_join_active_script_prewarm_worker()
+		if not ResourceLoader.has_cached(module_path) and not script_prewarm_terminal_results.has(module_path):
+			var pending_requests := game_module_script_prewarm_requests
+			pending_requests.erase(module_path)
+			game_module_script_prewarm_requests = {module_path: true}
+			_start_next_script_prewarm_worker()
+			game_module_script_prewarm_requests.merge(pending_requests)
+			return
+		step = load_paths.size() - 1
 	while step < load_paths.size():
 		var path: String = load_paths[step]
 		var already_loaded := ResourceLoader.has_cached(path)
@@ -2115,7 +2130,9 @@ func _advance_cabinet_open() -> void:
 	if not _room_action_authority_available() or _guard_player_input_route(false, object_id, false):
 		return
 	if _cabinet_is_available(game_id, object_id):
-		_enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)))
+		_scratch_cabinet_entry_art = opening.get("art_resources", [])
+		if not _enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0))):
+			_scratch_cabinet_entry_art.clear()
 
 
 func _cold_scratch_cabinet_art_paths(game: GameModule) -> PackedStringArray:
@@ -2127,31 +2144,30 @@ func _cold_scratch_cabinet_art_paths(game: GameModule) -> PackedStringArray:
 
 
 func _advance_scratch_cabinet_art(opening: Dictionary) -> bool:
-	if not _abandoned_cabinet_art_path.is_empty():
+	if not _abandoned_cabinet_art_paths.is_empty():
 		return false
 	if not opening.has("art_paths"):
 		var game := _game_module_for_id("scratch_tickets")
 		opening["art_paths"] = _cold_scratch_cabinet_art_paths(game) if game != null else PackedStringArray()
 		opening["art_cursor"] = 0
 		opening["art_resources"] = []
+		var requested: Array[String] = []
+		opening["art_requested"] = requested
+		if not _should_stage_cabinet_open():
+			for path: String in opening["art_paths"]:
+				if ResourceLoader.load_threaded_request(path) == OK:
+					requested.append(path)
+			return requested.is_empty()
+	if not _should_stage_cabinet_open():
+		var requested: Array[String] = opening["art_requested"]
+		_collect_cabinet_art(requested, opening["art_resources"])
+		return requested.is_empty()
 	var paths: PackedStringArray = opening["art_paths"]
 	var cursor := int(opening["art_cursor"])
 	if cursor >= paths.size():
 		return true
 	var path := paths[cursor]
-	var loaded: Resource
-	if _should_stage_cabinet_open():
-		loaded = ResourceLoader.load(path) if ResourceLoader.exists(path) else null
-	elif bool(opening.get("art_requested", false)):
-		var status := ResourceLoader.load_threaded_get_status(path)
-		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return false
-		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			loaded = ResourceLoader.load_threaded_get(path)
-		opening.erase("art_requested")
-	elif ResourceLoader.load_threaded_request(path) == OK:
-		opening["art_requested"] = true
-		return false
+	var loaded := ResourceLoader.load(path) if ResourceLoader.exists(path) else null
 	if loaded != null:
 		opening["art_resources"].append(loaded)
 	opening["art_cursor"] = cursor + 1
@@ -2165,19 +2181,25 @@ func _cabinet_is_available(game_id: String, object_id: String) -> bool:
 
 
 func _poll_abandoned_cabinet_art() -> void:
-	if _abandoned_cabinet_art_path.is_empty():
-		return
-	var status := ResourceLoader.load_threaded_get_status(_abandoned_cabinet_art_path)
-	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		return
-	if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		ResourceLoader.load_threaded_get(_abandoned_cabinet_art_path)
-	_abandoned_cabinet_art_path = ""
+	if not _abandoned_cabinet_art_paths.is_empty():
+		_collect_cabinet_art(_abandoned_cabinet_art_paths, [])
+
+
+func _collect_cabinet_art(requested: Array[String], resources: Array) -> void:
+	for index in range(requested.size() - 1, -1, -1):
+		var path := requested[index]
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			var loaded := ResourceLoader.load_threaded_get(path)
+			if loaded != null:
+				resources.append(loaded)
+		requested.remove_at(index)
 
 
 func _clear_cabinet_open() -> void:
-	if bool(_pending_cabinet_open.get("art_requested", false)):
-		_abandoned_cabinet_art_path = _pending_cabinet_open["art_paths"][int(_pending_cabinet_open["art_cursor"])]
+	_abandoned_cabinet_art_paths.append_array(_pending_cabinet_open.get("art_requested", []))
 	if not _pending_cabinet_open.is_empty() and run_state == _pending_cabinet_open["run"] \
 			and is_same(run_state.current_environment, _pending_cabinet_open["environment"]):
 		environment_clock_epoch_offset_msec += int(_pending_cabinet_open["simulation_msec"]) - _environment_simulation_time_msec()
@@ -14867,6 +14889,8 @@ func _world_object_summary_text(object_data: Dictionary) -> String:
 
 func _set_current_screen(screen_id: String) -> void:
 	var previous_screen := current_screen
+	if previous_screen == SCREEN_GAME and screen_id != SCREEN_GAME:
+		_scratch_cabinet_entry_art.clear()
 	if previous_screen == SCREEN_FAILURE and screen_id != SCREEN_FAILURE and loss_closeout != null:
 		loss_closeout.reset()
 	if previous_screen == SCREEN_GAME and screen_id != SCREEN_GAME and run_state != null:
