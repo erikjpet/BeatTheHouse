@@ -44,6 +44,17 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# The static texture and the live illustration must coexist in placement mode.
+	var bar = environment_canvas.bar_interior
+	var initial_clock: float = bar.clock
+	var initial_moth: Vector2 = bar.moth_position
+	for frame in range(24):
+		await process_frame
+	if bar.atlas == null or bar.clock <= initial_clock or bar.moth_position == initial_moth:
+		push_error("Bar ambient motion stopped while its cached furniture was visible.")
+		quit(1)
+		return
+
 	var game_canvas: Control = GameSurfaceCanvasScript.new()
 	game_canvas.size = Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 	root.add_child(game_canvas)
