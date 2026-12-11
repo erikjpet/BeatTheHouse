@@ -642,6 +642,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_canvas.object_hovered.connect(host._on_environment_object_hovered)
 	host.environment_canvas.object_focused.connect(host._on_environment_object_focused)
 	host.environment_canvas.object_activated.connect(host._on_environment_object_activated)
+	host.environment_canvas.bar_bottles_dropped.connect(host._on_bar_bottles_dropped)
 	host.environment_canvas.view_geometry_changed.connect(host._on_environment_view_geometry_changed)
 	host.environment_canvas.developer_placement_lock_requested.connect(host._on_developer_placement_lock_requested)
 	host.environment_canvas.developer_placement_reset_requested.connect(host._on_developer_placement_reset_requested)

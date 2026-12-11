@@ -20393,6 +20393,19 @@ func _on_environment_object_activated(object_id: String) -> void:
 	activate_interactable_object(object_id, true)
 
 
+func _on_bar_bottles_dropped(count: int) -> void:
+	if run_state == null or _is_meta_session() or run_state.is_terminal():
+		return
+	if run_state.current_environment.get("archetype_id") != "bar" or _modal_contract_blocks_player_input():
+		return
+	if run_state.record_bar_bottle_drops(count) <= 0:
+		return
+	if not dev_game_test_mode:
+		_queue_environment_runtime_autosave()
+	# The signal arrives during a canvas update. Resolve Heat consequences after it.
+	call_deferred("_refresh")
+
+
 func _on_environment_view_geometry_changed() -> void:
 	_sync_coach_environment_anchor_geometry()
 

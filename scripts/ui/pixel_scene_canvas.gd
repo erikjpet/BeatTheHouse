@@ -9,6 +9,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 # developer placement overlay, but consumes sealed room geometry from core.
 
 signal object_hovered(object_id: String)
+signal bar_bottles_dropped(count: int)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
@@ -113,6 +114,8 @@ const C_POLICE_BLUE := Color("#1f64ff")
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
+const BAR_EDGE_PAN_ZONE := 0.05
+const BAR_EDGE_PAN_MAX_SPEED := 0.5 # Viewport widths per second.
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -222,6 +225,7 @@ var board_base_axes := Vector2.ONE
 var board_base_offset := Vector2.ZERO
 var bar_interior: BarInteriorArt
 var bar_pointer := BarInteriorArt.NO_POINTER
+var bar_edge_mouse_active := false
 var bar_pan_row: HBoxContainer
 var bar_pan_control: HSlider
 var bar_pan := 0.0
@@ -1786,7 +1790,7 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	bar_pan_control.custom_minimum_size.x = 80.0
 	bar_pan_control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_pan_control.scrollable = false
-	bar_pan_control.tooltip_text = "Look left or right across the Bar"
+	bar_pan_control.tooltip_text = "Look across the Bar. Move the mouse near either screen edge or use this slider."
 	bar_pan_control.accessibility_name = "Pan across the Bar"
 	bar_pan_control.value_changed.connect(_set_bar_pan)
 	bar_pan_row.add_child(bar_pan_control)
@@ -2425,8 +2429,12 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 
 
 func _gui_input(event: InputEvent) -> void:
-	if bar_interior != null and bar_interior.visible and event is InputEventMouseMotion:
-		bar_pointer = event.position
+	if bar_interior != null and bar_interior.visible:
+		if event is InputEventMouseMotion:
+			bar_pointer = event.position
+			bar_edge_mouse_active = event.device != InputEvent.DEVICE_ID_EMULATION
+		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+			bar_edge_mouse_active = false
 	# Placement owns ordinary room input, but its safe exit must remain usable so
 	# an author can leave the current room without first disabling the tool.
 	if _developer_placement_mode_active() and _handle_developer_placement_safe_exit_input(event):
@@ -4018,6 +4026,7 @@ func _process(delta: float) -> void:
 		if snapped_camera_changed or person_transit_changed:
 			view_geometry_changed.emit()
 		return
+	_advance_bar_edge_pan(delta)
 	var scaled_delta := maxf(0.0, delta) * drunk_time_scale
 	# Environment animation is presentation, not simulation. It remains alive
 	# while Pal freezes tutorial clocks and game progression.
@@ -4036,6 +4045,8 @@ func _process(delta: float) -> void:
 	var camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
 	if bar_interior != null and bar_interior.visible:
 		bar_interior.advance(scaled_delta, bar_pointer, camera_changed)
+	if camera_changed and not camera_focus_active and _bar_panorama_active() and bar_pointer != BarInteriorArt.NO_POINTER:
+		_set_hovered_object(object_id_at_local_position(bar_pointer))
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
 		if bar_interior != null and bar_interior.visible:
@@ -4097,6 +4108,10 @@ func _sync_bar_interior() -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
 		bar_interior = BarInteriorArt.new()
+		bar_interior.bottles_dropped.connect(func(count: int) -> void:
+			if not _developer_placement_mode_active():
+				bar_bottles_dropped.emit(count)
+		)
 		bar_interior.hide()
 		add_child(bar_interior)
 	if bar_interior != null and bar_interior.visible != use_bar_art:
@@ -4117,9 +4132,47 @@ func _bar_panorama_active() -> bool:
 	return bar_interior != null and bar_interior.visible and not _developer_placement_mode_active()
 
 
+func _bar_pan_span() -> float:
+	return maxf(0.0, room_board_size.x * board_base_axes.x - size.x)
+
+
 func _bar_pan_offset() -> float:
-	var room_width := room_board_size.x * board_base_axes.x
-	return (0.5 - bar_pan) * maxf(0.0, room_width - size.x)
+	return (0.5 - bar_pan) * _bar_pan_span()
+
+
+# The active strip is measured in screen space. Its speed rises exponentially
+# from zero at the inner boundary to full speed at the outermost pixel.
+static func _bar_edge_pan_speed(screen_fraction: float) -> float:
+	if screen_fraction < 0.0 or screen_fraction > 1.0:
+		return 0.0
+	var edge := minf(screen_fraction, 1.0 - screen_fraction)
+	if edge >= BAR_EDGE_PAN_ZONE:
+		return 0.0
+	var depth := 1.0 - edge / BAR_EDGE_PAN_ZONE
+	return (pow(2.0, 4.0 * depth) - 1.0) / 15.0 * signf(screen_fraction - 0.5)
+
+
+func _advance_bar_edge_pan(delta: float) -> void:
+	if not _bar_panorama_active() or bar_pointer == BarInteriorArt.NO_POINTER or not bar_edge_mouse_active:
+		return
+	# Inspection and room-focus games own their camera until the player backs out.
+	if not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:
+		return
+	var screen_width := get_viewport_rect().size.x
+	var span := _bar_pan_span()
+	if span <= 0.0 or screen_width <= 0.0:
+		return
+	var screen_pointer := get_global_transform_with_canvas() * bar_pointer
+	var speed := _bar_edge_pan_speed(screen_pointer.x / screen_width)
+	if is_zero_approx(speed) or get_viewport().gui_get_hovered_control() != self \
+			or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var next_pan := clampf(bar_pan + speed * BAR_EDGE_PAN_MAX_SPEED * size.x / span * minf(delta, CAMERA_MAX_SMOOTH_DELTA), 0.0, 1.0)
+	if next_pan == bar_pan:
+		return
+	_set_bar_pan(next_pan)
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
 
 
 func _set_bar_pan(value: float) -> void:

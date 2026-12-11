@@ -56,7 +56,8 @@ func _run() -> void:
 		return
 
 	environment_canvas.set_developer_slot_placement_mode(false)
-	if not _check_bar_door_exit(environment_canvas):
+	if not _check_bar_door_exit(environment_canvas) or not _check_bar_edge_pan() \
+			or not _check_bar_bottle_heat(environment_canvas):
 		quit(1)
 		return
 
@@ -385,5 +386,45 @@ func _check_bar_door_exit(canvas: Control) -> bool:
 	if not canvas._object_ids_at_local_position(canvas._board_to_local_position(doorway)).has("travel:leave") \
 			or canvas._object_ids_at_local_position(canvas._board_to_local_position(former_exit)).has("travel:leave"):
 		push_error("The Leave action was not attached to the Bar's illustrated doorway.")
+		return false
+	return true
+
+
+func _check_bar_edge_pan() -> bool:
+	var inner := PixelSceneCanvasScript._bar_edge_pan_speed(0.04)
+	var middle := PixelSceneCanvasScript._bar_edge_pan_speed(0.02)
+	var outer := PixelSceneCanvasScript._bar_edge_pan_speed(0.0)
+	if not is_zero_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.051)) \
+			or inner >= 0.0 or middle >= inner or outer >= middle \
+			or absf(outer - middle) <= absf(middle - inner) \
+			or not is_equal_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.98), -middle):
+		push_error("Bar edge panning did not start in the outer 5% or accelerate toward both edges.")
+		return false
+	return true
+
+
+func _check_bar_bottle_heat(canvas: Control) -> bool:
+	var run := RunState.new()
+	run.start_new("BAR-BOTTLE-HEAT")
+	run.current_environment = {"id": "bar", "archetype_id": "bar"}
+	run.drunk_level = 80
+	var art = canvas.bar_interior
+	canvas.bar_bottles_dropped.connect(run.record_bar_bottle_drops)
+	var before := run.suspicion_level()
+	# Bottle 1 can fall. A slow nudge does not tip it past the shelf edge.
+	art.bottle_speeds[1] = 0.1
+	art.update_bottles(0.02)
+	if run.suspicion_level() != before:
+		push_error("A bottle wobble added Heat.")
+		return false
+	for index in [1, 5]:
+		art.bottle_angles[index] = 0.45
+		art.bottle_speeds[index] = 2.0
+	art.update_bottles(0.02)
+	# Advancing through the fall, bounce and reset cannot charge the same drop again.
+	for frame in range(100):
+		art.update_bottles(0.03)
+	if run.suspicion_level() != before + 6:
+		push_error("Two falling bottles did not add exactly 3 Heat apiece.")
 		return false
 	return true

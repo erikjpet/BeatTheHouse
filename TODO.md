@@ -2,6 +2,10 @@
 
 ## Now
 
+- [x] Add 3 Heat each time a bottle falls from the Bar shelf.
+
+- [x] Accelerate Bar panning as the mouse approaches either edge of the screen, beginning in the outer 5%.
+
 - [x] Use the illustrated left doorway as the Leave object for the Bar.
 
 - [x] Cache the Bar’s fixed artwork and reuse the room projection across venues. The Corner Store measured 5 ms per idle frame before and after on the native comparison.

@@ -95,6 +95,7 @@ const LOCAL_RISK_DECAY_BY_DISTANCE := {
 	"remote": 95,
 }
 const LOCAL_HEAT_RETURN_DECAY_PERCENT := 10
+const BAR_BOTTLE_DROP_CUE := "bar_bottle_drop"
 const LOCAL_RISK_TURN_DECAY_INTERVAL := 2
 const ALCOHOL_MAX := 100
 const DRUNK_TIME_SCALE_MIN := 0.33
@@ -7100,6 +7101,13 @@ func clear_deferred_bankroll_zero_resolution() -> void:
 	defer_next_bankroll_zero_failure = false
 
 
+func record_bar_bottle_drops(count: int) -> int:
+	var applied := 0
+	for _bottle in range(count):
+		applied += add_suspicion(BAR_BOTTLE_DROP_CUE, 3)
+	return applied
+
+
 # Changes suspicion and records a behavior cue.
 func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior", revealed_meter: bool = false, context: Dictionary = {}, defer_bankroll_zero: bool = false) -> int:
 	var location_id := _suspicion_location_id_from_context(context)
@@ -7108,7 +7116,8 @@ func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior",
 	var base_level := suspicion_level()
 	if not location_id.is_empty():
 		base_level = int(levels.get(location_id, base_level if location_id == current_location_id or current_location_id.is_empty() else 0))
-	var adjusted_amount := amount if cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
+	var fixed_heat := cue_id == BAR_BOTTLE_DROP_CUE
+	var adjusted_amount := amount if fixed_heat or cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
 	if _consume_grand_casino_linda_look_away(adjusted_amount, context):
 		adjusted_amount = 0
 	var active_location := location_id.is_empty() or location_id == current_location_id or current_location_id.is_empty()
@@ -7138,7 +7147,7 @@ func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior",
 		"id": cue_id,
 		"amount": applied_amount,
 		"base_amount": amount,
-		"alcohol_heat_multiplier": alcohol_heat_multiplier() if amount > 0 else 1.0,
+		"alcohol_heat_multiplier": alcohol_heat_multiplier() if amount > 0 and not fixed_heat else 1.0,
 		"visibility": visibility,
 		"revealed_meter": revealed_meter,
 		"context": context.duplicate(true),

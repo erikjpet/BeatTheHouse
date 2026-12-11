@@ -2,6 +2,8 @@ extends Control
 ## Luke's Dive Bar illustration, fitted beneath the game's room objects.
 ## Fixed furnishings use an atlas. Animated parts draw at their original depths.
 
+signal bottles_dropped(count: int)
+
 const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
 const NO_POINTER := Vector2(-1000, -1000)
@@ -506,6 +508,7 @@ func update_bottles(delta: float) -> void:
 	var movement := mouse - previous_mouse
 	if mouse.x < -900.0 or previous_mouse.x < -900.0:
 		movement = Vector2.ZERO
+	var dropped := 0
 	for i in range(26):
 		if bottle_fall[i] >= 0.0:
 			bottle_fall[i] += delta
@@ -543,6 +546,7 @@ func update_bottles(delta: float) -> void:
 			var neighbor := i+direction
 			if (i%4==1 or i%7==3) and not bottle_blocked(i):
 				bottle_fall[i] = 0.0
+				dropped += 1
 				bottle_speeds[i] = direction*1.65
 			elif neighbor>=row*13 and neighbor<row*13+13 and bottle_fall[neighbor]<0.0:
 				bottle_speeds[neighbor] += direction*0.85
@@ -555,6 +559,8 @@ func update_bottles(delta: float) -> void:
 			if support<row*13 or support>=row*13+13 or bottle_fall[support]>=0.0:
 				bottle_lean[i] = 0.0
 	previous_mouse = mouse
+	if dropped > 0:
+		bottles_dropped.emit(dropped)
 
 
 func trace_letter(path: PackedVector2Array, color: Color, phase: float) -> void:
@@ -817,9 +823,10 @@ func draw_threshold_light(hinge: Vector2, jamb: Vector2, leaf_tip: Vector2, open
 		for j in range(bands):
 			var d0: float = reach*float(j)/float(bands)
 			var d1: float = reach*float(j+1)/float(bands)
-			if d0 >= minf(lengths[i],lengths[i+1]):
-				break
 			var e: float = minf(d1,minf(lengths[i],lengths[i+1]))
+			# A ray stopped at a band boundary has no remaining drawable area.
+			if e - d0 < 0.01:
+				break
 			var points := PackedVector2Array([origins[i]+directions[i]*d0,origins[i+1]+directions[i+1]*d0,origins[i+1]+directions[i+1]*e,origins[i]+directions[i]*e])
 			var u0: float = float(i)/float(count)
 			var u1: float = float(i+1)/float(count)
