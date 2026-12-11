@@ -1613,18 +1613,25 @@ func _publish_room_presentation_in_steps(frame_boundary: Signal = Signal()) -> D
 
 
 func _room_base_layout_without_projected_occupants() -> Dictionary:
-	var bindings := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("layout", {})).get("slot_bindings", {}))
-	var remove_ids: Array = []
-	for row_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})).get("rows", [])):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if str(row.get("source_kind", "")) != "scenario_projection":
+	var layout_value: Variant = current_environment.get("layout")
+	var manifest_value: Variant = current_environment.get("object_manifest")
+	if typeof(layout_value) != TYPE_DICTIONARY or typeof(manifest_value) != TYPE_DICTIONARY:
+		return {}
+	var binding_value: Variant = layout_value.get("slot_bindings")
+	var row_values: Variant = manifest_value.get("rows")
+	if typeof(binding_value) != TYPE_DICTIONARY or typeof(row_values) != TYPE_ARRAY:
+		return {}
+	var remove_ids: Array[String] = []
+	for row_value in row_values:
+		if typeof(row_value) != TYPE_DICTIONARY or str(row_value.get("source_kind", "")) != "scenario_projection":
 			continue
-		var id := str(row.get("presentation_object_id", row.get("object_id", row.get("instance_object_id", ""))))
-		if bindings.has(id):
+		var id := str(row_value.get("presentation_object_id", row_value.get("object_id", row_value.get("instance_object_id", ""))))
+		if binding_value.has(id):
 			remove_ids.append(id)
 	if remove_ids.is_empty():
 		return {}
-	var layout := JsonCoerceScript._copy_dict(current_environment.get("layout", {}))
+	var layout: Dictionary = layout_value.duplicate(true)
+	var bindings: Dictionary = layout.get("slot_bindings", {})
 	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
 	var overflow := JsonCoerceScript._copy_array(layout.get("slot_overflow_ids", []))
 	for id in remove_ids:

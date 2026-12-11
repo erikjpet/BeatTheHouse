@@ -785,10 +785,15 @@ static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> A
 	# Membership consumes only hooks/presence. Read opaque paid-machine buffers
 	# in place; copying their complete ledgers here repeats on every room proof.
 	var states: Dictionary = environment_data.get("game_states", {}) if typeof(environment_data.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var rows := active_object_manifest_rows(environment_data)
+	var rows: Array
 	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
-		if not hooks.has(game_id) or JsonCoerceScript._copy_dict(states.get(game_id, {})).is_empty():
+		if not hooks.has(game_id):
 			continue
+		var state: Variant = states.get(game_id)
+		if typeof(state) != TYPE_DICTIONARY or state.is_empty():
+			continue
+		if rows.is_empty():
+			rows = active_object_manifest_rows(environment_data)
 		var action_id := "game_hook:%s:%s" % [game_id, hooks[game_id]]
 		var reachable := false
 		for row_value in rows:
