@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Confirm which Town Map, Dive Bar, and Living Gas Station elements to keep from Luke’s first delivery, then prototype the selected artwork and effects in the live game.
+- [x] Prototype Luke’s wider Dive Bar interior in the playable Bar with prop hover effects, idle animation, and the existing object inspection flow. Verified the room pan, register hover, and Pull Tabs inspection in Godot.
 
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.
 

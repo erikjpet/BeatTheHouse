@@ -111,6 +111,7 @@ const C_SHADOW := VisualStyleScript.SHADOW
 const C_BLUE := VisualStyleScript.BLUE
 const C_POLICE_BLUE := Color("#1f64ff")
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
+const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -215,6 +216,10 @@ const SCENE_SPARKLES_GRAND_CASINO := [Vector2(132, 118), Vector2(728, 118), Vect
 const SCENE_SPARKLES_PAWN_SHOP := [Vector2(150, 84), Vector2(414, 118), Vector2(690, 154)]
 
 var environment_id: String = "corner_store"
+var bar_interior: BarInteriorArt
+var bar_pointer := BarInteriorArt.NO_POINTER
+var bar_pan_control: HSlider
+var bar_pan := 0.5
 var environment_name: String = "Corner Store"
 var suspicion_level: int = 0
 var drunk_level: int = 0
@@ -426,6 +431,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
+	mouse_exited.connect(func(): bar_pointer = BarInteriorArt.NO_POINTER)
 	_ensure_drunk_distortion_overlay()
 	_ensure_developer_placement_panel()
 
@@ -1759,6 +1765,19 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.toggle_mode = true
 	header.add_child(room_names_button)
 	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
+	bar_pan_control = HSlider.new()
+	bar_pan_control.min_value = 0.0
+	bar_pan_control.max_value = 1.0
+	bar_pan_control.step = 0.02
+	bar_pan_control.value = bar_pan
+	bar_pan_control.custom_minimum_size.x = 80.0
+	bar_pan_control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_pan_control.scrollable = false
+	bar_pan_control.tooltip_text = "Pan across the Bar. Center to see the whole room."
+	bar_pan_control.accessibility_name = "Pan across the Bar"
+	bar_pan_control.value_changed.connect(_set_bar_pan)
+	bar_pan_control.hide()
+	header.add_child(bar_pan_control)
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
 	_monitor_button.tooltip_text = "See how tickets, packs, bundles and boosters moved the global index over the last six game hours"
@@ -1827,6 +1846,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var visual_context: Dictionary = foundation_snapshot.get("visual_context", {}) if typeof(foundation_snapshot.get("visual_context", {})) == TYPE_DICTIONARY else {}
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
+	_sync_bar_interior()
 	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
 	if texture_scope_key.is_empty():
@@ -2382,6 +2402,8 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 
 
 func _gui_input(event: InputEvent) -> void:
+	if bar_interior != null and bar_interior.visible and event is InputEventMouseMotion:
+		bar_pointer = event.position
 	# Placement owns ordinary room input, but its safe exit must remain usable so
 	# an author can leave the current room without first disabling the tool.
 	if _developer_placement_mode_active() and _handle_developer_placement_safe_exit_input(event):
@@ -3989,8 +4011,12 @@ func _process(delta: float) -> void:
 	if camera_offset.distance_squared_to(target_camera_offset) <= CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON:
 		camera_offset = target_camera_offset
 	var camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
+	if bar_interior != null and bar_interior.visible:
+		bar_interior.advance(scaled_delta, BarInteriorArt.NO_POINTER if camera_changed else bar_pointer)
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
+		if bar_interior != null and bar_interior.visible:
+			bar_interior.moving_art.queue_redraw()
 	# Arrival/departure completion changes both the visible object rectangle and
 	# whether it can receive input. Guided interactions cache those live hit
 	# regions, so settling a person must publish geometry just like a camera move.
@@ -4044,13 +4070,56 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
+func _sync_bar_interior() -> void:
+	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
+	if bar_interior == null and use_bar_art:
+		bar_interior = BarInteriorArt.new()
+		add_child(bar_interior)
+	if bar_interior != null and bar_interior.visible != use_bar_art:
+		bar_interior.visible = use_bar_art
+		bar_pointer = BarInteriorArt.NO_POINTER
+		bar_pan = 0.5
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
+		bar_pan_control.visible = use_bar_art
+
+
+func _set_bar_pan(value: float) -> void:
+	if bar_pan == value:
+		return
+	bar_pan = value
+	# Deliberately moving the room view leaves an existing inspection in the
+	# same way as clicking empty floor. An object click can still focus anywhere.
+	if not selected_object_id.is_empty():
+		set_selected_object("", false)
+		object_focused.emit("")
+	_invalidate_camera_target()
+
+
+func _draw_room_margins(room_rect: Rect2) -> void:
+	var visible_room := room_rect.intersection(Rect2(Vector2.ZERO, size))
+	draw_rect(Rect2(0, 0, size.x, visible_room.position.y), C_DARK)
+	draw_rect(Rect2(0, visible_room.end.y, size.x, size.y - visible_room.end.y), C_DARK)
+	draw_rect(Rect2(0, visible_room.position.y, visible_room.position.x, visible_room.size.y), C_DARK)
+	draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
+
+
 # Selects the active venue drawing routine.
 func _draw() -> void:
 	selected_info_badge_hit_entries = []
-	draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+	var artist_bar := bar_interior != null and bar_interior.visible
+	if artist_bar:
+		var room_rect := _board_screen_rect(camera_offset, camera_zoom)
+		bar_interior.fit_room(room_rect)
+		_draw_room_margins(room_rect)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
-	_bg()
-	if use_external_background and background_texture != null:
+	if not artist_bar:
+		_bg()
+	if artist_bar:
+		pass
+	elif use_external_background and background_texture != null:
 		draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
 	else:
 		match environment_id:
@@ -5150,6 +5219,8 @@ func _draw_scene_life() -> void:
 			_draw_smoke_bands(66, 826, 86, C_CYAN, 0.018)
 			_draw_sparkles(SCENE_SPARKLES_PAWN_SHOP, C_YELLOW, 0.18)
 		"bar":
+			if bar_interior != null and bar_interior.visible:
+				return
 			_draw_sign_pulse(Rect2(616, 52, 122, 40), C_PINK, 0.22, 4.0)
 			_draw_sign_pulse(Rect2(596, 102, 172, 34), C_CYAN, 0.17, 5.4)
 			draw_circle(Vector2(642 + sin(flicker * 1.5) * 7.0, 222), 5, C_WHITE)
@@ -8437,6 +8508,11 @@ func _update_camera_target() -> void:
 		camera_focus_point = Vector2(0.5, 0.5)
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
+		if bar_interior != null and bar_interior.visible and not is_equal_approx(bar_pan, 0.5):
+			var screen_width := float(BOARD_SIZE.x) * _board_base_scale()
+			var pan_zoom := clampf(size.x / screen_width * 1.32, 1.32, 1.65)
+			target_camera_zoom = lerpf(1.0, pan_zoom, smoothstep(0.0, 0.16, absf(bar_pan - 0.5)))
+			target_camera_offset = _camera_offset_for_focus(Vector2(bar_pan, 0.5), target_camera_zoom)
 		return
 	var object_rect := _natural_model_rect_for_object(object_data)
 	var board_size := Vector2(BOARD_SIZE)
@@ -9555,7 +9631,10 @@ func _draw_room_foreground_occluders(behind_counter_objects: Array) -> void:
 func _draw_authored_counter_foregrounds() -> void:
 	_ensure_room_surface_draw_cache()
 	for counter_value in room_foreground_counters_cache:
-		_draw_counter_foreground_art(counter_value as Dictionary)
+		var counter := counter_value as Dictionary
+		if counter.get("foreground_art_id") == "bar_main_counter" and bar_interior != null and bar_interior.visible:
+			continue
+		_draw_counter_foreground_art(counter)
 
 
 func _draw_counter_foreground_art(counter: Dictionary) -> bool:
@@ -9583,6 +9662,10 @@ func _draw_counter_foreground_art(counter: Dictionary) -> bool:
 			draw_line(front.position, Vector2(front.end.x, front.position.y), C_PINK.darkened(0.30), 3.0)
 			draw_line(front.position + Vector2(8, front.size.y - 7), front.end - Vector2(8, 7), Color("#0e0c14"), 3.0)
 		"bar_main_counter":
+			if bar_interior != null and bar_interior.visible:
+				bar_interior.draw_counter_in_room(self)
+				_scale_canvas()
+				return true
 			draw_rect(front, Color("#3a1c16"))
 			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.12), 4.0)
 			for x in range(int(front.position.x) + 24, int(front.end.x), 80):
