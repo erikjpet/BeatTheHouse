@@ -6235,6 +6235,20 @@
           "foreground_art_id": "bar_main_counter"
         },
         {
+          "id": "bar_games_table",
+          "x0": 804,
+          "x1": 856,
+          "top_y": 330,
+          "front_y": 339
+        },
+        {
+          "id": "bar_card_table",
+          "x0": 635,
+          "x1": 755,
+          "top_y": 320,
+          "front_y": 340
+        },
+        {
           "id": "scenario_service_rail",
           "x0": 100,
           "x1": 800,
@@ -6524,8 +6538,8 @@
           "id": "fixed.random_game_1",
           "kind": "fixed",
           "pos": [
-            74.0,
-            178.0
+            830.0,
+            330.0
           ],
           "footprint_class": "surface_item",
           "physical_role": "Random game",
@@ -6533,19 +6547,19 @@
           "runtime_reserve": false,
           "reserve_reason": "",
           "hit_rect": [
-            38.0,
-            130.0,
+            794.0,
+            282.0,
             72.0,
             48.0
           ],
           "label_anchor": [
-            74.0,
-            142.0
+            830.0,
+            294.0
           ],
           "facing": "none",
           "priority": 10,
           "zone_id": "room",
-          "support_id": "bar_counter",
+          "support_id": "bar_games_table",
           "walk_lane_ids": [],
           "occupancy_required": false
         },
@@ -6611,8 +6625,8 @@
           "id": "fixed.numbers_book",
           "kind": "fixed",
           "pos": [
-            420.0,
-            92.0
+            694.0,
+            320.0
           ],
           "footprint_class": "surface_item",
           "physical_role": "Numbers book",
@@ -6622,19 +6636,19 @@
           "runtime_reserve": false,
           "reserve_reason": "",
           "hit_rect": [
-            384.0,
-            44.0,
+            658.0,
+            272.0,
             72.0,
             48.0
           ],
           "label_anchor": [
-            420.0,
-            38.0
+            694.0,
+            266.0
           ],
           "facing": "none",
           "priority": 50,
           "zone_id": "room",
-          "support_id": "bottle_rail",
+          "support_id": "bar_card_table",
           "walk_lane_ids": [],
           "occupancy_required": false
         },

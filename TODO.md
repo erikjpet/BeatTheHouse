@@ -2,7 +2,7 @@
 
 ## Now
 
-- [x] Prototype Luke’s wider Dive Bar interior in the playable Bar with prop hover effects, idle animation, and the existing object inspection flow. Verified the room pan, register hover, and Pull Tabs inspection in Godot.
+- [x] Prototype Luke’s Dive Bar as a room wider than the viewport. Verified fixed-height panning, playable fixtures on both sides, register hover, idle animation, and inspection of the right-side cabinet in Godot.
 
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.
 

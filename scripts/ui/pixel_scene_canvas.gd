@@ -112,6 +112,7 @@ const C_BLUE := VisualStyleScript.BLUE
 const C_POLICE_BLUE := Color("#1f64ff")
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
+const BAR_VISIBLE_WIDTH_FRACTION := 0.70
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -218,8 +219,9 @@ const SCENE_SPARKLES_PAWN_SHOP := [Vector2(150, 84), Vector2(414, 118), Vector2(
 var environment_id: String = "corner_store"
 var bar_interior: BarInteriorArt
 var bar_pointer := BarInteriorArt.NO_POINTER
+var bar_pan_row: HBoxContainer
 var bar_pan_control: HSlider
-var bar_pan := 0.5
+var bar_pan := 0.0
 var environment_name: String = "Corner Store"
 var suspicion_level: int = 0
 var drunk_level: int = 0
@@ -1765,6 +1767,10 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.toggle_mode = true
 	header.add_child(room_names_button)
 	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
+	bar_pan_row = HBoxContainer.new()
+	var pan_label := Label.new()
+	pan_label.text = "Pan"
+	bar_pan_row.add_child(pan_label)
 	bar_pan_control = HSlider.new()
 	bar_pan_control.min_value = 0.0
 	bar_pan_control.max_value = 1.0
@@ -1773,11 +1779,12 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	bar_pan_control.custom_minimum_size.x = 80.0
 	bar_pan_control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_pan_control.scrollable = false
-	bar_pan_control.tooltip_text = "Pan across the Bar. Center to see the whole room."
+	bar_pan_control.tooltip_text = "Look left or right across the Bar"
 	bar_pan_control.accessibility_name = "Pan across the Bar"
 	bar_pan_control.value_changed.connect(_set_bar_pan)
-	bar_pan_control.hide()
-	header.add_child(bar_pan_control)
+	bar_pan_row.add_child(bar_pan_control)
+	bar_pan_row.hide()
+	header.add_child(bar_pan_row)
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
 	_monitor_button.tooltip_text = "See how tickets, packs, bundles and boosters moved the global index over the last six game hours"
@@ -1790,6 +1797,8 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 func _sync_room_names_button() -> void:
 	if room_names_button != null:
 		room_names_button.visible = is_visible_in_tree() and room_guides_visible()
+	if bar_pan_row != null:
+		bar_pan_row.visible = is_visible_in_tree() and _bar_panorama_active()
 
 
 func _sync_ticket_monitor_access() -> void:
@@ -2339,10 +2348,11 @@ func current_view_snapshot() -> Dictionary:
 		"canvas_size": size,
 		"board_rect": _rect_to_snapshot(current_board_rect),
 		"target_board_rect": _rect_to_snapshot(target_board_rect),
-		"board_scale": _board_base_scale() * camera_zoom,
-		"target_board_scale": _board_base_scale() * target_camera_zoom,
+		"board_scale": _board_base_axes().y * camera_zoom,
+		"board_scale_axes": _board_base_axes() * camera_zoom,
+		"target_board_scale": _board_base_axes().y * target_camera_zoom,
 		"board_aspect_ratio": float(BOARD_SIZE.x) / float(BOARD_SIZE.y),
-		"preserves_aspect_ratio": true,
+		"preserves_aspect_ratio": is_equal_approx(_board_base_axes().x, _board_base_axes().y),
 		"small_screen_mode": small_screen_mode,
 		"minimum_environment_hit_size": SmallScreenPolicyScript.environment_hit_size(small_screen_mode),
 		"reserved_overlay_global_rect": reserved_overlay_global_rect,
@@ -4012,7 +4022,7 @@ func _process(delta: float) -> void:
 		camera_offset = target_camera_offset
 	var camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
 	if bar_interior != null and bar_interior.visible:
-		bar_interior.advance(scaled_delta, BarInteriorArt.NO_POINTER if camera_changed else bar_pointer)
+		bar_interior.advance(scaled_delta, bar_pointer, camera_changed)
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
 		if bar_interior != null and bar_interior.visible:
@@ -4074,14 +4084,19 @@ func _sync_bar_interior() -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
 		bar_interior = BarInteriorArt.new()
+		bar_interior.hide()
 		add_child(bar_interior)
 	if bar_interior != null and bar_interior.visible != use_bar_art:
 		bar_interior.visible = use_bar_art
 		bar_pointer = BarInteriorArt.NO_POINTER
-		bar_pan = 0.5
+		bar_pan = 0.0
+		_invalidate_camera_target()
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
-		bar_pan_control.visible = use_bar_art
+
+
+func _bar_panorama_active() -> bool:
+	return bar_interior != null and bar_interior.visible and not _developer_placement_mode_active()
 
 
 func _set_bar_pan(value: float) -> void:
@@ -4343,9 +4358,9 @@ func _cache_scenario_presentation() -> void:
 
 # Maps all drawings to a stable low-resolution art board.
 func _scale_canvas() -> void:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * camera_zoom
-	draw_set_transform(_board_base_offset(base_scale) + camera_offset, 0.0, Vector2(scale, scale))
+	draw_set_transform(_board_base_offset(base_scale) + camera_offset, 0.0, scale)
 
 
 func _board_base_scale() -> float:
@@ -4355,7 +4370,16 @@ func _board_base_scale() -> float:
 	return minf(size.x / board_size.x, size.y / board_size.y)
 
 
-func _board_base_offset(scale: float) -> Vector2:
+func _board_base_axes() -> Vector2:
+	if not _bar_panorama_active() or size.x <= 0.0 or size.y <= 0.0:
+		return Vector2.ONE * _board_base_scale()
+	var room_height_scale := size.y / float(BOARD_SIZE.y)
+	var art_width_scale := room_height_scale * float(BOARD_SIZE.y) * BarInteriorArt.ART_SIZE.aspect() / float(BOARD_SIZE.x)
+	var min_pan_width_scale := size.x / (float(BOARD_SIZE.x) * BAR_VISIBLE_WIDTH_FRACTION)
+	return Vector2(maxf(art_width_scale, min_pan_width_scale), room_height_scale)
+
+
+func _board_base_offset(scale: Vector2) -> Vector2:
 	var scaled_board := Vector2(BOARD_SIZE) * scale
 	return Vector2(
 		(size.x - scaled_board.x) * 0.5,
@@ -4364,7 +4388,7 @@ func _board_base_offset(scale: float) -> Vector2:
 
 
 func _board_screen_rect(offset: Vector2, zoom: float) -> Rect2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
 	return Rect2(_board_base_offset(base_scale) + offset, Vector2(BOARD_SIZE) * scale)
 
@@ -5355,7 +5379,7 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	head.position += head_shift
 	var body := Rect2(pos + Vector2(-17, -46) * scale_value, Vector2(34, 44) * scale_value)
 	if id == "cabinet_clerk":
-		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, Vector2.ONE * _board_base_scale() * camera_zoom * scale_value)
+		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, _board_base_axes() * camera_zoom * scale_value)
 		draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
 		for x in [-13, 3]:
 			draw_rect(Rect2(x,-22,10,21), Color("#383445"))
@@ -6330,9 +6354,9 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var object_type := str(object_data.get("type", "item"))
 	var interaction_type := str(object_data.get("interaction_type", object_type))
 	if reveal != Transform2D.IDENTITY:
-		var base_scale := _board_base_scale()
+		var base_scale := _board_base_axes()
 		var scale := base_scale * camera_zoom
-		var board_transform := Transform2D(0.0, Vector2(scale, scale), 0.0, _board_base_offset(base_scale) + camera_offset)
+		var board_transform := Transform2D(0.0, scale, 0.0, _board_base_offset(base_scale) + camera_offset)
 		draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
@@ -8443,9 +8467,9 @@ func _object_info_width(object_type: String) -> float:
 
 
 func _visible_board_rect() -> Rect2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * camera_zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
 		return Rect2(Vector2.ZERO, Vector2(BOARD_SIZE))
 	var offset := _board_base_offset(base_scale) + camera_offset
 	var visible := Rect2(-offset / scale, size / scale)
@@ -8508,11 +8532,9 @@ func _update_camera_target() -> void:
 		camera_focus_point = Vector2(0.5, 0.5)
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
-		if bar_interior != null and bar_interior.visible and not is_equal_approx(bar_pan, 0.5):
-			var screen_width := float(BOARD_SIZE.x) * _board_base_scale()
-			var pan_zoom := clampf(size.x / screen_width * 1.32, 1.32, 1.65)
-			target_camera_zoom = lerpf(1.0, pan_zoom, smoothstep(0.0, 0.16, absf(bar_pan - 0.5)))
-			target_camera_offset = _camera_offset_for_focus(Vector2(bar_pan, 0.5), target_camera_zoom)
+		if _bar_panorama_active():
+			var room_width := float(BOARD_SIZE.x) * _board_base_axes().x
+			target_camera_offset.x = (0.5 - bar_pan) * maxf(0.0, room_width - size.x)
 		return
 	var object_rect := _natural_model_rect_for_object(object_data)
 	var board_size := Vector2(BOARD_SIZE)
@@ -8531,7 +8553,7 @@ func _camera_offset_for_focus(focus_point: Vector2, zoom: float) -> Vector2:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return Vector2.ZERO
 	var board_size := Vector2(BOARD_SIZE)
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var base_offset := _board_base_offset(base_scale)
 	var scale := base_scale * zoom
 	var scaled_board_size := board_size * scale
@@ -8555,7 +8577,7 @@ func _camera_offset_with_reserved_overlay_clearance(object_data: Dictionary, obj
 	var reserved_local_rect := _reserved_overlay_local_rect()
 	if reserved_local_rect.size.x <= 0.0 or reserved_local_rect.size.y <= 0.0:
 		return fallback_offset
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
 	var base_offset := _board_base_offset(base_scale)
 	var fallback_composition := _focus_composition_local_rect_for_camera(object_data, object_rect, zoom, fallback_offset).grow(CONVERSATION_OVERLAY_CLEARANCE)
@@ -8617,7 +8639,7 @@ func _camera_axis_offset_with_reserved_space(canvas_length: float, scaled_length
 
 
 func _focus_composition_local_rect_for_camera(object_data: Dictionary, object_rect: Rect2, zoom: float, camera_offset_value: Vector2) -> Rect2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
 	var base_offset := _board_base_offset(base_scale)
 	var object_local_rect := Rect2(base_offset + camera_offset_value + object_rect.position * scale, object_rect.size * scale)
@@ -8686,26 +8708,26 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 
 
 func _visible_board_rect_for_camera(offset: Vector2, zoom: float) -> Rect2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
 		return Rect2(Vector2.ZERO, Vector2(BOARD_SIZE))
 	var visible := Rect2(-(_board_base_offset(base_scale) + offset) / scale, size / scale)
 	return visible.intersection(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)))
 
 
 func _raw_visible_board_size_for_zoom(zoom: float) -> Vector2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
 		return Vector2(BOARD_SIZE)
 	return size / scale
 
 
 func _camera_offset_for_visible_board_position(visible_position: Vector2, zoom: float) -> Vector2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * zoom
-	if scale <= 0.0:
+	if scale.x <= 0.0 or scale.y <= 0.0:
 		return Vector2.ZERO
 	var board_size := Vector2(BOARD_SIZE)
 	var base_offset := _board_base_offset(base_scale)
@@ -8804,22 +8826,22 @@ func _activate_object_at_local_position(local_position: Vector2) -> void:
 func _local_to_board_position(local_position: Vector2) -> Vector2:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return Vector2.ZERO
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * camera_zoom
-	if scale <= 0.0:
+	if scale.x <= 0.0 or scale.y <= 0.0:
 		return Vector2.ZERO
 	var offset := _board_base_offset(base_scale) + camera_offset
 	return (local_position - offset) / scale
 
 
 func _board_to_local_position(board_position: Vector2) -> Vector2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * camera_zoom
 	return _board_base_offset(base_scale) + camera_offset + board_position * scale
 
 
 func _board_rect_to_local_rect(board_rect: Rect2) -> Rect2:
-	var base_scale := _board_base_scale()
+	var base_scale := _board_base_axes()
 	var scale := base_scale * camera_zoom
 	return Rect2(_board_base_offset(base_scale) + camera_offset + board_rect.position * scale, board_rect.size * scale)
 

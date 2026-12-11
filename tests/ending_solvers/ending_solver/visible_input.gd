@@ -1197,7 +1197,7 @@ func _room_selected_actions(canvas: Control) -> Array:
 	var board_scale_value: Variant = snapshot.get("board_scale", null)
 	if typeof(board_scale_value) not in [TYPE_INT, TYPE_FLOAT] or float(board_scale_value) <= 0.0:
 		return []
-	var board_scale := float(board_scale_value)
+	var board_scale: Vector2 = snapshot.get("board_scale_axes", Vector2.ONE * float(board_scale_value))
 	var result: Array = []
 	var actions := _array(selected.get("actions", []))
 	for index in range(actions.size()):

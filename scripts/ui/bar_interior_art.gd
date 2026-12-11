@@ -74,9 +74,13 @@ func fit_room(room_rect: Rect2) -> void:
 	scale = room_rect.size / ART_SIZE
 
 
-func advance(delta: float, local_pointer: Vector2) -> void:
+func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 	var art_pointer := (local_pointer - position) / scale
 	mouse = art_pointer - ART_ORIGIN if Rect2(Vector2.ZERO, ART_SIZE).has_point(art_pointer) else NO_POINTER
+	# Hover follows the moving room. Keep camera motion out of the prop physics.
+	if camera_moving:
+		previous_mouse = mouse
+		stool_mouse = mouse
 	delta = clampf(delta, 0.0, 0.05)
 	exit_open = lerpf(exit_open, 1.0 if is_exit_door(mouse) else 0.0, 1.0 - exp(-9.0 * delta))
 	clock += delta
