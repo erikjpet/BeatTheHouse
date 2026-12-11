@@ -1,6 +1,7 @@
 class_name ScenarioSequenceSchema
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 # Data-only contract for authored room sequences. Runtime state is normalized by
@@ -83,12 +84,13 @@ const MATERIAL_PATH_FINGERPRINT_ENTRY_OVERHEAD_BYTES := 128
 const MAX_BRANCHES_PER_PHASE := 8
 const MAX_OBJECTIVES := 8
 const MAX_STEPS_PER_OBJECTIVE := 8
-const SUCCESSFUL_VALIDATION_MEMO_VERSION := 3
 const SUCCESSFUL_VALIDATION_MEMO_MAX_ENTRIES := 256
+const SUCCESSFUL_VALIDATION_MEMO_MAX_BYTES := 2 * 1024 * 1024
 
 static var _successful_validation_memo: Dictionary = {}
-static var _successful_validation_memo_order: Array[String] = []
+static var _successful_validation_memo_order: Array[PackedByteArray] = []
 static var _successful_validation_memo_hits := 0
+static var _successful_validation_memo_bytes := 0
 static var _successful_validation_full_runs := 0
 static var _successful_validation_memo_evictions := 0
 const MAX_LOCAL_FIELDS := 32
@@ -119,16 +121,21 @@ static func is_sequence(definition: Dictionary) -> bool:
 static func validate_definition(definition: Dictionary, operation_registry: Variant = null, target_inventory: Dictionary = {}) -> Array:
 	if operation_registry == null:
 		operation_registry = DefaultOperationRegistryScript
-	var memo_key := _successful_validation_memo_key(definition, target_inventory, operation_registry)
-	if _successful_validation_memo.has(memo_key):
-		_successful_validation_memo_hits += 1
-		return []
-	_successful_validation_full_runs += 1
+	var memo_input := [definition, target_inventory]
+	var memo_key := PackedByteArray()
+	if OS.get_thread_caller_id() == OS.get_main_thread_id() and is_same(operation_registry, DefaultOperationRegistryScript):
+		memo_key = var_to_bytes(memo_input)
+		if memo_key.size() > PureValueMemo.MAX_INPUT_BYTES:
+			memo_key = PackedByteArray()
+		if not memo_key.is_empty() and _successful_validation_memo.get(memo_key) == memo_input:
+			_successful_validation_memo_hits += 1
+			return []
+		_successful_validation_full_runs += 1
 	var errors: Array = []
 	var scenario_id := str(definition.get("id", "")).strip_edges()
 	var authored := sequence(definition)
 	if authored.is_empty():
-		_remember_successful_validation(memo_key)
+		_remember_successful_validation(memo_key, memo_input)
 		return errors
 	var label := "scenario %s sequence" % scenario_id
 	_append_unknown_keys(label, authored, ALLOWED_SEQUENCE_KEYS, errors)
@@ -156,114 +163,31 @@ static func validate_definition(definition: Dictionary, operation_registry: Vari
 	if authored_signature != calculated_signature:
 		errors.append("%s sequence_signature mismatch (authored %s, calculated %s)." % [label, authored_signature, calculated_signature])
 	if errors.is_empty():
-		_remember_successful_validation(memo_key)
+		_remember_successful_validation(memo_key, memo_input)
 	return errors
 
 
-static func _successful_validation_memo_key(definition: Dictionary, target_inventory: Dictionary, operation_registry: Variant) -> String:
-	# Loaded JSON and generated overlays have deterministic insertion order. Keep
-	# the authored definition raw rather than recursively sorting it on this path.
-	# Runtime inventories also contain unrelated room objects. Validation can only
-	# observe whether this definition's declared targets and exact event-bridge
-	# choices are authorized, so key that small projection instead of forcing an
-	# identical static phase/aftermath proof for every random room population.
-	var memo_definition := definition.duplicate(false)
-	memo_definition.erase("__scenario_sequence_runtime_validated")
-	memo_definition.erase("__scenario_sequence_catalog_resolved")
-	# JSON erases Variant distinctions (for example StringName/String and packed/
-	# ordinary arrays). The validator observes those types, so a successful proof
-	# must use their native typed representation, not a lossy JSON identity.
-	var memo_bytes := var_to_bytes({
-		"memo_version": SUCCESSFUL_VALIDATION_MEMO_VERSION,
-		"definition": memo_definition,
-		"target_inventory": _validation_authority_memo_projection(definition, target_inventory),
-		"operation_registry": _operation_registry_memo_identity(operation_registry),
-	})
-	# Native serialization rejects cycles/depth overflow. Never turn a failed
-	# encoding into one shared positive-result cache entry.
-	if memo_bytes.is_empty():
-		return ""
-	var digest := HashingContext.new()
-	digest.start(HashingContext.HASH_SHA256)
-	digest.update(memo_bytes)
-	return digest.finish().hex_encode()
-
-
-static func _validation_authority_memo_projection(definition: Dictionary, target_inventory: Dictionary) -> Dictionary:
-	if target_inventory.is_empty():
-		return {}
-	var authored := sequence(definition)
-	var declared := _dict(authored.get("declared_targets", {}))
-	var result := {"inventory_provided": true}
-	for collection_key in ["scene_objects", "interactions", "actors", "services", "games", "routes", "anchors", "zones"]:
-		var available: Dictionary = {}
-		for identity_value in JsonCoerceScript._unique_string_array(target_inventory.get(collection_key, [])):
-			available[str(identity_value)] = true
-		var presence: Dictionary = {}
-		for identity_value in JsonCoerceScript._unique_string_array(declared.get(collection_key, [])):
-			var identity := str(identity_value)
-			presence[identity] = available.has(identity)
-		result[collection_key] = presence
-	var event_choices := _dict(target_inventory.get("event_choices", {}))
-	var bridge_authority: Dictionary = {}
-	var graph := _dict(authored.get("phase_graph", {}))
-	for phase_value in _array(graph.get("phases", [])):
-		var phase := _dict(phase_value)
-		for operation_value in _array(phase.get("interaction_ops", [])):
-			var operation := _dict(operation_value)
-			var interaction := _dict(operation.get("interaction", {}))
-			for action_value in _array(interaction.get("available_actions", operation.get("available_actions", []))):
-				_append_event_bridge_memo_authority(_dict(action_value), event_choices, bridge_authority)
-	for subscription_value in _array(authored.get("fact_subscriptions", [])):
-		_append_event_bridge_memo_authority(_dict(subscription_value), event_choices, bridge_authority)
-	result["event_bridge_authority"] = bridge_authority
-	return result
-
-
-static func _append_event_bridge_memo_authority(source: Dictionary, event_choices: Dictionary, authority: Dictionary) -> void:
-	if str(source.get("handler", "")) != "event_bridge":
+static func _remember_successful_validation(memo_key: PackedByteArray, input: Array) -> void:
+	if memo_key.is_empty():
 		return
-	var inputs := _dict(source.get("inputs", {}))
-	var event_id := str(inputs.get("event_id", ""))
-	var resolution_id := str(inputs.get("resolution_id", ""))
-	authority["%s::%s" % [event_id, resolution_id]] = _array(event_choices.get(event_id, [])).has(resolution_id)
-
-
-static func _operation_registry_memo_identity(operation_registry: Variant) -> Dictionary:
-	var identity := {
-		"variant_type": typeof(operation_registry),
-		"instance_id": 0,
-		"resource_path": "",
-		"registered_operations": {},
-		"registered_handlers": {},
-	}
-	if typeof(operation_registry) != TYPE_OBJECT or operation_registry == null:
-		return identity
-	var registry_object := operation_registry as Object
-	identity["instance_id"] = registry_object.get_instance_id()
-	if operation_registry is Resource:
-		identity["resource_path"] = str((operation_registry as Resource).resource_path)
-	if operation_registry.has_method("registered_operations"):
-		identity["registered_operations"] = _dict(operation_registry.call("registered_operations")).duplicate(true)
-	if operation_registry.has_method("registered_handlers"):
-		identity["registered_handlers"] = _dict(operation_registry.call("registered_handlers")).duplicate(true)
-	return identity
-
-
-static func _remember_successful_validation(memo_key: String) -> void:
-	if memo_key.is_empty() or _successful_validation_memo.has(memo_key):
+	var detached: Variant = bytes_to_var(memo_key)
+	if detached != input:
 		return
-	while _successful_validation_memo_order.size() >= SUCCESSFUL_VALIDATION_MEMO_MAX_ENTRIES:
-		var evicted_key := str(_successful_validation_memo_order.pop_front())
-		_successful_validation_memo.erase(evicted_key)
+	while _successful_validation_memo_order.size() >= SUCCESSFUL_VALIDATION_MEMO_MAX_ENTRIES \
+			or _successful_validation_memo_bytes + memo_key.size() > SUCCESSFUL_VALIDATION_MEMO_MAX_BYTES:
+		var oldest: PackedByteArray = _successful_validation_memo_order.pop_front()
+		_successful_validation_memo_bytes -= oldest.size()
+		_successful_validation_memo.erase(oldest)
 		_successful_validation_memo_evictions += 1
-	_successful_validation_memo[memo_key] = true
+	_successful_validation_memo_bytes += memo_key.size()
+	_successful_validation_memo[memo_key] = detached
 	_successful_validation_memo_order.append(memo_key)
 
 
 static func _clear_successful_validation_memo_for_tests() -> void:
 	_successful_validation_memo.clear()
 	_successful_validation_memo_order.clear()
+	_successful_validation_memo_bytes = 0
 	_successful_validation_memo_hits = 0
 	_successful_validation_full_runs = 0
 	_successful_validation_memo_evictions = 0
@@ -354,6 +278,10 @@ static func phase(definition: Dictionary, phase_id: String) -> Dictionary:
 # calculated signature and the authored signature so renaming cannot hide a
 # complete-sequence duplicate.
 static func normalized_signature(definition: Dictionary) -> Dictionary:
+	return PureValueMemo.get_value(&"normalized_signature", definition, normalized_signature_uncached.bind(definition))
+
+
+static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 	var authored := sequence(definition)
 	if authored.is_empty():
 		return {}

@@ -637,7 +637,7 @@ static func _object_manifest_join_errors(environment: Dictionary) -> Array:
 
 
 static func _object_manifest_join_proof(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:
-	return RoomPresentationPublicationScript._object_manifest_join_proof(environment, require_renderer_proofs)
+	return RoomPresentationPublicationScript.validate(environment, require_renderer_proofs)
 
 
 static func _manifest_layout_correlation_errors(manifest_rows: Array, bindings: Dictionary) -> Array:

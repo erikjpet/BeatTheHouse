@@ -1,6 +1,7 @@
 class_name EnvironmentSemanticInventory
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const OperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 const BaseSemanticRecordsScript := preload("res://scripts/core/environment_base_semantic_records.gd")
@@ -1009,7 +1010,11 @@ static func _sealed(kind: String, environment_id: String, layer_id: String, guar
 
 
 static func _digest(inventory: Dictionary) -> String:
-	var body := inventory.duplicate(true)
+	return PureValueMemo.get_value(&"digest", inventory, _digest_uncached.bind(inventory))
+
+
+static func _digest_uncached(inventory: Dictionary) -> String:
+	var body := inventory.duplicate(false)
 	body.erase("digest")
 	return JSON.stringify(_canonical(body)).sha256_text()
 

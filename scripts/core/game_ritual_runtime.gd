@@ -1,6 +1,7 @@
 class_name GameRitualRuntime
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 # Neutral action-boundary executor for validated game_ritual/1 definitions.
@@ -291,6 +292,10 @@ static func canonical_json(value: Variant) -> String:
 # sorts dictionary keys itself; avoid rebuilding that graph in GDScript first.
 # Preserve the historical coercion for non-string keys and unsupported values.
 static func canonical_json_native(value: Variant) -> String:
+	return PureValueMemo.get_value(&"canonical_json_native", value, canonical_json_native_uncached.bind(value))
+
+
+static func canonical_json_native_uncached(value: Variant) -> String:
 	var pending: Array = [value]
 	while not pending.is_empty():
 		var item: Variant = pending.pop_back()
@@ -339,6 +344,10 @@ static func _canonical_json_value(value: Variant) -> Variant:
 
 
 static func canonical_fingerprint(value: Variant) -> String:
+	return PureValueMemo.get_value(&"canonical_fingerprint", value, canonical_fingerprint_uncached.bind(value))
+
+
+static func canonical_fingerprint_uncached(value: Variant) -> String:
 	return canonical_json(value).sha256_text()
 
 

@@ -1,6 +1,7 @@
 class_name EnvironmentSlotBinder
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
@@ -254,6 +255,30 @@ static func validate_base_layout_authority(
 	current_records: Array = [],
 	allow_unbound_records: bool = false,
 	validation_context: Dictionary = {}
+) -> Dictionary:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, validation_context)
+	# Only the surface lookup observes mutable placement authority. Resolve that
+	# dependency first so edits to authored geometry automatically invalidate the proof.
+	var context := validation_context
+	if not context.get("surface_map") is Dictionary:
+		context = validation_context.duplicate(false)
+		context["surface_map"] = EnvironmentPlacementScript.surface_map(environment)
+	var authority_inputs := {}
+	for key in ["id", "world_node_id", "archetype_id", "current_layer_id", "layer_id", "kind",
+			"layout", "object_manifest", "game_ids", "event_ids", "service_ids", "lender_hooks", "item_offers"]:
+		if environment.has(key):
+			authority_inputs[key] = environment[key]
+	return PureValueMemo.get_value(&"base_layout_authority",
+		[authority_inputs, current_records, allow_unbound_records, context],
+		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context))
+
+
+static func _validate_base_layout_authority_uncached(
+	environment: Dictionary,
+	current_records: Array,
+	allow_unbound_records: bool,
+	validation_context: Dictionary
 ) -> Dictionary:
 	var errors: Array = []
 	var layout_value: Variant = environment.get("layout")
@@ -1209,6 +1234,10 @@ static func _scenario_semantic_is_abstract(stable_id: String, semantic: Dictiona
 
 
 static func slot_map_digest(surface_map: Dictionary) -> String:
+	return PureValueMemo.get_value(&"slot_map_digest", surface_map, slot_map_digest_uncached.bind(surface_map))
+
+
+static func slot_map_digest_uncached(surface_map: Dictionary) -> String:
 	return JSON.stringify({
 		"schema_version": int(surface_map.get("slot_schema_version", 0)),
 		"map_id": str(surface_map.get("id", "")),
@@ -1430,6 +1459,10 @@ static func _warn_missing_family_slot(scope: String, identity: String, slot_fami
 
 
 static func binding_digest(bindings: Dictionary) -> String:
+	return PureValueMemo.get_value(&"binding_digest", bindings, binding_digest_uncached.bind(bindings))
+
+
+static func binding_digest_uncached(bindings: Dictionary) -> String:
 	var canonical: Array = []
 	var identities := bindings.keys()
 	identities.sort()

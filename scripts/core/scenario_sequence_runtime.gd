@@ -4,6 +4,7 @@ extends RefCounted
 # Authoritative data-driven scenario state machine: normalization, command
 # preparation/application, fact queues, phase transitions, and terminal cleanup.
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const OperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
@@ -2181,6 +2182,10 @@ static func _without_ingress(value: Dictionary) -> Dictionary:
 
 
 static func _fingerprint(value: Variant) -> String:
+	return PureValueMemo.get_value(&"scenario_fingerprint", value, _fingerprint_uncached.bind(value))
+
+
+static func _fingerprint_uncached(value: Variant) -> String:
 	return JSON.stringify(_canonical_variant(value)).sha256_text()
 
 

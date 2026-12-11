@@ -1,6 +1,7 @@
 class_name EnvironmentInstance
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 # One deterministic generated location regardless of venue type. It combines
@@ -911,7 +912,11 @@ static func _grounding_signature(
 		"active_entries": active_entries,
 		"layout_source": layout_source,
 	}
-	return JSON.stringify(signature_source).sha256_text()
+	return PureValueMemo.get_value(&"grounding_signature", signature_source, _hash_grounding_inputs.bind(signature_source))
+
+
+static func _hash_grounding_inputs(value: Dictionary) -> String:
+	return JSON.stringify(value).sha256_text()
 
 
 static func _build_name(archetype: Dictionary, rng: RngStream) -> String:

@@ -3,6 +3,7 @@ extends RefCounted
 # A runtime-only, detached publication of a successfully committed room. Never
 # retains a mutable input/output alias. At action boundaries its accepted proof
 # can be reused only for exactly equal authority inputs; getters never validate.
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const EnvironmentInstanceScript := preload("res://scripts/core/environment_instance.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
@@ -405,10 +406,6 @@ static func _has_opaque_reference(value: Variant, depth: int = 0) -> bool:
 
 
 static func validate(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:
-	return _object_manifest_join_proof(environment, require_renderer_proofs)
-
-
-static func _object_manifest_join_proof(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:
 	var errors: Array = []
 	var manifest := _dict(environment.get("object_manifest", {}))
 	var manifest_rows := _array(manifest.get("rows", []))
@@ -421,6 +418,23 @@ static func _object_manifest_join_proof(environment: Dictionary, require_rendere
 		if _array(layout_authority.get("errors", [])).is_empty():
 			errors.append("Object slot authority is invalid.")
 		return {"ok": false, "layout_authority": {}, "errors": errors}
+	var scenario_proof_inputs := {}
+	for key in ["scenario_layout_authority", "scenario_layout_authority_digest", "scenario_layout_audit", "scenario_render_snapshot"]:
+		if environment.has(key):
+			scenario_proof_inputs[key] = environment[key]
+	scenario_proof_inputs["scenario_sequence_projection"] = {
+		"semantic_state": _dict(environment.get("scenario_sequence_projection", {})).get("semantic_state", {}),
+	}
+	# Manifest membership and placement are live queries above. The verified
+	# inputs to the join contain every field used by the pure correlation.
+	return PureValueMemo.get_value(&"room_publication",
+		[manifest_rows, layout_authority, errors, scenario_proof_inputs, require_renderer_proofs],
+		_join_verified_layout.bind(manifest_rows, layout_authority, errors, scenario_proof_inputs, require_renderer_proofs))
+
+
+static func _join_verified_layout(manifest_rows: Array, layout_authority: Dictionary, manifest_errors: Array,
+		scenario_proof_inputs: Dictionary, require_renderer_proofs: bool) -> Dictionary:
+	var errors := manifest_errors.duplicate()
 	var base_rows: Array = []
 	var scenario_rows: Array = []
 	for row_value in manifest_rows:
@@ -434,7 +448,7 @@ static func _object_manifest_join_proof(environment: Dictionary, require_rendere
 		_dict(layout_authority.get("slot_bindings", {}))
 	))
 	if not scenario_rows.is_empty():
-		var scenario_authority_result := _validated_manifest_scenario_authority(environment, require_renderer_proofs)
+		var scenario_authority_result := _validated_manifest_scenario_authority(scenario_proof_inputs, require_renderer_proofs)
 		errors.append_array(_array(scenario_authority_result.get("errors", [])))
 		if bool(scenario_authority_result.get("ok", false)):
 			errors.append_array(_manifest_layout_correlation_errors(
