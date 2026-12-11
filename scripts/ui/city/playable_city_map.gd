@@ -26,6 +26,73 @@ var venue_symbols := {}
 
 const MODEL := "res://assets/city/night_city.glb"
 const SCENE_REGISTRATION_BUDGET_USEC := 4000
+
+class CompatibilityWarmup extends SubViewport:
+	var sample := MeshInstance3D.new()
+	var instanced := MultiMeshInstance3D.new()
+	var outline := ColorRect.new()
+	var street_label := Label3D.new()
+	var materials: Array[Material] = []
+	var step := 0
+
+	func prepare(lighting: Environment, antialiasing: Viewport.MSAA, variants: Array[Material], outline_material: Material) -> void:
+		size = Vector2i(4, 4)
+		world_3d = World3D.new()
+		world_3d.environment = lighting
+		msaa_3d = antialiasing
+		materials = variants
+		# Same vertex and lighting paths as the city; a tiny viewport keeps
+		# this work to shader preparation without drawing the full street grid.
+		var camera_node := Camera3D.new()
+		camera_node.position.z = 4.0
+		add_child(camera_node)
+		camera_node.current = true
+		add_child(DirectionalLight3D.new())
+		var geometry := BoxMesh.new()
+		sample.mesh = geometry
+		add_child(sample)
+		var mesh_instances := MultiMesh.new()
+		mesh_instances.transform_format = MultiMesh.TRANSFORM_3D
+		mesh_instances.mesh = geometry
+		mesh_instances.instance_count = 1
+		mesh_instances.set_instance_transform(0, Transform3D.IDENTITY)
+		instanced.multimesh = mesh_instances
+		instanced.hide()
+		add_child(instanced)
+		outline.size = Vector2(size)
+		outline.material = outline_material
+		outline.hide()
+		add_child(outline)
+		street_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		street_label.font_size = 21
+		street_label.outline_size = 5
+		street_label.pixel_size = 0.105
+		street_label.text = "Street"
+		street_label.hide()
+		add_child(street_label)
+		render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+
+	func draw_next_variant() -> bool:
+		if step < materials.size():
+			sample.material_override = materials[step]
+		elif step == materials.size():
+			sample.hide()
+			instanced.material_override = materials[0]
+			instanced.show()
+		elif step == materials.size() + 1:
+			instanced.hide()
+			street_label.show()
+		elif step == materials.size() + 2:
+			street_label.hide()
+			outline.show()
+		else:
+			return false
+		step += 1
+		render_target_update_mode = SubViewport.UPDATE_ONCE
+		return true
+
+
+var _compatibility_warmup: CompatibilityWarmup
 var survey := Survey.new()
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
@@ -138,6 +205,15 @@ func _ready() -> void:
 	city_view.add_child(rider)
 	rider.hide()
 	resized.connect(_on_city_resize)
+	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var paint := StandardMaterial3D.new()
+		var locator := ShaderMaterial.new()
+		locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
+		var variants: Array[Material] = [Palette.surface(paint), Palette.surface(paint, 0.1),
+			paint, street.neon, street.occluded, locator]
+		_compatibility_warmup = CompatibilityWarmup.new()
+		_compatibility_warmup.prepare(env, city_view.msaa_3d, variants, stroke)
+		add_child(_compatibility_warmup)
 
 func _light_city(clock_minutes: float) -> void:
 	var amount := Palette.night_mix(clock_minutes)
@@ -171,6 +247,10 @@ func set_map_snapshot(value: Dictionary) -> void:
 	_apply_snapshot()
 
 func _process(delta: float) -> void:
+	if _compatibility_warmup != null:
+		if not _compatibility_warmup.draw_next_variant():
+			_compatibility_warmup.queue_free()
+			_compatibility_warmup = null
 	if loading and city == null:
 		var status := ResourceLoader.load_threaded_get_status(MODEL)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
@@ -181,7 +261,7 @@ func _process(delta: float) -> void:
 				loading = false
 		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			loading = false
-	elif city != null and not _city_ready:
+	elif city != null and not _city_ready and not preparing_city_shaders():
 		_advance_city_installation()
 	if not _active_city():
 		super(delta)
@@ -191,6 +271,11 @@ func _process(delta: float) -> void:
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
 		queue_redraw()
+
+
+func preparing_city_shaders() -> bool:
+	return _compatibility_warmup != null
+
 
 func _exit_tree() -> void:
 	if is_instance_valid(city) and city.get_parent() == null:

@@ -1928,6 +1928,11 @@ func _advance_player_start_presentation() -> void:
 			_render_prepared_environment_overlays()
 			_prewarm_world_map_overlay_for_run()
 		5:
+			# Compatibility builds compile their city materials during the loading
+			# menu. Finish those draws before handing control to the first room.
+			if world_map_nodes_layer.has_method("preparing_city_shaders") and world_map_nodes_layer.preparing_city_shaders():
+				_player_start_presentation_stage = stage
+				return
 			start_screen.hide()
 			run_screen.show()
 			_finish_run_refresh_controls()
