@@ -226,7 +226,8 @@ func _check_frame_staged_autosave() -> String:
 	numbers.resize(RunSaveCodec.WEB_SAVE_SIGNED_ZERO_SCAN_BATCH * 2 + 1)
 	numbers.fill(31)
 	numbers[0] = -0.0
-	run.story_log.append({"type": "test", "numeric_probe_values": numbers})
+	var packed_values := PackedInt32Array([-5, 17])
+	run.story_log.append({"type": "test", "numeric_probe_values": numbers, "packed_probe_values": packed_values})
 	var snapshot := run.capture_autosave_projection()
 	var expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(run.to_save_snapshot_for_encoding()))
 	if not expected.get("ok", false):
@@ -242,6 +243,7 @@ func _check_frame_staged_autosave() -> String:
 	# A newer action may change both scalar and nested state before encoding.
 	run.bankroll += 19
 	numbers[0] = 17.0
+	packed_values[0] = 91
 	for _frame in range(128):
 		await process_frame
 		var result := service.poll_async_save()

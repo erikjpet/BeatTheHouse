@@ -16158,7 +16158,9 @@ func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
 	const DEFINITIONS := "seeded_scenario_definitions_by_node"
 	var definitions: Variant = living_world.get(DEFINITIONS)
 	living_world.erase(DEFINITIONS)
-	var detached: Dictionary = PersistentEnvironmentProjectionScript.owned(snapshot)
+	# Godot deep-copies the containers and gives packed values copy-on-write
+	# storage. Cached room projections remain shared immutable objects.
+	var detached := snapshot.duplicate(true)
 	if definitions != null:
 		detached["town_state"]["living_world"][DEFINITIONS] = definitions
 	return detached
