@@ -171,12 +171,16 @@ func set_map_snapshot(value: Dictionary) -> void:
 	_apply_snapshot()
 
 func _process(delta: float) -> void:
-	if loading and ResourceLoader.load_threaded_get_status(MODEL) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		loading = false
-		if ResourceLoader.load_threaded_get_status(MODEL) == ResourceLoader.THREAD_LOAD_LOADED:
+	if loading and city == null:
+		var status := ResourceLoader.load_threaded_get_status(MODEL)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			var resource := ResourceLoader.load_threaded_get(MODEL) as PackedScene
 			if resource:
 				city = resource.instantiate() as Node3D
+			if city == null:
+				loading = false
+		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			loading = false
 	elif city != null and not _city_ready:
 		_advance_city_installation()
 	if not _active_city():
@@ -239,6 +243,7 @@ func _finish_city_installation() -> void:
 		train_cars.append(car)
 	_move_train(0)
 	_city_ready = true
+	loading = false
 	city.show()
 	_on_city_resize()
 	_apply_snapshot()
