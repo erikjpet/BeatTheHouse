@@ -937,15 +937,18 @@ static func drain_sequence_event_requests(environment: Dictionary, definition: D
 # public drain fields; rerunning the full layout resolver here made every room
 # action validate identical geometry two additional times on the main thread.
 static func _commit_sequence_drain(environment: Dictionary, definition: Dictionary, result_value: Dictionary) -> Dictionary:
-	var result := result_value.duplicate(true)
-	if not bool(result.get("ok", false)):
-		return result
-	var next := JsonCoerceScript._copy_dict(result.get("state", {}))
+	if not bool(result_value.get("ok", false)):
+		return result_value
+	# Both drain APIs return a fresh result over an already normalized state.
+	# Preserve the separate playback result and the live room's owned state
+	# without deep-copying the entire result before replacing its state.
+	var result := result_value.duplicate(false)
+	var next := JsonCoerceScript._copy_dict(result_value.get("state", {}))
 	var current_projection := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_projection", {}))
 	var render_snapshot := JsonCoerceScript._copy_dict(environment.get("scenario_render_snapshot", {}))
 	if next.is_empty() or current_projection.is_empty() or render_snapshot.is_empty():
 		return _sequence_candidate_failure(environment, result, ["Scenario drain requires committed projection and renderer authority."])
-	var fresh_projection := SequenceRuntimeScript.public_projection(next, definition)
+	var fresh_projection := SequenceRuntimeScript.public_projection(next, definition, true)
 	if fresh_projection.is_empty():
 		return _sequence_candidate_failure(environment, result, ["Scenario drain produced no public projection."])
 	for stable_key in ["scenario_id", "node_id", "phase_id", "status", "boundary_serial", "objectives", "local_state", "resolved_outcomes", "last_feedback"]:

@@ -348,7 +348,10 @@ static func canonical_fingerprint(value: Variant) -> String:
 
 
 static func canonical_fingerprint_uncached(value: Variant) -> String:
-	return canonical_json(value).sha256_text()
+	# Long run and replay journals are often already JSON-shaped. Use the
+	# same canonical bytes without building a second graph of their entries.
+	# Non-JSON values retain the historical coercion in the encoder fallback.
+	return canonical_json_native_uncached(value).sha256_text()
 
 
 func _fresh_state() -> Dictionary:

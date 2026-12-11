@@ -18,19 +18,18 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	if source_bytes > byte_budget:
 		return null
 	var entry := new()
-	entry._source = owned(environment)
+	entry._source = environment.duplicate(true)
 	# The existing projector may reconcile its detached working envelope. Keep
 	# that graph separate from both the live room and the exact source receipt.
-	entry._projection = projector.call(owned(environment))
+	entry._projection = projector.call(environment.duplicate(true))
 	entry.retained_bytes = source_bytes + var_to_bytes(entry._projection).size()
 	if entry.retained_bytes > byte_budget:
 		# The working graph is detached and will not enter the cache. Encoding
 		# callers may consume it once instead of projecting this room again.
 		declined_projection["projection"] = entry._projection
 		return null
-	# Compile only plain container/scalar output. Dictionary.duplicate(true)
-	# owns that graph in native code, while packed mutable leaves need the
-	# original codec's explicit copying. Keep the same total cache budget.
+	# Retain only plain JSON-shaped encoded output. Opaque runtime values are
+	# never eligible for reuse from this cache.
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")
 	var encoded: Dictionary = codec._encode_value(entry._projection, {}, {}, true)
 	codec._compact_slot_game_states(encoded)
@@ -81,7 +80,11 @@ func matches(environment: Dictionary) -> bool:
 	# mutable aliases. A mismatch takes the original complete projection path.
 	if not (environment == _source):
 		return false
-	if not _source_receipt.is_empty() and var_to_bytes(environment) == _source_receipt:
+	var offered := var_to_bytes(environment)
+	# After the optional receipt has been evicted, regenerating it in native
+	# code is cheaper than visiting every stored field in the numeric walk.
+	var receipt := _source_receipt if not _source_receipt.is_empty() else var_to_bytes(_source)
+	if not offered.is_empty() and offered == receipt:
 		return true
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")
 	return codec._storage_numeric_refinement(environment, _source)
@@ -95,8 +98,7 @@ func release_source_receipt() -> int:
 
 
 func snapshot() -> Dictionary:
-	return owned(_projection)
-
+	return _projection.duplicate(true)
 
 func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
 	# Only the canonical non-mutating codec sees this immutable graph. Never
@@ -106,20 +108,3 @@ func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
 	if not _encoded_projection.is_empty():
 		return codec._register_encoded_environment_reference(_encoded_projection.duplicate(true), registry, fingerprints, str(_projection.get("id", "environment")))
 	return codec._encode_environment_reference(_projection, registry, fingerprints)
-
-
-static func owned(value: Variant) -> Variant:
-	match typeof(value):
-		TYPE_DICTIONARY:
-			var result: Dictionary = {}
-			for key in value:
-				result[key] = owned(value[key])
-			return result
-		TYPE_ARRAY:
-			var result: Array = []
-			for child in value:
-				result.append(owned(child))
-			return result
-		TYPE_PACKED_BYTE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_STRING_ARRAY, TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_COLOR_ARRAY, TYPE_PACKED_VECTOR4_ARRAY:
-			return value.duplicate()
-	return value

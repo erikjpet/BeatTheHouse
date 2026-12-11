@@ -2071,9 +2071,9 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	_sync_presented_bankroll_to_actual()
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_set_current_screen(SCREEN_GAME)
-	# This entry already has a refreshed room catalog and publishes the canvas
-	# below. Selecting its cabinet only needs to update focus on this frame.
-	focus_interactable_object(object_id, prepared_room_revision == 0)
+	# Entry publishes the game and room together after the model has settled.
+	# Record focus now so the departing room is not rendered again beforehand.
+	focus_interactable_object(object_id, false)
 	_clear_selected_game_action()
 	var result := current_game.enter(run_state, run_state.current_environment)
 	last_game_result = result.duplicate(true)

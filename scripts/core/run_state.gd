@@ -1613,18 +1613,25 @@ func _publish_room_presentation_in_steps(frame_boundary: Signal = Signal()) -> D
 
 
 func _room_base_layout_without_projected_occupants() -> Dictionary:
-	var bindings := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("layout", {})).get("slot_bindings", {}))
-	var remove_ids: Array = []
-	for row_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})).get("rows", [])):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if str(row.get("source_kind", "")) != "scenario_projection":
+	var layout_value: Variant = current_environment.get("layout")
+	var manifest_value: Variant = current_environment.get("object_manifest")
+	if typeof(layout_value) != TYPE_DICTIONARY or typeof(manifest_value) != TYPE_DICTIONARY:
+		return {}
+	var binding_value: Variant = layout_value.get("slot_bindings")
+	var row_values: Variant = manifest_value.get("rows")
+	if typeof(binding_value) != TYPE_DICTIONARY or typeof(row_values) != TYPE_ARRAY:
+		return {}
+	var remove_ids: Array[String] = []
+	for row_value in row_values:
+		if typeof(row_value) != TYPE_DICTIONARY or str(row_value.get("source_kind", "")) != "scenario_projection":
 			continue
-		var id := str(row.get("presentation_object_id", row.get("object_id", row.get("instance_object_id", ""))))
-		if bindings.has(id):
+		var id := str(row_value.get("presentation_object_id", row_value.get("object_id", row_value.get("instance_object_id", ""))))
+		if binding_value.has(id):
 			remove_ids.append(id)
 	if remove_ids.is_empty():
 		return {}
-	var layout := JsonCoerceScript._copy_dict(current_environment.get("layout", {}))
+	var layout: Dictionary = layout_value.duplicate(true)
+	var bindings: Dictionary = layout.get("slot_bindings", {})
 	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
 	var overflow := JsonCoerceScript._copy_array(layout.get("slot_overflow_ids", []))
 	for id in remove_ids:
@@ -5573,7 +5580,13 @@ func scenario_drain_transitions(reduced_motion: bool = false) -> Dictionary:
 		return {"ok": false, "inactive": true, "transitions": [], "errors": []}
 	var result := ScenarioEngineScript.drain_sequence_transitions(current_environment, definition, reduced_motion)
 	if bool(result.get("ok", false)) and not JsonCoerceScript._copy_array(result.get("transitions", [])).is_empty():
-		publish_room_presentation()
+		var updated: RefCounted
+		if _room_presentation_publication != null:
+			updated = _room_presentation_publication.with_drained_transitions(current_environment, ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
+		if updated == null:
+			publish_room_presentation()
+		else:
+			_room_presentation_publication = updated
 	return result
 
 
@@ -16158,7 +16171,9 @@ func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
 	const DEFINITIONS := "seeded_scenario_definitions_by_node"
 	var definitions: Variant = living_world.get(DEFINITIONS)
 	living_world.erase(DEFINITIONS)
-	var detached: Dictionary = PersistentEnvironmentProjectionScript.owned(snapshot)
+	# Godot deep-copies the containers and gives packed values copy-on-write
+	# storage. Cached room projections remain shared immutable objects.
+	var detached := snapshot.duplicate(true)
 	if definitions != null:
 		detached["town_state"]["living_world"][DEFINITIONS] = definitions
 	return detached

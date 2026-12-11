@@ -265,6 +265,8 @@ var _prewarm_active_sample_rate := 0
 var _prewarm_active_frame_count := 0
 var _prewarm_active_frame_cursor := 0
 var _prewarm_active_data := PackedByteArray()
+var _heat_gain_prewarm_thread: Thread
+var _pending_heat_gain_cues: Array[int] = []
 var _surface_sfx_manifest: Dictionary = {}
 var _prewarmed_surface_profiles: Dictionary = {}
 var _surface_cue_occurrences: Dictionary = {}
@@ -312,11 +314,23 @@ func _ready() -> void:
 	if not _running_headless():
 		set_process(false)
 		_ensure_players()
+		if _prewarm_event_override.has("heat_gain"):
+			_start_native_heat_gain_prewarm()
 		call_deferred("_begin_incremental_prewarm")
 
 
 func _process(_delta: float) -> void:
+	_poll_native_heat_gain_prewarm()
 	_process_prewarm_chunk()
+	if _heat_gain_prewarm_thread != null:
+		set_process(true)
+
+
+func _exit_tree() -> void:
+	if _heat_gain_prewarm_thread != null:
+		_heat_gain_prewarm_thread.wait_to_finish()
+		_heat_gain_prewarm_thread = null
+	_pending_heat_gain_cues.clear()
 
 
 func play_surface_cue(cue_id: String, context: Dictionary = {}, surface_state: Dictionary = {}, authority: Variant = null) -> void:
@@ -969,9 +983,44 @@ func money_feedback_audio_profile(amount: int) -> Dictionary:
 func play_heat_gain(applied_amount: int) -> void:
 	if applied_amount <= 0 or not audio_enabled or _running_headless():
 		return
+	if not _stream_cache.has("heat_gain") and _start_native_heat_gain_prewarm():
+		_pending_heat_gain_cues.append(applied_amount)
+		return
 	var profile := heat_gain_audio_profile(applied_amount)
 	_ensure_players()
 	_play("heat_gain", float(profile.get("volume_db", -15.0)), float(profile.get("pitch", 1.0)))
+
+
+func _start_native_heat_gain_prewarm() -> bool:
+	if OS.get_name() != "Windows" or not is_inside_tree() or _stream_cache.has("heat_gain"):
+		return false
+	if _heat_gain_prewarm_thread != null:
+		return true
+	var seconds := _event_seconds("heat_gain")
+	var rate := _event_sample_rate("heat_gain")
+	var frames := maxi(1, int(seconds * float(rate)))
+	var worker := Thread.new()
+	if worker.start(_synthesize_event_pcm.bind("heat_gain", seconds, rate, frames), Thread.PRIORITY_LOW) != OK:
+		return false
+	_heat_gain_prewarm_thread = worker
+	_remove_from_prewarm_queue("heat_gain")
+	if _prewarm_active_event_id == "heat_gain":
+		_clear_prewarm_event()
+	set_process(true)
+	return true
+
+
+func _poll_native_heat_gain_prewarm() -> void:
+	if _heat_gain_prewarm_thread == null or _heat_gain_prewarm_thread.is_alive():
+		return
+	var data: PackedByteArray = _heat_gain_prewarm_thread.wait_to_finish()
+	_heat_gain_prewarm_thread = null
+	var rate := _event_sample_rate("heat_gain")
+	_stream_cache["heat_gain"] = _audio_stream_from_pcm("heat_gain", rate, int(data.size() / PCM_BYTES_PER_FRAME), data)
+	var cues := _pending_heat_gain_cues
+	_pending_heat_gain_cues = []
+	for amount in cues:
+		play_heat_gain(amount)
 
 
 func heat_gain_audio_profile(applied_amount: int) -> Dictionary:
@@ -2044,7 +2093,8 @@ func _clear_prewarm_event() -> void:
 
 func _queue_prewarm_event(event_id: String) -> void:
 	var normalized := _normalized_event_id(event_id)
-	if _stream_cache.has(normalized) or _prewarm_queue.has(normalized):
+	if _stream_cache.has(normalized) or _prewarm_queue.has(normalized) \
+			or (normalized == "heat_gain" and _heat_gain_prewarm_thread != null):
 		return
 	_prewarm_queue.append(normalized)
 	if _prewarm_started and not _running_headless():
@@ -2097,13 +2147,17 @@ func _synthesized_event_stream(normalized: String) -> AudioStreamWAV:
 	var seconds := _event_seconds(normalized)
 	var sample_rate := _event_sample_rate(normalized)
 	var frames := maxi(1, int(seconds * float(sample_rate)))
+	var data := _synthesize_event_pcm(normalized, seconds, sample_rate, frames)
+	return _audio_stream_from_pcm(normalized, sample_rate, frames, data)
+
+
+func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, frames: int) -> PackedByteArray:
 	var data := PackedByteArray()
 	data.resize(frames * PCM_BYTES_PER_FRAME)
 	for i in range(frames):
 		var t := float(i) / float(sample_rate)
-		_write_i16(data, i * PCM_BYTES_PER_FRAME, _soft_limit(_event_sample(normalized, t, i, seconds)))
-	var stream := _audio_stream_from_pcm(normalized, sample_rate, frames, data)
-	return stream
+		_write_i16(data, i * PCM_BYTES_PER_FRAME, _soft_limit(_event_sample(event_id, t, i, seconds)))
+	return data
 
 
 func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
