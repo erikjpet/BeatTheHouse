@@ -14,6 +14,9 @@ var sal_machine: GameSurfaceCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
 var soft_focus := ColorRect.new()
+var _distortion_capture := BackBufferCopy.new()
+var _focused_distortion := DrunkDistortionOverlay.new()
+var _compositing_distortion := false
 var table_back := preload("res://scripts/ui/table_click.gd").new()
 var object_id := ""
 var progress := 0.0
@@ -33,6 +36,13 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 	soft_focus.hide()
 	add_child(soft_focus)
 	add_child(surface)
+	# Capture after the cabinet. The focus blur has already sampled the room
+	# underneath it, so an implicit screen copy would make the cabinet vanish.
+	_distortion_capture.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+	add_child(_distortion_capture)
+	_focused_distortion.name = "FocusedDrunkDistortionOverlay"
+	_focused_distortion.protected_rect_limit = DrunkDistortionOverlay.SHADER_RECT_CAPACITY
+	add_child(_focused_distortion)
 
 
 func install_sal_machine(machine: GameSurfaceCanvas) -> void:
@@ -92,6 +102,7 @@ func focus(id: String, reduced_motion: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_focused_distortion()
 	if not is_visible_in_tree() or not is_instance_valid(room) or not room.visible or room.room_observer.is_empty() or not room.observer_clock.is_valid(): return
 	var pose := preload("res://scripts/core/room_observer.gd").pose(room.room_observer, room.observer_clock.call())
 	if pose == last_pose: return
@@ -99,6 +110,32 @@ func _process(_delta: float) -> void:
 	# Gaze is gameplay information. Refresh its discrete changes even with reduced motion.
 	room.queue_redraw()
 	if surface.visible: surface.queue_redraw()
+
+
+func _update_focused_distortion() -> void:
+	if not is_instance_valid(room) or not is_instance_valid(surface):
+		return
+	var room_overlay := room.drunk_distortion_overlay
+	var cabinet_overlay := surface.drunk_distortion_overlay
+	if room_overlay == null or cabinet_overlay == null:
+		return
+	var use_combined := room.is_visible_in_tree() and surface.is_visible_in_tree() \
+			and room_overlay.is_distortion_requested() and cabinet_overlay.is_distortion_requested()
+	if use_combined != _compositing_distortion:
+		_compositing_distortion = use_combined
+		room_overlay.set_composited_by_stage(use_combined)
+		cabinet_overlay.set_composited_by_stage(use_combined)
+		_distortion_capture.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT if use_combined else BackBufferCopy.COPY_MODE_DISABLED
+		if not use_combined:
+			_focused_distortion.set_drunk_level(0)
+	if not use_combined:
+		return
+	_focused_distortion.set_drunk_level(cabinet_overlay.requested_drunk_level())
+	var protected: Array = []
+	var stage_inverse := _focused_distortion.get_global_transform().affine_inverse()
+	cabinet_overlay.append_protected_rects_in_space(protected, stage_inverse * cabinet_overlay.get_global_transform())
+	room_overlay.append_protected_rects_in_space(protected, stage_inverse * room_overlay.get_global_transform())
+	_focused_distortion.set_ui_protected_rects(protected)
 
 
 func _outside_cabinet_input(event: InputEvent) -> void:
@@ -135,6 +172,7 @@ func _notification(what: int) -> void:
 	if inspection != null: fit_child_in_rect(inspection, full)
 	fit_child_in_rect(room, full)
 	fit_child_in_rect(soft_focus, full)
+	fit_child_in_rect(_focused_distortion, full)
 	if is_instance_valid(table) and table.visible:
 		fit_child_in_rect(table, room._board_rect_to_local_rect(room._ticket_furniture_rect()))
 		_place_price_screen()

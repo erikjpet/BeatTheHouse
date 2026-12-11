@@ -278,13 +278,11 @@ it into Now.
 
 ## Later
 
-- Profile travel and saves with a long run in the single-thread Web export.
+- Profile travel, saves, and cold music transitions in the single-thread Web release build with the pinned save template.
 - Measure save capture and memory use after extended play, including Save and Continue with many visited rooms.
-- Verify that cold authored music transitions play smoothly in the single-thread Web export.
 - Profile Crew and Rourke actions on a long run and reduce the cost of their full authority replay where it preserves the same proof.
 - Profile arrival presentation after repeated visits with completed room events.
 - Profile cold first visits to large venues and non-scratch cabinets in exported builds.
-- Measure high-resolution distortion when a focused cabinet shares the screen with the room.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,

@@ -12,7 +12,7 @@ uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_l
 uniform float intensity = 0.0;
 uniform int ui_protected_rect_count = 0;
 uniform float ui_intensity_scale = 0.333333;
-uniform vec4 ui_rects[16];
+uniform vec4 ui_rects[32];
 
 float readable_rect_mask(vec4 rect, vec2 uv) {
 	if (uv.x <= rect.x || uv.x >= rect.z || uv.y <= rect.y || uv.y >= rect.w) {
@@ -28,7 +28,7 @@ float readable_rect_mask(vec4 rect, vec2 uv) {
 
 float readable_ui_mask(vec2 uv) {
 	float mask = 0.0;
-	for (int i = 0; i < 16; i++) {
+	for (int i = 0; i < 32; i++) {
 		if (i >= ui_protected_rect_count) {
 			break;
 		}
@@ -66,6 +66,7 @@ void fragment() {
 const GLOBAL_DISTORTION_SCALE := 0.80
 const UI_DISTORTION_SCALE := 1.0 / 3.0
 const MAX_UI_PROTECTED_RECTS := 16
+const SHADER_RECT_CAPACITY := 32
 
 static var _shared_shader: Shader
 
@@ -73,7 +74,9 @@ var _shader_material: ShaderMaterial
 var _drunk_level: int = 0
 var _intensity: float = 0.0
 var _ui_protected_rects: Array = []
+var protected_rect_limit := MAX_UI_PROTECTED_RECTS
 var _reduce_motion := false
+var _composited_by_stage := false
 
 
 func _ready() -> void:
@@ -104,12 +107,12 @@ func set_drunk_level(level: int) -> void:
 
 
 func _update_intensity() -> void:
-	visible = _drunk_level >= 12 and not _reduce_motion
+	visible = is_distortion_requested() and not _composited_by_stage
 	_intensity = 0.0
-	if visible:
+	if is_distortion_requested():
 		var normalized := clampf(float(_drunk_level - 12) / 88.0, 0.0, 1.0)
 		_intensity = pow(normalized, 1.75) * GLOBAL_DISTORTION_SCALE
-	if _shader_material != null:
+	if _shader_material != null and not _composited_by_stage:
 		_shader_material.set_shader_parameter("intensity", _intensity)
 
 
@@ -117,6 +120,31 @@ func set_reduce_motion(enabled: bool) -> void:
 	if _reduce_motion != enabled:
 		_reduce_motion = enabled
 		_update_intensity()
+
+
+func is_distortion_requested() -> bool:
+	return _drunk_level >= 12 and not _reduce_motion
+
+
+func should_collect_protected_rects() -> bool:
+	return is_distortion_requested() and (visible or _composited_by_stage)
+
+
+func requested_drunk_level() -> int:
+	return _drunk_level
+
+
+func set_composited_by_stage(enabled: bool) -> void:
+	if _composited_by_stage != enabled:
+		_composited_by_stage = enabled
+		_update_intensity()
+		if not enabled:
+			_apply_ui_protected_rects()
+
+
+func append_protected_rects_in_space(target: Array, from_local: Transform2D) -> void:
+	for rect: Rect2 in _ui_protected_rects:
+		target.append(from_local * rect)
 
 
 func set_ui_protected_rects(rects: Array) -> void:
@@ -128,7 +156,7 @@ func set_ui_protected_rects(rects: Array) -> void:
 		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			continue
 		next_rects.append(rect)
-		if next_rects.size() >= MAX_UI_PROTECTED_RECTS:
+		if next_rects.size() >= protected_rect_limit:
 			break
 	if next_rects == _ui_protected_rects:
 		return
@@ -153,12 +181,12 @@ func debug_snapshot() -> Dictionary:
 
 
 func _apply_ui_protected_rects() -> void:
-	if _shader_material == null:
+	if _shader_material == null or _composited_by_stage:
 		return
 	var safe_size := Vector2(maxf(1.0, size.x), maxf(1.0, size.y))
 	_shader_material.set_shader_parameter("ui_protected_rect_count", _ui_protected_rects.size())
 	var uv_rects := PackedVector4Array()
-	uv_rects.resize(MAX_UI_PROTECTED_RECTS)
+	uv_rects.resize(SHADER_RECT_CAPACITY)
 	for i in range(_ui_protected_rects.size()):
 		var rect: Rect2 = _ui_protected_rects[i]
 		var top_left := Vector2(

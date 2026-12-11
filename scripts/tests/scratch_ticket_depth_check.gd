@@ -353,6 +353,17 @@ func test_live_machine(app) -> void:
 	check(app.enter_game("scratch_tickets"), "Could not open live cabinet")
 	var floor_view: PixelSceneCanvas = app.environment_canvas
 	check(floor_view.visible and floor_view.camera_focus_active and floor_view.focused_game_object == "game:scratch_tickets", "The cabinet did not take over its fixture on the casino floor")
+	run.drunk_level = 100
+	app._refresh()
+	await process_frame
+	await process_frame
+	var joint_effect: DrunkDistortionOverlay = app.room_focus_stage.get_node("FocusedDrunkDistortionOverlay")
+	check(joint_effect.is_visible_in_tree() and joint_effect.ui_protected_rect_count() > 0, "The focused cabinet did not collect protected controls for its shared distortion pass")
+	check(not floor_view.drunk_distortion_overlay.is_visible_in_tree() and not app.game_surface_canvas.drunk_distortion_overlay.is_visible_in_tree(), "The room and cabinet rendered separate distortion passes while focused")
+	run.drunk_level = 0
+	app._refresh()
+	await process_frame
+	await process_frame
 	machine = run.current_environment.game_states.scratch_tickets
 	check(machine.get("line") == "front", "Opening the cabinet did not join the line")
 	app.continuous_environment_clock_enabled = true

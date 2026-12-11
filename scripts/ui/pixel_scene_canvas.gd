@@ -8799,7 +8799,7 @@ func _local_rect_to_global_rect(local_rect: Rect2) -> Rect2:
 
 
 func _update_drunk_distortion_protected_rects() -> void:
-	if drunk_distortion_overlay == null or not drunk_distortion_overlay.visible:
+	if drunk_distortion_overlay == null or not drunk_distortion_overlay.should_collect_protected_rects():
 		return
 	var protected_rects: Array = []
 	var selected_info := _selected_object_info()
