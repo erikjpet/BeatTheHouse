@@ -588,6 +588,14 @@ func _check_rourke_showdown(app) -> String:
 	blackjack.surface_action_command("blackjack_boss_callout", 0, false, {}, run, env)
 	if int(run.grand_casino_duel_status().get("player_stack", 0)) != int(called.get("player_stack", 0)) - int(rules.get("false_call_cost", 0)):
 		return "A missed challenge charged a different amount from the table terms."
+	var previous_hands := int(run.grand_casino_duel_status().get("hand_index", 0))
+	var previous_balance := run.bankroll
+	var previous_chips := run.grand_casino_chips
+	app._resolve_game_action("play_basic", true, false, true, run.grand_casino_duel_session(), true)
+	if not app.last_game_result.get("blackjack_boss_duel", false) \
+			or int(run.grand_casino_duel_status().get("hand_index", 0)) != previous_hands + 1 \
+			or run.bankroll != previous_balance or run.grand_casino_chips != previous_chips:
+		return "The sealed proposal did not settle one duel hand at the fixed internal wager."
 	return ""
 
 

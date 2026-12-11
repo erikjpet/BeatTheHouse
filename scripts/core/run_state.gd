@@ -16091,8 +16091,8 @@ func to_save_snapshot(deep_copy_seeded_scenario_definitions: bool = true) -> Dic
 # This is not a save or a transaction candidate: callers still isolate the full
 # run before execution, including world and room storage. The current room and
 # every non-world run root remain present, including terminal/accounting state.
-func to_action_snapshot_without_world() -> Dictionary:
-	return _save_snapshot(false, false, false, false)
+func to_action_snapshot_without_world(use_live_room: bool = false) -> Dictionary:
+	return _save_snapshot(false, false, false, false, use_live_room)
 
 
 # Private immutable room compilations may be carried only to RunSaveCodec,

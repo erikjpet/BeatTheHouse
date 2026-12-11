@@ -204,11 +204,11 @@ func sealed_action_authority_contract() -> Dictionary:
 		# Ordinary Blackjack resolution mutates only its bound table. Bind and replay
 		# that table plus the exact account/risk inputs instead of serializing a late
 		# run's world, travel history, and unrelated machines for every settlement.
-		# Rourke keeps fully isolated run candidates and broader run evidence;
-		# Crew and scenario-bound actions retain the full snapshot proof.
+		# Crew and Rourke use broader evidence with two isolated run candidates.
+		# Scenario-bound actions retain the full snapshot proof.
 		"compact_authority_evidence_method": &"_blackjack_authority_evidence",
 		"compact_authority_evidence_predicate_method": &"_blackjack_compact_authority_allowed",
-		"compact_authority_full_replay_predicate_method": &"_blackjack_full_authority_replay_required",
+		"compact_authority_full_replay_predicate_method": &"_blackjack_proposal_needs_full_replay",
 		"compact_authority_native_json_predicate_method": &"_blackjack_can_encode_compact_evidence_natively",
 		"prepared_surface_direct_resolve_predicate_method": &"_blackjack_prepared_direct_resolve_allowed",
 		"restore_recovery_session_method": &"_blackjack_restore_recovery_session",
@@ -2462,7 +2462,7 @@ func _blackjack_resolve_proposal(action_id: String, stake: int, run_snapshot: Di
 
 
 func _blackjack_compact_authority_allowed(candidate: RunState, action_id: String, _stake: int, _ui_state: Dictionary = {}) -> bool:
-	if candidate == null or action_id.begins_with("crew_play:"):
+	if candidate == null:
 		return false
 	# Pal's protected tutorial Peek records its one-time warning on the run's
 	# narrative flags. The compact replay candidate deliberately aliases broad
@@ -2471,9 +2471,11 @@ func _blackjack_compact_authority_allowed(candidate: RunState, action_id: String
 	if action_id == "peek_hole_card" \
 			and candidate.blackjack_tutorial_peek_reprieve_eligible(action_id, candidate.current_environment):
 		return false
-	if _blackjack_full_authority_replay_required(candidate):
-		return not candidate.scenario_sequence_present()
-	return true
+	return not _blackjack_proposal_needs_full_replay(candidate, action_id) or not candidate.scenario_sequence_present()
+
+
+func _blackjack_proposal_needs_full_replay(candidate: RunState, action_id: String) -> bool:
+	return action_id.begins_with("crew_play:") or _blackjack_full_authority_replay_required(candidate)
 
 
 func _blackjack_full_authority_replay_required(candidate: RunState) -> bool:
@@ -2525,12 +2527,12 @@ func _blackjack_in_place_commit_allowed(action_id: String, run_state: RunState, 
 func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake: int, ui_state: Dictionary = {}) -> Dictionary:
 	if not _blackjack_compact_authority_allowed(candidate, action_id, stake, ui_state):
 		return {}
-	if _blackjack_full_authority_replay_required(candidate):
-		# Rourke changes narrative, inventory, Crew, accounting and terminal roots,
-		# all of which remain in this proof. Large world storage is projected out;
-		# required room configuration and reputation state are bound separately.
-		# Both accepted and replay candidates nevertheless own the complete graph.
-		var snapshot := candidate.to_action_snapshot_without_world()
+	if _blackjack_proposal_needs_full_replay(candidate, action_id):
+		# Action-neutral evidence authenticates pending deliveries issued by older
+		# builds. Proposal evidence can use the already-detached live room and
+		# keep only Blackjack's machine, avoiding persistent layout compilation.
+		var legacy_context := action_id.is_empty()
+		var snapshot := candidate.to_action_snapshot_without_world(not legacy_context)
 		snapshot.erase("music_tempo_state")
 		snapshot.erase("music_choreography_state")
 		var crew: Dictionary = snapshot.get("crew_state", {}).duplicate(false)
@@ -2545,6 +2547,15 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		var table: Dictionary = states.get(state_key, {}).duplicate(false)
 		table.erase(ActionAuthorityScript.LEDGER_KEY)
 		table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+		if not legacy_context:
+			states = {}
+			# Both actions settle on Blackjack. A Crew warm-up can also write
+			# the canonical table when the active surface is dynamically mounted.
+			if state_key != get_id() and environment.get("game_states", {}).has(get_id()):
+				var canonical_table: Dictionary = environment["game_states"][get_id()].duplicate(false)
+				canonical_table.erase(ActionAuthorityScript.LEDGER_KEY)
+				canonical_table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+				states[get_id()] = canonical_table
 		states[state_key] = table
 		environment["game_states"] = states
 		snapshot["current_environment"] = environment
@@ -2562,7 +2573,8 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 				"reputation_sequence": network.reputation_sequence,
 				"current_node_id": candidate.current_world_node_id(),
 			}
-		return {"rourke_run_state": snapshot, "room_context": _blackjack_authority_room_context(candidate), "town_reputation": reputation}
+		return {"rourke_run_state" if legacy_context else "live_proposal_state": snapshot,
+			"room_context": _blackjack_authority_room_context(candidate), "town_reputation": reputation}
 	var environment := candidate.current_environment
 	# The sealed host has already materialized and normalized the bound table before
 	# asking for compact evidence. Evidence is read-only and immediately

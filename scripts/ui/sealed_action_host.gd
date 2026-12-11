@@ -116,7 +116,8 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	# The delivery already binds action_id independently. Keep the canonical table
 	# context action-neutral, matching the historical public helper and allowing a
 	# sealed delivery to be compared with the same live state before resolution.
-	if _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
+	# A stored delivery must still authenticate against its original context.
+	if not action_id.begins_with("crew_play:") and _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
 		var evidence_method := _sealed_action_host_compact_evidence_method()
 		var evidence_value: Variant = _foundation.current_game.call(evidence_method, candidate, "", stake, {})
 		if typeof(evidence_value) == TYPE_DICTIONARY:
@@ -1294,7 +1295,7 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	var full_replay_predicate := StringName(provider_contract.get("compact_authority_full_replay_predicate_method", &""))
 	var full_compact_replay = uses_compact_authority_evidence and not full_replay_predicate.is_empty() \
 			and _foundation.current_game.has_method(full_replay_predicate) \
-			and bool(_foundation.current_game.call(full_replay_predicate, candidate))
+			and bool(_foundation.current_game.call(full_replay_predicate, candidate, action_id))
 	if full_compact_replay:
 		# Pending-delivery publication transfers stored model fields into retained
 		# live model identities. Detach those models again before broad speculative
