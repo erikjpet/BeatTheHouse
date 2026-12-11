@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Palette := preload("res://scripts/ui/city/city_palette.gd")
-const SELECTED := preload("res://scripts/ui/city/selected_venue.gdshader")
 const FIXED_VENUES := {"Motel west wing":"room", "Delta Queen":"queen",
 	"Delta Queen paddle":"queen", "Beach parasols":"beach"}
 
@@ -16,11 +15,8 @@ var highlighted := {}
 var faded := {}
 var surface_variants := {}
 const SELECTION_LAYER := 1 << 19
-var venue_light := ShaderMaterial.new()
 
 func register(city: Node3D) -> void:
-	venue_light.shader = SELECTED
-	venue_light.render_priority = 5
 	for item in city.find_children("*","MeshInstance3D",true,false):
 		var building := item as MeshInstance3D
 		if not building.mesh:
@@ -73,11 +69,9 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 	var next_highlight := {}
 	for item: MeshInstance3D in venue_meshes.get(selected_venue,[]):
 		next_highlight[item] = true
-		item.material_overlay = venue_light
 		item.layers |= SELECTION_LAYER
 	for item: MeshInstance3D in highlighted:
 		if not next_highlight.has(item):
-			item.material_overlay = null
 			item.layers &= ~SELECTION_LAYER
 	highlighted = next_highlight
 

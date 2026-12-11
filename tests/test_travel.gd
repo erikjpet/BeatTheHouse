@@ -759,8 +759,8 @@ func _travel(app) -> String:
 	if not city.allows_node_title(DESTINATION) or city.allows_node_title(run.current_world_node_id()) or city.street.street_labels.is_empty():
 		return "City labels did not follow the selected destination and route."
 	var venue = city.buildings.leases[city.survey.venue(DESTINATION)]
-	if venue.material_overlay != city.buildings.venue_light or city.buildings.faded.has(venue):
-		return "Selecting a destination must light its occupied building and keep it solid."
+	if venue.material_overlay != null or not (venue.layers & city.buildings.SELECTION_LAYER) or city.buildings.faded.has(venue):
+		return "Selecting a destination must outline its solid building with its original materials."
 	var surveyed_height: float = city.survey.pin(DESTINATION).y
 	for point: Vector3 in city.selection_points:
 		surveyed_height = maxf(surveyed_height,point.y)

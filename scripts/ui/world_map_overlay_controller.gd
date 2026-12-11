@@ -241,9 +241,15 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
 		var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
 		var above := _clamp_popup_rect(preferred_rect, bounds)
-		if not above.intersects(reserved_rect):
-			detail_popup.position = above.position.round()
-			detail_popup.point_to(center.x - detail_popup.position.x if above.end.y <= center.y - 22 else -1.0)
+		# Keep the card attached to the pin when possible. If the route runs
+		# behind it, slide along the top of the pin or use the clear top margin.
+		var shift := popup_size.x * 0.5 - 16.0
+		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.position.y)]:
+			var option := _clamp_popup_rect(Rect2(above.position+offset,popup_size), bounds)
+			if option.end.y > center.y - 22.0 or option.intersects(reserved_rect) or nodes_layer.route_overlaps_card(option):
+				continue
+			detail_popup.position = option.position.round()
+			detail_popup.point_to(center.x - detail_popup.position.x)
 			return
 	detail_popup.point_to(-1.0)
 	var candidates: Array[Rect2] = [
@@ -261,7 +267,8 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		var icon_overlap_area := _rect_overlap_area(clamped, icon_keepout)
 		var reserved_overlap_area := _rect_overlap_area(clamped, reserved_rect)
 		var movement_cost := clamped.position.distance_squared_to(preferred_rect.position) * 0.01
-		var score := icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
+		var hides_route: bool = nodes_layer.has_method("route_overlaps_card") and nodes_layer.route_overlaps_card(clamped)
+		var score := float(hides_route) * 1.0e15 + icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
 		if score < best_score:
 			best_score = score
 			best_rect = clamped
