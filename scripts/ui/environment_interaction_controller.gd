@@ -87,19 +87,32 @@ static func interactable_object_view_list(host: Variant) -> Array:
 
 
 static func prepare_room_catalog_at_boundary(host: Variant) -> Array:
+	return finish_room_catalog_at_boundary(host, begin_room_catalog_at_boundary(host))
+
+
+static func begin_room_catalog_at_boundary(host: Variant) -> Dictionary:
 	if host.run_state == null or host.library == null:
-		return []
+		return {"records": []}
 	if host._is_meta_session():
-		return host._meta_interactable_object_view_list()
+		return {"records": host._meta_interactable_object_view_list()}
 	var publication: Dictionary = host.run_state.room_presentation_snapshot()
 	if publication.is_empty():
-		return _fail_closed_room_records([], "Room presentation awaits its state boundary.")
+		return {"records": _fail_closed_room_records([], "Room presentation awaits its state boundary.")}
 	var environment := _dict(publication.get("environment", {}))
 	var proof := _dict(publication.get("proof", {}))
 	var live := _join_object_manifest(_gather_live_records(host), environment, true, proof)
 	live = _attach_delivery_handoff_to_contact(host, live)
 	live = _attach_action_only_records(live, _dict(EnvironmentPlacementScript.surface_map(environment).get("scenario_instance_action_host_ids", {})))
-	var finalized := _dict(publication.get("finalized", {}))
+	return {"environment": environment, "proof": proof, "live": live, "finalized": publication.get("finalized", {})}
+
+
+static func finish_room_catalog_at_boundary(host: Variant, inputs: Dictionary) -> Array:
+	if inputs.has("records"):
+		return inputs["records"]
+	var environment: Dictionary = inputs["environment"]
+	var proof: Dictionary = inputs["proof"]
+	var live: Array = inputs["live"]
+	var finalized: Dictionary = inputs["finalized"]
 	var result := live
 	if not bool(finalized.get("inactive", true)):
 		# Authenticate the complete immutable baseline first. Filtering a consumed

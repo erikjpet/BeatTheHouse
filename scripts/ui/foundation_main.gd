@@ -10231,17 +10231,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
 	var defer_arrival_render := web_atomic_travel and _should_use_atomic_web_travel_transition()
 	if not web_atomic_travel:
-		_refresh()
+		_invalidate_run_screen_layout()
+		_refresh_run_boundary()
 		if travel_transition_active:
 			_update_travel_transition("Arrived at %s" % destination_name, "The room is ready.")
 	if not defer_arrival_render or travel_presentation_active:
 		_hide_travel_transition()
-	if not web_atomic_travel:
-		# The normal desktop render above happened behind the travel overlay.
-		# Inspect that published canvas at the first unblocked boundary instead
-		# of waiting for an unrelated input or animation refresh.
-		_check_published_room_once()
-		_refresh_room_recovery_map_control()
 	_queue_normal_grand_host_greeting(previous_environment)
 	var travel_context := {
 		"trigger": "travel",
@@ -10257,9 +10252,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		_autosave_foundation_run("Autosaved.")
 		if not _show_next_pending_triggered_event():
 			_refresh_talk_dock()
-		if not web_atomic_travel:
-			_refresh()
-	if web_atomic_travel:
+	if not web_atomic_travel:
+		# Run the post-event boundary when it changed, then publish one view.
+		if queued_events:
+			_refresh_run_boundary()
+		_finish_foundation_refresh()
+	else:
 		# State, save, receipts, and triggered-event decisions are complete above.
 		# Rendering the newly committed room does not belong inside the synchronous
 		# web transaction and otherwise duplicates the next frame's presentation
@@ -10655,13 +10653,7 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 	travel_presentation_return_focus = weakref(focus) if focus != null else null
 	travel_presentation_active = true
 	travel_presentation_journey_id = str(receipt.get("journey_id", ""))
-	travel_destination_preparation = {
-		"run":run_state, "environment":run_state.current_environment,
-		"journey_id":travel_presentation_journey_id, "stage":0, "requested":false,
-		"ready":false, "start_frame":Engine.get_process_frames(),
-		"next_frame":Engine.get_process_frames() + 2, "stages":[],
-		"started_usec":Time.get_ticks_usec(), "snapshot":{}, "signature":PackedByteArray(), "canvas_publications":0,
-	}
+	_queue_arrival_preparation(travel_presentation_journey_id)
 	if talk_dock != null:
 		talk_dock.visible = false
 	if coach_overlay != null:
@@ -10692,7 +10684,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	# The ordinary path has completed these behind the cinematic many frames ago.
 	if not bool(travel_destination_preparation.get("requested", false)):
 		_refresh()
-	for _stage in range(9 + library.games.size()):
+	for _stage in range(11 + library.games.size()):
 		if not _travel_destination_preparation_is_current() or bool(travel_destination_preparation.get("ready", false)):
 			break
 		_advance_travel_destination_preparation(true)
@@ -10712,6 +10704,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 		_refresh_talk_dock()
 	_refresh()
 	travel_destination_reuse_on_refresh = false
+	_release_arrival_preparation_inputs()
 	var focus: Variant = travel_presentation_return_focus.get_ref() if travel_presentation_return_focus != null else null
 	travel_presentation_return_focus = null
 	if is_instance_valid(focus) and focus is Control and focus.is_visible_in_tree() and focus.focus_mode != Control.FOCUS_NONE:
@@ -10745,8 +10738,28 @@ func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, pr
 		return
 	if presentation_was_active and not travel_presentation_active:
 		return
-	_hide_travel_transition()
+	if not presentation_was_active and travel_transition_active:
+		if current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] and current_game == null:
+			_queue_arrival_preparation(journey_id, true)
+		else:
+			_hide_travel_transition()
 	_refresh()
+
+
+func _queue_arrival_preparation(journey_id: String, local_transition: bool = false) -> void:
+	travel_destination_preparation = {
+		"run": run_state, "environment": run_state.current_environment,
+		"journey_id": journey_id, "local_transition": local_transition,
+		"stage": 0, "requested": false, "ready": false, "start_frame": Engine.get_process_frames(),
+		"next_frame": Engine.get_process_frames() + 2, "stages": [],
+		"started_usec": Time.get_ticks_usec(), "snapshot": {}, "signature": PackedByteArray(), "canvas_publications": 0,
+	}
+
+
+func _release_arrival_preparation_inputs() -> void:
+	# Retain timing samples for diagnostics without retaining a detached model.
+	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records"]:
+		travel_destination_preparation.erase(key)
 
 
 func _travel_destination_preparation_matches_room() -> bool:
@@ -10757,8 +10770,11 @@ func _travel_destination_preparation_matches_room() -> bool:
 
 
 func _travel_destination_preparation_is_current() -> bool:
-	return travel_presentation_active and _travel_destination_preparation_matches_room() \
-		and travel_presentation_journey_id == str(travel_destination_preparation.get("journey_id", ""))
+	if not _travel_destination_preparation_matches_room():
+		return false
+	if travel_presentation_active:
+		return travel_presentation_journey_id == str(travel_destination_preparation.get("journey_id", ""))
+	return travel_transition_active and bool(travel_destination_preparation.get("local_transition", false))
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
@@ -10798,20 +10814,33 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 					if ready and index + 1 < game_ids.size():
 						next_stage = stage
 		2:
-			label = "room_catalog"
+			label = "room_catalog_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
-				_publish_room_presentation_catalog()
+				travel_destination_preparation["catalog_inputs"] = EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary(self)
 		3:
+			label = "room_catalog_projection"
+			if travel_destination_preparation.has("catalog_inputs"):
+				var records: Array = EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(self, travel_destination_preparation["catalog_inputs"])
+				records = EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(records)
+				_install_room_catalog(records)
+				travel_destination_preparation.erase("catalog_inputs")
+				travel_destination_preparation["catalog_records"] = records
+		4:
+			label = "room_character_offers"
+			if travel_destination_preparation.has("catalog_records"):
+				EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(self, travel_destination_preparation["catalog_records"])
+				travel_destination_preparation.erase("catalog_records")
+		5:
 			label = "environment_header"
 			_render_prepared_environment_header()
-		4:
+		6:
 			label = "environment_details"
 			_render_prepared_environment_details()
-		5:
+		7:
 			label = "environment_model"
 			travel_destination_preparation["snapshot"] = _environment_view_snapshot()
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
-		6:
+		8:
 			# Do not publish a model replaced by a same-room presentation change.
 			if travel_destination_preparation["signature"] != _environment_snapshot_signature():
 				travel_destination_preparation["stage"] = 0
@@ -10821,10 +10850,10 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			label = "canvas_publication"
 			_render_foundation_snapshots(travel_destination_preparation["snapshot"])
 			travel_destination_preparation["snapshot"] = {}
-		7:
+		9:
 			label = "overlays_and_music"
 			_render_prepared_environment_overlays()
-		8:
+		10:
 			label = "publication_check"
 			travel_destination_preparation["ready"] = true
 			travel_destination_preparation["ready_frame"] = Engine.get_process_frames()
@@ -10837,8 +10866,13 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 		"drained":drain})
 	travel_destination_preparation["stage"] = next_stage
 	travel_destination_preparation["next_frame"] = Engine.get_process_frames() + 1
-	if stage == 8 and is_instance_valid(travel_cinematic_overlay):
-		travel_cinematic_overlay.call_deferred("release_prepared_arrival")
+	if stage == 10:
+		if bool(travel_destination_preparation.get("local_transition", false)):
+			_hide_travel_transition()
+			_finish_run_refresh_controls()
+			_release_arrival_preparation_inputs()
+		elif is_instance_valid(travel_cinematic_overlay):
+			travel_cinematic_overlay.call_deferred("release_prepared_arrival")
 
 
 func _prepare_destination_web_audio() -> void:
