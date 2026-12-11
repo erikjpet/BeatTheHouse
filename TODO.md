@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Batch city map materials at import while preserving building detail, animated travel and venue visibility.
+
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.
 
 - [x] Make the 3D Web game start reliably and restore a saved run after refreshing the same tab.

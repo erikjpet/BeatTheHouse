@@ -26,14 +26,15 @@ func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 	else:
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-# glTF keeps individually placed models for art tools. Only the far scenery is
-# batched on import. Buildings near playable stops still participate in reveal.
+# Share surfaces within each model. The outer wards also share instances;
+# buildings near playable stops retain their own transforms and opacity.
 func _post_import(scene: Node) -> Object:
 	var chunks := {}
 	var distant_meshes := {}
 	var materials := {}
 	var textures := {}
 	var prepared_meshes := {}
+	var batcher := preload("res://scripts/ui/city/city_mesh_batch.gd").new()
 	var prepared_materials := {}
 	for item: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
 		if item.mesh and not prepared_meshes.has(item.mesh):
@@ -42,7 +43,9 @@ func _post_import(scene: Node) -> Object:
 				if source and not prepared_materials.has(source):
 					prepare_material(source,textures)
 					prepared_materials[source] = true
-			prepared_meshes[item.mesh] = true
+			prepared_meshes[item.mesh] = batcher.combine(item.mesh) if item.mesh is ArrayMesh else item.mesh
+		if item.mesh:
+			item.mesh = prepared_meshes[item.mesh]
 		var extras: Dictionary = item.get_meta("extras",{})
 		if not extras.has("ward_chunk"):
 			continue
@@ -56,11 +59,13 @@ func _post_import(scene: Node) -> Object:
 		var items: Array = chunks[key]
 		var source: Mesh = key[1]
 		if not distant_meshes.has(source):
-			var mesh := source.duplicate() as Mesh
+			var mesh := source
 			for i in mesh.get_surface_count():
 				var original := source.surface_get_material(i) as BaseMaterial3D
 				if not original:
 					continue
+				if mesh == source:
+					mesh = source.duplicate() as Mesh
 				if not materials.has(original):
 					materials[original] = Palette.surface(original)
 				mesh.surface_set_material(i,materials[original])

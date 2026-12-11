@@ -55,12 +55,15 @@ func _paint(item: MeshInstance3D, opacity: float) -> void:
 		surface_variants[style] = {}
 	var materials: Dictionary = surface_variants[style]
 	for surface in item.mesh.get_surface_count():
-		var original := item.mesh.surface_get_material(surface) as BaseMaterial3D
-		if original == null:
+		var original := item.mesh.surface_get_material(surface)
+		if not (original is BaseMaterial3D or original is ShaderMaterial):
 			continue
 		if not materials.has(original):
 			materials[original] = Palette.surface(original, opacity, venue)
-		item.set_surface_override_material(surface, materials[original])
+		var desired: Material = materials[original]
+		var override_paint: Material = null if desired == original else desired
+		if item.get_surface_override_material(surface) != override_paint:
+			item.set_surface_override_material(surface, override_paint)
 
 func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vector3) -> void:
 	var selected_venue: String = survey.venue(selected)

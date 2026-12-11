@@ -1,9 +1,13 @@
 uniform sampler2D facade : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D facade_b : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D facade_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D facade_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 global uniform float city_night_mix;
 uniform float venue_contrast = 1.0;
 #ifdef CITY_FADED
 uniform float opacity = 0.1;
 #endif
+uniform bool surface_tags = false;
 uniform bool luminous = false;
 uniform bool window_glass = false;
 
@@ -17,10 +21,27 @@ uniform vec4 ice : source_color = vec4(0.24, 0.88, 1.0, 1.0);
 uniform vec4 orchid : source_color = vec4(0.96, 0.42, 0.93, 1.0);
 
 void fragment() {
-	vec3 ink = texture(facade, UV).rgb * COLOR.rgb * venue_contrast;
+	// UV2 selects the original surface within one draw. Derivatives are taken
+	// before branching so adjacent faces retain their original mip selection.
+	vec2 dx = dFdx(UV), dy = dFdy(UV);
+	vec2 tag = surface_tags ? UV2 : vec2(0.0);
+	vec3 texel;
+	if (tag.x < -0.5) {
+		texel = vec3(1.0);
+	} else if (tag.x < 0.5) {
+		texel = textureGrad(facade, UV, dx, dy).rgb;
+	} else if (tag.x < 1.5) {
+		texel = textureGrad(facade_b, UV, dx, dy).rgb;
+	} else if (tag.x < 2.5) {
+		texel = textureGrad(facade_c, UV, dx, dy).rgb;
+	} else {
+		texel = textureGrad(facade_d, UV, dx, dy).rgb;
+	}
+	bool glass = window_glass || tag.y > 1.5;
+	vec3 ink = texel * COLOR.rgb * venue_contrast;
 	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
 	ROUGHNESS = 1.0;
-	if (luminous) {
+	if (luminous || (tag.y > 0.5 && tag.y < 1.5)) {
 		// Signs, holograms and neon tubing retain their authored hues. Keep the
 		// dark fields of a billboard dark so its lettering reads at a distance.
 		float value = dot(ink, luma);
@@ -37,7 +58,7 @@ void fragment() {
 		// Blue skylight lifts dark materials while sunlit brick keeps its warmth.
 		float shade = OUTPUT_IS_SRGB ? 1.0 - smoothstep(0.18, 0.68, value) : 1.0 - smoothstep(0.025, 0.42, value);
 		vec3 day = mix(ink, value * sky_fill.rgb, 0.18 + 0.32 * shade);
-		if (window_glass) {
+		if (glass) {
 			day = mix(day, value * sky_fill.rgb, 0.28);
 		}
 		vec3 night = mix(ink, value * tint, 0.91);
@@ -46,7 +67,7 @@ void fragment() {
 		// Only the lit panes on the three glass atlases catch this extra light.
 		float pane = OUTPUT_IS_SRGB ? smoothstep(0.37, 0.82, value) : smoothstep(0.11, 0.64, value);
 		vec3 window_color = mix(ice.rgb, orchid.rgb, smoothstep(-0.12, 0.48, warmth));
-		EMISSION = window_glass ? window_color * pane * city_night_mix * 0.36 : vec3(0.0);
+		EMISSION = glass ? window_color * pane * city_night_mix * 0.36 : vec3(0.0);
 	}
 #ifdef CITY_FADED
 	ALPHA = opacity;
