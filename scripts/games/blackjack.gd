@@ -4822,6 +4822,10 @@ func _table_state(run_state: RunState, environment: Dictionary, observational: b
 
 
 func _table_state_preview(run_state: RunState, environment: Dictionary) -> Dictionary:
+	return _presentation_value("table", run_state, environment, _build_table_state_preview.bind(run_state, environment))
+
+
+func _build_table_state_preview(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var stored: Variant = game_states.get(get_id(), {})
 	var table: Dictionary = _duplicate_table_with_immutable_authority(stored as Dictionary) if typeof(stored) == TYPE_DICTIONARY and not (stored as Dictionary).is_empty() else _fallback_state(run_state, environment)

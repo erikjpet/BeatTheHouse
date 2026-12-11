@@ -380,6 +380,8 @@ var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
 var _abandoned_cabinet_art_paths: Array[String] = []
 var _scratch_cabinet_entry_art: Array = []
+var _presentation_reading := false
+var _presentation_reads := {}
 var _cabinet_loading_overlay: CenterContainer
 var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
@@ -1035,6 +1037,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
 	var at_cabinet := current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets"
+	var room_refresh_needed := false
 	if not scratch_machine.is_empty():
 		var game := _game_module_for_id("scratch_tickets")
 		var old_collected := int(scratch_machine.get("scalper_cleared_count", 0))
@@ -1051,10 +1054,14 @@ func _advance_run_game_clock(delta: float) -> void:
 			if at_cabinet and not heat_milestone and queue_update.has("queue_heat") and not run_state.is_tutorial_run():
 				_refresh_foundation(0, false, queue_update)
 			elif at_cabinet or current_screen == SCREEN_ENVIRONMENT:
-				_refresh()
+				_refresh_run_boundary()
+				room_refresh_needed = true
 	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
 	if elapsed_minutes <= 0:
+		if room_refresh_needed:
+			_invalidate_run_screen_layout()
+			_finish_foundation_refresh()
 		return
 	var previous_cage_marker := run_state.grand_casino_atm_debt()
 	var previous_room_revision := run_state.room_presentation_revision()
@@ -1062,6 +1069,9 @@ func _advance_run_game_clock(delta: float) -> void:
 	var watching_from_floor := current_screen == SCREEN_ENVIRONMENT and next_supply_check > run_state.game_clock_minutes
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
+		if room_refresh_needed:
+			_invalidate_run_screen_layout()
+			_finish_foundation_refresh()
 		return
 	if watching_from_floor and run_state.game_clock_minutes >= next_supply_check:
 		var cabinet := _game_module_for_id("scratch_tickets")
@@ -1097,7 +1107,8 @@ func _advance_run_game_clock(delta: float) -> void:
 	var scenario_cycle_changed := _refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		_autosave_foundation_run("Venue situation changed.")
-		_refresh()
+		_refresh_run_boundary()
+		room_refresh_needed = true
 	# Poll the current eligible hour only. Sleeping/travel time jumps do not loop
 	# over missed hours, and the persisted attempt prevents click/re-entry rolls.
 	if _crew_hourly_room_boundary_ready() and run_state.crew_package_solicitation_available():
@@ -1107,7 +1118,9 @@ func _advance_run_game_clock(delta: float) -> void:
 			_autosave_foundation_run("Crew request timing saved.")
 		# Crew requests use TalkDock. The ordinary action path refreshes it after
 		# enqueue; a clock boundary must publish that same presentation itself.
-		if queued: _refresh()
+		if queued:
+			_refresh_run_boundary()
+			room_refresh_needed = true
 	if bool(clock_result.get("delivery_resolved", false)):
 		_show_message(str(run_state.active_delivery_run.get("receipt", {}).get("failure_message", "The delivery window closed before the handoff.")))
 		_autosave_foundation_run("Delivery deadline saved.")
@@ -1124,6 +1137,9 @@ func _advance_run_game_clock(delta: float) -> void:
 	if boundary_changed or (previous_room_revision != run_state.room_presentation_revision() \
 			and _room_catalog_owner != _current_room_catalog_owner()):
 		_refresh()
+	elif room_refresh_needed:
+		_invalidate_run_screen_layout()
+		_finish_foundation_refresh()
 	else:
 		_refresh_character_offer_visibility()
 		# Interest changes the live account while Linda's existing page remains
@@ -2410,7 +2426,9 @@ func _complete_back_to_environment() -> void:
 	_clear_input_guard_modal_state()
 	_clear_selected_game_action()
 	_clear_selected_stake()
-	clear_interaction_focus(glide_back)
+	clear_interaction_focus(glide_back, false)
+	if environment_canvas != null:
+		environment_canvas.set_selected_object("", not glide_back)
 	if not pending_post_purchase_affinity_result.is_empty():
 		_focus_post_purchase_affinity(pending_post_purchase_affinity_result)
 		pending_post_purchase_affinity_result = {}
@@ -3374,20 +3392,18 @@ func _select_or_resolve_surface_game_action(action_kind: String, index: int, con
 	var actions := _game_action_view_list(action_kind)
 	if index < 0 or index >= actions.size():
 		_show_message("That table spot is only scenery. Pick a lit action.")
-		_refresh()
 		return false
 	var action: Dictionary = actions[index]
 	var action_id := str(action.get("id", ""))
 	if action_id.is_empty():
 		_show_message("That table spot is only scenery. Pick a lit action.")
-		_refresh()
 		return false
 	if game_surface_canvas != null:
 		game_surface_canvas.set_selected_index(index)
 	var already_selected := selected_action_id == action_id and selected_action_kind == action_kind
 	if already_selected or confirm_requested:
 		if not already_selected:
-			select_game_action(action_id, action_kind, input_route_guarded)
+			select_game_action(action_id, action_kind, input_route_guarded, false)
 		_resolve_game_action(action_id, false, false, false, {}, input_route_guarded)
 		return true
 	select_game_action(action_id, action_kind, input_route_guarded)
@@ -17016,9 +17032,13 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 		return true
 	if _rourke_call_captures_room_input():
 		return true
-	var message := _blocking_modal_message()
+	var admission: Array = _with_presentation_reads(func() -> Array:
+		var message := _blocking_modal_message()
+		return [message, message.is_empty() and not force_closing_allowed and _closing_time_blocks_environment_actions()]
+	)
+	var message: String = admission[0]
 	if message.is_empty():
-		if not force_closing_allowed and _closing_time_blocks_environment_actions():
+		if bool(admission[1]):
 			if not _ensure_closing_time_departure_talk(true):
 				_show_message(_closing_time_disabled_reason())
 			return true
@@ -20129,7 +20149,7 @@ func _render_embedded_action_snapshot_patch() -> bool:
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
 	var current_state: Dictionary = game_surface_canvas.realtime_surface_state()
-	var patch: Dictionary = FoundationActionViewModelScript.embedded_action_view_patch(self, current_state)
+	var patch: Dictionary = _with_presentation_reads(FoundationActionViewModelScript.embedded_action_view_patch.bind(self, current_state))
 	if patch.is_empty():
 		return false
 	if debug_enabled:
@@ -20196,7 +20216,7 @@ func _render_environment_canvas_snapshot() -> void:
 	# Focus and offer changes can request a redraw between installing the room
 	# and publishing its catalog. The publication boundary renders the complete pair.
 	if environment_canvas != null and _room_catalog_owner == _current_room_catalog_owner():
-		_apply_environment_canvas_snapshot(_environment_view_snapshot())
+		_apply_environment_canvas_snapshot(_with_presentation_reads(_environment_view_snapshot))
 
 
 func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
@@ -20299,6 +20319,10 @@ func _developer_placement_progress_snapshot(environment: Dictionary) -> Dictiona
 
 
 func _interactable_object_view_list() -> Array:
+	return _presentation_value("interactables", _build_interactable_object_view_list)
+
+
+func _build_interactable_object_view_list() -> Array:
 	var catalog_key := _interactable_object_cache_key()
 	if not interactable_object_catalog_cache_valid or interactable_object_catalog_cache_key != catalog_key:
 		interactable_object_catalog_cache = EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
@@ -20508,7 +20532,30 @@ func _vector2_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vec
 
 
 func _game_view_snapshot(read_only_render_result: bool = false) -> Dictionary:
-	return FoundationActionViewModelScript.game_view_snapshot(self, read_only_render_result)
+	return _with_presentation_reads(FoundationActionViewModelScript.game_view_snapshot.bind(self, read_only_render_result))
+
+
+func _with_presentation_reads(read: Callable) -> Variant:
+	if _presentation_reading:
+		return read.call()
+	var game := current_game
+	_presentation_reading = true
+	if game != null and run_state != null:
+		game.begin_presentation_reads(run_state, run_state.current_environment)
+	var result: Variant = read.call()
+	if game != null:
+		game.end_presentation_reads()
+	_presentation_reads.clear()
+	_presentation_reading = false
+	return result
+
+
+func _presentation_value(key: String, read: Callable) -> Variant:
+	if not _presentation_reading:
+		return read.call()
+	if not _presentation_reads.has(key):
+		_presentation_reads[key] = read.call()
+	return _presentation_reads[key]
 
 
 func _current_game_surface_ui_state() -> Dictionary:
@@ -20518,7 +20565,7 @@ func _current_game_surface_ui_state() -> Dictionary:
 		) as Script
 	if FoundationActionViewModelScript == null:
 		return {}
-	return FoundationActionViewModelScript.current_game_surface_ui_state(self)
+	return _presentation_value("surface_ui", FoundationActionViewModelScript.current_game_surface_ui_state.bind(self))
 
 
 func _focused_talk_speaker_snapshot() -> Dictionary:
@@ -25176,6 +25223,8 @@ func _selected_stake_for_range(range: Dictionary) -> int:
 func _stake_range(action_view: Dictionary = {}) -> Dictionary:
 	if FoundationActionViewModelScript == null and not _ensure_run_ui_stage_scripts(0):
 		return {"min": 0, "max": 0, "default": 0, "has_valid": false}
+	if action_view.is_empty():
+		return _presentation_value("stake_range", FoundationActionViewModelScript.stake_range.bind(self))
 	return FoundationActionViewModelScript.stake_range(self, action_view)
 
 

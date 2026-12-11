@@ -1528,6 +1528,10 @@ func _table_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func _table_state_preview(run_state: RunState, environment: Dictionary) -> Dictionary:
+	return _presentation_value("table", run_state, environment, _build_table_state_preview.bind(run_state, environment))
+
+
+func _build_table_state_preview(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var table := _normalize_table_state(states.get(get_id(), {}), environment)
 	if not table.is_empty():

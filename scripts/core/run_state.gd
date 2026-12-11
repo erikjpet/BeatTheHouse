@@ -7761,9 +7761,10 @@ func grand_casino_staff_attention_status(environment: Dictionary = {}, forced_he
 # Returns the active environment objective without changing the run.
 func demo_objective_status(environment: Dictionary = {}) -> Dictionary:
 	var source := environment if not environment.is_empty() else current_environment
-	var objective := JsonCoerceScript._copy_dict(source.get("demo_objective", {}))
-	if objective.is_empty():
+	var value: Variant = source.get("demo_objective")
+	if value is not Dictionary or value.is_empty():
 		return {"active": false}
+	var objective: Dictionary = value
 	if _is_grand_casino_objective(objective):
 		return _grand_casino_demo_objective_status(source, objective)
 	var objective_type := str(objective.get("type", "")).strip_edges()

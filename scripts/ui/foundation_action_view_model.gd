@@ -200,7 +200,7 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 		legal_actions = current_state.get("legal_actions", []) as Array
 		cheat_actions = current_state.get("cheat_actions", []) as Array
 	else:
-		var action_view_value: Variant = host.current_game.actions(host.run_state, host.run_state.current_environment)
+		var action_view_value: Variant = host.current_game.presentation_actions(host.run_state, host.run_state.current_environment)
 		action_view = action_view_value if typeof(action_view_value) == TYPE_DICTIONARY else {}
 		legal_actions = _game_action_view_list_from_source(host, action_view.get("legal_actions", []), "legal")
 		cheat_actions = _game_action_view_list_from_source(host, action_view.get("cheat_actions", []), "cheat")
@@ -659,7 +659,7 @@ static func stake_range(host: Variant, action_view: Dictionary = {}) -> Dictiona
 	if host.current_game != null:
 		var view = action_view
 		if view.is_empty():
-			view = host.current_game.actions(host.run_state, host.run_state.current_environment)
+			view = host.current_game.presentation_actions(host.run_state, host.run_state.current_environment)
 		return host._stake_range_from_action_view(view)
 	return host._stake_range_from_action_view(action_view)
 
@@ -728,9 +728,7 @@ static func _game_action_view_list_from_source(host: Variant, source: Variant, a
 
 
 static func _actions_for_kind(host: Variant, action_kind: String) -> Array:
-	if action_kind == "cheat":
-		return host.current_game.cheat_actions(host.run_state, host.run_state.current_environment)
-	return host.current_game.legal_actions(host.run_state, host.run_state.current_environment)
+	return host.current_game.presentation_actions_for_kind(host.run_state, host.run_state.current_environment, action_kind)
 
 
 static func available_game_action(host: Variant, action_id: String, action_kind: String) -> Dictionary:

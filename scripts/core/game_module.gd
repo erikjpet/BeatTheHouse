@@ -20,6 +20,41 @@ const APPLIED_CURRENCY_SETTLEMENT_SCHEMA := "bth.applied_currency_settlement/v1"
 var definition: Dictionary = {}
 var library: ContentLibrary
 var _transient_state_key_context := ""
+var _presentation_read_run: RunState
+var _presentation_read_environment: Dictionary
+var _presentation_read_fixture := ""
+var _presentation_reads := {}
+
+
+func begin_presentation_reads(run: RunState, environment: Dictionary) -> void:
+	_presentation_read_run = run
+	_presentation_read_environment = environment
+	_presentation_read_fixture = _transient_state_key_context
+	_presentation_reads.clear()
+
+
+func end_presentation_reads() -> void:
+	_presentation_read_run = null
+	_presentation_read_environment = {}
+	_presentation_reads.clear()
+
+
+func _presentation_value(key: String, run: RunState, environment: Dictionary, read: Callable) -> Variant:
+	if _presentation_read_run == null or _presentation_read_run != run \
+			or not is_same(_presentation_read_environment, environment) or _presentation_read_fixture != _transient_state_key_context:
+		return read.call()
+	if not _presentation_reads.has(key):
+		_presentation_reads[key] = read.call()
+	return _presentation_reads[key]
+
+
+func presentation_actions(run: RunState, environment: Dictionary) -> Dictionary:
+	return _presentation_value("actions", run, environment, actions.bind(run, environment))
+
+
+func presentation_actions_for_kind(run: RunState, environment: Dictionary, kind: String) -> Array:
+	var read := cheat_actions if kind == "cheat" else legal_actions
+	return _presentation_value(kind, run, environment, read.bind(run, environment))
 
 
 # Stores the game definition used by this module.
@@ -141,8 +176,8 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 		"ok": true,
 		"type": "game_actions",
 		"game_id": get_id(),
-		"legal_actions": legal_actions(run_state, environment),
-		"cheat_actions": cheat_actions(run_state, environment),
+		"legal_actions": presentation_actions_for_kind(run_state, environment, "legal"),
+		"cheat_actions": presentation_actions_for_kind(run_state, environment, "cheat"),
 		"stake_floor": stake_floor_for_game(environment, get_id(), int(economic_profile.get("stake_floor", 1))),
 		"stake_ceiling": wager_stake_ceiling,
 		"base_stake_ceiling": base_stake_ceiling,
