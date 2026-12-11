@@ -905,17 +905,22 @@ func reset_navigation_view() -> void:
 	if not _active_city():
 		super()
 
-func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
+func can_start_ride(receipt: Dictionary) -> bool:
 	# Compatibility compiles city shaders on their first visible draw. The
 	# existing street cinematic can start immediately while the city map is
 	# still cold; use the live city view after it has presented a whole frame.
 	if not _active_city() or not is_inside_tree() or _first_city_draw_frame < 0 \
 			or Engine.get_process_frames() <= _first_city_draw_frame:
+		return false
+	return survey.venue(str(receipt.get("origin_archetype_id", ""))) \
+			!= survey.venue(str(receipt.get("effective_destination_archetype_id", "")))
+
+
+func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
+	if not can_start_ride(receipt):
 		return null
 	var from := str(receipt.get("origin_archetype_id",""))
 	var to := str(receipt.get("effective_destination_archetype_id",""))
-	if survey.venue(from) == survey.venue(to):
-		return null
 	trip_mode = str(receipt.get("travel_method_kind",""))
 	var legs := survey.route(from,to,trip_mode)
 	if legs.is_empty():

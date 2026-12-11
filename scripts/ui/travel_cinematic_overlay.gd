@@ -63,6 +63,7 @@ var _high_contrast := false
 var _departure_pending := false
 var city_map: Control
 var _city_picture := TextureRect.new()
+var _city_ride_start_frame := -1
 var _departure_skip_requested := false
 var _departure_art_thread: Thread
 var _wanted_departure_art: Array[String] = []
@@ -305,14 +306,12 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_skip.visible = true
 	visible = true
 	move_to_front()
+	if not _static and is_instance_valid(city_map) and city_map.has_method("can_start_ride") \
+			and not bool(receipt.get("route_risk", {}).get("triggered", false)) and city_map.can_start_ride(receipt):
+		# The first city draw can allocate the ride-sized multisample target.
+		# Prepare it on a frame separate from the travel lifecycle handoff.
+		_city_ride_start_frame = Engine.get_process_frames() + 1
 	_layout()
-	if not _static and is_instance_valid(city_map) and city_map.has_method("start_ride") and not bool(receipt.get("route_risk",{}).get("triggered",false)):
-		_city_picture.texture = city_map.start_ride(receipt,_stage.size)
-		if _city_picture.texture != null:
-			_city_picture.position = _stage.position
-			_city_picture.size = _stage.size
-			_city_picture.show()
-			phase = "street_travel"
 
 	if _static:
 		if not _departure_pending:
@@ -398,6 +397,16 @@ func _process(delta: float) -> void:
 func advance_presentation(delta: float) -> void:
 	if not active or phase == "receipt":
 		return
+	if _city_ride_start_frame >= 0:
+		if Engine.get_process_frames() < _city_ride_start_frame:
+			return
+		_city_ride_start_frame = -1
+		if is_instance_valid(city_map):
+			_city_picture.texture = city_map.start_ride(_receipt, _stage.size)
+			if _city_picture.texture != null:
+				_city_picture.show()
+				phase = "street_travel"
+				return
 	if _city_picture.visible:
 		if city_map.advance_ride(delta):
 			_details.text = "%s  ·  %s" % [_journey_details(_receipt),city_map.current_street]
@@ -439,6 +448,7 @@ func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 
 
 func _end_street_travel() -> void:
+	_city_ride_start_frame = -1
 	var was_traveling := _city_picture.visible
 	_city_picture.hide()
 	if was_traveling and is_instance_valid(city_map):
@@ -609,7 +619,7 @@ func _draw() -> void:
 	if _stage.size.x <= 0:
 		return
 	var choreography := _choreography()
-	if _backdrop != null:
+	if _backdrop != null and _city_ride_start_frame < 0 and not _city_picture.visible:
 		_draw_environment_layer(_backdrop, choreography)
 	else:
 		draw_rect(_stage, Color("#18212d"))
@@ -646,6 +656,12 @@ func _world_point(uv: Vector2, choreography: Dictionary) -> Vector2:
 
 func _update_scene_views() -> void:
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
+		return
+	if _city_ride_start_frame >= 0 or _city_picture.visible:
+		# The city view fills this stage. Keep the 2D layers off the renderer
+		# until the arrival shot uses them, including the frame before takeoff.
+		for view in [_main_scene_view, _vehicle_view, _entrance_back, _entrance_front, _avatar_clip, _stage_tint]:
+			view.hide()
 		return
 	var choreography := _choreography()
 	_main_scene_view.position = _stage.position

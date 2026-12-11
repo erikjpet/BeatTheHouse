@@ -479,6 +479,7 @@ var travel_cinematic_overlay: Control
 var travel_presentation_return_focus: WeakRef
 var _pending_player_map_travel: Dictionary = {}
 var _player_map_travel_thread: Thread
+var _native_travel_publish_frame := -1
 var _player_map_travel_staged := false
 var _exit_after_staged_map_travel := false
 var _player_map_travel_completion: Callable
@@ -10003,6 +10004,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
 			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback, offered_ride)
+			_native_travel_publish_frame = Engine.get_process_frames() + 2
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
 		_player_map_travel_thread = null
@@ -10088,6 +10090,10 @@ func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: S
 
 func _finish_player_map_travel(wait: bool = false) -> void:
 	if _player_map_travel_thread == null:
+		return
+	# Warm destinations can finish before the click's first draw. Publish
+	# after the departure has had a frame, even when the worker is ready.
+	if not wait and Engine.get_process_frames() < _native_travel_publish_frame:
 		return
 	if is_instance_valid(travel_cinematic_overlay) and not travel_cinematic_overlay.poll_departure_art(wait):
 		return
