@@ -1201,7 +1201,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not _pending_cabinet_open.is_empty():
-		if event.is_action_pressed("ui_cancel"):
+		if event.is_action_pressed("ui_cancel") and not _pending_cabinet_open.has("presentation_stage"):
 			_clear_cabinet_open()
 		get_viewport().set_input_as_handled()
 		return
@@ -2017,7 +2017,7 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 # enter_game(). A slot click can complete an anchored lesson or refresh a modal
 # at that boundary; the duplicate pass then consumed the click without opening
 # the machine even though the same room's other games remained available.
-func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: String, object_id: String, from_room_input: bool = false, prepared_room_revision: int = 0) -> bool:
+func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: String, object_id: String, from_room_input: bool = false, prepared_room_revision: int = 0, stage_scratch_presentation: bool = false) -> bool:
 	var definition := library.game(clean_game_id)
 	if definition.is_empty():
 		_show_message("Game definition is missing.")
@@ -2059,7 +2059,9 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	_sync_presented_bankroll_to_actual()
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_set_current_screen(SCREEN_GAME)
-	focus_interactable_object(object_id)
+	# This entry already has a refreshed room catalog and publishes the canvas
+	# below. Selecting its cabinet only needs to update focus on this frame.
+	focus_interactable_object(object_id, prepared_room_revision == 0)
 	_clear_selected_game_action()
 	var result := current_game.enter(run_state, run_state.current_environment)
 	last_game_result = result.duplicate(true)
@@ -2075,6 +2077,13 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	if bool(slot_wager_recovery.get("handled", false)):
 		_show_message(str(slot_wager_recovery.get("message", "")))
 		_autosave_foundation_run("Autosaved recovered wager.")
+	if stage_scratch_presentation:
+		_pending_cabinet_open = {
+			"run": run_state, "environment": run_state.current_environment, "game": game_module,
+			"simulation_msec": _environment_simulation_time_msec(), "presentation_stage": 0,
+			"prepared_room_revision": prepared_room_revision, "restored_stake": restored_surface_wager,
+		}
+		return true
 	if prepared_room_revision != 0:
 		_refresh_foundation(prepared_room_revision)
 	else:
@@ -2115,6 +2124,9 @@ func _queue_cabinet_open(game_id: String, state_key: String, object_id: String, 
 
 func _advance_cabinet_open() -> void:
 	var opening := _pending_cabinet_open
+	if opening.has("presentation_stage"):
+		_advance_scratch_open_presentation(opening)
+		return
 	if run_state == null or run_state != opening["run"] or current_screen != opening["screen"] \
 			or current_game != null or not is_same(run_state.current_environment, opening["environment"]):
 		_clear_cabinet_open()
@@ -2153,7 +2165,9 @@ func _advance_cabinet_open() -> void:
 			return
 	var object_id := str(opening["object_id"])
 	var game_id := str(opening["game_id"])
-	if game_id == "scratch_tickets" and not _advance_scratch_cabinet_art(opening):
+	if game_id == "scratch_tickets" and not bool(opening.get("art_ready", false)):
+		if _advance_scratch_cabinet_art(opening):
+			opening["art_ready"] = true
 		return
 	if game_id in ["pull_tabs", "scratch_tickets", "video_poker"] and not opening.has("prepared_room_revision"):
 		# These cabinet entry hooks only read the room. Prepare its catalog on
@@ -2166,8 +2180,42 @@ func _advance_cabinet_open() -> void:
 		return
 	if _cabinet_is_available(game_id, object_id):
 		_scratch_cabinet_entry_art = opening.get("art_resources", [])
-		if not _enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0))):
+		var stage_scratch := game_id == "scratch_tickets"
+		if not _enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)), stage_scratch):
 			_scratch_cabinet_entry_art.clear()
+		elif stage_scratch:
+			_cabinet_loading_overlay.show()
+
+
+func _advance_scratch_open_presentation(opening: Dictionary) -> void:
+	if current_game != opening["game"] or run_state != opening["run"] \
+			or not is_same(run_state.current_environment, opening["environment"]):
+		_clear_cabinet_open()
+		return
+	var stage := int(opening["presentation_stage"])
+	opening["presentation_stage"] = stage + 1
+	match stage:
+		0:
+			_invalidate_run_screen_layout()
+			var room_unchanged := _refresh_run_boundary()
+			if not room_unchanged or run_state.room_presentation_revision() != int(opening["prepared_room_revision"]) \
+					or _room_catalog_publication.is_empty():
+				_prepare_room_presentation_at_boundary()
+		1:
+			_render_prepared_environment_header()
+			_render_prepared_environment_details()
+		2:
+			opening["game_snapshot"] = _game_view_snapshot(true)
+		3:
+			_render_foundation_snapshots({}, opening["game_snapshot"])
+			opening.erase("game_snapshot")
+		4:
+			_render_prepared_environment_overlays()
+			_finish_run_refresh_controls()
+			_clear_selected_stake()
+			if int(opening["restored_stake"]) > 0:
+				selected_stake = int(opening["restored_stake"])
+			_clear_cabinet_open()
 
 
 func _cold_scratch_cabinet_art_paths(game: GameModule) -> PackedStringArray:
@@ -18195,7 +18243,7 @@ func hover_interactable_object(object_id: String) -> bool:
 	return true
 
 
-func focus_interactable_object(object_id: String) -> bool:
+func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = true) -> bool:
 	if object_id.is_empty():
 		clear_interaction_focus(true)
 		return true
@@ -18206,7 +18254,7 @@ func focus_interactable_object(object_id: String) -> bool:
 		focus_object_id = str(object_data.get("object_id", ""))
 	if object_data.is_empty():
 		return false
-	return _focus_interactable_object_with_data(focus_object_id, object_data)
+	return _focus_interactable_object_with_data(focus_object_id, object_data, refresh_stale_canvas)
 
 
 func focus_interactable_object_from_view(object_data: Dictionary) -> bool:
@@ -20229,13 +20277,15 @@ func select_environment_view_object(index: int = 0) -> void:
 		environment_canvas.select_object_at(index)
 
 
-func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}) -> void:
+func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
 	var terminal_report := _is_failure_screen() or _is_victory_screen()
 	# Match _apply_focus_layout(): event/detail overlays retain the active table.
 	# Releasing its renderer while that canvas is visible exposed obsolete controls.
 	var game_visible := _is_game_focus_mode() and not terminal_report
 	var environment_visible := not terminal_report and (not game_visible or current_game.uses_room_focus())
-	var game_snapshot: Dictionary = _game_view_snapshot(true) if game_visible else {}
+	var game_snapshot: Dictionary = {}
+	if game_visible:
+		game_snapshot = prepared_game_snapshot if prepared_game_snapshot is Dictionary else _game_view_snapshot(true)
 	if environment_canvas != null:
 		var observers: Array = run_state.current_environment.get("room_observers", {}).values() if run_state != null else []
 		environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})

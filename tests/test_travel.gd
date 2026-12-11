@@ -287,8 +287,11 @@ func _check_staged_cabinet_entry(app, game_id: String) -> String:
 	for frame in range(32):
 		if app._pending_cabinet_open.is_empty():
 			break
-		if app.run_state != run or run.bankroll != bankroll or run.game_clock_minutes != clock or app.current_game != null:
+		if app.run_state != run or run.bankroll != bankroll or run.game_clock_minutes != clock:
 			return "Cabinet preparation must keep the room and run intact."
+		if app.current_game != null:
+			if not app._pending_cabinet_open.has("presentation_stage") or app.current_game.get_id() != game_id or app.open_world_map():
+				return "A staged cabinet presentation must own the selected game and keep room input blocked."
 		await process_frame
 	if app.current_game == null or app.current_game.get_id() != game_id or app.current_game_state_key != game_id:
 		return "Cabinet preparation must enter the original physical cabinet."
