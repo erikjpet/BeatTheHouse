@@ -673,6 +673,16 @@ func _check_roadside_map_scout(app) -> String:
 	city._settle_camera()
 	if city.night_mix != 1.0:
 		return "Zooming out changed the night palette."
+	# At the widest view the player can still pan to a stop. Another outward
+	# wheel notch must leave their inspection there.
+	city.begin_navigation_drag(city.size * 0.5)
+	city.update_navigation_drag(city.size * 0.45)
+	city.end_navigation_drag()
+	var inspected: Vector3 = city.center
+	city.zoom_map(-1)
+	city._settle_camera()
+	if not city.center.is_equal_approx(inspected):
+		return "Scrolling past the widest travel scale moved the player away from their stop."
 	app.close_world_map()
 	app.run_state.advance_game_clock_minutes(6 * 60)
 	if not app.open_world_map() or not is_equal_approx(city.night_mix, 0.5):

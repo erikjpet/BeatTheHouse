@@ -7,6 +7,9 @@ const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
 const TravelMarker := preload("res://scripts/ui/city/travel_marker.gd")
 const PIN_SHEET := preload("res://assets/city/venue_pins.png")
 const PIN_CELL := 24
+# Half-extents of the exposed rail cross section, including a little clearance
+# for the train and the subpixel camera snap. The survey rail uses ground X/Z.
+const RAIL_END_HALF_SIZE := Vector3(5, 7, 5)
 const PLAYER_PIN := Color("#69ffda")
 const OPTION_PIN := Color("#ffb742")
 const ROUTE_PIN := Color("#49adff")
@@ -70,6 +73,7 @@ var start_span := 0.0
 var start_center := Vector3.ZERO
 var train_cars: Array[MeshInstance3D] = []
 var railway := Curve3D.new()
+var rail_ends := PackedVector3Array()
 var rail_distance := 0.0
 
 func _ready() -> void:
@@ -166,6 +170,9 @@ func _install_city(resource: PackedScene) -> void:
 				break
 	for p: Array in survey.data.rail:
 		railway.add_point(Vector3(p[0],8.9,p[1]))
+	for i: int in [0, railway.point_count-1]:
+		var tip := railway.get_point_position(i)
+		rail_ends.append(Vector3(tip.x, RAIL_END_HALF_SIZE.y, tip.z))
 	for i in 5:
 		var car := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -416,9 +423,23 @@ func _footprint_per_unit(axes: Basis) -> Vector2:
 	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
 
 func _span_limit(axes: Basis) -> float:
+	# The original playable district sets the scale. The surrounding wards only
+	# provide scenery when looking past an edge venue.
 	var footprint := _footprint_per_unit(axes)*2.0
-	var available := _survey_rect(true).size
-	return minf(available.x/footprint.x,available.y/footprint.y)
+	var district := _survey_rect()
+	var limit := minf(district.size.x/footprint.x, district.size.y/footprint.y)
+	var middle := district.get_center()
+	var home := axes.inverse() * Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y)
+	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var padding := _rail_end_padding(axes)
+	for end: Vector3 in rail_ends:
+		var tip := axes.inverse() * end
+		var gap := Vector2(absf(tip.x-home.x), absf(tip.y-home.y)) - padding - Vector2.ONE
+		limit = minf(limit, 2.0 * maxf(gap.x/aspect, gap.y))
+	return limit
+
+func _rail_end_padding(axes: Basis) -> Vector2:
+	return Vector2(axes.x.abs().dot(RAIL_END_HALF_SIZE), axes.y.abs().dot(RAIL_END_HALF_SIZE))
 
 func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var city_rect := _survey_rect()
@@ -430,7 +451,24 @@ func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var low := city_rect.position.max(terrain.position+half_view)
 	var high := city_rect.end.min(terrain.end-half_view)
 	var ground := _ground_at(at,axes)
-	return Vector3(clampf(ground.x,low.x,maxf(low.x,high.x)),0,clampf(ground.z,low.y,maxf(low.y,high.y)))
+	var bounded := Vector3(clampf(ground.x,low.x,maxf(low.x,high.x)),0,clampf(ground.z,low.y,maxf(low.y,high.y)))
+	# Clip the pan from the district center in the camera plane. Only a view
+	# that would expose a rail cutoff is stopped; edge venues stay pannable.
+	var middle := _survey_rect().get_center()
+	var home := _ground_at(Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y), axes)
+	var start := axes.inverse() * home
+	var target := axes.inverse() * bounded
+	start.z = 0
+	target.z = 0
+	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var half := Vector2(aspect, 1) * fitted * 0.5 + _rail_end_padding(axes)
+	for end: Vector3 in rail_ends:
+		var tip := axes.inverse() * end
+		var region := AABB(Vector3(tip.x-half.x, tip.y-half.y, -1), Vector3(half.x*2, half.y*2, 2))
+		var hit: Variant = region.intersects_segment(start, target)
+		if hit != null:
+			target = hit
+	return _ground_at(axes * target, axes)
 
 func _frame(at: Vector3, requested: float, animate := true) -> void:
 	var axes := _view_axes(goal_tilt,goal_bearing)
@@ -563,18 +601,10 @@ func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
 		return super(step,local_anchor)
 	var anchor := local_anchor if local_anchor.x >= 0 else size*.5
 	var axes := camera.global_basis
-	var district := _survey_rect()
-	var extent := Vector3(district.size.x,75,district.size.y)
-	var aspect := float(city_view.size.x)/maxf(1,city_view.size.y)
-	var city_span := 1.12*maxf(axes.y.abs().dot(extent),axes.x.abs().dot(extent)/aspect)
-	var limit := minf(_span_limit(axes),maxf(city_span,span))
-	var requested := clampf((goal_span if moving_view else span)*pow(.82,step),minf(60,limit),limit)
+	var limit := _span_limit(axes)
+	var requested := clampf((goal_span if moving_view else span)*pow(NAVIGATION_ZOOM_INCREMENT,step),minf(60,limit),limit)
 	overview_active = false
 	orbiting_overview = false
-	if step < 0 and is_equal_approx(requested,limit):
-		var middle := district.get_center()
-		_frame(_on_ground(Vector3(middle.x,37.5,middle.y)),limit)
-		return true
 	var offset := _on_ground(camera.project_position(anchor,950)-center)
 	_frame(center+offset*(1.0-requested/span),requested)
 	return true

@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Restore the closer travel-map scale and keep the unfinished bridge ends outside the camera.
+
 - [x] Make travel routes prominent across zoom levels and clearly identify the player and reachable stops.
 
 - [x] Cool daytime streets and shadows and give the city ground textures appropriate to its use.
