@@ -80,9 +80,10 @@ func _rerack() -> void:
 func refresh() -> void:
 	if pool == null or not visible:
 		return
-	var label := "%d / 15 pocketed  ·  %d shots" % [pool.sunk, pool.shots]
+	var shot_count := "%d shot%s" % [pool.shots, "" if pool.shots == 1 else "s"]
+	var label := "%d / 15 pocketed  ·  %s" % [pool.sunk, shot_count]
 	if pool.sunk == Pool.BALL_COUNT - 1:
-		label = "Table cleared in %d shots" % pool.shots
+		label = "Table cleared in %s" % shot_count
 	elif pool.scratched and not pool.moving:
 		label = "Scratch · Cue ball returned"
 	if status.text != label:
@@ -91,7 +92,7 @@ func refresh() -> void:
 
 
 func felt_rect() -> Rect2:
-	var available := (size - Vector2(54, 120)).max(Vector2.ONE)
+	var available := (size - Vector2(54, 164)).max(Vector2.ONE)
 	var unit := minf(available.x / Pool.TABLE_SIZE.x, available.y / Pool.TABLE_SIZE.y)
 	var extent := Pool.TABLE_SIZE * unit
 	return Rect2((size - extent) * 0.5, extent)
@@ -189,7 +190,7 @@ func _draw_aim(felt: Rect2, unit: float) -> void:
 	var tip := cue - direction * (Pool.BALL_RADIUS * unit + 4.0 + pull.length() * unit * 0.28)
 	draw_line(tip, tip - direction * minf(felt.size.x * 0.26, 140.0), Color("c19568"), 4.5)
 	draw_line(tip, tip - direction * 7.0, Color("80c2b4"), 3.0)
-	var meter := Rect2(felt.position.x, felt.end.y + 22.0, felt.size.x, 4.0)
+	var meter := Rect2(felt.position.x, size.y - 17.0, felt.size.x, 4.0)
 	draw_rect(meter, Color("33232e"))
 	draw_rect(Rect2(meter.position, Vector2(meter.size.x * pull.length() / 55.0, meter.size.y)), Color("dcab75"))
 
