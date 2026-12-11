@@ -9940,6 +9940,7 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
 			and not travel_cinematic_overlay.poll_departure_art():
 		await frame_boundary
+	await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
 	_player_map_travel_staged = false
@@ -10228,13 +10229,13 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if perf_corner_store_timing:
 		perf_corner_store_stages["result_present_save_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
-	if web_atomic_travel:
-		_hide_travel_transition()
-	else:
+	var defer_arrival_render := web_atomic_travel and _should_use_atomic_web_travel_transition()
+	if not web_atomic_travel:
 		_refresh()
-	if not web_atomic_travel and travel_transition_active:
-		_update_travel_transition("Arrived at %s" % destination_name, "The room is ready.")
-	_hide_travel_transition()
+		if travel_transition_active:
+			_update_travel_transition("Arrived at %s" % destination_name, "The room is ready.")
+	if not defer_arrival_render or travel_presentation_active:
+		_hide_travel_transition()
 	if not web_atomic_travel:
 		# The normal desktop render above happened behind the travel overlay.
 		# Inspect that published canvas at the first unblocked boundary instead
@@ -10251,19 +10252,19 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		"travel_method": WorldMapScript.travel_method_label(travel_method_kind),
 		"turns": int(previous_environment.get("turns", 0)),
 	}
-	if _enqueue_triggered_events_for_context("travel", travel_context, previous_environment):
+	var queued_events := _enqueue_triggered_events_for_context("travel", travel_context, previous_environment)
+	if queued_events:
 		_autosave_foundation_run("Autosaved.")
-		if _show_next_pending_triggered_event():
-			_refresh()
-		else:
+		if not _show_next_pending_triggered_event():
 			_refresh_talk_dock()
+		if not web_atomic_travel:
 			_refresh()
-	elif web_atomic_travel:
+	if web_atomic_travel:
 		# State, save, receipts, and triggered-event decisions are complete above.
 		# Rendering the newly committed room does not belong inside the synchronous
 		# web transaction and otherwise duplicates the next frame's presentation
 		# work while making a normal route appear to hang.
-		if _should_use_atomic_web_travel_transition():
+		if defer_arrival_render:
 			call_deferred("_refresh_after_atomic_travel", run_state, str(run_state.travel_journey_receipt.get("journey_id", "")), travel_presentation_active, run_state.current_environment)
 		else:
 			_refresh()
@@ -10691,7 +10692,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	# The ordinary path has completed these behind the cinematic many frames ago.
 	if not bool(travel_destination_preparation.get("requested", false)):
 		_refresh()
-	for _stage in range(8 + library.games.size()):
+	for _stage in range(9 + library.games.size()):
 		if not _travel_destination_preparation_is_current() or bool(travel_destination_preparation.get("ready", false)):
 			break
 		_advance_travel_destination_preparation(true)
@@ -10738,11 +10739,13 @@ func _cancel_travel_presentation() -> void:
 func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, presentation_was_active: bool, expected_environment: Dictionary) -> void:
 	# A queued Web refresh must not touch a replaced run or repeat an early
 	# Continue's completed work. Non-cinematic local moves retain normal refresh.
+	await get_tree().process_frame
 	if run_state != expected_run or not is_same(run_state.current_environment, expected_environment) \
 			or str(run_state.travel_journey_receipt.get("journey_id", "")) != journey_id:
 		return
 	if presentation_was_active and not travel_presentation_active:
 		return
+	_hide_travel_transition()
 	_refresh()
 
 
@@ -10798,14 +10801,16 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
 				_publish_room_presentation_catalog()
 		3:
-			label = "header_layout_and_panels"
+			label = "environment_header"
 			_render_prepared_environment_header()
-			_render_prepared_environment_details()
 		4:
+			label = "environment_details"
+			_render_prepared_environment_details()
+		5:
 			label = "environment_model"
 			travel_destination_preparation["snapshot"] = _environment_view_snapshot()
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
-		5:
+		6:
 			# Do not publish a model replaced by a same-room presentation change.
 			if travel_destination_preparation["signature"] != _environment_snapshot_signature():
 				travel_destination_preparation["stage"] = 0
@@ -10815,10 +10820,10 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			label = "canvas_publication"
 			_render_foundation_snapshots(travel_destination_preparation["snapshot"])
 			travel_destination_preparation["snapshot"] = {}
-		6:
+		7:
 			label = "overlays_and_music"
 			_render_prepared_environment_overlays()
-		7:
+		8:
 			label = "publication_check"
 			travel_destination_preparation["ready"] = true
 			travel_destination_preparation["ready_frame"] = Engine.get_process_frames()
@@ -10831,7 +10836,7 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 		"drained":drain})
 	travel_destination_preparation["stage"] = next_stage
 	travel_destination_preparation["next_frame"] = Engine.get_process_frames() + 1
-	if stage == 7 and is_instance_valid(travel_cinematic_overlay):
+	if stage == 8 and is_instance_valid(travel_cinematic_overlay):
 		travel_cinematic_overlay.call_deferred("release_prepared_arrival")
 
 

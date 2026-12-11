@@ -1579,6 +1579,11 @@ func room_presentation_snapshot() -> Dictionary:
 
 
 func publish_room_presentation() -> Dictionary:
+	return _publish_room_presentation_in_steps.call()
+
+
+func _publish_room_presentation_in_steps(frame_boundary: Signal = Signal()) -> Dictionary:
+	var staged := not frame_boundary.is_null()
 	var proof := RoomPresentationPublicationScript.validate(current_environment)
 	if not bool(proof.get("ok", false)):
 		_room_presentation_publication = null
@@ -1587,6 +1592,8 @@ func publish_room_presentation() -> Dictionary:
 	# removed these duplicate base-plane occupants while constructing a view.
 	# Perform that exact ownership cleanup here, after authenticating the incoming
 	# envelope, so persistence no longer depends on whether a view was requested.
+	if staged:
+		await frame_boundary
 	var base_layout := _room_base_layout_without_projected_occupants()
 	if not base_layout.is_empty():
 		var candidate := current_environment.duplicate(false)
@@ -1597,7 +1604,11 @@ func publish_room_presentation() -> Dictionary:
 			return candidate_proof
 		current_environment["layout"] = base_layout
 		proof = candidate_proof
-	_room_presentation_publication = RoomPresentationPublicationScript.new(current_environment, proof)
+	var publication := RoomPresentationPublicationScript.new(current_environment, proof, staged)
+	if staged:
+		await frame_boundary
+		publication.capture_live_reuse_proof(current_environment)
+	_room_presentation_publication = publication
 	return {"ok": true, "errors": []}
 
 
@@ -1657,7 +1668,7 @@ func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: boo
 		_room_presentation_publication = null
 		_owned_turn_publication_pending = true
 	else:
-		publish_room_presentation()
+		await _publish_room_presentation_in_steps(frame_boundary)
 	return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
 
 
@@ -1863,7 +1874,7 @@ func _prepare_current_environment_membership_in_steps(reuse_accepted_membership:
 	# service must not commit its economy while the manifest/layout join rejects
 	# every control. Validate at this publication boundary, after any pending
 	# scenario rebuild, and propagate rejection before storing durable aliases.
-	var publication := publish_room_presentation()
+	var publication := await _publish_room_presentation_in_steps(frame_boundary)
 	if not bool(publication.get("ok", false)):
 		return publication
 	return _store_current_published_environment_membership(reconciled)
@@ -3810,7 +3821,7 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 	if not scenario_active and not world_only:
 		# An inactive sequence still needs valid physical room authority. Let the
 		# existing installation transaction roll back a rejected publication.
-		var publication := publish_room_presentation()
+		var publication := await _publish_room_presentation_in_steps(frame_boundary)
 		return {"ok": bool(publication.get("ok", false)), "inactive": true, "errors": JsonCoerceScript._copy_array(publication.get("errors", []))}
 	if world_only:
 		# Authenticate the incoming physical envelope before an owned runtime
@@ -3897,7 +3908,7 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 			return finalized
 		if not frame_boundary.is_null():
 			await frame_boundary
-		var publication := publish_room_presentation()
+		var publication := await _publish_room_presentation_in_steps(frame_boundary)
 		if not bool(publication.get("ok", false)):
 			return publication
 		return finalized

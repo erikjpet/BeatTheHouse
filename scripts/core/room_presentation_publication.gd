@@ -81,13 +81,18 @@ static func _empty_flush_inputs(environment: Dictionary) -> PackedByteArray:
 	return var_to_bytes(inputs)
 
 
-func _init(environment: Dictionary, proof: Dictionary) -> void:
+func _init(environment: Dictionary, proof: Dictionary, defer_reuse_proof: bool = false) -> void:
 	# Game modules own opaque, often large machine buffers. They are live view
 	# inputs, never room geometry/semantic authority; do not include them here.
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
 	_environment = shell.duplicate(true)
 	_proof = proof.duplicate(true)
+	if not defer_reuse_proof:
+		capture_live_reuse_proof(environment)
+
+
+func capture_live_reuse_proof(environment: Dictionary) -> void:
 	# Opaque machine simulations do not affect geometry, but environment_hooks
 	# and ticket-machine installation do. Own exactly those live validator inputs.
 	var game_inputs := _game_authority_input_view(environment)
