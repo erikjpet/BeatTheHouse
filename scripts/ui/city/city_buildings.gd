@@ -82,8 +82,11 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 			continue
 		if not targets.has(venue):
 			targets[venue] = []
-			for item: MeshInstance3D in venue_meshes[venue]:
-				targets[venue].append(item.global_transform * item.get_aabb())
+			# The alley is an open passage. Keep its flanking walls visible
+			# unless they actually block the player-facing entrance.
+			if venue != "alley":
+				for item: MeshInstance3D in venue_meshes[venue]:
+					targets[venue].append(item.global_transform * item.get_aabb())
 		var door: Vector3 = survey.pin(archetype)
 		targets[venue].append(AABB(door-Vector3(1.5,2.5,1.5),Vector3(3,5,3)))
 

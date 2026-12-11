@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Build the Back Alley inside a dense block and spread travel stops across separate street frontages.
+
 - [x] Frame the whole selected trip and outline the destination in its original colors.
 
 - [x] Anchor travel details above the selected venue, frame its model closely, and refine the map controls.

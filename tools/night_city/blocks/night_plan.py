@@ -24,6 +24,7 @@ GROUPS = [['house','home2'],['apartment','home1'],['store','shop1'],['pawn','sho
 # Every possible tenant of a site fits this envelope, including the forecourt.
 def lease_extent(key):
     if key=='grand':return (26,17,26,18)
+    if key=='alley':return (17,14,17,13)
     if key in ('gas','station1'):return (22,13,22,13)
     if key in ('jazz','club1'):return (19,12,19,13)
     if key=='motel':return (24,9,14,10)
@@ -72,9 +73,9 @@ PLACES = [
 ]
 SPARES = {
  'home1':('Garden Duplex',(188,134),'Reservoir Rise','West Ward'), 'home2':('Pump House',(249,477),'Foundry Road','West Ward'),
- 'shop1':('Bluefin Supply',(238,340),'Lantern Lane','West Ward'),'shop2':('Lot Office',(435,336),'Exchange Street','Station Ward'),
- 'club1':('Club Seventy-Seven',(458,345),'Exchange Street','The Exchange'),'club2':('Steam Room',(805,450),'Arcade Street','Palace Ward'),
- 'station1':('Dynamo Service',(659,146),'Marquee Avenue','Station Ward')}
+ 'shop1':('Bluefin Supply',(152,663),'Garden Street','West Ward'),'shop2':('Lot Office',(344,735),'Canal Road','Foundry Ward'),
+ 'club1':('Club Seventy-Seven',(818,422),'Arcade Street','The Exchange'),'club2':('Steam Room',(770,85),'Depot Road','Station Ward'),
+ 'station1':('Dynamo Service',(1020,325),'Harbor Road','North Quay')}
 
 def xy(pt):
     return [round(X0+pt[0]*SCALE,3),round(Z0+pt[1]*SCALE,3)]
@@ -145,15 +146,18 @@ def plan(base):
         number=next(v for v in options if v not in taken);taken.add(number)
         return number
     used=[];flagships=[];addresses=[]
+    street_frontages=defaultdict(list)
     block_shapes=[g for g,_ in data['blocks']];block_tree=STRtree(block_shapes)
-    for key in ['grand','jazz','club1','gas','station1','motel','alley','store','house','apartment','pawn','bar','lounge','punch',*(k for k in SPARES if k not in ('station1','club1'))]:
+    for key in ['grand','alley','jazz','club1','gas','station1','motel','store','house','apartment','pawn','bar','lounge','punch',*(k for k in SPARES if k not in ('station1','club1'))]:
         v=venues.get(key)
         if v:
             name,target,ward=v['name'],v['ref'],v['ward']
             preferred=next((name for name in lines if name in v['address']),None)
         else:name,target,preferred,ward=SPARES[key]
         if key=='grand':preferred='Harbor Road'
-        if key=='alley':preferred='Matchbook Lane'
+        if key=='alley':target,preferred,ward=(362,376),'Exchange Street','Station Ward'
+        if key=='pawn':target,preferred=(337,76),'Depot Road'
+        if key=='gas':target,preferred=(780,170),'Marquee Avenue'
         if key=='store':preferred='Lantern Lane'
         family = 'gas' if key in ('gas','station1') else 'jazz' if key in ('jazz','club1') else key
         left,back,right,front=lease_extent(key)
@@ -171,21 +175,31 @@ def plan(base):
         for _,i,d,cx,cz,lot in sorted(options,key=lambda a:a[0]):
             if not frame.covers(lot) or corridors.intersects(lot) or any(lot.intersects(g) for g in used):continue
             center=Point(cx,cz)
-            if any(center.distance(at)<38 for at in addresses):continue
+            if any(center.distance(at)<72 for at in addresses):continue
+            # Reserve all alternate leases, too. Even an unlucky seed cannot line
+            # three destinations up on one street, or put two on the same block face.
+            street=src[i]['name']
+            frontages=street_frontages[street]
+            if len(frontages)>=2 or any(edge==i or center.distance(at)<150 for edge,at in frontages):continue
             if family in ('gas','jazz','grand'):
                 face=block_shapes[int(block_tree.nearest(center))]
                 if any(other!=family and (center.distance(at)<103 or face.equals(block) or
                                          len(public_tree.query(LineString([center,at]),predicate='intersects'))<2)
                        for other,at,block in flagships):continue
-            curb=cut(i,d);door=[round(cx,3),round(cz+front-.7,3)]
+            curb=cut(i,d);door=[round(cx,3),round(cz+(-4 if key=='alley' else front-.7),3)]
             access=LineString([curb,door]).buffer(1.8)
             if any(access.intersects(g) for g in used):cuts[i].pop();continue
-            street=src[i]['name'];number=address_for(street,curb,center)
-            addr=f'{number} {street}';nd=link([curb,door],street,'local',driveway=True)
+            number=address_for(street,curb,center)
+            addr=f'{number} {street}'
+            if key=='alley':
+                nd=link([curb,door],'Matchbook passage','foot',driveway=True)
+            else:
+                nd=link([curb,door],street,'local',driveway=True)
             site=dict(id=key,name=name,ref=[round(cx,3),round(cz,3)],door=door,node=nd,address=addr,street=street,number=number,ward=ward,height=12,width=left+right)
             net['leases'].append(site)
             if v:v.update(site)
             addresses.append(center);used.append(lot.union(access).buffer(2.5));reserve(used[-1])
+            frontages.append((i,center))
             if family in ('gas','jazz','grand'):flagships.append((family,center,face))
             break
         else:raise ValueError('No curb for '+key)

@@ -671,6 +671,8 @@ func _check_roadside_map_scout(app) -> String:
 	for stop in ["bar", "small_underground_casino"]:
 		var bus: Array = city.survey.route("back_alley", stop, "bus")
 		var direct: Array = city.survey.route("back_alley", stop, "taxi")
+		if direct.is_empty() or direct.front()[1] != "walk" or not direct.any(func(leg): return leg[1] == "taxi"):
+			return "Leaving the Back Alley by cab must start on foot and pick up on a public street."
 		if bus.size() < 3 or bus.front()[1] != "walk" or bus.back()[1] != "walk":
 			return "The bar bus must board and alight at public curbs."
 		if not bus.slice(1, -1).all(func(leg): return leg[1] == "bus"):

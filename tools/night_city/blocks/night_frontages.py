@@ -6,8 +6,66 @@ from night_architecture import Lot,TAU,INK,IRON,BONE,COPPER,GLASS
 STORE_SIGNS={'store':'CORNER STORE','pawn':'PAWN','jazz':'JAZZ CLUB','lounge':'KITTY CAT','bar':'BAR','punch':'THE PUNCHLINE','motel':'MOTEL','grand':'THE GRAND','gas':'GAS CASINO','house':'ORCHARD HOUSE','apartment':'GABLE FLATS','shop1':'BLUEFIN','shop2':'LOT OFFICE','club1':'CLUB 77','club2':'STEAM ROOM','station1':'DYNAMO AUTO','home1':'GARDEN DUPLEX','home2':'PUMP HOUSE','alley':'MATCHBOOK'}
 COLORS={'gas':'#ff348c','store':'#f3d252','pawn':'#4df3c1','jazz':'#51caff','lounge':'#ff42bc','punch':'#ff9344','bar':'#ee5659','grand':'#ffd054','motel':'#ef998d','club1':'#aa7afe','club2':'#5df0d8','shop1':'#58d6c0','shop2':'#ffa556','station1':'#45dfec','alley':'#ffbd58','house':'#ffae78','apartment':'#80cbb4','home1':'#a4df79','home2':'#aaadf1'}
 
+def matchbook_passage(s,site):
+    x,z=site['ref']
+    amber=COLORS['alley']
+    flats=Lot(s,x,z,amber,IRON,'Matchbook walk-up')
+    flats.shell(-9,5,10.5,12,17,'Tenement','#a98b90','#394354')
+    # Landings and alternating stairs face the lane, not the main street.
+    for floor in range(3):
+        h=3.4+4*floor
+        flats.box(-3.4,h,4,1.65,.24,5.8,IRON)
+        flats.tube((-2.65,h+1.1,1.1),(-2.65,h+1.1,6.9),.12,COPPER)
+        for v in (1.1,4,6.9):
+            flats.tube((-2.65,h,v),(-2.65,h+1.1,v),.09,IRON)
+        if floor<2:
+            v0,v1=(1.5,6.5) if floor%2==0 else (6.5,1.5)
+            for u in (-3.7,-2.9):
+                flats.tube((u,h,v0),(u,h+4,v1),.14,IRON)
+            for step in range(1,9):
+                flats.box(-3.3,h+step*.5,v0+(v1-v0)*step/8,1.05,.12,.45,IRON)
+    flats.drum(-9,17,2,1.7,2.6,'#685254',n=10)
+    flats.drum(-9,19.6,2,1.9,.65,IRON,n=10,tip=.2)
+
+    laundry=Lot(s,x,z,'#71d8bc',BONE,'Matchbook steam laundry')
+    laundry.shell(-9,-7.5,11,10.5,8,'Factory','#919ca7')
+    laundry.box(-9,8.1,-7,6,.65,2.2,GLASS)
+    bakery=Lot(s,x,z,'#e5aa6b',BONE,'Matchbook bakery')
+    bakery.shell(9.5,7.2,10.5,9,6.8,'Brick','#bd977c')
+    bakery.awning(9.5,11,8,3.1)
+    loft=Lot(s,x,z,'#9bbbd0',IRON,'Matchbook bindery')
+    loft.shell(10,-5.1,12,13,13,'Factory','#8b91a3')
+    loft.box(10,13,-6,7,1.1,3.2,GLASS)
+    for v in (-9,-7,-5):
+        loft.box(15,13,v,1,2,1,IRON)
+
+    # Only the recessed entrance belongs to the selectable stop. Its neighbors
+    # remain independent buildings when the map reveals or outlines the door.
+    entry=Lot(s,x,z,amber,BONE,'Lease alley')
+    entry.shell(0,-8.8,6,6,4.3,'Brick','#805d69')
+    entry.box(0,.15,-5.7,2.5,3.1,.25,INK)
+    entry.box(0,3.25,-5,4,.35,1.9,IRON)
+    entry.sign('MATCHBOOK',0,4.1,-5.15,7)
+    entry.box(1.7,1.9,-5.45,.5,1,.2,amber,'Neon')
+    yard=Lot(s,x,z,amber,BONE,'Matchbook paved passage')
+    yard.box(0,.04,4,5,.12,19.5,'#808299','Setts')
+    for v in (-1,8):
+        yard.box(-1.7,.18,v,.5,.05,2.1,IRON)
+    for u in (-2.4,2.4):
+        yard.drum(u,.08,12,.24,1,IRON,n=6)
+        yard.drum(u,.93,12,.26,.15,amber,'Neon',n=6)
+    yard.s.layer='Matchbook string lights'
+    yard.tube((-4,9,-2),(0,8,-1),.07,IRON)
+    yard.tube((0,8,-1),(4,9,0),.07,IRON)
+    for u in (-2,0,2):
+        yard.drum(u,7.65+abs(u)*.25,-1+u*.25,.28,.35,amber,'Neon',n=6)
+    site['height']=6.2
+
 def venue(s,site):
     key=site['id'];x,z=site['ref'];p=COLORS[key];q='#fff0b0'
+    if key=='alley':
+        matchbook_passage(s,site)
+        return
     L=Lot(s,x,z,p,q,'Lease '+key);word=STORE_SIGNS[key]
     if key=='gas':
         # A Streamline filling station: a long pump island, an analog gauge
@@ -39,20 +97,16 @@ def venue(s,site):
             for d in [-3,3]:
                 L.box(u,0,d,.6,5.9,.6,'#b6b4ad');L.box(u+.8,.12,d,1.5,2.2,1.2,p)
         L.sign(word,0,6.95,5.8,18);h=10
-    elif key in ('motel','house','apartment','home1','home2','alley'):
-        h={'motel':5,'house':5,'apartment':10,'home1':6,'home2':5,'alley':4}[key]
-        if key=='alley':
-            for u in [-7,7]:L.shell(u,0,5,10,5,'Brick','#ae8376');L.awning(u,5,4,3)
-            L.tube((-6,5,0),(6,5,0),.12,p)
-        else:
-            L.shell(0,0,18,10,h,'Hotel' if key=='motel' else 'Tenement','#d1a09e')
-            if key in ('house','home1','home2'):
-                L.gable(0,0,19,11,h,3.5,'#a56e69' if key=='house' else '#53857c')
-                L.box(-5,h+1,0,1.3,3,1.2,COPPER)
-            if key=='apartment':
-                for j in [3,6,9]:L.box(0,j,5.5,14,.32,2,'#8e6578')
-            if key=='motel':
-                for j in range(4):L.box(-6+j*4,.35,5.04,1.7,3,.16,p)
+    elif key in ('motel','house','apartment','home1','home2'):
+        h={'motel':5,'house':5,'apartment':10,'home1':6,'home2':5}[key]
+        L.shell(0,0,18,10,h,'Hotel' if key=='motel' else 'Tenement','#d1a09e')
+        if key in ('house','home1','home2'):
+            L.gable(0,0,19,11,h,3.5,'#a56e69' if key=='house' else '#53857c')
+            L.box(-5,h+1,0,1.3,3,1.2,COPPER)
+        if key=='apartment':
+            for j in [3,6,9]:L.box(0,j,5.5,14,.32,2,'#8e6578')
+        if key=='motel':
+            for j in range(4):L.box(-6+j*4,.35,5.04,1.7,3,.16,p)
         L.sign(word,0,h,5.3,14)
     elif key=='grand':
         # A terraced hotel with two blade towers flanking a sunburst crown.
