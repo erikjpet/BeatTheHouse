@@ -382,6 +382,8 @@ var _abandoned_cabinet_art_paths: Array[String] = []
 var _scratch_cabinet_entry_art: Array = []
 var _presentation_reading := false
 var _presentation_reads := {}
+var _game_prewarm_context_ids: Array = []
+var _web_script_prewarm_frame := -1
 var _cabinet_loading_overlay: CenterContainer
 var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
@@ -1492,6 +1494,15 @@ func _load_script_prewarm_path_on_worker(script_path: String) -> Variant:
 func _poll_script_prewarm_worker() -> void:
 	if script_prewarm_stopping:
 		return
+	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		var frame := Engine.get_process_frames()
+		if _web_script_prewarm_frame == frame:
+			return
+		var path := _next_script_prewarm_path()
+		if not path.is_empty():
+			_web_script_prewarm_frame = frame
+			_load_and_publish_script_prewarm_path(path)
+		return
 	if script_prewarm_thread == null:
 		_start_next_script_prewarm_worker()
 		return
@@ -1859,6 +1870,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	else:
 		_refresh()
 		_prewarm_world_map_overlay_for_run()
+		_queue_current_room_game_scripts()
 	return true
 
 
@@ -1913,6 +1925,7 @@ func _advance_player_start_presentation() -> void:
 			_player_start_finished = Callable()
 			if finished.is_valid():
 				finished.call(true)
+			_queue_current_room_game_scripts()
 
 
 func _finish_player_room_catalog(finalized: Dictionary, restored_run: RunState) -> void:
@@ -8598,6 +8611,7 @@ func _complete_loaded_foundation_presentation(_accepted: bool, saved_line: Strin
 	# Room verification/rebuilding can take longer than a short timing window.
 	# Resume its saved epoch only once Continue has published the playable room.
 	_restore_loaded_surface_clock_epoch()
+	_queue_current_room_game_scripts()
 	var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
 	if saved_line in ["front", "behind", "checkout"] and not machine.is_empty() and current_screen == SCREEN_ENVIRONMENT:
 		machine["line"] = saved_line
@@ -9892,8 +9906,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_player_map_travel_staged = true
 			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move, offered_ride)
 			return {"ok": true, "preparing": true}
-		var prepare := generator.enter_grand_casino_room_result_with_caller_rollback.bind(travel_run, target_id) \
-			if local_casino_room_move else generator.prepare_player_world_travel.bind(travel_run, target_id)
+		var prepare := _prepare_native_travel_with_modules.bind(generator, travel_run, target_id, local_casino_room_move)
 		_player_map_travel_thread = Thread.new()
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
@@ -9920,6 +9933,8 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 		result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
 	else:
 		result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
+	if bool(result.get("ok", false)):
+		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	# Give the last preparation step its own draw before publishing the trip.
 	await frame_boundary
 	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
@@ -9933,6 +9948,46 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	if _exit_after_staged_map_travel:
 		_exit_after_staged_map_travel = false
 		exit_game.call_deferred()
+
+
+func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
+	var paths: Array[String] = []
+	for id in JsonCoerceScript._raw_string_array(environment.get("game_ids", [])):
+		var path := str(library.game(id).get("module_path", ""))
+		if not path.is_empty() and not path.ends_with("_ui.gd") and not path.begins_with("res://data/runtime/") and not paths.has(path):
+			paths.append(path)
+	return paths
+
+
+func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candidate: RunState, target_id: String, local_move: bool) -> Dictionary:
+	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id) if local_move \
+		else travel_generator.prepare_player_world_travel(candidate, target_id)
+	if not bool(result.get("ok", false)):
+		return result
+	var scripts := {}
+	for path in _travel_prewarm_module_paths(candidate.current_environment):
+		var script := ResourceLoader.load(path) as Script
+		if script != null:
+			scripts[path] = script
+	result["prewarmed_game_scripts"] = scripts
+	return result
+
+
+func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: Signal) -> void:
+	for module_path in _travel_prewarm_module_paths(environment):
+		if game_module_script_cache.has(module_path):
+			continue
+		var paths: Array = [module_path]
+		for order: Array in WEB_CABINET_LOAD_ORDER.values():
+			if order.back() == module_path:
+				paths = order
+				break
+		for path: String in paths:
+			if not ResourceLoader.has_cached(path):
+				await frame_boundary
+			if not is_inside_tree() or not _player_map_travel_staged:
+				return
+			_load_and_publish_script_prewarm_path(path, false, path == module_path)
 
 
 func _finish_player_map_travel(wait: bool = false) -> void:
@@ -9959,6 +10014,9 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 		_cancel_quoted_map_departure()
 		return
 	if bool(install_result.get("ok", false)):
+		var scripts: Dictionary = install_result.get("prewarmed_game_scripts", {})
+		for path: String in scripts:
+			_cache_game_module_script(path, scripts[path])
 		run_state.publish_world_travel_candidate(candidate)
 	var result: Dictionary = finish.call(install_result)
 	if not bool(result.get("ok", false)):
@@ -11426,10 +11484,12 @@ func _request_run_ui_script_prewarm() -> void:
 
 
 func _request_game_module_script_prewarm() -> void:
-	if OS.has_feature("web") or library == null:
+	if library == null or (OS.has_feature("web") and _game_prewarm_context_ids.is_empty()):
 		return
 	for definition_value in library.games:
 		if typeof(definition_value) != TYPE_DICTIONARY:
+			continue
+		if not _game_prewarm_context_ids.is_empty() and not str(definition_value.get("id", "")) in _game_prewarm_context_ids:
 			continue
 		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
 		if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
@@ -11450,7 +11510,22 @@ func _request_game_module_script_prewarm() -> void:
 			continue
 		if game_module_script_prewarm_requests.has(module_path):
 			continue
+		if OS.has_feature("web"):
+			var order: Array = WEB_CABINET_LOAD_ORDER.get(str(definition_value.get("id", "")), [])
+			for path: String in order:
+				if path != module_path and not ResourceLoader.has_cached(path):
+					_queue_script_prewarm_request(game_module_script_prewarm_requests, path)
 		_queue_script_prewarm_request(game_module_script_prewarm_requests, module_path)
+
+
+func _queue_current_room_game_scripts() -> void:
+	if run_state == null:
+		return
+	_game_prewarm_context_ids = JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", []))
+	_game_prewarm_context_ids.append("scratch_tickets")
+	_request_game_module_script_prewarm()
+	_game_prewarm_context_ids = []
+
 func _cache_game_module_script(module_path: String, module_script: Script) -> void:
 	game_module_script_cache[module_path] = module_script
 	if generator != null:

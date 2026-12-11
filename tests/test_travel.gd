@@ -13,6 +13,12 @@ class CabinetEntryHost extends FoundationMain:
 	func _should_stage_cabinet_open() -> bool:
 		return true
 
+	func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
+		var paths := super._travel_prewarm_module_paths(environment)
+		paths.erase(SCRATCH_TICKETS_MODULE_PATH)
+		paths.erase("res://scripts/games/pull_tabs.gd")
+		return paths
+
 	func _request_game_module_script_prewarm() -> void:
 		super._request_game_module_script_prewarm()
 		game_module_script_prewarm_requests.erase(GameModuleRegistryScript.SLOT_MODULE_PATH)
