@@ -109,15 +109,17 @@ func _sealed_action_host_compact_evidence(candidate: RunState, action_id: String
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
-func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action_id: String = "") -> Dictionary:
+func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action_id: String = "", legacy_crew_context: bool = false) -> Dictionary:
 	var environment := candidate.current_environment
 	var canonical_run_fingerprint := ""
 	var compact_evidence: Dictionary = {}
-	# The delivery already binds action_id independently. Keep the canonical table
-	# context action-neutral, matching the historical public helper and allowing a
-	# sealed delivery to be compared with the same live state before resolution.
-	# A stored delivery must still authenticate against its original context.
-	if not action_id.begins_with("crew_play:") and _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
+	if action_id.begins_with("crew_play:"):
+		# Crew's proposal already binds every play/account input. Using that same
+		# evidence at delivery keeps cold, unrelated rooms out of the click.
+		if not legacy_crew_context:
+			compact_evidence = _sealed_action_host_compact_evidence(candidate, action_id, stake, {})
+	elif _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
+		# Ordinary table deliveries retain the historical action-neutral context.
 		var evidence_method := _sealed_action_host_compact_evidence_method()
 		var evidence_value: Variant = _foundation.current_game.call(evidence_method, candidate, "", stake, {})
 		if typeof(evidence_value) == TYPE_DICTIONARY:
@@ -125,7 +127,9 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	if not compact_evidence.is_empty():
 		canonical_run_fingerprint = _sealed_action_host_evidence_fingerprint(compact_evidence, candidate)
 	else:
-		var snapshot := candidate.to_save_snapshot()
+		# Fingerprinting finishes synchronously. The seeded definitions are
+		# immutable, so borrowing them here produces the same receipt bytes.
+		var snapshot := candidate.to_save_snapshot(false)
 		# These are host presentation caches, not simulation authority. The UI can
 		# materialize their defaults between a sealed surface intent and synchronous
 		# settlement, and authority-ledger writes intentionally bump the room render
@@ -741,9 +745,17 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 	if not pending.is_empty():
 		if not delivery_claim.is_empty() and GameRitualRuntimeScript.canonical_json(delivery_claim) != GameRitualRuntimeScript.canonical_json(pending):
 			return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery belongs to a different action boundary.", requested_key)
-		var matched: Dictionary = _foundation.ActionAuthorityScript.delivery_matches(ledger, str(pending.get("request_key", "")), action_id, context, stake)
+		var pending_key := str(pending.get("request_key", ""))
+		var matched: Dictionary = _foundation.ActionAuthorityScript.delivery_matches(ledger, pending_key, action_id, context, stake)
+		if not bool(matched.get("ok", false)) and action_id.begins_with("crew_play:") \
+				and pending.get("action_id") == action_id and int(pending.get("stake", -1)) == stake \
+				and _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
+			# Older saves issued Crew deliveries with the complete persistent
+			# snapshot. Keep those receipts bound to their original evidence.
+			var legacy_context := _sealed_action_host_trusted_context(candidate, stake, action_id, true)
+			matched = _foundation.ActionAuthorityScript.delivery_matches(ledger, pending_key, action_id, legacy_context, stake)
 		if not bool(matched.get("ok", false)):
-			return _sealed_action_host_rejection(str(matched.get("error_code", "receipt_content_conflict")), "Blackjack delivery content changed before settlement.", str(pending.get("request_key", "")))
+			return _sealed_action_host_rejection(str(matched.get("error_code", "receipt_content_conflict")), "Blackjack delivery content changed before settlement.", pending_key)
 		return {
 			"ok": true,
 			"delivery": pending.duplicate(true),
@@ -1297,10 +1309,11 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 			and _foundation.current_game.has_method(full_replay_predicate) \
 			and bool(_foundation.current_game.call(full_replay_predicate, candidate, action_id))
 	if full_compact_replay:
-		# Pending-delivery publication transfers stored model fields into retained
-		# live model identities. Detach those models again before broad speculative
-		# rules run, including synchronous ending proposals that may be rejected.
-		candidate = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
+		# A prepared surface handoff published its candidate into the live roots.
+		# Direct prepare_delivery already returned a detached candidate after the
+		# pending delivery was published, so only surface handoffs need this fork.
+		if not prepared_claim.is_empty():
+			candidate = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		commits_in_place = false
 	var first_proposal_owns_transaction = uses_trusted_candidate_provider \
 			and not commits_in_place \

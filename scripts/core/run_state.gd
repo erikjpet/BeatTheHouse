@@ -10696,6 +10696,11 @@ func crew_play_activate(play_id: String, game_id: String, environment: Dictionar
 	return _crew_run_facade.crew_play_activate(play_id, game_id, environment)
 
 
+func crew_play_activate_with_external_rollback(play_id: String, game_id: String) -> Dictionary:
+	_crew_run_facade.bind(self)
+	return _crew_run_facade.crew_play_activate(play_id, game_id, current_environment, true)
+
+
 func crew_play_host_authorizes(host_capability: Variant, environment: Dictionary, game_id: String, require_active_game: bool = true) -> bool:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_host_authorizes(host_capability, environment, game_id, require_active_game)

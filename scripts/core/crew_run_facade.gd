@@ -352,10 +352,12 @@ func crew_play_actions(game_id: String, environment: Dictionary = _run.current_e
 	return _run.CrewPlayModelScript.available_actions(_run, _run.current_environment, game_id)
 
 
-func crew_play_activate(play_id: String, game_id: String, environment: Dictionary = _run.current_environment) -> Dictionary:
+func crew_play_activate(play_id: String, game_id: String, environment: Dictionary = _run.current_environment, external_rollback: bool = false) -> Dictionary:
 	if not crew_play_host_authorizes(_run._world1_host_capability, environment, game_id):
 		return GameModule.build_action_result({"ok": false, "type": "game_action", "source_id": "crew_plays", "game_id": game_id, "action_id": "crew_play:%s" % play_id, "action_kind": "unknown", "message": "That crew play is not bound to the live table."})
-	var rollback: Dictionary = _run._environment_turn_snapshot()
+	# Both sealed replays own disposable candidates. Their host can discard any
+	# rejected candidate without keeping a second copy of the accumulated run.
+	var rollback: Dictionary = {} if external_rollback else _run._environment_turn_snapshot()
 	var before_state = _run.CrewPlayModelScript.normalize_state(crew_play_state)
 	var before_bankroll = _run.bankroll
 	var before_chips = _run.grand_casino_chips
@@ -367,7 +369,8 @@ func crew_play_activate(play_id: String, game_id: String, environment: Dictionar
 		and _run.bankroll == before_bankroll + int(result.get("bankroll_delta", 0)) \
 		and _run.grand_casino_chips == before_chips + int(result.get("chips_delta", 0))
 	if not valid:
-		_run._apply_environment_turn_snapshot(rollback, false)
+		if not external_rollback:
+			_run._apply_environment_turn_snapshot(rollback, false)
 		return GameModule.build_action_result({"ok": false, "type": "game_action", "source_id": "crew_plays", "game_id": game_id, "action_id": "crew_play:%s" % play_id, "action_kind": "unknown", "message": PlayerTextScript.support_message("The table host rejected an incomplete play transaction.")})
 	return result
 

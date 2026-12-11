@@ -2449,7 +2449,7 @@ func _blackjack_resolve_proposal(action_id: String, stake: int, run_snapshot: Di
 	candidate.from_dict(run_snapshot)
 	var rng := RngStream.new()
 	rng.restore(rng_snapshot)
-	var result := _blackjack_resolve_candidate(action_id, stake, candidate, rng, ui_state)
+	var result := _blackjack_resolve_candidate(action_id, stake, candidate, rng, ui_state, false)
 	var proposal := {
 		"ok": bool(result.get("ok", false)),
 		"input_fingerprint": input_fingerprint,
@@ -2672,7 +2672,7 @@ func _blackjack_authority_room_context(candidate: RunState) -> Dictionary:
 	return context
 
 
-func _blackjack_resolve_candidate(action_id: String, stake: int, candidate: RunState, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
+func _blackjack_resolve_candidate(action_id: String, stake: int, candidate: RunState, rng: RngStream, ui_state: Dictionary = {}, external_rollback: bool = true) -> Dictionary:
 	# Proposal replay may never consult wall time. A normal rendered surface owns
 	# this clock explicitly; headless, restored, and direct host settlements can
 	# legitimately omit it. Bind that missing transient value to the sealed
@@ -2685,16 +2685,20 @@ func _blackjack_resolve_candidate(action_id: String, stake: int, candidate: RunS
 	# table. Settlement can normalize and update that private table in place instead
 	# of deep-copying the shoe, patrons, session, and animation payload twice more.
 	# Other action families retain their existing defensive paths below.
-	var result := _resolve_blackjack_proposal_core(
-		action_id,
-		stake,
-		candidate,
-		candidate.current_environment,
-		rng,
-		resolution_ui_state,
-		false,
-		action_id == "play_basic"
-	)
+	var result: Dictionary
+	if external_rollback and action_id.begins_with("crew_play:"):
+		result = candidate.crew_play_activate_with_external_rollback(action_id.trim_prefix("crew_play:"), get_id())
+	else:
+		result = _resolve_blackjack_proposal_core(
+			action_id,
+			stake,
+			candidate,
+			candidate.current_environment,
+			rng,
+			resolution_ui_state,
+			false,
+			action_id == "play_basic"
+		)
 	var clean_duel_cashout := bool(result.get("blackjack_boss_duel", false)) \
 		and str(result.get("grand_casino_duel_outcome", "")) == "walk_out_clean" \
 		and candidate.is_terminal() \
