@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Qualify a 3D-capable Web export template for the playable city. The current NEXT engine omits Camera3D and uses the 2D travel map.
+- [x] Qualify the 3D-capable Web export template for the playable city. Verified the modeled city, route selection and travel to Sal's Pawn Shop in WebGL 2.
 
 - [x] Keep route switches at a readable zoom and restore a site-ready HTML map that follows the game's city.
 
