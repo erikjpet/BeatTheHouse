@@ -1,10 +1,10 @@
 {
   "schema": "bth.web_gl_handles.lock/v1",
-  "policy_version": 2,
-  "profile": "godot-4.6-emscripten-4.0.20-dlink-nothreads-release",
+  "policy_version": 3,
+  "profile": "godot-4.6-emscripten-4.0.20-dlink-nothreads-release-3d",
   "godot_commit": "89cea143987d564363e15d207438530651d943ac",
   "emscripten_version": "4.0.20",
-  "template_sha256": "d0e967af99ba13e1d11a765b29e9cb809bacd9a4ce30b3d62ca4b3108bdfe438",
+  "template_sha256": "de9415777f6bd9a5f29cc8ebbc12a0448fce9797e87d5c520518cb3121f6cd83",
   "input_sha256": "47266112cc7c0b0db5cc17fb7fa6b86b06976c95a932d093f24d34a96033e460",
   "output_sha256": "f839f5e754f66dfc67fc71774651a6430abde406fe0e81e01b1638c83c1e878b",
   "allocator_file": "web_gl_handles_allocator.txt",
@@ -155,10 +155,10 @@
   ],
   "qualification": "Only this exact generated Web release engine is qualified. Every Web export/Debug/reuse must match this policy or fail closed; native outputs are outside the transform.",
   "source_hash_format": "utf8_lf_v1",
-  "build_profile_sha256": "19fbf7144046b52dc6888ec0064d115587e751108fb07994ba5deaba1f4676e7",
+  "build_profile_sha256": "feda6604615f8e83d6d73615c9ce91dc1e3ab2cc1eac580787ffc3a9d0cf635e",
   "engine_assets": {
     "index.wasm": "58263765a7f63d873211210ba389dce0b7bb45c0e50a67e978ea081ec9f1e8e8",
-    "index.side.wasm": "f344425186abd04d042ee9fe50439a27bb71936fb7c439ed79a3d827c2cfc5f0"
+    "index.side.wasm": "023d93b02dea362bca50e7ab08b890d9c1b91428b6a10c28c3117c10f603cb96"
   },
   "emscripten_commit": "e4fe26ef59168ff44f4c23c466e497bf60b3411e",
   "compiler_commit": "6913738ec5371a88c4af5a80db0ab42bad3de681"

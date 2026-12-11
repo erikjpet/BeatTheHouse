@@ -33,6 +33,7 @@ native Coin Pusher libraries for the export targets:
 
 ```powershell
 .\tools\install_export_templates.ps1
+.\tools\build_godot_web_release_template.ps1
 .\tools\build_native_solver.ps1 -Platform Windows -Target template_release
 .\tools\build_native_solver.ps1 -Platform Web -Target template_release
 .\tools\export_itch.ps1 -Target all -NoPackage

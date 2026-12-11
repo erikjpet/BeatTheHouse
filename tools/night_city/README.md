@@ -2,6 +2,8 @@
 
 Run the Godot 4.6 project from the repository root and open **Travel** during a run. The **View** menu adjusts camera tilt and bearing. The game supplies the visible stops, available transport, fare and destination. A run seed assigns compatible tenants to street addresses.
 
+In the Web game, select a room's **Exit**, then **Open Map** to enter the same 3D city. When setting up a Web build machine, run `tools/build_godot_web_release_template.ps1` to install the game's pinned 3D engine. Stage the game with `tools/export_itch.ps1 -Target web -NoPackage`.
+
 The city mesh and street directions are checked in. To change geometry or the survey, run the following from the repository root with Python, NumPy, Pillow, Shapely 2.1 and Node.js installed.
 
 ```powershell

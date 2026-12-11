@@ -128,7 +128,7 @@ try {
         # HMACContext implementations. Keep mbedTLS in the thin template even
         # though all modules are disabled by default above.
         "module_mbedtls_enabled=yes",
-        "disable_3d=yes",
+        "disable_3d=no",
         "disable_navigation_2d=yes",
         "disable_navigation_3d=yes",
         "disable_physics_2d=yes",
