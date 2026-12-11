@@ -821,6 +821,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var total_wager_cost := _wager_cost_from_session(selected_stake, session, table, run_state)
 	var shoe_remaining_value := _shoe_remaining(table)
 	var shoe_label_value := str(table.get("shoe_label", CardShoeScript.shoe_label(int(table.get("deck_count", 6)))))
+	var shoe_composition: Variant = table["shoe_composition"] if table.has("shoe_composition") \
+			else CardShoeScript.remaining_composition(table.get("shoe", []))
 	var spec := GameModule.surface_spec({
 		"surface_renderer": "blackjack",
 		"wager_currency": wager_currency,
@@ -978,7 +980,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"deck_count": int(table.get("deck_count", 6)),
 		"cut_card_remaining": int(table.get("cut_card_remaining", CardShoeScript.cut_card_remaining(int(table.get("deck_count", 6))))),
 		"count_efficiency": str(table.get("count_efficiency", CardShoeScript.count_efficiency_label(int(table.get("deck_count", 6))))),
-		"shoe_composition": _local_copy_dict(table.get("shoe_composition", CardShoeScript.remaining_composition(table.get("shoe", [])))),
+		"shoe_composition": _local_copy_dict(shoe_composition),
 		"native_selected_surface_actions": _selected_surface_actions(ui_state, session),
 		"surface_action_bindings": {
 			"legal": {"action": "blackjack_deal", "index": 0, "ritual_gesture_id": BLACKJACK_CUT_GESTURE, "target_selection": "focus", "target_id": "shoe.primary"},
@@ -8376,15 +8378,18 @@ func _side_bet_stake(stake: int, bet: Dictionary, run_state: RunState) -> int:
 	return base_stake
 
 
-func _side_bet_catalog() -> Array:
-	return [
+const SIDE_BET_CATALOG := [
 		{"id": "perfect_pairs", "label": "Perfect Pairs", "summary": "Pair first two cards; suited pair pays big", "rules": ["Your first two cards must share a rank.", "Result is checked from the original deal only."], "payouts": ["mixed pair 5:1", "colored pair 10:1", "perfect pair 25:1"]},
 		{"id": "twenty_one_three", "label": "21+3", "summary": "Your two plus dealer upcard as poker hand", "rules": ["Your first two cards plus dealer upcard form a 3-card poker hand.", "Only the opening upcard is used."], "payouts": ["flush 5:1", "straight 10:1", "trips 30:1", "straight flush 40:1", "suited trips 100:1"]},
 		{"id": "lucky_ladies", "label": "Lucky Ladies", "summary": "First two cards total 20; queens pay more", "rules": ["Your first two cards must total 20.", "Queen bonuses use the opening two cards."], "payouts": ["twenty 4:1", "suited twenty 10:1", "suited queens 125:1", "queen hearts plus dealer blackjack 200:1"]},
 		{"id": "royal_match", "label": "Royal Match", "summary": "Suited first two; suited KQ pays big", "rules": ["Your first two cards must share a suit.", "King-queen suited upgrades the win."], "payouts": ["suited match 3:1", "royal match 25:1"]},
 		{"id": "insurance", "label": "Insurance", "summary": "Dealer blackjack pays 2:1", "rules": ["Only offered when dealer upcard is an ace.", "Costs half the main wager."], "payouts": ["dealer blackjack 2:1", "dealer safe loses"]},
 		{"id": "buster", "label": "Buster", "summary": "Dealer busts; more dealer cards pay more", "rules": ["Wins only if the dealer busts.", "Payout improves with longer dealer bust hands."], "payouts": ["dealer bust 2:1", "5-card bust 8:1", "6-card bust 25:1", "7-card bust 100:1"]},
-	]
+]
+
+
+func _side_bet_catalog() -> Array:
+	return SIDE_BET_CATALOG.duplicate(true)
 
 
 func _normalize_side_bets(value: Variant) -> Array:
@@ -8400,12 +8405,14 @@ func _normalize_side_bets(value: Variant) -> Array:
 		if bet_id.is_empty() or _side_bet_index_in_list(result, bet_id) >= 0:
 			continue
 		var normalized: Dictionary = _side_bet_definition(bet_id)
+		var default_rules: Array = normalized["rules"]
+		var default_payouts: Array = normalized["payouts"]
 		for key in bet.keys():
 			normalized[str(key)] = bet[key]
 		if _string_array(normalized.get("rules", [])).is_empty():
-			normalized["rules"] = _side_bet_definition(bet_id).get("rules", [])
+			normalized["rules"] = default_rules
 		if _string_array(normalized.get("payouts", [])).is_empty():
-			normalized["payouts"] = _side_bet_definition(bet_id).get("payouts", [])
+			normalized["payouts"] = default_payouts
 		result.append(normalized)
 	if result.is_empty():
 		result = _side_bet_catalog().slice(0, BLACKJACK_MAX_SIDE_BETS)
@@ -8413,9 +8420,9 @@ func _normalize_side_bets(value: Variant) -> Array:
 
 
 func _side_bet_definition(bet_id: String) -> Dictionary:
-	for bet_value in _side_bet_catalog():
-		if typeof(bet_value) == TYPE_DICTIONARY and str((bet_value as Dictionary).get("id", "")) == bet_id:
-			return (bet_value as Dictionary).duplicate(true)
+	for bet: Dictionary in SIDE_BET_CATALOG:
+		if str(bet["id"]) == bet_id:
+			return bet.duplicate(true)
 	return {"id": bet_id, "label": bet_id.replace("_", " ").capitalize(), "summary": "Opening side bet", "rules": ["Settles from blackjack table state."], "payouts": ["see table result"]}
 
 
