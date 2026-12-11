@@ -74,6 +74,7 @@ func _run() -> void:
 		elif game_id == "blackjack":
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
+			await _check_blackjack_cached_history()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
@@ -172,6 +173,26 @@ func _check_eye_in_the_sky() -> void:
 		if app.current_screen != app.SCREEN_GAME or app.current_game != game \
 				or run.grand_casino_chips != chips or app.last_game_result != settled:
 			_fail("blackjack", "Eye in the Sky lost the active table or its settlement")
+
+
+func _check_blackjack_cached_history() -> void:
+	if (await _play("blackjack", false)).is_empty():
+		return
+	var run := app.run_state
+	var binding := RunState.action_authority_table_binding(app.current_game_state_key, run.current_environment)
+	var table: Dictionary = run.current_environment["game_states"][app.current_game_state_key]
+	var ledger: Dictionary = table[BlackjackActionAuthority.LEDGER_KEY].duplicate(true)
+	if BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
+		_fail("blackjack", "the completed hand did not have valid replay history")
+		return
+	var response: Dictionary = ledger["request_cache"][ledger["request_order"].back()]["response"]
+	var message: String = response["message"]
+	response["message"] = message + " changed"
+	if not BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
+		_fail("blackjack", "a changed cached response reused a verified history result")
+	response["message"] = message
+	if BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
+		_fail("blackjack", "restoring exact replay history still rejected the hand")
 
 
 func _check_blackjack_redeal_after_payout() -> void:

@@ -7,6 +7,7 @@ extends RefCounted
 # these helpers to form/inspect proposals, but this engine can mutate nothing.
 
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const LEDGER_KEY := "_blackjack_action_authority"
 const LEDGER_VERSION := 3
 const CACHE_LIMIT := 128
@@ -122,40 +123,50 @@ static func _validate_persisted_ledger(value: Variant, table_binding: String, ex
 	if (pending.is_empty() and not recovery_session.is_empty()) \
 			or (not pending.is_empty() and str(pending.get("recovery_session_fingerprint", "")) != RuntimeScript.canonical_fingerprint(recovery_session)):
 		return {}
-	var cache: Dictionary = ledger.get("request_cache", {})
-	var order: Array = ledger.get("request_order", [])
-	if order.size() > CACHE_LIMIT or cache.size() != order.size():
+	var cache: Dictionary = ledger["request_cache"]
+	var order: Array = ledger["request_order"]
+	var journal: Array = ledger["journal"]
+	var head := str(ledger.get("journal_head", ""))
+	if cache.size() != order.size() or order.size() > CACHE_LIMIT \
+			or journal.size() != order.size() or journal.size() > JOURNAL_LIMIT:
 		return {}
+	if order.is_empty():
+		return ledger if head.is_empty() else {}
+	# Session and pending-delivery validation stays live above. The completed
+	# history depends only on these exact values and often stays the same
+	# across multiple input and proposal boundaries.
+	var history_valid: bool = PureValueMemo.get_value(&"sealed_action_history",
+		[table_binding, cache, order, journal, head],
+		_valid_completed_history.bind(table_binding, cache, order, journal, head))
+	return ledger if history_valid else {}
+
+
+static func _valid_completed_history(table_binding: String, cache: Dictionary, order: Array, journal: Array, head: String) -> bool:
 	var seen := {}
 	for request_value in order:
 		var request_key := str(request_value)
 		if request_key.is_empty() or seen.has(request_key) or not cache.has(request_key):
-			return {}
+			return false
 		seen[request_key] = true
 		if not _valid_cache_entry(cache.get(request_key), request_key, table_binding):
-			return {}
-	var journal: Array = ledger.get("journal", [])
-	if journal.size() > JOURNAL_LIMIT or journal.size() != order.size():
-		return {}
+			return false
 	var previous := ""
 	for journal_index in range(journal.size()):
 		var entry_value: Variant = journal[journal_index]
 		if typeof(entry_value) != TYPE_DICTIONARY:
-			return {}
+			return false
 		var entry: Dictionary = entry_value
 		if not _valid_journal_entry(entry, previous):
-			return {}
+			return false
 		var journal_request_key := str(entry.get("request_key", ""))
 		if journal_request_key != str(order[journal_index]) or not cache.has(journal_request_key):
-			return {}
+			return false
 		var cached_entry: Dictionary = cache.get(journal_request_key, {})
 		for causal_key in ["boundary_ordinal", "intent_fingerprint", "proposal_fingerprint", "recovery_session_fingerprint", "request_key", "result_fingerprint", "rng_fingerprint", "run_fingerprint", "stake", "trusted_context_fingerprint"]:
 			if entry.get(causal_key) != cached_entry.get(causal_key):
-				return {}
+				return false
 		previous = str(entry.get("entry_fingerprint", ""))
-	if str(ledger.get("journal_head", "")) != previous:
-		return {}
-	return ledger
+	return head == previous
 
 
 static func stage_session(ledger: Dictionary, session: Dictionary) -> Dictionary:
