@@ -528,25 +528,20 @@ static func _paint_stock_bubble(surface, slot: Dictionary, rect: Rect2, action_i
 		if sold_out and not moving:
 			surface.draw_rect(well, Color(0.04, 0.06, 0.08, 0.56))
 
-	var price := "%dg" % int(slot.price) if slot.get("gold_price", false) else "$%d" % int(slot.price)
+	var labels := _stock_bubble_labels(surface.scratch_stock_label_cache, action_index, slot)
 	var label_x := rect.position.x + 1
 	var label_width := rect.size.x - 2
-	surface.surface_label_centered(price, Rect2(label_x, rect.position.y + 1, label_width, 10), 10, C_SOFT if sold_out else C_YELLOW)
-	var inventory := "Loading" if incoming > 0 else "Sold out" if sold_out else "%d left" % on_shelf
+	surface.surface_label_centered(labels["price"], Rect2(label_x, rect.position.y + 1, label_width, 10), 10, C_SOFT if sold_out else C_YELLOW)
+	var inventory: String = "Loading" if incoming > 0 else labels["inventory"]
 	surface.surface_label_centered(inventory, Rect2(label_x, rect.position.y + 11, label_width, 9), 8, C_PINK if sold_out else C_SOFT)
-	var names: Array = TICKET_LABELS.get(str(slot.type_id), [str(slot.display_name)])
-	if slot.has("product"):
-		names = [str(slot.series).capitalize(), str(slot.product).capitalize()]
+	var names: Array = labels["names"]
 	for line in names.size():
 		var title_y := rect.end.y - 40 + 9 * line + (4 if names.size() == 1 else 0)
 		surface.surface_label_centered(names[line], Rect2(label_x, title_y, label_width, 9), 9, C_SOFT if sold_out else C_WHITE)
 
 	var single_purchase: bool = slot.has("product") or slot.get("gold_price", false)
 	var quantity := 1 if single_purchase else clampi(on_shelf, 1, 3)
-	var edition := Edition.of(slot)
-	if edition == Edition.FIRST:
-		edition = "First Ed."
-	surface.surface_label_centered(edition, Rect2(label_x, rect.end.y - 21, label_width, 9), 8, C_SOFT if sold_out else accent.lightened(0.48))
+	surface.surface_label_centered(labels["edition"], Rect2(label_x, rect.end.y - 21, label_width, 9), 8, C_SOFT if sold_out else accent.lightened(0.48))
 	if enabled:
 		surface.surface_add_hit(rect, "scratch_buy", action_index, false)
 	for count in range(2, quantity + 1):
@@ -557,9 +552,29 @@ static func _paint_stock_bubble(surface, slot: Dictionary, rect: Rect2, action_i
 		var focused: bool = enabled and surface.surface_region_hovered("scratch_buy", index)
 		surface.draw_rect(button, Color("#35756a") if focused else Color("#1d4734"))
 		surface.draw_rect(button, C_TEAL if focused else Color("#52897d"), false, 1)
-		surface.surface_label_centered("×%d" % count, button, 8, C_WHITE if enabled else C_SOFT)
+		surface.surface_label_centered("×2" if count == 2 else "×3", button, 8, C_WHITE if enabled else C_SOFT)
 		if enabled:
 			surface.surface_add_hit(button, "scratch_buy", index, false)
+
+
+static func _stock_bubble_labels(cache: Dictionary, action_index: int, slot: Dictionary) -> Dictionary:
+	var revision := [slot.price, slot.remaining, slot.get("gold_price", false),
+		slot.type_id, slot.display_name, slot.has("product"), slot.get("series"), slot.get("product"), slot.get("edition")]
+	var previous: Array = cache.get(action_index, [])
+	if not previous.is_empty() and previous[0] == revision:
+		return previous[1]
+	var price := "%dg" % int(slot.price) if slot.get("gold_price", false) else "$%d" % int(slot.price)
+	var inventory := "Sold out" if int(slot.remaining) <= 0 else "%d left" % int(slot.remaining)
+	var names: Array = TICKET_LABELS.get(str(slot.type_id), [str(slot.display_name)])
+	if slot.has("product"):
+		names = [str(slot.series).capitalize(), str(slot.product).capitalize()]
+	var edition := Edition.of(slot)
+	var result := {"price": price, "inventory": inventory, "names": names,
+		"edition": "First Ed." if edition == Edition.FIRST else edition}
+	if cache.size() >= 11 and not cache.has(action_index):
+		cache.erase(cache.keys()[0])
+	cache[action_index] = [revision, result]
+	return result
 
 
 static func _print_view(item: Dictionary) -> Dictionary:

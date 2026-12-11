@@ -79,6 +79,7 @@ var perf_patch_redraw_requests := 0
 var perf_reduced_motion_measurement_redraw_requests := 0
 var surface_label_font: Font
 var surface_label_fit_cache: Dictionary = {}
+var scratch_stock_label_cache: Dictionary = {}
 var surface_text_protected_rects: Array = []
 var hit_region_group_cache: Dictionary = {}
 var active_design_scale := Vector2.ONE
@@ -198,6 +199,7 @@ func clear_runtime_state() -> void:
 	continuous_redraw_was_active = false
 	last_audio_profile_id = ""
 	surface_label_fit_cache.clear()
+	scratch_stock_label_cache.clear()
 	hit_region_group_cache.clear()
 	perf_draw_frame_usec_samples = []
 	perf_draw_frame_total_count = 0
