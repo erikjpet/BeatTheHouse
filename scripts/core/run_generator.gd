@@ -415,16 +415,24 @@ func enter_grand_casino_room_result_with_caller_rollback(run_state: RunState, ta
 
 
 func enter_grand_casino_room_result(run_state: RunState, target_archetype_id: String) -> Dictionary:
+	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, _caller_owns_result_rollback)
+
+
+func prepare_staged_player_grand_casino_room(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
+	return await _grand_casino_room_result_steps(run_state, target_id, true, frame_boundary)
+
+
+func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: String, caller_owns_rollback: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	if run_state == null:
 		return {"ok": false, "errors": ["Casino room travel requires an active run."]}
-	var caller_owns_rollback := _caller_owns_result_rollback
 	var source_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges()
 	var target_id := target_archetype_id.strip_edges()
 	var preflight := run_state.scenario_preflight_environment_change(source_id, target_id, "grand_room") if source_id != target_id else {"ok": true, "inactive": true, "errors": []}
 	if not bool(preflight.get("ok", false)):
 		return {"ok": false, "errors": JsonCoerceScript._copy_array(preflight.get("errors", []))}
 	var rollback := {} if caller_owns_rollback else _travel_rollback_snapshot(run_state)
-	if not _enter_grand_casino_room(run_state, target_id, rollback, true, false):
+	var entered := await _enter_grand_casino_room_steps(run_state, target_id, rollback, true, false, frame_boundary)
+	if not entered:
 		if not caller_owns_rollback:
 			_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "errors": _last_environment_install_errors.duplicate(true)}
@@ -627,6 +635,10 @@ func enter_grand_casino_room(run_state: RunState, target_archetype_id: String) -
 
 
 func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, prepared_rollback: Dictionary = {}, source_preflight_complete: bool = false, restore_on_failure: bool = true) -> bool:
+	return _enter_grand_casino_room_steps.call(run_state, target_archetype_id, prepared_rollback, source_preflight_complete, restore_on_failure)
+
+
+func _enter_grand_casino_room_steps(run_state: RunState, target_archetype_id: String, prepared_rollback: Dictionary, source_preflight_complete: bool, restore_on_failure: bool, frame_boundary: Signal = Signal()) -> bool:
 	_last_environment_install_errors = ["The interior casino room could not be installed."]
 	if run_state == null or not run_state.is_grand_casino_environment(run_state.current_environment):
 		return false
@@ -648,6 +660,8 @@ func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, 
 				_restore_travel_snapshot(run_state, rollback)
 			return false
 	run_state.store_grand_casino_room_environment(run_state.current_environment)
+	if not frame_boundary.is_null():
+		await frame_boundary
 	var environment_data := run_state.grand_casino_room_environment(target_id)
 	# A cache key is not proof of the saved room's identity. Reject mismatches
 	# without regenerating over its stock, games, or progression. Older rooms
@@ -669,7 +683,7 @@ func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, 
 		var environment := EnvironmentInstance.from_archetype(archetype, depth, rng, library, run_state.challenge_config)
 		environment_data = environment.to_dict()
 		run_state.apply_town_generation_modifiers(environment_data, rng)
-		environment_data["game_states"] = _generated_game_states(run_state, environment_data, rng)
+		environment_data["game_states"] = await _generated_game_states_steps(run_state, environment_data, rng, frame_boundary)
 		run_state.save_rng(rng)
 	_apply_cage_gift_shop_stock(run_state, environment_data)
 	environment_data["world_node_id"] = RunState.GRAND_CASINO_ARCHETYPE_ID
@@ -681,7 +695,9 @@ func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, 
 	CrewRecruitmentModelScript.apply_to_environment(run_state, environment_data)
 	environment_data["layout"] = EnvironmentInstance.ensure_generated_layout(environment_data, library)
 	_align_world_map_scenario_layout_baseline(environment_data)
-	var installed := _install_environment_with_rollback(run_state, environment_data, rollback, false)
+	if not frame_boundary.is_null():
+		await frame_boundary
+	var installed := await _install_environment_steps(run_state, environment_data, rollback, false, frame_boundary)
 	if not bool(installed.get("ok", false)):
 		_last_environment_install_errors = JsonCoerceScript._copy_array(installed.get("errors", []))
 		if restore_on_failure:
@@ -690,6 +706,8 @@ func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, 
 	# A room without a scenario still needs a complete physical envelope. In
 	# particular, a late Crew encounter must not turn a successful Cage arrival
 	# into a blank room when the renderer first authenticates its slots.
+	if not frame_boundary.is_null():
+		await frame_boundary
 	var room_errors := _grand_casino_room_install_errors(run_state.current_environment, target_id)
 	if not room_errors.is_empty():
 		_last_environment_install_errors = room_errors

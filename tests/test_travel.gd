@@ -49,15 +49,17 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = _check_roadside_map_scout(app)
 		if failure.is_empty():
+			failure = await _check_grand_casino_door_travel(app)
+		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
 		if failure.is_empty():
 			failure = await _check_environment_real_run_starts(app)
 		if failure.is_empty():
 			failure = await _play_and_save(app)
 		if failure.is_empty():
+			process_frame.connect(_unexpected_frame_after_exit, CONNECT_ONE_SHOT)
 			app.exit_game()
-			await process_frame
-			failure = "Normal quit did not exit after Save."
+			return
 	elif arguments.size() == 2 and arguments[0] == "--continue":
 		failure = await _continue(app, Marshalls.base64_to_utf8(arguments[1]))
 	else:
@@ -68,6 +70,11 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _unexpected_frame_after_exit() -> void:
+	push_error("Normal quit did not exit after Save.")
+	quit(1)
 
 
 func _check_resident_movement(app) -> String:
@@ -354,6 +361,67 @@ func _check_expired_scenario_reentry(app) -> String:
 		return "A completed motel scenario blocked the return trip: %s." % str(reentry.get("errors", []))
 	if run.current_environment.get("scenario_sequence_state", {}).get("status") != "cleaned":
 		return "Motel reentry did not preserve the completed scenario."
+	return ""
+
+
+func _check_grand_casino_door_travel(app) -> String:
+	if not app.start_foundation_run("AGENCY-CASINO-DOOR", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		return "Could not start the Grand Casino door run."
+	var run: RunState = app.run_state
+	var floor_id := RunState.GRAND_CASINO_ARCHETYPE_ID
+	if not app.generator.travel_environment_result(run, floor_id, true).get("ok", false):
+		return "Could not prepare the Grand Casino floor."
+	run.bankroll = 250
+	app._refresh()
+	var destinations := [RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID, floor_id, RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID]
+	for hop in destinations.size():
+		var destination: String = destinations[hop]
+		var stage_travel := hop == 1
+		app.travel_transition_force_web_runtime_for_test = stage_travel
+		var quote: Dictionary = app._travel_choice(destination)
+		if not quote.get("enabled", false) or not quote.get("local_casino_room", false):
+			return "The casino door is missing or locked for %s." % destination
+		var room_id := str(run.current_environment.get("id", ""))
+		var money := run.bankroll
+		var clock := run.game_clock_minutes
+		var fare := int(quote.get("cost", 0))
+		app.environment_canvas.object_activated.emit("travel:" + destination)
+		if (stage_travel and not app._player_map_travel_staged) \
+				or (not stage_travel and app._player_map_travel_thread == null) \
+				or str(run.current_environment.get("id", "")) != room_id \
+				or run.bankroll != money or run.game_clock_minutes != clock:
+			return "The casino door committed before detached preparation for %s." % destination
+		var deadline := Time.get_ticks_msec() + 15000
+		while app.travel_transition_active and Time.get_ticks_msec() < deadline:
+			await process_frame
+		if app.travel_transition_active or app.run_state != run or run.current_world_node_id() != floor_id \
+				or run.current_environment.get("archetype_id") != destination \
+				or run.bankroll != money - fare \
+				or run.game_clock_minutes != clock + int(quote.get("travel_minutes", 0)):
+			return "The casino door failed its room, fare, or clock settlement for %s." % destination
+		app.back_to_environment()
+
+	# A destination that fails its saved-room identity must leave the live trip
+	# uncommitted even after the detached candidate advanced its own clock.
+	var original_floor: Dictionary = run.grand_casino_room_states.get(floor_id, {})
+	run.grand_casino_room_states[floor_id] = {"archetype_id": RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID}
+	var source_id := str(run.current_environment.get("id", ""))
+	var source_cash := run.bankroll
+	var source_clock := run.game_clock_minutes
+	var source_rng := run.rng_state
+	app.travel_transition_force_web_runtime_for_test = true
+	app.environment_canvas.object_activated.emit("travel:" + floor_id)
+	if not app._player_map_travel_staged:
+		return "The rejection check did not prepare the damaged casino room."
+	var rejection_deadline := Time.get_ticks_msec() + 15000
+	while app._player_map_travel_staged and Time.get_ticks_msec() < rejection_deadline:
+		await process_frame
+	app.travel_transition_force_web_runtime_for_test = false
+	run.grand_casino_room_states[floor_id] = original_floor
+	if app._player_map_travel_staged or app.travel_transition_active or app.run_state != run \
+			or run.current_environment.get("id") != source_id or run.bankroll != source_cash \
+			or run.game_clock_minutes != source_clock or run.rng_state != source_rng:
+		return "A rejected casino door changed the live room, money, clock, or RNG."
 	return ""
 
 

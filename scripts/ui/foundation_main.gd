@@ -1169,7 +1169,7 @@ func _input(event: InputEvent) -> void:
 			_clear_cabinet_open()
 		get_viewport().set_input_as_handled()
 		return
-	if _pending_player_start.is_valid() or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0 or not _pending_player_map_travel.is_empty():
+	if _pending_player_start.is_valid() or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0 or _player_map_travel_staged or not _pending_player_map_travel.is_empty():
 		if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 			get_viewport().set_input_as_handled()
 		return
@@ -4327,10 +4327,8 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 	# Keep this on the submitted choice, never a cached route or screen state.
 	choice = choice.duplicate(true)
 	choice["presentation_from_travel_menu"] = true
-	# Player-initiated world trips can publish through the detached preparation
-	# boundary. Keep the synchronous path for result-returning callers and local rooms.
-	var prepare_for_player := not require_immediate_result and is_inside_tree() and run_state.has_world_map() \
-			and not bool(choice.get("local_casino_room", false)) and not bool(choice.get("local_door", false))
+	# Player travel can show preparation before the detached result is ready.
+	var prepare_for_player := not require_immediate_result and is_inside_tree()
 	return _travel_to_with_lifecycle_snapshot(str(choice.get("id", "")),
 		str(choice.get("label", choice.get("id", ""))), choice, require_immediate_result, caller_rollback, prepare_for_player)
 
@@ -9694,7 +9692,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	# The result-returning lifecycle boundary must remain synchronous so callers
 	# can atomically commit or roll back the complete travel transaction.
 	var route_risk := {} if local_casino_room_move else run_state.travel_route_risk(route, target_id)
-	var detached_install := prepare_for_player and not local_casino_room_move and expected_offer_target_id.is_empty() \
+	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map()) and expected_offer_target_id.is_empty() \
 		and str(choice_data.get("expected_active_home_node_id", "")).strip_edges().is_empty()
 	var travel_run := run_state.detached_world_travel_candidate() if detached_install else run_state
 	var travel_heat := travel_run.begin_travel_suspicion_decay(route, target_id)
@@ -9756,19 +9754,19 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 				_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			_player_map_travel_staged = true
-			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback)
+			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move)
 			return {"ok": true, "preparing": true}
+		var prepare := generator.enter_grand_casino_room_result_with_caller_rollback.bind(travel_run, target_id) \
+			if local_casino_room_move else generator.prepare_player_world_travel.bind(travel_run, target_id)
 		_player_map_travel_thread = Thread.new()
-		var worker_error := _player_map_travel_thread.start(
-			generator.prepare_player_world_travel.bind(travel_run, target_id),
-			Thread.PRIORITY_LOW
-		)
+		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
 			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback)
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
 		_player_map_travel_thread = null
-		var fallback := generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
+		var fallback := generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
+			if local_casino_room_move else generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
 		if bool(fallback.get("ok", false)):
 			run_state.publish_world_travel_candidate(travel_run)
 		return finish.call(fallback)
@@ -9777,11 +9775,15 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	return finish.call(install_result)
 
 
-func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary) -> void:
+func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, local_casino_room_move: bool) -> void:
 	var travel_generator := generator
 	var frame_boundary := get_tree().process_frame
 	await frame_boundary
-	var result := await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
+	var result: Dictionary
+	if local_casino_room_move:
+		result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
+	else:
+		result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
 	# Give the last preparation step its own draw before publishing the trip.
 	await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
@@ -17963,7 +17965,8 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 	var caller_rollback := _foundation_coach_attention_boundary_snapshot() if presentation_only else _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(caller_rollback)
 	var action_ok := _activate_interactable_object_with_lifecycle_snapshot(object_id, caller_rollback, from_room_input)
-	_commit_foundation_coach_attention(caller_rollback)
+	if not action_ok or (_player_map_travel_thread == null and not _player_map_travel_staged):
+		_commit_foundation_coach_attention(caller_rollback)
 	return action_ok
 
 
@@ -18480,15 +18483,16 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 						_refresh()
 						_restore_foundation_lifecycle_snapshot(caller_rollback)
 						return false
-					var direct_exit_result := _travel_to_with_lifecycle_snapshot(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit, true, caller_rollback)
+					var direct_exit_result := _travel_to_with_lifecycle_snapshot(
+						str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")),
+						direct_room_exit, true, caller_rollback, from_room_input and is_inside_tree())
 					return bool(direct_exit_result.get("ok", false))
 				var map_opened := open_world_map()
 				if not map_opened:
 					_restore_foundation_lifecycle_snapshot(caller_rollback)
 				return map_opened
 			if select_travel_option(source_id):
-				var travel_ok := confirm_selected_travel(true, caller_rollback)
-				return travel_ok
+				return confirm_selected_travel(not from_room_input, caller_rollback)
 			_restore_foundation_lifecycle_snapshot(caller_rollback)
 			return false
 		CONTEXT_MODE_SERVICE:

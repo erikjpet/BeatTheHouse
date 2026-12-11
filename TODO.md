@@ -278,11 +278,16 @@ it into Now.
 
 ## Later
 
-- Keep direct doors and offered rides responsive while their destinations prepare, including Grand Casino interiors.
+- Keep offered rides responsive while the fare, route and destination are confirmed.
 - Keep Web play responsive during travel and saves on browsers running the game on one thread.
 - Keep the scratch cabinet responsive when its art first appears and while the player waits in line.
 - Keep long runs responsive as visited rooms and saved state accumulate.
 - Keep music transitions smooth while authored stems load, especially on Web.
+- Keep table actions and room controls responsive when balances, Heat or a single control changes.
+- Keep repeat visits responsive as completed rooms and their events accumulate.
+- Keep the map responsive as time, fares and room access change.
+- Keep first visits to rooms and games responsive while their art and scripts load.
+- Keep the room and table responsive at high resolutions when the drunk effect is active.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
