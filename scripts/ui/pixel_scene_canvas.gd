@@ -2528,7 +2528,9 @@ func _gui_input(event: InputEvent) -> void:
 			if _activate_selected_info_action_at_local_position(touch_event.position):
 				accept_event()
 				return
-			if touch_event.double_tap:
+			if _bar_pool_play_at(touch_event.position):
+				_open_bar_pool()
+			elif touch_event.double_tap:
 				_activate_object_at_local_position(touch_event.position)
 			else:
 				_focus_object_at_local_position(touch_event.position)

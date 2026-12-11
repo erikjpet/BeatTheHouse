@@ -109,17 +109,27 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			mouse_default_cursor_shape = Control.CURSOR_CROSS if pool.can_shoot() and _cue_hit(event.position) else Control.CURSOR_ARROW
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and pool.can_shoot() and _cue_hit(event.position):
-			dragging = true
-			pull = Vector2.ZERO
-			grab_focus()
-			queue_redraw()
-		elif not event.pressed and dragging:
-			_update_pull(event.position)
-			dragging = false
-			pool.shoot(pull)
-			refresh()
+		_handle_primary_pointer(event.position, event.pressed)
 		accept_event()
+	elif event is InputEventScreenTouch and event.index == 0:
+		_handle_primary_pointer(event.position, event.pressed)
+		accept_event()
+	elif event is InputEventScreenDrag and event.index == 0 and dragging:
+		_update_pull(event.position)
+		accept_event()
+
+
+func _handle_primary_pointer(point: Vector2, pressed: bool) -> void:
+	if pressed and not dragging and pool.can_shoot() and _cue_hit(point):
+		dragging = true
+		pull = Vector2.ZERO
+		grab_focus()
+		queue_redraw()
+	elif not pressed and dragging:
+		_update_pull(point)
+		dragging = false
+		pool.shoot(pull)
+		refresh()
 
 
 func _cue_hit(at: Vector2) -> bool:

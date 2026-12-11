@@ -462,6 +462,17 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 	if art.bottle_angles[2] != 0.0 or art.bottle_lean[2] != 0.0 or pool.balls.size() != 16 or pool.balls[1] != Pool.RACK_TIP:
 		push_error("Returning to the Bar did not restore the shelf and the full rack.")
 		return false
+	canvas._set_bar_pan(1.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var plate: Vector2 = (art.POOL_PLAY_RECT.get_center() + art.ART_ORIGIN) * canvas.room_board_size / art.ART_SIZE
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = canvas._board_to_local_position(plate)
+	canvas._gui_input(tap)
+	if not canvas.close_bar_pool():
+		push_error("A tap on Play Pool did not open the table.")
+		return false
 	return _check_pool_shots(pool)
 
 
