@@ -143,7 +143,7 @@ func close() -> void:
 	if was_visible and modal_focus_scope != null:
 		modal_focus_scope.call("pop_scope", self)
 	visible = false
-	if _container_surface != null:
+	if _container_surface != null and (was_visible or not _display_model.is_empty()):
 		_container_surface.update_model({})
 	if _panel != null:
 		_panel.position = Vector2.ZERO

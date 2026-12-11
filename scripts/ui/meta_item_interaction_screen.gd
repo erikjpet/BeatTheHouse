@@ -82,6 +82,7 @@ func update_model(model: Dictionary) -> void:
 
 func close() -> void:
 	var was_visible := visible
+	var had_model := not _model.is_empty()
 	if was_visible and modal_focus_scope != null:
 		modal_focus_scope.call("pop_scope", self)
 	visible = false
@@ -92,8 +93,9 @@ func close() -> void:
 		_search_input.set_block_signals(true)
 		_search_input.text = ""
 		_search_input.set_block_signals(false)
-	_surface.update_model({})
-	FoundationWidgets.clear(_detail_box)
+	if was_visible or had_model:
+		_surface.update_model({})
+		FoundationWidgets.clear(_detail_box)
 	if was_visible and modal_focus_scope == null:
 		call_deferred("_restore_previous_focus")
 
