@@ -5573,7 +5573,13 @@ func scenario_drain_transitions(reduced_motion: bool = false) -> Dictionary:
 		return {"ok": false, "inactive": true, "transitions": [], "errors": []}
 	var result := ScenarioEngineScript.drain_sequence_transitions(current_environment, definition, reduced_motion)
 	if bool(result.get("ok", false)) and not JsonCoerceScript._copy_array(result.get("transitions", [])).is_empty():
-		publish_room_presentation()
+		var updated: RefCounted
+		if _room_presentation_publication != null:
+			updated = _room_presentation_publication.with_drained_transitions(current_environment, ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
+		if updated == null:
+			publish_room_presentation()
+		else:
+			_room_presentation_publication = updated
 	return result
 
 

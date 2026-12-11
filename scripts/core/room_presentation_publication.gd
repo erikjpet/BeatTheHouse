@@ -197,6 +197,65 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 	return publication
 
 
+func with_drained_transitions(environment: Dictionary, state_fingerprint_key: String) -> RefCounted:
+	if not _proof_reuse_safe or not bool(_proof.get("ok", false)):
+		return null
+	# A transition drain may empty the queue and update delivery receipts and
+	# presentation stages. Rebuild that exact delta on the detached proof, so
+	# changes to any other physical or scenario input still require validation.
+	var adopted_state := _dict(environment.get("scenario_sequence_state"))
+	var adopted_projection := _dict(environment.get("scenario_sequence_projection"))
+	var adopted_renderer := _dict(environment.get("scenario_render_snapshot"))
+	var delivery := _array(adopted_state.get("transition_delivery_receipts"))
+	var stages := _array(adopted_state.get("active_stages"))
+	var public_stages := _array(adopted_projection.get("active_stages"))
+	var rendered_stages := _array(adopted_renderer.get("active_stages"))
+	var pending_count: Variant = adopted_projection.get("pending_transition_count")
+	var state_fingerprint: Variant = environment.get(state_fingerprint_key)
+	if typeof(state_fingerprint) != TYPE_STRING or not typeof(pending_count) in [TYPE_INT, TYPE_FLOAT] \
+			or pending_count != 0 or _has_opaque_reference([delivery, stages, public_stages, rendered_stages]):
+		return null
+	var expected := _environment.duplicate(false)
+	var state := _dict(expected.get("scenario_sequence_state")).duplicate(false)
+	var semantic := _dict(state.get("semantic_state")).duplicate(false)
+	semantic["transition_queue"] = []
+	state["semantic_state"] = semantic
+	state["transition_delivery_receipts"] = delivery.duplicate(true)
+	state["active_stages"] = stages.duplicate(true)
+	# The normalizer can reorder the top-level state keys. Keep the live order
+	# while taking every unchanged value from the detached, accepted state.
+	if adopted_state.size() != state.size():
+		return null
+	var ordered_state := adopted_state.duplicate(false)
+	for key in ordered_state:
+		if not state.has(key):
+			return null
+		ordered_state[key] = state[key]
+	expected["scenario_sequence_state"] = ordered_state
+	expected[state_fingerprint_key] = state_fingerprint
+	var projection := _dict(expected.get("scenario_sequence_projection")).duplicate(false)
+	projection["pending_transition_count"] = pending_count
+	projection["active_stages"] = public_stages.duplicate(true)
+	expected["scenario_sequence_projection"] = projection
+	var render_snapshot := _dict(expected.get("scenario_render_snapshot")).duplicate(false)
+	render_snapshot["active_stages"] = rendered_stages.duplicate(true)
+	expected["scenario_render_snapshot"] = render_snapshot
+	var shell := environment.duplicate(false)
+	shell.erase("game_states")
+	var game_inputs := _game_authority_input_view(environment)
+	if shell != expected or var_to_bytes(shell) != var_to_bytes(expected) \
+			or game_inputs != _authority_game_inputs or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
+			or var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) != _surface_input_bytes:
+		return null
+	var publication: RefCounted = get_script().new({}, {}, true)
+	publication._environment = expected
+	publication._proof = _proof
+	publication._authority_game_inputs = _authority_game_inputs
+	publication._proof_reuse_safe = true
+	publication._surface_input_bytes = _surface_input_bytes
+	return publication
+
+
 func compile_resolved_event_membership(environment: Dictionary, event_id: String, next_archetype_additions: Array = []) -> RefCounted:
 	if not _proof_reuse_safe or not bool(_proof.get("ok", false)) or event_id.is_empty(): return null
 	# Construct the only supported transition from PRIVATE immutable input. No
