@@ -1885,10 +1885,10 @@ func begin_current_environment_membership_publication(reuse_accepted_membership:
 	return {"validation_pending": bool(reconciled.get("ok", false)), "result": reconciled}
 
 
-func finish_current_environment_membership_publication(reconciled: Dictionary) -> Dictionary:
+func finish_current_environment_membership_publication(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
 	if not bool(reconciled.get("ok", false)):
 		return reconciled
-	return _finish_current_environment_membership_publication.call(reconciled)
+	return await _finish_current_environment_membership_publication(reconciled, frame_boundary)
 
 
 func _finish_current_environment_membership_publication(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
@@ -1899,6 +1899,8 @@ func _finish_current_environment_membership_publication(reconciled: Dictionary, 
 	var publication := await _publish_room_presentation_in_steps(frame_boundary)
 	if not bool(publication.get("ok", false)):
 		return publication
+	if not frame_boundary.is_null():
+		await frame_boundary
 	return _store_current_published_environment_membership(reconciled)
 
 

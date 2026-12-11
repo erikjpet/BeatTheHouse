@@ -150,6 +150,11 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 	return objects
 
 
+class MembershipPublication extends RefCounted:
+	signal advance
+	var result: Dictionary = {}
+
+
 func prepare_environment_presentation_boundary(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var stage := begin_room_presentation_boundary(run_state, environment)
 	while stage.has("candidate"):
@@ -180,19 +185,32 @@ func advance_room_presentation_boundary(run_state: RunState, stage: Dictionary) 
 		return {"ok": false, "changed": false, "errors": ["Scratch presentation changed before the candidate was ready."]}
 	var candidate: RunState = stage["candidate"]
 	var membership: Dictionary
-	if stage.has("membership"):
-		membership = candidate.finish_current_environment_membership_publication(stage["membership"])
+	if stage.has("publication"):
+		var publication: MembershipPublication = stage["publication"]
+		publication.advance.emit()
+		if publication.result.is_empty():
+			return stage
+		membership = publication.result
 	else:
 		var preparation := candidate.begin_current_environment_membership_publication(true)
 		membership = preparation["result"]
 		if bool(preparation["validation_pending"]):
-			stage["membership"] = membership
+			var publication := MembershipPublication.new()
+			stage["publication"] = publication
+			_finish_detached_membership(candidate, membership, publication.advance, weakref(publication))
 			return stage
 	var proof := candidate.validate_room_action_authority() if bool(membership.get("ok", false)) else membership
 	if not bool(proof.get("ok", false)):
 		return {"ok": false, "changed": false, "errors": JsonCoerceScript._copy_array(proof.get("errors", []))}
 	run_state.publish_host_action_candidate(candidate)
 	return {"ok": true, "changed": true, "errors": []}
+
+
+static func _finish_detached_membership(candidate: RunState, membership: Dictionary, frame_boundary: Signal, output: WeakRef) -> void:
+	var result := await candidate.finish_current_environment_membership_publication(membership, frame_boundary)
+	var publication := output.get_ref() as MembershipPublication
+	if publication != null:
+		publication.result = result
 
 
 func environment_runtime_state(run_state: RunState, environment: Dictionary) -> Dictionary:

@@ -10763,7 +10763,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	# The ordinary path has completed these behind the cinematic many frames ago.
 	if not bool(travel_destination_preparation.get("requested", false)):
 		_refresh()
-	for _stage in range(13 + library.games.size()):
+	for _stage in range(16 + library.games.size()):
 		if not _travel_destination_preparation_is_current() or bool(travel_destination_preparation.get("ready", false)):
 			break
 		_advance_travel_destination_preparation(true)
@@ -10837,7 +10837,7 @@ func _queue_arrival_preparation(journey_id: String, local_transition: bool = fal
 
 func _release_arrival_preparation_inputs() -> void:
 	# Retain timing samples for diagnostics without retaining a detached model.
-	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records"]:
+	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records", "game_source_preparation"]:
 		travel_destination_preparation.erase(key)
 
 
