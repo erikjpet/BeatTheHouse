@@ -10,6 +10,13 @@ const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 
 
 class CabinetEntryHost extends FoundationMain:
+	var deferred_travel_clock_minutes := 0
+
+	func _prepare_detached_travel_clock(candidate: RunState, route: Dictionary, minutes: int, frame_boundary: Signal = Signal()) -> Dictionary:
+		if not frame_boundary.is_null():
+			deferred_travel_clock_minutes = minutes
+		return await super._prepare_detached_travel_clock(candidate, route, minutes, frame_boundary)
+
 	func _should_stage_cabinet_open() -> bool:
 		return true
 
@@ -70,6 +77,8 @@ func _run() -> void:
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
 			failure = await _check_roadside_map_scout(app)
+		if failure.is_empty():
+			failure = await _check_map_button_midnight_travel(app)
 		if failure.is_empty():
 			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
@@ -927,6 +936,39 @@ func _check_roadside_map_scout(app) -> String:
 	app.close_run_inventory()
 	if canvas.environment_snapshot_render_generation != generation or app._run_inventory_popup_is_visible():
 		return "Closing an unchanged inventory rebuilt the room or left it open."
+	return ""
+
+
+func _check_map_button_midnight_travel(app: CabinetEntryHost) -> String:
+	const TARGET := "bar"
+	if not app.start_foundation_run("PROBE-TRAVEL-1", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		return "Could not start the map-button midnight trip."
+	var run := app.run_state
+	run.bankroll = 2000
+	run.advance_game_clock_minutes(1430 - run.game_minute_of_day())
+	if not app.open_world_map() or not app.select_world_map_node(TARGET) or app.world_map_confirm_button.disabled:
+		return "The map did not offer Travel to the bar before midnight."
+	app.deferred_travel_clock_minutes = 0
+	app.travel_transition_force_web_runtime_for_test = true
+	app.world_map_confirm_button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if app.travel_presentation_active and app._travel_destination_preparation_ready_for_acknowledgement():
+			app.travel_cinematic_overlay.skip_to_receipt()
+			app.travel_cinematic_overlay.acknowledge()
+		if run.current_world_node_id() == TARGET and not app.travel_transition_active and not app.travel_presentation_active:
+			break
+	app.travel_transition_force_web_runtime_for_test = false
+	var receipt := run.travel_journey_receipt
+	if run.current_world_node_id() != TARGET or run.game_minute_of_day() >= 60:
+		return "The confirmed map trip failed to arrive after midnight."
+	if app.deferred_travel_clock_minutes <= 0 \
+			or app.deferred_travel_clock_minutes != int(receipt.get("base_minutes", 0)) \
+			or int(receipt.get("arrived_game_clock_minutes", -1)) != run.game_clock_minutes:
+		return "The map's Travel button advanced midnight before the staged trip."
+	if app.travel_transition_active or app.travel_presentation_active:
+		return "The confirmed map trip did not finish after crossing midnight."
 	return ""
 
 

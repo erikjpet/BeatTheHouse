@@ -9969,7 +9969,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	# the detached candidate before building the destination, using the worker
 	# on native and the staged membership rebuild on Web. Offered rides still
 	# validate arrival time before submitting their transaction.
-	var defer_midnight_clock := detached_install and not require_immediate_result \
+	var defer_midnight_clock := detached_install \
 		and expected_home_node_id.is_empty() and expected_offer_target_id.is_empty() \
 		and travel_run.game_minute_of_day() + travel_minutes >= EnvironmentHours.MINUTES_PER_DAY
 	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(travel_minutes)
