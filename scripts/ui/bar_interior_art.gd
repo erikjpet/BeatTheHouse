@@ -7,6 +7,14 @@ const ART_ORIGIN := Vector2(325, 0)
 const NO_POINTER := Vector2(-1000, -1000)
 const HOVER_OPEN := 12.0 / 90.0
 
+# Successive planes in the illustration, from the back wall to the near table.
+enum FurnitureDepth { BACK, COUNTER, POOL, CARDS }
+const CARD_OFFSET := Vector2(105, 0)
+const COUNTER_FRONT := [Vector2(67,356), Vector2(824,356), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835,501), Vector2(58,501), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
+const POOL_FRONT := [Vector2(955,368), Vector2(1275,368), Vector2(1290,446), Vector2(1290,475), Vector2(940,475), Vector2(940,446)]
+const CARD_FRONT := [Vector2(950,508), Vector2(1180,508), Vector2(1210,535), Vector2(1210,566), Vector2(1188,584), Vector2(942,584), Vector2(920,566), Vector2(920,535)]
+
+var paint_transform := Transform2D.IDENTITY
 var moving_art := Node2D.new()
 var paint: CanvasItem
 var art_offset := ART_ORIGIN
@@ -160,7 +168,9 @@ func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 
 func _draw() -> void:
 	paint = self
-	paint.draw_set_transform(ART_ORIGIN)
+	paint_transform = Transform2D.IDENTITY
+	art_offset = ART_ORIGIN
+	_art_transform(ART_ORIGIN)
 	rect(-325,0,1935,720,"11172b")
 	# Wall panels and ceiling
 	rect(-325,0,1935,65,"171827")
@@ -180,7 +190,7 @@ func _draw() -> void:
 	mood_pool(Vector2(915,440),Vector2(155,42),Color(0.68,0.15,0.38,0.18))
 	mood_pool(Vector2(1450,450),Vector2(185,65),Color(0.85,0.46,0.22,0.18))
 	directional_shadows()
-	paint.draw_set_transform(art_offset+Vector2(175,0),0,Vector2.ONE)
+	_art_transform(art_offset+Vector2(175,0),0,Vector2.ONE)
 	# Restroom entrance with its own label.
 	rect(1300,151,110,264,"382a37")
 	rect(1307,158,96,257,"242333")
@@ -193,7 +203,7 @@ func _draw() -> void:
 	var restroom_text := "RESTROOMS"
 	var text_width := ThemeDB.fallback_font.get_string_size(restroom_text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
 	label_at(restroom_text,Vector2(1355-text_width*0.5,229),10,"40343e")
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 	# Back bar cabinetry
 	rect(65,95,735,235,"111827")
 	rect(78,106,709,210,"493641")
@@ -207,8 +217,9 @@ func _draw() -> void:
 
 func _draw_moving_art() -> void:
 	paint = moving_art
+	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
-	paint.draw_set_transform(art_offset)
+	_art_transform(art_offset)
 	entrance_wall()
 	floor_crack()
 	broken_beer_bottle()
@@ -229,27 +240,71 @@ func _draw_moving_art() -> void:
 			bottle(105.0 + (index % 13) * 51.0 + row * 8.0, 190.0 + row * 105.0, (index % 13) + row * 4, index)
 	entrance_atm()
 	water_station()
-	bar_return()
-	bar_support()
-	counter_face()
-	counter_props()
-	trash_can()
-	for index in range(6):
-		stool(Vector2(175 + index * 110, 455), stool_motion[index])
 	decorative_signs()
 	dartboard(Vector2(1280, 220))
 	pub_high_top(Vector2(1500, 495), 0.76)
-	pool_table()
-	lamp_beam()
-	lamp()
-	draw_moth()
-	pub_high_top(Vector2(1460, 650), 0.91)
-	art_offset += Vector2(105, 0)
-	paint.draw_set_transform(art_offset)
-	card_table()
-	art_offset = ART_ORIGIN
-	paint.draw_set_transform(art_offset)
 	ceiling_fan()
+
+
+func draw_furniture(room: CanvasItem, plane: int) -> void:
+	paint = room
+	paint_transform = get_transform()
+	art_offset = ART_ORIGIN
+	_art_transform(art_offset)
+	match plane:
+		FurnitureDepth.COUNTER:
+			bar_return()
+			bar_support()
+			counter_face()
+			counter_props()
+			trash_can()
+			for index in range(6):
+				stool(Vector2(175 + index * 110, 455), stool_motion[index])
+		FurnitureDepth.POOL:
+			pool_table()
+			lamp_beam()
+			lamp()
+			draw_moth()
+		FurnitureDepth.CARDS:
+			pub_high_top(Vector2(1460, 650), 0.91)
+			art_offset += CARD_OFFSET
+			_art_transform(art_offset)
+			card_table()
+
+
+func _art_transform(origin: Vector2, angle := 0.0, axes := Vector2.ONE) -> void:
+	paint.draw_set_transform_matrix(paint_transform * Transform2D(angle, axes, 0.0, origin))
+
+
+# A slot's Behind/Front override wins. A standard object's feet decide its
+# floor depth, while a supported prop rests above its own playing surface.
+static func object_plane(foot_y: float, layer: int, tabletop: String) -> FurnitureDepth:
+	if layer < 0:
+		return FurnitureDepth.BACK
+	if layer > 0 or tabletop == "bar_card_table" or foot_y >= 680.0:
+		return FurnitureDepth.CARDS
+	if tabletop == "pool_table" or foot_y >= 543.0:
+		return FurnitureDepth.POOL
+	if tabletop == "bar_counter" or foot_y >= 501.0:
+		return FurnitureDepth.COUNTER
+	return FurnitureDepth.BACK
+
+
+# Transparent spaces between table legs leave the object behind reachable.
+static func solid_plane(point: Vector2) -> FurnitureDepth:
+	var card := point - CARD_OFFSET
+	if Geometry2D.is_point_in_polygon(card, CARD_FRONT) or Rect2(960,565,13,115).has_point(card) or Rect2(1165,565,13,115).has_point(card):
+		return FurnitureDepth.CARDS
+	if Geometry2D.is_point_in_polygon(point, POOL_FRONT):
+		return FurnitureDepth.POOL
+	for leg: Vector2 in [Vector2(965,430), Vector2(1245,430), Vector2(950,473), Vector2(1260,473)]:
+		var h := (503.0 if leg.y < 450.0 else 543.0) - leg.y
+		if Geometry2D.is_point_in_polygon(point - leg, PackedVector2Array([Vector2.ZERO, Vector2(20,0), Vector2(15,h), Vector2(5,h)])):
+			return FurnitureDepth.POOL
+	if Geometry2D.is_point_in_polygon(point, COUNTER_FRONT):
+		return FurnitureDepth.COUNTER
+	return FurnitureDepth.BACK
+
 
 
 func counter_face() -> void:
@@ -262,12 +317,6 @@ func counter_face() -> void:
 		rect(70+i*108,411,99,72,"492c3d")
 		rect(74+i*108,415,91,64,"3c2635")
 	rect(58,488,777,9,"74523f")
-
-
-func draw_counter_in_room(room: CanvasItem) -> void:
-	paint = room
-	room.draw_set_transform_matrix(get_transform() * Transform2D(0.0, ART_ORIGIN))
-	counter_face()
 
 
 func rect(x:float,y:float,w:float,h:float,c:String) -> void:
@@ -294,7 +343,7 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 	var pivot := Vector2(x+w/2,y)
 	if bottle_fall[index] >= 0.0:
 		pivot += Vector2(clampf(bottle_angles[index]*minf(bottle_fall[index],0.6)*22.0,-24.0,24.0),bottle_drop[index])
-	paint.draw_set_transform(art_offset+pivot,bottle_angles[index],Vector2.ONE)
+	_art_transform(art_offset+pivot,bottle_angles[index],Vector2.ONE)
 	x = -w/2
 	y = 0
 	rect(x+5,y-h-15,w-10,18,"c4a16d")
@@ -304,18 +353,18 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 	paint.draw_rect(Rect2(x+3,y-h+12,3,h-16),reflection)
 	rect(x+4,y-25,w-8,16,"d9bb94")
 	rect(x+6,y-21,w-12,2,"685568")
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func stool(p:Vector2,shift:float) -> void:
-	paint.draw_set_transform(art_offset+p,0,Vector2.ONE)
-	paint.draw_set_transform(art_offset+p,0,Vector2.ONE)
+	_art_transform(art_offset+p,0,Vector2.ONE)
+	_art_transform(art_offset+p,0,Vector2.ONE)
 	poly([Vector2(-25,82),Vector2(25,82),Vector2(34,91),Vector2(-34,91)],"101321")
 	rect(-5,5,10,79,"96746b")
 	rect(-2,8,3,70,"e3b28c")
 	line(Vector2(-22,53),Vector2(22,53),"b28b73",5)
 	# Round swivel seat with rotating upholstery seams and highlights.
-	paint.draw_set_transform(art_offset+(p+Vector2(0,8)),0,Vector2(1.0,1.0*0.36))
+	_art_transform(art_offset+(p+Vector2(0,8)),0,Vector2(1.0,1.0*0.36))
 	for layer in range(12,0,-2):
 		paint.draw_circle(Vector2(0,float(layer)*2.2),41,Color("48283d").lerp(Color("87495f"),1.0-float(layer)/14.0))
 	paint.draw_circle(Vector2.ZERO,41,Color("773b58"))
@@ -326,7 +375,7 @@ func stool(p:Vector2,shift:float) -> void:
 		var a := shift+k*TAU/4.0
 		paint.draw_line(Vector2(0,-8)+Vector2.from_angle(a)*8,Vector2(0,-8)+Vector2.from_angle(a)*32,Color("83445e"),2)
 	paint.draw_circle(Vector2(0,-8)+Vector2.from_angle(shift)*24,4,Color("f1b3ae"))
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func update_pool(delta: float, swipe: Vector2) -> void:
@@ -416,10 +465,10 @@ func pool_table() -> void:
 	line(Vector2(962,372),Vector2(1268,372),"a07070",2)
 	line(Vector2(946,442),Vector2(1284,442),"a07070",2)
 	for p in [Vector2(970,382),Vector2(1260,382),Vector2(958,432),Vector2(1272,432),Vector2(1115,382),Vector2(1115,432)]:
-		paint.draw_set_transform(art_offset+p,0,Vector2(1.0,1.0*0.7))
+		_art_transform(art_offset+p,0,Vector2(1.0,1.0*0.7))
 		paint.draw_circle(Vector2.ZERO,9,Color("50343f"))
 		paint.draw_circle(Vector2.ZERO,6.5,Color("101a24"))
-		paint.draw_set_transform(art_offset,0,Vector2.ONE)
+		_art_transform(art_offset,0,Vector2.ONE)
 	var cols: Array[String] = ["fff0d4","d9a43c","b74767","4766a4","d77b44"]
 	for i in range(balls.size()):
 		if pool_sink[i]>=1.0:
@@ -466,10 +515,10 @@ func lamp() -> void:
 	var end: Vector2 = pivot+Vector2(0,170).rotated(angle)
 	line(pivot,end,"a6a1a1",3)
 
-	paint.draw_set_transform(art_offset+end,angle,Vector2.ONE)
+	_art_transform(art_offset+end,angle,Vector2.ONE)
 	poly([Vector2(-85,-18),Vector2(85,-18),Vector2(110,10),Vector2(-110,10)],"a47a45")
 	rect(-110,10,220,6,"ffe2a0")
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func dartboard(p:Vector2) -> void:
@@ -504,11 +553,11 @@ func draw_moth() -> void:
 	var p: Vector2 = moth_position.round()
 	var flap: float = 2.0 + absf(sin(clock * 42.0)) * 5.0
 	var angle: float = moth_velocity.angle() + PI / 2.0 if moth_velocity.length() > 4.0 else 0.0
-	paint.draw_set_transform(art_offset + p * 1.0, angle, Vector2.ONE * 1.0)
+	_art_transform(art_offset + p * 1.0, angle, Vector2.ONE * 1.0)
 	poly([Vector2.ZERO, Vector2(-flap, -4), Vector2(-flap, 1), Vector2(-2, 3)], "e2bc89")
 	poly([Vector2.ZERO, Vector2(flap, -4), Vector2(flap, 1), Vector2(2, 3)], "f4d6a2")
 	line(Vector2(0,-3), Vector2(0,4), "85664f", 2)
-	paint.draw_set_transform(art_offset, 0, Vector2.ONE * 1.0)
+	_art_transform(art_offset, 0, Vector2.ONE * 1.0)
 
 
 func bottle_blocked(index: int) -> bool:
@@ -685,7 +734,7 @@ func cast_shadow(p: Vector2, width: float, offset: Vector2) -> void:
 
 
 func plate(p: Vector2, _angle: float, state: String, number: String, base: String, ink: String) -> void:
-	paint.draw_set_transform(art_offset+p,0.0,Vector2(1.0,1.0*0.65))
+	_art_transform(art_offset+p,0.0,Vector2(1.0,1.0*0.65))
 	rect(-2,3,98,33,"090e1a")
 	rect(0,0,96,30,base)
 	paint.draw_rect(Rect2(2,2,92,26),Color(ink),false,1.5)
@@ -693,7 +742,7 @@ func plate(p: Vector2, _angle: float, state: String, number: String, base: Strin
 	label_at(number,Vector2(13,24),14,ink)
 	for x in [5,90]:
 		paint.draw_circle(Vector2(x,5),1.5,Color("34303b"))
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func wall_memorabilia() -> void:
@@ -702,7 +751,7 @@ func wall_memorabilia() -> void:
 	plate(Vector2(206,79),0.025,"NEVADA","777 NGT","626c80","b0a58a")
 	plate(Vector2(316,79),-0.025,"CALIFORNIA","PAC 64","8b806d","59414b")
 	# Small framed coastal postcard. Fit the narrow strip below the crown.
-	paint.draw_set_transform(art_offset+Vector2(0,79.0-66.0*0.65),0,Vector2(1.0,1.0*0.65))
+	_art_transform(art_offset+Vector2(0,79.0-66.0*0.65),0,Vector2(1.0,1.0*0.65))
 	rect(438,66,82,29,"30232c")
 	rect(442,69,74,23,"5b6879")
 	rect(442,80,74,12,"355d63")
@@ -715,9 +764,9 @@ func wall_memorabilia() -> void:
 	rect(539,66,102,29,"352832")
 	rect(542,69,96,23,"76534b")
 	label_at("ICE COLD",Vector2(549,84),12,"b5a28a")
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 	# Working clock, kept clear of the bottle shelves.
-	paint.draw_set_transform(art_offset+Vector2(755,90),0,Vector2.ONE*0.65)
+	_art_transform(art_offset+Vector2(755,90),0,Vector2.ONE*0.65)
 	var cp := Vector2.ZERO
 	paint.draw_circle(cp+Vector2(2,3),17,Color("080e1b"))
 	paint.draw_circle(cp,16,Color("655044"))
@@ -729,30 +778,30 @@ func wall_memorabilia() -> void:
 	line(cp,cp+Vector2.UP.rotated((9.0 + 40.0 / 60.0)*TAU/12.0)*7,"39343a",2)
 	line(cp,cp+Vector2.UP.rotated(40.0*TAU/60.0)*10,"39343a",1.5)
 	line(cp,cp+Vector2.UP.rotated(second*TAU/60.0)*11,"8c4e49",1)
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 	# Pinned bills and a small beer mirror on the open wall below the neon.
 	for i in range(3):
 		var p := Vector2(650+i*24,82+float(i%2)*3)
-		paint.draw_set_transform(art_offset+p,(i-1)*0.12,Vector2.ONE)
+		_art_transform(art_offset+p,(i-1)*0.12,Vector2.ONE)
 		rect(0,0,23,12,"68735d")
 		paint.draw_rect(Rect2(2,2,19,8),Color("384e46"),false,1)
 		paint.draw_circle(Vector2(11,6),3,Color("465d50"))
 		paint.draw_circle(Vector2(11,1),1.4,Color("b28a67"))
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 	poster(Vector2(1380,145),70,80,1)
 	poster(Vector2(-165,85),82,115,0)
 	poster(Vector2(-67,144),82,105,2)
 	# Hanging metal opener, spring-driven by cursor motion.
 	var hook := Vector2(815,252)
 	paint.draw_circle(hook,3,Color("8b7764"))
-	paint.draw_set_transform(art_offset+hook,opener_angle,Vector2.ONE)
+	_art_transform(art_offset+hook,opener_angle,Vector2.ONE)
 	line(Vector2.ZERO,Vector2(0,13),"74665e",2)
 	paint.draw_arc(Vector2(0,19),7,0,TAU,20,Color("9a8c78"),3)
 	line(Vector2(0,26),Vector2(0,43),"8b7e70",5)
 	line(Vector2(-1,28),Vector2(-1,40),"b3a18a",1)
 	# Flat opener head with an open jaw.
 	paint.draw_arc(Vector2(0,45),5,0.2,PI*1.75,20,Color("a99a78"),3)
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func counter_props() -> void:
@@ -770,11 +819,11 @@ func counter_props() -> void:
 		paint.draw_circle(Vector2(x,316),8,Color("8c7350"))
 		line(Vector2(x,316),Vector2(x-10,310),"a38a60",7)
 		line(Vector2(x-10,310),Vector2(x-10,300),"786449",5)
-		paint.draw_set_transform(art_offset+Vector2(x,310),tap_angles[i],Vector2.ONE)
+		_art_transform(art_offset+Vector2(x,310),tap_angles[i],Vector2.ONE)
 		rect(-2,-13,4,14,"9b825d")
 		poly([Vector2(-5,-13),Vector2(-7,-29),Vector2(7,-29),Vector2(5,-13)],handles[i])
 		rect(-4,-27,8,3,"b7a17b")
-		paint.draw_set_transform(art_offset,0,Vector2.ONE)
+		_art_transform(art_offset,0,Vector2.ONE)
 
 
 func back_counter() -> void:
@@ -783,7 +832,7 @@ func back_counter() -> void:
 	glass_stack(Vector2(140,321),3)
 	glass_stack(Vector2(173,321),2)
 	glass_stack(Vector2(207,321),3)
-	paint.draw_set_transform(art_offset+Vector2(0,-34),0,Vector2.ONE)
+	_art_transform(art_offset+Vector2(0,-34),0,Vector2.ONE)
 	# Compact vintage register, angled keyboard and mechanical drawer.
 	poly([Vector2(645,358),Vector2(737,358),Vector2(727,366),Vector2(635,366)],"362830")
 	rect(645,336,92,22,"353b40")
@@ -802,7 +851,7 @@ func back_counter() -> void:
 	rect(645,350+dy,92,10,"42474a")
 	rect(681,353+dy,20,3,"99876b")
 
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func glass_stack(p: Vector2, count: int) -> void:
@@ -871,7 +920,7 @@ func trash_can() -> void:
 func poster(p: Vector2, w: float, h: float, kind: int) -> void:
 	rect(p.x+3,p.y+4,w,h,"090e1a")
 	rect(p.x,p.y,w,h,"483740")
-	paint.draw_set_transform(art_offset+p,0,Vector2.ONE)
+	_art_transform(art_offset+p,0,Vector2.ONE)
 	rect(4,4,w-8,h-8,"263849")
 	if kind == 0:
 		rect(7,7,w-14,h*0.52,"78545f")
@@ -897,7 +946,7 @@ func poster(p: Vector2, w: float, h: float, kind: int) -> void:
 		line(Vector2(w*0.5-13,76),Vector2(w*0.5+13,76),"d1b59b",3)
 		paint.draw_circle(Vector2(w-26,25),7,Color("a4a174"))
 		label_at("AFTER HOURS",Vector2(9,h-12),10,"d1b59b")
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func card_table() -> void:
@@ -906,16 +955,16 @@ func card_table() -> void:
 	for x in [960,1165]:
 		rect(x,565,13,115,"302333")
 		rect(x+2,568,4,110,"59404a")
-	poly([Vector2(950,508),Vector2(1180,508),Vector2(1210,535),Vector2(1210,566),Vector2(1188,584),Vector2(942,584),Vector2(920,566),Vector2(920,535)],"382330")
+	paint.draw_colored_polygon(CARD_FRONT,Color("382330"))
 	poly([Vector2(950,508),Vector2(1180,508),Vector2(1210,535),Vector2(1188,566),Vector2(942,566),Vector2(920,535)],"80505c")
 	poly([Vector2(956,515),Vector2(1174,515),Vector2(1197,535),Vector2(1180,557),Vector2(950,557),Vector2(933,535)],"633344")
 	line(Vector2(950,568),Vector2(1180,568),"a06a72",2)
 	# Fine felt markings and a dealer tray at the back edge.
 	line(Vector2(959,518),Vector2(1170,518),"986c71",1)
 	for x in [975,1020,1065,1110,1155]:
-		paint.draw_set_transform(art_offset+Vector2(x,548),0,Vector2(1.0,1.0*0.55))
+		_art_transform(art_offset+Vector2(x,548),0,Vector2(1.0,1.0*0.55))
 		paint.draw_arc(Vector2.ZERO,10,0,TAU,24,Color("b28e83"),1.4)
-		paint.draw_set_transform(art_offset,0,Vector2.ONE)
+		_art_transform(art_offset,0,Vector2.ONE)
 	paint.draw_arc(Vector2(1065,510),32,0.55,PI-0.55,24,Color("a77b72"),1.2)
 	rect(1098,520,65,10,"33252f")
 	for i in range(6):
@@ -965,10 +1014,10 @@ func games_ceiling() -> void:
 		line(near_left.lerp(back_left,t),near_right.lerp(back_right,t),"4b3237",1)
 	for x in [1320.0,1530.0]:
 		var fixture := Vector2(x,111)
-		paint.draw_set_transform(art_offset+fixture,0,Vector2(1.0,1.0*0.35))
+		_art_transform(art_offset+fixture,0,Vector2(1.0,1.0*0.35))
 		paint.draw_circle(Vector2.ZERO,16,Color("77533d"))
 		paint.draw_circle(Vector2.ZERO,10,Color("d9ad70"))
-		paint.draw_set_transform(art_offset,0,Vector2.ONE)
+		_art_transform(art_offset,0,Vector2.ONE)
 		for i in range(8):
 			var t := float(i)/7.0
 			var w := lerpf(82.0,38.0,t)
@@ -1266,17 +1315,17 @@ func broken_beer_bottle() -> void:
 
 func pub_high_top(p: Vector2, size_factor: float) -> void:
 	cast_shadow(p+Vector2(-25,0)*size_factor,50*size_factor,Vector2(-35,18)*size_factor)
-	paint.draw_set_transform(art_offset+p,0,Vector2.ONE*size_factor)
+	_art_transform(art_offset+p,0,Vector2.ONE*size_factor)
 	poly([Vector2(-23,-5),Vector2(23,-5),Vector2(30,2),Vector2(22,8),Vector2(-22,8),Vector2(-30,2)],"24212e")
 	rect(-5,-100,10,102,"39313a")
 	rect(-4,-99,3,98,"766052")
 	poly([Vector2(-55,-108),Vector2(55,-108),Vector2(55,-99),Vector2(40,-91),Vector2(-40,-91),Vector2(-55,-99)],"493039")
-	paint.draw_set_transform(art_offset+(p+Vector2(0,-108)*size_factor),0,Vector2(1.0*size_factor,1.0*size_factor*0.28))
+	_art_transform(art_offset+(p+Vector2(0,-108)*size_factor),0,Vector2(1.0*size_factor,1.0*size_factor*0.28))
 	paint.draw_circle(Vector2.ZERO,55,Color("785044"))
 	paint.draw_arc(Vector2.ZERO,53,0,TAU,48,Color("a27557"),2)
 	paint.draw_circle(Vector2(-22,0),8,Color("49343e"))
 	paint.draw_circle(Vector2(20,9),8,Color("49343e"))
-	paint.draw_set_transform(art_offset,0,Vector2.ONE)
+	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func floor_crack() -> void:

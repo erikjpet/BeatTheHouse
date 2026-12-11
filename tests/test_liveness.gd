@@ -40,7 +40,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not _check_world_selection_cues(environment_canvas) or not _check_contextual_room_caption(environment_canvas):
+	if not _check_world_selection_cues(environment_canvas) or not _check_contextual_room_caption(environment_canvas) or not _check_bar_furniture_picking(environment_canvas):
 		quit(1)
 		return
 
@@ -328,4 +328,27 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 	if opportunities.action_priority(slot, {"id": "enter_game"}, {"game:slot": -1}) >= 0:
 		push_error("A depleted fixture continued offering an unaffordable play.")
 		return false
+	return true
+
+
+func _check_bar_furniture_picking(canvas: Control) -> bool:
+	const Art := preload("res://scripts/ui/bar_interior_art.gd")
+	canvas.set_object_labels_and_borders_enabled(false)
+	# A partially hidden prop can be inspected from its exposed part, at either
+	# end of the panorama. Clicks on the furniture should leave the hidden body alone.
+	for point: Vector2 in [Vector2(450,356), Vector2(1100,368), Vector2(1170,508)]:
+		var anchor := (point + Art.ART_ORIGIN) / Art.ART_SIZE
+		var record := {"object_id": "item:token", "object_type": "item", "label": "Token",
+			"confirm_action_id": "use", "focus_point": {"x": anchor.x, "y": anchor.y}}
+		canvas.render_environment_snapshot({"id": "bar", "interactable_objects": [record]})
+		var unit: float = canvas.BOARD_SIZE.y / Art.ART_SIZE.y
+		canvas._set_bar_pan(0.0 if point.x < 600 else 1.0)
+		canvas._update_camera_target_if_needed()
+		canvas.camera_offset = canvas.target_camera_offset
+		var lip := (point + Art.ART_ORIGIN) * unit
+		var exposed: Vector2 = canvas._board_to_local_position(lip - Vector2(0, 4))
+		var covered: Vector2 = canvas._board_to_local_position(lip + Vector2(0, 4))
+		if not canvas._object_ids_at_local_position(exposed).has("item:token") or canvas._object_ids_at_local_position(covered).has("item:token"):
+			push_error("Bar furniture did not separate exposed and covered interactions at " + str(point))
+			return false
 	return true

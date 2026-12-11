@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Keep Bar artwork and objects in proportion while panning. Let the counter, pool table and card table conceal objects behind them and keep their exposed parts selectable.
+
 - [x] Prototype Luke’s Dive Bar as a room wider than the viewport. Verified fixed-height panning, playable fixtures on both sides, register hover, idle animation, right-side cabinet inspection, and the practice exit after switching rooms.
 
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.

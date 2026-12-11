@@ -512,16 +512,16 @@
 					262.0
 				],
 				"event.standing_person_2": [
-					209.0,
-					264.0
+					695.0,
+					334.0
 				],
 				"event.standing_person_3": [
 					370.0,
 					244.0
 				],
 				"event.standing_person_4": [
-					448.0,
-					244.0
+					736.0,
+					283.0
 				],
 				"event.standing_person_5": [
 					527.0,
@@ -536,28 +536,28 @@
 					320.0
 				],
 				"fixed.patron_dot": [
-					287.0,
-					233.0
+					631.0,
+					250.0
 				],
 				"fixed.random_game_1": [
 					830.0,
 					330.0
 				],
 				"fixed.random_game_2": [
-					371.0,
-					179.0
+					370.0,
+					222.0
 				],
 				"fixed.random_game_3": [
-					213.0,
-					176.0
+					222.0,
+					220.0
 				],
 				"fixed.service_house_drink": [
 					533.0,
 					177.0
 				],
 				"fixed.staff_bartender": [
-					460.0,
-					201.0
+					445.0,
+					240.0
 				],
 				"scenario.floor_fixture_4": [
 					624.0,
