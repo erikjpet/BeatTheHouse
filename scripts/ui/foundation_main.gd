@@ -966,8 +966,6 @@ func _process(delta: float) -> void:
 		_finish_player_map_travel()
 		return
 	if _player_map_travel_staged:
-		if is_instance_valid(travel_cinematic_overlay):
-			travel_cinematic_overlay.poll_departure_art()
 		return
 	_poll_abandoned_cabinet_art()
 	if not _pending_cabinet_open.is_empty():
@@ -10022,6 +10020,13 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	var travel_generator := generator
 	var frame_boundary := get_tree().process_frame
 	await frame_boundary
+	# On single-threaded Web, texture decoding and room construction share
+	# this thread. Give each pending image a draw before construction begins.
+	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
+			and not travel_cinematic_overlay.poll_departure_art():
+		await frame_boundary
+	if not _player_map_travel_staged or not is_inside_tree():
+		return
 	var result: Dictionary
 	if local_casino_room_move:
 		result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
@@ -10030,10 +10035,6 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	# Give the last preparation step its own draw before publishing the trip.
-	await frame_boundary
-	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
-			and not travel_cinematic_overlay.poll_departure_art():
-		await frame_boundary
 	await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
