@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Remove unnecessary driving on travel routes, including the Back Alley bus to either bar address.
+
 - [x] Restore the closer travel-map scale and keep the unfinished bridge ends outside the camera.
 
 - [x] Make travel routes prominent across zoom levels and clearly identify the player and reachable stops.

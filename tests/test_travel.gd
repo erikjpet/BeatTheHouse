@@ -626,6 +626,17 @@ func _rourke_choice_button(app, choice_id: String) -> Button:
 	return null
 
 
+func _door_to_door_distance(legs: Array) -> float:
+	var points := PackedVector2Array()
+	for leg: Array in legs:
+		for p: Array in leg[2]:
+			points.append(Vector2(p[0], p[1]))
+	var distance := 0.0
+	for i in range(1, points.size()):
+		distance += points[i-1].distance_to(points[i])
+	return distance
+
+
 func _check_roadside_map_scout(app) -> String:
 	const SCOUT_STOP := "motel"
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-2", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
@@ -655,6 +666,17 @@ func _check_roadside_map_scout(app) -> String:
 		await process_frame
 	if not city._active_city():
 		return "The motel scout requires the playable city."
+	# The bar and Punchline swap leases. Both have a direct public-road trip
+	# from the alley, with only the two frontage approaches on foot.
+	for stop in ["bar", "small_underground_casino"]:
+		var bus: Array = city.survey.route("back_alley", stop, "bus")
+		var direct: Array = city.survey.route("back_alley", stop, "taxi")
+		if bus.size() < 3 or bus.front()[1] != "walk" or bus.back()[1] != "walk":
+			return "The bar bus must board and alight at public curbs."
+		if not bus.slice(1, -1).all(func(leg): return leg[1] == "bus"):
+			return "The bar bus must actually drive the street portion."
+		if not is_equal_approx(_door_to_door_distance(bus), _door_to_door_distance(direct)):
+			return "The bus took a detour on a directly served bar route."
 	if city.night_mix != 0.0 or city.snapshot.clock_minute_of_day != app.run_state.game_minute_of_day():
 		return "The city did not open in the starting daytime palette."
 	app.close_world_map()
