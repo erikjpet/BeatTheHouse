@@ -55,6 +55,11 @@ func _run() -> void:
 		quit(1)
 		return
 
+	environment_canvas.set_developer_slot_placement_mode(false)
+	if not _check_bar_door_exit(environment_canvas):
+		quit(1)
+		return
+
 	var game_canvas: Control = GameSurfaceCanvasScript.new()
 	game_canvas.size = Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 	root.add_child(game_canvas)
@@ -362,4 +367,23 @@ func _check_bar_furniture_picking(canvas: Control) -> bool:
 		if not canvas._object_ids_at_local_position(exposed).has("item:token") or canvas._object_ids_at_local_position(covered).has("item:token"):
 			push_error("Bar furniture did not separate exposed and covered interactions at " + str(point))
 			return false
+	return true
+
+
+func _check_bar_door_exit(canvas: Control) -> bool:
+	const Art := preload("res://scripts/ui/bar_interior_art.gd")
+	var leave := {"object_id": "travel:leave", "object_type": "travel", "label": "Leave",
+		"confirm_action_id": "open_map", "available_actions": [{"id": "open_map", "label": "Open Map"}],
+		"focus_point": {"x": 0.97, "y": 0.91}}
+	canvas.render_environment_snapshot({"id": "bar", "interactable_objects": [leave]})
+	canvas._set_bar_pan(0.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var door := Art.exit_door_bounds().get_center() + Art.ART_ORIGIN
+	var doorway: Vector2 = door * canvas.room_board_size / Art.ART_SIZE
+	var former_exit: Vector2 = Vector2(0.97, 0.91) * canvas.room_board_size
+	if not canvas._object_ids_at_local_position(canvas._board_to_local_position(doorway)).has("travel:leave") \
+			or canvas._object_ids_at_local_position(canvas._board_to_local_position(former_exit)).has("travel:leave"):
+		push_error("The Leave action was not attached to the Bar's illustrated doorway.")
+		return false
 	return true

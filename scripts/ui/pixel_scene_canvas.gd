@@ -5765,6 +5765,8 @@ func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
+	if _uses_illustrated_bar_exit(object_data):
+		return
 	# Prop painters share this command stream. Re-establish the same board
 	# transform used by input geometry at each boundary so a painter cannot
 	# leak a local transform into the next object's body or label.
@@ -8977,6 +8979,11 @@ func _update_drunk_distortion_protected_rects() -> void:
 	drunk_distortion_overlay.set_ui_protected_rects(protected_rects)
 
 
+func _uses_illustrated_bar_exit(object_data: Dictionary) -> bool:
+	return bar_interior != null and bar_interior.visible and object_data.get("id") == "travel:leave" \
+		and not _developer_placement_mode_active()
+
+
 # Sealed fixed/scenario rectangles are normally exact draw, interaction, and
 # label authority. Grand Casino's compact game anchors deliberately keep their
 # collision/layout footprint separate from their larger cabinet/table artwork;
@@ -8984,6 +8991,10 @@ func _update_drunk_distortion_protected_rects() -> void:
 # otherwise valid placements. Legacy and otherwise unslotted room models retain
 # their natural dimensions and are anchored to the slot's physical contact.
 func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
+	if _uses_illustrated_bar_exit(object_data):
+		var door := BarInteriorArt.exit_door_bounds()
+		var units := room_board_size / BarInteriorArt.ART_SIZE
+		return Rect2((door.position + BarInteriorArt.ART_ORIGIN) * units, door.size * units)
 	var rect := _room_model_rect(_unbounded_natural_model_rect_for_object(object_data))
 	if not bool(object_data.get("person_transit_active", false)):
 		return rect

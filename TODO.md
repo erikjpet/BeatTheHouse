@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Use the illustrated left doorway as the Leave object for the Bar.
+
 - [x] Cache the Bar’s fixed artwork and reuse the room projection across venues. The Corner Store measured 5 ms per idle frame before and after on the native comparison.
 
 - [x] Keep Bar artwork and objects in proportion while panning. Let the counter, pool table and card table conceal objects behind them and keep their exposed parts selectable.

@@ -34,6 +34,20 @@ var neon_paths: Array[PackedVector2Array] = []
 var neon_colors: Array[Color] = []
 var neon_phases: Array[float] = []
 
+# The painted doorway and the Leave object's hit region use the same frame.
+const WALL_VANISHING_POINT := Vector2(430, 240)
+const WALL_BACK_TOP := Vector2(-235, 65)
+const WALL_BACK_FLOOR := Vector2(-235, 410)
+const WALL_DEPTH := 1.0 - 90.0 / 755.0
+const WALL_NEAR_TOP := WALL_VANISHING_POINT + (WALL_BACK_TOP - WALL_VANISHING_POINT) / WALL_DEPTH
+const WALL_NEAR_FLOOR := WALL_VANISHING_POINT + (WALL_BACK_FLOOR - WALL_VANISHING_POINT) / WALL_DEPTH
+static var _exit_door := PackedVector2Array([
+	WALL_NEAR_TOP.lerp(WALL_NEAR_FLOOR, 0.18),
+	WALL_NEAR_TOP.lerp(WALL_BACK_TOP, 0.43).lerp(WALL_NEAR_FLOOR.lerp(WALL_BACK_FLOOR, 0.43), 0.18),
+	WALL_NEAR_FLOOR.lerp(WALL_BACK_FLOOR, 0.43),
+	WALL_NEAR_FLOOR,
+])
+
 var paint_transform := Transform2D.IDENTITY
 var moving_art: Node2D
 var paint: CanvasItem
@@ -700,19 +714,15 @@ func arcade_road() -> void:
 
 func entrance_wall(door_only := false) -> void:
 	# One vanishing point for the side wall, door, trim and mat.
-	var vp := Vector2(430,240)
-	var near_top := Vector2(-325,0)
-	var near_floor := Vector2(-325,433.01)
-	var t := 90.0/755.0
-	# Preserve the existing back-wall junction; extend its rays toward camera.
-	near_top = vp+(Vector2(-235,65)-vp)/(1.0-t)
-	near_floor = vp+(Vector2(-235,410)-vp)/(1.0-t)
-	var back_top := Vector2(-235,65)
-	var back_floor := Vector2(-235,410)
+	var vp := WALL_VANISHING_POINT
+	var near_top := WALL_NEAR_TOP
+	var near_floor := WALL_NEAR_FLOOR
+	var back_top := WALL_BACK_TOP
+	var back_floor := WALL_BACK_FLOOR
 	var crown_bottom := back_top + Vector2(0,10)
 	var crown_bevel := back_top + Vector2(0,3)
-	var near_bottom := vp+(crown_bottom-vp)/(1.0-t)
-	var near_bevel := vp+(crown_bevel-vp)/(1.0-t)
+	var near_bottom := vp+(crown_bottom-vp)/WALL_DEPTH
+	var near_bevel := vp+(crown_bevel-vp)/WALL_DEPTH
 	var right_top := Vector2(1610,back_top.y)
 	var right_bevel := Vector2(1610,crown_bevel.y)
 	var right_bottom := Vector2(1610,crown_bottom.y)
@@ -727,9 +737,9 @@ func entrance_wall(door_only := false) -> void:
 		line(crown_bottom,right_bottom,"281f2d",1)
 		line(near_floor,back_floor,"62423e",5)
 		line(near_floor.lerp(near_top,0.29),back_floor.lerp(back_top,0.29),"503741",4)
-	var door_a := near_top.lerp(near_floor,0.18)
-	var door_b := near_top.lerp(back_top,0.43).lerp(near_floor.lerp(back_floor,0.43),0.18)
-	var door_c := near_floor.lerp(back_floor,0.43)
+	var door_a := _exit_door[0]
+	var door_b := _exit_door[1]
+	var door_c := _exit_door[2]
 	var opening: float = exit_open*HOVER_OPEN
 	# Outward swing: the room's depth axis converges on vp, while its
 	# transverse axis is horizontal. Project both free corners at the same depth.
@@ -838,15 +848,15 @@ func threshold_ray_end(origin: Vector2, direction: Vector2, reach: float, obstac
 	return origin + direction * distance
 
 
+static func exit_door_bounds() -> Rect2:
+	var bounds := Rect2(_exit_door[0], Vector2.ZERO)
+	for point in _exit_door:
+		bounds = bounds.expand(point)
+	return bounds
+
+
 func is_exit_door(point: Vector2) -> bool:
-	var vp := Vector2(430,240)
-	var ratio: float = 1.0-90.0/755.0
-	var top := vp+(Vector2(-235,65)-vp)/ratio
-	var bottom := vp+(Vector2(-235,410)-vp)/ratio
-	var a := top.lerp(bottom,0.18)
-	var b := top.lerp(Vector2(-235,65),0.43).lerp(bottom.lerp(Vector2(-235,410),0.43),0.18)
-	var c := bottom.lerp(Vector2(-235,410),0.43)
-	return Geometry2D.is_point_in_polygon(point,PackedVector2Array([a,b,c,bottom]))
+	return Geometry2D.is_point_in_polygon(point, _exit_door)
 
 
 func entrance_atm() -> void:
