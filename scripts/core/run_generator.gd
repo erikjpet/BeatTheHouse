@@ -305,9 +305,9 @@ func _trusted_scenario_install_data(run_state: RunState, environment_data: Dicti
 		# overlay so its runtime package receipt survives installation; the primed
 		# seed intentionally carries no receipt before the room is selected.
 		definition = seeded if bool(seeded.get("sequence_suppressed", false)) else catalog_definition
-		map_seeded_definition = run_state._seeded_scenario_definition_for_node_readonly(destination_id)
+		map_seeded_definition = seeded
 		if not bool(definition.get("sequence_suppressed", false)) and bool(catalog_definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
-			map_seeded_definition[ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER] = true
+			run_state.remember_seeded_scenario_validation(destination_id)
 	var trusted_suppression := bool(definition.get("sequence_suppressed", false))
 	if ScenarioSequenceSchemaScript.is_sequence(catalog_definition) and not ScenarioSequenceSchemaScript.is_sequence(definition) and not trusted_suppression:
 		return {"ok": false, "environment": {}, "errors": ["Selected scenario %s lost its valid destination sequence definition." % scenario_id]}

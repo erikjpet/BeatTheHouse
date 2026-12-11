@@ -50,7 +50,7 @@ func generate(p_seed_value: int) -> void:
 	reputation_type_registry = _dictionary(_reputation_data().get("incident_types", {})).duplicate(true)
 
 
-func restore(source: Dictionary, p_seed_value: int) -> bool:
+func restore(source: Dictionary, p_seed_value: int, share_seeded_definitions: bool = false) -> bool:
 	generate(p_seed_value)
 	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
 		return false
@@ -62,7 +62,9 @@ func restore(source: Dictionary, p_seed_value: int) -> bool:
 	rumor_registry = _normalize_fact_registry(source.get("rumor_registry", {}))
 	heard_by_node = _dictionary(source.get("heard_by_node", {})).duplicate(true)
 	seeded_scenarios_by_node = _dictionary(source.get("seeded_scenarios_by_node", {})).duplicate(true)
-	seeded_scenario_definitions_by_node = _dictionary(source.get("seeded_scenario_definitions_by_node", {})).duplicate(true)
+	# Runtime snapshots can retain the immutable definitions installed by
+	# seed_scenario_for_node. Their outer index is still independently writable.
+	seeded_scenario_definitions_by_node = _dictionary(source.get("seeded_scenario_definitions_by_node", {})).duplicate(not share_seeded_definitions)
 	reputation_incidents = JsonCoerceScript._dictionary_array(source.get("reputation_incidents", []))
 	reputation_type_registry = _dictionary(source.get("reputation_type_registry", reputation_type_registry)).duplicate(true)
 	reputation_sequence = maxi(0, int(source.get("reputation_sequence", reputation_incidents.size())))

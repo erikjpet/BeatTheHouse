@@ -349,6 +349,22 @@ func _check_expired_scenario_reentry(app) -> String:
 	var visit := generator.travel_environment_result(run, "motel", true)
 	if not visit.get("ok", false):
 		return "Could not establish the first motel visit: %s." % str(visit.get("errors", []))
+	var retained_definition := run._seeded_scenario_definition_for_node_readonly("motel")
+	var candidate := run.detached_world_travel_candidate()
+	if retained_definition.is_empty() or not is_same(retained_definition, candidate._seeded_scenario_definition_for_node_readonly("motel")):
+		return "The travel candidate failed to retain the immutable motel definition."
+	var replacement := retained_definition.duplicate(true)
+	replacement.erase(ScenarioEngine.VALIDATED_SEQUENCE_MARKER)
+	replacement["display_name"] = "Candidate-only motel situation"
+	if not candidate.seed_scenario_for_node("motel", replacement) \
+			or candidate._seeded_scenario_definition_for_node_readonly("motel").get("display_name") != replacement["display_name"] \
+			or not is_same(retained_definition, run._seeded_scenario_definition_for_node_readonly("motel")):
+		return "Replacing a detached town seed altered the departing run."
+	var unvalidated := candidate._seeded_scenario_definition_for_node_readonly("motel")
+	candidate.remember_seeded_scenario_validation("motel")
+	if unvalidated.has(ScenarioEngine.VALIDATED_SEQUENCE_MARKER) \
+			or not candidate._seeded_scenario_definition_for_node_readonly("motel").get(ScenarioEngine.VALIDATED_SEQUENCE_MARKER, false):
+		return "Stamping a town seed changed a definition already held by another reader."
 	var sequence := SCENARIO_SCHEMA.sequence(run.seeded_scenario_definition_for_node("motel"))
 	var expiry: Dictionary = sequence.get("expiry", {})
 	if expiry.get("policy", "") not in ["cleanup", "fail"]:
@@ -730,7 +746,24 @@ func _check_roadside_map_scout(app) -> String:
 	app.run_state.advance_game_clock_minutes(1)
 	if not is_same(path_query, app.world_route_path_query) or app._world_route_for_target(SCOUT_STOP) != route:
 		return "Map path geometry changed with cash and clock."
+	var canvas: PixelSceneCanvas = app.environment_canvas
+	var generation := canvas.environment_snapshot_render_generation
 	app.close_world_map()
+	if canvas.environment_snapshot_render_generation <= generation:
+		return "The map reused a room after the run clock changed."
+	if not app.open_world_map():
+		return "Could not reopen the map for a read-only visit."
+	generation = canvas.environment_snapshot_render_generation
+	app.close_world_map()
+	if canvas.environment_snapshot_render_generation != generation or canvas.foundation_snapshot.get("world_map_overlay_visible", true):
+		return "Closing an unchanged map rebuilt the room or left the map published."
+	app.open_run_inventory()
+	if not app._run_inventory_popup_is_visible():
+		return "Could not open the run inventory for inspection."
+	generation = canvas.environment_snapshot_render_generation
+	app.close_run_inventory()
+	if canvas.environment_snapshot_render_generation != generation or app._run_inventory_popup_is_visible():
+		return "Closing an unchanged inventory rebuilt the room or left it open."
 	return ""
 
 

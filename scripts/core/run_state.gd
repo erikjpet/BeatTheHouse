@@ -4291,6 +4291,7 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 		validation_inventory["event_choices"] = _scenario_event_choice_authority(definition, library)
 		var definition_errors := ScenarioSequenceSchemaScript.validate_definition(definition, ScenarioOperationRegistryScript, validation_inventory)
 		if not definition_errors.is_empty(): return _scenario_semantic_finalization_failure(definition_errors, refresh_attempt)
+		definition = definition.duplicate(false)
 		definition[ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER] = true
 	if not frame_boundary.is_null():
 		await frame_boundary
@@ -12668,6 +12669,17 @@ func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 	return town_state != null and town_state.seed_scenario_for_node(node_id, scenario)
 
 
+# The catalog already proved the destination sequence. Replace this seed's
+# outer record so other runtime transactions can safely retain the old value.
+func remember_seeded_scenario_validation(node_id: String) -> void:
+	var definition := _seeded_scenario_definition_for_node_readonly(node_id)
+	if definition.is_empty() or bool(definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
+		return
+	var validated := definition.duplicate(false)
+	validated[ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER] = true
+	town_state.living_world.seeded_scenario_definitions_by_node[node_id.strip_edges()] = validated
+
+
 func seeded_scenario_for_node(node_id: String) -> Dictionary:
 	if town_state == null:
 		return {}
@@ -13929,7 +13941,7 @@ func capture_runtime_rollback() -> Dictionary:
 		"fields": fields,
 		"numbers": numbers_state.snapshot() if numbers_state != null else {},
 		"numbers_config": numbers_state.config.duplicate(true) if numbers_state != null else {},
-		"town": town_state.snapshot() if town_state != null else {},
+		"town": town_state.snapshot(false) if town_state != null else {},
 		"town_conditions": town_state._conditions.duplicate(true) if town_state != null else {},
 	}
 
@@ -13961,7 +13973,7 @@ func restore_runtime_rollback(snapshot: Dictionary) -> void:
 	if numbers_state != null:
 		numbers_state.restore(snapshot["numbers"].duplicate(true), seed_value, snapshot["numbers_config"].duplicate(true))
 	if town_state != null:
-		town_state.restore(snapshot["town"].duplicate(true), seed_value, snapshot["town_conditions"].duplicate(true))
+		town_state.restore(snapshot["town"], seed_value, snapshot["town_conditions"].duplicate(true), true)
 
 
 static func _copy_runtime_rollback_field(field: String, value: Variant) -> Variant:
@@ -14210,7 +14222,7 @@ func _environment_turn_snapshot() -> Dictionary:
 			snapshot[field_name] = detached_collection_graph.get(field_name)
 	snapshot["town_state_object"] = {
 		"present": town_state != null,
-		"state": town_state.snapshot() if town_state != null else {},
+		"state": town_state.snapshot(false) if town_state != null else {},
 		"conditions": town_state._conditions.duplicate(true) if town_state != null else {},
 	}
 	snapshot["numbers_state_object"] = {
@@ -14265,7 +14277,7 @@ func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliase
 			var conditions_data: Dictionary = town_record.get("conditions", {}) if typeof(town_record.get("conditions", {})) == TYPE_DICTIONARY else {}
 			# False transfers the owned snapshot graph, just like the collection
 			# roots above. Retain defensive copies for legacy publication fallback.
-			town_state.restore(state_data.duplicate(true) if preserve_live_aliases else state_data, seed_value, conditions_data.duplicate(true) if preserve_live_aliases else conditions_data)
+			town_state.restore(state_data, seed_value, conditions_data.duplicate(true) if preserve_live_aliases else conditions_data, true)
 	else:
 		town_state = null
 	var numbers_record: Dictionary = snapshot.get("numbers_state_object", {}) if typeof(snapshot.get("numbers_state_object", {})) == TYPE_DICTIONARY else {}

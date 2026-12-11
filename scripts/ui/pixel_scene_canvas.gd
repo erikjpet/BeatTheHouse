@@ -1745,6 +1745,13 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_render_owned_environment_snapshot(snapshot)
 
 
+func clear_world_map_snapshot() -> void:
+	foundation_snapshot["world_map_overlay_visible"] = false
+	foundation_snapshot["world_map"] = {}
+	foundation_snapshot["selected_travel_target_id"] = ""
+	foundation_snapshot["selected_travel_label"] = ""
+
+
 func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button = Button.new()
 	room_names_button.text = "Names"

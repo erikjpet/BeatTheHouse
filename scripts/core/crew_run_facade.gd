@@ -489,12 +489,13 @@ func crew_switch_reveal_candidates() -> Array:
 	if not bool(crew_switch_intel_status().get("available", false)):
 		return []
 	var result: Array = []
-	for node_value in JsonCoerceScript._copy_array(_run.world_map.get("nodes", [])):
+	var source_id: String = _run.current_world_node_id()
+	for node_value in _world_nodes_readonly():
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = node_value
 		var node_id := str(node.get("id", "")).strip_edges()
-		if node_id.is_empty() or node_id == _run.current_world_node_id() or bool(node.get("scouted", false)):
+		if node_id.is_empty() or node_id == source_id or bool(node.get("scouted", false)):
 			continue
 		var scenario = _run.seeded_scenario_for_node(node_id)
 		if scenario.is_empty():
@@ -1038,18 +1039,25 @@ func _crew_heist_met_members() -> Array:
 
 
 func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
+	var nodes := _world_nodes_readonly()
 	var actual := {}
-	for node_value in JsonCoerceScript._copy_array(_run.world_map.get("nodes", [])):
-		var node := JsonCoerceScript._copy_dict(node_value)
-		if str(node.get("state", "")) != "visited":
+	for node_value in nodes:
+		if node_value is not Dictionary or str(node_value.get("state", "")) != "visited":
 			continue
-		var environment := JsonCoerceScript._copy_dict(node.get("environment", {}))
+		var node: Dictionary = node_value
+		var environment: Variant = node.get("environment", {})
+		if environment is not Dictionary:
+			continue
 		var period_start := int(environment.get("entered_game_clock_minutes", -1))
 		var period_end := int(environment.get("departed_game_clock_minutes", -1))
 		if period_start < 0 or period_end <= period_start:
 			continue
-		for presence_value in JsonCoerceScript._copy_array(environment.get("crew_presence", [])):
-			if str(JsonCoerceScript._copy_dict(presence_value).get("member_id", "")) == member_id:
+		var presence: Variant = environment.get("crew_presence", [])
+		if presence is not Array:
+			continue
+		for presence_value in presence:
+			var record: Dictionary = presence_value if presence_value is Dictionary else {}
+			if str(record.get("member_id", "")) == member_id:
 				actual = {"id": str(node.get("id", "")), "name": str(node.get("label", node.get("id", "the room"))), "period_start": period_start, "period_end": period_end}
 				break
 		if not actual.is_empty():
@@ -1057,8 +1065,8 @@ func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
 	if actual.is_empty():
 		return {}
 	var claimed := {}
-	for node_value in JsonCoerceScript._copy_array(_run.world_map.get("nodes", [])):
-		var node := JsonCoerceScript._copy_dict(node_value)
+	for node_value in nodes:
+		var node: Dictionary = node_value if node_value is Dictionary else {}
 		if str(node.get("id", "")) != str(actual.get("id", "")):
 			claimed = {"id": str(node.get("id", "")), "name": str(node.get("label", node.get("id", "the other room")))}
 			break
@@ -1674,27 +1682,39 @@ func _crew_heist_membership_errors(environment: Dictionary, label: String) -> Ar
 	return errors
 
 
+# These lookups only inspect map indexes and selected evidence. The stored room
+# bodies, including every visited machine's state, stay owned by the run.
+func _world_nodes_readonly() -> Array:
+	var nodes: Variant = _run.world_map.get("nodes", [])
+	return nodes if nodes is Array else []
+
+
 func _crew_heist_world_has_hook(hook_id: String) -> bool:
 	if hook_id.is_empty():
 		return false
+	var hooks_value: Variant = _run.current_environment.get("scenario_hook_flags", {})
+	var current_hooks: Dictionary = hooks_value if hooks_value is Dictionary else {}
 	# The Count may use the Audit only while it is literally the current public
 	# situation, or after the player has read its visible roster. Do not infer
 	# this fact from an unvisited seed or a stale stored environment: both leak
 	# private/cycle-old scenario selection into the planning table.
 	if hook_id == "audit_night":
-		var current_hook_value = JsonCoerceScript._copy_dict(_run.current_environment.get("scenario_hook_flags", {})).get(hook_id, false)
+		var current_hook_value: Variant = current_hooks.get(hook_id, false)
 		var learned_audit_value = _run.story_flags.get(COUNT_AUDIT_KNOWLEDGE_FLAG, false)
 		return (typeof(current_hook_value) == TYPE_BOOL and bool(current_hook_value)) \
 			or (typeof(learned_audit_value) == TYPE_BOOL and bool(learned_audit_value))
-	if bool(JsonCoerceScript._copy_dict(_run.current_environment.get("scenario_hook_flags", {})).get(hook_id, false)):
+	if bool(current_hooks.get(hook_id, false)):
 		return true
-	for node_value in JsonCoerceScript._copy_array(_run.world_map.get("nodes", [])):
-		var node := JsonCoerceScript._copy_dict(node_value)
-		var environment := JsonCoerceScript._copy_dict(node.get("environment", {}))
-		if bool(JsonCoerceScript._copy_dict(environment.get("scenario_hook_flags", {})).get(hook_id, false)):
+	for node_value in _world_nodes_readonly():
+		var node: Dictionary = node_value if node_value is Dictionary else {}
+		var environment: Variant = node.get("environment", {})
+		var stored_hooks: Variant = environment.get("scenario_hook_flags", {}) if environment is Dictionary else {}
+		if stored_hooks is Dictionary and bool(stored_hooks.get(hook_id, false)):
 			return true
-		var definition = _run._seeded_scenario_definition_for_node_readonly(str(node.get("id", "")))
-		if bool(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("mutations", {})).get("hook_flags", {})).get(hook_id, false)):
+		var definition: Dictionary = _run._seeded_scenario_definition_for_node_readonly(str(node.get("id", "")))
+		var mutations: Variant = definition.get("mutations", {})
+		var seeded_hooks: Variant = mutations.get("hook_flags", {}) if mutations is Dictionary else {}
+		if seeded_hooks is Dictionary and bool(seeded_hooks.get(hook_id, false)):
 			return true
 	return false
 
@@ -1745,8 +1765,8 @@ func _crew_heist_setup_delivery_active(step: String) -> bool:
 
 
 func _crew_heist_node_for_archetype(archetype_id: String) -> String:
-	for node_value in JsonCoerceScript._copy_array(_run.world_map.get("nodes", [])):
-		var node := JsonCoerceScript._copy_dict(node_value)
+	for node_value in _world_nodes_readonly():
+		var node: Dictionary = node_value if node_value is Dictionary else {}
 		if str(node.get("archetype_id", "")) == archetype_id:
 			return str(node.get("id", ""))
 	return ""

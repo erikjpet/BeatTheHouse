@@ -462,6 +462,7 @@ var _advance_environment_game_runtime_callable: Callable
 var _flush_pending_autosave_callable: Callable
 var pending_active_item_id: String = ""
 var run_inventory_popup_mode: String = ""
+var _inventory_inspection_room_stamp := PackedInt64Array()
 var run_inventory_context_container_id: String = ""
 var selected_run_inventory_item_id: String = ""
 var selected_run_inventory_item_source: String = ""
@@ -772,6 +773,7 @@ var world_map_confirm_button: Button
 var world_map_close_button: Button
 var world_map_overlay_controller
 var world_map_previous_focus_owner: Control
+var _world_map_room_stamp := PackedInt64Array()
 var modal_focus_scope: RefCounted = ModalFocusScopeScript.new()
 var wager_confirmation_controller
 var selected_world_map_node_id: String = ""
@@ -3782,16 +3784,18 @@ func _patch_environment_game_runtime_presentation(game: GameModule, state_key: S
 		return
 	var object_id := "game:%s" % state_key
 	if interactable_object_catalog_cache_valid:
-		for object_value in interactable_object_catalog_cache:
-			if typeof(object_value) != TYPE_DICTIONARY:
+		for index in range(interactable_object_catalog_cache.size()):
+			var object_value: Variant = interactable_object_catalog_cache[index]
+			if typeof(object_value) != TYPE_DICTIONARY or str(object_value.get("object_id", "")) != object_id:
 				continue
-			var object_record := object_value as Dictionary
-			if str(object_record.get("object_id", "")) != object_id:
-				continue
+			# A lifecycle rollback can retain the prior published catalog.
+			var object_record := (object_value as Dictionary).duplicate(false)
 			object_record["status_summary"] = str(object_state.get("status_summary", ""))
 			object_record["state_badge"] = str(object_state.get("state_badge", ""))
 			object_record["runtime_state"] = JsonCoerceScript._copy_dict(object_state.get("runtime_state", {}))
 			object_record["visual_state"] = JsonCoerceScript._copy_dict(object_state.get("visual_state", {}))
+			interactable_object_catalog_cache = interactable_object_catalog_cache.duplicate()
+			interactable_object_catalog_cache[index] = object_record
 			interactable_object_view_cache_valid = false
 			break
 	environment_canvas.apply_interactable_object_state_patch(object_id, object_state)
@@ -4452,6 +4456,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	_sync_coach_focus_visibility()
 	_request_world_map_button_relayout()
 	_refresh()
+	_world_map_room_stamp = _read_only_room_stamp(SCREEN_TRAVEL)
 	if modal_focus_scope != null and world_map_overlay != null:
 		var map_controls := _world_map_focus_controls()
 		var initial_focus: Control = map_controls[0] if not map_controls.is_empty() else world_map_close_button
@@ -4475,6 +4480,10 @@ func _prewarm_world_map_overlay_for_run() -> void:
 
 
 func close_world_map() -> void:
+	var previous_room := _world_map_room_stamp
+	var reuse_room := not previous_room.is_empty() and previous_room == _read_only_room_stamp(SCREEN_TRAVEL) \
+		and _world_map_overlay_is_visible()
+	_world_map_room_stamp = PackedInt64Array()
 	_clear_world_map_selection(false)
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
@@ -4483,7 +4492,13 @@ func close_world_map() -> void:
 	_sync_coach_focus_visibility()
 	if current_screen == SCREEN_TRAVEL:
 		_set_current_screen(SCREEN_ENVIRONMENT)
-		_refresh()
+		if reuse_room and _settle_read_only_room_return(previous_room):
+			environment_canvas.clear_world_map_snapshot()
+			_render_prepared_environment_header()
+			_render_prepared_environment_overlays()
+			_finish_run_refresh_controls()
+		else:
+			_refresh()
 	if modal_focus_scope == null:
 		call_deferred("_restore_world_map_focus")
 	else:
@@ -4526,6 +4541,7 @@ func _restore_world_map_focus() -> void:
 
 
 func _hide_world_map_overlay() -> void:
+	_world_map_room_stamp = PackedInt64Array()
 	_clear_world_map_selection(false)
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
@@ -7266,14 +7282,38 @@ func open_run_inventory() -> void:
 	_reset_game_surface_runtime_state()
 	_hide_run_journal_popup()
 	_open_run_inventory_popup("inspect")
-	_sync_coach_focus_visibility()
 	_refresh_talk_dock()
+	_inventory_inspection_room_stamp = _read_only_room_stamp(SCREEN_ENVIRONMENT)
 
 
 func close_run_inventory() -> void:
+	var previous_room := _inventory_inspection_room_stamp
+	var reuse_room := not previous_room.is_empty() and previous_room == _read_only_room_stamp(SCREEN_ENVIRONMENT) \
+		and run_inventory_popup_mode == "inspect" and _run_inventory_popup_is_visible()
 	_hide_run_inventory_popup()
-	_sync_coach_focus_visibility()
+	if reuse_room and _settle_read_only_room_return(previous_room):
+		_refresh_talk_dock()
+		_finish_run_refresh_controls()
+		return
 	_refresh()
+
+
+func _read_only_room_stamp(expected_screen: String) -> PackedInt64Array:
+	if run_state == null or current_screen != expected_screen or current_game != null or environment_canvas == null \
+			or run_state.is_terminal() or run_state.is_tutorial_run() or _is_meta_session() \
+			or _room_catalog_publication.is_empty() or _room_catalog_owner != _current_room_catalog_owner() \
+			or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty() \
+			or environment_canvas.developer_placement_mode or environment_canvas.developer_slot_placement_mode:
+		return PackedInt64Array()
+	return PackedInt64Array([
+		run_state.get_instance_id(), run_state.room_presentation_revision(), run_state.inventory_presentation_revision(),
+		run_state.money_revision(), run_state.game_clock_minutes, run_state.suspicion_level(),
+	])
+
+
+func _settle_read_only_room_return(previous_room: PackedInt64Array) -> bool:
+	return _refresh_run_boundary() and previous_room == _read_only_room_stamp(SCREEN_ENVIRONMENT) \
+		and not _environment_canvas_snapshot_is_stale()
 
 
 func open_run_journal() -> void:
@@ -8786,7 +8826,8 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 		"presented_bankroll_hold_active", "presented_money_withheld", "presented_money_feedback", "presented_money_push_currency",
 		"presented_bankroll_game_id", "presented_bankroll_action_id",
 		"money_feedback_pending", "money_feedback_push_currency", "money_feedback_run_id",
-		"_room_catalog_publication", "_room_catalog_owner", "interactable_object_catalog_cache", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key", "interactable_object_view_cache", "interactable_object_view_cache_valid", "interactable_object_view_cache_key",
+		"_room_catalog_owner", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key",
+		"interactable_object_view_cache_valid", "interactable_object_view_cache_key",
 		"meta_session_active", "meta_session_location_id", "meta_last_panel_message", "dev_game_test_mode", "dev_environment_test_mode",
 		"environment_pause_started_msec", "environment_paused_total_msec", "environment_clock_epoch_offset_msec", "talk_dock_avoid_sync_active", "item_found_talk_dock_suspended",
 		"current_game", "current_game_state_key", "game_exit_settle_active", "last_game_exit_final_projection_rendered",
@@ -8809,6 +8850,11 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	]:
 		var value: Variant = get(field_name)
 		fields[field_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
+	# Each of these projections is replaced when it changes. Retain an exact
+	# reference for rollback instead of cloning all three during a departure.
+	fields["_room_catalog_publication"] = _room_catalog_publication
+	fields["interactable_object_catalog_cache"] = interactable_object_catalog_cache
+	fields["interactable_object_view_cache"] = interactable_object_view_cache
 	var visibility: Dictionary = snapshot["visibility"]
 	for control_name in [
 		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "inventory_page", "game_test_menu", "environment_test_menu",
@@ -9685,10 +9731,11 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	ignored_talk_entries = _talk_entries_abandoned_on_travel(_pending_talk_entries(), target_id)
 	if world_map_overlay != null:
 		world_map_overlay.visible = false
-	# Callers that must act on the authoritative result cannot cross a presentation
-	# frame boundary; their travel commits atomically just like the web path.
+	# A detached trip already keeps the departing canvas visible. Settle the
+	# source boundary without rebuilding that canvas immediately before leaving.
+	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map())
 	var web_atomic_travel := require_immediate_result or _should_use_atomic_web_travel_transition()
-	if web_atomic_travel:
+	if web_atomic_travel or detached_install:
 		travel_transition_active = true
 		travel_transition_target_id = target_id
 		travel_transition_target_label = target_label
@@ -9698,14 +9745,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 	_show_message("Traveling to %s..." % target_label)
 	if not web_atomic_travel:
-		_refresh()
+		if detached_install:
+			_refresh_run_boundary()
+		else:
+			_refresh()
 	if perf_corner_store_timing:
 		perf_corner_store_stages["route_preflight_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
 	# The result-returning lifecycle boundary must remain synchronous so callers
 	# can atomically commit or roll back the complete travel transaction.
 	var route_risk := {} if local_casino_room_move else run_state.travel_route_risk(route, target_id)
-	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map())
 	var travel_run := run_state.detached_world_travel_candidate() if detached_install else run_state
 	var travel_heat := travel_run.begin_travel_suspicion_decay(route, target_id)
 	var force_walk := bool(choice_data.get("force_walk_fallback", false))
@@ -13999,7 +14048,7 @@ func room_catalog_snapshot() -> Array:
 func _install_room_catalog(records: Array) -> void:
 	_room_catalog_publication = records
 	_room_catalog_owner = _current_room_catalog_owner()
-	interactable_object_catalog_cache = records.duplicate(true)
+	interactable_object_catalog_cache = records
 	interactable_object_catalog_cache_key = _interactable_object_cache_key()
 	interactable_object_catalog_cache_valid = true
 	interactable_object_view_cache_valid = false
@@ -25575,6 +25624,7 @@ func _signed_int_text(value: int) -> String:
 
 
 func _open_run_inventory_popup(mode: String = "inspect", container_id: String = "") -> void:
+	_inventory_inspection_room_stamp = PackedInt64Array()
 	if run_inventory_screen == null:
 		return
 	if mode != run_inventory_popup_mode or container_id != run_inventory_context_container_id:
@@ -25644,6 +25694,7 @@ func _position_run_inventory_popup() -> void:
 
 
 func _hide_run_inventory_popup() -> void:
+	_inventory_inspection_room_stamp = PackedInt64Array()
 	if run_inventory_screen != null:
 		run_inventory_screen.close()
 	_sync_coach_focus_visibility()

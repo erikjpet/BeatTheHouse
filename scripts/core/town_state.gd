@@ -136,7 +136,7 @@ func apply_generation_overrides(overrides: Dictionary) -> Dictionary:
 	return {"ok": errors.is_empty(), "errors": errors}
 
 
-func restore(source: Dictionary, p_seed_value: int, source_conditions: Dictionary = {}) -> bool:
+func restore(source: Dictionary, p_seed_value: int, source_conditions: Dictionary = {}, share_seeded_definitions: bool = false) -> bool:
 	var source_schema := int(source.get("schema_version", 0))
 	if source_schema < 1 or source_schema > SCHEMA_VERSION:
 		generate(p_seed_value, source_conditions)
@@ -154,7 +154,7 @@ func restore(source: Dictionary, p_seed_value: int, source_conditions: Dictionar
 	living_world = TownNetworkScript.new()
 	var living_world_value: Variant = source.get("living_world", {})
 	if typeof(living_world_value) == TYPE_DICTIONARY and not (living_world_value as Dictionary).is_empty():
-		living_world.restore(living_world_value as Dictionary, seed_value)
+		living_world.restore(living_world_value as Dictionary, seed_value, share_seeded_definitions)
 	else:
 		living_world.generate(seed_value)
 		living_world.advance_to(action_index)
