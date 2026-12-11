@@ -46,6 +46,14 @@ const CRT_PREWARM_EVENTS := ["crt_move", "crt_select"]
 # WEB_DELIVERY_EVENT_IDS lists the on-disk .bthsfx bank. These tiny
 # original cues instead deliver cached, pre-encoded shared procedural PCM.
 const WEB_PROCEDURAL_DELIVERY_EVENT_IDS := CRT_PREWARM_EVENTS
+const ROOM_GAME_AUDIO_PROFILES := {
+	"baccarat": "baccarat_table", "bar_dice": "bar_dice_table",
+	"blackjack": "blackjack_table", "craps": "craps_table",
+	"claw_machine": "coin_pusher", "coin_pusher": "coin_pusher",
+	"crew_draw_poker": "crew_cards", "pull_tabs": "pull_tab_dispenser",
+	"roulette": "roulette_table", "scratch_tickets": "scratch_ticket_machine",
+	"slot": "slot_machine:*", "video_poker": "video_poker_machine",
+}
 const BLACKJACK_PREWARM_EVENTS := [
 	"blackjack_card",
 	"blackjack_chip",
@@ -381,6 +389,19 @@ func prewarm_surface_profile(profile_id: String, authority: Variant = null) -> v
 	if not str(motor.get("event_id", "")).is_empty():
 		_queue_prewarm_event(_normalized_event_id(str(motor.get("event_id", ""))))
 	_prewarmed_surface_profiles[normalized_profile] = true
+
+
+func prepare_travel_audio(game_ids: Array, environment_only: bool, authority: Variant = null) -> void:
+	if not _has_surface_audio_authority(authority) or not WebAudioBridgeScript.available():
+		return
+	if environment_only:
+		for event_id in ENVIRONMENT_PREWARM_EVENTS:
+			_queue_prewarm_event(event_id)
+		return
+	for game_id in game_ids:
+		var profile := str(ROOM_GAME_AUDIO_PROFILES.get(game_id, ""))
+		if not profile.is_empty():
+			prewarm_surface_profile(profile, authority)
 
 
 func start_surface_loop(cue_id: String, volume_db: float = -10.0, pitch: float = 1.0, authority: Variant = null) -> void:
@@ -1937,6 +1958,9 @@ func _process_prewarm_chunk() -> void:
 			var delivery_event_id := str(_prewarm_queue.pop_front())
 			if _stream_cache.has(delivery_event_id):
 				continue
+			if CRAPS_FELT_STREAMS.has(delivery_event_id):
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(CRAPS_FELT_STREAMS[delivery_event_id])
+				return
 			var delivery_stream := _web_delivery_event_stream(delivery_event_id)
 			if delivery_stream != null:
 				_stream_cache[delivery_event_id] = delivery_stream
@@ -1993,7 +2017,7 @@ func _process_prewarm_chunk() -> void:
 		_prewarm_active_frame_count,
 		_prewarm_active_data
 	)
-	if web_prewarm and WEB_PROCEDURAL_DELIVERY_EVENT_IDS.has(_prewarm_active_event_id):
+	if web_prewarm:
 		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(completed_stream)
 	_stream_cache[_prewarm_active_event_id] = completed_stream
 	_clear_prewarm_event()
@@ -2043,7 +2067,10 @@ func _has_native_event_master(event_id: String) -> bool:
 
 func _event_stream(event_id: String) -> AudioStreamWAV:
 	if CRAPS_FELT_STREAMS.has(event_id):
-		return CRAPS_FELT_STREAMS[event_id]
+		var felt: AudioStreamWAV = CRAPS_FELT_STREAMS[event_id]
+		if OS.has_feature("web"):
+			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(felt)
+		return felt
 	var normalized := _normalized_event_id(event_id)
 	if _stream_cache.has(normalized):
 		return _stream_cache[normalized]
@@ -2058,7 +2085,7 @@ func _event_stream(event_id: String) -> AudioStreamWAV:
 			_stream_cache[normalized] = delivery_stream
 			return delivery_stream
 	var synthesized := _synthesized_event_stream(normalized)
-	if OS.has_feature("web") and WEB_PROCEDURAL_DELIVERY_EVENT_IDS.has(normalized):
+	if OS.has_feature("web"):
 		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(synthesized)
 	_stream_cache[normalized] = synthesized
 	return synthesized

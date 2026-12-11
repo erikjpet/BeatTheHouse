@@ -193,6 +193,11 @@ var _deferred_transition_plan: Dictionary = {}
 var _generation_token: int = 0
 var _generation_mutex: Mutex = Mutex.new()
 var _generation_thread: Thread
+var _native_stem_decode_thread: Thread
+var _native_stem_decode_result: Dictionary = {}
+var _native_stem_decode_cancelled := false
+var _pending_native_music: Dictionary = {}
+var _web_travel_prepared_key := ""
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
 var _thread_cache_key: String = ""
@@ -327,6 +332,7 @@ func _process(delta: float) -> void:
 		_crt_title_master_thread = null
 	_feed_float_pcm_players()
 	_poll_generation_thread()
+	_poll_native_stem_decode()
 	_poll_breakpoint_transition()
 	_advance_adaptive_tempo(delta)
 	_advance_music_fx(delta)
@@ -341,6 +347,9 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	stop()
 	_join_generation_thread()
+	if _native_stem_decode_thread != null:
+		_native_stem_decode_thread.wait_to_finish()
+		_native_stem_decode_thread = null
 	if _crt_title_master_thread != null:
 		_crt_title_master_thread.wait_to_finish()
 		_crt_title_master_thread = null
@@ -730,11 +739,16 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 			if _current_web_music_bed_cache_key != cache_key:
 				_play_web_music_bed_for_cache(cache_key, _director_playback_position(), _current_stem_set)
 			return
+		_web_travel_prepared_key = ""
 		_request_web_music_bed_generation(profile, cache_key)
 		return
 	var authored_selection_state := _music_mix_input_snapshot.duplicate(true)
 	authored_selection_state["musical_bar"] = floori(_director_playback_position() / maxf(0.001, _music_director_bar_seconds()))
-	var authored_stem_set := _authored_stem_set_from_profile(profile, authored_selection_state)
+	var authored_stem_set := _authored_stem_set_from_profile(profile, authored_selection_state, true)
+	if authored_stem_set.is_empty() and _native_stem_decode_thread != null and not str(profile.get("authored_track_id", "")).is_empty():
+		_pending_native_music = {"environment": environment.duplicate(false), "heat": heat_level, "state": music_state.duplicate(true)}
+		return
+	_pending_native_music = {}
 	_configure_adaptive_tempo(profile, authored_stem_set)
 	_configure_music_choreography(profile, authored_stem_set)
 	if not authored_stem_set.is_empty():
@@ -823,6 +837,10 @@ func stop() -> void:
 	_current_cache_key = ""
 	_current_web_music_bed_cache_key = ""
 	_current_web_music_bed_stem_key = ""
+	_web_travel_prepared_key = ""
+	_pending_native_music = {}
+	_native_stem_decode_result = {}
+	_native_stem_decode_cancelled = true
 	_current_stream_is_primer = false
 	_pending_cache_key = ""
 	_transition_target_cache_key = ""
@@ -1393,7 +1411,7 @@ func _advance_authored_arrangement() -> void:
 	var selection_state := _last_music_state.duplicate(true)
 	selection_state["harmonic_section"] = next_section
 	selection_state["musical_bar"] = current_bar + 1
-	var next_stem_set := _authored_stem_set_from_profile(profile, selection_state)
+	var next_stem_set := _authored_stem_set_from_profile(profile, selection_state, true)
 	if next_stem_set.is_empty():
 		return
 	var base_cache_key := _ambient_cache_key(profile)
@@ -3515,7 +3533,8 @@ func _apply_generated_ambient_data(result: Dictionary) -> void:
 	if stage == AMBIENT_STAGE_WEB:
 		_store_pcm_cache_entry("web", cache_key, stem_set)
 		_pending_cache_key = ""
-		_play_web_full_bed(JsonCoerceScript._copy_dict(result.get("profile", {})), cache_key)
+		if cache_key != _web_travel_prepared_key:
+			_play_web_full_bed(JsonCoerceScript._copy_dict(result.get("profile", {})), cache_key)
 		return
 	if stage == AMBIENT_STAGE_PRIMER:
 		_store_pcm_cache_entry("primer", cache_key, stem_set)
@@ -3982,6 +4001,19 @@ func _play_instant_stem_bed(profile: Dictionary, cache_key: String) -> void:
 	if not _ambient_instant_cache.has(cache_key):
 		_store_pcm_cache_entry("instant", cache_key, _instant_bed_stem_set(profile))
 	_play_primer_stem_set(cache_key, _ambient_instant_cache[cache_key])
+
+
+func prepare_travel_music_bed(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
+	if not audio_enabled or not WebAudioBridgeScript.available():
+		return
+	var profile := _music_profile_from_environment(environment, heat_level)
+	var cache_key := _ambient_cache_key(profile)
+	if _web_music_bed_cache.has(cache_key) or _pending_cache_key == cache_key:
+		return
+	profile["_web_authored_selection_state"] = _normalize_music_mix_input(
+		_music_fx_state_from_environment(environment, heat_level, music_state))
+	_web_travel_prepared_key = cache_key
+	_request_web_music_bed_generation(profile, cache_key)
 
 
 func _request_web_music_bed_generation(profile: Dictionary, cache_key: String) -> void:
@@ -5328,7 +5360,7 @@ func _context_from_stem_set(stem_set: Dictionary) -> Dictionary:
 	}
 
 
-func _authored_stem_set_from_profile(profile: Dictionary, music_state: Dictionary = {}) -> Dictionary:
+func _authored_stem_set_from_profile(profile: Dictionary, music_state: Dictionary = {}, stage_native_audio: bool = false) -> Dictionary:
 	var track_id := str(profile.get("authored_track_id", "")).strip_edges()
 	if track_id.is_empty():
 		return {}
@@ -5336,10 +5368,10 @@ func _authored_stem_set_from_profile(profile: Dictionary, music_state: Dictionar
 	if entry.is_empty() or not _authored_track_entry_valid(entry):
 		return {}
 	var selection := MusicArrangementSelectorScript.select(entry, profile, music_state)
-	_notify_authored_arrangement_selection(track_id, selection)
 	var selection_key := str(selection.get("selection_key", "base"))
 	var cache_key := "authored:%s:%s" % [track_id, selection_key]
 	if _authored_manifest_cache.has(cache_key):
+		_notify_authored_arrangement_selection(track_id, selection)
 		var cached := (_authored_manifest_cache.get(cache_key, {}) as Dictionary).duplicate(true)
 		cached["recipe_state"] = JsonCoerceScript._copy_dict(selection.get("recipe_state", {}))
 		cached["selected_role_epochs"] = JsonCoerceScript._copy_dict(selection.get("selected_role_epochs", {}))
@@ -5361,23 +5393,28 @@ func _authored_stem_set_from_profile(profile: Dictionary, music_state: Dictionar
 	if typeof(stems_value) != TYPE_DICTIONARY:
 		return {}
 	var stems_data: Dictionary = stems_value
-	var loop_frames := _authored_playback_loop_frames(entry)
-	var stems := {}
-	for role_value in stems_data.keys():
-		var role := str(role_value).strip_edges()
-		if not MUSIC_STEM_PLAYBACK_ROLES.has(role):
-			continue
-		var filename := _authored_stem_filename(stems_data.get(role_value))
-		if filename.is_empty():
-			continue
-		var path := _authored_music_path(track_id, filename)
-		var stream: AudioStream = _load_authored_audio_stream(path, loop_frames)
-		if stream == null:
-			return {}
-		stems[role] = stream
+	var decoded: Dictionary
+	if stage_native_audio and OS.get_name() == "Windows" and is_inside_tree():
+		if str(_native_stem_decode_result.get("key", "")) == cache_key:
+			decoded = _native_stem_decode_result
+			_native_stem_decode_result = {}
+		else:
+			if _native_stem_decode_thread == null:
+				var decode := _decode_authored_stems.bind(cache_key, track_id, stems_data.duplicate(true), entry.duplicate(true))
+				_native_stem_decode_cancelled = false
+				_native_stem_decode_thread = Thread.new()
+				if _native_stem_decode_thread.start(decode) != OK:
+					_native_stem_decode_thread = null
+			if _native_stem_decode_thread != null:
+				return {}
+	if decoded.is_empty():
+		decoded = _decode_authored_stems(cache_key, track_id, stems_data, entry)
+	_notify_authored_arrangement_selection(track_id, selection)
+	var stems: Dictionary = decoded.get("stems", {})
 	if stems.is_empty():
 		return {}
-	var stingers := _authored_stingers(track_id, entry)
+	var loop_frames := _authored_playback_loop_frames(entry)
+	var stingers: Dictionary = decoded["stingers"]
 	var contract := _stem_set_contract("authored", stems, float(entry.get("bpm", 82.0)), int(entry.get("bars", 1)), loop_frames, str(entry.get("palette_id", track_id)), stingers, AMBIENT_STAGE_FULL)
 	contract["track_id"] = track_id
 	contract["sample_rate"] = _authored_playback_sample_rate(entry)
@@ -5417,10 +5454,41 @@ func _authored_stem_set_from_profile(profile: Dictionary, music_state: Dictionar
 	contract["fill_metadata"] = JsonCoerceScript._copy_dict(entry.get("fills", {}))
 	contract["layer_choreography"] = JsonCoerceScript._copy_dict(entry.get("layer_choreography", {}))
 	contract["authored_arrangement"] = JsonCoerceScript._copy_array(entry.get("arrangement", []))
-	contract["fills"] = _authored_one_shots(track_id, JsonCoerceScript._copy_dict(entry.get("fills", {})))
+	contract["fills"] = decoded["fills"]
 	contract["step_period"] = _step_period_from_bpm(float(contract.get("bpm", 82.0)))
 	_store_authored_manifest_cache(cache_key, contract)
 	return contract
+
+
+func _decode_authored_stems(cache_key: String, track_id: String, stems_data: Dictionary, entry: Dictionary) -> Dictionary:
+	var loop_frames := _authored_playback_loop_frames(entry)
+	var stems := {}
+	for role_value in stems_data:
+		var role := str(role_value).strip_edges()
+		if not MUSIC_STEM_PLAYBACK_ROLES.has(role):
+			continue
+		var filename := _authored_stem_filename(stems_data[role_value])
+		if filename.is_empty():
+			continue
+		var stream: AudioStream = _load_authored_audio_stream(_authored_music_path(track_id, filename), loop_frames)
+		if stream == null:
+			return {"key": cache_key}
+		stems[role] = stream
+	return {"key": cache_key, "stems": stems, "stingers": _authored_stingers(track_id, entry),
+		"fills": _authored_one_shots(track_id, JsonCoerceScript._copy_dict(entry.get("fills", {})))}
+
+
+func _poll_native_stem_decode() -> void:
+	if _native_stem_decode_thread == null or _native_stem_decode_thread.is_alive():
+		return
+	var result: Dictionary = _native_stem_decode_thread.wait_to_finish()
+	_native_stem_decode_thread = null
+	if not _native_stem_decode_cancelled:
+		_native_stem_decode_result = result
+	if not _pending_native_music.is_empty():
+		var request := _pending_native_music
+		_pending_native_music = {}
+		play_for_environment_state(request["environment"], request["heat"], request["state"])
 
 
 static func _authored_section_progressions(entry: Dictionary) -> Dictionary:

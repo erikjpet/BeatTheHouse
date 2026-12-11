@@ -10783,6 +10783,7 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				return
 			travel_destination_preparation["catalog_sources_ready"] = _prepare_room_presentation_sources()
 			travel_destination_preparation["game_source_index"] = 0
+			_prepare_destination_web_audio()
 		1:
 			label = "room_game_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
@@ -10838,6 +10839,19 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 	travel_destination_preparation["next_frame"] = Engine.get_process_frames() + 1
 	if stage == 8 and is_instance_valid(travel_cinematic_overlay):
 		travel_cinematic_overlay.call_deferred("release_prepared_arrival")
+
+
+func _prepare_destination_web_audio() -> void:
+	if not OS.has_feature("web"):
+		return
+	_ensure_procedural_music_initialized()
+	_ensure_run_music_arrangement_state()
+	procedural_music_player.prepare_travel_music_bed(run_state.current_environment, run_state.suspicion_level(), music_fx_state_snapshot())
+	_ensure_environment_sfx_player()
+	if environment_sfx_player != null:
+		environment_sfx_player.call("prepare_travel_audio", [], true, _environment_audio_authority)
+	if game_surface_canvas != null:
+		game_surface_canvas.call("prepare_travel_audio", JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", [])))
 
 
 func current_travel_destination_preparation_snapshot() -> Dictionary:

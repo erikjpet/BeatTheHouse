@@ -1538,6 +1538,11 @@ func _emit_view_geometry_changed() -> void:
 	view_geometry_changed.emit()
 
 
+func prepare_travel_audio(game_ids: Array) -> void:
+	_ensure_surface_sfx_player()
+	surface_sfx_player.call("prepare_travel_audio", game_ids, false, _surface_audio_authority)
+
+
 func _ensure_surface_sfx_player() -> void:
 	if surface_sfx_player != null:
 		return
