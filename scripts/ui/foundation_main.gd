@@ -4570,6 +4570,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 			return false
 	elif _guard_player_input_route(force_closing_allowed, "map"):
 		return false
+	var previous_room := _read_only_room_stamp(current_screen)
 	world_map_previous_focus_owner = get_viewport().gui_get_focus_owner() if modal_focus_scope == null else null
 	# The map becomes the sole interaction surface. Leaving the room selection
 	# alive kept its info/action card visible beneath the modal map and made the
@@ -4586,7 +4587,17 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	_layout_world_map_panel()
 	_sync_coach_focus_visibility()
 	_request_world_map_button_relayout()
-	_refresh()
+	if previous_room.is_empty():
+		_refresh()
+	else:
+		_invalidate_run_screen_layout()
+		if _refresh_run_boundary() and previous_room == _read_only_room_stamp(SCREEN_TRAVEL) \
+				and not _environment_canvas_snapshot_is_stale():
+			_render_prepared_environment_header()
+			_render_prepared_environment_overlays()
+			_finish_run_refresh_controls()
+		else:
+			_finish_foundation_refresh()
 	if world_map_nodes_layer.has_method("show_all_stops"):
 		world_map_nodes_layer.show_all_stops(false)
 	_world_map_room_stamp = _read_only_room_stamp(SCREEN_TRAVEL)

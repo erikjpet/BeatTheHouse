@@ -898,9 +898,11 @@ func _check_roadside_map_scout(app) -> String:
 	app.close_world_map()
 	if canvas.environment_snapshot_render_generation <= generation:
 		return "The map reused a room after the run clock changed."
+	generation = canvas.environment_snapshot_render_generation
 	if not app.open_world_map():
 		return "Could not reopen the map for a read-only visit."
-	generation = canvas.environment_snapshot_render_generation
+	if canvas.environment_snapshot_render_generation != generation:
+		return "Opening an unchanged map rebuilt the room."
 	app.close_world_map()
 	if canvas.environment_snapshot_render_generation != generation or canvas.foundation_snapshot.get("world_map_overlay_visible", true):
 		return "Closing an unchanged map rebuilt the room or left the map published."
