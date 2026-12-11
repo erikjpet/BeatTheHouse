@@ -3848,8 +3848,13 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 	# envelope before asking the semantic producer to authenticate it; otherwise
 	# the producer rejects an internally stale binding digest before the trusted
 	# finalizer gets its own reconciliation opportunity below.
-	authoritative_environment["layout"] = _scenario_refresh_authoritative_baseline_layout(authoritative_environment, library)
-	var authoritative_physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(authoritative_environment))
+	var surface_map := EnvironmentPlacementScript.surface_map(authoritative_environment)
+	var placement_context := {
+		"surface_map": surface_map,
+		"slot_map_digest": EnvironmentSlotBinderScript.slot_map_digest(surface_map),
+	}
+	authoritative_environment["layout"] = _scenario_refresh_authoritative_baseline_layout(authoritative_environment, library, placement_context)
+	var authoritative_physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(authoritative_environment, placement_context))
 	for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(authoritative_environment.get("layout", {})).get("placement_errors", [])):
 		var message := str(error_value).strip_edges()
 		if not message.is_empty() and not authoritative_physical_errors.has(message):
@@ -3858,7 +3863,7 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 		return _scenario_semantic_finalization_failure(authoritative_physical_errors, bool(current_environment.get("scenario_semantic_ready", false)))
 	if not frame_boundary.is_null():
 		await frame_boundary
-	var authoritative := EnvironmentBaseSemanticRecordsScript.authoritative_interactable_records(authoritative_environment, library)
+	var authoritative := EnvironmentBaseSemanticRecordsScript.authoritative_interactable_records(authoritative_environment, library, placement_context)
 	if not bool(authoritative.get("ok", false)):
 		return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(authoritative.get("errors", [])), bool(current_environment.get("scenario_semantic_ready", false)))
 	var base_records := JsonCoerceScript._copy_array(authoritative.get("records", []))
@@ -4154,8 +4159,8 @@ func _scenario_persisted_base_event_ids(environment: Dictionary) -> Dictionary:
 	return {"authenticated": true, "event_ids": result}
 
 
-func _scenario_refresh_authoritative_baseline_layout(environment: Dictionary, library: ContentLibrary) -> Dictionary:
-	var layout := EnvironmentInstance.ensure_generated_layout(environment, library)
+func _scenario_refresh_authoritative_baseline_layout(environment: Dictionary, library: ContentLibrary, placement_context: Dictionary = {}) -> Dictionary:
+	var layout := EnvironmentInstance.ensure_generated_layout(environment, library, placement_context)
 	if not environment.has("scenario_sequence_base_layout_object_rects"):
 		return layout
 	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {})).get("semantic_state", {}))

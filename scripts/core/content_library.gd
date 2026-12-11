@@ -174,6 +174,15 @@ func load(run_validation: bool = true) -> Dictionary:
 	else:
 		validation_errors = _load_errors.duplicate(true)
 		validation_warnings = []
+		# Authenticate authored overlays once against the accepted package
+		# catalog. A room visit uses the resulting exact library-owned definition.
+		var overlays: Dictionary = scenario_sequence_catalog.get("overlays", {})
+		for pool in environment_scenarios.values():
+			if not pool is Array:
+				continue
+			for definition in pool:
+				if definition is Dictionary and (overlays.has(definition.get("id", "")) or ScenarioSequenceSchemaScript.is_sequence(definition)):
+					_canonical_runtime_scenario_definition(definition)
 	var validate_complete_usec := Time.get_ticks_usec()
 	_load_timing = {
 		"total_ms": _elapsed_ms(load_started_usec, validate_complete_usec),

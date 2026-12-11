@@ -12,7 +12,7 @@ const DYNAMIC_SOURCE_FIELDS := ["active_delivery_run.handoff_pending_node_id", "
 # seal sequence authorization before any UI exists. Live UI may refresh labels,
 # availability, and action descriptors later, but it must resolve to the same
 # declared semantic identities.
-static func authoritative_interactable_records(environment: Dictionary, library: Variant) -> Dictionary:
+static func authoritative_interactable_records(environment: Dictionary, library: Variant, placement_context: Dictionary = {}) -> Dictionary:
 	if library == null:
 		return {"ok": false, "records": [], "errors": ["authoritative base semantic production requires ContentLibrary."]}
 	var layout := _dict(environment.get("layout", {}))
@@ -30,7 +30,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 	var errors: Array = []
 	var slot_authority: Dictionary = {}
 	if _layout_has_slot_authority(layout):
-		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment)
+		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, placement_context)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": [], "errors": _array(slot_authority.get("errors", []))}
 	# Fixed-slot overflow is intentional presentation authority, not absence from

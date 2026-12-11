@@ -92,8 +92,12 @@ const BASE_EVENT_ART_PROPS := [
 
 # Binds the complete generated base inventory to immutable authored slots.
 # No coordinate search, displacement, repack, fallback grid, or RNG is used.
-static func bind_base_layout(environment: Dictionary, active_entries: Array, shared_occupancy: Dictionary = {}) -> Dictionary:
-	var surface_map := EnvironmentPlacementScript.surface_map(environment)
+static func bind_base_layout(environment: Dictionary, active_entries: Array, shared_occupancy: Dictionary = {}, placement_context: Dictionary = {}) -> Dictionary:
+	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(environment)
+	var authored_map_digest := str(placement_context.get("slot_map_digest", ""))
+	if authored_map_digest.is_empty():
+		authored_map_digest = slot_map_digest(surface_map)
+	var validation_context := {"surface_map": surface_map, "slot_map_digest": authored_map_digest}
 	var family_slots: Dictionary = {}
 	var room_slots: Array = []
 	for family_value in SLOT_FAMILIES:
@@ -126,7 +130,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	# items retain a geometry-free reservation; surviving items retain both their
 	# identity and exact authored slot.
 	var dormant_item_ids: Dictionary = {}
-	var prior_authority := validate_base_layout_authority(environment, entries, true)
+	var prior_authority := validate_base_layout_authority(environment, entries, true, validation_context)
 	if bool(prior_authority.get("ok", false)):
 		var prior_bindings := _dict_view(prior_authority.get("slot_bindings", {}))
 		for identity_value in prior_bindings.keys():
@@ -234,7 +238,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	return {
 		"ok": errors.is_empty(),
 		"slot_schema_version": SLOT_SCHEMA_VERSION,
-		"slot_map_digest": slot_map_digest(surface_map),
+		"slot_map_digest": authored_map_digest,
 		"binding_digest": binding_digest(bindings),
 		"slot_bindings": bindings,
 		"object_rects": object_rects,

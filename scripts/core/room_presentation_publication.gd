@@ -391,18 +391,12 @@ static func _game_authority_input_view(environment: Dictionary) -> Dictionary:
 	return result
 
 
-static func _has_opaque_reference(value: Variant, depth: int = 0) -> bool:
-	# Unusually deep/cyclic runtime graphs decline reuse instead of recursively
-	# extending cache admission. The original validator remains authoritative.
-	if depth > 32: return true
-	if typeof(value) in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]: return true
-	if typeof(value) == TYPE_DICTIONARY:
-		for key in value:
-			if _has_opaque_reference(key, depth + 1) or _has_opaque_reference(value[key], depth + 1): return true
-	elif typeof(value) == TYPE_ARRAY:
-		for child in value:
-			if _has_opaque_reference(child, depth + 1): return true
-	return false
+static func _has_opaque_reference(value: Variant) -> bool:
+	# A value-only encoding cannot recreate an Object, a bound Callable, or
+	# a connected Signal. Native equality checks the entire authority graph
+	# without visiting scalar fields from GDScript.
+	var bytes := var_to_bytes(value)
+	return bytes.is_empty() or bytes_to_var(bytes) != value
 
 
 static func validate(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:

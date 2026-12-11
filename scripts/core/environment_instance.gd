@@ -646,18 +646,18 @@ static func _is_layered_archetype(archetype: Dictionary) -> bool:
 
 
 # Ensures a generated environment owns stable object placement keyed by object id.
-static func ensure_generated_layout(environment_data: Dictionary, library: ContentLibrary = null) -> Dictionary:
+static func ensure_generated_layout(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
 	# The physical inventory is sealed before geometry so every binder and caller
 	# sees the same zero-RNG source of truth. Dictionary arguments are shared in
 	# GDScript, so this also refreshes the caller's durable manifest envelope.
-	reconcile_object_manifest(environment_data, library)
+	reconcile_object_manifest(environment_data, library, placement_context)
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	# Town/scenario modifiers can add catalog objects after the EnvironmentInstance
 	# was first built. reconcile_object_manifest refreshed and persisted those
 	# hints above, so do not rebuild the full catalog projection a second time.
 	var placement_environment := environment_data.duplicate(false)
 	placement_environment["layout"] = layout
-	var surface_map := EnvironmentPlacementScript.surface_map(placement_environment)
+	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(placement_environment)
 	# Keep the exact-layout action attachment authority in the durable generated
 	# layout as well as the shipping surface map. Scenario actions that borrow a
 	# tangible host need this receipt when their sequence reaches aftermath and
@@ -670,8 +670,11 @@ static func ensure_generated_layout(environment_data: Dictionary, library: Conte
 	placement_environment["layout"] = layout
 	var active_entries := active_object_manifest_rows(placement_environment)
 	var grounding_signature := _grounding_signature(environment_data, layout, active_entries, surface_map)
-	var current_slot_map_digest := EnvironmentSlotBinderScript.slot_map_digest(surface_map)
-	var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment)
+	var current_slot_map_digest := str(placement_context.get("slot_map_digest", ""))
+	if current_slot_map_digest.is_empty():
+		current_slot_map_digest = EnvironmentSlotBinderScript.slot_map_digest(surface_map)
+	var validation_context := {"surface_map": surface_map, "slot_map_digest": current_slot_map_digest}
+	var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context)
 	if int(layout.get("generated_object_rect_version", 0)) == GENERATED_LAYOUT_VERSION \
 			and str(layout.get("grounding_signature", "")) == grounding_signature \
 			and int(layout.get("slot_schema_version", 0)) == EnvironmentSlotBinderScript.SLOT_SCHEMA_VERSION \
@@ -679,7 +682,7 @@ static func ensure_generated_layout(environment_data: Dictionary, library: Conte
 			and bool(persisted_slot_authority.get("ok", false)):
 		return layout
 	var room_slot_occupancy: Dictionary = {}
-	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy)
+	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy, validation_context)
 	if not bool(binding_result.get("ok", false)):
 		# Family/schema/capacity failures are not valid partial rooms. Preserve the
 		# diagnostics, but clear every derived binding and leave the version unset
@@ -729,7 +732,7 @@ static func scenario_action_host_ids(environment_data: Dictionary) -> Dictionary
 # Reconciles the versioned physical-object manifest in place and returns it.
 # Selection has already happened by this boundary; this projection consumes no
 # RNG and leaves gameplay arrays untouched.
-static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null) -> Dictionary:
+static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
 	var working := environment_data.duplicate(false)
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	if library != null:
@@ -741,7 +744,7 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 			# later libraryless validation cannot recompute against stale hints.
 			environment_data["layout"] = layout.duplicate(true)
 	working["layout"] = layout
-	var surface_map := EnvironmentPlacementScript.surface_map(working)
+	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(working)
 	var entries := _physical_manifest_layout_entries(working, surface_map)
 	var manifest := EnvironmentObjectManifestScript.reconcile(
 		working,
@@ -755,8 +758,8 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 	return manifest
 
 
-static func object_manifest_errors(environment_data: Dictionary) -> Array:
-	var surface_map := EnvironmentPlacementScript.surface_map(environment_data)
+static func object_manifest_errors(environment_data: Dictionary, placement_context: Dictionary = {}) -> Array:
+	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(environment_data)
 	var entries := _physical_manifest_layout_entries(environment_data, surface_map)
 	var errors := EnvironmentObjectManifestScript.validate_for_environment(
 		environment_data.get("object_manifest", {}),
