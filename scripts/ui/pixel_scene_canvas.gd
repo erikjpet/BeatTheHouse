@@ -4090,6 +4090,10 @@ func _sync_bar_interior() -> void:
 		bar_interior.visible = use_bar_art
 		bar_pointer = BarInteriorArt.NO_POINTER
 		bar_pan = 0.0
+		# A pan offset belongs to the Bar's wider projection. Reset before the
+		# next room draws or accepts an input in its own board coordinates.
+		camera_zoom = 1.0
+		camera_offset = Vector2(_bar_pan_offset() if _bar_panorama_active() else 0.0, 0.0)
 		_invalidate_camera_target()
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
@@ -4097,6 +4101,11 @@ func _sync_bar_interior() -> void:
 
 func _bar_panorama_active() -> bool:
 	return bar_interior != null and bar_interior.visible and not _developer_placement_mode_active()
+
+
+func _bar_pan_offset() -> float:
+	var room_width := float(BOARD_SIZE.x) * _board_base_axes().x
+	return (0.5 - bar_pan) * maxf(0.0, room_width - size.x)
 
 
 func _set_bar_pan(value: float) -> void:
@@ -8533,8 +8542,7 @@ func _update_camera_target() -> void:
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
 		if _bar_panorama_active():
-			var room_width := float(BOARD_SIZE.x) * _board_base_axes().x
-			target_camera_offset.x = (0.5 - bar_pan) * maxf(0.0, room_width - size.x)
+			target_camera_offset.x = _bar_pan_offset()
 		return
 	var object_rect := _natural_model_rect_for_object(object_data)
 	var board_size := Vector2(BOARD_SIZE)
