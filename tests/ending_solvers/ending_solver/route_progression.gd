@@ -191,7 +191,7 @@ func _cool_route(view: Dictionary) -> String:
 		return ""
 	if bool(screen.get("world_map_overlay_visible", false)):
 		cooling_result_normalized = true
-		return OpeningPolicy.button(view, ["Close"])
+		return OpeningPolicy.map_close(view)
 	if screen_id not in ["ENVIRONMENT", "RESULT"]:
 		return ""
 	if screen_id == "ENVIRONMENT":

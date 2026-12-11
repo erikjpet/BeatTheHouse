@@ -128,7 +128,7 @@ func decide(view: Dictionary) -> String:
 			return back if not back.is_empty() else WAIT
 		return _recover_table(view, game)
 	if bool(screen.get("world_map_overlay_visible", false)):
-		return Opening.button(view, ["Close"])
+		return Opening.map_close(view)
 	if screen_id != "RESULT":
 		result_map_closed = false
 	elif not result_map_closed:
@@ -205,7 +205,7 @@ func record_input(command: String, view: Dictionary) -> void:
 		hand_open = false
 		force_minimum = true
 	elif command.begins_with("click_button ") and bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
-		if command == Opening.button(view, ["Close"]):
+		if command == Opening.map_close(view):
 			result_map_closed = true
 	elif command == "click_choice cage_comp_suite":
 		suite_rest_requested = true

@@ -41,7 +41,7 @@ func decide(view: Dictionary) -> String:
 	var screen_name := str(screen.get("screen", ""))
 	if bool(screen.get("world_map_overlay_visible", false)):
 		if clearing_result:
-			var close := button(view, ["Close"])
+			var close := map_close(view)
 			if not close.is_empty():
 				clearing_result = false
 				result_normalized = true
@@ -168,7 +168,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 	if str(best.get("archetype_id", "")) == "grand_casino":
 		var reason := str(best.get("travel_disabled_reason", ""))
 		if archetype == "delta_queen" and reason.begins_with("The River Queen is out on the river") and cash >= cost + CHIP_RESERVE + 10:
-			var walk_close := button(view, ["Close"])
+			var walk_close := map_close(view)
 			if not walk_close.is_empty():
 				river_queen_walk_pending = true
 			return walk_close
@@ -176,7 +176,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		if cash < cost + chip_reserve and (enabled or reason.begins_with("Not enough bankroll")):
 			funding_target = cost + chip_reserve
 			if funding_spins < 6 and not funding_scanned.has(last_node):
-				var funding_close := button(view, ["Close"])
+				var funding_close := map_close(view)
 				if not funding_close.is_empty():
 					funding_scanned[last_node] = true
 				return funding_close
@@ -290,6 +290,10 @@ static func _rendered_object(view: Dictionary, id: String) -> Dictionary:
 		if str(row.get("semantic_id", "")) == id and bool(row.get("enabled", false)) and bool(row.get("rendered", false)):
 			return row
 	return {}
+
+
+static func map_close(view: Dictionary) -> String:
+	return button(view, ["×  Close", "Close"])
 
 
 static func button(view: Dictionary, labels: Array, contains_text: bool = false) -> String:
