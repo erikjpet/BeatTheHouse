@@ -47,6 +47,7 @@
 - [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
 - [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
 - [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.
+- [x] Let Night Bus winners choose a keepsake after Rourke’s chips or Linda’s Gold Players Card reveal, then open the recap.
 
 ## End-of-run map
 
