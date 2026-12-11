@@ -794,6 +794,10 @@ var world_route_path_query: Dictionary = {}
 var world_route_cache: Dictionary = {}
 var world_map_snapshot_cache_key: String = ""
 var world_map_snapshot_cache: Dictionary = {}
+var _world_map_topology_key := ""
+var _world_map_topology_snapshot: Dictionary = {}
+var _travel_availability_memo: Dictionary = {}
+var _travel_choice_projection_clock := -1
 var world_map_canvas_snapshot_key: String = ""
 var world_map_detail_badges_key: String = "__unset__"
 var rendered_environment_snapshot_signature := PackedByteArray()
@@ -18179,9 +18183,9 @@ func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
 	var target_archetype := _environment_archetype(str(target_node.get("archetype_id", target_id)))
 	if target_id.is_empty() or target_node.is_empty() or target_archetype.is_empty():
 		return {}
-	var cache_key := "%s|offered_ride:%s|target:%s|node:%d|fare:%d|clock:%d|flags:%d|delivery:%d|rng:%d" % [
+	var cache_key := "%s|offered_ride:%s|target:%s|node:%d|fare:%d|clock:%d|flags:%d|delivery:%d|rng:%d|cash:%d" % [
 		_travel_base_cache_key(), str(offer.get("id", "")), target_id, hash(target_node), fare, run_state.game_clock_minutes,
-		hash(run_state.narrative_flags), hash(run_state.active_delivery_run), run_state.rng_state,
+		hash(run_state.narrative_flags), hash(run_state.active_delivery_run), run_state.rng_state, run_state.bankroll,
 	]
 	if character_offer_ride_preview_cache_key == cache_key:
 		return character_offer_ride_preview_cache.duplicate(true)
@@ -18231,9 +18235,9 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	var home_node_id := str(run_state.home_state.get("home_node_id", "")).strip_edges()
 	if not _character_offer_home_matches(run_state, home_node_id) or run_state.is_terminal():
 		return {}
-	var cache_key := "%s|offer:%s|shift:%d|home:%d|delivery:%d|flags:%d|rng:%d" % [
+	var cache_key := "%s|offer:%s|shift:%d|home:%d|delivery:%d|flags:%d|rng:%d|clock:%d|cash:%d" % [
 		_travel_base_cache_key(), str(offer.get("id", "")), int(offer.get("shift_end_minute", 300)), hash(run_state.home_state),
-		hash(run_state.active_delivery_run), hash(run_state.narrative_flags), run_state.rng_state,
+		hash(run_state.active_delivery_run), hash(run_state.narrative_flags), run_state.rng_state, run_state.game_clock_minutes, run_state.bankroll,
 	]
 	if character_offer_ride_preview_cache_key == cache_key:
 		return character_offer_ride_preview_cache.duplicate(true)

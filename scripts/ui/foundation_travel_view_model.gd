@@ -21,14 +21,17 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 		host.world_map_snapshot_cache_key = meta_cache_key
 		host.world_map_snapshot_cache = meta_snapshot.duplicate(true)
 		return meta_snapshot
-	var cache_key = "%s|map:%s" % [host._travel_base_cache_key(), host.selected_world_map_node_id]
+	var topology_key: String = host._travel_base_cache_key()
+	var cache_key = "%s|map:%s|availability:%d|heat:%d" % [topology_key, host.selected_world_map_node_id, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
 	if host.world_map_snapshot_cache_key == cache_key:
 		return host.world_map_snapshot_cache.duplicate(true)
-	var snapshot = {}
-	if host.generator != null:
-		snapshot = host.generator.world_map_snapshot(host.run_state, host.selected_world_map_node_id)
-	else:
-		snapshot = host.WorldMapScript.snapshot(host.run_state.world_map, host.selected_world_map_node_id)
+	if host._world_map_topology_key != topology_key:
+		host._world_map_topology_snapshot = host.generator.world_map_snapshot(host.run_state) \
+			if host.generator != null else host.WorldMapScript.snapshot(host.run_state.world_map)
+		host._world_map_topology_key = topology_key
+	var snapshot: Dictionary = host._world_map_topology_snapshot.duplicate(false)
+	var selected := str(host.selected_world_map_node_id).strip_edges()
+	snapshot["selected_node_id"] = selected if selected in snapshot.get("visible_node_ids", []) else ""
 	var enriched = host._enriched_world_map_snapshot(snapshot)
 	host.world_map_snapshot_cache_key = cache_key
 	host.world_map_snapshot_cache = enriched.duplicate(true)
@@ -262,23 +265,30 @@ static func _world_route_path_query(host: Variant, source_id: String) -> Diction
 
 
 static func world_route_for_target(host: Variant, target_id: String) -> Dictionary:
+	return _world_route_readonly(host, target_id).duplicate(true)
+
+
+static func _world_route_readonly(host: Variant, target_id: String) -> Dictionary:
 	var has_map: bool = host.run_state != null and host.generator != null and host.run_state.has_world_map()
 	var source_id: String = host.run_state.current_world_node_id() if has_map else ""
 	var path_query := _world_route_path_query(host, source_id)
 	if host.world_route_cache.has(target_id):
 		var cached_route: Dictionary = host.world_route_cache[target_id]
-		return cached_route.duplicate(true)
+		return cached_route
 	var route: Dictionary = host.generator.world_route_for_target_prepared(host.run_state, target_id, path_query) \
 		if has_map else host.library.route(target_id) if host.library != null else {}
-	host.world_route_cache[target_id] = route.duplicate(true)
+	host.world_route_cache[target_id] = route
 	return route
 
 
 static func travel_choice_view_list(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
-	var cache_key = "%s|selected:%s" % [host._travel_base_cache_key(), host.selected_travel_target_id]
+	var topology_key: String = host._travel_base_cache_key()
+	var availability := _travel_availability(host, topology_key)
+	var cache_key = "%s|selected:%s|availability:%d|heat:%d|scout:%d|day:%d" % [topology_key, host.selected_travel_target_id, availability["revision"], host.run_state.suspicion_level(), host.run_state.travel_scouting_level(), host.run_state.game_day()]
 	if host.travel_choice_cache_key == cache_key:
+		_refresh_travel_choice_countdowns(host)
 		# View-model consumers are read-only and downstream snapshots transfer these
 		# rows without mutation. Deep-copying all route/world-path dictionaries on
 		# every HUD query made even a cache hit scale with the map size.
@@ -294,7 +304,25 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	choices = decision_frame_choices(choices)
 	host.travel_choice_cache_key = cache_key
 	host.travel_choice_cache = choices
+	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
 	return choices
+
+
+static func _refresh_travel_choice_countdowns(host: Variant) -> void:
+	if host._travel_choice_projection_clock == host.run_state.game_clock_minutes:
+		return
+	var rows: Array = host.travel_choice_cache.duplicate()
+	for index in range(rows.size()):
+		var old: Dictionary = rows[index]
+		if not old.has("arrival_minute"):
+			continue
+		var row := old.duplicate(false)
+		var minute := posmod(host.run_state.game_minute_of_day() + int(row["travel_minutes"]), EnvironmentHours.MINUTES_PER_DAY)
+		row["arrival_minute"] = minute
+		row["open_status"] = host._environment_open_status_at(host._environment_archetype(str(row["id"])), minute)
+		rows[index] = row
+	host.travel_choice_cache = rows
+	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
 
 
 static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = []) -> Dictionary:
@@ -473,7 +501,9 @@ static func travel_target_ids(host: Variant) -> Array:
 		return []
 	if host._is_meta_session():
 		return host._meta_travel_target_ids()
-	var cache_key = host._travel_base_cache_key()
+	var topology_key: String = host._travel_base_cache_key()
+	var availability := _travel_availability(host, topology_key)
+	var cache_key := "%s|eligibility:%d" % [topology_key, availability["target_revision"]]
 	if host.travel_target_ids_cache_key == cache_key:
 		return host.travel_target_ids_cache.duplicate()
 	var result: Array = []
@@ -482,7 +512,7 @@ static func travel_target_ids(host: Variant) -> Array:
 	var total_target_limit: int = host.WorldMapScript.TRAVEL_TOTAL_TARGET_LIMIT + option_bonus
 	if host.run_state.has_world_map():
 		var source_id = host.run_state.current_world_node_id()
-		result = host.WorldMapScript.travel_target_ids(host.run_state.world_map, source_id, new_target_limit, total_target_limit, host._enabled_world_route_ids(source_id))
+		result = host.WorldMapScript.travel_target_ids(host.run_state.world_map, source_id, new_target_limit, total_target_limit, availability["enabled"])
 	else:
 		for source in [
 			host.run_state.current_environment.get("next_archetypes", []),
@@ -630,8 +660,8 @@ static func travel_base_cache_key(host: Variant) -> String:
 				str(physical.get("cargo_state", "")),
 				str(physical.get("cargo_node_id", "")),
 			]
-	return "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%d|%s|%d|%d|%s|%d|%s|%s|%s" % [
-		host.current_screen,
+	return "%d|%s|%s|%s|%d|%d|%d|%d|%d|%d|%s|%s|%s|%d|%s|%s|%s" % [
+		host.run_state.get_instance_id(),
 		host.run_state.seed_text,
 		str(host.run_state.current_environment.get("id", "")),
 		map_current_id,
@@ -639,25 +669,22 @@ static func travel_base_cache_key(host: Variant) -> String:
 		map_visited_count,
 		map_node_count,
 		map_revision,
-		host.run_state.bankroll,
-		host.run_state.suspicion_level(),
 		host.run_state.current_travel_lock_remaining(),
-		host.run_state.unlocked_travel.size(),
+		hash(host.run_state.unlocked_travel),
 		access_stamp,
-		host.run_state.inventory.size(),
-		hash(host.run_state.inventory),
 		str(host.run_state.current_environment.get("travel_lock_remaining", "")),
-		int(host.run_state.current_environment.get("turns", 0)),
-		host.run_state.game_clock_minutes,
 		str(closing_status.get("phase", "")),
 		int(closing_status.get("grace_actions_remaining", 0)),
 		tutorial_route_stage,
 		delivery_cache_key,
 		str(host.run_state.grand_casino_outward_travel_locked()),
-	]
+	] + "|bonus:%d" % host.run_state.travel_option_bonus()
 
 
 static func invalidate_travel_view_cache(host: Variant) -> void:
+	host._world_map_topology_key = ""
+	host._world_map_topology_snapshot = {}
+	host._travel_availability_memo = {}
 	host.travel_target_ids_cache_key = ""
 	host.travel_target_ids_cache = []
 	host.travel_choice_cache_key = ""
@@ -669,6 +696,55 @@ static func invalidate_travel_view_cache(host: Variant) -> void:
 	host.world_map_snapshot_cache_key = ""
 	host.world_map_snapshot_cache = {}
 	host.world_map_canvas_snapshot_key = ""
+
+
+static func _travel_availability(host: Variant, topology_key: String) -> Dictionary:
+	var run: RunState = host.run_state
+	var state_key := [topology_key, run.bankroll, run.game_clock_minutes, run.suspicion_level(),
+		int(run.current_environment.get("turns", 0)), hash(run.narrative_flags), hash(run.crew_heist_state),
+		run.town_state.action_index if run.town_state != null else 0]
+	var previous: Dictionary = host._travel_availability_memo
+	var old_key: Array = previous.get("state_key", [])
+	if old_key == state_key:
+		return previous
+	if old_key.size() == state_key.size() and old_key[0] == topology_key and old_key.slice(2) == state_key.slice(2):
+		var crosses_fare := false
+		for row: Array in previous["rows"].values():
+			var fare := int(row[0].get("cost", 0))
+			if (int(old_key[1]) < fare) != (run.bankroll < fare):
+				crosses_fare = true
+				break
+		if not crosses_fare:
+			previous["state_key"] = state_key
+			return previous
+	var rows := {}
+	var enabled: Array = []
+	var visible: Array = []
+	var source := run.current_world_node_id()
+	var ids: Array = host.WorldMapScript.visible_node_ids(run.world_map) if run.has_world_map() else JsonCoerceScript._raw_string_array(run.current_environment.get("next_archetypes", [])) + JsonCoerceScript._raw_string_array(run.current_environment.get("travel_hooks", []))
+	for local_id in run.current_environment.get("local_narrative_flags", {}).get("casino_room_targets", []):
+		if not ids.has(local_id): ids.append(local_id)
+	for target_id in ids:
+		var id := str(target_id)
+		if id == source:
+			continue
+		var route := _world_route_readonly(host, id)
+		if route.is_empty():
+			continue
+		var status := run.travel_route_status(route)
+		var archetype: Dictionary = host._environment_archetype(id)
+		var hours: Dictionary = host._environment_open_status_at(archetype, host._arrival_minute_for_route(route, false))
+		rows[id] = [status, hours.get("open", true), hours.get("closing_soon", false), EnvironmentHours.operating_cycle_id(archetype, run.game_clock_minutes)]
+		if bool(status.get("hidden", false)):
+			continue
+		visible.append(id)
+		if hours.get("open", true) and (status.get("available", true) or status.get("locked", false)):
+			enabled.append(id)
+	var revision := int(previous.get("revision", 0)) + int(rows != previous.get("rows", {}))
+	var target_revision := int(previous.get("target_revision", 0)) + int(enabled != previous.get("enabled", []) or visible != previous.get("visible", []))
+	host._travel_availability_memo = {"state_key": state_key, "rows": rows, "enabled": enabled,
+		"visible": visible, "revision": revision, "target_revision": target_revision}
+	return host._travel_availability_memo
 
 
 static func enabled_world_route_ids(host: Variant, source_id: String) -> Array:
