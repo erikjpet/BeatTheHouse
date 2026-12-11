@@ -436,7 +436,7 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 			camera_target = id
 		if bool(node.get("current", false)):
 			if marked and destination.is_empty():
-				return OpeningPolicy.button(view, ["Close"])
+				return OpeningPolicy.map_close(view)
 			continue
 		if (not destination_rejections.has(id)
 				and (destination.is_empty() or id == destination or node.get("archetype_id") == destination or node.get("kind") == destination)):
@@ -505,7 +505,7 @@ func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:
 		opening.river_queen_walk_pending = true
 	else:
 		destination_rejections[marker.get("id")] = reason
-	return OpeningPolicy.button(view, ["Close"])
+	return OpeningPolicy.map_close(view)
 
 
 func _grand_room(view: Dictionary, room: String, label: String) -> String:

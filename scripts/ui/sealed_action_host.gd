@@ -1418,10 +1418,12 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	var runtime_restore_method: StringName = proposal_state["runtime_restore_method"]
 	var runtime_checkpoint: Dictionary = proposal_state["runtime_checkpoint"]
 	var accepted_runtime_checkpoint: Dictionary = proposal_state["accepted_runtime_checkpoint"]
+	var trusted_output_table: Dictionary
 	var compact_output_ledger: Dictionary
 	if uses_compact_authority_evidence and trusted_proposed_candidate != null:
-		var compact_output_table: Dictionary = _foundation.current_game.call("_table_state_preview", trusted_proposed_candidate, trusted_proposed_candidate.current_environment)
-		compact_output_ledger = (compact_output_table.get(_foundation.ActionAuthorityScript.LEDGER_KEY, {}) as Dictionary).duplicate(false) if typeof(compact_output_table.get(_foundation.ActionAuthorityScript.LEDGER_KEY, {})) == TYPE_DICTIONARY else {}
+		trusted_output_table = _foundation.current_game.call("_table_state_preview", trusted_proposed_candidate, trusted_proposed_candidate.current_environment)
+		var ledger_value: Variant = trusted_output_table.get(_foundation.ActionAuthorityScript.LEDGER_KEY, {})
+		compact_output_ledger = (ledger_value as Dictionary).duplicate(false) if typeof(ledger_value) == TYPE_DICTIONARY else {}
 	else:
 		compact_output_ledger = _sealed_action_host_snapshot_ledger(compact_proposal.get("run_snapshot", {}))
 	var expanded_ledger := _sealed_action_host_expand_proposal_ledger(funded_ledger, compact_input_ledger, compact_output_ledger)
@@ -1454,7 +1456,10 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 		# Both detached executions matched before this first live gameplay mutation.
 		# Transfer the accepted machine as one owned value; the pending delivery was
 		# already durable and all account/result consequences remain host-owned below.
-		var accepted_table: Dictionary = _foundation.current_game.call("_table_state_preview", trusted_proposed_candidate, trusted_proposed_candidate.current_environment)
+		# Compact proof already projected this same, still-private table.
+		var accepted_table := trusted_output_table
+		if not uses_compact_authority_evidence:
+			accepted_table = _foundation.current_game.call("_table_state_preview", trusted_proposed_candidate, trusted_proposed_candidate.current_environment)
 		# trusted_proposed_candidate is the isolated first execution and is never
 		# read again after this transfer. Its table can move into the live run without
 		# recursively cloning the reel, animation, and feature payload a fourth time.

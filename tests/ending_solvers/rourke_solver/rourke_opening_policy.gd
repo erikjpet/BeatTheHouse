@@ -8,6 +8,9 @@ var opening_profile := "standard"
 var visits: Dictionary = {}
 var last_node := ""
 var map_rejections: Dictionary = {}
+var map_overview_rejections := -1
+var pending_map_marker := ""
+var retried_map_marker := false
 var funding_scanned: Dictionary = {}
 var chips_prepared := false
 var funding_target := 0
@@ -30,6 +33,7 @@ func decide(view: Dictionary) -> String:
 		visits[node] = int(visits.get(node, 0)) + 1
 		last_node = node
 		map_rejections.clear()
+		map_overview_rejections = -1
 	if bool(hud.get("chips_rendered", false)) and int(hud.get("chips", 0)) >= CHIP_RESERVE:
 		chips_prepared = true
 	var cash := int(hud.get("bankroll", 0)) if bool(hud.get("bankroll_rendered", false)) else -1
@@ -39,9 +43,11 @@ func decide(view: Dictionary) -> String:
 	if bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)):
 		return "wait 16"
 	var screen_name := str(screen.get("screen", ""))
+	if not bool(screen.get("world_map_overlay_visible", false)):
+		pending_map_marker = ""
 	if bool(screen.get("world_map_overlay_visible", false)):
 		if clearing_result:
-			var close := button(view, ["Close"])
+			var close := map_close(view)
 			if not close.is_empty():
 				clearing_result = false
 				result_normalized = true
@@ -157,10 +163,26 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			best = node
 			best_score = score
 	if best.is_empty():
+		# A rejected route can leave the camera tight on an unreachable stop.
+		# Fit the city once per new set of rejected routes to find other markers.
+		if map_overview_rejections != map_rejections.size():
+			var overview := button(view, ["All stops"])
+			if not overview.is_empty():
+				map_overview_rejections = map_rejections.size()
+				return overview
 		return ""
 	var target := str(best.get("id", ""))
 	if target != selected:
+		# A visible marker can share a hit area with a nearby stop. Accept the
+		# click only once the next public observation shows the intended stop.
+		if pending_map_marker == target and retried_map_marker:
+			map_rejections[target] = true
+			pending_map_marker = ""
+			return "wait 8"
+		retried_map_marker = pending_map_marker == target
+		pending_map_marker = target
 		return "click_map " + target
+	pending_map_marker = ""
 	if not best.has("travel_enabled") or cash < 0:
 		return "wait 16"
 	var cost := int(best.get("cost", 0))
@@ -168,7 +190,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 	if str(best.get("archetype_id", "")) == "grand_casino":
 		var reason := str(best.get("travel_disabled_reason", ""))
 		if archetype == "delta_queen" and reason.begins_with("The River Queen is out on the river") and cash >= cost + CHIP_RESERVE + 10:
-			var walk_close := button(view, ["Close"])
+			var walk_close := map_close(view)
 			if not walk_close.is_empty():
 				river_queen_walk_pending = true
 			return walk_close
@@ -176,7 +198,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		if cash < cost + chip_reserve and (enabled or reason.begins_with("Not enough bankroll")):
 			funding_target = cost + chip_reserve
 			if funding_spins < 6 and not funding_scanned.has(last_node):
-				var funding_close := button(view, ["Close"])
+				var funding_close := map_close(view)
 				if not funding_close.is_empty():
 					funding_scanned[last_node] = true
 				return funding_close
@@ -290,6 +312,10 @@ static func _rendered_object(view: Dictionary, id: String) -> Dictionary:
 		if str(row.get("semantic_id", "")) == id and bool(row.get("enabled", false)) and bool(row.get("rendered", false)):
 			return row
 	return {}
+
+
+static func map_close(view: Dictionary) -> String:
+	return button(view, ["×  Close", "Close"])
 
 
 static func button(view: Dictionary, labels: Array, contains_text: bool = false) -> String:
