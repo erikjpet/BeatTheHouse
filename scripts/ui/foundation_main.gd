@@ -3233,6 +3233,7 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	if command.has("selected_index") and game_surface_canvas != null:
 		game_surface_canvas.set_selected_index(int(command.get("selected_index", index)))
 	var direct_resolve := bool(command.get("direct_resolve", false))
+	var skip_stake_validation := bool(command.get("skip_stake_validation", false))
 	var direct_stake_override := int(command.get("set_stake", 0)) if direct_resolve and command.has("set_stake") else 0
 	if direct_stake_override > 0:
 		direct_surface_stake_override_count += 1
@@ -3266,18 +3267,22 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	var authority_delivery: Dictionary = (command.get("_sealed_action_host_delivery", {}) as Dictionary).duplicate(true)
 	var authority_prepared: Dictionary = (command.get("_sealed_action_host_prepared", {}) as Dictionary).duplicate(false) if typeof(command.get("_sealed_action_host_prepared", {})) == TYPE_DICTIONARY else {}
 	if direct_resolve and not action_id.is_empty():
-		_resolve_game_action(action_id, bool(command.get("skip_stake_validation", false)), bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, direct_stake_override, authority_delivery, authority_prepared)
+		_resolve_game_action(action_id, skip_stake_validation, bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, direct_stake_override, authority_delivery, authority_prepared)
 		return true
 	if not action_id.is_empty() and not action_kind.is_empty():
 		var already_selected := selected_action_id == action_id and selected_action_kind == action_kind
+		var resolves_now := bool(command.get("resolve", false)) or confirm_requested or already_selected
 		if not already_selected:
-			# A host-staged incremental patch owns this same-screen presentation.
-			# Keep validation/selection/message; apply its live table patch below.
 			var selection_patch: Variant = command.get("surface_state_patch", {})
 			var has_selection_patch := typeof(selection_patch) == TYPE_DICTIONARY and not (selection_patch as Dictionary).is_empty()
-			select_game_action(action_id, action_kind, true, not has_selection_patch)
-		if bool(command.get("resolve", false)) or confirm_requested or already_selected:
-			_resolve_game_action(action_id, bool(command.get("skip_stake_validation", false)), bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, 0, authority_delivery, authority_prepared)
+			# A prepared settlement has a fixed stake and no wager prompt. Its
+			# resolution publishes the selection and result together.
+			var prepared_settlement := resolves_now and skip_stake_validation \
+				and action_id != "deal_baccarat" and not authority_prepared.is_empty() and not authority_delivery.is_empty() \
+				and run_state != null and not run_state.is_tutorial_run()
+			select_game_action(action_id, action_kind, true, not has_selection_patch and not prepared_settlement)
+		if resolves_now:
+			_resolve_game_action(action_id, skip_stake_validation, bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, 0, authority_delivery, authority_prepared)
 			return true
 	elif command.has("message"):
 		_show_message(str(command.get("message", "")))
