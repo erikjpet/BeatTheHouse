@@ -10860,7 +10860,7 @@ func _queue_arrival_preparation(journey_id: String, local_transition: bool = fal
 
 func _release_arrival_preparation_inputs() -> void:
 	# Retain timing samples for diagnostics without retaining a detached model.
-	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records", "game_source_preparation"]:
+	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records", "game_source_preparation", "room_art_paths", "room_art"]:
 		travel_destination_preparation.erase(key)
 
 
@@ -10948,16 +10948,25 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			label = "environment_model"
 			travel_destination_preparation["snapshot"] = _environment_view_snapshot()
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
+			if _should_use_atomic_web_travel_transition() and not drain:
+				travel_destination_preparation["room_art_paths"] = _arrival_room_art_paths(travel_destination_preparation["snapshot"])
+				travel_destination_preparation["room_art"] = []
 		8:
-			# Do not publish a model replaced by a same-room presentation change.
-			if travel_destination_preparation["signature"] != _environment_snapshot_signature():
-				travel_destination_preparation["stage"] = 0
+			if not drain and _preload_arrival_room_texture():
+				label = "room_art"
+				next_stage = stage
+			else:
+				# Do not publish a model replaced by a same-room presentation change.
+				if travel_destination_preparation["signature"] != _environment_snapshot_signature():
+					travel_destination_preparation["stage"] = 0
+					travel_destination_preparation["snapshot"] = {}
+					travel_destination_preparation["signature"] = PackedByteArray()
+					travel_destination_preparation.erase("room_art_paths")
+					travel_destination_preparation.erase("room_art")
+					return
+				label = "canvas_publication"
+				_render_foundation_snapshots(travel_destination_preparation["snapshot"])
 				travel_destination_preparation["snapshot"] = {}
-				travel_destination_preparation["signature"] = PackedByteArray()
-				return
-			label = "canvas_publication"
-			_render_foundation_snapshots(travel_destination_preparation["snapshot"])
-			travel_destination_preparation["snapshot"] = {}
 		9:
 			label = "overlays_and_music"
 			_render_prepared_environment_overlays()
@@ -10981,6 +10990,34 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			_release_arrival_preparation_inputs()
 		elif is_instance_valid(travel_cinematic_overlay):
 			travel_cinematic_overlay.call_deferred("release_prepared_arrival")
+
+
+func _arrival_room_art_paths(snapshot: Dictionary) -> Array[String]:
+	var paths: Array[String] = []
+	for record: Dictionary in snapshot.get("interactable_objects", []):
+		if not bool(record.get("visible", true)) or str(record.get("presentation_mode", "room")) == "overflow":
+			continue
+		var path := str(record.get("asset_path", "")).strip_edges()
+		if not path.is_empty() and not paths.has(path) and ResourceLoader.exists(path, "Texture2D"):
+			paths.append(path)
+			if paths.size() >= PixelSceneCanvasScript.ITEM_ICON_TEXTURE_CACHE_LIMIT:
+				break
+	return paths
+
+
+func _preload_arrival_room_texture() -> bool:
+	if not travel_destination_preparation.has("room_art_paths"):
+		return false
+	var paths: Array[String] = travel_destination_preparation["room_art_paths"]
+	while not paths.is_empty():
+		var path: String = paths.pop_front()
+		var cached := ResourceLoader.has_cached(path)
+		# Keep the texture alive through the canvas's first draw. Warm entries
+		# already in the resource cache require no exclusive frame.
+		travel_destination_preparation["room_art"].append(ResourceLoader.load(path, "Texture2D"))
+		if not cached:
+			return true
+	return false
 
 
 func _prepare_destination_web_audio() -> void:
