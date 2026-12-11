@@ -952,6 +952,8 @@ func _process(delta: float) -> void:
 		_finish_player_map_travel()
 		return
 	if _player_map_travel_staged:
+		if is_instance_valid(travel_cinematic_overlay):
+			travel_cinematic_overlay.poll_departure_art()
 		return
 	_poll_abandoned_cabinet_art()
 	if not _pending_cabinet_open.is_empty():
@@ -9861,6 +9863,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		travel_method_kind, departure_route_status, travel_minutes, expected_home_node_id, expected_offer_target_id,
 		perf_corner_store_timing, perf_corner_store_total_started_usec, perf_corner_store_stage_started_usec, perf_corner_store_stages)
 	if detached_install:
+		if bool(choice_data.get("presentation_from_travel_menu", false)) and bool(route["presentation_world_travel"]):
+			var target := WorldMapScript.node_metadata_by_id(run_state.world_map, target_id)
+			var destination_archetype := str(target.get("archetype_id", target_id))
+			_build_travel_cinematic_overlay()
+			travel_cinematic_overlay.queue_departure_art({
+				"effective_destination_archetype_id": destination_archetype,
+				"travel_method_kind": travel_method_kind,
+				"presentation_key": TravelJourneyReceiptScript.PRESENTATION_KEY if previous_environment.get("archetype_id") == "back_alley" and destination_archetype == "bar" else TravelJourneyReceiptScript.STANDARD_PRESENTATION_KEY,
+				"route_risk": route_risk,
+			}, _should_use_atomic_web_travel_transition())
 		var offered_ride := not expected_home_node_id.is_empty() or not expected_offer_target_id.is_empty()
 		if _should_use_atomic_web_travel_transition():
 			if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
@@ -9898,6 +9910,9 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 		result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
 	# Give the last preparation step its own draw before publishing the trip.
 	await frame_boundary
+	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
+			and not travel_cinematic_overlay.poll_departure_art():
+		await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
 	_player_map_travel_staged = false
@@ -9909,7 +9924,11 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 
 
 func _finish_player_map_travel(wait: bool = false) -> void:
-	if _player_map_travel_thread == null or (not wait and _player_map_travel_thread.is_alive()):
+	if _player_map_travel_thread == null:
+		return
+	if is_instance_valid(travel_cinematic_overlay) and not travel_cinematic_overlay.poll_departure_art(wait):
+		return
+	if not wait and _player_map_travel_thread.is_alive():
 		return
 	var worker_result: Variant = _player_map_travel_thread.wait_to_finish()
 	_player_map_travel_thread = null

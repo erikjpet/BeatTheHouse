@@ -65,8 +65,11 @@ var _departure_skip_requested := false
 var _departure_art_thread: Thread
 var _wanted_departure_art: Array[String] = []
 var _departure_art: Dictionary = {}
+var _departure_art_staged := false
+var _departure_art_loaded_frame := -1
+var synchronous_art_decodes := 0
 # One trip's worth of textures, shared by the quoted and direct travel paths.
-const ART_CACHE_LIMIT := 6
+const ART_CACHE_LIMIT := 8
 var _art_cache: Dictionary = {}
 
 
@@ -164,24 +167,24 @@ func present_departure(quote: Dictionary, high_contrast: bool, text_scale: float
 	return true
 
 
-func queue_departure_art(quote: Dictionary) -> void:
+func queue_departure_art(quote: Dictionary, staged: bool = false) -> void:
 	var profile := CatalogScript.profile(quote)
 	var vehicle: Dictionary = profile.get("vehicle", {})
 	var paths: Array[String] = []
-	if bool(profile.get("supported", false)):
-		for path_value in [profile.get("street_path", ""), profile.get("background_path", ""),
-				profile.get("doorway_path", ""), vehicle.get("texture", ""), vehicle.get("interior_texture", "")]:
-			var path := str(path_value)
-			if not path.is_empty() and not paths.has(path):
-				paths.append(path)
+	for path_value in [profile.get("street_path", ""), profile.get("background_path", ""),
+			profile.get("doorway_path", ""), vehicle.get("texture", ""), vehicle.get("interior_texture", "")]:
+		var path := str(path_value)
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
 	_wanted_departure_art = paths
-	if not OS.has_feature("web"):
+	_departure_art_staged = staged or OS.has_feature("web")
+	if not _departure_art_staged:
 		poll_departure_art()
 
 
-func poll_departure_art() -> bool:
+func poll_departure_art(wait: bool = false) -> bool:
 	if _departure_art_thread != null:
-		if _departure_art_thread.is_alive():
+		if not wait and _departure_art_thread.is_alive():
 			return false
 		var loaded: Variant = _departure_art_thread.wait_to_finish()
 		if loaded is Dictionary:
@@ -205,9 +208,12 @@ func poll_departure_art() -> bool:
 			missing.append(path)
 	if missing.is_empty():
 		return true
-	if OS.has_feature("web"):
+	if _departure_art_staged and not wait:
 		# The browser export has no loading thread. Decode a single texture
 		# between map draws and hold the results until the approach starts.
+		if _departure_art_loaded_frame == Engine.get_process_frames():
+			return false
+		_departure_art_loaded_frame = Engine.get_process_frames()
 		var path := missing[0]
 		var texture := ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
 		_departure_art[path] = texture
@@ -215,7 +221,7 @@ func poll_departure_art() -> bool:
 		return false
 	_departure_art_thread = Thread.new()
 	if _departure_art_thread.start(_load_departure_art.bind(missing), Thread.PRIORITY_LOW) == OK:
-		return false
+		return poll_departure_art(true) if wait else false
 	_departure_art_thread = null
 	# Thread startup can fail. The normal art loader remains available.
 	_wanted_departure_art.clear()
@@ -333,7 +339,11 @@ func _load_art(path: String) -> Texture2D:
 	var cached := _cached_art(path)
 	if cached != null:
 		return cached
-	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
+	if not ResourceLoader.exists(path, "Texture2D"):
+		return null
+	if not ResourceLoader.has_cached(path):
+		synchronous_art_decodes += 1
+	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D
 	_remember_art(path, texture)
 	return texture
 
