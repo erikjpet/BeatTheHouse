@@ -59,6 +59,7 @@ func _run() -> void:
 		"phase": "betting",
 		"between_hands": true,
 		"dealer_name": "Liveness Dealer",
+		"drunk_level": 100,
 		"dealer_profile": {"blink_offset": 0},
 		"patrons": [{"name": "Liveness Patron", "animation_offset": 320, "watching_player": false}],
 		"reduce_motion": false,
@@ -80,6 +81,17 @@ func _run() -> void:
 			or not bool(game_end.get("surface_animation_liveness_active", false)) \
 			or int(game_end.get("surface_animation_redraw_count", 0)) - int(game_start.get("surface_animation_redraw_count", 0)) < MINIMUM_REDRAWS:
 		push_error("Game-surface animation did not sustain its idle cadence without pointer input.")
+		quit(1)
+		return
+	var overlay: DrunkDistortionOverlay = game_canvas.get_node("DrunkDistortionOverlay")
+	if not overlay.visible or overlay.debug_snapshot().get("intensity", 0.0) != DrunkDistortionOverlay.GLOBAL_DISTORTION_SCALE \
+			or not overlay.material.get_shader_parameter("ui_rects") is PackedVector4Array:
+		push_error("Maximal drunkenness did not retain the live table's distortion material.")
+		quit(1)
+		return
+	overlay.set_reduce_motion(true)
+	if overlay.visible:
+		push_error("Reduced motion did not hide the distortion filter.")
 		quit(1)
 		return
 	if not bool(game_canvas.call("surface_low_detail_idle")):

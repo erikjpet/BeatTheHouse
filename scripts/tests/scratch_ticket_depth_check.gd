@@ -365,6 +365,9 @@ func test_live_machine(app) -> void:
 	app.set_application_pause_owner("ticket-test", false)
 	app._advance_run_game_clock(1.25)
 	check(run.suspicion_level() == start + 1, "Live cabinet did not advance autonomously: %s / %s / line %s" % [app.application_lifecycle_snapshot(), app.current_screen, machine.get("line")])
+	var queue_view: Dictionary = app.game_surface_canvas.view_data
+	check(queue_view.get("queue_heat", -1) == start + 1 and queue_view.get("alarm_tick_msec", -1) >= 0, "Cabinet display missed the queue Heat tick")
+	check(queue_view.get("counter_attention", {}).get("suspicion", -1) == start + 1, "Counter attention missed the queue Heat tick")
 	app.continuous_environment_clock_enabled = false
 	check(app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run(), "Cannot reload live line")
 	run = app.run_state

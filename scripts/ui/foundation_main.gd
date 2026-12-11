@@ -378,6 +378,7 @@ var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
 var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
+var _abandoned_cabinet_art_path := ""
 var _cabinet_loading_overlay: CenterContainer
 var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
@@ -782,7 +783,10 @@ var travel_target_ids_cache_key: String = ""
 var travel_target_ids_cache: Array = []
 var travel_choice_cache_key: String = ""
 var travel_choice_cache: Array = []
-var world_route_cache_key: String = ""
+var world_route_cache_map: Dictionary = {}
+var world_route_cache_library: ContentLibrary
+var world_route_cache_revision: int = -1
+var world_route_path_query: Dictionary = {}
 var world_route_cache: Dictionary = {}
 var world_map_snapshot_cache_key: String = ""
 var world_map_snapshot_cache: Dictionary = {}
@@ -945,6 +949,7 @@ func _process(delta: float) -> void:
 		return
 	if _player_map_travel_staged:
 		return
+	_poll_abandoned_cabinet_art()
 	if not _pending_cabinet_open.is_empty():
 		_advance_cabinet_open()
 		return
@@ -1026,13 +1031,16 @@ func _advance_run_game_clock(delta: float) -> void:
 		var old_delivery := int(scratch_machine.get("restock_event_count", 0))
 		var old_line := str(scratch_machine.get("line", ""))
 		var old_heat := run_state.suspicion_level()
-		if game != null and game.call("advance_line", run_state, scratch_env, delta, at_cabinet, _current_game_surface_input_time_msec() if at_cabinet else 0):
+		var queue_update: Dictionary = game.call("advance_line_update", run_state, scratch_env, delta, at_cabinet, _current_game_surface_input_time_msec() if at_cabinet else 0) if game != null else {}
+		if not queue_update.is_empty():
 			var heat_milestone := at_cabinet and floori(old_heat / 5.0) != floori(run_state.suspicion_level() / 5.0)
 			if old_collected != int(scratch_machine.get("scalper_cleared_count", 0)) \
 					or old_delivery != int(scratch_machine.get("restock_event_count", 0)) \
 					or old_line != str(scratch_machine.get("line", "")) or heat_milestone:
 				_autosave_foundation_run("Ticket machine saved.")
-			if at_cabinet or current_screen == SCREEN_ENVIRONMENT:
+			if at_cabinet and not heat_milestone and queue_update.has("queue_heat") and not run_state.is_tutorial_run():
+				_refresh_foundation(0, false, queue_update)
+			elif at_cabinet or current_screen == SCREEN_ENVIRONMENT:
 				_refresh()
 	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
@@ -1984,6 +1992,15 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], _game_display_name(clean_game_id))
 		if not script_prewarm_terminal_results.has(module_path):
 			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, load_paths, _game_display_name(clean_game_id))
+	if from_room_input and clean_game_id == "scratch_tickets" and not _should_stage_cabinet_open() \
+			and _cabinet_is_available(clean_game_id, object_id):
+		var scratch_module: GameModule = game_module_cache.get(clean_game_id)
+		if scratch_module == null:
+			var script_paths := [] if ResourceLoader.has_cached(module_path) else load_paths
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths, _game_display_name(clean_game_id))
+		var art_paths := _cold_scratch_cabinet_art_paths(scratch_module)
+		if not art_paths.is_empty():
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], _game_display_name(clean_game_id))
 	var game_module := _game_module_for_id(clean_game_id)
 	if game_module == null:
 		_show_message("This game is not ready here.")
@@ -2083,6 +2100,8 @@ func _advance_cabinet_open() -> void:
 			return
 	var object_id := str(opening["object_id"])
 	var game_id := str(opening["game_id"])
+	if game_id == "scratch_tickets" and not _advance_scratch_cabinet_art(opening):
+		return
 	if game_id in ["pull_tabs", "scratch_tickets", "video_poker"] and not opening.has("prepared_room_revision"):
 		# These cabinet entry hooks only read the room. Prepare its catalog on
 		# its own frame, then reuse it if the entry boundary retains the room.
@@ -2096,13 +2115,66 @@ func _advance_cabinet_open() -> void:
 		_enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)))
 
 
+func _cold_scratch_cabinet_art_paths(game: GameModule) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for path: String in game.call("cabinet_art_paths", run_state, run_state.current_environment):
+		if not ResourceLoader.has_cached(path):
+			paths.append(path)
+	return paths
+
+
+func _advance_scratch_cabinet_art(opening: Dictionary) -> bool:
+	if not _abandoned_cabinet_art_path.is_empty():
+		return false
+	if not opening.has("art_paths"):
+		var game := _game_module_for_id("scratch_tickets")
+		opening["art_paths"] = _cold_scratch_cabinet_art_paths(game) if game != null else PackedStringArray()
+		opening["art_cursor"] = 0
+		opening["art_resources"] = []
+	var paths: PackedStringArray = opening["art_paths"]
+	var cursor := int(opening["art_cursor"])
+	if cursor >= paths.size():
+		return true
+	var path := paths[cursor]
+	var loaded: Resource
+	if _should_stage_cabinet_open():
+		loaded = ResourceLoader.load(path) if ResourceLoader.exists(path) else null
+	elif bool(opening.get("art_requested", false)):
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			loaded = ResourceLoader.load_threaded_get(path)
+		opening.erase("art_requested")
+	elif ResourceLoader.load_threaded_request(path) == OK:
+		opening["art_requested"] = true
+		return false
+	if loaded != null:
+		opening["art_resources"].append(loaded)
+	opening["art_cursor"] = cursor + 1
+	return false
+
+
 func _cabinet_is_available(game_id: String, object_id: String) -> bool:
 	var cabinet := _interactable_object(object_id)
 	return str(cabinet.get("object_type", "")) == CONTEXT_MODE_GAME and str(cabinet.get("source_id", "")) == game_id \
 		and bool(cabinet.get("enabled", true)) and bool(cabinet.get("interactive", true))
 
 
+func _poll_abandoned_cabinet_art() -> void:
+	if _abandoned_cabinet_art_path.is_empty():
+		return
+	var status := ResourceLoader.load_threaded_get_status(_abandoned_cabinet_art_path)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_get(_abandoned_cabinet_art_path)
+	_abandoned_cabinet_art_path = ""
+
+
 func _clear_cabinet_open() -> void:
+	if bool(_pending_cabinet_open.get("art_requested", false)):
+		_abandoned_cabinet_art_path = _pending_cabinet_open["art_paths"][int(_pending_cabinet_open["art_cursor"])]
 	if not _pending_cabinet_open.is_empty() and run_state == _pending_cabinet_open["run"] \
 			and is_same(run_state.current_environment, _pending_cabinet_open["environment"]):
 		environment_clock_epoch_offset_msec += int(_pending_cabinet_open["simulation_msec"]) - _environment_simulation_time_msec()
@@ -8704,7 +8776,7 @@ func abandon_run_from_menu() -> void:
 func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	var snapshot := {
 		"run_state_ref": run_state,
-		"run_state_storage": {} if park_run_state else _run_state_lifecycle_storage_snapshot(),
+		"run_state_storage": {} if park_run_state or run_state == null else run_state.capture_runtime_rollback(),
 		"run_state_parked": park_run_state,
 		"fields": {},
 		"visibility": {},
@@ -8750,16 +8822,6 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	snapshot["coach"] = _coach_lifecycle_snapshot()
 	snapshot["talk_dock"] = _talk_dock_lifecycle_snapshot()
 	snapshot["talk_dock_canvases"] = _talk_dock_canvas_lifecycle_snapshot()
-	snapshot["run_state_mutable_models"] = {} if park_run_state else {
-		"numbers": {
-			"state": run_state.numbers_state.snapshot(),
-			"config": run_state.numbers_state.config.duplicate(true),
-		} if run_state != null and run_state.numbers_state != null else {},
-		"town": {
-			"state": run_state.town_state.snapshot(),
-			"conditions": JsonCoerceScript._copy_dict(run_state.town_state.get("_conditions")),
-		} if run_state != null and run_state.town_state != null else {},
-	}
 	snapshot["event_popup_presentation"] = {
 		"title": event_choice_popup_title_label.text if event_choice_popup_title_label != null else "",
 		"summary": event_choice_popup_summary_label.text if event_choice_popup_summary_label != null else "",
@@ -8774,61 +8836,12 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	return snapshot
 
 
-func _run_state_lifecycle_storage_snapshot() -> Dictionary:
-	var result := {}
-	if run_state == null:
-		return result
-	for property_value in run_state.get_property_list():
-		if typeof(property_value) != TYPE_DICTIONARY:
-			continue
-		var property: Dictionary = property_value
-		# RunState's authoritative runtime fields are ordinary script variables,
-		# not exported/storage properties. Capture that closed script-owned set so
-		# rollback restores live runtime authority exactly without round-tripping a
-		# lossy persistent-save projection.
-		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
-			continue
-		var property_name := str(property.get("name", "")).strip_edges()
-		if property_name.is_empty() or property_name == "script":
-			continue
-		var value: Variant = run_state.get(property_name)
-		result[property_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
-	return result
-
-
-func _restore_run_state_lifecycle_storage(snapshot: Dictionary) -> void:
-	if run_state == null:
-		return
-	for property_name_value in snapshot.keys():
-		var property_name := str(property_name_value)
-		var value: Variant = snapshot.get(property_name)
-		run_state.set(property_name, value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value)
-	# A room assignment clears its presentation. Restore the immutable pointer
-	# after every mutable property, independent of property iteration order.
-	run_state.set("_room_presentation_publication", snapshot.get("_room_presentation_publication", null))
-
-
 func _restore_foundation_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	var restored_run: Variant = snapshot.get("run_state_ref", null)
 	run_state = restored_run as RunState if restored_run is RunState else null
 	if run_state != null and not bool(snapshot.get("run_state_parked", false)):
-		var storage_snapshot := JsonCoerceScript._copy_dict(snapshot.get("run_state_storage", {}))
-		if storage_snapshot.is_empty():
-			run_state.from_dict(JsonCoerceScript._copy_dict(snapshot.get("run", {})))
-			run_state.current_environment = JsonCoerceScript._copy_dict(snapshot.get("environment", {}))
-			run_state.world_map = JsonCoerceScript._copy_dict(snapshot.get("world_map", {}))
-			run_state.grand_casino_room_states = JsonCoerceScript._copy_dict(snapshot.get("room_states", {}))
-			run_state.home_state = JsonCoerceScript._copy_dict(snapshot.get("home_state", {}))
-		else:
-			_restore_run_state_lifecycle_storage(storage_snapshot)
-		var mutable_models := JsonCoerceScript._copy_dict(snapshot.get("run_state_mutable_models", {}))
-		var numbers_model := JsonCoerceScript._copy_dict(mutable_models.get("numbers", {}))
-		if run_state.numbers_state != null and not numbers_model.is_empty():
-			run_state.numbers_state.restore(JsonCoerceScript._copy_dict(numbers_model.get("state", {})), run_state.seed_value, JsonCoerceScript._copy_dict(numbers_model.get("config", {})))
-		var town_model := JsonCoerceScript._copy_dict(mutable_models.get("town", {}))
-		if run_state.town_state != null and not town_model.is_empty():
-			run_state.town_state.restore(JsonCoerceScript._copy_dict(town_model.get("state", {})), run_state.seed_value, JsonCoerceScript._copy_dict(town_model.get("conditions", {})))
-	var fields := JsonCoerceScript._copy_dict(snapshot.get("fields", {}))
+		run_state.restore_runtime_rollback(snapshot.get("run_state_storage", {}))
+	var fields: Dictionary = snapshot.get("fields", {})
 	for field_name_value in fields.keys():
 		var field_name := str(field_name_value)
 		var value: Variant = fields.get(field_name)
@@ -9692,8 +9705,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	# The result-returning lifecycle boundary must remain synchronous so callers
 	# can atomically commit or roll back the complete travel transaction.
 	var route_risk := {} if local_casino_room_move else run_state.travel_route_risk(route, target_id)
-	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map()) and expected_offer_target_id.is_empty() \
-		and str(choice_data.get("expected_active_home_node_id", "")).strip_edges().is_empty()
+	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map())
 	var travel_run := run_state.detached_world_travel_candidate() if detached_install else run_state
 	var travel_heat := travel_run.begin_travel_suspicion_decay(route, target_id)
 	var force_walk := bool(choice_data.get("force_walk_fallback", false))
@@ -9727,16 +9739,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [clock_error]}
 	var expected_home_node_id := str(choice_data.get("expected_active_home_node_id", "")).strip_edges()
-	if not expected_home_node_id.is_empty() and not _character_offer_home_matches(run_state, expected_home_node_id):
+	if not expected_home_node_id.is_empty() and not _character_offer_home_matches(travel_run, expected_home_node_id):
 		if not caller_owns_lifecycle_rollback:
 			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["Home access will not last through arrival."]}
 	if not expected_offer_target_id.is_empty():
-		var offer_arrival_status := _character_offer_destination_route_status(run_state, route, target_id, offer_route_fare)
-		var offer_destination_node := WorldMapScript.node_metadata_by_id(run_state.world_map, expected_offer_target_id)
+		var offer_arrival_status := _character_offer_destination_route_status(travel_run, route, target_id, offer_route_fare)
+		var offer_destination_node := WorldMapScript.node_metadata_by_id(travel_run.world_map, expected_offer_target_id)
 		var offer_destination := _environment_archetype(str(offer_destination_node.get("archetype_id", expected_offer_target_id)))
 		if offer_destination.is_empty() or not bool(offer_arrival_status.get("available", false)) \
-				or not TutorialFlowScript.environment_open_at(run_state, offer_destination, run_state.game_minute_of_day()):
+				or not TutorialFlowScript.environment_open_at(travel_run, offer_destination, travel_run.game_minute_of_day()):
 			if not caller_owns_lifecycle_rollback:
 				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered destination will not be available on arrival."]}
@@ -9750,18 +9762,19 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		travel_method_kind, departure_route_status, travel_minutes, expected_home_node_id, expected_offer_target_id,
 		perf_corner_store_timing, perf_corner_store_total_started_usec, perf_corner_store_stage_started_usec, perf_corner_store_stages)
 	if detached_install:
+		var offered_ride := not expected_home_node_id.is_empty() or not expected_offer_target_id.is_empty()
 		if _should_use_atomic_web_travel_transition():
 			if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 				_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			_player_map_travel_staged = true
-			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move)
+			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move, offered_ride)
 			return {"ok": true, "preparing": true}
 		var prepare := generator.enter_grand_casino_room_result_with_caller_rollback.bind(travel_run, target_id) \
 			if local_casino_room_move else generator.prepare_player_world_travel.bind(travel_run, target_id)
 		_player_map_travel_thread = Thread.new()
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
-			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback)
+			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback, offered_ride)
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
 		_player_map_travel_thread = null
@@ -9775,7 +9788,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	return finish.call(install_result)
 
 
-func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, local_casino_room_move: bool) -> void:
+func _stage_player_map_travel(target_id: String, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, local_casino_room_move: bool, offered_ride: bool) -> void:
 	var travel_generator := generator
 	var frame_boundary := get_tree().process_frame
 	await frame_boundary
@@ -9790,7 +9803,7 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 		return
 	_player_map_travel_staged = false
 	_pending_player_map_travel = {}
-	_complete_player_map_travel(result, source_run, candidate, finish, lifecycle_rollback)
+	_complete_player_map_travel(result, source_run, candidate, finish, lifecycle_rollback, offered_ride)
 	if _exit_after_staged_map_travel:
 		_exit_after_staged_map_travel = false
 		exit_game.call_deferred()
@@ -9810,7 +9823,7 @@ func _finish_player_map_travel(wait: bool = false) -> void:
 	completion.call(install_result)
 
 
-func _complete_player_map_travel(install_result: Dictionary, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary) -> void:
+func _complete_player_map_travel(install_result: Dictionary, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, offered_ride: bool) -> void:
 	if source_run != run_state:
 		_hide_travel_transition()
 		_cancel_quoted_map_departure()
@@ -9821,6 +9834,9 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 	if not bool(result.get("ok", false)):
 		_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		_cancel_quoted_map_departure()
+		if offered_ride:
+			_character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
+			return
 	_settle_world_map_travel_confirmation(result, lifecycle_rollback)
 
 
@@ -14104,7 +14120,7 @@ func _refresh() -> void:
 	_refresh_foundation(0)
 
 
-func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only: bool = false) -> void:
+func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only: bool = false, scratch_queue_update: Dictionary = {}) -> void:
 	if _crt_practice_active() and current_screen == SCREEN_CRT:
 		return
 	if not _rourke_resolution.is_empty() and not _rourke_resolution_dispatch_active:
@@ -14113,7 +14129,8 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 	if not _event_response_transaction.is_empty() and not _event_response_dispatch_active:
 		_event_response_transaction["refresh_requested"] = true
 		return
-	_invalidate_run_screen_layout()
+	if scratch_queue_update.is_empty():
+		_invalidate_run_screen_layout()
 	# Travel view caches carry a complete dependency key. Clearing them on every
 	# broad UI refresh forced scouted destinations to rebuild cloned RunStates,
 	# once per route, after unrelated game/item/dialogue actions. In a mature run
@@ -14130,10 +14147,15 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		else:
 			_render_start_screen()
 		return
+	var room_revision := run_state.room_presentation_revision()
 	var room_unchanged := _refresh_run_boundary()
 	if not _event_response_transaction.is_empty() and int(_event_response_transaction.get("step", -1)) == 3:
 		_event_response_transaction["refresh_requested"] = true
 		return
+	if not scratch_queue_update.is_empty():
+		if room_unchanged and run_state.room_presentation_revision() == room_revision and _apply_scratch_queue_update(scratch_queue_update):
+			return
+		_invalidate_run_screen_layout()
 	if refresh_blackjack_table_only and room_unchanged and _can_reuse_blackjack_room_presentation():
 		_refresh_after_embedded_game_action(true)
 		_finish_run_refresh_controls()
@@ -14145,6 +14167,29 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		and run_state.room_presentation_revision() == parked_room_revision \
 		and not _room_catalog_publication.is_empty()
 	_finish_foundation_refresh(use_parked_catalog)
+
+
+func _apply_scratch_queue_update(patch: Dictionary) -> bool:
+	if current_screen != SCREEN_GAME or run_state.is_terminal() or current_game == null \
+			or current_game.get_id() != "scratch_tickets" or not is_instance_valid(game_surface_canvas):
+		return false
+	var view: Dictionary = game_surface_canvas.view_data
+	var ritual: Dictionary = view.get("counter_ritual", {})
+	var attention: Dictionary = view.get("counter_attention", {})
+	if ritual.is_empty() or attention.is_empty():
+		return false
+	var heat := int(patch["queue_heat"])
+	attention = attention.duplicate()
+	attention["suspicion"] = heat
+	ritual = ritual.duplicate()
+	ritual["attention"] = attention
+	patch["counter_attention"] = attention
+	patch["counter_ritual"] = ritual
+	game_surface_canvas.apply_surface_state_patch(patch)
+	if environment_canvas != null:
+		environment_canvas.suspicion_level = heat
+	_update_procedural_music()
+	return true
 
 
 func _refresh_run_boundary() -> bool:
@@ -18022,15 +18067,14 @@ func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
 		return character_offer_ride_preview_cache.duplicate(true)
 	character_offer_ride_preview_cache_key = cache_key
 	character_offer_ride_preview_cache = {}
-	var route := generator.world_route_for_target(run_state, target_id)
+	var route := _world_route_for_target(target_id)
 	var departure_status := _character_offer_destination_route_status(run_state, route, target_id, fare)
 	if not bool(departure_status.get("available", false)):
 		return {}
 	route["cost"] = fare
 	route["base_cost"] = fare
 	var travel_minutes := _travel_clock_minutes_for_route(route)
-	var candidate := RunState.new()
-	candidate.from_dict(run_state.to_dict())
+	var candidate := run_state.detached_world_travel_candidate()
 	var clock_result := candidate.advance_game_clock_minutes(travel_minutes)
 	var arrival_status := _character_offer_destination_route_status(candidate, route, target_id, fare)
 	if not bool(clock_result.get("ok", false)) or not bool(arrival_status.get("available", false)) \
@@ -18067,8 +18111,8 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	var home_node_id := str(run_state.home_state.get("home_node_id", "")).strip_edges()
 	if not _character_offer_home_matches(run_state, home_node_id) or run_state.is_terminal():
 		return {}
-	var cache_key := "%s|offer:%s|home:%d|delivery:%d|flags:%d|rng:%d" % [
-		_travel_base_cache_key(), str(offer.get("id", "")), hash(run_state.home_state),
+	var cache_key := "%s|offer:%s|shift:%d|home:%d|delivery:%d|flags:%d|rng:%d" % [
+		_travel_base_cache_key(), str(offer.get("id", "")), int(offer.get("shift_end_minute", 300)), hash(run_state.home_state),
 		hash(run_state.active_delivery_run), hash(run_state.narrative_flags), run_state.rng_state,
 	]
 	if character_offer_ride_preview_cache_key == cache_key:
@@ -18083,7 +18127,7 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	var home_archetype := _environment_archetype(home_archetype_id)
 	if home_archetype.is_empty() or str(home_archetype.get("kind", "")) != "home":
 		return {}
-	var route := generator.world_route_for_target(run_state, home_node_id)
+	var route := _world_route_for_target(home_node_id)
 	if route.is_empty():
 		return {}
 	route = _character_offer_comped_route(route)
@@ -18092,8 +18136,7 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 		return {}
 	# Clock advancement can resolve deliveries, charge interest and remove an
 	# expired home. A complete detached state preserves those canonical rules.
-	var candidate := RunState.new()
-	candidate.from_dict(run_state.to_dict())
+	var candidate := run_state.detached_world_travel_candidate()
 	var wait_result := candidate.advance_game_clock_minutes(wait_minutes)
 	if not bool(wait_result.get("ok", false)) or candidate.is_terminal() or not _character_offer_home_matches(candidate, home_node_id):
 		return {}
@@ -18221,14 +18264,14 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 			return _character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 		var choice := {
 			"id": destination_id, "label": destination_name, "route": route,
-			"enabled": true, "travel_minutes": int(preview.get("travel_minutes", 0)),
+			"enabled": true, "travel_minutes": int(preview.get("travel_minutes", 0)), "_caller_presents_travel_failure": true,
 		}
 		if home_ride:
 			choice["expected_active_home_node_id"] = destination_id
 		else:
 			choice["expected_offer_target_node_id"] = destination_id
 			choice["offer_route_fare"] = fare
-		var travel := _travel_to_with_lifecycle_snapshot(destination_id, destination_name, choice, true, rollback)
+		var travel := _travel_to_with_lifecycle_snapshot(destination_id, destination_name, choice, true, rollback, true)
 		if not bool(travel.get("ok", false)):
 			return _character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 		return travel
@@ -26357,8 +26400,8 @@ func _world_map_node_should_render(node: Dictionary, is_current: bool, is_availa
 	return FoundationTravelViewModelScript.world_map_node_should_render(self, node, is_current, is_available_target)
 
 
-func _world_route_for_target(target_id: String, path_query: Dictionary = {}) -> Dictionary:
-	return FoundationTravelViewModelScript.world_route_for_target(self, target_id, path_query)
+func _world_route_for_target(target_id: String) -> Dictionary:
+	return FoundationTravelViewModelScript.world_route_for_target(self, target_id)
 
 
 func _travel_choice_view_list() -> Array:
@@ -26800,6 +26843,8 @@ func _sync_coach_focus_visibility() -> void:
 
 
 func _clear_run_guidance_for_start_screen() -> void:
+	if not world_route_cache_map.is_empty():
+		_invalidate_travel_view_cache()
 	if coach_overlay != null:
 		coach_overlay.suspend()
 	if talk_dock != null:

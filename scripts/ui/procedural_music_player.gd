@@ -3412,7 +3412,7 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 		}
 	var stem_set := {}
 	if stage == AMBIENT_STAGE_WEB:
-		var authored_source := _authored_web_mixdown_source_from_profile(profile)
+		var authored_source: Dictionary = _authored_web_mixdown_source_from_profile.call(profile)
 		stem_set = (
 			_web_authored_stem_set(profile, authored_source)
 			if not authored_source.is_empty()
@@ -4000,7 +4000,12 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 	if token != _current_generation_token() or cache_key != _pending_cache_key or _web_music_bed_cache.has(cache_key):
 		return
 	if OS.has_feature("web") and not OS.has_feature("threads"):
-		var authored_source := _authored_web_mixdown_source_from_profile(profile)
+		var frame_boundary := get_tree().process_frame
+		# Keep the outgoing mix running between stem decompression and bridge
+		# uploads. A newer transition owns playback as soon as its token changes.
+		var authored_source := await _authored_web_mixdown_source_from_profile(profile, frame_boundary, token)
+		if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
+			return
 		var stem_set := (
 			_web_authored_stem_set(profile, authored_source)
 			if not authored_source.is_empty()
@@ -4010,7 +4015,12 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 			push_warning("No prebuilt Web music bed for archetype: %s" % str(profile.get("archetype_id", "")))
 			_pending_cache_key = ""
 			return
-		_prepare_web_bridge_payloads(stem_set)
+		for stream_value in stem_set.get("stems", {}).values():
+			await frame_boundary
+			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
+				return
+			if stream_value is AudioStream:
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream_value as AudioStream)
 		_apply_generated_ambient_data({
 			"cancelled": false,
 			"cache_key": cache_key,
@@ -4109,7 +4119,7 @@ func _web_music_bed_stem_set(profile: Dictionary, seconds: float = WEB_AUDIO_MUS
 	return contract
 
 
-func _authored_web_mixdown_source_from_profile(profile: Dictionary) -> Dictionary:
+func _authored_web_mixdown_source_from_profile(profile: Dictionary, frame_boundary: Signal = Signal(), token: int = -1) -> Dictionary:
 	var track_id := str(profile.get("authored_track_id", "")).strip_edges()
 	if track_id.is_empty():
 		return {}
@@ -4128,6 +4138,10 @@ func _authored_web_mixdown_source_from_profile(profile: Dictionary) -> Dictionar
 		var filename := _authored_stem_filename(selected_stems.get(role_value))
 		if filename.is_empty():
 			continue
+		if not frame_boundary.is_null():
+			await frame_boundary
+			if _generation_was_cancelled(token):
+				return {}
 		var stream: AudioStream = _load_authored_audio_stream(_authored_music_path(track_id, filename), loop_frames)
 		if stream == null:
 			return {}
@@ -5768,22 +5782,21 @@ func _decode_authored_wav_stream(bytes: PackedByteArray, loop_frames: int, loop_
 		var float_frames := PackedVector2Array()
 		float_frames.resize(source_frames)
 		var precision_samples := 0
-		var max_reconstruction_error_lsb := 0
+		# Every signed 24-bit integer and its power-of-two normalization are
+		# exactly representable in a float32. The low byte measures the source
+		# precision directly, with no reconstruction pass on the load path.
+		const PCM24_SCALE := 1.0 / 8388608.0
 		for frame_index in range(source_frames):
 			var source_offset := data_start + frame_index * source_frame_bytes
 			var left_24 := _s24_le(bytes, source_offset)
 			var right_24 := _s24_le(bytes, source_offset + 3) if channels > 1 else left_24
-			var frame := Vector2(MusicFloatPcmStream.pcm24_to_float(left_24), MusicFloatPcmStream.pcm24_to_float(right_24))
-			float_frames[frame_index] = frame
-			if (left_24 & 0xff) != 0:
+			float_frames[frame_index] = Vector2(float(left_24) * PCM24_SCALE, float(right_24) * PCM24_SCALE)
+			if bytes[source_offset] != 0:
 				precision_samples += 1
-			if channels > 1 and (right_24 & 0xff) != 0:
+			if channels > 1 and bytes[source_offset + 3] != 0:
 				precision_samples += 1
-			max_reconstruction_error_lsb = maxi(max_reconstruction_error_lsb, absi(int(round(float(frame.x) * 8388608.0)) - left_24))
-			if channels > 1:
-				max_reconstruction_error_lsb = maxi(max_reconstruction_error_lsb, absi(int(round(float(frame.y) * 8388608.0)) - right_24))
 		var float_stream := MusicFloatPcmStream.new()
-		float_stream.configure(float_frames, sample_rate, channels, loop_enabled, 0, loop_frames if loop_enabled and loop_frames > 0 else source_frames, precision_samples, max_reconstruction_error_lsb)
+		float_stream.configure(float_frames, sample_rate, channels, loop_enabled, 0, loop_frames if loop_enabled and loop_frames > 0 else source_frames, precision_samples, 0)
 		return float_stream
 	var data := bytes.slice(data_start, data_start + data_size)
 	var stream := AudioStreamWAV.new()

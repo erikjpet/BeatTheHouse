@@ -992,7 +992,7 @@ func advance_game_clock_minutes(amount: int) -> Dictionary:
 			if previous_minutes < int(window.get("opens", 0)) and next_minutes >= int(window.get("opens", 0)) and next_minutes < int(window.get("closes", 0)):
 				delivery_window_opened = true
 	var clock_membership_will_change := clock_delivery_will_resolve or delivery_window_opened or next_day > previous_day
-	var rollback_run := to_dict() if clock_membership_will_change else {}
+	var rollback_run := capture_runtime_rollback() if clock_membership_will_change else {}
 	game_clock_minutes = next_minutes
 	var delivery_resolved := false
 	if delivery_has_active_run() and str(active_delivery_run.get("deadline_kind", DeliveryRunModelScript.DEADLINE_ACTIONS)) == DeliveryRunModelScript.DEADLINE_CLOCK:
@@ -1000,7 +1000,7 @@ func advance_game_clock_minutes(amount: int) -> Dictionary:
 		if str(active_delivery_run.get("status", "")) == "resolved":
 			var delivery_result := _apply_delivery_resolution()
 			if not bool(delivery_result.get("ok", false)):
-				from_dict(rollback_run)
+				restore_runtime_rollback(rollback_run)
 				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(delivery_result.get("errors", []))}
 			delivery_resolved = true
 	_process_grand_casino_atm_interest_boundaries(previous_minutes, game_clock_minutes)
@@ -1010,7 +1010,7 @@ func advance_game_clock_minutes(amount: int) -> Dictionary:
 	if clock_membership_will_change and not current_environment.is_empty():
 		var membership := prepare_current_environment_object_membership_for_publication()
 		if not bool(membership.get("ok", false)):
-			from_dict(rollback_run)
+			restore_runtime_rollback(rollback_run)
 			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
 	CharacterOfferModelScript.synchronize(self)
 	return {"ok": true, "applied": true, "delivery_resolved": delivery_resolved, "delivery_window_opened": delivery_window_opened, "errors": []}
@@ -13908,6 +13908,67 @@ func _detached_environment_turn_candidate() -> RunState:
 	candidate._crew_heist_host_capability = _crew_heist_host_capability
 	candidate._apply_environment_turn_snapshot(_environment_turn_snapshot(), false)
 	return candidate
+
+
+# Capture trusted runtime authority without persistent room projection or
+# running save migrations on a rejected operation.
+func capture_runtime_rollback() -> Dictionary:
+	var fields := {}
+	for property: Dictionary in get_property_list():
+		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+			continue
+		var field := str(property.get("name", ""))
+		if field.is_empty() or field == "script":
+			continue
+		fields[field] = _copy_runtime_rollback_field(field, get(field))
+	var rooms: Dictionary = fields["grand_casino_room_states"]
+	for room_id in grand_casino_room_states:
+		if is_same(grand_casino_room_states[room_id], current_environment):
+			rooms[room_id] = fields["current_environment"]
+	return {
+		"fields": fields,
+		"numbers": numbers_state.snapshot() if numbers_state != null else {},
+		"numbers_config": numbers_state.config.duplicate(true) if numbers_state != null else {},
+		"town": town_state.snapshot() if town_state != null else {},
+		"town_conditions": town_state._conditions.duplicate(true) if town_state != null else {},
+	}
+
+
+func restore_runtime_rollback(snapshot: Dictionary) -> void:
+	if snapshot.is_empty():
+		return
+	var fields: Dictionary = snapshot["fields"]
+	# Install facade owners and the backing cash field before their accessors.
+	# No temporary cash debit or award should escape the rollback.
+	for field in ["_crew_run_facade", "_grand_casino_run_facade", "_delivery_run_facade", "_bankroll"]:
+		set(field, fields[field])
+	_grand_casino_run_facade.chips = int(fields["grand_casino_chips"])
+	var environment: Dictionary = fields["current_environment"].duplicate(true)
+	for field: String in fields:
+		match field:
+			"current_environment":
+				current_environment = environment
+			"grand_casino_room_states":
+				var rooms: Dictionary = fields[field].duplicate(true)
+				for room_id in rooms:
+					if is_same(fields[field][room_id], fields["current_environment"]):
+						rooms[room_id] = environment
+				grand_casino_room_states = rooms
+			_:
+				set(field, _copy_runtime_rollback_field(field, fields[field]))
+	# Environment assignment invalidates the previous publication.
+	_room_presentation_publication = fields.get("_room_presentation_publication")
+	if numbers_state != null:
+		numbers_state.restore(snapshot["numbers"].duplicate(true), seed_value, snapshot["numbers_config"].duplicate(true))
+	if town_state != null:
+		town_state.restore(snapshot["town"].duplicate(true), seed_value, snapshot["town_conditions"].duplicate(true))
+
+
+static func _copy_runtime_rollback_field(field: String, value: Variant) -> Variant:
+	if value is Dictionary or value is Array:
+		var immutable_children := field in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS or field in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS
+		return value.duplicate(not immutable_children)
+	return value
 
 
 func detached_world_travel_candidate() -> RunState:

@@ -170,7 +170,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		dispense_offset = clampi(dispense_duration_msec - roundi(remaining * 1000), 0, dispense_duration_msec)
 		dispense_start = _dispense_time_msec(run_state, ui_state)
 	var last_file_id := str(machine.get("last_file_id", ""))
-	var queue_alarm := run_state != null and _alarm_run_id == run_state.get_instance_id() and not str(machine.get("line", "")).is_empty()
 	var reduce_motion := _reduce_motion_enabled(ui_state)
 	var compact_mode := _small_screen_enabled(ui_state)
 	var compact_tab := str(ui_state.get("scratch_compact_tab", "ticket" if not active_ticket.is_empty() else "machine"))
@@ -213,7 +212,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"restock_started_msec": int(machine.get("restock_started_msec", -1)) if int(ui_state.get("scratch_settled_restock", -1)) != int(machine.get("watched_restock", -1)) else -1,
 		"feeder_ready": bool(machine.get("feeder_ready", false)),
 		"queue_heat": run_state.suspicion_level() if run_state != null else 0,
-		"alarm_tick_msec": _alarm_tick_msec if queue_alarm else -1,
+		"alarm_tick_msec": _queue_alarm_time(run_state, machine),
 		"scratch_ticket": active_ticket,
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
@@ -2227,20 +2226,52 @@ func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
 	return -1
 
 
+# Cabinet staging reads only currently visible prints and the portable ticket
+# already in play. The normal draw path still owns all art and fallback rules.
+func cabinet_art_paths(run: RunState, environment: Dictionary) -> PackedStringArray:
+	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
+	var prints: Array = (machine.get("stock", []) as Array).duplicate()
+	var portable := run.portable_ticket_state(get_id(), environment)
+	prints.append(portable.get("active_ticket", machine.get("active_ticket", {})))
+	prints.append_array(portable.get("tray_stack", machine.get("tray_stack", [])))
+	var paths := PackedStringArray()
+	var packaging := MachineRendererScript.StockArt.STOCK
+	for item: Dictionary in prints:
+		if item.has("product"):
+			var path := str(packaging.variants.get(packaging.variant_key(item), ""))
+			if not path.is_empty() and not paths.has(path):
+				paths.append(path)
+		else:
+			for path in BackgroundRendererScript.plate_paths(str(item.get("type_id", "")), BackgroundRendererScript.Edition.of(item)):
+				if not paths.has(path):
+					paths.append(path)
+	return paths
+
+
 func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> bool:
+	return not advance_line_update(run, environment, delta, at_cabinet, now_msec).is_empty()
+
+
+func _queue_alarm_time(run: RunState, machine: Dictionary) -> int:
+	var active := run != null and _alarm_run_id == run.get_instance_id() and not str(machine.get("line", "")).is_empty()
+	return _alarm_tick_msec if active else -1
+
+
+func advance_line_update(run: RunState, environment: Dictionary, delta: float, at_cabinet: bool, now_msec: int) -> Dictionary:
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	if machine.is_empty() or delta <= 0:
-		return false
+		return {}
 	if environment.get("archetype_id")==VendorTerms.GAS and not environment.get("vendor_projection",false) and not _is_practice_environment(environment):
 		run.narrative_flags.erase(VendorTerms.UNVISITED)
 	var changed := false
+	var queue_changed := false
 	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
 	# Measure the pulse on the same clock as queue Heat. A room refresh can
 	# rebase the canvas clock between a milestone and its first rendered frame.
 	if at_cabinet and _queue_heat_pulse_left > 0.0:
 		_queue_heat_pulse_left = maxf(0.0, _queue_heat_pulse_left - delta)
-		changed = changed or _queue_heat_pulse_left == 0.0
+		queue_changed = _queue_heat_pulse_left == 0.0
 	var crossed_window := run.game_clock_minutes >= int(machine.get("next_restock_absolute_minute", 2147483647))
 	if crossed_window:
 		changed = _advance_restock_schedule(run, environment, machine) or changed
@@ -2275,7 +2306,7 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 			if applied > 0:
 				_alarm_run_id = run.get_instance_id()
 				_alarm_tick_msec = now_msec
-			changed = true
+			queue_changed = true
 	if float(machine.get("checkout_seconds",0.0)) > 0.0:
 		machine["checkout_seconds"] = maxf(0, float(machine.get("checkout_seconds", 0.0)) - delta)
 		if machine.checkout_seconds == 0.0 and not machine.get("tray_stack", []).is_empty():
@@ -2291,14 +2322,14 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 		machine.line = "front"
 		changed = true
 	if not _vince_first(machine):
-		return changed
+		return _queue_update(run, machine, changed, queue_changed)
 	# Stock is committed at the window. A waiting buyer sees it seated before Vince takes his turn.
 	if at_cabinet and machine.has("restock_started_msec"):
 		var elapsed := now_msec - int(machine.restock_started_msec)
 		if elapsed >= 0 and elapsed < MachineRendererScript.HATCH_MSEC + machine.restock_slots.size() * MachineRendererScript.LOAD_TICKET_MSEC:
-			return changed
+			return _queue_update(run, machine, changed, queue_changed)
 	if environment.get("archetype_id") == VendorTerms.GAS and VendorTerms.trip(run) > run.game_clock_minutes:
-		return changed
+		return _queue_update(run, machine, changed, queue_changed)
 	while delta > 0.000001:
 		var ticket: Dictionary = machine.get("vince_ticket", {})
 		if ticket.is_empty():
@@ -2343,8 +2374,16 @@ func advance_line(run: RunState, environment: Dictionary, delta: float, at_cabin
 			machine["last_dispense_id"] = ""
 			machine["scalper_cleared_count"] = int(machine.get("scalper_cleared_count", 0)) + 1
 			changed = true
-	return changed
+	return _queue_update(run, machine, changed, queue_changed)
 
+
+
+func _queue_update(run: RunState, machine: Dictionary, changed: bool, queue_changed: bool) -> Dictionary:
+	if changed:
+		return {"refresh_room": true}
+	if queue_changed:
+		return {"queue_heat": run.suspicion_level(), "alarm_tick_msec": _queue_alarm_time(run, machine)}
+	return {}
 
 func play_pocket_copy(run: RunState, id: String) -> bool:
 	var wallet: Dictionary = run.narrative_flags.get(TicketTrade.WALLET, {})

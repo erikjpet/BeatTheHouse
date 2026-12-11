@@ -22,13 +22,17 @@ func edition_slip(item: Dictionary) -> Texture2D:
 	return editions.get(Edition.of(item))
 
 
-func print_for(item: Dictionary) -> PrintSet:
+func variant_key(item: Dictionary) -> String:
 	var series := str(item.get("series","roadside"))
 	var edition := Edition.of(item)
 	if edition == Edition.FIRST: edition = Edition.NORMAL
 	if not collections.has(series): series = "roadside"
 	if not Edition.CURRENT.has(edition): edition = Edition.ORIGINAL
-	var key := series+"/"+edition
+	return series+"/"+edition
+
+
+func print_for(item: Dictionary) -> PrintSet:
+	var key := variant_key(item)
 	if not variants.has(key): return self
 	if not _loaded.has(key):
 		_loaded[key] = load(variants[key]) as PrintSet

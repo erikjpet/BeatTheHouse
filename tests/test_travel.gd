@@ -4,6 +4,7 @@ const MAIN := preload("res://scenes/main.tscn")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const SCENARIO_SCHEMA := preload("res://scripts/core/scenario_sequence_schema.gd")
+const OFFERS := preload("res://scripts/core/character_offer_model.gd")
 const DESTINATION := "gas_station_casino"
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 
@@ -48,6 +49,8 @@ func _run() -> void:
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
 			failure = _check_roadside_map_scout(app)
+		if failure.is_empty():
+			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
 			failure = await _check_grand_casino_door_travel(app)
 		if failure.is_empty():
@@ -721,7 +724,61 @@ func _check_roadside_map_scout(app) -> String:
 	for line in scout_lines:
 		if not str(line) in app.world_map_detail_label.text:
 			return "The selected map stop omitted part of its full scout."
+	var path_query: Dictionary = app.world_route_path_query
+	var route: Dictionary = app._world_route_for_target(SCOUT_STOP)
+	app.run_state.bankroll += 1
+	app.run_state.advance_game_clock_minutes(1)
+	if not is_same(path_query, app.world_route_path_query) or app._world_route_for_target(SCOUT_STOP) != route:
+		return "Map path geometry changed with cash and clock."
 	app.close_world_map()
+	return ""
+
+
+func _check_rafi_ride(app: FoundationMain) -> String:
+	const OFFER_ID := "rafi_grand_casino_ride"
+	const TARGET := RunState.GRAND_CASINO_ARCHETYPE_ID
+	if not app.start_foundation_run("PERF-RAFI-RIDE", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		return "Could not start the offered-ride fixture."
+	var run := app.run_state
+	run.advance_game_clock_minutes(posmod(1200 - run.game_minute_of_day(), EnvironmentHours.MINUTES_PER_DAY))
+	if not app.generator.travel_environment_result(run, "bar", true).get("ok", false):
+		return "Could not install Rafi's bar."
+	run.bankroll = 200
+	run.narrative_flags["grand_casino_invite"] = true
+	run.world_map = WorldMap.unlock_nodes(run.world_map, [TARGET])
+	app.back_to_environment()
+	if not app._travel_choice(TARGET).get("enabled", false):
+		return "Could not start from an open Grand Casino route."
+	run.narrative_flags["grand_casino_invite"] = false
+	if app._travel_choice(TARGET).get("enabled", false):
+		return "The map kept its open quote after the invitation changed."
+	run.narrative_flags["grand_casino_invite"] = true
+	var bar := app.library.environment_archetype("bar")
+	var cycle := EnvironmentHours.operating_cycle_id(bar, run.game_clock_minutes)
+	run.narrative_flags[OFFERS.STATE_KEY] = {"rafi": {
+		"offer_id": OFFER_ID, "status": "available", "roll": 1, "cycle_id": cycle,
+		"visit_id": "%s#%d" % [run.current_environment.get("id"), run.environment_travel_count()],
+	}}
+	var clock := run.game_clock_minutes
+	var cash := run.bankroll
+	var rng := run.rng_state
+	if not app._review_character_offer(OFFER_ID):
+		return "The offered ride did not quote a reachable destination."
+	var popup: Dictionary = app.pending_event_choice_popup_snapshot
+	var preview: Dictionary = popup.get("route_preview", {})
+	var expected_arrival := int(preview.get("arrival_game_clock_minutes", -1))
+	if int(preview.get("fare", -1)) != 5 or expected_arrival <= clock or run.bankroll != cash or run.game_clock_minutes != clock or run.rng_state != rng:
+		return "The offered-ride preview changed live state or quoted the wrong fare."
+	app.travel_transition_force_web_runtime_for_test = true
+	var result := app._resolve_character_offer_response(OFFER_ID, popup.get("token", {}), true)
+	if not result.get("preparing", false) or not app._player_map_travel_staged or run.bankroll != cash or run.game_clock_minutes != clock:
+		return "The offered ride committed before preparing its destination."
+	var deadline := Time.get_ticks_msec() + 15000
+	while app._player_map_travel_staged and Time.get_ticks_msec() < deadline:
+		await process_frame
+	app.travel_transition_force_web_runtime_for_test = false
+	if app._player_map_travel_staged or run.current_world_node_id() != TARGET or run.bankroll != cash - 5 or run.game_clock_minutes != expected_arrival:
+		return "The offered ride failed to commit the quoted destination, fare, and clock."
 	return ""
 
 

@@ -216,6 +216,12 @@ func _check_frame_staged_autosave() -> String:
 	# zero beyond the first batch of the most recently inserted value.
 	var run := RunState.new()
 	run.start_new("CORE-STAGED-AUTOSAVE")
+	var library := ContentLibrary.new()
+	library.load(false)
+	var generator := RunGenerator.new(library)
+	generator.next_environment(run, "bar", true)
+	if not generator.travel_environment_result(run, "gas_station_casino", true).get("ok", false):
+		return "The staged autosave fixture could not store a visited room."
 	var numbers: Array = []
 	numbers.resize(RunSaveCodec.WEB_SAVE_SIGNED_ZERO_SCAN_BATCH * 2 + 1)
 	numbers.fill(31)

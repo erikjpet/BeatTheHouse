@@ -384,7 +384,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 		var errors := _last_environment_install_errors.duplicate(true)
 		if errors.is_empty():
 			errors = ["Travel destination was not installed."]
-		return {"ok": false, "errors": errors, "environment": JsonCoerceScript._copy_dict(rollback.get("environment", run_state.current_environment))}
+		return {"ok": false, "errors": errors, "environment": run_state.current_environment.duplicate(true)}
 	# Arrival belongs to the destination phase installed by this transaction.
 	# Leaving it queued lets zero-turn room commands advance the sequence before
 	# the next event/game flush, which then mistakes this trip for later pressure.
@@ -392,7 +392,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 	if not bool(arrival.get("ok", false)) and not bool(arrival.get("inactive", false)):
 		if not caller_owns_rollback:
 			_restore_travel_snapshot(run_state, rollback)
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(arrival.get("errors", [])), "environment": JsonCoerceScript._copy_dict(rollback.get("environment", run_state.current_environment))}
+		return {"ok": false, "errors": JsonCoerceScript._copy_array(arrival.get("errors", [])), "environment": run_state.current_environment.duplicate(true)}
 	return {
 		"ok": true,
 		"errors": [],
@@ -446,24 +446,11 @@ func _commit_travel_departure(_run_state: RunState, _source_id: String, _target_
 
 
 func _travel_rollback_snapshot(run_state: RunState) -> Dictionary:
-	return {
-		# Seeded scenario definitions are trusted immutable catalog projections.
-		# Own their outer map but share the authored nested payload on the success
-		# path; a rare rollback deep-copies it while restoring through from_dict().
-		"run": run_state.to_save_snapshot(false),
-		"environment": run_state.current_environment.duplicate(true),
-		"world_map": run_state.world_map.duplicate(true),
-		"room_states": run_state.grand_casino_room_states.duplicate(true),
-		"scenario_definition_cache": run_state.scenario_definition_cache_snapshot(),
-	}
+	return run_state.capture_runtime_rollback()
 
 
 func _restore_travel_snapshot(run_state: RunState, rollback: Dictionary) -> void:
-	run_state.from_dict(JsonCoerceScript._copy_dict(rollback.get("run", {})))
-	run_state.current_environment = JsonCoerceScript._copy_dict(rollback.get("environment", {}))
-	run_state.world_map = JsonCoerceScript._copy_dict(rollback.get("world_map", {}))
-	run_state.grand_casino_room_states = JsonCoerceScript._copy_dict(rollback.get("room_states", {}))
-	run_state.restore_scenario_definition_cache(JsonCoerceScript._copy_dict(rollback.get("scenario_definition_cache", {})))
+	run_state.restore_runtime_rollback(rollback)
 
 
 # Builds and assigns the next environment for a run. A prevalidated target is

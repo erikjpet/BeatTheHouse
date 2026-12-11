@@ -287,6 +287,7 @@ var person_transit_manifest_ready := false
 var person_transit_room_key := ""
 var drunk_distortion_overlay: DrunkDistortionOverlay
 var drunk_effect_mode: String = "distortion"
+var _wrapped_info_line_cache: Dictionary = {}
 var last_mouse_press_msec: int = -100000
 var last_mouse_press_position: Vector2 = Vector2(-100000.0, -100000.0)
 var info_card_visual_rect: Rect2 = Rect2()
@@ -7642,26 +7643,35 @@ func _fit_info_line(text: String, max_chars: int = OBJECT_INFO_MAX_CHARS) -> Str
 
 
 func _append_wrapped_info_lines(lines: Array, text: String, max_chars: int, max_lines: int) -> void:
+	var limit := mini(max_lines, OBJECT_INFO_MAX_LINES - lines.size())
+	if limit <= 0:
+		return
+	var key := "%d:%d:%s" % [max_chars, limit, text]
+	if not _wrapped_info_line_cache.has(key):
+		if _wrapped_info_line_cache.size() >= 256:
+			_wrapped_info_line_cache.clear()
+		_wrapped_info_line_cache[key] = _wrap_info_lines(text, max_chars, limit)
+	lines.append_array(_wrapped_info_line_cache[key])
+
+
+func _wrap_info_lines(text: String, max_chars: int, max_lines: int) -> Array[String]:
+	var lines: Array[String] = []
 	var compact := _compact_info_text(text)
 	while compact.find("  ") != -1:
 		compact = compact.replace("  ", " ")
-	if compact.is_empty() or max_lines <= 0:
-		return
-	var words := compact.split(" ", false)
 	var current := ""
-	for word in words:
-		var word_text := str(word)
-		var candidate := word_text if current.is_empty() else "%s %s" % [current, word_text]
+	for word in compact.split(" ", false):
+		var candidate := word if current.is_empty() else "%s %s" % [current, word]
 		if candidate.length() <= max_chars or current.is_empty():
 			current = _fit_info_line(candidate, max_chars)
 			continue
 		lines.append(current)
-		if lines.size() >= OBJECT_INFO_MAX_LINES or max_lines <= 1:
-			return
-		max_lines -= 1
-		current = _fit_info_line(word_text, max_chars)
-	if not current.is_empty() and lines.size() < OBJECT_INFO_MAX_LINES:
+		if lines.size() == max_lines:
+			return lines
+		current = _fit_info_line(word, max_chars)
+	if not current.is_empty():
 		lines.append(current)
+	return lines
 
 
 func _object_info_line_chars(object_type: String) -> int:

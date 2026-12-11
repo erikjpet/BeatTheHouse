@@ -36,6 +36,24 @@ const STAMP_CORNERS := {
 static var _backgrounds: Dictionary = {}
 
 
+static func _base_plate_path(type_id: String) -> String:
+	if RegionModelScript.Series.PRINTS.has(type_id):
+		return "res://assets/art/scratch_tickets/layers/%s.webp" % type_id
+	return str(BACKGROUND_PATHS.get(type_id, ""))
+
+
+static func plate_paths(type_id: String, edition: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	var path := _base_plate_path(type_id)
+	if not path.is_empty():
+		paths.append(path)
+	if edition == Edition.ALTERNATE:
+		var alternate_path := ALTERNATE_PLATE % type_id
+		if ResourceLoader.exists(alternate_path):
+			paths.append(alternate_path)
+	return paths
+
+
 # The vendor, the hand and the scratch surface use the same lazy-loaded print plate.
 static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Texture2D:
 	if edition == Edition.ALTERNATE:
@@ -46,9 +64,7 @@ static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Te
 		if alternate != null:
 			return alternate
 	if not _backgrounds.has(type_id):
-		var path := str(BACKGROUND_PATHS.get(type_id, ""))
-		if RegionModelScript.Series.PRINTS.has(type_id):
-			path = "res://assets/art/scratch_tickets/layers/%s.webp" % type_id
+		var path := _base_plate_path(type_id)
 		if not path.is_empty():
 			_backgrounds[type_id] = load(path) as Texture2D
 	return _backgrounds.get(type_id) as Texture2D

@@ -247,19 +247,29 @@ static func world_map_node_should_render(host: Variant, node: Dictionary, is_cur
 	return state == host.WorldMapScript.STATE_VISITED
 
 
-static func world_route_for_target(host: Variant, target_id: String, path_query: Dictionary = {}) -> Dictionary:
-	var cache_key = host._travel_base_cache_key()
-	if host.world_route_cache_key != cache_key:
-		host.world_route_cache_key = cache_key
+static func _world_route_path_query(host: Variant, source_id: String) -> Dictionary:
+	var map: Dictionary = host.run_state.world_map if host.run_state != null else {}
+	var revision := int(map.get("revision", 0))
+	var map_changed: bool = not is_same(host.world_route_cache_map, map) and (not map.is_empty() or not host.world_route_cache_map.is_empty())
+	if host.world_route_cache_library != host.library or map_changed \
+			or host.world_route_cache_revision != revision or host.world_route_path_query.get("source_node_id", "") != source_id:
+		host.world_route_cache_map = map
+		host.world_route_cache_library = host.library
+		host.world_route_cache_revision = revision
 		host.world_route_cache = {}
+		host.world_route_path_query = host.WorldMapScript.prepare_path_query(map, source_id, true) if not map.is_empty() else {}
+	return host.world_route_path_query
+
+
+static func world_route_for_target(host: Variant, target_id: String) -> Dictionary:
+	var has_map: bool = host.run_state != null and host.generator != null and host.run_state.has_world_map()
+	var source_id: String = host.run_state.current_world_node_id() if has_map else ""
+	var path_query := _world_route_path_query(host, source_id)
 	if host.world_route_cache.has(target_id):
-		var cached_route: Dictionary = host.world_route_cache.get(target_id, {})
+		var cached_route: Dictionary = host.world_route_cache[target_id]
 		return cached_route.duplicate(true)
-	var route = {}
-	if host.run_state != null and host.generator != null and host.run_state.has_world_map():
-		route = host.generator.world_route_for_target_prepared(host.run_state, target_id, path_query) if not path_query.is_empty() else host.generator.world_route_for_target(host.run_state, target_id)
-	else:
-		route = host.library.route(target_id) if host.library != null else {}
+	var route: Dictionary = host.generator.world_route_for_target_prepared(host.run_state, target_id, path_query) \
+		if has_map else host.library.route(target_id) if host.library != null else {}
 	host.world_route_cache[target_id] = route.duplicate(true)
 	return route
 
@@ -591,6 +601,13 @@ static func travel_base_cache_key(host: Variant) -> String:
 	var map_node_count: int = (map_nodes_value as Array).size() if typeof(map_nodes_value) == TYPE_ARRAY else 0
 	var map_revision: int = int(host.run_state.world_map.get("revision", 0)) if has_map else 0
 	var closing_status: Dictionary = host.run_state.closing_time_state
+	var flags: Dictionary = host.run_state.narrative_flags
+	# Authored invitations and Rook's discount can change in place. Keep
+	# availability distinct from path geometry and unrelated flag payloads.
+	var access_stamp := "%d:%s:%s:%s:%d" % [
+		flags.size(), str(flags.get("underground_tip")), str(flags.get("grand_casino_invite")),
+		str(flags.get("crew_rook_ride_active")), int(flags.get("crew_rook_ride_discount_percent", 0)),
+	]
 	var tutorial_route_stage := ""
 	if host.run_state.is_tutorial_run():
 		tutorial_route_stage = "%s:%s:%s" % [
@@ -613,7 +630,7 @@ static func travel_base_cache_key(host: Variant) -> String:
 				str(physical.get("cargo_state", "")),
 				str(physical.get("cargo_node_id", "")),
 			]
-	return "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%d|%s|%d|%s|%s|%s" % [
+	return "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%d|%s|%d|%d|%s|%d|%s|%s|%s" % [
 		host.current_screen,
 		host.run_state.seed_text,
 		str(host.run_state.current_environment.get("id", "")),
@@ -626,12 +643,12 @@ static func travel_base_cache_key(host: Variant) -> String:
 		host.run_state.suspicion_level(),
 		host.run_state.current_travel_lock_remaining(),
 		host.run_state.unlocked_travel.size(),
-		host.run_state.narrative_flags.size(),
+		access_stamp,
 		host.run_state.inventory.size(),
 		hash(host.run_state.inventory),
 		str(host.run_state.current_environment.get("travel_lock_remaining", "")),
 		int(host.run_state.current_environment.get("turns", 0)),
-		host.run_state.game_minute_of_day(),
+		host.run_state.game_clock_minutes,
 		str(closing_status.get("phase", "")),
 		int(closing_status.get("grace_actions_remaining", 0)),
 		tutorial_route_stage,
@@ -645,7 +662,9 @@ static func invalidate_travel_view_cache(host: Variant) -> void:
 	host.travel_target_ids_cache = []
 	host.travel_choice_cache_key = ""
 	host.travel_choice_cache = []
-	host.world_route_cache_key = ""
+	host.world_route_cache_revision = -1
+	host.world_route_cache_map = {}
+	host.world_route_path_query = {}
 	host.world_route_cache = {}
 	host.world_map_snapshot_cache_key = ""
 	host.world_map_snapshot_cache = {}
@@ -659,12 +678,12 @@ static func enabled_world_route_ids(host: Variant, source_id: String) -> Array:
 	var clean_source_id = source_id.strip_edges()
 	if clean_source_id.is_empty():
 		clean_source_id = host.run_state.current_world_node_id()
-	var path_query: Dictionary = host.WorldMapScript.prepare_path_query(host.run_state.world_map, clean_source_id, true)
+	var path_query := _world_route_path_query(host, clean_source_id)
 	for target_id_value in host.WorldMapScript.visible_node_ids(host.run_state.world_map):
 		var target_id = str(target_id_value)
 		if target_id == clean_source_id or not host.WorldMapScript.prepared_has_path(path_query, target_id):
 			continue
-		var route = host._world_route_for_target(target_id, path_query)
+		var route = host._world_route_for_target(target_id)
 		if route.is_empty():
 			continue
 		var archetype = host._environment_archetype(target_id)

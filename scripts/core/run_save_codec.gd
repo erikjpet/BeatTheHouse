@@ -98,36 +98,87 @@ static func encode(runtime_state: Dictionary) -> Dictionary:
 
 
 static func begin_snapshot_encoding(snapshot: Dictionary) -> Dictionary:
+	var encoded := {}
 	return {
-		"snapshot": snapshot,
-		"keys": snapshot.keys(),
-		"cursor": 0,
-		"encoded": {},
+		"pending": [_encoding_container(snapshot, encoded)],
+		"encoded": encoded,
 		"registry": {},
 		"fingerprints": {},
 	}
 
 
-# Web polling yields between save roots and compacts the finished registry on
-# its own frame. An explicit durability boundary can drain the same work.
+static func _encoding_container(source: Variant, target: Variant, split: bool = false, seeded: bool = false) -> Dictionary:
+	return {
+		"source": source,
+		"target": target,
+		"keys": source.keys() if source is Dictionary else [],
+		"count": source.size(),
+		"cursor": 0,
+		"split": split,
+		"seeded": seeded,
+	}
+
+
+# Keep native codec ordering when a Web frame stops halfway through a world
+# map or a set of seeded definitions. Each stored room keeps its normal exact
+# environment-reference encoding and immutable projection.
 static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> Dictionary:
-	var snapshot: Dictionary = job["snapshot"]
-	var keys: Array = job["keys"]
-	var encoded: Dictionary = job["encoded"]
+	var pending: Array = job["pending"]
 	var registry: Dictionary = job["registry"]
 	var fingerprints: Dictionary = job["fingerprints"]
-	var cursor: int = job["cursor"]
-	if cursor == keys.size():
-		return _finish_encoding(encoded, registry)
 	var started := Time.get_ticks_usec()
-	while cursor < keys.size():
-		var key: Variant = keys[cursor]
-		encoded[key] = _encode_dictionary_child(snapshot, key, registry, fingerprints, false)
-		cursor += 1
+	while not pending.is_empty():
+		var frame: Dictionary = pending.back()
+		var cursor := int(frame["cursor"])
+		if cursor == int(frame["count"]):
+			pending.pop_back()
+			continue
+		var source: Variant = frame["source"]
+		var key: Variant = frame["keys"][cursor] if source is Dictionary else cursor
+		var value: Variant = source[key]
+		var encoded: Variant
+		var split: bool = bool(frame["split"]) or (pending.size() == 1 and key in ["world_map", "town_state", "grand_casino_room_states"])
+		var seeded: bool = source is Dictionary and key == SEEDED_SCENARIO_DEFINITIONS_KEY and value is Dictionary
+		if bool(frame["seeded"]):
+			encoded = _encode_seeded_scenario_definition(value)
+		elif seeded and split:
+			encoded = {}
+			pending.append(_encoding_container(value, encoded, true, true))
+		elif split and value is Dictionary and not _looks_like_environment(value) and not _uses_exact_integer_encoding(source, key):
+			encoded = {}
+			pending.append(_encoding_container(value, encoded, true))
+		elif split and value is Array and not _uses_exact_integer_encoding(source, key):
+			encoded = []
+			pending.append(_encoding_container(value, encoded, true))
+		else:
+			encoded = _encode_dictionary_child(source, key, registry, fingerprints, false) if source is Dictionary \
+				else _encode_value(value, registry, fingerprints, false)
+		var target: Variant = frame["target"]
+		if target is Dictionary:
+			target[key] = encoded
+		else:
+			target.append(encoded)
+		frame["cursor"] = cursor + 1
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
-			break
-	job["cursor"] = cursor
-	return _finish_encoding(encoded, registry) if drain else {}
+			return {}
+	if not job.has("registry_refs"):
+		job["registry_refs"] = registry.keys()
+		job["registry_cursor"] = 0
+		job["registry_bases"] = {}
+		if not drain:
+			return {}
+	var refs: Array = job["registry_refs"]
+	var registry_cursor := int(job["registry_cursor"])
+	while registry_cursor < refs.size():
+		_compact_environment_registry_entry(registry, refs[registry_cursor], job["registry_bases"])
+		registry_cursor += 1
+		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+			job["registry_cursor"] = registry_cursor
+			return {}
+	var result: Dictionary = job["encoded"]
+	result[CODEC_KEY] = CODEC_VERSION
+	result[REGISTRY_KEY] = registry
+	return result
 
 
 static func _finish_encoding(encoded: Dictionary, registry: Dictionary) -> Dictionary:
@@ -194,26 +245,30 @@ static func _decode_town_in_steps(value: Variant, registry: Dictionary, decoded_
 static func _compact_environment_registry_deltas(registry: Dictionary) -> void:
 	var previous_by_identity: Dictionary = {}
 	for ref_value in registry.keys():
-		var ref := str(ref_value)
-		var environment_value: Variant = registry.get(ref_value)
-		if typeof(environment_value) != TYPE_DICTIONARY:
-			continue
-		var environment: Dictionary = environment_value
-		var identity := str(environment.get("id", "")).strip_edges()
-		if identity.is_empty() or not previous_by_identity.has(identity):
-			previous_by_identity[identity] = ref
-			continue
-		var base_ref := str(previous_by_identity.get(identity, ""))
-		var base_value: Variant = registry.get(base_ref)
-		if typeof(base_value) != TYPE_DICTIONARY:
-			continue
-		var patch: Variant = _dictionary_patch(environment, base_value)
-		if patch == null:
-			registry[ref_value] = {ENVIRONMENT_BASE_REF_KEY: base_ref}
-			continue
-		var delta := {ENVIRONMENT_BASE_REF_KEY: base_ref, SCENARIO_DEFINITION_PATCH_KEY: patch}
-		if JSON.stringify(delta).length() < JSON.stringify(environment).length():
-			registry[ref_value] = delta
+		_compact_environment_registry_entry(registry, ref_value, previous_by_identity)
+
+
+static func _compact_environment_registry_entry(registry: Dictionary, ref_value: Variant, previous_by_identity: Dictionary) -> void:
+	var ref := str(ref_value)
+	var environment_value: Variant = registry.get(ref_value)
+	if typeof(environment_value) != TYPE_DICTIONARY:
+		return
+	var environment: Dictionary = environment_value
+	var identity := str(environment.get("id", "")).strip_edges()
+	if identity.is_empty() or not previous_by_identity.has(identity):
+		previous_by_identity[identity] = ref
+		return
+	var base_ref := str(previous_by_identity.get(identity, ""))
+	var base_value: Variant = registry.get(base_ref)
+	if typeof(base_value) != TYPE_DICTIONARY:
+		return
+	var patch: Variant = _dictionary_patch(environment, base_value)
+	if patch == null:
+		registry[ref_value] = {ENVIRONMENT_BASE_REF_KEY: base_ref}
+		return
+	var delta := {ENVIRONMENT_BASE_REF_KEY: base_ref, SCENARIO_DEFINITION_PATCH_KEY: patch}
+	if JSON.stringify(delta).length() < JSON.stringify(environment).length():
+		registry[ref_value] = delta
 
 
 static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionary:
@@ -572,10 +627,17 @@ static func _encode_dictionary_child(source: Dictionary, key_value: Variant, reg
 	var child: Variant = source[key_value]
 	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
 		return _encode_seeded_scenario_definitions(child)
-	var crew_encounters := key == "encounters" and source.has("recruitment_schema_version")
-	if key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY or crew_encounters:
+	if _uses_exact_integer_encoding(source, key):
 		return _encode_exact_integers(child)
 	return _encode_value(child, registry, fingerprints, inside_environment)
+
+
+static func _uses_exact_integer_encoding(source: Variant, key_value: Variant) -> bool:
+	if source is not Dictionary:
+		return false
+	var key := str(key_value)
+	var crew_encounters: bool = key == "encounters" and source.has("recruitment_schema_version")
+	return key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY or crew_encounters
 
 
 static func _owned_encoded_leaf(value: Variant) -> Variant:
@@ -697,27 +759,24 @@ static func _restore_exact_integer_markers(value: Variant) -> Variant:
 
 static func _encode_seeded_scenario_definitions(source: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	for node_id_value in source.keys():
-		var node_id := str(node_id_value)
-		var definition_value: Variant = source.get(node_id_value)
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			result[node_id_value] = _owned_encoded_leaf(definition_value)
-			continue
-		var definition: Dictionary = definition_value
-		var scenario_id := str(definition.get("id", "")).strip_edges()
-		var catalog_definition := _catalog_scenario_definition(scenario_id)
-		if scenario_id.is_empty() or catalog_definition.is_empty():
-			result[node_id_value] = _encode_exact_integers(definition)
-			continue
-		var entry := {SCENARIO_DEFINITION_REF_KEY: scenario_id}
-		var patch: Variant = _dictionary_patch(definition, catalog_definition)
-		if patch != null:
-			# Sequence signatures are type-sensitive. JSON otherwise turns integers
-			# inside a compact delta into floats and invalidates the definition only
-			# after a later room attempts to mount it.
-			entry[SCENARIO_DEFINITION_PATCH_KEY] = _encode_exact_integers(patch)
-		result[node_id_value] = entry
+	for node_id in source:
+		result[node_id] = _encode_seeded_scenario_definition(source[node_id])
 	return result
+
+
+static func _encode_seeded_scenario_definition(definition: Variant) -> Variant:
+	if definition is not Dictionary:
+		return _owned_encoded_leaf(definition)
+	var scenario_id := str(definition.get("id", "")).strip_edges()
+	var catalog_definition := _catalog_scenario_definition(scenario_id)
+	if scenario_id.is_empty() or catalog_definition.is_empty():
+		return _encode_exact_integers(definition)
+	var entry := {SCENARIO_DEFINITION_REF_KEY: scenario_id}
+	var patch: Variant = _dictionary_patch(definition, catalog_definition)
+	if patch != null:
+		# Exact integers preserve type-sensitive sequence signatures after JSON round-trip.
+		entry[SCENARIO_DEFINITION_PATCH_KEY] = _encode_exact_integers(patch)
+	return entry
 
 
 static func _decode_seeded_scenario_definition(entry: Dictionary) -> Dictionary:
