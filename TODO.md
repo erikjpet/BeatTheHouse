@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Confirm which Town Map, Dive Bar, and Living Gas Station elements to keep from Luke’s first delivery, then prototype the selected artwork and effects in the live game.
+
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.
 
 - [x] Make the 3D Web game start reliably and restore a saved run after refreshing the same tab.
