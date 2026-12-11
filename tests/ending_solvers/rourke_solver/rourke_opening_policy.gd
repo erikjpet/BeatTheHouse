@@ -9,6 +9,8 @@ var visits: Dictionary = {}
 var last_node := ""
 var map_rejections: Dictionary = {}
 var map_overview_rejections := -1
+var pending_map_marker := ""
+var retried_map_marker := false
 var funding_scanned: Dictionary = {}
 var chips_prepared := false
 var funding_target := 0
@@ -41,6 +43,8 @@ func decide(view: Dictionary) -> String:
 	if bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)):
 		return "wait 16"
 	var screen_name := str(screen.get("screen", ""))
+	if not bool(screen.get("world_map_overlay_visible", false)):
+		pending_map_marker = ""
 	if bool(screen.get("world_map_overlay_visible", false)):
 		if clearing_result:
 			var close := map_close(view)
@@ -169,7 +173,16 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		return ""
 	var target := str(best.get("id", ""))
 	if target != selected:
+		# A visible marker can share a hit area with a nearby stop. Accept the
+		# click only once the next public observation shows the intended stop.
+		if pending_map_marker == target and retried_map_marker:
+			map_rejections[target] = true
+			pending_map_marker = ""
+			return "wait 8"
+		retried_map_marker = pending_map_marker == target
+		pending_map_marker = target
 		return "click_map " + target
+	pending_map_marker = ""
 	if not best.has("travel_enabled") or cash < 0:
 		return "wait 16"
 	var cost := int(best.get("cost", 0))
