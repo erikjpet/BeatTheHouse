@@ -35,6 +35,10 @@ ALLOWED_SUFFIXES = (
     ".wav", ".webp", ".xml",
 )
 SENSITIVE_FRAGMENTS = ("credential", "private_key", "secret", "token_dump")
+RUNTIME_SHADER_INCLUDES = {
+    "scripts/ui/city/city_surface.gdshaderinc",
+    "scripts/ui/city/route_width.gdshaderinc",
+}
 
 
 def u32(data: bytes, offset: int) -> int:
@@ -119,7 +123,7 @@ def audit(entries: list[dict]) -> list[str]:
         if any(fragment in lowered for fragment in SENSITIVE_FRAGMENTS):
             failures.append(f"sensitive-looking resource: {path}")
             continue
-        if not lowered.endswith(ALLOWED_SUFFIXES):
+        if not lowered.endswith(ALLOWED_SUFFIXES) and path not in RUNTIME_SHADER_INCLUDES:
             failures.append(f"unexpected file type: {path}")
     return failures
 
