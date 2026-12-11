@@ -15798,7 +15798,8 @@ func _render_run_report() -> void:
 		var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
 		var prize_only := victory_prize_intro_run_id == run_state.get_instance_id()
 		var reward: Dictionary = run_report_model.meta_reward
-		if prize_only and not reward.has("prize"):
+		# Keep the recorded payout on the table when the Home award is commemorative.
+		if RunState.is_night_bus_victory(run_state.run_status, run_state.narrative_flags) or (prize_only and not reward.has("prize")):
 			reward = _victory_prize_from_run(route)
 		victory_checkout.present(run_state.get_instance_id(), route,
 			reward, run_report_model.bag_reward.get("choices", []), run_report_model.take_home_item_reward.get("choices", []),
@@ -24619,8 +24620,7 @@ func _clear_terminal_interaction_state() -> void:
 func _route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if run_state == null or run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return false
-	# The Night Bus runs can complete these endings with no Home keepsake claim.
-	# Let their prize presentation own the live handoff to the recap as well.
+	# Keep the live prize reveal for endings that lead directly to the recap.
 	var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
 	if not restoring and current_screen != SCREEN_VICTORY and not _crt_practice_active() and not dev_game_test_mode \
 			and not run_state.meta_collection_enabled_for_run() \

@@ -7007,12 +7007,26 @@ func excludes_profile_stats() -> bool:
 
 
 func meta_collection_enabled_for_run() -> bool:
-	var mode := str(challenge_config.get("mode", "standard")).strip_edges().to_lower()
+	return meta_collection_enabled_for_state(challenge_config, run_status, narrative_flags)
+
+
+static func meta_collection_enabled_for_state(config: Dictionary, status: String, flags: Dictionary) -> bool:
+	var mode := str(config.get("mode", "standard")).strip_edges().to_lower()
 	if mode != "standard":
 		return false
-	if not challenge_completion_flag().is_empty():
+	if not str(config.get("completion_flag", "")).strip_edges().is_empty():
 		return false
-	return bool(challenge_modifiers().get("meta_collection_enabled", false))
+	var modifiers := JsonCoerceScript._copy_dict(config.get("modifiers", {}))
+	if bool(modifiers.get("meta_collection_enabled", false)):
+		return true
+	# Night Bus starts skip the Home loadout and join the collection at cashout.
+	return is_night_bus_victory(status, flags)
+
+
+static func is_night_bus_victory(status: String, flags: Dictionary) -> bool:
+	return status == RUN_STATUS_ENDED and bool(flags.get("demo_victory", false)) \
+		and not str(flags.get("environment_real_run_start", "")).is_empty() \
+		and str(flags.get("demo_victory_route", "")) in [GRAND_CASINO_HIGH_ROLLER_EVENT_ID, GRAND_CASINO_SHOWDOWN_ROUTE]
 
 
 func grand_casino_prestige_status() -> Dictionary:
