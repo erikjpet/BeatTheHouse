@@ -9964,8 +9964,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	route["departed_game_clock_minutes"] = departed_game_clock_minutes
 	previous_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
 	travel_run.current_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
-	var clock_result := travel_run.advance_game_clock_minutes(travel_minutes)
-	if not bool(clock_result.get("ok", false)):
+	var expected_home_node_id := str(choice_data.get("expected_active_home_node_id", "")).strip_edges()
+	# Midnight rebuilds the departing room's membership. Ordinary native trips
+	# already own an unpublished candidate, so run that boundary before the
+	# worker builds the destination. Offered rides still validate on arrival
+	# time before submitting their transaction.
+	var defer_midnight_clock := detached_install and not web_atomic_travel \
+		and expected_home_node_id.is_empty() and expected_offer_target_id.is_empty() \
+		and travel_run.game_minute_of_day() + travel_minutes >= EnvironmentHours.MINUTES_PER_DAY
+	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(travel_minutes)
+	if not defer_midnight_clock and not bool(clock_result.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
 			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		var clock_errors := JsonCoerceScript._copy_array(clock_result.get("errors", []))
@@ -9974,7 +9982,6 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_show_message(clock_error)
 			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [clock_error]}
-	var expected_home_node_id := str(choice_data.get("expected_active_home_node_id", "")).strip_edges()
 	if not expected_home_node_id.is_empty() and not _character_offer_home_matches(travel_run, expected_home_node_id):
 		if not caller_owns_lifecycle_rollback:
 			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
@@ -9988,7 +9995,8 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			if not caller_owns_lifecycle_rollback:
 				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered destination will not be available on arrival."]}
-	route["arrived_game_clock_minutes"] = maxi(departed_game_clock_minutes, travel_run.game_clock_minutes)
+	if not defer_midnight_clock:
+		route["arrived_game_clock_minutes"] = maxi(departed_game_clock_minutes, travel_run.game_clock_minutes)
 	if perf_corner_store_timing:
 		perf_corner_store_stages["route_clock_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
@@ -10015,7 +10023,9 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_player_map_travel_staged = true
 			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback, local_casino_room_move, offered_ride)
 			return {"ok": true, "preparing": true}
-		var prepare := _prepare_native_travel_with_modules.bind(generator, travel_run, target_id, local_casino_room_move)
+		var worker_clock_minutes := travel_minutes if defer_midnight_clock else 0
+		var prepare := _prepare_native_travel_with_modules.bind(generator, travel_run, target_id,
+			local_casino_room_move, route, worker_clock_minutes)
 		_player_map_travel_thread = Thread.new()
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
@@ -10024,6 +10034,14 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
 		_player_map_travel_thread = null
+		var clock_failure := _prepare_native_travel_clock(travel_run, route, worker_clock_minutes)
+		if not clock_failure.is_empty():
+			if not caller_owns_lifecycle_rollback:
+				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			if present_failure:
+				_show_message(str(clock_failure["errors"][0]))
+				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			return clock_failure
 		var fallback := generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
 			if local_casino_room_move else generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
 		if bool(fallback.get("ok", false)):
@@ -10073,7 +10091,23 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	return paths
 
 
-func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candidate: RunState, target_id: String, local_move: bool) -> Dictionary:
+func _prepare_native_travel_clock(candidate: RunState, route: Dictionary, minutes: int) -> Dictionary:
+	if minutes <= 0:
+		return {}
+	var clock_result := candidate.advance_game_clock_minutes(minutes)
+	if not bool(clock_result.get("ok", false)):
+		var errors := JsonCoerceScript._copy_array(clock_result.get("errors", []))
+		var reason := str(errors[0]) if not errors.is_empty() else "Travel time could not advance safely."
+		return {"ok": false, "clock_failed": true, "errors": [reason]}
+	route["arrived_game_clock_minutes"] = maxi(int(route["departed_game_clock_minutes"]), candidate.game_clock_minutes)
+	return {}
+
+
+func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candidate: RunState, target_id: String,
+		local_move: bool, route: Dictionary, worker_clock_minutes: int) -> Dictionary:
+	var clock_failure := _prepare_native_travel_clock(candidate, route, worker_clock_minutes)
+	if not clock_failure.is_empty():
+		return clock_failure
 	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id) if local_move \
 		else travel_generator.prepare_player_world_travel(candidate, target_id)
 	if not bool(result.get("ok", false)):
@@ -10136,7 +10170,8 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 		for path: String in scripts:
 			_cache_game_module_script(path, scripts[path])
 		run_state.publish_world_travel_candidate(candidate)
-	var result: Dictionary = finish.call(install_result)
+	# A clock rejection never reached destination installation or its retry path.
+	var result: Dictionary = install_result if bool(install_result.get("clock_failed", false)) else finish.call(install_result)
 	if not bool(result.get("ok", false)):
 		_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		_cancel_quoted_map_departure()
