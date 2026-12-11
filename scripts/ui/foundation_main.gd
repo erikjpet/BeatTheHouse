@@ -759,6 +759,7 @@ var world_map_overlay: Control
 var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
+var city_destinations_menu: MenuButton
 var city_view_menu: MenuButton
 var city_overview_button: Button
 var world_map_title_label: Label
@@ -4414,6 +4415,8 @@ func _world_map_focus_controls() -> Array[Control]:
 	if world_map_overlay_controller == null or not world_map_overlay_controller.has_method("focus_controls"):
 		return controls
 	if is_instance_valid(city_view_menu) and city_view_menu.is_visible_in_tree():
+		if not city_destinations_menu.disabled:
+			controls.append(city_destinations_menu)
 		controls.append(city_overview_button)
 		controls.append(city_view_menu)
 	for value in world_map_overlay_controller.call("focus_controls"):
@@ -12374,6 +12377,14 @@ func _build_world_map_overlay() -> void:
 	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_set_control_font_color(world_map_title_label, VisualStyle.YELLOW)
 	header.add_child(world_map_title_label)
+	city_destinations_menu = MenuButton.new()
+	city_destinations_menu.flat = false
+	city_destinations_menu.focus_mode = Control.FOCUS_ALL
+	city_destinations_menu.add_theme_color_override("font_color", Color("#ffcf81"))
+	city_destinations_menu.tooltip_text = "Select a reachable stop to preview its route"
+	header.add_child(city_destinations_menu)
+	city_destinations_menu.get_popup().index_pressed.connect(func(index: int):
+		select_world_map_node(str(city_destinations_menu.get_popup().get_item_metadata(index))))
 	city_overview_button = _button("All stops", func():
 		_clear_world_map_selection()
 		world_map_nodes_layer.show_all_stops())
@@ -25974,6 +25985,25 @@ func _clear_selected_lender_hook() -> void:
 	selected_lender_hook_label = ""
 
 
+func _sync_city_destinations(snapshot: Dictionary) -> void:
+	city_destinations_menu.visible = snapshot.has("city_seed")
+	if not city_destinations_menu.visible:
+		return
+	var menu := city_destinations_menu.get_popup()
+	menu.clear()
+	for node: Dictionary in snapshot.get("nodes", []):
+		if node.get("id", "") == snapshot.get("current_node_id", "") or not node.get("travel_enabled", false):
+			continue
+		var index := menu.item_count
+		var label := str(node.get("label", node.get("display_name", node.id)))
+		var method := str(node.get("travel_method", ""))
+		menu.add_radio_check_item(label if method.is_empty() else "%s   ·   %s" % [label, method])
+		menu.set_item_metadata(index, node.id)
+		menu.set_item_checked(index, node.id == snapshot.get("selected_node_id", ""))
+	city_destinations_menu.text = "Destinations (%d)" % menu.item_count
+	city_destinations_menu.disabled = menu.item_count == 0
+
+
 func _refresh_world_map_overlay() -> void:
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
@@ -25985,6 +26015,7 @@ func _refresh_world_map_overlay() -> void:
 		selected_travel_label = ""
 		world_map_snapshot_cache_key = ""
 		snapshot = _world_map_snapshot()
+	_sync_city_destinations(snapshot)
 	city_view_menu.visible = snapshot.has("city_seed")
 	city_overview_button.visible = city_view_menu.visible
 	world_map_overlay_controller.sync_canvas_snapshot(snapshot, world_map_snapshot_cache_key)

@@ -631,8 +631,17 @@ func _check_roadside_map_scout(app) -> String:
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-2", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		return "Could not start the Roadside Map run."
 	app.run_state.add_item("roadside_map")
-	if not app.open_world_map() or not app.select_world_map_node(SCOUT_STOP) or not app.world_map_detail_label.is_visible_in_tree():
-		return "The revealed destination must open its map details."
+	if not app.open_world_map():
+		return "Could not open the city to choose a destination."
+	var menu: PopupMenu = app.city_destinations_menu.get_popup()
+	var listed: Array = []
+	for i in menu.item_count:
+		listed.append(menu.get_item_metadata(i))
+	if listed != app.world_map_nodes_layer.snapshot.travel_enabled_node_ids or not listed.has(SCOUT_STOP):
+		return "The destinations menu must offer the currently reachable stops."
+	menu.index_pressed.emit(listed.find(SCOUT_STOP))
+	if app.selected_world_map_node_id != SCOUT_STOP or not app.world_map_detail_label.is_visible_in_tree() or not app._pending_player_map_travel.is_empty():
+		return "Choosing a destination must preview it and wait for Travel confirmation."
 	var scout: Dictionary = app._travel_choice(SCOUT_STOP).get("preview", {})
 	var scout_lines: Array = scout.get("lines", [])
 	if scout.get("level", "") != "full" or scout_lines.size() < 2:

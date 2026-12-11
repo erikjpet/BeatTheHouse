@@ -2,6 +2,7 @@ extends MeshInstance3D
 
 const NEON := preload("res://scripts/ui/city/neon_route.gdshader")
 const OCCLUDED := preload("res://scripts/ui/city/neon_route_occluded.gdshader")
+const OPTION_HALF_WIDTH := 8.5
 var path := Curve3D.new()
 var ends := PackedFloat32Array()
 var modes := PackedStringArray()
@@ -21,23 +22,26 @@ func _init() -> void:
 	occluded.render_priority = 2
 	neon.next_pass = occluded
 	material_override = neon
+	extra_cull_margin = 20.0
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var amber := ShaderMaterial.new()
 	amber.shader = NEON
 	amber.render_priority = -4
-	amber.set_shader_parameter("line_color",Color("#ed9c3e"))
-	amber.set_shader_parameter("core_color",Color("#ffdb94"))
-	amber.set_shader_parameter("strength",0.82)
+	amber.set_shader_parameter("line_color",Color("#ffac32"))
+	amber.set_shader_parameter("core_color",Color("#ffedaf"))
+	amber.set_shader_parameter("half_width_px", OPTION_HALF_WIDTH)
 	amber.set_shader_parameter("motion",0.0)
 	var haze := ShaderMaterial.new()
 	haze.shader = OCCLUDED
 	haze.render_priority = -3
-	haze.set_shader_parameter("line_color",Color("#f8bd65"))
-	haze.set_shader_parameter("strength",0.57)
+	haze.set_shader_parameter("line_color",Color("#ffc160"))
+	haze.set_shader_parameter("strength", 0.60)
+	haze.set_shader_parameter("half_width_px", OPTION_HALF_WIDTH)
 	haze.set_shader_parameter("motion",0.0)
 	amber.next_pass = haze
 	previews.material_override = amber
+	previews.extra_cull_margin = extra_cull_margin
 	previews.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(previews)
 
@@ -75,7 +79,7 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 		return
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_strip(strip,points,3.0)
+	_add_strip(strip,points)
 	mesh = strip.commit()
 	_place_street_names()
 
@@ -120,11 +124,11 @@ func set_previews(routes: Array, selected: Array) -> void:
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
 			while not adjacent[endpoint].is_empty():
-				_add_strip(strip,_take_chain(adjacent,endpoint),2.15)
+				_add_strip(strip,_take_chain(adjacent,endpoint))
 	# Closed rings can have no endpoints.
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
-			_add_strip(strip,_take_chain(adjacent,endpoint),2.15)
+			_add_strip(strip,_take_chain(adjacent,endpoint))
 	previews.mesh = strip.commit()
 
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
@@ -140,27 +144,26 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 			break
 	return points
 
-func _add_strip(strip: SurfaceTool,points: PackedVector3Array,width: float) -> void:
+func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
+	# Both banks share a centerline vertex. The shader projects the two street
+	# bearings before joining the banks, so bends stay closed at any camera pitch.
 	var length := 0.0
-	var previous_side := Vector3.ZERO
+	var previous_bearings := Vector2.ZERO
 	for i in points.size():
 		var point := points[i]
-		var before := points[maxi(0,i-1)]
-		var after := points[mini(i+1,points.size()-1)]
-		var incoming := (point-before).normalized() if i>0 else (after-point).normalized()
-		var outgoing := (after-point).normalized() if i+1<points.size() else incoming
-		var side := (incoming+outgoing).cross(Vector3.UP).normalized()
-		if side.is_zero_approx():
-			side = outgoing.cross(Vector3.UP)
-		side *= width / maxf(0.55,absf(side.dot(outgoing.cross(Vector3.UP))))
+		var before := points[maxi(0, i-1)]
+		var after := points[mini(i+1, points.size()-1)]
+		var incoming := point-before if i>0 else after-point
+		var outgoing := after-point if i+1<points.size() else incoming
+		var bearings := Vector2(atan2(incoming.z, incoming.x), atan2(outgoing.z, outgoing.x))
 		if i>0:
-			var end := length+point.distance_to(before)
+			var end := length + point.distance_to(before)
 			for corner: int in [0,1,2,2,1,3]:
-				var sign_value := -1.0 if corner%2==0 else 1.0
-				strip.set_uv(Vector2(sign_value,length if corner<2 else end))
-				strip.add_vertex(before+previous_side*sign_value if corner<2 else point+side*sign_value)
-			length=end
-		previous_side=side
+				strip.set_uv(Vector2(-1.0 if corner%2==0 else 1.0, length if corner<2 else end))
+				strip.set_uv2(previous_bearings if corner<2 else bearings)
+				strip.add_vertex(before if corner<2 else point)
+			length = end
+		previous_bearings = bearings
 
 func _place_street_names() -> void:
 	var start := 0.0

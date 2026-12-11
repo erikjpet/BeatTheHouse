@@ -5,23 +5,17 @@ var walk_head: MeshInstance3D
 var mode := ""
 
 func _ready() -> void:
-	# A thin locator keeps the traveler readable between towers without lifting
-	# the vehicle or its route above the street.
+	# Keep the person or vehicle visible inside a mint locator as the camera
+	# follows the street. Only the locator can shine through foreground towers.
 	var locator := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 3.2
-	ring.outer_radius = 3.56
-	ring.rings = 32
-	ring.ring_segments = 5
-	var light := StandardMaterial3D.new()
-	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	light.no_depth_test = true
+	var light := ShaderMaterial.new()
+	light.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
 	light.render_priority = 5
-	light.albedo_color = Color("#a2fff3", .84)
-	ring.material = light
-	locator.mesh = ring
-	locator.position.y = .27
+	locator.mesh = QuadMesh.new()
+	locator.material_override = light
+	locator.extra_cull_margin = 20.0
+	locator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	locator.position.y = 1.1
 	add_child(locator)
 	for kind in ["walk","taxi","bus","night_cab"]:
 		var body := Node3D.new()

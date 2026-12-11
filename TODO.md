@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Make travel routes prominent across zoom levels and clearly identify the player and reachable stops.
+
 - [x] Cool daytime streets and shadows and give the city ground textures appropriate to its use.
 
 - [x] Tie the city palette to the run clock at every zoom level, including travel through dawn and dusk.

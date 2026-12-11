@@ -568,23 +568,8 @@ func _draw_nodes() -> void:
 		if is_current:
 			color = Color("#5df2a2", 1.0)
 			fill = Color("#173927", 0.98)
-		if node_id == selected_id:
-			draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
+		_draw_stop_marker(pos, node, is_current, node_id == selected_id, color, fill, alpha)
 		if is_current:
-			_draw_current_node_ring(pos, radius)
-		draw_circle(pos, radius, fill)
-		draw_circle(pos, radius, color, false, 2.0)
-		if travel_enabled and not is_current:
-			draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
-		var texture := _texture_for_node(node)
-		if texture != null:
-			var icon_rect := Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE)
-			var tint := Color(1.0, 1.0, 1.0, 1.0 if is_current or travel_enabled else alpha)
-			draw_texture_rect(texture, icon_rect, false, tint)
-		else:
-			draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
-		if is_current:
-			_draw_current_node_pin(pos)
 			if allows_node_title(node_id):
 				_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
 		elif (travel_target or node_id == selected_id) and allows_node_title(node_id):
@@ -601,6 +586,29 @@ func _draw_nodes() -> void:
 			var delivery_color := Color("#5df2a2") if delivered else Color("#f27fb3")
 			draw_arc(pos, radius + 8.0, 0.0, TAU, 4, delivery_color, 3.0)
 			draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, radius + 24.0), str(node.get("delivery_marker_label", "DROP")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, delivery_color)
+
+
+func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
+		color: Color, fill: Color, alpha: float) -> void:
+	var radius := MARKER_RADIUS
+	var travel_enabled := bool(node.get("travel_enabled", false))
+	if selected:
+		draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
+	if is_current:
+		_draw_current_node_ring(pos, radius)
+	draw_circle(pos, radius, fill)
+	draw_circle(pos, radius, color, false, 2.0)
+	if travel_enabled and not is_current:
+		draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
+	var texture := _texture_for_node(node)
+	if texture != null:
+		var icon_rect := Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE)
+		var tint := Color(1.0, 1.0, 1.0, 1.0 if is_current or travel_enabled else alpha)
+		draw_texture_rect(texture, icon_rect, false, tint)
+	else:
+		draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
+	if is_current:
+		_draw_current_node_pin(pos)
 
 
 func _draw_current_node_ring(pos: Vector2, radius: float) -> void:
