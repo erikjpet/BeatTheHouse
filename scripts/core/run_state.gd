@@ -16104,10 +16104,50 @@ func to_save_snapshot_for_encoding(detach_for_worker: bool = false) -> Dictionar
 	return _detach_save_snapshot(snapshot)
 
 
-func capture_web_autosave_snapshot() -> Dictionary:
-	# Capture this generation before another player action. The Web save job
-	# projects the owned active room on a later frame.
-	return _detach_save_snapshot(_save_snapshot(false, false, true, true, true))
+func capture_autosave_projection() -> Dictionary:
+	# Capture mutable gameplay once. Resolve authored maps on the main thread
+	# so projection can run on the worker without accessing placement caches.
+	var snapshot := _detach_save_snapshot(_save_snapshot(false, false, true, true, true, true))
+	var rooms: Array[Dictionary] = []
+	_queue_autosave_room(rooms, snapshot, "current_environment", true)
+	for node: Variant in snapshot.get("world_map", {}).get("nodes", []):
+		if node is Dictionary:
+			_queue_autosave_room(rooms, node, "environment", false)
+	var casino_rooms: Dictionary = snapshot["grand_casino_room_states"]
+	for room_id in casino_rooms:
+		_queue_autosave_room(rooms, casino_rooms, room_id, false)
+	return {"snapshot": snapshot, "rooms": rooms, "room_index": 0}
+
+
+static func _queue_autosave_room(rooms: Array[Dictionary], owner: Dictionary, key: Variant, active: bool) -> void:
+	var body: Variant = owner.get(key)
+	if not body is Dictionary or body.is_empty():
+		return
+	var layers := {}
+	for layer_id in body.get("layer_states", {}):
+		var layer: Variant = body["layer_states"][layer_id]
+		if layer is Dictionary:
+			var layer_shell: Dictionary = layer.duplicate(false)
+			layer_shell.erase("layer_states")
+			layers[layer_id] = {"surface_map": EnvironmentPlacementScript.surface_map(layer_shell).duplicate(true)}
+	rooms.append({"owner": owner, "key": key, "active": active, "authority": {
+		"room": {"surface_map": EnvironmentPlacementScript.surface_map(body).duplicate(true)},
+		"layers": layers,
+	}})
+
+
+static func advance_autosave_projection(job: Dictionary, budget_usec: int = 0) -> bool:
+	var started := Time.get_ticks_usec()
+	var rooms: Array[Dictionary] = job["rooms"]
+	while int(job["room_index"]) < rooms.size():
+		var room := rooms[int(job["room_index"])]
+		var owner: Dictionary = room["owner"]
+		var key: Variant = room["key"]
+		owner[key] = _environment_for_persistent_storage(owner[key], false, room["active"], room["authority"])
+		job["room_index"] += 1
+		if budget_usec > 0 and Time.get_ticks_usec() - started >= budget_usec:
+			break
+	return int(job["room_index"]) >= rooms.size()
 
 
 func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
@@ -16132,7 +16172,7 @@ func to_travel_preview_snapshot() -> Dictionary:
 	return _save_snapshot(false, true)
 
 
-func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview: bool, for_encoding: bool = false, include_world: bool = true, defer_active_room: bool = false) -> Dictionary:
+func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview: bool, for_encoding: bool = false, include_world: bool = true, defer_active_room: bool = false, defer_inactive_rooms: bool = false) -> Dictionary:
 	var preview_heat_history: Array = []
 	if travel_preview:
 		var preview_heat_sample: Dictionary = {}
@@ -16168,11 +16208,11 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(false),
 		"drunk_distortion_suppression_turns": drunk_distortion_suppression_turns,
 		"current_environment": environment_context_snapshot(current_environment) if travel_preview else current_environment if defer_active_room else _environment_for_persistent_storage(current_environment, false, true),
-		"world_map": {} if not include_world else WorldMap.normalize_topology(world_map) if travel_preview else _owned_world_map_for_save_snapshot(world_map, for_encoding),
+		"world_map": {} if not include_world else WorldMap.normalize_topology(world_map) if travel_preview else _owned_world_map_for_save_snapshot(world_map, for_encoding, defer_inactive_rooms),
 		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
 		"scenario_recent_by_archetype": scenario_recent_by_archetype.duplicate(false),
 		"environment_situation_cycles_by_node": environment_situation_cycles_by_node.duplicate(true),
-		"grand_casino_room_states": {} if travel_preview or not include_world else _grand_casino_room_states_for_save(false, for_encoding),
+		"grand_casino_room_states": {} if travel_preview or not include_world else _grand_casino_room_states_for_save(false, for_encoding, defer_inactive_rooms),
 		"grand_casino_staffing": grand_casino_staffing.duplicate(false),
 		"rourke_current_room": rourke_current_room,
 		"rourke_current_spot": rourke_current_spot,
@@ -16719,7 +16759,7 @@ func _sync_portable_ticket_inventory_markers() -> void:
 	invalidate_inventory_effect_cache()
 
 
-static func _environment_for_persistent_storage(environment: Dictionary, deep_copy: bool = true, preserve_runtime_projection: bool = false) -> Dictionary:
+static func _environment_for_persistent_storage(environment: Dictionary, deep_copy: bool = true, preserve_runtime_projection: bool = false, authority: Dictionary = {}) -> Dictionary:
 	if environment.is_empty():
 		return {}
 	var stored: Dictionary = {}
@@ -16730,7 +16770,7 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		stored[key] = _persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
-		_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection)
+		_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority)
 		return stored
 	var stored_states: Dictionary = {}
 	for game_key_value in (states_value as Dictionary).keys():
@@ -16749,22 +16789,24 @@ static func _environment_for_persistent_storage(environment: Dictionary, deep_co
 		else:
 			stored_states[game_key] = _persistent_copy_value(state_value) if deep_copy else state_value
 	stored["game_states"] = stored_states
-	_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection)
+	_finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority)
 	return stored
 
 
-static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool) -> void:
+static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary = {}) -> void:
 	# Take ownership once so each persistence pass can work on the same layers.
 	var layers_value: Variant = environment.get("layer_states", {})
 	var layers: Dictionary = layers_value if layers_value is Dictionary else {}
 	if not owns_layers:
 		layers = layers.duplicate(true)
-	_refresh_scenario_object_manifest_for_storage(environment)
+	var room_authority: Dictionary = authority.get("room", {})
+	var layer_authority: Dictionary = authority.get("layers", {})
+	_refresh_scenario_object_manifest_for_storage(environment, room_authority)
 	for layer_id in layers:
 		var value: Variant = layers[layer_id]
 		var layer: Dictionary = value if value is Dictionary else {}
 		layer.erase("layer_states")
-		_refresh_scenario_object_manifest_for_storage(layer)
+		_refresh_scenario_object_manifest_for_storage(layer, layer_authority.get(layer_id, {}))
 		_strip_scenario_room_ephemera(layer)
 		layer.erase("active_game_id")
 		layers[layer_id] = layer
@@ -16772,22 +16814,23 @@ static func _finalize_environment_storage_projection(environment: Dictionary, ow
 	environment.erase("active_game_id")
 	environment["layer_states"] = layers
 	if not preserve_current:
-		_remove_inactive_runtime_projection(environment)
-	for layer: Dictionary in layers.values():
+		_remove_inactive_runtime_projection(environment, room_authority)
+	for layer_id in layers:
+		var layer: Dictionary = layers[layer_id]
 		if not layer.is_empty():
-			_remove_inactive_runtime_projection(layer)
+			_remove_inactive_runtime_projection(layer, layer_authority.get(layer_id, {}))
 
 
 # Scenario renderer snapshots are intentionally omitted from persistent storage,
 # but they are the trusted source for the current phase's scenario manifest rows.
 # Refresh the copied manifest while that snapshot is still present so rendererless
 # restore can retain the exact validated rows under its unchanged source digest.
-static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary) -> void:
+static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary, placement_context: Dictionary = {}) -> void:
 	var snapshot_value: Variant = environment.get("scenario_render_snapshot", {})
 	if typeof(snapshot_value) == TYPE_DICTIONARY:
 		var snapshot := snapshot_value as Dictionary
 		if bool(snapshot.get("ok", false)) and typeof(snapshot.get("visual_objects")) == TYPE_ARRAY:
-			EnvironmentInstance.reconcile_object_manifest(environment)
+			EnvironmentInstance.reconcile_object_manifest(environment, null, placement_context)
 
 
 # Runtime-owned physical rows (Crew presence, delivery props/contacts, Numbers
@@ -16796,9 +16839,9 @@ static func _refresh_scenario_object_manifest_for_storage(environment: Dictionar
 # round trips, but remove those rows from every inactive room/layer so a later
 # restore cannot resurrect stale occupants. The manifest source digest excludes
 # runtime entries, allowing trusted scenario rows to survive this rebuild.
-static func _remove_inactive_runtime_projection(environment: Dictionary) -> void:
+static func _remove_inactive_runtime_projection(environment: Dictionary, placement_context: Dictionary = {}) -> void:
 	environment.erase("runtime_object_manifest_entries")
-	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
+	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment, null, placement_context)
 
 
 static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
@@ -16930,6 +16973,11 @@ static func _world_map_for_save_snapshot(map_data: Dictionary) -> Dictionary:
 	return snapshot
 
 
+func _matching_inactive_storage_projection(key: String, environment: Dictionary) -> RefCounted:
+	var cached: RefCounted = _inactive_storage_projections.get(key)
+	return cached if cached != null and cached.matches(environment) else null
+
+
 func _inactive_storage_projection(key: String, environment: Dictionary, declined_projection: Dictionary = {}) -> RefCounted:
 	declined_projection.clear()
 	var prior: RefCounted = _inactive_storage_projections.get(key)
@@ -16989,7 +17037,7 @@ func _prune_inactive_storage_projections(present: Dictionary, casino_rooms: bool
 		_inactive_storage_projections.erase(key)
 
 
-func _owned_world_map_for_save_snapshot(map_data: Dictionary, for_encoding: bool = false) -> Dictionary:
+func _owned_world_map_for_save_snapshot(map_data: Dictionary, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
 	if map_data.is_empty():
 		_prune_inactive_storage_projections({})
 		return {}
@@ -17009,12 +17057,12 @@ func _owned_world_map_for_save_snapshot(map_data: Dictionary, for_encoding: bool
 			var key := str(node.get("id", ""))
 			present[key] = true
 			var declined_projection: Dictionary = {}
-			var compiled := _inactive_storage_projection(key, environment_value, declined_projection)
+			var compiled: RefCounted = _matching_inactive_storage_projection(key, environment_value) if defer_projection else _inactive_storage_projection(key, environment_value, declined_projection)
 			if compiled != null:
 				node["environment"] = compiled if for_encoding else compiled.snapshot()
 			elif for_encoding and declined_projection.has("projection"):
 				node["environment"] = declined_projection["projection"]
-			else:
+			elif not defer_projection:
 				node["environment"] = _environment_for_persistent_storage(environment_value, false)
 		nodes.append(node)
 	_prune_inactive_storage_projections(present)
@@ -17649,9 +17697,9 @@ static func _normalize_rourke_escort_state(data: Dictionary) -> Dictionary:
 	}
 
 
-func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false) -> Dictionary:
+func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
 	_grand_casino_run_facade.bind(self)
-	return _grand_casino_run_facade._grand_casino_room_states_for_save(deep_copy, for_encoding)
+	return _grand_casino_run_facade._grand_casino_room_states_for_save(deep_copy, for_encoding, defer_projection)
 
 
 # Normalizes story entries after JSON save/load.

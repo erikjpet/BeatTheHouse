@@ -100,18 +100,18 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 		return ERR_BUSY
 	var clean_slot := _slot_id(slot_id)
 	var save_in_frames := OS.has_feature("web") and OS.has_feature("nothreads")
-	var runtime_snapshot := run_state.capture_web_autosave_snapshot() if save_in_frames else run_state.to_save_snapshot_for_encoding(true)
+	var projection := run_state.capture_autosave_projection()
 	var path := run_save_path(clean_slot)
 	var backup_path := backup_save_path(clean_slot)
 	# A prior installed generation can be reused only if the worker finds those
 	# exact validated bytes again. A changed or unknown primary is fully checked.
 	var primary_digest := _trusted_primary_digest(clean_slot, path)
 	if save_in_frames:
-		return _begin_web_save(runtime_snapshot, clean_slot, path, primary_digest)
+		return _begin_web_save(projection, clean_slot, path, primary_digest)
 	async_result_box = {"error": ERR_BUSY, "slot_id": clean_slot}
 	async_slot_id = clean_slot
 	async_task_id = WorkerThreadPool.add_task(
-		Callable(self, "_async_save_worker").bind(runtime_snapshot, clean_slot, path, backup_path, primary_digest, async_result_box),
+		Callable(self, "_async_save_worker").bind(projection, clean_slot, path, backup_path, primary_digest, async_result_box),
 		false,
 		"Beat the House autosave"
 	)
@@ -126,15 +126,15 @@ func async_save_in_flight() -> bool:
 # captures an owned generation. Project, encode, pack, validate and install it
 # over subsequent frames while the live run keeps advancing.
 # Foundation retains its existing single coalesced newer dirty generation.
-func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String, primary_digest: String) -> Error:
+func _begin_web_save(projection: Dictionary, slot_id: String, path: String, primary_digest: String) -> Error:
 	if async_save_in_flight():
 		return ERR_BUSY
 	async_result_box = {"error": ERR_BUSY, "slot_id": slot_id}
 	async_slot_id = slot_id
 	_web_save_job = {
 		"phase": "project_room",
-		"snapshot": runtime_snapshot,
-		"act": maxi(1, int(runtime_snapshot.get("act", 1))),
+		"projection": projection,
+		"act": maxi(1, int(projection["snapshot"].get("act", 1))),
 		"path": path,
 		"primary_digest": primary_digest,
 	}
@@ -145,10 +145,12 @@ func _begin_web_save(runtime_snapshot: Dictionary, slot_id: String, path: String
 func _advance_web_save_step(drain: bool = false) -> void:
 	var phase := str(_web_save_job.get("phase", ""))
 	if phase == "project_room":
-		var snapshot: Dictionary = _web_save_job["snapshot"]
-		snapshot["current_environment"] = RunState._environment_for_persistent_storage(snapshot.get("current_environment", {}), false, true)
-		_web_save_job["encoding"] = RunSaveCodecScript.begin_snapshot_encoding(snapshot)
-		_web_save_job.erase("snapshot")
+		var projection: Dictionary = _web_save_job["projection"]
+		var budget := 0 if drain else RunSaveCodecScript.WEB_SAVE_ENCODE_BUDGET_USEC
+		if not RunState.advance_autosave_projection(projection, budget):
+			return
+		_web_save_job["encoding"] = RunSaveCodecScript.begin_snapshot_encoding(projection["snapshot"])
+		_web_save_job.erase("projection")
 		_web_save_job["phase"] = "encode"
 		return
 	if phase == "encode":
@@ -180,14 +182,30 @@ func _advance_web_save_step(drain: bool = false) -> void:
 	if phase == "validate_bytes":
 		var payload: Dictionary = _web_save_job.get("payload", {})
 		var storage: Dictionary = (payload.get("run_state", {}) as Dictionary).duplicate(true)
-		var source := RunSaveCodecScript._validated_storage_source(storage)
+		var compressed := RunSaveCodecScript._validated_storage_compressed(storage)
+		if compressed.is_empty():
+			_fail_web_content_validation()
+			return
+		# Own the exact envelope that will acquire the validation proof.
+		_web_save_job["verified_storage"] = storage
+		_web_save_job["compressed"] = compressed
+		_web_save_job["phase"] = "validate_decompress"
+		return
+	if phase == "validate_decompress":
+		var storage: Dictionary = _web_save_job["verified_storage"]
+		var source := RunSaveCodecScript._decompress_storage_source(_web_save_job["compressed"],
+			int(storage.get(RunSaveCodecScript.STORAGE_SIZE_KEY, 0)))
+		_web_save_job.erase("compressed")
 		if source.is_empty():
 			_fail_web_content_validation()
 			return
-		# Capture the envelope now, with its verified bytes. A later mutation of
-		# the pending payload must never acquire a proof for different content.
-		_web_save_job["verified_storage"] = storage
 		_web_save_job["source"] = source
+		_web_save_job["phase"] = "validate_hash"
+		return
+	if phase == "validate_hash":
+		if not RunSaveCodecScript._storage_source_hash_matches(_web_save_job["source"], _web_save_job["verified_storage"]):
+			_fail_web_content_validation()
+			return
 		_web_save_job["phase"] = "validate_json"
 		return
 	if phase == "validate_json":
@@ -273,13 +291,11 @@ func _finish_async_save_result() -> Dictionary:
 func wait_for_async_save() -> Error:
 	if not _web_save_job.is_empty():
 		# Explicit Save/Continue/clear/navigation boundaries still drain and wait.
-		# This explicit barrier drains the remaining signed-zero scan in one step.
-		for _step in range(7):
-			if str(_web_save_job.get("phase", "")) == "done":
-				break
+		while str(_web_save_job.get("phase", "")) != "done":
+			var before := str(_web_save_job.get("phase", ""))
 			_advance_web_save_step(true)
-		if str(_web_save_job.get("phase", "")) != "done":
-			return ERR_BUSY
+			if str(_web_save_job.get("phase", "")) == before:
+				return ERR_BUSY
 		var web_result := _finish_async_save_result()
 		return int(web_result.get("error", FAILED))
 	if async_task_id < 0:
@@ -289,7 +305,9 @@ func wait_for_async_save() -> Error:
 	return int(result.get("error", FAILED))
 
 
-func _async_save_worker(runtime_snapshot: Dictionary, slot_id: String, path: String, backup_path: String, primary_digest: String, result_box: Dictionary) -> void:
+func _async_save_worker(projection: Dictionary, slot_id: String, path: String, backup_path: String, primary_digest: String, result_box: Dictionary) -> void:
+	RunState.advance_autosave_projection(projection)
+	var runtime_snapshot: Dictionary = projection["snapshot"]
 	var payload_result := _save_payload_result(runtime_snapshot, slot_id)
 	if not bool(payload_result.get("ok", false)):
 		for key in payload_result.keys():

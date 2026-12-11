@@ -83,6 +83,7 @@ const PATCH_DICTIONARY_KEY := "d"
 const PATCH_ERASE_KEY := "e"
 const ENVIRONMENT_BASE_REF_KEY := "__bth_environment_base_ref"
 
+static var _scenario_definition_cache_mutex := Mutex.new()
 static var _scenario_definition_cache: Dictionary = {}
 static var debug_storage_byte_limit_override: int = 0
 static var debug_force_compression_failure: bool = false
@@ -299,30 +300,54 @@ static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
 
 
 static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
-	var limit := _storage_write_limit()
-	var text := JSON.stringify(encoded_state, "", true, true)
-	var source := text.to_utf8_buffer()
-	return {
-		"source": source,
-		"limit": limit,
-		"encoded": encoded_state,
-		"pending": [encoded_state] if source.size() <= limit else [],
-		"remaining": text.length() + 1,
-	}
+	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
 
 
-# An empty result means the owned generation is still being prepared.
+# A single native operation owns each stage. The signed-zero traversal can
+# yield within a stage and uses the same deadline as the save encoder.
 static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictionary:
-	var pending: Array = job["pending"]
-	var remaining: int = job["remaining"]
-	var count := remaining if drain else mini(remaining, WEB_SAVE_SIGNED_ZERO_SCAN_BATCH)
-	var source: PackedByteArray = job["source"]
-	if not pending.is_empty() and StorageNumericJsonScript.scan_for_negative_zero(pending, count):
-		source = StorageNumericJsonScript._stringify_with_negative_zero(job["encoded"], source.get_string_from_utf8()).to_utf8_buffer()
-	elif not pending.is_empty() and remaining > count:
-		job["remaining"] = remaining - count
-		return {}
-	return _pack_storage_bytes(source, int(job["limit"]))
+	while true:
+		match str(job["phase"]):
+			"serialize":
+				var json := JSON.stringify(job["encoded"], "", true, true)
+				var source := json.to_utf8_buffer()
+				job["source"] = source
+				job["remaining"] = json.length() + 1
+				job["pending"] = [job["encoded"]] if source.size() <= int(job["limit"]) else []
+				job["phase"] = "signed_zero"
+			"signed_zero":
+				var pending: Array = job["pending"]
+				var started := Time.get_ticks_usec()
+				while not pending.is_empty() and int(job["remaining"]) > 0:
+					var count := int(job["remaining"]) if drain else mini(256, int(job["remaining"]))
+					if StorageNumericJsonScript.scan_for_negative_zero(pending, count):
+						job["phase"] = "repair_signed_zero"
+						break
+					job["remaining"] -= count
+					if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+						return {}
+				if job["phase"] == "signed_zero":
+					job["phase"] = "compress"
+			"repair_signed_zero":
+				var source: PackedByteArray = job["source"]
+				job["source"] = StorageNumericJsonScript._stringify_with_negative_zero(job["encoded"], source.get_string_from_utf8()).to_utf8_buffer()
+				job["phase"] = "compress"
+			"compress":
+				job.erase("encoded")
+				job.erase("pending")
+				var compressed := _compress_storage_source(job["source"], int(job["limit"]))
+				if not compressed.get("ok", false):
+					return compressed
+				job["compressed"] = compressed["data"]
+				job["phase"] = "encode"
+			"encode":
+				job["data"] = _z85_encode(job["compressed"])
+				job["phase"] = "hash"
+			"hash":
+				return _storage_pack_result(job["source"], job["compressed"], job["data"])
+		if not drain:
+			return {}
+	return {}
 
 
 static func _storage_write_limit() -> int:
@@ -330,6 +355,13 @@ static func _storage_write_limit() -> int:
 
 
 static func _pack_storage_bytes(source: PackedByteArray, storage_limit: int) -> Dictionary:
+	var compressed := _compress_storage_source(source, storage_limit)
+	if not compressed.get("ok", false):
+		return compressed
+	return _storage_pack_result(source, compressed["data"], _z85_encode(compressed["data"]))
+
+
+static func _compress_storage_source(source: PackedByteArray, storage_limit: int) -> Dictionary:
 	if source.is_empty():
 		return {"ok": false, "error": ERR_INVALID_DATA, "error_code": PACK_ERROR_EMPTY, "packed": {}}
 	if source.size() > storage_limit:
@@ -339,9 +371,13 @@ static func _pack_storage_bytes(source: PackedByteArray, storage_limit: int) -> 
 	var compressed := source.compress(FileAccess.COMPRESSION_ZSTD)
 	if compressed.is_empty():
 		return {"ok": false, "error": ERR_CANT_CREATE, "error_code": PACK_ERROR_COMPRESSION, "packed": {}}
+	return {"ok": true, "data": compressed}
+
+
+static func _storage_pack_result(source: PackedByteArray, compressed: PackedByteArray, encoded: String) -> Dictionary:
 	return {"ok": true, "error": OK, "error_code": "", "packed": {
 		STORAGE_MARKER_KEY: STORAGE_FORMAT,
-		STORAGE_DATA_KEY: _z85_encode(compressed),
+		STORAGE_DATA_KEY: encoded,
 		STORAGE_HASH_KEY: _sha256(source),
 		STORAGE_SIZE_KEY: source.size(),
 		STORAGE_COMPRESSED_SIZE_KEY: compressed.size(),
@@ -410,19 +446,31 @@ static func _required_content_roots(value: Dictionary) -> bool:
 
 
 static func _validated_storage_source(stored_state: Dictionary) -> PackedByteArray:
+	var compressed := _validated_storage_compressed(stored_state)
+	var source := _decompress_storage_source(compressed, int(stored_state.get(STORAGE_SIZE_KEY, 0)))
+	if source.is_empty() or not _storage_source_hash_matches(source, stored_state):
+		return PackedByteArray()
+	return source
+
+
+static func _validated_storage_compressed(stored_state: Dictionary) -> PackedByteArray:
 	if not storage_envelope_valid(stored_state):
 		return PackedByteArray()
-	var compressed := _z85_decode(
+	return _z85_decode(
 		str(stored_state.get(STORAGE_DATA_KEY, "")),
 		int(stored_state.get(STORAGE_COMPRESSED_SIZE_KEY, 0))
 	)
+
+
+static func _decompress_storage_source(compressed: PackedByteArray, expected_size: int) -> PackedByteArray:
 	if compressed.is_empty():
 		return PackedByteArray()
-	var source := compressed.decompress(int(stored_state.get(STORAGE_SIZE_KEY, 0)), FileAccess.COMPRESSION_ZSTD)
-	if source.size() != int(stored_state.get(STORAGE_SIZE_KEY, 0)) \
-			or _sha256(source) != str(stored_state.get(STORAGE_HASH_KEY, "")):
-		return PackedByteArray()
-	return source
+	var source := compressed.decompress(expected_size, FileAccess.COMPRESSION_ZSTD)
+	return source if source.size() == expected_size else PackedByteArray()
+
+
+static func _storage_source_hash_matches(source: PackedByteArray, stored_state: Dictionary) -> bool:
+	return _sha256(source) == str(stored_state.get(STORAGE_HASH_KEY, ""))
 
 
 # Prior packed saves wrote the authority ledger as ordinary JSON. Godot parses
@@ -794,9 +842,11 @@ static func _decode_seeded_scenario_definition(entry: Dictionary) -> Dictionary:
 static func _catalog_scenario_definition(scenario_id: String) -> Dictionary:
 	if scenario_id.is_empty():
 		return {}
+	_scenario_definition_cache_mutex.lock()
 	if not _scenario_definition_cache.has(scenario_id):
 		_scenario_definition_cache[scenario_id] = ScenarioSequenceCatalogScript.legacy_definition(scenario_id)
 	var value: Variant = _scenario_definition_cache.get(scenario_id, {})
+	_scenario_definition_cache_mutex.unlock()
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 

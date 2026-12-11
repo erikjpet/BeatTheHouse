@@ -25,6 +25,7 @@ const PACKAGE_ORDER := [
 	"env06_7_queen_public",
 ]
 
+static var _default_content_mutex := Mutex.new()
 static var _default_catalog_cache: Dictionary = {}
 static var _default_legacy_definitions: Dictionary = {}
 
@@ -216,9 +217,12 @@ static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG
 	if wanted.is_empty():
 		return {}
 	if path == LEGACY_CATALOG_PATH:
+		_default_content_mutex.lock()
 		if _default_legacy_definitions.is_empty():
 			_default_legacy_definitions = _index_legacy_definitions(_parse_dictionary(path, []))
-		return apply_overlay(_default_legacy_definitions.get(wanted, {}), catalog)
+		var definition: Dictionary = _default_legacy_definitions.get(wanted, {})
+		_default_content_mutex.unlock()
+		return apply_overlay(definition, catalog)
 	var failures: Array = []
 	var source := _parse_dictionary(path, failures)
 	for pool_value in source.values():
@@ -232,10 +236,12 @@ static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG
 static func retain_default_content(legacy_catalog: Dictionary, sequence_catalog: Dictionary) -> void:
 	# The Web startup has already read the packaged defaults. Own a separate
 	# snapshot so library consumers cannot change save-codec definitions.
+	_default_content_mutex.lock()
 	if _default_legacy_definitions.is_empty():
 		_default_legacy_definitions = _index_legacy_definitions(legacy_catalog).duplicate(true)
 	if _default_catalog_cache.is_empty():
 		_default_catalog_cache = sequence_catalog.duplicate(true)
+	_default_content_mutex.unlock()
 
 
 static func _index_legacy_definitions(source: Dictionary) -> Dictionary:
@@ -257,9 +263,12 @@ static func default_catalog_snapshot() -> Dictionary:
 
 
 static func _default_catalog() -> Dictionary:
+	_default_content_mutex.lock()
 	if _default_catalog_cache.is_empty():
 		_default_catalog_cache = load_catalog(DEFAULT_ROOT)
-	return _default_catalog_cache
+	var catalog := _default_catalog_cache
+	_default_content_mutex.unlock()
+	return catalog
 
 
 static func _json_files(root_path: String, failures: Array) -> Array:

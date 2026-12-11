@@ -1286,7 +1286,7 @@ func _grand_casino_result_pit_boss_heat_bonus(result: Dictionary) -> int:
 	return bonus
 
 
-func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false) -> Dictionary:
+func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
 	var result: Dictionary = {}
 	var present: Dictionary = {}
 	var active_room_id := ""
@@ -1303,9 +1303,15 @@ func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bo
 			var cache_key: String = _run.INACTIVE_CASINO_STORAGE_PREFIX + room_id
 			present[cache_key] = true
 			var declined_projection: Dictionary = {}
-			var compiled: RefCounted = _run._inactive_storage_projection(cache_key, room, declined_projection) if for_encoding else null
+			var compiled: RefCounted
+			if defer_projection:
+				compiled = _run._matching_inactive_storage_projection(cache_key, room)
+			elif for_encoding:
+				compiled = _run._inactive_storage_projection(cache_key, room, declined_projection)
 			if compiled != null:
 				result[room_id] = compiled
+			elif defer_projection:
+				result[room_id] = room
 			elif for_encoding and not deep_copy and declined_projection.has("projection"):
 				result[room_id] = declined_projection["projection"]
 			else:

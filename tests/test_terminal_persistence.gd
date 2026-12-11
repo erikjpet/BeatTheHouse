@@ -227,7 +227,7 @@ func _check_frame_staged_autosave() -> String:
 	numbers.fill(31)
 	numbers[0] = -0.0
 	run.story_log.append({"type": "test", "numeric_probe_values": numbers})
-	var snapshot := run.capture_web_autosave_snapshot()
+	var snapshot := run.capture_autosave_projection()
 	var expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(run.to_save_snapshot_for_encoding()))
 	if not expected.get("ok", false):
 		return "Could not build the reference autosave."
@@ -255,9 +255,16 @@ func _check_frame_staged_autosave() -> String:
 	var installed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not installed is Dictionary or installed.get("run_state", {}).get("data", "") != expected["packed"]["data"]:
 		return "The frame-staged autosave changed the canonical storage bytes."
-	if service._begin_web_save(run.capture_web_autosave_snapshot(), SLOT, path, service._trusted_primary_digest(SLOT, path)) != OK \
+	if service._begin_web_save(run.capture_autosave_projection(), SLOT, path, service._trusted_primary_digest(SLOT, path)) != OK \
 			or service.wait_for_async_save() != OK or service.async_save_in_flight():
 		return "An explicit save could not drain frame-staged autosave work."
+	if not OS.has_feature("web"):
+		var native_expected := RunSaveCodec.pack_for_storage(RunSaveCodec.encode(run.to_save_snapshot_for_encoding()))
+		if service.begin_save_run(run, SLOT) != OK or service.wait_for_async_save() != OK:
+			return "The worker could not project and install the detached generation."
+		var native_installed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not native_installed is Dictionary or native_installed.get("run_state", {}).get("data", "") != native_expected["packed"]["data"]:
+			return "The worker changed the canonical storage bytes."
 	return ""
 
 
