@@ -3,7 +3,7 @@ extends "res://scripts/ui/victory_cashout_art.gd"
 const OXBLOOD := Color("#743844")
 const MUTED := Color("#675846")
 const RULE := Color("#baa078")
-const NOTE_ART := ["items/inside_man.png","items/roadside_map.png","items/numbers_slips.svg","games/cards.png","items/suitcase.png"]
+const NOTE_ART := ["items/inside_man.png","items/roadside_map.png","items/numbers_slips.png","games/cards.png","items/suitcase.png"]
 const NOTE_NAMES := ["Crew","World","Numbers","Games","Deliveries"]
 const ROW_COUNTS := {"money":6,"debt":6,"items":8}
 
