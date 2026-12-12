@@ -4,12 +4,14 @@ extends Control
 signal closed
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
+const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
 const Stroke := preload("res://scripts/ui/bar_pool_stroke.gd")
 enum Pointer { NONE, MOUSE, TOUCH }
 enum Gesture { NONE, STROKE, CONTACT, ELEVATION, CONTROL, LEAVE }
 
 var pool: Pool
+var ball_art: BallArt
 var fixture := Art.new()
 var stroke := Stroke.new()
 var aim := Vector2.RIGHT
@@ -22,8 +24,6 @@ var _opened_at := 0.0
 var _last_visit_rack := -1
 var _feedback := ""
 var _hover := Vector2(-1000,-1000)
-var _ball_order: Array[int] = []
-var _sort_on_settle := true
 
 
 func _ready() -> void:
@@ -31,8 +31,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
-	for i in range(Pool.BALL_COUNT):
-		_ball_order.append(i)
 	var shade := ColorRect.new()
 	shade.color = Color(0.04, 0.045, 0.08, 0.57)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,8 +51,10 @@ func _fit() -> void:
 	_cancel_gesture()
 
 
-func open(table: Pool) -> void:
+func open(table: Pool, art: BallArt) -> void:
 	pool = table
+	ball_art = art
+	ball_art.sync(pool)
 	if _last_visit_rack != table.rack_id:
 		contact = Vector2.ZERO
 		elevation = 0.0
@@ -62,7 +62,6 @@ func open(table: Pool) -> void:
 		_feedback = ""
 	_last_visit_rack = table.rack_id
 	tip_open = false
-	_sort_on_settle = true
 	_hover = Vector2(-1000,-1000)
 	_opened_at = _now()
 	_cancel_gesture()
@@ -88,15 +87,8 @@ func back() -> void:
 
 func refresh() -> void:
 	if visible and pool != null:
-		if pool.moving or _sort_on_settle or pool.rack_id != _last_visit_rack:
-			_ball_order.sort_custom(_back_ball_first)
-			_last_visit_rack = pool.rack_id
-		_sort_on_settle = pool.moving
+		_last_visit_rack = pool.rack_id
 		queue_redraw()
-
-
-func _back_ball_first(a: int, b: int) -> bool:
-	return pool.balls[a].y < pool.balls[b].y if pool.balls[a].y != pool.balls[b].y else a < b
 
 
 func _cancel_gesture() -> void:
@@ -233,13 +225,13 @@ func _draw() -> void:
 	draw_line(Vector2(265,46), Vector2(374,46), Color(1.0,0.87,0.62,lamp_light),2.0)
 	if pool.can_shoot():
 		_draw_cue()
-	for index in _ball_order:
+	for index in ball_art.order:
 		var visibility := pool.ball_scale(index)
 		if visibility <= 0.0:
 			continue
 		var depth := pool.balls[index].y / Pool.TABLE_SIZE.y
 		var radius := lerpf(6.2, 7.8, depth) * visibility
-		draw_ball(self, index, Art.project(pool.balls[index]), radius, 7 if visibility > 0.75 else 0)
+		ball_art.draw_ball(self, index, Art.project(pool.balls[index]), radius, true)
 	if pool.sunk > 0:
 		draw_circle(Vector2(293,216), 2.5, Color("d8af5d"))
 	if Art.LEAVE_PLATE.has_point(_hover):
@@ -307,23 +299,3 @@ func _draw_tip_plate() -> void:
 	draw_rect(Rect2(start+Vector2(elevation*length-2,-5),Vector2(4,8)),Color("dbb67f"))
 	draw_string(font,Vector2(139,278),"Level",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("d7cdb2"))
 	draw_string(font,Vector2(174,278),"Raised",HORIZONTAL_ALIGNMENT_RIGHT,32,9,Color("d7cdb2"))
-
-
-static func draw_ball(on: CanvasItem, number: int, at: Vector2, radius: float, font_size := 0) -> void:
-	var color := Pool.ball_color(number)
-	on.draw_circle(at + Vector2(1.2, 1.7), radius, Color(0.02, 0.09, 0.08, 0.6))
-	on.draw_circle(at, radius, color if number < 9 else Color("eee1c8"))
-	if number > 8:
-		var band := Vector2(radius * 0.91, radius * 0.39)
-		on.draw_rect(Rect2(at - band, band * 2.0), color)
-	if font_size > 0 and number > 0:
-		on.draw_arc(at, radius * 0.81, 0.18, 1.48, 7, Color(0.12,0.15,0.17,0.29), 1.0)
-		on.draw_circle(at - Vector2(0.44,0.52) * radius, radius * 0.12, Color("fff0c9"))
-		var font := ThemeDB.fallback_font
-		var label := str(number)
-		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		on.draw_circle(at, radius * 0.57, Color("fff2d5"))
-		on.draw_string(font, at + Vector2(-width * 0.5, font_size * 0.27), label,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("271c27"))
-	else:
-		on.draw_circle(at - Vector2.ONE * radius * 0.3, radius * 0.21, Color(1.0, 0.97, 0.8, 0.88))

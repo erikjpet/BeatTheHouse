@@ -474,9 +474,11 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 		var motion := InputEventMouseMotion.new()
 		motion.position = canvas._board_to_local_position((cue + Vector2(offset, 0)) * canvas.room_board_size / art.ART_SIZE)
 		canvas._gui_input(motion)
-	pool.advance(0.06)
+	var start_pose := pool.orientations[0]
+	art.advance_pool(0.06)
 	var after_swipe := pool.balls[0]
-	if after_swipe.x <= Pool.CUE_SPOT.x or pool.match_state.enabled:
+	var brushed_pose := pool.orientations[0]
+	if after_swipe.x <= Pool.CUE_SPOT.x or pool.match_state.enabled or brushed_pose.is_equal_approx(start_pose):
 		push_error("A room swipe did not move the live ball and switch to free play.")
 		return false
 
@@ -484,7 +486,8 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 	tap.pressed = true
 	tap.position = canvas._board_to_local_position(plate)
 	canvas._gui_input(tap)
-	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe:
+	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe \
+			or canvas.bar_pool_view.ball_art != art.ball_art or pool.orientations[0] != brushed_pose:
 		push_error("Play Pool did not open and preserve the exact live room table.")
 		return false
 	var view = canvas.bar_pool_view
@@ -496,11 +499,11 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 		push_error("The Leave press exposed room objects to a synthesized second press.")
 		return false
 	view._button(leave, false, view.Pointer.MOUSE)
-	if view.visible:
-		push_error("Releasing the Leave plate did not return to the Bar.")
+	if view.visible or pool.orientations[0] != brushed_pose:
+		push_error("Leaving the table did not return its live pose to the Bar.")
 		return false
 	pool.rack()
-	return _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool()
+	return _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool() and _check_pool_roll()
 
 
 func _check_quick_pool() -> bool:
@@ -550,6 +553,74 @@ func _check_quick_pool() -> bool:
 	pool.advance(0.02)
 	if pool.sunk != 0 or not pool.can_shoot() or pool.balls[1] != Pool.RACK_TIP:
 		push_error("Clearing the casual table did not deal a fresh rack.")
+		return false
+	return true
+
+
+func _check_pool_roll() -> bool:
+	var pool := Pool.new()
+	var stripe := 9
+	var start := Vector2(22, 106)
+	var direction := Vector2(0.6, -0.8)
+	var axis := Vector3(direction.y, direction.x, 0.0)
+	var initial := pool.orientations[stripe]
+	pool.balls[stripe] = start
+	pool.velocities[stripe] = direction * 135.0
+	pool.roll[stripe] = pool.velocities[stripe]
+	pool.moving = true
+	for tick in range(120):
+		pool.advance(Pool.STEP)
+		var radians := (pool.balls[stripe] - start).dot(direction) / Pool.BALL_RADIUS
+		var expected := Quaternion(axis, radians) * initial
+		if absf(expected.dot(pool.orientations[stripe])) < 0.99999:
+			push_error("The stripe slipped or jumped during a free roll at step %d." % tick)
+			return false
+
+	pool.rack()
+	pool.balls[stripe] = Vector2(280, 97)
+	pool.velocities[stripe] = Vector2(110, 0)
+	pool.roll[stripe] = pool.velocities[stripe]
+	pool.moving = true
+	while pool.velocities[stripe].x > 0.0:
+		var before := pool.orientations[stripe]
+		pool.advance(Pool.STEP)
+		if absf(before.dot(pool.orientations[stripe])) < 0.995:
+			push_error("A bank snapped the stripe around to the outgoing heading.")
+			return false
+	if pool.roll[stripe].x <= 0.0:
+		push_error("The cushion reversed natural roll before cloth friction could act.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = Vector2(82, 36)
+	pool.balls[stripe] = Vector2(94, 36)
+	initial = pool.orientations[stripe]
+	pool.strike(Vector2.RIGHT, 180.0, Vector2(0.7, 0), 0.0)
+	for tick in range(8):
+		pool.advance(Pool.STEP)
+		if pool.velocities[stripe].x > 0.0:
+			break
+	if pool.velocities[stripe].x <= 0.0 or pool.side_spin[stripe] >= 0.0 or pool.orientations[stripe] != initial:
+		push_error("Ball contact must transfer English without turning the stripe instantly.")
+		return false
+	pool.advance(Pool.STEP * 3.0)
+	if pool.orientations[stripe].is_equal_approx(initial):
+		push_error("The struck stripe did not rotate after contact.")
+		return false
+
+	pool.rack()
+	pool.moving = true
+	pool.side_spin[0] = 40.0
+	pool.advance(Pool.STEP)
+	initial = pool.orientations[0]
+	if not pool.can_shoot() or not pool.advance(0.05) or pool.balls[0] != Pool.CUE_SPOT \
+			or pool.orientations[0].is_equal_approx(initial):
+		push_error("A ball spinning in place must keep turning while the next shot is available.")
+		return false
+	for tick in range(90):
+		pool.advance(0.04)
+	if pool.side_spin[0] != 0.0 or pool.advance(Pool.STEP):
+		push_error("Residual side spin never settled.")
 		return false
 	return true
 
