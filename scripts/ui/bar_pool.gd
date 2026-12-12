@@ -25,12 +25,19 @@ const ROLL_DRAG := 1.15
 const ROLL_RESISTANCE := 24.0
 const CUSHION_BOUNCE := 0.77
 const BALL_BOUNCE := 0.95
+const SLIDE_FRICTION := 133.0
+const SPIN_DECAY := 0.72
 
 var balls := PackedVector2Array()
 var velocities := PackedVector2Array()
+# Rolling surface speed in table units/sec. A mismatch with velocity is cloth slip.
+var roll := PackedVector2Array()
+var side_spin := PackedFloat32Array()
+var cue_curve := 0.0
 var pocketed := PackedByteArray()
 var sunk := 0
 var shots := 0
+var rack_id := 0
 var scratched := false
 var moving := false
 var step_time := 0.0
@@ -52,6 +59,7 @@ func _init() -> void:
 
 
 func rack(competitive := false) -> void:
+	rack_id += 1
 	match_state.reset(competitive)
 	sink_time.resize(BALL_COUNT)
 	sink_time.fill(0.0)
@@ -61,6 +69,11 @@ func rack(competitive := false) -> void:
 	balls.resize(BALL_COUNT)
 	velocities.resize(BALL_COUNT)
 	velocities.fill(Vector2.ZERO)
+	roll.resize(BALL_COUNT)
+	roll.fill(Vector2.ZERO)
+	side_spin.resize(BALL_COUNT)
+	side_spin.fill(0.0)
+	cue_curve = 0.0
 	pocketed.resize(BALL_COUNT)
 	pocketed.fill(0)
 	balls[0] = CUE_SPOT
@@ -78,7 +91,7 @@ func rack(competitive := false) -> void:
 
 
 func can_shoot(side := Match.Side.PLAYER) -> bool:
-	if moving or pocketed[0]:
+	if moving or _sink_count > 0 or pocketed[0]:
 		return false
 	if not match_state.enabled:
 		return sunk < BALL_COUNT - 1
@@ -86,14 +99,29 @@ func can_shoot(side := Match.Side.PLAYER) -> bool:
 
 
 func shoot(pull: Vector2, side := Match.Side.PLAYER) -> bool:
-	if not can_shoot(side) or pull.length() < 3.0:
+	if pull.length() < 3.0:
 		return false
+	var speed := lerpf(30.0, MAX_SPEED, clampf(pull.length() / MAX_PULL, 0.0, 1.0))
+	return strike(-pull.normalized(), speed, Vector2.ZERO, 0.0, side)
+
+
+func strike(direction: Vector2, speed: float, contact: Vector2, elevation: float, side := Match.Side.PLAYER) -> bool:
+	if not can_shoot(side) or direction.is_zero_approx() or speed <= 0.0:
+		return false
+	var tip := contact.limit_length(1.0)
+	var lift := clampf(elevation, 0.0, 1.0)
+	var line := direction.normalized()
+	var power := minf(speed, MAX_SPEED) * lerpf(1.0, 0.88, lift)
+	velocities[0] = line * power
+	# High contact follows through the collision. Low contact draws back.
+	roll[0] = line * (-tip.y * power * 1.8)
+	side_spin[0] = tip.x * power * 1.1
+	cue_curve = tip.x * lift * 2.2
 	_first_hit = -1
 	_shot_pots.clear()
 	_object_rails.fill(0)
 	_rails_after_contact = 0
 	_shot_target = match_state.target_group(pocketed)
-	velocities[0] = -pull.normalized() * lerpf(30.0, MAX_SPEED, clampf(pull.length() / MAX_PULL, 0.0, 1.0))
 	moving = true
 	scratched = false
 	shots += 1
@@ -126,6 +154,9 @@ func advance(delta: float) -> bool:
 			if sink_time[ball] <= 0.0:
 				_sink_count -= 1
 	if _sink_count == 0 and not moving:
+		if not match_state.enabled and sunk == BALL_COUNT - 1:
+			rack()
+			return true
 		# A brushed cue can fall after leaving a match with ball in hand.
 		if pocketed[0] and not match_state.enabled and sunk < BALL_COUNT - 1:
 			_respot_ball(0, CUE_SPOT)
@@ -156,10 +187,27 @@ func ball_scale(ball: int) -> float:
 func _step() -> void:
 	var damping := exp(-ROLL_DRAG * STEP)
 	for ball in range(BALL_COUNT):
-		if pocketed[ball] or velocities[ball].is_zero_approx():
+		if pocketed[ball] or (velocities[ball] == Vector2.ZERO and roll[ball] == Vector2.ZERO):
 			continue
-		balls[ball] += velocities[ball] * STEP
-		velocities[ball] = (velocities[ball] * damping).move_toward(Vector2.ZERO, ROLL_RESISTANCE * STEP)
+		var velocity := velocities[ball]
+		var rotation := roll[ball]
+		var slip := rotation - velocity
+		if ball == 0 and absf(cue_curve) > 0.005:
+			# Swerve acts during the sliding phase, before natural roll takes over.
+			var curve_angle := cue_curve * clampf(slip.length() / 55.0, 0.0, 1.0) * STEP
+			velocity = velocity.rotated(curve_angle)
+			cue_curve *= exp(-3.0 * STEP)
+		var traction := slip.limit_length(SLIDE_FRICTION * STEP * 3.5) / 3.5
+		velocity += traction
+		rotation -= traction * 2.5
+		balls[ball] += velocity * STEP
+		velocities[ball] = (velocity * damping).move_toward(Vector2.ZERO, ROLL_RESISTANCE * STEP)
+		roll[ball] = (rotation * damping).move_toward(Vector2.ZERO, ROLL_RESISTANCE * STEP)
+		side_spin[ball] *= exp(-SPIN_DECAY * STEP)
+		if velocities[ball].length_squared() < 1.0 and roll[ball].length_squared() < 4.0:
+			velocities[ball] = Vector2.ZERO
+			roll[ball] = Vector2.ZERO
+			side_spin[ball] = 0.0
 		_check_pockets_and_cushions(ball)
 	for left in range(BALL_COUNT):
 		if pocketed[left]:
@@ -168,7 +216,7 @@ func _step() -> void:
 			if not pocketed[right]:
 				_resolve_collision(left, right)
 	for ball in range(BALL_COUNT):
-		if not velocities[ball].is_zero_approx():
+		if velocities[ball] != Vector2.ZERO or roll[ball] != Vector2.ZERO:
 			return
 	moving = false
 	step_time = 0.0
@@ -188,6 +236,8 @@ func _check_pockets_and_cushions(ball: int) -> void:
 			_shot_pots.append(ball)
 			impact.emit("pocket", 0.75)
 			velocities[ball] = Vector2.ZERO
+			roll[ball] = Vector2.ZERO
+			side_spin[ball] = 0.0
 			if ball == 0:
 				scratched = true
 			else:
@@ -200,17 +250,28 @@ func _check_pockets_and_cushions(ball: int) -> void:
 	var vertical_rail := (point.x < min_edge.x and velocity.x < 0.0) or (point.x > max_edge.x and velocity.x > 0.0)
 	var horizontal_rail := (point.y < min_edge.y and velocity.y < 0.0) or (point.y > max_edge.y and velocity.y > 0.0)
 	if vertical_rail or horizontal_rail:
+		if ball == 0:
+			cue_curve = 0.0
 		_rail_sound = maxf(_rail_sound, velocity.length() / MAX_SPEED)
 		if ball > 0:
 			_object_rails[ball] = 1
 		if _first_hit > 0:
 			_rails_after_contact += 1
 		if vertical_rail:
-			velocity.x *= -CUSHION_BOUNCE
+			velocity = _bank(ball, velocity, Vector2.RIGHT if velocity.x < 0.0 else Vector2.LEFT)
 		if horizontal_rail:
-			velocity.y *= -CUSHION_BOUNCE
+			velocity = _bank(ball, velocity, Vector2.DOWN if velocity.y < 0.0 else Vector2.UP)
 	balls[ball] = point.clamp(min_edge, max_edge)
 	velocities[ball] = velocity
+
+
+func _bank(ball: int, velocity: Vector2, normal: Vector2) -> Vector2:
+	var incoming := -velocity.dot(normal)
+	var tangent := Vector2(normal.y, -normal.x)
+	var slip := side_spin[ball] - velocity.dot(tangent)
+	var grip := clampf(slip * 0.25, -incoming * 0.36, incoming * 0.36)
+	side_spin[ball] -= grip * 2.5
+	return velocity + normal * (incoming * (1.0 + CUSHION_BOUNCE)) + tangent * grip
 
 
 func _resolve_collision(left: int, right: int) -> void:
@@ -229,6 +290,7 @@ func _resolve_collision(left: int, right: int) -> void:
 	if closing > 0.0:
 		if left == 0 and _first_hit < 0:
 			_first_hit = right
+			cue_curve = 0.0
 		_clack = maxf(_clack, closing / MAX_SPEED)
 		var impulse := normal * (closing * (1.0 + BALL_BOUNCE) * 0.5)
 		velocities[left] -= impulse
@@ -282,6 +344,8 @@ func _place_ball(ball: int, point: Vector2) -> void:
 		_sink_count -= 1
 	pocketed[ball] = 0
 	velocities[ball] = Vector2.ZERO
+	roll[ball] = Vector2.ZERO
+	side_spin[ball] = 0.0
 	balls[ball] = point
 
 

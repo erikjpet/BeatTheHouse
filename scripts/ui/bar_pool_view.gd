@@ -1,316 +1,294 @@
 extends Control
-## Close-up of the Bar's live table. Pull back from the cue ball and release to shoot.
+## The close-up presents the same live table that the player brushed in the Bar.
 
 signal closed
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
-const Match := preload("res://scripts/ui/bar_pool_match.gd")
-const FELT_PADDING := 18.0
-const HOUSE_AIM_TIME := 0.95
-const MIN_DRAG := 3.0
+const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
+const Stroke := preload("res://scripts/ui/bar_pool_stroke.gd")
+enum Pointer { NONE, MOUSE, TOUCH }
+enum Gesture { NONE, STROKE, CONTACT, ELEVATION, CONTROL }
 
 var pool: Pool
-var status: Label
-var close_button: Button
-var mode_button: Button
-var rack_button: Button
-var help: Label
-var felt_pointer := Vector2(-1, -1)
-var cpu_time := 0.0
-var cpu_aim := Vector2.ZERO
-var wood := StyleBoxFlat.new()
-var playmat := StyleBoxFlat.new()
-var dragging := false
-var pull := Vector2.ZERO
+var fixture := Art.new()
+var stroke := Stroke.new()
+var aim := Vector2.RIGHT
+var contact := Vector2.ZERO
+var elevation := 0.0
+var tip_open := false
+var pointer := Pointer.NONE
+var gesture := Gesture.NONE
+var _opened_at := 0.0
+var _last_visit_rack := -1
+var _feedback := ""
+var _hover := Vector2(-1000,-1000)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
-	resized.connect(queue_redraw)
-	mouse_exited.connect(func():
-		felt_pointer = Vector2(-1, -1)
-		queue_redraw()
-	)
-	wood.bg_color = Color("553438")
-	wood.border_color = Color("967061")
-	wood.set_border_width_all(2)
-	wood.set_corner_radius_all(14)
-	playmat.bg_color = Color("20584a")
-	playmat.border_color = Color("163d35")
-	playmat.set_border_width_all(6)
-	playmat.set_corner_radius_all(3)
+	clip_contents = true
+	var shade := ColorRect.new()
+	shade.color = Color(0.04, 0.045, 0.08, 0.57)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.show_behind_parent = true
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fixture.show_behind_parent = true
+	add_child(fixture)
+	resized.connect(_fit)
+	get_window().focus_exited.connect(_cancel_gesture)
+	_fit()
 
-	var toolbar := HBoxContainer.new()
-	add_child(toolbar)
-	toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	toolbar.offset_left = 18
-	toolbar.offset_right = -18
-	toolbar.offset_top = 16
-	toolbar.add_theme_constant_override("separation", 12)
-	var title := Label.new()
-	title.text = "POOL TABLE"
-	title.add_theme_color_override("font_color", Color("f4ddbf"))
-	toolbar.add_child(title)
-	status = Label.new()
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	toolbar.add_child(status)
-	mode_button = Button.new()
-	mode_button.pressed.connect(_toggle_mode)
-	toolbar.add_child(mode_button)
-	rack_button = Button.new()
-	rack_button.text = "Rack balls"
-	rack_button.pressed.connect(_rerack)
-	toolbar.add_child(rack_button)
-	close_button = Button.new()
-	close_button.text = "Back to Bar"
-	close_button.pressed.connect(close)
-	toolbar.add_child(close_button)
 
-	help = Label.new()
-	help.add_theme_color_override("font_color", Color("e8cfb3"))
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(help)
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	help.offset_left = 18
-	help.offset_right = -18
-	help.offset_top = -52
-	help.offset_bottom = -12
+func _fit() -> void:
+	var unit := maxf(0.01, minf(size.x / Art.DESIGN.x, size.y / Art.DESIGN.y))
+	fixture.scale = Vector2.ONE * unit
+	fixture.position = (size - Art.DESIGN * unit) * 0.5
+	_cancel_gesture()
 
 
 func open(table: Pool) -> void:
 	pool = table
-	dragging = false
-	pull = Vector2.ZERO
-	felt_pointer = Vector2(-1, -1)
-	cpu_time = 0.0
-	cpu_aim = Vector2.ZERO
+	if _last_visit_rack != table.rack_id:
+		contact = Vector2.ZERO
+		elevation = 0.0
+		aim = Vector2.RIGHT
+		_feedback = ""
+	_last_visit_rack = table.rack_id
+	tip_open = false
+	_hover = Vector2(-1000,-1000)
+	_opened_at = _now()
+	_cancel_gesture()
 	show()
 	grab_focus()
 	refresh()
 
 
 func close() -> void:
-	dragging = false
+	_cancel_gesture()
+	tip_open = false
 	hide()
 	closed.emit()
 
 
-func _rerack() -> void:
-	pool.rack(pool.match_state.enabled)
-	dragging = false
-	cpu_time = 0.0
-	cpu_aim = Vector2.ZERO
-	refresh()
-
-
-func _toggle_mode() -> void:
-	if pool.match_state.enabled:
-		pool.leave_match()
+func back() -> void:
+	if tip_open:
+		tip_open = false
+		_cancel_gesture()
 	else:
-		pool.rack(true)
-	dragging = false
-	cpu_time = 0.0
-	cpu_aim = Vector2.ZERO
-	refresh()
-
-
-func _process(delta: float) -> void:
-	if pool == null or not is_visible_in_tree():
-		return
-	var match_state := pool.match_state
-	if not match_state.enabled or match_state.side != Match.Side.HOUSE or match_state.winner >= 0 or pool.moving:
-		cpu_time = 0.0
-		cpu_aim = Vector2.ZERO
-		return
-	if cpu_time == 0.0:
-		pool.place_cpu_cue()
-		cpu_aim = pool.cpu_pull()
-		refresh()
-	cpu_time += delta
-	if cpu_time >= HOUSE_AIM_TIME and pool.shoot(cpu_aim, Match.Side.HOUSE):
-		cpu_time = 0.0
-		cpu_aim = Vector2.ZERO
-		refresh()
-	queue_redraw()
+		close()
 
 
 func refresh() -> void:
-	if pool == null or not visible:
-		return
-	var match_state := pool.match_state
-	mode_button.text = "Free play" if match_state.enabled else "Play 8-ball"
-	rack_button.text = "Rack balls"
-	if match_state.enabled:
-		rack_button.text = "Rematch" if match_state.winner >= 0 else "Restart match"
-	var shot_count := "%d shot%s" % [pool.shots, "" if pool.shots == 1 else "s"]
-	if match_state.enabled:
-		var player := "You" if match_state.side == Match.Side.PLAYER else "House"
-		var group := Match.group_name(match_state.target_group(pool.pocketed))
-		if match_state.winner >= 0:
-			status.text = "You win" if match_state.winner == Match.Side.PLAYER else "House wins"
-			help.text = "%s · Choose Rematch to play again" % match_state.note
-		else:
-			status.text = "%s  ·  %s  ·  %d/7 solids   %d/7 stripes" % [
-				player, group, Match.cleared(pool.pocketed, Match.Group.SOLIDS),
-				Match.cleared(pool.pocketed, Match.Group.STRIPES)]
-			if pool.moving:
-				help.text = "Balls rolling"
-			elif match_state.ball_in_hand and match_state.side == Match.Side.PLAYER:
-				help.text = "%s · Click an open spot to place the cue ball." % match_state.note
-			elif match_state.side == Match.Side.HOUSE:
-				help.text = "%s · House is lining up a shot." % match_state.note
-			elif match_state.on_break:
-				help.text = "Pull back from the cue ball and release to break."
-			else:
-				help.text = "%s · Hit your group first. Clear it before sinking the 8-ball." % match_state.note
-	else:
-		status.text = "Free play  ·  %d / 15 pocketed  ·  %s" % [pool.sunk, shot_count]
-		if pool.sunk == Pool.BALL_COUNT - 1:
-			status.text = "Table cleared in %s" % shot_count
-			help.text = "Rack the balls for another round."
-		elif pool.scratched and not pool.moving:
-			help.text = "Scratch · Cue ball returned."
-		else:
-			help.text = "Drag back from the cue ball, then release to shoot."
+	if visible:
+		queue_redraw()
+
+
+func _cancel_gesture() -> void:
+	stroke.cancel()
+	pointer = Pointer.NONE
+	gesture = Gesture.NONE
 	queue_redraw()
 
 
-func felt_rect() -> Rect2:
-	var available := (size - Vector2(54, 164)).max(Vector2.ONE)
-	var unit := minf(available.x / Pool.TABLE_SIZE.x, available.y / Pool.TABLE_SIZE.y)
-	var extent := Pool.TABLE_SIZE * unit
-	return Rect2((size - extent) * 0.5, extent)
+static func _now() -> float:
+	return Time.get_ticks_usec() / 1000000.0
 
 
 func _gui_input(event: InputEvent) -> void:
+	if pool == null:
+		return
 	if event.is_action_pressed("ui_cancel"):
-		accept_event()
+		back()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_S:
+		tip_open = not tip_open
+		_cancel_gesture()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_button(_design_point(event.position), event.pressed, Pointer.MOUSE)
+	elif event is InputEventScreenTouch and event.index == 0:
+		if event.canceled:
+			_cancel_gesture()
+		else:
+			_button(_design_point(event.position), event.pressed, Pointer.TOUCH)
+	elif event is InputEventMouseMotion:
+		if pointer == Pointer.MOUSE and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_cancel_gesture()
+		_motion(_design_point(event.position), Pointer.MOUSE)
+	elif event is InputEventScreenDrag and event.index == 0:
+		_motion(_design_point(event.position), Pointer.TOUCH)
+	else:
+		return
+	accept_event()
+
+
+func _design_point(local: Vector2) -> Vector2:
+	return (local - fixture.position) / fixture.scale
+
+
+func _button(at: Vector2, pressed: bool, source: Pointer) -> void:
+	if not pressed:
+		if pointer == source:
+			if gesture == Gesture.STROKE:
+				_sample_stroke(at)
+			_cancel_gesture()
+		return
+	# Platforms that synthesize a second pointer stream must not strike or toggle twice.
+	if pointer != Pointer.NONE or _now() - _opened_at < 0.08:
+		return
+	pointer = source
+	gesture = Gesture.CONTROL
+	grab_focus()
+	if Art.LEAVE_PLATE.has_point(at):
 		close()
 		return
-	if event is InputEventMouseMotion:
-		felt_pointer = _to_table(event.position)
-		if _player_can_place():
-			queue_redraw()
-		if dragging:
-			_update_pull(event.position)
-			accept_event()
-		else:
-			mouse_default_cursor_shape = Control.CURSOR_CROSS if pool.can_shoot() and _cue_hit(event.position) else Control.CURSOR_ARROW
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_handle_primary_pointer(event.position, event.pressed)
-		accept_event()
-	elif event is InputEventScreenTouch and event.index == 0:
-		_handle_primary_pointer(event.position, event.pressed)
-		accept_event()
-	elif event is InputEventScreenDrag and event.index == 0 and dragging:
-		_update_pull(event.position)
-		accept_event()
+	if Art.TIP_PLATE.has_point(at):
+		tip_open = not tip_open
+	elif tip_open and Art.TIP_PANEL.has_point(at):
+		if at.distance_to(Art.TIP_CENTER) <= Art.TIP_RADIUS + 4.0:
+			gesture = Gesture.CONTACT
+		elif Art.ELEVATION_TRACK.grow(3).has_point(at):
+			gesture = Gesture.ELEVATION
+		_adjust_tip(at)
+	elif _on_felt(at) and pool.can_shoot():
+		tip_open = false
+		_aim_at(at)
+		var cue := Art.project(pool.balls[0])
+		var screen_axis := cue.direction_to(Art.project(pool.balls[0] + aim * 12.0))
+		stroke.begin(at, screen_axis, _now())
+		gesture = Gesture.STROKE
+		_feedback = ""
+	queue_redraw()
 
 
-func _player_can_place() -> bool:
-	return pool.match_state.enabled and pool.match_state.side == Match.Side.PLAYER and pool.match_state.ball_in_hand
+func _motion(at: Vector2, source: Pointer) -> void:
+	if pointer != Pointer.NONE and pointer != source:
+		return
+	_hover = at
+	if gesture == Gesture.STROKE:
+		_sample_stroke(at)
+	elif gesture == Gesture.CONTACT or gesture == Gesture.ELEVATION:
+		_adjust_tip(at)
+	elif pointer == Pointer.NONE and _on_felt(at) and pool.can_shoot():
+		_aim_at(at)
+	var control := Art.LEAVE_PLATE.has_point(at) or Art.TIP_PLATE.has_point(at) or (tip_open and Art.TIP_PANEL.has_point(at))
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if control else (Control.CURSOR_CROSS if _on_felt(at) else Control.CURSOR_ARROW)
+	queue_redraw()
 
 
-func _to_table(point: Vector2) -> Vector2:
-	var felt := felt_rect()
-	return (point - felt.position) / (felt.size.x / Pool.TABLE_SIZE.x)
+func _on_felt(at: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, Pool.TABLE_SIZE).has_point(Art.unproject(at))
 
 
-func _handle_primary_pointer(point: Vector2, pressed: bool) -> void:
-	if pressed and _player_can_place():
-		if pool.place_cue(_to_table(point)):
-			refresh()
-	elif pressed and not dragging and pool.can_shoot() and _cue_hit(point):
-		dragging = true
-		pull = Vector2.ZERO
-		grab_focus()
-		queue_redraw()
-	elif not pressed and dragging:
-		_update_pull(point)
-		dragging = false
-		if pool.shoot(pull):
-			refresh()
+func _aim_at(at: Vector2) -> void:
+	var offset := Art.unproject(at) - pool.balls[0]
+	if offset.length_squared() > 1.0:
+		aim = offset.normalized()
 
 
-func _cue_hit(at: Vector2) -> bool:
-	var felt := felt_rect()
-	var unit := felt.size.x / Pool.TABLE_SIZE.x
-	return at.distance_to(felt.position + pool.balls[0] * unit) <= maxf(13.0, Pool.BALL_RADIUS * unit * 1.4)
+func _sample_stroke(at: Vector2) -> void:
+	if stroke.sample(at, _now()):
+		var line := aim.rotated(stroke.aim_error)
+		if pool.strike(line, stroke.pace, contact, elevation):
+			var strength := "Soft" if stroke.pace < 170.0 else ("Firm" if stroke.pace < 355.0 else "Hard")
+			_feedback = "%s shot  /  %s" % [strength, "steady turn" if stroke.steady_turn() else "quick turn"]
+		gesture = Gesture.CONTROL
+	queue_redraw()
 
 
-func _update_pull(at: Vector2) -> void:
-	pull = (_to_table(at) - pool.balls[0]).limit_length(Pool.MAX_PULL)
+func _adjust_tip(at: Vector2) -> void:
+	if gesture == Gesture.CONTACT:
+		contact = ((at - Art.TIP_CENTER) / Art.TIP_RADIUS).limit_length(1.0)
+		if contact.length() < 0.10:
+			contact = Vector2.ZERO
+	elif gesture == Gesture.ELEVATION:
+		elevation = clampf((at.x - Art.ELEVATION_TRACK.position.x) / Art.ELEVATION_TRACK.size.x, 0.0, 1.0)
 	queue_redraw()
 
 
 func _draw() -> void:
 	if pool == null:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("12151f"))
-	var felt := felt_rect()
-	var unit := felt.size.x / Pool.TABLE_SIZE.x
-	var shadow := felt.grow(FELT_PADDING + 4.0)
-	shadow.position.y += 6.0
-	draw_style_box(wood, shadow)
-	draw_style_box(wood, felt.grow(FELT_PADDING))
-	draw_style_box(playmat, felt.grow(6.0))
-	draw_rect(Rect2(felt.position, Vector2(felt.size.x, felt.size.y * 0.48)), Color(0.30, 0.65, 0.48, 0.04))
-	draw_line(felt.position + Vector2(0, 1), Vector2(felt.end.x, felt.position.y + 1), Color("428376"), 1.0)
-	for pocket: Vector2 in Pool.POCKETS:
-		var center := felt.position + pocket * unit
-		draw_circle(center, Pool.POCKET_RADIUS * unit + 2.0, Color("50343f"))
-		draw_circle(center, Pool.POCKET_RADIUS * unit, Color("101a24"))
-	for rail_side in [-1, 1]:
-		for i in range(1, 8):
-			if i == 4:
-				continue
-			var marker := Vector2(felt.position.x + felt.size.x * i / 8.0,
-				felt.get_center().y + rail_side * (felt.size.y * 0.5 + 11.0))
-			draw_circle(marker, 2.0, Color("be8b7c"))
-	for spot in [Pool.CUE_SPOT, Pool.RACK_TIP]:
-		draw_circle(felt.position + spot * unit, 1.4, Color("8db69a"))
-
-	if dragging and pull.length() >= MIN_DRAG:
-		_draw_aim(felt, unit, pull, true)
-	elif cpu_time > 0.0 and not cpu_aim.is_zero_approx():
-		_draw_aim(felt, unit, cpu_aim * smoothstep(0.08, HOUSE_AIM_TIME, cpu_time), false)
-	if _player_can_place() and Rect2(Vector2.ZERO, Pool.TABLE_SIZE).has_point(felt_pointer):
-		var valid := pool.can_place_cue(felt_pointer)
-		var center := felt.position + felt_pointer * unit
-		draw_circle(center, Pool.BALL_RADIUS * unit, Color(0.92, 0.85, 0.67, 0.62) if valid else Color(0.91, 0.34, 0.30, 0.55))
-	var font_size := maxi(0, mini(16, int(unit * 3.1))) if unit >= 2.1 else 0
-	for ball in range(Pool.BALL_COUNT):
-		var ball_scale := pool.ball_scale(ball)
-		if ball_scale > 0.0:
-			draw_ball(self, ball, felt.position + pool.balls[ball] * unit, Pool.BALL_RADIUS * unit * ball_scale,
-				font_size if ball_scale > 0.75 else 0)
-	if pool.can_shoot() and not dragging:
-		draw_arc(felt.position + pool.balls[0] * unit, Pool.BALL_RADIUS * unit + 3.0, 0.0, TAU,
-			32, Color("aaedce"), 1.3)
+	draw_set_transform(fixture.position, 0.0, fixture.scale)
+	var lamp_light := 0.09 + 0.035 * sin(float(Time.get_ticks_msec() % 8000) * TAU / 8000.0)
+	draw_line(Vector2(265,46), Vector2(374,46), Color(1.0,0.87,0.62,lamp_light),2.0)
+	if pool.can_shoot():
+		_draw_cue()
+	for index in range(Pool.BALL_COUNT):
+		var visibility := pool.ball_scale(index)
+		if visibility <= 0.0:
+			continue
+		var depth := pool.balls[index].y / Pool.TABLE_SIZE.y
+		var radius := lerpf(6.2, 7.8, depth) * visibility
+		draw_ball(self, index, Art.project(pool.balls[index]), radius, 8 if visibility > 0.75 else 0)
+	if pool.sunk > 0:
+		draw_circle(Vector2(293,216), 2.5, Color("d8af5d"))
+	if Art.LEAVE_PLATE.has_point(_hover):
+		draw_rect(Rect2(458,212,69,15), Color("ecd1a5"), false, 1.0)
+	if Art.TIP_PLATE.has_point(_hover) or tip_open:
+		draw_line(Vector2(111,223),Vector2(128,223),Color("cfb48a"),1)
+	var hint := "Aim  /  hold, pull back, push through"
+	if stroke.active:
+		hint = "Push through the start to strike" if stroke.peak >= Stroke.MIN_BACK else "Pull back along the cue"
+	elif pool.moving:
+		hint = _feedback if not _feedback.is_empty() else "Balls rolling"
+	elif tip_open:
+		var effect := "Draw" if contact.y > 0.2 else ("Follow" if contact.y < -0.2 else "Center")
+		var english := " left" if contact.x < -0.2 else (" right" if contact.x > 0.2 else "")
+		hint = "%s%s  /  %d deg" % [effect, english, roundi(elevation * 32.0)]
+	elif pool.scratched:
+		hint = "Scratch  /  cue ball returned"
+	draw_string(ThemeDB.fallback_font,Vector2(137,221),hint,HORIZONTAL_ALIGNMENT_CENTER,143,8,Color("edd3ae"))
+	if tip_open:
+		_draw_tip_plate()
 
 
-func _draw_aim(felt: Rect2, unit: float, amount: Vector2, player: bool) -> void:
-	if amount.is_zero_approx():
-		return
-	var direction := -amount.normalized()
-	var cue := felt.position + pool.balls[0] * unit
-	if player:
-		var end := cue + direction * pool.aim_distance(direction) * unit
-		draw_dashed_line(cue, end, Color("b4e3c4"), 1.5, 6.0, false)
-		draw_arc(end, Pool.BALL_RADIUS * unit, 0.0, TAU, 24, Color(0.67, 0.88, 0.74, 0.7), 1.0)
-	var tip := cue - direction * (Pool.BALL_RADIUS * unit + 4.0 + amount.length() * unit * 0.28)
-	draw_line(tip, tip - direction * minf(felt.size.x * 0.26, 140.0), Color("c19568"), 4.5)
-	draw_line(tip, tip - direction * 7.0, Color("80c2b4"), 3.0)
-	if player:
-		var meter := Rect2(felt.position.x, size.y - 16.0, felt.size.x, 5.0)
-		draw_rect(meter, Color("33232e"))
-		var power := amount.length() / Pool.MAX_PULL
-		draw_rect(Rect2(meter.position, Vector2(meter.size.x * power, meter.size.y)), Color("78af91").lerp(Color("dfad67"), power))
+func _draw_cue() -> void:
+	var middle := Art.project(pool.balls[0])
+	var direction := middle.direction_to(Art.project(pool.balls[0] + aim * 12.0))
+	var distance := pool.aim_distance(aim)
+	if distance > 4.0:
+		var guide := Art.project(pool.balls[0] + aim * minf(27.0, distance))
+		draw_dashed_line(middle, guide,Color("a3c1a6"),1.0,2.5)
+	var tip := middle - direction * (8.5 + stroke.pullback * 0.56)
+	var butt := tip - direction * 114.0
+	draw_line(tip+Vector2(1,2),butt+Vector2(1,2),Color("15232b8a"),4)
+	draw_line(butt,tip-direction*66,Color("754b49"),4.8)
+	draw_line(butt-direction,tip-direction*89,Color("a47462"),2.5)
+	draw_line(tip-direction*68,tip,Color("dbb781"),2.6)
+	draw_line(tip-direction*62,tip-direction*3,Color("f4d6a0"),1)
+	draw_line(tip-direction*2,tip,Color("72aaa5"),2.8)
+
+
+func _draw_tip_plate() -> void:
+	var plate := Art.TIP_PANEL
+	draw_rect(plate.grow(1),Color("211e29"))
+	draw_rect(plate,Color("9b7d60"))
+	draw_rect(plate.grow(-2),Color("303b38"))
+	for x in [90,193]:
+		draw_rect(Rect2(x,224,11,5),Color("9b876b"))
+	var font := ThemeDB.fallback_font
+	draw_string(font,Vector2(77,243),"CUE TIP",HORIZONTAL_ALIGNMENT_CENTER,51,10,Color("eadbb9"))
+	draw_string(font,Vector2(135,243),"ELEVATION",HORIZONTAL_ALIGNMENT_CENTER,73,10,Color("eadbb9"))
+	draw_line(Vector2(75,248),Vector2(211,248),Color("6d7870"))
+	var center := Art.TIP_CENTER
+	draw_circle(center, Art.TIP_RADIUS + 1, Color("1d292a"))
+	draw_circle(center, Art.TIP_RADIUS, Color("e9dcba"))
+	draw_line(center-Vector2(15,0),center+Vector2(15,0),Color("abae97"))
+	draw_line(center-Vector2(0,15),center+Vector2(0,15),Color("abae97"))
+	var marker := center + contact * (Art.TIP_RADIUS - 2.0)
+	draw_circle(marker,3.2,Color("285b5d"))
+	draw_circle(marker,1.3,Color("77c2b3"))
+	var start := Vector2(Art.ELEVATION_TRACK.position.x,261)
+	var length := Art.ELEVATION_TRACK.size.x
+	draw_line(start,start+Vector2(length,0),Color("131d22"),2)
+	for tick in range(5):
+		var x := start.x + tick * length / 4.0
+		draw_line(Vector2(x,258),Vector2(x,255),Color("a3997e"),1)
+	draw_rect(Rect2(start+Vector2(elevation*length-2,-5),Vector2(4,8)),Color("dbb67f"))
+	draw_string(font,Vector2(139,278),"Level",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("d7cdb2"))
+	draw_string(font,Vector2(174,278),"Raised",HORIZONTAL_ALIGNMENT_RIGHT,32,9,Color("d7cdb2"))
 
 
 static func draw_ball(on: CanvasItem, number: int, at: Vector2, radius: float, font_size := 0) -> void:

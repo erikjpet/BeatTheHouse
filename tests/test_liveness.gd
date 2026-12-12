@@ -5,6 +5,7 @@ const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.g
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
+const PoolStroke := preload("res://scripts/ui/bar_pool_stroke.gd")
 const PoolMatch := preload("res://scripts/ui/bar_pool_match.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -488,7 +489,95 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 		push_error("Play Pool did not open and preserve the exact live room table.")
 		return false
 	pool.rack()
-	return _check_pool_shots(pool) and _check_pool_match(pool)
+	return _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool()
+
+
+func _check_quick_pool() -> bool:
+	var slow := _sample_cue_stroke(0.26)
+	var fast := _sample_cue_stroke(0.08)
+	var rushed := PoolStroke.new()
+	rushed.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
+	rushed.sample(Vector2(-20,0), 0.025)
+	rushed.sample(Vector2(-10,0), 0.065)
+	rushed.sample(Vector2.ZERO, 0.105)
+	var paused := PoolStroke.new()
+	paused.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
+	paused.sample(Vector2(-20,0), 0.025)
+	# A stationary mouse produces no events during the pause.
+	paused.sample(Vector2(-19,0), 0.25)
+	paused.sample(Vector2(-10,0), 0.286)
+	paused.sample(Vector2.ZERO, 0.326)
+	if rushed.steady_turn() or not paused.steady_turn():
+		push_error("The turnaround did not distinguish a rushed reversal from a settled cue.")
+		return false
+	var cancelled := PoolStroke.new()
+	cancelled.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
+	cancelled.sample(Vector2(-24, 0), 0.18)
+	cancelled.cancel()
+	if slow <= 0.0 or fast <= slow or cancelled.sample(Vector2.ZERO, 0.3):
+		push_error("Stroke power must follow forward speed, and an early release must cancel.")
+		return false
+	var draw := _cue_after_contact(1.0)
+	var follow := _cue_after_contact(-1.0)
+	if draw >= 0.0 or follow <= 0.0:
+		push_error("Low and high contact did not draw back and follow through the same head-on shot.")
+		return false
+	var left := _bank_result(-1.0)
+	var right := _bank_result(1.0)
+	if left >= 0.0 or right <= 0.0:
+		push_error("Opposite side spin did not change the rebound in opposite directions.")
+		return false
+	var level := _curve_result(0.0)
+	var raised := _curve_result(0.75)
+	if absf(level) > 0.05 or raised <= level + 1.0:
+		push_error("An elevated side-spin shot did not curve away from the level shot.")
+		return false
+	var pool := Pool.new()
+	for i in range(1, Pool.BALL_COUNT):
+		pool.pocketed[i] = 1
+	pool.sunk = Pool.BALL_COUNT - 1
+	pool.advance(0.02)
+	if pool.sunk != 0 or not pool.can_shoot() or pool.balls[1] != Pool.RACK_TIP:
+		push_error("Clearing the casual table did not deal a fresh rack.")
+		return false
+	return true
+
+
+func _sample_cue_stroke(drive_seconds: float) -> float:
+	var hit := PoolStroke.new()
+	hit.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
+	hit.sample(Vector2(-20,0), 0.16)
+	hit.sample(Vector2(-20,0), 0.20)
+	hit.sample(Vector2(-10,0), 0.20 + drive_seconds * 0.5)
+	return hit.pace if hit.sample(Vector2.ZERO, 0.20 + drive_seconds) else 0.0
+
+
+func _cue_after_contact(height: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(68,30)
+	pool.balls[1] = Vector2(90,30)
+	pool.strike(Vector2.RIGHT, 205.0, Vector2(0,height), 0.0)
+	for i in range(36):
+		pool.advance(Pool.STEP)
+	return pool.velocities[0].x
+
+
+func _bank_result(side: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(263,38)
+	pool.strike(Vector2.RIGHT, 230.0, Vector2(side,0), 0.0)
+	for i in range(30):
+		pool.advance(Pool.STEP)
+	return pool.velocities[0].y
+
+
+func _curve_result(lift: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(72,32)
+	pool.strike(Vector2.RIGHT, 215.0, Vector2(0.8,0), lift)
+	for i in range(35):
+		pool.advance(Pool.STEP)
+	return pool.balls[0].y - 32.0
 
 
 func _check_pool_shots(pool: Pool) -> bool:

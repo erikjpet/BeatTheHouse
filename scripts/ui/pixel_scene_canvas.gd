@@ -4068,6 +4068,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		if bar_interior != null and bar_interior.visible:
 			bar_interior.moving_art.queue_redraw()
+		if bar_pool_view != null and bar_pool_view.visible and not pool_changed:
+			bar_pool_view.refresh()
 	# Arrival/departure completion changes both the visible object rectangle and
 	# whether it can receive input. Guided interactions cache those live hit
 	# regions, so settling a person must publish geometry just like a camera move.
@@ -4156,7 +4158,14 @@ func _bar_art_point(local_position: Vector2) -> Vector2:
 func _bar_pool_play_at(local_position: Vector2) -> bool:
 	if not _bar_panorama_active() or not focused_game_object.is_empty() or ticket_table_focused:
 		return false
-	return BarInteriorArt.POOL_PLAY_RECT.has_point(_bar_art_point(local_position))
+	var point := _bar_art_point(local_position)
+	if BarInteriorArt.POOL_PLAY_RECT.has_point(point):
+		return true
+	if point.y < 379.5 or point.y > 429.5:
+		return false
+	# A foreground room object keeps its own inspect interaction.
+	return Rect2(Vector2.ZERO, bar_interior.pool.TABLE_SIZE).has_point(bar_interior._art_to_pool(point)) \
+			and object_id_at_local_position(local_position).is_empty()
 
 
 func _open_bar_pool() -> void:
@@ -4176,7 +4185,7 @@ func _open_bar_pool() -> void:
 func close_bar_pool() -> bool:
 	if bar_pool_view == null or not bar_pool_view.is_visible_in_tree():
 		return false
-	bar_pool_view.close()
+	bar_pool_view.back()
 	return true
 
 
