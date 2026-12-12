@@ -45,10 +45,10 @@ class PreviewLinks(HTMLParser):
             if url.scheme or url.netloc or not url.path:
                 continue
             path = unquote(url.path)
-            normalized = normpath(path)
+            normalized = normpath(f"{path}/index.html" if path.endswith("/") else path)
             if normalized == ".." or normalized.startswith(("/", "../")) or "\\" in path:
                 raise ValueError(f"Preview paths must stay inside preview/: {value}")
-            self.paths.add(normalized + "/index.html" if path.endswith("/") else normalized)
+            self.paths.add(normalized)
 
 
 def preview_page(folder, files):
