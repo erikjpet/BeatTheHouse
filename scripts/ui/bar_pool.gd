@@ -82,7 +82,8 @@ func rack(competitive := false) -> void:
 	_spinning = false
 	orientations.resize(BALL_COUNT)
 	for ball in range(BALL_COUNT):
-		var yaw := sin(ball * 2.4) * 0.52
+		# Set the spotted cue ball obliquely so its marks travel on a straight break.
+		var yaw := 0.72 if ball == 0 else sin(ball * 2.4) * 0.52
 		var tilt := -0.44 + 0.30 * cos(ball * 1.6)
 		orientations[ball] = Quaternion(Vector3.BACK, yaw) * Quaternion(Vector3.RIGHT, tilt) * Quaternion(Vector3.UP, sin(ball * 1.8) * 0.45)
 	cue_curve = 0.0
