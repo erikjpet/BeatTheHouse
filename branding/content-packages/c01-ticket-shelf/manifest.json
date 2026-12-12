@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "package": "c01-ticket-shelf",
+  "files": [
+    {
+      "path": "PACKAGE.md",
+      "bytes": 2853,
+      "sha256": "474b98553b6602954df6533f799feb1b5435625d895f84fc58eae7514d9c4324"
+    },
+    {
+      "path": "SOURCES.md",
+      "bytes": 2461,
+      "sha256": "ca87cdcbbb4c74a7544c99bfa86f3f0b6318ab02f14c1b7130f54b6acc28fc31"
+    },
+    {
+      "path": "core/c01_core_vertical_1080x1920.mp4",
+      "bytes": 13331375,
+      "sha256": "b212ba2c04145f5a03a89ed6be0628f67be5976ace0b3c3fabd00a6668c85e13"
+    },
+    {
+      "path": "discord/announcement.md",
+      "bytes": 944,
+      "sha256": "80cec306432a28bf69a127b58fcb5835b2d99156e32f3d1310036e9706a0b482"
+    },
+    {
+      "path": "discord/c01_discord_bundles_boxes_1920x1080.png",
+      "bytes": 598789,
+      "sha256": "74ea60a927c9cebf9d883b58acc43d1be9dc100622a08f331e647cfc69b080f2"
+    },
+    {
+      "path": "discord/c01_discord_clip_1280x720.mp4",
+      "bytes": 2851596,
+      "sha256": "73c0e2a132ec07d35e7f33f6a30b5e32f307c0d560b19cb92bb3a5657af9b0a0"
+    },
+    {
+      "path": "discord/c01_discord_gif_01_booster_640x360.gif",
+      "bytes": 1180142,
+      "sha256": "6460e6afa9da14978d1fd0031999108d86038f25a4feffb6b889c25d28e38062"
+    },
+    {
+      "path": "discord/c01_discord_gif_02_series_640x360.gif",
+      "bytes": 3563609,
+      "sha256": "fba9d4455d04f0c87d443c75093bd14fb78ce0402ccbf0277a559fa9b658187c"
+    },
+    {
+      "path": "discord/c01_discord_gif_03_scratch_640x360.gif",
+      "bytes": 609132,
+      "sha256": "7abdc3d3b2b3620669b816fa827dd4fa483daebab47417bf54f09e25e7da59b2"
+    },
+    {
+      "path": "discord/c01_discord_gif_04_table_640x360.gif",
+      "bytes": 1244202,
+      "sha256": "0b05a287ffdad37de2fd923f3ea6079d5cb7ae1c6cbdc91cd6fcb640bb9f0b83"
+    },
+    {
+      "path": "discord/c01_discord_gif_05_binder_640x360.gif",
+      "bytes": 1108391,
+      "sha256": "70cbc0ab412b1d3e7df6ea38bc3947023e981f6b2b29be773f83b4f453ce23cf"
+    },
+    {
+      "path": "instagram/c01_instagram_reel_1080x1920.mp4",
+      "bytes": 13331375,
+      "sha256": "b212ba2c04145f5a03a89ed6be0628f67be5976ace0b3c3fabd00a6668c85e13"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_01_1080x1350.png",
+      "bytes": 1043790,
+      "sha256": "2237ce48dbb9b9ce3815484cbe37afc1ff99159987ac345880eacce5f1e5e94f"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_02_1080x1350.png",
+      "bytes": 962377,
+      "sha256": "b667123ed0eb3962190f82f82d5ba175e0609842bc65935c7c285006776fee2f"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_03_1080x1350.png",
+      "bytes": 703731,
+      "sha256": "926b8df2d2a81851bb3c12d3a5d5504061192371f4508f4c2eb7e9f96531c98b"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_04_1080x1350.png",
+      "bytes": 1142582,
+      "sha256": "12646738711fd907a789fe94a1983ad507cfd58d83da629682832b9a4d197eb2"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_05_1080x1350.png",
+      "bytes": 440925,
+      "sha256": "5a191704e2bd53158aa81ae434ed9a061ef291c9c92da30a86e72ae4db714e37"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_06_1080x1350.png",
+      "bytes": 418008,
+      "sha256": "8dd56848b3a5215430c205325a1db6cdf9cc22dc32faf23f51d33ab13216687d"
+    },
+    {
+      "path": "instagram/c01_instagram_slide_07_1080x1350.png",
+      "bytes": 526273,
+      "sha256": "7c6042f5f5a4c5d518d32a7a4c6212efdc20aa9c5c2d9fc272667671b86bd480"
+    },
+    {
+      "path": "instagram/caption.md",
+      "bytes": 1192,
+      "sha256": "bc8f05dd4ed8e3e78faffa6cefd8e22f852ae18fb95dfdf23c52a340775ef220"
+    },
+    {
+      "path": "itch/c01_itch_bundles_boxes_1920x1080.png",
+      "bytes": 598789,
+      "sha256": "84d50263ae06099b9b10955695b55be066b022938123a61332cdca2e3fa3c1bf"
+    },
+    {
+      "path": "itch/c01_itch_cover_1920x1080.png",
+      "bytes": 1037248,
+      "sha256": "d997cf3a29be71035ba240c86fec33c6b9d17b9a17a441981aa1bea888940992"
+    },
+    {
+      "path": "itch/c01_itch_gif_01_booster_640x360.gif",
+      "bytes": 1180142,
+      "sha256": "317274c4eefde4e08453235a3ccbdf0c48041dd029f444ca4f044eb0255bb5ce"
+    },
+    {
+      "path": "itch/c01_itch_gif_02_series_640x360.gif",
+      "bytes": 3563609,
+      "sha256": "d8fc97f5cb0956feab22ccf8d600f57c42b5a96b07dc1790a174644ec06f49b2"
+    },
+    {
+      "path": "itch/c01_itch_gif_03_scratch_640x360.gif",
+      "bytes": 609132,
+      "sha256": "5e17ffe05e4c4c44ca67cbc20057ffb435cda4f2dde0a8552ad1b0814fe038b9"
+    },
+    {
+      "path": "itch/c01_itch_gif_04_table_640x360.gif",
+      "bytes": 1244202,
+      "sha256": "8b60b05611782cfbe63d8ca6767e7623410a73b9296b88f69ffa224955c3cc7e"
+    },
+    {
+      "path": "itch/c01_itch_gif_05_binder_640x360.gif",
+      "bytes": 1108391,
+      "sha256": "58cffcdc72a2bc6a02ce160e5619a28ef1ed7ddf35ae9bffeb7ac320f099e5b2"
+    },
+    {
+      "path": "itch/devlog.md",
+      "bytes": 979,
+      "sha256": "3857ae8411faf58d657a2a945c7c4ab800c304ba351810154b6481b8f87a115b"
+    },
+    {
+      "path": "template/build_cycle_media_c01.sh",
+      "bytes": 7335,
+      "sha256": "6291cc4d62a0433c059fa2d25c84a4c73adb08f3d1e2b7b244a2040ddafa289c"
+    },
+    {
+      "path": "template/capture_door.gd",
+      "bytes": 790,
+      "sha256": "dfc24e1c185c017c7ced7de2245ddcc06b6a3bddbec993907c20f686d391d593"
+    },
+    {
+      "path": "template/capture_walk.gd",
+      "bytes": 74173,
+      "sha256": "7fe8663dbf1af7e1c69ccd4915f6d3203fe2fa42e7eafd858531ddcaeeee7975"
+    },
+    {
+      "path": "template/collection.py",
+      "bytes": 2038,
+      "sha256": "9fa0a8d5787a3025866d04ddb69f9f162e5d49b3b960fc221b5b07cba3c83758"
+    },
+    {
+      "path": "template/design_c01.py",
+      "bytes": 8124,
+      "sha256": "39479a3738c223f5bc6cfa410591e5592edb7dd58c787a9d12b44b7d23e0277c"
+    },
+    {
+      "path": "template/door_mod.gd",
+      "bytes": 1919,
+      "sha256": "f5e15549923ee801aa8907c67e27ad199f1f7ad73cc43b61da7790bb620a31d5"
+    },
+    {
+      "path": "template/notch_music.py",
+      "bytes": 748,
+      "sha256": "21d09b4a535f5cc0e6f1308567e9b061605bedec99a0f440cd8ba6ed66e6e2c0"
+    },
+    {
+      "path": "template/plan_c01.json",
+      "bytes": 4886,
+      "sha256": "2a33b56b8e491250a54b3ae7071b62d3fbe11ac8fe56425efa60a523477b21d7"
+    },
+    {
+      "path": "template/short_thumbnail.py",
+      "bytes": 853,
+      "sha256": "d0b375188ae81fe042c6992ca521cac60ba870d0eb21d82a20f800e2b68bc4e9"
+    },
+    {
+      "path": "x/c01_x_table_640x360.gif",
+      "bytes": 1244202,
+      "sha256": "d6e9c2af48eeea8925b142845e800c12824cb181f5c054413362569af05700d9"
+    },
+    {
+      "path": "x/c01_x_video_1080x1920.mp4",
+      "bytes": 13331375,
+      "sha256": "b212ba2c04145f5a03a89ed6be0628f67be5976ace0b3c3fabd00a6668c85e13"
+    },
+    {
+      "path": "x/posts.md",
+      "bytes": 805,
+      "sha256": "c2b9e657933ad62fe73f6c1a319a66138603b61585c65d681f273ac33c5998a5"
+    },
+    {
+      "path": "youtube/c01_youtube_short_1080x1920.mp4",
+      "bytes": 13331375,
+      "sha256": "b212ba2c04145f5a03a89ed6be0628f67be5976ace0b3c3fabd00a6668c85e13"
+    },
+    {
+      "path": "youtube/c01_youtube_short_thumbnail_1080x1920.png",
+      "bytes": 1179517,
+      "sha256": "352143cc08b79b490ece7685f8f8384fcc9609bcfe48048c56c7dafc9ae464c0"
+    },
+    {
+      "path": "youtube/c01_youtube_thumbnail_1280x720.png",
+      "bytes": 637110,
+      "sha256": "ea51803cf49e5de6b5d918f3a9d6a3a2234743b20cdbe8dd5f4da59efa0d6135"
+    },
+    {
+      "path": "youtube/c01_youtube_walkthrough_1920x1080.mp4",
+      "bytes": 35324002,
+      "sha256": "c95131e5e28aead2917e150795ac4899ae6fa40ea93847c1ed6dba48b8f45a93"
+    },
+    {
+      "path": "youtube/metadata.md",
+      "bytes": 1565,
+      "sha256": "280e2d52046b971ecc6089692c0460f349359782038cb04f943d34f08ad656ca"
+    }
+  ]
+}

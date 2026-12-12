@@ -86,5 +86,10 @@ startup log and exit status. Gameplay and cold Continue run against the source
 checkout. Headless checks do not verify physical display placement or rendered
 gameplay.
 
+## Content team
+
+Browse [content packages](branding/content-packages/) for promotional media,
+posting copy, production notes, and instructions for adding and bundling packages.
+
 Use [TODO.md](TODO.md) for the work list and
 [docs/design](docs/design/) for design references.

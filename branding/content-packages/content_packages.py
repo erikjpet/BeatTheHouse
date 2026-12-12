@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Inventory, verify and bundle the content team's files with Python 3.11+."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path, PureWindowsPath
+import re
+import stat
+import sys
+from tempfile import NamedTemporaryFile
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
+
+
+ROOT = Path(__file__).resolve().parent
+PACKAGE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+MANIFEST = "manifest.json"
+
+
+def regular_entry(path):
+    info = path.lstat()
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"Linked files and folders are unsupported: {path}")
+    if stat.S_ISDIR(info.st_mode):
+        return False
+    if stat.S_ISREG(info.st_mode):
+        return True
+    raise ValueError(f"Expected a regular file or directory: {path}")
+
+
+def package_path(name):
+    if not PACKAGE_ID.fullmatch(name):
+        raise ValueError(f"Invalid package ID: {name!r}")
+    folder = ROOT / name
+    if regular_entry(folder):
+        raise ValueError(f"Expected a package directory: {folder}")
+    return folder
+
+
+def package_files(folder):
+    seen = set()
+    pending = [folder]
+    files = []
+    while pending:
+        for path in pending.pop().iterdir():
+            relative = path.relative_to(folder).as_posix()
+            if (relative.casefold() in seen or path.name.endswith((" ", "."))
+                    or re.search(r'[\x00-\x1f<>:"\\|?*]', path.name)
+                    or PureWindowsPath(path.name).is_reserved()):
+                raise ValueError(f"Path is ambiguous or unsupported on Windows: {relative}")
+            seen.add(relative.casefold())
+            if regular_entry(path):
+                if relative != MANIFEST:
+                    files.append(relative)
+            else:
+                pending.append(path)
+    if "PACKAGE.md" not in files:
+        raise ValueError(f"{folder.name} requires a PACKAGE.md")
+    return sorted(files)
+
+
+def file_records(folder):
+    records = []
+    for name in package_files(folder):
+        with (folder / name).open("rb") as source:
+            size = source.seek(0, 2)
+            source.seek(0)
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        records.append({"path": name, "bytes": size, "sha256": digest})
+    return records
+
+
+def manifest_bytes(folder, records):
+    manifest = {"schema": 1, "package": folder.name, "files": records}
+    return (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def write_manifest(folder):
+    records = file_records(folder)
+    with NamedTemporaryFile(dir=ROOT, delete=False) as pending:
+        temp = Path(pending.name)
+        try:
+            pending.write(manifest_bytes(folder, records))
+            pending.close()
+            temp.replace(folder / MANIFEST)
+        finally:
+            temp.unlink(missing_ok=True)
+    print(f"Wrote {folder.name}/{MANIFEST} ({len(records)} files)")
+
+
+def verify(folder):
+    records = file_records(folder)
+    generated = manifest_bytes(folder, records)
+    path = folder / MANIFEST
+    if not path.is_file():
+        raise ValueError(f"{folder.name} is missing {MANIFEST}. Run manifest {folder.name}.")
+    stored = path.read_bytes()
+    if stored != generated:
+        expected = {item["path"]: item for item in json.loads(stored)["files"]}
+        actual = {item["path"]: item for item in records}
+        for name in sorted(expected.keys() - actual.keys()):
+            print(f"Missing: {name}", file=sys.stderr)
+        for name in sorted(actual.keys() - expected.keys()):
+            print(f"Unlisted: {name}", file=sys.stderr)
+        for name in sorted(expected.keys() & actual.keys()):
+            if expected[name] != actual[name]:
+                print(f"Changed: {name}", file=sys.stderr)
+        raise ValueError(f"{folder.name}/{MANIFEST} differs from the package. Review the files, then run manifest {folder.name}.")
+    print(f"Verified {folder.name} ({len(records)} files)")
+    return records, generated
+
+
+def zip_entry(folder, path, size):
+    entry = ZipInfo(f"{folder.name}/{path}", (1980, 1, 1, 0, 0, 0))
+    entry.create_system = 3
+    entry.external_attr = (stat.S_IFREG | 0o644) << 16
+    entry.compress_type = ZIP_STORED
+    entry.file_size = size
+    return entry
+
+
+def pack(folder, output):
+    output = output.resolve()
+    if output.is_relative_to(ROOT):
+        raise ValueError("Write the ZIP outside the content-packages directory.")
+    records, manifest = verify(folder)
+    with output.open("xb") as stream:
+        try:
+            with ZipFile(stream, "w") as archive:
+                archive.writestr(zip_entry(folder, MANIFEST, len(manifest)), manifest)
+                for record in records:
+                    name = record["path"]
+                    digest = hashlib.sha256()
+                    size = 0
+                    with (folder / name).open("rb") as source, archive.open(zip_entry(folder, name, record["bytes"]), "w") as target:
+                        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                            size += len(chunk)
+                            digest.update(chunk)
+                            target.write(chunk)
+                    if size != record["bytes"] or digest.hexdigest() != record["sha256"]:
+                        raise ValueError(f"File changed while bundling: {name}")
+        except BaseException:
+            stream.close()
+            output.unlink()
+            raise
+    print(f"Wrote {output}")
+
+
+def main():
+    command = argparse.ArgumentParser(description=__doc__)
+    actions = command.add_subparsers(dest="action", required=True)
+    actions.add_parser("check", help="verify one package or all packages").add_argument("package", nargs="?")
+    actions.add_parser("manifest", help="record the current package files").add_argument("package")
+    bundle = actions.add_parser("pack", help="build a reproducible ZIP from a verified package")
+    bundle.add_argument("package")
+    bundle.add_argument("--output", required=True, type=Path, help="new ZIP path in an existing output directory")
+    args = command.parse_args()
+
+    try:
+        if args.action == "check" and args.package is None:
+            for path in sorted(ROOT.iterdir()):
+                if not path.name.startswith(".") and not regular_entry(path):
+                    verify(package_path(path.name))
+            return 0
+
+        folder = package_path(args.package)
+        if args.action == "manifest":
+            write_manifest(folder)
+        elif args.action == "pack":
+            pack(folder, args.output)
+        else:
+            verify(folder)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

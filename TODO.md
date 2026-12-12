@@ -55,6 +55,10 @@
 - [x] Play Linda’s Gold Players Card reveal before the recap when the run has no Home keepsake selection.
 - [x] Let Night Bus winners choose a keepsake after Rourke’s chips or Linda’s Gold Players Card reveal, then open the recap.
 
+## Content packages
+
+- [ ] Recover C01's original captures, art inputs, audio, and game revision to verify a fresh media render. See [C01 source notes](branding/content-packages/c01-ticket-shelf/SOURCES.md).
+
 ## End-of-run map
 
 - [x] Show the venue artwork on each visited stop in the route replay and keep the stop number selectable in both map sizes.

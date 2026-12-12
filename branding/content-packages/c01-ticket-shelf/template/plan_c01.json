@@ -1,0 +1,276 @@
+{
+ "walk": [
+  {
+   "src": "claim",
+   "ss": 2.6,
+   "t": 10.4,
+   "cap": "beat a run, earn a pack",
+   "sub": "pick one to keep"
+  },
+  {
+   "src": "p_road",
+   "ss": 2.8,
+   "t": 6.8,
+   "cap": "three ticket series",
+   "sub": "roadside lottery"
+  },
+  {
+   "src": "p_neon",
+   "ss": 2.8,
+   "t": 6.8,
+   "cap": "three ticket series",
+   "sub": "neon nights"
+  },
+  {
+   "src": "p_sun2",
+   "ss": 2.8,
+   "t": 6.8,
+   "cap": "three ticket series",
+   "sub": "sunday edition"
+  },
+  {
+   "src": "bundle",
+   "ss": 2.5,
+   "t": 10.0,
+   "cap": "open a bundle",
+   "sub": "two packs and a bonus item"
+  },
+  {
+   "src": "booster",
+   "ss": 3.2,
+   "t": 14.6,
+   "cap": "open a booster box",
+   "sub": "four packs, one with a foil ticket"
+  },
+  {
+   "src": "vd3",
+   "ss": 1.6,
+   "t": 6.4,
+   "cap": "buy tickets in a run",
+   "sub": "from the ticket machine",
+   "crop": "1280:720:192:190"
+  },
+  {
+   "src": "vd3",
+   "ss": 8.2,
+   "t": 10.4,
+   "cap": "it restocks over time",
+   "sub": "new tickets on the shelves",
+   "crop": "1280:720:192:190"
+  },
+  {
+   "src": "vd3",
+   "ss": 30.4,
+   "t": 9.2,
+   "cap": "scratch to see what it pays",
+   "sub": "or keep it unscratched to trade"
+  },
+  {
+   "src": "vd3",
+   "ss": 41.6,
+   "t": 8.6,
+   "cap": "every ticket plays differently",
+   "sub": "some win, some don\u2019t"
+  },
+  {
+   "src": "tb1",
+   "ss": 2.6,
+   "t": 4.4,
+   "cap": "the trading table",
+   "sub": "prices change over time"
+  },
+  {
+   "src": "tb1",
+   "ss": 7.0,
+   "t": 13.6,
+   "cap": "inspect any ticket",
+   "sub": "each one has its own price chart"
+  },
+  {
+   "src": "trade",
+   "ss": 24.2,
+   "t": 9.6,
+   "cap": "haggle",
+   "sub": "talk the price down",
+   "crop": "1280:720:620:350"
+  },
+  {
+   "src": "trade",
+   "ss": 36.8,
+   "t": 12.6,
+   "cap": "sell what you own",
+   "sub": "push for a better price",
+   "crop": "1280:720:620:350"
+  },
+  {
+   "src": "market",
+   "ss": 15.7,
+   "t": 7.5,
+   "cap": "sell sealed boxes",
+   "sub": "sell when the price is up"
+  },
+  {
+   "src": "fill",
+   "ss": 2.4,
+   "t": 4.4,
+   "cap": "fill the binders",
+   "sub": "roadside lottery"
+  },
+  {
+   "src": "fill_neon",
+   "ss": 11.5,
+   "t": 3.2,
+   "cap": "fill the binders",
+   "sub": "neon nights"
+  },
+  {
+   "src": "fill_sun",
+   "ss": 14.5,
+   "t": 4.6,
+   "cap": "fill the binders",
+   "sub": "sunday edition"
+  },
+  {
+   "src": "shelf",
+   "ss": 18.0,
+   "t": 5.0,
+   "cap": "frame your best tickets",
+   "sub": "display them at home"
+  }
+ ],
+ "reel": [
+  {
+   "src": "p_road",
+   "ss": 3.3,
+   "t": 3.6,
+   "cap": "three ticket series",
+   "sub": "roadside lottery",
+   "vcrop": "760:855:580:110",
+   "tall": 1
+  },
+  {
+   "src": "p_neon",
+   "ss": 3.3,
+   "t": 3.6,
+   "cap": "three ticket series",
+   "sub": "neon nights",
+   "vcrop": "760:855:580:110",
+   "tall": 1
+  },
+  {
+   "src": "p_sun2",
+   "ss": 3.3,
+   "t": 3.6,
+   "cap": "three ticket series",
+   "sub": "sunday edition",
+   "vcrop": "760:855:580:110",
+   "tall": 1
+  },
+  {
+   "src": "booster",
+   "ss": 3.2,
+   "t": 3.6,
+   "cap": "open a booster box",
+   "sub": "four packs inside",
+   "vcrop": "1400:788:380:130",
+   "tall": 0
+  },
+  {
+   "src": "vd3",
+   "ss": 1.8,
+   "t": 3.2,
+   "cap": "buy tickets in a run",
+   "sub": "from the ticket machine",
+   "vcrop": "760:855:452:120",
+   "tall": 1,
+   "crop": "1280:720:192:190"
+  },
+  {
+   "src": "vd3",
+   "ss": 32.6,
+   "t": 5.8,
+   "cap": "scratch to win",
+   "sub": "or keep it unscratched",
+   "vcrop": "1240:698:340:110",
+   "tall": 0
+  },
+  {
+   "src": "tb1",
+   "ss": 2.8,
+   "t": 2.8,
+   "cap": "trade at the table",
+   "sub": "prices rise and fall",
+   "crop": "1564:880:180:200",
+   "vcrop": "1564:880:180:200"
+  },
+  {
+   "src": "tb1",
+   "ss": 10.3,
+   "t": 6.4,
+   "cap": "inspect every ticket",
+   "sub": "each has a price chart",
+   "crop": "1600:900:160:110",
+   "vcrop": "1600:900:160:110"
+  },
+  {
+   "src": "fill",
+   "ss": 14.3,
+   "t": 3.6,
+   "cap": "fill the binders",
+   "sub": "one for each series"
+  }
+ ],
+ "cover_grid": [
+  "box_contents",
+  "scratch_won",
+  "trade_haggle_z",
+  "binder_full"
+ ],
+ "slides": [
+  [
+   3,
+   "bundles and boxes",
+   "open them for more packs and a bonus item.",
+   "",
+   "",
+   "",
+   ""
+  ],
+  [
+   4,
+   "scratch or keep",
+   "scratch a ticket to see its prize, or keep it unscratched.",
+   "",
+   "",
+   "",
+   ""
+  ],
+  [
+   5,
+   "the trading table",
+   "buy and sell tickets. prices change over time.",
+   "trade_index_z",
+   "trade_browse_z",
+   "prices across the whole market",
+   "each ticket has its own price chart"
+  ],
+  [
+   6,
+   "haggle",
+   "make an offer when you buy or sell.",
+   "trade_haggle_z",
+   "trade_counter_z",
+   "talk the price down",
+   "push for a better offer"
+  ],
+  [
+   7,
+   "fill the binders",
+   "each series has its own binder. fill it over many runs.",
+   "binder_empty",
+   "binder_full",
+   "first run",
+   "a few runs later"
+  ]
+ ]
+}
