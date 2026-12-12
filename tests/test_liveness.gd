@@ -5,6 +5,7 @@ const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.g
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
+const PoolMatch := preload("res://scripts/ui/bar_pool_match.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 
@@ -466,14 +467,28 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 	canvas._update_camera_target_if_needed()
 	canvas.camera_offset = canvas.target_camera_offset
 	var plate: Vector2 = (art.POOL_PLAY_RECT.get_center() + art.ART_ORIGIN) * canvas.room_board_size / art.ART_SIZE
+	pool.rack(true)
+	var cue: Vector2 = art.pool_to_art(pool.balls[0]) + art.ART_ORIGIN
+	for offset in [-20.0, 18.0]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = canvas._board_to_local_position((cue + Vector2(offset, 0)) * canvas.room_board_size / art.ART_SIZE)
+		canvas._gui_input(motion)
+	pool.advance(0.06)
+	var after_swipe := pool.balls[0]
+	if after_swipe.x <= Pool.CUE_SPOT.x or pool.match_state.enabled:
+		push_error("A room swipe did not move the live ball and switch to free play.")
+		return false
+
 	var tap := InputEventScreenTouch.new()
 	tap.pressed = true
 	tap.position = canvas._board_to_local_position(plate)
 	canvas._gui_input(tap)
-	if not canvas.close_bar_pool():
-		push_error("A tap on Play Pool did not open the table.")
+	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe \
+			or not canvas.close_bar_pool():
+		push_error("Play Pool did not open and preserve the exact live room table.")
 		return false
-	return _check_pool_shots(pool)
+	pool.rack()
+	return _check_pool_shots(pool) and _check_pool_match(pool)
 
 
 func _check_pool_shots(pool: Pool) -> bool:
@@ -506,3 +521,65 @@ func _check_pool_shots(pool: Pool) -> bool:
 		push_error("A scratched cue ball did not return for the next shot.")
 		return false
 	return true
+
+
+func _check_pool_match(pool: Pool) -> bool:
+	pool.rack(true)
+	var match_state := pool.match_state
+	pool.shoot(Vector2(-12, 0))
+	_settle_pool(pool)
+	if match_state.side != PoolMatch.Side.HOUSE or not match_state.ball_in_hand:
+		push_error("A soft break did not give the House ball in hand.")
+		return false
+	pool.place_cpu_cue()
+	if pool.shoot(Vector2(-22, 0)) or not pool.shoot(pool.cpu_pull(), PoolMatch.Side.HOUSE):
+		push_error("The House did not place the cue and take its own turn.")
+		return false
+	_settle_pool(pool)
+
+	pool.rack(true)
+	match_state.on_break = false
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[1] = Vector2(144, 24)
+	pool.shoot(Vector2(0, 22))
+	_settle_pool(pool)
+	if match_state.groups != [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES] or match_state.side != PoolMatch.Side.PLAYER:
+		push_error("A legal open-table pot did not assign both groups and continue the turn.")
+		return false
+
+	pool.balls[0] = Vector2(144, 25)
+	pool.shoot(Vector2(0, 27))
+	_settle_pool(pool)
+	if not match_state.ball_in_hand or match_state.side != PoolMatch.Side.HOUSE \
+			or pool.place_cue(pool.balls[8]) or not pool.place_cue(Pool.CUE_SPOT):
+		push_error("A scratch did not switch sides and require valid cue ball placement.")
+		return false
+
+	pool.rack(true)
+	match_state.on_break = false
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[8] = Vector2(144, 24)
+	pool.shoot(Vector2(0, 22))
+	_settle_pool(pool)
+	if match_state.winner != PoolMatch.Side.HOUSE or pool.can_shoot():
+		push_error("The early 8-ball did not end the match.")
+		return false
+
+	pool.rack(true)
+	match_state.on_break = false
+	match_state.groups = [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES]
+	for ball in range(1, 8):
+		pool.pocketed[ball] = 1
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[8] = Vector2(144, 24)
+	pool.shoot(Vector2(0, 22))
+	_settle_pool(pool)
+	if match_state.winner != PoolMatch.Side.PLAYER or pool.can_shoot():
+		push_error("Clearing a group and pocketing the 8-ball did not win the match.")
+		return false
+	return true
+
+
+func _settle_pool(pool: Pool) -> void:
+	for step in range(300):
+		pool.advance(0.02)

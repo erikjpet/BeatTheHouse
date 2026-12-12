@@ -88,6 +88,8 @@ var stool_mouse := NO_POINTER
 var lamp_angle: float = 0.0
 var lamp_velocity: float = 0.0
 var pool := Pool.new()
+var room_ball_contact := -1
+var pool_sounds: Dictionary = {}
 var moth_position := Vector2(1110, 275)
 var moth_velocity := Vector2.ZERO
 
@@ -102,6 +104,7 @@ func _ready() -> void:
 	moving_art = Node2D.new()
 	add_child(moving_art)
 	moving_art.draw.connect(_draw_moving_art)
+	pool.impact.connect(_play_pool_impact)
 	reset_visit()
 
 
@@ -118,6 +121,7 @@ func reset_visit() -> void:
 	stool_mouse = NO_POINTER
 	mouse = NO_POINTER
 	mouse_ready = false
+	room_ball_contact = -1
 	pool.rack()
 	moving_art.queue_redraw()
 
@@ -345,15 +349,96 @@ func stool_stitching(p: Vector2, shift: float) -> void:
 	_art_transform(art_offset,0,Vector2.ONE)
 
 
+func pool_to_art(point: Vector2) -> Vector2:
+	var fraction := point / Pool.TABLE_SIZE
+	var back := Vector2(970, 379.5).lerp(Vector2(1260, 379.5), fraction.x)
+	var front := Vector2(958, 429.5).lerp(Vector2(1272, 429.5), fraction.x)
+	return back.lerp(front, fraction.y)
+
+
+func _art_to_pool(point: Vector2) -> Vector2:
+	var depth := (point.y - 379.5) / 50.0
+	var left := lerpf(970.0, 958.0, depth)
+	var right := lerpf(1260.0, 1272.0, depth)
+	return Vector2((point.x - left) / (right - left), depth) * Pool.TABLE_SIZE
+
+
+func brush_pool(previous: Vector2, point: Vector2) -> void:
+	var motion := point - previous
+	if motion.length_squared() < 0.36:
+		return
+	var stroke_bounds := Rect2(previous, Vector2.ZERO).expand(point).grow(6.0)
+	if not stroke_bounds.intersects(Rect2(951, 373, 328, 63)):
+		room_ball_contact = -1
+		return
+	var first_ball := -1
+	var first_distance := INF
+	for ball in range(Pool.BALL_COUNT):
+		if pool.pocketed[ball] or pool.ball_scale(ball) == 0.0:
+			continue
+		var center := pool_to_art(pool.balls[ball])
+		var radius := lerpf(3.5, 4.8, pool.balls[ball].y / Pool.TABLE_SIZE.y)
+		if ball == room_ball_contact:
+			if point.distance_squared_to(center) > (radius + 2.0) ** 2:
+				room_ball_contact = -1
+			continue
+		var contact := Geometry2D.get_closest_point_to_segment(center, previous, point)
+		var distance := previous.distance_squared_to(contact)
+		if distance < first_distance and contact.distance_squared_to(center) <= (radius + 1.0) ** 2:
+			first_ball = ball
+			first_distance = distance
+	if first_ball >= 0:
+		pool.bump(first_ball, ((_art_to_pool(point) - _art_to_pool(previous)) * 9.0).limit_length(230.0))
+		room_ball_contact = first_ball
+
+
 func pool_balls() -> void:
 	for ball in range(Pool.BALL_COUNT):
-		if pool.pocketed[ball]:
-			continue
-		var point := pool.balls[ball] / Pool.TABLE_SIZE
-		var back := Vector2(970, 382).lerp(Vector2(1260, 382), point.x)
-		var front := Vector2(958, 432).lerp(Vector2(1272, 432), point.x)
-		var center := back.lerp(front, point.y)
-		PoolView.draw_ball(paint, ball, center - Vector2(0, 2.5), lerpf(3.5, 4.8, point.y))
+		var visibility := pool.ball_scale(ball)
+		if visibility > 0.0:
+			var point := pool.balls[ball]
+			var radius := lerpf(3.5, 4.8, point.y / Pool.TABLE_SIZE.y)
+			PoolView.draw_ball(paint, ball, pool_to_art(point), radius * visibility)
+
+
+func _play_pool_impact(kind: String, strength: float) -> void:
+	var player := pool_sounds.get(kind) as AudioStreamPlayer
+	if player == null:
+		player = AudioStreamPlayer.new()
+		player.bus = &"SFX"
+		player.max_polyphony = 3
+		player.stream = _pool_impact_sample(kind)
+		add_child(player)
+		pool_sounds[kind] = player
+	player.volume_db = linear_to_db(0.12 + 0.64 * strength)
+	player.play()
+
+
+func _pool_impact_sample(kind: String) -> AudioStreamWAV:
+	var frequency := 820.0
+	var duration := 0.075
+	match kind:
+		"cue":
+			frequency = 1240.0
+		"rail":
+			frequency = 160.0
+		"pocket":
+			frequency = 245.0
+			duration = 0.14
+	var sample := AudioStreamWAV.new()
+	sample.format = AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate = 22050
+	var samples := int(duration * sample.mix_rate)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	for i in range(samples):
+		var progress := float(i) / samples
+		var phase := TAU * frequency * float(i) / sample.mix_rate
+		var envelope := smoothstep(0.0, 0.025, progress) * pow(1.0 - progress, 4.0)
+		var sound := sin(phase) + 0.31 * sin(phase * 1.65) + 0.17 * sin(phase * 3.42)
+		data.encode_s16(i * 2, int(sound * envelope * 3900.0))
+	sample.data = data
+	return sample
 
 
 func draw_pool_play_label() -> void:

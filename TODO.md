@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Finish Bar 8-ball against the House and share the live rack and mouse swipes with the room.
+
 - [x] Reset the Bar bottles and pool rack on re-entry. Let players shoot a full rack in a mouse-controlled solo pool game.
 
 - [x] Move Buy a Drink onto the Bar counter next to the taps.

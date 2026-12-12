@@ -2434,8 +2434,13 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 func _gui_input(event: InputEvent) -> void:
 	if bar_interior != null and bar_interior.visible:
 		if event is InputEventMouseMotion:
+			var previous := bar_pointer
 			bar_pointer = event.position
 			bar_edge_mouse_active = event.device != InputEvent.DEVICE_ID_EMULATION
+			if previous != BarInteriorArt.NO_POINTER and bar_edge_mouse_active and _bar_panorama_active() \
+					and focused_game_object.is_empty() and not ticket_table_focused and selected_object_id.is_empty() \
+					and (bar_pool_view == null or not bar_pool_view.visible):
+				bar_interior.brush_pool(_bar_art_point(previous), _bar_art_point(bar_pointer))
 		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 			bar_edge_mouse_active = false
 	# Placement owns ordinary room input, but its safe exit must remain usable so
@@ -4144,11 +4149,14 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		bar_pan_control.set_value_no_signal(bar_pan)
 
 
+func _bar_art_point(local_position: Vector2) -> Vector2:
+	return _local_to_board_position(local_position) * (BarInteriorArt.ART_SIZE / room_board_size) - BarInteriorArt.ART_ORIGIN
+
+
 func _bar_pool_play_at(local_position: Vector2) -> bool:
 	if not _bar_panorama_active() or not focused_game_object.is_empty() or ticket_table_focused:
 		return false
-	var art_point := _local_to_board_position(local_position) * (BarInteriorArt.ART_SIZE / room_board_size) - BarInteriorArt.ART_ORIGIN
-	return BarInteriorArt.POOL_PLAY_RECT.has_point(art_point)
+	return BarInteriorArt.POOL_PLAY_RECT.has_point(_bar_art_point(local_position))
 
 
 func _open_bar_pool() -> void:
