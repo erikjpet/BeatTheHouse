@@ -15,6 +15,14 @@ on:
         description: Package folder ID (for example, c01-ticket-shelf)
         required: true
         type: string
+      format:
+        description: Review bundle with a download button, or full package ZIP
+        required: true
+        type: choice
+        default: review
+        options:
+          - review
+          - pack
 
 permissions:
   contents: read
@@ -35,17 +43,24 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: python branding/content-packages/content_packages.py check
       - name: Build the requested ZIP
+        id: bundle
         if: github.event_name == 'workflow_dispatch'
         env:
           PACKAGE_ID: ${{ inputs.package }}
+          FORMAT: ${{ inputs.format }}
         run: |
-          output="$RUNNER_TEMP/$PACKAGE_ID.zip"
-          python branding/content-packages/content_packages.py pack "$PACKAGE_ID" --output "$output"
+          case "$FORMAT" in
+            review) output="$RUNNER_TEMP/$PACKAGE_ID-review.zip" ;;
+            pack) output="$RUNNER_TEMP/$PACKAGE_ID.zip" ;;
+            *) exit 1 ;;
+          esac
+          python branding/content-packages/content_packages.py "$FORMAT" "$PACKAGE_ID" --output "$output"
           sha256sum "$output"
+          echo "path=$output" >> "$GITHUB_OUTPUT"
       - name: Upload the ZIP
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/${{ inputs.package }}.zip
+          path: ${{ steps.bundle.outputs.path }}
           archive: false
           if-no-files-found: error

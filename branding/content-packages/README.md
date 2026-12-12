@@ -1,12 +1,12 @@
 # Content packages
 
 The content team's Beat the House packages live here. Each folder holds a
-reviewable handoff with the finished media, copy, and any build recipes supplied
+reviewable handoff with a preview page, finished media, copy, and any build recipes supplied
 by the team. Godot skips `branding/` during import and game exports exclude it.
 
-| Package | Contents |
-| --- | --- |
-| [C01 · The Ticket Shelf](c01-ticket-shelf/PACKAGE.md) | Scratch-ticket collectibles devlog, Discord announcement, YouTube walkthrough and Short, Instagram carousel and Reel, and X posts. See [C01 source notes](c01-ticket-shelf/SOURCES.md) for the original capture and render inputs. |
+| Package | Preview source | Contents |
+| --- | --- | --- |
+| [C01 · The Ticket Shelf](c01-ticket-shelf/PACKAGE.md) | [index.html](c01-ticket-shelf/preview/index.html) | Scratch-ticket collectibles devlog, Discord announcement, YouTube walkthrough and Short, Instagram carousel and Reel, and X posts. See [C01 source notes](c01-ticket-shelf/SOURCES.md) for the original capture and render inputs. |
 
 ## Add a package
 
@@ -18,7 +18,16 @@ by the team. Godot skips `branding/` during import and game exports exclude it.
    commit or build, capture settings, tool versions, and the required inputs.
    Link to any externally stored masters and record their SHA-256 so the same
    versions can be retrieved later.
-3. Add a row to the table and generate the inventory with Python 3.11 or newer.
+3. Put the supplied review page at `preview/index.html`. Keep its local assets
+   inside `preview/` and use relative URLs so the review bundle opens from disk.
+   Include this anchor once. You can add a class to style it. The review build
+   points the button to the full ZIP beside the preview.
+
+   ```html
+   <a data-package-download href="https://github.com/erikjpet/BeatTheHouse/actions/workflows/content-packages.yml">Download package</a>
+   ```
+
+4. Add a row to the table and generate the inventory with Python 3.11 or newer.
    Regenerate it whenever a package file is added, edited, or removed. Commit
    the generated `manifest.json` with the files in the same pull request.
 
@@ -31,17 +40,21 @@ Keep large raw takes and project masters in durable team storage when they
 would make routine checkouts unnecessarily large. GitHub's regular Git file
 limit is 100 MiB. [GitHub's large-file guidance](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github).
 
-## Download or rebuild a package ZIP
+## Build a review bundle or package ZIP
 
 In GitHub, open [Actions → Content packages](https://github.com/erikjpet/BeatTheHouse/actions/workflows/content-packages.yml),
-select **Run workflow**, enter the package ID, and download the ZIP from the
-completed run. The workflow also checks manifests on pull requests and pushes
-that touch this directory.
+select **Run workflow**, enter the package ID, and choose **review**. Download
+and extract `<package>-review.zip`, then open `index.html` in a browser. Its
+**Download package** button saves the full ZIP with every package file. Choose
+**pack** instead to download the full ZIP directly from Actions. The workflow
+checks the preview's local `src`, `poster`, and `href` references and verifies
+the manifests on pull requests and pushes that touch this directory.
 
-To make the same bundle locally, run this from the checkout with `--output`
-pointing to a new ZIP in an existing output directory.
+Use Python to build either ZIP locally, with `--output` pointing to a new file
+in an existing output directory.
 
 ```sh
+python branding/content-packages/content_packages.py review c01-ticket-shelf --output c01-ticket-shelf-review.zip
 python branding/content-packages/content_packages.py pack c01-ticket-shelf --output c01-ticket-shelf.zip
 ```
 

@@ -3,12 +3,14 @@
 The v6 delivery was imported from `promotional_materials_c01.zip`.
 
 ```text
-SHA-256  7ccc898d3f8995c329a754b53484aa647f47ea2a577bf673730c0dc7b1f1573b
+Original SHA-256           7ccc898d3f8995c329a754b53484aa647f47ea2a577bf673730c0dc7b1f1573b
+Intake with preview SHA-256 af40e84a457d96af375672a89071cbb55689c9308efd8d7a0c1d836ce3544491
 ```
 
 The package ZIP generated from Git contains the original finished files, the
-original posting copy and recipes, and the Git inventory. To reproduce the ZIP,
-use the [content package workflow](../README.md#download-or-rebuild-a-package-zip).
+original posting copy and recipes, the supplied preview, and the Git inventory.
+The preview gained a Download package link for the GitHub review bundle.
+To reproduce either ZIP, use the [content package workflow](../README.md#build-a-review-bundle-or-package-zip).
 
 ## Inputs needed to render the media again
 

@@ -2,19 +2,70 @@
 """Inventory, verify and bundle the content team's files with Python 3.11+."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path, PureWindowsPath
+from posixpath import normpath
 import re
+from shutil import copyfileobj
 import stat
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from urllib.parse import unquote, urlsplit
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parent
 PACKAGE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MANIFEST = "manifest.json"
+PREVIEW = "preview/index.html"
+WORKFLOW = "https://github.com/erikjpet/BeatTheHouse/actions/workflows/content-packages.yml"
+DOWNLOAD_LINK = f'data-package-download href="{WORKFLOW}"'
+
+
+class PreviewLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.paths = set()
+        self.has_download = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "a" and "data-package-download" in attributes and attributes.get("href") == WORKFLOW:
+            self.has_download = True
+        for key in ("src", "poster", "href"):
+            value = attributes.get(key)
+            if not value:
+                continue
+            url = urlsplit(value)
+            if url.scheme == "file":
+                raise ValueError(f"Preview uses an absolute file URL: {value}")
+            if url.scheme or url.netloc or not url.path:
+                continue
+            path = unquote(url.path)
+            normalized = normpath(path)
+            if normalized == ".." or normalized.startswith(("/", "../")) or "\\" in path:
+                raise ValueError(f"Preview paths must stay inside preview/: {value}")
+            self.paths.add(normalized + "/index.html" if path.endswith("/") else normalized)
+
+
+def preview_page(folder, files):
+    if PREVIEW not in files:
+        raise ValueError(f"{folder.name} requires {PREVIEW}")
+    if f"preview/{folder.name}.zip" in files:
+        raise ValueError(f"preview/{folder.name}.zip is reserved for the generated download")
+    page = (folder / PREVIEW).read_bytes().decode("utf-8")
+    links = PreviewLinks()
+    links.feed(page)
+    links.close()
+    if not links.has_download or page.count(DOWNLOAD_LINK) != 1:
+        raise ValueError(f"{folder.name}/{PREVIEW} requires one package download link. See the content package README.")
+    missing = {f"preview/{path}" for path in links.paths}.difference(files)
+    if missing:
+        raise ValueError(f"{folder.name}/{PREVIEW} references missing files: {', '.join(sorted(missing))}")
+    return page
 
 
 def regular_entry(path):
@@ -61,7 +112,9 @@ def package_files(folder):
 
 def file_records(folder):
     records = []
-    for name in package_files(folder):
+    files = package_files(folder)
+    preview_page(folder, files)
+    for name in files:
         with (folder / name).open("rb") as source:
             size = source.seek(0, 2)
             source.seek(0)
@@ -110,8 +163,8 @@ def verify(folder):
     return records, generated
 
 
-def zip_entry(folder, path, size):
-    entry = ZipInfo(f"{folder.name}/{path}", (1980, 1, 1, 0, 0, 0))
+def zip_entry(path, size):
+    entry = ZipInfo(path, (1980, 1, 1, 0, 0, 0))
     entry.create_system = 3
     entry.external_attr = (stat.S_IFREG | 0o644) << 16
     entry.compress_type = ZIP_STORED
@@ -119,26 +172,15 @@ def zip_entry(folder, path, size):
     return entry
 
 
-def pack(folder, output):
+@contextmanager
+def new_archive(output):
     output = output.resolve()
     if output.is_relative_to(ROOT):
         raise ValueError("Write the ZIP outside the content-packages directory.")
-    records, manifest = verify(folder)
     with output.open("xb") as stream:
         try:
             with ZipFile(stream, "w") as archive:
-                archive.writestr(zip_entry(folder, MANIFEST, len(manifest)), manifest)
-                for record in records:
-                    name = record["path"]
-                    digest = hashlib.sha256()
-                    size = 0
-                    with (folder / name).open("rb") as source, archive.open(zip_entry(folder, name, record["bytes"]), "w") as target:
-                        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                            size += len(chunk)
-                            digest.update(chunk)
-                            target.write(chunk)
-                    if size != record["bytes"] or digest.hexdigest() != record["sha256"]:
-                        raise ValueError(f"File changed while bundling: {name}")
+                yield archive
         except BaseException:
             stream.close()
             output.unlink()
@@ -146,14 +188,54 @@ def pack(folder, output):
     print(f"Wrote {output}")
 
 
+def write_package_file(archive, entry_name, folder, record):
+    name = record["path"]
+    digest = hashlib.sha256()
+    size = 0
+    with (folder / name).open("rb") as source, archive.open(zip_entry(entry_name, record["bytes"]), "w") as target:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            size += len(chunk)
+            digest.update(chunk)
+            target.write(chunk)
+    if size != record["bytes"] or digest.hexdigest() != record["sha256"]:
+        raise ValueError(f"File changed while bundling: {name}")
+
+
+def write_package(folder, output, records, manifest):
+    with new_archive(output) as archive:
+        archive.writestr(zip_entry(f"{folder.name}/{MANIFEST}", len(manifest)), manifest)
+        for record in records:
+            write_package_file(archive, f"{folder.name}/{record['path']}", folder, record)
+
+
+def write_review(folder, output, records, manifest):
+    package_name = f"{folder.name}.zip"
+    page = preview_page(folder, {record["path"] for record in records})
+    page = page.replace(DOWNLOAD_LINK, f'href="{package_name}" download').encode("utf-8")
+    with new_archive(output) as archive, TemporaryDirectory(dir=output.resolve().parent) as temp:
+        archive.writestr(zip_entry("index.html", len(page)), page)
+        for record in records:
+            name = record["path"]
+            if name.startswith("preview/") and name != PREVIEW:
+                write_package_file(archive, name.removeprefix("preview/"), folder, record)
+        package = Path(temp) / package_name
+        write_package(folder, package, records, manifest)
+        with package.open("rb") as source, archive.open(zip_entry(package_name, package.stat().st_size), "w") as target:
+            copyfileobj(source, target)
+
+
 def main():
     command = argparse.ArgumentParser(description=__doc__)
     actions = command.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="verify one package or all packages").add_argument("package", nargs="?")
     actions.add_parser("manifest", help="record the current package files").add_argument("package")
-    bundle = actions.add_parser("pack", help="build a reproducible ZIP from a verified package")
-    bundle.add_argument("package")
-    bundle.add_argument("--output", required=True, type=Path, help="new ZIP path in an existing output directory")
+    for action, help_text in (
+        ("pack", "build a reproducible ZIP from a verified package"),
+        ("review", "bundle the preview page with a downloadable full package ZIP"),
+    ):
+        bundle = actions.add_parser(action, help=help_text)
+        bundle.add_argument("package")
+        bundle.add_argument("--output", required=True, type=Path, help="new ZIP path in an existing output directory")
     args = command.parse_args()
 
     try:
@@ -166,8 +248,10 @@ def main():
         folder = package_path(args.package)
         if args.action == "manifest":
             write_manifest(folder)
-        elif args.action == "pack":
-            pack(folder, args.output)
+        elif args.action in ("pack", "review"):
+            records, manifest = verify(folder)
+            write_bundle = write_package if args.action == "pack" else write_review
+            write_bundle(folder, args.output, records, manifest)
         else:
             verify(folder)
     except (OSError, ValueError, TypeError, KeyError) as error:
