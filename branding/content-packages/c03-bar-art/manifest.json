@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "package": "c03-bar-art",
+  "files": [
+    {
+      "path": "PACKAGE.md",
+      "bytes": 4148,
+      "sha256": "97a18919ef89113d7de9fcff75caa1915365f736839edb4d576b41c18facf455"
+    },
+    {
+      "path": "SOURCES.md",
+      "bytes": 661,
+      "sha256": "3b3ae051141de486333bf14d56a45d7c4563ef78a9099360fd5bcdff2a04175a"
+    },
+    {
+      "path": "core/c03_core_vertical_1080x1920.mp4",
+      "bytes": 6851917,
+      "sha256": "edb628ddb26513a36ffa908f6d1480f69cd96e0e2bc98057cd94f7d1ce331781"
+    },
+    {
+      "path": "discord/announcement.md",
+      "bytes": 605,
+      "sha256": "fd32686ddb260eef1b736baae10eb94e787644e25b2c49eb82f53631af285d0a"
+    },
+    {
+      "path": "discord/c03_discord_clip_1280x720.mp4",
+      "bytes": 1656572,
+      "sha256": "00490fa57deb63d98e177477d1fddc85e8878501a9b63df48b8e79779217bf4f"
+    },
+    {
+      "path": "discord/c03_discord_gif_01_room_640x360.gif",
+      "bytes": 3651347,
+      "sha256": "4044f9e5de3da1cfe56ffb1165e7be45e914bf529d97b76bcbda49e8e6b09020"
+    },
+    {
+      "path": "discord/c03_discord_gif_02_bottles_640x360.gif",
+      "bytes": 1047760,
+      "sha256": "542301287825b09ee616d4f53d6988da43071ea7375069cb30b4b28465110c44"
+    },
+    {
+      "path": "discord/c03_discord_gif_03_stools_640x360.gif",
+      "bytes": 307607,
+      "sha256": "056c59f7c5df9ea15a2c7f41281953cba07ed855bb9cdb2ae2b14bcbd596fe3c"
+    },
+    {
+      "path": "discord/c03_discord_gif_04_pool_640x360.gif",
+      "bytes": 305001,
+      "sha256": "70d258e23151f6ada36f6110955ce4e38f26639beadd06c7769350b07ff84cb6"
+    },
+    {
+      "path": "instagram/c03_instagram_reel_1080x1920.mp4",
+      "bytes": 6851917,
+      "sha256": "edb628ddb26513a36ffa908f6d1480f69cd96e0e2bc98057cd94f7d1ce331781"
+    },
+    {
+      "path": "instagram/c03_instagram_slide_01_1080x1350.png",
+      "bytes": 281799,
+      "sha256": "2a80c03272241ec4fb02ef61e24393d164dc269de9017e6837b570ad0d0c1493"
+    },
+    {
+      "path": "instagram/c03_instagram_slide_02_1080x1350.png",
+      "bytes": 405248,
+      "sha256": "18844b326f39c52a567836ec8a63bf15b24fd6c1cef73b6c7ef8f8e9f19fbe81"
+    },
+    {
+      "path": "instagram/c03_instagram_slide_03_1080x1350.png",
+      "bytes": 460411,
+      "sha256": "999e001185ef7e6ff2282f876e91051a28d6b5c99e71e7c721a1abe1d5aedab5"
+    },
+    {
+      "path": "instagram/c03_instagram_slide_04_1080x1350.png",
+      "bytes": 400685,
+      "sha256": "ee06ef981de0396d8455349cb46423185839626f3fdd43cf82dc6320813b535c"
+    },
+    {
+      "path": "instagram/caption.md",
+      "bytes": 1060,
+      "sha256": "3a066fe5d1846b14053522e9bc28fc622c3a12be94d96b67752313bc3a5c0433"
+    },
+    {
+      "path": "itch/c03_itch_cover_1920x1080.png",
+      "bytes": 251023,
+      "sha256": "ad53954fb43be77c39dc7468fa3335c027a08c59a0b0163043f568a32b374e96"
+    },
+    {
+      "path": "itch/c03_itch_gif_01_room_640x360.gif",
+      "bytes": 3651347,
+      "sha256": "5f12a2de81ac671dfbbef0ac6cde009c8c7d38200b861068ddf39ea7a9d91333"
+    },
+    {
+      "path": "itch/c03_itch_gif_02_bottles_640x360.gif",
+      "bytes": 1047760,
+      "sha256": "9d41d3ddb6eba3d9424b5f233bdb77a80e41ab5f0aa19e39d8086672bc17dd13"
+    },
+    {
+      "path": "itch/c03_itch_gif_03_stools_640x360.gif",
+      "bytes": 307607,
+      "sha256": "117e83b459951ace2728f2a56f21e38c9f0637f634432db9a48cfe87e5cd73a4"
+    },
+    {
+      "path": "itch/c03_itch_gif_04_pool_640x360.gif",
+      "bytes": 305001,
+      "sha256": "8fb543df305d6945107b62fce8196f19f9425c0aa14e1b8fc84909e5aa47d914"
+    },
+    {
+      "path": "itch/devlog.md",
+      "bytes": 641,
+      "sha256": "5a43a639465d509b89ed062f8b5f42e208fa9941b99593c9539b61dc2847871e"
+    },
+    {
+      "path": "preview/index.html",
+      "bytes": 16392,
+      "sha256": "f3767f921cd7f23681121b1bcb2867b6a2d1285830f22b4e94737da2c75f1a5a"
+    },
+    {
+      "path": "preview/m/cover.jpg",
+      "bytes": 83347,
+      "sha256": "de2401b7def4ccf9ef95f5bcbe721723ffa36ab9760450a53fd08cf721e7cd43"
+    },
+    {
+      "path": "preview/m/discord.mp4",
+      "bytes": 1656572,
+      "sha256": "00490fa57deb63d98e177477d1fddc85e8878501a9b63df48b8e79779217bf4f"
+    },
+    {
+      "path": "preview/m/firstlook.mp4",
+      "bytes": 3295655,
+      "sha256": "f0a74716bd55932af11210f743c3760ffe2615ad1f74e61c83c1ea473b8a52ad"
+    },
+    {
+      "path": "preview/m/g_01_room.gif",
+      "bytes": 3651347,
+      "sha256": "5f12a2de81ac671dfbbef0ac6cde009c8c7d38200b861068ddf39ea7a9d91333"
+    },
+    {
+      "path": "preview/m/g_02_bottles.gif",
+      "bytes": 1047760,
+      "sha256": "9d41d3ddb6eba3d9424b5f233bdb77a80e41ab5f0aa19e39d8086672bc17dd13"
+    },
+    {
+      "path": "preview/m/g_03_stools.gif",
+      "bytes": 307607,
+      "sha256": "117e83b459951ace2728f2a56f21e38c9f0637f634432db9a48cfe87e5cd73a4"
+    },
+    {
+      "path": "preview/m/g_04_pool.gif",
+      "bytes": 305001,
+      "sha256": "8fb543df305d6945107b62fce8196f19f9425c0aa14e1b8fc84909e5aa47d914"
+    },
+    {
+      "path": "preview/m/logo.png",
+      "bytes": 356751,
+      "sha256": "e89cbf07c4b933861daca8bda2a82575c62a3187ce9ebe2a2e284f80bf4221e3"
+    },
+    {
+      "path": "preview/m/short_thumb.jpg",
+      "bytes": 62425,
+      "sha256": "01110c591cab74e61452e5a34ee73cb169517e14fcaddc53a3c812a0269f7556"
+    },
+    {
+      "path": "preview/m/slide1.jpg",
+      "bytes": 111860,
+      "sha256": "1034bbc17d690d485ce59284695bc8a4bdfe5612a052660863368ea85edb896c"
+    },
+    {
+      "path": "preview/m/slide2.jpg",
+      "bytes": 132692,
+      "sha256": "6ca9c52ad7b2c52fefcc8161fb1c784acc72819eb22b9c212cd9f3e88ea1c029"
+    },
+    {
+      "path": "preview/m/slide3.jpg",
+      "bytes": 141779,
+      "sha256": "b74607cf6992a45382c79dc482367330bb2ae769f9b3f3fb1da9b16c1cd144a4"
+    },
+    {
+      "path": "preview/m/slide4.jpg",
+      "bytes": 121840,
+      "sha256": "0293f8af1edbee4bd4403131c815033de7c54b3ae0a1d65b28db8e8895f137d4"
+    },
+    {
+      "path": "preview/m/thumb.jpg",
+      "bytes": 84401,
+      "sha256": "340e28d63246bf7cb7086508b66a2836c04eae696362a20e350f7660666508cf"
+    },
+    {
+      "path": "preview/m/vertical.mp4",
+      "bytes": 1561493,
+      "sha256": "dd3b282fd785df03626d94b8ca1f6116356471ad69e1233e8d62174c1540dad5"
+    },
+    {
+      "path": "template/bar.gd",
+      "bytes": 16139,
+      "sha256": "5c9b1fccafab0b6a04c4dff57afbbc9880e6798f0ec0d72d3c3ba0605347da81"
+    },
+    {
+      "path": "template/build_cycle_media_c03.sh",
+      "bytes": 6894,
+      "sha256": "fca62f76c745f36f441076b1405be0eaebfe78c3fe5c96efb55bb7830a6ca238"
+    },
+    {
+      "path": "template/capture_door.gd",
+      "bytes": 790,
+      "sha256": "dfc24e1c185c017c7ced7de2245ddcc06b6a3bddbec993907c20f686d391d593"
+    },
+    {
+      "path": "template/design_c03.py",
+      "bytes": 7147,
+      "sha256": "7c3c66a2770f4cec484b706c260698270df9044892d6884c74b7b41756f797b2"
+    },
+    {
+      "path": "template/door_mod.gd",
+      "bytes": 1919,
+      "sha256": "f5e15549923ee801aa8907c67e27ad199f1f7ad73cc43b61da7790bb620a31d5"
+    },
+    {
+      "path": "template/dot.png",
+      "bytes": 8886,
+      "sha256": "d1e8bbd241e13e40fb99574b777e33bafe0a8d6c52a0042931d2259a78209ac5"
+    },
+    {
+      "path": "template/notch_music.py",
+      "bytes": 748,
+      "sha256": "21d09b4a535f5cc0e6f1308567e9b061605bedec99a0f440cd8ba6ed66e6e2c0"
+    },
+    {
+      "path": "template/override.cfg",
+      "bytes": 75,
+      "sha256": "d37a6c1bf34c8803c9a0ab4e347b5470d22c5372cb3a59846b3430b1b7f35374"
+    },
+    {
+      "path": "template/plan_c03.json",
+      "bytes": 2707,
+      "sha256": "5d47bd54ede5b9816c6c12d0546f739d7e806197d28347903e262efabdd82924"
+    },
+    {
+      "path": "template/rec.sh",
+      "bytes": 478,
+      "sha256": "9d5a623b0e17879880d9ab2ad0e6b33c5202435f0300c147d5d36526e9ee3927"
+    },
+    {
+      "path": "template/ring.png",
+      "bytes": 9426,
+      "sha256": "02fe006d75d2bac84d59a85d6a4a0770924db4a1e34ad0f4154bf8e3c10b7cdb"
+    },
+    {
+      "path": "x/c03_x_bottles_640x360.gif",
+      "bytes": 1047760,
+      "sha256": "f8c43f39c95c17d1b1f0a8bb8e3e01d7502b069873491fba68e1bfc4716c24e5"
+    },
+    {
+      "path": "x/c03_x_video_1080x1920.mp4",
+      "bytes": 6851917,
+      "sha256": "edb628ddb26513a36ffa908f6d1480f69cd96e0e2bc98057cd94f7d1ce331781"
+    },
+    {
+      "path": "x/posts.md",
+      "bytes": 691,
+      "sha256": "9ac12102f93be85f2c7385c56066f58cb75ef073c5809546ea6fee4753bf571c"
+    },
+    {
+      "path": "youtube/c03_youtube_firstlook_1920x1080.mp4",
+      "bytes": 11796119,
+      "sha256": "5696166aedb828133e42914b8a8aabb47c56123e3e3e7b90969426726d8c93d5"
+    },
+    {
+      "path": "youtube/c03_youtube_short_1080x1920.mp4",
+      "bytes": 6851917,
+      "sha256": "edb628ddb26513a36ffa908f6d1480f69cd96e0e2bc98057cd94f7d1ce331781"
+    },
+    {
+      "path": "youtube/c03_youtube_short_thumbnail_1080x1920.png",
+      "bytes": 292128,
+      "sha256": "8775b83a034025e29ef32a7909b2fa93b2522f4c356d5a148d0dfef1f3238f3e"
+    },
+    {
+      "path": "youtube/c03_youtube_thumbnail_1280x720.png",
+      "bytes": 208400,
+      "sha256": "fbb6a5943233e7619308f7373c74e208202b22e04e4a36e88a65d2ae7dc5cba8"
+    },
+    {
+      "path": "youtube/metadata.md",
+      "bytes": 1190,
+      "sha256": "dbe921517e890d640d2bb8db89715a8cbeac64421dc34e45c60a503aa29f0879"
+    }
+  ]
+}

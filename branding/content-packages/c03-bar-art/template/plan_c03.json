@@ -1,0 +1,177 @@
+{
+ "walk": [
+  {
+   "src": "pan",
+   "ss": 1.5,
+   "t": 11.2,
+   "cap": "the new bar",
+   "sub": "a wider room to look across",
+   "crop": "1662:935:129:145"
+  },
+  {
+   "src": "door",
+   "ss": 1.8,
+   "t": 4.4,
+   "cap": "the door",
+   "sub": "hover the exit and it swings open",
+   "crop": "1662:935:0:145"
+  },
+  {
+   "src": "bottles",
+   "ss": 1.9,
+   "t": 5.4,
+   "cap": "the shelf",
+   "sub": "brush the bottles and they rock",
+   "crop": "1280:720:340:150"
+  },
+  {
+   "src": "counter",
+   "ss": 1.9,
+   "t": 4.6,
+   "cap": "the counter",
+   "sub": "the taps, the register and the stools move",
+   "crop": "1440:810:280:200"
+  },
+  {
+   "src": "lamp",
+   "ss": 1.9,
+   "t": 3.3,
+   "cap": "the pool lamp",
+   "sub": "knock it and it swings",
+   "crop": "1280:720:640:200"
+  },
+  {
+   "src": "roompool2",
+   "ss": 1.9,
+   "t": 4.8,
+   "cap": "the pool table",
+   "sub": "flick the cue ball to break",
+   "crop": "1120:630:715:375"
+  }
+ ],
+ "reel": [
+  {
+   "src": "pan",
+   "ss": 3.0,
+   "t": 6.4,
+   "cap": "the new bar",
+   "sub": "a first look",
+   "crop": "1662:935:129:145",
+   "vcrop": "830:934:545:146",
+   "tall": 1
+  },
+  {
+   "src": "bottles",
+   "ss": 1.9,
+   "t": 4.6,
+   "cap": "the shelf",
+   "sub": "brush the bottles",
+   "crop": "1280:720:340:150",
+   "vcrop": "800:900:470:160",
+   "tall": 1
+  },
+  {
+   "src": "counter",
+   "ss": 2.4,
+   "t": 3.8,
+   "cap": "the counter",
+   "sub": "spin the stools",
+   "crop": "1440:810:280:200",
+   "vcrop": "800:900:420:180",
+   "tall": 1
+  },
+  {
+   "src": "lamp",
+   "ss": 1.9,
+   "t": 2.8,
+   "cap": "the pool lamp",
+   "sub": "knock it",
+   "crop": "1280:720:640:200",
+   "vcrop": "720:810:880:200",
+   "tall": 1
+  },
+  {
+   "src": "roompool2",
+   "ss": 1.9,
+   "t": 3.8,
+   "cap": "the pool table",
+   "sub": "break the rack",
+   "crop": "1120:630:715:375",
+   "vcrop": "640:720:955:370",
+   "tall": 1
+  }
+ ],
+ "slides": [
+  [
+   2,
+   "a wider room",
+   "look across the whole bar",
+   "door",
+   "pan_c",
+   "the door and the shelf",
+   "the pool table and games"
+  ],
+  [
+   3,
+   "it moves when you do",
+   "the room reacts to your mouse",
+   "bottles_b",
+   "counter_b",
+   "brush the bottles",
+   "spin the stools"
+  ],
+  [
+   4,
+   "shoot pool",
+   "flick the cue ball to break",
+   "lamp",
+   "pool_c",
+   "knock the lamp",
+   "break the rack"
+  ]
+ ],
+ "slide_crops": {
+  "pan_a": [
+   0,
+   145,
+   1662,
+   1080
+  ],
+  "pan_c": [
+   258,
+   145,
+   1920,
+   1080
+  ],
+  "bottles_b": [
+   340,
+   150,
+   1620,
+   870
+  ],
+  "counter_b": [
+   280,
+   200,
+   1720,
+   1010
+  ],
+  "lamp": [
+   640,
+   200,
+   1920,
+   920
+  ],
+  "pool_c": [
+   715,
+   375,
+   1835,
+   1005
+  ],
+  "door": [
+   0,
+   145,
+   1662,
+   1080
+  ]
+ }
+}

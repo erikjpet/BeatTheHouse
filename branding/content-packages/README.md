@@ -8,6 +8,7 @@ by the team. Godot skips `branding/` during import and game exports exclude it.
 | --- | --- | --- |
 | [C00 · Official Trailer](c00-trailer/PACKAGE.md) | [index.html](c00-trailer/preview/index.html) | The 0.7 trailer and vertical cuts, plus launch posts for YouTube, itch.io, Discord, Instagram, and X. See [C00 source notes](c00-trailer/SOURCES.md) for the supplied recipes. |
 | [C01 · The Ticket Shelf](c01-ticket-shelf/PACKAGE.md) | [index.html](c01-ticket-shelf/preview/index.html) | Scratch-ticket collectibles devlog, Discord announcement, YouTube walkthrough and Short, Instagram carousel and Reel, and X posts. See [C01 source notes](c01-ticket-shelf/SOURCES.md) for the original capture and render inputs. |
+| [C03 · A First Look at the New Bar](c03-bar-art/PACKAGE.md) | [index.html](c03-bar-art/preview/index.html) | **Review draft (v1).** A first look at the bar art, with platform cuts, post copy, and capture recipes. See [C03 source notes](c03-bar-art/SOURCES.md) for the capture revision. |
 
 ## Add a package
 
