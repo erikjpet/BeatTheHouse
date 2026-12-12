@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trailer post previews</title>
+<meta name="claude:search" content="A review page for one round of game marketing posts for a pixel-art casino roguelike, previewing the itch.io devlog, Discord announcement, YouTube short and video, Instagram reel and carousel, and X posts with their videos, images and captions. Each post has a copy button and a notes box, and all notes can be copied at once. Dark purple game-themed layout like a content review board or social media post mockup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday work: a content review board for one person
+   IDEA the game's own night palette; each post shown as it will land
+   PICTURE the real media per platform, video and slides at true shape
+   COLOUR deep purple ground, cream ink, cyan frame edge, yellow for facts
+   TYPE Young Serif display (the game's font) + Lato text (the itch page font)
+   LAYOUT header with order; one band per platform: media left, post copy and notes right; stacks on phones */
+:root{color-scheme:dark;--bg:#0b0420;--bg2:#150a34;--panel:#1c0e42;--line:#33235f;--ink:#fef6dd;--mute:#b3aacd;--cyan:#14eff3;--yel:#fee57b;--coral:#f65051}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Lato,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05}
+h2{font-size:30px;line-height:1.1}
+h3{font-size:19px}
+a{color:var(--cyan)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{background:linear-gradient(180deg,#0b0420,#170a3a);border-bottom:1px solid var(--line);padding:36px 0 30px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px;align-items:center}
+.top img{width:min(380px,100%);image-rendering:pixelated;display:block;margin-bottom:18px}
+.lede{color:var(--mute);margin:10px 0 0;max-width:56ch}
+.order{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding:0;list-style:none}
+.order li{background:var(--panel);border:1px solid var(--line);padding:6px 12px;font-size:14px}
+.order b{color:var(--yel);font-weight:700;margin-right:6px}
+.cover{border:3px solid var(--cyan);display:block;width:100%}
+section{border-bottom:1px solid var(--line);padding:44px 0}
+section:nth-child(even){background:var(--bg2)}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;margin-bottom:22px}
+.head p{margin:0;color:var(--mute);font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.media{display:grid;gap:16px}
+.pair{display:grid;grid-template-columns:minmax(0,.62fr) minmax(0,1fr);gap:16px;align-items:start}
+video,.media img{width:100%;display:block;background:#000;border:1px solid var(--line)}
+.vert{max-width:340px}
+.cap{font-size:13px;color:var(--mute);margin-top:6px}
+.post{background:var(--panel);border:1px solid var(--line);padding:18px 20px}
+.post+.post{margin-top:16px}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.ph h3{color:var(--yel)}
+.txt{white-space:pre-wrap;font-size:15px;margin:0;overflow-wrap:anywhere}
+.files{font-size:13px;color:var(--mute);margin:12px 0 0;overflow-wrap:anywhere}
+button,.download{font:700 14px Lato,sans-serif;color:var(--bg);background:var(--ink);border:0;padding:0 14px;min-height:40px;cursor:pointer;flex:none}
+.download{display:inline-flex;align-items:center;text-decoration:none;margin-top:10px}
+button:hover,.download:hover{background:var(--yel)}
+button:focus-visible,.download:focus-visible,textarea:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.ghost:hover{background:var(--line)}
+label{display:block;font-size:14px;color:var(--mute);margin:16px 0 6px}
+textarea{width:100%;min-height:84px;font:16px/1.45 Lato,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:10px;resize:vertical}
+.devlog{background:#f4efe4;color:#1b1530;padding:22px 24px;border:1px solid var(--line)}
+.devlog h3{color:#1b1530;font-size:24px;margin-bottom:8px}
+.devlog h4{font-family:"Young Serif",Georgia,serif;font-weight:400;font-size:19px;margin:18px 0 6px}
+.devlog p,.devlog ul{margin:6px 0}
+.devlog img{width:100%;display:block;margin:12px 0;border:0}
+.car{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.car img{flex:0 0 82%;scroll-snap-align:start;border:1px solid var(--line)}
+.carnav{display:flex;gap:8px;margin-top:8px}
+.poll{margin-top:12px;display:grid;gap:6px}
+.poll div{background:var(--bg);border:1px solid var(--line);padding:8px 12px;font-size:14px}
+footer{padding:36px 0 56px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.note{color:var(--mute);font-size:14px}
+@media(max-width:860px){.top,.grid{grid-template-columns:minmax(0,1fr)}.vert{max-width:300px}}
+@media(max-width:520px){.pair{grid-template-columns:minmax(0,1fr)}.car img{flex-basis:90%}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div>
+    <img src="m/logo.png" alt="Beat the House">
+    <h1>Cycle 00: the trailer</h1>
+    <p class="lede">Every post for the trailer launch, shown as it will land. Nothing is posted. Write notes under any post, then copy them all at the bottom and send them to me.</p>
+    <ol class="order">
+      <li><b>1</b>YouTube</li><li><b>2</b>itch devlog</li><li><b>3</b>Discord</li><li><b>4</b>Instagram</li><li><b>5</b>X</li>
+    </ol>
+    <a class="download" data-package-download href="https://github.com/erikjpet/BeatTheHouse/actions/workflows/content-packages.yml">Download package</a>
+  </div>
+  <img class="cover" src="m/cover.jpg" alt="Cover: Beat the House logo, official trailer, three trailer frames, and a box, bundle, pack, tickets and items">
+</div></header>
+
+<main>
+<section id="youtube"><div class="wrap">
+  <div class="head"><h2>1. YouTube</h2><p>The trailer first. Everything else links to it.</p></div>
+  <div class="media" style="margin-bottom:18px">
+    <video src="m/trailer.mp4" poster="m/thumb.jpg" controls playsinline preload="metadata"></video>
+    <div class="cap">Trailer, 1:09. Preview is 720p; the upload file is 1920x1080.</div>
+  </div>
+  <div class="grid">
+    <div class="media pair">
+      <video src="m/vertical.mp4" poster="m/short_thumb.jpg" controls playsinline preload="metadata"></video>
+      <div><img src="m/short_thumb.jpg" alt="Short thumbnail"><div class="cap">Short thumbnail (also the Reel cover).</div><img src="m/thumb.jpg" alt="Trailer thumbnail" style="margin-top:10px"><div class="cap">Trailer thumbnail.</div></div>
+    </div>
+    <div>
+      <div class="post"><div class="ph"><h3>Trailer</h3><button data-copy="t-yh">Copy</button></div>
+<p class="txt" id="t-yh">beat the house · official trailer
+
+a casino roguelike. start broke in a motel. work your way up to the grand casino.
+pull tabs, scratch tickets, blackjack, roulette, coin pushers.
+cheat to win. every cheat adds heat. too much and they close the table.
+
+free in browser. no real money.
+play: https://beatthehouse.itch.io/beatthehouse
+discord: https://discord.gg/XWw63fcac
+
+#indiegame #roguelike #gamedev</p>
+        <p class="files">Tags: beat the house, roguelike, casino roguelike, indie game, indie game trailer, casino game, blackjack, roulette, scratch tickets, coin pusher, godot, browser game<br>Pinned comment: which table would you hit first?<br>Gaming · not made for kids · altered content: no · playlist: trailers · end screen: the cycle 02 walkthrough, no subscribe element</p></div>
+      <div class="post"><div class="ph"><h3>Short</h3><button data-copy="t-ys">Copy</button></div>
+<p class="txt" id="t-ys">beat the house · official trailer
+
+a casino roguelike where every table has a cheat. free in browser.
+full trailer on the channel.
+#indiegame #roguelike</p>
+        <p class="files">Related video: the trailer</p></div>
+      <label for="n-yt">Notes on YouTube</label><textarea id="n-yt" data-k="youtube"></textarea>
+    </div>
+  </div>
+</div></section>
+
+<section id="itch"><div class="wrap">
+  <div class="head"><h2>2. itch devlog</h2><p>Short text, one gif per idea.</p></div>
+  <div class="grid">
+    <article class="devlog">
+      <h3>the official trailer is here</h3>
+      <p>the official trailer is here.</p>
+      <p>watch it: [youtube link, add after posting]</p>
+      <p>start broke in a motel. work your way up to the grand casino.</p>
+      <p>open packs and scratch tickets.</p>
+      <img src="m/g_01_packs.gif" alt="A ticket pack, then a scratch ticket">
+      <p>every table has a cheat. peek at the dealer's hidden card.</p>
+      <img src="m/g_02_peek.gif" alt="The dealer looks away and the hidden card flips">
+      <p>place a late chip after the ball lands.</p>
+      <img src="m/g_03_late_chip.gif" alt="Roulette: the late chip button, then the chip on the winner">
+      <p>every cheat adds heat. too much and they close the table.</p>
+      <img src="m/g_04_heat.gif" alt="A coin pusher shoved while the heat bar climbs">
+      <p>reach the grand casino and beat the house.</p>
+      <img src="m/g_05_grand_casino.gif" alt="A night ride on the map to the grand casino">
+    </article>
+    <div>
+      <div class="post"><div class="ph"><h3>Devlog settings</h3></div>
+        <p class="txt">title: the official trailer is here
+cover image: c00_itch_cover_1920x1080.png
+type: update
+tags: roguelike, trailer, update</p>
+        <p class="files">Full markdown with images: itch/devlog.md</p></div>
+      <label for="n-itch">Notes on the devlog</label><textarea id="n-itch" data-k="itch devlog"></textarea>
+    </div>
+  </div>
+</div></section>
+
+<section id="discord"><div class="wrap">
+  <div class="head"><h2>3. Discord</h2><p>One full update post in #announcements.</p></div>
+  <div class="grid">
+    <div class="media">
+      <video src="m/trailer.mp4" controls playsinline preload="metadata"></video>
+      <img src="m/g_01_packs.gif" alt="Packs gif"><img src="m/g_02_peek.gif" alt="Peek gif"><img src="m/g_03_late_chip.gif" alt="Late chip gif"><img src="m/g_04_heat.gif" alt="Heat gif"><img src="m/g_05_grand_casino.gif" alt="Grand casino gif">
+      <div class="cap">Attach the 720p trailer, then the same 5 gifs as the devlog. The trailer is 9.8 MB and each gif is under 5 MB, all under Discord's upload limit.</div>
+    </div>
+    <div>
+      <div class="post"><div class="ph"><h3>Announcement</h3><button data-copy="t-dc">Copy</button></div>
+<p class="txt" id="t-dc">## the official trailer is here
+
+start broke in a motel. work your way up to the grand casino.
+
+open packs and scratch tickets.
+
+every table has a cheat. peek at the dealer's hidden card.
+
+place a late chip after the ball lands.
+
+every cheat adds heat. too much and they close the table.
+
+reach the grand casino and beat the house.
+
+full trailer: [youtube link, add after posting]
+devlog: https://beatthehouse.itch.io/beatthehouse</p></div>
+      <label for="n-dc">Notes on Discord</label><textarea id="n-dc" data-k="discord"></textarea>
+    </div>
+  </div>
+</div></section>
+
+<section id="instagram"><div class="wrap">
+  <div class="head"><h2>4. Instagram</h2><p>A Reel, then a 6-slide carousel.</p></div>
+  <div class="grid">
+    <div class="media pair">
+      <video src="m/vertical.mp4" poster="m/short_thumb.jpg" controls playsinline preload="metadata"></video>
+      <div><div class="car" id="car" tabindex="0" aria-label="Carousel slides">
+        <img src="m/slide1.jpg" alt="Slide 1: logo, box, bundle, packs, tickets and items"><img src="m/slide2.jpg" alt="Slide 2: travel the city"><img src="m/slide3.jpg" alt="Slide 3: play the games"><img src="m/slide4.jpg" alt="Slide 4: cheat to win"><img src="m/slide5.jpg" alt="Slide 5: watch the heat"><img src="m/slide6.jpg" alt="Slide 6: reach the grand casino">
+      </div>
+      <div class="carnav"><button class="ghost" id="prev" aria-label="Previous slide">Previous</button><button class="ghost" id="next" aria-label="Next slide">Next</button></div></div>
+    </div>
+    <div>
+      <div class="post"><div class="ph"><h3>Reel</h3><button data-copy="t-ir">Copy</button></div>
+<p class="txt" id="t-ir">the official trailer. cheat to win. watch the heat.
+free in browser. link in bio.
+#indiegame #roguelike #gamedev</p>
+        <p class="files">Cover: the short thumbnail · alt text in instagram/caption.md</p></div>
+      <div class="post"><div class="ph"><h3>Carousel</h3><button data-copy="t-ic">Copy</button></div>
+<p class="txt" id="t-ic">how a run works. swipe.
+free in browser. link in bio.
+#indiegame #roguelike #gamedev</p></div>
+      <label for="n-ig">Notes on Instagram</label><textarea id="n-ig" data-k="instagram"></textarea>
+    </div>
+  </div>
+</div></section>
+
+<section id="x"><div class="wrap">
+  <div class="head"><h2>5. X</h2><p>The 15 s teaser, the peek GIF as a reply, then the links as a second reply.</p></div>
+  <div class="grid">
+    <div class="media pair">
+      <video src="m/teaser.mp4" controls playsinline preload="metadata"></video>
+      <div><img src="m/g_02_peek.gif" alt="The dealer looks away and the hidden card flips"><div class="cap">Reply GIF.</div></div>
+    </div>
+    <div>
+      <div class="post"><div class="ph"><h3>Post</h3><button data-copy="t-xp">Copy</button></div>
+<p class="txt" id="t-xp">every table has a cheat.
+every cheat adds heat.
+#indiedev</p></div>
+      <div class="post"><div class="ph"><h3>Reply 1</h3><button data-copy="t-xr">Copy</button></div>
+<p class="txt" id="t-xr">peek at the dealer's hidden card.</p></div>
+      <div class="post"><div class="ph"><h3>Reply 2</h3><button data-copy="t-xl">Copy</button></div>
+<p class="txt" id="t-xl">full trailer: [youtube link, add after posting]
+play free in browser: https://beatthehouse.itch.io/beatthehouse</p>
+        <p class="files">On a Saturday, add #screenshotsaturday.</p></div>
+      <label for="n-x">Notes on X</label><textarea id="n-x" data-k="x"></textarea>
+    </div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <label for="n-all">Notes on the whole cycle</label><textarea id="n-all" data-k="overall"></textarea>
+  <div class="bar" style="margin-top:14px"><button id="copyall">Copy all notes</button><span class="note" id="msg">Your notes stay in this browser until you copy them.</span></div>
+  <p class="note">Files: project files, beat-the-house-content/cycles/c00-trailer. Copy uses the Discord invite XWw63fcac.</p>
+</div></footer>
+
+<script>
+{
+const KEY='bth-c00-notes-v1';
+let saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){saved={}}
+const boxes=[...document.querySelectorAll('textarea[data-k]')];
+for(const t of boxes){t.value=saved[t.id]||'';t.addEventListener('input',()=>{saved[t.id]=t.value;try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}})}
+const msg=document.getElementById('msg');
+const copy=(text,btn,label)=>{navigator.clipboard.writeText(text).then(()=>{if(btn){const o=btn.textContent;btn.textContent=label;setTimeout(()=>btn.textContent=o,1400)}}).catch(()=>{msg.textContent='Copy was blocked here. Select the text and copy it by hand.'})};
+for(const b of document.querySelectorAll('button[data-copy]')){b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copy).textContent,b,'Copied'))}
+document.getElementById('copyall').addEventListener('click',e=>{
+  const out=boxes.filter(t=>t.value.trim()).map(t=>t.dataset.k+': '+t.value.trim()).join('\n\n');
+  if(!out){msg.textContent='No notes yet.';return}
+  copy('cycle 00 trailer notes\n\n'+out,e.currentTarget,'Copied');msg.textContent='Copied. Paste it to me in the chat.'});
+const car=document.getElementById('car');
+const step=d=>{const w=car.firstElementChild.getBoundingClientRect().width+12;car.scrollBy({left:d*w,behavior:'smooth'})};
+document.getElementById('prev').addEventListener('click',()=>step(-1));
+document.getElementById('next').addEventListener('click',()=>step(1));
+car.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(1)}if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
+}
+</script>
+</body>
+</html>
