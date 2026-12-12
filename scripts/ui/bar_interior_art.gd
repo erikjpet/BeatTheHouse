@@ -5,7 +5,7 @@ extends Control
 signal bottles_dropped(count: int)
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
-const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const POOL_PLAY_RECT := Rect2(1061, 450, 108, 22)
 
 const ART_SIZE := Vector2(1935, 720)
@@ -88,6 +88,7 @@ var stool_mouse := NO_POINTER
 var lamp_angle: float = 0.0
 var lamp_velocity: float = 0.0
 var pool := Pool.new()
+var ball_art := BallArt.new()
 var room_ball_contact := -1
 var pool_sounds: Dictionary = {}
 var moth_position := Vector2(1110, 275)
@@ -101,6 +102,7 @@ func _ready() -> void:
 	show_behind_parent = true
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(ball_art)
 	moving_art = Node2D.new()
 	add_child(moving_art)
 	moving_art.draw.connect(_draw_moving_art)
@@ -123,6 +125,7 @@ func reset_visit() -> void:
 	mouse_ready = false
 	room_ball_contact = -1
 	pool.rack()
+	ball_art.sync(pool)
 	moving_art.queue_redraw()
 
 
@@ -392,13 +395,20 @@ func brush_pool(previous: Vector2, point: Vector2) -> void:
 		room_ball_contact = first_ball
 
 
+func advance_pool(delta: float) -> bool:
+	if not pool.advance(delta):
+		return false
+	ball_art.sync(pool)
+	return true
+
+
 func pool_balls() -> void:
-	for ball in range(Pool.BALL_COUNT):
+	for ball in ball_art.order:
 		var visibility := pool.ball_scale(ball)
 		if visibility > 0.0:
 			var point := pool.balls[ball]
 			var radius := lerpf(3.5, 4.8, point.y / Pool.TABLE_SIZE.y)
-			PoolView.draw_ball(paint, ball, pool_to_art(point), radius * visibility)
+			ball_art.draw_ball(paint, ball, pool_to_art(point), radius * visibility)
 
 
 func _play_pool_impact(kind: String, strength: float) -> void:

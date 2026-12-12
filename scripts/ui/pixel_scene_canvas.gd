@@ -4028,7 +4028,7 @@ func _process(delta: float) -> void:
 	var was_info_animating := info_card_animating
 	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
-	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.pool.advance(delta)
+	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.advance_pool(delta)
 	if pool_changed and bar_pool_view != null:
 		bar_pool_view.refresh()
 	if reduce_motion:
@@ -4179,7 +4179,7 @@ func _open_bar_pool() -> void:
 			queue_redraw()
 		)
 	bar_pointer = BarInteriorArt.NO_POINTER
-	bar_pool_view.open(bar_interior.pool)
+	bar_pool_view.open(bar_interior.pool, bar_interior.ball_art)
 
 
 func close_bar_pool() -> bool:
