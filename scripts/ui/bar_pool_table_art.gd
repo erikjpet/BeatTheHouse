@@ -31,9 +31,10 @@ func _box(x: float, y: float, w: float, h: float, color: String) -> void:
 
 
 func _ellipse(center: Vector2, radii: Vector2, color: String) -> void:
-	draw_set_transform(center, 0.0, radii)
-	draw_circle(Vector2.ZERO, 1.0, Color(color), true, -1, true)
-	draw_set_transform(Vector2.ZERO)
+	var rim := PackedVector2Array()
+	for i in range(28):
+		rim.append(center + Vector2.from_angle(TAU * i / 28.0) * radii)
+	draw_colored_polygon(rim, Color(color))
 
 
 func _draw() -> void:

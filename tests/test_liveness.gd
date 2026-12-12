@@ -484,9 +484,20 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 	tap.pressed = true
 	tap.position = canvas._board_to_local_position(plate)
 	canvas._gui_input(tap)
-	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe \
-			or not canvas.close_bar_pool():
+	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe:
 		push_error("Play Pool did not open and preserve the exact live room table.")
+		return false
+	var view = canvas.bar_pool_view
+	view._opened_at = -1.0  # The opening tap is complete.
+	var leave: Vector2 = view.Art.LEAVE_PLATE.get_center()
+	view._button(leave, true, view.Pointer.MOUSE)
+	view._button(leave, true, view.Pointer.TOUCH)
+	if not view.visible:
+		push_error("The Leave press exposed room objects to a synthesized second press.")
+		return false
+	view._button(leave, false, view.Pointer.MOUSE)
+	if view.visible:
+		push_error("Releasing the Leave plate did not return to the Bar.")
 		return false
 	pool.rack()
 	return _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool()
