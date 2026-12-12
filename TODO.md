@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Reduce city frame spikes by batching street scenery, accelerating building reveals and cropping the venue outline.
+
 - [x] Batch city map materials at import while preserving building detail, animated travel and venue visibility.
 
 - [x] Move both seeded gas station forecourts one block west and reconnect their travel routes.

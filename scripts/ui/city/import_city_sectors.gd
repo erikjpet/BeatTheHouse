@@ -2,6 +2,8 @@
 extends EditorScenePostImport
 
 const Palette := preload("res://scripts/ui/city/city_palette.gd")
+const MeshBatch := preload("res://scripts/ui/city/city_mesh_batch.gd")
+const STREET_SECTOR := 64.0
 
 # The glTF embeds PNGs. Godot imports their full-size images, even when the
 # glTF sampler requests mipmaps. Store one prefiltered pyramid per city atlas.
@@ -34,9 +36,11 @@ func _post_import(scene: Node) -> Object:
 	var materials := {}
 	var textures := {}
 	var prepared_meshes := {}
-	var batcher := preload("res://scripts/ui/city/city_mesh_batch.gd").new()
+	var batcher := MeshBatch.new()
+	var street_sectors := {}
 	var prepared_materials := {}
-	for item: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
+	var models := scene.find_children("*","MeshInstance3D",true,false)
+	for item: MeshInstance3D in models:
 		if item.mesh and not prepared_meshes.has(item.mesh):
 			for surface in item.mesh.get_surface_count():
 				var source := item.mesh.surface_get_material(surface) as BaseMaterial3D
@@ -44,6 +48,17 @@ func _post_import(scene: Node) -> Object:
 					prepare_material(source,textures)
 					prepared_materials[source] = true
 			prepared_meshes[item.mesh] = batcher.combine(item.mesh) if item.mesh is ArrayMesh else item.mesh
+		if _is_street_scenery(item):
+			var bounds := item.transform * item.get_aabb()
+			var mid := bounds.get_center()
+			var cell := Vector2i(floori(mid.x / STREET_SECTOR), floori(mid.z / STREET_SECTOR))
+			var key := [item.get_parent(), cell]
+			if not street_sectors.has(key):
+				street_sectors[key] = []
+			street_sectors[key].append(item)
+	_build_street_sectors(scene, street_sectors, batcher)
+
+	for item: MeshInstance3D in models:
 		if item.mesh:
 			item.mesh = prepared_meshes[item.mesh]
 		var extras: Dictionary = item.get_meta("extras",{})
@@ -89,3 +104,35 @@ func _post_import(scene: Node) -> Object:
 			batch.set_instance_transform(i,pose)
 			item.free()
 	return scene
+
+# These surveyed frontages are fixed scenery. Moving landmarks and seeded
+# venue leases are kept out of the sector mesh.
+func _is_street_scenery(item: MeshInstance3D) -> bool:
+	var title := String(item.name)
+	return item.mesh is ArrayMesh and (title.begins_with("Street walls ") \
+		or title.begins_with("Commercial frontage ") \
+		or (title.begins_with("Ward ") and " frontage " in title))
+
+
+func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> void:
+	var id := 0
+	for key: Array in sectors:
+		var members: Array = sectors[key]
+		if members.size() < 3:
+			continue
+		var cell: Vector2i = key[1]
+		var origin := Vector3(cell.x, 0, cell.y) * STREET_SECTOR
+		var mesh := batcher.combine_sector(members, origin)
+		if not mesh:
+			continue
+		var batch := MeshInstance3D.new()
+		batch.name = "Street sector %s" % id
+		batch.mesh = mesh
+		batch.position = origin
+		batch.set_meta("street_sector_batch", id)
+		batch.hide()
+		key[0].add_child(batch, true)
+		batch.owner = scene
+		for item: MeshInstance3D in members:
+			item.set_meta("street_sector_member", id)
+		id += 1

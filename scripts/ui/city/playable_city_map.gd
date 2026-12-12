@@ -200,7 +200,7 @@ func _ready() -> void:
 	silhouette.material = stroke
 	silhouette.hide()
 	add_child(silhouette)
-	silhouette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	silhouette.stretch_mode = TextureRect.STRETCH_SCALE
 	city_view.add_child(street)
 	city_view.add_child(rider)
 	rider.hide()
@@ -439,7 +439,6 @@ func _apply_snapshot() -> void:
 	selection_points = _stop_points(last_selection)
 	if selection_changed and not selection_points.is_empty():
 		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
-	silhouette.visible = has_venue_callout()
 	var legs := []
 	var previews := []
 	var from := _archetype(origin)
@@ -462,6 +461,7 @@ func _apply_snapshot() -> void:
 	elif last_selection.is_empty():
 		inspecting_venue = false
 	_refresh_reveal()
+	_sync_silhouette()
 	layout_changed.emit()
 	queue_redraw()
 
@@ -766,17 +766,41 @@ func _update_camera() -> void:
 	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
 	camera.transform = Transform3D(axes,rendered+axes.z*distance)
 	camera.size = rendered_span
-	if silhouette.visible:
-		silhouette_view.size = city_view.size
-		silhouette_camera.transform = camera.transform
-		silhouette_camera.size = rendered_span
-		silhouette_camera.far = camera.far
+	_sync_silhouette()
 	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
 		_refresh_reveal()
 	if trip_elapsed < 0:
 		_rebuild_node_screen_position_cache()
 		layout_changed.emit()
 	queue_redraw()
+
+func _sync_silhouette() -> void:
+	if trip_elapsed >= 0 or not has_venue_callout():
+		silhouette.hide()
+		return
+	var view := Vector2(city_view.size)
+	var projected := _selected_building_rect().grow(4.0)
+	var start := projected.position.floor().clamp(Vector2.ZERO, view)
+	var end := projected.end.ceil().clamp(Vector2.ZERO, view)
+	var region := Rect2(start, end - start)
+	if region.size.x < 2 or region.size.y < 2:
+		silhouette.hide()
+		return
+	# Shift the orthographic camera by whole pixels, retaining the same
+	# sampling grid and two-pixel outline as the full map.
+	var offset := region.get_center() - view * 0.5
+	var units_per_pixel := camera.size / view.y
+	var axes := camera.transform.basis
+	silhouette_view.size = Vector2i(region.size)
+	silhouette_camera.transform = camera.transform.translated(
+		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)
+	silhouette_camera.size = region.size.y * units_per_pixel
+	silhouette_camera.far = camera.far
+	var ui_scale := size / view
+	silhouette.position = region.position * ui_scale
+	silhouette.size = region.size * ui_scale
+	silhouette.show()
+
 
 func _on_city_resize() -> void:
 	if not _active_city() or trip_elapsed >= 0 or size.x < 2 or size.y < 2:

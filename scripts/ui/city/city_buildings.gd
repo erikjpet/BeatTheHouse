@@ -15,10 +15,27 @@ var highlighted := {}
 var faded := {}
 var surface_variants := {}
 const SELECTION_LAYER := 1 << 19
+const REVEAL_CELL := 40.0
+const REVEAL_LENGTH := 1200.0
+
+var street_sectors := {}
+var sector_members := {}
+var item_sectors := {}
+var reveal_cells := {}
+var tallest_blocker := 0.0
 
 func register_mesh(building: MeshInstance3D) -> void:
 	if not building.mesh:
 		return
+	if building.has_meta("street_sector_batch"):
+		street_sectors[building.get_meta("street_sector_batch")] = building
+		return
+	if building.has_meta("street_sector_member"):
+		var sector: int = building.get_meta("street_sector_member")
+		item_sectors[building] = sector
+		if not sector_members.has(sector):
+			sector_members[sector] = []
+		sector_members[sector].append(building)
 	var title := String(building.name)
 	var owner: String = FIXED_VENUES.get(title, "")
 	if title.begins_with("Lease "):
@@ -44,8 +61,41 @@ func place(survey: RefCounted) -> void:
 		var lot: Dictionary = survey.data.sites[key]
 		var dest: Dictionary = survey.data.sites[survey.assigned[key]]
 		leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
+	reveal_cells.clear()
+	tallest_blocker = 0.0
 	for i in buildings.size():
-		bounds[i] = buildings[i].global_transform * buildings[i].get_aabb()
+		var box := buildings[i].global_transform * buildings[i].get_aabb()
+		bounds[i] = box
+		tallest_blocker = maxf(tallest_blocker, box.end.y)
+		var first := _cell(box.position)
+		var last := _cell(box.end)
+		for row in range(first.y, last.y + 1):
+			for col in range(first.x, last.x + 1):
+				var cell := Vector2i(col, row)
+				if not reveal_cells.has(cell):
+					reveal_cells[cell] = []
+				reveal_cells[cell].append(i)
+
+
+func _cell(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x / REVEAL_CELL), floori(point.z / REVEAL_CELL))
+
+
+func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
+	# No blocker reaches the sweep beyond the tallest roof. The actual
+	# intersection still uses the full segment to preserve edge cases.
+	var distance := REVEAL_LENGTH
+	if direction.y > 0.0:
+		distance = clampf((tallest_blocker - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
+	var swept := target.merge(AABB(target.position + direction * distance, target.size)).grow(0.01)
+	var first := _cell(swept.position)
+	var last := _cell(swept.end)
+	var candidates := {}
+	for row in range(first.y, last.y + 1):
+		for col in range(first.x, last.x + 1):
+			for index: int in reveal_cells.get(Vector2i(col, row), []):
+				candidates[index] = true
+	return candidates
 
 func _paint(item: MeshInstance3D, opacity: float) -> void:
 	var venue := active_venues.has(owners.get(item, ""))
@@ -103,27 +153,22 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 				_paint(item, faded.get(item, 1.0))
 
 	var next := {}
-	for i in buildings.size():
-		var item := buildings[i]
-		if highlighted.has(item):
-			continue
-		var owner: String = owners.get(item,"")
-		for venue: String in targets:
-			if owner == venue:
-				continue
-			for target: AABB in targets[venue]:
-				# Sweep the full roof-to-door volume towards the camera. Expanding
-				# the blocker by the target half-extents reduces this to a slab test.
-				var half_size := target.size * 0.5
-				var box := AABB(bounds[i].position-half_size,bounds[i].size+target.size)
-				var start := target.get_center()
-				if box.intersects_segment(start,start+direction*1200.0) != null:
-					# Both venues should read when their silhouettes overlap in browse.
+	for venue: String in targets:
+		for target: AABB in targets[venue]:
+			var half_size := target.size * 0.5
+			var start := target.get_center()
+			var end := start + direction * REVEAL_LENGTH
+			for index: int in _blocker_candidates(target, direction):
+				var item := buildings[index]
+				if highlighted.has(item) or next.get(item, 1.0) == 0.10:
+					continue
+				var owner: String = owners.get(item, "")
+				if owner == venue:
+					continue
+				var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
+				if box.intersects_segment(start, end) != null:
 					var opacity := 0.38 if targets.has(owner) and venue != selected_venue else 0.10
-					next[item] = minf(next.get(item,1.0),opacity)
-					break
-			if next.get(item,1.0) == 0.10:
-				break
+					next[item] = minf(next.get(item, 1.0), opacity)
 	for item: MeshInstance3D in faded:
 		if not next.has(item):
 			_paint(item,1.0)
@@ -131,3 +176,19 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 		if next[item] != faded.get(item,1.0):
 			_paint(item,next[item])
 	faded = next
+	_update_street_sectors()
+
+
+func _update_street_sectors() -> void:
+	var separate := {}
+	for item in faded:
+		if item_sectors.has(item):
+			separate[item_sectors[item]] = true
+	for id: int in street_sectors:
+		var batch: MeshInstance3D = street_sectors[id]
+		var merged := not separate.has(id)
+		if batch.visible == merged:
+			continue
+		batch.visible = merged
+		for item: MeshInstance3D in sector_members[id]:
+			item.visible = not merged

@@ -5,28 +5,62 @@ const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const SLOTS := [&"facade", &"facade_b", &"facade_c", &"facade_d"]
 var materials := {}
 
-# The survey uses indexed triangles with vertex colors, normals and repeating UVs.
-# Keep the original mesh boundaries for culling, animations and per-building fades.
+# Keep the original triangles, vertex colors, normals, and repeating UVs.
 # UV2 carries a texture slot and lighting mode for each triangle.
 func combine(source: ArrayMesh) -> ArrayMesh:
-	if source.get_surface_count() < 2 or source.get_blend_shape_count() > 0:
+	if source.get_surface_count() < 2:
 		return source
-	var all_arrays := []
+	var parts := _parts(source)
+	if parts.is_empty():
+		return source
+	var result := _join(parts)
+	result.resource_name = source.resource_name
+	return result
+
+
+func combine_sector(sources: Array, origin: Vector3) -> ArrayMesh:
+	var by_material := {}
+	for item: MeshInstance3D in sources:
+		var pose := item.transform
+		pose.origin -= origin
+		var item_parts := _parts(item.mesh)
+		if item_parts.is_empty():
+			return null
+		for part: Array in item_parts:
+			var material: BaseMaterial3D = part[0]
+			if not by_material.has(material):
+				by_material[material] = []
+			by_material[material].append([material, part[1], pose])
+	# Finish each texture together to fit several kinds of street furniture in a draw.
+	var parts := []
+	for group: Array in by_material.values():
+		parts.append_array(group)
+	return _join(parts)
+
+
+func _parts(source: ArrayMesh) -> Array:
+	if source.get_blend_shape_count() > 0:
+		return []
+	var parts := []
 	for i in source.get_surface_count():
 		var arrays := source.surface_get_arrays(i)
-		if not source.surface_get_material(i) is BaseMaterial3D or source.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
-			return source
+		var material := source.surface_get_material(i) as BaseMaterial3D
+		if not material or source.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			return []
 		for slot in Mesh.ARRAY_MAX:
 			if slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
 				if arrays[slot] == null:
-					return source
+					return []
 			elif slot not in [Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV] and arrays[slot] != null:
-				return source
-		all_arrays.append(arrays)
+				return []
+		parts.append([material, arrays, Transform3D.IDENTITY])
+	return parts
+
+
+func _join(parts: Array) -> ArrayMesh:
 	var result := ArrayMesh.new()
-	result.resource_name = source.resource_name
 	var i := 0
-	while i < all_arrays.size():
+	while i < parts.size():
 		var textures: Array[Texture2D] = []
 		var vertices := PackedVector3Array()
 		var normals := PackedVector3Array()
@@ -34,8 +68,8 @@ func combine(source: ArrayMesh) -> ArrayMesh:
 		var coords := PackedVector2Array()
 		var tags := PackedVector2Array()
 		var indices := PackedInt32Array()
-		while i < all_arrays.size():
-			var part := source.surface_get_material(i) as BaseMaterial3D
+		while i < parts.size():
+			var part: BaseMaterial3D = parts[i][0]
 			var texture := part.albedo_texture
 			var slot := textures.find(texture) if texture else -1
 			if texture and slot < 0:
@@ -43,10 +77,18 @@ func combine(source: ArrayMesh) -> ArrayMesh:
 					break
 				slot = textures.size()
 				textures.append(texture)
-			var arrays: Array = all_arrays[i]
+			var arrays: Array = parts[i][1]
+			var pose: Transform3D = parts[i][2]
 			var offset := vertices.size()
-			vertices.append_array(arrays[Mesh.ARRAY_VERTEX])
-			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+			var source_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var source_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			if pose != Transform3D.IDENTITY:
+				var normal_basis := pose.basis.inverse().transposed()
+				for j in source_vertices.size():
+					source_vertices[j] = pose * source_vertices[j]
+					source_normals[j] = (normal_basis * source_normals[j]).normalized()
+			vertices.append_array(source_vertices)
+			normals.append_array(source_normals)
 			colors.append_array(arrays[Mesh.ARRAY_COLOR])
 			if arrays[Mesh.ARRAY_TEX_UV] != null:
 				coords.append_array(arrays[Mesh.ARRAY_TEX_UV])
@@ -60,8 +102,9 @@ func combine(source: ArrayMesh) -> ArrayMesh:
 			part_tags.fill(Vector2(slot, flags))
 			tags.append_array(part_tags)
 			var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			for j in triangles.size():
-				triangles[j] += offset
+			if offset != 0:
+				for j in triangles.size():
+					triangles[j] += offset
 			indices.append_array(triangles)
 			i += 1
 		var joined := []
