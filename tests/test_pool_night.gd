@@ -56,10 +56,8 @@ func _run() -> void:
 	if not check(bracket.get("invited", false), "Mara did not invite the player on arrival"):
 		quit(1)
 		return
-	var invite_id := "pool_night_" + str(bracket.key).sha256_text().left(16)
+	var invite_id := Night.invite_event_id(bracket.key)
 	check(not run.pending_talk_event(invite_id).is_empty(), "The invitation never reached the Talk Dock")
-	run.dismiss_talk_event_without_effect(invite_id)
-	app._refresh_talk_dock()
 	var canvas := app.environment_canvas
 	canvas._open_bar_pool()
 	var view = canvas.bar_pool_view
@@ -70,6 +68,7 @@ func _run() -> void:
 			"Free sign-up did not start the semifinal at the real table"):
 		quit(1)
 		return
+	check(run.pending_talk_event(invite_id).is_empty(), "Signing up left the invitation covering the table")
 	canvas.bar_interior.brush_pool(canvas.bar_interior.pool_to_art(pool.balls[0]) - Vector2(6,0), canvas.bar_interior.pool_to_art(pool.balls[0]))
 	check(not pool.moving and pool.match_state.enabled, "Brushing the room table interrupted a tournament match")
 

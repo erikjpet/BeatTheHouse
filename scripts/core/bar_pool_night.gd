@@ -34,6 +34,10 @@ static func view(run: RunState) -> Dictionary:
 		"table": {}}
 
 
+static func invite_event_id(key: String) -> String:
+	return "pool_night_" + key.sha256_text().left(16)
+
+
 static func mark_invited(run: RunState, key: String) -> void:
 	var state := view(run)
 	if state.get("key") == key and not state.invited:

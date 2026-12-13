@@ -17227,8 +17227,11 @@ func _blocking_decision_popup_is_visible() -> bool:
 	return bool(pending_event_choice_popup_snapshot.get("blocking", true))
 
 
-func _modal_contract_blocks_player_input() -> bool:
-	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or (talk_dock != null and talk_dock.conversation_active) or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
+func _modal_contract_blocks_player_input(answered_event_id := "") -> bool:
+	var talking := talk_dock != null and talk_dock.conversation_active
+	if talking and not answered_event_id.is_empty() and talk_dock.entry.get("event_id") == answered_event_id:
+		talking = false
+	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or talking or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
 
 
 func _hud_details_is_visible() -> bool:
@@ -20403,7 +20406,7 @@ func _invite_to_pool_night(key: String) -> void:
 	var dialogue := library.dialogue("bar_pool_night_invite")
 	var context := {"trigger": "pool_night", "type": "dialogue", "dialogue_id": "bar_pool_night_invite",
 		"source": "pool_night", "environment_snapshot": RunState.environment_context_snapshot(run_state.current_environment)}
-	if run_state.enqueue_dialogue("bar_pool_night_invite", "pool_night_" + key.sha256_text().left(16),
+	if run_state.enqueue_dialogue("bar_pool_night_invite", BarPoolNight.invite_event_id(key),
 			_normalized_talk_speaker(dialogue.speaker), dialogue.start, "pool_night", context):
 		BarPoolNight.mark_invited(run_state, key)
 		_refresh_talk_dock()
@@ -20412,9 +20415,12 @@ func _invite_to_pool_night(key: String) -> void:
 
 
 func _on_bar_pool_round_requested(key: String, phase: String) -> void:
-	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input():
+	var invite_id := BarPoolNight.invite_event_id(key) if phase == "open" else ""
+	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input(invite_id):
 		return
 	if BarPoolNight.enter_round(run_state, key, phase):
+		if not invite_id.is_empty() and run_state.dismiss_talk_event_without_effect(invite_id):
+			_refresh_talk_dock()
 		environment_canvas.set_pool_night(BarPoolNight.view(run_state))
 		if not dev_game_test_mode:
 			_queue_environment_runtime_autosave()
