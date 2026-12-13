@@ -21,14 +21,16 @@ const POCKETS := [Vector2.ZERO, Vector2(144, 0), Vector2(288, 0),
 const BALL_COLORS := ["fff2d5", "eab548", "4a7dda", "d15149", "9659bc", "dd873a", "428b65", "a24759", "242330"]
 
 const STEP := 1.0 / 180.0
-const MAX_SPEED := 500.0
-const ROLL_DRAG := 1.15
-const ROLL_RESISTANCE := 24.0
-const CUSHION_BOUNCE := 0.77
+# A 78-by-39-inch bar table. Convert SI accelerations once into table units.
+# Alciatore, TP B.6: sliding μ = 0.20, rolling μ = 0.01, power shot ≈ 20 mph.
+const UNITS_PER_METRE := TABLE_SIZE.x / 1.9812
+const GRAVITY := 9.81 * UNITS_PER_METRE
+const MAX_SPEED := 8.94 * UNITS_PER_METRE
+const SLIDE_FRICTION := 0.20 * GRAVITY
+const ROLL_RESISTANCE := 0.01 * GRAVITY
+const CUSHION_BOUNCE := 0.74
 const BALL_BOUNCE := 0.95
-const SLIDE_FRICTION := 133.0
-const SPIN_DECAY := 0.72
-const SPIN_RESISTANCE := 18.0
+const SPIN_RESISTANCE := 10.0 * BALL_RADIUS  # Rim speed lost at 10 rad/s².
 const BALL_CONTACT_FRICTION := 0.045
 
 var balls := PackedVector2Array()
@@ -116,11 +118,13 @@ func can_shoot(side := Match.Side.PLAYER) -> bool:
 	return match_state.winner < 0 and match_state.side == side and not match_state.ball_in_hand
 
 
+static func shot_speed(power: float) -> float:
+	var fraction := clampf(power, 0.0, 1.0)
+	return MAX_SPEED * fraction * lerpf(0.35, 1.0, fraction)
+
+
 func shoot(pull: Vector2, side := Match.Side.PLAYER) -> bool:
-	if pull.length() < 3.0:
-		return false
-	var speed := lerpf(30.0, MAX_SPEED, clampf(pull.length() / MAX_PULL, 0.0, 1.0))
-	return strike(-pull.normalized(), speed, Vector2.ZERO, 0.0, side)
+	return strike(-pull.normalized(), shot_speed(pull.length() / MAX_PULL), Vector2.ZERO, 0.0, side)
 
 
 func strike(direction: Vector2, speed: float, contact: Vector2, elevation: float, side := Match.Side.PLAYER) -> bool:
@@ -195,7 +199,13 @@ func advance(delta: float) -> bool:
 	_rail_sound = 0.0
 	while step_time >= STEP and (moving or _spinning):
 		step_time -= STEP
-		_step()
+		# On a fast break, sample contacts before either ball can cross its radius.
+		var fastest_squared := 0.0
+		for velocity in velocities:
+			fastest_squared = maxf(fastest_squared, velocity.length_squared())
+		var slices := clampi(ceili(sqrt(fastest_squared) * STEP / (BALL_RADIUS * 0.7)), 1, 4)
+		for part in range(slices):
+			_step(STEP / slices)
 		changed = true
 	if not moving and not _spinning:
 		step_time = 0.0
@@ -212,42 +222,44 @@ func ball_scale(ball: int) -> float:
 	return clampf(sink_time[ball] / SINK_TIME, 0.0, 1.0) if pocketed[ball] else 1.0
 
 
-func _step() -> void:
-	var damping := exp(-ROLL_DRAG * STEP)
-	var spin_damping := exp(-SPIN_DECAY * STEP)
+func _step(dt: float) -> void:
 	_spinning = false
 	for ball in range(BALL_COUNT):
 		if pocketed[ball]:
 			continue
 		var spin := side_spin[ball]
 		if spin != 0.0:
-			side_spin[ball] = move_toward(spin * spin_damping, 0.0, SPIN_RESISTANCE * STEP)
+			side_spin[ball] = move_toward(spin, 0.0, SPIN_RESISTANCE * dt)
 			_spinning = _spinning or side_spin[ball] != 0.0
 		var mean_spin := (spin + side_spin[ball]) * 0.5
 		var velocity := velocities[ball]
 		var rotation := roll[ball]
 		if velocity == Vector2.ZERO and rotation == Vector2.ZERO:
 			if spin != 0.0:
-				_turn(ball, Vector2.ZERO, mean_spin, STEP)
+				_turn(ball, Vector2.ZERO, mean_spin, dt)
 			continue
 		var slip := rotation - velocity
 		if ball == 0 and absf(cue_curve) > 0.005:
 			# Swerve acts during the sliding phase, before natural roll takes over.
-			var curve_angle := cue_curve * clampf(slip.length() / 55.0, 0.0, 1.0) * STEP
+			var curve_angle := cue_curve * clampf(slip.length() / 55.0, 0.0, 1.0) * dt
 			velocity = velocity.rotated(curve_angle)
-			cue_curve *= exp(-3.0 * STEP)
-		var traction := slip.limit_length(SLIDE_FRICTION * STEP * 3.5) / 3.5
+			cue_curve *= exp(-3.0 * dt)
+			slip = rotation - velocity
+		# A solid sphere has I = 2mR²/5. Sliding closes the contact-speed
+		# mismatch at (1 + 5/2) μs g. Only the rest of this step is rolling.
+		var skid_time := minf(dt, slip.length() / (3.5 * SLIDE_FRICTION))
+		var traction := slip.limit_length(3.5 * SLIDE_FRICTION * dt) / 3.5
+		var skid_travel := (velocity + 0.5 * traction) * skid_time
+		var skid_turn := (rotation - 1.25 * traction) * skid_time
 		velocity += traction
 		rotation -= traction * 2.5
-		var next_velocity := (velocity * damping).move_toward(Vector2.ZERO, ROLL_RESISTANCE * STEP)
-		var next_roll := (rotation * damping).move_toward(Vector2.ZERO, ROLL_RESISTANCE * STEP)
-		balls[ball] += (velocities[ball] + next_velocity) * (STEP * 0.5)
-		_turn(ball, (roll[ball] + next_roll) * 0.5, mean_spin, STEP)
+		var roll_time := minf(dt - skid_time, velocity.length() / ROLL_RESISTANCE)
+		var next_velocity := velocity.move_toward(Vector2.ZERO, ROLL_RESISTANCE * (dt - skid_time))
+		var roll_travel := (velocity + next_velocity) * (0.5 * roll_time)
+		balls[ball] += skid_travel + roll_travel
+		_turn(ball, (skid_turn + roll_travel) / dt, mean_spin, dt)
 		velocities[ball] = next_velocity
-		roll[ball] = next_roll
-		if velocities[ball].length_squared() < 1.0 and roll[ball].length_squared() < 4.0:
-			velocities[ball] = Vector2.ZERO
-			roll[ball] = Vector2.ZERO
+		roll[ball] = next_velocity if skid_time < dt else rotation
 		_check_pockets_and_cushions(ball)
 	if not moving:
 		return
@@ -321,6 +333,9 @@ func _bank(ball: int, velocity: Vector2, normal: Vector2) -> Vector2:
 	var slip := side_spin[ball] - velocity.dot(tangent)
 	var grip := clampf(slip * 0.25, -incoming * 0.36, incoming * 0.36)
 	side_spin[ball] -= grip * 2.5
+	# The cushion takes most of the incoming forward roll. Cloth grips the
+	# skidding rebound and brings the surface into roll in its new direction.
+	roll[ball] -= normal * (0.90 * roll[ball].dot(normal))
 	return velocity + normal * (incoming * (1.0 + CUSHION_BOUNCE)) + tangent * grip
 
 
