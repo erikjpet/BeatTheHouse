@@ -2,6 +2,7 @@ extends RefCounted
 ## One physical table for the Bar, free play, and an optional 8-ball match.
 
 signal impact(kind: String, strength: float)
+signal match_boundary
 
 const Match := preload("res://scripts/ui/bar_pool_match.gd")
 const MAX_PULL := 55.0
@@ -72,6 +73,10 @@ func rack(competitive := false) -> void:
 	pocket_targets.resize(BALL_COUNT)
 	_sink_count = 0
 	_object_rails.resize(BALL_COUNT)
+	_object_rails.fill(0)
+	_first_hit = -1
+	_shot_pots.clear()
+	_rails_after_contact = 0
 	balls.resize(BALL_COUNT)
 	velocities.resize(BALL_COUNT)
 	velocities.fill(Vector2.ZERO)
@@ -139,6 +144,8 @@ func strike(direction: Vector2, speed: float, contact: Vector2, elevation: float
 	scratched = false
 	shots += 1
 	impact.emit("cue", velocities[0].length() / MAX_SPEED)
+	if match_state.enabled:
+		match_boundary.emit()
 	return true
 
 
@@ -258,6 +265,7 @@ func _step() -> void:
 		var rail_count := _object_rails.count(1)
 		if match_state.settle(_shot_target, _first_hit, _shot_pots, _rails_after_contact, rail_count, scratched):
 			_respot_ball(8, RACK_TIP)
+		match_boundary.emit()
 
 
 func _turn(ball: int, rolling: Vector2, spin: float, elapsed: float) -> void:
@@ -348,7 +356,7 @@ func _resolve_collision(left: int, right: int) -> void:
 
 
 func can_place_cue(point: Vector2) -> bool:
-	return match_state.ball_in_hand and not moving and _spot_clear(point, 0)
+	return match_state.ball_in_hand and not moving and _sink_count == 0 and _spot_clear(point, 0)
 
 
 func place_cue(point: Vector2) -> bool:
@@ -357,6 +365,7 @@ func place_cue(point: Vector2) -> bool:
 	_place_ball(0, point)
 	match_state.ball_in_hand = false
 	match_state.note = "Cue ball placed"
+	match_boundary.emit()
 	return true
 
 
@@ -399,7 +408,63 @@ func _place_ball(ball: int, point: Vector2) -> void:
 	balls[ball] = point
 
 
-func cpu_pull() -> Vector2:
+# Saved on a strike, placement or settlement. An interrupted rolling shot
+# replays from the accepted impulse with the same contact and foul rules.
+func match_checkpoint() -> Dictionary:
+	var rows: Array = []
+	for i in range(BALL_COUNT):
+		var q := orientations[i]
+		rows.append([balls[i].x, balls[i].y, velocities[i].x, velocities[i].y,
+			roll[i].x, roll[i].y, side_spin[i], q.x, q.y, q.z, q.w, int(pocketed[i])])
+	return {"version": 1, "balls": rows, "shots": shots, "moving": moving, "curve": cue_curve,
+		"scratch": scratched, "side": match_state.side, "groups": match_state.groups.duplicate(),
+		"break": match_state.on_break, "hand": match_state.ball_in_hand, "note": match_state.note}
+
+
+func restore_match(saved: Dictionary) -> void:
+	rack(true)
+	if saved.is_empty():
+		return
+	var rows: Array = saved.get("balls", [])
+	var groups: Array = saved.get("groups", [])
+	if saved.get("version") != 1 or rows.size() != BALL_COUNT or groups.size() != 2:
+		return
+	if int(saved.get("side", -1)) not in [Match.Side.PLAYER, Match.Side.HOUSE]:
+		return
+	for group in groups:
+		if int(group) not in [Match.Group.OPEN, Match.Group.SOLIDS, Match.Group.STRIPES]:
+			return
+	for row in rows:
+		if not row is Array or row.size() != 12:
+			return
+		for number in row:
+			if typeof(number) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(number)):
+				return
+	for i in range(BALL_COUNT):
+		var row: Array = rows[i]
+		balls[i] = Vector2(row[0], row[1])
+		velocities[i] = Vector2(row[2], row[3])
+		roll[i] = Vector2(row[4], row[5])
+		side_spin[i] = row[6]
+		var q := Quaternion(row[7], row[8], row[9], row[10])
+		orientations[i] = q.normalized() if q.length_squared() > 0.001 else Quaternion.IDENTITY
+		pocketed[i] = 1 if row[11] else 0
+		if pocketed[i] and i > 0:
+			sunk += 1
+		_spinning = _spinning or (not pocketed[i] and side_spin[i] != 0.0)
+	shots = int(saved.shots)
+	moving = bool(saved.moving)
+	cue_curve = float(saved.curve)
+	scratched = bool(saved.scratch)
+	match_state.side = int(saved.side) as Match.Side
+	match_state.groups.assign([int(groups[0]), int(groups[1])])
+	match_state.on_break = bool(saved["break"])
+	match_state.ball_in_hand = bool(saved.hand)
+	match_state.note = str(saved.note)
+	_shot_target = match_state.target_group(pocketed)
+
+
+func cpu_pull(aim_spread := 0.017) -> Vector2:
 	var target := match_state.target_group(pocketed)
 	var cue := balls[0]
 	var best := Vector2.ZERO
@@ -431,11 +496,11 @@ func cpu_pull() -> Vector2:
 				best = -direction * clampf(length * 0.115 + 18.0, 25.0, MAX_PULL)
 	if best.is_zero_approx():
 		return -cue.direction_to(TABLE_SIZE - Vector2.ONE * POCKET_RADIUS) * MAX_PULL
-	return best.rotated(sin(float(shots) * 2.37) * 0.017)
+	return best.rotated(sin(float(shots) * 2.37) * aim_spread)
 
 
 func place_cpu_cue() -> void:
-	if not match_state.ball_in_hand:
+	if not match_state.ball_in_hand or moving or _sink_count > 0:
 		return
 	var target := match_state.target_group(pocketed)
 	for ball in range(1, BALL_COUNT):
@@ -447,6 +512,8 @@ func place_cpu_cue() -> void:
 				return
 	_respot_ball(0, CUE_SPOT)
 	match_state.ball_in_hand = false
+	match_state.note = "Cue ball placed"
+	match_boundary.emit()
 
 
 func _line_clear(start: Vector2, end: Vector2, ignored: int) -> bool:

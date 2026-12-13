@@ -1410,7 +1410,7 @@ static func _sequence_validation_receipts_match(definitions: Array, expected_cou
 				or str(actual_receipt.get("receipt_fingerprint", "")) != str(expected_receipt.get("receipt_fingerprint", "")):
 			return false
 	actual_ids.sort()
-	return actual_ids == SequenceRolloutManifestScript.expected_ids()
+	return actual_ids == SequenceRolloutManifestScript.required_sequence_ids()
 
 
 static func _without_sequence_overlay(definition: Dictionary) -> Dictionary:

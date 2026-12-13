@@ -3793,8 +3793,8 @@ func _validate_scenario_definitions() -> void:
 	validation_errors.append_array(JsonCoerceScript._copy_array(sequence_validation_batch.get("validation_errors", [])))
 	var rollout_ids := ScenarioSequenceRolloutManifestScript.expected_ids()
 	var required_sequence_ids := ScenarioSequenceRolloutManifestScript.required_sequence_ids()
-	if ScenarioSequenceRolloutManifestScript.EXPECTED_COUNT != 55 or rollout_ids.size() != ScenarioSequenceRolloutManifestScript.EXPECTED_COUNT:
-		validation_errors.append("scenario sequence rollout manifest must contain exactly 55 catalog ids.")
+	if required_sequence_ids.size() != ScenarioSequenceRolloutManifestScript.EXPECTED_COUNT or rollout_ids.size() != required_sequence_ids.size() + ScenarioSequenceRolloutManifestScript.FIXTURE_IDS.size():
+		validation_errors.append("Scenario catalog and sequence counts do not match the rollout manifest.")
 	var uniqueness_audit := _as_dict(sequence_validation_batch.get("audit", {}))
 	var rollout_report: Dictionary = {}
 	var reuse_rollout_audit := not JsonCoerceScript._copy_array(scenario_sequence_catalog.get("files", [])).is_empty() and _scenario_catalogs_match_for_internal_reuse(sequence_definitions, rollout_definitions, rollout_ids, required_sequence_ids)
@@ -3835,19 +3835,17 @@ static func scenario_uniqueness_validation_channels(report: Dictionary) -> Dicti
 
 
 static func _scenario_catalogs_match_for_internal_reuse(sequence_definitions: Array, rollout_definitions: Array, expected_ids: Array, required_ids: Array) -> bool:
-	if sequence_definitions.size() != 55 or rollout_definitions.size() != 55 or expected_ids.size() != 55 or required_ids.size() != 55:
+	if sequence_definitions.size() != required_ids.size() or rollout_definitions.size() != expected_ids.size():
 		return false
 	var expected := _sorted_static_strings(expected_ids)
 	var required := _sorted_static_strings(required_ids)
-	if expected != required:
-		return false
 	var sequence_by_id := _scenario_definition_content_by_id(sequence_definitions)
 	var rollout_by_id := _scenario_definition_content_by_id(rollout_definitions)
-	if sequence_by_id.size() != 55 or rollout_by_id.size() != 55:
+	if sequence_by_id.size() != required.size() or rollout_by_id.size() != expected.size():
 		return false
-	if _sorted_static_strings(sequence_by_id.keys()) != expected or _sorted_static_strings(rollout_by_id.keys()) != expected:
+	if _sorted_static_strings(sequence_by_id.keys()) != required or _sorted_static_strings(rollout_by_id.keys()) != expected:
 		return false
-	for scenario_id in expected:
+	for scenario_id in required:
 		var sequence_definition: Dictionary = sequence_by_id.get(scenario_id, {})
 		var rollout_definition: Dictionary = rollout_by_id.get(scenario_id, {})
 		if not ScenarioSequenceSchemaScript.is_sequence(sequence_definition) or not ScenarioSequenceSchemaScript.is_sequence(rollout_definition):
@@ -3904,7 +3902,7 @@ static func _scenario_rollout_report_from_uniqueness_audit(audit: Dictionary, de
 	var status_rows: Array = []
 	for scenario_id_value in expected:
 		var scenario_id := str(scenario_id_value)
-		status_rows.append({"id": scenario_id, "status": "sequence_required" if required.has(scenario_id) else "legacy_pending_env06_7"})
+		status_rows.append({"id": scenario_id, "status": "sequence_required" if required.has(scenario_id) else "fixture_driven"})
 	report["expected_ids"] = expected
 	report["actual_ids"] = actual
 	report["catalog_expected_count"] = expected.size()

@@ -345,7 +345,6 @@ it into Now.
 
 ## Later
 
-- Pool Night: Bar regulars invite the player to enter a free bracket. Win two pool games to earn the Champ Trophy, which increases restock chance.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.

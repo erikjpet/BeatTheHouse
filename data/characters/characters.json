@@ -542,6 +542,9 @@
           "Late shelf. Quick sale if you don't linger.",
           "Clock is tired. So am I. What do you want?",
           "Everything's cheaper after midnight, including judgment."
+        ],
+        "pool_night": [
+          "Got room for one more. Entry's free. Put your name on the board by the pool table."
         ]
       }
     },
