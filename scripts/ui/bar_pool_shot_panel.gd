@@ -87,13 +87,12 @@ func paint(canvas: CanvasItem, available: bool, hover: Vector2, headline: String
 	match phase:
 		Phase.AIM:
 			_text(canvas, Vector2(56,257), "Line up your shot", 16, IVORY)
-			_text(canvas, Vector2(56,280), "Tap the felt or drag to aim. Release to lock.", 11, MUTED)
+			_text(canvas, Vector2(56,280), "Tap or drag on the felt, then select Lock aim.", 11, MUTED)
 		Phase.POWER:
 			_text(canvas, Vector2(56,253), "Charging" if charging else "Shot power", 16, IVORY)
 			var hint := "Tap or drag the meter." if power > 0.0 else "Choose power above zero."
-			_text(canvas, Vector2(56,270), "Release to lock power." if charging else hint, 11, MUTED)
-			if not charging:
-				_text(canvas, Vector2(56,285), "Or hold the felt to charge.", 10, MUTED)
+			_text(canvas, Vector2(56,270), "Release to set power." if charging else hint, 11, MUTED)
+			_text(canvas, Vector2(56,285), "Then select Lock power." if charging else "Or hold the felt to charge.", 10, MUTED)
 			_draw_meter(canvas)
 		Phase.SPIN:
 			_text(canvas, Vector2(56,252), "Hit location", 15, IVORY)

@@ -24,6 +24,7 @@ var gesture := Gesture.NONE
 var _touch_index := -1
 var _charge_started_msec := 0
 var _power_before_charge := 0.0
+var _aim_selected := false
 var _pressed_tab := -1
 var _last_rack := -1
 var _last_shots := -1
@@ -144,6 +145,7 @@ func refresh() -> void:
 
 func _reset_shot() -> void:
 	_cancel_gesture()
+	_aim_selected = false
 	if pool != null:
 		_last_rack = pool.rack_id
 		_last_shots = pool.shots
@@ -151,8 +153,12 @@ func _reset_shot() -> void:
 
 
 func _cancel_gesture() -> void:
-	if gesture == Gesture.CHARGE and shot.phase == ShotPanel.Phase.POWER:
+	if gesture == Gesture.CHARGE:
 		shot.power = _power_before_charge
+	_end_gesture()
+
+
+func _end_gesture() -> void:
 	pointer = Pointer.NONE
 	gesture = Gesture.NONE
 	_pressed_tab = -1
@@ -215,7 +221,7 @@ func _button(at: Vector2, pressed: bool, source: Pointer) -> void:
 		_press(at)
 	elif pointer == source:
 		_release(at)
-		_cancel_gesture()
+		_end_gesture()
 	queue_redraw()
 
 
@@ -274,20 +280,11 @@ func _release(at: Vector2) -> void:
 			if not pool.can_shoot():
 				return
 			match gesture:
-				Gesture.AIM:
-					if _on_felt(at) and shot.aim_at(Art.unproject(at) - pool.balls[0]):
-						shot.phase = ShotPanel.Phase.POWER
-				Gesture.POWER:
-					shot.set_power(at)
-					if shot.power > 0.0 and absf(at.y - ShotPanel.METER.get_center().y) <= ShotPanel.METER.size.y * 0.5:
-						shot.phase = ShotPanel.Phase.SPIN
+				Gesture.AIM, Gesture.POWER, Gesture.CONTACT, Gesture.ELEVATION:
+					_adjust(at)
 				Gesture.CHARGE:
 					var power := _charged_power()
-					if power >= 0.08 and _on_felt(at):
-						shot.power = power
-						shot.phase = ShotPanel.Phase.SPIN
-				Gesture.CONTACT, Gesture.ELEVATION:
-					_adjust(at)
+					shot.power = power if power >= 0.08 and _on_felt(at) else _power_before_charge
 				Gesture.TAB:
 					if ShotPanel.TABS[_pressed_tab].has_point(at):
 						shot.phase = _pressed_tab as ShotPanel.Phase
@@ -299,6 +296,7 @@ func _release(at: Vector2) -> void:
 func _confirm() -> void:
 	match shot.phase:
 		ShotPanel.Phase.AIM:
+			_aim_selected = true
 			shot.phase = ShotPanel.Phase.POWER
 		ShotPanel.Phase.POWER:
 			if shot.power > 0.0:
@@ -317,8 +315,8 @@ func _charged_power() -> float:
 func _adjust(at: Vector2) -> void:
 	match gesture:
 		Gesture.AIM:
-			if _on_felt(at):
-				shot.aim_at(Art.unproject(at) - pool.balls[0])
+			if _on_felt(at) and shot.aim_at(Art.unproject(at) - pool.balls[0]):
+				_aim_selected = true
 		Gesture.POWER:
 			shot.set_power(at)
 		Gesture.CONTACT:
@@ -333,7 +331,7 @@ func _motion(at: Vector2, source: Pointer) -> void:
 	_hover = at
 	if pointer == source:
 		_adjust(at)
-	elif shot.phase == ShotPanel.Phase.AIM and pool.can_shoot() and _on_felt(at):
+	elif not _aim_selected and shot.phase == ShotPanel.Phase.AIM and pool.can_shoot() and _on_felt(at):
 		shot.aim_at(Art.unproject(at) - pool.balls[0])
 	var clickable := Art.LEAVE_PLATE.has_point(at) or _board_action(at)
 	if pool.can_shoot():

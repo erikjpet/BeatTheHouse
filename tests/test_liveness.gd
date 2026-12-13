@@ -558,11 +558,19 @@ func _check_shot_controls(canvas: Control) -> bool:
 		_pool_pointer(view, "press", cue, touch)
 		_pool_pointer(view, "drag", target, touch)
 		_pool_pointer(view, "release", target, touch)
-		if view.shot.phase != Panel.Phase.POWER or not view.shot.aim.is_equal_approx(line.normalized()) or pool.shots != 0:
-			push_error("Aiming did not lock the chosen direction before power selection.")
+		# Moving toward the lock can cross the felt after the target was picked.
+		view._motion(view.Art.project(pool.balls[0] + Vector2(0, 22)), view.Pointer.MOUSE)
+		_pool_click(view, Panel.TABS[Panel.Phase.POWER].get_center(), touch)
+		if view.shot.phase != Panel.Phase.AIM or not view.shot.aim.is_equal_approx(line.normalized()) or pool.shots != 0:
+			push_error("Releasing aim, hovering or tapping a later tab lost the chosen direction or advanced the shot.")
+			return false
+		_pool_click(view, control, touch)
+		if view.shot.phase != Panel.Phase.POWER or not view.shot.aim.is_equal_approx(line.normalized()):
+			push_error("Lock aim did not carry the selected direction into power.")
 			return false
 		var meter := Vector2(lerpf(Panel.POWER_START, Panel.POWER_END, 0.72), Panel.METER.get_center().y)
 		_pool_click(view, Vector2(Panel.POWER_START, meter.y), touch)
+		_pool_click(view, control, touch)
 		_pool_pointer(view, "press", meter, touch)
 		_pool_pointer(view, "cancel", meter, touch)
 		_pool_pointer(view, "press", control, not touch, true)
@@ -576,9 +584,23 @@ func _check_shot_controls(canvas: Control) -> bool:
 		if view.shot.phase != Panel.Phase.POWER or view.shot.power != selected_power:
 			push_error("Canceling a charge changed the previous power setting.")
 			return false
+		_pool_pointer(view, "press", target, touch)
+		view._charge_started_msec -= int(view.FULL_CHARGE_MSEC) + 1
+		_pool_pointer(view, "release", target, touch)
+		if view.shot.phase != Panel.Phase.POWER or view.shot.power != 1.0:
+			push_error("Releasing a charged shot must keep the chosen power editable.")
+			return false
 		_pool_pointer(view, "press", Panel.METER.get_center(), touch)
 		_pool_pointer(view, "drag", meter, touch)
 		_pool_pointer(view, "release", meter, touch)
+		_pool_click(view, Panel.TABS[Panel.Phase.SPIN].get_center(), touch)
+		if view.shot.phase != Panel.Phase.POWER or not is_equal_approx(view.shot.power, 0.72) or pool.shots != 0:
+			push_error("Meter selection must wait for Lock power.")
+			return false
+		_pool_click(view, control, touch)
+		if view.shot.phase != Panel.Phase.SPIN:
+			push_error("Lock power did not advance to spin.")
+			return false
 		_pool_click(view, Panel.TABS[Panel.Phase.POWER].get_center(), touch)
 		if view.shot.phase != Panel.Phase.POWER or not is_equal_approx(view.shot.power, 0.72):
 			push_error("Revisiting power lost the selected strength.")
