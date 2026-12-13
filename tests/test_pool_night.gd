@@ -26,7 +26,7 @@ func _sink_eight(pool: Pool, cleared: bool) -> void:
 	pool.sunk = 7 if cleared else 0
 	pool.balls[0] = Vector2(144, 61)
 	pool.balls[8] = Vector2(144, 24)
-	check(pool.shoot(Vector2(0, 22)), "Could not start the finishing shot")
+	check(pool.strike(Vector2.UP, 2.2 * Pool.UNITS_PER_METRE, Vector2.ZERO, 0.0), "Could not start the finishing shot")
 
 
 func _settle(pool: Pool) -> void:

@@ -598,12 +598,12 @@ func _check_shot_controls(canvas: Control) -> bool:
 		if not is_equal_approx(view.shot.power, 1.0):
 			push_error("Full draw did not reach full power or an emulated event interrupted the stroke.")
 			return false
-		_pool_pointer(view, "drag", rear - pull * 0.4, touch)
-		if not is_equal_approx(view.shot.power, 0.4):
+		_pool_pointer(view, "drag", rear - pull * 0.5, touch)
+		if not is_equal_approx(view.shot.power, 0.5):
 			push_error("Bringing the cue partway forward did not reduce its power.")
 			return false
-		_pool_pointer(view, "release", rear - pull * 0.4, touch)
-		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line * Pool.shot_speed(0.4) * 0.88) or pool.side_spin[0] <= 0 or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0:
+		_pool_pointer(view, "release", rear - pull * 0.5, touch)
+		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line * Pool.shot_speed(0.5) * 0.88) or pool.side_spin[0] <= 0 or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0:
 			push_error("Releasing the drawn cue did not strike once with the chosen line, speed, spin and elevation.")
 			return false
 		pool.rack()
@@ -766,25 +766,31 @@ func _check_pool_shots(pool: Pool) -> bool:
 		push_error("A sliding center-ball shot did not enter natural roll at five sevenths of launch speed.")
 		return false
 
-	pool.rack()
-	pool.balls[0] = start
-	pool.shoot(Vector2.LEFT * Pool.MAX_PULL)
-	var banks := 0
-	var heading := 1.0
-	var travel := 0.0
-	for tick in range(3600):
-		var before := pool.balls[0]
-		pool.advance(Pool.STEP)
-		travel += before.distance_to(pool.balls[0])
-		if not pool.moving:
-			break
-		if pool.velocities[0].x * heading < 0.0:
-			banks += 1
-			heading = -heading
-	if banks < 3 or pool.moving:
-		push_error("Full draw made %d end-rail banks before settling." % banks)
-		return false
-	print("Pool full draw: %d end-rail banks, %.2f m travelled; 0.4 m/s free roll: %.3f m." % [banks, travel / Pool.UNITS_PER_METRE, metres])
+	for draw: float in [0.5, 1.0]:
+		pool.rack()
+		pool.balls[0] = start
+		pool.shoot(Vector2.LEFT * Pool.MAX_PULL * draw)
+		var mph := pool.velocities[0].length() / (Pool.UNITS_PER_METRE * 0.44704)
+		var target_mph := 3.0 if draw == 0.5 else 20.0
+		if absf(mph - target_mph) > 0.05:
+			push_error("Expected %.1f mph at %d%% draw, got %.2f." % [target_mph, roundi(draw * 100), mph])
+			return false
+		var banks := 0
+		var heading := 1.0
+		var travel := 0.0
+		for tick in range(3600):
+			var before := pool.balls[0]
+			pool.advance(Pool.STEP)
+			travel += before.distance_to(pool.balls[0])
+			if not pool.moving:
+				break
+			if pool.velocities[0].x * heading < 0.0:
+				banks += 1
+				heading = -heading
+		if pool.moving or (draw == 1.0 and banks < 3):
+			push_error("Unexpected bank shot at %d%% draw (%d end rails)." % [roundi(draw * 100), banks])
+			return false
+		print("Pool %d%% draw: %.2f mph, %d end rails, %.2f m travelled." % [roundi(draw * 100), mph, banks, travel / Pool.UNITS_PER_METRE])
 
 	pool.rack()
 	if not pool.shoot(Vector2(-55, 0)) or pool.shoot(Vector2(-55, 0)):
@@ -797,9 +803,7 @@ func _check_pool_shots(pool: Pool) -> bool:
 		return false
 
 	pool.rack()
-	pool.balls[0] = Vector2(144, 61)
-	pool.balls[1] = Vector2(144, 24)
-	pool.shoot(Vector2(0, 22))
+	_play_side_pocket_shot(pool, 1)
 	for step in range(220):
 		pool.advance(0.02)
 	if not pool.pocketed[1] or pool.sunk != 1:
@@ -833,9 +837,7 @@ func _check_pool_match(pool: Pool) -> bool:
 
 	pool.rack(true)
 	match_state.on_break = false
-	pool.balls[0] = Vector2(144, 61)
-	pool.balls[1] = Vector2(144, 24)
-	pool.shoot(Vector2(0, 22))
+	_play_side_pocket_shot(pool, 1)
 	_settle_pool(pool)
 	if match_state.groups != [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES] or match_state.side != PoolMatch.Side.PLAYER:
 		push_error("A legal open-table pot did not assign both groups and continue the turn.")
@@ -851,9 +853,7 @@ func _check_pool_match(pool: Pool) -> bool:
 
 	pool.rack(true)
 	match_state.on_break = false
-	pool.balls[0] = Vector2(144, 61)
-	pool.balls[8] = Vector2(144, 24)
-	pool.shoot(Vector2(0, 22))
+	_play_side_pocket_shot(pool, 8)
 	_settle_pool(pool)
 	if match_state.winner != PoolMatch.Side.HOUSE or pool.can_shoot():
 		push_error("The early 8-ball did not end the match.")
@@ -864,14 +864,19 @@ func _check_pool_match(pool: Pool) -> bool:
 	match_state.groups = [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES]
 	for ball in range(1, 8):
 		pool.pocketed[ball] = 1
-	pool.balls[0] = Vector2(144, 61)
-	pool.balls[8] = Vector2(144, 24)
-	pool.shoot(Vector2(0, 22))
+	_play_side_pocket_shot(pool, 8)
 	_settle_pool(pool)
 	if match_state.winner != PoolMatch.Side.PLAYER or pool.can_shoot():
 		push_error("Clearing a group and pocketing the 8-ball did not win the match.")
 		return false
 	return true
+
+
+func _play_side_pocket_shot(pool: Pool, ball: int) -> void:
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[ball] = Vector2(144, 24)
+	# Keep the cue ball sliding at contact so it stays out of the pocket.
+	pool.strike(Vector2.UP, 2.2 * Pool.UNITS_PER_METRE, Vector2.ZERO, 0.0)
 
 
 func _settle_pool(pool: Pool) -> void:
