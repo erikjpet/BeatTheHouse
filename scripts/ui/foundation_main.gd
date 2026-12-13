@@ -17228,7 +17228,7 @@ func _blocking_decision_popup_is_visible() -> bool:
 
 
 func _modal_contract_blocks_player_input(answered_event_id := "") -> bool:
-	var talking := talk_dock != null and talk_dock.conversation_active
+	var talking: bool = talk_dock != null and talk_dock.conversation_active
 	if talking and not answered_event_id.is_empty() and talk_dock.entry.get("event_id") == answered_event_id:
 		talking = false
 	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or talking or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
