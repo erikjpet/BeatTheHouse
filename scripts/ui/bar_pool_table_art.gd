@@ -4,12 +4,7 @@ extends Node2D
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const DESIGN := Vector2(640, 296)
-const TIP_PLATE := Rect2(78, 204, 62, 24)
-const LEAVE_PLATE := Rect2(453, 209, 77, 21)
-const TIP_PANEL := Rect2(68, 227, 151, 63)
-const TIP_CENTER := Vector2(103, 264)
-const TIP_RADIUS := 17.0
-const ELEVATION_TRACK := Rect2(143, 254, 59, 21)
+const LEAVE_PLATE := Rect2(450, 204, 84, 28)
 
 
 static func project(point: Vector2) -> Vector2:
@@ -78,9 +73,8 @@ func _draw() -> void:
 		_ellipse(center,radius + Vector2(1.3,1.1),"977463")
 		_ellipse(center,radius,"242730")
 		_ellipse(center+Vector2(0,0.7),radius-Vector2(1.7,1.0),"111a1e")
-	_box(285,211,71,11,"77525e")
-	_box(287,213,67,6,"201d25")
-	_box(288,219,65,1,"85616a")
+	_box(543,212,35,9,"77525e")
+	_box(545,214,31,5,"201d25")
 	# Blue chalk and sleeve.
 	_poly([Vector2(88,212),Vector2(98,208),Vector2(109,211),Vector2(99,216)], "78afac")
 	_poly([Vector2(88,212),Vector2(99,216),Vector2(99,224),Vector2(88,220)], "436266")
@@ -92,4 +86,11 @@ func _draw() -> void:
 	_box(461,218,2,2,"ae987c")
 	_box(522,218,2,2,"ae987c")
 	draw_string(ThemeDB.fallback_font,Vector2(465,223),"LEAVE",HORIZONTAL_ALIGNMENT_CENTER,55,10,Color("ead2a5"))
-	draw_string(ThemeDB.fallback_font,Vector2(111,220),"TIP",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("ead2a5"))
+	# The shot controls hang below the playing surface on a wooden scoring rail.
+	_box(37,232,566,63,"2b2230")
+	_box(39,233,562,60,"947257")
+	_box(41,235,558,56,"263b39")
+	_box(43,237,554,1,"4e6053")
+	for x in [45,595]:
+		_box(x,240,2,2,"b79a71")
+		_box(x,285,2,2,"826b54")

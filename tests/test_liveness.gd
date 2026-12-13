@@ -5,7 +5,7 @@ const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.g
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
-const PoolStroke := preload("res://scripts/ui/bar_pool_stroke.gd")
+const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
 const PoolMatch := preload("res://scripts/ui/bar_pool_match.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -503,34 +503,112 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 		push_error("Leaving the table did not return its live pose to the Bar.")
 		return false
 	pool.rack()
-	return _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool() and _check_pool_roll()
+	return _check_shot_controls(canvas) and _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool() and _check_pool_roll()
+
+
+func _pool_pointer(view: PoolView, kind: String, at: Vector2, touch: bool, emulated := false) -> void:
+	var position := view.fixture.position + at * view.fixture.scale
+	var event: InputEvent
+	if touch and kind == "drag":
+		var drag := InputEventScreenDrag.new()
+		drag.position = position
+		drag.index = 3
+		event = drag
+	elif touch:
+		var tap := InputEventScreenTouch.new()
+		tap.position = position
+		tap.index = 3
+		tap.pressed = kind == "press"
+		tap.canceled = kind == "cancel"
+		event = tap
+	elif kind == "drag":
+		var move := InputEventMouseMotion.new()
+		move.position = position
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		event = move
+	else:
+		var button := InputEventMouseButton.new()
+		button.position = position
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.pressed = kind == "press"
+		button.canceled = kind == "cancel"
+		event = button
+	if emulated:
+		event.device = InputEvent.DEVICE_ID_EMULATION
+	view._gui_input(event)
+
+
+func _pool_click(view: PoolView, at: Vector2, touch: bool) -> void:
+	_pool_pointer(view, "press", at, touch)
+	_pool_pointer(view, "release", at, touch)
+
+
+func _check_shot_controls(canvas: Control) -> bool:
+	const Panel := PoolView.ShotPanel
+	var pool: Pool = canvas.bar_interior.pool
+	for touch: bool in [false, true]:
+		pool.rack()
+		canvas._open_bar_pool()
+		var view: PoolView = canvas.bar_pool_view
+		view._opened_at = -1.0
+		var cue := view.Art.project(pool.balls[0])
+		var line := Vector2(80,-20)
+		var target := view.Art.project(pool.balls[0] + line)
+		var control := Panel.ACTION.get_center()
+		_pool_pointer(view, "press", cue, touch)
+		_pool_pointer(view, "drag", target, touch)
+		_pool_pointer(view, "release", target, touch)
+		if view.shot.phase != Panel.Phase.POWER or not view.shot.aim.is_equal_approx(line.normalized()) or pool.shots != 0:
+			push_error("Aiming did not lock the chosen direction before power selection.")
+			return false
+		var meter := Vector2(lerpf(Panel.POWER_START, Panel.POWER_END, 0.72), Panel.METER.get_center().y)
+		_pool_click(view, Vector2(Panel.POWER_START, meter.y), touch)
+		_pool_pointer(view, "press", meter, touch)
+		_pool_pointer(view, "cancel", meter, touch)
+		_pool_pointer(view, "press", control, not touch, true)
+		_pool_pointer(view, "release", control, not touch, true)
+		if view.shot.phase != Panel.Phase.POWER:
+			push_error("Zero power, a canceled drag or an emulated click advanced the shot.")
+			return false
+		var selected_power := view.shot.power
+		_pool_pointer(view, "press", target, touch)
+		_pool_pointer(view, "cancel", target, touch)
+		if view.shot.phase != Panel.Phase.POWER or view.shot.power != selected_power:
+			push_error("Canceling a charge changed the previous power setting.")
+			return false
+		_pool_pointer(view, "press", Panel.METER.get_center(), touch)
+		_pool_pointer(view, "drag", meter, touch)
+		_pool_pointer(view, "release", meter, touch)
+		_pool_click(view, Panel.TABS[Panel.Phase.POWER].get_center(), touch)
+		if view.shot.phase != Panel.Phase.POWER or not is_equal_approx(view.shot.power, 0.72):
+			push_error("Revisiting power lost the selected strength.")
+			return false
+		_pool_click(view, control, touch)
+		_pool_pointer(view, "press", Panel.BALL, touch)
+		_pool_pointer(view, "drag", Panel.BALL + Vector2(13, -10), touch)
+		_pool_pointer(view, "release", Panel.BALL + Vector2(13, -10), touch)
+		_pool_click(view, Panel.LIFT_AREA.get_center(), touch)
+		if view.shot.phase != Panel.Phase.SPIN or view.shot.contact.x <= 0 or view.shot.contact.y >= 0 or pool.shots != 0:
+			push_error("Placing the cue tip fired early or lost the requested spin.")
+			return false
+		var speed := view.shot.power * Pool.MAX_SPEED * lerpf(1.0, 0.88, view.shot.elevation)
+		_pool_pointer(view, "press", control, touch)
+		_pool_pointer(view, "release", cue, touch)
+		if pool.shots != 0:
+			push_error("Releasing away from Shoot committed a shot.")
+			return false
+		_pool_click(view, control, touch)
+		_pool_click(view, control, touch)
+		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line.normalized()*speed) or pool.side_spin[0] <= 0 \
+				or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0 or view.shot.phase != Panel.Phase.AIM:
+			push_error("The pointer controls did not deliver one shot with the chosen aim, speed, spin and elevation.")
+			return false
+		view.close()
+	pool.rack()
+	return true
 
 
 func _check_quick_pool() -> bool:
-	var slow := _sample_cue_stroke(0.26)
-	var fast := _sample_cue_stroke(0.08)
-	var rushed := PoolStroke.new()
-	rushed.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
-	rushed.sample(Vector2(-20,0), 0.025)
-	rushed.sample(Vector2(-10,0), 0.065)
-	rushed.sample(Vector2.ZERO, 0.105)
-	var paused := PoolStroke.new()
-	paused.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
-	paused.sample(Vector2(-20,0), 0.025)
-	# A stationary mouse produces no events during the pause.
-	paused.sample(Vector2(-19,0), 0.25)
-	paused.sample(Vector2(-10,0), 0.286)
-	paused.sample(Vector2.ZERO, 0.326)
-	if rushed.steady_turn() or not paused.steady_turn():
-		push_error("The turnaround did not distinguish a rushed reversal from a settled cue.")
-		return false
-	var cancelled := PoolStroke.new()
-	cancelled.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
-	cancelled.sample(Vector2(-24, 0), 0.18)
-	cancelled.cancel()
-	if slow <= 0.0 or fast <= slow or cancelled.sample(Vector2.ZERO, 0.3):
-		push_error("Stroke power must follow forward speed, and an early release must cancel.")
-		return false
 	var draw := _cue_after_contact(1.0)
 	var follow := _cue_after_contact(-1.0)
 	if draw >= 0.0 or follow <= 0.0:
@@ -623,15 +701,6 @@ func _check_pool_roll() -> bool:
 		push_error("Residual side spin never settled.")
 		return false
 	return true
-
-
-func _sample_cue_stroke(drive_seconds: float) -> float:
-	var hit := PoolStroke.new()
-	hit.begin(Vector2.ZERO, Vector2.RIGHT, 0.0)
-	hit.sample(Vector2(-20,0), 0.16)
-	hit.sample(Vector2(-20,0), 0.20)
-	hit.sample(Vector2(-10,0), 0.20 + drive_seconds * 0.5)
-	return hit.pace if hit.sample(Vector2.ZERO, 0.20 + drive_seconds) else 0.0
 
 
 func _cue_after_contact(height: float) -> float:
