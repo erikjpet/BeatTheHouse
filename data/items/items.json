@@ -1,5 +1,26 @@
 [
   {
+    "id": "champ_trophy",
+    "display_name": "Champ Trophy",
+    "class": "souvenir",
+    "domain": "global",
+    "content_groups": [
+      "scenario_souvenirs"
+    ],
+    "sellable": false,
+    "sale_price": 0,
+    "price_min": 0,
+    "price_max": 0,
+    "asset_path": "res://assets/art/items/champ_trophy.png",
+    "icon_key": "champ_trophy",
+    "environment_prop": "token",
+    "surface": "counter",
+    "description": "A brass eight-ball cup from Pool Night. Carry it for +10 percentage points to ticket-machine restock chance.",
+    "effect": {
+      "restock_chance": 10
+    }
+  },
+  {
     "id": "creased_luck_card",
     "display_name": "Creased Luck Card",
     "class": "permanent",

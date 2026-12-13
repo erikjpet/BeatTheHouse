@@ -4,6 +4,7 @@ extends Control
 
 signal bottles_dropped(count: int)
 
+const PoolNight := preload("res://scripts/core/bar_pool_night.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const POOL_PLAY_RECT := Rect2(1061, 450, 108, 22)
@@ -88,6 +89,7 @@ var stool_mouse := NO_POINTER
 var lamp_angle: float = 0.0
 var lamp_velocity: float = 0.0
 var pool := Pool.new()
+var pool_night: Dictionary = {}
 var ball_art := BallArt.new()
 var room_ball_contact := -1
 var pool_sounds: Dictionary = {}
@@ -124,7 +126,21 @@ func reset_visit() -> void:
 	mouse = NO_POINTER
 	mouse_ready = false
 	room_ball_contact = -1
+	pool_night = {}
 	pool.rack()
+	ball_art.sync(pool)
+	moving_art.queue_redraw()
+
+
+func set_pool_night(state: Dictionary) -> void:
+	var changed: bool = state.get("key") != pool_night.get("key") or state.get("phase") != pool_night.get("phase")
+	pool_night = state
+	if not changed:
+		return
+	if PoolNight.playing(str(state.get("phase", ""))):
+		pool.restore_match(state.get("table", {}))
+	elif state.is_empty() and pool.match_state.enabled:
+		pool.rack()
 	ball_art.sync(pool)
 	moving_art.queue_redraw()
 
@@ -367,6 +383,8 @@ func _art_to_pool(point: Vector2) -> Vector2:
 
 
 func brush_pool(previous: Vector2, point: Vector2) -> void:
+	if PoolNight.playing(str(pool_night.get("phase", ""))):
+		return
 	var motion := point - previous
 	if motion.length_squared() < 0.36:
 		return
@@ -456,7 +474,8 @@ func draw_pool_play_label() -> void:
 	var hovered := button.has_point(mouse)
 	paint.draw_rect(button, Color("3f3444") if hovered else Color("261d2a"))
 	paint.draw_rect(button, Color("d0a879") if hovered else Color("956d71"), false, 1.0)
-	label_at("Play Pool", button.position + Vector2(27, 15), 12, "f8e0bb")
+	var caption := "Pool Night" if not pool_night.is_empty() else "Play Pool"
+	label_at(caption, button.position + Vector2(25, 15), 12, "f8e0bb")
 
 
 func lamp_beam() -> void:

@@ -200,6 +200,7 @@
     "main_menu_button_plate": {"path": "res://assets/art/ui/main_menu_button_plate.png", "size": [384, 192]}
   },
   "icons": {
+    "champ_trophy": {"path": "res://assets/art/items/champ_trophy.png"},
     "creased_luck_card": {"path": "res://assets/art/items/creased_luck_card.png"},
     "luck_card": {"path": "res://assets/art/items/creased_luck_card.png"},
     "instant_coffee": {"path": "res://assets/art/items/instant_coffee.png"},

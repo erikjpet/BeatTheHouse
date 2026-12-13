@@ -2,14 +2,19 @@ extends Control
 ## The close-up presents the same live table that the player brushed in the Bar.
 
 signal closed
+signal round_requested(key: String, phase: String)
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
 const Stroke := preload("res://scripts/ui/bar_pool_stroke.gd")
+const Night := preload("res://scripts/core/bar_pool_night.gd")
+const Board := preload("res://scripts/ui/bar_pool_bracket_board.gd")
 enum Pointer { NONE, MOUSE, TOUCH }
-enum Gesture { NONE, STROKE, CONTACT, ELEVATION, CONTROL, LEAVE }
+enum Gesture { NONE, STROKE, CONTACT, ELEVATION, CONTROL, LEAVE, BRACKET }
 
+var bracket: Dictionary = {}
+var _house_delay := 0.0
 var pool: Pool
 var ball_art: BallArt
 var fixture := Art.new()
@@ -49,6 +54,51 @@ func _fit() -> void:
 	fixture.scale = Vector2.ONE * unit
 	fixture.position = (size - Art.DESIGN * unit) * 0.5
 	_cancel_gesture()
+
+
+func set_bracket(state: Dictionary) -> void:
+	if state.get("key") != bracket.get("key") or state.get("phase") != bracket.get("phase"):
+		_house_delay = 0.0
+		_feedback = ""
+		_cancel_gesture()
+	bracket = state
+	refresh()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or bracket.is_empty() or pool == null:
+		return
+	if not Night.playing(bracket.phase) or pool.moving or pool.match_state.side != Pool.Match.Side.HOUSE:
+		_house_delay = 0.0
+		return
+	_house_delay += delta
+	if _house_delay < 0.8:
+		return
+	if pool.match_state.ball_in_hand:
+		pool.place_cpu_cue()
+	elif pool.can_shoot(Pool.Match.Side.HOUSE):
+		var spread := 0.036 if bracket.phase == "semifinal" else 0.013
+		pool.shoot(pool.cpu_pull(spread), Pool.Match.Side.HOUSE)
+	_house_delay = 0.0
+
+
+func _use_board() -> void:
+	if bracket.is_empty():
+		return
+	if bracket.phase in ["open", "final_call"]:
+		round_requested.emit(bracket.key, bracket.phase)
+	elif not Night.playing(bracket.phase) and pool.match_state.enabled:
+		pool.rack()
+		ball_art.sync(pool)
+		_feedback = ""
+
+
+func _board_action(at: Vector2) -> bool:
+	return not bracket.is_empty() and Board.ACTION.has_point(at) and not Board.action_label(bracket, pool).is_empty()
+
+
+func _player_placing() -> bool:
+	return pool.match_state.enabled and pool.match_state.side == Pool.Match.Side.PLAYER and pool.match_state.ball_in_hand
 
 
 func open(table: Pool, art: BallArt) -> void:
@@ -136,11 +186,14 @@ func _button(at: Vector2, pressed: bool, source: Pointer) -> void:
 	if not pressed:
 		if pointer == source:
 			var leaving := gesture == Gesture.LEAVE and Art.LEAVE_PLATE.has_point(at)
+			var board_action := gesture == Gesture.BRACKET and _board_action(at)
 			if gesture == Gesture.STROKE:
 				_sample_stroke(at)
 			_cancel_gesture()
 			if leaving:
 				close()
+			elif board_action:
+				_use_board()
 		return
 	# Platforms that synthesize a second pointer stream must not strike or toggle twice.
 	if pointer != Pointer.NONE or _now() - _opened_at < 0.08:
@@ -153,7 +206,9 @@ func _button(at: Vector2, pressed: bool, source: Pointer) -> void:
 		# Hiding on press would allow the twin to inspect the room object underneath.
 		gesture = Gesture.LEAVE
 		return
-	if Art.TIP_PLATE.has_point(at):
+	if _board_action(at):
+		gesture = Gesture.BRACKET
+	elif Art.TIP_PLATE.has_point(at):
 		tip_open = not tip_open
 	elif tip_open and Art.TIP_PANEL.has_point(at):
 		if at.distance_to(Art.TIP_CENTER) <= Art.TIP_RADIUS + 4.0:
@@ -161,6 +216,8 @@ func _button(at: Vector2, pressed: bool, source: Pointer) -> void:
 		elif Art.ELEVATION_TRACK.grow(3).has_point(at):
 			gesture = Gesture.ELEVATION
 		_adjust_tip(at)
+	elif _on_felt(at) and _player_placing():
+		pool.place_cue(Art.unproject(at))
 	elif _on_felt(at) and pool.can_shoot():
 		tip_open = false
 		_aim_at(at)
@@ -182,7 +239,7 @@ func _motion(at: Vector2, source: Pointer) -> void:
 		_adjust_tip(at)
 	elif pointer == Pointer.NONE and _on_felt(at) and pool.can_shoot():
 		_aim_at(at)
-	var control := Art.LEAVE_PLATE.has_point(at) or Art.TIP_PLATE.has_point(at) or (tip_open and Art.TIP_PANEL.has_point(at))
+	var control := _board_action(at) or Art.LEAVE_PLATE.has_point(at) or Art.TIP_PLATE.has_point(at) or (tip_open and Art.TIP_PANEL.has_point(at))
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if control else (Control.CURSOR_CROSS if _on_felt(at) else Control.CURSOR_ARROW)
 	queue_redraw()
 
@@ -232,6 +289,9 @@ func _draw() -> void:
 		var depth := pool.balls[index].y / Pool.TABLE_SIZE.y
 		var radius := lerpf(6.2, 7.8, depth) * visibility
 		ball_art.draw_ball(self, index, Art.project(pool.balls[index]), radius, true)
+	if _player_placing() and _on_felt(_hover):
+		var valid := pool.can_place_cue(Art.unproject(_hover))
+		draw_circle(_hover, 6.5, Color("f0debb99") if valid else Color("d7787299"))
 	if pool.sunk > 0:
 		draw_circle(Vector2(293,216), 2.5, Color("d8af5d"))
 	if Art.LEAVE_PLATE.has_point(_hover):
@@ -247,11 +307,17 @@ func _draw() -> void:
 		var effect := "Draw" if contact.y > 0.2 else ("Follow" if contact.y < -0.2 else "Center")
 		var english := " left" if contact.x < -0.2 else (" right" if contact.x > 0.2 else "")
 		hint = "%s%s  /  %d deg" % [effect, english, roundi(elevation * 32.0)]
+	elif _player_placing():
+		hint = "Ball in hand  /  click to place"
+	elif pool.match_state.enabled and pool.match_state.side == Pool.Match.Side.HOUSE:
+		hint = "Opponent at the table"
 	elif pool.scratched:
 		hint = "Scratch  /  cue ball returned"
 	draw_string(ThemeDB.fallback_font,Vector2(137,221),hint,HORIZONTAL_ALIGNMENT_CENTER,143,8,Color("edd3ae"))
 	if tip_open:
 		_draw_tip_plate()
+	if not bracket.is_empty():
+		Board.paint(self, bracket, pool, _hover)
 
 
 func _draw_cue() -> void:

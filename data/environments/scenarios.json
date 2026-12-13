@@ -230,6 +230,13 @@
   ],
   "bar": [
     {
+      "id": "bar_pool_night", "archetype_id": "bar", "display_name": "Pool Night", "weight": 8,
+      "mutations": {
+        "presentation": {"palette_tint": "#427765", "lighting_key": "pool_night", "crowd_density": "dense", "signage_line": "POOL NIGHT  ·  FREE ENTRY  ·  SIGN UP AT THE TABLE"},
+        "game_modifier_hooks": {"pool_night": true}
+      }
+    },
+    {
       "id": "bar_wake",
       "archetype_id": "bar",
       "display_name": "The Wake",

@@ -10,6 +10,8 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal object_hovered(object_id: String)
 signal bar_bottles_dropped(count: int)
+signal bar_pool_round_requested(key: String, phase: String)
+signal bar_pool_match_boundary(key: String, phase: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
@@ -4127,6 +4129,7 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
 		bar_interior = BarInteriorArt.new()
+		bar_interior.pool.match_boundary.connect(_bar_pool_boundary)
 		bar_interior.bottles_dropped.connect(func(count: int) -> void:
 			if not _developer_placement_mode_active():
 				bar_bottles_dropped.emit(count)
@@ -4147,8 +4150,24 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		camera_zoom = 1.0
 		camera_offset = Vector2(_bar_pan_offset() if _bar_panorama_active() else 0.0, 0.0)
 		_invalidate_camera_target()
+	if use_bar_art:
+		set_pool_night(foundation_snapshot.get("pool_night", {}))
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
+
+
+func set_pool_night(state: Dictionary) -> void:
+	if bar_interior == null:
+		return
+	bar_interior.set_pool_night(state)
+	if bar_pool_view != null:
+		bar_pool_view.set_bracket(state)
+
+
+func _bar_pool_boundary() -> void:
+	var state := bar_interior.pool_night
+	if bar_interior.PoolNight.playing(str(state.get("phase", ""))):
+		bar_pool_match_boundary.emit(state.key, state.phase)
 
 
 func _bar_art_point(local_position: Vector2) -> Vector2:
@@ -4171,6 +4190,7 @@ func _bar_pool_play_at(local_position: Vector2) -> bool:
 func _open_bar_pool() -> void:
 	if bar_pool_view == null:
 		bar_pool_view = BarPoolView.new()
+		bar_pool_view.round_requested.connect(bar_pool_round_requested.emit)
 		add_child(bar_pool_view)
 		bar_pool_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		bar_pool_view.closed.connect(func():
@@ -4179,6 +4199,7 @@ func _open_bar_pool() -> void:
 			queue_redraw()
 		)
 	bar_pointer = BarInteriorArt.NO_POINTER
+	bar_pool_view.set_bracket(bar_interior.pool_night)
 	bar_pool_view.open(bar_interior.pool, bar_interior.ball_art)
 
 
