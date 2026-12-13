@@ -120,7 +120,10 @@ func can_shoot(side := Match.Side.PLAYER) -> bool:
 
 static func shot_speed(power: float) -> float:
 	var fraction := clampf(power, 0.0, 1.0)
-	return MAX_SPEED * fraction * lerpf(0.35, 1.0, fraction)
+	# The linear term gives short pulls a light touch. At half draw the two
+	# terms give 15% of break speed, a 3 mph center-ball shot.
+	var speed_fraction := 0.2 * fraction + 0.8 * pow(fraction, 4.0)
+	return MAX_SPEED * speed_fraction
 
 
 func shoot(pull: Vector2, side := Match.Side.PLAYER) -> bool:
