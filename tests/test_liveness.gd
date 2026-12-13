@@ -552,78 +552,67 @@ func _check_shot_controls(canvas: Control) -> bool:
 		var view: PoolView = canvas.bar_pool_view
 		view._opened_at = -1.0
 		var cue := view.Art.project(pool.balls[0])
-		var line := Vector2(80,-20)
-		var target := view.Art.project(pool.balls[0] + line)
-		var control := Panel.ACTION.get_center()
-		_pool_pointer(view, "press", cue, touch)
+		var handle := view._crosshair()
+		var line := Vector2(80, -20).normalized()
+		var target := view.Art.project(pool.balls[0] + line * 48.0)
+		_pool_pointer(view, "press", handle, touch)
 		_pool_pointer(view, "drag", target, touch)
 		_pool_pointer(view, "release", target, touch)
-		# Moving toward the lock can cross the felt after the target was picked.
-		view._motion(view.Art.project(pool.balls[0] + Vector2(0, 22)), view.Pointer.MOUSE)
-		_pool_click(view, Panel.TABS[Panel.Phase.POWER].get_center(), touch)
-		if view.shot.phase != Panel.Phase.AIM or not view.shot.aim.is_equal_approx(line.normalized()) or pool.shots != 0:
-			push_error("Releasing aim, hovering or tapping a later tab lost the chosen direction or advanced the shot.")
+		view._motion(cue, view.Pointer.MOUSE)
+		var axis := view._cue_direction()
+		var rear := cue - axis * 24.0
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "release", rear - axis * 15.0, touch)
+		if view.shot.locked or pool.shots != 0 or not view.shot.aim.is_equal_approx(line):
+			push_error("The crosshair lost its chosen line or a rear gesture shot before Lock aim.")
 			return false
-		_pool_click(view, control, touch)
-		if view.shot.phase != Panel.Phase.POWER or not view.shot.aim.is_equal_approx(line.normalized()):
-			push_error("Lock aim did not carry the selected direction into power.")
+
+		var tip := Panel.BALL + Vector2(11, -9)
+		_pool_click(view, tip, touch)
+		var lock := Panel.ACTION.get_center()
+		_pool_click(view, lock, touch)
+		_pool_click(view, lock, touch)
+		if view.shot.locked or view.shot.contact.x <= 0 or view.shot.contact.y >= 0:
+			push_error("Unlocking aim lost the spin setting.")
 			return false
-		var meter := Vector2(lerpf(Panel.POWER_START, Panel.POWER_END, 0.72), Panel.METER.get_center().y)
-		_pool_click(view, Vector2(Panel.POWER_START, meter.y), touch)
-		_pool_click(view, control, touch)
-		_pool_pointer(view, "press", meter, touch)
-		_pool_pointer(view, "cancel", meter, touch)
-		_pool_pointer(view, "press", control, not touch, true)
-		_pool_pointer(view, "release", control, not touch, true)
-		if view.shot.phase != Panel.Phase.POWER:
-			push_error("Zero power, a canceled drag or an emulated click advanced the shot.")
+		_pool_click(view, lock, touch)
+		_pool_pointer(view, "press", Panel.LIFT_AREA.get_center(), touch)
+		_pool_pointer(view, "release", Vector2(Panel.LIFT_END, 263), touch)
+		_pool_click(view, view.Art.project(pool.balls[0] + Vector2(24, 28)), touch)
+		_pool_click(view, rear, touch)
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - axis * 40.0, touch)
+		_pool_pointer(view, "release", rear, touch)
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - axis * 28.0, touch)
+		_pool_pointer(view, "cancel", rear, touch)
+		if pool.shots != 0 or not view.shot.locked or not view.shot.aim.is_equal_approx(line) or view.shot.power != 0.0 or view.shot.elevation != 1.0:
+			push_error("A front tap, returned cue or canceled stroke fired, unlocked aim or lost the cue angle.")
 			return false
-		var selected_power := view.shot.power
-		_pool_pointer(view, "press", target, touch)
-		_pool_pointer(view, "cancel", target, touch)
-		if view.shot.phase != Panel.Phase.POWER or view.shot.power != selected_power:
-			push_error("Canceling a charge changed the previous power setting.")
+
+		var pull := axis * view.FULL_DRAW
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - pull, touch)
+		_pool_pointer(view, "press", rear, not touch, true)
+		_pool_pointer(view, "release", rear, not touch, true)
+		if not is_equal_approx(view.shot.power, 1.0):
+			push_error("Full draw did not reach full power or an emulated event interrupted the stroke.")
 			return false
-		_pool_pointer(view, "press", target, touch)
-		view._charge_started_msec -= int(view.FULL_CHARGE_MSEC) + 1
-		_pool_pointer(view, "release", target, touch)
-		if view.shot.phase != Panel.Phase.POWER or view.shot.power != 1.0:
-			push_error("Releasing a charged shot must keep the chosen power editable.")
+		_pool_pointer(view, "drag", rear - pull * 0.4, touch)
+		if not is_equal_approx(view.shot.power, 0.4):
+			push_error("Bringing the cue partway forward did not reduce its power.")
 			return false
-		_pool_pointer(view, "press", Panel.METER.get_center(), touch)
-		_pool_pointer(view, "drag", meter, touch)
-		_pool_pointer(view, "release", meter, touch)
-		_pool_click(view, Panel.TABS[Panel.Phase.SPIN].get_center(), touch)
-		if view.shot.phase != Panel.Phase.POWER or not is_equal_approx(view.shot.power, 0.72) or pool.shots != 0:
-			push_error("Meter selection must wait for Lock power.")
+		_pool_pointer(view, "release", rear - pull * 0.4, touch)
+		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line * Pool.shot_speed(0.4) * 0.88) or pool.side_spin[0] <= 0 or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0:
+			push_error("Releasing the drawn cue did not strike once with the chosen line, speed, spin and elevation.")
 			return false
-		_pool_click(view, control, touch)
-		if view.shot.phase != Panel.Phase.SPIN:
-			push_error("Lock power did not advance to spin.")
-			return false
-		_pool_click(view, Panel.TABS[Panel.Phase.POWER].get_center(), touch)
-		if view.shot.phase != Panel.Phase.POWER or not is_equal_approx(view.shot.power, 0.72):
-			push_error("Revisiting power lost the selected strength.")
-			return false
-		_pool_click(view, control, touch)
-		_pool_pointer(view, "press", Panel.BALL, touch)
-		_pool_pointer(view, "drag", Panel.BALL + Vector2(13, -10), touch)
-		_pool_pointer(view, "release", Panel.BALL + Vector2(13, -10), touch)
-		_pool_click(view, Panel.LIFT_AREA.get_center(), touch)
-		if view.shot.phase != Panel.Phase.SPIN or view.shot.contact.x <= 0 or view.shot.contact.y >= 0 or pool.shots != 0:
-			push_error("Placing the cue tip fired early or lost the requested spin.")
-			return false
-		var speed := view.shot.power * Pool.MAX_SPEED * lerpf(1.0, 0.88, view.shot.elevation)
-		_pool_pointer(view, "press", control, touch)
-		_pool_pointer(view, "release", cue, touch)
-		if pool.shots != 0:
-			push_error("Releasing away from Shoot committed a shot.")
-			return false
-		_pool_click(view, control, touch)
-		_pool_click(view, control, touch)
-		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line.normalized()*speed) or pool.side_spin[0] <= 0 \
-				or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0 or view.shot.phase != Panel.Phase.AIM:
-			push_error("The pointer controls did not deliver one shot with the chosen aim, speed, spin and elevation.")
+		pool.rack()
+		view.refresh()
+		_pool_click(view, lock, touch)
+		_pool_pointer(view, "press", cue, touch)
+		_pool_pointer(view, "release", cue - Vector2(0.5, 0), touch)
+		if pool.shots != 1 or pool.velocities[0].x <= 0.0:
+			push_error("A short positive draw was discarded.")
 			return false
 		view.close()
 	pool.rack()
@@ -754,12 +743,55 @@ func _curve_result(lift: float) -> float:
 
 
 func _check_pool_shots(pool: Pool) -> bool:
+	# A free rolling ball stops at v²/(2 μr g), in metres.
+	pool.balls[0] = Vector2(28, 33)
+	var start := pool.balls[0]
+	pool.velocities[0] = Vector2.RIGHT * (0.4 * Pool.UNITS_PER_METRE)
+	pool.roll[0] = pool.velocities[0]
+	pool.moving = true
+	_settle_pool(pool)
+	var metres := pool.balls[0].distance_to(start) / Pool.UNITS_PER_METRE
+	if pool.moving or absf(metres - 0.4 * 0.4 / (2.0 * 0.01 * 9.81)) > 0.01:
+		push_error("Free roll stopped at %.3f metres." % metres)
+		return false
+
+	pool.rack()
+	pool.balls[0] = start
+	pool.strike(Vector2.RIGHT, 0.9 * Pool.UNITS_PER_METRE, Vector2.ZERO, 0.0)
+	for tick in range(50):
+		pool.advance(Pool.STEP)
+		if pool.roll[0].is_equal_approx(pool.velocities[0]):
+			break
+	if not pool.roll[0].is_equal_approx(pool.velocities[0]) or absf(pool.velocities[0].x / Pool.UNITS_PER_METRE - 0.9 * 5.0 / 7.0) > 0.002:
+		push_error("A sliding center-ball shot did not enter natural roll at five sevenths of launch speed.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = start
+	pool.shoot(Vector2.LEFT * Pool.MAX_PULL)
+	var banks := 0
+	var heading := 1.0
+	var travel := 0.0
+	for tick in range(3600):
+		var before := pool.balls[0]
+		pool.advance(Pool.STEP)
+		travel += before.distance_to(pool.balls[0])
+		if not pool.moving:
+			break
+		if pool.velocities[0].x * heading < 0.0:
+			banks += 1
+			heading = -heading
+	if banks < 3 or pool.moving:
+		push_error("Full draw made %d end-rail banks before settling." % banks)
+		return false
+	print("Pool full draw: %d end-rail banks, %.2f m travelled; 0.4 m/s free roll: %.3f m." % [banks, travel / Pool.UNITS_PER_METRE, metres])
+
+	pool.rack()
 	if not pool.shoot(Vector2(-55, 0)) or pool.shoot(Vector2(-55, 0)):
 		push_error("The pool table did not accept exactly one break shot.")
 		return false
 	var rack_tip: Vector2 = pool.RACK_TIP
-	for step in range(220):
-		pool.advance(0.02)
+	_settle_pool(pool)
 	if pool.moving or pool.balls[1].distance_to(rack_tip) < 8.0:
 		push_error("The break did not transfer momentum to the rack and settle.")
 		return false
@@ -843,5 +875,7 @@ func _check_pool_match(pool: Pool) -> bool:
 
 
 func _settle_pool(pool: Pool) -> void:
-	for step in range(300):
+	for step in range(1200):
 		pool.advance(0.02)
+		if not pool.moving and pool.sink_time.count(0.0) == Pool.BALL_COUNT:
+			break
