@@ -8,6 +8,7 @@ by the team. Godot skips `branding/` during import and game exports exclude it.
 | --- | --- | --- |
 | [C00 · Official Trailer](c00-trailer/PACKAGE.md) | [index.html](c00-trailer/preview/index.html) | The 0.7 trailer and vertical cuts, plus launch posts for YouTube, itch.io, Discord, Instagram, and X. See [C00 source notes](c00-trailer/SOURCES.md) for the supplied recipes. |
 | [C01 · The Ticket Shelf](c01-ticket-shelf/PACKAGE.md) | [index.html](c01-ticket-shelf/preview/index.html) | Scratch-ticket collectibles devlog, Discord announcement, YouTube walkthrough and Short, Instagram carousel and Reel, and X posts. See [C01 source notes](c01-ticket-shelf/SOURCES.md) for the original capture and render inputs. |
+| [C02 · Cheating](c02-cheating/PACKAGE.md) | Preview pending | **Review draft (v2).** A walkthrough of peek, late chip, and coin pusher cheats, with platform cuts and post copy. |
 | [C03 · A First Look at the New Bar](c03-bar-art/PACKAGE.md) | [index.html](c03-bar-art/preview/index.html) | **Review draft (v1).** A first look at the bar art, with platform cuts, post copy, and capture recipes. See [C03 source notes](c03-bar-art/SOURCES.md) for the capture revision. |
 
 ## Add a package
@@ -37,6 +38,10 @@ by the team. Godot skips `branding/` during import and game exports exclude it.
 python branding/content-packages/content_packages.py manifest c02-night-bus
 python branding/content-packages/content_packages.py check c02-night-bus
 ```
+
+To archive a draft while its preview is pending, generate the manifest with
+`--draft` and choose **pack** in Actions. Once the supplied preview arrives,
+regenerate the manifest without `--draft` and use **review** to build the bundle.
 
 Keep large raw takes and project masters in durable team storage when they
 would make routine checkouts unnecessarily large. GitHub's regular Git file

@@ -110,10 +110,11 @@ def package_files(folder):
     return sorted(files)
 
 
-def file_records(folder):
+def file_records(folder, *, draft=False):
     records = []
     files = package_files(folder)
-    preview_page(folder, files)
+    if not draft or PREVIEW in files:
+        preview_page(folder, files)
     for name in files:
         with (folder / name).open("rb") as source:
             size = source.seek(0, 2)
@@ -123,17 +124,20 @@ def file_records(folder):
     return records
 
 
-def manifest_bytes(folder, records):
-    manifest = {"schema": 1, "package": folder.name, "files": records}
+def manifest_bytes(folder, records, *, draft=False):
+    manifest = {"schema": 1, "package": folder.name}
+    if draft:
+        manifest["draft"] = True
+    manifest["files"] = records
     return (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def write_manifest(folder):
-    records = file_records(folder)
+def write_manifest(folder, *, draft=False):
+    records = file_records(folder, draft=draft)
     with NamedTemporaryFile(dir=ROOT, delete=False) as pending:
         temp = Path(pending.name)
         try:
-            pending.write(manifest_bytes(folder, records))
+            pending.write(manifest_bytes(folder, records, draft=draft))
             pending.close()
             temp.replace(folder / MANIFEST)
         finally:
@@ -142,14 +146,19 @@ def write_manifest(folder):
 
 
 def verify(folder):
-    records = file_records(folder)
-    generated = manifest_bytes(folder, records)
     path = folder / MANIFEST
     if not path.is_file():
         raise ValueError(f"{folder.name} is missing {MANIFEST}. Run manifest {folder.name}.")
+    regular_entry(path)
     stored = path.read_bytes()
+    inventory = json.loads(stored)
+    if not isinstance(inventory, dict):
+        raise ValueError(f"{folder.name}/{MANIFEST} must contain a JSON object.")
+    draft = inventory.get("draft") is True
+    records = file_records(folder, draft=draft)
+    generated = manifest_bytes(folder, records, draft=draft)
     if stored != generated:
-        expected = {item["path"]: item for item in json.loads(stored)["files"]}
+        expected = {item["path"]: item for item in inventory["files"]}
         actual = {item["path"]: item for item in records}
         for name in sorted(expected.keys() - actual.keys()):
             print(f"Missing: {name}", file=sys.stderr)
@@ -158,7 +167,8 @@ def verify(folder):
         for name in sorted(expected.keys() & actual.keys()):
             if expected[name] != actual[name]:
                 print(f"Changed: {name}", file=sys.stderr)
-        raise ValueError(f"{folder.name}/{MANIFEST} differs from the package. Review the files, then run manifest {folder.name}.")
+        draft_option = " --draft" if draft else ""
+        raise ValueError(f"{folder.name}/{MANIFEST} differs from the package. Review the files, then run manifest {folder.name}{draft_option}.")
     print(f"Verified {folder.name} ({len(records)} files)")
     return records, generated
 
@@ -210,7 +220,10 @@ def write_package(folder, output, records, manifest):
 
 def write_review(folder, output, records, manifest):
     package_name = f"{folder.name}.zip"
-    page = preview_page(folder, {record["path"] for record in records})
+    files = {record["path"] for record in records}
+    if PREVIEW not in files:
+        raise ValueError(f"A review bundle for {folder.name} requires {PREVIEW}. Use pack to export the current files.")
+    page = preview_page(folder, files)
     page = page.replace(DOWNLOAD_LINK, f'href="{package_name}" download').encode("utf-8")
     with new_archive(output) as archive, TemporaryDirectory(dir=output.resolve().parent) as temp:
         archive.writestr(zip_entry("index.html", len(page)), page)
@@ -228,7 +241,9 @@ def main():
     command = argparse.ArgumentParser(description=__doc__)
     actions = command.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="verify one package or all packages").add_argument("package", nargs="?")
-    actions.add_parser("manifest", help="record the current package files").add_argument("package")
+    inventory = actions.add_parser("manifest", help="record the current package files")
+    inventory.add_argument("package")
+    inventory.add_argument("--draft", action="store_true", help="allow archiving a draft whose preview has yet to be supplied")
     for action, help_text in (
         ("pack", "build a reproducible ZIP from a verified package"),
         ("review", "bundle the preview page with a downloadable full package ZIP"),
@@ -247,7 +262,7 @@ def main():
 
         folder = package_path(args.package)
         if args.action == "manifest":
-            write_manifest(folder)
+            write_manifest(folder, draft=args.draft)
         elif args.action in ("pack", "review"):
             records, manifest = verify(folder)
             write_bundle = write_package if args.action == "pack" else write_review
