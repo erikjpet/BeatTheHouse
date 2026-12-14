@@ -14,6 +14,9 @@ var active_venues := {}
 var highlighted := {}
 var faded := {}
 var surface_variants := {}
+var cutaway_texture: Texture2D
+var cutaway_rect := Vector4.ZERO
+var cutaway_passes: Array[ShaderMaterial] = []
 const SELECTION_LAYER := 1 << 19
 const REVEAL_CELL := 40.0
 const REVEAL_LENGTH := 1200.0
@@ -42,7 +45,7 @@ func register_mesh(building: MeshInstance3D) -> void:
 		owner = title.trim_prefix("Lease ")
 		leases[owner] = building
 		baseline[building] = building.position
-	_paint(building, 1.0)
+	_paint(building, false)
 	var box := building.global_transform * building.get_aabb()
 	# Survey-wide ground and street-furniture batches have no building volume.
 	# The elevated railway and cranes are individually addressable spans.
@@ -98,10 +101,19 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
 				candidates[index] = true
 	return candidates
 
-func _paint(item: MeshInstance3D, opacity: float) -> void:
+func set_cutaway_rect(rect: Rect2) -> void:
+	var pixels := Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+	if pixels == cutaway_rect:
+		return
+	cutaway_rect = pixels
+	for material in cutaway_passes:
+		material.set_shader_parameter("venue_mask_rect", pixels)
+
+
+func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 	var venue := active_venues.has(owners.get(item, ""))
 	# Stops and translucent blockers share the city lighting while retaining their contrast.
-	var style := Vector2(opacity, 1.0 if venue else 0.0)
+	var style := Vector2i(int(cut_away), int(venue))
 	if not surface_variants.has(style):
 		surface_variants[style] = {}
 	var materials: Dictionary = surface_variants[style]
@@ -110,7 +122,16 @@ func _paint(item: MeshInstance3D, opacity: float) -> void:
 		if not (original is BaseMaterial3D or original is ShaderMaterial):
 			continue
 		if not materials.has(original):
-			materials[original] = Palette.surface(original, opacity, venue)
+			if cut_away:
+				var solid := Palette.cutaway(original, venue)
+				var overlap := solid.next_pass as ShaderMaterial
+				for material in [solid, overlap]:
+					material.set_shader_parameter("venue_mask", cutaway_texture)
+					material.set_shader_parameter("venue_mask_rect", cutaway_rect)
+					cutaway_passes.append(material)
+				materials[original] = solid
+			else:
+				materials[original] = Palette.surface(original, venue)
 		var desired: Material = materials[original]
 		var override_paint: Material = null if desired == original else desired
 		if item.get_surface_override_material(surface) != override_paint:
@@ -129,7 +150,7 @@ func set_active_stops(survey: RefCounted, stops: Array) -> void:
 	for venue: String in venue_meshes:
 		if previous.has(venue) != active_venues.has(venue):
 			for item: MeshInstance3D in venue_meshes[venue]:
-				_paint(item, faded.get(item, 1.0))
+				_paint(item, faded.has(item))
 
 
 func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
@@ -164,15 +185,15 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 				continue
 			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
 			if box.intersects_segment(start, end) != null:
-				next[item] = 0.10
+				next[item] = true
 	if next == faded:
 		return
 	for item: MeshInstance3D in faded:
 		if not next.has(item):
-			_paint(item, 1.0)
+			_paint(item, false)
 	for item: MeshInstance3D in next:
 		if not faded.has(item):
-			_paint(item, next[item])
+			_paint(item, true)
 	faded = next
 	_update_street_sectors()
 

@@ -191,13 +191,16 @@ func _ready() -> void:
 	silhouette_view.transparent_bg = true
 	silhouette_view.handle_input_locally = false
 	silhouette_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	add_child(silhouette_view)
+	# The city samples this cropped viewport as well as outlining it in 2D.
+	# Render the child mask before the city uses it.
+	city_view.add_child(silhouette_view)
 	silhouette_camera.cull_mask = Buildings.SELECTION_LAYER
 	silhouette_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	silhouette_camera.near = camera.near
 	silhouette_view.add_child(silhouette_camera)
 	silhouette_camera.current = true
 	silhouette.texture = silhouette_view.get_texture()
+	buildings.cutaway_texture = silhouette.texture
 	silhouette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	silhouette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stroke := ShaderMaterial.new()
@@ -214,7 +217,7 @@ func _ready() -> void:
 		var paint := StandardMaterial3D.new()
 		var locator := ShaderMaterial.new()
 		locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
-		var variants: Array[Material] = [Palette.surface(paint), Palette.surface(paint, 0.1),
+		var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
 			paint, street.neon, street.occluded, locator]
 		_compatibility_warmup = CompatibilityWarmup.new()
 		_compatibility_warmup.prepare(env, city_view.msaa_3d, variants, stroke)
@@ -804,6 +807,7 @@ func _update_camera() -> void:
 
 func _sync_silhouette() -> void:
 	if trip_elapsed >= 0 or not has_venue_callout():
+		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
 	var view := Vector2(city_view.size)
@@ -812,6 +816,7 @@ func _sync_silhouette() -> void:
 	var end := projected.end.ceil().clamp(Vector2.ZERO, view)
 	var region := Rect2(start, end - start)
 	if region.size.x < 2 or region.size.y < 2:
+		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
 	# Shift the orthographic camera by whole pixels, retaining the same
@@ -819,6 +824,7 @@ func _sync_silhouette() -> void:
 	var offset := region.get_center() - view * 0.5
 	var units_per_pixel := camera.size / view.y
 	var axes := camera.transform.basis
+	buildings.set_cutaway_rect(region)
 	silhouette_view.size = Vector2i(region.size)
 	silhouette_camera.transform = camera.transform.translated(
 		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)

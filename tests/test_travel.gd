@@ -854,7 +854,7 @@ func _check_roadside_map_scout(app) -> String:
 	if city.view_angles() != chosen or not is_equal_approx(city.tilt, chosen.x) or not is_equal_approx(city.bearing, chosen.y):
 		return "The route preview changed the player's chosen viewing angle."
 	if not _faded_buildings_block_only_selection(city, SCOUT_STOP):
-		return "A building faded without blocking the selected motel."
+		return "The motel preview did not limit the cutaway to its selected silhouette and blockers."
 	angles.id_pressed.emit(5)
 	city.fit_selection(false)
 	# Each pump site needs a working entrance whichever tenant the seed assigns.
@@ -966,7 +966,13 @@ func _faded_buildings_block_only_selection(city, selected: String) -> bool:
 	var targets: Array[AABB] = [AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3))]
 	for item: MeshInstance3D in city.buildings.highlighted:
 		targets.append(item.global_transform * item.get_aabb())
+	var mask: Texture2D = city.silhouette_view.get_texture()
 	for item: MeshInstance3D in city.buildings.faded:
+		for surface in item.mesh.get_surface_count():
+			var exterior := item.get_surface_override_material(surface) as ShaderMaterial
+			var overlap := exterior.next_pass as ShaderMaterial if exterior else null
+			if not overlap or exterior.get_shader_parameter("venue_mask") != mask or overlap.get_shader_parameter("venue_mask") != mask:
+				return false
 		var bounds := item.global_transform * item.get_aabb()
 		if not targets.any(func(target: AABB) -> bool:
 			var box := AABB(bounds.position - target.size * 0.5, bounds.size + target.size)

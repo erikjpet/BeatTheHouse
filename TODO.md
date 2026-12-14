@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Restrict the city cutaway to the visible silhouette of the selected venue.
+
 - [x] Keep the city camera at the chosen angle and fade only obstructions in front of the selected stop.
 
 - [x] Reduce city frame spikes by batching street scenery, accelerating building reveals and cropping the venue outline.

@@ -2,6 +2,7 @@
 extends RefCounted
 
 const OVERVIEW := preload("res://scripts/ui/city/city_overview.gdshader")
+const CUTAWAY := preload("res://scripts/ui/city/city_cutaway.gdshader")
 const FADED := preload("res://scripts/ui/city/city_faded.gdshader")
 const WINDOW_ATLASES := ["Office curtain","Apartment lights","Broadcast glass"]
 
@@ -10,13 +11,11 @@ static func night_mix(clock_minutes: float) -> float:
 	var hour := fposmod(clock_minutes, 1440.0) / 60.0
 	return 1.0 - smoothstep(6.0, 8.0, hour) + smoothstep(18.0, 20.0, hour)
 
-static func surface(original: Material, opacity := 1.0, venue := false) -> ShaderMaterial:
-	if original is ShaderMaterial and opacity == 1.0 and not venue:
+static func surface(original: Material, venue := false) -> ShaderMaterial:
+	if original is ShaderMaterial and not venue:
 		return original
 	var material := original.duplicate() as ShaderMaterial if original is ShaderMaterial else ShaderMaterial.new()
-	material.shader = FADED if opacity < 1.0 else OVERVIEW
-	if opacity < 1.0:
-		material.set_shader_parameter("opacity", opacity)
+	material.shader = OVERVIEW
 	if venue:
 		material.set_shader_parameter("venue_contrast", 1.16)
 	if original is ShaderMaterial:
@@ -27,3 +26,13 @@ static func surface(original: Material, opacity := 1.0, venue := false) -> Shade
 	material.set_shader_parameter("luminous",base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
 	material.set_shader_parameter("window_glass",original.resource_name in WINDOW_ATLASES)
 	return material
+
+
+static func cutaway(original: Material, venue := false) -> ShaderMaterial:
+	var paint := surface(original, venue)
+	var solid := paint.duplicate() as ShaderMaterial
+	var overlap := paint.duplicate() as ShaderMaterial
+	solid.shader = CUTAWAY
+	overlap.shader = FADED
+	solid.next_pass = overlap
+	return solid

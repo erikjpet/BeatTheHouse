@@ -4,8 +4,17 @@ uniform sampler2D facade_c : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D facade_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 global uniform float city_night_mix;
 uniform float venue_contrast = 1.0;
-#ifdef CITY_FADED
-uniform float opacity = 0.1;
+#ifdef CITY_CUTAWAY
+uniform sampler2D venue_mask : filter_nearest, repeat_disable, hint_default_black;
+uniform vec4 venue_mask_rect = vec4(0.0);
+
+bool covers_venue(vec2 pixel) {
+	vec2 local = pixel - venue_mask_rect.xy;
+	if (any(lessThan(local, vec2(0.0))) || any(greaterThanEqual(local, venue_mask_rect.zw))) {
+		return false;
+	}
+	return textureLod(venue_mask, local / venue_mask_rect.zw, 0.0).a > 0.5;
+}
 #endif
 uniform bool surface_tags = false;
 uniform bool luminous = false;
@@ -24,6 +33,16 @@ void fragment() {
 	// UV2 selects the original surface within one draw. Derivatives are taken
 	// before branching so adjacent faces retain their original mip selection.
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
+#ifdef CITY_CUTAWAY
+	// Complementary passes keep unmasked pixels in the opaque depth pass.
+	// Depth testing leaves anything behind the selected venue hidden.
+	bool covered = covers_venue(FRAGCOORD.xy);
+	#ifdef CITY_FADED
+		if (!covered) { discard; }
+	#else
+		if (covered) { discard; }
+	#endif
+#endif
 	vec2 tag = surface_tags ? UV2 : vec2(0.0);
 	vec3 texel;
 	if (tag.x < -0.5) {
@@ -70,6 +89,6 @@ void fragment() {
 		EMISSION = glass ? window_color * pane * city_night_mix * 0.36 : vec3(0.0);
 	}
 #ifdef CITY_FADED
-	ALPHA = opacity;
+	ALPHA = 0.10;
 #endif
 }
