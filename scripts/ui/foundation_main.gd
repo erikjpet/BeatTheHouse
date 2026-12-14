@@ -12938,13 +12938,27 @@ func _build_world_map_overlay() -> void:
 	city_overview_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header.add_child(city_overview_button)
 	city_view_menu = MenuButton.new()
-	city_view_menu.text = "View  ▾"
-	city_view_menu.tooltip_text = "City camera"
+	city_view_menu.text = "View angle  ▾"
+	city_view_menu.tooltip_text = "Adjust tilt or bearing. Right-drag the map to orbit."
 	city_view_menu.focus_mode = Control.FOCUS_ALL
 	header.add_child(city_view_menu)
-	for label in ["Lower camera angle", "Raise camera angle", "Rotate left", "Rotate right", "Fit route or city"]:
-		city_view_menu.get_popup().add_item(label)
-	city_view_menu.get_popup().id_pressed.connect(func(command: int): world_map_nodes_layer.adjust_view(command))
+	var angle_menu := city_view_menu.get_popup()
+	angle_menu.hide_on_item_selection = false
+	angle_menu.add_item("Current angle", 6)
+	angle_menu.set_item_disabled(0, true)
+	angle_menu.add_separator()
+	var commands := ["More street-level  −8°", "More top-down  +8°", "Rotate left  15°", "Rotate right  15°", "Fit route or city", "Reset angle"]
+	for command in commands.size():
+		angle_menu.add_item(commands[command], command)
+	var show_angles := func():
+		var angles: Vector2 = world_map_nodes_layer.view_angles()
+		angle_menu.set_item_text(0, "%d° tilt   ·   %d° bearing" % [roundi(angles.x), roundi(fposmod(angles.y, 360.0)) % 360])
+	angle_menu.about_to_popup.connect(show_angles)
+	angle_menu.id_pressed.connect(func(command: int):
+		world_map_nodes_layer.adjust_view(command)
+		show_angles.call()
+		if command == 4:
+			angle_menu.hide())
 
 
 	world_map_close_button = _button("Close", Callable(self, "close_world_map"))
@@ -26821,6 +26835,9 @@ func _world_map_detail_badge_prewarm_sample() -> Array:
 
 
 func _on_world_map_holder_gui_input(event: InputEvent) -> void:
+	if world_map_nodes_layer.has_method("handle_orbit_input") and world_map_nodes_layer.handle_orbit_input(event):
+		accept_event()
+		return
 	_ensure_world_map_overlay_controller()
 	_sync_world_map_overlay_controller_from_host()
 	if world_map_overlay_controller.handle_holder_gui_input(event):

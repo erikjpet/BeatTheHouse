@@ -75,6 +75,7 @@ func place(survey: RefCounted) -> void:
 				if not reveal_cells.has(cell):
 					reveal_cells[cell] = []
 				reveal_cells[cell].append(i)
+	_update_street_sectors()
 
 
 func _cell(point: Vector3) -> Vector2i:
@@ -115,10 +116,26 @@ func _paint(item: MeshInstance3D, opacity: float) -> void:
 		if item.get_surface_override_material(surface) != override_paint:
 			item.set_surface_override_material(surface, override_paint)
 
-func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vector3) -> void:
-	var selected_venue: String = survey.venue(selected)
+func set_active_stops(survey: RefCounted, stops: Array) -> void:
+	var next := {}
+	for stop: String in stops:
+		var venue: String = survey.venue(stop)
+		if venue_meshes.has(venue):
+			next[venue] = true
+	if active_venues == next:
+		return
+	var previous := active_venues
+	active_venues = next
+	for venue: String in venue_meshes:
+		if previous.has(venue) != active_venues.has(venue):
+			for item: MeshInstance3D in venue_meshes[venue]:
+				_paint(item, faded.get(item, 1.0))
+
+
+func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
+	var venue: String = survey.venue(selected)
 	var next_highlight := {}
-	for item: MeshInstance3D in venue_meshes.get(selected_venue,[]):
+	for item: MeshInstance3D in venue_meshes.get(venue, []):
 		next_highlight[item] = true
 		item.layers |= SELECTION_LAYER
 	for item: MeshInstance3D in highlighted:
@@ -126,55 +143,36 @@ func reveal(survey: RefCounted, stops: Array, selected: String, direction: Vecto
 			item.layers &= ~SELECTION_LAYER
 	highlighted = next_highlight
 
-	var targets := {}
-	for archetype: String in stops:
-		var venue: String = survey.venue(archetype)
-		if not venue_meshes.has(venue):
-			continue
-		if not targets.has(venue):
-			targets[venue] = []
-			# The alley is an open passage. Keep its flanking walls visible
-			# unless they actually block the player-facing entrance.
-			if venue != "alley":
-				for item: MeshInstance3D in venue_meshes[venue]:
-					targets[venue].append(item.global_transform * item.get_aabb())
-		var door: Vector3 = survey.pin(archetype)
-		targets[venue].append(AABB(door-Vector3(1.5,2.5,1.5),Vector3(3,5,3)))
-
-	# The survey includes unoccupied tenant slots. Only the destinations
-	# present in this run should retain full contrast in the overview.
-	var previous_venues := active_venues
-	active_venues = {}
-	for venue: String in targets:
-		active_venues[venue] = true
-	for venue: String in venue_meshes:
-		if previous_venues.has(venue) != active_venues.has(venue):
-			for item: MeshInstance3D in venue_meshes[venue]:
-				_paint(item, faded.get(item, 1.0))
+	var targets: Array[AABB] = []
+	var door: Vector3 = survey.pin(selected)
+	if door != Vector3.ZERO:
+		targets.append(AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3)))
+		# The alley is an open passage. Reveal its entrance without
+		# fading both streets just because they overlap a boundary wall.
+		if venue != "alley":
+			for item: MeshInstance3D in highlighted:
+				targets.append(item.global_transform * item.get_aabb())
 
 	var next := {}
-	for venue: String in targets:
-		for target: AABB in targets[venue]:
-			var half_size := target.size * 0.5
-			var start := target.get_center()
-			var end := start + direction * REVEAL_LENGTH
-			for index: int in _blocker_candidates(target, direction):
-				var item := buildings[index]
-				if highlighted.has(item) or next.get(item, 1.0) == 0.10:
-					continue
-				var owner: String = owners.get(item, "")
-				if owner == venue:
-					continue
-				var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
-				if box.intersects_segment(start, end) != null:
-					var opacity := 0.38 if targets.has(owner) and venue != selected_venue else 0.10
-					next[item] = minf(next.get(item, 1.0), opacity)
+	for target in targets:
+		var half_size := target.size * 0.5
+		var start := target.get_center()
+		var end := start + direction * REVEAL_LENGTH
+		for index: int in _blocker_candidates(target, direction):
+			var item := buildings[index]
+			if highlighted.has(item) or next.has(item):
+				continue
+			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
+			if box.intersects_segment(start, end) != null:
+				next[item] = 0.10
+	if next == faded:
+		return
 	for item: MeshInstance3D in faded:
 		if not next.has(item):
-			_paint(item,1.0)
+			_paint(item, 1.0)
 	for item: MeshInstance3D in next:
-		if next[item] != faded.get(item,1.0):
-			_paint(item,next[item])
+		if not faded.has(item):
+			_paint(item, next[item])
 	faded = next
 	_update_street_sectors()
 

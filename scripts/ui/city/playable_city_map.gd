@@ -26,6 +26,10 @@ var venue_symbols := {}
 
 const MODEL := "res://assets/city/night_city.glb"
 const SCENE_REGISTRATION_BUDGET_USEC := 4000
+const DEFAULT_TILT := 42.0
+const DEFAULT_BEARING := 10.0
+const MIN_TILT := 22.0
+const MAX_TILT := 78.0
 
 class CompatibilityWarmup extends SubViewport:
 	var sample := MeshInstance3D.new()
@@ -114,11 +118,12 @@ var _pending_city_meshes: Array[Node] = []
 var _next_city_mesh := 0
 var center := Vector3(600,15,400)
 var span := 460.0
-var tilt := 42.0
-var bearing := 10.0
+var tilt := DEFAULT_TILT
+var bearing := DEFAULT_BEARING
 var loading := false
 var city_enabled := false
 var city_drag := false
+var orbit_drag := false
 var drag_start := Vector2.ZERO
 var drag_last := Vector2.ZERO
 var dragged := false
@@ -139,8 +144,8 @@ var overview_points := PackedVector3Array()
 var overview_height := 0.0
 var goal_center := Vector3.ZERO
 var goal_span := 0.0
-var goal_tilt := 42.0
-var goal_bearing := 10.0
+var goal_tilt := DEFAULT_TILT
+var goal_bearing := DEFAULT_BEARING
 var moving_view := false
 var inspecting_venue := false
 var callout_height := 180.0
@@ -266,7 +271,7 @@ func _process(delta: float) -> void:
 	if not _active_city():
 		super(delta)
 	elif is_visible_in_tree() or trip_elapsed >= 0:
-		if moving_view and trip_elapsed < 0:
+		if trip_elapsed < 0 and not city_drag and (moving_view or tilt != goal_tilt or bearing != goal_bearing):
 			_advance_camera(delta)
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
@@ -428,6 +433,7 @@ func _apply_snapshot() -> void:
 	view_key = key
 	route_options = available
 	stops = visible_stops
+	buildings.set_active_stops(survey, stops)
 	last_selection = _archetype(selected)
 	if stops_changed:
 		overview_points.clear()
@@ -437,8 +443,6 @@ func _apply_snapshot() -> void:
 		for point in overview_points:
 			overview_height = maxf(overview_height,point.y)
 	selection_points = _stop_points(last_selection)
-	if selection_changed and not selection_points.is_empty():
-		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
 	var legs := []
 	var previews := []
 	var from := _archetype(origin)
@@ -542,32 +546,23 @@ func fit_selection(animate := true) -> void:
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
 	for i in street.path.point_count:
 		points.append(street.path.get_point_position(i))
-	# First fit the itinerary and markers. Keep the current bearing and give
-	# the card a side position before widening past the normal browse scale.
-	var best := {}
-	var best_bearing := goal_bearing
-	for turn in [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90]:
-		var axes := _view_axes(goal_tilt, goal_bearing + turn)
-		var roof := selection_anchor if turn == 0 else _roof_anchor(axes)
-		var padding := _rail_end_padding(axes)
-		var pose := RouteFraming.fit(points, roof, axes, size, minf(span,120.0), 0.0,
-				ROOF_PIN_OFFSET, rail_ends, padding)
-		if pose.is_empty():
-			continue
-		if best.is_empty() or pose.span < best.span:
-			best = pose
-			best_bearing = goal_bearing + turn
-		if pose.span <= _span_limit(axes):
-			var above := RouteFraming.fit(points, roof, axes, size, pose.span, callout_height,
-					ROOF_PIN_OFFSET + 33.0, rail_ends, padding)
-			best = above if not above.is_empty() and above.span <= pose.span + 0.1 else pose
-			best_bearing = goal_bearing + turn
-			break
-	if not best.is_empty():
-		goal_bearing = best_bearing
-		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
-		has_view = true
-		_frame(best.center, best.span, animate)
+	# Frame the route at the player's angle. If it is too tight for the
+	# card above the roof, the venue card can use its existing side placement.
+	var axes := _view_axes(goal_tilt, goal_bearing)
+	selection_anchor = _roof_anchor(axes)
+	var padding := _rail_end_padding(axes)
+	var pose := RouteFraming.fit(points, selection_anchor, axes, size, minf(span, 120.0), 0.0,
+			ROOF_PIN_OFFSET, rail_ends, padding)
+	if pose.is_empty():
+		pose = _fit_pose(points, axes)
+	else:
+		var above := RouteFraming.fit(points, selection_anchor, axes, size, pose.span, callout_height,
+				ROOF_PIN_OFFSET + 33.0, rail_ends, padding)
+		if not above.is_empty() and above.span <= pose.span + 0.1:
+			pose = above
+	has_view = true
+	_frame(pose.center, pose.span, animate)
+
 
 func show_all_stops(animate := true) -> void:
 	inspecting_venue = false
@@ -677,8 +672,9 @@ func _frame(at: Vector3, requested: float, animate := true) -> void:
 
 func _settle_camera() -> void:
 	orbiting_overview = false
-	center = goal_center
-	span = goal_span
+	if moving_view:
+		center = goal_center
+		span = goal_span
 	tilt = goal_tilt
 	bearing = goal_bearing
 	moving_view = false
@@ -686,8 +682,9 @@ func _settle_camera() -> void:
 
 func _advance_camera(delta: float) -> void:
 	var weight := 1.0-exp(-8.0*delta)
-	center = center.lerp(goal_center,weight)
-	span = lerpf(span,goal_span,weight)
+	if moving_view:
+		center = center.lerp(goal_center, weight)
+		span = lerpf(span, goal_span, weight)
 	tilt = lerpf(tilt,goal_tilt,weight)
 	bearing = rad_to_deg(lerp_angle(deg_to_rad(bearing),deg_to_rad(goal_bearing),weight))
 	if orbiting_overview and not overview_points.is_empty():
@@ -695,7 +692,9 @@ func _advance_camera(delta: float) -> void:
 		var pose := _fit_pose(overview_points,_view_axes(tilt,bearing))
 		center = pose.center
 		span = pose.span
-	if center.distance_to(goal_center)<.06 and absf(span-goal_span)<.04 and absf(tilt-goal_tilt)<.04 and absf(angle_difference(deg_to_rad(bearing),deg_to_rad(goal_bearing)))<.0007:
+	var position_settled := not moving_view or (center.distance_to(goal_center) < .06 and absf(span - goal_span) < .04)
+	var angle_settled := absf(tilt - goal_tilt) < .04 and absf(angle_difference(deg_to_rad(bearing), deg_to_rad(goal_bearing))) < .0007
+	if position_settled and angle_settled:
 		_settle_camera()
 	else:
 		_update_camera()
@@ -705,33 +704,59 @@ func _stop_framing() -> void:
 	moving_view = false
 	goal_center = center
 	goal_span = span
-	goal_tilt = tilt
-	goal_bearing = bearing
+
+func view_angles() -> Vector2:
+	return Vector2(goal_tilt, goal_bearing)
+
 
 func adjust_view(command: int) -> void:
 	if not _active_city():
 		return
 	match command:
-		0: goal_tilt = maxf(22,goal_tilt-8)
-		1: goal_tilt = minf(78,goal_tilt+8)
-		2: goal_bearing -= 15
-		3: goal_bearing += 15
-		4:
-			fit_selection()
-			return
-	if has_venue_callout():
-		selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
+		0: _set_view_angles(goal_tilt - 8.0, goal_bearing)
+		1: _set_view_angles(goal_tilt + 8.0, goal_bearing)
+		2: _set_view_angles(goal_tilt, goal_bearing - 15.0)
+		3: _set_view_angles(goal_tilt, goal_bearing + 15.0)
+		4: fit_selection()
+		5: _set_view_angles(DEFAULT_TILT, DEFAULT_BEARING)
+
+
+func _set_view_angles(pitch: float, yaw: float) -> void:
+	var adjusted := Vector2(clampf(pitch, MIN_TILT, MAX_TILT), wrapf(yaw, -180.0, 180.0))
+	if adjusted.is_equal_approx(view_angles()):
+		return
+	goal_tilt = adjusted.x
+	goal_bearing = adjusted.y
 	if inspecting_venue and has_venue_callout():
 		fit_selection()
 	elif overview_active and not overview_points.is_empty():
-		orbiting_overview = orbiting_overview or not moving_view
-		_fit_points(overview_points,true)
+		orbiting_overview = true
+		_fit_points(overview_points, true)
 	else:
-		_frame(center,span)
+		if has_venue_callout():
+			selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
+		_frame(center, span)
+
+
+func handle_orbit_input(event: InputEvent) -> bool:
+	if not _active_city() or trip_elapsed >= 0:
+		return false
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		orbit_drag = event.pressed and not city_drag
+		return not city_drag
+	if event is InputEventMouseMotion and orbit_drag:
+		# A release outside the holder must not make the next hover rotate.
+		orbit_drag = (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0
+		if orbit_drag:
+			_set_view_angles(goal_tilt + event.relative.y * 0.22, goal_bearing - event.relative.x * 0.24)
+			return true
+	return false
+
 
 func _refresh_reveal() -> void:
-	reveal_angle = Vector2(tilt,bearing)
-	buildings.reveal(survey,stops,last_selection,camera.global_basis.z)
+	reveal_angle = Vector2(tilt, bearing)
+	buildings.reveal(survey, last_selection if trip_elapsed < 0 else "", camera.global_basis.z)
+
 
 func _update_camera() -> void:
 	var axes := _view_axes(tilt,bearing)
@@ -767,8 +792,11 @@ func _update_camera() -> void:
 	camera.transform = Transform3D(axes,rendered+axes.z*distance)
 	camera.size = rendered_span
 	_sync_silhouette()
-	if not reveal_angle.is_finite() or reveal_angle.distance_to(Vector2(tilt,bearing)) >= 1.0 or (not moving_view and reveal_angle != Vector2(tilt,bearing)):
-		_refresh_reveal()
+	if trip_elapsed < 0 and not last_selection.is_empty():
+		var turn := rad_to_deg(angle_difference(deg_to_rad(reveal_angle.y), deg_to_rad(bearing))) if reveal_angle.is_finite() else INF
+		var angle_delta := Vector2(tilt - reveal_angle.x, turn).length()
+		if angle_delta >= 1.0 or (tilt == goal_tilt and bearing == goal_bearing and angle_delta > 0.0001):
+			_refresh_reveal()
 	if trip_elapsed < 0:
 		_rebuild_node_screen_position_cache()
 		layout_changed.emit()
@@ -956,10 +984,10 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	browse_center = center
 	browse_span = span
 	last_selection = to
+	trip_elapsed = 0
 	_refresh_reveal()
 	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
 	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
-	trip_elapsed = 0
 	start_center = center
 	var previous_height := maxi(1,city_view.size.y)
 	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))

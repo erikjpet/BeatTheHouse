@@ -836,6 +836,27 @@ func _check_roadside_map_scout(app) -> String:
 		await process_frame
 	if not city._active_city():
 		return "The motel scout requires the playable city."
+	# A camera adjustment made in the angle menu survives a route change
+	# even before the camera has reached the requested angle.
+	var angles: PopupMenu = app.city_view_menu.get_popup()
+	angles.id_pressed.emit(5)
+	angles.id_pressed.emit(3)
+	angles.id_pressed.emit(1)
+	var chosen: Vector2 = city.view_angles()
+	if chosen != Vector2(city.DEFAULT_TILT + 8, city.DEFAULT_BEARING + 15):
+		return "The map angle controls did not apply the requested tilt and bearing."
+	app._clear_world_map_selection()
+	if not city.buildings.faded.is_empty():
+		return "Browsing the city left buildings translucent."
+	if not app.select_world_map_node(SCOUT_STOP):
+		return "The map did not restore the motel route after changing the viewing angle."
+	city.fit_selection(false)
+	if city.view_angles() != chosen or not is_equal_approx(city.tilt, chosen.x) or not is_equal_approx(city.bearing, chosen.y):
+		return "The route preview changed the player's chosen viewing angle."
+	if not _faded_buildings_block_only_selection(city, SCOUT_STOP):
+		return "A building faded without blocking the selected motel."
+	angles.id_pressed.emit(5)
+	city.fit_selection(false)
 	# Each pump site needs a working entrance whichever tenant the seed assigns.
 	var streets: Dictionary = city.survey.data
 	for lot in ["gas", "station1"]:
@@ -937,6 +958,22 @@ func _check_roadside_map_scout(app) -> String:
 	if canvas.environment_snapshot_render_generation != generation or app._run_inventory_popup_is_visible():
 		return "Closing an unchanged inventory rebuilt the room or left it open."
 	return ""
+
+
+func _faded_buildings_block_only_selection(city, selected: String) -> bool:
+	var direction: Vector3 = city.camera.global_basis.z
+	var door: Vector3 = city.survey.pin(selected)
+	var targets: Array[AABB] = [AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3))]
+	for item: MeshInstance3D in city.buildings.highlighted:
+		targets.append(item.global_transform * item.get_aabb())
+	for item: MeshInstance3D in city.buildings.faded:
+		var bounds := item.global_transform * item.get_aabb()
+		if not targets.any(func(target: AABB) -> bool:
+			var box := AABB(bounds.position - target.size * 0.5, bounds.size + target.size)
+			var start := target.get_center()
+			return box.intersects_segment(start, start + direction * city.buildings.REVEAL_LENGTH) != null):
+			return false
+	return true
 
 
 func _check_map_button_midnight_travel(app: CabinetEntryHost) -> String:
