@@ -754,7 +754,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"count_attention_risk": int(count_challenge.get("dealer_attention_risk", 0)),
 		"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
 	}
-	var table_notice := _table_notice_for_session(session, table)
+	var table_notice := _table_notice_for_session(session)
 	var payout_active_id := str(last_result.get("payout_animation_id", ""))
 	var payout_started_msec := _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec)
 	var deal_animation_active := not deal_active_id.is_empty() and deal_started_msec > 0 and presentation_msec - deal_started_msec >= 0 and presentation_msec - deal_started_msec < deal_duration_msec
@@ -769,7 +769,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			table_notice = "Place chips or watch the next hand."
 	var chip_denominations: Array = _chip_denominations(table)
 	if table_notice.is_empty():
-		table_notice = _table_notice_for_session(session, table)
+		table_notice = _table_notice_for_session(session)
 	if barred:
 		table_notice = str(table.get("barred_reason", "The dealer has barred you from this blackjack table."))
 	if not dealt and not last_result.is_empty():
@@ -1919,7 +1919,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 					"selected_index": index,
 					"message": "Confirm the all-in blackjack wager.",
 				})
-			var command := _opening_deal_command(dealt_state, index, _opening_deal_notice(dealt_state, table))
+			var command := _opening_deal_command(dealt_state, index, _opening_deal_notice(dealt_state))
 			command["action_id"] = BLACKJACK_CHARGED_DEAL_ACTION
 			command["action_kind"] = "legal"
 			command["ritual_command"] = ritual_envelope
@@ -1947,7 +1947,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var hit_hand_index := int(next_state.get("active_hand_index", 0))
 			var hit_strategy_notice := _record_strategy_deviation(next_state, table, run_state, "hit")
 			_deal_to_active_hand(next_state, table)
-			_autoadvance_finished_hands(next_state, table)
+			_autoadvance_finished_hands(next_state)
 			_sync_count_challenge_icons(next_state, run_state)
 			if _all_hands_complete(next_state):
 				var terminal_hit_message := _terminal_round_message(next_state)
@@ -1980,7 +1980,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var doubled_hand_index := int(next_state.get("active_hand_index", 0))
 			var double_strategy_notice := _record_strategy_deviation(next_state, table, run_state, "double")
 			_double_active_hand(next_state, table)
-			_autoadvance_finished_hands(next_state, table)
+			_autoadvance_finished_hands(next_state)
 			_sync_count_challenge_icons(next_state, run_state)
 			var double_message := _append_strategy_notice(_post_hand_action_message(next_state, doubled_hand_index, "Double"), double_strategy_notice)
 			if bool(next_state.get("boss_duel_session", false)):
@@ -2128,7 +2128,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"deal_started_msec": deal_started_msec,
 		"deal_animation_events": deal_events,
 		"deal_animation_duration_msec": deal_duration_msec,
-		"table_notice": _table_notice_for_session(session, table),
+		"table_notice": _table_notice_for_session(session),
 		"active_hand_status": _active_hand_status_text(session),
 		"round_complete": round_complete,
 		"settle_available": round_complete or dealer_blackjack_pending,
@@ -4086,7 +4086,6 @@ func _draw_chip_payout_animation(surface, surface_state: Dictionary) -> void:
 		return
 	var elapsed_msec := float(surface.surface_elapsed(PAYOUT_ANIMATION_CHANNEL)) * 1000.0
 	var t := clampf(elapsed_msec / float(PAYOUT_ANIMATION_DURATION_MSEC), 0.0, 1.0)
-	var eased := 1.0 - pow(1.0 - t, 3.0)
 	var settlement_delta := int(result.get("bankroll_delta", 0))
 	var delta := int(result.get("round_net_delta", settlement_delta))
 	var boss := bool(surface_state.get("boss_duel_active", false))
@@ -5700,11 +5699,10 @@ func _split_active_hand(session: Dictionary, table: Dictionary) -> void:
 		split_events.append(_deal_animation_event(second_cards[1], "player", active_index + 1, 1, DEAL_CARD_SHOE_POS, _player_hand_card_target(active_index + 1, 1), 315, PLAYER_CARD_SCALE, "split second draw"))
 	_mark_deal_animation(session, "split_%d_%d" % [active_index, int(session.get("split_count", 0))], split_events)
 	session["moves_made"] = true
-	_autoadvance_finished_hands(session, table)
+	_autoadvance_finished_hands(session)
 
 
-func _autoadvance_finished_hands(session: Dictionary, table: Dictionary) -> void:
-	var _rules: Dictionary = _table_rules(table)
+func _autoadvance_finished_hands(session: Dictionary) -> void:
 	var hands: Array = _hand_array(session.get("player_hands", []))
 	var active_index: int = int(session.get("active_hand_index", 0))
 	if active_index >= 0 and active_index < hands.size():
@@ -6681,12 +6679,11 @@ func _session_stake(stake: int, session: Dictionary) -> int:
 	return maxi(1, int(session.get("locked_stake", stake)))
 
 
-func _opening_deal_notice(session: Dictionary, _table: Dictionary) -> String:
+func _opening_deal_notice(session: Dictionary) -> String:
 	if bool(session.get("blackjack_sit_out", false)):
 		return "You sit out this hand. The dealer deals the table without your wager."
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
 	var hand: Dictionary = _active_hand(session)
-	var cards: Array = _card_array(hand.get("cards", []))
 	if _dealer_has_blackjack(dealer_cards):
 		if not dealer_cards.is_empty() and _card_rank_value(dealer_cards[0]) == RANK_ACE:
 			return "Dealer shows an ace. Insurance is open; settle before any hit."
@@ -6696,7 +6693,7 @@ func _opening_deal_notice(session: Dictionary, _table: Dictionary) -> String:
 	return "Cards are out. Play the live hand: hit, stand, double, or split."
 
 
-func _table_notice_for_session(session: Dictionary, table: Dictionary) -> String:
+func _table_notice_for_session(session: Dictionary) -> String:
 	var notice := str(session.get("table_notice", ""))
 	var count_notice := str(session.get("count_live_notice", ""))
 	if not notice.is_empty() and not count_notice.is_empty() and notice != count_notice:
@@ -6709,7 +6706,7 @@ func _table_notice_for_session(session: Dictionary, table: Dictionary) -> String
 		return "Slide chips, choose side bets, then press DEAL."
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
 	if _dealer_has_blackjack(dealer_cards):
-		return _opening_deal_notice(session, table)
+		return _opening_deal_notice(session)
 	if _all_hands_complete(session):
 		return _terminal_round_message(session)
 	return _active_hand_status_text(session)
@@ -7821,7 +7818,6 @@ func _finalize_count_challenge(ui_state: Dictionary, run_state: RunState, now_ms
 	var target := int(challenge.get("target_delta", 0))
 	var declared := int(ui_state.get("count_delta", int(challenge.get("recorded_delta", 0))))
 	var clicked: Array = _string_array(challenge.get("clicked_icons", []))
-	var missed: Array = _string_array(challenge.get("missed_icons", []))
 	var icons: Array = _dictionary_array(challenge.get("icons", []))
 	var tolerance := maxi(0, int(challenge.get("tolerance", 0)))
 	var bad_hits := int(challenge.get("bad_hits", 0))

@@ -4356,7 +4356,6 @@ func _scenario_declared_base_records(records: Array, definition: Dictionary, col
 
 
 func _scenario_terminal_semantic_interactions(live_records: Array, definition: Dictionary) -> Array:
-	var state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
 	if not _scenario_terminal_semantic_refresh(definition):
 		return live_records
 	var declared := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.sequence(definition)).get("declared_targets", {}))
@@ -12624,7 +12623,6 @@ func _scenario_preflight_environment_turn(amount: int) -> Dictionary:
 		return {"ok": true, "inactive": true, "errors": []}
 	if not _scenario_semantic_ready():
 		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var definition := _scenario_sequence_definition_readonly()
 	var state_value: Variant = current_environment.get("scenario_sequence_state", {})
 	var state: Dictionary = state_value as Dictionary if typeof(state_value) == TYPE_DICTIONARY else {}
 	if state.is_empty():
