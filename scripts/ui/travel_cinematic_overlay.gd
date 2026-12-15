@@ -63,6 +63,9 @@ var _departure_pending := false
 var city_map: Control
 var _city_picture := TextureRect.new()
 var _city_ride_start_frame := -1
+var _journey_detail_text := ""
+var _displayed_city_street := ""
+var _city_street_details_shown := false
 var _departure_skip_requested := false
 var _departure_art_thread: Thread
 var _wanted_departure_art: Array[String] = []
@@ -282,7 +285,7 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_main_scene_atlas.atlas = _street
 	_main_scene_view.texture = _main_scene_atlas if _street != null else null
 	_title.text = str(_scene["title"])
-	_details.text = _journey_details(receipt)
+	_set_journey_details(receipt)
 	if not receipt.has("base_minutes"):
 		_title.text = "JOURNEY RECEIPT"
 		_details.text = "Saved journey summary"
@@ -332,7 +335,7 @@ func confirm_departure(receipt: Dictionary) -> bool:
 		return false
 	_receipt = receipt.duplicate(true)
 	_departure_pending = false
-	_details.text = _journey_details(receipt)
+	_set_journey_details(receipt)
 	_summary.text = str(receipt.get("receipt_text", "Journey complete."))
 	if _departure_skip_requested:
 		skip_to_receipt()
@@ -381,12 +384,14 @@ func _fare_text(fare: int) -> String:
 	return "No fare" if fare <= 0 else "$%d fare" % fare
 
 
-func _journey_details(receipt: Dictionary) -> String:
-	return "%s  |  %d game min  |  %s" % [
+func _set_journey_details(receipt: Dictionary) -> void:
+	_journey_detail_text = "%s  |  %d game min  |  %s" % [
 		str(receipt.get("travel_method_label", "Travel")),
 		int(receipt.get("base_minutes", 0)),
 		_fare_text(int(receipt.get("quoted_departure_fare", 0))),
 	]
+	_city_street_details_shown = false
+	_details.text = _journey_detail_text
 
 
 func _process(delta: float) -> void:
@@ -408,11 +413,15 @@ func advance_presentation(delta: float) -> void:
 				return
 	if _city_picture.visible:
 		if city_map.advance_ride(delta):
-			_details.text = "%s  ·  %s" % [_journey_details(_receipt),city_map.current_street]
+			var street: String = city_map.current_street
+			if not _city_street_details_shown or _displayed_city_street != street:
+				_city_street_details_shown = true
+				_displayed_city_street = street
+				_details.text = "%s  ·  %s" % [_journey_detail_text, street]
 			return
 		_end_street_travel()
 		elapsed = ArrivalTimelineScript.WALK_TRANSIT_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
-		_details.text = _journey_details(_receipt)
+		_details.text = _journey_detail_text
 	# A quote can depict the approach. Entry, Skip, and receipt completion
 	# wait for the host to publish the committed trip.
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS

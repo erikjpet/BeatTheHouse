@@ -475,6 +475,8 @@ var selected_run_inventory_item_source: String = ""
 var travel_presentation_active := false
 var travel_presentation_journey_id := ""
 var travel_cinematic_overlay: Control
+var _travel_run_screen_covered := false
+var _travel_run_screen_modulate := Color.WHITE
 var travel_presentation_return_focus: WeakRef
 var _pending_player_map_travel: Dictionary = {}
 var _player_map_travel_thread: Thread
@@ -10638,7 +10640,26 @@ func _build_travel_cinematic_overlay() -> void:
 	travel_cinematic_overlay.focus_scope = modal_focus_scope
 	travel_cinematic_overlay.completion_ready = _travel_destination_preparation_ready_for_acknowledgement
 	add_child(travel_cinematic_overlay)
+	travel_cinematic_overlay.visibility_changed.connect(_sync_travel_run_screen_cover)
 	travel_cinematic_overlay.completed.connect(_on_travel_presentation_completed)
+
+
+func _sync_travel_run_screen_cover() -> void:
+	if not is_instance_valid(run_screen):
+		return
+	var covered := travel_cinematic_overlay.is_visible_in_tree()
+	if covered == _travel_run_screen_covered:
+		return
+	_travel_run_screen_covered = covered
+	if covered:
+		# The full-screen cinematic is opaque. Let the renderer cull the covered
+		# room while its canvases keep processing and scheduling their redraws.
+		_travel_run_screen_modulate = run_screen.modulate
+		var transparent := _travel_run_screen_modulate
+		transparent.a = 0.0
+		run_screen.modulate = transparent
+	else:
+		run_screen.modulate = _travel_run_screen_modulate
 
 
 func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false) -> bool:
@@ -10800,8 +10821,14 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				return
 			travel_destination_preparation["catalog_sources_ready"] = _prepare_room_presentation_sources()
 			travel_destination_preparation["game_source_index"] = 0
-			_prepare_destination_web_audio()
+			if not OS.has_feature("web"):
+				next_stage = 2
 		1:
+			# Web audio initialization may start synthesis in this frame.
+			# Give the room authority work its own frame before preparing audio.
+			label = "room_web_audio"
+			_prepare_destination_web_audio()
+		2:
 			label = "room_game_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
 				var game_ids := JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", []))
@@ -10820,11 +10847,11 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 						travel_destination_preparation["game_source_index"] = index + 1
 						if ready and index + 1 < game_ids.size():
 							next_stage = stage
-		2:
+		3:
 			label = "room_catalog_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
 				travel_destination_preparation["catalog_inputs"] = EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary(self)
-		3:
+		4:
 			label = "room_catalog_projection"
 			if travel_destination_preparation.has("catalog_inputs"):
 				var records: Array = EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(self, travel_destination_preparation["catalog_inputs"])
@@ -10832,25 +10859,25 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				_install_room_catalog(records)
 				travel_destination_preparation.erase("catalog_inputs")
 				travel_destination_preparation["catalog_records"] = records
-		4:
+		5:
 			label = "room_character_offers"
 			if travel_destination_preparation.has("catalog_records"):
 				EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(self, travel_destination_preparation["catalog_records"])
 				travel_destination_preparation.erase("catalog_records")
-		5:
+		6:
 			label = "environment_header"
 			_render_prepared_environment_header()
-		6:
+		7:
 			label = "environment_details"
 			_render_prepared_environment_details()
-		7:
+		8:
 			label = "environment_model"
 			travel_destination_preparation["snapshot"] = _environment_view_snapshot()
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
 			if _should_use_atomic_web_travel_transition() and not drain:
 				travel_destination_preparation["room_art_paths"] = _arrival_room_art_paths(travel_destination_preparation["snapshot"])
 				travel_destination_preparation["room_art"] = []
-		8:
+		9:
 			if not drain and _preload_arrival_room_texture():
 				label = "room_art"
 				next_stage = stage
@@ -10866,10 +10893,10 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				label = "canvas_publication"
 				_render_foundation_snapshots(travel_destination_preparation["snapshot"])
 				travel_destination_preparation["snapshot"] = {}
-		9:
+		10:
 			label = "overlays_and_music"
 			_render_prepared_environment_overlays()
-		10:
+		11:
 			label = "publication_check"
 			travel_destination_preparation["ready"] = true
 			travel_destination_preparation["ready_frame"] = Engine.get_process_frames()
@@ -10882,7 +10909,7 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 		"drained":drain})
 	travel_destination_preparation["stage"] = next_stage
 	travel_destination_preparation["next_frame"] = Engine.get_process_frames() + 1
-	if stage == 10:
+	if stage == 11:
 		if bool(travel_destination_preparation.get("local_transition", false)):
 			_hide_travel_transition()
 			_finish_run_refresh_controls()
@@ -26376,7 +26403,6 @@ func _refresh_world_map_overlay() -> void:
 	world_map_overlay_controller.apply_title(_world_map_title_text(current_label))
 	_refresh_world_map_detail()
 	_position_world_map_detail_popup(snapshot)
-	_refresh_world_map_focus_scope()
 
 
 func _on_world_map_canvas_layout_changed() -> void:
@@ -26402,7 +26428,6 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	# destination list, route quotes and room-dependent details.
 	world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
 	_position_world_map_detail_popup(world_map_layout_snapshot)
-	_refresh_world_map_focus_scope()
 	_sync_coach_world_map_anchor_geometry()
 
 

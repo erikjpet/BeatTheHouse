@@ -46,6 +46,8 @@ func register_mesh(building: MeshInstance3D) -> void:
 		leases[owner] = building
 		baseline[building] = building.position
 	_paint(building, false)
+	if building.has_meta("city_static_batch"):
+		return
 	var box := building.global_transform * building.get_aabb()
 	# Survey-wide ground and street-furniture batches have no building volume.
 	# The elevated railway and cranes are individually addressable spans.
