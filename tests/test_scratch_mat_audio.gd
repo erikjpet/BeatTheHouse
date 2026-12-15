@@ -27,11 +27,20 @@ func _try_wallet() -> bool:
 	if mat == null or not mat.visible:
 		_fail("Inventory must open the live wallet mat.")
 		return false
+	if DisplayServer.get_name() == "headless":
+		# Headless popup windows default to a single pixel.
+		mat.content_scale_size = Vector2i(1228, 691)
+		mat.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		mat.size = mat.content_scale_size
 	mat.prepare_wrapper(bag.vendor_key)
+	await process_frame
 	await process_frame
 	var seal = mat.seal
 	var sound = mat.materials
 	var frame: Rect2 = seal._frame()
+	if not frame.has_area():
+		_fail("The scratch mat needs a usable wrapper before the tear gesture.")
+		return false
 	var start := frame.position+frame.size*Vector2(0.03,seal.tear.SEAM_Y)
 	var bus := AudioServer.get_bus_index(&"SFX")
 	var recorder := AudioEffectRecord.new()
