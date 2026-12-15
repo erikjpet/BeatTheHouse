@@ -78,7 +78,9 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_roadside_map_scout(app)
 		if failure.is_empty():
-			failure = await _check_map_button_midnight_travel(app)
+			failure = await _check_map_button_midnight_travel(app, true)
+		if failure.is_empty():
+			failure = await _check_map_button_midnight_travel(app, false)
 		if failure.is_empty():
 			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
@@ -982,7 +984,7 @@ func _faded_buildings_block_only_selection(city, selected: String) -> bool:
 	return true
 
 
-func _check_map_button_midnight_travel(app: CabinetEntryHost) -> String:
+func _check_map_button_midnight_travel(app: CabinetEntryHost, web_runtime: bool) -> String:
 	const TARGET := "bar"
 	if not app.start_foundation_run("PROBE-TRAVEL-1", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		return "Could not start the map-button midnight trip."
@@ -991,12 +993,21 @@ func _check_map_button_midnight_travel(app: CabinetEntryHost) -> String:
 	run.advance_game_clock_minutes(1430 - run.game_minute_of_day())
 	if not app.open_world_map() or not app.select_world_map_node(TARGET) or app.world_map_confirm_button.disabled:
 		return "The map did not offer Travel to the bar before midnight."
+	var fare := int(app._travel_choice(TARGET).get("cost", 0))
+	var cash_before := run.bankroll
+	var clock_before := run.game_clock_minutes
+	var count_before := run.environment_travel_count()
 	app.deferred_travel_clock_minutes = 0
-	app.travel_transition_force_web_runtime_for_test = true
+	app.travel_transition_force_web_runtime_for_test = web_runtime
 	app.world_map_confirm_button.pressed.emit()
 	var deadline := Time.get_ticks_msec() + 15000
+	var used_native_thread := false
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
+		if app._player_map_travel_thread != null:
+			used_native_thread = true
+			if run.bankroll != cash_before or run.game_clock_minutes != clock_before:
+				return "Native travel changed the departing run before publication."
 		if app.travel_presentation_active and app._travel_destination_preparation_ready_for_acknowledgement():
 			app.travel_cinematic_overlay.skip_to_receipt()
 			app.travel_cinematic_overlay.acknowledge()
@@ -1006,10 +1017,14 @@ func _check_map_button_midnight_travel(app: CabinetEntryHost) -> String:
 	var receipt := run.travel_journey_receipt
 	if run.current_world_node_id() != TARGET or run.game_minute_of_day() >= 60:
 		return "The confirmed map trip failed to arrive after midnight."
-	if app.deferred_travel_clock_minutes <= 0 \
-			or app.deferred_travel_clock_minutes != int(receipt.get("base_minutes", 0)) \
-			or int(receipt.get("arrived_game_clock_minutes", -1)) != run.game_clock_minutes:
+	if int(receipt.get("arrived_game_clock_minutes", -1)) != run.game_clock_minutes:
+		return "The confirmed trip did not record the arrival clock."
+	if web_runtime and (app.deferred_travel_clock_minutes <= 0 \
+			or app.deferred_travel_clock_minutes != int(receipt.get("base_minutes", 0))):
 		return "The map's Travel button advanced midnight before the staged trip."
+	if not web_runtime and (not used_native_thread or fare <= 0 or run.bankroll != cash_before - fare \
+			or run.environment_travel_count() != count_before + 1):
+		return "Native map travel must use its worker and charge one fare for one trip."
 	if app.travel_transition_active or app.travel_presentation_active:
 		return "The confirmed map trip did not finish after crossing midnight."
 	return ""
@@ -1115,6 +1130,8 @@ func _travel(app) -> String:
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
 	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
 		return "The route does not meet the entrance of each seeded tenant."
+	# Keep the queued write pending until the simulated lifecycle flush.
+	app._queue_pending_autosave("Autosaved.", 0, 60000, 60000)
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:
@@ -1125,8 +1142,13 @@ func _travel(app) -> String:
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
 		if app._player_map_travel_staged:
-			if not staged_departure and (app.return_to_main_menu() or app.leave_without_saving_confirmation.visible):
-				return "Leaving during browser travel bypassed the active trip or showed a save failure."
+			if not staged_departure:
+				var completed_generation: int = app.autosave_completed_generation
+				if not app.pending_autosave or not app._flush_pending_autosave_for_lifecycle() \
+						or app.pending_autosave or app.autosave_completed_generation <= completed_generation:
+					return "Backgrounding during browser travel did not save the departing run."
+				if app.return_to_main_menu() or app.leave_without_saving_confirmation.visible:
+					return "Leaving during browser travel bypassed the active trip or showed a save failure."
 			staged_departure = true
 			if run.game_clock_minutes != clock_before or run.bankroll != cash_before or not run.travel_journey_receipt.is_empty():
 				return "Browser room preparation changed the departing run."

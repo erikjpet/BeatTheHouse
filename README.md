@@ -44,7 +44,7 @@ printed after export. The packager verifies the Windows executable version and
 writes versioned Windows and Web ZIPs to a new local output directory.
 
 ```powershell
-.\release\package.ps1 -CandidateManifest '.\builds\staging\<candidate-key>\candidate_manifest.json' -OutputDirectory '.\builds\release\0.6.2'
+.\release\package.ps1 -CandidateManifest '.\builds\staging\<candidate-key>\candidate_manifest.json' -OutputDirectory '.\builds\release\<version>'
 ```
 
 For a single-platform staging export, use `-Target windows -NoPackage` or

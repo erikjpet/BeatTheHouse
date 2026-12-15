@@ -1344,10 +1344,6 @@ func _notification(what: int) -> void:
 
 
 func _flush_pending_autosave_for_lifecycle() -> bool:
-	if _player_map_travel_thread != null or _player_map_travel_staged:
-		# The clock and destination are still owned by the detached trip.
-		# Its completion queues the authoritative save.
-		return true
 	if _lifecycle_save_flush_active or save_service == null or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0:
 		return false
 	# A manual Save that reached browser storage owns its own physical sync.
@@ -9995,12 +9991,14 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_stage_player_map_travel(target_id, run_state, travel_run, finish, lifecycle_rollback,
 				local_casino_room_move, offered_ride, route, staged_clock_minutes)
 			return {"ok": true, "preparing": true}
-		var prepare := _prepare_native_travel_with_modules.bind(generator, travel_run, target_id,
+		var trip_generator := RunGenerator.new(library)
+		_publish_cached_game_module_scripts_to_generator(trip_generator)
+		var prepare := _prepare_native_travel_with_modules.bind(trip_generator, travel_run, target_id,
 			local_casino_room_move, route, staged_clock_minutes)
 		_player_map_travel_thread = Thread.new()
 		var worker_error := _player_map_travel_thread.start(prepare, Thread.PRIORITY_LOW)
 		if worker_error == OK:
-			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback, offered_ride)
+			_player_map_travel_completion = _complete_player_map_travel.bind(run_state, travel_run, finish, lifecycle_rollback, offered_ride, trip_generator)
 			_native_travel_publish_frame = Engine.get_process_frames() + 2
 			_show_travel_transition(target_id, target_label, "Leaving %s..." % str(previous_environment.get("display_name", "this room")))
 			return {"ok": true, "preparing": true}
@@ -10013,8 +10011,9 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 				_show_message(str(clock_failure["errors"][0]))
 				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 			return clock_failure
-		var fallback := generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
-			if local_casino_room_move else generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
+		var fallback := trip_generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
+			if local_casino_room_move else trip_generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
+		generator = trip_generator
 		if bool(fallback.get("ok", false)):
 			run_state.publish_world_travel_candidate(travel_run)
 		return finish.call(fallback)
@@ -10136,11 +10135,13 @@ func _finish_player_map_travel(wait: bool = false) -> void:
 	completion.call(install_result)
 
 
-func _complete_player_map_travel(install_result: Dictionary, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, offered_ride: bool) -> void:
+func _complete_player_map_travel(install_result: Dictionary, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, offered_ride: bool, trip_generator: RunGenerator = null) -> void:
 	if source_run != run_state:
 		_hide_travel_transition()
 		_cancel_quoted_map_departure()
 		return
+	if trip_generator != null:
+		generator = trip_generator
 	if bool(install_result.get("ok", false)):
 		var scripts: Dictionary = install_result.get("prewarmed_game_scripts", {})
 		for path: String in scripts:
@@ -10907,7 +10908,9 @@ func _travel_destination_preparation_is_current() -> bool:
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
-	return _travel_destination_preparation_is_current() and bool(travel_destination_preparation.get("ready", false))
+	return not _travel_destination_preparation_is_current() \
+		or not bool(travel_destination_preparation.get("requested", false)) \
+		or bool(travel_destination_preparation.get("ready", false))
 
 
 func _advance_travel_destination_preparation(drain: bool = false) -> void:

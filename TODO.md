@@ -337,6 +337,7 @@ it into Now.
 
 ## Later
 
+- Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
 - Continue the [codebase audit](docs/design/codebase_audit_plan.md). Trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
