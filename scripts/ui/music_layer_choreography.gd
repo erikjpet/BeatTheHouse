@@ -89,23 +89,6 @@ static func next_stage_boundary_bar(recipe_value: Variant, visit_bar: int) -> in
 	return cycle_start + cycle_bars
 
 
-static func timeline_snapshot(recipe_value: Variant, bar_count: int) -> Array:
-	var recipe := normalize_recipe(recipe_value)
-	var result: Array = []
-	if recipe.is_empty():
-		return result
-	for bar in range(maxi(0, bar_count)):
-		var stage := stage_for_bar(recipe, bar)
-		result.append({
-			"bar": bar,
-			"stage_id": str(stage.get("id", "")),
-			"stage_index": int(stage.get("index", -1)),
-			"roles": (stage.get("roles", {}) as Dictionary).duplicate(true),
-			"next_boundary_bar": int(stage.get("next_boundary_bar", -1)),
-		})
-	return result
-
-
 static func resolve_fill_request(fill_metadata_value: Variant, requests_value: Variant, default_lead_in_bars: int = 2) -> Dictionary:
 	var fills: Dictionary = fill_metadata_value as Dictionary if typeof(fill_metadata_value) == TYPE_DICTIONARY else {}
 	var requests: Array = requests_value as Array if typeof(requests_value) == TYPE_ARRAY else []

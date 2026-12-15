@@ -734,19 +734,6 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)), suppress_physical_playback)
 
 
-func debug_coin_pusher_motor_sync(surface_state: Dictionary) -> Dictionary:
-	# Exercise the production live-state synchronizer without emitting physical
-	# audio. Reduced motion is intentionally ignored by this audio path.
-	_sync_live_coin_pusher_state(surface_state, _surface_sfx_profile("coin_pusher"), true)
-	return {
-		"rate": _debug_coin_pusher_motor_rate,
-		"pitch": _debug_coin_pusher_motor_pitch,
-		"volume_db": _debug_coin_pusher_motor_volume_db,
-		"running": _debug_coin_pusher_motor_running,
-		"loop_event_id": _surface_loop_event_id,
-	}
-
-
 func _coin_pusher_event_cue(event: Dictionary, event_classes: Dictionary) -> String:
 	var kind := str(event.get("kind", ""))
 	if kind == "impact":
@@ -1343,62 +1330,6 @@ func render_event_master_stream(event_id: String) -> AudioStreamWAV:
 	return _synthesized_event_stream(_normalized_event_id(event_id))
 
 
-func debug_normalized_event_id(event_id: String) -> String:
-	return _normalized_event_id(event_id)
-
-
-func debug_coin_pusher_event_schedule(surface_state: Dictionary) -> Array:
-	var profile := _surface_sfx_profile("coin_pusher")
-	var event_classes: Dictionary = _dict(profile.get("event_classes", {}))
-	var result: Array = []
-	var snapshot := _dict(surface_state.get("coin_pusher_snapshot", {}))
-	var events := JsonCoerceScript._dictionary_array(surface_state.get("coin_pusher_audio_events", []))
-	if events.is_empty():
-		events = JsonCoerceScript._dictionary_array(snapshot.get("events", []))
-	for event_value in events:
-		var event: Dictionary = event_value
-		if not _coin_pusher_event_is_audio_primary(event):
-			continue
-		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
-		var mix := _coin_pusher_event_mix(event, intensity)
-		result.append({
-			"kind": str(event.get("kind", "")),
-			"cue": _coin_pusher_event_cue(event, event_classes),
-			"time": float(clampi(int(event.get("tick_offset", 0)), 0, 48)) / 60.0,
-			"volume_db": float(mix.get("volume_db", -5.0)),
-			"pitch": float(mix.get("pitch", 1.0)),
-		})
-	return result
-
-
-func debug_music_director_cue_ids() -> Array:
-	var result: Array = []
-	for cue_value in MUSIC_DIRECTOR_CUES.keys():
-		result.append(str(cue_value))
-	result.sort()
-	return result
-
-
-func debug_slot_final_cue_armed(slot_state: Dictionary, elapsed: float, animation_active: bool) -> bool:
-	var timing := _dict(slot_state.get("_surface_audio_timing", {}))
-	var feature_scene := _dict(slot_state.get("slot_feature_scene", {}))
-	if _active_slot_audio_id(slot_state, feature_scene, timing).is_empty():
-		return false
-	if bool(feature_scene.get("active", false)):
-		return false
-	var cue_stream := _slot_audio_cues(slot_state)
-	if not cue_stream.is_empty() or not animation_active:
-		return false
-	var reel_stop_times := _slot_reel_stop_times(slot_state)
-	var last_stop_time := float(reel_stop_times[reel_stop_times.size() - 1]) if not reel_stop_times.is_empty() else 0.0
-	var final_time := last_stop_time + 0.35
-	var bonus_steps := JsonCoerceScript._dictionary_array(slot_state.get("slot_bonus_steps", []))
-	if not bonus_steps.is_empty():
-		var bonus_start_time := float(slot_state.get("slot_bonus_start_time", last_stop_time + SLOT_POST_REEL_BONUS_DELAY))
-		final_time = bonus_start_time + float(bonus_steps.size()) * SLOT_BONUS_STEP_TIME + 0.22
-	return elapsed >= final_time
-
-
 func debug_soak_snapshot() -> Dictionary:
 	return {
 		"player_count": _players.size(),
@@ -1438,23 +1369,6 @@ func set_surface_activity_paused(paused: bool, authority: Variant = null) -> voi
 		WebAudioBridgeScript.set_loop_paused(WEB_SURFACE_LOOP_ID, paused)
 	if _loop_player != null and _loop_player.playing:
 		_loop_player.stream_paused = paused
-
-
-func audio_fidelity_contract_snapshot() -> Dictionary:
-	return {
-		"native_sample_rate": SAMPLE_RATE,
-		"web_sample_rate": SAMPLE_RATE,
-		"telephone_sample_rate": TELEPHONE_SAMPLE_RATE,
-		"shared_synthesis": true,
-		"web_delivery_event_count": WEB_DELIVERY_EVENT_IDS.size(),
-		"web_delivery_uses_preencoded_pcm": true,
-		"web_procedural_delivery_event_count": WEB_PROCEDURAL_DELIVERY_EVENT_IDS.size(),
-		"web_procedural_delivery_uses_preencoded_pcm": true,
-		"web_incremental_prewarm": true,
-		"web_native_audio_fallback": false,
-		"native_slot_delivery_event_count": NATIVE_SLOT_DELIVERY_EVENTS.size(),
-		"native_slot_events_avoid_runtime_synthesis": true,
-	}
 
 
 func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, timing: Dictionary) -> String:
@@ -1907,31 +1821,6 @@ func _publish_audio_unavailable_status() -> void:
 		return
 	_audio_status_message = message
 	audio_status_changed.emit(message)
-
-
-func debug_web_delivery_contract(results: Array) -> Dictionary:
-	_stop_reel_loop()
-	_web_delivery_attempts = 0
-	_web_delivery_failure_count = 0
-	_web_fallback_count = 0
-	_web_dropped_cue_count = 0
-	_audio_status_message = ""
-	_debug_web_delivery_results = results.duplicate()
-	_debug_web_delivery_active = true
-	_ensure_players()
-	_start_reel_loop("reel_loop", -13.0, 1.0)
-	while not _pending_web_loop_retry.is_empty() and _web_loop_retry_count < WEB_LOOP_RETRY_LIMIT:
-		_retry_pending_web_surface_loop()
-	_debug_web_delivery_active = false
-	return {
-		"loop_active": _web_surface_loop_active,
-		"attempts": _web_delivery_attempts,
-		"retry_count": _web_loop_retry_count,
-		"failure_count": _web_delivery_failure_count,
-		"fallback_count": _web_fallback_count,
-		"dropped_cue_count": _web_dropped_cue_count,
-		"status": _audio_status_message,
-	}
 
 
 func _next_player(profile_id: String = "", max_voices: int = ONE_SHOT_PLAYER_COUNT) -> AudioStreamPlayer:

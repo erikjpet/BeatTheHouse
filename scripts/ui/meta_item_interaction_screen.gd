@@ -118,10 +118,6 @@ func selected_key() -> String:
 	return _surface.selected_key()
 
 
-func visible_item_count() -> int:
-	return _visible_item_count
-
-
 func set_small_screen_mode(enabled: bool) -> void:
 	_small_screen_mode = enabled
 	_close_button.custom_minimum_size.y = SmallScreenPolicyScript.control_height(FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT, enabled)

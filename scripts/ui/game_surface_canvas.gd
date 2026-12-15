@@ -154,10 +154,6 @@ func set_environment_activity_paused(paused: bool, pause_timed_feedback: bool = 
 		queue_redraw()
 
 
-func set_modal_activity_paused(paused: bool) -> void:
-	set_environment_activity_paused(paused, paused)
-
-
 func handle_application_lifecycle(active: bool) -> void:
 	if active:
 		return
@@ -669,26 +665,6 @@ func surface_begin_design_space_inset(design_size: Vector2, inset: Vector2) -> v
 	draw_set_transform(transform.get("position", Vector2.ZERO), 0.0, transform.get("scale", Vector2.ONE))
 
 
-func surface_focus_design_space(anchor: Vector2, zoom: float, shake: Vector2) -> void:
-	# Start from the active design transform. Hit registration shares these
-	# values so the enlarged cabinet slots retain their exact click targets.
-	active_design_offset += (anchor * (1.0 - zoom) + shake) * active_design_scale
-	active_design_scale *= zoom
-	surface_set_design_space_local_offset(Vector2.ZERO)
-
-
-func surface_set_design_space_local_offset(local_offset: Vector2) -> void:
-	if not design_space_active:
-		return
-	active_design_local_offset = local_offset
-	var scale := _board_scale()
-	draw_set_transform(
-		_board_offset(scale) + active_design_offset * scale + local_offset * active_design_scale * scale,
-		0.0,
-		active_design_scale * scale
-	)
-
-
 func debug_design_space_transform(design_size: Vector2, local_offset: Vector2 = Vector2.ZERO) -> Dictionary:
 	return _design_space_transform_values(design_size, Vector2.ZERO, local_offset)
 
@@ -839,10 +815,6 @@ func surface_animation_active_id(channel_id: String) -> String:
 	return str(_surface_animation_channel(channel_id).get("active_id", ""))
 
 
-func surface_animation_metadata(channel_id: String) -> Dictionary:
-	return JsonCoerceScript._copy_dict(_surface_animation_channel(channel_id).get("metadata", {}))
-
-
 func play_scratch_material(command: Dictionary, authority: RefCounted) -> bool:
 	if authority != _surface_audio_authority: return false
 	if not scratch_audio:
@@ -957,31 +929,6 @@ func surface_add_drag_hit(rect: Rect2, action: String, index: int = -1) -> void:
 # action. Games opt in per region; the canvas never names a game or command.
 func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true, "keyboard_hold": true})
-
-
-# Opt-in adapter for GameRitualLayout.compile_pointer_hits(). Existing games do
-# not call this method, so their hit registration and input traces are unchanged.
-func surface_add_ritual_hits(compiled_hits: Array) -> void:
-	for index in range(compiled_hits.size()):
-		var hit_value: Variant = compiled_hits[index]
-		if typeof(hit_value) != TYPE_DICTIONARY:
-			continue
-		var hit: Dictionary = hit_value
-		var rect: Rect2 = hit.get("rect", Rect2())
-		var action := str(hit.get("action", ""))
-		if not rect.has_area() or action.is_empty():
-			continue
-		var verb := str(hit.get("verb", ""))
-		if verb == "hold":
-			surface_add_hold_hit(rect, action, index)
-		elif bool(hit.get("capture", false)):
-			surface_add_drag_hit(rect, action, index)
-		else:
-			surface_add_exact_hit(rect, action, index)
-		var registered: Dictionary = hit_regions[-1]
-		registered["ritual_pointer_id"] = str(hit.get("pointer_id", ""))
-		registered["ritual_target_region"] = str(hit.get("target_region", ""))
-		hit_regions[-1] = registered
 
 
 func surface_region_hovered(action: String, index: int = -1) -> bool:
@@ -1439,20 +1386,6 @@ func _process(delta: float) -> void:
 	# still stops, so timers and automated game actions cannot advance.
 	surface_presentation_clock_msec += clamped_delta * 1000.0
 	_schedule_surface_animation_redraws(clamped_delta)
-
-
-func debug_pause_contract_snapshot() -> Dictionary:
-	return {
-		"environment_activity_paused": environment_activity_paused,
-		"timed_feedback_paused": timed_feedback_paused,
-		"reject_orphan_surface_events": reject_orphan_surface_events,
-		"captured_surface_action": captured_surface_action,
-		"captured_pointer_move_pending": captured_pointer_move_pending,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_clock_reset_pending": surface_clock_reset_pending,
-		"surface_sfx": surface_sfx_player.call("debug_soak_snapshot") if surface_sfx_player != null and surface_sfx_player.has_method("debug_soak_snapshot") else {},
-	}
 
 
 func _schedule_surface_animation_redraws(delta: float) -> void:
@@ -2179,11 +2112,6 @@ func _draw_foundation_result_burst() -> void:
 func _draw_pressure_overlay() -> void:
 	var level := clampi(int(state.get("suspicion_level", 0)), 0, 100)
 	HeatFeedbackVisualsScript.draw_police_pressure(self, _active_board_size(), level, 0.0 if reduce_motion else flicker)
-
-
-func pressure_overlay_debug_profile(elapsed_sec: float = -1.0) -> Dictionary:
-	var sample_time := (0.0 if reduce_motion else flicker) if elapsed_sec < 0.0 else maxf(0.0, elapsed_sec)
-	return HeatFeedbackVisualsScript.police_pressure_profile(int(state.get("suspicion_level", 0)), sample_time)
 
 
 func _draw_drunk_overlay() -> void:

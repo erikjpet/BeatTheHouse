@@ -658,48 +658,6 @@ func _local_to_display(local_point: Vector2) -> Vector2:
 	return _warp_uv(local_point / _display.size) * DISPLAY_SIZE
 
 
-func global_to_display(global_point: Vector2) -> Vector2:
-	return _local_to_display(_display.get_global_transform_with_canvas().affine_inverse() * global_point)
-
-
-func display_to_global(display_point: Vector2) -> Vector2:
-	# This coefficient makes fixed-point inversion contractive. Include row
-	# ripple in the same iteration so pointer and displayed text remain aligned.
-	var target := display_point / DISPLAY_SIZE
-	var uv := target
-	for iteration in range(12):
-		var offset := _jitter + Vector2(sin(uv.y * 149.0 + _ripple_phase) * _ripple_strength, 0)
-		var centered := (target - offset) * 2.0 - Vector2.ONE
-		var estimate := uv * 2.0 - Vector2.ONE
-		uv = centered / (1.0 + CURVATURE * estimate.length_squared()) * 0.5 + Vector2(0.5, 0.5)
-	return _display.get_global_transform_with_canvas() * (uv * _display.size)
-
-
-func display_control_rect(control: Control) -> Rect2:
-	return control.get_global_rect()
-
-
-func display_hit_point(control: Control, normalized := Vector2(0.5, 0.5)) -> Vector2:
-	var rect := display_control_rect(control)
-	return display_to_global(rect.position + rect.size * normalized)
-
-
-func get_display_focus_owner() -> Control:
-	return _display_viewport.gui_get_focus_owner()
-
-
-func get_display_hovered_control() -> Control:
-	return _display_viewport.gui_get_hovered_control()
-
-
-func get_display_viewport() -> SubViewport:
-	return _display_viewport
-
-
-func get_shader_material() -> ShaderMaterial:
-	return _shader_material
-
-
 func is_generation_open() -> bool:
 	return _generation_panel.visible
 

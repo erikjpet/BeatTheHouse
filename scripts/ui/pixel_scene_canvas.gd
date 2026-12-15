@@ -2402,19 +2402,6 @@ func current_view_snapshot() -> Dictionary:
 	}
 
 
-# Hot-path camera diagnostics used while measuring or polling a focus glide.
-# The full public snapshot intentionally includes deep object/layout evidence;
-# callers that need only target stability must not rebuild that O(n^2) audit on
-# every animation frame.
-func focus_runtime_status() -> Dictionary:
-	_update_camera_target_if_needed()
-	return {
-		"camera_target_refresh_count": camera_target_refresh_count,
-		"target_camera_offset": target_camera_offset,
-		"target_camera_zoom": target_camera_zoom,
-	}
-
-
 func local_position_for_selected_info_action_button(action_index: int = 0) -> Vector2:
 	var info := _selected_object_info()
 	if info.is_empty():
@@ -7526,37 +7513,6 @@ func _scene_object_layout_snapshot(objects: Array) -> Dictionary:
 	}
 
 
-func accessibility_clickable_rect_audit() -> Dictionary:
-	var entries: Array = []
-	var violations: Array = []
-	for object_data in _active_scene_objects():
-		if typeof(object_data) != TYPE_DICTIONARY or not bool((object_data as Dictionary).get("interactive", true)):
-			continue
-		var object_rect := _interaction_rect_for_object(object_data as Dictionary)
-		entries.append({"id": str((object_data as Dictionary).get("id", "")), "kind": "object", "rect": _rect_to_snapshot(object_rect)})
-		if small_screen_mode and (object_rect.size.x < SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.x or object_rect.size.y < SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.y):
-			violations.append("object:%s" % str((object_data as Dictionary).get("id", "")))
-	var info := _selected_object_info()
-	if not info.is_empty():
-		for entry_value in _selected_info_action_entries_from_info(info):
-			if typeof(entry_value) != TYPE_DICTIONARY:
-				continue
-			var entry := entry_value as Dictionary
-			if not bool(entry.get("enabled", true)):
-				continue
-			var action_rect: Rect2 = entry.get("button_rect", Rect2())
-			entries.append({"id": str(entry.get("emit_object_id", entry.get("label", ""))), "kind": "action", "rect": _rect_to_snapshot(action_rect)})
-			if small_screen_mode and action_rect.size.y < SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT:
-				violations.append("action:%s" % str(entry.get("emit_object_id", entry.get("label", ""))))
-	return {
-		"small_screen_mode": small_screen_mode,
-		"minimum_action_height": SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT if small_screen_mode else 0.0,
-		"entries": entries,
-		"violations": violations,
-		"valid": violations.is_empty(),
-	}
-
-
 func _apply_draw_hints(object_data: Dictionary, object_type: String, index: int) -> Dictionary:
 	match object_type:
 		"game":
@@ -9660,17 +9616,6 @@ func _object_label_lines(text: String, font: Font, font_size: int, max_width: fl
 	return [_fit_draw_text(first, font, font_size, max_width), _fit_draw_text(remainder, font, font_size, max_width)]
 
 
-func object_label_accessibility_snapshot(full_label: String) -> Dictionary:
-	var full := full_label.strip_edges()
-	var lines := _object_label_lines(full, ThemeDB.fallback_font, OBJECT_LABEL_FONT_SIZE, OBJECT_LABEL_MAX_WIDTH - OBJECT_LABEL_TEXT_PADDING_X * 2.0)
-	return {
-		"tooltip": full,
-		"accessibility_name": full,
-		"line_count": lines.size(),
-		"rendered_lines": lines,
-	}
-
-
 func _update_object_label_accessibility() -> void:
 	var focus_id := hovered_object_id if not hovered_object_id.is_empty() else selected_object_id
 	var object_data := _scene_object(focus_id)
@@ -10490,35 +10435,6 @@ func _character_actor_identity(object_data: Dictionary, actor: Dictionary, membe
 	if member_id.is_empty():
 		member_id = str(actor.get("character_id", actor.get("id", "member_%d" % member_index))).strip_edges()
 	return "object:%s/member:%d:%s" % [object_id, member_index, member_id]
-
-
-func debug_character_idle_profile(object_data: Dictionary, member_index: int = 0) -> Dictionary:
-	var actor: Dictionary = object_data.get("character_actor", {}) if typeof(object_data.get("character_actor", {})) == TYPE_DICTIONARY else {}
-	var members: Array = actor.get("members", []) if typeof(actor.get("members", [])) == TYPE_ARRAY else []
-	var member: Dictionary = members[member_index] if member_index >= 0 and member_index < members.size() and typeof(members[member_index]) == TYPE_DICTIONARY else {}
-	var identity := _character_actor_identity(object_data, actor, member, member_index)
-	var role := str(member.get("role", actor.get("role", "staff")))
-	return _character_idle_profile(identity, role).duplicate(true)
-
-
-func debug_named_character_idle_profile(character_id: String, role: String) -> Dictionary:
-	return _character_idle_profile("named:%s" % character_id, role, _character_style(character_id)).duplicate(true)
-
-
-func debug_character_idle_state(profile: Dictionary, clock: float) -> Dictionary:
-	return _character_idle_state(profile, clock).duplicate(true)
-
-
-func debug_character_actor_idle_state(object_data: Dictionary, member_index: int, clock: float) -> Dictionary:
-	var actor: Dictionary = object_data.get("character_actor", {}) if typeof(object_data.get("character_actor", {})) == TYPE_DICTIONARY else {}
-	var members: Array = actor.get("members", []) if typeof(actor.get("members", [])) == TYPE_ARRAY else []
-	var member: Dictionary = members[member_index] if member_index >= 0 and member_index < members.size() and typeof(members[member_index]) == TYPE_DICTIONARY else {}
-	return _character_actor_member_idle_state(object_data, actor, member, member_index, clock).duplicate(true)
-
-
-func debug_character_actor_scales(object_data: Dictionary, rect: Rect2 = Rect2(0.0, 0.0, 104.0, 78.0)) -> Array:
-	var actor: Dictionary = object_data.get("character_actor", {}) if typeof(object_data.get("character_actor", {})) == TYPE_DICTIONARY else {}
-	return _character_actor_member_scales(rect, object_data, actor).duplicate()
 
 
 func _draw_character_actor(rect: Rect2, object_data: Dictionary) -> void:
@@ -11453,11 +11369,6 @@ func _draw_pressure_overlay() -> void:
 	HeatFeedbackVisualsScript.draw_police_pressure(self, room_board_size, level, 0.0 if reduce_motion else flicker)
 	if level >= 70:
 		_silhouette(Vector2(846, 220), 1.4, Color("#05050b"))
-
-
-func pressure_overlay_debug_profile(elapsed_sec: float = -1.0) -> Dictionary:
-	var sample_time := (0.0 if reduce_motion else flicker) if elapsed_sec < 0.0 else maxf(0.0, elapsed_sec)
-	return HeatFeedbackVisualsScript.police_pressure_profile(suspicion_level, sample_time)
 
 
 func _draw_drunk_overlay() -> void:

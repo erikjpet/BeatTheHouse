@@ -551,10 +551,6 @@ func _on_sort_selected(index: int) -> void:
 	_render()
 
 
-func visible_item_count() -> int:
-	return _item_array(_display_model.get("items", [])).size()
-
-
 func _sync_selection_from_surface() -> void:
 	if _container_surface == null:
 		return

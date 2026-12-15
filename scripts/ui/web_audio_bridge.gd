@@ -20,16 +20,7 @@ static var _shared_pcm_owner_bytes := 0
 static var _shared_pcm_budget_bytes := 64 * 1024 * 1024
 static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
-const WEB_AUDIO_VERSION := 12
-const WEB_PCM_CACHE_BUDGET_BYTES := 64 * 1024 * 1024
-const WEB_AUDIO_MIN_BUFFER_SAMPLE_RATE := 3000
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
-const WEB_MASTER_GAIN := 0.72
-const WEB_OUTPUT_GAIN := 0.92
-const WEB_HIGHPASS_HZ := 38.0
-const WEB_COMPRESSOR_THRESHOLD_DB := -6.0
-const WEB_COMPRESSOR_RATIO := 3.0
-const WEB_SFX_MAX_GAIN := 1.25
 const WEB_AUDIO_BRIDGE_ENABLED := true
 const WEB_MUSIC_MIX_MIN_INTERVAL_MSEC := 140
 const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
@@ -912,53 +903,6 @@ static func debug_stats() -> Dictionary:
 		"combined_pcm_budget_bytes": int(shared.get("combined_pcm_budget_bytes", _shared_pcm_budget_bytes)),
 		"combined_pcm_within_budget": bool(shared.get("combined_pcm_within_budget", false)),
 		"active_music_group_count": _active_music_groups.size(),
-	}
-
-
-static func mix_contract_snapshot() -> Dictionary:
-	return {
-		"version": WEB_AUDIO_VERSION,
-		"master_gain": WEB_MASTER_GAIN,
-		"output_gain": WEB_OUTPUT_GAIN,
-		"highpass_hz": WEB_HIGHPASS_HZ,
-		"compressor_threshold_db": WEB_COMPRESSOR_THRESHOLD_DB,
-		"compressor_ratio": WEB_COMPRESSOR_RATIO,
-		"sfx_max_gain": WEB_SFX_MAX_GAIN,
-		"minimum_buffer_sample_rate": WEB_AUDIO_MIN_BUFFER_SAMPLE_RATE,
-		"music_mix_min_interval_msec": WEB_MUSIC_MIX_MIN_INTERVAL_MSEC,
-		"stream_bridge_enabled": WEB_AUDIO_BRIDGE_ENABLED,
-		"pcm_stream_bridge_default": WEB_AUDIO_BRIDGE_ENABLED,
-		"native_godot_audio_default": false,
-		"script_has_version_guard": WEB_AUDIO_SCRIPT.find("version === BRIDGE_VERSION") >= 0,
-		"script_has_highpass": WEB_AUDIO_SCRIPT.find("this.highpass.type = \"highpass\"") >= 0 and WEB_AUDIO_SCRIPT.find("this.highpass.frequency.value = 38") >= 0,
-		"script_has_compressor": WEB_AUDIO_SCRIPT.find("createDynamicsCompressor") >= 0 and WEB_AUDIO_SCRIPT.find("this.compressor.threshold.value = -6") >= 0,
-		"script_has_pcm_decoder": WEB_AUDIO_SCRIPT.find("decodePcm16") >= 0 and WEB_AUDIO_SCRIPT.find("createBuffer(channels, outputFrames, outputSampleRate)") >= 0,
-		"script_has_adpcm_decoder": WEB_AUDIO_SCRIPT.find("decodeBthImaAdpcm") >= 0 and WEB_AUDIO_SCRIPT.find("bth_ima_adpcm4") >= 0,
-		"script_resamples_low_rate_pcm": WEB_AUDIO_SCRIPT.find("Math.max(3000, inputSampleRate)") >= 0 and WEB_AUDIO_SCRIPT.find("outputFrame * inputSampleRate / outputSampleRate") >= 0,
-		"script_rejects_empty_music_groups": WEB_AUDIO_SCRIPT.find("if (!Object.keys(group.sources).length)") >= 0,
-		"script_accepts_json_payloads": WEB_AUDIO_SCRIPT.find("parsePayload") >= 0 and WEB_AUDIO_SCRIPT.find("JSON.parse(payload)") >= 0,
-		"script_has_music_stems": WEB_AUDIO_SCRIPT.find("playMusicStems") >= 0 and WEB_AUDIO_SCRIPT.find("setMusicMix") >= 0,
-		"script_syncs_user_bus_levels": WEB_AUDIO_SCRIPT.find("setBusLevels") >= 0 and WEB_AUDIO_SCRIPT.find("this.musicBus.gain.setTargetAtTime") >= 0 and WEB_AUDIO_SCRIPT.find("this.sfxBus.gain.setTargetAtTime") >= 0,
-		"script_has_loop_stop": WEB_AUDIO_SCRIPT.find("stopLoop") >= 0,
-		"script_has_loop_pause_resume": WEB_AUDIO_SCRIPT.find("setLoopPaused") >= 0 and WEB_AUDIO_SCRIPT.find("playbackRate.setValueAtTime(paused ? 0") >= 0,
-		"script_has_pcm_byte_lru": WEB_AUDIO_SCRIPT.find("pcmBudgetBytes") >= 0 and WEB_AUDIO_SCRIPT.find("evictPcm") >= 0 and WEB_AUDIO_SCRIPT.find("lastUsed") >= 0,
-		"script_has_pcm_disposal": WEB_AUDIO_SCRIPT.find("disposePcm") >= 0 and WEB_AUDIO_SCRIPT.find("clearInactivePcm") >= 0,
-		"script_releases_stopped_nodes": WEB_AUDIO_SCRIPT.find("source.onended = null") >= 0 \
-			and WEB_AUDIO_SCRIPT.find("entry.source = null") >= 0 \
-			and WEB_AUDIO_SCRIPT.find("pruneEndedOneShots") >= 0,
-		"diagnostics_report_actual_pcm": WEB_AUDIO_SCRIPT.find("pcmStats") >= 0 and WEB_AUDIO_SCRIPT.find("decoded.length * decoded.numberOfChannels * 4") >= 0,
-		"pcm_budget_bytes": WEB_PCM_CACHE_BUDGET_BYTES,
-		"script_has_global_sfx_cap": WEB_AUDIO_SCRIPT.find("var globalMaxVoices = 10") >= 0 \
-			and WEB_AUDIO_SCRIPT.find("this.sfxOneShots.length >= globalMaxVoices") >= 0,
-		"script_requires_explicit_one_shot_unlock": WEB_AUDIO_SCRIPT.find("(!this.unlocked && !payload.loop)") >= 0 \
-			and WEB_AUDIO_SCRIPT.find("if (!this.ensure() || (!this.unlocked && !payload.loop)") >= 0,
-		"script_has_oscillator_fallback": WEB_AUDIO_SCRIPT.find("createOscillator") >= 0,
-		"bridge_uses_direct_interface": true,
-		"telemetry_uses_call_payload_names": true,
-		"bridge_skips_silent_music_stems": true,
-		"bridge_skips_duplicate_music_stems": true,
-		"bridge_skips_duplicate_music_stops": true,
-		"script_limits_sfx_gain": WEB_AUDIO_SCRIPT.find("clamp(dbToGain(payload.volume_db), 0, 1.25)") >= 0,
 	}
 
 

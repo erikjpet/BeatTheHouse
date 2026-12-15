@@ -292,21 +292,6 @@ func configure(owner: FoundationMain) -> void:
 		call_deferred("_run_coin_pusher_plan")
 
 
-func configure_for_probe(owner: FoundationMain, overlay_visible: bool) -> void:
-	app = owner
-	runtime_options = {}
-	telemetry_enabled = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	z_index = 4096
-	created_msec = Time.get_ticks_msec()
-	show_overlay = overlay_visible
-	visible = overlay_visible
-	if show_overlay:
-		_build_overlay()
-	_begin_scenario("overlay_cost_probe", {"surface": "environment", "mode": "idle"})
-
-
 func _ensure_perf_plan_scripts(script_fields: Array) -> bool:
 	if not plan_script_failure_reason.is_empty():
 		return false
@@ -3708,25 +3693,6 @@ func _refresh_overlay() -> void:
 		int(environment_live.get("scene_idle_animation_redraw_count", 0)),
 		float(overhead.get("avg_ms", 0.0)),
 	]
-
-
-func overhead_snapshot() -> Dictionary:
-	return _overhead_stats()
-
-
-func foundation_attribution_snapshot() -> Dictionary:
-	return {
-		"snapshot_builds": _int_stats(foundation_snapshot_usec_samples),
-		"environment_runtime": _int_stats(foundation_environment_runtime_usec_samples),
-		"autosave_flush": _int_stats(foundation_autosave_usec_samples),
-		"layout": _int_stats(foundation_layout_usec_samples),
-		"coin_pusher_native_step": _int_stats(foundation_coin_pusher_native_step_usec_samples),
-		"surface_automation": _int_stats(foundation_surface_automation_usec_samples),
-		"surface_realtime": _int_stats(foundation_surface_realtime_usec_samples),
-		"surface_realtime_ui": _int_stats(foundation_surface_realtime_ui_usec_samples),
-		"surface_realtime_module": _int_stats(foundation_surface_realtime_module_usec_samples),
-		"surface_realtime_augment": _int_stats(foundation_surface_realtime_augment_usec_samples),
-	}
 
 
 func _liveness_counter_snapshot() -> Dictionary:

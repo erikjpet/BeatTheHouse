@@ -742,19 +742,6 @@ func _update_scene_views() -> void:
 func choreography_snapshot(seconds: float = -1.0) -> Dictionary:
 	return _choreography(elapsed if seconds < 0 else seconds)
 
-func layer_window_snapshot(seconds: float) -> Dictionary:
-	if _street == null or _backdrop == null:
-		return {}
-	var choreography := _choreography(seconds)
-	var far_rect := _environment_source_rect(_backdrop, choreography)
-	var main_rect := _environment_source_rect(_street, choreography, true)
-	var far_native := Vector2(_backdrop.get_width(), _backdrop.get_height())
-	var main_native := Vector2(_street.get_width(), _street.get_height())
-	var far_window := Rect2(far_rect.position / far_native, far_rect.size / far_native)
-	var main_window := Rect2(main_rect.position / main_native, main_rect.size / main_native)
-	return {"main": main_window, "backdrop": far_window, "foreground": main_window, "background": far_window}
-
-
 func _choreography(seconds: float = -1.0) -> Dictionary:
 	if seconds >= 0.0:
 		return ArrivalTimelineScript.sample(seconds, _mode, _scene.get("motion", {}))
