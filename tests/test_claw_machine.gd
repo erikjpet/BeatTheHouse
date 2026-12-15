@@ -45,9 +45,8 @@ func _run() -> void:
 		"All three cabinets share one Claw Machine cartridge")
 	if tile != null:
 		app.game_test_seed_input.text = "PRACTICE"
-		tile.pressed.emit()
-		await process_frame
-		check(app.current_game != null and app.current_game.get_id()=="claw_machine" and app.dev_game_test_mode, "The Games tile launches claw practice")
+		if await _launch_practice(app, "claw_machine"):
+			check(app.dev_game_test_mode, "The Games tile launches claw practice")
 		if app.current_game != null:
 			_check_room_game_pools(app.library)
 			var run: RunState = app.run_state
@@ -56,7 +55,7 @@ func _run() -> void:
 			if variant == Variants.LAST_STOP:
 				run.add_suspicion("test_cashier_attention",38,"behavior",true)
 				_play(app, run)
-			await _check_variants(app,tile)
+			await _check_variants(app)
 			await _check_variant_buttons(app)
 			app.back_to_environment()
 			app.close_game_test_menu()
@@ -139,6 +138,29 @@ func _press_menu_button(app, node_name: String) -> bool:
 	button.pressed.emit()
 	return true
 
+
+func _launch_practice(app: FoundationMain, game_id: String) -> bool:
+	if not _press_menu_button(app, "Launch_" + game_id):
+		return false
+	# The practice console may still be loading scripts when it accepts a press.
+	var deadline := Time.get_ticks_msec() + 15000
+	while app.current_game == null and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var opened := app.current_game != null and app.current_game.get_id() == game_id
+	check(opened, "The Games tile opens the selected cabinet: " + game_id)
+	return opened
+
+
+func _return_to_selector(app: FoundationMain) -> bool:
+	app.back_to_environment()
+	var deadline := Time.get_ticks_msec() + 15000
+	while app.current_screen != FoundationMain.SCREEN_CRT and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var ready := app.current_screen == FoundationMain.SCREEN_CRT and app.current_game == null and not app.game_exit_settle_active
+	check(ready, "Leaving the cabinet returns to the Games selector after settlement")
+	return ready
+
+
 func _check_variant_buttons(app) -> void:
 	app.game_test_seed_input.text = "PRACTICE"
 	for choice in [
@@ -147,8 +169,8 @@ func _check_variant_buttons(app) -> void:
 		["slot", "slot:6", "type_id", "buffalo"],
 		["coin_pusher", "vault_drop", "variation_id", "vault_drop"],
 	]:
-		app.back_to_environment()
-		await process_frame
+		if not await _return_to_selector(app):
+			return
 		var game_id := str(choice[0])
 		var id := str(choice[1])
 		app.game_test_menu.generation_button.button_pressed = true
@@ -158,10 +180,7 @@ func _check_variant_buttons(app) -> void:
 		check(app.current_game == null and app.game_test_menu.is_generation_open(),
 			"Picking a cabinet changes Setup without starting a game")
 		if not _press_menu_button(app,"SetupDone"): return
-		if not _press_menu_button(app,"Launch_" + game_id): return
-		await process_frame
-		if app.current_game == null or app.current_game.get_id() != game_id:
-			check(false,"The named button opens its playable cabinet: " + id)
+		if not await _launch_practice(app, game_id):
 			return
 		var key := str(app.current_game_state_key)
 		var state: Dictionary = app.run_state.current_environment.game_states[key]
@@ -169,27 +188,29 @@ func _check_variant_buttons(app) -> void:
 			"The cabinet button selects the requested variant with the same seed: " + id)
 
 	# Reopen Setup and clear just the claw override; the same seed goes back to Last Stop.
-	app.back_to_environment()
-	await process_frame
+	if not await _return_to_selector(app):
+		return
 	app.game_test_menu.generation_button.button_pressed = true
 	app.game_test_menu.generation_button.pressed.emit()
 	if not _press_menu_button(app,"Select_claw_machine"): return
 	var page := app.game_test_menu.find_child("MachineVariants", true, false).get_node("claw_machine") as Control
 	var reset := page.get_node("UseSeed") as Button
 	reset.pressed.emit()
-	_press_menu_button(app,"SetupDone")
-	_press_menu_button(app,"Launch_claw_machine")
-	await process_frame
+	if not _press_menu_button(app, "SetupDone"):
+		return
+	if not await _launch_practice(app, "claw_machine"):
+		return
 	check(app.run_state.current_environment.game_states.claw_machine.variant == Variants.LAST_STOP,
 		"Use seed restores the claw cartridge's seeded choice")
 
-func _check_variants(app, tile: Button) -> void:
+func _check_variants(app) -> void:
 	var orbit_stock := []
 	for seed_text: String in ["3", "1", "3"]:
-		app.back_to_environment()
+		if not await _return_to_selector(app):
+			return
 		app.game_test_seed_input.text = seed_text
-		tile.pressed.emit()
-		await process_frame
+		if not await _launch_practice(app, "claw_machine"):
+			return
 		var game: GameModule = app.current_game
 		if game == null or game.get_id() != "claw_machine":
 			check(false,"The single cartridge launches every seeded cabinet")
