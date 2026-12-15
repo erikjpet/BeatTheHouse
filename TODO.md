@@ -30,7 +30,7 @@
 - [ ] Qualify the city map at 30 fps on a physical integrated GPU. This development PC exposes only an RTX 4070 Ti.
   1. Open the immutable NEXT Web build at `/p/beat-the-house/play/dev/<merge-sha>/` in current Chrome or Edge on the integrated-GPU PC. Set the game to 1280×720 at 100% browser and display scale. In `chrome://gpu`, confirm that WebGL 2 is hardware-accelerated and the renderer is the integrated GPU. Keep the shipped 4× antialiasing and normal motion settings.
   2. Start a Back Alley run with seed `STANDARD-TRAVEL-back_alley-2`. In undocked DevTools, open Performance, set CPU and network to No throttling, and record with screenshots off.
-  3. Open the map. Record 5 seconds each of idle and continuous left-drag panning in both directions. Inspect the Motel and Sal's Pawn Shop in succession, pan and right-drag around the outline, and zoom in and back out. Record each complete 3D ride and its arrival. Use the quoted cab and bus routes on successive trips, and check the trains, neon, and cutaways at both day and night.
+  3. Open the map. Record 5 seconds each of idle and continuous left-drag panning in both directions. Use Destinations to inspect the Motel, switch to the Bar, and return to the Motel. Pan and right-drag around the outline, then zoom in and back out. Record the full 3D ride to the Motel and the arrival. On subsequent trips, take a route that quotes a bus and check the trains, neon, and cutaways by day and by night.
   4. In the Frames track, record median, p95, maximum and the count above 33 ms for each phase. Save the trace with the build SHA, browser version, GPU model and renderer, and the time of the worst frame.
 
 - [x] Restrict the city cutaway to the visible silhouette of the selected venue.

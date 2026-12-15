@@ -16,16 +16,18 @@ var faded := {}
 var surface_variants := {}
 var cutaway_texture: Texture2D
 var cutaway_rect := Vector4.ZERO
-var cutaway_passes: Array[ShaderMaterial] = []
+var active_cutaway_passes: Array[ShaderMaterial] = []
 const SELECTION_LAYER := 1 << 19
 const REVEAL_CELL := 40.0
 const REVEAL_LENGTH := 1200.0
+const REVEAL_CACHE_LIMIT := 48
 
 var street_sectors := {}
 var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
 var reveal_cells := {}
+var reveal_cache := {}
 var tallest_blocker := 0.0
 
 
@@ -66,6 +68,7 @@ func place(survey: RefCounted) -> void:
 		var dest: Dictionary = survey.data.sites[survey.assigned[key]]
 		leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
 	reveal_cells.clear()
+	reveal_cache.clear()
 	tallest_blocker = 0.0
 	for i in buildings.size():
 		var box := buildings[i].global_transform * buildings[i].get_aabb()
@@ -105,7 +108,7 @@ func set_cutaway_rect(rect: Rect2) -> void:
 	if pixels == cutaway_rect:
 		return
 	cutaway_rect = pixels
-	for material in cutaway_passes:
+	for material in active_cutaway_passes:
 		material.set_shader_parameter("venue_mask_rect", pixels)
 
 
@@ -125,8 +128,6 @@ func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 				var overlap := solid.next_pass as ShaderMaterial
 				for material in [solid, overlap]:
 					material.set_shader_parameter("venue_mask", cutaway_texture)
-					material.set_shader_parameter("venue_mask_rect", cutaway_rect)
-					cutaway_passes.append(material)
 				materials[original] = solid
 			else:
 				materials[original] = Palette.surface(original, venue)
@@ -146,10 +147,15 @@ func set_active_stops(survey: RefCounted, stops: Array) -> void:
 		return
 	var previous := active_venues
 	active_venues = next
+	var restyled_blocker := false
 	for venue: String in venue_meshes:
 		if previous.has(venue) != active_venues.has(venue):
 			for item: MeshInstance3D in venue_meshes[venue]:
-				_paint(item, faded.has(item))
+				var is_blocker := faded.has(item)
+				_paint(item, is_blocker)
+				restyled_blocker = restyled_blocker or is_blocker
+	if restyled_blocker:
+		_sync_active_cutaway_passes()
 
 
 func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
@@ -157,20 +163,59 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 	var next_highlight := {}
 	for item: MeshInstance3D in venue_meshes.get(venue, []):
 		next_highlight[item] = true
-		item.layers |= SELECTION_LAYER
+		if not highlighted.has(item):
+			item.layers |= SELECTION_LAYER
 	for item: MeshInstance3D in highlighted:
 		if not next_highlight.has(item):
 			item.layers &= ~SELECTION_LAYER
 	highlighted = next_highlight
 
+	var targets := _reveal_targets(survey.pin(selected), venue)
+	var key := [selected, direction, targets]
+	if not reveal_cache.has(key):
+		if reveal_cache.size() >= REVEAL_CACHE_LIMIT:
+			reveal_cache.clear()
+		reveal_cache[key] = _find_blockers(targets, direction)
+	var next: Dictionary = reveal_cache[key]
+	if next == faded:
+		return
+	for item: MeshInstance3D in faded:
+		if not next.has(item):
+			_paint(item, false)
+	for item: MeshInstance3D in next:
+		if not faded.has(item):
+			_paint(item, true)
+	_sync_sector_cutaways(next)
+	faded = next
+	_sync_active_cutaway_passes()
+
+
+func _sync_active_cutaway_passes() -> void:
+	# Only the blockers drawn for this venue sample its moving crop. Retain
+	# cached materials for other venues without updating their uniforms on pans.
+	var passes := {}
+	for item: MeshInstance3D in faded:
+		for surface in item.mesh.get_surface_count():
+			var solid := item.get_surface_override_material(surface) as ShaderMaterial
+			if solid != null and solid.shader == Palette.CUTAWAY:
+				passes[solid] = true
+				passes[solid.next_pass] = true
+	active_cutaway_passes.assign(passes.keys())
+	for material: ShaderMaterial in active_cutaway_passes:
+		material.set_shader_parameter("venue_mask_rect", cutaway_rect)
+
+
+func _reveal_targets(door: Vector3, venue: String) -> Array[AABB]:
 	var targets: Array[AABB] = []
-	var door: Vector3 = survey.pin(selected)
 	if door != Vector3.ZERO:
 		targets.append(AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3)))
 		if venue != "alley":
 			for item: MeshInstance3D in highlighted:
 				targets.append(item.global_transform * item.get_aabb())
+	return targets
 
+
+func _find_blockers(targets: Array[AABB], direction: Vector3) -> Dictionary:
 	var next := {}
 	for target in targets:
 		var half_size := target.size * 0.5
@@ -183,16 +228,7 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
 			if box.intersects_segment(start, end) != null:
 				next[item] = true
-	if next == faded:
-		return
-	for item: MeshInstance3D in faded:
-		if not next.has(item):
-			_paint(item, false)
-	for item: MeshInstance3D in next:
-		if not faded.has(item):
-			_paint(item, true)
-	_sync_sector_cutaways(next)
-	faded = next
+	return next
 
 
 func _sync_sector_cutaways(next: Dictionary) -> void:
