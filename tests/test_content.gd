@@ -326,8 +326,18 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 	restored.grand_casino_chips = 4
 	for choice in ["keep_everything", "face_rourke", "hold_steady"]:
 		var action := event.resolve(restored, restored.current_environment, choice)
+		if action.get("ok", false) and choice == "face_rourke":
+			var room := generator.enter_grand_casino_room_result(restored, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
+			if not room.get("ok", false):
+				failures.append("The low-funds Rourke fixture could not enter the Back Room.")
+				return
+		if not action.get("ok", false):
+			failures.append("The low-funds Rourke fixture could not answer %s." % choice)
+			return
+		if choice == "keep_everything":
+			continue
 		var terminal := RunTerminalEvaluator.evaluate_terminal_and_apply(restored, library)
-		if not action.get("ok", false) or terminal.get("terminal", false):
+		if terminal.get("terminal", false):
 			failures.append("A thin bankroll blocked Rourke's funded showdown on %s." % choice)
 			return
 

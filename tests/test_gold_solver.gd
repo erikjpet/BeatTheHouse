@@ -65,7 +65,6 @@ func _check_gold_switches_at_drawdown() -> bool:
 	return true
 
 
-
 func _check_panorama_exit() -> bool:
 	var opening := OpeningPolicy.new()
 	var view := {"clickable": {"room_pan": {"value": 0.0}, "canvas_objects": []}}
