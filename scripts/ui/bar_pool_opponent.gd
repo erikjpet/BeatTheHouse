@@ -11,11 +11,7 @@ const ROOM_FOOT := Vector2(1226, 390)
 const PARKED := Vector2(388, 81)
 
 
-static func rail_path() -> Curve2D:
-	var path := Curve2D.new()
-	for point: Vector2 in [Vector2(94, 80), Vector2(546, 80), Vector2(601, 204), Vector2(39, 204), Vector2(94, 80)]:
-		path.add_point(point)
-	return path
+const RAIL := [Vector2(94, 80), Vector2(546, 80), Vector2(601, 204), Vector2(39, 204)]
 
 
 static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit: float, clock: float, shooting := false, axis := Vector2.RIGHT) -> void:

@@ -39,7 +39,7 @@ var _house_axis := Vector2.RIGHT
 var _house_stance := Regular.PARKED
 var _house_cue_length := 160.0
 var _regular_foot := Regular.PARKED
-var _rail_path := Regular.rail_path()
+var _rail_marks := PackedFloat32Array([0.0])
 var _walk_distance := -1.0
 var _follow := 0.0
 var _bid_action := ""
@@ -51,6 +51,9 @@ var _hover := Vector2(-1000,-1000)
 
 
 func _ready() -> void:
+	for i in range(Regular.RAIL.size()):
+		var corner: Vector2 = Regular.RAIL[i]
+		_rail_marks.append(_rail_marks[-1] + corner.distance_to(Regular.RAIL[(i + 1) % Regular.RAIL.size()]))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
@@ -127,10 +130,10 @@ func _process(delta: float) -> void:
 
 
 func _walk_to_stance(foot: Vector2, delta: float) -> void:
-	var perimeter := _rail_path.get_baked_length()
+	var perimeter := _rail_marks[-1]
 	if _walk_distance < 0.0:
-		_walk_distance = _rail_path.get_closest_offset(_regular_foot)
-	var arrival := _rail_path.get_closest_offset(foot)
+		_walk_distance = _rail_offset(_regular_foot)
+	var arrival := _rail_offset(foot)
 	var gap := wrapf(arrival - _walk_distance, -perimeter * 0.5, perimeter * 0.5)
 	var step := 770.0 * delta
 	if absf(gap) <= step:
@@ -138,21 +141,35 @@ func _walk_to_stance(foot: Vector2, delta: float) -> void:
 		_regular_foot = foot
 		return
 	_walk_distance = fposmod(_walk_distance + signf(gap) * step, perimeter)
-	var lean := foot - _rail_path.sample_baked(arrival)
-	_regular_foot = _rail_path.sample_baked(_walk_distance) + lean * (1.0 - smoothstep(0.0, 32.0, absf(gap) - step))
+	var lean := foot - _rail_point(arrival)
+	_regular_foot = _rail_point(_walk_distance) + lean * (1.0 - smoothstep(0.0, 32.0, absf(gap) - step))
+
+
+func _rail_offset(point: Vector2) -> float:
+	var offset := 0.0
+	var nearest := INF
+	for i in range(Regular.RAIL.size()):
+		var a: Vector2 = Regular.RAIL[i]
+		var b: Vector2 = Regular.RAIL[(i + 1) % Regular.RAIL.size()]
+		var projected := Geometry2D.get_closest_point_to_segment(point, a, b)
+		var distance := point.distance_squared_to(projected)
+		if distance < nearest:
+			nearest = distance
+			offset = _rail_marks[i] + a.distance_to(projected)
+	return offset
+
+
+func _rail_point(offset: float) -> Vector2:
+	for i in range(Regular.RAIL.size()):
+		if offset <= _rail_marks[i + 1]:
+			var corner: Vector2 = Regular.RAIL[i]
+			var fraction := inverse_lerp(_rail_marks[i], _rail_marks[i + 1], offset)
+			return corner.lerp(Regular.RAIL[(i + 1) % Regular.RAIL.size()], fraction)
+	return Regular.RAIL[0]
 
 
 func _stance_at_rail(reach: Vector2) -> Vector2:
-	var corners := [Art.project(Vector2.ZERO), Art.project(Vector2(Pool.TABLE_SIZE.x, 0)),
-		Art.project(Pool.TABLE_SIZE), Art.project(Vector2(0, Pool.TABLE_SIZE.y))]
-	var closest := Vector2.ZERO
-	var distance := INF
-	for i in range(4):
-		var edge := Geometry2D.get_closest_point_to_segment(reach, corners[i], corners[(i+1) % 4])
-		if edge.distance_squared_to(reach) < distance:
-			distance = edge.distance_squared_to(reach)
-			closest = edge
-	var foot := closest + Vector2(320,140).direction_to(closest) * 12.0 + Vector2(0,17)
+	var foot := _rail_point(_rail_offset(reach)) + Vector2(0, 8)
 	if foot.x < 275.0 or foot.x > 408.0:
 		foot.y = maxf(109.0, foot.y)
 	return foot.clamp(Vector2(29,78), Vector2(610,207))
