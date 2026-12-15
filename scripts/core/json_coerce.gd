@@ -16,6 +16,22 @@ static func _copy_array(value: Variant) -> Array:
 	return (value as Array).duplicate(true)
 
 
+# Combines dictionary overlays without mutating either source.
+static func merge_dicts(base: Dictionary, overlay: Dictionary) -> Dictionary:
+	var result := base.duplicate(true)
+	for key_value in overlay.keys():
+		var value: Variant = overlay.get(key_value)
+		if typeof(value) == TYPE_DICTIONARY and typeof(result.get(key_value)) == TYPE_DICTIONARY:
+			result[key_value] = merge_dicts(result.get(key_value, {}) as Dictionary, value as Dictionary)
+		elif typeof(value) == TYPE_DICTIONARY:
+			result[key_value] = (value as Dictionary).duplicate(true)
+		elif typeof(value) == TYPE_ARRAY:
+			result[key_value] = (value as Array).duplicate(true)
+		else:
+			result[key_value] = value
+	return result
+
+
 static func _string_array(value: Variant, unique: bool = false) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:

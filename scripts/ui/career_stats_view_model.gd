@@ -57,13 +57,6 @@ static func build(profile_inventory: ProfileInventory) -> Dictionary:
 	}
 
 
-static func route_definition_ids() -> Array:
-	var result: Array = []
-	for definition in RunState.terminal_victory_route_definitions():
-		result.append(str(definition.get("profile_id", "")))
-	return result
-
-
 static func _route_rows(victories: Dictionary) -> Array:
 	var rows: Array = []
 	var known := {}

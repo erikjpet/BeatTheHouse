@@ -2055,25 +2055,6 @@ func _prepare_animation_draw_cache(state: Dictionary) -> void:
 
 func environment_object_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"prop": "card_table", "label": "Back-Room Hold'em", "status": "The crew is seated around a live Texas Hold'em table."}
-static func scripted_session(seed: int, member_id: String, force_showdown: bool = true) -> Dictionary:
-	# QA helper: every call is independently reproducible and exposes only test
-	# facts. Runtime UI never invokes this seam.
-	var rng := RngStream.new()
-	rng.configure(seed)
-	var deck := CardShoeScript.build_shoe(1, rng)
-	var first := CardShoeScript.draw_cards(deck, 9)
-	var dealt: Array = first.get("cards", [])
-	var player: Array = dealt.slice(0, 2)
-	var npc: Array = dealt.slice(2, 4)
-	var board: Array = dealt.slice(4, 9)
-	var action := CrewPokerModelScript.holdem_action(member_id, npc, board.slice(0, 3), "flop", 2, 8, true, {}, 50, rng)
-	var player_seven := player.duplicate(true)
-	player_seven.append_array(board)
-	var npc_seven := npc.duplicate(true)
-	npc_seven.append_array(board)
-	return {"player": player, "npc": npc, "board": board, "action": action, "showdown": force_showdown, "winner": CrewPokerModelScript.compare_holdem(player_seven, npc_seven)}
-
-
 func _deal_hand(run_state: RunState, state: Dictionary, rng: RngStream) -> Dictionary:
 	if str(state.get("phase", "idle")) != "idle" or bool(state.get("session_settled", false)):
 		return {"ok": false, "delta": 0, "message": "Finish the live hand first."}

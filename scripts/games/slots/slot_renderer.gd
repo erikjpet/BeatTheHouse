@@ -63,118 +63,6 @@ func _init() -> void:
 	catalog = CatalogScript.new()
 
 
-func render_signature(surface_state: Dictionary, _definition: Dictionary, time_msec: int = 0, phase_id: String = "", include_layout_strings: bool = true) -> Dictionary:
-	var skin: Dictionary = _read_dict(surface_state.get("slot_skin", {}))
-	var active_bonus: Dictionary = _read_dict(surface_state.get("slot_active_bonus", {}))
-	var plan: Dictionary = _read_dict(surface_state.get("slot_animation_plan", {}))
-	var mode := phase_id
-	if mode.is_empty():
-		mode = "feature" if bool(surface_state.get("slot_active_bonus_active", false)) else "spin" if not str(surface_state.get("slot_animation_id", "")).is_empty() else "attract"
-	var reel_motion: Array = []
-	var reel_phase: Array = []
-	var reel_scroll_cells: Array = []
-	var reel_blur: Array = []
-	var reel_stop_msec: Array = []
-	var timeline: Array = _read_array(surface_state.get("slot_reel_timeline", []))
-	for entry_value in timeline:
-		var entry: Dictionary = _read_dict(entry_value)
-		var motion: Dictionary = _reel_motion(entry, time_msec)
-		reel_motion.append(motion)
-		reel_phase.append(str(motion.get("phase", "settled")))
-		reel_scroll_cells.append(float(motion.get("scroll_cells", 0.0)))
-		reel_blur.append(float(motion.get("blur", 0.0)))
-		reel_stop_msec.append(int(round(float(entry.get("stop_time", 0.0)) * 1000.0)))
-	var attract_bucket := posmod(time_msec / 180, 20)
-	var feature_hash := "%s:%d:%d:%d" % [
-		str(active_bonus.get("mode", "")),
-		int(active_bonus.get("step_index", 0)),
-		int(active_bonus.get("feature_total", active_bonus.get("pending_award", 0))),
-		_array_read_size(active_bonus.get("locks", [])) + _array_read_size(active_bonus.get("history", [])) + int(active_bonus.get("coins_collected", 0)),
-	]
-	var win_cells: Array = _read_array(surface_state.get("slot_win_cells", []))
-	var win_kind := str(surface_state.get("slot_win_kind", "none"))
-	var tier := str(surface_state.get("slot_celebration_tier", plan.get("celebration_tier", "none")))
-	var result_reveal_ready := _result_reveal_ready(surface_state, time_msec)
-	var count_up_active: bool = _count_up_active(plan, time_msec, tier)
-	var particle_count: int = _particle_count_for_tier(tier, time_msec, plan)
-	var strip_payload: Dictionary = _result_strip_payload(surface_state, time_msec)
-	var scan_unintentional_gold := include_layout_strings
-	var pinball_takeover := _pinball_takeover_active(surface_state)
-	var signature: Dictionary = {
-		"cabinet": str(surface_state.get("slot_cabinet_signature", skin.get("cabinet_identity", ""))),
-		"identity": str(skin.get("cabinet_identity", "")),
-		"topper": str(skin.get("topper_style", "")),
-		"material": str(skin.get("material", "")),
-		"family": str(surface_state.get("slot_type_id", "")),
-		"format": str(surface_state.get("slot_format_id", "")),
-		"mode": mode,
-		"buffalo_grand_prize": int(surface_state.get("slot_buffalo_grand_prize", 0)),
-		"buffalo_grand_prize_advertised": str(surface_state.get("slot_type_id", "")) == "buffalo" and int(surface_state.get("slot_buffalo_grand_prize", 0)) > 0,
-		"time_bucket": attract_bucket,
-		"reel_motion": reel_motion,
-		"reel_phase": reel_phase,
-		"reel_scroll_cells": reel_scroll_cells,
-		"reel_blur": reel_blur,
-		"moving_symbol_treatment": "labeled_symbol",
-		"reel_stop_msec": reel_stop_msec,
-		"tease_active": bool(plan.get("tease_active", false)) or str(surface_state.get("slot_classification", "")) == "near_miss",
-		"tease_overlay_visible": result_reveal_ready and (bool(plan.get("tease_active", false)) or str(surface_state.get("slot_classification", "")) == "near_miss"),
-		"tease_reel": int(plan.get("tease_reel", -1)),
-		"gold_tease_active": int(plan.get("tease_coin_count", 0)) > 0,
-		"gold_tease_level": int(plan.get("tease_coin_count", 0)),
-		"gold_tease_reels": _read_array(plan.get("tease_reels", [])),
-		"gold_tease_window_active": bool(surface_state.get("slot_nudge_tease_window_active", false)),
-		"buffalo_unintentional_gold_visible": _buffalo_unintentional_gold_visible(surface_state, time_msec, reel_motion) if scan_unintentional_gold else false,
-		"win_cells_highlighted": win_cells.size(),
-		"win_line_drawn": win_cells.size() >= 2 and win_kind == "line",
-		"win_reason_text": str(surface_state.get("slot_win_reason", "")),
-		"celebration_tier": tier,
-		"celebration_overlay_visible": result_reveal_ready and tier != "none" and tier != "tease",
-		"result_reveal_ready": result_reveal_ready,
-		"result_strip_message": str(strip_payload.get("message", "")),
-		"result_strip_amount_text": str(strip_payload.get("amount_text", "")),
-		"reel_text_overlay_visible": false,
-		"count_up_active": count_up_active,
-		"particle_count": particle_count,
-		"shake_active": _shake_active(tier, time_msec, plan),
-		"color_cycle_active": _color_cycle_active(tier, time_msec, plan),
-		"color_cycle_phase": _color_cycle_phase(tier, time_msec, plan),
-		"color_cycle_hue": _color_cycle_hue(tier, time_msec, plan),
-		"border_color_phase": _color_cycle_phase(tier, time_msec, plan),
-		"feature": feature_hash,
-		"pinball_takeover_active": pinball_takeover,
-		"reels_suppressed": pinball_takeover,
-		"status_panel_suppressed": pinball_takeover,
-		"result_strip_suppressed": pinball_takeover,
-		"default_controls_suppressed": pinball_takeover,
-	}
-	if not include_layout_strings:
-		signature["result_strip_payload"] = strip_payload
-	if include_layout_strings:
-		signature["reel_rect"] = JSON.stringify(skin.get("reel_window", {}))
-		signature["playfield_rect"] = JSON.stringify(skin.get("playfield_rect", {}))
-		signature["pinball_takeover_rect"] = JSON.stringify(_rect_payload(_pinball_takeover_rect()))
-	var buffalo_board_payload: Dictionary = {}
-	if str(active_bonus.get("family", surface_state.get("slot_type_id", ""))) == "buffalo" and not active_bonus.is_empty() and bool(surface_state.get("slot_active_bonus_active", false)):
-		buffalo_board_payload = _buffalo_main_board_payload(surface_state, time_msec)
-		if not include_layout_strings:
-			signature["buffalo_main_board_payload"] = buffalo_board_payload
-	var pinball_manifest: Dictionary = _pinball_feature_manifest(surface_state, time_msec, mode)
-	for key_value in pinball_manifest.keys():
-		signature[key_value] = pinball_manifest[key_value]
-	var buffalo_manifest: Dictionary = _buffalo_feature_manifest(surface_state, time_msec, mode, buffalo_board_payload)
-	for key_value in buffalo_manifest.keys():
-		signature[key_value] = buffalo_manifest[key_value]
-	var buffalo_board_manifest: Dictionary = _buffalo_main_board_manifest(surface_state, buffalo_board_payload)
-	for key_value in buffalo_board_manifest.keys():
-		signature[key_value] = buffalo_board_manifest[key_value]
-	var nudge_chain_msec := int(surface_state.get("slot_nudge_chain_elapsed_msec", time_msec))
-	var nudge_chain_manifest: Dictionary = _nudge_chain_manifest(surface_state, nudge_chain_msec)
-	for key_value in nudge_chain_manifest.keys():
-		signature[key_value] = nudge_chain_manifest[key_value]
-	return signature
-
-
 func draw(surface, surface_state: Dictionary, definition: Dictionary) -> bool:
 	if str(surface_state.get("surface_renderer", "")) != "slot_machine":
 		return false
@@ -284,17 +172,6 @@ func _slot_background_texture(skin: Dictionary) -> Texture2D:
 	return texture
 
 
-func prewarm_background_textures(definition: Dictionary) -> int:
-	for skin_value in catalog.all_skins(definition):
-		if typeof(skin_value) == TYPE_DICTIONARY:
-			_slot_background_texture(skin_value as Dictionary)
-	return background_textures.size()
-
-
-func background_texture_cache_size() -> int:
-	return background_textures.size()
-
-
 func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 	var t := float(maxi(0, time_msec)) / 1000.0
 	var reel_index := int(entry.get("reel", 0))
@@ -343,14 +220,6 @@ func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 		"bounce": bounce,
 		"tease": tease,
 	}
-
-
-func _count_up_active(plan: Dictionary, time_msec: int, tier: String) -> bool:
-	if tier == "none" or tier == "tease":
-		return false
-	var start_msec := int(plan.get("count_up_start_msec", 0))
-	var end_msec := int(plan.get("count_up_end_msec", 0))
-	return time_msec >= start_msec and time_msec <= end_msec and end_msec > start_msec
 
 
 func _particle_count_for_tier(tier: String, time_msec: int, plan: Dictionary) -> int:
@@ -624,34 +493,6 @@ func _draw_reels(surface, state: Dictionary, definition: Dictionary, skin: Dicti
 		surface.draw_rect(rect.grow(15), Color(accent.r, accent.g, accent.b, 0.44), false, 4)
 
 
-func _nudge_chain_manifest(surface_state: Dictionary, time_msec: int) -> Dictionary:
-	var chain: Dictionary = _read_dict(surface_state.get("slot_nudge_chain", {}))
-	if chain.is_empty() or not bool(surface_state.get("slot_nudge_chain_active", false)):
-		return {
-			"nudge_chain_active": false,
-			"nudge_chain_coin_count": 0,
-			"nudge_chain_zone_visible": false,
-			"nudge_chain_window_active": false,
-		}
-	var coins: Array = _read_array(chain.get("coins", surface_state.get("slot_nudge_chain_coins", [])))
-	var active_index := clampi(int(chain.get("active_index", surface_state.get("slot_nudge_chain_active_index", 0))), 0, maxi(0, coins.size() - 1))
-	var active_coin: Dictionary = _read_dict(coins[active_index]) if active_index < coins.size() else {}
-	var phase: Dictionary = _nudge_chain_coin_phase(chain, active_coin, time_msec)
-	var window: Dictionary = _read_dict(chain.get("active_window_msec", surface_state.get("slot_nudge_tease_window_msec", {})))
-	return {
-		"nudge_chain_active": true,
-		"nudge_chain_coin_count": coins.size(),
-		"nudge_chain_active_index": active_index,
-		"nudge_chain_collected_count": int(chain.get("collected_count", surface_state.get("slot_nudge_chain_collected_count", 0))),
-		"nudge_chain_banked_payout": int(chain.get("banked_payout", surface_state.get("slot_nudge_chain_banked_payout", 0))),
-		"nudge_chain_zone_visible": not active_coin.is_empty(),
-		"nudge_chain_window_active": bool(chain.get("window_active", surface_state.get("slot_nudge_tease_window_active", false))),
-		"nudge_chain_peek_amount": float(phase.get("peek_amount", 0.0)),
-		"nudge_chain_apex_msec": int(window.get("perfect", 0)),
-		"nudge_chain_last_grade": str(surface_state.get("slot_nudge_chain_last_grade", chain.get("last_grade", ""))),
-	}
-
-
 func _draw_nudge_chain_overlay(surface, state: Dictionary, skin: Dictionary, accent: Color, light: Color, trim: Color, time_msec: int) -> void:
 	if not bool(state.get("slot_nudge_chain_active", false)):
 		return
@@ -734,29 +575,6 @@ func _nudge_chain_coin_phase(chain: Dictionary, coin: Dictionary, time_msec: int
 		"peek_amount": clampf(peek, 0.0, 1.0),
 		"cycle_elapsed_msec": cycle_elapsed,
 		"apex_msec": time_msec - cycle_elapsed + cycle / 2,
-	}
-
-
-func _buffalo_main_board_manifest(surface_state: Dictionary, payload: Dictionary) -> Dictionary:
-	var active: Dictionary = _read_dict(surface_state.get("slot_active_bonus", {}))
-	if str(active.get("family", surface_state.get("slot_type_id", ""))) != "buffalo":
-		return {}
-	if active.is_empty() or not bool(surface_state.get("slot_active_bonus_active", false)):
-		return {}
-	var scene: Dictionary = _read_dict(surface_state.get("slot_feature_scene", {}))
-	var music: Dictionary = _read_dict(scene.get("feature_music", {}))
-	return {
-		"buffalo_feature_music_id": str(music.get("cue_id", "")),
-		"buffalo_feature_reels_spinning": bool(payload.get("reels_spinning", false)),
-		"buffalo_main_board_coin_value_count": int(payload.get("value_count", 0)),
-		"buffalo_main_board_coin_values_visible": int(payload.get("value_count", 0)) > 0,
-		"buffalo_main_board_cell_capacity": int(payload.get("cell_capacity", 0)),
-		"buffalo_main_board_unlocked_cell_count": int(payload.get("unlocked_cell_count", 0)),
-		"buffalo_main_board_visible_lock_count": int(payload.get("visible_lock_count", 0)),
-		"buffalo_main_board_pending_lock_count": int(payload.get("pending_lock_count", 0)),
-		"buffalo_main_board_recent_lock_count": int(payload.get("recent_lock_count", 0)),
-		"buffalo_coin_bump_active": bool(payload.get("bump_active", false)),
-		"buffalo_unlocked_spin_active": bool(payload.get("unlocked_spin_active", false)),
 	}
 
 
@@ -911,31 +729,6 @@ func _buffalo_gold_symbol_is_intentional(grid: Array, reel_index: int, row_index
 	if row_index < 0 or row_index >= column.size():
 		return false
 	return str(column[row_index]) == "GOLD_TOKEN"
-
-
-func _buffalo_unintentional_gold_visible(surface_state: Dictionary, time_msec: int, motions: Array) -> bool:
-	if str(surface_state.get("slot_type_id", "")) != "buffalo":
-		return false
-	var grid: Array = _read_array(surface_state.get("slot_grid", []))
-	var strips: Array = _read_array(surface_state.get("slot_reel_strips", []))
-	var stops: Array = _read_array(surface_state.get("slot_reel_stops", []))
-	var reel_count := maxi(1, int(surface_state.get("slot_reel_count", 3)))
-	var row_count := maxi(1, int(surface_state.get("slot_row_count", 1)))
-	for reel_index in range(reel_count):
-		var motion: Dictionary = _read_dict(motions[reel_index]) if reel_index < motions.size() else {"phase": "settled", "scroll_cells": 0.0}
-		var phase := str(motion.get("phase", "settled"))
-		var scroll_cells := float(motion.get("scroll_cells", 0.0))
-		var whole_offset := int(floor(scroll_cells))
-		if phase == "settled":
-			whole_offset = 0
-		var landing_slot := phase == "decel" or phase == "tease_slow_roll" or phase == "settle" or phase == "settled"
-		for visual_row in range(0, row_count + 1):
-			var source_row := visual_row + whole_offset
-			var raw_symbol := _visible_symbol(strips, stops, grid, reel_index, source_row, row_count, landing_slot)
-			var display_symbol := _buffalo_display_symbol("buffalo", raw_symbol, grid, reel_index, source_row, landing_slot, time_msec, phase != "settle" and phase != "settled")
-			if display_symbol == "GOLD_TOKEN" and not _buffalo_gold_symbol_is_intentional(grid, reel_index, source_row, landing_slot):
-				return true
-	return false
 
 
 func _buffalo_lock_cell(lock: Dictionary, row_count: int) -> Dictionary:
@@ -1316,90 +1109,6 @@ func _draw_pinball_playfield(surface, rect: Rect2, state: Dictionary, active: Di
 	_draw_pinball_callout(surface, play_rect, active, events, playback_sec, identity, accent, light, trim)
 
 
-func _pinball_feature_manifest(surface_state: Dictionary, time_msec: int, mode: String) -> Dictionary:
-	var active: Dictionary = _read_dict(surface_state.get("slot_active_bonus", {}))
-	var family := str(active.get("family", surface_state.get("slot_type_id", "")))
-	if family != "pinball":
-		return {}
-	if active.is_empty() or (mode != "feature" and not bool(surface_state.get("slot_active_bonus_active", false))):
-		return {}
-	var layout: Dictionary = _pinball_layout_from_active(active)
-	var counts: Dictionary = _pinball_geometry_counts(layout)
-	var scene: Dictionary = _read_dict(surface_state.get("slot_feature_scene", {}))
-	var music: Dictionary = _read_dict(scene.get("feature_music", {}))
-	var meter: Dictionary = _read_dict(active.get("pinball_launch_meter", {}))
-	if meter.is_empty():
-		meter = _read_dict(scene.get("launch_meter", {}))
-	var lane := str(active.get("selected_lane", "center"))
-	var launch_start: Vector2 = _pinball_launch_start(active, layout, lane)
-	var live_feature_active := _pinball_live_feature_active(active)
-	var feature_active := live_feature_active or _pinball_visual_replay_active(active, time_msec)
-	var positions: Array = []
-	if live_feature_active:
-		var trajectory: Array = _pinball_trajectory(active)
-		var last_live_msec := int(active.get("last_physics_real_msec", 0))
-		if (bool(active.get("pinball_replay_query", false)) or (last_live_msec > 0 and time_msec < last_live_msec)) and not trajectory.is_empty():
-			positions = _pinball_positions_at_time(trajectory, time_msec, true)
-		if positions.is_empty():
-			positions = _pinball_live_positions(active)
-	elif feature_active:
-		positions = _pinball_positions_at_time(_pinball_trajectory(active), time_msec)
-	if feature_active and int(active.get("active_ball_count", 0)) > 1 and positions.size() <= 1 and int(active.get("max_active_count", 0)) > 1:
-		positions = _pinball_multiball_fallback_positions(time_msec)
-	var manifest: Dictionary = {
-		"ball_count": positions.size(),
-		"bumper_count": int(counts.get("bumper", 0)),
-		"ramp_count": int(counts.get("ramp", 0)) + int(counts.get("orbit", 0)),
-		"lit_inserts": _pinball_lit_insert_count(active),
-		"dmd_active": true,
-		"transition_phase": _pinball_transition_phase(time_msec),
-		"pinball_layout": str(layout.get("id", active.get("mode", ""))),
-		"pinball_board_style": str(layout.get("board_style", "pinball")),
-		"pinball_board_archetype": str(layout.get("archetype", "")),
-		"pinball_board_title": str(layout.get("board_title", "")),
-		"pinball_ball_positions": _pinball_position_payloads(positions),
-		"pinball_active_ball_count": int(active.get("active_ball_count", positions.size())) if live_feature_active else 0,
-		"pinball_peg_count": int(counts.get("peg", 0)),
-		"pinball_trigger_count": int(counts.get("trigger", 0)),
-		"pinball_event_flash_count": _pinball_recent_event_ids(_pinball_events(active), _pinball_playback_time(time_msec), 0.24).size(),
-		"pinball_feature_music_id": str(music.get("cue_id", "")),
-		"pinball_guideline_active": _pinball_guideline_active(active),
-		"pinball_controls_mode": "in_play" if bool(active.get("launch_in_progress", false)) else "launch",
-		"pinball_launch_control_visible": not bool(active.get("launch_in_progress", false)),
-		"pinball_in_play_controls_visible": bool(active.get("launch_in_progress", false)),
-		"pinball_aim_lane": lane,
-		"pinball_launch_power": int(active.get("launch_power", 0)),
-		"pinball_sampled_power": int(meter.get("sampled_power", active.get("launch_power", 0))),
-		"pinball_power_rating": str(meter.get("rating", "")),
-		"pinball_power_meter_controlled": bool(meter.get("controlled", false)),
-		"pinball_launch_angle_degrees": int(active.get("launch_angle_degrees", 0)),
-		"pinball_launch_start_x": snappedf(launch_start.x, 0.001),
-		"pinball_launch_start_y": snappedf(launch_start.y, 0.001),
-		"pinball_aim_choice_index": _pinball_aim_choice_index(active),
-		"pinball_aim_choice_count": PINBALL_AIM_CHOICES,
-		"pinball_start_choice_index": _pinball_start_choice_index(active),
-		"pinball_start_choice_count": PINBALL_START_CHOICES,
-		"pinball_power_choice_index": _pinball_power_choice_index(active),
-		"pinball_power_choice_count": PINBALL_POWER_CHOICES,
-		"pinball_physics_tick_budget": int(active.get("physics_tick_budget", 0)),
-		"pinball_last_physics_real_msec": int(active.get("last_physics_real_msec", 0)),
-		"pinball_playback_speed": _pinball_playback_speed(),
-		"pinball_live_speed_multiplier": float(active.get("pinball_live_speed_multiplier", 2.0)),
-		"pinball_gravity_y": snappedf(_vector2_from_payload(layout.get("gravity", Vector2.ZERO), Vector2.ZERO).y, 0.001),
-		"pinball_combo_route": str(_read_dict(active.get("combo_state", {})).get("route_id", "")),
-		"pinball_combo_label": str(_read_dict(active.get("combo_state", {})).get("label", "")),
-		"pinball_combo_step": int(_read_dict(active.get("combo_state", {})).get("step", 0)),
-		"pinball_combo_multiplier": int(_read_dict(active.get("combo_state", {})).get("multiplier", 1)),
-		"pinball_multiplier": int(_read_dict(active.get("combo_state", {})).get("multiplier", 1)),
-		"pinball_jackpot_progress": int(_pinball_view(active).get("jackpot_progress", active.get("lit_jackpots", 0))),
-		"pinball_spawn_count": int(_read_dict(active.get("pinball_debug", {})).get("spawn_count", 0)),
-		"pinball_collision_count": int(_read_dict(active.get("pinball_debug", {})).get("collision_count", 0)),
-		"pinball_max_substeps": int(_read_dict(active.get("pinball_debug", {})).get("max_substeps", 0)),
-		"pinball_ball_save_count": int(_read_dict(active.get("pinball_debug", {})).get("ball_save_count", 0)),
-	}
-	return manifest
-
-
 func _pinball_view(active: Dictionary) -> Dictionary:
 	return _read_dict(active.get("pinball_view", {}))
 
@@ -1433,59 +1142,6 @@ func _pinball_layout_id(mode: String) -> String:
 			return "em_bumper_drop"
 
 
-func _pinball_geometry_counts(layout: Dictionary) -> Dictionary:
-	var counts: Dictionary = {
-		"bumper": 0,
-		"ramp": 0,
-		"orbit": 0,
-		"lane": 0,
-		"pocket": 0,
-		"slingshot": 0,
-		"flipper": 0,
-		"peg": 0,
-		"trigger": 0,
-		"launcher": 0,
-		"spawner": 0,
-		"teleporter": 0,
-		"multiplier": 0,
-		"gate": 0,
-		"target": 0,
-		"jackpot": 0,
-	}
-	for element_value in _read_array(layout.get("elements", [])):
-		var element: Dictionary = _read_dict(element_value)
-		var element_type := str(element.get("type", ""))
-		counts[element_type] = int(counts.get(element_type, 0)) + 1
-		if str(element.get("shape", "")) == "sensor_circle" or str(element.get("shape", "")) == "slot_rect":
-			counts["trigger"] = int(counts.get("trigger", 0)) + 1
-	return counts
-
-
-func _pinball_lit_insert_count(active: Dictionary) -> int:
-	var total := 0
-	var lit_state: Dictionary = _pinball_lit_state(active)
-	var lit: Dictionary = {}
-	var lit_value: Variant = lit_state.get("lit", {})
-	if typeof(lit_value) == TYPE_DICTIONARY:
-		lit = lit_value
-	for key_value in lit.keys():
-		if bool(lit.get(key_value, false)):
-			total += 1
-	var targets: Dictionary = {}
-	var targets_value: Variant = lit_state.get("targets", {})
-	if typeof(targets_value) == TYPE_DICTIONARY:
-		targets = targets_value
-	for target_key in targets.keys():
-		if bool(targets.get(target_key, false)):
-			total += 1
-	if bool(lit_state.get("video_super_jackpot_lit", false)):
-		total += 1
-	if bool(lit_state.get("video_multiball_ready", false)):
-		total += 1
-	total += maxi(0, int(lit_state.get("lane_locks", 0)))
-	return total
-
-
 func _pinball_lit_state(active: Dictionary) -> Dictionary:
 	var lit: Dictionary = _read_dict(_pinball_view(active).get("lit", {}))
 	var targets: Dictionary = {}
@@ -1499,12 +1155,6 @@ func _pinball_lit_state(active: Dictionary) -> Dictionary:
 		"video_multiball_ready": bool(active.get("video_multiball_ready", false)),
 		"lane_locks": int(active.get("lane_locks", 0)),
 	}
-
-
-func _pinball_transition_phase(time_msec: int) -> String:
-	if time_msec < 520:
-		return "push_in"
-	return "playback"
 
 
 func _pinball_camera_rect(rect: Rect2, time_msec: int) -> Rect2:
@@ -1694,19 +1344,6 @@ func _pinball_multiball_fallback_positions(time_msec: int) -> Array:
 		{"ball_index": 1, "position": Vector2(0.40 - sway, 0.72 + absf(sway) * 0.4), "time": phase},
 		{"ball_index": 2, "position": Vector2(0.58 + sway * 0.5, 0.72 - absf(sway) * 0.4), "time": phase},
 	]
-
-
-func _pinball_position_payloads(positions: Array) -> Array:
-	var payloads: Array = []
-	for position_value in positions:
-		var entry: Dictionary = _read_dict(position_value)
-		var position: Vector2 = _vector2_from_payload(entry.get("position", Vector2(0.5, 0.5)), Vector2(0.5, 0.5))
-		payloads.append({
-			"ball_index": int(entry.get("ball_index", 0)),
-			"x": snappedf(position.x, 0.0001),
-			"y": snappedf(position.y, 0.0001),
-		})
-	return payloads
 
 
 func _pinball_recent_event_ids(events: Array, playback_sec: float, window_sec: float) -> Dictionary:
@@ -2171,43 +1808,6 @@ func _draw_buffalo_feature(surface, rect: Rect2, state: Dictionary, definition: 
 		_draw_buffalo_free_games(surface, rect.grow(-8), state, definition, active, accent, light, trim, bucket, feature_msec, spin_msec)
 
 
-func _buffalo_feature_manifest(surface_state: Dictionary, time_msec: int, mode: String, board_payload: Dictionary = {}) -> Dictionary:
-	var active: Dictionary = _read_dict(surface_state.get("slot_active_bonus", {}))
-	var family := str(active.get("family", surface_state.get("slot_type_id", "")))
-	if family != "buffalo":
-		return {}
-	if active.is_empty() or (mode != "feature" and not bool(surface_state.get("slot_active_bonus_active", false))):
-		return {}
-	var locks: Array = _read_array(active.get("locks", []))
-	var meter: Dictionary = _buffalo_fill_meter(active)
-	var locked_cells := int(meter.get("locked", locks.size()))
-	var fill_ratio := clampf(float(meter.get("ratio", 0.0)), 0.0, 1.0)
-	var ladder: Dictionary = _read_dict(active.get("jackpot_ladder", {}))
-	if board_payload.is_empty():
-		board_payload = _buffalo_main_board_payload(surface_state, time_msec)
-	return {
-		"ladder_visible": _buffalo_ladder_visible(active),
-		"locked_cells": locked_cells,
-		"fill_meter": fill_ratio,
-		"trophy_pick_active": bool(active.get("trophy_pick_active", false)) or _array_read_size(active.get("trophy_reveals", [])) > 0,
-		"stampede_phase": _buffalo_stampede_phase(time_msec, active),
-		"topper_reaction": _buffalo_topper_reaction(surface_state),
-		"buffalo_coin_meter": _buffalo_collection_ratio(active),
-		"buffalo_coin_count": int(active.get("coins_collected", 0)),
-		"buffalo_coin_total": int(active.get("coin_total", 0)),
-		"buffalo_new_coin_count": _array_read_size(active.get("last_collected_coins", [])),
-		"buffalo_retrigger_grant": int(active.get("last_retrigger_grant", 0)),
-		"buffalo_coin_collect_total": int(active.get("coin_collect_total", 0)),
-		"buffalo_coin_reveal_count": _array_read_size(active.get("coin_reveals", [])),
-		"buffalo_coin_reveal_total": int(active.get("coin_reveal_total", active.get("coin_collect_total", 0))),
-		"buffalo_ladder_tiers": _array_read_size(ladder.get("tiers", [])),
-		"buffalo_trophy_reveals": _array_read_size(active.get("trophy_reveals", [])),
-		"buffalo_main_board_visible_lock_count": int(board_payload.get("visible_lock_count", 0)),
-		"buffalo_main_board_pending_lock_count": int(board_payload.get("pending_lock_count", 0)),
-		"buffalo_main_board_recent_lock_count": int(board_payload.get("recent_lock_count", 0)),
-	}
-
-
 func _draw_buffalo_stampede(surface, rect: Rect2, phase: String, accent: Color, trim: Color) -> void:
 	var dust_alpha := 0.10
 	if phase == "transition":
@@ -2505,26 +2105,6 @@ func _buffalo_stampede_phase(time_msec: int, active: Dictionary) -> String:
 	return "play"
 
 
-func _buffalo_fill_meter(active: Dictionary) -> Dictionary:
-	var meter: Dictionary = _read_dict(active.get("fill_meter", {}))
-	if not meter.is_empty():
-		return meter
-	var locks: Array = _read_array(active.get("locks", []))
-	var max_cells := maxi(1, int(active.get("max_cells", maxi(1, locks.size()))))
-	return {
-		"locked": locks.size(),
-		"max": max_cells,
-		"ratio": float(locks.size()) / float(max_cells),
-	}
-
-
-func _buffalo_ladder_visible(active: Dictionary) -> bool:
-	if str(active.get("mode", "")) == "hold_and_spin" or str(active.get("mode", "")) == "wheel":
-		return true
-	var ladder: Dictionary = _read_dict(active.get("jackpot_ladder", {}))
-	return bool(ladder.get("visible", false))
-
-
 func _buffalo_collection_ratio(active: Dictionary) -> float:
 	var meter: Dictionary = _read_dict(active.get("collection_meter", {}))
 	var value := maxi(0, int(meter.get("cycle", meter.get("value", active.get("coins_since_retrigger", 0)))))
@@ -2809,17 +2389,6 @@ func _symbol_label(symbol: String) -> String:
 	symbol_label_cache[symbol] = label
 	_trim_cache(symbol_label_cache, MAX_SYMBOL_LABEL_CACHE)
 	return label
-
-
-func cache_snapshot() -> Dictionary:
-	return {
-		"background_texture_cache_size": background_textures.size(),
-		"background_texture_cache_cap": MAX_BACKGROUND_TEXTURE_CACHE,
-		"symbol_metadata_cache_size": symbol_draw_metadata_cache.size(),
-		"symbol_metadata_cache_cap": MAX_SYMBOL_METADATA_CACHE,
-		"symbol_label_cache_size": symbol_label_cache.size(),
-		"symbol_label_cache_cap": MAX_SYMBOL_LABEL_CACHE,
-	}
 
 
 func _trim_cache(cache: Dictionary, cap: int) -> void:

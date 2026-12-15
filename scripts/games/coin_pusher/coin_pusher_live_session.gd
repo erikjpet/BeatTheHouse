@@ -710,10 +710,6 @@ static func _presentation_body_views(simulation: Dictionary) -> Array:
 	return views
 
 
-static func presentation_body_views_for_test(simulation: Dictionary) -> Array:
-	return _presentation_body_views(simulation)
-
-
 static func _presentation_feature_count(views: Array) -> int:
 	var count := 0
 	for body_value in views:

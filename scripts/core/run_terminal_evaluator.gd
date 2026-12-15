@@ -291,7 +291,7 @@ static func _has_merchant_sale_recovery(run_state: RunState, library: ContentLib
 		var definition := library.item(str(entry))
 		if definition.is_empty():
 			continue
-		if bool(definition.get("sellable", false)) and _item_sale_price(definition) > 0:
+		if bool(definition.get("sellable", false)) and ContentLibrary.item_sale_price(definition) > 0:
 			return true
 	return false
 
@@ -355,11 +355,3 @@ static func _environment_has_shopkeeper(environment: Dictionary, library: Conten
 		return false
 	var archetype := library.environment_archetype(str(environment.get("archetype_id", "")))
 	return not JsonCoerceScript._string_array(archetype.get("item_pool", [])).is_empty()
-
-
-static func _item_sale_price(item_definition: Dictionary) -> int:
-	if item_definition.has("sale_price"):
-		return maxi(0, int(item_definition.get("sale_price", 0)))
-	var price_min := int(item_definition.get("price_min", 0))
-	var price_max := int(item_definition.get("price_max", price_min))
-	return maxi(0, int(round(float(price_min + price_max) * 0.25)))

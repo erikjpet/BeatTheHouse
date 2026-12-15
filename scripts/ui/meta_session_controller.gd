@@ -23,7 +23,6 @@ const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const MetaCollectionViewModelScript := preload("res://scripts/ui/meta_collection_view_model.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 
@@ -135,85 +134,6 @@ func unopened_bag_rows(limit: int = -1) -> Array:
 				"polarity": "positive",
 				"tooltip": "%s collection tier" % tier.capitalize(),
 			}],
-		})
-	return rows
-
-
-func owned_item_rows() -> Array:
-	var rows: Array = []
-	if meta_collection_service == null:
-		return rows
-	var resolver: Variant = _collection_resolver()
-	var packed_ids := meta_collection_service.carried_instance_ids()
-	for instance_value in meta_collection_service.owned_instances():
-		if typeof(instance_value) != TYPE_DICTIONARY:
-			continue
-		var instance: Dictionary = instance_value
-		var itemdef_id := int(instance.get("itemdef_id", -1))
-		var definition: Dictionary = resolver.item_definition(itemdef_id)
-		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", "")))
-		var run_item: Dictionary = resolver.resolve_run_item(instance)
-		var meta: Dictionary = JsonCoerceScript._copy_dict(run_item.get("meta_collection", {}))
-		var item_class := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
-		var collection_name := str(collection.get("display_name", "Collection"))
-		var float_summary := MetaCollectionViewModelScript._float_summary(instance)
-		if item_class == CollectionItemResolverScript.ITEM_CLASS_PLAYERS_CARD:
-			var stamp := JsonCoerceScript._copy_dict(instance.get("instance_data", {}))
-			collection_name = "Grand Casino Rewards"
-			float_summary = "Critical · Score %d · Day %d · %s" % [int(stamp.get("final_score", 0)), int(stamp.get("days_survived", 1)), str(stamp.get("seed", ""))]
-		elif item_class == CollectionItemResolverScript.ITEM_CLASS_CHIP_STACK:
-			var quote: Dictionary = meta_collection_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_ITEM, int(instance.get("instance_id", 0)))
-			collection_name = "Grand Casino Rewards"
-			float_summary = "%d chips face value · Sal offers %d gold" % [maxi(0, int(instance.get("face_value", 0))), maxi(0, int(quote.get("price", 0)))]
-		rows.append({
-			"instance_id": int(instance.get("instance_id", 0)),
-			"itemdef_id": itemdef_id,
-			"display_name": str(definition.get("display_name", "Collection Item")),
-			"collection_display_name": collection_name,
-			"tier": str(definition.get("tier", "")),
-			"condition_band": str(meta.get("condition_band", "")),
-			"float_summary": float_summary,
-			"packed": packed_ids.has(int(instance.get("instance_id", 0))),
-			"packable": bool(definition.get("loadout_eligible", true)),
-		})
-	return rows
-
-
-func sale_rows() -> Array:
-	var rows: Array = []
-	if meta_collection_service == null:
-		return rows
-	for item_row_value in owned_item_rows():
-		var item_row := JsonCoerceScript._copy_dict(item_row_value)
-		var instance_id := int(item_row.get("instance_id", 0))
-		var quote: Dictionary = meta_collection_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_ITEM, instance_id)
-		if not bool(quote.get("ok", false)):
-			continue
-		rows.append({
-			"kind": MetaCollectionServiceScript.SALE_KIND_ITEM,
-			"instance_id": instance_id,
-			"display_name": str(item_row.get("display_name", "Collection Item")),
-			"detail": "%s. %s" % [str(item_row.get("collection_display_name", "Collection")), str(item_row.get("float_summary", ""))],
-			"price": int(quote.get("price", 0)),
-		})
-	var resolver: Variant = _collection_resolver()
-	for bag_value in meta_collection_service.unopened_bags():
-		if typeof(bag_value) != TYPE_DICTIONARY:
-			continue
-		var bag: Dictionary = bag_value
-		var bagdef_id := int(bag.get("bagdef_id", -1))
-		var definition: Dictionary = resolver.bag_definition(bagdef_id)
-		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", "")))
-		var instance_id := int(bag.get("instance_id", 0))
-		var quote: Dictionary = meta_collection_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_BAG, instance_id)
-		if not bool(quote.get("ok", false)):
-			continue
-		rows.append({
-			"kind": MetaCollectionServiceScript.SALE_KIND_BAG,
-			"instance_id": instance_id,
-			"display_name": str(quote.display_name),
-			"detail": str(bag.get("contents", "%s unopened bag." % str(collection.get("display_name", "Collection")))),
-			"price": int(quote.get("price", 0)),
 		})
 	return rows
 

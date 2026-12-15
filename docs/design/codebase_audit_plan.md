@@ -27,6 +27,20 @@ The first cleanup removed 50 net tracked files and 267.1 MiB of tracked file con
 
 Scratch cabinets, Sal, the vendor and the collection now use the same seeded ticket generator. Existing ticket saves keep their representation. The Bar artist handoff lives in one editable ZIP under `branding/artist-handoffs/`. The runtime Bar still loads its authored game assets. Local Windows and Web exports both exclude the retired art, handoff files and Coin Pusher diagnostic. The Web pack went from 178,973,904 bytes to 173,771,380 bytes. The comparison uses the served baseline and a local export that also omits the release-generated build manifest.
 
+### Second cleanup and media custody
+
+The second pass started at `8cbb05d0b` and reviewed the core, game and UI script trees, both scenes, asset and data references, native registration, build tools and promotional packages. Runtime searches included string lookups, generated paths, callbacks and save readers. A tool or asset can still be needed to produce a release even when gameplay never opens it.
+
+| Area | Finding and disposition |
+| --- | --- |
+| Core | Room and scenario overrides now share one recursive merge, and shop and end-of-run sales share one price calculation. The current Crew writer and the older save reader remain. The retired Crew writer and obsolete cache counters were removed. |
+| Games and UI | Removed retired rendering probes, unused public adapters and their private helpers. Coin Pusher still calls the hardware projection used for cabinet entry. Room, placement and game animations retain their scheduled frames. The city importer, active developer tools and both game scenes remain. |
+| Art | The live Punchline table replaced three older vendor textures. The hinged binder replaced the old album image with cloth and stock layers. These four files were removed. Three original video-poker reference images moved to the [artist handoff](../../branding/artist-handoffs/video-poker/) so they remain available outside player exports. |
+| Promotional material | The [package index](../../branding/content-packages/README.md) lists C00 Official Trailer, C01 Ticket Shelf, and review drafts C02 Cheating and C03 Bar Art. The four manifests verify 212 files. Several channel videos are byte-identical, but the posting copy, offline review pages and downloadable packages expect those filenames. Keep the channel deliverables together. |
+| Legacy trailer | Erik chose to keep all three finished 0.5 videos in the [trailer directory](../../branding/trailer/). The 1080p cut, vertical cut and WebM loop remain directly available alongside the title cards. |
+
+### Original inventory
+
 Counts include all 1,688 tracked files, obtained with `git ls-tree -r -l 25096717e`. Sizes are rounded sums of blob lengths by path in MiB. They measure source contents, independent of Git compression, installed copies or exported size.
 
 | Area | Files | MiB | Target ownership and first check |
