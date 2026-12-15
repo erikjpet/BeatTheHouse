@@ -279,9 +279,10 @@ func _search_audit(view: Dictionary, archetype: String) -> String:
 
 
 func _earn_access(view: Dictionary, archetype: String) -> String:
-	var visiting_punchline_with_contacts := archetype == "small_underground_casino" and _earned_standing() >= 60 \
-		and next_planning_window == CAMERA_WINDOWS_FOR_PLANNING
-	if _ready_to_plan() or visiting_punchline_with_contacts:
+	var standing := _earned_standing()
+	var try_recruiting_before_more_jobs := bishop_recruited and next_planning_window == CAMERA_WINDOWS_FOR_PLANNING \
+		and (standing >= 72 or (archetype == "small_underground_casino" and standing >= 60))
+	if _ready_to_plan() or try_recruiting_before_more_jobs:
 		stage = Stage.PLAN
 		return _plan_command(view, archetype)
 	if archetype not in ["grand_casino", "grand_casino_cage"]:
@@ -761,6 +762,7 @@ func _cancel_camera_window(view: Dictionary) -> String:
 		camera_abandon_popup_attempted = true
 		return package
 	camera_abandoning = false
+	camera_window_start_cash = -1
 	last_hold_cash = -1
 	stage = Stage.ACCESS
 	return "wait 16"
@@ -781,6 +783,8 @@ func _grand_room(view: Dictionary, room: String, label: String) -> String:
 	if signature != grand_door_signature:
 		grand_door_signature = signature
 		grand_door_attempts = 0
+	if command.begins_with("click_action room ") and grand_door_attempts >= 6 and _request_room_recovery():
+		return "wait 16"
 	if command.begins_with("click_action room ") and grand_door_attempts in [2, 3, 5]:
 		grand_door_attempts += 1
 		return "click_blank_room" if grand_door_attempts == 4 else "key Enter"
@@ -803,6 +807,7 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 	if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
 		failed_camera_windows += 1
 		camera_abandoning = false
+		camera_window_start_cash = -1
 		last_hold_cash = -1
 		stage = Stage.ACCESS
 	var held_sightline := command == OpeningPolicy.button(view, ["Hold Sightline"])

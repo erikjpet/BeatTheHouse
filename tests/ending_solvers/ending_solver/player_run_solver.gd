@@ -31,6 +31,7 @@ var startup_grace_frames := 0
 var ordinary_round_in_progress := false
 var result_recovery := ResultRecovery.NONE
 var result_recovery_polls := 0
+var result_recovery_requested := false
 
 
 func _boot() -> void:
@@ -194,7 +195,7 @@ func _result_recovery_command(view: Dictionary) -> String:
 			_ending_room_recovered()
 		return ""
 	if result_recovery == ResultRecovery.WATCH_RESULT:
-		if screen_id != "RESULT" or _has_room_controls(view):
+		if not result_recovery_requested and (screen_id != "RESULT" or _has_room_controls(view)):
 			if screen_id in ["ENVIRONMENT", "RESULT"] or not view.get("game", {}).is_empty():
 				result_recovery = ResultRecovery.NONE
 			return ""
@@ -234,6 +235,15 @@ func _record_result_recovery_input(command: String, view: Dictionary) -> void:
 		result_recovery = ResultRecovery.LOAD_SENT
 		if not requested_route.is_empty():
 			route_signature.append("room_recovery:resume_slot")
+
+
+func _request_room_recovery() -> bool:
+	if result_recovery not in [ResultRecovery.NONE, ResultRecovery.WATCH_RESULT] or result_recovery_requested:
+		return false
+	result_recovery = ResultRecovery.WATCH_RESULT
+	result_recovery_requested = true
+	result_recovery_polls = 0
+	return true
 
 
 func _ending_room_recovered() -> void:
