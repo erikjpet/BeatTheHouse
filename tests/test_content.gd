@@ -254,10 +254,15 @@ func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]
 		var luck_before := run.baseline_luck
 		var result := event.resolve(run, run.current_environment, gain[3])
 		var deltas: Dictionary = result.get("deltas", {})
+		# At zero Heat the game reports the floored change and retains the authored delta.
+		var authored_heat := int(deltas.get("base_suspicion_delta", deltas.get("suspicion_delta", 0)))
 		if not result.get("ok", false) or not run.carries_item(gain[4]) \
 				or run.baseline_luck != luck_before + 1 or run.bankroll != cash_before + gain[5] \
-				or int(deltas.get("baseline_luck_delta", 0)) != 1 or int(deltas.get("suspicion_delta", 0)) != gain[6]:
-			failures.append("Souvenir scene %s did not grant the item, luck, and authored costs: %s" % [gain[1], result.get("message", "")])
+				or int(deltas.get("baseline_luck_delta", 0)) != 1 or authored_heat != gain[6]:
+			failures.append("Souvenir scene %s: %s (cash %+d, luck %+d, authored Heat %+d, carried %s)." % [
+				gain[1], result.get("message", ""), run.bankroll - cash_before, run.baseline_luck - luck_before,
+				authored_heat, run.carries_item(gain[4]),
+			])
 			return
 		var repeated := event.resolve(run, run.current_environment, gain[3])
 		if repeated.get("ok", false) or run.baseline_luck != luck_before + 1:
