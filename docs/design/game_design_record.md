@@ -2,7 +2,7 @@
 
 **December 15, 2026 · Product owner: Erik**
 
-This record describes the game a player can reach in the Windows and Web source for version 0.6.2. It began with [the original audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f) and includes subsequent changes to room entry and live Craps. The [feature assessment](feature_completeness.md) records which player paths have been exercised and which still need work. Update the affected rule here when it changes.
+This record describes the game a player can reach in the Windows and Web source for version 0.6.2. It began with [the original audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f) and includes subsequent changes to room entry, live Craps, Luke’s Dive Bar and alternate item icons through [main at 6c56a9245](https://github.com/erikjpet/BeatTheHouse/commit/6c56a924510955f5e3a4c84458c8908b7e6346a9). The [feature assessment](feature_completeness.md) records which player paths have been exercised and which still need work. Update the affected rule here when it changes.
 
 ## The run
 
@@ -44,13 +44,25 @@ Numbers betting belongs to the bookmaker event. Mags’ rig is a no-stakes pract
 
 | Venue or unlock | Authored availability before challenge and scenario overrides |
 | --- | --- |
-| Gas Station Casino, Bar, Jazz Club | Gas requires Scratch Tickets and Pull Tabs. When both optional cabinets occupy the floor, the Scratch Tickets rack stays visible and Nell sells Pull Tabs at her counter. The Bar and Jazz Club also require Pull Tabs. Other Bar slots draw from its pool, which includes Bar Dice, Slots and Coin Pusher. |
+| Gas Station Casino, Bar, Jazz Club | Gas requires Scratch Tickets and Pull Tabs. When both optional cabinets occupy the floor, the Scratch Tickets rack stays visible and Nell sells Pull Tabs at her counter. The Bar and Jazz Club also require Pull Tabs. Other Bar slots draw from its pool, which includes Bar Dice, Slots and Coin Pusher. Luke’s Dive Bar also has its own playable 8-ball table. |
 | Kitty Cat Lounge, Delta Queen | The Lounge requires Roulette and Bar Dice. The Queen requires Blackjack and Roulette. Extra cabinets can vary by seed. |
 | Grand Main Floor, High-Limit Room | The Main Floor requires Slots, Video Poker, Coin Pusher, Blackjack and Craps. High-Limit requires Blackjack, Baccarat, Roulette, Craps and Coin Pusher. The door accepts Silver access or the default $60 cash buy-in. During Rourke’s active summoning, the encounter controls the doors. |
 | Corner Store, Beach, Sal’s Pawn Shop | Each has one seeded cabinet slot that can draw Slots, Video Poker, Coin Pusher or Claw. A QA visit to one seed cannot establish all four cabinets. |
 | The Punchline, Back Alley | The Crew Back Room requires Back-Room Hold’em. The hidden casino door requires current Made standing or a Rook escort. Street Craps belongs to an alley scenario. The default alley game pool is empty. |
 
 The venue catalog distinguishes required games from candidates for a seeded slot. Use the venue, seed, challenge and unlock state when recording a normal-play observation. [Room and layer definitions](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/data/environments/archetypes.json)
+
+### Luke’s Dive Bar and 8-ball
+
+Pool is a room activity separate from the twelve registered simulations. In ordinary Bar play, select the pool table or a visiting challenger in the panorama. Select again or press the confirm key once the table is focused to open the close-up. Mouse and touch both support shooting gestures. Free play is available at the table with no stake. [Room entry](../../scripts/ui/pixel_scene_canvas.gd) · [Table controls](../../scripts/ui/bar_pool_view.gd)
+
+| Mode | Rules and stakes |
+| --- | --- |
+| Head-to-head 8-ball | The break leaves the table open and respots a pocketed 8. After the break, the first legal pot assigns solids and stripes. Clear your group before pocketing the 8 in any pocket. A scratch, illegal first contact or failure to pocket a ball or reach a rail after contact gives the other side ball in hand. An early or fouled 8 loses the rack. |
+| Ordinary cash match | Red or Mae offers a rack on roughly two in five seeded visits outside Pool Night. Opening quotes are $10, $15 or $20. Negotiate in $5 steps, from a $5 minimum up to the regular’s limit. Accepting debits your stake once. A win pays the two-stake pot, a loss consumes your stake, and departing the venue during an active rack forfeits it. A settled match can lead to a rematch. |
+| Pool Night | A weighted Bar scenario brings Mara’s invitation and free sign-up at the table. Beat Dot in the semifinal and then Red or Mae in the final. The bracket is single-elimination and belongs to that venue opening. Winning awards the Champ Trophy once for a run that does not already carry it. Carrying the trophy adds ten percentage points to ticket-machine restock chance from the award onward. |
+
+Paid racks and bracket rounds checkpoint their phase and table state, including a stroke in motion. Reopening the table can restore that checkpoint. The scripted pool check seeds Bar rooms and finishing shots and exercises restored settlement through a serialized RunState. It also checks the free bracket, cash buy-in, pot, rematch, departure forfeiture and trophy restock. The canvas check exercises room focus and pointer/touch gestures. These cases leave fresh-run scenario discovery, an exported browser refresh during pool, and physical touchscreen usability open. [8-ball rules](../../scripts/ui/bar_pool_match.gd) · [Cash matches](../../scripts/core/bar_pool_wager.gd) · [Bracket](../../scripts/core/bar_pool_night.gd) · [Pool checks](../../tests/test_pool_night.gd) · [Canvas and input](../../tests/test_liveness.gd)
 
 ### What the game checks establish
 
@@ -80,9 +92,13 @@ The twelve-game room check uses real fixture activation, including Nell’s atta
 | Presentation and audio | Idle animation continues with a stationary pointer, including in placement mode. Reduced motion and muted audio must leave actions and results understandable. Authored stems, adaptive music, table cues and physical opening sounds serve distinct roles. The voice guide distinguishes house hospitality from street dialogue. | `game_surface_canvas.gd`, `pixel_scene_canvas.gd`, `procedural_music_player.gd`, `sfx_player.gd`, `data/audio/music_manifest.json`. Some tracks carry delivery-fixture names. Confirm selection and delivery per platform before assigning them to an archive. |
 | External platform services | A local adapter returns a daily ID and accepts calls for future score and achievement integrations. Score responses carry `submitted: false` and achievement responses carry `unlocked: false`. An online leaderboard or Steam unlock would require a separate product decision and implementation. | `platform_services.gd`. This is an intentional placeholder with a defined return contract. The local Daily Challenge and local career records already work independently. |
 
+### Item icon art
+
+Settings → Developer → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
+
 ### Content covered by this edition
 
-The pinned production catalogs contain 18 environment archetypes, 12 games, 89 items, 17 content groups, 159 events, 18 services, five lenders, 12 route templates, eight challenge definitions, 32 dialogue definitions, 45 character identities, three character pools and 66 lessons. The scenario catalog contains 55 entries across 12 venue keys. A venue can have multiple rooms or placement contexts. An authored row establishes the inventory to review. Normal-play reachability, complete dialogue, effective item modifiers and platform behavior each need their own evidence. [Production data](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/data)
+The original pinned catalogs contain 18 environment archetypes, 12 games, 89 items, 17 content groups, 159 events, 18 services, five lenders, 12 route templates, eight challenge definitions, 32 dialogue definitions, 45 character identities, three character pools and 66 lessons. Pool Night adds a fixture-driven scenario, Mara’s invitation and the Champ Trophy, bringing those catalogs to 56 scenarios across 12 venue keys, 33 dialogues and 90 items. The sequence rollout retains 55 sequence-driven scenarios. A venue can have multiple rooms or placement contexts. An authored row establishes the inventory to review. Normal-play reachability, complete dialogue, effective item modifiers and platform behavior each need their own evidence. [Production data](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/data)
 
 ### Room briefs and human review
 
@@ -91,13 +107,13 @@ The archived artist package contains 20 individual briefs. The branch that creat
 | Rooms reviewed | Revision check before approving the art |
 | --- | --- |
 | Gas Station Casino, Corner Store, Back Alley, Motel Lobby | Keep Nell’s counter interaction and the Scratch Tickets rack available under cabinet variation. The Corner Store needs space for the new cabinet pool. Preserve the alley scenario lane and the Motel counter’s planted floor contact. |
-| Bar, Sal’s Pawn Shop, Jazz Club | Keep the pool and card silhouettes separate from interactive fixtures. Sal now needs readable gallery and vending fixtures. The Jazz Club stage leaves room for runtime performers and counter actions. |
+| Bar, Sal’s Pawn Shop, Jazz Club | Keep Luke’s live pool table and its interaction area clear of decorative card silhouettes and nearby fixtures. Sal now needs readable gallery and vending fixtures. The Jazz Club stage leaves room for runtime performers and counter actions. |
 | Punchline Comedy Club, Hidden Casino, Crew Back Room | Keep the public side door inconspicuous, leave distinct hidden-casino approaches, and give the planning table, Hold’em, number slips and no-stakes rig their own usable positions. |
 | Kitty Cat Lounge, Delta Queen, Beach | Protect Roulette and Bar Dice access around the champagne bar. Add the Queen’s moved ceremony rope to the placement review and leave its gangway open. Keep the Beach cabinet/stall readable without filling the shoreline with casino scenery. |
 | Grand Main, High-Limit, Back Room, Cage | Keep the Main Floor’s fixed machines and delegation carts including their cleared lane. High-Limit needs table positions for its five games. The Back Room needs clear interrogation and duel staging. Leave the Cage gift case, ATM, card review and return door readable in the same room. |
 | Private Motel Room, Apartment, House | Ground furniture, keep storage and ticket surfaces usable, and make the House exit identifiable while a close-up is open. |
 
-The current TODO records 16 awaiting review without naming them individually. The November room briefs target 900 × 430 backgrounds. The December Bar handoff uses 1800 × 860 and a separate counter. Luke’s 1935 × 720 layered Dive Bar example accompanies a reusable template. Artists should use the dimensions and layer contract attached to their assigned handoff. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
+The current TODO records 16 awaiting review without naming them individually. The November room briefs target 900 × 430 backgrounds. The December Bar handoff uses 1800 × 860 and a separate counter. Luke’s 1935 × 720 layered Dive Bar is integrated as the playable Bar panorama and also accompanies a reusable template. Artists should use the dimensions and layer contract attached to their assigned handoff. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
 
 ## Decisions still open
 
@@ -105,7 +121,7 @@ The current TODO records 16 awaiting review without naming them individually. Th
 | --- | --- | --- |
 | Erik · items and balance | Resolve the advertised item discrepancies in the Bugs section, decide the effects for Lucky Penny and Ledger Pencil and the fate of Bumper Battery’s unused boost. Decide how a Home collectible pair of Cooler’s Cufflinks breaks and whether that same instance can be repaired. | A change can alter odds, luck, observation, home loadouts and the economics of a whole run. Verify the selected behavior and its description together. |
 | Erik · Crew | Decide whether to restore The Whale Game and the full trust climb, and whether to shorten The Count. The tracked example took 389 actions against a 150–350 design target. | Determines which heist phases should be reachable and the amount of preparation a player must undertake. |
-| Erik and art lead · rooms | Set the scenario polish scope and decide when layered art enters the main game. Track the 20-room art pass, 12 doorway assets and placement review against the delivered art. | Changes silhouette, routes through the room, visible blockers, actor movement and available object positions. |
+| Erik and art lead · rooms | Set the remaining scenario polish scope and decide which layered rooms follow Luke’s integrated Dive Bar. Track the 20-room art pass, 12 doorway assets and placement review against the delivered art. | Changes silhouette, routes through the room, visible blockers, actor movement and available object positions. |
 | Erik · future content | The Jackpot Job, Lights Out, High-Limit Invitational, an in-game Daily leaderboard and Act 2 are deferred. Steam Inventory, online scores/achievements, signed mobile builds, rebinding, translations, additional save slots and collection sorting are outside the current refinement pass. | Keep the visible promise of each menu, ending, inventory screen and release description consistent with playable scope. |
 | Design and playtest · player comprehension | Observe a first-time player in Rourke’s encounter on narrow touch with reduced motion and muted audio. Repeat the existing House room-reading exercise with humans. | Five prior agent players moved the bag and left the room, but none confidently identified an inspect-only object or predicted the Night Bus exit. Their findings identify where to observe people. |
 
