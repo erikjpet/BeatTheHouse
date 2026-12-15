@@ -10938,7 +10938,9 @@ func _travel_destination_preparation_is_current() -> bool:
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
-	return _travel_destination_preparation_is_current() and bool(travel_destination_preparation.get("ready", false))
+	return not _travel_destination_preparation_is_current() \
+		or not bool(travel_destination_preparation.get("requested", false)) \
+		or bool(travel_destination_preparation.get("ready", false))
 
 
 func _advance_travel_destination_preparation(drain: bool = false) -> void:
