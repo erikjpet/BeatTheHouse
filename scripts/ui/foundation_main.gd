@@ -376,7 +376,6 @@ var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
 var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
-var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
 var _blackjack_surface_opened := false
 var _abandoned_cabinet_art_paths: Array[String] = []
@@ -1471,12 +1470,10 @@ func _start_next_script_prewarm_worker() -> void:
 		return
 	script_prewarm_active_path = script_path
 	script_prewarm_thread = Thread.new()
-	var start_error: Error = ERR_CANT_CREATE
-	if not (not PersistencePathsScript.distribution_build() and script_prewarm_force_start_error_for_test):
-		start_error = script_prewarm_thread.start(
-			Callable(self, "_load_script_prewarm_path_on_worker").bind(script_path),
-			Thread.PRIORITY_LOW
-		)
+	var start_error := script_prewarm_thread.start(
+		Callable(self, "_load_script_prewarm_path_on_worker").bind(script_path),
+		Thread.PRIORITY_LOW
+	)
 	if start_error == OK:
 		return
 	script_prewarm_thread = null

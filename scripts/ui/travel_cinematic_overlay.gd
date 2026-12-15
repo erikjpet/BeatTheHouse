@@ -17,7 +17,6 @@ const INK := Color("#060912")
 const CYAN := Color("#58e9df")
 const PAPER := Color("#f6edcc")
 
-var force_missing_art_for_test := false
 var focus_scope: RefCounted
 var completion_ready: Callable
 var active := false
@@ -345,7 +344,7 @@ func departure_pending() -> bool:
 
 
 func _load_art(path: String) -> Texture2D:
-	if force_missing_art_for_test or path.is_empty():
+	if path.is_empty():
 		return null
 	if _departure_art.has(path):
 		return _departure_art[path] as Texture2D
