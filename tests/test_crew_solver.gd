@@ -43,6 +43,10 @@ func _boot() -> void:
 		push_error("Fund the visible Planning Table fare and preserve cash for the live rounds.")
 		quit(1)
 		return
+	if not _check_return_with_funded_bankroll():
+		push_error("A funded Crew return should open the map without reopening a loan it would decline.")
+		quit(1)
+		return
 	quit(0)
 
 
@@ -141,3 +145,15 @@ func _check_planning_reserve() -> bool:
 		return false
 	hud["bankroll"] = 160
 	return _fund_planning_trip(view, "grand_casino_cage").is_empty()
+
+
+func _check_return_with_funded_bankroll() -> bool:
+	camera_return_cost = 125
+	var view := {
+		"status_hud": {"bankroll_rendered": true, "bankroll": 104},
+		"clickable": {"canvas_objects": [
+			{"semantic_id": "lender:motel_friend", "enabled": true, "rendered": true},
+			{"semantic_id": "travel:leave", "enabled": true, "rendered": true},
+		]},
+	}
+	return _earn_access(view, "motel") == "click_object travel:leave"

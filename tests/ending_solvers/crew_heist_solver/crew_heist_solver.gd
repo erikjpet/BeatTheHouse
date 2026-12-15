@@ -266,7 +266,7 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 			if not recruit.is_empty():
 				return recruit
 		if not bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
-			var funding := opening.recover_cash(view, maxi(FIRST_CAMERA_RESERVE, camera_return_cost))
+			var funding := opening.recover_cash(view, FIRST_CAMERA_RESERVE)
 			if not funding.is_empty():
 				return funding
 		return _travel(view, "grand_casino")
