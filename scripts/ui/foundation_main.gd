@@ -806,6 +806,7 @@ var world_route_path_query: Dictionary = {}
 var world_route_cache: Dictionary = {}
 var world_map_snapshot_cache_key: String = ""
 var world_map_snapshot_cache: Dictionary = {}
+var world_map_layout_snapshot: Dictionary = {}
 var _world_map_topology_key := ""
 var _world_map_topology_snapshot: Dictionary = {}
 var _travel_availability_memo: Dictionary = {}
@@ -26611,6 +26612,7 @@ func _refresh_world_map_overlay() -> void:
 		selected_travel_label = ""
 		world_map_snapshot_cache_key = ""
 		snapshot = _world_map_snapshot()
+	world_map_layout_snapshot = snapshot
 	_sync_city_destinations(snapshot)
 	city_view_menu.visible = snapshot.has("city_seed") and world_map_nodes_layer.has_method("adjust_view")
 	city_overview_button.visible = city_view_menu.visible
@@ -26643,9 +26645,10 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
 	_ensure_world_map_overlay_controller()
-	var snapshot := _world_map_snapshot()
-	world_map_overlay_controller.sync_node_buttons(snapshot)
-	_position_world_map_detail_popup(snapshot)
+	# Camera motion changes positions, while the normal overlay refresh owns the
+	# destination list, route quotes and room-dependent details.
+	world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
+	_position_world_map_detail_popup(world_map_layout_snapshot)
 	_refresh_world_map_focus_scope()
 	_sync_coach_world_map_anchor_geometry()
 
@@ -26811,9 +26814,13 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 		return
 	_ensure_world_map_overlay_controller()
 	_sync_world_map_overlay_controller_from_host()
+	var previous_selection := selected_world_map_node_id
 	if world_map_overlay_controller.handle_holder_gui_input(event):
 		_sync_world_map_overlay_controller_to_host()
-		_refresh_world_map_overlay()
+		if previous_selection != selected_world_map_node_id:
+			_refresh_world_map_overlay()
+		else:
+			_request_world_map_button_relayout()
 		accept_event()
 
 

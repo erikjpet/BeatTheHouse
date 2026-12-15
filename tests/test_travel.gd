@@ -906,9 +906,18 @@ func _check_roadside_map_scout(app) -> String:
 		return "Zooming out changed the night palette."
 	# At the widest view the player can still pan to a stop. Another outward
 	# wheel notch must leave their inspection there.
+	var controller = app.world_map_overlay_controller
+	var layout_size: Vector2 = controller.button_layout_size
+	var menu_items: int = app.city_destinations_menu.get_popup().item_count
 	city.begin_navigation_drag(city.size * 0.5)
-	city.update_navigation_drag(city.size * 0.45)
+	var drag := InputEventMouseMotion.new()
+	drag.position = city.size * 0.45
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	app._on_world_map_holder_gui_input(drag)
 	city.end_navigation_drag()
+	await process_frame
+	if controller.button_layout_size != layout_size or app.city_destinations_menu.get_popup().item_count != menu_items:
+		return "Panning the map changed the destination controls."
 	var inspected: Vector3 = city.center
 	city.zoom_map(-1)
 	city._settle_camera()

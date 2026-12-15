@@ -117,7 +117,7 @@ func sync_canvas_snapshot(snapshot: Dictionary, snapshot_key: String) -> void:
 		canvas_snapshot_key = snapshot_key
 
 
-func sync_node_buttons(snapshot: Dictionary) -> void:
+func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> void:
 	if nodes_layer == null:
 		return
 	_ensure_node_button_pool()
@@ -129,7 +129,7 @@ func sync_node_buttons(snapshot: Dictionary) -> void:
 		button_ids = node_ids.duplicate()
 		button_layout_size = layer_size
 	else:
-		_position_node_buttons(snapshot)
+		_position_node_buttons(snapshot, not positions_only)
 	_refresh_spatial_focus_neighbors()
 
 
@@ -153,7 +153,8 @@ func clear_node_buttons() -> void:
 
 func node_ids(snapshot: Dictionary) -> Array:
 	var ids: Array = []
-	for node_value in JsonCoerceScript._copy_array(snapshot.get("nodes", [])):
+	var nodes: Variant = snapshot.get("nodes", [])
+	for node_value in (nodes as Array if nodes is Array else []):
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = node_value
@@ -399,8 +400,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		if mouse_event.pressed and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(mouse_event.button_index):
 			var zoom_step := 1 if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 			if nodes_layer != null and nodes_layer.has_method("zoom_map"):
-				if bool(nodes_layer.call("zoom_map", zoom_step, mouse_event.position)):
-					reset_button_layout()
+				nodes_layer.call("zoom_map", zoom_step, mouse_event.position)
 				return true
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			if mouse_event.pressed:
@@ -411,9 +411,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 					return true
 			elif _navigation_drag_in_progress():
 				var dragged := bool(nodes_layer.call("end_navigation_drag"))
-				if dragged:
-					reset_button_layout()
-				else:
+				if not dragged:
 					clear_selection()
 					_reset_to_authored_map_view()
 				return true
@@ -430,7 +428,6 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		if moved:
 			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
 				clear_selection()
-			reset_button_layout()
 		return true
 	if event is InputEventScreenTouch:
 		var touch_event := event as InputEventScreenTouch
@@ -442,9 +439,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 				return true
 		elif _navigation_drag_in_progress():
 			var touch_dragged := bool(nodes_layer.call("end_navigation_drag"))
-			if touch_dragged:
-				reset_button_layout()
-			else:
+			if not touch_dragged:
 				clear_selection()
 				_reset_to_authored_map_view()
 			return true
@@ -456,7 +451,6 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		if touch_moved:
 			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
 				clear_selection()
-			reset_button_layout()
 		return true
 	return false
 
@@ -565,7 +559,8 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		return
 	_ensure_node_button_pool()
 	var index := 0
-	for node_value in JsonCoerceScript._copy_array(snapshot.get("nodes", [])):
+	var nodes: Variant = snapshot.get("nodes", [])
+	for node_value in (nodes as Array if nodes is Array else []):
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = node_value
@@ -596,12 +591,13 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		index += 1
 
 
-func _position_node_buttons(snapshot: Dictionary) -> void:
+func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> void:
 	if nodes_layer == null:
 		return
 	_ensure_node_button_pool()
 	var index := 0
-	for node_value in JsonCoerceScript._copy_array(snapshot.get("nodes", [])):
+	var nodes: Variant = snapshot.get("nodes", [])
+	for node_value in (nodes as Array if nodes is Array else []):
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = node_value
@@ -617,12 +613,10 @@ func _position_node_buttons(snapshot: Dictionary) -> void:
 		var in_view := _node_is_in_canvas_view(node_id)
 		button.visible = in_view
 		button.disabled = not in_view
-		var label := _node_label(node, node_id)
-		button.tooltip_text = label if not snapshot.has("city_seed") else ""
-		button.text = ""
-		button.accessibility_name = label
-		button.set_meta("node_id", node_id)
-		button.name = "WorldMapNode_%s" % node_id
+		if refresh_labels:
+			var label := _node_label(node, node_id)
+			button.tooltip_text = label if not snapshot.has("city_seed") else ""
+			button.accessibility_name = label
 		index += 1
 
 

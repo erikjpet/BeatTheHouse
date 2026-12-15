@@ -150,6 +150,7 @@ var moving_view := false
 var inspecting_venue := false
 var callout_height := 180.0
 const ROOF_PIN_OFFSET := 38.0
+const MASK_SIZE_STEP := Vector2(32, 32)
 var stops: Array = []
 var reveal_angle := Vector2(INF,INF)
 var browse_center := Vector3.ZERO
@@ -814,13 +815,15 @@ func _sync_silhouette() -> void:
 	var projected := _selected_building_rect().grow(4.0)
 	var start := projected.position.floor().clamp(Vector2.ZERO, view)
 	var end := projected.end.ceil().clamp(Vector2.ZERO, view)
-	var region := Rect2(start, end - start)
-	if region.size.x < 2 or region.size.y < 2:
+	var covered := end - start
+	if covered.x < 2 or covered.y < 2:
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
-	# Shift the orthographic camera by whole pixels, retaining the same
-	# sampling grid and two-pixel outline as the full map.
+	# Keep a little spare space so each pixel of camera movement doesn't
+	# allocate a new render target. The projection still maps pixels 1:1.
+	var mask_size := ((covered / MASK_SIZE_STEP).ceil() * MASK_SIZE_STEP).min(view)
+	var region := Rect2(start.min(view - mask_size), mask_size)
 	var offset := region.get_center() - view * 0.5
 	var units_per_pixel := camera.size / view.y
 	var axes := camera.transform.basis
