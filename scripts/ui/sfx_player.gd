@@ -595,12 +595,12 @@ func _sync_manifest_timed_events(profile_id: String, active_id: String, elapsed:
 		)
 
 
-func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String, suppress_physical_playback: bool = false) -> void:
+func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
 	var profile := _surface_sfx_profile("coin_pusher")
 	if profile.is_empty():
 		return
 	if surface_state.has("coin_pusher_audio_serial"):
-		_sync_live_coin_pusher_state(surface_state, profile, suppress_physical_playback)
+		_sync_live_coin_pusher_state(surface_state, profile)
 		return
 	var snapshot := _dict(surface_state.get("coin_pusher_snapshot", {}))
 	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
@@ -614,7 +614,7 @@ func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation
 	var motor_volume := float(motor.get("loaded_volume_db", -13.0) if loaded else motor.get("idle_volume_db", -18.0))
 	var motor_pitch := float(motor.get("loaded_pitch", 0.96) if loaded else motor.get("idle_pitch", 0.88)) + phase_energy * 0.035
 	if _surface_loop_event_id != motor_event or (_loop_player != null and not _loop_player.playing and not _web_surface_loop_active):
-		_start_reel_loop(motor_event, motor_volume, motor_pitch, suppress_physical_playback)
+		_start_reel_loop(motor_event, motor_volume, motor_pitch)
 	elif _loop_player != null:
 		_loop_player.volume_db = motor_volume
 		_loop_player.pitch_scale = motor_pitch
@@ -660,12 +660,11 @@ func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation
 			not animation_active or elapsed >= event_time,
 			cue,
 			float(context.get("volume_db", -5.0)),
-			float(context.get("pitch", 1.0)),
-			suppress_physical_playback
+			float(context.get("pitch", 1.0))
 		)
 
 
-func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary, suppress_physical_playback: bool) -> void:
+func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary) -> void:
 	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
 	var motor_event := str(motor.get("event_id", "coin_pusher_motor"))
 	var body_count := maxi(0, int(surface_state.get("coin_pusher_body_count", 0)))
@@ -684,7 +683,7 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 			_stop_reel_loop()
 	else:
 		if _surface_loop_event_id != motor_event or (_loop_player != null and not _loop_player.playing and not _web_surface_loop_active):
-			_start_reel_loop(motor_event, motor_volume, motor_pitch, suppress_physical_playback)
+			_start_reel_loop(motor_event, motor_volume, motor_pitch)
 		elif _loop_player != null:
 			_loop_player.volume_db = motor_volume
 			_loop_player.pitch_scale = motor_pitch
@@ -703,7 +702,7 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 			continue
 		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
 		var context := _coin_pusher_event_mix(event, intensity)
-		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)), suppress_physical_playback)
+		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)))
 
 
 func _coin_pusher_event_cue(event: Dictionary, event_classes: Dictionary) -> String:
@@ -1564,12 +1563,10 @@ func _slot_audio_profile(slot_state: Dictionary) -> Dictionary:
 	return _slot_audio_profile_cache
 
 
-func _trigger(marker: String, condition: bool, event_id: String, volume_db: float = 0.0, pitch: float = 1.0, suppress_physical_playback: bool = false) -> void:
+func _trigger(marker: String, condition: bool, event_id: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not condition or bool(_played_markers.get(marker, false)):
 		return
 	_played_markers[marker] = true
-	if suppress_physical_playback:
-		return
 	if _emit_music_director_cue(event_id, {"marker": marker, "volume_db": volume_db, "pitch": pitch}):
 		return
 	_play(event_id, volume_db, pitch)
@@ -1644,10 +1641,8 @@ func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallb
 		_trigger(marker, elapsed >= cue_time, cue_id, volume_db, pitch)
 
 
-func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0, suppress_physical_playback: bool = false) -> void:
+func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0) -> void:
 	_surface_loop_event_id = _normalized_event_id(event_id)
-	if suppress_physical_playback:
-		return
 	var stream := _event_stream(event_id)
 	if _web_audio_delivery_available():
 		_web_delivery_attempts += 1

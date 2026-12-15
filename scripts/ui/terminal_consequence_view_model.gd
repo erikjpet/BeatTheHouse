@@ -298,21 +298,6 @@ static func pressure_status_text(pressure: Dictionary) -> String:
 	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
 
 
-static func run_summary_text(state: RunState, pressure: Dictionary) -> String:
-	if state == null: return "No active run."
-	var environment := state.current_environment
-	return "%s | Bankroll %d | %s | Heat %d | Story %d | Details %d | Routes %d" % [str(environment.get("display_name", environment.get("id", "No environment"))), state.bankroll, pressure_status_text(pressure), state.suspicion_level(), state.story_log_entry_count(), state.narrative_flags.size(), run_travel_target_count(state)]
-
-
-static func run_travel_target_count(state: RunState) -> int:
-	var result: Array = []
-	if state == null: return 0
-	for source in [state.current_environment.get("next_archetypes", []), state.current_environment.get("travel_hooks", [])]:
-		for target_id in JsonCoerceScript._string_array(source):
-			if not result.has(target_id): result.append(target_id)
-	return result.size()
-
-
 static func game_result_from_story_log(entries: Array, game_display_name: Callable, label_from_id: Callable) -> Dictionary:
 	for index in range(entries.size() - 1, -1, -1):
 		if typeof(entries[index]) != TYPE_DICTIONARY: continue

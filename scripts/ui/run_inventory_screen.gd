@@ -212,24 +212,6 @@ func refresh_layout() -> void:
 	_position_popup()
 
 
-func select_item(item_id: String, source: String = "carried", emit_intent: bool = true) -> void:
-	_selected_item_id = item_id.strip_edges()
-	_selected_item_source = source.strip_edges()
-	if _selected_item_source.is_empty():
-		_selected_item_source = "carried"
-	_model["selected"] = selected_item_key()
-	var key := _selection_key_for_item(_selected_item_id, _selected_item_source)
-	_selected_item_selection_key = key
-	_model["selected_key"] = key
-	if _container_surface != null and not key.is_empty():
-		_container_surface.focus_selection(key, false)
-	_render_selected_detail()
-	_position_popup()
-	call_deferred("_position_popup")
-	if emit_intent:
-		item_selected.emit(_selected_item_id, _selected_item_source)
-
-
 func _build() -> void:
 	visible = false
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1099,20 +1081,6 @@ func _texture_for_item(item: Dictionary) -> Texture2D:
 	if not _texture_provider.is_valid():
 		return null
 	return _texture_provider.call(ItemIconArt.path(str(item.get("asset_path", "")), str(item.get("id", "")))) as Texture2D
-
-
-func _selection_key_for_item(item_id: String, source: String) -> String:
-	for container_value in _model.get("containers", []):
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		for slot_value in (container_value as Dictionary).get("slots", []):
-			if typeof(slot_value) != TYPE_DICTIONARY:
-				continue
-			var slot: Dictionary = slot_value
-			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
-			if str(item.get("id", "")) == item_id and str(item.get("storage_source", "carried")) == source:
-				return str(slot.get("selection_key", ""))
-	return "run:%s:%s" % [source, item_id]
 
 
 func _selected_item(items: Array) -> Dictionary:
