@@ -39,6 +39,8 @@ var _house_axis := Vector2.RIGHT
 var _house_stance := Regular.PARKED
 var _house_cue_length := 160.0
 var _regular_foot := Regular.PARKED
+var _rail_path := Regular.rail_path()
+var _walk_distance := -1.0
 var _follow := 0.0
 var _bid_action := ""
 var _bid_quote := 0
@@ -92,8 +94,8 @@ func _process(delta: float) -> void:
 	if not house_turn:
 		_house_delay = 0.0
 		_house_pull = Vector2.ZERO
-		if _follow == 0.0:
-			_regular_foot = _regular_foot.lerp(Regular.PARKED, 1.0 - exp(-5.5 * delta))
+		if _follow == 0.0 and not _regular_foot.is_equal_approx(Regular.PARKED):
+			_walk_to_stance(Regular.PARKED, delta)
 		return
 	_house_delay += delta
 	if pool.match_state.ball_in_hand:
@@ -112,13 +114,32 @@ func _process(delta: float) -> void:
 		_house_axis = projected.normalized()
 		_house_cue_length = clampf(projected.length() * 171.0, 130.0, 276.0)
 		_house_stance = _stance_at_rail(_house_cue - _house_axis * _house_cue_length * 0.43)
-	_regular_foot = _regular_foot.lerp(_house_stance, 1.0 - exp(-8.0 * delta))
+	_walk_to_stance(_house_stance, delta)
+	if _regular_foot.distance_squared_to(_house_stance) > 4.0:
+		_house_delay = minf(_house_delay, 0.18)
+		return
 	if _house_delay >= STROKE_TIME:
 		if pool.shoot(_house_pull, Pool.Match.Side.HOUSE):
 			_feedback = "%s’s shot" % Night.opponent(bracket)
 			_follow = 0.25
 		_house_pull = Vector2.ZERO
 		_house_delay = 0.0
+
+
+func _walk_to_stance(foot: Vector2, delta: float) -> void:
+	var perimeter := _rail_path.get_baked_length()
+	if _walk_distance < 0.0:
+		_walk_distance = _rail_path.get_closest_offset(_regular_foot)
+	var arrival := _rail_path.get_closest_offset(foot)
+	var gap := wrapf(arrival - _walk_distance, -perimeter * 0.5, perimeter * 0.5)
+	var step := 770.0 * delta
+	if absf(gap) <= step:
+		_walk_distance = arrival
+		_regular_foot = foot
+		return
+	_walk_distance = fposmod(_walk_distance + signf(gap) * step, perimeter)
+	var lean := foot - _rail_path.sample_baked(arrival)
+	_regular_foot = _rail_path.sample_baked(_walk_distance) + lean * (1.0 - smoothstep(0.0, 32.0, absf(gap) - step))
 
 
 func _stance_at_rail(reach: Vector2) -> Vector2:
@@ -423,7 +444,7 @@ func _draw() -> void:
 	draw_line(Vector2(265,46), Vector2(374,46), Color(1.0,0.87,0.62,lamp_light),2.0)
 	var regular := Night.opponent(bracket)
 	if not regular.is_empty():
-		var stroking := not _house_pull.is_zero_approx() or _follow > 0.0
+		var stroking := (not _house_pull.is_zero_approx() and _regular_foot.distance_squared_to(_house_stance) <= 4.0) or _follow > 0.0
 		Regular.draw_person(self, regular, _regular_foot, 0.58, Time.get_ticks_msec() * 0.001, stroking, _house_axis)
 		if stroking:
 			var t := clampf(_house_delay / STROKE_TIME, 0.0, 1.0)

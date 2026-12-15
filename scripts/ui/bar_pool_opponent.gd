@@ -11,6 +11,13 @@ const ROOM_FOOT := Vector2(1226, 390)
 const PARKED := Vector2(388, 81)
 
 
+static func rail_path() -> Curve2D:
+	var path := Curve2D.new()
+	for point: Vector2 in [Vector2(94, 80), Vector2(546, 80), Vector2(601, 204), Vector2(39, 204), Vector2(94, 80)]:
+		path.add_point(point)
+	return path
+
+
 static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit: float, clock: float, shooting := false, axis := Vector2.RIGHT) -> void:
 	if not STYLES.has(regular):
 		return
@@ -34,17 +41,30 @@ static func cue(canvas: CanvasItem, tip: Vector2, butt: Vector2) -> void:
 	canvas.draw_line(tip-axis*2, tip, Color("72aaa5"), 2.8)
 
 
-static func draw_stroke(canvas: CanvasItem, regular: String, foot: Vector2, ball: Vector2, axis: Vector2, length: float, gap: float) -> void:
+static func draw_stroke(canvas: CanvasItem, regular: String, foot: Vector2, ball: Vector2, axis: Vector2, length: float, drawback: float) -> void:
 	var style: Dictionary = STYLES[regular]
+	var span := length
+	if axis.y < -0.001:
+		span = minf(span, (211.0 - ball.y) / -axis.y)
+	elif axis.y > 0.001:
+		span = minf(span, (ball.y - 68.0) / axis.y)
+	var gap := minf(drawback, span * 0.26)
 	var tip := ball - axis * gap
-	var bridge := ball - axis * length * 0.25
-	var grip := tip - axis * length * 0.60
-	var near := Vector2(signf(axis.x) if absf(axis.x) > 0.2 else 1.0, 0)
-	var shoulder := foot + Vector2(0, -25)
-	var elbow := shoulder - near * 12.0 + Vector2(0, 7)
-	canvas.draw_line(shoulder, bridge, style.jacket, 5.5)
-	canvas.draw_line(shoulder - near*3, elbow, style.jacket, 6)
-	canvas.draw_line(elbow, grip, style.jacket, 5)
-	cue(canvas, tip, tip - axis * length)
+	var shoulder := foot + Vector2(0, -26)
+	var side := Vector2(signf(axis.x) if absf(axis.x) > 0.2 else 1.0, 0)
+	# Plant the bridge on the shaft beside the shoulder. The back hand slides
+	# with the cue while the bridge stays put through the stroke.
+	var reach := clampf((ball - shoulder).dot(axis), minf(42.0, span * 0.52), span * 0.82)
+	var bridge := ball - axis * maxf(gap + 1.0, reach - 12.0)
+	var grip := ball - axis * minf(span - 1.0, reach + 9.0 + (gap - 8.0) * 0.60)
+	var elbow := shoulder - side * 12.0 + Vector2(0, 6)
+	var front_cuff := (shoulder + side*8.0).lerp(bridge, 0.66)
+	var rear_cuff := elbow.lerp(grip, 0.68)
+	canvas.draw_line(shoulder + side*8.0, front_cuff, style.jacket, 5)
+	canvas.draw_line(front_cuff, bridge, style.skin, 3.1)
+	canvas.draw_line(shoulder - side*5.0, elbow, style.jacket, 5.5)
+	canvas.draw_line(elbow, rear_cuff, style.jacket, 5)
+	canvas.draw_line(rear_cuff, grip, style.skin, 3.1)
+	cue(canvas, tip, ball - axis * minf(span, length + gap))
 	canvas.draw_rect(Rect2(bridge - Vector2(2,1), Vector2(5,3)), style.skin)
 	canvas.draw_rect(Rect2(grip - Vector2(2,2), Vector2(5,4)), style.skin)
