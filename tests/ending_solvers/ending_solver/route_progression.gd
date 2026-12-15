@@ -44,7 +44,7 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 	if route_id == "target_stakes":
 		var gold: Dictionary = view.get("gold_progress", {})
 		var net := int(gold.get("segment_net", 0))
-		if gold.get("tier") != "gold" or net >= 0:
+		if net >= 0:
 			gold_recovery_active = false
 		elif net <= -25 and int(gold.get("consecutive_losses", 0)) >= 2:
 			gold_recovery_active = true

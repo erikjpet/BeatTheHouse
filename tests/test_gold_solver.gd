@@ -26,7 +26,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	if not _check_gold_switches_at_drawdown():
-		push_error("The default Gold route must keep the reserve policy through a Gold-tier drawdown.")
+		push_error("The default Gold route must keep the reserve policy through a drawdown on every tier.")
 		quit(1)
 		return
 	if not _check_panorama_exit():
@@ -45,21 +45,25 @@ func _initialize() -> void:
 
 
 func _check_gold_switches_at_drawdown() -> bool:
-	var progression := RouteProgression.new()
-	progression.configure("gold_card", "target_stakes")
-	var progress := {"tier": "gold", "segment_net": -27, "consecutive_losses": 2,
-		"net_remaining": 57, "hands_remaining": 0}
-	var view := {"game": {"game_id": "blackjack", "phase": "betting"}, "gold_progress": progress}
-	progression.decide_gold(view, "")
-	if not progression.gold_recovery_active:
-		return false
-	progress["consecutive_losses"] = 0
-	progression.decide_gold(view, "")
-	if not progression.gold_recovery_active:
-		return false
-	progress["segment_net"] = 0
-	progression.decide_gold(view, "")
-	return not progression.gold_recovery_active
+	for tier in ["bronze", "silver", "gold"]:
+		var progression := RouteProgression.new()
+		progression.configure("gold_card", "target_stakes")
+		var progress := {"tier": tier, "segment_net": -27, "consecutive_losses": 2,
+			"net_remaining": 57, "hands_remaining": 0}
+		var view := {"game": {"game_id": "blackjack", "phase": "betting"}, "gold_progress": progress}
+		progression.decide_gold(view, "")
+		if not progression.gold_recovery_active:
+			return false
+		progress["consecutive_losses"] = 0
+		progression.decide_gold(view, "")
+		if not progression.gold_recovery_active:
+			return false
+		progress["segment_net"] = 0
+		progression.decide_gold(view, "")
+		if progression.gold_recovery_active:
+			return false
+	return true
+
 
 
 func _check_panorama_exit() -> bool:
