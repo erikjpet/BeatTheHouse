@@ -5,7 +5,6 @@ const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const MeshBatch := preload("res://scripts/ui/city/city_mesh_batch.gd")
 const SurfaceTiles := preload("res://scripts/ui/city/city_surface_tiles.gd")
 const STREET_SECTOR := 72.0
-const NEAR_WARD_DEPTH := 260.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
 
@@ -33,13 +32,12 @@ func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 # Share materials within models, then submit nearby static scenery in small
-# sectors. The furthest repeated buildings still share their geometry.
+# sectors. Repeated buildings outside the city share their original geometry.
 func _post_import(scene: Node) -> Object:
 	var textures := {}
 	var prepared_meshes := {}
 	var batcher := MeshBatch.new()
 	var street_sectors := {}
-	var near_wards := {}
 	var prepared_materials := {}
 	SurfaceTiles.split(scene)
 	var models := scene.find_children("*", "MeshInstance3D", true, false)
@@ -55,20 +53,14 @@ func _post_import(scene: Node) -> Object:
 					prepared_materials[source] = true
 			prepared_meshes[item.mesh] = batcher.combine(item.mesh) if item.mesh is ArrayMesh else item.mesh
 		var extras: Dictionary = item.get_meta("extras", {})
-		if extras.has("ward_chunk"):
-			if playable_bounds.has_area() and item.mesh is ArrayMesh:
-				var center := _model_center(item)
-				if _distance_to_city(center, playable_bounds) < NEAR_WARD_DEPTH:
-					_add_to_group(near_wards, [item.get_parent(), _sector_cell(center, STREET_SECTOR)], item)
-		elif _is_street_scenery(item):
+		if not extras.has("ward_chunk") and _is_street_scenery(item):
 			var cell := _sector_cell(_model_center(item), STREET_SECTOR)
 			_add_to_group(street_sectors, [item.get_parent(), cell], item)
 
 	_build_street_sectors(scene, street_sectors, batcher)
-	var baked_wards := _build_near_wards(scene, near_wards, batcher)
 	var instance_groups := {}
 	for item: MeshInstance3D in models:
-		if not item.mesh or baked_wards.has(item):
+		if not item.mesh:
 			continue
 		item.mesh = prepared_meshes[item.mesh]
 		var extras: Dictionary = item.get_meta("extras", {})
@@ -86,8 +78,6 @@ func _post_import(scene: Node) -> Object:
 				chunk = Vector3i(cell.x, band, cell.y)
 		_add_to_group(instance_groups, [item.get_parent(), item.mesh, chunk], item)
 	_build_ward_instances(scene, instance_groups)
-	for item: MeshInstance3D in baked_wards:
-		item.free()
 	return scene
 
 
@@ -117,29 +107,6 @@ func _add_to_group(groups: Dictionary, key: Array, item: MeshInstance3D) -> void
 	if not groups.has(key):
 		groups[key] = []
 	groups[key].append(item)
-
-
-func _build_near_wards(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> Dictionary:
-	var baked := {}
-	for key: Array in sectors:
-		var members: Array = sectors[key]
-		if members.size() < 3:
-			continue
-		var cell: Vector2i = key[1]
-		var origin := Vector3(cell.x, 0, cell.y) * STREET_SECTOR
-		var mesh := batcher.combine_sector(members, origin)
-		if not mesh:
-			continue
-		var batch := MeshInstance3D.new()
-		batch.name = "Outer ward sector %s %s" % [cell.x, cell.y]
-		batch.mesh = mesh
-		batch.position = origin
-		batch.set_meta("city_static_batch", true)
-		key[0].add_child(batch, true)
-		batch.owner = scene
-		for item: MeshInstance3D in members:
-			baked[item] = true
-	return baked
 
 
 func _build_ward_instances(scene: Node, groups: Dictionary) -> void:

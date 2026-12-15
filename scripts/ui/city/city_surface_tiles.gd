@@ -11,6 +11,11 @@ const WIDE_LAYERS := {
 	"Crossings and bus stops": true,
 	"Outer lane markings": true,
 }
+const STREET_FITTINGS := {
+	"Block furnishings": true,
+	"Public passage fittings": true,
+	"Crossings and bus stops": true,
+}
 const TILE_WIDTH := 160.0
 const WIDE_TRIANGLES := Vector2i(2147483647, 2147483647)
 const SUPPORTED_ARRAYS := [
@@ -20,13 +25,18 @@ const SUPPORTED_ARRAYS := [
 
 
 static func split(scene: Node) -> void:
+	var fittings := {}
 	for model: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		if WIDE_LAYERS.has(String(model.name)) and model.mesh is ArrayMesh:
-			_split_layer(model, scene)
+			_split_layer(model, scene, fittings)
+	for placement: Array in fittings:
+		var tiles: Dictionary = fittings[placement]
+		for key: Vector2i in tiles:
+			_add_panel(scene, placement, "Street fittings tile %s" % key, tiles[key])
 
 
-static func _split_layer(model: MeshInstance3D, scene: Node) -> void:
-	var meshes := {}
+static func _split_layer(model: MeshInstance3D, scene: Node, fittings: Dictionary) -> void:
+	var tiles := {}
 	for index in model.mesh.get_surface_count():
 		var arrays := model.mesh.surface_get_arrays(index)
 		if model.mesh.surface_get_primitive_type(index) != Mesh.PRIMITIVE_TRIANGLES:
@@ -39,27 +49,43 @@ static func _split_layer(model: MeshInstance3D, scene: Node) -> void:
 		var material := model.mesh.surface_get_material(index)
 		var triangles_by_tile := _partition(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX])
 		for key: Vector2i in triangles_by_tile:
-			if not meshes.has(key):
-				meshes[key] = ArrayMesh.new()
-			var mesh: ArrayMesh = meshes[key]
+			if not tiles.has(key):
+				tiles[key] = []
 			var compact := _compact_surface(arrays, triangles_by_tile[key])
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, compact)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, material)
-	if meshes.size() < 2:
+			tiles[key].append([compact, material])
+	if tiles.size() < 2:
 		return
 
-	var parent := model.get_parent()
-	for key: Vector2i in meshes:
-		var panel := MeshInstance3D.new()
-		panel.name = "%s tile %s" % [model.name, key]
-		panel.mesh = meshes[key]
-		panel.transform = model.transform
-		panel.layers = model.layers
-		panel.cast_shadow = model.cast_shadow
-		panel.set_meta("city_static_batch", true)
-		parent.add_child(panel, true)
-		panel.owner = scene
+	var placement := [model.get_parent(), model.transform, model.layers, model.cast_shadow]
+	var merge_fittings := STREET_FITTINGS.has(String(model.name))
+	if merge_fittings and not fittings.has(placement):
+		fittings[placement] = {}
+	for key: Vector2i in tiles:
+		if merge_fittings and key != WIDE_TRIANGLES:
+			var fittings_tiles: Dictionary = fittings[placement]
+			if not fittings_tiles.has(key):
+				fittings_tiles[key] = []
+			fittings_tiles[key].append_array(tiles[key])
+		else:
+			_add_panel(scene, placement, "%s tile %s" % [model.name, key], tiles[key])
 	model.free()
+
+
+static func _add_panel(scene: Node, placement: Array, title: String, surfaces: Array) -> void:
+	var mesh := ArrayMesh.new()
+	for surface: Array in surfaces:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface[0])
+		mesh.surface_set_material(mesh.get_surface_count() - 1, surface[1])
+	var panel := MeshInstance3D.new()
+	panel.name = title
+	panel.mesh = mesh
+	panel.transform = placement[1]
+	panel.layers = placement[2]
+	panel.cast_shadow = placement[3]
+	panel.set_meta("city_static_batch", true)
+	var parent: Node = placement[0]
+	parent.add_child(panel, true)
+	panel.owner = scene
 
 
 static func _partition(vertices: PackedVector3Array, indices: PackedInt32Array) -> Dictionary:
