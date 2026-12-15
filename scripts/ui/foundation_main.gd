@@ -5823,7 +5823,7 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var trigger: Dictionary = event_definition.get("trigger", {}) if typeof(event_definition.get("trigger", {})) == TYPE_DICTIONARY else {}
 		var chance := clampf(float(trigger.get("chance", 1.0)), 0.0, 1.0)
 		var roll := cadence_rng.randi_range(0, 9999)
-		var context := _event_context_with_environment({
+		var context := {
 			"trigger": "table_approach",
 			"type": "table_approach",
 			"source": source,
@@ -5831,7 +5831,7 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 			"hands_played": hands_played,
 			"roll": roll,
 			"chance": chance,
-		}, run_state.current_environment)
+		}
 		var event_module := _cached_triggered_event_module(event_definition)
 		if event_module == null:
 			continue
@@ -5843,6 +5843,9 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var patron: Dictionary = patrons[patron_index] if typeof(patrons[patron_index]) == TYPE_DICTIONARY else {}
 		if patron.is_empty():
 			continue
+		# Eligibility reads the live room. Only a surviving talk offer needs its
+		# own room snapshot for later resolution or Continue.
+		context = _event_context_with_environment(context, run_state.current_environment)
 		var overrides := _triggered_entry_overrides(event_definition, _talk_speaker_from_patron(patron, patron_index, event_definition))
 		if run_state.enqueue_triggered_event(str(event_definition.get("id", "")), "table_approach", context, overrides):
 			enqueued = true
