@@ -2070,7 +2070,11 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			_double_active_hand(next_state, table)
 			_autoadvance_finished_hands(next_state, table)
 			_sync_count_challenge_icons(next_state, run_state)
-			return _additional_hand_wager_command(next_state, index, _append_strategy_notice(_post_hand_action_message(next_state, doubled_hand_index, "Double"), double_strategy_notice))
+			var double_message := _append_strategy_notice(_post_hand_action_message(next_state, doubled_hand_index, "Double"), double_strategy_notice)
+			if bool(next_state.get("boss_duel_session", false)):
+				# The duel settles the doubled stake between its own chip stacks.
+				return _settle_completed_round_command(next_state, index, double_message, table, run_state)
+			return _additional_hand_wager_command(next_state, index, double_message)
 		"blackjack_split":
 			if _dealer_has_blackjack(_card_array(next_state.get("dealer_cards", []))):
 				return _settle_completed_round_command(next_state, index, "Dealer reveals blackjack before the split can play.", table, run_state)
