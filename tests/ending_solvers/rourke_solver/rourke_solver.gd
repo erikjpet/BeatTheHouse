@@ -18,6 +18,7 @@ var pull_tab_pending_heat := -1
 var pull_tab_back_sent := false
 var pull_tab_checked_floor := false
 var pull_tab_recovery_done := false
+var recovery_nudges := 0
 var played_showdown := false
 var duel_hands_seen: Dictionary = {}
 var duel_double_attempted := 0
@@ -70,7 +71,9 @@ func _ending_command(view: Dictionary) -> String:
 	var duel := DuelPolicy.decide(view, active_policy)
 	if not duel.is_empty():
 		return duel
-	var recovery := _pull_tab_recovery_command(view)
+	var recovery := _coin_pusher_recovery_command(view)
+	if recovery.is_empty():
+		recovery = _pull_tab_recovery_command(view)
 	return recovery if not recovery.is_empty() else opening.decide(view)
 
 
@@ -95,6 +98,9 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 	if barred_table_check != BarredTableCheck.FLOOR_SEEN:
 		return
 	pull_tab_waits = 0
+	if _at_recovery_coin_pusher(view) and command == OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"]):
+		recovery_nudges += 1
+		pull_tab_pending_heat = _visible_heat(view)
 	if not _at_main_floor_pull_tabs(view):
 		return
 	if command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]):
@@ -122,9 +128,9 @@ func _ending_stop_reason(view: Dictionary) -> String:
 			pull_tab_back_sent = false
 			pull_tab_pending_heat = -1
 		return ""
-	if _at_main_floor_pull_tabs(view) and (pull_tab_waits >= PULL_TAB_MAX_WAITS * 2 \
+	if (_at_main_floor_pull_tabs(view) or _at_recovery_coin_pusher(view)) and (pull_tab_waits >= PULL_TAB_MAX_WAITS * 2 \
 			or pull_tab_decisions >= PULL_TAB_MAX_DECISIONS + PULL_TAB_MAX_WAITS):
-		return "Grand Casino Blackjack was barred and Pull Tabs recovery could not return to the floor."
+		return "Grand Casino Blackjack was barred and the cabinet recovery could not return to the floor."
 	if barred_table_check != BarredTableCheck.FLOOR_SEEN or not _at_main_floor_blackjack(view):
 		return ""
 	if OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]).is_empty():
@@ -135,6 +141,31 @@ func _ending_stop_reason(view: Dictionary) -> String:
 	if not OpeningPolicy.surface_action(view, ["ending.ack", "showdown_exit", "blackjack_retry_pending"]).is_empty():
 		return ""
 	return "Grand Casino Main Floor Blackjack stayed barred after leaving and returning."
+
+
+func _coin_pusher_recovery_command(view: Dictionary) -> String:
+	if barred_table_check != BarredTableCheck.FLOOR_SEEN or _bar_recovery_view_blocked(view) \
+			or view.get("environment", {}).get("archetype_id") != "grand_casino":
+		return ""
+	var heat := _visible_heat(view)
+	if _at_recovery_coin_pusher(view):
+		if heat >= 85 or recovery_nudges >= 4:
+			return _pull_tab_step(OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]))
+		if heat < 0 or heat == pull_tab_pending_heat:
+			return _pull_tab_step("")
+		return _pull_tab_step(OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"]))
+	if heat < 0 or heat >= 85 or recovery_nudges >= 4 \
+			or view.get("screen", {}).get("screen") not in ["ENVIRONMENT", "RESULT"]:
+		return ""
+	if not OpeningPolicy._rendered_object(view, "event:the_house_calls").is_empty() \
+			or not OpeningPolicy._rendered_object(view, "game:pull_tabs").is_empty() \
+			or OpeningPolicy._rendered_object(view, "game:coin_pusher").is_empty():
+		return ""
+	return opening.room_object(view, "game:coin_pusher", ["Enter", "Play"], ["Quarter Falls: Enter", "Quarter Falls: Play"])
+
+
+static func _at_recovery_coin_pusher(view: Dictionary) -> bool:
+	return view.get("screen", {}).get("screen") == "GAME" and view.get("game", {}).get("game_id") == "coin_pusher"
 
 
 func _pull_tab_recovery_command(view: Dictionary) -> String:
