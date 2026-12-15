@@ -59,7 +59,7 @@ godot --headless --path . --import
 godot --headless --path . --script res://tests/run_all.gd
 ```
 
-CI runs the twelve core cases and a separate no-pointer animation check on
+CI runs the core cases and a separate no-pointer animation check on
 every push and pull request. Focused checks in `tests/` can also run
 individually. The core runner uses disposable data outside the checkout. On Windows, if the system temporary directory is on
 C:, point `BTH_TEST_TMPDIR` to a scratch directory on another drive.
@@ -94,6 +94,7 @@ The [Bar artist handoff](branding/artist-handoffs/Beat-the-House-Bar-Artist-Hand
 Browse [content packages](branding/content-packages/) for promotional media,
 posting copy, production notes, and instructions for adding and bundling packages.
 
+The [feature completeness report](docs/design/feature_completeness.md) lists playable features, gaps, verification and worker assignments.
 Use [TODO.md](TODO.md) for active work. The [game design record](docs/design/game_design_record.md)
 documents the game’s rules and owner decisions. The [codebase audit plan](docs/design/codebase_audit_plan.md)
 records the audit baseline, implementation order, and verification criteria.
