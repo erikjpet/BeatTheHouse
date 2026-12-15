@@ -168,6 +168,7 @@ func _choose_heist_command(view: Dictionary) -> String:
 		destination_rejections.clear()
 		pending_map_destination = ""
 		opening.destinations_checked = false
+		opening.map_overview_rejections = -1
 	var archetype := str(room.get("archetype_id", ""))
 	var walk := opening.river_queen_walk(view)
 	if not walk.is_empty():
@@ -658,6 +659,11 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String:
 	# The Destinations list supplies the reachable neighbors for this stop.
 	# Remember those connections so a later package can use a known approach.
+	if not pending_map_destination.is_empty() and pending_map_destination != camera_target \
+			and not destination_rejections.has(pending_map_destination):
+		for marker: Dictionary in markers:
+			if marker.get("id") == pending_map_destination and (not menu_open or bool(marker.get("listed", false))):
+				return _travel(view, pending_map_destination)
 	if not menu_open:
 		var menu := opening.open_destinations(view)
 		if not menu.is_empty():
@@ -683,7 +689,14 @@ func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String
 			best_score = score
 	if not best.is_empty():
 		return _travel(view, best)
-	return "key Escape" if menu_open else OpeningPolicy.map_close(view)
+	if menu_open:
+		return "key Escape"
+	var overview := OpeningPolicy.button(view, ["All stops"])
+	if not overview.is_empty() and opening.map_overview_rejections != destination_rejections.size():
+		opening.map_overview_rejections = destination_rejections.size()
+		return overview
+	route_stop = "No affordable map route remained for the marked Camera Window."
+	return ""
 
 
 func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:

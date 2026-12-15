@@ -56,8 +56,14 @@ func _check_observed_camera_route() -> bool:
 	]}
 	var view := {"screen": {"world_map_overlay_visible": true, "world_map": map}}
 	var action := _travel(view, "", true)
-	return action == "choose_destination motel" and reachable_from["grand_casino"].has("bar") \
-		and not reachable_from["grand_casino"].has("back_alley")
+	if action != "choose_destination motel" or not reachable_from["grand_casino"].has("bar") \
+			or reachable_from["grand_casino"].has("back_alley"):
+		return false
+	map["destination_menu_visible"] = false
+	map["selected_node_id"] = "motel"
+	map["nodes"][0]["travel_enabled"] = true
+	view["clickable"] = {"buttons": [{"text": "Travel", "id": "travel", "enabled": true, "fully_visible": true}]}
+	return _travel(view, "", true) == "click_button travel"
 
 
 func _check_camera_reserve() -> String:
