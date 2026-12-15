@@ -1,9 +1,6 @@
 class_name StreetCrapsCircleProp
 extends RefCounted
 
-# Floor-level Street Craps painter. It deliberately has no cabinet, legs, rail,
-# or felt body: the playable object is chalk, loose cash, and dice on pavement.
-
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 const EMPTY_STATE: Dictionary = {}
 const C_CHALK := Color("#e4dcc8")
@@ -22,7 +19,6 @@ const CHALK_GEOMETRY_CACHE_LIMIT := 16
 static var _chalk_geometry_cache: Dictionary = {}
 
 
-# Draws the full floor circle with live dice, point, and dispersed state.
 static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.06), Vector2(rect.size.x * 0.94, rect.size.y * 0.88))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
@@ -38,7 +34,6 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	KitScript.draw_state(canvas, safe, selected, disabled)
 
 
-# Adds cracks without introducing a filled platform beneath the game.
 static func _draw_pavement_marks(canvas: CanvasItem, safe: Rect2) -> void:
 	var ground_y := safe.position.y + safe.size.y * 0.43
 	canvas.draw_line(Vector2(safe.position.x + safe.size.x * 0.04, ground_y), Vector2(safe.end.x - safe.size.x * 0.03, ground_y + safe.size.y * 0.03), Color(C_PAVEMENT_LIGHT.r, C_PAVEMENT_LIGHT.g, C_PAVEMENT_LIGHT.b, 0.46), 1.0)
@@ -47,7 +42,6 @@ static func _draw_pavement_marks(canvas: CanvasItem, safe: Rect2) -> void:
 	canvas.draw_line(Vector2(safe.position.x + safe.size.x * 0.40, ground_y + safe.size.y * 0.04), Vector2(safe.position.x + safe.size.x * 0.34, safe.end.y), Color(C_PAVEMENT_LIGHT.r, C_PAVEMENT_LIGHT.g, C_PAVEMENT_LIGHT.b, 0.34), 1.0)
 
 
-# Frames the ring with only feet and trouser legs so it reads as a crowd circle.
 static func _draw_player_edges(canvas: CanvasItem, safe: Rect2) -> void:
 	var leg_size := Vector2(maxf(4.0, safe.size.x * 0.07), maxf(8.0, safe.size.y * 0.24))
 	var shoe_size := Vector2(leg_size.x * 1.35, maxf(3.0, leg_size.y * 0.24))
@@ -63,7 +57,6 @@ static func _draw_player_edges(canvas: CanvasItem, safe: Rect2) -> void:
 	canvas.draw_rect(Rect2(right_leg.position + Vector2(leg_size.x * 1.00, leg_size.y - 1.0), shoe_size), C_SHOE)
 
 
-# Paints the chalk layout and current public game state on the pavement.
 static func _draw_chalk_game(canvas: CanvasItem, safe: Rect2, visual: Dictionary, accent: Color, pulse: float) -> void:
 	var ring := Rect2(safe.position + Vector2(safe.size.x * 0.15, safe.size.y * 0.48), Vector2(safe.size.x * 0.70, safe.size.y * 0.39))
 	var geometry := _chalk_geometry(safe)
@@ -94,14 +87,12 @@ static func _draw_chalk_game(canvas: CanvasItem, safe: Rect2, visual: Dictionary
 		_draw_scattered_footprints(canvas, safe)
 
 
-# Marks the direction of flight after a sweep disperses the circle.
 static func _draw_scattered_footprints(canvas: CanvasItem, safe: Rect2) -> void:
 	for index in range(3):
 		var step := Rect2(safe.position + Vector2(safe.size.x * (0.34 + float(index) * 0.14), safe.size.y * (0.30 - float(index % 2) * 0.08)), Vector2(maxf(3.0, safe.size.x * 0.035), maxf(5.0, safe.size.y * 0.08)))
 		canvas.draw_rect(step, Color(C_RED.r, C_RED.g, C_RED.b, 0.52))
 
 
-# Keeps the chalk oval and loose dice readable in very small slots.
 static func _draw_small(canvas: CanvasItem, safe: Rect2, visual: Dictionary) -> void:
 	var ring := Rect2(safe.position + Vector2(safe.size.x * 0.12, safe.size.y * 0.42), Vector2(safe.size.x * 0.76, safe.size.y * 0.42))
 	var points := _ellipse_points(ring, 24)
@@ -113,7 +104,6 @@ static func _draw_small(canvas: CanvasItem, safe: Rect2, visual: Dictionary) -> 
 	canvas.draw_rect(Rect2(ring.position + Vector2(ring.size.x * 0.08, ring.size.y * 0.63), Vector2(maxf(6.0, ring.size.x * 0.16), maxf(3.0, ring.size.y * 0.12))), C_CASH)
 
 
-# Builds the pixel-friendly flattened rings used by the ground layout.
 static func _ellipse_points(rect: Rect2, segments: int) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for index in range(maxi(8, segments)):
@@ -122,8 +112,6 @@ static func _ellipse_points(rect: Rect2, segments: int) -> PackedVector2Array:
 	return points
 
 
-# Geometry depends only on the board rectangle, not the animation clock.
-# A fixed bound admits multiple props/sizes without retaining old camera layouts.
 static func _chalk_geometry(safe: Rect2) -> Dictionary:
 	if _chalk_geometry_cache.has(safe):
 		return _chalk_geometry_cache[safe]

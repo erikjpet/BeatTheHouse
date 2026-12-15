@@ -1,5 +1,4 @@
 extends Control
-## The close-up shares its balls, shot physics and match state with the room.
 
 signal closed
 signal round_requested(key: String, phase: String)
@@ -268,8 +267,7 @@ func _cancel_gesture() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if pool == null:
 		return
-	# The project emulates mouse from touch and touch from mouse. One physical
-	# gesture owns its whole press/drag/release, including a release outside the felt.
+	# Consume each emulated gesture once.
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		accept_event()
 		return
@@ -417,12 +415,10 @@ func _can_grab_cue(at: Vector2, cue: Vector2, axis: Vector2) -> bool:
 		return true
 	if offset.dot(axis) > 0.0:
 		return false
-	# The shaft can extend past the cushion when the cue ball is on a rail.
 	return _on_felt(at) or Geometry2D.get_closest_point_to_segment(at, cue, cue - axis * 125.0).distance_to(at) <= HANDLE_RADIUS
 
 
 func _available_draw(at: Vector2, axis: Vector2) -> float:
-	# A cue tucked against the screen edge still has a reachable full stroke.
 	var start := _design_point(Vector2.ZERO)
 	var end := _design_point(size)
 	var travel := FULL_DRAW

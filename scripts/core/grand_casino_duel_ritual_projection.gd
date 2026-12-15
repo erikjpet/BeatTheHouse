@@ -1,9 +1,6 @@
 class_name GrandCasinoDuelRitualProjection
 extends RefCounted
 
-# Contract-only presentation projection. This type cannot deal cards, transfer
-# chips, roll detection, publish heat, choose a route, or settle an ending.
-
 const RITUAL_ID := "grand_casino.showdown_duel"
 const STATE_VERSION := 1
 const PHASES := ["approach", "seating", "response", "commitment", "reveal", "phase_break", "crowd_change", "outcome_staging", "exit"]
@@ -56,54 +53,6 @@ static func normalize_state(value: Variant) -> Dictionary:
 	return normalized
 
 
-static func apply_transition(state_value: Dictionary, next_phase: String, receipt_key: String, authority: Dictionary) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty(): return {"ok": false, "state": state_value, "error_code": "invalid_state"}
-	var clean_receipt := receipt_key.strip_edges()
-	if clean_receipt.is_empty() or clean_receipt.length() > 128: return {"ok": false, "state": state, "error_code": "invalid_receipt"}
-	var phase_before := str(state.get("phase_id", ""))
-	var result_ref := str(authority.get("authoritative_result_ref", ""))
-	var ending := _ending_from_authority(authority)
-	var receipts: Dictionary = state.get("transition_receipts", {})
-	if receipts.has(clean_receipt):
-		var prior := _dict(receipts.get(clean_receipt, {}))
-		if str(prior.get("phase_after", "")) == next_phase and str(prior.get("authoritative_result_ref", "")) == result_ref and str(prior.get("selected_ending", "")) == ending: return {"ok": true, "state": state, "replayed": true}
-		return {"ok": false, "state": state, "error_code": "receipt_content_conflict"}
-	var content := {"phase_before":phase_before,"phase_after":next_phase,"authoritative_result_ref":result_ref,"selected_ending":ending}
-	var fingerprint := _fingerprint(content)
-	if not _allowed_transition(phase_before, next_phase, authority): return {"ok": false, "state": state, "error_code": "phase_transition_rejected"}
-	if next_phase == "outcome_staging" and ending.is_empty(): return {"ok": false, "state": state, "error_code": "authoritative_result_missing"}
-	var next := state.duplicate(true)
-	next["phase_id"] = next_phase
-	next["authoritative_result_ref"] = result_ref
-	if next_phase == "outcome_staging":
-		next["selected_ending"] = ending
-		next["outcome_receipt"] = clean_receipt
-	receipts = _dict(next.get("transition_receipts", {}))
-	receipts[clean_receipt] = {"phase_before":phase_before,"phase_after":next_phase,"content_fingerprint":fingerprint,"authoritative_result_ref":result_ref,"selected_ending":ending}
-	next["transition_receipts"] = receipts
-	var entries: Array = next.get("phase_entry_receipts", [])
-	entries.append("receipt:phase_entry:%s:%d" % [next_phase, entries.size() + 1])
-	next["phase_entry_receipts"] = entries
-	return {"ok": true, "state": next, "replayed": false}
-
-
-static func record_one_shot(state_value: Dictionary, effect_id: String, receipt_key: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty(): return {"ok": false, "state": state_value, "error_code": "invalid_state"}
-	var content := {"effect_id":effect_id,"phase_id":str(state.get("phase_id", ""))}
-	var fingerprint := _fingerprint(content)
-	var receipts: Dictionary = state.get("one_shot_receipts", {})
-	if receipts.has(receipt_key):
-		if str(_dict(receipts.get(receipt_key, {})).get("content_fingerprint", "")) == fingerprint: return {"ok": true, "state": state, "replayed": true, "emit": false}
-		return {"ok": false, "state": state, "error_code": "receipt_content_conflict", "emit": false}
-	var next := state.duplicate(true)
-	receipts = _dict(next.get("one_shot_receipts", {}))
-	receipts[receipt_key] = {"effect_id":effect_id,"phase_id":str(state.get("phase_id", "")),"content_fingerprint":fingerprint}
-	next["one_shot_receipts"] = receipts
-	return {"ok": true, "state": next, "replayed": false, "emit": true}
-
-
 static func public_projection(duel_state: Dictionary, ritual_state_value: Dictionary, authority: Dictionary, public_crew: Array = []) -> Dictionary:
 	var ritual_state := normalize_state(ritual_state_value)
 	if ritual_state.is_empty(): return {}
@@ -138,11 +87,7 @@ static func public_projection(duel_state: Dictionary, ritual_state_value: Dictio
 	}
 
 
-# Product-facing adapter for the existing Blackjack duel surface. The adapter
-# accepts only a fingerprint bound to the live, public duel fields and emits a
-# closed, self-verifying projection. It has no settlement, RNG, crew/world, or
-# save authority; private fields are discarded before either fingerprinting or
-# projection.
+# Accept only the live duel's public fingerprint.
 static func sealed_product_projection(duel_state: Dictionary, blackjack_phase: String, authority: Dictionary) -> Dictionary:
 	var public_duel := _public_duel_state(duel_state)
 	if public_duel.is_empty(): return {}
@@ -194,16 +139,6 @@ static func verify_product_projection(value: Variant, duel_state: Dictionary, bl
 static func public_duel_fingerprint(duel_state: Dictionary) -> String:
 	var public_duel := _public_duel_state(duel_state)
 	return "" if public_duel.is_empty() else _fingerprint(public_duel)
-
-
-static func _allowed_transition(current: String, next_phase: String, authority: Dictionary) -> bool:
-	if next_phase == "outcome_staging" and ["seating", "commitment", "reveal", "crowd_change"].has(current): return not _ending_from_authority(authority).is_empty()
-	var allowed := {
-		"approach":["seating"], "seating":["response"], "response":["response", "commitment"],
-		"commitment":["reveal"], "reveal":["phase_break"], "phase_break":["crowd_change"],
-		"crowd_change":["commitment"], "outcome_staging":["exit"], "exit":[],
-	}
-	return _array(allowed.get(current, [])).has(next_phase)
 
 
 static func _ending_from_authority(authority: Dictionary) -> String:

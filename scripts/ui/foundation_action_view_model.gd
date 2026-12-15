@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Builds player-safe game/event action projections for FoundationMain, including
-# surface state, result feedback, risk copy, stake ranges, and choices.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -25,7 +22,6 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		surface_renderer = host._surface_renderer_for_game_definition(host.current_game.definition)
 		surface_life = host._surface_life_for_renderer(surface_renderer)
 		surface_cast = host._surface_cast_for_renderer(surface_renderer)
-		# These table projections never update wager authority as they render.
 		if game_id in ["craps", "blackjack"]:
 			shared_stake_range = host._stake_range()
 		surface_ui_state = host._current_game_surface_ui_state() if shared_stake_range.is_empty() \
@@ -114,14 +110,8 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		"summary_source": str(result.get("summary_source", "active_game" if host.current_game != null else "")),
 	}
 	for key in module_surface_state.keys():
-		# Slot and Coin Pusher presentation construct isolated surface specs.
-		# Transferring their nested arrays directly avoids copying dense reel and
-		# physical traces again in the same frame; the canvas treats snapshots as
-		# read-only.
 		snapshot[key] = module_surface_state[key] if game_id in ["slot", "coin_pusher"] else host._snapshot_copy_value(module_surface_state[key])
-	# The host owns the realtime clock. Modules consume these fields while building
-	# their initial surface, but they are not required to echo them. Publish the
-	# exact entry boundary so the canvas and host never begin at an absent clock.
+	# The host owns the realtime clock.
 	for time_key in ["surface_time_msec", "surface_presentation_time_msec", "drunk_scaled_surface_time_msec"]:
 		if surface_ui_state.has(time_key):
 			snapshot[time_key] = surface_ui_state[time_key]
@@ -130,26 +120,18 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	snapshot["stake_max"] = int(stake_range.get("max", 1))
 	snapshot["selected_stake"] = snapshot_selected_stake
 	snapshot["has_valid_stake"] = bool(stake_range.get("has_valid", false))
-	# Accessibility is host-owned live state. A module may consume it while
-	# building its surface, but stale UI-local data must not override the setting.
 	snapshot["reduce_motion"] = host._reduce_motion_enabled()
 	for key in result.keys():
 		var result_key = str(key)
-		# This patch is merged into its named presentation snapshot below. Copying
-		# it into the generic result bag first duplicates the complete physics
-		# trace only to erase that duplicate immediately afterward.
 		if result_key == "surface_presentation_snapshot_patch" or result_key == "surface_action_view_patch":
 			continue
 		if not snapshot.has(result_key):
-			# The internal canvas render owns a read-only action-boundary result.
-			# Public snapshots still take the deep-copy path below.
+			# Canvas snapshots borrow action data read-only.
 			snapshot[result_key] = result[key] if read_only_render_result and game_id in ["slot", "coin_pusher"] else host._snapshot_copy_value(result[key])
 	var presentation_snapshot_key := str(snapshot.get("surface_presentation_snapshot_key", ""))
 	var presentation_patch: Variant = result.get("surface_presentation_snapshot_patch", {})
 	if not presentation_snapshot_key.is_empty() and typeof(presentation_patch) == TYPE_DICTIONARY \
 			and typeof(snapshot.get(presentation_snapshot_key, {})) == TYPE_DICTIONARY:
-		# The module surface spec is owned by this snapshot construction, so merge
-		# the action patch into it without cloning its body arrays a second time.
 		var presentation_snapshot: Dictionary = snapshot.get(presentation_snapshot_key, {}) as Dictionary
 		_merge_presentation_patch_atomic(presentation_snapshot, presentation_patch as Dictionary)
 		snapshot[presentation_snapshot_key] = presentation_snapshot
@@ -157,10 +139,6 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	return snapshot
 
 
-# Builds the same player-facing action/result fields as a full game snapshot,
-# but reuses the canvas-owned static module state. A game opts in by publishing
-# a complete, shallow `surface_action_view_patch`; absent/malformed patches make
-# the host fall back to the full entry/public snapshot path.
 static func embedded_action_view_patch(host: Variant, current_state: Dictionary) -> Dictionary:
 	if host.current_game == null or host.run_state == null or host.game_surface_canvas == null:
 		return {}
@@ -181,10 +159,6 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
 	var deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
-	# A module may publish the exact dependency key for its transformed action
-	# catalog. Reuse that immutable canvas-owned catalog until availability really
-	# changes (Coin Pusher: room, busy/lock, variation, or X-ray ownership). Stake
-	# authority remains independent because bankroll can change every action.
 	var module_catalog_key := str(module_patch.get("surface_action_catalog_key", ""))
 	var module_stake_view_value: Variant = module_patch.get("surface_action_stake_view", {})
 	var catalog_reusable := not module_catalog_key.is_empty() \
@@ -256,8 +230,6 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 		"drunk_effect_mode": host._drunk_effect_mode(),
 		"reduce_motion": host._reduce_motion_enabled(),
 		"high_contrast": host._high_contrast_enabled(),
-		# Settings cannot change inside a synchronous game action. Reuse the
-		# canvas-owned snapshot instead of rebuilding the settings menu model.
 		"accessibility": accessibility,
 		"alcoholic_level": host.run_state.alcoholic_level,
 		"baseline_luck": host.run_state.baseline_luck,
@@ -271,9 +243,6 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 		"state": str(result.get("state", GameModule.RESULT_CONTINUE)),
 		"summary_source": str(result.get("summary_source", "active_game")),
 	}
-	# Internal canvas rendering consumes an explicit result surface. Stored/public
-	# results remain complete, but solver diagnostics, story deltas, physics event
-	# bags, and other host-only fields must not become top-level canvas state.
 	for result_key in ["action_id", "action_kind", "game_id", "source_id", "display_name", "family"]:
 		if result.has(result_key) and not patch.has(result_key):
 			patch[result_key] = result[result_key]
@@ -313,8 +282,6 @@ static func _merge_presentation_patch_atomic(target: Dictionary, patch: Dictiona
 	_merge_dict_copy_on_write(target, patch)
 
 
-# A shallow canvas snapshot may still share small nested dictionaries with the
-# previous frame. Clone only the branches touched by a patch.
 static func _merge_dict_copy_on_write(target: Dictionary, overrides: Dictionary) -> void:
 	for key in overrides.keys():
 		var override_value: Variant = overrides.get(key)
@@ -358,8 +325,7 @@ static func current_game_result_snapshot(host: Variant, read_only_render_result:
 		return host.last_game_result.duplicate(true)
 	var result_game_id = str(host.last_game_result.get("game_id", host.last_game_result.get("source_id", "")))
 	if result_game_id.is_empty() or result_game_id == host.current_game.get_id():
-		# Only the internal canvas render may share Coin Pusher's immutable dense
-		# presentation trace. Public semantic snapshots remain deeply isolated.
+		# Only the canvas may share Coin Pusher state.
 		if read_only_render_result and result_game_id in ["coin_pusher", "slot"]:
 			return host.last_game_result.duplicate(false)
 		return host.last_game_result.duplicate(true)
@@ -369,16 +335,11 @@ static func current_game_result_snapshot(host: Variant, read_only_render_result:
 static func stored_game_result_snapshot(result: Dictionary) -> Dictionary:
 	var result_game_id := str(result.get("game_id", result.get("source_id", "")))
 	if result_game_id == "slot":
-		# Sealed Slot results are complete immutable values by this boundary. Keep a
-		# distinct top-level dictionary for host annotations while transferring the
-		# action-owned reel/presentation arrays without another recursive copy.
+		# Sealed Slot results are immutable.
 		return result.duplicate(false)
 	var patch_value: Variant = result.get("surface_presentation_snapshot_patch", {})
 	if result_game_id != "coin_pusher" or typeof(patch_value) != TYPE_DICTIONARY:
 		return result.duplicate(true)
-	# Copy ordinary result data exactly as before, but transfer the action-owned
-	# immutable presentation patch. This avoids one full trace copy while keeping
-	# mutable deltas/messages isolated from the module result dictionary.
 	var without_patch := result.duplicate(false)
 	without_patch.erase("surface_presentation_snapshot_patch")
 	var stored := without_patch.duplicate(true)
@@ -389,9 +350,6 @@ static func stored_game_result_snapshot(result: Dictionary) -> Dictionary:
 static func current_game_embeds_result_feedback(host: Variant) -> bool:
 	if host.current_game == null or host.run_state == null:
 		return false
-	# The rendered surface already owns this presentation capability. Reading its
-	# live state avoids regenerating the complete slot/table surface after every
-	# action merely to recover one stable boolean.
 	if host.game_surface_canvas != null:
 		var rendered_state: Dictionary = host.game_surface_canvas.realtime_surface_state()
 		if str(rendered_state.get("game_id", "")) == host.current_game.get_id() and rendered_state.has("surface_embeds_outcomes"):
@@ -507,12 +465,7 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 	if game_id == "craps" and variant_id.is_empty():
 		environment.local_narrative_flags.craps_table_practice = true
 	if game_id == "slot":
-		# Its six cabinets need their own exact placement authority; the ordinary
-		# casino has fewer free slots and must retain its saved geometry hashes.
 		environment["local_narrative_flags"]["practice_placement_id"] = "slot_cabinet_bank"
-		# The Slot practice room doubles as the production stress room: expose one
-		# fixture for every family/format identity so six cabinets can autoplay while
-		# the player watches any one of them.
 		var slot_layout: Dictionary = JsonCoerceScript._copy_dict(environment.get("layout", {}))
 		var fixture_counts: Dictionary = JsonCoerceScript._copy_dict(slot_layout.get("game_fixture_counts", {}))
 		fixture_counts[game_id] = 6
@@ -552,8 +505,6 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 				var fixture_state_value: Variant = fixture_states.get(fixture_key_value)
 				if typeof(fixture_state_value) == TYPE_DICTIONARY and not (fixture_state_value as Dictionary).is_empty():
 					states[fixture_key] = (fixture_state_value as Dictionary).duplicate(true)
-					# Slot practice contains every model. Enter the one that the normal
-					# seeded generator rolled unless Setup selected a specific fixture.
 					if game_id == "slot" and variant_id.is_empty() \
 							and fixture_state_value.type_id == generated.type_id \
 							and fixture_state_value.format_id == generated.format_id:
@@ -586,7 +537,6 @@ static func game_entry_preview(host: Variant, game_id: String) -> Dictionary:
 	var definition = host.library.game(game_id)
 	if definition.is_empty():
 		return {}
-	# These room sources own the action preview for their playable cabinets.
 	var game = host._room_game_source_for_id(game_id) if game_id in ["slot", "scratch_tickets", "pull_tabs", "video_poker"] else host._create_game_module(definition)
 	if game == null:
 		return {"ok": false}

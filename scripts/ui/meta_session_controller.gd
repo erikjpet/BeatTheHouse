@@ -13,8 +13,6 @@ const SalPrints := preload("res://scripts/core/sal_ticket_stock.gd")
 const CONTEXT_MODE_META_PAWN_COUNTER := "meta_pawn_counter"
 const CONTEXT_MODE_META_SAL_SHELF := "meta_sal_shelf"
 const CONTEXT_MODE_META_SAL_TALK := "meta_sal_talk"
-# Cap visible rewards at three, within the room's authored surface capacity.
-# Larger collections remain reachable through the existing Bag Shelf object.
 const MAX_VISIBLE_HOME_BAG_OBJECTS := 3
 const META_LOCATION_HOME := "home"
 const META_LOCATION_START_RUN := "start_run"
@@ -96,8 +94,6 @@ func interactable_object_view_list(location_id: String, run_state: RunState, hov
 		environment["layout"] = layout
 		var room_slot_occupancy: Dictionary = {}
 		var binding := EnvironmentSlotBinderScript.bind_base_records(environment, objects, JsonCoerceScript._copy_dict(layout.get("slot_bindings", {})), room_slot_occupancy)
-		# A persisted fixed-slot envelope is authority here too. Never fall back to
-		# unbound source objects when its closed schema/digests fail validation.
 		objects = JsonCoerceScript._copy_array(binding.get("records", [])) if bool(binding.get("ok", false)) else []
 	interactable_object_view_cache_key = cache_key
 	interactable_object_view_cache = JsonCoerceScript._copy_array(objects)
@@ -420,9 +416,6 @@ func _container_rows() -> Array:
 			continue
 		container["display_name"] = _container_label(item_id)
 		rows.append(container)
-	# Home storage is a permanent walkable fixture. A fresh profile and the
-	# tutorial Players Card handoff may have no purchased container yet, but the
-	# room still needs a visible object and a stable coach anchor.
 	if rows.is_empty():
 		rows.append({
 			"id": "home_storage",
@@ -494,9 +487,6 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 	for slot_value in JsonCoerceScript._copy_array(surface_map.get("fixed_slots", [])):
 		if typeof(slot_value) == TYPE_DICTIONARY and str((slot_value as Dictionary).get("footprint_class", "")) == "surface_item":
 			bag_slots += 1
-	# The Trade-Up Station shares this slot family. Back Alley has only one
-	# surface-item slot: show one shelf for multiple rewards, not two required
-	# objects that make the unchanged closed-envelope binder reject the room.
 	var visible_bag_limit := clampi(bag_slots - (1 if trade_station_visible else 0), 0, MAX_VISIBLE_HOME_BAG_OBJECTS)
 	var direct_bag_limit := visible_bag_limit if bag_count <= visible_bag_limit else maxi(0, visible_bag_limit - 1)
 	var bags := unopened_bag_rows(direct_bag_limit)
@@ -823,10 +813,6 @@ func _make_interactable_object(source: Dictionary, hover_target_id: String, focu
 	var enabled := bool(source.get("enabled", true))
 	var interactive := bool(source.get("interactive", true))
 	var object_id := str(source.get("object_id", ""))
-	# Meta-room records are assembled after environment generation, before the
-	# general manifest join can annotate them. They still belong to the same
-	# four-family contract: navigation is exit; every other home/pawn fixture or
-	# inventory presentation consumes fixed capacity.
 	var object_type := str(source.get("object_type", "info"))
 	var slot_family := str(source.get("slot_family", "")).strip_edges()
 	if slot_family not in EnvironmentSlotBinderScript.SLOT_FAMILIES:

@@ -1,8 +1,6 @@
 class_name EnvironmentPlacement
 extends RefCounted
 
-# Resolves authored fixed, event, scenario, and exit slot geometry, including
-# developer overrides and exact scenario-local placement authority.
 
 const SURFACE_MAP_PATH := "res://data/environments/placement_surfaces.json"
 const SCENARIO_LAYOUT_PATH := "res://data/environments/scenario_slot_layouts.json"
@@ -10,8 +8,6 @@ const DeveloperPlacementStoreScript := preload("res://scripts/core/developer_pla
 const PracticeEnvironmentPlacementScript := preload("res://scripts/core/practice_environment_placement.gd")
 const GrandCoinPusherLayoutCompatibilityScript := preload("res://scripts/core/grand_coin_pusher_layout_compatibility.gd")
 const HomePracticeConsoleScript := preload("res://scripts/core/home_practice_console.gd")
-# Real authored mounts. Only newly generated rotating floors opt in; saved rooms
-# continue to authenticate against the exact surface map they were built with.
 const CABINET_GAMES := ["slot", "video_poker", "coin_pusher", "claw_machine"]
 const CABINET_SLOTS := {
 	"corner_store": ["fixed.game_coin_pusher"],
@@ -70,9 +66,7 @@ static var _surface_maps_loaded := false
 
 static func classify(object_data: Dictionary, object_type: String = "", object_id: String = "", visual_prop: String = "") -> String:
 	var clean_type := object_type.strip_edges().to_lower()
-	# Merchandise owns a closed placement class so props and scenario visuals can
-	# never consume its authored shelf row. Cage stock uses the same base item
-	# record contract under a stable, index-addressed presentation identity.
+	# Merchandise has its own sealed slot class.
 	if clean_type == "item" or object_id.begins_with("cage_gift_item:"):
 		return "shop_item"
 	var explicit := str(object_data.get("placement_class", "")).strip_edges()
@@ -81,11 +75,6 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 	var clean_prop := visual_prop.strip_edges().to_lower()
 	if clean_prop.is_empty():
 		clean_prop = str(object_data.get("visual_prop", object_data.get("environment_prop", ""))).strip_edges().to_lower()
-	# Event speakers describe who narrates or owns an interaction, not always the
-	# physical object that receives it.  Concrete table props remain furniture
-	# even when a staff/crew speaker supplies the dialogue (The Live Table is the
-	# canonical case); otherwise the speaker role incorrectly wins below and
-	# consumes behind-counter person capacity.
 	if clean_type == "event" and clean_prop in ["card_table", "table"]:
 		return "floor_fixture"
 	var person_semantics := "%s %s %s %s %s %s" % [
@@ -117,8 +106,7 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		str(object_data.get("icon_key", object_data.get("appearance", ""))),
 	]
 	text = text.to_lower()
-	# Scenario escape controls keep doorway authority after their live-object
-	# payload is reduced to a task-zone visual during composition.
+	# Escape controls retain doorway authority after payload edits.
 	if object_id.to_lower().ends_with("_safe_exit"):
 		return "doorway"
 	if role == "exit" and _has_token(text, ["marked_lane", "clear exit", "public aisle"]):
@@ -135,8 +123,6 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		return "ground_marker"
 	if role == "barrier" and text.contains("bulkhead"):
 		return "wall_mounted"
-	# The tutorial's dirty parking-lot note is discovered on the pavement, not
-	# stocked as merchandise on an indoor shelf.
 	if object_id == "event:parking_lot_tip":
 		return "ground_marker"
 	if role in ["vehicle", "obstacle", "barrier", "blockade", "utility", "furniture", "game_station"] or role == "door" and _has_token(text, ["gate"]):
@@ -246,8 +232,6 @@ static func _with_cabinet_mounts(surface: Dictionary, mounts: Dictionary) -> Dic
 
 
 static func _with_claw_cabinet_slot(surface: Dictionary) -> Dictionary:
-	# Existing saves authenticate the complete authored map. Only a room that
-	# actually rolled a claw needs an additional occupant on its cabinet mount.
 	var result := surface.duplicate(true)
 	var slot_id: String = result.fixed_object_slot_ids["game:coin_pusher"]
 	result.fixed_object_slot_ids["game:claw_machine"] = slot_id
@@ -299,17 +283,10 @@ static func _shipping_surface_map(environment: Dictionary) -> Dictionary:
 
 
 static func active_scenario_id(environment: Dictionary) -> String:
-	# Placement composition and persistence must agree on both layer targeting and
-	# selector sentinels. In particular, Environment Library's ``__none`` choice is
-	# a request for the shared base room, not a scenario identity that can expose
-	# generic scenario capacity.
 	return DeveloperPlacementStoreScript.active_scenario_id(environment)
 
 
-# Catalog scenario objects own exact, scenario-scoped slot instances. Shared
-# runtime reserves remain available for injected delivery/chain records, while
-# ordinary map-wide generic scenario pools are retired from catalog and clean
-# no-scenario layouts.
+# Catalog scenario objects own exact, scenario-scoped slot instances.
 static func _with_scenario_instance_layout(map_key: String, scenario_id: String, surface_data: Dictionary) -> Dictionary:
 	var layout_key := "%s::%s" % [map_key, scenario_id]
 	var layout := _dict(_scenario_layouts.get(layout_key, {}))
@@ -345,17 +322,12 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 	result["scenario_instance_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {})).duplicate(true)
 	var scenario_object_class_ids := _dict(layout.get("scenario_instance_object_class_ids", {})).duplicate(true)
 	result["scenario_instance_object_class_ids"] = scenario_object_class_ids
-	# Exact scenario objects seal their footprint as well as their slot. This
-	# supersedes legacy map/scenario heuristics (for example, a saved party table
-	# that used to be classified as a wall marker) without weakening validation
-	# for any object that is not part of the exact layout.
+	# Exact scenario slots also seal the footprint.
 	var class_overrides := _dict(result.get("class_overrides", {})).duplicate(true)
 	class_overrides.merge(scenario_object_class_ids, true)
 	result["class_overrides"] = class_overrides
 	var scenario_instance_art_keys := _dict(layout.get("scenario_instance_art_keys", {})).duplicate(true)
-	# Exact layouts seal both geometry and the concrete renderer for every
-	# scenario-owned prop. Position keys remain separate because one stable object
-	# can present different tangible states in different phases.
+	# Keep independent positions for distinct scenario phases.
 	result["scenario_instance_art_keys"] = scenario_instance_art_keys
 	result["scenario_instance_action_host_ids"] = _dict(layout.get("scenario_instance_action_host_ids", {})).duplicate(true)
 	var scenario_family_ids := _dict(layout.get("scenario_instance_object_family_ids", {}))
@@ -368,8 +340,6 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 	result["fixed_objects"] = _without_fixed_declarations(
 		_array(result.get("fixed_objects", [])), scenario_family_ids
 	)
-	# The older preference fields remain complete views for diagnostics and
-	# callers that do not yet distinguish exact scenario instances.
 	result["scenario_slot_ids"] = _dict(layout.get("scenario_instance_slot_ids", {})).duplicate(true)
 	result["scenario_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {})).duplicate(true)
 	result["scenario_category_slot_ids"] = {}
@@ -461,8 +431,6 @@ static func slot_family(slot: Dictionary) -> String:
 
 
 # A locked reusable-slot edit is runtime authority on this machine immediately.
-# Save to Project controls whether that same authority ships in future builds;
-# it is not an activation step for the local authoring session.
 static func _with_runtime_slot_geometry(environment: Dictionary, surface_data: Dictionary) -> Dictionary:
 	var overrides := DeveloperPlacementStoreScript.slot_overrides(environment, "slot_positions")
 	var layer_overrides := DeveloperPlacementStoreScript.slot_layer_overrides(environment)
@@ -479,17 +447,8 @@ static func _with_runtime_slot_geometry(environment: Dictionary, surface_data: D
 	return result
 
 
-# Applies position, draw-layer and visual-scale overrides in one pass over the
-# slot collections. A slot move is a rigid translation: its stable id, class,
-# size, support and priority remain authored authority while its contact
-# point, hit rectangle and label anchor move together. Visual scale is
-# independent of interaction and support geometry; the renderer applies it
-# around the stable contact point while binding and accessibility keep the
-# reviewed hit rectangle.
 static func _with_slot_overrides(surface_data: Dictionary, positions: Dictionary, layers: Dictionary, scales: Dictionary) -> Dictionary:
-	# Surface maps are immutable runtime authority. Keep their large shared maps,
-	# routes, and unmodified slot records by reference; a local override only
-	# needs copy-on-write ownership of the collection and slot it changes.
+	# Surface maps are immutable runtime authority.
 	var result := surface_data.duplicate(false)
 	for field in SLOT_COLLECTIONS.values():
 		var source_slots := _array(surface_data.get(field, []))
@@ -537,16 +496,6 @@ static func _translate_slot(slot: Dictionary, target: Vector2) -> bool:
 	return true
 
 
-# Preserves authored geometry whenever its class contact already rests on a
-# physical room support. Recovery is deliberately local and bounded; the
-# content pass owns composition, while this is only a malformed-slot safety net.
-static func support_for_rect(environment: Dictionary, placement_class: String, rect: Rect2) -> Dictionary:
-	return support_for_rect_on_surfaces(surface_map(environment), placement_class, rect)
-
-
-# Static slot validation already holds the immutable effective surface map.
-# Reusing it avoids re-merging developer/project placement layers for each
-# authored slot while checking its physical support.
 static func support_for_rect_on_surfaces(surfaces: Dictionary, placement_class: String, rect: Rect2) -> Dictionary:
 	var board := Rect2(0.0, 0.0, 900.0, 430.0)
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or not board.encloses(rect):
@@ -560,10 +509,6 @@ static func support_for_rect_on_surfaces(surfaces: Dictionary, placement_class: 
 				var band := _rect_array(band_value)
 				if not _rect_has_point_inclusive(band, contact):
 					continue
-				# Raised and recessed stage bands are explicit grounded supports and
-				# intentionally sit outside the main floor's contact range. The range
-				# only constrains the broad floor bands. Accept authored feet on a
-				# band's lower edge as well; Rect2.has_point excludes that edge.
 				if str(band_key) == "stage_bands":
 					return {"surface_id": "stage"}
 				if contact.y >= contact_range.x - 0.5 and contact.y <= contact_range.y + 0.5:
@@ -605,12 +550,6 @@ static func support_for_rect_on_surfaces(surfaces: Dictionary, placement_class: 
 			if _rect_array(doorway.get("bounds", [])).has_point(contact):
 				return {"surface_id": str(doorway.get("id", "doorway"))}
 	return {}
-
-
-static func valid_rect(environment: Dictionary, placement_class: String, rect: Rect2, constraint: Rect2 = Rect2()) -> bool:
-	if not constraint.is_equal_approx(Rect2()) and not constraint.encloses(rect):
-		return false
-	return not support_for_rect(environment, placement_class, rect).is_empty()
 
 
 static func is_person_class(placement_class: String) -> bool:

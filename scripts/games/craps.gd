@@ -1,8 +1,6 @@
 class_name CrapsGame
 extends GameModule
 
-# Production casino/street Craps host. It owns table persistence, sealed action
-# routing, surface interaction, rituals, advantage play, and rules projection.
 
 const Practice := preload("res://scripts/games/craps/craps_practice_table.gd")
 const PracticeLayout := preload("res://scripts/games/craps/craps_felt_layout.gd")
@@ -108,9 +106,7 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	if not _is_street_table(table, environment):
 		return result
-	# The chalk ring already owns its limits. Its surrounding Alley can have a
-	# zero generic ceiling, which must not reject an enabled, legal table wager
-	# at the host boundary before the Craps resolver can validate and fund it.
+	# Use the street table limits even if the alley ceiling is zero.
 	var table_ceiling := maxi(0, int(table.get("table_maximum", 0)))
 	var wager_ceiling := mini(table_ceiling, _wager_capacity(run_state, environment))
 	var economy_ceiling := run_state.economy_stake_ceiling(table_ceiling)
@@ -227,8 +223,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			{"label": "New wagers", "value": "%d %s" % [total_wager, currency]},
 			{"label": "Circle", "value": "SCATTERED" if dispersed else "LIVE"} if street else {"label": "Energy", "value": PlayerTextScript.whole_number(table.get("table_energy", 0))},
 		],
-		# Keep the shipped surface phase stable for existing legal-boundary and
-		# animation consumers; ritual_phase carries the finer authored sequence.
 		"phase": "dispersed" if dispersed else "rolling" if roll_active else "betting",
 		"ritual_phase": presentation_phase,
 		"ritual_sequence": int(table.get("ritual_sequence", 0)),
@@ -359,16 +353,12 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 			or started <= 0 or now_msec < started or now_msec >= started + duration \
 			or int(published_roll.get("resolved_at_msec", 0)) != started \
 			or str(published_roll.get("animation_id", "")) != str(last_roll.get("animation_id", "")):
-		# Rebuild at the motion boundary. This re-enables wagers and publishes
-		# the unlocked payout and practice controls from the committed roll.
 		return surface_state(run_state, environment, ui_state)
 	var phase := _presentation_phase(last_roll, now_msec, duration, false)
 	var patch := {
 		"surface_time_msec": now_msec,
 		"surface_presentation_time_msec": int(ui_state.get("surface_presentation_time_msec", now_msec)),
 	}
-	# The already-published channel drives the dice and stickperson. Only the
-	# named animation phase changes inside its active window.
 	if phase != str(current_surface_state.get("ritual_phase", "")):
 		patch["ritual_phase"] = phase
 		patch["ritual_scene_objects"] = _ritual_scene_objects(table, _is_street_table(table, environment), phase)
@@ -605,9 +595,6 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			session["craps_pending_bets"] = repeated
 			return GameModule.surface_command({"ui_state": session, "surface_audio_cue": "chip_place", "message": "The eligible wager set is staged again."})
 		"craps_roll", "craps_throw":
-			# The established legal action remains the keyboard/controller and
-			# reduced-motion equivalent. It resolves through the normal boundary;
-			# pointer throws use the same action id and settlement path.
 			if not _can_roll(table, pending):
 				return _message_command(session, "Back Pass or Don't Pass to shoot, or choose PASS DICE.")
 			return _clean_throw(session, pending, practice)
@@ -784,8 +771,6 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
 	var session := ui_state.duplicate()
 	var table := _dict(_dict(environment.get("game_states", {})).get(get_id(), {}))
-	# Repeat only a committed throw within the same live point. A declined
-	# first throw, chip placement, or table conversation ends the session.
 	if int(table.get("roll_count", 0)) != int(session.get(AUTO_THROW_ROLL, 0)) \
 			or int(table.get("point", 0)) == 0 \
 			or _working_wager_total(table.get("working_bets", {})) <= 0 \
@@ -819,8 +804,7 @@ func _stop_practice_auto_throw(session: Dictionary) -> Dictionary:
 
 
 func _throw_resolve_command(session: Dictionary, pending: Dictionary, direct: bool = false, on_felt: bool = false) -> Dictionary:
-	# An empty staged set is an explicit zero-new-wager throw, even when the
-	# host retains a positive chip selection for placing the next wager.
+	# An empty staged set explicitly throws without a new wager.
 	session["craps_pending_bets"] = pending
 	var command := {
 		"ui_state": session,
@@ -1058,8 +1042,6 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"skill_security_pressure_checked": action_kind == "cheat",
 		"security_message": security_message,
 	})
-	# build_action_result intentionally normalizes only the shared action contract;
-	# restore the Craps-owned settlement payload for UI, audit, and luck consumers.
 	result["craps_total_wager"] = total_wager
 	result["luck_payout_bonus"] = luck_payout_bonus
 	result["craps_roll"] = last_roll.duplicate(true)
@@ -1084,8 +1066,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	if action_kind == "cheat":
 		GameModule.normalize_skill_cheat_contract(result, result)
 	GameModule.apply_result(run_state, result, rng)
-	# These chips are now paid working wagers (or settled), not a new draft.
-	# Keep selections, but never let THROW or Undo submit the consumed set again.
+	# Paid or settled chips must stay out of a new draft wager.
 	var next_ui_state := ui_state.duplicate(true)
 	next_ui_state["craps_pending_bets"] = {}
 	next_ui_state["craps_pending_history"] = []
@@ -1111,8 +1092,7 @@ func _resolve_take_down(run_state: RunState, environment: Dictionary, table: Dic
 		cash_refund = refund if street or not _uses_casino_chips(environment) else 0
 		chip_refund = refund if not street and _uses_casino_chips(environment) else 0
 	elif funding_stake != refund:
-		# Legacy or malformed provenance must never mint value. Scale the saved
-		# wallet split to the stake actually removed.
+		# Legacy or malformed provenance must never mint value.
 		chip_refund = mini(refund, chip_refund)
 		cash_refund = maxi(0, refund - chip_refund)
 	var funding_map := _dict(table.get("working_bet_funding", {})).duplicate(true)
@@ -1629,8 +1609,7 @@ func _pending_wager_funding(run_state: RunState, environment: Dictionary, pendin
 		cash_stake = maxi(0, total - chip_stake)
 		cash_cost = maxi(0, int(host_funding.get("cash_used", cash_stake)))
 	elif not street and _uses_casino_chips(environment) and run_state != null:
-		# Direct module callers do not have the host receipt. Preview remains a
-		# deterministic compatibility path for tests and non-UI integrations.
+		# Direct module callers do not have the host receipt.
 		var preview := run_state.preview_grand_casino_wager_funding(get_id(), total, environment)
 		chip_stake = maxi(0, int(preview.get("existing_chips_used", 0)))
 		cash_stake = maxi(0, total - chip_stake)
@@ -1799,8 +1778,7 @@ func _throw_trajectory(vector_value: Variant) -> Dictionary:
 	var start := Vector2(426, 278)
 	var wall := Vector2(426 + lateral, THROW_REGION.position.y + 8.0)
 	var rebound := Vector2(426 + lateral * 0.55, 176)
-	# Rest beyond the wager grid and before the history rail. This keeps the
-	# resolved dice readable without covering Place/Buy/Lay 10.
+	# Rest beyond the wager grid and before the history rail.
 	var rest := Vector2(706 + lateral * 0.18, 170)
 	return {
 		"source": "gesture_projection",
@@ -2203,8 +2181,6 @@ func _street_bet_targets(table: Dictionary, rules: Dictionary) -> Array:
 		if not allowed.has("*") and not allowed.has(target_id) and not dynamic_odds:
 			continue
 		var source_rect: Rect2 = target.get("rect", Rect2())
-		# Chalk Alley shares target identities and settlement with casino Craps,
-		# but its wider cash/history rail needs a compact presentation footprint.
 		target["rect"] = Rect2(94.0 + (source_rect.position.x - 62.0) * 0.82, source_rect.position.y, source_rect.size.x * 0.82, source_rect.size.y)
 		targets.append(target)
 	return targets
@@ -2387,9 +2363,7 @@ func _draw_street_dice(surface, state: Dictionary) -> void:
 		progress = 1.0
 	for index in range(2):
 		var fallback := Vector2(635, 188 + index * 36)
-		# The casino trajectory uses the wide felt. Project the street throw into
-		# the chalk ring's narrow dice lane so its resting state never enters the
-		# wager grid or the cash/history rail.
+		# Keep street dice inside the chalk lane.
 		var start := Vector2(430 + index * 18, 342 + index * 8)
 		var center := fallback if progress >= 1.0 else start.lerp(fallback, progress) + Vector2(0, -sin(progress * PI) * (72.0 + index * 9.0))
 		var rect := Rect2(center - Vector2(14, 14), Vector2(28, 28))
@@ -2549,8 +2523,7 @@ func _draw_idle_rail_motion(surface) -> void:
 	var motion := _idle_rail_motion(surface)
 	var marker := Vector2(float(motion.get("marker_x", 338.0)), 65.0)
 	var glow := clampf(float(motion.get("glow", 0.34)), 0.18, 0.55)
-	# One moving brass rail marker is enough to keep the table alive without
-	# allocating snapshots or maintaining another runtime animation channel.
+	# Animate the rail marker without allocating a runtime channel.
 	surface.draw_circle(marker, 6.0, Color(0.94, 0.77, 0.35, glow * 0.45))
 	surface.draw_circle(marker, 3.0, Color(0.98, 0.89, 0.58, glow))
 

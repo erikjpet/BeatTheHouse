@@ -1,8 +1,6 @@
 class_name CoinPusherSolver
 extends RefCounted
 
-# Deterministic fixed-point body solver for Coin Pusher platforms, contacts,
-# support transfer, sleeping, terminal tray/gutter events, and compact snapshots.
 
 const SCHEMA := "coin_pusher_machine_v3"
 const VERSION := 3
@@ -34,9 +32,7 @@ const SOLVER_PASSES := 6
 const SLOP := 60
 const BETA := 600
 const RESTITUTION_BODY := 100
-## A steel coin against a fixed cabinet pin needs a visible first rebound. The
-## old 0.25 response lost enough normal speed to remain inside the discrete
-## contact band and read as a slide.
+## The first rebound must leave the discrete contact band instead of sliding along the pin.
 const RESTITUTION_PEG := 520
 const PEG_CONTACT_HYSTERESIS := 320
 const PEG_IMPACT_EVENT_SPEED := 3600
@@ -44,8 +40,6 @@ const PEG_CROWN_ESCAPE_ACCEL := 450
 const MU_BODY := 500
 const MU_DECK := 700
 const MU_PLATFORM := 800
-## Calibrated for a ~0.6 s unobstructed insert-board fall. The previous 560
-## value took roughly a second before peg contacts and read as slow/floaty.
 const GRAVITY := 1800
 const AIR_DRAG_NUM := 61
 const AIR_DRAG_DEN := 64
@@ -68,7 +62,7 @@ static var _native_required_error_reported := false
 static var _opening_template_cache: Dictionary = {}
 static var _opening_template_cache_order: Array = []
 
-# Compile-time integer cosine table. Outcome state never evaluates a float.
+# Outcome state never evaluates a float.
 const COS_TABLE := [
 	1000, 1000, 999, 997, 995, 991, 988, 983, 978, 972, 966, 959, 951, 943, 934, 924, 914, 903, 891, 879,
 	866, 853, 839, 824, 809, 793, 777, 760, 743, 725, 707, 688, 669, 649, 629, 609, 588, 566, 545, 522,
@@ -154,11 +148,7 @@ static func create_machine(seed_rng: RngStream, machine_definition: Dictionary, 
 			seed_rng.restore(cached.get("post_rng", {}))
 			return (cached.get("state", {}) as Dictionary).duplicate(true)
 	var definition := machine_definition.duplicate(true)
-	var geometry := _geometry(definition)
 	var stroke := _stroke(definition)
-	# A fresh cabinet is presented at the retracted apex with its motor parked.
-	# This is the one phase where the platform has no instantaneous motion and it
-	# leaves the largest safe gap between the pusher face and opening stock.
 	var period := maxi(1, int(stroke.get("period_ticks", STROKE_PERIOD)))
 	var phase := period / 2
 	var state := {
@@ -204,8 +194,7 @@ static func create_machine(seed_rng: RngStream, machine_definition: Dictionary, 
 			var opening_validation := _opening_generation_validation(state)
 			assert(bool(opening_settle.get("settled", false)), "Coin Pusher V3 opening stock did not physically settle.")
 			assert(bool(opening_validation.get("valid", false)), "Coin Pusher V3 opening stock failed post-settle validation: %s" % JSON.stringify(opening_validation))
-			# The detailed report is opt-in audit data. Production state keeps the
-			# physical result but not diagnostic bytes that would bloat every save.
+			# Persist physical results and omit diagnostic data.
 			if capture_opening_report:
 				state["opening_settle_report"] = {
 					"physical_ticks": int(opening_settle.get("ticks", 0)),
@@ -215,8 +204,6 @@ static func create_machine(seed_rng: RngStream, machine_definition: Dictionary, 
 					"tray_count": int(opening_validation.get("tray_count", -1)),
 					"gutter_count": int(opening_validation.get("gutter_count", -1)),
 				}
-			# Settling is generation work, not elapsed cabinet play. Present the
-			# newly created machine at tick zero after validating the physical result.
 			state["tick"] = 0
 			state["last_events"] = []
 			state["last_step_metrics"] = {}
@@ -249,41 +236,6 @@ static func _store_opening_template(cache_key: String, state: Dictionary, post_r
 		"post_rng": post_rng.duplicate(true),
 	}
 	_opening_template_cache_order.append(cache_key)
-
-
-static func clear_opening_template_cache_for_test() -> void:
-	_opening_template_cache = {}
-	_opening_template_cache_order = []
-
-
-static func opening_template_cache_snapshot_for_test() -> Dictionary:
-	return {
-		"capacity": OPENING_TEMPLATE_CACHE_CAPACITY,
-		"size": _opening_template_cache.size(),
-		"keys": _opening_template_cache_order.duplicate(),
-	}
-
-
-static func public_contract() -> Dictionary:
-	return {
-		"schema": SCHEMA,
-		"version": VERSION,
-		"fixed_hz": FIXED_HZ,
-		"fixed_point_scale": FP,
-		"hard_body_ceiling": HARD_BODY_CEILING,
-		"broadphase_cell": BROADPHASE_CELL,
-		"candidate_pool_capacity": CANDIDATE_POOL_CAPACITY,
-		"solver_passes": SOLVER_PASSES,
-		"contact_normal": "radial_euclidean",
-		"support_rule": "multi_contact_bracket_nestle",
-		"transport_rule": "platform_carry_plus_back_plate",
-	}
-
-
-static func implementation_contract() -> Dictionary:
-	var contract := public_contract()
-	contract["geometry_amendment"] = "6.3"
-	return contract
 
 
 static func add_coin(state: Dictionary, rng: RngStream, x: int, density: int = 1, provenance: Dictionary = {}, bonus_origin: bool = false) -> Dictionary:
@@ -388,9 +340,7 @@ static func return_gutter_body(state: Dictionary, return_data: Dictionary) -> Di
 
 
 static func _production_release_x(rng: RngStream, requested_x: int, jitter: int, radius: int, width: int) -> int:
-	# Do not manufacture variance by banning a centered peg hit. Position and
-	# release angle are sampled independently; the contact solver must resolve a
-	# crown hit as a bounce just as it resolves an off-center hit.
+	# Resolve vertical crown hits as well as off-center hits.
 	var offset := rng.randi_range(-jitter, jitter) if jitter > 0 else 0
 	return clampi(requested_x + offset, radius, width - radius)
 
@@ -493,10 +443,6 @@ static func _native_extension_required() -> bool:
 	return OS.has_feature("distribution_build") or ["1", "true", "yes", "on"].has(override)
 
 
-static func step_ticks_reference_for_test(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
-	return _step_ticks_gdscript(state, config, tick_count)
-
-
 static func _step_ticks_gdscript(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	var events: Array = []
@@ -544,10 +490,6 @@ static func _step_ticks_gdscript(state: Dictionary, config: Dictionary, tick_cou
 	return result
 
 
-static func native_backend_available_for_test() -> bool:
-	return _native_solver_backend() != null
-
-
 static func native_live_batch_supported() -> bool:
 	var native := _native_solver_backend()
 	return native != null and native.has_method("supports_live_batch_capture") and bool(native.call("supports_live_batch_capture"))
@@ -571,12 +513,6 @@ static func native_live_render_batch_packed(config: Dictionary, current: PackedI
 
 static func last_step_backend_for_test() -> String:
 	return _last_step_backend
-
-
-static func reset_native_backend_for_test() -> void:
-	_native_backend = null
-	_native_backend_checked = false
-	_native_required_error_reported = false
 
 
 static func _native_solver_backend() -> Object:
@@ -749,34 +685,6 @@ static func awake_count(state: Dictionary) -> int:
 	return count
 
 
-static func contacting_coin_count(state: Dictionary, tolerance: int = 120) -> int:
-	var bodies: Array = state.get("bodies", [])
-	var contacting := {}
-	for left_index in range(bodies.size()):
-		var left: Dictionary = bodies[left_index]
-		if str(left.get("kind", "")) != "coin" or _is_terminal_body(left):
-			continue
-		for right_index in range(left_index + 1, bodies.size()):
-			var right: Dictionary = bodies[right_index]
-			if str(right.get("kind", "")) != "coin" or _is_terminal_body(right):
-				continue
-			var left_bottom := int(left.get("z", 0))
-			var left_top := left_bottom + int(left.get("height", COIN_HEIGHT))
-			var right_bottom := int(right.get("z", 0))
-			var right_top := right_bottom + int(right.get("height", COIN_HEIGHT))
-			var vertical_gap := maxi(0, maxi(left_bottom - right_top, right_bottom - left_top))
-			if vertical_gap > SUPPORT_VERTICAL_TOLERANCE:
-				continue
-			var dx := int(left.get("x", 0)) - int(right.get("x", 0))
-			var dy := int(left.get("y", 0)) - int(right.get("y", 0))
-			var reach := int(left.get("radius", COIN_RADIUS)) + int(right.get("radius", COIN_RADIUS)) + maxi(0, tolerance)
-			if dx * dx + dy * dy > reach * reach:
-				continue
-			contacting[str(left.get("id", left_index))] = true
-			contacting[str(right.get("id", right_index))] = true
-	return contacting.size()
-
-
 static func edge_hanger_count(state: Dictionary) -> int:
 	var geometry := _geometry(_definition(state))
 	var lip := int(geometry.get("tray_lip_y", TRAY_LIP_Y))
@@ -789,18 +697,6 @@ static func edge_hanger_count(state: Dictionary) -> int:
 		if int(body.get("y", 0)) - int(body.get("radius", COIN_RADIUS)) <= lip + ramp_run:
 			count += 1
 	return count
-
-
-static func payout_ramp_height_for_y(definition: Dictionary, y: int) -> int:
-	var geometry := _geometry(definition)
-	return _deck_surface_z(geometry, y) - int(geometry.get("deck_z", DECK_Z))
-
-
-static func payout_ramp_downhill_acceleration(definition: Dictionary) -> int:
-	var geometry := _geometry(definition)
-	var run := maxi(1, int(geometry.get("payout_ramp_run", PAYOUT_RAMP_RUN)))
-	var rise := maxi(0, int(geometry.get("payout_ramp_rise", PAYOUT_RAMP_RISE)))
-	return _divi(GRAVITY * rise, maxi(1, _isqrt(run * run + rise * rise)))
 
 
 static func _step_one_tick(state: Dictionary, config: Dictionary) -> Dictionary:
@@ -830,8 +726,7 @@ static func _step_one_tick(state: Dictionary, config: Dictionary) -> Dictionary:
 	var collisions := 0
 	var max_candidate_count := 0
 	for _pass in range(SOLVER_PASSES):
-		# Contact topology changes as penetration is resolved. Rebuilding each
-		# pass means pressure reaches a neighbour only after real contact forms.
+		# Rebuild each pass so pressure follows actual contacts.
 		grid.rebuild(bodies)
 		var pairs: Array = _contact_pairs(bodies, grid)
 		max_candidate_count = maxi(max_candidate_count, pairs.size())
@@ -938,10 +833,7 @@ static func _update_motor(state: Dictionary, motor_enabled: bool) -> bool:
 
 
 static func _refresh_platform_support_roots(bodies: Array, geometry: Dictionary, old_face: int) -> void:
-	# `carried_sleep` is a cached property of the whole support graph, not just
-	# the immediately supporting body. Rebuild it before platform motion so an
-	# upper layer cannot miss a stroke because bodies were restored/reordered or
-	# because a sleeping intermediate support skipped contact resolution.
+	# Rebuild support order before platform motion.
 	var by_id := {}
 	for body_value in bodies:
 		if typeof(body_value) == TYPE_DICTIONARY:
@@ -1165,9 +1057,7 @@ static func _apply_peg_contacts(bodies: Array, definition: Dictionary, events: A
 			var distance := maxi(1, _isqrt(distance_sq))
 			var nx := _divi(dx * FP, distance)
 			var nz := _divi(dz * FP, distance)
-			# A vertical crown has the valid radial normal (0, +1); never author a
-			# left/right outcome from peg identity. Only true coincident centers
-			# lack a normal and use a fixed deterministic separation axis.
+			# Use the actual vertical crown normal.
 			if distance_sq == 0:
 				nx = FP
 				nz = 0
@@ -1177,17 +1067,12 @@ static func _apply_peg_contacts(bodies: Array, definition: Dictionary, events: A
 				body["x"] = int(body.get("x", 0)) + _divi(nx * correction, FP)
 				body["z"] = int(body.get("z", 0)) + _divi(nz * correction, FP)
 			else:
-				# Separate along the exact radial geometry, rounding each nonzero
-				# component away from the peg. Quantizing the normal first maps dx=1
-				# to nx=0 and creates an artificial vertical pin lattice.
 				body["x"] = int(body.get("x", 0)) + _radial_correction_component(dx, correction, distance)
 				body["z"] = int(body.get("z", 0)) + _radial_correction_component(dz, correction, distance)
 			var relative := _divi(int(body.get("vx", 0)) * nx + int(body.get("vz", 0)) * nz, FP)
 			var incoming_speed := maxi(0, -relative)
 			if relative < 0:
-				# Stabilize low-speed resting contact so discrete gravity cannot
-				# sustain a perpetual micro-bounce. Inserted coins are not exempt:
-				# insertion is provenance, not a permanent license to chatter.
+				# Stabilize resting contacts to prevent perpetual micro-bounces.
 				var restitution := 0 if incoming_speed < GRAVITY * 2 else RESTITUTION_PEG
 				var impulse := -_divi((FP + restitution) * relative, FP)
 				var conservative_delta := _conservative_peg_impulse_delta(int(body.get("vx", 0)), int(body.get("vz", 0)), impulse, nx, nz)
@@ -1197,20 +1082,13 @@ static func _apply_peg_contacts(bodies: Array, definition: Dictionary, events: A
 				var tx := -nz
 				var tz := nx
 				var tangent := _divi(int(body.get("vx", 0)) * tx + int(body.get("vz", 0)) * tz, FP)
-				# A disk-on-pin contact has rotational compliance. The body schema has
-				# no angular state, so use the disk's 1:2 translational/rotational
-				# effective-mass split instead of falsely cancelling all COM tangent.
-				# Apply rotational compliance once on contact entry. Reapplying it
-				# every tick erases the rolling tangent because the body schema has
-				# no angular state, creating an artificial permanent pin balance.
+				# Repeated application would erase rolling motion without angular state.
 				var tangent_impulse := clampi(-_divi(tangent, 3), -friction_budget, friction_budget) if previous_peg_key != current_peg_key else 0
 				var friction_vx := int(body.get("vx", 0))
 				var friction_vz := int(body.get("vz", 0))
 				var tangent_dx := _divi(tangent_impulse * tx, FP)
 				var tangent_dz := _divi(tangent_impulse * tz, FP)
-				# Integer projection onto an approximate unit tangent can round a
-				# dissipative impulse into a one-unit energy gain. Reject that rounded
-				# candidate instead of weakening the solver's no-energy-gain contract.
+				# Integer tangent rounding can create energy.
 				if (friction_vx + tangent_dx) * (friction_vx + tangent_dx) + (friction_vz + tangent_dz) * (friction_vz + tangent_dz) > friction_vx * friction_vx + friction_vz * friction_vz:
 					tangent_impulse = 0
 					tangent_dx = 0
@@ -1219,12 +1097,7 @@ static func _apply_peg_contacts(bodies: Array, definition: Dictionary, events: A
 				body["vz"] = friction_vz + tangent_dz
 				var remaining := maxi(0, friction_budget - absi(tangent_impulse))
 				body["vy"] = int(body.get("vy", 0)) + clampi(-int(body.get("vy", 0)), -remaining, remaining)
-			# A coin balanced on the crown of a round peg is an unstable physical
-			# equilibrium. The 2-D disk model has no angular state, so a near-zero
-			# tangent can otherwise become a permanent pin. Convert the slightest
-			# authored lateral offset/remainder into a small downhill roll impulse.
-			# This is applied as gravity-driven crown acceleration, not as a random
-			# teleport, and therefore preserves each drop's input-derived direction.
+			# A near-zero tangent can pin a disk without angular state.
 			if absi(dx) <= maxi(1, _divi(minimum, 12)) and absi(int(body.get("vx", 0))) < GRAVITY:
 				var before_crown_energy := _body_kinetic_energy(body)
 				var crown_sign := signi(dx)
@@ -1236,10 +1109,7 @@ static func _apply_peg_contacts(bodies: Array, definition: Dictionary, events: A
 					crown_sign = 1
 				body["vx"] = int(body.get("vx", 0)) + crown_sign * PEG_CROWN_ESCAPE_ACCEL
 				peg_work += maxi(0, _body_kinetic_energy(body) - before_crown_energy)
-			# Audio/presentation sees collision entries, not solver overlap ticks.
-			# The retained contact key below keeps a separating coin latched until
-			# it clears a small band, preventing one scrape from becoming dozens
-			# of nominal impacts.
+			# Keep one contact latched until the coin clears the band.
 			if previous_peg_key != current_peg_key and incoming_speed >= PEG_IMPACT_EVENT_SPEED:
 				events.append({"kind": "peg_impact", "body_id": str(body.get("id", "")), "impact_speed": incoming_speed, "peg_index": peg_index, "peg": {"x": int(peg.get("x", 0)), "z": int(peg.get("z", 0)), "r": int(peg.get("r", 1200))}, "pre_x": pre_x, "pre_z": pre_z, "post_x": int(body.get("x", 0)), "post_z": int(body.get("z", 0))})
 		if current_peg_key.is_empty() and not previous_peg_key.is_empty() and previous_peg_key.is_valid_int():
@@ -1396,9 +1266,7 @@ static func _resolve_body_contact(left: Dictionary, right: Dictionary) -> bool:
 	var right_incoming := str(right.get("rest_state", "")) == "falling"
 	var unilateral_left := left_incoming and not right_incoming
 	var unilateral_right := right_incoming and not left_incoming
-	# A merely not-yet-asleep resting body must not perpetually wake an
-	# overlapping sleeper.  Only a body carrying meaningful motion propagates
-	# an awake island through contact.
+	# A merely not-yet-asleep resting body must not perpetually wake an overlapping sleeper.
 	if left_was_awake and left_is_moving and not right_was_awake and not unilateral_left:
 		_wake(right)
 	elif right_was_awake and right_is_moving and not left_was_awake and not unilateral_right:
@@ -1409,9 +1277,7 @@ static func _resolve_body_contact(left: Dictionary, right: Dictionary) -> bool:
 	var penetration := minimum - distance
 	var correction := _divi(maxi(0, penetration - SLOP) * BETA, FP)
 	var contact_changed := false
-	# A newly falling coin resolves around an established bed; its landing may not
-	# separate or accelerate the supporting/bed coins. Once it has joined the bed,
-	# ordinary bilateral contacts transmit the pusher ledge's pressure normally.
+	# Landing coins cannot displace or accelerate the established bed.
 	var inverse_left := 0 if unilateral_right else _divi(FP * FP, maxi(1, int(left.get("mass", FP))))
 	var inverse_right := 0 if unilateral_left else _divi(FP * FP, maxi(1, int(right.get("mass", FP))))
 	var inverse_sum := maxi(1, inverse_left + inverse_right)
@@ -1446,9 +1312,7 @@ static func _resolve_body_contact(left: Dictionary, right: Dictionary) -> bool:
 		left["vy"] = int(left.get("vy", 0)) - _divi(left_tangent_delta * tangent_y, FP)
 		right["vx"] = int(right.get("vx", 0)) + _divi(right_tangent_delta * tangent_x, FP)
 		right["vy"] = int(right.get("vy", 0)) + _divi(right_tangent_delta * tangent_y, FP)
-		# The authored collision is dissipative. Integer normal/tangent projection
-		# can occasionally round the four velocity components into a net gain;
-		# refuse that rounded impulse while retaining positional separation.
+		# Reject energy-gaining rounded impulses but keep separation.
 		if _body_kinetic_energy(left) + _body_kinetic_energy(right) > pair_energy_before:
 			left["vx"] = left_v_before.x
 			left["vy"] = left_v_before.y
@@ -1584,9 +1448,6 @@ static func _resolve_supports(bodies: Array, definition: Dictionary, face_y: int
 				centroid_x = _divi(centroid_x, support_count)
 				centroid_y = _divi(centroid_y, support_count)
 				var length := maxi(1, _isqrt(centroid_x * centroid_x + centroid_y * centroid_y))
-				# One off-centre support is a downhill slope, not a magnet: slide
-				# gently away from it. Multiple unbracketed supports guide the coin
-				# toward their shared pocket without the former sideways pop.
 				var direction := -1 if support_count == 1 else 1
 				body["vx"] = int(body.get("vx", 0)) + direction * _divi(centroid_x * GRAVITY, 6 * length)
 				body["vy"] = int(body.get("vy", 0)) + direction * _divi(centroid_y * GRAVITY, 6 * length)
@@ -1686,10 +1547,7 @@ static func _apply_upper_row_join_pressure(bodies: Array, body_index: int, defin
 
 
 static func _advect_supported_bodies(bodies: Array) -> void:
-	# Deck-supported riders are not direct platform passengers, so the previous
-	# carry flag left them pinned in world space while their supporting coins were
-	# driven by the ledge. Follow the support centroid after contact resolution;
-	# this moves only the rider and never feeds an impulse back into its supports.
+	# Carry riders without applying an impulse to supports.
 	var by_id := {}
 	for body_value in bodies:
 		var indexed: Dictionary = body_value
@@ -1747,9 +1605,6 @@ static func _apply_payout_ramp_gravity(body: Dictionary, geometry: Dictionary) -
 	var y := int(body.get("y", 0))
 	if rise <= 0 or y <= lip or y >= lip + run:
 		return 0
-	# Static deck friction holds an undisturbed edge stack. Once pressure starts
-	# a coin moving, gravity resolves along the edge plate's true incline: it
-	# opposes travel toward the win chute and assists a retreat back to the bed.
 	if absi(int(body.get("vy", 0))) <= SLEEP_SPEED:
 		return 0
 	var before := _body_kinetic_energy(body)
@@ -1794,8 +1649,6 @@ static func _process_exits(state: Dictionary, events: Array) -> void:
 		body["sleeping"] = false
 		body["sleep_ticks"] = 0
 		body["vz"] = mini(0, int(body.get("vz", 0)))
-		# Preserve the shelf-crossing momentum. The downward z fall is gravity;
-		# manufacturing forward speed here would add energy at the sensor seam.
 		body["vy"] = mini(0, int(body.get("vy", 0)))
 		body.erase("pending_platform_deposit")
 		events.append({"kind": outcome + "_fall_start", "outcome": outcome, "body_id": str(body.get("id", "")), "body_kind": str(body.get("kind", "coin")), "x": x, "z": int(body.get("z", 0)), "tick": int(state.get("tick", 0))})
@@ -1855,20 +1708,13 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 	var base_positions: Array = []
 	var base_rows: Array = []
 	var row_specs: Array = []
-	# Build a full but genuinely played-in bed from a seeded row recipe.  Earlier
-	# versions changed only a few pixels inside one fixed 12-row template, so two
-	# freshly generated cabinets still read as the same staged machine.  These
-	# row totals preserve the proven pressure and body-count envelope while their
-	# order, per-third silhouette, centers, and depth are independently seeded.
+	# Fix row totals and seed their order and positions.
 	var lower_row_totals := [10, 10, 10, 11, 11, 11, 12, 12, 12]
 	var upper_row_totals := [10, 10, 11]
 	_shuffle_opening_recipe(lower_row_totals, rng)
 	_shuffle_opening_recipe(upper_row_totals, rng)
 	var x_step := radius * 2 - 80
 	var y_step := radius * 2 - 80
-	# Three separated, internally touching clusters populate every horizontal
-	# third. The lower bed carries most stock; only three compact rows occupy the
-	# retracted upper platform, leaving a real rest gap ahead of the parked face.
 	for row in range(lower_row_totals.size()):
 		row_specs.append({
 			"clusters": _opening_cluster_counts(int(lower_row_totals[row]), rng),
@@ -1898,8 +1744,7 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 			var center_x := int(cluster_centers[cluster_index]) if cluster_index < cluster_centers.size() else _divi(width * (cluster_index * 2 + 1), 6)
 			var start_x := center_x - _divi((cluster_count - 1) * x_step, 2) + stagger + row_drift
 			for column in range(cluster_count):
-				# Scuffs retain real local contact while ensuring neither the pile edge
-				# nor the macro holes repeat from cabinet to cabinet.
+				# Vary scuffs without breaking bed contact.
 				var x := clampi(start_x + column * x_step + rng.randi_range(-70, 70), radius, width - radius)
 				var y := int(spec.get("y", 0)) + rng.randi_range(-70, 70)
 				var on_platform := y >= face
@@ -1911,8 +1756,7 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 					"carried": on_platform,
 				})
 		base_rows.append(row_positions)
-	# Interleave rows so smaller diagnostic/migration fixtures still occupy the
-	# whole cabinet instead of filling a pristine rear block first.
+	# Interleave rows so small fixtures span the cabinet.
 	for column in range(max_base_columns):
 		for row_value in base_rows:
 			var row_positions: Array = row_value
@@ -1932,16 +1776,12 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 			upper_candidates.append({
 				"x": _divi(int(left.get("x", 0)) + int(right.get("x", 0)), 2) + rng.randi_range(-140, 140),
 				"y": _divi(int(left.get("y", 0)) + int(right.get("y", 0)), 2) + rng.randi_range(-90, 90),
-				# Compact opening snapshots quantize z to 100 units. Keep stacked
-				# stock one quantization step clear so restore cannot turn exact
-				# support contact into an initial penetration and side-pop.
+				# Leave one quantization step to prevent restore penetration.
 				"z": int(left.get("z", 0)) + height + 100,
 				"support": "body",
 				"support_indices": [int(left.get("opening_index", -1)), int(right.get("opening_index", -1))],
 				"carried": bool(left.get("carried", false)) or bool(right.get("carried", false)),
 			})
-	# Localized upper coins create nonuniform mounds instead of a second full
-	# sheet. Candidate order is seeded, deterministic, and unrelated to payout.
 	for index in range(upper_candidates.size() - 1, 0, -1):
 		var swap_index := rng.randi_range(0, index)
 		var swap_value: Variant = upper_candidates[index]
@@ -1959,9 +1799,7 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 				continue
 			var base_dx := int(candidate.get("x", 0)) - int(base.get("x", 0))
 			var base_dy := int(candidate.get("y", 0)) - int(base.get("y", 0))
-			# Compact persistence rounds x/y to 100 units. Keep an additional
-			# clearance margin so a valid fresh candidate cannot restore inside the
-			# collision-valid 300-unit penetration envelope.
+			# Keep fresh stock outside restore’s penetration tolerance.
 			var base_minimum := radius * 2 - 100
 			if base_dx * base_dx + base_dy * base_dy < base_minimum * base_minimum:
 				clear = false
@@ -1987,9 +1825,6 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 		if index < opening_positions.size():
 			base = opening_positions[index]
 		else:
-			# Dense benchmark fixtures may request hundreds of bodies. Production
-			# opening counts stay within the authored two-level field above; retain
-			# deterministic higher layers only for ceiling/performance coverage.
 			var fallback: Dictionary = base_positions[index % base_positions.size()]
 			var layer := 2 + _divi(index - opening_positions.size(), base_positions.size())
 			base = fallback.duplicate()
@@ -1998,10 +1833,7 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 			base["z"] = int(fallback.get("z", 0)) + layer * height
 			base["support"] = "body"
 		var body := _new_body(state, "coin", int(base.get("x", 0)), int(base.get("y", 0)), int(base.get("z", 0)), radius, height, mass, {"value": int(coins.get("value", 1)), "opening": true})
-		# These authored positions are collision-valid starting conditions, not a
-		# declared outcome. Leave every body awake so create_machine() must advance
-		# the real solver until gravity, contacts, support classification, friction,
-		# and the sleep threshold establish the persisted opening state.
+		# Start awake so the real solver settles every body.
 		body["support_kind"] = str(base.get("support", "deck"))
 		body["carried_sleep"] = false
 		if typeof(base.get("support_indices", [])) == TYPE_ARRAY:
@@ -2168,8 +2000,6 @@ static func _body_kinetic_energy(body: Dictionary) -> int:
 	var vy := int(body.get("vy", 0))
 	var vz := int(body.get("vz", 0))
 	# Keep the exact common fixed-point numerator for invariant comparisons.
-	# Per-axis/per-body division made a dissipative contact appear to gain one
-	# unit when truncation landed on opposite sides of a boundary.
 	return mass * (vx * vx + vy * vy + vz * vz)
 
 
@@ -2178,6 +2008,8 @@ static func _integrate_axis(body: Dictionary, position_key: String, velocity_key
 	var whole := _divi(total, FIXED_HZ)
 	body[position_key] = int(body.get(position_key, 0)) + whole
 	body[remainder_key] = total - whole * FIXED_HZ
+
+
 static func _apply_surface_friction(body: Dictionary, coefficient: int) -> void:
 	var keep := clampi(FP - _divi(coefficient, 8), 0, FP)
 	body["vx"] = _divi(int(body.get("vx", 0)) * keep, FP)
@@ -2244,6 +2076,8 @@ static func _wake_nearby(bodies: Array, x: int, y: int, radius: int, excluded_id
 		var dy := int(body.get("y", 0)) - y
 		if dx * dx + dy * dy <= radius_sq:
 			_wake(body)
+
+
 static func _z_bands_overlap(left: Dictionary, right: Dictionary) -> bool:
 	var left_base := int(left.get("z", 0))
 	var right_base := int(right.get("z", 0))

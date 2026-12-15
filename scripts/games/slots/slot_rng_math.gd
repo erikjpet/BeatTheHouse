@@ -3,8 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Stateless deterministic helpers for slot generation and spin projection.
-
 
 static func weighted_pick(entries: Array, rng: RngStream) -> Dictionary:
 	var normalized: Array = []
@@ -176,6 +174,8 @@ static func payline_cells_from(reel_count: int, row_count: int, line_index: int,
 		var reel_index := safe_start + offset
 		cells.append({"reel": reel_index, "row": int(rows[reel_index])})
 	return cells
+
+
 static func normalize_weight_table(table: Array, target_total: int) -> Array:
 	var total := 0
 	for entry_value in table:

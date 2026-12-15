@@ -3,7 +3,6 @@ extends "res://scripts/ui/scratch_packaging_print.gd"
 const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
 const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 
-## Physical print plates for the scratch counter, independent of opening rules.
 @export var lid_wrap: Texture2D
 @export var base_wrap: Texture2D
 @export var seal: Texture2D
@@ -13,7 +12,6 @@ const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 @export var foil_band: Texture2D
 @export var editions: Dictionary[String,Texture2D]
 @export var collections: Dictionary[String,Texture2D]
-## Each entry points to the four plates needed for one printed issue.
 @export var variants: Dictionary[String, String]
 var _loaded: Dictionary[String, PrintSet]
 

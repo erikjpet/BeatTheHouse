@@ -1,7 +1,6 @@
 class_name CardShoe
 extends RefCounted
 
-# Shared standard-card shoe utilities for full-simulation card games.
 
 const RANK_MIN := 2
 const RANK_MAX := 14

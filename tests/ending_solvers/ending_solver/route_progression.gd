@@ -125,8 +125,7 @@ func _gold_high_limit(view: Dictionary) -> String:
 		return ""
 	if screen_id != "ENVIRONMENT" or chips < HIGH_LIMIT_RESERVE:
 		return ""
-	# Silver makes the genuine High Limit room accessible. A failed transition
-	# leaves the normal Main Floor route available for the rest of this run.
+	# Fall back to the Main Floor if High Limit fails.
 	if high_limit_entry_pending:
 		high_limit_entry_polls += 1
 		if high_limit_entry_polls >= 8:
@@ -169,8 +168,7 @@ func _profit_route(view: Dictionary) -> String:
 		if gross >= 0 and (earned >= PROFIT_GOAL or profit_hands >= PROFIT_HAND_LIMIT or gross < 35):
 			pressure_started = true
 			return ""
-		# Try to earn the published dirty-money gate before making the first
-		# watched move. Keep enough liquid funds for a pressure-route fallback.
+		# Reserve enough cash for the pressure route.
 		var desired := maxi(minimum, ceili(float(PROFIT_GOAL - earned) / 2.0))
 		return _stage_wager(view, mini(desired, maxi(minimum, floori(float(gross) / 6.0))))
 	return GoldBlackjack.decide(view, "balanced")

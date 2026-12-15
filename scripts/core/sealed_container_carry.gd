@@ -20,7 +20,6 @@ static func check_out(service: MetaCollectionService, run: RunState, capacity: i
 		var bag := service.sealed_container(int(id))
 		if bag.is_empty() or shelf.container_leases.has(id):
 			continue
-		# The one profile record owns the sealed contents. The run holds its receipt.
 		shelf.container_leases[id] = run.narrative_flags.scratch_run_token
 		shelf.container_packed.erase(entry)
 		cargo[id] = {"instance_id": int(id), "seal_broken":bag.get("seal_broken",false), "display_name": Paper.wrapper_name(bag),
@@ -175,8 +174,7 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 			if handover > start:
 				base = _wrapper_spot(run,bag,handover,collectible)
 				opening = _box_mark(opening,base)
-			# A sealed box follows one quarter of its basket's moves while the
-			# full daily premium accrues to its whole opening value.
+			# Sealed boxes track one quarter of basket movement.
 			spot = opening * lerpf(1.0, spot / base, 0.25)
 		else:
 			spot = _box_mark(opening,spot)
@@ -184,9 +182,7 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 
 
 static func _box_mark(opening: float, spot: float) -> float:
-	# Compare ratios so a doubling and a halving count as equally severe shocks.
-	# A sealed box passes through little ordinary volatility, but a severe
-	# dislocation in its contents and packaging can overwhelm its daily gain.
+	# Use ratios to measure equal inverse shocks.
 	var skew := 1.0 - minf(opening,spot) / maxf(opening,spot)
 	var exposure := lerpf(0.025,0.45,smoothstep(0.60,0.95,skew))
 	return lerpf(opening,spot,exposure)
@@ -197,7 +193,6 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
 	for title: String in titles:
 		var definition := Paper.Series.definition(title)
-		# Apply run appreciation once to the whole package, including its collectible.
 		paper += Market.quote_at(run, definition, minute, false)
 	var average_print := float(paper) / maxi(1,titles.size())
 	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0) * Market.Factors.level(run,"foil",minute)
@@ -215,7 +210,6 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	if seal_broken(run,bag): return 0
 	var value := market_value(run,bag,resolver,minute)
-	# Ordinary collection bags have a fixed consignment value.
 	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
 	return Trade.Terms.dealer_bid(run, value, minute, true)
 

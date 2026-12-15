@@ -1,8 +1,6 @@
 extends SceneTree
 
-# Captures the real InventoryContainerSurface with the same catalog and asset
-# paths used by the running game. Run windowed for a renderer-backed PNG:
-#   Godot --path . --script res://tools/inventory_art_screenshots.gd -- --out=<absolute directory>
+# Capture windowed with --out=<absolute directory>.
 
 const CatalogScript := preload("res://scripts/ui/inventory_container_catalog.gd")
 const SurfaceScript := preload("res://scripts/ui/inventory_container_surface.gd")

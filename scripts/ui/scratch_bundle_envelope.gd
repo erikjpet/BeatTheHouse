@@ -13,8 +13,6 @@ static func pocket_on(sleeve: Rect2) -> Rect2:
 
 
 static func draw_back(c: CanvasItem, sleeve: Rect2, cover: Texture2D, opacity: float) -> void:
-	# All edition plates share the metal clip and rim. Let that hardware
-	# follow the turn, with the kraft lining tucked just inside the rim.
 	c.draw_texture_rect(cover, sleeve, false, Color(0.42, 0.37, 0.32, opacity))
 	var lining := Rect2(sleeve.position + sleeve.size * Vector2(0.015, 0.345), sleeve.size * Vector2(0.97, 0.635))
 	c.draw_texture_rect(STOCK.lining, lining, false, Color(0.70, 0.58, 0.46, opacity))
@@ -33,8 +31,6 @@ static func _paper(c: CanvasItem, rect: Rect2, points: PackedVector2Array, ink: 
 	c.draw_colored_polygon(points, ink, uv, STOCK.lining)
 
 
-# Draw the collectible between the lining and the opaque front pocket. Even
-# halfway through the pull, only the part above the mouth can be seen.
 static func draw(c: CanvasItem, rect: Rect2, series: String, lift: float, opacity: float, contents := Callable()) -> void:
 	if not rect.has_area(): return
 	var left := rect.position

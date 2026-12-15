@@ -3,8 +3,7 @@ extends RefCounted
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Procedural renderer for slot cabinets, reels, feature boards, meters, controls,
-# and celebrations, with content-keyed caches that do not own gameplay state.
+# Renders Slot presentation without owning gameplay state.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -92,10 +91,6 @@ func draw(surface, surface_state: Dictionary, definition: Dictionary) -> bool:
 	var nudge_chain_elapsed_msec := int(round(surface.surface_elapsed("slot_nudge_chain") * 1000.0))
 	if nudge_chain_elapsed_msec <= 0 or nudge_chain_elapsed_msec > 900000:
 		nudge_chain_elapsed_msec = int(surface_state.get("slot_nudge_chain_elapsed_msec", 0))
-	# The public signature includes the complete visual-audit manifest. Drawing
-	# needs only the fields below; rebuilding pinball geometry, Buffalo audit
-	# counters, nudge diagnostics, and unused reel arrays every frame was pure
-	# allocation on the live renderer path.
 	var signature: Dictionary = _draw_signature(surface_state, elapsed_msec)
 	var pinball_takeover := _pinball_takeover_active(surface_state)
 	var background_texture := _slot_background_texture(skin)
@@ -271,10 +266,7 @@ func _shake_offset(tier: String, time_msec: int, plan: Dictionary) -> Vector2:
 	return Vector2(sin(t * 0.071) * eased, cos(t * 0.053) * eased * 0.68)
 
 
-# Big-win and jackpot celebrations cycle their border colour for the full count-up so
-# the high-tier moment reads as a sustained, animated flourish (build spec section 9.4).
-# The phase is derived only from time, never RNG, so the manifest stays inspectable and
-# the render call advances no game state.
+# Derive presentation phase from time without RNG.
 const CELEBRATION_COLOR_CYCLE_MSEC := 640
 
 
@@ -386,8 +378,6 @@ func _draw_topper(surface, state: Dictionary, skin: Dictionary, accent: Color, l
 				var alpha := 0.20 + 0.18 * float(posmod(bucket + i, 4) == 0)
 				surface.draw_circle(rect.position + Vector2(24 + i * (rect.size.x - 48.0) / 11.0, rect.size.y * 0.5), 5.0, Color(light.r, light.g, light.b, alpha))
 	else:
-		# The painted cabinet replaces the procedural bulbs. Keep a small band
-		# of attract lights on the topper, clear of the reels and READY panel.
 		var lamp_center := Vector2(rect.get_center().x, rect.end.y - 6.0)
 		var lamp_phase := float(surface.surface_flicker()) * 3.0
 		for lamp in range(5):
@@ -441,9 +431,6 @@ func _draw_reels(surface, state: Dictionary, definition: Dictionary, skin: Dicti
 		if bool(motion.get("tease", false)) and phase == "tease_slow_roll":
 			var reel_glow := Rect2(reel_x - 4, rect.position.y + 4, cell_w + 8, rect.size.y - 8)
 			surface.draw_rect(reel_glow, Color(accent.r, accent.g, accent.b, 0.26), false, 4)
-		# Reel motion only scrolls upward. Rows above zero and below the single
-		# incoming bottom row are always clipped, yet the vector symbol renderer
-		# used to build both on every animation frame.
 		for visual_row in range(0, row_count + 1):
 			var y: float = rect.position.y + gap + (float(visual_row) - fractional) * (cell_h + gap)
 			var cell := Rect2(Vector2(reel_x, y), Vector2(cell_w, cell_h))
@@ -454,8 +441,7 @@ func _draw_reels(surface, state: Dictionary, definition: Dictionary, skin: Dicti
 			var source_row := visual_row + whole_offset
 			var symbol := _visible_symbol(strips, stops, grid, reel_index, source_row, row_count, landing_slot)
 			symbol = _buffalo_display_symbol(family, symbol, grid, reel_index, source_row, landing_slot, time_msec, phase != "settle" and phase != "settled")
-			# Treat motion per reel. Applying the blur path to the whole machine hid
-			# symbols on reels that had already stopped until the final reel landed.
+			# Blur only reels still spinning.
 			_draw_symbol(surface, definition, family, symbol, visible_cell, blur > 0.12)
 			if family == "buffalo" and symbol == "GOLD_TOKEN" and (bool(motion.get("tease", false)) or bool(signature.get("gold_tease_active", false))):
 				var coin_pulse := 0.48 + 0.24 * sin(float(time_msec) * 0.018 + float(reel_index))
@@ -667,8 +653,7 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 				continue
 			var key := _cell_key(reel, row)
 			var reveal: Dictionary = _read_dict(reveal_lookup.get(key, {}))
-			# A projection owns the fields it changes. A borrowed collection
-			# record must not acquire presentation state from a draw.
+			# Write presentation fields only into owned projections.
 			coin = reveal if not reveal.is_empty() else coin.duplicate(false)
 			coin["symbol"] = "GOLD_TOKEN"
 			coin["recent"] = bool(recent_lookup.get(key, false))
@@ -768,9 +753,7 @@ func _draw_symbol(surface, definition: Dictionary, family: String, symbol: Strin
 	var center := rect.position + rect.size * 0.5
 	var radius := minf(rect.size.x, rect.size.y) * 0.30
 	if blurred:
-		# Preserve identity while moving without invoking the full settled-symbol
-		# path. Metadata and labels are bounded caches, and the canvas uses a
-		# single-draw glyph helper that skips text fitting and protected-rect work.
+		# Preserve identity while moving without invoking the full settled-symbol path.
 		_draw_moving_symbol_silhouette(surface, str(meta.get("shape", "")), rect, center, radius, primary, secondary, glow)
 		_draw_moving_symbol_label(surface, symbol, rect)
 		return
@@ -922,9 +905,6 @@ func _draw_feature_area(surface, state: Dictionary, definition: Dictionary, skin
 	var rect := _rect_from_dict(skin.get("playfield_rect", skin.get("feature_panel", {})))
 	var active: Dictionary = _read_dict(state.get("slot_active_bonus", {}))
 	var family := str(active.get("family", state.get("slot_type_id", "pinball"))) if bool(active.get("active", false)) else str(state.get("slot_type_id", "pinball"))
-	# LCD cabinets share this fallback preview space with the READY panel.
-	# Keep that status readable instead of painting an inactive bonus board
-	# beneath it; separate playfields and live bonus routes remain visible.
 	var panel_shows_ready := not bool(active.get("active", false)) or bool(active.get("complete", false))
 	if panel_shows_ready and rect.intersects(_rect_from_dict(skin.get("feature_panel", {}))):
 		return
@@ -1273,16 +1253,14 @@ func _pinball_live_positions(active: Dictionary) -> Array:
 	return result
 
 
-func _pinball_positions_at_time(trajectory: Array, time_msec: int, clamp_to_duration: bool = false) -> Array:
+func _pinball_positions_at_time(trajectory: Array, time_msec: int) -> Array:
 	var result: Array = []
 	if trajectory.is_empty():
 		return result
 	var playback_sec: float = _pinball_playback_time(time_msec)
 	var duration_sec: float = _pinball_trajectory_time_span(trajectory)
 	if duration_sec > 0.035 and playback_sec > duration_sec:
-		if not clamp_to_duration:
-			return result
-		playback_sec = duration_sec
+		return result
 	var previous_by_ball: Dictionary = {}
 	var next_by_ball: Dictionary = {}
 	for point_value in trajectory:
@@ -2245,9 +2223,6 @@ func _draw_celebration_overlay(surface, state: Dictionary, skin: Dictionary, sig
 	var visual_time := int(state.get("slot_visual_time_msec", 0))
 	var shake := _shake_offset(tier, visual_time, plan)
 	var tier_color := trim if tier == "jackpot" else light if tier == "mega" else accent
-	# Color-cycling celebration border for high tiers (build spec section 9.4): the
-	# manifest publishes border_color_phase; cycle the border/banner ring hue from it so
-	# BIG WIN / JACKPOT moments animate their frame instead of sitting on a static accent.
 	var border_color := tier_color
 	if bool(signature.get("color_cycle_active", false)):
 		var hue := float(signature.get("color_cycle_hue", 0.0))
@@ -2286,8 +2261,6 @@ func _draw_controls(surface, state: Dictionary, skin: Dictionary, accent: Color,
 			else:
 				_draw_button(surface, Rect2(rect.position.x + 220, rect.position.y + 10, 220, 56), "FREE SPIN", "slot_bonus_launch", 0, light)
 			return
-		# Pinball owns its fullscreen native controls; unresolved records have
-		# already selected the noninteractive recovery surface.
 		return
 	var options: Array = _read_array(state.get("slot_bet_options", []))
 	var selected_id := str(state.get("slot_selected_bet_id", "bet_2"))

@@ -1,8 +1,7 @@
 class_name PinballFeature
 extends RefCounted
 
-# Bridges slot bonus state to cached PinballSim sessions, presentation refresh,
-# timed controls, previews, settlement, save boundaries, and debug evidence.
+# Connects Slot pinball state to the live simulation.
 
 const BoardsScript := preload("res://scripts/games/slots/pinball/pinball_boards.gd")
 const BoardScript := preload("res://scripts/games/slots/pinball/pinball_board.gd")
@@ -226,9 +225,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		active["physics_tick_budget"] = ticks_to_run
 		_run_ticks_with_trajectory(sim, ticks_to_run, local_trajectory, live_display)
 	if live_display and launched_now:
-		# Establish the wall-clock origin when the ball launches. Player input no
-		# longer advances or resets physics; only the realtime accumulator below
-		# owns simulation time while a ball is live.
+		# Establish the wall-clock origin when the ball launches.
 		var live_msec := maxi(0, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", ui_state.get("slot_visual_time_msec", 0)))))
 		_surface_refresh_msec[session_id] = live_msec
 		var runtime: RuntimeSession = _runtime_for_static(active)
@@ -261,29 +258,6 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	var step_result := _bonus_step_result(false, step_award, "%s in play." % message if sim.active_ball_count() > 0 else "%s %d balls left." % [message, int(active.get("balls_remaining", 0))], active)
 	_apply_momentum_step_bonus(step_result, momentum_hit_count, momentum_bonus)
 	return step_result
-
-
-func preview(machine: Dictionary, stake: int, definition: Dictionary, rng: RngStream, inputs: Array) -> int:
-	var active := open(machine, _mode_for_machine(machine), stake, rng, {
-		"cap": _session_cap(stake, _mode_for_machine(machine), 1.0),
-		"ball_budget": _ball_budget_for_mode(_mode_for_machine(machine), stake),
-	})
-	active["headless"] = true
-	machine["active_bonus"] = active
-	var guard := 0
-	while bool(active.get("active", false)) and guard < 24:
-		var action_id := "slot_bonus_launch"
-		if guard < inputs.size():
-			action_id = str(inputs[guard])
-		var result: Dictionary = step(machine, action_id, rng, definition, {})
-		active = _dict(result.get("active_bonus", machine.get("active_bonus", {})))
-		machine["active_bonus"] = active
-		guard += 1
-	var forecast := maxi(
-		int(active.get("feature_score", 0)),
-		int(active.get("awarded", active.get("feature_total", 0)))
-	)
-	return forecast + _input_bonus(inputs, stake, str(active.get("mode", "")))
 
 
 static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dictionary:
@@ -348,9 +322,7 @@ static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dicti
 		result["active_ball_count"] = 0
 		result["launch_in_progress"] = false
 		result["remaining_steps"] = balls_remaining
-	# The exact solver checkpoint belongs to persistence, not the render graph.
-	# Keeping it out of 60 Hz presentation patches avoids copying packed runtime
-	# arrays into the canvas while the durable machine retains the checkpoint.
+	# Keep the durable checkpoint out of presentation patches.
 	result.erase(DURABLE_RUNTIME_KEY)
 	return result
 
@@ -383,8 +355,7 @@ static func live_status(active: Dictionary) -> Dictionary:
 
 
 func _refresh_active(active: Dictionary, sim, local_events: Array, local_trajectory: Array) -> void:
-	# Any accepted feature action makes a previously persisted solver checkpoint
-	# stale. Save preparation captures a fresh one from the live runtime.
+	# Save preparation captures a fresh one from the live runtime.
 	active.erase(DURABLE_RUNTIME_KEY)
 	var snapshot: Dictionary = sim.compact_snapshot()
 	var total_steps := maxi(1, int(active.get("total_steps", 1)))
@@ -402,9 +373,7 @@ func _refresh_active(active: Dictionary, sim, local_events: Array, local_traject
 	active["max_active_count"] = maxi(int(active.get("max_active_count", 0)), int(snapshot.get("max_active_seen", 0)))
 	active["last_event_count"] = int(snapshot.get("event_total_count", 0))
 	active["pinball_summary"] = _summary_for(active, sim)
-	# Timing counters are diagnostic wall-clock measurements. Keeping them in the
-	# authoritative bonus record made two identical sealed proposals differ by a
-	# few microseconds and rejected every live pinball input.
+	# Timing counters are diagnostic wall-clock measurements.
 	var authoritative_snapshot := snapshot.duplicate(false)
 	authoritative_snapshot.erase("avg_tick_usec")
 	authoritative_snapshot.erase("max_tick_usec")
@@ -679,16 +648,12 @@ static func durable_runtime_checkpoint(active: Dictionary) -> Dictionary:
 		return {}
 	return {
 		"schema": DURABLE_RUNTIME_SCHEMA,
-		# Packed solver arrays do not survive JSON as typed values. An object-free
-		# Variant payload is compact, JSON-safe, and restores those arrays exactly.
 		"payload": payload,
 	}
 
 
 static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkpoint: Dictionary) -> bool:
-	# Tag-only save recovery must not turn an incomplete/corrupt capsule into the
-	# ordinary fresh-session fallback. Decode object-free data into a detached,
-	# configured simulation; no runtime/session/template cache is read or changed.
+	# Reject incomplete capsules during tag-only recovery.
 	var mode := str(active.get("mode", ""))
 	if not ["em_bumper_drop", "lane_multiball", "video_feature"].has(mode) \
 			or str(active.get("board_id", "")) != _board_id_for_mode(mode) \
@@ -704,8 +669,7 @@ static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkp
 	var template := _compile_board_template(mode, modifiers)
 	var sim := SimScript.new()
 	sim.configure(template.get("compiled", {}), int(active.get("runtime_seed", 0)), {"cap": int(active.get("session_cap", 0))})
-	# v1 records no authenticated board/session provenance. A complete matching
-	# shape cannot authenticate an arbitrary same-shaped foreign payload.
+	# V1 shape matching cannot authenticate board provenance.
 	return sim.complete_transaction_snapshot_valid(decoded as Dictionary)
 
 
@@ -723,9 +687,7 @@ static func _restore_durable_runtime_checkpoint(active: Dictionary, checkpoint: 
 	})
 	if not restored:
 		return false
-	# Time.get_ticks_msec() restarts with the process. Transaction rollback keeps
-	# its clock, but a durable restore must establish a new presentation origin or
-	# every new timestamp compares lower and the ball remains frozen forever.
+	# Durable restore resets the presentation clock. Rollback retains it.
 	var runtime := _runtime_for_static(active)
 	if runtime != null:
 		runtime.last_surface_msec = 0
@@ -788,9 +750,7 @@ static func _compile_board_template(mode: String, modifiers: Dictionary) -> Dict
 
 
 static func prewarm_board_templates() -> int:
-	# These immutable layouts are used by ordinary cabinets and should never make
-	# the first feature-bearing frame pay compilation cost. Item-modified boards
-	# retain their own bounded, content-keyed cache entries.
+	# Compile immutable layouts before the first feature frame.
 	for mode in ["em_bumper_drop", "lane_multiball", "video_feature"]:
 		_board_template(mode, {})
 	return _board_templates.size()
@@ -1070,16 +1030,6 @@ func _reference_policy_cap(active: Dictionary) -> int:
 	return maxi(1, int(active.get("session_cap", stake)))
 
 
-func _mode_for_machine(machine: Dictionary) -> String:
-	match str(machine.get("format_id", "classic_3_reel")):
-		"line_5x3":
-			return "lane_multiball"
-		"video_feature":
-			return "video_feature"
-		_:
-			return "em_bumper_drop"
-
-
 static func _board_id_for_mode(mode: String) -> String:
 	if mode == "lane_multiball":
 		return "lock_cascade"
@@ -1103,21 +1053,6 @@ func _session_cap(stake: int, mode: String, feature_scale: float) -> int:
 	elif mode == "video_feature":
 		multiplier = 30.0
 	return maxi(1, int(round(float(stake) * multiplier * maxf(0.35, feature_scale))))
-
-
-func _input_bonus(inputs: Array, stake: int, mode: String) -> int:
-	var score := 0
-	for input_value in inputs:
-		var action := str(input_value)
-		if action == "slot_bonus_left":
-			score += 1
-		elif action == "slot_bonus_right":
-			score += 3
-		elif action == "slot_bonus_launch":
-			score += 2
-	if mode == "video_feature":
-		score *= 20
-	return maxi(0, score * maxi(1, stake) / 2)
 
 
 static func _launch_meter_power(active: Dictionary, time_msec: int, target_power: int) -> int:

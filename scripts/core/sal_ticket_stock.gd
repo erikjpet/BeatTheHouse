@@ -8,14 +8,12 @@ const MACHINE := "sal_ticket_machine"
 const LABELS := {TABLE: "Sal's Trading Table", MACHINE: "Ticket Vending Machine"}
 
 
-# The Daily Challenge reads the device's local calendar date. Count civil days
-# from that same date, independent of DST and of the clock inside a run.
+# Count civil days from that same date, independent of DST and of the clock inside a run.
 static func today() -> int:
 	return Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system() + "T00:00:00") / 86400
 
 
 static func period(shop: String, day: int) -> int:
-	# 1970-01-01 was Thursday. Each table period starts on a Monday.
 	return day - posmod(day + 3, 7) if shop == TABLE else day
 
 
@@ -23,7 +21,6 @@ static func draw(key: String, stream: String) -> int:
 	return (key + "/" + stream).sha256_text().left(8).hex_to_int()
 
 
-# Home has no run clock. Advance the feeder at the run clock's normal speed.
 static func machine_window(seconds: int, profile_key: String) -> int:
 	var phase := draw(profile_key, "cabinet-phase") % Cabinet.Terms.PERIOD
 	return floori((seconds * 60.0 / RunState.REAL_SECONDS_PER_GAME_HOUR - phase) / Cabinet.Terms.PERIOD)

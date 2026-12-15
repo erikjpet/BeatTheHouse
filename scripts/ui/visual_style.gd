@@ -1,10 +1,6 @@
 class_name VisualStyle
 extends RefCounted
 
-# Shared visual contract for Beat the House.
-# Artists and UI engineers should change palette, board sizes, and common
-# control styling here first before touching gameplay scripts.
-
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 
 const DARK := Color("#05060a")
@@ -88,8 +84,6 @@ const GAME_BOARD_SIZE := ArtContractsScript.GAME_BOARD_SIZE
 const ICON_SIZE := ArtContractsScript.ICON_SIZE
 const UI_BORDER_WIDTH := 2
 
-# 0.5 design tokens. Runtime UI code consumes these names instead of
-# inventing local measurements or state colors.
 const SPACE_1 := 2
 const SPACE_2 := 4
 const SPACE_3 := 6
@@ -168,6 +162,8 @@ static func role(id: String, fallback: Color = WHITE) -> Color:
 static func spacing(step: int) -> int:
 	var scale := [0, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_7, SPACE_8, SPACE_9]
 	return int(scale[clampi(step, 0, scale.size() - 1)])
+
+
 static func accessible_color(value: Color) -> Color:
 	return accessible_color_for_mode(value, high_contrast_enabled)
 
@@ -276,7 +272,7 @@ static func _colors_match(a: Color, b: Color) -> bool:
 		and absf(a.a - b.a) <= 0.001
 	)
 
-# The room and inventory use the same selected-object brackets.
+
 static func draw_focus_corners(canvas: CanvasItem, rect: Rect2, accent: Color, alpha: float, selected: bool) -> void:
 	var top := Color(accent,alpha)
 	var bottom := Color(PINK,alpha*(1.0 if selected else 0.72))

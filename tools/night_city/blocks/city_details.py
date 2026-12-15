@@ -1,8 +1,7 @@
 """Three-dimensional civic structures, street furniture and waterfront details."""
 from math import atan2,cos,sin,pi,radians,hypot
-from shapely.geometry import Polygon, Point, LineString
+from shapely.geometry import Point, LineString
 from shapely.ops import unary_union
-from city_mesh import rect
 
 STEEL='#685d83'; IRON='#3e415c'; BRASS='#d69964'; WHITE='#f3e0bc'; CYAN='#4bfff6'; PINK='#ff4c89'; GOLD='#ffd65d'
 

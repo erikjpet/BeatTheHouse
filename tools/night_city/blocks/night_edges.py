@@ -3,7 +3,7 @@ import random
 from shapely.geometry import Point, LineString
 from shapely.ops import unary_union
 from city_mesh import rect
-from night_architecture import Lot, IRON
+from night_architecture import Lot
 
 def build_edges(s,net,data):
     blocks=unary_union([g for g,*_ in data['land_use']])
@@ -33,7 +33,6 @@ def build_edges(s,net,data):
             else:
                 L.drum(0,.01,0,4.5,.32,'#344f4c',n=8)
                 for a,b in [(-2,-1),(1.4,1.3)]:L.tree(a,b,3.5+rng.random()*4)
-    # Buoy lanterns and navigation markers continue out to the edge of each bay.
     for i,(g,_,kind) in enumerate(data['water_landscape']):
         if kind!='water':continue
         rng=random.Random(886+i);a,b,c,d=g.bounds

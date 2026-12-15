@@ -3,17 +3,13 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Single authority for environment event candidate filtering and selection.
-# Catalog analysis and EnvironmentInstance generation both consume this code so
-# interaction modes, scopes, required ids, count ranges, and unique-class
-# priority/order cannot drift between authorization and runtime materialization.
+# Share event selection rules with catalog validation.
 
 
 static func candidate_ids(archetype: Dictionary, event_definitions: Array) -> Array:
 	var pool := JsonCoerceScript._string_array(archetype.get("event_pool", []))
 	if event_definitions.is_empty():
-		# A raw pool is not event authority. Callers without validated definitions
-		# fail closed through the same resolver path as an empty ContentLibrary.
+		# A raw pool is not event authority.
 		return []
 	var scopes := JsonCoerceScript._string_array(archetype.get("event_scopes", []))
 	var result: Array = []
@@ -42,8 +38,7 @@ static func select_ids(archetype: Dictionary, event_definitions: Array, rng: Var
 	return rng.shuffled(resolved)
 
 
-# Exact membership envelope over every selection permitted by the authored
-# count range. Order-only final shuffling is deliberately excluded.
+# Exact membership envelope over every selection permitted by the authored count range.
 static func selection_contract(archetype: Dictionary, event_definitions: Array) -> Dictionary:
 	var candidates := candidate_ids(archetype, event_definitions)
 	var required := _required_ids(archetype, candidates)

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare/check future QA storage and run one explicit resource-capped worker.
-
-This entrypoint never moves old workspaces, profiles or saves. Its child must be
-storage-aware: use the manifest paths (and explicit browser profile arguments).
-It is not a filesystem sandbox for arbitrary hardcoded writes inside a worker.
-"""
+"""Admit and cap one declared QA worker. The caller still owns its write paths."""
 import sys
 sys.dont_write_bytecode = True
 

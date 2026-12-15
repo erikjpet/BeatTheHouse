@@ -51,7 +51,6 @@ static func sell(run: RunState, ids: Array, displayed: int, period: int, resolve
 			for removed: Dictionary in tickets.values(): Trade.pocket(run,removed)
 			return "Let’s count those again."
 		tickets[id] = ticket
-	# Split the accepted cash across its copies, preserving whole-dollar trade history.
 	var excess := int(offer.individual) - ids.size()
 	var paid_extra := 0
 	var weight := 0

@@ -86,14 +86,13 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 				record = item.duplicate()
 				record.merge({"copy_id": id, "first": now})
 			if closed and not record.has("opened"):
-				# A legacy copy with no dated closing quote has no sealed price trace.
 				reference = Market.before_issue(title_row.samples, int(record.first))
 			else:
 				var row := Market.print_history(run, record, title_row)
 				samples = row.samples
 				reference = row.reference
 				if row.closed:
-					# The market's zero sentinel is a closure, never a price.
+					# Zero marks a market closure.
 					var end := samples[-1].x
 					samples.remove_at(samples.size() - 1)
 					if samples[-1].x < end: samples.append(Vector2(end, samples[-1].y))
@@ -143,7 +142,6 @@ func _sample_index() -> void:
 
 
 func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> void:
-	# Revalue the wrapper whenever any underlying title moved, including sales between auctions.
 	var definitions := []
 	for id: String in Cargo.Paper.Series.titles(str(item.series)):
 		definitions.append(Cargo.Paper.Series.definition(id))
@@ -161,7 +159,6 @@ func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> vo
 
 
 func _draw() -> void:
-	# The hood, recessed tube, speaker grille and feet belong to the table fixture.
 	draw_rect(Rect2(49, 155, 191, 12), Color("#29272a"))
 	draw_rect(Rect2(40, 165, 209, 5), Color("#453e3b"))
 	draw_colored_polygon(PackedVector2Array([Vector2(0, 12), Vector2(13, 0), Vector2(275, 0), Vector2(288, 12), Vector2(288, 150), Vector2(280, 157), Vector2(7, 157), Vector2(0, 149)]), Color("#504c47"))

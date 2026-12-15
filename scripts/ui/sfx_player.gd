@@ -6,12 +6,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
 const SurfaceSfxManifestScript := preload("res://scripts/core/surface_sfx_manifest.gd")
 
-# Central procedural SFX router for game surfaces and environment UI.
-#
-# The rest of the app should call the generic play/sync methods below and pass
-# cue ids from surface_audio specs. To redesign or add sounds later, keep the
-# app-facing cue ids stable and update this file's cue routes, event aliases, or
-# procedural samples in one place.
 
 signal music_cue_requested(cue_id: String, context: Dictionary)
 signal audio_status_changed(message: String)
@@ -43,8 +37,6 @@ const WEB_SURFACE_LOOP_ID := "sfx:surface_loop"
 const WEB_LOOP_RETRY_LIMIT := 2
 const WEB_FAILURE_WARNING_THRESHOLD := 3
 const CRT_PREWARM_EVENTS := ["crt_move", "crt_select"]
-# WEB_DELIVERY_EVENT_IDS lists the on-disk .bthsfx bank. These tiny
-# original cues instead deliver cached, pre-encoded shared procedural PCM.
 const WEB_PROCEDURAL_DELIVERY_EVENT_IDS := CRT_PREWARM_EVENTS
 const ROOM_GAME_AUDIO_PROFILES := {
 	"baccarat": "baccarat_table", "bar_dice": "bar_dice_table",
@@ -150,7 +142,6 @@ const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"bonus_total": true, "bonus_total_buffalo": true, "bonus_total_digital": true,
 	"jackpot": true, "jackpot_buffalo": true, "jackpot_digital": true,
 	"lose": true,
-	# These cabinet sounds use the same native PCM master bank as Slots.
 	"coin_pusher_coin_metal": true, "coin_pusher_tray": true, "coin_pusher_chirp": true,
 }
 const ROULETTE_RIM_TIMES := [0.42, 0.82, 1.26, 1.78, 2.34, 2.94, 3.32]
@@ -236,10 +227,6 @@ var _coin_pusher_action_observed_active := false
 var _coin_pusher_audio_baseline_initialized := false
 var _coin_pusher_silent_baseline_action_id := ""
 var _coin_pusher_live_event_serial := -1
-var _debug_coin_pusher_motor_rate := 1.0
-var _debug_coin_pusher_motor_pitch := 0.0
-var _debug_coin_pusher_motor_volume_db := 0.0
-var _debug_coin_pusher_motor_running := false
 var _web_surface_loop_active := false
 var _pending_web_loop_retry: Dictionary = {}
 var _web_loop_retry_count := 0
@@ -281,8 +268,7 @@ var _rejected_surface_authority_calls := 0
 
 
 func bind_surface_audio_authority(authority: RefCounted) -> void:
-	# The host owns this opaque capability. Presentation dictionaries are
-	# intentionally insufficient authority because they are caller-forgeable.
+	# Only the host can authorize playback.
 	if authority == null or _surface_audio_authority_bound:
 		return
 	_surface_audio_authority = authority
@@ -350,9 +336,6 @@ func play_surface_cue(cue_id: String, context: Dictionary = {}, surface_state: D
 	var audio := _dict(surface_state.get("surface_audio", {}))
 	var profile_id := str(context.get("profile_id", audio.get("profile_id", ""))).strip_edges()
 	var manifest_event := _resolve_manifest_surface_event(profile_id, normalized_cue, context, surface_state)
-	# Slot cabinets retain their existing family-aware mechanical synthesis. The
-	# manifest still declares the public class and validates its bounds, while
-	# the existing cabinet resolver chooses the correct physical family sample.
 	if not manifest_event.is_empty() and not (profile_id.begins_with("slot_machine:") and normalized_cue == "machine_button"):
 		_play(
 			str(manifest_event.get("event_id", normalized_cue)),
@@ -394,8 +377,6 @@ func prewarm_surface_profile(profile_id: String, authority: Variant = null) -> v
 	if not WebAudioBridgeScript.available() or normalized_profile.is_empty() \
 			or bool(_prewarmed_surface_profiles.get(normalized_profile, false)):
 		return
-	# Queue the profile's finite palette into the existing incremental prewarm
-	# path. No profile parses its manifest or decodes an asset per frame.
 	var profile := _surface_sfx_profile(normalized_profile)
 	for event_value in _dict(profile.get("event_classes", {})).values():
 		_queue_prewarm_event(_normalized_event_id(str(event_value)))
@@ -489,9 +470,7 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 			if bool(surface_state.get("slot_nudge_chain_active", false)):
 				slot_elapsed = _timing_elapsed(timing, "nudge_chain_channel")
 				slot_active = _timing_active(timing, "nudge_chain_channel")
-			# Pass timing beside the immutable surface snapshot. The previous shallow
-			# duplicate copied the entire Slot surface solely to attach this transient
-			# dictionary on every active audio frame.
+			# Pass timing separately from the sealed snapshot.
 			sync_slot_state(surface_state, slot_elapsed, slot_active, slot_timing)
 		"pull_tab_dispense_state":
 			sync_pull_tab_dispense(
@@ -612,19 +591,16 @@ func _sync_manifest_timed_events(profile_id: String, active_id: String, elapsed:
 		)
 
 
-func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String, suppress_physical_playback: bool = false) -> void:
+func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
 	var profile := _surface_sfx_profile("coin_pusher")
 	if profile.is_empty():
 		return
 	if surface_state.has("coin_pusher_audio_serial"):
-		_sync_live_coin_pusher_state(surface_state, profile, suppress_physical_playback)
+		_sync_live_coin_pusher_state(surface_state, profile)
 		return
 	var snapshot := _dict(surface_state.get("coin_pusher_snapshot", {}))
 	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
 	var motor_event := str(motor.get("event_id", "coin_pusher_motor"))
-	# Incremental Coin Pusher action views retain the canvas-owned dense body
-	# arrays while publishing the authoritative post-action count separately.
-	# Full/legacy snapshots continue to derive the same value from `bodies`.
 	var body_count := int(snapshot.get("body_count", 0)) if snapshot.has("body_count") \
 		else JsonCoerceScript._dictionary_array(snapshot.get("bodies", [])).size()
 	var loaded := body_count >= 80
@@ -634,14 +610,11 @@ func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation
 	var motor_volume := float(motor.get("loaded_volume_db", -13.0) if loaded else motor.get("idle_volume_db", -18.0))
 	var motor_pitch := float(motor.get("loaded_pitch", 0.96) if loaded else motor.get("idle_pitch", 0.88)) + phase_energy * 0.035
 	if _surface_loop_event_id != motor_event or (_loop_player != null and not _loop_player.playing and not _web_surface_loop_active):
-		_start_reel_loop(motor_event, motor_volume, motor_pitch, suppress_physical_playback)
+		_start_reel_loop(motor_event, motor_volume, motor_pitch)
 	elif _loop_player != null:
 		_loop_player.volume_db = motor_volume
 		_loop_player.pitch_scale = motor_pitch
 	if not _coin_pusher_audio_baseline_initialized:
-		# The first observed snapshot may be a restored, already-complete action.
-		# Establish state without replaying it. Every later action id is live and
-		# may legitimately arrive as a reduced-motion terminal jump.
 		_coin_pusher_audio_baseline_initialized = true
 		_coin_pusher_action_id = active_id
 		_coin_pusher_action_observed_active = animation_active
@@ -654,9 +627,7 @@ func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation
 		return
 	if active_id != _coin_pusher_action_id:
 		_coin_pusher_action_id = active_id
-		# Once the initial snapshot has established the baseline, a new action id
-		# is itself the action boundary. Reduced motion can publish it already at
-		# terminal time, so it must be eligible without an intermediate frame.
+		# Each new action ID starts a cue.
 		_coin_pusher_action_observed_active = true
 		if active_id != _coin_pusher_silent_baseline_action_id:
 			_coin_pusher_silent_baseline_action_id = ""
@@ -685,34 +656,26 @@ func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation
 			not animation_active or elapsed >= event_time,
 			cue,
 			float(context.get("volume_db", -5.0)),
-			float(context.get("pitch", 1.0)),
-			suppress_physical_playback
+			float(context.get("pitch", 1.0))
 		)
 
 
-func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary, suppress_physical_playback: bool) -> void:
+func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary) -> void:
 	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
 	var motor_event := str(motor.get("event_id", "coin_pusher_motor"))
 	var body_count := maxi(0, int(surface_state.get("coin_pusher_body_count", 0)))
 	var loaded := body_count >= 80
-	# Ridge Run is an authored 2x physical motor state. Preserve that rate in
-	# audio rather than flattening it to the normal loop, so the faster machine
-	# has a correspondingly faster/higher live cabinet sound.
 	var motor_rate := clampf(float(int(surface_state.get("coin_pusher_motor_rate_fp", 1000))) / 1000.0, 0.0, 2.0)
 	var locked := bool(surface_state.get("coin_pusher_locked", false))
 	var motor_volume := float(motor.get("loaded_volume_db", -13.0) if loaded else motor.get("idle_volume_db", -18.0)) + lerpf(-7.0, 0.0, motor_rate)
 	var base_pitch := float(motor.get("loaded_pitch", 0.96) if loaded else motor.get("idle_pitch", 0.88))
 	var motor_pitch := lerpf(0.48, base_pitch, motor_rate)
-	_debug_coin_pusher_motor_rate = motor_rate
-	_debug_coin_pusher_motor_pitch = motor_pitch
-	_debug_coin_pusher_motor_volume_db = motor_volume
-	_debug_coin_pusher_motor_running = not locked and motor_rate > 0.001
 	if locked or motor_rate <= 0.001:
 		if _surface_loop_event_id == motor_event:
 			_stop_reel_loop()
 	else:
 		if _surface_loop_event_id != motor_event or (_loop_player != null and not _loop_player.playing and not _web_surface_loop_active):
-			_start_reel_loop(motor_event, motor_volume, motor_pitch, suppress_physical_playback)
+			_start_reel_loop(motor_event, motor_volume, motor_pitch)
 		elif _loop_player != null:
 			_loop_player.volume_db = motor_volume
 			_loop_player.pitch_scale = motor_pitch
@@ -731,20 +694,7 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 			continue
 		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
 		var context := _coin_pusher_event_mix(event, intensity)
-		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)), suppress_physical_playback)
-
-
-func debug_coin_pusher_motor_sync(surface_state: Dictionary) -> Dictionary:
-	# Exercise the production live-state synchronizer without emitting physical
-	# audio. Reduced motion is intentionally ignored by this audio path.
-	_sync_live_coin_pusher_state(surface_state, _surface_sfx_profile("coin_pusher"), true)
-	return {
-		"rate": _debug_coin_pusher_motor_rate,
-		"pitch": _debug_coin_pusher_motor_pitch,
-		"volume_db": _debug_coin_pusher_motor_volume_db,
-		"running": _debug_coin_pusher_motor_running,
-		"loop_event_id": _surface_loop_event_id,
-	}
+		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)))
 
 
 func _coin_pusher_event_cue(event: Dictionary, event_classes: Dictionary) -> String:
@@ -757,9 +707,6 @@ func _coin_pusher_event_cue(event: Dictionary, event_classes: Dictionary) -> Str
 
 
 func _coin_pusher_event_is_audio_primary(event: Dictionary) -> bool:
-	# A tray cascade is one payout gesture whose weight comes from the actual
-	# physical fall count. Individual landing events remain in the snapshot for
-	# particles and future renderers, but only the first starts the cascade bed.
 	return str(event.get("kind", "")) != "tray_landing" or int(_dict(event.get("metadata", {})).get("group_index", 0)) == 0
 
 
@@ -948,8 +895,6 @@ func play_slot_event(event_id: String, volume_db: float = -3.0, pitch: float = 1
 	_play(event_id, volume_db, pitch)
 
 
-# Uses existing encoded/native cues and the normal SFX/Web bus gain path. One
-# shared cadence across player instances prevents rapid changes stacking cues.
 func play_money_feedback(amount: int) -> bool:
 	if amount == 0 or not audio_enabled or (_running_headless() and not _debug_web_delivery_active):
 		return false
@@ -978,8 +923,6 @@ func money_feedback_audio_profile(amount: int) -> Dictionary:
 	}
 
 
-# A restrained UI consequence cue: a soft radio chirp and muted pulse rather
-# than a siren or impact. Volume and pitch rise gently with the applied amount.
 func play_heat_gain(applied_amount: int) -> void:
 	if applied_amount <= 0 or not audio_enabled or _running_headless():
 		return
@@ -1339,64 +1282,10 @@ func stop_all() -> void:
 
 func preview_event_stream(event_id: String) -> AudioStreamWAV:
 	return _event_stream(event_id)
+
+
 func render_event_master_stream(event_id: String) -> AudioStreamWAV:
 	return _synthesized_event_stream(_normalized_event_id(event_id))
-
-
-func debug_normalized_event_id(event_id: String) -> String:
-	return _normalized_event_id(event_id)
-
-
-func debug_coin_pusher_event_schedule(surface_state: Dictionary) -> Array:
-	var profile := _surface_sfx_profile("coin_pusher")
-	var event_classes: Dictionary = _dict(profile.get("event_classes", {}))
-	var result: Array = []
-	var snapshot := _dict(surface_state.get("coin_pusher_snapshot", {}))
-	var events := JsonCoerceScript._dictionary_array(surface_state.get("coin_pusher_audio_events", []))
-	if events.is_empty():
-		events = JsonCoerceScript._dictionary_array(snapshot.get("events", []))
-	for event_value in events:
-		var event: Dictionary = event_value
-		if not _coin_pusher_event_is_audio_primary(event):
-			continue
-		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
-		var mix := _coin_pusher_event_mix(event, intensity)
-		result.append({
-			"kind": str(event.get("kind", "")),
-			"cue": _coin_pusher_event_cue(event, event_classes),
-			"time": float(clampi(int(event.get("tick_offset", 0)), 0, 48)) / 60.0,
-			"volume_db": float(mix.get("volume_db", -5.0)),
-			"pitch": float(mix.get("pitch", 1.0)),
-		})
-	return result
-
-
-func debug_music_director_cue_ids() -> Array:
-	var result: Array = []
-	for cue_value in MUSIC_DIRECTOR_CUES.keys():
-		result.append(str(cue_value))
-	result.sort()
-	return result
-
-
-func debug_slot_final_cue_armed(slot_state: Dictionary, elapsed: float, animation_active: bool) -> bool:
-	var timing := _dict(slot_state.get("_surface_audio_timing", {}))
-	var feature_scene := _dict(slot_state.get("slot_feature_scene", {}))
-	if _active_slot_audio_id(slot_state, feature_scene, timing).is_empty():
-		return false
-	if bool(feature_scene.get("active", false)):
-		return false
-	var cue_stream := _slot_audio_cues(slot_state)
-	if not cue_stream.is_empty() or not animation_active:
-		return false
-	var reel_stop_times := _slot_reel_stop_times(slot_state)
-	var last_stop_time := float(reel_stop_times[reel_stop_times.size() - 1]) if not reel_stop_times.is_empty() else 0.0
-	var final_time := last_stop_time + 0.35
-	var bonus_steps := JsonCoerceScript._dictionary_array(slot_state.get("slot_bonus_steps", []))
-	if not bonus_steps.is_empty():
-		var bonus_start_time := float(slot_state.get("slot_bonus_start_time", last_stop_time + SLOT_POST_REEL_BONUS_DELAY))
-		final_time = bonus_start_time + float(bonus_steps.size()) * SLOT_BONUS_STEP_TIME + 0.22
-	return elapsed >= final_time
 
 
 func debug_soak_snapshot() -> Dictionary:
@@ -1438,23 +1327,6 @@ func set_surface_activity_paused(paused: bool, authority: Variant = null) -> voi
 		WebAudioBridgeScript.set_loop_paused(WEB_SURFACE_LOOP_ID, paused)
 	if _loop_player != null and _loop_player.playing:
 		_loop_player.stream_paused = paused
-
-
-func audio_fidelity_contract_snapshot() -> Dictionary:
-	return {
-		"native_sample_rate": SAMPLE_RATE,
-		"web_sample_rate": SAMPLE_RATE,
-		"telephone_sample_rate": TELEPHONE_SAMPLE_RATE,
-		"shared_synthesis": true,
-		"web_delivery_event_count": WEB_DELIVERY_EVENT_IDS.size(),
-		"web_delivery_uses_preencoded_pcm": true,
-		"web_procedural_delivery_event_count": WEB_PROCEDURAL_DELIVERY_EVENT_IDS.size(),
-		"web_procedural_delivery_uses_preencoded_pcm": true,
-		"web_incremental_prewarm": true,
-		"web_native_audio_fallback": false,
-		"native_slot_delivery_event_count": NATIVE_SLOT_DELIVERY_EVENTS.size(),
-		"native_slot_events_avoid_runtime_synthesis": true,
-	}
 
 
 func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, timing: Dictionary) -> String:
@@ -1685,12 +1557,10 @@ func _slot_audio_profile(slot_state: Dictionary) -> Dictionary:
 	return _slot_audio_profile_cache
 
 
-func _trigger(marker: String, condition: bool, event_id: String, volume_db: float = 0.0, pitch: float = 1.0, suppress_physical_playback: bool = false) -> void:
+func _trigger(marker: String, condition: bool, event_id: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not condition or bool(_played_markers.get(marker, false)):
 		return
 	_played_markers[marker] = true
-	if suppress_physical_playback:
-		return
 	if _emit_music_director_cue(event_id, {"marker": marker, "volume_db": volume_db, "pitch": pitch}):
 		return
 	_play(event_id, volume_db, pitch)
@@ -1765,10 +1635,8 @@ func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallb
 		_trigger(marker, elapsed >= cue_time, cue_id, volume_db, pitch)
 
 
-func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0, suppress_physical_playback: bool = false) -> void:
+func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0) -> void:
 	_surface_loop_event_id = _normalized_event_id(event_id)
-	if suppress_physical_playback:
-		return
 	var stream := _event_stream(event_id)
 	if _web_audio_delivery_available():
 		_web_delivery_attempts += 1
@@ -1782,10 +1650,7 @@ func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, 
 		_web_loop_retry_count = 0
 		if is_inside_tree() and not _debug_web_delivery_active:
 			call_deferred("_retry_pending_web_surface_loop")
-		# Godot 4.6's no-threads Web audio worklet can retain streamed native
-		# playback until its MessagePort exhausts memory. The bridge is the sole
-		# Web transport; a miss is retried and then reported, never handed to a
-		# second native AudioStreamPlayer transport.
+		# Avoid accumulating streamed voices in the Web worklet.
 		return
 	if _loop_player == null:
 		if not _pending_web_loop_retry.is_empty():
@@ -1832,7 +1697,7 @@ func _play(event_id: String, volume_db: float = 0.0, pitch: float = 1.0, profile
 	if profile_id != "wallet_feedback" and event_id in ["payout", "payout_digital", "blackjack_payout", "roulette_payout", "video_poker_win", "ticket_win", "lose"]:
 		var now := Time.get_ticks_msec()
 		if now - _last_money_feedback_msec < MONEY_FEEDBACK_INTERVAL_MSEC:
-			return # The same settlement already has its quiet wallet cue.
+			return  # The wallet already played this cue.
 		_last_existing_money_cue_msec = now
 	_remove_from_prewarm_queue(_normalized_event_id(event_id))
 	var stream := _event_stream(event_id)
@@ -1907,31 +1772,6 @@ func _publish_audio_unavailable_status() -> void:
 		return
 	_audio_status_message = message
 	audio_status_changed.emit(message)
-
-
-func debug_web_delivery_contract(results: Array) -> Dictionary:
-	_stop_reel_loop()
-	_web_delivery_attempts = 0
-	_web_delivery_failure_count = 0
-	_web_fallback_count = 0
-	_web_dropped_cue_count = 0
-	_audio_status_message = ""
-	_debug_web_delivery_results = results.duplicate()
-	_debug_web_delivery_active = true
-	_ensure_players()
-	_start_reel_loop("reel_loop", -13.0, 1.0)
-	while not _pending_web_loop_retry.is_empty() and _web_loop_retry_count < WEB_LOOP_RETRY_LIMIT:
-		_retry_pending_web_surface_loop()
-	_debug_web_delivery_active = false
-	return {
-		"loop_active": _web_surface_loop_active,
-		"attempts": _web_delivery_attempts,
-		"retry_count": _web_loop_retry_count,
-		"failure_count": _web_delivery_failure_count,
-		"fallback_count": _web_fallback_count,
-		"dropped_cue_count": _web_dropped_cue_count,
-		"status": _audio_status_message,
-	}
 
 
 func _next_player(profile_id: String = "", max_voices: int = ONE_SHOT_PLAYER_COUNT) -> AudioStreamPlayer:
@@ -2014,8 +1854,6 @@ func _process_prewarm_chunk() -> void:
 			if delivery_stream != null:
 				_stream_cache[delivery_event_id] = delivery_stream
 			elif WEB_PROCEDURAL_DELIVERY_EVENT_IDS.has(delivery_event_id):
-				# The console's tiny original cues use shared synthesis rather than
-				# an asset pack. Retain the existing Web sample/frame budget.
 				_begin_prewarm_event(delivery_event_id)
 				break
 			return
@@ -2766,15 +2604,11 @@ func _event_sample(event_id: String, t: float, frame: int, seconds: float) -> fl
 
 
 func _sample_crt_move(t: float, seconds: float) -> float:
-	# A short original A5 -> E6 cursor pulse. Each note has its own rounded
-	# envelope; the four-millisecond gap keeps rapid movement articulate.
 	return _crt_console_note(t, 880.0, 0.039, 0.20, 9.0) \
 		+ _crt_console_note(t - 0.043, 1318.510228, seconds - 0.043, 0.18, 9.0)
 
 
 func _sample_crt_select(t: float, seconds: float) -> float:
-	# A5 / C6 / E6 acknowledges an accepted launch in the console's own A-minor
-	# color. This is a one-shot SFX, independent of the music director and RNG.
 	return _crt_console_note(t, 880.0, 0.085, 0.20, 4.5) \
 		+ _crt_console_note(t - 0.090, 1046.502261, 0.085, 0.19, 4.5) \
 		+ _crt_console_note(t - 0.180, 1318.510228, seconds - 0.180, 0.18, 4.5)
@@ -2783,9 +2617,6 @@ func _sample_crt_select(t: float, seconds: float) -> float:
 func _crt_console_note(local: float, frequency: float, seconds: float, strength: float, decay: float) -> float:
 	if local < 0.0 or local >= seconds or seconds <= 0.0:
 		return 0.0
-	# A softened pulse with finite odd harmonics stays below Nyquist at 22 kHz.
-	# Unlike a hard square wave, this retains console character without a sharp
-	# click or an aliased edge; no random stream or mutable synthesis state.
 	var phase := TAU * frequency * local
 	var pulse := (sin(phase) + sin(phase * 3.0) * 0.20 + sin(phase * 5.0) * 0.06) / 1.26
 	var envelope := _decay_env(local, seconds, 0.002, minf(0.055, seconds * 0.40))
@@ -2832,8 +2663,6 @@ func _sample_phone_call(t: float, frame: int, seconds: float) -> float:
 
 
 func _sample_phone_out_of_service(t: float, frame: int, seconds: float) -> float:
-	# Preserve the established call sound up to the unanswered line, then replace
-	# its pickup/cradle tail with the three rising tones of a disconnected line.
 	var dial_click := 0.0
 	if t <= 0.040:
 		var click_env := 1.0 - clampf(t / 0.040, 0.0, 1.0)
@@ -3172,8 +3001,6 @@ func _sample_blackjack_bust(t: float, frame: int, seconds: float) -> float:
 
 
 func _sample_heat_gain(t: float, frame: int, seconds: float) -> float:
-	# Rounded two-note radio acknowledgement with a quiet low-frequency pulse.
-	# Avoiding sharp noise and heavy bass keeps it distinct from damage/blood SFX.
 	var progress := clampf(t / maxf(0.001, seconds), 0.0, 1.0)
 	var scan := _warm_tone(t, lerpf(310.0, 460.0, progress), 0.20) * 0.090 * _decay_env(t, seconds, 0.012, 0.250)
 	var first := _rounded_bell(t, 430.0, 0.14, 0.012) * 0.105

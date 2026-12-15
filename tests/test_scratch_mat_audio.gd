@@ -3,8 +3,10 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_run")
 
+
 func _run() -> void:
 	if await _try_wallet(): quit(0)
+
 
 func _try_wallet() -> bool:
 	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
@@ -25,11 +27,20 @@ func _try_wallet() -> bool:
 	if mat == null or not mat.visible:
 		_fail("Inventory must open the live wallet mat.")
 		return false
+	if DisplayServer.get_name() == "headless":
+		# Headless popup windows default to a single pixel.
+		mat.content_scale_size = Vector2i(1228, 691)
+		mat.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		mat.size = mat.content_scale_size
 	mat.prepare_wrapper(bag.vendor_key)
+	await process_frame
 	await process_frame
 	var seal = mat.seal
 	var sound = mat.materials
 	var frame: Rect2 = seal._frame()
+	if not frame.has_area():
+		_fail("The scratch mat needs a usable wrapper before the tear gesture.")
+		return false
 	var start := frame.position+frame.size*Vector2(0.03,seal.tear.SEAM_Y)
 	var bus := AudioServer.get_bus_index(&"SFX")
 	var recorder := AudioEffectRecord.new()
@@ -126,17 +137,21 @@ func _try_wallet() -> bool:
 	await process_frame
 	return true
 
+
 func _stroke(seal, start: Vector2, movement: Vector2) -> void:
 	for i in range(1,17):
 		await create_timer(0.018).timeout
 		_drag(seal,start+movement*i/16.0)
 
+
 func _fail(reason: String) -> void:
 	push_error(reason)
 	quit(1)
 
+
 func _button(control: Control, point: Vector2, pressed: bool) -> void:
 	_mouse_button(control.get_viewport(),control.get_global_transform_with_canvas()*point,pressed)
+
 
 func _mouse_button(viewport: Viewport, point: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
@@ -145,6 +160,7 @@ func _mouse_button(viewport: Viewport, point: Vector2, pressed: bool) -> void:
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = pressed
 	viewport.push_input(event,true)
+
 
 func _drag(control: Control, point: Vector2) -> void:
 	var event := InputEventMouseMotion.new()

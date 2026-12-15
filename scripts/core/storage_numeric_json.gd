@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Storage-local numeric conversion. JSON still owns structure, escapes, duplicate
-# keys and its historical extended grammar. No persisted markers or global hooks.
 const LIMB_BITS := 26
 const LIMB_BASE := 1 << LIMB_BITS
 const LIMB_MASK := LIMB_BASE - 1
@@ -108,8 +106,6 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 		return {"error": OK, "data": native.data}
 	pieces.append(text.substr(copy_from))
 	# Only corrected number tokens change, after the original grammar passed.
-	# Occupancy is checked against decoded live strings, including escaped text.
-	# The second native parse preserves duplicate-key and string behavior.
 	native.data = null
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 		await frame_boundary
@@ -130,7 +126,6 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 
 static func stringify(value: Variant, byte_limit: int = 33554432) -> String:
 	var original := JSON.stringify(value, "", true, true)
-	# Return oversized native text to the codec's unchanged limit/error path.
 	if original.to_utf8_buffer().size() > byte_limit:
 		return original
 	if not _has_negative_zero(value, original.length()):
@@ -300,8 +295,7 @@ static func _number(token: String, approximate: float, context: Dictionary) -> f
 	if fraction_start > integer_end:
 		raw_digits += token.substr(fraction_start, mantissa_end - fraction_start)
 	var raw_exponent := decimal_exponent - fractional_digits
-	# An exact coefficient and exact power of ten perform one rounding in the
-	# native converter. Leading/trailing digits must not trigger its 18-digit cut.
+	# Leading/trailing digits must not trigger its 18-digit cut.
 	if raw_digits.length() <= 18 and absi(raw_exponent) <= 22:
 		var coefficient := raw_digits.to_int()
 		var reduced := coefficient
@@ -351,7 +345,6 @@ static func _number(token: String, approximate: float, context: Dictionary) -> f
 				candidate += 1
 				continue
 		return _float_bits(candidate, negative)
-	# No assumption about the old parser's error bound, including underflow.
 	var low := 0
 	var high := INF_BITS
 	while low < high:

@@ -1,16 +1,4 @@
-"""Generate the version 0.6 itch.io storefront and theme artwork.
-
-The theme deliberately uses the live 0.6 visual tokens and real 0.6 captures:
-near-black/navy surfaces, cyan interaction lines, magenta pressure accents,
-yellow focus marks, hard pixel edges, and restrained scanlines.
-
-Outputs to branding/itch/0.6/:
-  01_cover_logo.png             630x500   (storefront cover)
-  06_logo_background.png        1280x720  (full gallery splash)
-  00_itch_banner.png            1920x480  (displayed by itch at 960x240)
-  00_itch_page_background.png   3840x2160 (4K-safe, centered, fixed, no-repeat)
-  00_itch_embed_background.png  1600x900  (matches the configured game frame)
-"""
+"""Render the 0.6 itch.io storefront art under branding/itch/0.6."""
 
 from pathlib import Path
 import hashlib
@@ -252,7 +240,6 @@ def make_banner() -> Path:
     source = scene_only(load_capture(CAPTURE_GRAND_CASINO, "grand_casino"))
     image = darken(cover(source, size), 0.42, 0.82)
 
-    # Quiet the center behind the marquee while retaining the current casino at the edges.
     shade = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(shade)
     draw.rectangle((0, 0, size[0], size[1]), fill=DARK + (54,))
@@ -275,15 +262,11 @@ def make_banner() -> Path:
 
 
 def make_page_background() -> Path:
-    # itch.io renders page backgrounds at native size and does not offer a
-    # background-size: cover control. A 4K canvas therefore avoids exposed
-    # edges on common wide and high-DPI displays while remaining centered.
+    # Use a 4K canvas because itch renders the background at native size.
     size = (3840, 2160)
     blue_note = darken(cover(scene_only(load_capture(CAPTURE_BLUE_NOTE, "jazz_club")), size), 0.34, 0.76)
     grand_casino = darken(cover(scene_only(load_capture(CAPTURE_GRAND_CASINO, "grand_casino")), size), 0.34, 0.76)
 
-    # Blend two real 0.6 rooms across the full canvas so there are no hard
-    # side panels or visible crop boundaries at different browser widths.
     blend_mask_data = np.zeros((size[1], size[0]), dtype=np.uint8)
     blend_ramp = np.clip((np.arange(size[0], dtype=np.float32) - 1280.0) / 1280.0, 0.0, 1.0)
     blend_mask_data[:] = np.round(blend_ramp * 255.0).astype(np.uint8)
@@ -295,8 +278,7 @@ def make_page_background() -> Path:
     add_radial_glow(image, (3050, 640), (760, 860), CYAN, 44, 250)
     add_radial_glow(image, (1920, 560), (1080, 760), rgb("#142044"), 48, 260)
 
-    # The live itch page has a 1600px game frame. This 1840px quiet corridor
-    # allows for page padding and remains useful when the viewport is cropped.
+    # Leave room for the 1600-pixel itch frame and surrounding page padding.
     x = np.arange(size[0], dtype=np.float32)
     distance = np.abs(x - size[0] / 2.0)
     quiet = 1.0 - np.clip((distance - 920.0) / 520.0, 0.0, 1.0)
@@ -306,8 +288,7 @@ def make_page_background() -> Path:
     corridor.putalpha(Image.fromarray(corridor_alpha, "L"))
     image.alpha_composite(corridor)
 
-    # Fade all four outer edges into the configured BG color, so displays
-    # larger than 4K still transition cleanly instead of showing a hard seam.
+    # Match the page color at the edges for viewports wider than the artwork.
     edge_x = np.minimum(np.arange(size[0]), np.arange(size[0])[::-1]).astype(np.float32)
     edge_y = np.minimum(np.arange(size[1]), np.arange(size[1])[::-1]).astype(np.float32)
     fade_x = 1.0 - np.clip(edge_x / 260.0, 0.0, 1.0)
@@ -318,7 +299,6 @@ def make_page_background() -> Path:
     edge_layer.putalpha(Image.fromarray(edge_alpha, "L"))
     image.alpha_composite(edge_layer)
 
-    # Low-contrast pixel motifs live well outside the 1600px content area.
     add_neon_line(image, [(120, 290), (720, 290), (720, 510), (920, 510)], PINK, 4, 172)
     add_neon_line(image, [(3720, 290), (3120, 290), (3120, 510), (2920, 510)], CYAN, 4, 172)
     add_neon_line(image, [(3720, 1650), (3120, 1650), (3120, 1870), (2920, 1870)], CYAN, 4, 138)
@@ -342,7 +322,7 @@ def make_page_background() -> Path:
 
 
 def make_embed_background() -> Path:
-    # The live itch page declares a 1600x900 game frame, so this image must match it.
+    # Match the itch game frame’s 1600 × 900 dimensions.
     size = (1600, 900)
     source = scene_only(load_capture(CAPTURE_GRAND_CASINO, "grand_casino"))
     image = darken(cover(source, size), 0.48, 0.84)

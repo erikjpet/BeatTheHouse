@@ -1,9 +1,6 @@
 class_name CoinPusherRoomProp
 extends RefCounted
 
-# Lightweight room-scale Coin Pusher cabinet painter with full and low-detail
-# paths; it does not advance the live solver.
-
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 const EMPTY_STATE: Dictionary = {}
 const C_CYAN := Color("#58ead9")
@@ -97,7 +94,6 @@ static func _draw_backglass(canvas: CanvasItem, rect: Rect2, identity: String, s
 		canvas.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.58, rect.size.y * 0.25), Vector2(rect.size.x * 0.27, rect.size.y * 0.50)), Color(light.r, light.g, light.b, 0.18 + pulse * 0.20))
 		canvas.draw_line(rect.position + Vector2(rect.size.x * 0.60, rect.size.y * 0.50), rect.position + Vector2(rect.size.x * 0.83, rect.size.y * 0.50), light, 1.0)
 	else:
-		# A loose cascade of quarters reads as a coin-pusher marque, not a row of reels.
 		for index in range(5):
 			var coin := rect.position + Vector2(rect.size.x * (0.14 + float(index) * 0.18), rect.size.y * (0.34 + float(index % 2) * 0.28))
 			canvas.draw_circle(coin, maxf(1.4, rect.size.y * 0.16), trim)
@@ -124,14 +120,12 @@ static func _draw_playfield(canvas: CanvasItem, glass: Rect2, identity: String, 
 			canvas.draw_rect(cell, Color("#13262c"))
 			canvas.draw_rect(cell, C_CYAN if column < feature_count % 5 else Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.25), false, 1.0)
 	else:
-		# The coin chute and flared guide rails make the mechanism legible at room scale.
 		canvas.draw_rect(Rect2(board.position + Vector2(board.size.x * 0.44, 0.0), Vector2(board.size.x * 0.12, board.size.y * 0.44)), Color("#080b0e"))
 		canvas.draw_circle(board.position + Vector2(board.size.x * 0.50, board.size.y * 0.28), maxf(1.5, board.size.y * 0.18), C_YELLOW)
 		canvas.draw_line(board.position + Vector2(board.size.x * 0.12, 2.0), board.position + Vector2(board.size.x * 0.30, board.size.y - 1.0), light, 1.0)
 		canvas.draw_line(board.position + Vector2(board.size.x * 0.88, 2.0), board.position + Vector2(board.size.x * 0.70, board.size.y - 1.0), light, 1.0)
 	var shelf := Rect2(glass.position + Vector2(3.0, glass.size.y * 0.53), Vector2(glass.size.x - 6.0, glass.size.y * 0.19))
 	if identity == "quarter_falls":
-		# An oversized moving shelf with a dense, stepped pile is the game's dominant read.
 		shelf = Rect2(glass.position + Vector2(3.0, glass.size.y * 0.43), Vector2(glass.size.x - 6.0, glass.size.y * 0.30))
 	canvas.draw_rect(shelf, platform)
 	canvas.draw_rect(Rect2(shelf.position + Vector2(0.0, shelf.size.y * 0.54), Vector2(shelf.size.x, shelf.size.y * 0.34)), platform.darkened(0.28))

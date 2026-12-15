@@ -56,7 +56,6 @@ func set_timeline(data: Dictionary) -> void:
 func set_replay_progress(progress: float, show_peak := false) -> void:
 	replay_progress = clampf(progress,0,1)
 	readout = Model.cursor_for_progress(timeline,replay_progress)
-	# Several Heat changes can share a game minute. The Peak button selects that exact observation.
 	if show_peak and peak_sample_index >= 0:
 		readout.sample_index = peak_sample_index
 		readout.heat = peak_value

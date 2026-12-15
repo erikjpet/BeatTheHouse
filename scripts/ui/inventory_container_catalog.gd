@@ -1,9 +1,6 @@
 class_name InventoryContainerCatalog
 extends RefCounted
 
-# Loads and validates authored bag/container layouts, capacities, presentations,
-# and slot rectangles used by both inventory rules and the surface.
-
 const CATALOG_PATH := "res://data/ui/inventory_containers.json"
 const ITEMS_PATH := "res://data/items/items.json"
 const REQUIRED_TYPES := ["bag", "backpack", "suitcase", "trunk", "loose_carry", "home_storage"]
@@ -112,8 +109,8 @@ static func _catalog_from_parsed(parsed: Variant) -> Dictionary:
 	return {"schema_version": 1, "presentations": presentations} if not presentations.is_empty() else {}
 
 
-static func authoritative_capacities(force_reload: bool = false) -> Dictionary:
-	if not force_reload and not _capacity_cache.is_empty():
+static func authoritative_capacities() -> Dictionary:
+	if not _capacity_cache.is_empty():
 		return _capacity_cache.duplicate(true)
 	_capacity_cache = {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))

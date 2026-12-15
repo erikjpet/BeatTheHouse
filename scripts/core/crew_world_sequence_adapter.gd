@@ -1,11 +1,6 @@
 class_name CrewWorldSequenceAdapter
 extends RefCounted
 
-# Source-neutral composition seam for environment, crew, and world sequences.
-# Every mounted owner retains an independent ScenarioSequenceRuntime state. The
-# adapter owns only registration, composition and outcome delivery receipts;
-# authored sequence behavior remains in the shared env06_6 schema/runtime.
-
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const SequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const SequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
@@ -23,63 +18,8 @@ const HIDDEN_IDENTIFIER_TERMS := [
 	"betrayal", "clue", "grievance", "mole", "rat", "snitch", "theturn", "traitor", "turncoat",
 ]
 const HASH_IDENTIFIER_LENGTHS := [32, 40, 64]
-# Machine-checks the frozen EventModule seam against both the production event
-# catalog and the exact routing syntax used by EventModule. Additions are errors,
-# not silently accepted inventory growth.
-static func validate_frozen_event_module_inventory(event_catalog: Array, event_module_source: String, frozen_inventory: Dictionary) -> Array:
-	var actual_events: Array = []
-	for event_value in event_catalog:
-		var event := _dict(event_value)
-		var event_id := str(event.get("id", "")).strip_edges()
-		if _is_event_module_surface_id(event_id) and not actual_events.has(event_id): actual_events.append(event_id)
-	var actual_kinds := _source_comparison_literals(event_module_source, 'payload.get("kind"', '== "')
-	var actual_direct := _source_comparison_literals(event_module_source, "get_id()", '== "')
-	var actual_hooks: Array = []
-	for line in event_module_source.split("\n"):
-		var trimmed := str(line).strip_edges()
-		if not trimmed.begins_with('"crew_') or not trimmed.ends_with(":"): continue
-		# GDScript match arms may group semantically identical hooks on one line,
-		# for example `"crew_recruit", "crew_meet":`. Inventory validation must
-		# still account for each literal instead of treating the grouped syntax as
-		# a removed production route.
-		var arm := trimmed.trim_suffix(":")
-		for hook_literal_value in arm.split(","):
-			var hook_literal := str(hook_literal_value).strip_edges()
-			if not hook_literal.begins_with('"crew_') or not hook_literal.ends_with('"') or hook_literal.count('"') != 2: continue
-			var hook_id := hook_literal.trim_prefix('"').trim_suffix('"')
-			if not actual_hooks.has(hook_id): actual_hooks.append(hook_id)
-	var diagnostics: Array = []
-	_append_inventory_difference(diagnostics, "event_catalog", actual_events, _array(frozen_inventory.get("event_catalog", [])))
-	_append_inventory_difference(diagnostics, "dynamic_kind", actual_kinds, _array(frozen_inventory.get("dynamic_kind", [])))
-	_append_inventory_difference(diagnostics, "direct_surface", actual_direct, _array(frozen_inventory.get("direct_surface", [])))
-	_append_inventory_difference(diagnostics, "event_hook", actual_hooks, _array(frozen_inventory.get("event_hook", [])))
-	return _sorted_diagnostics(diagnostics)
 
 
-# Wraps unchanged shared-validator messages when they are safe. A path-bearing
-# or hidden-bearing message is replaced rather than echoed into public reports.
-static func wrap_validation_errors(source_kind: String, source_id: String, definition_id: String, instance_id: String, errors: Array) -> Array:
-	var safe_source := _safe_diagnostic_identifier(source_id)
-	var safe_definition := _safe_diagnostic_identifier(definition_id)
-	var safe_instance := _safe_diagnostic_identifier(instance_id)
-	var result: Array = []
-	for error_value in errors:
-		var shared_error := str(error_value)
-		var safe_error := shared_error if _safe_diagnostic_message(shared_error) else "Shared validator rejected authored content."
-		var identity := "%s\n%s\n%s\n%s\n%s" % [source_kind, safe_source, safe_definition, safe_instance, safe_error]
-		result.append({
-			"error_id": "world_sequence_validation_%s" % identity.sha256_text().substr(0, 16),
-			"source_kind": source_kind,
-			"source_id": safe_source,
-			"definition_id": safe_definition,
-			"instance_id": safe_instance,
-			"error": safe_error,
-		})
-	return _sorted_diagnostics(result)
-
-
-# Checks only identifiers and identifier collections. Narrative labels, prompts,
-# and feedback remain ordinary prose and are intentionally not inspected.
 static func validate_public_identifiers(value: Variant) -> Array:
 	var failures: Array = []
 	_collect_hidden_identifier_failures(value, "", failures)
@@ -96,8 +36,7 @@ static func owner_token(source: Dictionary, public_instance_token: String) -> St
 	return "%s::%s::%s::%s" % [domain, owner_id, definition_id, instance_id]
 
 
-# Eligibility is deliberately pure. Calling this on a crew-ignoring run does
-# not create a container, registration marker, cache entry, or scan receipt.
+# Avoid allocating state on runs that ignore Crew.
 static func eligibility(environment: Dictionary, source: Dictionary, public_instance_token: String, mount_selector: Dictionary) -> Dictionary:
 	var token := owner_token(source, public_instance_token)
 	var errors := _mount_selector_errors(environment, mount_selector)
@@ -214,40 +153,6 @@ static func execute(environment: Dictionary, token: String, definition: Dictiona
 	)
 
 
-static func enqueue_fact(environment: Dictionary, token: String, definition: Dictionary, fact: Dictionary) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.enqueue_fact(state, definition, fact)
-	)
-
-
-static func flush_facts(environment: Dictionary, token: String, definition: Dictionary, boundary_serial: int) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.flush_facts(state, definition, boundary_serial)
-	)
-
-
-static func record_visit(environment: Dictionary, token: String, definition: Dictionary, visit_id: String) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.record_visit(state, definition, visit_id)
-	)
-
-
-static func apply_reentry(environment: Dictionary, token: String, definition: Dictionary, visit_id: String) -> Dictionary:
-	var host := ScenarioEngineScript.sequence_host_semantics(environment)
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.apply_reentry(state, definition, visit_id, host)
-	)
-
-
-static func apply_expiry_boundary(environment: Dictionary, token: String, definition: Dictionary, boundary: String, amount: int = 1) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.apply_expiry_boundary(state, definition, boundary, amount)
-	)
-
-
-# Owner lifecycle sync is the only automatic cleanup ingress. The caller must
-# provide the owning model's public active bit; the adapter never inspects model
-# internals or polls when no persisted registration marker exists.
 static func sync_owner(environment: Dictionary, token: String, definition: Dictionary, owner_active: bool, reason: String = "owner_ended") -> Dictionary:
 	var entry := _dict(_container(environment).get(token, {}))
 	if entry.is_empty():
@@ -261,10 +166,6 @@ static func sync_owner(environment: Dictionary, token: String, definition: Dicti
 	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
 		return SequenceRuntimeScript._apply_cleanup(state, definition, reason)
 	, LIFECYCLE_CLEANED)
-
-
-static func unmount(environment: Dictionary, token: String, definition: Dictionary, reason: String = "abandoned") -> Dictionary:
-	return sync_owner(environment, token, definition, false, reason)
 
 
 static func pending_outcomes(environment: Dictionary, token: String) -> Array:
@@ -281,9 +182,6 @@ static func pending_outcomes(environment: Dictionary, token: String) -> Array:
 	return result
 
 
-# Computes the neutral terminal receipt from the exact mounted registration,
-# trusted definition fingerprint and live terminal cause. It does not persist a
-# receipt, acknowledgement or lifecycle mutation.
 static func preview_outcome(environment: Dictionary, token: String, definition: Dictionary, outcome: String, owner_cause: Dictionary = {}) -> Dictionary:
 	var entry := _dict(_container(environment).get(token, {}))
 	var clean_outcome := outcome.strip_edges()
@@ -330,9 +228,7 @@ static func preview_outcome(environment: Dictionary, token: String, definition: 
 	return {"ok": true, "receipt": receipt, "errors": []}
 
 
-# Materializes exactly the previously previewed receipt after the owner model's
-# closed checkpoint is durable. Owner-driven expiry/abandon also reaches its
-# shared-runtime terminal here; acknowledgement and cleanup remain independent.
+# Apply the exact previewed terminal receipt only after the owner's checkpoint is durable.
 static func confirm_outcome(environment: Dictionary, token: String, definition: Dictionary, expected_receipt: Dictionary, owner_cause: Dictionary = {}) -> Dictionary:
 	var outcome := str(expected_receipt.get("outcome", ""))
 	var preview := preview_outcome(environment, token, definition, outcome, owner_cause)
@@ -373,9 +269,6 @@ static func _has_terminal_outcome(state: Dictionary, outcome: String) -> bool:
 	return false
 
 
-# The owning model applies its existing API first, then acknowledges with only
-# the public result. Consumer payloads, shortfall calculations and private model
-# state are never accepted or serialized by this seam.
 static func acknowledge_outcome(environment: Dictionary, token: String, receipt_id: String, public_result: Dictionary) -> Dictionary:
 	var forbidden := ["consumer_payload", "payment_shortfall", "private_state", "hidden_state", "grievance"]
 	for key in forbidden:
@@ -395,9 +288,7 @@ static func acknowledge_outcome(environment: Dictionary, token: String, receipt_
 		return {"ok": true, "replayed": true, "receipt_id": receipt_id, "public_result": _dict(existing.get("public_result", {})), "errors": []}
 	acknowledgements[receipt_id] = {"result_fingerprint": fingerprint, "public_result": public_result.duplicate(true)}
 	entry["outcome_acknowledgements"] = acknowledgements
-	# Acknowledgement completes delivery to the owning model, not runtime
-	# cleanup. Keep cleanup authority explicit and retryable until sync_owner()
-	# successfully applies the shared runtime cleanup operation.
+	# Keep cleanup retryable until sync succeeds.
 	entry["lifecycle"] = LIFECYCLE_CLEANUP_PENDING
 	container[token] = entry
 	environment[CONTAINER_KEY] = container
@@ -416,9 +307,7 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 			continue
 		if SequenceSchemaScript.is_sequence(_dict(definitions.get(token, {}))):
 			live_tokens.append(token)
-	# Preserve the scenario engine's exact projection bytes when no mounted owner
-	# contributes to this room. Besides avoiding needless deep copies on ordinary
-	# rooms, this keeps Crew-ignoring runs a true serialization no-op.
+	# Preserve unmodified projection bytes.
 	if live_tokens.is_empty():
 		return environment_projection
 	var result := environment_projection.duplicate(true)
@@ -429,9 +318,7 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 	for token_value in live_tokens:
 		var token := str(token_value)
 		var entry := _dict(container.get(token, {}))
-		# Cleaned entries are durable receipts, not live room projections. Keeping
-		# their aftermath semantics in composition made the host scenario's next
-		# seal fail and blocked every subsequent travel action.
+		# Cleaned entries are durable receipts, not live room projections.
 		if str(entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
 			continue
 		var definition := _dict(definitions.get(token, {}))
@@ -444,11 +331,7 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 				var identity := str(identity_value)
 				var record := _dict(_dict(owner_semantic.get(collection, {})).get(identity_value, {}))
 				var created_by_owner := creation_owners.has(str(record.get("owner_namespace", "")))
-				# A mounted sequence snapshots its host semantics when created. A venue
-				# scenario can legitimately change while the sequence remains live;
-				# the new scenario projection owns base/scenario records the sequence
-				# never claimed. Replaying those stale snapshots as competing records
-				# rejects the whole room, including every ordinary door and game.
+				# Mounted sequences retain their original host semantics.
 				var claimed_by_owner := false
 				for claim_value in _array(entry.get("ownership_claims", [])):
 					if str(_dict(claim_value).get("target", "")) == identity:
@@ -622,9 +505,7 @@ static func _ownership_conflicts(token: String, claims: Array, container: Dictio
 		if str(other_token_value) == token:
 			continue
 		var other_entry := _dict(container.get(other_token_value, {}))
-		# A cleaned entry is a durable receipt/tombstone. Its runtime cleanup has
-		# removed every owned semantic object, so it must not continue reserving the
-		# temporary identity against a later instance of the same reusable package.
+		# Cleaned receipts release reusable owner IDs.
 		if str(other_entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
 			continue
 		occupied.append_array(_array(other_entry.get("ownership_claims", [])))
@@ -693,12 +574,7 @@ static func _durable_state(value: Variant) -> Dictionary:
 		return {}
 	var state := (value as Dictionary).duplicate(true)
 	var semantic := _dict(state.get("semantic_state", {}))
-	# Host interactions, choices, and transient transition queues are rebuilt at
-	# the ordinary presentation boundary. The public target inventory and declared
-	# zones must survive with owner-created scene/interaction/actor state: cleanup
-	# and aftermath operations validate against those mounted targets after a
-	# fresh-process load. These bounded public collections contain no private Crew
-	# authority.
+	# Persist public targets for cleanup after Continue.
 	for key in ["base_interactions", "event_choices", "transition_queue"]:
 		semantic.erase(key)
 	state["semantic_state"] = semantic
@@ -729,72 +605,6 @@ static func _definition_creation_owner_namespaces(definition: Dictionary) -> Arr
 			if creates and not owner.is_empty() and not result.has(owner): result.append(owner)
 	result.sort()
 	return result
-
-
-static func _is_event_module_surface_id(value: String) -> bool:
-	return value == "heist_live_table" or value.begins_with("crew_") or value.begins_with("recruitment_") \
-		or value.begins_with("numbers_") or value.begins_with("police_sweep_")
-
-
-static func _source_comparison_literals(source: String, subject_marker: String, comparison_marker: String) -> Array:
-	var result: Array = []
-	for line_value in source.split("\n"):
-		var line := str(line_value)
-		if not line.contains(subject_marker): continue
-		var marker_index := line.find(comparison_marker)
-		if marker_index < 0: continue
-		var value_start := marker_index + comparison_marker.length()
-		var value_end := line.find('"', value_start)
-		if value_end <= value_start: continue
-		var value := line.substr(value_start, value_end - value_start)
-		if _is_event_module_surface_id(value) or value.begins_with("crew_"):
-			if not result.has(value): result.append(value)
-	result.sort()
-	return result
-
-
-static func _append_inventory_difference(diagnostics: Array, source_kind: String, actual_value: Array, frozen_value: Array) -> void:
-	var actual := actual_value.duplicate()
-	var frozen := frozen_value.duplicate()
-	actual.sort()
-	frozen.sort()
-	for source_id_value in actual:
-		var source_id := str(source_id_value)
-		if frozen.has(source_id): continue
-		diagnostics.append_array(wrap_validation_errors(source_kind, source_id, "", "", ["Unclassified EventModule crew/world surface."]))
-	for source_id_value in frozen:
-		var source_id := str(source_id_value)
-		if actual.has(source_id): continue
-		diagnostics.append_array(wrap_validation_errors(source_kind, source_id, "", "", ["Frozen EventModule crew/world surface is no longer routed."]))
-
-
-static func _sorted_diagnostics(value: Array) -> Array:
-	var result := value.duplicate(true)
-	result.sort_custom(func(a: Variant, b: Variant) -> bool:
-		return _diagnostic_sort_key(_dict(a)) < _diagnostic_sort_key(_dict(b))
-	)
-	return result
-
-
-static func _diagnostic_sort_key(value: Dictionary) -> String:
-	return "%s\u001f%s\u001f%s\u001f%s\u001f%s" % [
-		str(value.get("instance_id", "")), str(value.get("source_kind", "")),
-		str(value.get("source_id", "")), str(value.get("definition_id", "")),
-		str(value.get("error_id", "")),
-	]
-
-
-static func _safe_diagnostic_identifier(value: String) -> String:
-	return "redacted" if _identifier_hidden_reason(value) != "" else value
-
-
-static func _safe_diagnostic_message(value: String) -> bool:
-	var lower := value.to_lower()
-	if lower.contains("res://") or lower.contains("user://") or lower.contains(":\\") or lower.contains(":/"):
-		return false
-	for term in HIDDEN_IDENTIFIER_TERMS:
-		if lower.contains(term) or term == "theturn" and lower.contains("the_turn"): return false
-	return _identifier_hidden_reason(value) == ""
 
 
 static func _collect_hidden_identifier_failures(value: Variant, field_name: String, failures: Array) -> void:

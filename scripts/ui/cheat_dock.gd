@@ -1,8 +1,6 @@
 class_name CheatDock
 extends Control
 
-# Compatibility adapter for legacy snapshot consumers. Risky actions are now
-# drawn and activated by each GameModule's physical surface controls.
 signal action_selected(action_id: String, action_kind: String)
 
 var rendered_actions: Array[Dictionary] = []

@@ -1,8 +1,5 @@
 extends Control
 
-# Presentation-only, deterministic layers. The parent supplies traveled-distance
-# wheel rotation and suspension motion; this view owns no clock or gameplay state.
-# Wheel centers/radii are UVs within source_rect, not within the entire PNG.
 const WHEEL_SEGMENTS := 48
 const MAX_BOB_HEIGHT_RATIO := 0.012
 const LUG_COLOR := Color(0.66, 0.40, 0.78, 0.72)
@@ -113,8 +110,7 @@ func _wheel_plan(target: Rect2, wheel: Dictionary, angle: float) -> Dictionary:
 	for index in range(WHEEL_SEGMENTS):
 		var theta := TAU * float(index) / WHEEL_SEGMENTS
 		points.append(center + Vector2.from_angle(theta) * radius)
-		# Fixed circular geometry, inverse-rotated source UVs. This rotates actual
-		# tire/rim pixels without dragging the wheel arch or square crop corners.
+		# Rotate wheel UVs inside the fixed rim.
 		uvs.append((source_center + Vector2.from_angle(theta - angle) * source_radius) / native)
 	var lugs: Array[PackedVector2Array] = []
 	for index in range(3):
@@ -134,8 +130,6 @@ func _draw() -> void:
 		draw_polygon(wheel["points"], _white_polygon_colors, wheel["uvs"], _texture)
 		for lug in wheel["lugs"]:
 			draw_colored_polygon(lug, LUG_COLOR)
-	# The original closed sprite is exact. While opening, replace only the
-	# measured door silhouette with its interior and hinge the actual PNG pixels.
 	if bool(_draw_plan["door_active"]):
 		if _interior_texture != null:
 			draw_polygon(_draw_plan["door_aperture"], _white_polygon_colors, _draw_plan["door_interior_uvs"], _interior_texture)
@@ -233,8 +227,6 @@ func _validated_door_animation(value: Dictionary) -> Dictionary:
 
 
 func _fallback_door_animation() -> Dictionary:
-	# Old four-argument callers still hinge their original textured door region.
-	# No fabricated bright rectangle, and no assumptions about replacement art.
 	var left := _door_uv.position.x
 	var right := _door_uv.end.x
 	var top := _door_uv.position.y
@@ -266,7 +258,6 @@ func _unit_point(point: Vector2) -> bool:
 
 
 func draw_snapshot() -> Dictionary:
-	# This is the very plan consumed by _draw, not a parallel test-only model.
 	return _draw_plan.duplicate(true)
 
 

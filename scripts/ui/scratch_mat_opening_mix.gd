@@ -12,6 +12,7 @@ var pack_ask := 0
 var heard := {}
 var landed := false
 
+
 func use_mat(active_run: RunState, at_home: bool) -> void:
 	if run != active_run or home != at_home:
 		groups.clear()
@@ -20,12 +21,14 @@ func use_mat(active_run: RunState, at_home: bool) -> void:
 	current = null
 	silence()
 
+
 func _value_for(key: String, item: Dictionary) -> Value:
 	if groups.has(key): return groups[key]
 	var value := Value.new(run)
 	value.gold = home
 	value.paid = int(item.get("purchase_gold" if home else "purchase_cash",-1))
 	return value
+
 
 func accept_opening(key: String, bag: Dictionary, contents: Dictionary, resolver: CollectionItemResolver) -> void:
 	current = _value_for(key,bag)
@@ -45,6 +48,7 @@ func accept_opening(key: String, bag: Dictionary, contents: Dictionary, resolver
 		_track(id,pack,current.sealed_value(pack,resolver))
 	opened_wrapper()
 
+
 func _track(key: String, item: Dictionary, quote: int) -> void:
 	pulls[key] = item
 	quotes[key] = quote
@@ -52,10 +56,12 @@ func _track(key: String, item: Dictionary, quote: int) -> void:
 		groups[key] = current
 		current.pending[key] = true
 
+
 func _show_price(key: String) -> void:
 	if current.paid >= 0 and not home and quotes.has(key):
 		current.held[key] = quotes[key]
 		current.pending.erase(key)
+
 
 func _accent_rank(key: String) -> int:
 	if heard.has(key) or not pulls.has(key): return 0
@@ -64,12 +70,14 @@ func _accent_rank(key: String) -> int:
 	if item.get("guaranteed_foil",false): return 2
 	return 1 if item.has("type_id") and quotes[key] >= pack_ask and pack_ask > 0 else 0
 
+
 func _accent(key: String) -> void:
 	var rank := _accent_rank(key)
 	if rank == 0: return
 	if rank == 2: tap(FOIL_BAND,-13.0)
 	else: tap(FOIL_PRINT,-7.5 if rank == 3 else -10.0)
 	heard[key] = true
+
 
 func pull_cue(opening, receipt: String) -> void:
 	if opening.current < 0 or opening.current >= opening.rewards.size() or opening.elapsed < opening.skip_target: return
@@ -89,6 +97,7 @@ func pull_cue(opening, receipt: String) -> void:
 	elif receipt.begins_with(opening.receipt+"/stamp/"):
 		_accent(key)
 
+
 func finish_sheet() -> void:
 	var best := ""
 	var best_rank := 0
@@ -105,12 +114,14 @@ func finish_sheet() -> void:
 		_accent(best)
 	_sound_return(0.18)
 
+
 func scratch_started(key: String) -> void:
 	if not groups.has(key): return
 	var value: Value = groups[key]
 	if value.pending.has(key): return
 	value.start_scratch(key)
 	if value == current: cancel_return()
+
 
 func filed(key: String, ticket: Dictionary, prize: int) -> void:
 	current = _value_for(key,ticket)
@@ -119,9 +130,11 @@ func filed(key: String, ticket: Dictionary, prize: int) -> void:
 	groups.erase(key)
 	_sound_return(0.35)
 
+
 func _sound_return(delay: float) -> void:
 	if current != null and current.paid >= 0 and current.pending.is_empty():
 		play_return(current.total()-current.paid,delay)
+
 
 func return_text() -> String:
 	if current == null or current.paid < 0 or not current.pending.is_empty(): return ""

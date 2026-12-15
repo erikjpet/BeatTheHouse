@@ -1,10 +1,6 @@
 class_name SettingsMenu
 extends VBoxContainer
 
-# Settings screen with apply/cancel draft semantics. It owns accessibility,
-# display/audio/gameplay preferences and launches the game/environment libraries;
-# persistent writes remain in UserSettings and the host.
-
 signal back_requested
 signal cancel_requested
 signal settings_applied
@@ -70,33 +66,28 @@ var defaults_button: Button
 var apply_button: Button
 var focus_controls: Array[Control] = []
 var previous_focus_owner: Control
-var draft_committed := false
 var recovery_banner_message := ""
 var responsive_rows: Array[BoxContainer] = []
 var responsive_labels: Array[Label] = []
 var action_row: BoxContainer
 
 
-# Stores the settings object and builds the view.
 func setup(p_settings: UserSettings) -> void:
 	settings = p_settings
 	draft = UserSettingsScript.new()
 	_build()
 
 
-# Opens the menu with a fresh draft.
 func open() -> void:
 	var viewport := get_viewport()
 	previous_focus_owner = viewport.gui_get_focus_owner() if viewport != null else null
 	draft.from_dict(settings.to_dict())
-	draft_committed = false
 	status.text = recovery_banner_message
 	_sync()
 	visible = true
 	call_deferred("_focus_first_setting")
 
 
-# Creates all settings controls.
 func _build() -> void:
 	add_theme_constant_override("separation", 12)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -313,11 +304,9 @@ func discard_draft() -> void:
 	if settings == null or draft == null:
 		return
 	draft.from_dict(settings.to_dict())
-	draft_committed = false
 	_apply_accessibility_settings()
 
 
-# Adds a visual section heading.
 func _section(parent: Control, text: String) -> void:
 	parent.add_child(HSeparator.new())
 	var label := Label.new()
@@ -325,7 +314,6 @@ func _section(parent: Control, text: String) -> void:
 	parent.add_child(label)
 
 
-# Adds a labeled option row.
 func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 	var row := _row(parent, label_text)
 	var option := OptionButton.new()
@@ -336,7 +324,6 @@ func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 	return option
 
 
-# Adds a checkbox row.
 func _check(parent: Control, text: String) -> CheckBox:
 	var check := CheckBox.new()
 	check.set_meta(CHECK_LABEL_META, text)
@@ -348,8 +335,6 @@ func _check(parent: Control, text: String) -> CheckBox:
 	return check
 
 
-# The locked Web theme does not provide visible CheckBox icons. Keep an
-# explicit text indicator so every toggle has an obvious hit target and state.
 func _on_check_visual_toggled(enabled: bool, check: CheckBox) -> void:
 	_update_check_label(check, enabled)
 
@@ -361,7 +346,6 @@ func _update_check_label(check: CheckBox, enabled: bool) -> void:
 	check.text = "%s %s" % ["[X]" if enabled else "[ ]", label]
 
 
-# Adds a non-interactive release note for intentionally unsupported settings.
 func _note(parent: Control, text: String) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -371,7 +355,6 @@ func _note(parent: Control, text: String) -> Label:
 	return label
 
 
-# Adds a slider row with a value label.
 func _slider(parent: Control, label_text: String, min_value: float = 0, max_value: float = 100, step: float = 1) -> Dictionary:
 	var row := _row(parent, label_text)
 
@@ -394,7 +377,6 @@ func _slider(parent: Control, label_text: String, min_value: float = 0, max_valu
 	}
 
 
-# Creates the label portion shared by option and slider rows.
 func _row(parent: Control, label_text: String) -> BoxContainer:
 	var row := BoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -415,8 +397,6 @@ func _on_layout_resized() -> void:
 		apply_viewport_layout(get_viewport_rect().size)
 
 
-# Stacked rows and a persistent stacked footer keep every setting and action
-# reachable at large phone text sizes. Wide layouts retain their authored rows.
 func apply_viewport_layout(viewport_size: Vector2) -> void:
 	var narrow := viewport_size.x > 0.0 and viewport_size.x < 560.0
 	for row in responsive_rows:
@@ -425,9 +405,6 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 		label.custom_minimum_size.x = 0.0 if narrow else 170.0
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 	for control in focus_controls:
-		# Scroll offsets and container placements use whole pixels. Fractional
-		# scaled minima can leave a control bottom outside ensure-visible.
-		# Preserve the unscaled metadata used on the next accessibility pass.
 		if control is BaseButton or control is HSlider:
 			control.custom_minimum_size.y = ceilf(control.custom_minimum_size.y)
 		if control is Button:
@@ -438,7 +415,6 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 		action_row.vertical = narrow
 
 
-# Creates a standard settings action button.
 func _button(text: String) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -447,7 +423,6 @@ func _button(text: String) -> Button:
 	return button
 
 
-# Copies draft values into the controls.
 func _sync() -> void:
 	resolution.select(draft.resolution_index())
 	mode.select(draft.mode_index())
@@ -473,8 +448,6 @@ func _sync() -> void:
 	_apply_accessibility_settings()
 
 
-# Reconciles a live F1 placement-mode change without discarding other draft
-# settings that may currently be open and unsaved.
 func sync_developer_slot_placement_mode(enabled: bool) -> void:
 	if settings != null:
 		settings.developer_slot_placement_mode = enabled
@@ -492,7 +465,6 @@ func sync_developer_slot_placement_mode(enabled: bool) -> void:
 		_update_check_label(developer_placement_mode, false)
 
 
-# Updates percentage text beside sliders.
 func _labels() -> void:
 	master_text.text = "%d%%" % int(master.value)
 	music_text.text = "%d%%" % int(music.value)
@@ -500,13 +472,10 @@ func _labels() -> void:
 	ui_text.text = "%d%%" % int(ui.value)
 
 
-# Saves the draft and applies it live.
 func _save(message: String) -> void:
-	# Commit the draft to disk and the live engine.
 	settings.from_dict(draft.to_dict())
 	settings.apply()
 	VisualStyleScript.set_high_contrast_enabled(settings.high_contrast)
-	draft_committed = true
 	var error: Error = settings.save()
 	settings_applied.emit()
 	recovery_banner_message = ""
@@ -514,51 +483,40 @@ func _save(message: String) -> void:
 	_apply_accessibility_settings()
 
 
-# Applies current draft settings.
 func _on_apply() -> void:
 	apply_draft()
 
 
-# Debug-library launchers are part of this settings screen. Committing the
-# draft before navigation prevents a just-enabled placement mode from being
-# silently discarded when the overlay closes.
 func apply_draft(message: String = "Settings saved.") -> void:
 	_save(message)
 
 
-# Restores defaults and applies them.
 func _on_defaults() -> void:
 	draft.reset()
 	_sync()
 	_save("Defaults restored.")
 
 
-# Updates draft resolution from the selected option.
 func _on_resolution(index: int) -> void:
 	draft.set_resolution(index)
 
 
-# Updates draft window mode from the selected option.
 func _on_mode(index: int) -> void:
 	draft.set_mode(index)
 
 
-# Updates draft VSync state.
 func _on_vsync(enabled: bool) -> void:
 	draft.vsync_enabled = enabled
 
 
-# Updates draft master volume.
 func _on_master(value: float) -> void:
 	_set_percent("master_volume", value)
 
 
-# Updates draft music volume.
 func _on_music(value: float) -> void:
 	_set_percent("music_volume", value)
 
 
-# Updates draft sound effect volume.
 func _on_sfx(value: float) -> void:
 	_set_percent("sfx_volume", value)
 
@@ -585,34 +543,28 @@ func _on_reset_tips() -> void:
 	status.text = "Coach tips reset."
 
 
-# Updates draft UI scale.
 func _on_ui(value: float) -> void:
 	_set_percent("ui_scale", value)
 
 
-# Applies one percent-based slider to the draft and refreshes its label.
 func _set_percent(property_name: String, value: float) -> void:
 	draft.set(property_name, value / 100.0)
 	_labels()
 
 
-# Updates draft text size.
 func _on_text_size(index: int) -> void:
 	draft.set_text(index)
 	_apply_accessibility_settings()
 
 
-# Updates draft high-contrast palette state.
 func _on_high_contrast(enabled: bool) -> void:
 	draft.high_contrast = enabled
 
 
-# Updates draft drunk visual style.
 func _on_drunk_effect(index: int) -> void:
 	draft.set_drunk_effect(index)
 
 
-# Updates draft reduce-motion state.
 func _on_reduce_motion(enabled: bool) -> void:
 	draft.reduce_motion = enabled
 
@@ -673,7 +625,6 @@ func set_recovery_banner(outcome: Dictionary) -> void:
 		status.text = recovery_banner_message
 
 
-# Builds human-readable resolution labels.
 func _res_labels() -> Array:
 	var labels: Array = []
 	for size in UserSettings.RESOLUTIONS:
@@ -694,8 +645,6 @@ func _apply_accessibility_settings() -> void:
 			control_scale = maxf(control_scale, SmallScreenPolicyScript.CONTROL_SCALE)
 		high_contrast_enabled = bool(active_settings.high_contrast)
 	_apply_accessibility_to_node(self, font_scale, control_scale, high_contrast_enabled)
-	# setup builds the menu before the host attaches it. The host supplies its
-	# viewport after attachment; detached controls have no viewport to query.
 	if is_inside_tree():
 		apply_viewport_layout(get_viewport_rect().size)
 

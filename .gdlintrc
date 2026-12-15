@@ -1,7 +1,3 @@
-# Beat the House GDScript lint policy (Godot 4.6 / gdtoolkit 4.x).
-# Indentation is tabs. Class member sections use one separating blank line and
-# top-level functions use two; gdformat owns blank-line layout while gdlint
-# enforces parsing, naming, trailing whitespace, and mixed indentation.
 disable:
 - class-definitions-order
 - function-arguments-number

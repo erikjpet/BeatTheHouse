@@ -5,8 +5,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Data-backed event contract for trigger checks, player choices, conversations,
-# consequences, follow-ups, character chains, and shared ActionResult deltas.
 
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const CharacterChainModelScript := preload("res://scripts/core/character_chain_model.gd")
@@ -19,11 +17,7 @@ var _crew_offer_clock: int = -1
 
 
 func can_resolve_ordinary_atomically(run_state: RunState, choice_id: String) -> bool:
-	# A small, unobserved consumption has no expensive post-turn command. Keeping
-	# its existing model operation synchronous removes the newly introduced yield
-	# and both full-run continuation encodings, rather than weakening their check.
-	# Dynamic services, explicit hooks and subscribed scenario events retain the
-	# existing guarded continuation. Resolution still runs every normal validator.
+	# Keep this event operation synchronous.
 	if run_state == null or not _owned_resolution.is_empty(): return false
 	if run_state.is_layered_environment() or run_state._is_grand_casino_environment(run_state.current_environment) \
 			or bool(run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)) \
@@ -48,8 +42,6 @@ func can_resolve_ordinary_atomically(run_state: RunState, choice_id: String) -> 
 		for flag in consequences.get("flags", {}):
 			if typeof(consequences["flags"][flag]) != TYPE_BOOL: return false
 		var next: Array = consequences.get("add_next_archetypes", [])
-		# Revealing world-map nodes is a materially larger model command. It keeps
-		# the checked turn/result continuation, even with the cheaper room compiler.
 		if not next.is_empty(): return false
 		return true
 	return false
@@ -60,7 +52,6 @@ func begin_owned_resolution(run_state: RunState, environment: Dictionary, choice
 		return {"complete": true, "result": _empty_result(choice_id, environment, "An owned event response is already completing.")}
 	var owner: Dictionary = {}
 	var result := _resolve_event_choice(run_state, environment, choice_id, true, false, owner)
-	# Specialized events retain their original synchronous implementation.
 	if owner.is_empty(): return {"complete": true, "result": result}
 	_owned_resolution = owner
 	return {"complete": false}
@@ -73,8 +64,7 @@ func finish_owned_resolution() -> Dictionary:
 	_owned_resolution = {}
 	var run_state: RunState = owner["run_state"]
 	var result: Dictionary = owner["result"]
-	# This check is once at an accepted action's new asynchronous boundary, never
-	# on view lookup. It covers the closed runtime fields and mutable submodels.
+	# This check is once at an accepted action's new asynchronous boundary, never on view lookup.
 	if _owned_application_state_bytes(run_state) != owner["state_bytes"]:
 		result["ok"] = false
 		result["errors"] = ["The run changed while its event response was completing."]
@@ -99,14 +89,10 @@ func _owned_application_state_bytes(run_state: RunState) -> PackedByteArray:
 		"numbers": {"state": run_state.numbers_state.snapshot(), "config": run_state.numbers_state.config} if run_state.numbers_state != null else {},
 		"town": {"state": run_state.town_state.snapshot(), "conditions": run_state.town_state.get("_conditions")} if run_state.town_state != null else {},
 	}
-	# The temporary view is serialized immediately; no live mutable aliases are
-	# retained by the continuation. Equality is exact and uses no readiness flag.
+	# Serialize the temporary view without retaining live aliases.
 	return var_to_bytes(fields)
 
 
-# One shared classification keeps person events on the TalkDock path. A speaker
-# explicitly marked as a non-room actor is not enough on its own; authored talk
-# presentation still counts (for example a phone contact).
 static func is_person_conversation_definition(event_definition: Dictionary) -> bool:
 	if str(event_definition.get("presentation", "")).strip_edges() == "talk":
 		return true
@@ -116,34 +102,28 @@ static func is_person_conversation_definition(event_definition: Dictionary) -> b
 	return not speaker.is_empty() and bool(speaker.get("environment_actor", true))
 
 
-# Stores the event definition used by this module.
 func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	definition = p_definition.duplicate(true)
 	content_library = p_library
 	_crew_offer_clock = -1
 
 
-# Returns this event id.
 func get_id() -> String:
 	return str(definition.get("id", ""))
 
 
-# Returns the player-facing event name.
 func get_display_name() -> String:
 	return str(definition.get("display_name", get_id()))
 
 
-# Returns the event type.
 func get_event_type() -> String:
 	return str(definition.get("type", ""))
 
 
-# Returns the event interaction mode.
 func get_interaction_mode() -> String:
 	return str(definition.get("interaction_mode", "interactable"))
 
 
-# Returns available event choices.
 func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
 	if get_id() == "crew_planning_table":
@@ -190,13 +170,9 @@ func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	return result
 
 
-# Returns player-facing choices, retaining explicitly displayable unmet
-# conditions as disabled responses. Authority still resolves through choices(),
-# so a stale or forged enabled flag can never bypass the condition check.
+# Resolve choices against current authority.
 func choice_views(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
-	# Dynamic choice providers already return their complete player-facing view.
-	# Preserve provider availability and its player-facing explanation.
 	if get_id() in ["crew_planning_table", "heist_live_table"] \
 			or str(payload.get("kind", "")) in [
 				"crew_rook_signpost", "crew_rook_leads", "crew_contact",
@@ -226,10 +202,6 @@ func choice_views(run_state: RunState = null, environment: Dictionary = {}) -> A
 		var choice_data := (choice_value as Dictionary).duplicate(true)
 		var enabled := _choice_conditions_allow(choice_data, run_state, environment)
 		var choice_conditions := JsonCoerceScript._copy_dict(choice_data.get("conditions", {}))
-		# Ordinary unmet choice conditions remain hidden, preserving existing story
-		# secrecy. Active-count hand-offs are deliberately visible so Cass can tell
-		# the player what is missing without resolving the encounter. Do not expose
-		# the choice when any other authored condition is unmet.
 		if not enabled:
 			if not bool(choice_conditions.get("requires_active_count", false)):
 				continue
@@ -299,8 +271,6 @@ func _contextualized_choice(choice_data: Dictionary, run_state: RunState, enviro
 		if _crew_offer_clock < 0: _crew_offer_clock = run_state.game_clock_minutes
 		var preview := run_state.delivery_crew_offer("crew_favor_delivery", _crew_offer_clock)
 		resolved["text"] = "%s Missing the window loses the package and payment, reduces Crew trust by 5 and adds 9 Heat." % str(preview.get("message", ""))
-		# Presentation only: generic choice.text can describe a result instead of
-		# an offer, so explicitly identify the existing package preview for the UI.
 		resolved["package_offer_terms"] = resolved["text"]
 		var delivery_summary := str(resolved.get("consequence_summary", "")).strip_edges()
 		if not delivery_summary.is_empty():
@@ -357,7 +327,6 @@ func _choice_disabled_reason(conditions: Dictionary, run_state: RunState) -> Str
 
 
 # Quote the existing Collector payment without changing its authored command.
-# Resolution still obtains and validates its own current settlement preview.
 func _collector_settlement_choice(choice_data: Dictionary, run_state: RunState) -> Dictionary:
 	if get_id() != "scenario_debt_court_office_hours" or str(choice_data.get("id", "")) != "settle_the_marker" or run_state == null:
 		return choice_data
@@ -399,7 +368,6 @@ func _lender_terms_choice(choice_data: Dictionary, run_state: RunState) -> Dicti
 	return resolved
 
 
-# Finds one event choice by id.
 func choice(choice_id: String, run_state: RunState = null, environment: Dictionary = {}) -> Dictionary:
 	for option in choices(run_state, environment):
 		if option.get("id", "") == choice_id:
@@ -407,7 +375,6 @@ func choice(choice_id: String, run_state: RunState = null, environment: Dictiona
 	return {}
 
 
-# Projects Mags' authored catalog through the ordinary event consequence path.
 func _mags_bench_choices(payload: Dictionary, run_state: RunState, environment: Dictionary) -> Array:
 	var status := run_state.crew_mags_bench_status()
 	if not bool(status.get("available", false)):
@@ -441,7 +408,6 @@ func _mags_bench_choices(payload: Dictionary, run_state: RunState, environment: 
 	return result
 
 
-# Checks whether this event can fire in the current run context.
 func can_trigger(run_state: RunState, environment: Dictionary, context: Dictionary = {}) -> bool:
 	if get_id() == "crew_favor_delivery" and (run_state.delivery_has_active_run() or not run_state.crew_delivery_request_context_valid() or (not run_state.crew_package_solicitation_available() and not run_state.triggered_event_pending(get_id()))): return false
 	var min_suspicion := int(definition.get("min_suspicion", 0))
@@ -454,28 +420,22 @@ func can_trigger(run_state: RunState, environment: Dictionary, context: Dictiona
 	if get_interaction_mode() != "triggered" and not event_ids.is_empty() and not event_ids.has(get_id()):
 		return false
 	var resolved := _readonly_array(environment.get("resolved_event_ids", []))
-	# Most room events are one-shot. Authored recurring obligations may rearm
-	# after their condition becomes true again; their prior resolution remains
-	# valid visit history but must not permanently suppress the new obligation.
+	# Recurring obligations can rearm when eligible.
 	if resolved.has(get_id()) and not bool(definition.get("repeatable", false)):
 		return false
 	var scopes := _readonly_array(definition.get("scopes", []))
 	if not scopes.is_empty() and not scopes.has("any") and not scopes.has(str(environment.get("kind", ""))):
 		return false
-	# Crew obligations already require authoritative physical Crew presence above.
-	# Recovery venues still exclude unrelated ambient actors, but must not retire
-	# a valid request made by the Crew member actually present there.
+	# Keep valid recovery actors despite ambient exclusions.
 	if _event_requires_room_actor(context) and not _environment_allows_room_actor(environment) and get_id() != "crew_favor_delivery":
 		return false
 	if not _conditions_allow(run_state, environment, context):
 		return false
-	# Crew's persisted hourly policy owns eligibility; elapsed room turns are
-	# not an additional requirement for a clock-generated package request.
+	# Crew eligibility follows its persisted hourly policy.
 	if get_id() == "crew_favor_delivery": return true
 	return _trigger_allows(environment, context)
 
 
-# Applies simple event consequences to the run.
 func resolve(
 	run_state: RunState,
 	environment: Dictionary,
@@ -501,12 +461,6 @@ func _resolve_event_choice(
 		var room_authority := run_state.validate_room_action_authority(not bool(run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)))
 		if not bool(room_authority.get("ok", false)):
 			return _empty_result(choice_id, environment, PlayerTextScript.support_message("Room object authority is invalid."))
-	# Loaded saves and sealed game transactions can leave renderer-owned scenario
-	# proof pending its trusted rebuild while the durable causal state remains
-	# valid. An event choice immediately following a game must repair that
-	# non-causal seal before its environment-turn preflight, just as other shared
-	# player-action boundaries do. Never attempt to authorize the event when the
-	# exact current room cannot be finalized.
 	if run_state != null and run_state.scenario_sequence_present() and not run_state._scenario_semantic_ready():
 		var finalized := run_state.scenario_finalize_installed_environment(
 			content_library,
@@ -516,11 +470,6 @@ func _resolve_event_choice(
 			var finalization_errors := JsonCoerceScript._copy_array(finalized.get("errors", []))
 			var finalization_message := str(finalization_errors[0]) if not finalization_errors.is_empty() else "Dynamic room sequence semantic records could not be finalized."
 			return _empty_result(choice_id, environment, finalization_message)
-	# Resolution is an authority boundary, not merely a UI convenience. A stale
-	# module reference or copied pre-resolution environment must not replay an
-	# event. Triggered/talk events are authorized by the host queue; ordinary
-	# events are authorized by the live RunState environment, never this caller's
-	# presentation snapshot.
 	var host_authorized := false
 	if run_state != null:
 		host_authorized = run_state.triggered_event_pending(get_id()) if get_interaction_mode() == "triggered" else can_trigger(run_state, run_state.current_environment)
@@ -683,9 +632,7 @@ func _resolve_event_choice(
 	return result
 
 
-# Schedules an authored owner sequence using only the public result returned by
-# the existing owning model. The package id is allowlisted in trusted code;
-# authored event data cannot supply a path, model method, node, or owner token.
+# Resolve package IDs only from the trusted allowlist.
 func _schedule_choice_world_sequence(run_state: RunState, selected_choice: Dictionary, owner_start_result: Dictionary) -> Dictionary:
 	var package_id := str(selected_choice.get("world_sequence_package_id", "")).strip_edges()
 	if package_id.is_empty():
@@ -706,7 +653,6 @@ func _schedule_choice_world_sequence(run_state: RunState, selected_choice: Dicti
 	)
 
 
-# Applies a shared event result and records event-specific outcomes.
 func apply_event_result(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> void:
 	var application := _begin_event_result_application(run_state, result, external_rollback_owner, profile_stages)
 	_finish_event_result_application(run_state, result, application)
@@ -719,10 +665,6 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	var profile_stage_started_usec := profile_started_usec
 	var profile_timing: Dictionary = {}
-	# Foundation already owns a complete lifecycle rollback for player-facing
-	# event resolution. Reusing it avoids serializing a mature run and cloning all
-	# stored world-map rooms again before a simple response can begin. Direct
-	# model callers retain this module-owned rollback by leaving the flag false.
 	var rollback_run := run_state.to_dict() if not external_rollback_owner else {}
 	var rollback_environment := run_state.current_environment.duplicate(true) if not external_rollback_owner else {}
 	var rollback_world_map := run_state.world_map.duplicate(true) if not external_rollback_owner else {}
@@ -738,9 +680,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 			result["ok"] = false
 			result["message"] = str(settlement_result.get("message", "The marker settlement failed."))
 			return {}
-	# Facts and storage services take effect on the side of the boundary where
-	# the player chose them. In particular, a sweep advanced by this action must
-	# see an item after Knuckles hid it, never confiscate it first.
+	# Publish the hidden item before advancing the sweep.
 	for hook in deltas.get("event_hooks", []):
 		if typeof(hook) != TYPE_DICTIONARY:
 			continue
@@ -778,16 +718,10 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 				result["message"] = "That Crew service is no longer available."
 				return {}
 			result["crew_service_result"] = service_result
-			# Heist abort/forced-abort facts are public command outcomes. Preserve
-			# them at the shared Event result boundary used by UI and automation;
-			# private Turn state remains confined to the sealed Crew capsule.
 			if str(pre_hook.get("type", "")) == "crew_heist":
 				for public_key in ["cost", "forced", "run_ended"]:
 					if service_result.has(public_key): result[public_key] = service_result.get(public_key)
-				# A live heist decision replaces its mounted presentation package.
-				# Unmounting invalidates the room's semantic seal until the trusted
-				# finalizer composes the next package. Do that inside this event's
-				# rollback boundary, before the ordinary environment-turn preflight.
+				# Reseal after unmounting changes room semantics.
 				if bool(run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)):
 					var rebuilt := run_state.scenario_finalize_installed_environment(
 						content_library,
@@ -830,14 +764,8 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 	var profile_started_usec: int = context["profile_started_usec"]
 	var profile_stage_started_usec: int = context["profile_stage_started_usec"]
 	var profile_timing: Dictionary = context["profile_timing"]
-	# Own the authored command before shared application mutates the room/map.
-	# The membership compiler reconstructs only these appends from its private
-	# prior room; every other live input still has to match exactly.
 	var membership_next_additions := JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(deltas.get("travel_changes", {})).get("add_next_archetypes", []))
-	# The River Queen normally keeps the player aboard for its authored action
-	# window. Accepting the Grand invitation is a concrete departure handoff:
-	# the host's launch is waiting at the dock. Release only that venue-authored
-	# lock; a police-sweep lock remains authoritative and must still be served.
+	# Keep police-sweep locks when releasing venue locks.
 	if get_id() == "grand_casino_invite" and str(result.get("choice_id", "")) == "accept_invite" \
 			and str(run_state.current_environment.get("archetype_id", "")) == "delta_queen" \
 			and str(run_state.current_environment.get("travel_lock_source", "")) != "police_sweep":
@@ -846,9 +774,6 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 	if profile_stages:
 		profile_timing["apply_shared_result"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
-	# Recruitment aftermath is committed from this exact resolved event result,
-	# before resolve_event removes the live placement. The host derives member,
-	# path and outcome; consequence payloads never write Crew state directly.
 	if get_id().begins_with("recruitment_") and get_id() not in ["recruitment_rook_signpost", "recruitment_rook_leads"]:
 		result["crew_recruitment_result"] = run_state.crew_record_recruitment_event_result(result)
 	var contact_payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
@@ -888,9 +813,7 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		profile_timing["character_chain"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
 	run_state.scenario_publish_event_result(result)
-	# The event action already advanced the authoritative world boundary above.
-	# Consume its correlated scenario fact on that same boundary so an accepted
-	# choice cannot leave sequence aftermath pending until another player action.
+	# Consume the correlated scenario fact with the accepted choice.
 	run_state.scenario_flush_facts()
 	run_state._rebind_blackjack_checkpoint_after_external_event(str(context.get("blackjack_checkpoint_before", "")))
 	if profile_stages:
@@ -899,7 +822,6 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		result["debug_event_resolve_usec"] = profile_timing
 
 
-# Returns a no-op event result for invalid choices.
 func _empty_result(choice_id: String, environment: Dictionary, text: String) -> Dictionary:
 	var result := GameModule.build_action_result({
 		"ok": false,
@@ -915,7 +837,6 @@ func _empty_result(choice_id: String, environment: Dictionary, text: String) -> 
 	return result
 
 
-# Converts event consequences into the shared result-delta shape.
 func _consequence_deltas(consequences: Dictionary, story_entry: Dictionary, message: String) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
 	deltas["bankroll_delta"] = int(consequences.get("bankroll_delta", 0))
@@ -1047,16 +968,12 @@ func _resolved_lender_hook_consequences(run_state: RunState, consequences: Dicti
 	return resolved
 
 
-# Applies a chain hook after the source event result has already mutated the run.
 func _apply_trigger_event_hook(run_state: RunState, source_result: Dictionary, hook_data: Dictionary) -> void:
 	var target_id := str(hook_data.get("event_id", "")).strip_edges()
 	if run_state == null or target_id.is_empty():
 		return
 	var chance := clampf(float(hook_data.get("chance", 1.0)), 0.0, 1.0)
 	var chance_overrides: Dictionary = run_state.challenge_modifiers().get("tutorial_event_chain_chances", {}) if typeof(run_state.challenge_modifiers().get("tutorial_event_chain_chances", {})) == TYPE_DICTIONARY else {}
-	# The guided family call is an authored tutorial beat, not a probability
-	# lesson. Guarantee the pickup even if an older/custom tutorial save is
-	# missing the challenge's chance override.
 	if run_state.is_tutorial_run() and target_id == "family_loan":
 		chance = 1.0
 	elif chance_overrides.has(target_id):
@@ -1157,7 +1074,6 @@ static func _apply_trigger_hook_story(run_state: RunState, entries: Array) -> vo
 		run_state.log_story(entry_value as Dictionary)
 
 
-# Checks the event trigger payload.
 func _trigger_allows(environment: Dictionary, context: Dictionary = {}) -> bool:
 	var trigger := _readonly_dict(definition.get("trigger", {"type": "manual"}))
 	var trigger_type := str(trigger.get("type", "manual"))
@@ -1211,7 +1127,6 @@ func _environment_allows_room_actor(environment: Dictionary) -> bool:
 	return true
 
 
-# Checks optional run-state/system conditions without mutating the run.
 func _conditions_allow(run_state: RunState, environment: Dictionary, context: Dictionary = {}) -> bool:
 	var conditions := _readonly_dict(context.get("conditions_override", definition.get("conditions", {})))
 	if conditions.is_empty():
@@ -1500,7 +1415,6 @@ func _choice_conditions_allow(choice_data: Dictionary, run_state: RunState, envi
 	return _conditions_allow(run_state, environment, {"choice_conditions": true, "conditions_override": choice_conditions})
 
 
-# Returns consequences from a selected choice or legacy top-level event data.
 func _consequences(selected_choice: Dictionary) -> Dictionary:
 	if not selected_choice.is_empty():
 		return JsonCoerceScript._copy_dict(selected_choice.get("consequences", {}))
@@ -1540,7 +1454,6 @@ func _resolved_checked_consequences(run_state: RunState, environment: Dictionary
 	return resolved
 
 
-# Returns the player-facing event resolution text.
 func _message(selected_choice: Dictionary) -> String:
 	if not selected_choice.is_empty():
 		return str(selected_choice.get("text", selected_choice.get("label", get_display_name())))
@@ -1799,8 +1712,6 @@ func _resolve_grand_casino_high_roller_cashout(run_state: RunState, environment:
 	return result
 
 
-# Safely duplicates array content.
-# Normalizes a variant array into string ids.
 static func _readonly_array(value: Variant) -> Array:
 	return value if typeof(value) == TYPE_ARRAY else []
 
@@ -1814,6 +1725,3 @@ static func _single_or_array_strings(value: Variant) -> Array:
 		return JsonCoerceScript._raw_string_array(value)
 	var text := str(value).strip_edges()
 	return [] if text.is_empty() else [text]
-
-
-# Safely duplicates dictionary content.

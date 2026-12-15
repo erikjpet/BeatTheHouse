@@ -26,6 +26,8 @@ func _run() -> void:
 	_check_web_game_script_bundle(library, failures)
 	_check_outcome_stinger_cache(failures)
 	_check_talk_countdown_snapshot(failures)
+	_check_talk_dock_refresh_preserves_owned_content(failures)
+	_check_talk_dock_scenario_clearance(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
@@ -47,9 +49,9 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 		},
 		{"id": "timed", "presentation": "talk"},
 	]
-	if run.pending_talk_event_count() != 2 or not run.advance_focused_talk_event_actions().is_empty():
+	if run.pending_talk_event_count() != 2 or not run.focused_talk_event_expires() or not run.advance_focused_talk_event_actions().is_empty():
 		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
-	var snapshot := run.pending_talk_event("timed")
+	var snapshot := run.next_pending_talk_event()
 	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
 		failures.append("Talk countdown lost the first event's context or remaining action.")
 		return
@@ -61,6 +63,63 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 	expired["context"]["room"]["cash"] = 0
 	if run.pending_talk_event("timed").get("context", {}).get("room", {}).get("cash") != 50:
 		failures.append("Mutating the expired talk snapshot changed the queued event.")
+	var context := {"environment_snapshot": {"id": "underground"}}
+	if not run.enqueue_triggered_event("snapshot_owner", "game_action", context, {"presentation": "talk"}):
+		failures.append("Could not enqueue the talk context ownership test.")
+		return
+	context["environment_snapshot"]["id"] = "changed"
+	if run.pending_talk_event("snapshot_owner").get("context", {}).get("environment_snapshot", {}).get("id") != "underground":
+		failures.append("Mutating the enqueue input changed the saved talk environment snapshot.")
+	var room := {"id": "underground", "actor": {"seat": 4}, "game_states": {"blackjack": {}}}
+	var source := {"roll": 10}
+	if not run.enqueue_triggered_event("patron", "table_approach", source, {"presentation": "talk"}, room):
+		failures.append("Could not enqueue a table approach.")
+		return
+	room.actor.seat = 2
+	var saved: Dictionary = run.pending_talk_event("patron").get("context", {}).get("environment_snapshot", {})
+	if source.has("environment_snapshot") or saved.has("game_states") or saved.get("actor", {}).get("seat") != 4:
+		failures.append("The table approach must own a filtered copy of the original room.")
+
+
+func _check_talk_dock_refresh_preserves_owned_content(failures: Array[String]) -> void:
+	var dock := TalkDock.new()
+	root.add_child(dock)
+	var entry := {"event_id": "timed", "context": {"environment_snapshot": {"id": "underground"}}}
+	var option := {"id": "timed", "summary": "A patron approaches.", "choices": [{"id": "leave", "label": "Leave"}]}
+	dock.set_entry(entry, option, 1)
+	dock.expanded = false
+	dock.set_entry(entry.duplicate(true), option.duplicate(true), 1)
+	if dock.expanded:
+		failures.append("An equal talk refresh reopened the collapsed dock.")
+	option["choices"][0]["label"] = "Stay"
+	entry["context"]["environment_snapshot"]["id"] = "another_room"
+	if dock.option["choices"][0]["label"] != "Leave" or dock.entry["context"]["environment_snapshot"]["id"] != "underground":
+		failures.append("Mutating talk input changed the dock's existing snapshots.")
+	dock.set_entry(entry, option, 1)
+	if not dock.expanded or dock.option["choices"][0]["label"] != "Stay" or dock.entry["context"]["environment_snapshot"]["id"] != "another_room":
+		failures.append("A nested option and room change did not refresh the talk dock.")
+	dock.free()
+
+
+func _check_talk_dock_scenario_clearance(failures: Array[String]) -> void:
+	var canvas := PixelSceneCanvas.new()
+	canvas.size = Vector2(1280, 720)
+	root.add_child(canvas)
+	canvas.scene_objects = [
+		{"id": "scenario::choice", "type": "event", "position": Vector2(0.2, 0.4), "size": Vector2(100, 80), "interactive": true},
+		{"id": "actor", "type": "event", "position": Vector2(0.4, 0.4), "size": Vector2(100, 80), "actor_id": "contact", "scenario_owner_namespace": "scenario"},
+		{"id": "scenario::hidden", "type": "event", "position": Vector2(0.6, 0.4), "size": Vector2(100, 80), "interactive": true, "visible": false},
+		{"id": "scenario::scenery", "type": "event", "position": Vector2(0.8, 0.4), "size": Vector2(100, 80)},
+		{"id": "room::choice", "type": "event", "position": Vector2(0.2, 0.7), "size": Vector2(100, 80), "interactive": true},
+	]
+	canvas._rebuild_scene_object_cache()
+	var choice_rect := canvas.global_rect_for_object("scenario::choice")
+	var actor_rect := canvas.global_rect_for_object("actor")
+	var protected: Array = [choice_rect]
+	canvas.append_scenario_talk_protected_rects(protected)
+	if not choice_rect.has_area() or not actor_rect.has_area() or protected != [choice_rect, actor_rect]:
+		failures.append("Talk clearance changed the visible scenario choice and actor geometry.")
+	canvas.free()
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
@@ -249,7 +308,7 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 		failures.append("The pending call gave the player regular High-Limit access.")
 		return
 
-	# Model a pre-fix save made after leaving the room with the pending call.
+	# Restore an older save missing the pending call from the room.
 	var saved := run.to_dict()
 	saved["current_environment"]["event_ids"].erase(call_id)
 	var restored := RunState.new()
@@ -308,7 +367,7 @@ func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]
 		if not restored.carries_item(gain[4]) or restored.scene_item_acquisition_luck(gain[4]) != 0:
 			failures.append("Restoring a carried souvenir made it eligible for another acquisition bonus.")
 
-	# A save written before the fix already contains its authoritative luck total.
+	# Preserve earned luck when loading older inventory.
 	saved["baseline_luck"] = initial_luck
 	restored.from_dict(saved)
 	if restored.baseline_luck != initial_luck:

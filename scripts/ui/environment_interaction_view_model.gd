@@ -1,9 +1,6 @@
 class_name EnvironmentInteractionViewModel
 extends RefCounted
 
-# Converts sealed room/runtime records into deduplicated player-safe objects,
-# hit geometry, risk summaries, and travel copy for the environment canvas.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
@@ -19,8 +16,6 @@ static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 	var environment := run_state.current_environment
 	var manifest: Variant = environment.get("object_manifest", {})
 	var manifest_fields: Dictionary = manifest if manifest is Dictionary else {}
-	# Encode typed data in native code instead of formatting each subtree.
-	# Keep the complete comparison key so two different rooms cannot collide.
 	return var_to_bytes([
 		environment.get("id", ""),
 		environment.get("archetype_id", ""),
@@ -49,10 +44,6 @@ static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 		environment.get("home_containers", []),
 		environment.get("cage_gift_shop_state", {}),
 		environment.get("layout", {}),
-		# Delivery arrival state changes the physical room catalog without changing
-		# the environment envelope. Keep the rendered canvas on the same revision as
-		# the interaction catalog so a newly active handoff cannot remain hidden
-		# behind the previous room snapshot.
 		run_state.delivery_physical_interactions(),
 		run_state.delivery_arrival_interaction(),
 		run_state.rourke_current_room,
@@ -79,8 +70,6 @@ static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dictionary:
 	if run_state == null:
 		return {}
-	# The room canvas is a read-only presentation surface. Machine state can
-	# contain large masks/decks and is neither rendered nor mutated here.
 	var snapshot := RunState.environment_context_snapshot(run_state.current_environment)
 	snapshot["object_manifest"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("object_manifest", {}))
 	snapshot["object_manifest_revision"] = int(run_state.current_environment.get("object_manifest_revision", JsonCoerceScript._copy_dict(snapshot.get("object_manifest", {})).get("revision", 0)))
@@ -153,10 +142,6 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	return snapshot
 
 
-# A scenario action is not complete from the player's perspective until the
-# same interaction surface acknowledges it. Keep this presentation-only and
-# derive it exclusively from the label that was already visible on the button;
-# local/runtime state must never become part of the acknowledgement.
 static func accepted_scenario_action_acknowledgement(object_data: Dictionary, action: Dictionary) -> String:
 	var action_label := str(action.get("label", action.get("id", "Action"))).strip_edges()
 	if action_label.is_empty():
@@ -206,9 +191,6 @@ static func interactable_object_view_list(run_state: RunState, library: ContentL
 			runtime_state[runtime_key] = (object_state.get("runtime_state", {}) as Dictionary)[runtime_key]
 		var enabled := not definition.is_empty() and not failed
 		var counter_merchandise := not counter_host_id.is_empty() and counter_sale_game_ids.has(game_id)
-		# Current authored rooms give stocked Pull Tabs a real machine/rack row. Only
-		# legacy or custom rooms that truly lack that physical manifest identity may
-		# attach the logical sale action to their existing counter host.
 		var physical_counter_merchandise := counter_merchandise and physical_manifest_ids.has("game:%s" % game_id)
 		var attached_counter_merchandise := counter_merchandise and not physical_counter_merchandise
 		var fixture_count := 1 if attached_counter_merchandise else maxi(1, int(game_fixture_counts.get(game_id, 1)))
@@ -533,8 +515,6 @@ static func objects_with_closing_time_lock(objects: Array, disabled_reason: Stri
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
 		var object_data: Dictionary = (object_value as Dictionary).duplicate(true)
-		# Issued-ticket recovery remains available at closing, matching the host
-		# action guard. Keep only the exact cashout records, never shop or wagers.
 		if str(object_data.get("object_type", "")) == "travel" or _is_ticket_redemption_record(object_data):
 			locked.append(object_data)
 			continue
@@ -723,8 +703,6 @@ static func interaction_rect_for_object(object_id: String, object_type: String, 
 		var generated := rect_from_dict((object_rects as Dictionary).get(object_id, {}))
 		if generated.size.x > 0.0 and generated.size.y > 0.0:
 			return generated
-	# A missing fixed binding is overflow, never permission to synthesize a
-	# coordinate from a legacy category array or fallback grid.
 	return Rect2()
 
 

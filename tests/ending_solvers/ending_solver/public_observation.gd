@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Explicitly allowlist player-facing fields before passing observations to policy.
 const SCHEMA := "beat_the_house.agent_public_observation"
 const SCHEMA_VERSION := 1
 
@@ -44,8 +43,7 @@ static func _screen(source: Dictionary) -> Dictionary:
 		"world_map_visible", "run_inventory_visible", "run_journal_visible", "run_menu_visible",
 		"settings_visible", "travel_transition_active", "contract_valid",
 	])
-	# Cached screen snapshots remain populated after their controls close. Publish
-	# each overlay payload only when independent rendered-state witnesses agree.
+	# Cached snapshots outlive overlays. Require both visibility checks.
 	var screen_id := str(source.get("screen", ""))
 	var start_menu_source := _dict(source.get("start_menu", {}))
 	var start_menu_rendered := screen_id == "START" and _is_true_bool(start_menu_source.get("visible", false))
@@ -58,9 +56,7 @@ static func _screen(source: Dictionary) -> Dictionary:
 		"save_disabled", "load_disabled", "journal_disabled", "settings_disabled",
 		"abandon_disabled", "main_menu_disabled",
 	]) if run_menu_rendered else {}
-	# FoundationMain keeps a populated map snapshot warm even while its overlay is
-	# closed. It is model/cache state until both rendered visibility witnesses say
-	# the player can actually see it, so fail closed instead of publishing markers.
+	# Publish cached map markers only while the overlay is visible.
 	var map_rendered := _is_true_bool(source.get("world_map_overlay_visible", false)) \
 		and _is_true_bool(overlay_state.get("world_map_visible", false))
 	result["world_map_overlay_visible"] = map_rendered
@@ -141,12 +137,7 @@ static func _world_map(source: Dictionary) -> Dictionary:
 
 
 static func _environment(source: Dictionary) -> Dictionary:
-	# Environment is identity/label context only. Rendered room objects come from
-	# room_canvas/clickable metadata, progress comes from the HUD, and the map is
-	# admitted only through screen.world_map while its overlay is rendered. Raw
-	# event/resolution lists, option catalogs, and the exact environment clock/open
-	# projection are model state, not observation. The latter is not rendered by
-	# the room canvas; player-facing time belongs to the structured HUD.
+	# Read the room identity here. Controls and the clock come from rendered views.
 	return _scalars(source, [
 		"id", "archetype_id", "world_node_id", "display_name", "kind", "tier",
 	])

@@ -68,8 +68,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 	home.add_gold(60)
 	if not home.purchase_housing_upgrade().get("ok", false) or home.grant_container("backpack").is_empty():
 		return "Could not set up Home and carry space for the collection luck test."
-	# Card +1, two distinct rolled Keychains +3 and +1, Foot +1,
-	# resonant Golden Token +4, resonant Watch +1. Leave a third Keychain stored.
+	# The third Keychain stays in storage.
 	var packed_keychains: Array[String] = []
 	var resolver := CollectionItemResolver.new()
 	for spec: Array in [[1000, 0.0, 0.0], [1008, 1.0, 0.0], [1008, 0.0, 0.0],
@@ -117,8 +116,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 	if not restored.remove_available_carried_item(packed_keychains[0]) or restored.baseline_luck != 4 \
 			or not restored.carries_item(packed_keychains[1]):
 		return "Removing the stronger copy failed to remove only its own luck."
-	# The ordinary card's acquisition luck is mutable run state, not a second
-	# collectible contribution while the catalog item is carried.
+	# Carrying the ordinary card must not replay its one-time luck gain.
 	restored.add_item("creased_luck_card")
 	restored.change_baseline_luck(1)
 	if restored.baseline_luck != 5:
@@ -286,8 +284,7 @@ func _check_autosave_generation() -> String:
 
 
 func _check_frame_staged_autosave() -> String:
-	# Drive the same frame-staged save code on Windows and in CI. Put a signed
-	# zero beyond the first batch of the most recently inserted value.
+	# Exercise a negative zero beyond the first scan batch.
 	var run := RunState.new()
 	run.start_new("CORE-STAGED-AUTOSAVE")
 	var library := ContentLibrary.new()

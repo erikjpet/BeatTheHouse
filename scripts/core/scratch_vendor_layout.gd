@@ -2,6 +2,7 @@ extends RefCounted
 
 const KEY := "scratch_vendor_layout"
 
+
 static func on_display(run: RunState, id: String) -> bool:
 	if not run.narrative_flags.has(KEY): return true
 	var layout: Dictionary = run.narrative_flags[KEY]

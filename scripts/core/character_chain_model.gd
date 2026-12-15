@@ -3,10 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Data-driven, run-local sequencing support for optional character chains.
-# Progress remains authoritative in RunState.story_flags; this model only
-# selects deterministic world anchors and projects eligible event fixtures.
-
 const DATA_PATH := "res://data/story/character_chains.json"
 const EnvironmentInstanceScript := preload("res://scripts/core/environment_instance.gd")
 const INJECTED_EVENT_IDS_KEY := "character_chain_event_ids"
@@ -73,11 +69,7 @@ static func apply_to_environment(
 	if str(environment.get(INJECTED_AMBIENT_LINE_KEY, "")) != prior_ambient_line:
 		layout_reconcile_required = true
 	if layout_reconcile_required:
-		# Chain beats and their ambient register are projected after the base room
-		# exists. Seal both mutations together so the manifest cannot describe the
-		# incoming beat while the layout still reflects the outgoing presentation.
-		# Runtime handoffs need catalog metadata just as initial generation does;
-		# otherwise strict venues can reject the new binding and clear the room.
+		# Publish the manifest and layout atomically.
 		environment["layout"] = EnvironmentInstanceScript.ensure_generated_layout(environment, library)
 
 

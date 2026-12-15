@@ -1,8 +1,6 @@
 class_name CrewRunFacade
 extends RefCounted
 
-# RunState-bound public API for Crew relationships, jobs, poker observations,
-# coordinated plays, heist planning, and their exactly-once consequences.
 
 const CrewTurnModelScript := preload("res://scripts/core/crew_turn_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
@@ -32,8 +30,6 @@ var _run:
 	get: return _run_ref.get_ref() if _run_ref != null else null
 	set(value): _run_ref = weakref(value) if value != null else null
 
-# Compatibility names keep the mechanically moved facade bodies unchanged
-# while the shorter backing names make ownership explicit in this file.
 var crew_trust_by_member: Dictionary:
 	get: return trust_by_member
 	set(value): trust_by_member = value
@@ -355,8 +351,6 @@ func crew_play_actions(game_id: String, environment: Dictionary = _run.current_e
 func crew_play_activate(play_id: String, game_id: String, environment: Dictionary = _run.current_environment, external_rollback: bool = false) -> Dictionary:
 	if not crew_play_host_authorizes(_run._world1_host_capability, environment, game_id):
 		return GameModule.build_action_result({"ok": false, "type": "game_action", "source_id": "crew_plays", "game_id": game_id, "action_id": "crew_play:%s" % play_id, "action_kind": "unknown", "message": "That crew play is not bound to the live table."})
-	# Both sealed replays own disposable candidates. Their host can discard any
-	# rejected candidate without keeping a second copy of the accumulated run.
 	var rollback: Dictionary = {} if external_rollback else _run._environment_turn_snapshot()
 	var before_state = _run.CrewPlayModelScript.normalize_state(crew_play_state)
 	var before_bankroll = _run.bankroll
@@ -556,14 +550,6 @@ func crew_knuckles_retrieve_candidates() -> Array:
 	return result
 
 
-func crew_knuckles_stash_item(item_id: String) -> Dictionary:
-	var clean_id := item_id.strip_edges()
-	for candidate_value in crew_knuckles_stash_candidates():
-		if typeof(candidate_value) == TYPE_DICTIONARY and str((candidate_value as Dictionary).get("item_id", "")) == clean_id:
-			return crew_knuckles_stash_inventory_entry(int((candidate_value as Dictionary).get("inventory_index", -1)), clean_id)
-	return {"ok": false, "item_id": clean_id, "status": crew_knuckles_stash_status()}
-
-
 func crew_knuckles_stash_inventory_entry(inventory_index: int, expected_item_id: String) -> Dictionary:
 	var status := crew_knuckles_stash_status()
 	var clean_id := expected_item_id.strip_edges()
@@ -682,7 +668,6 @@ func crew_heist_table_choices() -> Array:
 		var phase := str(crew_heist_state.get("status", "setup"))
 		var plan_id := str(crew_heist_state.get("plan_id", ""))
 		var setup := JsonCoerceScript._copy_dict(crew_heist_state.get("setup", {}))
-		var play := JsonCoerceScript._copy_dict(crew_heist_state.get("play", {}))
 		active_choices.append({"id": "inspect", "label": "Read the live score", "text": "The locked plan is in %s." % phase.replace("_", " "), "consequences": {}})
 		if phase == _run.CrewHeistModelScript.STATUS_SETUP:
 			active_choices.append({"id": "table_talk", "label": "Let the room talk", "text": "Nobody has stood up yet.", "consequences": {"event_hooks": [{"type": "crew_heist", "action": "observe_table"}]}})
@@ -897,18 +882,12 @@ func crew_heist_event_action(hook: Dictionary, host_capability: Variant = null) 
 	if not bool(sequence_result.get("ok", false)):
 		_run._apply_environment_turn_snapshot(rollback, false)
 		return {"ok": false, "message": "The heist scene could not be staged atomically.", "errors": JsonCoerceScript._copy_array(sequence_result.get("errors", []))}
-	# A player-authenticated planning-table fold pays its authored preparation
-	# cost and tears down the live route, but it is not a terminal ending. Keep
-	# the aborted state only long enough to authenticate, receipt, and unmount the
-	# action atomically, then retain the already-authenticated plan lock. Crew
-	# standing may legitimately change after lock and cannot brick that score.
+	# Crew standing may legitimately change after lock and cannot brick that score.
 	if action == "abort":
 		crew_heist_state = _crew_heist_reopen_folded_plan(crew_heist_state)
 		result["relockable"] = true
 	result["world_sequence_scheduled"] = not bool(sequence_result.get("inactive", false))
-	# Quiet-table actions schedule their scene internally, but the package/owner
-	# token names the private observation channel. It is never needed as a player
-	# command receipt, so do not echo it through the public action result.
+	# Keep the quiet-table owner token private.
 	if action not in ["observe_table", "confront", "hedge"]:
 		result["world_sequence_owner_token"] = str(sequence_result.get("owner_token", ""))
 	return result
@@ -1002,9 +981,6 @@ func crew_heist_confront(member_id: String, host_capability: Variant = null) -> 
 	var trust_cost := maxi(1, int(tuning.get("crew_trust_cost", 5)))
 	for crew_member_id in CrewStateModelScript.MEMBER_IDS:
 		crew_add_trust(crew_member_id, -trust_cost, "closed_door")
-	# Re-run only the already-real member against the increased curve. The wrong
-	# chair's new debt cannot become a candidate here, and a miss cannot fabricate
-	# evidence. Existing evidence remains valid only if that same member fires.
 	var real_member := CrewTurnModelScript.active_member(hidden, CrewStateModelScript.MEMBER_IDS)
 	var escalation := int(hidden.get("f", 0)) + 1
 	var reroll_rng = _run.create_rng("crew_heist_hidden").fork("reroute:%s:%d:%d:%s" % [str(state.get("plan_id", "")), _crew_action_index(), escalation, real_member])
@@ -1078,10 +1054,6 @@ func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
 	return {"checkable": true, "actual_node_id": str(actual.get("id", "")), "actual_name": str(actual.get("name", "")), "claimed_node_id": str(claimed.get("id", "")), "claimed_name": str(claimed.get("name", "")), "period_start": int(actual.get("period_start", 0)), "period_end": int(actual.get("period_end", 0))}
 
 
-static func _crew_clock_label(total_minutes: int) -> String:
-	return PlayerTextScript.format_time_of_day(total_minutes)
-
-
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_heist_host_capability: return {"ok": false}
 	var state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
@@ -1099,9 +1071,6 @@ func crew_heist_abort(reason: String = "retreated", host_capability: Variant = n
 	return {"ok": true, "cost": paid, "run_ended": false, "message": "The crew folds the map. Preparation costs $%d; the run stays yours." % paid}
 
 
-# Fold is a voluntary setup teardown, distinct from a forced identity failure.
-# Clear only delivery machinery owned by this exact plan; unrelated jobs and
-# completed delivery receipts remain untouched.
 func _crew_heist_clear_setup_delivery(plan_id: String) -> void:
 	var run_id := str(_run.active_delivery_run.get("run_id", "")).strip_edges()
 	if run_id not in ["heist:%s:schedule" % plan_id, "heist:%s:swap_cart" % plan_id]:
@@ -1110,9 +1079,7 @@ func _crew_heist_clear_setup_delivery(plan_id: String) -> void:
 	_run.active_delivery_run = {}
 
 
-# Preserve the authenticated lock and completed setup facts while returning the
-# plan to SETUP. The live schedule/cart route is separate authority and has
-# already been removed above; forced abort reasons never cross this helper.
+# Returning to setup preserves the authenticated lock and completed setup facts.
 func _crew_heist_reopen_folded_plan(state_value: Variant) -> Dictionary:
 	var state = _run.CrewHeistModelScript.normalize_state(state_value)
 	if state.is_empty():
@@ -1125,9 +1092,7 @@ func _crew_heist_reopen_folded_plan(state_value: Variant) -> Dictionary:
 	return state
 
 
-# Saves made while the old Fold behavior was live contain an authenticated
-# planning-table abort plus its orphaned setup route. Migrate only that exact
-# public reason after private authority and delivery state have both restored.
+# Migrate only the authenticated Fold abort and its orphaned route.
 func reconcile_planning_table_fold() -> bool:
 	var state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
 	if str(state.get("status", "")) != _run.CrewHeistModelScript.STATUS_ABORTED \
@@ -1515,12 +1480,6 @@ func crew_heist_begin_getaway(host_capability: Variant = null) -> Dictionary:
 	return started
 
 
-func crew_heist_snapshot() -> Dictionary:
-	var public_state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
-	public_state.erase("x")
-	return public_state
-
-
 func _crew_heist_whale_attention_active() -> bool:
 	var state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
 	return str(state.get("plan_id", "")) == _run.CrewHeistModelScript.PLAN_WHALE and str(state.get("status", "")) in [_run.CrewHeistModelScript.STATUS_PLAY, _run.CrewHeistModelScript.STATUS_INTERVIEW, _run.CrewHeistModelScript.STATUS_GETAWAY] and _run._is_grand_casino_environment(_run.current_environment)
@@ -1590,9 +1549,7 @@ func _crew_heist_sync_count_window(state: Dictionary) -> Dictionary:
 		play["left_table"] = true
 		play["corridor_blown"] = true
 		play["score"] = maxi(0, int(play.get("score", 100)) - 15)
-	# The deadline is the final allowed boundary. Three minimum blackjack hands
-	# consume the Count's authored nine actions exactly; lateness begins only
-	# after that inclusive budget, matching delivery-window settlement.
+	# The Count's nine-action window is inclusive.
 	if action_index > int(play.get("window_deadline_action", action_index + 1)) and not bool(play.get("late", false)):
 		play["late"] = true
 		play["heat_degraded"] = true
@@ -1614,9 +1571,7 @@ func _crew_heist_sync_live_table_event(state: Dictionary) -> bool:
 	var phase := str(state.get("status", ""))
 	var should_register := phase in [_run.CrewHeistModelScript.STATUS_PLAY, _run.CrewHeistModelScript.STATUS_INTERVIEW] and _crew_heist_at_designated_table(state)
 	var was_registered := bool(_run.narrative_flags.get("heist_live_table_registered", false))
-	# Crew-ignoring runs must remain byte-identical at every boundary.  The
-	# expensive world scan is cleanup for an event we actually registered, not
-	# a speculative repair pass for every run in the game.
+	# Crew-ignoring runs must remain byte-identical at every boundary.
 	if not was_registered and not should_register:
 		return true
 	var candidate: Variant = _run.detached_host_action_candidate()
@@ -1685,8 +1640,6 @@ func _crew_heist_membership_errors(environment: Dictionary, label: String) -> Ar
 	return errors
 
 
-# These lookups only inspect map indexes and selected evidence. The stored room
-# bodies, including every visited machine's state, stay owned by the run.
 func _world_nodes_readonly() -> Array:
 	var nodes: Variant = _run.world_map.get("nodes", [])
 	return nodes if nodes is Array else []
@@ -1697,10 +1650,6 @@ func _crew_heist_world_has_hook(hook_id: String) -> bool:
 		return false
 	var hooks_value: Variant = _run.current_environment.get("scenario_hook_flags", {})
 	var current_hooks: Dictionary = hooks_value if hooks_value is Dictionary else {}
-	# The Count may use the Audit only while it is literally the current public
-	# situation, or after the player has read its visible roster. Do not infer
-	# this fact from an unvisited seed or a stale stored environment: both leak
-	# private/cycle-old scenario selection into the planning table.
 	if hook_id == "audit_night":
 		var current_hook_value: Variant = current_hooks.get(hook_id, false)
 		var learned_audit_value = _run.story_flags.get(COUNT_AUDIT_KNOWLEDGE_FLAG, false)
@@ -1729,10 +1678,7 @@ func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
 	var setup := JsonCoerceScript._copy_dict(state.get("setup", {}))
 	if bool(setup.get(step, false)):
 		return {"ok": false, "message": "That setup is already complete."}
-	# Every Grand Casino room is an interior of the one real town-map node. Keep
-	# the route on that canonical node and carry the exact room as an opt-in
-	# delivery constraint; map-hidden Cage/Main room ids must never masquerade as
-	# world destinations.
+	# Keep interior room IDs out of world routing.
 	var target_room_archetype_id := str(_run.GRAND_CASINO_CAGE_ARCHETYPE_ID if hold else _run.GRAND_CASINO_ARCHETYPE_ID)
 	var target_id := _crew_heist_node_for_archetype(_run.GRAND_CASINO_ARCHETYPE_ID)
 	if target_id.is_empty():
@@ -1751,9 +1697,6 @@ func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
 		},
 	}
 	if not hold:
-		# The cart moves between authenticated rooms inside the current Grand
-		# Casino world node. This opt-in keeps ordinary package jobs from ever
-		# selecting their origin while allowing that exact interior handoff.
 		spec["initial_cargo_state"] = str(tuning.get("initial_cargo_state", "pickup_pending"))
 	if hold:
 		spec["hold_required_actions"] = int(tuning.get("hold_required_actions", 2))
@@ -1778,9 +1721,7 @@ func _crew_heist_node_for_archetype(archetype_id: String) -> String:
 func _crew_heist_getaway_target(plan_id: String, _exit_choice: String = "") -> String:
 	var preferred_archetype := "small_underground_casino"
 	if plan_id == _run.CrewHeistModelScript.PLAN_COUNT:
-		# Dock and corridor are distinct cart exits inside the score, but both
-		# converge on Rook's real dock-side getaway node. Grand Casino rooms are
-		# interiors, never town-map destinations.
+		# Grand Casino rooms are interiors, never town-map destinations.
 		preferred_archetype = "delta_queen"
 	var preferred := _crew_heist_node_for_archetype(preferred_archetype)
 	if not preferred.is_empty() and preferred != _run.current_world_node_id():
@@ -1845,8 +1786,7 @@ func _crew_heist_apply_delivery_resolution(run_id: String, succeeded: bool, reso
 
 
 func _crew_heist_payout_story_context(outcome: String, payout: int) -> Dictionary:
-	# The award already happened at the settlement boundary. Record that same
-	# amount on the existing, one-time ending row; never award it from a reader.
+	# Record that same amount on the existing, one-time ending row; never award it from a reader.
 	return {
 		"finale_event_id": "heist_finale", "finale_branch": outcome,
 		"demo_victory_route": _run.CREW_HEIST_ROUTE, "label": "Heist payout",
@@ -1952,8 +1892,6 @@ func crew_job_board_choices(payload: Dictionary = {}) -> Array:
 			str(offer.get("kind", "job")).replace("_", " ").capitalize(),
 			" · here tonight",
 			expiry_text, int(offer.get("cash", 0)), int(offer.get("trust", 0))]
-		# The event surface has no board-level subtitle, so project the rotating
-		# board note once on the first row instead of repeating it for every job.
 		if not flavor_line.is_empty() and result.is_empty():
 			detail = "%s\n%s" % [flavor_line, detail]
 		result.append({
@@ -2223,13 +2161,6 @@ func _crew_add_room_event(event_id: String) -> void:
 	_run.store_current_world_node_environment()
 
 
-func _crew_favor_delivery_is_active() -> bool:
-	return _run.delivery_has_active_run() and (
-		str(_run.active_delivery_run.get("run_id", "")) == "crew_favor_delivery"
-		or str(_run.active_delivery_run.get("source_event_id", "")) == "crew_favor_delivery"
-	)
-
-
 func crew_capability_active(capability_id: String) -> bool:
 	var clean_id := capability_id.strip_edges().to_lower()
 	if clean_id == "sweep_intel" and crew_rank_perks("crew_switch").has("sweep_intel"):
@@ -2262,14 +2193,6 @@ func _crew_lender_repeat_status(current_location_id: String) -> Dictionary:
 		status["disabled_reason"] = "The Crew already helped at three locations. Complete the outstanding deliveries first."
 		status["availability_class"] = _run.AVAILABILITY_TRANSIENT_BLOCKED
 	return status
-
-
-func _crew_debt_lead_member(debt_data: Dictionary) -> String:
-	for member_value in JsonCoerceScript._copy_array(debt_data.get("crew_member_ids", [])):
-		var member_id := str(member_value)
-		if CrewStateModelScript.MEMBER_IDS.has(member_id):
-			return member_id
-	return "crew_rook"
 
 
 func _crew_job(job_id: String) -> Dictionary:
@@ -2307,7 +2230,6 @@ func _crew_unpack_ledger(value: Variant) -> Array:
 	if typeof(value) != TYPE_ARRAY:
 		return []
 	var source: Array = value
-	# Backward-compatible reader for pre-crew06_9 saves.
 	if not source.is_empty() and typeof(source[0]) == TYPE_DICTIONARY:
 		return CrewStateModelScript.normalize_grievances(source)
 	var decoded: Array = []
@@ -2339,8 +2261,6 @@ func _crew_jobs_from_save(value: Variant) -> Dictionary:
 	for job_id in result.keys():
 		var job := JsonCoerceScript._copy_dict(result.get(job_id, {}))
 		var failure := JsonCoerceScript._copy_dict(job.get("failure", {}))
-		# Legacy packed failure readers remain supported, but new public saves do
-		# not duplicate grievance authority outside the private capsule.
 		var packed := JsonCoerceScript._copy_array(failure.get("g", []))
 		if packed.size() >= 2:
 			var kind_index := int(packed[0])
@@ -2377,8 +2297,7 @@ func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dicti
 		"p": _run.CrewPokerModelScript.pack_observations(crew_pattern_memory),
 		"m": crew_match_marks.duplicate(deep_copy),
 	}
-	# Keep a crew-ignoring save byte-identical to the crew06_1 projection. The
-	# optional field carries its own addition version only after the stash is used.
+	# The optional field carries its own addition version only after the stash is used.
 	if not crew_contraband_stash.is_empty():
 		result["recruitment_schema_version"] = _run.CrewRecruitmentModelScript.SCHEMA_VERSION
 		result["stash"] = crew_contraband_stash.duplicate(deep_copy)
@@ -2399,11 +2318,7 @@ func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dicti
 		normalized_heist.erase("x")
 		result["crew_heist_schema_version"] = _run.CrewHeistModelScript.SCHEMA_VERSION
 		result["crew_heist"] = normalized_heist.duplicate(deep_copy)
-	# Every save carries the same fixed-size private authority envelope, including
-	# a pristine zero-grievance run. Omitting it (or writing public empty
-	# sentinels) made zero versus one grievance distinguishable by keys and size.
-	# `_opaque_hidden` remains in the signature for old callers only.
-	var _legacy_projection_ignored := _opaque_hidden
+	# Fixed envelope size conceals grievance counts.
 	var packed_ledger := _crew_pack_ledger()
 	if packed_ledger.size() != crew_grievance_ledger.size() or crew_grievance_sequence < packed_ledger.size() \
 			or crew_grievance_sequence > CrewTurnModelScript.PRIVATE_SEQUENCE_LIMIT:
@@ -2443,8 +2358,7 @@ func _crew_plays_for_save(normalized_plays: Dictionary, deep_copy: bool) -> Dict
 	var result := normalized_plays.duplicate(deep_copy)
 	var liability := JsonCoerceScript._copy_dict(result.get("distraction_liability", {}))
 	if not liability.is_empty():
-		# The source is a hidden-ledger join key. It is reconstructed from the
-		# already-public play sequence after authentication, never serialized.
+		# Reconstruct the hidden join key after authentication.
 		liability["source_ref"] = ""
 		result["distraction_liability"] = liability
 	return result
@@ -2455,9 +2369,7 @@ func _crew_recruitment_encounters_for_save() -> Dictionary:
 	var contacts := JsonCoerceScript._copy_dict(result.get("contacts", {}))
 	for member_id in contacts.keys():
 		var contact := JsonCoerceScript._copy_dict(contacts.get(member_id, {}))
-		# `aggrieved` was a legacy public classifier derived from the private
-		# ledger. Preserve the durable meeting/contact receipt but project a
-		# neutral state based only on public standing and active-job facts.
+		# `aggrieved` was a legacy public classifier derived from the private ledger.
 		if str(contact.get("contact_state", "")) == "aggrieved":
 			var standing := str(contact.get("standing", ""))
 			var job_out := false
@@ -2492,8 +2404,7 @@ func _crew_private_restore_failed(saved_heist: Dictionary) -> Dictionary:
 	_crew_heist_private_capsule = ""
 	_crew_heist_private_fingerprint = ""
 	_run.narrative_flags["crew_private_authority_error"] = "private_authority_unavailable"
-	# Preserve an active heist as an explicit terminal result. A missing capsule
-	# must never become a fresh attempt with erased hidden consequences.
+	# A missing capsule terminates an active heist.
 	if not saved_heist.is_empty():
 		saved_heist["x"] = CrewTurnModelScript.empty_state()
 		saved_heist["status"] = _run.CrewHeistModelScript.STATUS_ABORTED

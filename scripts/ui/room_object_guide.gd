@@ -12,7 +12,6 @@ static func tint(actionable: bool, emphasized: bool, high_contrast: bool) -> Col
 	return color.lerp(Color.WHITE, 0.2) if emphasized else color
 
 
-# Room labels and their expanded cards share the same paper and keyline.
 static func draw_plate(canvas: CanvasItem, rect: Rect2, accent: Color, emphasis: float, opacity: float = 1.0) -> void:
 	canvas.draw_rect(rect, Color(INK, opacity))
 	canvas.draw_rect(rect.grow(-0.5), Color(accent, lerpf(0.42, 0.90, emphasis) * opacity), false, 1.0)
@@ -32,7 +31,6 @@ static func draw(canvas: CanvasItem, rect: Rect2, actionable: bool, emphasized: 
 		canvas.draw_circle(center, opening, Color(INK, opacity), true, -1.0, true)
 
 
-# Keep each marker on its owner and clear of nearby artwork.
 static func place(bounds: Rect2, obstacles: Array[Rect2], occupied: Array[Rect2], extent: float) -> Rect2:
 	var inset := minf(2.0, minf(bounds.size.x, bounds.size.y) * 0.1)
 	var area := bounds.grow(-inset)

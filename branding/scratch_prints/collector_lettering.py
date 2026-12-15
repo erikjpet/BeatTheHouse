@@ -1,7 +1,6 @@
 """Drawn lettering for the Punchline wrappers. All output is SVG paths."""
 
-# Letter strokes use a common 54-by-74 drawing grid. The title, count and
-# overprint dies use distinct widths, terminals, stance, and line weight.
+# All dies use the same 54 × 74 drawing grid.
 DIES = {
     "A": (54, "M4 74 26 2 51 74M13 48h28"),
     "B": (49, "M5 74V2h25q15 0 15 17 0 16-16 17H5m24 0q18 0 18 18T29 74H5"),
@@ -35,8 +34,6 @@ DIES = {
 }
 
 
-# More structural accents than a typeset serif. Only the Sunday masthead
-# uses these broad brackets and narrow upright counterforms.
 SERIFS = {
     "A": "M-4 74h21m26 0h15", "D": "M-3 2h20M-3 74h20",
     "E": "M-3 2h21M-3 74h21", "I": "M1 2h22M1 74h22",
@@ -96,8 +93,6 @@ def wrap(body, width, height):
 
 def masthead(series, stock):
     if series == "roadside":
-        # The stepped first line echoes the sloped enamel signs and rising
-        # sleeve cuts. The understroke is one solid overprinted ink.
         backing = word("ROADSIDE",29,35,1.22,6,stock.accent,17,"road")
         backing += word("LOTTERY",66,139,1.30,8,stock.accent,17,"road")
         top = word("ROADSIDE",22,28,1.22,6,stock.paper,12,"road")

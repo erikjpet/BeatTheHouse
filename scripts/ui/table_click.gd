@@ -1,7 +1,6 @@
 extends RefCounted
 
-# Primary touch is already mapped to mouse in project.godot. Match a single
-# down/up pair to the same target even if the UI redraws during the gesture.
+# Primary touch already emits a mouse event.
 const SLOP := 12.0
 var pressed_target := ""
 var origin := Vector2.ZERO

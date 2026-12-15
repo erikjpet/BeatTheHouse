@@ -1,7 +1,6 @@
 class_name SaveService
 extends RefCounted
 
-# Saves and loads foundation RunState data by slot.
 
 const SAVE_DIR := "user://saves"
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
@@ -22,7 +21,6 @@ var last_load_outcome: Dictionary = {
 	"backup_exists": false,
 	"backup_loadable": false,
 }
-# In-memory proof for exact primary bytes validated on load or install.
 # Entries bind the exact file bytes to the absolute path, never just mtime/size.
 var trusted_primary_fingerprints: Dictionary = {}
 var async_task_id: int = -1
@@ -32,12 +30,10 @@ var _web_save_job: Dictionary = {}
 var _web_save_step_frame: int = -1
 var io_mutex := Mutex.new()
 var last_save_outcome: Dictionary = {"ok": true, "error": OK, "error_code": ""}
-# An explicit operation may succeed after draining an older failed generation.
 var last_async_failure_outcome: Dictionary = {}
 var _web_manual_durability_fence: Dictionary = {}
 
 
-# Checks whether a run save exists.
 func has_run(slot_id: String = "autosave") -> bool:
 	var clean_slot := _slot_id(slot_id)
 	io_mutex.lock()
@@ -48,7 +44,6 @@ func has_run(slot_id: String = "autosave") -> bool:
 	return result
 
 
-# Writes run state to a save slot.
 func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	if run_state == null:
 		last_save_outcome = {"ok": false, "error": ERR_INVALID_PARAMETER, "error_code": "invalid_run_state"}
@@ -61,10 +56,8 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 		if async_error != OK:
 			last_async_failure_outcome = last_save_outcome.duplicate(true)
 			last_async_failure_outcome["drained_for"] = "save_run"
-		# The requested current write, not the older worker, decides this result.
 	var clean_slot := _slot_id(slot_id)
-	# Use the same immutable environment compilations as begin_save_run. The
-	# codec owns its encoded output; synchronous durability still completes here.
+	# Use the same immutable environment compilations as begin_save_run.
 	var payload_result := _save_payload_result(run_state.to_save_snapshot_for_encoding(), clean_slot)
 	if not bool(payload_result.get("ok", false)):
 		trusted_primary_fingerprints.erase(clean_slot)
@@ -87,10 +80,6 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	return install_error
 
 
-# Captures one RunState generation. Threaded builds project and install on a
-# worker. No-thread Web builds own the encoded generation before yielding, then
-# stage packing, byte/JSON validation and atomic install across frames.
-# FoundationMain coalesces newer dirty generations while this one job is in flight.
 func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	if run_state == null:
 		return ERR_INVALID_PARAMETER
@@ -103,8 +92,7 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	var projection := run_state.capture_autosave_projection()
 	var path := run_save_path(clean_slot)
 	var backup_path := backup_save_path(clean_slot)
-	# A prior installed generation can be reused only if the worker finds those
-	# exact validated bytes again. A changed or unknown primary is fully checked.
+	# Reuse proof only for the exact installed generation.
 	var primary_digest := _trusted_primary_digest(clean_slot, path)
 	if save_in_frames:
 		return _begin_web_save(projection, clean_slot, path, primary_digest)
@@ -122,10 +110,6 @@ func async_save_in_flight() -> bool:
 	return async_task_id >= 0 or not _web_save_job.is_empty()
 
 
-# No-thread Web exports run WorkerThreadPool.add_task synchronously. The caller
-# captures an owned generation. Project, encode, pack, validate and install it
-# over subsequent frames while the live run keeps advancing.
-# Foundation retains its existing single coalesced newer dirty generation.
 func _begin_web_save(projection: Dictionary, slot_id: String, path: String, primary_digest: String) -> Error:
 	if async_save_in_flight():
 		return ERR_BUSY
@@ -186,7 +170,6 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		if compressed.is_empty():
 			_fail_web_content_validation()
 			return
-		# Own the exact envelope that will acquire the validation proof.
 		_web_save_job["verified_storage"] = storage
 		_web_save_job["compressed"] = compressed
 		_web_save_job["phase"] = "validate_decompress"
@@ -260,8 +243,7 @@ func _finish_async_save_result() -> Dictionary:
 	result["in_flight"] = false
 	var installed_path := ProjectSettings.globalize_path(run_save_path(async_slot_id))
 	var validated_digest := str(result.get("validated_sha256", ""))
-	# The writer already validated the installed generation. Reuse that proof
-	# only for the same bytes; an external change still takes the full validator.
+	# Reuse that proof only for the same bytes; an external change still takes the full validator.
 	var same_validated_bytes := not validated_digest.is_empty() \
 		and FileAccess.file_exists(installed_path) \
 		and FileAccess.get_sha256(installed_path) == validated_digest
@@ -269,7 +251,6 @@ func _finish_async_save_result() -> Dictionary:
 		if same_validated_bytes:
 			_remember_primary_digest(async_slot_id, run_save_path(async_slot_id), validated_digest)
 		else:
-			# An externally replaced but loadable install has no matching worker proof.
 			trusted_primary_fingerprints.erase(async_slot_id)
 		result["ok"] = true
 	else:
@@ -290,7 +271,6 @@ func _finish_async_save_result() -> Dictionary:
 
 func wait_for_async_save() -> Error:
 	if not _web_save_job.is_empty():
-		# Explicit Save/Continue/clear/navigation boundaries still drain and wait.
 		while str(_web_save_job.get("phase", "")) != "done":
 			var before := str(_web_save_job.get("phase", ""))
 			_advance_web_save_step(true)
@@ -339,17 +319,14 @@ static func _payload_with_verified_storage_loadable(payload: Dictionary, verifie
 	var storage_value: Variant = payload.get("run_state", {})
 	if payload.get("schema", "") == SAVE_SCHEMA and typeof(storage_value) == TYPE_DICTIONARY:
 		var storage: Dictionary = storage_value
-		# Match every envelope field using the same coercions as the original
-		# validator. Parsed JSON numbers may be floats; all content bytes and the
-		# content hash must still be exactly those checked on the prior frames.
+		# Normalize parsed numbers without changing content hashes.
 		if storage.size() == 5 and str(storage.get(RunSaveCodecScript.STORAGE_MARKER_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_MARKER_KEY, "")) \
 				and str(storage.get(RunSaveCodecScript.STORAGE_DATA_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_DATA_KEY, "")) \
 				and str(storage.get(RunSaveCodecScript.STORAGE_HASH_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_HASH_KEY, "")) \
 				and int(storage.get(RunSaveCodecScript.STORAGE_SIZE_KEY, 0)) == int(verified.get(RunSaveCodecScript.STORAGE_SIZE_KEY, 0)) \
 				and int(storage.get(RunSaveCodecScript.STORAGE_COMPRESSED_SIZE_KEY, 0)) == int(verified.get(RunSaveCodecScript.STORAGE_COMPRESSED_SIZE_KEY, 0)):
 			return true
-	# The old primary may be a different generation, or temporary content may
-	# have changed. Preserve full validation rather than trusting that image.
+	# Preserve full validation rather than trusting that image.
 	return _payload_dictionary_loadable(payload)
 
 
@@ -367,17 +344,11 @@ static func _payload_dictionary_loadable(payload: Dictionary) -> bool:
 		var run_data: Variant = payload.get("run_state", {})
 		if typeof(run_data) != TYPE_DICTIONARY or not RunSaveCodecScript.storage_envelope_valid(run_data as Dictionary):
 			return false
-		# Slot discovery must reject damaged compressed data, not merely an
-		# envelope whose field names and lengths look plausible.  Decompression
-		# and the content hash are still much cheaper than constructing RunState.
-		# This is only a content/hash/JSON/root-field check, not a restore. Legacy
-		# ledger integer-token repair belongs to the real load below; rewriting
-		# every ledger here adds work to each temporary/installed validation.
+		# Reject damaged compressed saves during discovery.
 		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary)
 	return payload.has("seed_text") and payload.has("rng_state") and payload.has("current_environment")
 
 
-# Loads run state from a save slot.
 func load_run(slot_id: String = "autosave") -> Variant:
 	return _load_run_steps.call(slot_id)
 
@@ -392,13 +363,10 @@ func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Vari
 	var clean_slot := _slot_id(slot_id)
 	var primary := await _read_run_state_from_path(run_save_path(clean_slot), frame_boundary)
 	if bool(primary.get("loadable", false)):
-		# A valid primary is authoritative. Parsing and normalizing the complete
-		# backup as well doubled Continue time for accumulated late-run saves.
 		var backup := {
 			"exists": FileAccess.file_exists(backup_save_path(clean_slot)),
 			"loadable": false,
 		}
-		# Reuse only the exact bytes already checked by the normal primary load.
 		# The next save still hashes the actual file before trusting this proof.
 		_remember_primary_digest(clean_slot, run_save_path(clean_slot), str(primary.get("validated_sha256", "")))
 		last_load_outcome = _load_outcome(clean_slot, LOAD_OUTCOME_PRIMARY, primary, backup)
@@ -412,7 +380,6 @@ func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Vari
 	return null
 
 
-# Removes both generations of a slot so a deliberately skipped tutorial cannot resume.
 func clear_run(slot_id: String = "autosave") -> Error:
 	if not _web_manual_durability_fence.is_empty():
 		return ERR_BUSY
@@ -421,7 +388,6 @@ func clear_run(slot_id: String = "autosave") -> Error:
 		if async_error != OK:
 			last_async_failure_outcome = last_save_outcome.duplicate(true)
 			last_async_failure_outcome["drained_for"] = "clear_run"
-		# The owned worker is joined; its failure does not prevent deletion.
 	var clean_slot := _slot_id(slot_id)
 	for path in [run_save_path(clean_slot), backup_save_path(clean_slot)]:
 		var absolute_path := ProjectSettings.globalize_path(path)
@@ -433,9 +399,7 @@ func clear_run(slot_id: String = "autosave") -> Error:
 	return OK
 
 
-# Keep the exact installed Resume Slot bytes stable until their own Web sync
-# callback, including after the UI stops waiting. All SaveService writes/clears
-# respect this fence, including terminal receipt writes outside the Run Menu.
+# Hold installed bytes through the Web sync callback.
 func begin_web_manual_durability_fence(slot_id: String) -> String:
 	if not OS.has_feature("web") or not _web_manual_durability_fence.is_empty():
 		return ""
@@ -477,10 +441,6 @@ func slot_status(slot_id: String = "autosave") -> Dictionary:
 
 
 func _slot_status_unlocked(clean_slot: String) -> Dictionary:
-	# Menu/status polling only needs to know whether each atomic generation has a
-	# valid save envelope. Constructing and normalizing two complete RunStates on
-	# every hidden or visible menu refresh made late-run UI checks take seconds.
-	# Continue/load remains the boundary that performs the full trusted restore.
 	var primary := _slot_generation_status(run_save_path(clean_slot))
 	var backup := _slot_generation_status(backup_save_path(clean_slot))
 	var primary_loadable := bool(primary.get("loadable", false))
@@ -508,7 +468,6 @@ func _slot_generation_status(path: String) -> Dictionary:
 	}
 
 
-# Builds the foundation run save path for a slot.
 func run_save_path(slot_id: String = "autosave") -> String:
 	return "%s/%s.json" % [save_dir(), _slot_id(slot_id)]
 
@@ -543,7 +502,6 @@ static func _payload_from_storage_pack(packed_result: Dictionary, act: int, slot
 	}}
 
 
-# Accepts current envelopes and previous raw foundation RunState dictionaries.
 func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, frame_boundary: Signal) -> Dictionary:
 	if payload.get("schema", "") == SAVE_SCHEMA:
 		var run_data: Variant = payload.get("run_state", {})
@@ -554,7 +512,6 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 			return {}
 		if not frame_boundary.is_null():
 			await frame_boundary
-		# These are the same pre-decode checks as _payload_dictionary_loadable.
 		# Normalized RunState defaults must never mint a durable-generation proof.
 		validation_proof["loadable"] = unpacked_run_data.has("seed_text") and unpacked_run_data.has("rng_state") and unpacked_run_data.has("current_environment")
 		var copied_run_data: Dictionary
@@ -594,11 +551,11 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal) -> Dictiona
 		await frame_boundary
 		await run_state.restore_save_in_steps(run_data, frame_boundary)
 	var result := {"exists": true, "loadable": true, "run_state": run_state}
-	# A ledger rewrite, raw/unknown envelope, failed unpack, or absent required
-	# field keeps the existing full-validation path on the following save.
 	if load_text == text and bool(validation_proof.get("loadable", false)):
 		result["validated_sha256"] = text.sha256_text()
 	return result
+
+
 func _trusted_primary_digest(slot_id: String, path: String) -> String:
 	var entry_value: Variant = trusted_primary_fingerprints.get(slot_id, {})
 	if typeof(entry_value) != TYPE_DICTIONARY:
@@ -643,12 +600,10 @@ func _load_outcome(slot_id: String, outcome: String, primary: Dictionary, backup
 	}
 
 
-# Checks that data is shaped like a foundation RunState, not settings/profile/demo state.
 func _looks_like_run_state(data: Dictionary) -> bool:
 	return data.has("seed_text") and data.has("rng_state") and data.has("challenge_config") and data.has("bankroll") and data.has("current_environment")
 
 
-# Keeps slot ids path-local and stable across platforms.
 func _slot_id(slot_id: String) -> String:
 	var raw := slot_id.strip_edges()
 	var clean := ""

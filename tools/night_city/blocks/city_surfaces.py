@@ -1,6 +1,5 @@
 """Ground cartography, night facade tiles and venue sign painting for the prototype."""
-import io, math, random
-from pathlib import Path
+import math, random
 import numpy as np
 from PIL import ImageChops, Image, ImageDraw, ImageFont, ImageFilter
 from shapely.geometry import Point
@@ -80,7 +79,7 @@ def lettering():
     return im
 
 def ground(data,network,footprints):
-    # Ground is a continuous survey. All raised structures and props are separate meshes.
+    # Keep raised geometry out of the ground mesh.
     S=4;W,H=int(1200*S),int(800*S)
     im=Image.new('RGB',(W,H),'#28283b');d=ImageDraw.Draw(im)
     classes=Image.new('L',im.size,KINDS.index('Concrete'))
@@ -143,8 +142,7 @@ def ground(data,network,footprints):
     for e in network['edges']:
         from shapely.geometry import LineString
         line=LineString(e['p']);k=e['kind']
-        # Drain slots follow the gutter. Access covers sit inside the traffic lane,
-        # away from junctions, crossings and the doorways on short driveways.
+        # Place access covers in traffic lanes clear of junctions, crossings and doors.
         if k!='foot' and not e.get('driveway') and line.length>24:
             for station in range(13+e['a']%8,int(line.length)-7,29):
                 mid=line.interpolate(station)
@@ -177,7 +175,6 @@ def ground(data,network,footprints):
             for j in range(-3,4):
                 cx=x+vx*6-vz*j;cz=z+vz*6+vx*j
                 stroke([(cx,cz),(cx+vx*1.4,cz+vz*1.4)],'#c8bbc4',.55)
-    # A small directional contact shadow for every building grounds it in its parcel.
     from shapely.affinity import translate
     shade=Image.new('L',im.size)
     shadow_ink=ImageDraw.Draw(shade)
@@ -187,7 +184,6 @@ def ground(data,network,footprints):
             shadow_ink.polygon(scaled(part.exterior.coords),fill=114)
             for hole in part.interiors:shadow_ink.polygon(scaled(hole.coords),fill=0)
     im.paste('#293c58',(0,0,W,H),shade.filter(ImageFilter.GaussianBlur(S*.24)))
-    # Parcel paving expresses the use of each working yard.
     for geom,typ,name in data['land_use']:
         x,z=geom.centroid.coords[0]
         if typ in ('green','civic'):
@@ -198,8 +194,6 @@ def ground(data,network,footprints):
         if name in ('Union Terminal','Freight Auction','Blue Comet Drive-In','Quay Workshops'):
             for i in range(-3,4):stroke([(x+i*5,z+9),(x+i*5+1,z+15)],'#a89875',.5)
     x,z=next(m['at'] for m in network['landmarks'] if m['id']=='diamond')
-    # The two foul lines meet at home. Alternating mowing bands stop at the
-    # warning track and the infield dirt follows the actual base paths.
     from shapely.geometry import Polygon, box
     origin=(x,z+8);angles=[math.radians(a) for a in range(-135,-44,3)]
     def sector(r):
@@ -217,12 +211,10 @@ def ground(data,network,footprints):
     for e in network['edges']:
         if e['kind']=='foot':continue
         if e['m']<55:continue
-        # Subtle gutters, parked loading bays and street surfaces catch borrowed neon.
         if e['kind'] in ('east','west') and int(e['a'])%3==0:
             stroke(e['p'][1:4] if len(e['p'])>3 else e['p'],'#966478',.45)
     from shapely.geometry import LineString
-    # Bake reflected light into pavement around the actual lamps and businesses.
-    # Only the broad spill is baked. Signs and projections keep their own light.
+    # Bake only the broad spill. Signs and projections keep their own light.
     pools=Image.new('RGB',(1200,800))
     glow=ImageDraw.Draw(pools)
     lights=[(b['at'],b['color'],5+(i%4)) for i,b in enumerate(network['blockFrontages'])]

@@ -1,9 +1,6 @@
 class_name PoliceSweepModel
 extends RefCounted
 
-# Deterministic Police Sweep scheduler and routing model. Mutations require the
-# bound host capability; public status never exposes private future movement.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const SCHEMA_VERSION := 2
@@ -278,8 +275,6 @@ func swept_window(node_id: String) -> Dictionary:
 	return result
 
 
-# Presentation-only encounter seam. The model can bind this proposal to its
-# current track claim, but RunState remains the owner of every economic effect.
 func encounter_proposal(claim: Dictionary, cargo_value: Variant, exit_node_ids: Array, host_capability: Variant = null, intel_enabled: bool = false) -> Dictionary:
 	if not _encounter_claim_matches_current(claim):
 		return {}
@@ -333,30 +328,6 @@ static func normalize_encounter_proposal(value: Variant) -> Dictionary:
 	return normalized
 
 
-static func encounter_action_proposal(state_value: Variant, action: String) -> Dictionary:
-	var state := normalize_encounter_proposal(state_value)
-	var clean_action := action.strip_edges().to_lower()
-	if state.is_empty() or clean_action not in ["observe_officers", "use_intel", "choose_exit", "comply"]: return {}
-	var intel := _dictionary(state.get("intel_projection", {}))
-	if clean_action == "use_intel" and not bool(intel.get("available", false)): return {}
-	var result := {
-		"action": clean_action,
-		"current_phase": "arrival_proposal",
-		"next_phase_proposal": "route_choice_proposal" if clean_action in ["observe_officers", "use_intel"] else "host_resolution_required",
-		"authoritative": false,
-		"can_mutate": false,
-		"authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-	if clean_action == "use_intel":
-		var exits := JsonCoerceScript._string_array(state.get("exit_node_ids", []))
-		var heading := str(intel.get("heading_node_id", ""))
-		for exit_id in exits:
-			if exit_id != heading:
-				result["recommended_exit_id"] = exit_id
-				break
-	return result
-
-
 static func encounter_public_state(state_value: Variant) -> Dictionary:
 	var state := normalize_encounter_proposal(state_value)
 	if state.is_empty(): return {}
@@ -366,31 +337,6 @@ static func encounter_public_state(state_value: Variant) -> Dictionary:
 		"exit_node_ids": (state.get("exit_node_ids", []) as Array).duplicate(), "cargo_context": (state.get("cargo_context", {}) as Dictionary).duplicate(true),
 		"intel_projection": (state.get("intel_projection", {}) as Dictionary).duplicate(true), "costed_rungs": (state.get("costed_rungs", []) as Array).duplicate(true),
 		"authoritative": false, "can_mutate": false, "authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-
-
-static func aftermath_proposal(state_value: Variant, outcome: String, cost_kind: String, cost_amount: int) -> Dictionary:
-	var state := normalize_encounter_proposal(state_value)
-	var clean_outcome := outcome.strip_edges().to_lower()
-	var clean_cost := cost_kind.strip_edges().to_lower()
-	if state.is_empty() or not _cost_matches_rung(state.get("costed_rungs", []), clean_outcome, clean_cost, cost_amount): return {}
-	var cargo: Dictionary = state.get("cargo_context", {})
-	return {
-		"phase": "aftermath_proposal",
-		"outcome": clean_outcome, "cost_kind": clean_cost, "cost_amount": cost_amount, "run_continues": true,
-		"cargo_consequence": "host_may_confiscate_delivery" if clean_cost == "contraband" and bool(cargo.get("active", false)) else "none",
-		"officer_presence": "departing", "wake_expected": true,
-		"authoritative": false, "can_mutate": false, "authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-
-
-func swept_window_aftermath(node_id: String) -> Dictionary:
-	var window := swept_window(node_id)
-	if window.is_empty(): return {}
-	return {
-		"node_id": str(window.get("node_id", "")), "phase": "swept_window", "officer_presence": "departed", "remaining_actions": int(window.get("remaining_actions", 0)),
-		"security_strictness_band_delta": int(window.get("security_strictness_band_delta", 0)), "cheat_window_open": bool(window.get("cheat_window_open", false)),
-		"pusher_alarm_tolerance_band_delta": int(window.get("pusher_alarm_tolerance_band_delta", 0)), "visible_cues": ["fresh_tire_tracks", "street_reopening"],
 	}
 
 
@@ -437,8 +383,7 @@ static func encounter_costed_rungs(encounter_config: Dictionary) -> Array:
 	]
 
 
-# Narrow landed-consumer seam: deterministically rewrites future segments along
-# the graph toward one eligible target. Current/past segments never move.
+# Current/past segments never move.
 func request_reroute_toward(candidate_ids: Array, request_token: String) -> Dictionary:
 	var current := status()
 	var request := {

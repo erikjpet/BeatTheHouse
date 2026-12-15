@@ -4,7 +4,6 @@ const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 
-# These numeric codes are durable. Append new codes without renumbering existing prints.
 const TITLES := {"two_fer": 0, "lucky_7s": 1, "tic_tac_gold": 2, "crossword_corner": 3,
 	"bonus_bingo": 4, "high_roller_holdem": 5, "golden_vault": 6, "mile_marker": 7, "pit_stop_gold": 8, "neon_sevens": 9, "last_call": 10, "double_feature": 11}
 const EDITIONS := {Edition.ORIGINAL: 0, Edition.NORMAL: 1, Edition.ALTERNATE: 2, Edition.FIRST: 3}
@@ -42,8 +41,6 @@ static func wrapper_definition(bag: Dictionary) -> int:
 	var edition := Edition.canonical(str(bag.get("edition", "")))
 	if not PRODUCTS.has(product) or not EDITIONS.has(edition) or not BAG_POOLS.has(pool):
 		return 0
-	# Loose packs have identical ticket odds across item pools. Bundles and boxes
-	# also contain a rolled item, so their collection/tier pool is part of the SKU.
 	var pool_code := 0 if product == "pack" else BAG_POOLS.find(pool)
 	var series := str(bag.get("series",Series.LEGACY))
 	if series != Series.LEGACY and not Series.SETS.has(series): return 0

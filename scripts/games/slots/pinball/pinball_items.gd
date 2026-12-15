@@ -1,25 +1,7 @@
 class_name PinballItems
 extends RefCounted
 
-# Compiles item effects into pinball modifiers and applies verified hooks at
-# launch, collision, award, and drain boundaries.
-
-const EXISTING_ITEMS := [
-	"slot_pinball_drain_cleaner_uses",
-	"slot_pinball_jackpot_magnet_uses",
-	"slot_pinball_splitter_token_uses",
-	"slot_pinball_return_spring_uses",
-	"slot_pinball_tilt_dampener_percent",
-	"slot_pinball_bumper_battery_hits",
-]
-
-const NEW_ITEMS := [
-	"slot_pinball_rubber_pegs",
-	"slot_pinball_magnet_cup_radius_percent",
-	"slot_pinball_extra_ball_token",
-	"slot_pinball_plunger_tuner_width_percent",
-	"slot_pinball_lock_jammer_uses",
-]
+# Applies verified pinball item effects.
 
 
 static func compile_modifiers(item_effects: Dictionary) -> Dictionary:
@@ -85,10 +67,6 @@ static func apply_drain_cleaner(active: Dictionary, sim) -> void:
 	sim.total_awarded += paid
 	active["drain_cleaner_used"] = true
 	_record_hook(active, "slot_pinball_drain_cleaner", "floor_top_up", paid)
-
-
-static func verified_item_keys() -> Array:
-	return EXISTING_ITEMS + NEW_ITEMS
 
 
 static func _apply_splitter_token(active: Dictionary, sim, item_effects: Dictionary) -> void:

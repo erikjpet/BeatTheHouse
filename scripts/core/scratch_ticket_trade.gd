@@ -131,8 +131,7 @@ static func take(run: RunState, id: String) -> Dictionary:
 	return {}
 
 
-# Only filed winners and settled wallet copies can be redeemed. The wallet
-# owns the latest receipt when a legacy save also has a copy in a machine.
+# The wallet owns the latest receipt when a legacy save also has a copy in a machine.
 static func vince_cash_quote(run: RunState) -> Dictionary:
 	if not Terms.at_table(run) or Terms.trip(run) >= 0:
 		return {}
@@ -263,7 +262,6 @@ static func _request(run: RunState, period: int) -> Dictionary:
 			candidates.append(ticket)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return copy_key(run, a) < copy_key(run, b))
 	var rng := run.create_rng("ticket-want/%d" % period)
-	# Some sets commission an available print. Other collectors arrive with their own list.
 	var market_version := int(run.narrative_flags.get("scratch_market_version", 1))
 	if market_version >= 4 and rng.randi_range(0, 5) == 0:
 		var sets := Series.SETS.keys()

@@ -1,9 +1,6 @@
 class_name FoundationWidgets
 extends RefCounted
 
-# Shared constructors for consistently themed panels, labels, buttons, detail
-# rows, and card controls used by the Foundation UI.
-
 const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
 const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
 const DEFAULT_CONTROL_FONT_SIZE := VisualStyle.TYPE_BODY
@@ -100,6 +97,8 @@ static func style_selected_button(button_node: Button) -> void:
 	button_node.add_theme_stylebox_override("normal", VisualStyle.state_box("selected"))
 	button_node.add_theme_stylebox_override("hover", VisualStyle.state_box("focus"))
 	button_node.add_theme_stylebox_override("pressed", VisualStyle.state_box("armed"))
+
+
 static func stat_chip(icon: Texture2D, label_text: String, value_text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", VisualStyle.SPACE_2)
@@ -118,7 +117,7 @@ static func stat_chip(icon: Texture2D, label_text: String, value_text: String) -
 	return row
 
 
-static func icon_label_row(icon: Texture2D, text_value: String, muted: bool = false) -> HBoxContainer:
+static func icon_label_row(icon: Texture2D, text_value: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", VisualStyle.SPACE_3)
 	if icon != null:
@@ -129,10 +128,12 @@ static func icon_label_row(icon: Texture2D, text_value: String, muted: bool = fa
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon_rect)
-	var text := muted_label(text_value, VisualStyle.TYPE_BODY) if muted else label(text_value, VisualStyle.TYPE_BODY)
+	var text := label(text_value, VisualStyle.TYPE_BODY)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	return row
+
+
 static func clear(container: Node) -> void:
 	for child in container.get_children():
 		child.queue_free()

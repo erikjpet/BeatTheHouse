@@ -2,9 +2,7 @@ extends RefCounted
 
 const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 
-# Quotes are set in whole dollars for each title. The run seed fixes ordinary
-# demand. Only public redemptions add news, so inspecting a quote reveals
-# nothing about the prize beneath an individual ticket.
+# Inspecting a quote preserves gameplay RNG.
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const Factors := preload("res://scripts/core/ticket_market_factors.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
@@ -13,8 +11,8 @@ const SET_MINUTES := 30
 const FOIL_MULTIPLIER := 2.0
 const FOIL_PRIZE_MULTIPLIER := 2
 
-# Printed symbols retain their issue-time result. Apply the finish bonus once,
-# before filing a winning receipt. Previously filed or paid receipts are final.
+
+# Apply the finish bonus once, before filing a winning receipt.
 static func apply_foil_prize(ticket: Dictionary) -> void:
 	if not ticket.get("foil", false) or not ticket.has("payout") or ticket.has("foil_base_prize"):
 		return
@@ -147,7 +145,6 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 
 static func print_price(run: RunState, ticket: Dictionary, reference: int, minute: int) -> int:
 	var start := Exchange.start(run)
-	# Preserve the original issue premiums and apply the live collector markets on top.
 	var premium_minute := maxi(0, start - 1) if start >= 0 and minute >= start else minute
 	var period := premium_minute / SET_MINUTES
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, Edition.saved_name(Edition.of(ticket)), period]) % 19 - 9

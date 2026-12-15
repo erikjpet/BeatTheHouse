@@ -1,9 +1,6 @@
 class_name MusicLayerChoreography
 extends RefCounted
 
-# Pure bar/phrase choreography for adaptive music recipes, stem stages, fills,
-# and timeline snapshots consumed by the procedural music player.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const ROLE_ORDER := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
@@ -87,23 +84,6 @@ static func next_stage_boundary_bar(recipe_value: Variant, visit_bar: int) -> in
 		if start_bar > cycle_bar:
 			return cycle_start + start_bar
 	return cycle_start + cycle_bars
-
-
-static func timeline_snapshot(recipe_value: Variant, bar_count: int) -> Array:
-	var recipe := normalize_recipe(recipe_value)
-	var result: Array = []
-	if recipe.is_empty():
-		return result
-	for bar in range(maxi(0, bar_count)):
-		var stage := stage_for_bar(recipe, bar)
-		result.append({
-			"bar": bar,
-			"stage_id": str(stage.get("id", "")),
-			"stage_index": int(stage.get("index", -1)),
-			"roles": (stage.get("roles", {}) as Dictionary).duplicate(true),
-			"next_boundary_bar": int(stage.get("next_boundary_bar", -1)),
-		})
-	return result
 
 
 static func resolve_fill_request(fill_metadata_value: Variant, requests_value: Variant, default_lead_in_bars: int = 2) -> Dictionary:

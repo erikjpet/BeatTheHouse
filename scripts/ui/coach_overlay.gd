@@ -1,9 +1,6 @@
 class_name CoachOverlay
 extends Control
 
-# Runtime tutorial overlay that tracks lessons, seen state, live anchors,
-# dialogue reconciliation, input gating, and reduced-motion presentation.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal lesson_seen(lesson_id: String)
@@ -76,7 +73,6 @@ var reduce_motion := false
 var small_screen := false
 var focus_visual_enabled := true
 var panel_suppressed := false
-var object_property_list_scan_count := 0
 var _object_property_names_by_instance: Dictionary = {}
 
 var focus_layer: FocusLayer
@@ -94,11 +90,8 @@ var presentation_suspended := false
 
 
 func set_presentation_suspended(suspended: bool) -> void:
-	# Preserve the current lesson/queue while another exclusive presentation owns
-	# the viewport. The host refreshes the lesson at the next normal boundary.
 	if suspended and not presentation_suspended:
-		# A presentation takes ownership between pointer down and up. The old
-		# release must never dismiss the lesson shown when input resumes.
+		# Ignore releases from the previous presentation.
 		dismiss_pointer_active = false
 	presentation_suspended = suspended
 	set_process_input(not suspended)
@@ -178,18 +171,12 @@ func set_small_screen_mode(enabled: bool) -> void:
 		_render_active(false)
 
 
-# Modal surfaces may cover the world-space target while the tutorial dialogue
-# deliberately remains readable. Hide only the visual focus layer in that case;
-# lesson state and input behavior stay untouched.
 func set_focus_visual_enabled(enabled: bool) -> void:
 	focus_visual_enabled = enabled
 	if focus_layer != null:
 		focus_layer.visible = enabled
 
 
-# Natural conversations temporarily own the same screen region as tutorial
-# reminders. Keep the lesson and its focus alive, but remove the coach panel
-# from both drawing and GUI picking until that conversation closes.
 func set_panel_suppressed(suppressed: bool) -> void:
 	if panel_suppressed == suppressed:
 		return
@@ -212,16 +199,8 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 		if not active_lesson.is_empty() and next_layout_key != active_layout_key:
 			active_context = observed_context.duplicate(true)
 			_render_active(false)
-	# A player can perform a state-based lesson before its dialogue becomes the
-	# active queue head (or save/reload on the same boundary). Reconcile durable
-	# outcomes before selecting the next lesson so already-achieved work never
-	# leaves the dependency graph waiting for a transient trigger that has passed.
 	_complete_satisfied_frontier_lessons(observed_context)
-	# Normal-run advice is contextual, not a lesson chain. Admit at most one new
-	# tip at a boundary and never build a backlog behind an active tip. A later
-	# boundary may admit another still-relevant encounter after the player has
-	# acted; if the surface changed, that deferred tip simply remains eligible
-	# for its next genuine encounter.
+	# Offer at most one contextual tip per action.
 	var normal_tip_admitted := _normal_tip_pending()
 	for lesson_value in lessons:
 		if typeof(lesson_value) != TYPE_DICTIONARY:
@@ -238,8 +217,6 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 			queued_ids[lesson_id] = true
 			if not tutorial_lesson:
 				normal_tip_admitted = true
-	# Recovery is a temporary pointer, not an authored lesson. Yield only to the
-	# existing FIFO head when its full trigger matches the player's current state.
 	if bool(active_lesson.get("runtime_recovery", false)) and not queued_lessons.is_empty():
 		var entry: Dictionary = _dict(queued_lessons[0])
 		var candidate: Dictionary = _dict(entry.get("lesson", {}))
@@ -247,11 +224,6 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 				and not bool(candidate.get("runtime_recovery", false)) \
 				and CoachViewModelScript.trigger_matches(candidate, observed_context, seen, tips_enabled):
 			_finish_active()
-	# Exact predicates describe the ideal authored beat, but the tutorial must
-	# survive an extra click, an early hand, a closed map, or a reload. If the
-	# player is already on the lesson's surface, keep the real lesson active and
-	# let its completion contract observe the eventual outcome. If they are on a
-	# different surface, show a non-modal recovery step that guides them back.
 	if active_lesson.is_empty() and queued_lessons.is_empty():
 		_queue_frontier_guardrail(observed_context)
 	if active_lesson.is_empty():
@@ -259,18 +231,11 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 
 
 func notify_action(action_id: String) -> bool:
-	# Ambient advice yields to the player's very next action. It may evaluate the
-	# newly focused public context, but it never consumes that same input. Guided
-	# tutorial lessons retain their authored completion contracts below.
 	if not active_lesson.is_empty() and str(active_lesson.get("scope", "")).strip_edges() != "tutorial_run":
 		_finish_active()
 		if action_id == "coach:skip":
 			return true
 		return false
-	# Normal-run tips may meet their first genuine encounter on focus rather than
-	# on an action-consuming run boundary (the Numbers book is the canonical
-	# case). Re-read only public host state at that explicit input boundary. The
-	# input that revealed a lesson never dismisses the lesson in the same call.
 	if active_lesson.is_empty():
 		if _path_value(latest_context, "run.tutorial") != true and _has_normal_action_boundary_candidate():
 			_evaluate_normal_action_boundary(action_id)
@@ -282,11 +247,6 @@ func notify_action(action_id: String) -> bool:
 
 
 func _has_normal_action_boundary_candidate() -> bool:
-	# Most normal-run clicks happen after the one tip authored for their current
-	# surface has already been seen. Avoid rebuilding the complete public coach
-	# context when no unseen normal lesson can possibly match the stable routing
-	# fields. Predicate/dependency evaluation still happens at the real boundary
-	# whenever even one candidate remains, so dynamic advice behavior is exact.
 	if not tips_enabled:
 		return false
 	if not queued_lessons.is_empty():
@@ -315,8 +275,6 @@ func _has_normal_action_boundary_candidate() -> bool:
 
 
 func _evaluate_normal_action_boundary(action_id: String) -> void:
-	# Copy on write: the action branch is the only caller-owned branch changed
-	# here. evaluate_at_boundary deep-owns any queued/active lesson snapshot.
 	var interaction_context := latest_context.duplicate(false)
 	var action_context := _dict(interaction_context.get("action", {})).duplicate(false)
 	action_context["last_action_id"] = action_id
@@ -324,13 +282,7 @@ func _evaluate_normal_action_boundary(action_id: String) -> void:
 	evaluate_at_boundary(interaction_context)
 
 
-# Contextual 0.6 lessons deliberately consume public presentation state only.
-# Keeping this read seam inside the coach surface avoids adding tutorial flags
-# to gameplay models and keeps discovery-gated mechanics out of the context.
 func _with_public_system_context(context: Dictionary) -> Dictionary:
-	# Copy on write: only `run` and `ui` receive derived public flags. Geometry,
-	# anchors, viewport, and other presentation branches stay read-only and can be
-	# borrowed until a lesson is queued/activated, where they are deep-copied.
 	var observed := context.duplicate(false)
 	var host := get_parent()
 	var run_state_value: Variant = _object_property(host, "run_state")
@@ -378,8 +330,6 @@ func _object_property(source: Variant, property_name: String) -> Variant:
 			if typeof(_object_property_names_by_instance.get(instance_id, {})) == TYPE_DICTIONARY else {}
 	var cached_ref: WeakRef = cache_entry.get("object_ref") as WeakRef if cache_entry.get("object_ref") is WeakRef else null
 	if cached_ref == null or not is_same(cached_ref.get_ref(), object_value):
-		# A new RunState is installed for each run. Retain capabilities only for
-		# objects that are still live so this cache cannot accumulate dead runs.
 		for cached_instance_id in _object_property_names_by_instance.keys():
 			var stale_entry_value: Variant = _object_property_names_by_instance.get(cached_instance_id, {})
 			var stale_entry: Dictionary = stale_entry_value if typeof(stale_entry_value) == TYPE_DICTIONARY else {}
@@ -392,7 +342,6 @@ func _object_property(source: Variant, property_name: String) -> Variant:
 				property_names[str((property_value as Dictionary).get("name", ""))] = true
 		cache_entry = {"object_ref": weakref(object_value), "property_names": property_names}
 		_object_property_names_by_instance[instance_id] = cache_entry
-		object_property_list_scan_count += 1
 	var cached_names: Dictionary = cache_entry.get("property_names", {}) if typeof(cache_entry.get("property_names", {})) == TYPE_DICTIONARY else {}
 	if bool(cached_names.get(property_name, false)):
 		return object_value.get(property_name)
@@ -411,10 +360,6 @@ func notify_dialogue_completed(lesson_id: String) -> bool:
 	return true
 
 
-# Dialogue delivery is represented by a separate TalkDock queue entry. Travel,
-# old-save cleanup, or malformed queue data can remove that entry without
-# completing the coach lesson. Retry only an unacknowledged line; a player who
-# already pressed Continue must not hear the same instruction again.
 func reconcile_active_dialogue(pending: bool) -> bool:
 	if active_lesson.is_empty() \
 			or bool(active_lesson.get("runtime_recovery", false)) \
@@ -451,10 +396,6 @@ func suspend() -> void:
 	_stop_attention_motion()
 
 
-func input_allowed(action_id: String) -> bool:
-	return CoachViewModelScript.input_allowed(prepared_snapshot, action_id)
-
-
 func set_tutorial_input_owner(owner: Control) -> void:
 	tutorial_input_owner = owner
 
@@ -473,9 +414,6 @@ func _consume_dismiss_pointer_input(event: InputEvent) -> bool:
 		and ok_button != null and ok_button.is_visible_in_tree() \
 		and panel.get_global_rect().has_point(pointer.position) \
 		and ok_button.get_global_rect().has_point(pointer.position)
-	# A later modal may own GUI picking even while our z_index draws Skip tip
-	# above it. Own this visible button's complete gesture before GUI dispatch,
-	# so dismiss cannot press a covered menu action (including Abandon Run).
 	if pointer.pressed:
 		dismiss_pointer_active = over_dismiss
 		return dismiss_pointer_active
@@ -492,9 +430,7 @@ func _consume_blocked_pointer_input(event: InputEvent) -> bool:
 		return false
 	if not visible or active_lesson.is_empty() or str(active_lesson.get("scope", "")) != "tutorial_run":
 		return false
-	# Tutorial guidance is advisory. Only an explicitly gated snapshot may own
-	# pointer permission; ordinary highlights must never make a valid room or
-	# table control appear clickable while silently swallowing its press.
+	# Only gated lessons can intercept input.
 	if not bool(prepared_snapshot.get("gating", false)):
 		return false
 	if not (event is InputEventMouseButton) or not (event as InputEventMouseButton).pressed:
@@ -523,9 +459,6 @@ func _tutorial_input_owner_has_point(point: Vector2) -> bool:
 func _interactive_control_has_point(control: Control, point: Vector2) -> bool:
 	if not control.visible:
 		return false
-	# Inspect descendants first because the registered owner can be a full-screen,
-	# mouse-ignoring presentation root such as TalkDock. Only its real GUI controls
-	# punch through the tutorial shield, so empty dock space cannot activate the room.
 	for child_value in control.get_children():
 		if child_value is Control and _interactive_control_has_point(child_value as Control, point):
 			return true
@@ -578,9 +511,7 @@ func restore_attention_tween_lifecycle_snapshot(snapshot: Dictionary) -> void:
 
 func commit_attention_tween_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	var retained: Variant = snapshot.get("tween", null)
-	# If the action did not complete this lesson, the original animation is still
-	# current and must continue. Only retire it when the successful transaction
-	# actually stopped/replaced that presentation.
+	# Keep unfinished lesson animations running.
 	_release_lifecycle_attention_tween(snapshot, attention_tween != retained)
 
 
@@ -660,18 +591,10 @@ func _show_next() -> void:
 		queued_ids.erase(lesson_id)
 		var display_context := latest_context.duplicate(true) if not latest_context.is_empty() else _dict(entry.get("context", {})).duplicate(true)
 		var tutorial_lesson := str(candidate.get("scope", "")).strip_edges() == "tutorial_run"
-		# Guided lessons retain their authored queue semantics. Contextual advice
-		# must still match the live surface immediately before it is displayed;
-		# stale entries are dropped without being marked seen so a later genuine
-		# encounter can teach them.
 		if not tutorial_lesson and not CoachViewModelScript.trigger_matches(candidate, display_context, seen, tips_enabled):
 			continue
 		active_lesson = candidate
 		active_context = display_context
-		# Contextual advice is genuinely non-modal: its bubble cannot intercept a
-		# room prop or surface control underneath it. Any player action dismisses
-		# the tip, while guided tutorial panels keep their authored pointer behavior
-		# and action gates.
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP if tutorial_lesson else Control.MOUSE_FILTER_IGNORE
 		if not tutorial_lesson:
 			seen[lesson_id] = true
@@ -706,10 +629,6 @@ func _render_active(play_motion: bool) -> void:
 		return
 	if active_lesson.is_empty():
 		return
-	# A written fallback may be shown before its live anchor arrives. Layout or
-	# Menu suppression must not retract that same unfinished instruction later.
-	# Keep presentation history in the already-checkpointed prepared snapshot;
-	# a different/completed lesson or suspend clears it through the normal path.
 	var panel_was_presented: bool = str(prepared_snapshot.get("lesson_id", "")) == str(active_lesson.get("id", "")) \
 		and bool(prepared_snapshot.get("panel_was_presented", false))
 	active_context["reduce_motion"] = reduce_motion
@@ -732,11 +651,6 @@ func _render_active(play_motion: bool) -> void:
 	panel.size = bubble_rect.size
 	focus_layer.set_snapshot(prepared_snapshot)
 	focus_layer.visible = focus_visual_enabled
-	# A resumed timed lesson may intentionally start with its primary control
-	# absent while exposing setup actions such as Deal and Lookaway. Keep the
-	# written guidance visible until the voiced target genuinely exists; otherwise
-	# both the dialogue and panel are hidden and the player receives no recovery
-	# instruction at all.
 	var primary_anchor_found := bool(prepared_snapshot.get("anchor_found", false))
 	var dialogue_delivery := str(prepared_snapshot.get("delivery", "coach")) == "dialogue" \
 		and not _dialogue_acknowledged_instruction() \
@@ -797,9 +711,6 @@ func active_anchor_rect() -> Rect2:
 	return CoachViewModelScript._rect(prepared_snapshot.get("anchor_rect", {}))
 
 
-# Refreshes the live action map without re-evaluating lesson eligibility. Game
-# canvases discover their hit regions during draw, so the first boundary can
-# legitimately precede the buttons a resumed lesson needs for recovery.
 func update_active_anchor_context(anchor_rects: Dictionary, game_context: Dictionary = {}) -> bool:
 	if active_lesson.is_empty():
 		return false
@@ -810,9 +721,6 @@ func update_active_anchor_context(anchor_rects: Dictionary, game_context: Dictio
 	return true
 
 
-# Moves the active focus rectangle without re-evaluating tutorial state. Guided
-# bubbles also follow the live target because room selection can replace an
-# object's hit area with its inline action button after the lesson rendered.
 func update_active_anchor_rect(anchor_kind: String, anchor_id: String, next_rect: Rect2) -> bool:
 	if active_lesson.is_empty() or anchor_kind != active_anchor_kind() or anchor_id != active_anchor_id():
 		return false
@@ -897,13 +805,6 @@ func _queue_frontier_guardrail(context: Dictionary) -> void:
 		if CoachViewModelScript.trigger_matches(lesson, context, seen, tips_enabled):
 			_queue_lesson(lesson, context)
 			return
-		# A skipped pointer can satisfy dependency order without satisfying the
-		# gameplay outcome that unlocks the next lesson. While the player is
-		# already on that lesson's surface, wait for its authored predicates
-		# instead of fabricating the lesson (or a recovery step) early. A small
-		# number of timed lessons author an explicit same-surface resume path:
-		# they can restore their own setup actions after a save, reload, or an
-		# early round ending and remain active until the real completion occurs.
 		if _trigger_surface_matches(lesson, context):
 			if bool(lesson.get("resume_on_surface", false)):
 				_queue_lesson(lesson, context)
@@ -928,9 +829,6 @@ func _tutorial_frontier_ready(lesson: Dictionary, context: Dictionary) -> bool:
 	for dependency_id in JsonCoerceScript._unique_string_array(trigger.get("depends_on", [])):
 		if not bool(seen.get(dependency_id, false)):
 			return false
-	# Challenge and meta-session predicates select separate tutorial graphs. They
-	# are identities, not momentary gameplay state, and must never be recovered
-	# across the wrong run type.
 	for predicate_value in trigger.get("state_predicates", []):
 		var predicate := _dict(predicate_value)
 		var path := str(predicate.get("path", ""))

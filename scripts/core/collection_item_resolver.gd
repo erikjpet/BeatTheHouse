@@ -1,8 +1,6 @@
 class_name CollectionItemResolver
 extends RefCounted
 
-# Loads collection/item definitions and resolves their effects, presentation,
-# and validation through one cached, read-only catalog boundary.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -18,51 +16,18 @@ const ITEM_CLASS_COLLECTION := "collection"
 const ITEM_CLASS_PLAYERS_CARD := "players_card"
 const ITEM_CLASS_CHIP_STACK := "chip_stack"
 const ITEM_CLASS_KEEPSAKE := "run_keepsake"
-# A separate ID range lets a carried item retain its catalog identity across
-# saves, independently of catalog order and the sealed collection drop tables.
+# Reserved IDs keep instances stable across catalog edits.
 const KEEPSAKE_ID_BASE := 1000000000
 static var _keepsake_definitions: Dictionary = {}
 const TIERS := ["blue", "purple", "pink", "red", "gold"]
-const TIER_COUNTS := {
-	"blue": 4,
-	"purple": 4,
-	"pink": 3,
-	"red": 2,
-	"gold": 1,
-}
-const KNOWN_EFFECT_KEYS := [
-	"baseline_luck_delta",
-	"win_chance",
-	"win_bonus",
-	"legal_win_chance",
-	"loss_reduction",
-	"cheat_suspicion_delta",
-	"travel_option_bonus",
-	"travel_scouting_level",
-	"debt_grace_turns",
-	"debt_default_heat_delta",
-	"blackjack_peek_heat_delta",
-	"blackjack_peek_loss_reduction",
-	"baccarat_edge_sort_memory_tolerance",
-	"slot_nudge_perfect_msec_bonus",
-	"slot_cold_quarter_heat_reduction",
-	"video_poker_holdout_heat_delta",
-	"video_poker_holdout_perfect_msec",
-	"slot_split_reel_note_perfect_msec_bonus",
-	"roulette_past_post_base_heat",
-	"blackjack_failed_peek_heat_absorb",
-]
 const DEFINITION_CACHE_MAX_ENTRIES := 2
 
-static var _definition_parse_count := 0
 
 var _definitions_ready := false
 var _root: Dictionary = {}
 var _collections: Array = []
-var _special_items: Array = []
 var _items_by_itemdef_id: Dictionary = {}
 var _bags_by_itemdef_id: Dictionary = {}
-var _validation_errors: Array[String] = []
 
 
 func load_definitions() -> void:
@@ -75,29 +40,23 @@ func load_definitions() -> void:
 
 
 func _load_definition_bundle(_path: String) -> Dictionary:
-	_definition_parse_count += 1
 	_definitions_ready = true
 	_root = {}
 	_collections = []
-	_special_items = []
 	_items_by_itemdef_id = {}
 	_bags_by_itemdef_id = {}
-	_validation_errors = []
 	if not FileAccess.file_exists(COLLECTIONS_PATH):
-		_validation_errors.append("Missing collection schema: %s" % COLLECTIONS_PATH)
 		return _definition_bundle()
 	var text := FileAccess.get_file_as_string(COLLECTIONS_PATH)
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) == TYPE_ARRAY:
 		var entries: Array = parsed
 		if entries.is_empty():
-			_validation_errors.append("Collection schema bundle is empty.")
 			return _definition_bundle()
 		_root = JsonCoerceScript._copy_dict(entries[0])
 	elif typeof(parsed) == TYPE_DICTIONARY:
 		_root = JsonCoerceScript._copy_dict(parsed)
 	else:
-		_validation_errors.append("Collection schema root must be an object or single-object array.")
 		return _definition_bundle()
 	_index_definitions()
 	return _definition_bundle()
@@ -107,10 +66,8 @@ func _definition_bundle() -> Dictionary:
 	return {
 		"root": _root.duplicate(true),
 		"collections": _collections.duplicate(true),
-		"special_items": _special_items.duplicate(true),
 		"items_by_itemdef_id": _items_by_itemdef_id.duplicate(true),
 		"bags_by_itemdef_id": _bags_by_itemdef_id.duplicate(true),
-		"validation_errors": _validation_errors.duplicate(),
 	}
 
 
@@ -119,29 +76,8 @@ func _apply_definition_bundle(value: Variant) -> void:
 	_definitions_ready = true
 	_root = (bundle.get("root", {}) as Dictionary).duplicate(true)
 	_collections = (bundle.get("collections", []) as Array).duplicate(true)
-	_special_items = (bundle.get("special_items", []) as Array).duplicate(true)
 	_items_by_itemdef_id = (bundle.get("items_by_itemdef_id", {}) as Dictionary).duplicate(true)
 	_bags_by_itemdef_id = (bundle.get("bags_by_itemdef_id", {}) as Dictionary).duplicate(true)
-	_validation_errors.clear()
-	for error_value in bundle.get("validation_errors", []):
-		_validation_errors.append(str(error_value))
-
-
-static func debug_clear_definition_cache() -> void:
-	StaticDataCacheScript.erase(COLLECTIONS_PATH)
-	_definition_parse_count = 0
-
-
-static func debug_definition_parse_count() -> int:
-	return _definition_parse_count
-
-
-func validate_definitions() -> Array[String]:
-	_ensure_loaded()
-	var errors: Array[String] = []
-	for error in _validation_errors:
-		errors.append(error)
-	return errors
 
 
 func collections() -> Array:
@@ -157,17 +93,11 @@ func item_definitions() -> Array:
 	return items
 
 
-func special_item_definitions() -> Array:
-	_ensure_loaded()
-	return _special_items.duplicate(true)
-
-
 static func keepsake_itemdef_id(item_id: String) -> int:
 	return KEEPSAKE_ID_BASE + item_id.sha256_text().left(7).hex_to_int()
 
 
 static func can_keep_run_item(item: Dictionary) -> bool:
-	# These counters represent a live job, bet or ticket wallet.
 	return not item.is_empty() and item.get("class", "") != "ticket pile" and item.get("id", "") not in ["crew_package", "numbers_slips"]
 
 
@@ -245,8 +175,6 @@ func prestige_config() -> Dictionary:
 
 
 func players_card_help() -> Dictionary:
-	# Prestige is granted at run start, outside the ordinary scaled item effects.
-	# Both inventory presentations must describe that same authored configuration.
 	var prestige := prestige_config()
 	var lines: Array = [
 		"First Grand Casino entry: Heat %d (minimum 0)." % mini(0, int(prestige.get("recognition_heat_delta", -10))),
@@ -318,24 +246,6 @@ func roll_instance(itemdef_id: int, rng_seed: String) -> Dictionary:
 	})
 
 
-func apply_usage_decay(instance: Dictionary, rng_seed: String) -> Dictionary:
-	_ensure_loaded()
-	var next := normalize_instance_for_definition(instance)
-	var itemdef_id := int(next.get("itemdef_id", -1))
-	var definition := item_definition(itemdef_id)
-	if definition.is_empty():
-		return next
-	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) != ITEM_CLASS_COLLECTION:
-		return next
-	var usage_binding := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("float_bindings", {})).get("usage", {}))
-	var decay_min := maxf(0.0, float(usage_binding.get("decay_min", 0.02)))
-	var decay_max := maxf(decay_min, float(usage_binding.get("decay_max", decay_min)))
-	var decay := lerpf(decay_min, decay_max, _unit_float("%s|%d" % [rng_seed, itemdef_id], "usage_decay"))
-	var current_usage := clampf(float(next.get("usage", 0.0)), 0.0, 1.0)
-	next["usage"] = 0.0 if current_usage <= decay else clampf(current_usage - decay, 0.0, 1.0)
-	return next
-
-
 func resolved_effect(definition: Dictionary, instance: Dictionary) -> Dictionary:
 	_ensure_loaded()
 	if definition.is_empty():
@@ -365,8 +275,7 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 	if item_class == ITEM_CLASS_CHIP_STACK:
 		display_name = "%s ×%d" % [str(definition.get("display_name", "Grand Casino Chips")), maxi(0, int(normalized.get("stack_amount", 0)))]
 	elif item_class == ITEM_CLASS_PLAYERS_CARD:
-		# The definition is the single collectible card template. The casino tier
-		# belongs to the minted instance, so Bronze must not present as template Gold.
+		# The instance owns the casino tier.
 		var earned_tier := str(instance_data.get("tier_reached", "")).strip_edges().to_lower()
 		if earned_tier in ["bronze", "silver", "gold"]:
 			presentation_tier = earned_tier
@@ -502,21 +411,12 @@ func _ensure_loaded() -> void:
 
 
 func _index_definitions() -> void:
-	if int(_root.get("schema_version", 0)) != SCHEMA_VERSION:
-		_validation_errors.append("Collection schema_version must be %d." % SCHEMA_VERSION)
-	if not bool(_root.get("draft", false)):
-		_validation_errors.append("Collection schema must carry draft=true for P0 owner review.")
-	var bundle_collections := JsonCoerceScript._copy_array(_root.get("collections", []))
-	if bundle_collections.size() != 2:
-		_validation_errors.append("Collection schema must define exactly 2 launch collections.")
 	var used_itemdef_ids := {}
-	for collection_value in bundle_collections:
+	for collection_value in JsonCoerceScript._copy_array(_root.get("collections", [])):
 		var collection := JsonCoerceScript._copy_dict(collection_value)
 		var collection_id := str(collection.get("id", "")).strip_edges()
-		if collection_id.is_empty():
-			_validation_errors.append("Collection is missing id.")
-			continue
-		_index_collection(collection, collection_id, used_itemdef_ids)
+		if not collection_id.is_empty():
+			_index_collection(collection, collection_id, used_itemdef_ids)
 	_index_special_items(JsonCoerceScript._copy_array(_root.get("special_items", [])), used_itemdef_ids)
 
 
@@ -526,111 +426,34 @@ func _index_special_items(items: Array, used_itemdef_ids: Dictionary) -> void:
 		var item_id := str(item.get("id", "")).strip_edges()
 		var itemdef_id := int(item.get("itemdef_id", -1))
 		var item_class := str(item.get("item_class", "")).strip_edges().to_lower()
-		if item_id.is_empty():
-			_validation_errors.append("Special collection item is missing id.")
+		if item_id.is_empty() or itemdef_id <= 0 or used_itemdef_ids.has(itemdef_id):
 			continue
-		if itemdef_id <= 0:
-			_validation_errors.append("Special item %s is missing a positive itemdef_id." % item_id)
+		if item_class not in [ITEM_CLASS_PLAYERS_CARD, ITEM_CLASS_CHIP_STACK]:
 			continue
-		if used_itemdef_ids.has(itemdef_id):
-			_validation_errors.append("Duplicate itemdef_id %d." % itemdef_id)
-			continue
-		if not [ITEM_CLASS_PLAYERS_CARD, ITEM_CLASS_CHIP_STACK].has(item_class):
-			_validation_errors.append("Special item %s has unknown item_class '%s'." % [item_id, item_class])
-			continue
-		if item_class == ITEM_CLASS_PLAYERS_CARD:
-			var durability := JsonCoerceScript._copy_dict(item.get("durability_policy", {}))
-			var condition := float(durability.get("condition", -1.0))
-			if condition <= 0.0 or condition > 0.10:
-				_validation_errors.append("Players Card %s must pin condition inside the critical band (0, 0.10]." % item_id)
-			if bool(durability.get("normal_decay", true)) or bool(durability.get("repairable", true)) or not bool(durability.get("destroy_on_carried_failure", false)):
-				_validation_errors.append("Players Card %s has an invalid fragility policy." % item_id)
-		elif bool(item.get("loadout_eligible", true)):
-			_validation_errors.append("Chip stack %s must remain meta-only." % item_id)
-		else:
-			var sale_policy := JsonCoerceScript._copy_dict(item.get("sale_policy", {}))
-			var gold_rate := float(sale_policy.get("gold_rate", -1.0))
-			if str(sale_policy.get("kind", "")) != "face_value_rate" or gold_rate <= 0.0 or gold_rate > 1.0:
-				_validation_errors.append("Chip stack %s has an invalid fenced sale policy." % item_id)
 		used_itemdef_ids[itemdef_id] = true
 		item["item_class"] = item_class
-		_special_items.append(item)
 		_items_by_itemdef_id[itemdef_id] = item
 
 
 func _index_collection(collection: Dictionary, collection_id: String, used_itemdef_ids: Dictionary) -> void:
-	var items := JsonCoerceScript._copy_array(collection.get("items", []))
-	var bag_defs := JsonCoerceScript._copy_array(collection.get("bag_defs", []))
-	var tier_counts := {}
-	var bag_tiers := {}
-	for tier in TIERS:
-		tier_counts[tier] = 0
-	for bag_value in bag_defs:
+	for bag_value in JsonCoerceScript._copy_array(collection.get("bag_defs", [])):
 		var bag := JsonCoerceScript._copy_dict(bag_value)
-		var bag_tier := str(bag.get("tier", "")).strip_edges()
 		var bag_itemdef_id := int(bag.get("itemdef_id", -1))
-		if not TIERS.has(bag_tier):
-			_validation_errors.append("Bag %s has invalid tier '%s'." % [str(bag.get("id", "")), bag_tier])
-		if bag_itemdef_id <= 0:
-			_validation_errors.append("Bag %s is missing a positive itemdef_id." % str(bag.get("id", "")))
-		elif used_itemdef_ids.has(bag_itemdef_id):
-			_validation_errors.append("Duplicate itemdef_id %d." % bag_itemdef_id)
-		else:
-			used_itemdef_ids[bag_itemdef_id] = true
-			bag["collection_id"] = collection_id
-			_bags_by_itemdef_id[bag_itemdef_id] = bag
-		bag_tiers[bag_tier] = true
-	for tier in TIERS:
-		if not bag_tiers.has(tier):
-			_validation_errors.append("Collection %s is missing a %s bag definition." % [collection_id, tier])
-	for item_value in items:
+		if bag_itemdef_id <= 0 or used_itemdef_ids.has(bag_itemdef_id):
+			continue
+		used_itemdef_ids[bag_itemdef_id] = true
+		bag["collection_id"] = collection_id
+		_bags_by_itemdef_id[bag_itemdef_id] = bag
+	for item_value in JsonCoerceScript._copy_array(collection.get("items", [])):
 		var item := JsonCoerceScript._copy_dict(item_value)
 		var item_tier := str(item.get("tier", "")).strip_edges()
 		var itemdef_id := int(item.get("itemdef_id", -1))
-		if not TIERS.has(item_tier):
-			_validation_errors.append("Item %s has invalid tier '%s'." % [str(item.get("id", "")), item_tier])
+		if not TIERS.has(item_tier) or itemdef_id <= 0 or used_itemdef_ids.has(itemdef_id):
 			continue
-		tier_counts[item_tier] = int(tier_counts.get(item_tier, 0)) + 1
-		if itemdef_id <= 0:
-			_validation_errors.append("Item %s is missing a positive itemdef_id." % str(item.get("id", "")))
-		elif used_itemdef_ids.has(itemdef_id):
-			_validation_errors.append("Duplicate itemdef_id %d." % itemdef_id)
-		else:
-			used_itemdef_ids[itemdef_id] = true
-			item["collection_id"] = collection_id
-			_items_by_itemdef_id[itemdef_id] = item
-		_validate_item_bindings(collection_id, item)
-	for tier in TIERS:
-		var expected := int(TIER_COUNTS.get(tier, 0))
-		var actual := int(tier_counts.get(tier, 0))
-		if actual != expected:
-			_validation_errors.append("Collection %s tier %s count was %d, expected %d." % [collection_id, tier, actual, expected])
+		used_itemdef_ids[itemdef_id] = true
+		item["collection_id"] = collection_id
+		_items_by_itemdef_id[itemdef_id] = item
 	_collections.append(collection)
-
-
-func _validate_item_bindings(collection_id: String, item: Dictionary) -> void:
-	var item_id := str(item.get("id", ""))
-	var effect := JsonCoerceScript._copy_dict(item.get("base_effect", {}))
-	for effect_key in effect.keys():
-		if not KNOWN_EFFECT_KEYS.has(str(effect_key)):
-			_validation_errors.append("Collection %s item %s has unknown base effect key %s." % [collection_id, item_id, str(effect_key)])
-	var bindings := JsonCoerceScript._copy_dict(item.get("float_bindings", {}))
-	for float_key in FLOAT_KEYS:
-		if not bindings.has(float_key):
-			_validation_errors.append("Collection %s item %s is missing %s binding." % [collection_id, item_id, str(float_key)])
-	var potency := JsonCoerceScript._copy_dict(bindings.get("potency", {}))
-	var potency_key := str(potency.get("effect_key", ""))
-	if potency_key.is_empty() or not KNOWN_EFFECT_KEYS.has(potency_key):
-		_validation_errors.append("Collection %s item %s has unknown potency effect key %s." % [collection_id, item_id, potency_key])
-	var resonance := JsonCoerceScript._copy_dict(bindings.get("resonance", {}))
-	var resonance_key := str(resonance.get("effect_key", ""))
-	if resonance_key.is_empty() or not KNOWN_EFFECT_KEYS.has(resonance_key):
-		_validation_errors.append("Collection %s item %s has unknown resonance effect key %s." % [collection_id, item_id, resonance_key])
-	var usage := JsonCoerceScript._copy_dict(bindings.get("usage", {}))
-	var decay_min := float(usage.get("decay_min", -1.0))
-	var decay_max := float(usage.get("decay_max", -1.0))
-	if decay_min < 0.0 or decay_max < decay_min:
-		_validation_errors.append("Collection %s item %s has invalid usage decay range." % [collection_id, item_id])
 
 
 func _scaled_effect(definition: Dictionary, instance: Dictionary) -> Dictionary:

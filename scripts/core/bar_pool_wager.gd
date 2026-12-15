@@ -1,5 +1,4 @@
 extends RefCounted
-## A visiting regular offers heads-up racks. Both players put up the agreed stake.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const RECORD := "bar_pool_cash_match"

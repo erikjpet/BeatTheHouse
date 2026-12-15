@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Animated collection-bag opening surface. It owns reel timing and responsive
-# rendering while reward creation remains outside the UI.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -27,7 +25,6 @@ var _reduced_motion := false
 var _panel_rect := Rect2()
 var _reel_rect := Rect2()
 var _showcase_rect := Rect2()
-var _landing_rect := Rect2()
 var _button: Button
 
 
@@ -66,10 +63,6 @@ func close() -> void:
 	queue_redraw()
 
 
-func is_open() -> bool:
-	return visible
-
-
 func set_small_screen_mode(enabled: bool) -> void:
 	_small_screen_mode = enabled
 	_position_button()
@@ -88,27 +81,6 @@ func finish_spin() -> void:
 	set_process(false)
 	_update_button()
 	queue_redraw()
-
-
-func layout_snapshot() -> Dictionary:
-	return {
-		"visible": visible,
-		"component": str(_model.get("component", "")),
-		"committed_instance_id": int(_model.get("committed_instance_id", 0)),
-		"committed_itemdef_id": int(_model.get("committed_itemdef_id", -1)),
-		"landing_itemdef_id": int(JsonCoerceScript._copy_dict(_model.get("committed_item", {})).get("itemdef_id", -1)),
-		"landing_index": int(_model.get("landing_index", 0)),
-		"sequence_count": _sequence.size(),
-		"contents_count": _contents.size(),
-		"spin_complete": _spin_complete,
-		"reduce_motion": _reduced_motion,
-		"small_screen_mode": _small_screen_mode,
-		"panel_rect": _panel_rect,
-		"reel_rect": _reel_rect,
-		"showcase_rect": _showcase_rect,
-		"landing_rect": _landing_rect,
-		"marker_x": _reel_rect.get_center().x,
-	}
 
 
 func _build() -> void:
@@ -169,8 +141,6 @@ func _draw_reel() -> void:
 			continue
 		var rect := Rect2(Vector2(x, _reel_rect.position.y + 18.0), Vector2(card_width, _reel_rect.size.y - 36.0))
 		_draw_item_card(_sequence[index] as Dictionary, rect, bool((_sequence[index] as Dictionary).get("landing", false)) and _spin_complete)
-		if index == landing_index:
-			_landing_rect = rect
 	var marker_x := _reel_rect.get_center().x
 	draw_line(Vector2(marker_x, _reel_rect.position.y - 9.0), Vector2(marker_x, _reel_rect.end.y + 9.0), VisualStyle.color("yellow", VisualStyle.YELLOW), 3.0)
 	draw_polygon([

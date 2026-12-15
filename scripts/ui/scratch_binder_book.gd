@@ -96,20 +96,15 @@ func _set_open(value: float) -> void:
 	sheet_width = cos(sheet_angle)*extent.x
 	hinge = Vector2((size.x-extent.x)*0.5,23.0+(1.0-value)*6.0)
 	if not single_page:
-		# Centre the projected book as its silhouette grows instead of
-		# sliding a fully swung cover off the desk.
 		var left_extent := clampf(maxf(-cover_width,-sheet_width),0,extent.x)
 		hinge.x += left_extent*0.5
 	if single_page:
-		# The facing leaf folds behind the spine in the compact view.
 		cover_width = maxf(cover_width,-9.0)
 		sheet_width = maxf(sheet_width,-6.0)
 	cover_raise = sin(cover_angle)*minf(20.0,extent.y*0.065)
 	var sheet_raise := sin(sheet_angle)*minf(18.0,extent.y*0.055)
 	fixed_page.position = hinge
 	board.position = hinge
-	# The cover is above the sheets when facing up. Its liner goes behind
-	# them once it crosses the spine. The silhouette is edge-on at the swap.
 	board.z_index = 12 if cover_width >= 0 else 2
 	var span := maxf(absf(sheet_width),EDGE_ON)
 	var tilt := sheet_raise/extent.x if sheet_width < 0 else -sheet_raise/extent.x
@@ -199,7 +194,6 @@ func _draw_cover() -> void:
 
 
 func _draw_cover_label(center: Vector2) -> void:
-	# Keep the stamping on the same plane as the cloth as it turns.
 	board.draw_set_transform_matrix(Transform2D(
 		Vector2(cover_width/extent.x,-cover_raise/extent.x),Vector2.DOWN,center))
 	var ink := Color("#e9cf91")

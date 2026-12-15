@@ -1,5 +1,4 @@
 extends RefCounted
-## Bar 8-ball. The open table stays open on the break, and any pocket counts.
 
 enum Side { PLAYER, HOUSE }
 enum Group { OPEN, SOLIDS, STRIPES, EIGHT }
@@ -59,7 +58,6 @@ func legal_target(ball: int, target: int) -> bool:
 	return (target == Group.OPEN and (on_break or ball != 8)) or group_of(ball) == target
 
 
-# Returns whether the 8-ball should be respotted after the break.
 func settle(target: int, first_hit: int, pots: Array[int], rails_after_contact: int,
 		object_rails: int, scratch: bool) -> bool:
 	var object_pots: Array[int] = []

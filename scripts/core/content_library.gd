@@ -4,9 +4,6 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
-# Loads, validates, indexes, and exposes the immutable JSON content catalog.
-# Start-menu loading is intentionally partial; the first run/load boundary fills
-# the complete game, world, scenario, audio, tutorial, and collection catalog.
 
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
@@ -51,8 +48,6 @@ const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective"
 static var _music_wav_info_cache: Dictionary = {}
 static var _music_wav_info_cache_order: Array[String] = []
 static var _music_web_adpcm_info_cache: Dictionary = {}
-static var _music_wav_info_cache_hits := 0
-static var _music_wav_info_cache_misses := 0
 static var _validated_load_cache: Dictionary = {}
 static var _validated_load_cache_order: Array[String] = []
 const VALIDATED_LOAD_CACHE_MAX_ENTRIES := 2
@@ -90,7 +85,6 @@ var _table_approach_game_targets: Dictionary = {}
 var _table_approach_has_wildcard := false
 var _trigger_event_indexed_events: Array = []
 var _trigger_event_index_full_pack_scan_count := 0
-var _content_index_generation := 0
 var _load_timing: Dictionary = {}
 var _load_pack_timings: Array = []
 var _validated_scenario_definition_cache: Dictionary = {}
@@ -98,38 +92,6 @@ var _runtime_validated_scenario_definition_cache: Dictionary = {}
 var _fully_loaded := false
 
 
-# Returns the active README pack paths required by the foundation path.
-static func required_pack_paths() -> Dictionary:
-	return {
-		"environment_archetypes": ENVIRONMENT_ARCHETYPES_PATH,
-		"environment_scenarios": ENVIRONMENT_SCENARIOS_PATH,
-		"environment_scenario_sequences": ENVIRONMENT_SCENARIO_SEQUENCES_PATH,
-		"games": GAMES_PATH,
-		"scratch_ticket_types": SCRATCH_TICKETS_PATH,
-		"items": ITEMS_PATH,
-		"content_groups": CONTENT_GROUPS_PATH,
-		"events": EVENTS_PATH,
-		"dialogues": DIALOGUES_PATH,
-		"characters": CHARACTERS_PATH,
-		"character_pools": CHARACTER_POOLS_PATH,
-		"tutorial_lessons": TUTORIAL_LESSONS_PATH,
-		"town_conditions": TOWN_CONDITIONS_PATH,
-		"character_chains": CHARACTER_CHAINS_PATH,
-	}
-
-
-# Returns future README pack paths that are known but optional until needed.
-static func future_pack_paths() -> Dictionary:
-	return {
-		"challenges": CHALLENGES_PATH,
-		"lenders": LENDERS_PATH,
-		"services": SERVICES_PATH,
-		"travel_routes": TRAVEL_ROUTES_PATH,
-		"music_tracks": MUSIC_MANIFEST_PATH,
-	}
-
-
-# Loads the active packs and any future packs that already exist.
 func load(run_validation: bool = true) -> Dictionary:
 	var load_started_usec := Time.get_ticks_usec()
 	_validated_scenario_definition_cache.clear()
@@ -174,8 +136,6 @@ func load(run_validation: bool = true) -> Dictionary:
 	else:
 		validation_errors = _load_errors.duplicate(true)
 		validation_warnings = []
-		# Authenticate authored overlays once against the accepted package
-		# catalog. A room visit uses the resulting exact library-owned definition.
 		var overlays: Dictionary = scenario_sequence_catalog.get("overlays", {})
 		for pool in environment_scenarios.values():
 			if not pool is Array:
@@ -217,9 +177,7 @@ func load(run_validation: bool = true) -> Dictionary:
 	}
 
 
-# The start screen consumes only room art, pack choices and challenge metadata. Keeping the
-# run-only packs out of the cold boot makes the first interactive screen honest
-# and fast; the complete library is loaded at the first run/load boundary.
+# Defer the full catalog until New Run or Continue.
 func load_start_menu() -> Dictionary:
 	if _fully_loaded:
 		return {"environment_archetypes": environment_archetypes, "content_groups": content_groups, "challenges": challenges}
@@ -248,8 +206,6 @@ func load_start_menu() -> Dictionary:
 	return {"environment_archetypes": environment_archetypes, "content_groups": content_groups, "challenges": challenges}
 
 
-# The timetable needs authored names and floor IDs. Sequence overlays and the
-# other gameplay packs are resolved by the normal room-entry path on boarding.
 func environment_test_scenario_catalog() -> Dictionary:
 	if _fully_loaded or not environment_scenarios.is_empty():
 		return environment_scenarios
@@ -348,8 +304,6 @@ func validate() -> Array:
 	validation_complete = true
 	events = _normalize_event_definitions(events)
 	dialogues = _normalize_dialogue_definitions(dialogues)
-	# Validation replaces normalized content arrays. Publish that mutation through
-	# the supported index boundary before any validator or fixture reads content.
 	rebuild_content_indexes()
 	validation_errors = _load_errors.duplicate(true)
 	validation_warnings = []
@@ -507,8 +461,7 @@ func validate() -> Array:
 	_validate_character_chain_definitions()
 	_validate_environment_references()
 	_validate_scenario_definitions()
-	# Validation can normalize or reject definitions. Do not retain any canonical
-	# overlay assembled while validation was still in progress.
+	# Do not retain any canonical overlay assembled while validation was still in progress.
 	_validated_scenario_definition_cache.clear()
 	return validation_errors.duplicate(true)
 
@@ -762,7 +715,6 @@ static func _validate_nonnegative_range(label: String, value: Variant, maximum: 
 		errors.append("%s must be an ordered non-negative [min, max] range." % label)
 
 
-# Returns archetypes available at the requested progression tier.
 func archetypes_for(tier: int) -> Array:
 	var candidates: Array = []
 	for archetype in environment_archetypes:
@@ -771,7 +723,6 @@ func archetypes_for(tier: int) -> Array:
 	return candidates
 
 
-# Finds an environment archetype definition by id.
 func environment_archetype(archetype_id: String) -> Dictionary:
 	if archetype_by_id.size() != environment_archetypes.size() or not archetype_by_id.has(archetype_id):
 		archetype_by_id = _index_by_id(environment_archetypes)
@@ -779,7 +730,6 @@ func environment_archetype(archetype_id: String) -> Dictionary:
 	return archetype_by_id.get(archetype_id, {})
 
 
-# Returns scenario definitions for an archetype in authored order.
 func scenarios_for_archetype(archetype_id: String) -> Array:
 	var value: Variant = environment_scenarios.get(archetype_id, [])
 	var result: Array = []
@@ -791,9 +741,7 @@ func scenarios_for_archetype(archetype_id: String) -> Array:
 	return result
 
 
-# Internal generation view. Validated production definitions are immutable; the
-# selector duplicates only the chosen result instead of rebuilding every overlay
-# in the pool for every reachability probe or destination visit.
+# Generation borrows immutable definitions and copies only the selected overlay.
 func _scenarios_for_archetype_readonly(archetype_id: String) -> Array:
 	var value: Variant = environment_scenarios.get(archetype_id, [])
 	var result: Array = []
@@ -804,10 +752,7 @@ func _scenarios_for_archetype_readonly(archetype_id: String) -> Array:
 			if validation_complete and validation_errors.is_empty():
 				result.append(_canonical_runtime_scenario_definition(definition_value as Dictionary))
 			else:
-				# Selection consumes immutable identity/weight metadata. Exact semantic
-				# validation and sequence-overlay expansion belong to the one definition
-				# that is actually installed. The legacy fields retained here also carry
-				# the node-scoped hook/security facts queried before a room is visited.
+				# Preserve pre-visit security and hook metadata.
 				result.append(definition_value as Dictionary)
 	return result
 
@@ -820,7 +765,6 @@ func _runtime_scenario_definition_unvalidated(definition: Dictionary) -> Diction
 	return ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
 
 
-# Finds one scenario definition without regenerating any environment state.
 func scenario(scenario_id: String) -> Dictionary:
 	var wanted := scenario_id.strip_edges()
 	if wanted.is_empty():
@@ -861,17 +805,10 @@ func _canonical_runtime_scenario_definition(definition: Dictionary) -> Dictionar
 	if not validation_complete and not scenario_id.is_empty() and _runtime_validated_scenario_definition_cache.has(scenario_id):
 		return _runtime_validated_scenario_definition_cache.get(scenario_id, {})
 	var result := ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
-	# Every scenario selected from this library has already been resolved against
-	# this exact loaded package catalog. Preserve that receipt for legacy scenarios
-	# with no sequence overlay too, so RunState does not lazily load and validate a
-	# second global copy of every sequence package merely to prove an empty lookup.
+	# Cache authenticated misses for legacy scenarios.
 	if bool(scenario_sequence_catalog.get("ok", false)):
 		result[ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER] = true
-	# The package loader has already fail-closed rejected malformed, duplicate, or
-	# unregistered packages. The exhaustive semantic/layout audit belongs to the
-	# content/CI gate: repeating it in an exported build blocked Play and the first
-	# room transition for seconds. At runtime, authorize only an exact overlay from
-	# that accepted catalog, then cache the receipt for this loaded pack.
+	# Exhaustive layout validation belongs to the content gate.
 	if ScenarioSequenceSchemaScript.is_sequence(result) and not validation_complete:
 		var runtime_errors := _runtime_scenario_sequence_authorization_errors(result)
 		if runtime_errors.is_empty():
@@ -927,12 +864,10 @@ static func _without_sequence_overlay(definition: Dictionary) -> Dictionary:
 	return result
 
 
-# Finds a game definition by id.
 func game(game_id: String) -> Dictionary:
 	return _lookup("games", games, game_id)
 
 
-# Finds an item definition by id.
 func item(item_id: String) -> Dictionary:
 	return _lookup("items", items, item_id)
 
@@ -945,12 +880,10 @@ static func item_sale_price(item_definition: Dictionary) -> int:
 	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
 
 
-# Finds a run content group definition by id.
 func content_group(group_id: String) -> Dictionary:
 	return _lookup("content_groups", content_groups, group_id)
 
 
-# Returns the content groups enabled by default for a normal run.
 func default_content_group_ids() -> Array:
 	var result: Array = []
 	for group_value in content_groups:
@@ -965,7 +898,6 @@ func default_content_group_ids() -> Array:
 	return result
 
 
-# Normalizes player-selected group ids while preserving content pack order.
 func normalize_content_group_ids(value: Variant) -> Array:
 	var requested := _string_set(value)
 	var result: Array = []
@@ -978,7 +910,6 @@ func normalize_content_group_ids(value: Variant) -> Array:
 	return result
 
 
-# Reads selected content groups from a RunState challenge config.
 func enabled_content_group_ids(challenge_config: Dictionary = {}) -> Array:
 	var modifiers := _as_dict(challenge_config.get("modifiers", {}))
 	var has_selection := modifiers.has("content_groups") or challenge_config.has("content_groups")
@@ -988,7 +919,6 @@ func enabled_content_group_ids(challenge_config: Dictionary = {}) -> Array:
 	return normalize_content_group_ids(selected_value)
 
 
-# Builds UI-ready group options without hardcoding ids in FoundationMain.
 func content_group_options(selected_group_ids: Array = []) -> Array:
 	var selected := _string_set(selected_group_ids)
 	var result: Array = []
@@ -1011,17 +941,10 @@ func content_group_options(selected_group_ids: Array = []) -> Array:
 	return result
 
 
-# Returns true if a game definition belongs to at least one enabled group.
-func game_enabled_for_challenge(game_id: String, challenge_config: Dictionary = {}) -> bool:
-	return _definition_enabled_for_groups(game(game_id), enabled_content_group_ids(challenge_config))
-
-
-# Returns true if an item definition belongs to at least one enabled group.
 func item_enabled_for_challenge(item_id: String, challenge_config: Dictionary = {}) -> bool:
 	return _definition_enabled_for_groups(item(item_id), enabled_content_group_ids(challenge_config))
 
 
-# Filters a list of game ids against run content groups.
 func filter_game_ids_for_challenge(ids: Variant, challenge_config: Dictionary = {}) -> Array:
 	var enabled := enabled_content_group_ids(challenge_config)
 	var result: Array = []
@@ -1031,7 +954,6 @@ func filter_game_ids_for_challenge(ids: Variant, challenge_config: Dictionary = 
 	return result
 
 
-# Filters a list of item ids against run content groups.
 func filter_item_ids_for_challenge(ids: Variant, challenge_config: Dictionary = {}) -> Array:
 	var enabled := enabled_content_group_ids(challenge_config)
 	var result: Array = []
@@ -1041,9 +963,6 @@ func filter_item_ids_for_challenge(ids: Variant, challenge_config: Dictionary = 
 	return result
 
 
-# Builds the item pool used by generated shops. Authored archetype pools stay as
-# the front of the list, then enabled buyable content-group items fill in so new
-# modular item packs are reachable without hand-editing every shop archetype.
 func shop_item_pool_for_challenge(archetype_item_pool: Variant, challenge_config: Dictionary = {}) -> Array:
 	var result := filter_item_ids_for_challenge(archetype_item_pool, challenge_config)
 	if bool(_as_dict(challenge_config.get("modifiers", {})).get("tutorial_shop_item_pool_strict", false)):
@@ -1071,31 +990,24 @@ func shop_item_pool_for_challenge(archetype_item_pool: Variant, challenge_config
 	return result
 
 
-# Finds an event definition by id.
 func event(event_id: String) -> Dictionary:
 	return _lookup("events", events, event_id)
 
 
-# Returns whether authored talk cadence can target a game without walking the
-# event pack. Ordered candidate views preserve authored order and seeded rolls.
+# Returns whether authored talk cadence can target a game without walking the event pack.
 func has_table_approach_talk_event_for_game(game_id: String) -> bool:
 	_ensure_trigger_event_indexes()
 	var clean_id := game_id.strip_edges()
 	return not clean_id.is_empty() and (_table_approach_has_wildcard or bool(_table_approach_game_targets.get(clean_id, false)))
 
 
-# Immutable authored-order views used by action boundaries. Callers may iterate
-# these arrays but must never mutate them or their event definitions.
+# Callers may iterate these arrays but must never mutate them or their event definitions.
 func action_trigger_event_candidates_readonly() -> Array:
 	_ensure_trigger_event_indexes()
 	return _action_trigger_event_candidates
 
 
-# Returns a conservative authored-order view for one automatic event boundary.
-# An empty result proves that EventModule cannot accept any action-trigger
-# definition for these immutable context/environment facts. A non-empty result
-# is intentionally only a shortlist: live run conditions, cadence, and RNG stay
-# owned by the existing synchronous EventModule path.
+# The shortlist leaves live conditions and RNG to EventModule.
 func action_trigger_event_candidates_for_context_readonly(source: String, context: Dictionary, environment: Dictionary) -> Array:
 	_ensure_trigger_event_indexes()
 	var trigger_signal := str(context.get("trigger", context.get("type", "")))
@@ -1124,32 +1036,26 @@ func table_approach_talk_event_candidates_readonly() -> Array:
 	return _table_approach_talk_event_candidates
 
 
-# Finds a dialogue definition by id.
 func dialogue(dialogue_id: String) -> Dictionary:
 	return _lookup("dialogues", dialogues, dialogue_id)
 
 
-# Finds an authored reusable character identity.
 func character(character_id: String) -> Dictionary:
 	return _lookup("characters", characters, character_id)
 
 
-# Finds a pool used to assemble a deterministic encounter cast.
 func character_pool(pool_id: String) -> Dictionary:
 	return _lookup("character_pools", character_pools, pool_id)
 
 
-# Finds one data-driven tutorial or coach-tip lesson by stable id.
 func tutorial_lesson(lesson_id: String) -> Dictionary:
 	return _lookup("tutorial_lessons", tutorial_lessons, lesson_id)
 
 
-# Finds a challenge definition by id.
 func challenge(challenge_id: String) -> Dictionary:
 	return _lookup("challenges", challenges, challenge_id)
 
 
-# Builds UI-ready challenge options without hardcoding ids in FoundationMain.
 func challenge_options(selected_challenge_id: String = "") -> Array:
 	var result: Array = []
 	for challenge_value in challenges:
@@ -1170,7 +1076,6 @@ func challenge_options(selected_challenge_id: String = "") -> Array:
 	return result
 
 
-# Converts a challenge definition into the RunState custom-challenge contract.
 func challenge_config_for(challenge_id: String, seed_text: String) -> Dictionary:
 	var challenge_def := challenge(challenge_id)
 	if challenge_def.is_empty():
@@ -1186,7 +1091,6 @@ func challenge_config_for(challenge_id: String, seed_text: String) -> Dictionary
 	return config
 
 
-# Applies challenge-scoped authored changes before an environment instance is generated.
 func environment_archetype_for_challenge(archetype: Dictionary, challenge_config: Dictionary) -> Dictionary:
 	if archetype.is_empty():
 		return {}
@@ -1196,9 +1100,6 @@ func environment_archetype_for_challenge(archetype: Dictionary, challenge_config
 	var override := _as_dict(overrides.get(archetype_id, {}))
 	if override.is_empty():
 		return archetype
-	# A layered tutorial names the floor that owns its required table. Applying
-	# that game's override to every flat floor puts Blackjack in the public Club,
-	# where it can consume the Numbers book's otherwise unused fixed slot.
 	var layer_id := str(archetype.get("current_layer_id", "")).strip_edges()
 	var target_layer := str(_as_dict(modifiers.get("environment_layer_overrides", {})).get(archetype_id, "")).strip_edges()
 	if not layer_id.is_empty() and not target_layer.is_empty() and layer_id != target_layer:
@@ -1208,23 +1109,19 @@ func environment_archetype_for_challenge(archetype: Dictionary, challenge_config
 	return JsonCoerceScript.merge_dicts(archetype, override)
 
 
-# Finds a lender definition by id.
 func lender(lender_id: String) -> Dictionary:
 	return _lookup("lenders", lenders, lender_id)
 
 
-# Finds a service definition by id.
 func service(service_id: String) -> Dictionary:
 	return _lookup("services", services, service_id)
 
 
-# Finds a travel route definition by id.
 func route(route_id: String) -> Dictionary:
 	return _lookup("travel_routes", travel_routes, route_id)
 
 
-# Pure static authorization catalog for a sequence definition. Consumers use
-# this instead of reproducing the effective-layer + legacy-mutation census.
+# Pure static authorization catalog for a sequence definition.
 func scenario_target_catalog(definition: Dictionary) -> Dictionary:
 	if definition.is_empty(): return {}
 	var archetype_id := str(definition.get("archetype_id", "")).strip_edges()
@@ -1288,45 +1185,8 @@ func scenario_target_catalog_messages(scenario_id: String, target_catalog: Dicti
 	return result
 
 
-# Finds an authored music track manifest entry by id.
 func music_track(track_id: String) -> Dictionary:
 	return _lookup("music_tracks", music_tracks, track_id)
-
-
-# Scans one delivery folder on demand for editor/import tooling. Runtime audio
-# consumes the manifest and does not call this in its frame loop.
-func music_delivery_index(track_id: String) -> Dictionary:
-	var track := music_track(track_id)
-	if track.is_empty():
-		return {"track_id": track_id, "valid": false, "entries": [], "errors": ["unknown music track %s" % track_id]}
-	var delivery := track.get("delivery", {}) as Dictionary if typeof(track.get("delivery", {})) == TYPE_DICTIONARY else {}
-	return MusicDeliveryIndexScript.scan_track_folder(
-		track_id,
-		str(delivery.get("environment", "")).strip_edges(),
-		MUSIC_ASSET_ROOT,
-		delivery.get("classification_aliases", {}) as Dictionary if typeof(delivery.get("classification_aliases", {})) == TYPE_DICTIONARY else {}
-	)
-
-
-static func inspect_music_wav(path: String) -> Dictionary:
-	return _wav_info(path)
-
-
-static func music_wav_info_cache_snapshot() -> Dictionary:
-	return {
-		"entries": _music_wav_info_cache.size(),
-		"hits": _music_wav_info_cache_hits,
-		"misses": _music_wav_info_cache_misses,
-		"max_entries": MUSIC_WAV_INFO_CACHE_MAX_ENTRIES,
-	}
-
-
-static func clear_music_wav_info_cache() -> void:
-	_music_wav_info_cache.clear()
-	_music_wav_info_cache_order.clear()
-	_music_web_adpcm_info_cache.clear()
-	_music_wav_info_cache_hits = 0
-	_music_wav_info_cache_misses = 0
 
 
 static func synchronized_wav_mismatches(reference: Dictionary, candidate: Dictionary) -> Array[String]:
@@ -1337,7 +1197,6 @@ static func synchronized_wav_mismatches(reference: Dictionary, candidate: Dictio
 	return mismatches
 
 
-# Reads one JSON array content pack from disk.
 func _load_array(path: String, required: bool) -> Array:
 	var started_usec := Time.get_ticks_usec()
 	if not FileAccess.file_exists(path):
@@ -1382,7 +1241,6 @@ func _load_array(path: String, required: bool) -> Array:
 	return parsed
 
 
-# Reads one JSON dictionary content pack from disk.
 func _load_dictionary(path: String, required: bool) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	if not FileAccess.file_exists(path):
@@ -1419,9 +1277,6 @@ static func _normalize_event_definition(event_def: Dictionary) -> Dictionary:
 	if not ["talk", "modal"].has(presentation):
 		presentation = "modal"
 	normalized["presentation"] = presentation
-	# A missing speaker is presentation fallback, not an authored requirement for
-	# a physical room actor. Preserve the historical default for every event that
-	# actually declared a speaker while marking synthesized speakers actor-free.
 	normalized["speaker"] = _normalize_event_speaker(normalized.get("speaker", {}), normalized.has("speaker"))
 	var trigger := _as_dict(normalized.get("trigger", {"type": "manual"}))
 	if trigger.is_empty():
@@ -1510,28 +1365,16 @@ static func _normalize_event_timing(value: Variant) -> Dictionary:
 	}
 
 
-# Supported invalidation boundary for tools and fixtures that edit public content
-# arrays after load. Production content is immutable between calls to load(); an
-# editor that mutates an Array or one of its nested definitions in place must call
-# this method once after the edit. Runtime action paths never rescan content.
+# Fixtures that mutate loaded arrays in place must rebuild content indexes.
 func rebuild_content_indexes() -> void:
 	_rebuild_indexes()
-	_content_index_generation += 1
 
 
-func content_index_generation() -> int:
-	return _content_index_generation
-
-
-# Test/diagnostic seam for proving that immutable runtime reads do not rebuild
-# or rescan the authored event pack. Each trigger-index rebuild is one full pass.
 func trigger_event_index_full_pack_scan_count() -> int:
 	return _trigger_event_index_full_pack_scan_count
 
 
-# Rebuilds id indexes for loaded content arrays. Fixture tests can still replace
-# arrays directly; _lookup and the trigger-index identity guard refresh replacements
-# on demand. In-place fixture edits use rebuild_content_indexes() above.
+# Replacing an array refreshes its index on demand. In-place edits must explicitly rebuild.
 func _rebuild_indexes() -> void:
 	archetype_by_id = _index_by_id(environment_archetypes)
 	_indexes = {
@@ -1554,9 +1397,6 @@ func _rebuild_indexes() -> void:
 
 
 func _ensure_trigger_event_indexes() -> void:
-	# Production content is immutable after load. This identity check keeps the
-	# long-standing direct-array replacement seam honest without rescanning on
-	# play. In-place tool/fixture edits use rebuild_content_indexes().
 	if not is_same(_trigger_event_indexed_events, events):
 		_rebuild_trigger_event_indexes()
 
@@ -1600,8 +1440,6 @@ func _rebuild_trigger_event_indexes() -> void:
 	_trigger_event_indexed_events = events
 
 
-# Precombines trigger-signal and environment-scope facts at content generation
-# time. Every bucket retains the original event-pack order.
 func _rebuild_action_trigger_event_candidate_buckets() -> void:
 	var environment_kinds: Dictionary = {}
 	for event_definition_value in _action_trigger_event_candidates:
@@ -1667,9 +1505,7 @@ func _event_definition_has_universal_scope(event_definition: Dictionary) -> bool
 	return (scopes_value as Array).has("any")
 
 
-# Mirrors only cheap, read-only EventModule rejections. Every condition not
-# represented here deliberately falls through so this index cannot hide an
-# eligible or firing event.
+# Unindexed conditions must remain eligible.
 func _action_trigger_candidate_matches_boundary(event_definition: Dictionary, source: String, context: Dictionary, environment: Dictionary) -> bool:
 	var event_id := str(event_definition.get("id", ""))
 	var resolved_value: Variant = environment.get("resolved_event_ids", [])
@@ -1743,9 +1579,7 @@ func _readonly_string_constraint_allows(value: Variant, actual: String, empty_al
 		return empty_allows
 	var found_authored_value := false
 	for entry_value in value:
-		# EventModule._string_array stringifies authored entries without trimming,
-		# then its condition checks compare that value to the exact environment
-		# string. Whitespace-only ids are therefore meaningful; only "" is absent.
+		# EventModule compares exact, untrimmed strings.
 		var entry := str(entry_value)
 		if entry.is_empty():
 			continue
@@ -1759,7 +1593,6 @@ func _readonly_string_array_has(value: Variant, actual: String) -> bool:
 	if typeof(value) != TYPE_ARRAY:
 		return false
 	for entry_value in value:
-		# Keep EventModule._string_array's exact, untrimmed string membership.
 		var entry := str(entry_value)
 		if not entry.is_empty() and entry == actual:
 			return true
@@ -1826,7 +1659,6 @@ func _validate_collection(label: String, values: Array, required_fields: Array) 
 				validation_errors.append("%s %s has null required field: %s" % [label, id, field])
 
 
-# Validates module routing and action shape for game definitions.
 func _validate_game_definitions() -> void:
 	var group_ids := _ids_for(content_groups)
 	var item_ids := _ids_for(items)
@@ -1924,7 +1756,6 @@ func _validate_actions(label: String, actions: Variant) -> void:
 			validation_errors.append("%s %s is missing label." % [label, action_id])
 
 
-# Validates item shape used by the first foundation loop.
 func _validate_item_definitions() -> void:
 	var group_ids := _ids_for(content_groups)
 	var allowed_rarity := {
@@ -1964,7 +1795,6 @@ func _validate_item_modifier_type_conflicts(item_id: String, effect_value: Varia
 		validation_errors.append("items %s modifier type conflict: %s." % [item_id, str(conflict_value)])
 
 
-# Validates content-group definitions and their game/item references.
 func _validate_content_group_definitions() -> void:
 	var game_ids := _ids_for(games)
 	var item_ids := _ids_for(items)
@@ -2009,7 +1839,6 @@ func _validate_content_group_tags(label: String, ids: Variant, valid_ids: Dictio
 	_validate_id_references(label, group_ids, valid_ids)
 
 
-# Validates challenge definitions and the modifier vocabulary consumed by RunState.
 func _validate_challenge_definitions() -> void:
 	var group_ids := _ids_for(content_groups)
 	var environment_ids := _ids_for(environment_archetypes)
@@ -2234,7 +2063,6 @@ func _validate_non_empty_string_array(label: String, value: Variant) -> void:
 			validation_errors.append("%s[%d] must be non-empty." % [label, index])
 
 
-# Validates event choice payloads and route references inside consequences.
 func _validate_event_definitions() -> void:
 	var archetype_ids := _ids_for(environment_archetypes)
 	var route_ids := _ids_for(travel_routes)
@@ -2365,7 +2193,6 @@ func _validate_event_definitions() -> void:
 						validation_errors.append("events %s choice %s trigger_event chance must be between 0 and 1." % [event_id, choice_id])
 
 
-
 func _validate_active_count_condition(label: String, conditions: Dictionary) -> void:
 	if conditions.has("requires_active_count") and typeof(conditions.get("requires_active_count")) != TYPE_BOOL:
 		validation_errors.append("%s requires_active_count must be boolean." % label)
@@ -2400,7 +2227,6 @@ func _validate_event_layer_references(event_id: String, choice_id: String, condi
 		validation_errors.append("events %s choice %s environment_layer_discovery.enter must be a boolean." % [event_id, choice_id])
 
 
-# Validates dialogue graph structure and consequence references.
 func _validate_dialogue_definitions() -> void:
 	var archetype_ids := _ids_for(environment_archetypes)
 	var route_ids := _ids_for(travel_routes)
@@ -2497,7 +2323,6 @@ static func _single_or_array_strings(value: Variant) -> Array:
 	return [] if text.is_empty() else [text]
 
 
-# Validates replaceable art metadata used by environment object presentation.
 func _validate_art_asset(label: String, entry: Dictionary) -> void:
 	var asset_path := str(entry.get("asset_path", "")).strip_edges()
 	if asset_path.is_empty():
@@ -2506,14 +2331,11 @@ func _validate_art_asset(label: String, entry: Dictionary) -> void:
 	if not asset_path.begins_with("res://assets/art/"):
 		validation_errors.append("%s asset_path must stay under res://assets/art/." % label)
 		return
-	# Source checkouts expose the source file through FileAccess, while release
-	# exports expose imported resources through ResourceLoader remaps. Accept
-	# either representation so the same catalog validation runs in both builds.
+	# Accept either representation so the same catalog validation runs in both builds.
 	if not FileAccess.file_exists(asset_path) and not ResourceLoader.exists(asset_path):
 		validation_errors.append("%s references missing asset_path: %s" % [label, asset_path])
 
 
-# Validates lender profile data without adding debt lifecycle behavior.
 func _validate_lender_definitions() -> void:
 	for lender_def in lenders:
 		if typeof(lender_def) != TYPE_DICTIONARY:
@@ -2704,7 +2526,6 @@ func _validate_lender_character_ownership(lender: Dictionary) -> void:
 			validation_errors.append("lenders %s speaker character %s must declare lender_id %s." % [lender_id, character_id, lender_id])
 
 
-# Validates service data that can later map cleanly to result-deltas.
 func _validate_service_definitions() -> void:
 	for service_def in services:
 		if typeof(service_def) != TYPE_DICTIONARY:
@@ -2718,7 +2539,6 @@ func _validate_service_definitions() -> void:
 			validation_errors.append("services %s availability must be a dictionary." % service_id)
 
 
-# Validates route identities and destination references.
 func _validate_travel_route_definitions() -> void:
 	var archetype_ids := _ids_for(environment_archetypes)
 	for route_def in travel_routes:
@@ -3324,7 +3144,6 @@ func _validate_music_loop_asset(label: String, track_id: String, filename: Strin
 	if not filename.to_lower().ends_with(".wav"):
 		return {}
 	var path := _music_delivery_asset_path(track_id, filename)
-	# CRT playback uses this same PCM master on both platforms.
 	if OS.has_feature("web") and path != CRT_TITLE_MASTER_PATH:
 		var web_info := _web_adpcm_info(path, false)
 		if not bool(web_info.get("valid", false)):
@@ -3337,9 +3156,6 @@ func _validate_music_loop_asset(label: String, track_id: String, filename: Strin
 			validation_errors.append("%s Web delivery must be %d Hz, got %d Hz." % [label, MUSIC_WEB_SAMPLE_RATE, int(web_info.get("sample_rate", 0))])
 		if int(web_info.get("frames", 0)) != expected_web_frames:
 			validation_errors.append("%s Web delivery frame count must be %d, got %d." % [label, expected_web_frames, int(web_info.get("frames", 0))])
-		# Native validation remains the authority for source-master synchronization
-		# and manifest metadata. Returning no source-shaped info avoids comparing a
-		# 22.05 kHz delivery derivative against the 44.1 kHz authoring contract.
 		return {}
 	var info := _wav_info(path)
 	if not bool(info.get("valid", false)):
@@ -3367,10 +3183,6 @@ func _music_delivery_asset_path(track_id: String, filename: String) -> String:
 	if OS.has_feature("web"):
 		return "%s/%s/%s.bthadpcm.gz" % [MUSIC_WEB_ASSET_ROOT, track_id, filename.get_basename()]
 	return "%s/%s/%s" % [MUSIC_ASSET_ROOT, track_id, filename]
-
-
-static func inspect_web_music_delivery(path: String) -> Dictionary:
-	return _web_adpcm_info(path, true)
 
 
 static func _web_adpcm_info(path: String, inspect_payload: bool = true) -> Dictionary:
@@ -3429,11 +3241,9 @@ static func _wav_info(path: String) -> Dictionary:
 	var modified_time := FileAccess.get_modified_time(path)
 	var cache_key := "%s|%d|%d" % [normalized_path, file_size, modified_time]
 	if _music_wav_info_cache.has(cache_key):
-		_music_wav_info_cache_hits += 1
 		var cached_entry: Dictionary = _music_wav_info_cache.get(cache_key, {}) as Dictionary
 		file.close()
 		return (cached_entry.get("info", {}) as Dictionary).duplicate(true)
-	_music_wav_info_cache_misses += 1
 	var info := _inspect_wav_file(file, file_size)
 	file.close()
 	_store_music_wav_info_cache(cache_key, normalized_path, info)
@@ -3566,7 +3376,6 @@ static func _music_file_name(value: Variant) -> String:
 	return str(value).strip_edges()
 
 
-# Validates references from environments into active foundation packs.
 func _validate_environment_references() -> void:
 	var archetype_ids := _ids_for(environment_archetypes)
 	var game_ids := _ids_for(games)
@@ -3781,10 +3590,6 @@ func _validate_scenario_definitions() -> void:
 	for overlay_id_value in overlay_ids:
 		if not seen_ids.has(str(overlay_id_value)):
 			validation_errors.append("scenario sequence overlay references unknown legacy scenario: %s" % str(overlay_id_value))
-	# Validate every present overlay transactionally during the staged conversion.
-	# The strict env06_7 completion gate calls the same report with expected_count
-	# 55 (and therefore exactly 1,485 comparisons); env06_6's production proof
-	# intentionally runs with expected_count 1 without pretending rollout is done.
 	for definition_value in rollout_definitions:
 		if typeof(definition_value) != TYPE_DICTIONARY: continue
 		var definition := definition_value as Dictionary
@@ -3819,10 +3624,10 @@ func _validate_scenario_definitions() -> void:
 	for rollout_error_value in JsonCoerceScript._copy_array(validation_channels.get("errors", [])):
 		if not validation_errors.has(rollout_error_value):
 			validation_errors.append(rollout_error_value)
+
+
 static func scenario_uniqueness_validation_channels(report: Dictionary) -> Dictionary:
-	# The exact audit keeps every P1/P2 item in report.failures. Foundation boot
-	# rejects only product/P1 failures; receipt-bound P2 review work stays visible
-	# as warnings without being misrepresented as a broken content load.
+	# P2 receipts produce warnings; only product/P1 failures block boot.
 	var review_findings: Array = []
 	for pair_value in _static_array(report.get("pairs", [])):
 		if typeof(pair_value) != TYPE_DICTIONARY:
@@ -4176,7 +3981,6 @@ func _validate_count_range(label: String, value: Variant, pool_size: int) -> voi
 		validation_errors.append("%s cannot exceed its source pool size." % label)
 
 
-# Validates that every id in a reference array exists in the supplied index.
 func _validate_id_references(label: String, ids: Variant, valid_ids: Dictionary) -> void:
 	if typeof(ids) != TYPE_ARRAY:
 		if typeof(ids) != TYPE_NIL:
@@ -4190,7 +3994,6 @@ func _validate_id_references(label: String, ids: Variant, valid_ids: Dictionary)
 			validation_errors.append("%s references unknown id: %s" % [label, id])
 
 
-# Builds an id set from a content array.
 static func _ids_for(values: Array) -> Dictionary:
 	var ids := {}
 	for value in values:
@@ -4226,14 +4029,12 @@ static func _variant_is_number(value: Variant) -> bool:
 	return typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
 
 
-# Safely returns dictionary values.
 static func _as_dict(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	return (value as Dictionary).duplicate(true)
 
 
-# Returns a dictionary by id through the cached lookup table.
 func _lookup(index_name: String, values: Array, id: String) -> Dictionary:
 	var index: Dictionary = _indexes.get(index_name, {})
 	if index.size() != values.size() or not index.has(id):
@@ -4242,7 +4043,6 @@ func _lookup(index_name: String, values: Array, id: String) -> Dictionary:
 	return index.get(id, {})
 
 
-# Builds a dictionary keyed by content id.
 static func _index_by_id(values: Array) -> Dictionary:
 	var index := {}
 	for value in values:

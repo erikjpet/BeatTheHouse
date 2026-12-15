@@ -12,8 +12,6 @@ var facade_images: Array[Array] = []
 
 
 func prepare(atlases: Array) -> void:
-	# Equal-sized atlases share an array. Each layer keeps its original pixels,
-	# repeating UVs and mip chain, including the smaller facade textures.
 	var groups := {}
 	for texture: Texture2D in atlases:
 		var image := texture.get_image()
@@ -35,17 +33,12 @@ func prepare(atlases: Array) -> void:
 		var images: Array[Image] = []
 		for entry: Array in group:
 			images.append(entry[1])
-		# The headless importer can serialize the images, but its dummy renderer
-		# cannot return pixels from a texture array. Upload the saved layers once
-		# when the playable city attaches to a real renderer.
 		facade_images.append(images)
 		for layer in group.size():
 			texture_tags[group[layer][0]] = slot * LAYERS_PER_ARRAY + layer
 		slot += 1
 
 
-# Keep the original triangles, vertex colors, normals, and repeating UVs.
-# UV2 carries a texture slot and lighting mode for each triangle.
 func combine(source: ArrayMesh) -> ArrayMesh:
 	var parts := _parts(source)
 	if parts.is_empty():
@@ -131,8 +124,6 @@ func _join(parts: Array) -> ArrayMesh:
 			flags = 2
 		var part_tags := PackedVector2Array()
 		part_tags.resize(vertices.size() - offset)
-		# The two low bits remain the original surface type. A nonzero
-		# member ID lets a sector omit only buildings drawn as cutaways.
 		var member: int = part_data[3] if part_data.size() > 3 else 0
 		part_tags.fill(Vector2(texture_tag, flags + 4 * member))
 		tags.append_array(part_tags)

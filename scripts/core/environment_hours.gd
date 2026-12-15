@@ -3,7 +3,6 @@ extends RefCounted
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Pure venue-hours helpers. All callers pass deterministic clock minutes.
 
 const MINUTES_PER_DAY := 1440
 const CLOSING_SOON_MINUTES := 60
@@ -83,9 +82,6 @@ static func travel_status_text(archetype: Dictionary, minute_of_day: int) -> Str
 	return str(status.get("disabled_reason", "Closed."))
 
 
-# Identifies the venue opening whose active session contains this absolute game
-# minute. Same-session revisits share an id; crossing a real close/reopen boundary
-# changes it. Always-open environments rotate with the game day.
 static func operating_cycle_id(archetype: Dictionary, absolute_minutes: int) -> String:
 	var safe_minutes := maxi(0, absolute_minutes)
 	var day_index := int(floor(float(safe_minutes) / float(MINUTES_PER_DAY)))
@@ -97,14 +93,10 @@ static func operating_cycle_id(archetype: Dictionary, absolute_minutes: int) -> 
 	var close_minute := _normalize_minute(int(hours.get("close_minute", open_minute)))
 	if open_minute == close_minute:
 		return "day:%d" % day_index
-	# An after-midnight portion of an overnight schedule belongs to the opening
-	# that began on the previous day.
 	var opening_day := day_index - 1 if close_minute < open_minute and minute < close_minute else day_index
 	return "open:%d:%d" % [opening_day, open_minute]
 
 
-# Scenario lifetime is independent of access/closing grace and game-command
-# night contexts. A24h venue has no scenario from02:30 through03:59.
 static func scenario_cycle_status(archetype: Dictionary, absolute_minutes: int) -> Dictionary:
 	var now := maxi(0, absolute_minutes)
 	var hours := _hours_dict(archetype.get("open_hours", null))

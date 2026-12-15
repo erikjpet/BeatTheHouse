@@ -53,9 +53,6 @@ def cover(image: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 
 def build() -> None:
-    # Use the game's neon city map as the full-card backdrop instead of a flat
-    # black field. A navy/cyan grade keeps copy legible while retaining the
-    # pixel-art roads, buildings, and venue lights.
     backdrop = cover(Image.open(BACKDROP).convert("RGBA"), (1080, 1080))
     backdrop = ImageEnhance.Color(backdrop).enhance(1.35)
     backdrop = ImageEnhance.Brightness(backdrop).enhance(0.68)
@@ -63,12 +60,9 @@ def build() -> None:
     canvas = Image.alpha_composite(backdrop, grade)
     draw = ImageDraw.Draw(canvas)
 
-    # Established double-neon frame and header treatment.
     rounded(draw, (10, 10, 1069, 1069), 42, PINK, 5)
     rounded(draw, (22, 22, 1057, 1057), 34, CYAN, 3)
 
-    # Navy glass panels echo the live game UI without returning to a flat
-    # black-background theme.
     rounded(draw, (40, 34, 1040, 220), 22, PINK, 3, fill=(9, 12, 38, 222))
     draw.text((56, 42), "DEVELOPMENT UPDATE", font=F_KICKER, fill=AMBER)
     draw.text((56, 76), "BEAT THE HOUSE", font=F_KICKER, fill=WHITE)
@@ -80,7 +74,7 @@ def build() -> None:
     subtitle = "FEATURE SPOTLIGHT  /  YOUR WHOLE RUN, AT A GLANCE"
     draw.text((center_x(subtitle, F_SUBTITLE), 188), subtitle, font=F_SUBTITLE, fill=WHITE)
 
-    # The primary visual is a real 1280x720 viewport capture, pixel-scaled.
+    # Use nearest-neighbor scaling to preserve the viewport capture’s pixels.
     screenshot = Image.open(SCREENSHOT).convert("RGBA")
     screenshot = screenshot.resize((1000, 563), Image.Resampling.NEAREST)
     canvas.paste(screenshot, (40, 234))
@@ -91,7 +85,6 @@ def build() -> None:
     rounded(draw, (56, 780, 56 + label_w, 818), 18, CYAN, 3, fill=PANEL)
     draw.text((73, 789), capture_label, font=F_CAPTURE, fill=WHITE)
 
-    # One concise feature strip stays readable after Instagram downsizing.
     strip = (40, 838, 1040, 990)
     rounded(draw, strip, 20, AMBER, 4, fill=(9, 12, 38, 232))
     strip_title = "THE WHOLE RUN. ONE LAST LOOK."

@@ -3,8 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Deterministic authored-stem bank selection. The selector works on manifest
-# data only so the same decisions are available in headless tests and builds.
 
 const DEFAULT_INTENSITY_BUCKETS := 10
 
@@ -111,39 +109,6 @@ static func initial_recipe_state(entry: Dictionary, run_seed: Variant = "", visi
 		"run_seed": str(run_seed),
 		"visit_id": visit_id,
 	}
-
-
-static func advance_recipe_state(entry: Dictionary, state: Dictionary, phrase_event: Dictionary) -> Dictionary:
-	var result := state.duplicate(true)
-	if result.is_empty():
-		result = initial_recipe_state(entry, phrase_event.get("run_seed", ""), str(phrase_event.get("visit_id", "")))
-	var event_index := int(phrase_event.get("phrase_event_index", phrase_event.get("index", -1)))
-	var event_token := str(phrase_event.get("event_token", phrase_event.get("token", ""))).strip_edges()
-	var last_index := int(result.get("last_phrase_event_index", -1))
-	if event_index < 0 or event_index <= last_index or event_index != last_index + 1:
-		result["event_accepted"] = false
-		return result
-	if not event_token.is_empty() and event_token == str(result.get("last_phrase_event_token", "")):
-		result["event_accepted"] = false
-		return result
-	var recipe := recipe_definition(entry, str(result.get("recipe_id", "")))
-	var sections := _ordered_string_array(recipe.get("sections", []))
-	if sections.is_empty():
-		result["event_accepted"] = false
-		return result
-	var cursor := int(result.get("cursor", -1)) + 1
-	var section := str(sections[posmod(cursor, sections.size())]).to_upper()
-	var history := JsonCoerceScript._string_array(result.get("section_history", []))
-	history.append(section)
-	while history.size() > 8:
-		history.pop_front()
-	result["cursor"] = cursor
-	result["harmonic_section"] = section
-	result["last_phrase_event_index"] = event_index
-	result["last_phrase_event_token"] = event_token
-	result["section_history"] = history
-	result["event_accepted"] = true
-	return result
 
 
 static func _select_compatibility_arrangement(entry: Dictionary, profile: Dictionary, music_state: Dictionary) -> Dictionary:

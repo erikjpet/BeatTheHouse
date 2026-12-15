@@ -1,8 +1,6 @@
 class_name SlotFamilyPinball
 extends RefCounted
 
-# Pinball-family reel math and feature adapter: outcome tables, payouts, nudges,
-# feature opening, and delegation to the live pinball runtime.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -186,16 +184,6 @@ func shot_table(definition: Dictionary) -> Array:
 	return JsonCoerceScript._dictionary_array(_pinball_config(definition).get("shot_table", []))
 
 
-func feature_mode_for_machine(machine: Dictionary) -> String:
-	return _feature_mode(machine)
-
-
-func preview_feature_award(machine: Dictionary, stake: int, definition: Dictionary, seed_rng: RngStream, inputs: Array) -> int:
-	var feature := FeatureScript.new()
-	return feature.preview(machine, stake, definition, seed_rng, inputs)
-
-
-
 func _feature_ball_budget(machine: Dictionary, stake: int, mode: String, step_bonus: int) -> int:
 	if mode == "em_bumper_drop":
 		return mini(8, _starting_balls(machine, stake) + step_bonus)
@@ -228,7 +216,6 @@ func _pinball_item_effects(item_effects: Dictionary) -> Dictionary:
 	return result
 
 
-
 func _feature_mode(machine: Dictionary) -> String:
 	match str(machine.get("format_id", "classic_3_reel")):
 		"line_5x3":
@@ -237,7 +224,6 @@ func _feature_mode(machine: Dictionary) -> String:
 			return "video_feature"
 		_:
 			return "em_bumper_drop"
-
 
 
 func _starting_balls(machine: Dictionary, stake: int) -> int:
@@ -252,7 +238,6 @@ func _starting_balls(machine: Dictionary, stake: int) -> int:
 	if stake <= 15:
 		return 4
 	return 5
-
 
 
 func _adjusted_table(table: Array, math_id: String) -> Array:
@@ -400,11 +385,6 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
 		for start_index in range(line_cells.size()):
-			# Once the first non-wild symbol is known, no other candidate can
-			# possibly match this consecutive segment. The former full symbol-table
-			# scan repeated identical cell walks for every symbol and dominated
-			# multi-cabinet spins. An all-wild segment retains the original ordered
-			# candidate scan, so sanitization choices remain deterministic.
 			var first_non_wild := ""
 			for probe_index in range(start_index, line_cells.size()):
 				var probe_cell: Dictionary = line_cells[probe_index] as Dictionary
@@ -556,9 +536,7 @@ func _symbol_lookup(config: Dictionary) -> Dictionary:
 	var symbols_value: Variant = config.get("symbols", [])
 	if typeof(symbols_value) != TYPE_ARRAY:
 		return result
-	# Symbol definitions are immutable game data. Keep read-only references here;
-	# cloning the full definition list in every payline/sanitizer pass dominated
-	# the synchronous cost of a visible spin and was repeated by sealed replay.
+	# Symbol definitions are immutable game data.
 	for symbol_value in symbols_value as Array:
 		if typeof(symbol_value) != TYPE_DICTIONARY:
 			continue

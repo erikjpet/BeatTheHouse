@@ -1,15 +1,11 @@
 extends RefCounted
 
-# Additive room-native fixture authority. Existing accepted furniture, storage,
-# upgrade controls and developer placements retain their own slots unchanged.
 const OBJECT_ID := "home_console:tv"
 const OBJECT_TYPE := "home_console"
 const SLOT_ID := "fixed.home_console"
 const PROFILE := "home_practice_console_v1"
 const ROOM_RECTS := {
 	"motel_room": Rect2(88, 224, 148, 64),
-	# The accepted Apartment sleep override occupies the lower-left wall. Keep
-	# the new console below both that bed and the shipping container footprint.
 	"apartment": Rect2(88, 360, 148, 56),
 	"house": Rect2(76, 234, 144, 56),
 }

@@ -5,11 +5,10 @@ from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points, unary_union
 
 from city_mesh import parts, rect
-from night_architecture import Lot, BONE, IRON, INK
+from night_architecture import Lot, IRON
 from night_plan import WIDTH, xy
 
-# Historic survey coordinates identify a face independently of polygonization order.
-# Its building form and street furniture describe what happens on that block.
+# Use survey coordinates so parcel labels survive changes in polygon order.
 BRIEFS = """
 602 41 |Flywheel Shops|shed|wheel|faa458
 221 98 |Orchard Observatory|villa|orrery|8ce3cf
@@ -197,7 +196,6 @@ def design_blocks(s,data,net):
         x,z=center.coords[0];p='#'+color;L=Lot(s,x,z,p,'#e6c994',name)
         pad=center.buffer(radius*1.08,quad_segs=8)
         if inlay:
-            # Small traffic gores get flush enamel inlays clear of vehicle height.
             L.drum(0,.006,0,radius,.026,'#596170',n=12)
             crests={
                 'wheel':[(-.72,-.3),(-.43,.42),(0,.10),(.42,.42),(.72,-.3),(-.72,-.3)],
@@ -220,8 +218,6 @@ def design_blocks(s,data,net):
             gardens=motif in ('harp','trellis','orrery','chime','fan')
             workshops=motif in ('kiln','spool','coil','gantry','semaphore','balance')
             marine=motif in ('rigging','diving','tide','cistern')
-            # Landscaped precincts use the shape of the available ground.
-            # Piers run across their slats, workshops open onto loading aprons.
             if gardens:
                 pad=rect(x,z,2.45*r,1.72*r,axis).buffer(.16*r,quad_segs=3).intersection(open_space)
                 s.slab(pad,.075,'#486651','Turf')
@@ -255,7 +251,6 @@ def design_blocks(s,data,net):
                     xx,zz=at(-.68,.63*side)
                     s.box(xx,.18,zz,.48*r,.42,.6,'#b19180',angle=axis)
             feature(L,motif,r*.78)
-            # Build a public entrance through the unoccupied part of the block.
             approach=LineString([center,entry]).buffer(.81).intersection(open_space).difference(pad)
             s.slab(approach,.055,'#8b837d' if gardens else '#74717a','Ballast' if gardens else 'Concrete')
             data['reservations'].extend([pad.buffer(2),approach.buffer(.45)])

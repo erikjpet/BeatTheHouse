@@ -1,16 +1,10 @@
 class_name ModalFocusScope
 extends RefCounted
 
-# Shared keyboard/controller ownership for stacked modal surfaces. Each scope
-# remembers the control that opened it, traps traversal inside the topmost
-# visible modal, and restores a valid owner when that modal closes.
-
 var _stack: Array[Dictionary] = []
 var _viewport: Viewport
 var _redirecting := false
 var _block_accept_once := false
-var _debug_movement_history: Array[Dictionary] = []
-var _debug_sequence := 0
 
 
 func push_scope(modal_root: Control, initial_focus: Control = null, fallback_focus: Control = null, explicit_controls: Array = []) -> void:
@@ -101,11 +95,6 @@ func handle_input(event: InputEvent) -> bool:
 	_prune_invalid_scopes()
 	if _stack.is_empty():
 		return false
-	var dispatch_owner := _viewport.gui_get_focus_owner() if _viewport != null else null
-	_debug_record("input_dispatch", event, dispatch_owner, null, 0, false)
-	# A modal scope owns the complete navigation gesture. Claiming the release as
-	# well as the press prevents Godot's native GUI traversal from applying a
-	# second wrap after the scope has already moved focus explicitly.
 	if not event.is_pressed():
 		if _is_focus_navigation_event(event):
 			_claim_input_event()
@@ -113,7 +102,7 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	var entry: Dictionary = _stack[_stack.size() - 1]
 	var modal_root := _live_control(entry.get("root", null))
-	var owner := dispatch_owner
+	var owner := _viewport.gui_get_focus_owner() if _viewport != null else null
 	var accept_pressed := event.is_action_pressed("ui_accept") or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_A)
 	if accept_pressed and _block_accept_once:
 		_claim_input_event()
@@ -179,15 +168,6 @@ func active_root() -> Control:
 	return _live_control(_stack[_stack.size() - 1].get("root", null))
 
 
-func debug_movement_history() -> Array:
-	return _debug_movement_history.duplicate(true)
-
-
-func clear_debug_movement_history() -> void:
-	_debug_movement_history.clear()
-	_debug_sequence = 0
-
-
 func clear() -> void:
 	_stack.clear()
 	_block_accept_once = false
@@ -214,7 +194,6 @@ func _unbind_viewport() -> void:
 
 
 func _on_gui_focus_changed(control: Control) -> void:
-	_debug_record("focus_changed", null, null, control, 0, _redirecting)
 	if _redirecting or _stack.is_empty():
 		return
 	_prune_invalid_scopes()
@@ -264,7 +243,6 @@ func _move_focus(entry: Dictionary, owner: Control, direction: int) -> void:
 	if index < 0:
 		index = 0 if direction < 0 else -1
 	var target: Control = controls[posmod(index + direction, controls.size())]
-	_debug_record("scoped_move", null, owner, target, direction, true)
 	_redirecting = true
 	target.grab_focus()
 	_redirecting = false
@@ -278,11 +256,6 @@ func _controls_for_entry(entry: Dictionary) -> Array[Control]:
 	var modal_root := _live_control(entry.get("root", null))
 	var explicit: Array = entry.get("controls", [])
 	if not explicit.is_empty():
-		# Preserve the authored order for controls that are still live, then merge
-		# any control that became visible/enabled after the last host refresh. World
-		# Map camera settling can reveal a destination without rebuilding the stored
-		# array in that exact frame; traversal must reflect the live modal, not a
-		# stale visibility snapshot.
 		for value in explicit:
 			var control := _live_control(value)
 			if _is_focusable(control) and _belongs_to(control, modal_root) and not controls.has(control):
@@ -331,46 +304,11 @@ func _prune_invalid_scopes() -> void:
 		_unbind_viewport()
 
 
-func _debug_record(kind: String, event: InputEvent, source: Control, target: Control, direction: int, claimed_or_redirecting: bool) -> void:
-	_debug_sequence += 1
-	var event_snapshot := {
-		"pressed": event.is_pressed() if event != null else false,
-		"echo": event.is_echo() if event != null else false,
-		"keycode": int((event as InputEventKey).keycode) if event is InputEventKey else 0,
-		"shift": (event as InputEventKey).shift_pressed if event is InputEventKey else false,
-		"joy_button": (event as InputEventJoypadButton).button_index if event is InputEventJoypadButton else -1,
-		"focus_prev": event.is_action_pressed("ui_focus_prev") if event != null else false,
-		"focus_next": event.is_action_pressed("ui_focus_next") if event != null else false,
-	}
-	_debug_movement_history.append({
-		"sequence": _debug_sequence,
-		"kind": kind,
-		"event": event_snapshot,
-		"source": _debug_control_identity(source),
-		"target": _debug_control_identity(target),
-		"direction": direction,
-		"claimed_or_redirecting": claimed_or_redirecting,
-		"active_root": _debug_control_identity(_live_control(_stack[_stack.size() - 1].get("root", null))) if not _stack.is_empty() else "<none>",
-	})
-	if _debug_movement_history.size() > 128:
-		_debug_movement_history.pop_front()
-
-
-func _debug_control_identity(control: Control) -> String:
-	if not is_instance_valid(control):
-		return "<null>"
-	var node_id := str(control.get_meta("node_id", "")).strip_edges()
-	var text := (control as Button).text.strip_edges() if control is Button else ""
-	return "%s[node_id=%s,text=%s,id=%d]" % [control.name, node_id, text, control.get_instance_id()]
-
-
 func _belongs_to(control: Control, modal_root: Control) -> bool:
 	return control != null and modal_root != null and (control == modal_root or modal_root.is_ancestor_of(control))
 
 
 func _live_control(value: Variant) -> Control:
-	# Focus owners and modal contents can be retired while another scope is open.
-	# A cast itself fails on a freed Object, before _is_focusable can reject it.
 	if typeof(value) != TYPE_OBJECT or not is_instance_valid(value):
 		return null
 	return value as Control

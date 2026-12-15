@@ -14,7 +14,6 @@ const AMBER := Color("#ffcf79")
 const INK := Color("#1a2829")
 const METAL := Color("#586c66")
 
-# Each frame is a small print from the travel art or the rendered room.
 const PHOTO_SHEET_PATH := "res://assets/art/travel/night_bus_photos.webp"
 const EXTERIORS := [
 	"corner_store", "back_alley", "motel", "bar", "gas_station_casino", "small_underground_casino",
@@ -100,7 +99,6 @@ func _ready() -> void:
 
 
 func _build_platform() -> void:
-	# Signs sit on the painted shutter, booth fascia, timetable and bus body.
 	exit_sign = _button(signs, Rect2(42, 375, 136, 29), "Back to title", 15)
 	booth_hit = _fixture(signs, Rect2(226, 299, 227, 193), "Adjust trip at ticket window")
 	_plaque(booth_hit, Rect2(23, 4, 179, 27), "Trip settings", 16)
@@ -450,7 +448,6 @@ func show_stop(options: OptionButton, scenarios: OptionButton, room_key: String,
 
 
 func _refresh_scenario_slips(new_venue: bool) -> void:
-	# Keep the same buttons during selection so keyboard focus stays on the punched slip.
 	if new_venue or scenario_list.get_child_count() != scenario_model.item_count + 1:
 		for slip in scenario_list.get_children():
 			if slip != no_specials:

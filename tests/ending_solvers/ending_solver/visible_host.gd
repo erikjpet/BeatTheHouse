@@ -47,6 +47,7 @@ static func push_exact_canvas_mouse_click(
 		"errors": [],
 	}
 
+
 static func observable_host_snapshot(host: Variant) -> Dictionary:
 	if host == null:
 		return {}
@@ -72,10 +73,12 @@ static func observable_host_snapshot(host: Variant) -> Dictionary:
 		"game_canvas": game_canvas.call("current_view_snapshot") if game_canvas != null and game_canvas.visible and game_canvas.has_method("current_view_snapshot") else {},
 	}
 
+
 static func _host_snapshot(host: Variant, method_name: String) -> Dictionary:
 	if not host.has_method(method_name):
 		return {}
 	return _dict(host.call(method_name)).duplicate(true)
+
 
 static func resolve_exact_canvas_object(
 	canvas: Variant,
@@ -115,6 +118,7 @@ static func resolve_exact_canvas_object(
 		"errors": [],
 	}
 
+
 static func visible_target_rects(canvas: Control, object_id: String) -> Array[Rect2]:
 	var targets: Array[Rect2] = []
 	if not canvas.has_method("global_rect_for_object"):
@@ -153,11 +157,14 @@ static func _fail(failures: Array, message: String, stage: String, travel: Dicti
 		"errors": [message],
 	}
 
+
 static func _object_id(object_data: Dictionary) -> String:
 	return str(object_data.get("id", object_data.get("object_id", ""))).strip_edges()
 
+
 static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
+
 
 static func _array(value: Variant) -> Array:
 	return value as Array if typeof(value) == TYPE_ARRAY else []

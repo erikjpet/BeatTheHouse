@@ -1,27 +1,16 @@
 class_name BlackjackActionAuthority
 extends RefCounted
 
-# Pure Blackjack authority vocabulary and closed validation engine. This type
-# owns no Object, RunState, environment, account, RNG, clock, Callable, or
-# capability. FoundationMain is the sole live transaction host; callers may use
-# these helpers to form/inspect proposals, but this engine can mutate nothing.
-
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const LEDGER_KEY := "_blackjack_action_authority"
 const LEDGER_VERSION := 3
 const CACHE_LIMIT := 128
 const JOURNAL_LIMIT := 128
-# Existing v3 saves may carry the historical 128-entry window and remain fully
-# validated. New commits converge to the smaller live retry window: four full
-# two-boundary hands, while the current pending delivery remains separate.
 const ACTIVE_REPLAY_LIMIT := 8
 const RECEIPT_CAUSE := "foundation_main:blackjack_action"
 const REPLAY_CAUSE := "foundation_main:blackjack_cache_hit"
 
-# Closed module/host vocabulary. FoundationMain consumes these generic constant
-# names so the live transaction host does not embed any game-specific action,
-# method, table-key, or result-key literals.
 const RESOLVE_PROPOSAL_METHOD := &"_blackjack_resolve_proposal"
 const WAGER_COST_PROPOSAL_METHOD := &"_blackjack_wager_cost_proposal"
 const HOST_AUTO_TICK_METHOD := &"_blackjack_host_needs_auto_tick"
@@ -90,9 +79,6 @@ static func validate_persisted_ledger(value: Variant, table_binding: String, exp
 	return _validate_persisted_ledger(value, table_binding, expected_checkpoint_fingerprint, true)
 
 
-# FoundationMain uses this only inside one synchronous sealed transaction. It
-# performs the same complete hostile-content validation as the public method,
-# but shares already-verified nested values for the COW authority operations.
 static func validate_persisted_ledger_cow(value: Variant, table_binding: String, expected_checkpoint_fingerprint: String = "") -> Dictionary:
 	return _validate_persisted_ledger(value, table_binding, expected_checkpoint_fingerprint, false)
 
@@ -132,9 +118,6 @@ static func _validate_persisted_ledger(value: Variant, table_binding: String, ex
 		return {}
 	if order.is_empty():
 		return ledger if head.is_empty() else {}
-	# Session and pending-delivery validation stays live above. The completed
-	# history depends only on these exact values and often stays the same
-	# across multiple input and proposal boundaries.
 	var history_valid: bool = PureValueMemo.get_value(&"sealed_action_history",
 		[table_binding, cache, order, journal, head],
 		_valid_completed_history.bind(table_binding, cache, order, journal, head))
@@ -169,16 +152,8 @@ static func _valid_completed_history(table_binding: String, cache: Dictionary, o
 	return head == previous
 
 
-static func stage_session(ledger: Dictionary, session: Dictionary) -> Dictionary:
-	return _stage_session(ledger, session, true)
-
-
 static func stage_session_cow(ledger: Dictionary, session: Dictionary) -> Dictionary:
-	return _stage_session(ledger, session, false)
-
-
-static func _stage_session(ledger: Dictionary, session: Dictionary, isolate_nested_values: bool) -> Dictionary:
-	var next := ledger.duplicate(isolate_nested_values)
+	var next := ledger.duplicate(false)
 	next["session"] = session.duplicate(true)
 	return next
 
@@ -235,6 +210,8 @@ static func delivery_matches(ledger: Dictionary, request_key: String, action_id:
 	if not bool(issued.get("ok", false)):
 		return issued
 	return {"ok": true, "delivery": pending.duplicate(true)}
+
+
 static func cancel_delivery_cow(ledger: Dictionary, delivery: Dictionary) -> Dictionary:
 	return _cancel_delivery(ledger, delivery, false)
 
@@ -306,12 +283,10 @@ static func valid_cached_replay(ledger: Dictionary, replay: Dictionary) -> bool:
 
 
 static func result_fingerprint(result: Dictionary) -> String:
-	# Only top-level host metadata is removed; canonical_fingerprint is read-only.
+	# Exclude only host metadata from the digest.
 	var content := result.duplicate(false)
 	content.erase("blackjack_host_apply_receipt")
 	content.erase("blackjack_host_content_fingerprint")
-	# Live bonus results can contain dense nested state. The native encoder
-	# produces the same bytes and preserves historical coercion on its fallback.
 	return RuntimeScript.canonical_json_native(content).sha256_text()
 
 
@@ -331,10 +306,9 @@ static func receipt_for(delivery: Dictionary, table_binding: String, result: Dic
 		"rng_fingerprint": rng_fingerprint,
 		"result_fingerprint": result_fingerprint(result),
 	}
+
+
 static func valid_receipt_with_result_fingerprint(receipt: Variant, pending: Variant, table_binding: String, verified_result_fingerprint: String) -> bool:
-	# Multi-fixture rooms must inspect more than one table, but the authoritative
-	# result is identical for every candidate. Hash it once at the caller and keep
-	# the same closed-shape and exact pending-receipt checks for every table.
 	if not _fingerprint(verified_result_fingerprint):
 		return false
 	return _valid_receipt(receipt, pending, table_binding, verified_result_fingerprint)
@@ -358,25 +332,15 @@ static func _valid_receipt(receipt: Variant, pending: Variant, table_binding: St
 		and str(provided.get("result_fingerprint", "")) == verified_result_fingerprint
 
 
-static func commit_response(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, active_replay_limit: int = ACTIVE_REPLAY_LIMIT) -> Dictionary:
-	return _commit_response(ledger, delivery, response, proposal_fingerprint, run_fingerprint, rng_fingerprint, checkpoint_fingerprint, true, active_replay_limit)
 static func commit_response_cow_with_result_fingerprint(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, verified_result_fingerprint: String, active_replay_limit: int = ACTIVE_REPLAY_LIMIT) -> Dictionary:
-	# The host calls this immediately after receipt_for() fingerprints the same
-	# response. Receipt metadata is excluded from that digest, so committing can
-	# reuse the verified binding without serializing the dense presentation again.
+	# Reuse the verified receipt digest.
 	if not _fingerprint(verified_result_fingerprint):
 		return {}
-	return _commit_response(ledger, delivery, response, proposal_fingerprint, run_fingerprint, rng_fingerprint, checkpoint_fingerprint, false, active_replay_limit, verified_result_fingerprint)
-
-
-static func _commit_response(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, isolate_nested_values: bool, active_replay_limit: int, verified_result_fingerprint: String = "") -> Dictionary:
-	# Copy on write: prior cache entries and journal records are immutable. Clone
-	# only the containers changed by this commit and the new response payload.
-	var next := ledger.duplicate(isolate_nested_values)
+	# Prior cache and journal entries are immutable.
+	var next := ledger.duplicate(false)
 	var request_key := str(delivery.get("request_key", ""))
-	var result_hash := verified_result_fingerprint if not verified_result_fingerprint.is_empty() else result_fingerprint(response)
-	var cache: Dictionary = next.get("request_cache", {}) if isolate_nested_values else (ledger.get("request_cache", {}) as Dictionary).duplicate(false)
-	var order: Array = next.get("request_order", []) if isolate_nested_values else (ledger.get("request_order", []) as Array).duplicate()
+	var cache: Dictionary = (ledger.get("request_cache", {}) as Dictionary).duplicate(false)
+	var order: Array = (ledger.get("request_order", []) as Array).duplicate()
 	var replay_limit := clampi(active_replay_limit, 1, ACTIVE_REPLAY_LIMIT)
 	cache[request_key] = {
 		"request_key": request_key,
@@ -389,7 +353,7 @@ static func _commit_response(ledger: Dictionary, delivery: Dictionary, response:
 		"proposal_fingerprint": proposal_fingerprint,
 		"run_fingerprint": run_fingerprint,
 		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": result_hash,
+		"result_fingerprint": verified_result_fingerprint,
 		"response": response.duplicate(true),
 	}
 	if not order.has(request_key):
@@ -409,11 +373,11 @@ static func _commit_response(ledger: Dictionary, delivery: Dictionary, response:
 		"proposal_fingerprint": proposal_fingerprint,
 		"run_fingerprint": run_fingerprint,
 		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": result_hash,
+		"result_fingerprint": verified_result_fingerprint,
 		"previous_fingerprint": previous,
 	}
 	journal_entry["entry_fingerprint"] = RuntimeScript.canonical_fingerprint(journal_entry)
-	var journal: Array = next.get("journal", []) if isolate_nested_values else (ledger.get("journal", []) as Array).duplicate()
+	var journal: Array = (ledger.get("journal", []) as Array).duplicate()
 	journal.append(journal_entry)
 	var journal_trimmed := false
 	while journal.size() > replay_limit:
@@ -456,8 +420,7 @@ static func _valid_cache_entry(value: Variant, request_key: String, table_bindin
 			or typeof(entry.get("response", null)) != TYPE_DICTIONARY:
 		return false
 	var response: Dictionary = entry.get("response", {})
-	# Hash the hostile cached response exactly once. The same digest validates both
-	# the cache entry and its embedded apply receipt below.
+	# Validate cached responses against a single digest.
 	var response_result_fingerprint := result_fingerprint(response)
 	if str(entry.get("result_fingerprint", "")) != response_result_fingerprint \
 			or str(response.get("blackjack_host_request_key", "")) != request_key \

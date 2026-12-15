@@ -2,8 +2,7 @@ extends Node
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Supported entry point: coin_pusher_export_parity_runner.tscn. A Node script
-# launched directly with --script never enters the tree and cannot run _ready().
+# Launch the scene so this Node enters the tree and receives _ready().
 
 const ContentLibraryScript := preload("res://scripts/core/content_library.gd")
 const CoinPusherSolverScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")

@@ -1,5 +1,4 @@
 extends Control
-## The title screen stages the game's live Bar illustration with menu-only fixtures.
 
 signal pool_practice_visibility_changed
 
@@ -17,8 +16,7 @@ const EDGE_GAP := 8.0
 const ROOM_OFFSET := Vector2(0, 112)
 const REDRAW_INTERVAL := 1.0 / 30.0
 
-# Art-space bounds follow the actual fixtures. Table and ledger use their
-# silhouettes so the space around them cannot activate an action.
+# Match hit targets to fixture silhouettes.
 const DOOR_DRAWING := Rect2(103, 101, 275, 329)
 const START_DOOR := Rect2(82, 52, 301, 378)
 const LEDGER := [Vector2(480, 319), Vector2(646, 319), Vector2(661, 358), Vector2(462, 358)]
@@ -244,7 +242,6 @@ func _draw_start_door(art: CanvasItem, transform := Transform2D.IDENTITY) -> voi
 	art.draw_rect(Rect2(x + 10, y + 7, w - 20, 5), Color("#a47663"))
 	art.draw_rect(Rect2(x + 16, y + 91, w - 32, 228), Color("#886056"))
 	art.draw_rect(Rect2(x + 25, y + 94, w - 50, 221), Color("#241b25"))
-	# A warm corridor, a partly open door, and a threshold extend the room in depth.
 	art.draw_rect(Rect2(x + 172, y + 111, 66, 190), Color("#a06549"))
 	art.draw_rect(Rect2(x + 178, y + 122, 42, 162), Color("#472f36"))
 	art.draw_rect(Rect2(x + 186, y + 137, 21, 39), Color("#d49958"))
@@ -576,8 +573,7 @@ class FixtureButton extends Button:
 			if emphasized:
 				draw_rect(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color("#e9ad71", 0.86), false, 2.0)
 			return
-		# Match the game's jade interaction marker. Only the inspected fixture
-		# shows a caption, and the caption itself is outside the hit target.
+		# Keep captions outside hit targets.
 		var marker := RoomGuide.place(Rect2(Vector2.ZERO, size), [], [], 28.0)
 		if not _outline.is_empty():
 			marker = Rect2(size * 0.5 - Vector2(14, 14), Vector2(28, 28))

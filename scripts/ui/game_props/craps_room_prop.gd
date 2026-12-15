@@ -1,9 +1,6 @@
 class_name CrapsRoomProp
 extends RefCounted
 
-# Current room-scale Craps table painter;
-# playable table rules and input stay in CrapsGame.
-
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 const EMPTY_STATE: Dictionary = {}
 const C_FELT := Color("#147653")

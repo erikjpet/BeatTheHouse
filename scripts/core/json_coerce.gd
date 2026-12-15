@@ -1,7 +1,6 @@
 class_name JsonCoerce
 extends RefCounted
 
-# Defensive conversion boundary for values originating in JSON.
 
 
 static func _copy_dict(value: Variant) -> Dictionary:

@@ -1,7 +1,5 @@
 extends Control
 
-# All measurements are in tabletop coordinates. The same print plates are
-# used in the close-up, the spread and the saved receipt.
 const MAT := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
 const DISPLAY := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const INK := Color("#302831")
@@ -61,7 +59,6 @@ func _rule(y: float, start: float, end: float, ink: Color, pitch := 7.0) -> void
 
 
 func _rosette(at: Vector2, radius: float, ink: Color) -> void:
-	# Offset lobes engrave a banknote rosette around the actual collectible.
 	for layer in 3:
 		var points := PackedVector2Array()
 		for i in 145:
@@ -120,8 +117,6 @@ func _prize_plate(rect: Rect2, route: String, prize: String, detail: String, unf
 	_wrapped(detail,Rect2(205,164,218,37),13,accent,2)
 	match route:
 		RunState.CREW_HEIST_ROUTE:
-			# The wheel turns, the door travels out of the way, the ingots drop
-			# into the light one after the other.
 			for i in 3:
 				var t := smoothstep(0.23+i*0.12,0.68+i*0.12,unfold)
 				var at := medallion+Vector2((i-1)*22,13-17*(i%2)-40*(1-t)-sin(PI*t)*10)

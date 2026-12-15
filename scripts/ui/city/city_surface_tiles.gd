@@ -1,8 +1,6 @@
 @tool
 extends RefCounted
 
-# These static surveys span several streets. Partition their original
-# triangles so the camera can cull pavement, props and road paint by area.
 const WIDE_LAYERS := {
 	"Outer harbor and terraces": true,
 	"Ward pavements": true,
@@ -95,8 +93,6 @@ static func _partition(vertices: PackedVector3Array, indices: PackedInt32Array) 
 		var b := vertices[indices[i + 1]]
 		var c := vertices[indices[i + 2]]
 		var extent := a.max(b).max(c) - a.min(b).min(c)
-		# A bay floor or other long triangle belongs to its own mesh, so it
-		# cannot expand the culling bounds of the surrounding small triangles.
 		var key := WIDE_TRIANGLES
 		if maxf(extent.x, extent.z) <= TILE_WIDTH:
 			var centroid := (a + b + c) / (3.0 * TILE_WIDTH)

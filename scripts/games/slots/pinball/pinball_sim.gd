@@ -1,8 +1,7 @@
 class_name PinballSim
 extends RefCounted
 
-# Deterministic fixed-step pinball feature simulation. It owns balls, collisions,
-# controls, scoring events, and rollback snapshots, but no RunState economy.
+# Simulates pinball at a fixed timestep.
 
 const FIXED_DT := 1.0 / 120.0
 const RNG_MODULUS := 2147483647
@@ -320,11 +319,6 @@ func advance(delta_msec: int, input: Dictionary = {}) -> void:
 		step_tick()
 
 
-func advance_ticks(ticks_to_run: int) -> void:
-	for _i in range(maxi(0, ticks_to_run)):
-		step_tick()
-
-
 func step_tick() -> void:
 	var before_usec := Time.get_ticks_usec()
 	tick += 1
@@ -350,44 +344,6 @@ func active_ball_count() -> int:
 	for index in range(max_balls):
 		total += active_flags[index]
 	return total
-
-
-func result_signature() -> Dictionary:
-	var type_counts := {}
-	var event_count := mini(event_total_count, event_ring_size)
-	for offset in range(event_count):
-		var ring_index := posmod(event_write_index - event_count + offset, event_ring_size)
-		var type_id := int(event_types[ring_index])
-		type_counts[str(type_id)] = int(type_counts.get(str(type_id), 0)) + 1
-	return {
-		"board_id": board_id,
-		"seed": rng_seed,
-		"ticks": tick,
-		"award": total_awarded,
-		"gross_award": gross_awarded,
-		"cap": session_cap,
-		"balls_launched": balls_launched,
-		"drains": drain_count,
-		"timeouts": timeout_count,
-		"active": active_ball_count(),
-		"tilted": tilted,
-		"events": event_total_count,
-		"event_type_counts": type_counts,
-		"max_active": max_active_seen,
-		"max_events_per_tick": max_events_seen,
-		"nudge_count": nudge_count,
-		"flipper_window_count": flipper_window_count,
-		"flipper_rescue_count": flipper_rescue_count,
-		"bumper_battery_hits_remaining": bumper_battery_hits_remaining,
-		"return_spring_remaining": return_spring_remaining,
-		"spawn_count": spawn_count,
-		"collision_count": collision_count,
-		"max_substeps": max_substeps_seen,
-		"ball_save_count": ball_save_count,
-		"avg_tick_usec": float(accumulated_tick_usec) / float(maxi(1, measured_ticks)),
-		"max_tick_usec": max_tick_usec,
-		"rng_state": rng_state,
-	}
 
 
 func event_log_since(start_total_count: int = 0) -> Array:
@@ -450,11 +406,7 @@ func compact_snapshot() -> Dictionary:
 	}
 
 
-# Sealed host proposals execute twice and compare exact results before publish.
-# The live pinball simulation is intentionally kept out of RunState so it can
-# advance cheaply between rendered frames, which means proposal replay needs an
-# explicit rollback capsule. This is action-boundary-only work; it is never
-# called from the 120 Hz physics or 60 Hz presentation paths.
+# Run only at an action boundary.
 func transaction_snapshot() -> Dictionary:
 	return {
 		"bumper_ready_tick": bumper_ready_tick.duplicate(),
@@ -512,12 +464,9 @@ func transaction_snapshot() -> Dictionary:
 
 
 func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
-	# Validate against this configured, detached simulation. Its own snapshot is
-	# the protocol prototype, including board/item-dependent array dimensions.
-	# This never restores state or advances either the simulation or its RNG.
+	# Read snapshot dimensions without restoring or advancing state.
 	var prototype := transaction_snapshot()
-	# Extra forward-compatible fields remain opaque; every current field must
-	# still be present with its exact Variant type.
+	# Require exact types for current fields. Leave future fields opaque.
 	for key in prototype:
 		var expected: Variant = prototype[key]
 		var value: Variant = snapshot.get(key, null)
@@ -540,7 +489,6 @@ func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
 					if not (point as Vector2).is_finite():
 						return false
 			TYPE_INT:
-				# Snapshot integer scalars are counters, indices, multipliers and RNG.
 				if int(value) < 0:
 					return false
 			TYPE_FLOAT:
@@ -619,28 +567,6 @@ func restore_transaction_snapshot(snapshot: Dictionary) -> bool:
 	bumper_battery_hits_remaining = int(snapshot.get("bumper_battery_hits_remaining", 0))
 	return_spring_remaining = int(snapshot.get("return_spring_remaining", 0))
 	return true
-
-
-func run_headless(seed_value: int, compiled_board: Dictionary, input_script: Array, params: Dictionary = {}) -> Dictionary:
-	configure(compiled_board, seed_value, params)
-	var launch_params: Variant = params.get("launch", {"power": 0.68, "aim": 0.0})
-	if typeof(launch_params) == TYPE_DICTIONARY:
-		launch_ball(launch_params)
-	else:
-		launch_ball()
-	var script_index := 0
-	var max_run_ticks := maxi(1, int(params.get("max_ticks", compiled_board.get("max_ticks", 960))))
-	while active_ball_count() > 0 and tick < max_run_ticks:
-		while script_index < input_script.size():
-			var entry: Dictionary = input_script[script_index] if typeof(input_script[script_index]) == TYPE_DICTIONARY else {}
-			if int(entry.get("tick", 0)) != tick:
-				break
-			if bool(entry.get("launch", false)):
-				launch_ball(entry)
-			apply_input(entry)
-			script_index += 1
-		step_tick()
-	return result_signature()
 
 
 func _resize_runtime_arrays() -> void:

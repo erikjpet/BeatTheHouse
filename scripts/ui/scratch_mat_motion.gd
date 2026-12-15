@@ -7,8 +7,7 @@ var retreating := {}
 var progress := 1.0
 var motion: Tween
 
-# A placement maps a centered, unit-size print to the window's coordinates.
-# Keeping rotation and both dimensions also preserves portrait and landscape art.
+
 static func print_pose(transform: Transform2D, frame: Rect2) -> Transform2D:
 	return transform * Transform2D(0,frame.size,0,frame.get_center())
 

@@ -1,8 +1,7 @@
 class_name CrewDrawPokerGame
 extends GameModule
 
-# Friendly, honest Texas Hold'em. All deck, policy, and presentation choices
-# consume the injected run RNG; opponents never inspect undealt or rival cards.
+# Use injected RNG and hide other players’ cards.
 
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
@@ -112,7 +111,6 @@ var draw_card_events_cache_id := ""
 var draw_card_events_cache: Array = []
 var draw_chip_events_cache_id := ""
 var draw_chip_events_cache: Array = []
-var last_npc_decision_usec := 0
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -120,7 +118,6 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var state := _table_state(environment)
 	if _npc_turn_waiting_peek(state):
 		# Saved monotonic timestamps do not survive a process/re-entry clock change.
-		# The first host tick establishes a fresh relative thinking window.
 		state["npc_turn_actor"] = str(state.get("turn_owner", ""))
 		state["npc_turn_started_msec"] = 0
 		state["npc_turn_due_msec"] = 0
@@ -219,8 +216,7 @@ func _select_table_crew(available_value: Array, residents_value: Array, bounds: 
 	for member_id in residents_value:
 		if available.has(str(member_id)) and not residents.has(str(member_id)):
 			residents.append(str(member_id))
-	# The house dealer is reserved before chairs are counted. Reduced-roster
-	# fixtures therefore lose opponents first, while retaining at least two.
+	# Reserve the dealer before sizing the opponent roster.
 	var maximum_with_dealer := mini(MAX_OPPONENT_SEATS, maxi(2, available.size() - 1))
 	var minimum := clampi(int(bounds[0]) if not bounds.is_empty() else maximum_with_dealer, 2, maximum_with_dealer)
 	var maximum := clampi(int(bounds[1]) if bounds.size() > 1 else minimum, minimum, maximum_with_dealer)
@@ -334,8 +330,6 @@ func surface_uses_auto_tick() -> bool:
 
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
-	# This is queried every frame. Read the canonical table in place and keep the
-	# dormant/player-turn path allocation free.
 	var state := _peek_table_state(environment)
 	if not _npc_turn_waiting_peek(state):
 		return false
@@ -349,8 +343,7 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	var started_msec := int(state.get("npc_turn_started_msec", 0))
 	var due_msec := int(state.get("npc_turn_due_msec", 0))
-	# A missing timer belongs to an older save or a just-resumed hand. The command
-	# boundary below owns initialization of a fresh relative delay.
+	# A missing timer belongs to an older save or a just-resumed hand.
 	if due_msec <= 0:
 		return true
 	if started_msec > 0 and now_msec < started_msec:
@@ -463,8 +456,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				seats[seat_index] = presentation_seat
 	var last := _poker_dict(state.get("last_result", {}))
 	var actions_now := legal_actions(run_state, environment)
-	# `observe` remains an internal legal action for deterministic simulations and
-	# old saves, but live opponents now act through the paced automatic-turn hook.
 	if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE and _npc_turn_waiting(state):
 		actions_now = []
 	var active_tell := _active_npc_tell(seats, str(state.get("turn_owner", "")))
@@ -587,8 +578,6 @@ func _animation_bundle_live(animation: Dictionary, now_msec: int, reduce_motion:
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> Dictionary:
 	var next := ui_state.duplicate(true)
-	# A click always accepts the authoritative landing state before the requested
-	# command is resolved; the old channel disappears and the command runs once.
 	next.erase("poker_animation")
 	var table := _table_state(environment)
 	var minimum_raise_to := _minimum_raise_to(table)
@@ -791,8 +780,7 @@ func _resolve_ordered(action_id: String, run_state: RunState, environment: Dicti
 	if not bool(outcome.get("ok", false)):
 		return _result(action_id, environment, 0, str(outcome.get("message", "The action is rejected without mutation.")), false)
 	state["action_ordinal"] = int(state.get("action_ordinal", 0)) + 1
-	# Pure simulations do not carry a presentation clock, so they skip allocating
-	# visual events. The production surface and capture/test paths always do.
+	# Simulations without a presentation clock skip visual events.
 	var animation := _build_presentation_animation(before_state, state, action_id, ui_state) if builds_presentation else {}
 	_prepare_npc_turn(state, rng, ui_state, animation)
 	_update_environment_state(environment, state)
@@ -838,8 +826,7 @@ func _deal_hand_ordered(run_state: RunState, state: Dictionary, rng: RngStream) 
 		if remembered_stack < int(tuning.get("big_blind", 2)):
 			remembered_stack = cap
 		seats.append({"member_id": member_id, "cards": [], "active": true, "all_in": false, "revealed": false, "contribution": 0, "round_contribution": 0, "stack": remembered_stack, "starting_stack": remembered_stack, "draw_count": -1, "last_action": "waiting", "decision_intent": "", "tell_emotion": "", "tell_cue": "", "tell_street": "", "thinking": false})
-	# Deal one card at a time around the table, twice, so the button order is real
-	# while the deck remains wholly owned by the injected deterministic RNG.
+	# Deal twice around the table in button order.
 	state["seats"] = seats
 	state["player_cards"] = []
 	for _round in range(2):
@@ -971,9 +958,7 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 		"win_streak": int(temperament.get("win_streak", 0)),
 		"stack_big_blinds": float(int(seat.get("stack", 0))) / float(maxi(1, int(CrewPokerModelScript.config().get("big_blind", 2)))),
 	}
-	var decision_started := Time.get_ticks_usec()
 	var decision := CrewPokerModelScript.holdem_decision(actor, _card_array(seat.get("cards", [])), _card_array(state.get("community_cards", [])), context, rng)
-	last_npc_decision_usec = Time.get_ticks_usec() - decision_started
 	var action := str(decision.get("action", "call"))
 	var intent := str(decision.get("intent", ""))
 	var action_amount := 0
@@ -1058,7 +1043,6 @@ func _npc_turn_waiting(state: Dictionary) -> bool:
 
 
 func _npc_turn_waiting_peek(state: Dictionary) -> bool:
-	# Allocation-free counterpart for the per-frame host predicate.
 	if state.is_empty() or str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
 		return false
 	if str(state.get("phase", "")) not in ["preflop", "flop", "turn", "river"]:
@@ -1133,8 +1117,6 @@ func _npc_tell_for_turn(state: Dictionary, seat: Dictionary, rng: RngStream) -> 
 		truth = "pushy" if aggression + bluff >= 105 and pressure < 45 else "worry" if pressure >= 35 else "neutral"
 	else:
 		truth = "scared" if due > 0 and pressure >= 20 else "worry"
-	# Tells reward observation without becoming a hand-strength oracle. Even Lucky,
-	# the leakiest player, masks or projects often enough to preserve uncertainty.
 	var readable_chance := clampi(30 + int(round(float(int(policy.get("tell_leak", 50))) * 0.42)), 30, 72)
 	var emotion := truth
 	if rng.randi_range(0, 99) >= readable_chance:
@@ -1375,7 +1357,6 @@ func _advance_ordered_turn(state: Dictionary, rng: RngStream, run_state: RunStat
 		var message := "%s gathers the pot. Your folded cards stay hidden." % _winner_names(winners)
 		_finish_hand(state, run_state, {"winners": winners, "awards": {str(winners[0]): int(state.get("pot", 0))} if not winners.is_empty() else {}, "payout": 0, "message": message})
 		return {"payout": 0, "message": message}
-	var phase := str(state.get("phase", ""))
 	if _ordered_round_closed(state):
 		return _advance_holdem_street(state, rng, run_state)
 	_advance_cursor(state)
@@ -1421,8 +1402,7 @@ func _advance_holdem_street(state: Dictionary, rng: RngStream, run_state: RunSta
 	_burn_and_deal_board(state, 3 if next_phase == "flop" else 1)
 	_start_holdem_round(state, next_phase)
 	if _actors_who_can_act(state).size() <= 1:
-		# When every remaining player is all-in, the board runs out immediately;
-		# there are no fake decisions or observe clicks between deterministic cards.
+		# Run out the board automatically when everyone is all-in.
 		while str(state.get("phase", "")) != "river":
 			var automatic_next := "turn" if str(state.get("phase", "")) == "flop" else "river"
 			_burn_and_deal_board(state, 1)
@@ -1552,8 +1532,7 @@ func _record_ordered_action(state: Dictionary, actor: String, action: String, am
 	_update_hand_lines(state, actor, action, raised)
 	if actor == PLAYER_ID:
 		_update_player_reads_from_action(state, action, amount)
-	# A host command must authenticate the new public memory before it can drive
-	# another NPC policy decision.
+	# Authenticate public memory before the next NPC decision.
 	state["public_memory_receipt_id"] = ""
 
 
@@ -1697,6 +1676,8 @@ func _public_action_history(value: Variant) -> Array:
 			row.erase(private_key)
 		result.append(row)
 	return result
+
+
 func _active_actor_ids(state: Dictionary) -> Array:
 	var result: Array = []
 	if bool(state.get("player_active", true)):
@@ -1870,8 +1851,7 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 
 
 func _presentation_state_snapshot(state: Dictionary) -> Dictionary:
-	# Animation comparisons need a small immutable ledger, not the authoritative
-	# shoe, history, observations, ritual memory, or other live-hand payloads.
+	# Compare animation with a compact immutable ledger.
 	var seats: Array = []
 	for seat_value in _dict_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
@@ -2026,9 +2006,6 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 
 
 func surface_motion_signature(surface, state: Dictionary) -> Dictionary:
-	# The lamp is the table's deliberately small idle motion. This signature lets
-	# the shared liveness probe verify the renderer itself moves, and that the
-	# accessibility freeze is not merely stopping redraw scheduling.
 	var phase := float(surface.surface_flicker()) if surface != null and surface.has_method("surface_flicker") else 0.0
 	var dealer_phase := sin(phase * 1.13 + float(str(state.get("dealer_member_id", "")).hash() % 17))
 	return {
@@ -2055,6 +2032,8 @@ func _prepare_animation_draw_cache(state: Dictionary) -> void:
 
 func environment_object_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"prop": "card_table", "label": "Back-Room Hold'em", "status": "The crew is seated around a live Texas Hold'em table."}
+
+
 func _deal_hand(run_state: RunState, state: Dictionary, rng: RngStream) -> Dictionary:
 	if str(state.get("phase", "idle")) != "idle" or bool(state.get("session_settled", false)):
 		return {"ok": false, "delta": 0, "message": "Finish the live hand first."}
@@ -2205,10 +2184,7 @@ func _maybe_surface(state: Dictionary, seat: Dictionary, action: String, rng: Rn
 		return
 	var neutral := {"m": member_id, "i": authored_index}
 	state["beat"] = neutral
-	# Legacy tables already own their live observation boundary: the authored
-	# pattern is selected from hidden game state here and is learned only after
-	# that seat reveals at showdown. Keep that shipped path intact while ordered
-	# tables wait for the new host-sealed observation authority below.
+	# Learn legacy tells only after the authored observation.
 	if str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
 		var legacy_shown: Array = state.get("x", [])
 		if not legacy_shown.has(neutral):
@@ -2290,12 +2266,9 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 		var shown: Dictionary = queue[queue_index]
 		var shown_member := str(shown.get("m", ""))
 		var shown_patterns := CrewPokerModelScript.patterns(shown_member)
-		var shown_index := int(shown.get("i", -1))
 		var verification_receipt := "tell-verify:%s" % str(shown.get("id", ""))
 		if not bool(state.get("player_folded_hidden", false)) and _observation_provenance_valid(state, seats, shown, shown_patterns, run_state) and not verified_receipts.has(verification_receipt):
-			# The host transaction already applied the exactly-once tell delta. This
-			# model only acknowledges its sealed observation receipt; it never applies
-			# a second authority from restored queue data.
+			# Acknowledge the tell receipt without applying it again.
 			verified_receipts.append(verification_receipt)
 			shown["verified"] = true
 			shown["verification_receipt"] = verification_receipt
@@ -2452,8 +2425,7 @@ func _observation_provenance_valid(state: Dictionary, seats: Array, observation:
 
 
 func _host_observation_applied(run_state: RunState, state: Dictionary, observation: Dictionary, state_key: String) -> bool:
-	# A generic caller-mintable receipt cannot authorize tell mutation. This stays
-	# false until a host-owned observation producer seals the authored condition.
+	# Only the host can authorize a tell mutation.
 	return false
 
 
@@ -2516,8 +2488,7 @@ func _settle_session(state: Dictionary, run_state: RunState) -> String:
 
 
 func _start_new_session(state: Dictionary, environment: Dictionary) -> void:
-	# The settlement boundary is the cooldown. Reentry is explicit and advances a
-	# durable session identity; it never reuses a live deck or settlement receipt.
+	# A re-entry starts a new durable session.
 	state["session_index"] = int(state.get("session_index", 0)) + 1
 	state["hand_number"] = 0
 	state["session_swing"] = 0
@@ -2670,9 +2641,6 @@ func _table_state(environment: Dictionary) -> Dictionary:
 		var migrated_dealer := str(migrated.get("dealer_member_id", ""))
 		if migrated_dealer.is_empty() or _string_array(migrated.get("members", [])).has(migrated_dealer):
 			migrated["dealer_member_id"] = _derived_dealer_member_id(migrated, environment)
-		# Version-two ordered saves contain a live five-card draw hand. Let that
-		# exact hand finish under its original rules, then switch at the safe hand
-		# boundary; this preserves every already-paid chip and hidden card.
 		if source_version < 3 and str(migrated.get("turn_engine", "")) == ORDERED_ENGINE and str(migrated.get("phase", "idle")) != "idle":
 			migrated["turn_engine"] = "legacy_v1"
 			migrated["migrate_to_holdem_after_hand"] = true
@@ -2686,7 +2654,6 @@ func _table_state(environment: Dictionary) -> Dictionary:
 
 
 func _peek_table_state(environment: Dictionary) -> Dictionary:
-	# Zero-copy read view used only by the automatic-turn predicate.
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
 		return {}
@@ -2926,8 +2893,6 @@ func _draw_dealer_station(surface, state: Dictionary) -> void:
 		"holding_card": dealing,
 		"silhouette": str(model.get("silhouette", "coat")),
 	}, foot, scale, clock)
-	# Visor, sleeve bars, and apron make the stationary house dealer distinct
-	# from the rotating player button without changing shared character poses.
 	surface.draw_rect(Rect2(foot + Vector2(-10, -51) * scale, Vector2(20, 4) * scale), accent)
 	surface.draw_rect(Rect2(foot + Vector2(-20, -34) * scale, Vector2(40, 24) * scale), Color(accent.r, accent.g, accent.b, 0.24))
 	surface.draw_line(foot + Vector2(-27, -34) * scale, foot + Vector2(-34, -18) * scale, accent, 2.0)
@@ -2983,9 +2948,6 @@ func _draw_seats(surface, state: Dictionary) -> void:
 			"holding_card": active and not str(state.get("phase", "idle")) in ["idle", "showdown"],
 			"silhouette": str(model.get("silhouette", "coat")),
 		}, layout.get("character_foot", Vector2.ZERO), clampf(float(model.get("scale", 1.0)) * 0.72 * portrait_scale, 0.66, 0.84), surface.surface_flicker() + animation_offset)
-		# Fold flights already carry both hidden cards into the dealer's muck. Do
-		# not redraw the authoritative saved hand at the seat after that animation
-		# finishes; inactive hands stay hidden for live play and restored saves.
 		if _resting_hole_cards_visible(state, str(seat.get("member_id", ""))):
 			var cards := _draw_array_view(seat.get("cards", []))
 			for card_index in range(mini(2, cards.size())):
@@ -3308,10 +3270,7 @@ func _draw_observation(surface, state: Dictionary) -> void:
 		"portrait":
 			text = str(observation.get("quirk", ""))
 		"timing":
-			# Timing is authored against the source action ordinal. Reduced motion
-			# changes travel, never whether an ordered cue is present. Legacy v1
-			# observations retain their shipped elapsed presentation contract until
-			# assembly opts the table into ordered_v1.
+			# Reduced motion preserves ordered cues and legacy timing.
 			if str(observation.get("observation_id", "")).is_empty():
 				var elapsed_msec := int(surface.surface_render_elapsed_msec()) if surface != null and surface.has_method("surface_render_elapsed_msec") else int(observation.get("timing_msec", 0))
 				text = str(observation.get("line", "")) if elapsed_msec >= int(observation.get("timing_msec", 0)) else "The room holds one quiet beat."
@@ -3455,8 +3414,6 @@ func _poker_dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
 
 
-# The surface state is a read-only presentation snapshot. Keep rendering off the
-# deep-copy helpers used by gameplay mutations.
 static func _draw_dict_view(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 

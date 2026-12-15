@@ -1,8 +1,6 @@
 class_name AttributeBadgeRow
 extends RefCounted
 
-# Shared badge renderer for Control cards and immediate-mode canvas surfaces.
-
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const IconSpriteRendererScript := preload("res://scripts/ui/icon_sprite_renderer.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -168,7 +166,6 @@ static func _badge_color(badge: Dictionary) -> Color:
 	return VisualStyleScript.color(token, VisualStyleScript.SOFT)
 
 
-# Creates an independent badge panel style for cards and world-map details.
 static func cell_style(accent: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(accent.r, accent.g, accent.b, 0.12)
@@ -188,7 +185,6 @@ static func cell_style(accent: Color) -> StyleBoxFlat:
 	return style
 
 
-# Formats badge details consistently across Control and canvas consumers.
 static func tooltip_text(badge: Dictionary) -> String:
 	var tooltip := str(badge.get("tooltip", "")).strip_edges()
 	var value_text := str(badge.get("value_text", "")).strip_edges()

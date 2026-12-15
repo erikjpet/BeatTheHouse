@@ -1,9 +1,6 @@
 class_name ScenarioSequenceRuntime
 extends RefCounted
 
-# Authoritative data-driven scenario state machine: normalization, command
-# preparation/application, fact queues, phase transitions, and terminal cleanup.
-
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -77,8 +74,6 @@ static func initial_state(definition: Dictionary, node_id: String, seed_token: S
 		return {}
 	var target_inventory := _dict(host_semantics.get("target_inventory", {}))
 	target_inventory["event_choices"] = _dict(host_semantics.get("event_choices", target_inventory.get("event_choices", {})))
-	# Production finalization has already validated the exact definition against
-	# this sealed inventory. All default/public callers retain the full validation.
 	var validation: Array = [] if definition_prevalidated else SequenceSchemaScript.validate_definition(definition, OperationRegistryScript, target_inventory)
 	validation.append_array(_array(host_semantics.get("inventory_errors", [])))
 	if not validation.is_empty():
@@ -166,9 +161,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 	var source_version := int(source.get("schema_version", 0))
 	if source_version <= 0 or source_version > STATE_SCHEMA_VERSION or str(source.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
-	# Persisted causal authority must never become valid by normalization dropping
-	# its oldest entries. Reject every bounded receipt/journal/queue collection in
-	# its raw saved shape before any filtering, migration, or compatibility trim.
+	# Reject malformed causal authority before normalization.
 	if not _persisted_collections_within_limits(source):
 		return {}
 	var semantic_source := _dict(source.get("semantic_state", {})).duplicate(true)
@@ -392,7 +385,6 @@ static func apply_command(state_value: Dictionary, definition: Dictionary, comma
 		"boundary_serial": int(state.get("boundary_serial", 0)),
 		"cost": cost,
 		"outcomes": JsonCoerceScript._unique_string_array(state.get("resolved_outcomes", [])),
-		# A successful fresh command has appended a new lifetime receipt.
 		"changed": true,
 		"state": {},
 	}
@@ -495,11 +487,7 @@ static func validate_fact(state: Dictionary, fact_value: Dictionary) -> Array:
 		if fact_type == "town_transition" and JsonCoerceScript._unique_string_array(payload.get("happening_ids", [])).size() != _array(payload.get("happening_ids", [])).size():
 			errors.append("scenario town_transition fact payload.happening_ids must contain unique stable strings")
 		if fact_type == "heat_band_changed" and (str(payload.get("previous_band", "")) not in ["quiet", "caution", "hot", "critical"] or str(payload.get("current_band", "")) not in ["quiet", "caution", "hot", "critical"]): errors.append("scenario heat_band_changed fact requires registered heat bands")
-		# Event-result authority is definition- and delivery-bound in
-		# _event_fact_is_authorized().  A broad legacy observer is intentionally
-		# allowed to see an uncorrelated authored result even when its choice is not
-		# part of the room's event-launch catalog; correlated results still require
-		# the exact delivered resolution and authored closed payload predicate.
+		# Event facts bind to the definition and delivery.
 		if fact_type == "town_transition" and int(payload.get("action_index", -1)) < 0: errors.append("scenario town_transition fact action_index must be non-negative")
 		if fact_type == "sweep_changed" and (int(payload.get("action_index", -1)) < 0 or int(payload.get("segment_index", -1)) < 0 or str(payload.get("node_id", "")).is_empty()): errors.append("scenario sweep_changed fact indexes/node must be valid")
 		if fact_type == "world_boundary" and (int(payload.get("amount", 0)) < 1 or int(payload.get("action_index", -1)) < 0): errors.append("scenario world_boundary fact amount/action_index must be positive/non-negative")
@@ -559,9 +547,7 @@ static func flush_facts(state_value: Dictionary, definition: Dictionary, boundar
 			var response := _apply_fact(state, definition, typed_fact, fingerprint)
 			if not bool(response.get("ok", false)):
 				errors.append_array(_array(response.get("errors", [])))
-				# A failed batch is fully retryable: keep the durable ingress envelope,
-				# its order, and every pre-batch receipt byte-exact. Quarantine or discard
-				# requires a separate explicit authority boundary.
+				# Keep ingress intact for failed-batch retries.
 				return {"ok": false, "state": original, "processed": [], "errors": errors}
 			state = _dict(response.get("state", state))
 		state["last_flushed_fact_serial"] = maxi(int(state.get("last_flushed_fact_serial", 0)), int(typed_fact.get("ingress_serial", 0)))
@@ -586,9 +572,6 @@ static func flush_facts(state_value: Dictionary, definition: Dictionary, boundar
 	state["fact_queue"] = pending
 	var counters := _normalize_counters(state.get("performance_counters", {}))
 	counters["facts_flushed"] = _saturating_nonnegative_add(int(counters.get("facts_flushed", 0)), processed.size())
-	# Preserve identity only after every rejection/order/capacity check above.
-	# An empty eligible batch does not advance a boundary or journal. Normalizing
-	# a queue/counter still counts as a change and must cross the usual commit.
 	if ready.is_empty() and pending == original.get("fact_queue", []) \
 			and counters == original.get("performance_counters", {}):
 		return {"ok": true, "state": original, "processed": [], "errors": []}
@@ -647,11 +630,7 @@ static func apply_reentry(state_value: Dictionary, definition: Dictionary, visit
 			restarted["visit_receipt_records"] = _reordinal_visit_records(state.get("visit_receipt_records", []))
 			next = restarted
 		"expired":
-			# A state already cleaned by its departure/expiry boundary has no live
-			# temporary material left to remove. Re-running cleanup here minted a
-			# second, visit-specific cleanup journal that causal restore could not
-			# reproduce on a later return. Preserve the authoritative cleanup and add
-			# only the visit receipt. Active/aftermath states still clean normally.
+			# A completed departure or expiry must not emit another cleanup journal.
 			if status != STATUS_CLEANED:
 				var expired_cleanup := _apply_cleanup(next, definition, "reentry_expired:%s" % visit_id)
 				if not bool(expired_cleanup.get("ok", false)):
@@ -661,9 +640,6 @@ static func apply_reentry(state_value: Dictionary, definition: Dictionary, visit
 			next["status"] = STATUS_CLEANED
 			next["last_feedback"] = "This room sequence has expired. The exit remains clear."
 		"aftermath", "resume":
-			# Terminal aftermath is already materialized in semantic_state. Partial
-			# sequences cannot invent an outcome at reentry and therefore resume
-			# their current phase's readable arrival state.
 			if status == STATUS_AFTERMATH:
 				next["last_feedback"] = _aftermath_feedback(next, definition)
 			elif status == STATUS_ACTIVE:
@@ -671,59 +647,6 @@ static func apply_reentry(state_value: Dictionary, definition: Dictionary, visit
 		_:
 			return {"ok": false, "state": original, "errors": ["scenario reentry policy is invalid: %s" % policy]}
 	return {"ok": true, "state": next, "replayed": false, "policy": policy}
-
-
-static func apply_expiry(state_value: Dictionary, definition: Dictionary, boundary: String, boundary_serial: int, prevalidated_state: bool = false) -> Dictionary:
-	var state := state_value if prevalidated_state else normalize_state(state_value, definition)
-	var expiry := _dict(SequenceSchemaScript.sequence(definition).get("expiry", {}))
-	var clean_boundary := boundary.strip_edges()
-	if state.is_empty() or clean_boundary.is_empty():
-		return {"ok": false, "state": state, "errors": ["scenario expiry requires state and boundary"]}
-	if str(state.get("status", "")) != STATUS_ACTIVE:
-		return {"ok": true, "state": state, "applied": false, "expired": true, "errors": []}
-	if str(expiry.get("boundary", "none")) == "none" or str(expiry.get("boundary", "none")) != clean_boundary:
-		return {"ok": true, "state": state, "applied": false, "expired": false, "errors": []}
-	var receipt_id := "expiry:%s:%d" % [clean_boundary, maxi(0, boundary_serial)]
-	var receipts := JsonCoerceScript._unique_string_array(state.get("expiry_receipts", []))
-	if receipts.has(receipt_id):
-		return {"ok": true, "state": state, "applied": false, "expired": str(state.get("status", "")) != STATUS_ACTIVE, "replayed": true, "errors": []}
-	var next := state.duplicate(false)
-	var counts := _normalize_expiry_counts(next.get("expiry_counts", {}))
-	counts[clean_boundary] = int(counts.get(clean_boundary, 0)) + 1
-	next["expiry_counts"] = counts
-	receipts.append(receipt_id)
-	next["expiry_receipts"] = _bounded_strings(receipts, MAX_RECEIPTS)
-	var threshold := maxi(0, int(expiry.get("after", 0)))
-	if threshold > 0 and int(counts.get(clean_boundary, 0)) < threshold:
-		return {"ok": true, "state": next, "applied": true, "expired": false, "errors": []}
-	var policy := str(expiry.get("policy", "resume"))
-	if policy == "resume":
-		return {"ok": true, "state": next, "applied": true, "expired": false, "policy": policy, "errors": []}
-	if policy in ["fail", "ignore", "cancel"]:
-		var objective_outcome := "failure" if policy == "fail" else policy
-		for objective_id_value in JsonCoerceScript._unique_string_array(SequenceSchemaScript.phase(definition, str(next.get("phase_id", ""))).get("objective_ids", [])):
-			next = _resolve_objective(next, definition, str(objective_id_value), objective_outcome)
-		var outcome := _lifecycle_outcome(definition, policy)
-		if not outcome.is_empty():
-			var outcome_result := _resolve_outcome(next, definition, outcome, receipt_id)
-			if not bool(outcome_result.get("ok", false)):
-				return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(outcome_result.get("errors", []))}
-			next = _dict(outcome_result.get("state", next))
-		else:
-			var cleanup_result := _apply_cleanup(next, definition, receipt_id)
-			if not bool(cleanup_result.get("ok", false)):
-				return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(cleanup_result.get("errors", []))}
-			next = _dict(cleanup_result.get("state", next))
-			next["status"] = STATUS_CLEANED
-	elif policy == "cleanup":
-		var cleanup_result := _apply_cleanup(next, definition, receipt_id)
-		if not bool(cleanup_result.get("ok", false)):
-			return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(cleanup_result.get("errors", []))}
-		next = _dict(cleanup_result.get("state", next))
-		next["status"] = STATUS_CLEANED
-	else:
-		return {"ok": false, "state": state, "errors": ["scenario expiry policy is invalid: %s" % policy]}
-	return {"ok": true, "state": next, "applied": true, "expired": true, "policy": policy, "errors": []}
 
 
 static func drain_transitions(state_value: Dictionary, definition: Dictionary, reduced_motion: bool = false, prevalidated_state: bool = false) -> Dictionary:
@@ -847,7 +770,6 @@ static func apply_expiry_boundary(state_value: Dictionary, definition: Dictionar
 
 
 # Trusted owner adapters use this only when the owning model publicly ends.
-# Travel, save and revisit do not call this boundary.
 static func apply_owner_lifecycle_outcome(state_value: Dictionary, definition: Dictionary, outcome: String, reason: String) -> Dictionary:
 	var state := normalize_state(state_value, definition)
 	if state.is_empty(): return {"ok": false, "state": state, "errors": ["scenario owner lifecycle requires normalized state"]}
@@ -867,9 +789,7 @@ static func apply_owner_lifecycle_outcome(state_value: Dictionary, definition: D
 	return resolved
 
 
-# The venue owner retires room-local material at its authored closing boundary.
-# Keep the original causal journal for history; cleanup is separately receipted
-# by the venue cycle, never reintroduced as a playable scenario or reward cause.
+# Receipt cleanup separately from the causal journal.
 static func prepare_venue_cycle_retirement(state_value: Dictionary, definition: Dictionary, cycle_id: String) -> Dictionary:
 	var state := normalize_state(state_value, definition)
 	if state.is_empty() or not _array(state.get("errors", [])).is_empty():
@@ -888,18 +808,11 @@ static func prepare_venue_cycle_retirement(state_value: Dictionary, definition: 
 
 
 static func public_projection(state_value: Dictionary, definition: Dictionary = {}, prevalidated_state: bool = false) -> Dictionary:
-	# Engine-owned transactions have already passed the strict normalization and
-	# host-authority checks in ensure_sequence_state(). Re-normalizing the same
-	# causal journal here doubled every synchronous re-entry/expiry transition.
 	# Public callers retain the closed default and must still normalize.
 	var state := state_value if prevalidated_state else normalize_state(state_value, definition)
 	if state.is_empty():
 		return {}
 	var public_semantics := OperationRegistryScript.public_semantic_state(_dict(state.get("semantic_state", {})))
-	# Terminal states retain causal base-interaction authority for replay and
-	# restore, but no longer publish actionable controls. Authored aftermath props
-	# and witnesses remain visible and inspectable so a returning player can read
-	# what happened from the room itself. Fully cleaned sequences publish nothing.
 	if str(state.get("status", "")) == STATUS_AFTERMATH:
 		public_semantics["interactions"] = {}
 	elif str(state.get("status", "")) == STATUS_CLEANED:
@@ -934,9 +847,7 @@ static func public_projection(state_value: Dictionary, definition: Dictionary = 
 	return _json_projection_variant(projection)
 
 
-# Presentation may suppress only an action whose unmet requirement is itself
-# public. Private local state remains undisclosed and is enforced only by
-# authenticated command ingress.
+# Only public requirements can hide actions.
 static func _action_preconditions_publicly_available(state: Dictionary, definition: Dictionary, action: Dictionary) -> bool:
 	for requirement_value in _array(action.get("requires_objective_steps", [])):
 		var requirement := _dict(requirement_value)
@@ -1005,9 +916,7 @@ static func _validate_command(state: Dictionary, definition: Dictionary, command
 			errors.append("scenario command cannot spoof another owner namespace")
 		else:
 			var addressed_identity := OperationRegistryScript.identity(owner_namespace, stable_object_id)
-			# Presentation availability is a one-way proposal. It may suppress a
-			# sealed host interaction, but caller true can never create or broaden
-			# authority beyond the base records captured in this sequence state.
+			# Presentation may suppress sealed actions.
 			descriptor["interaction_enabled"] = _sealed_host_interaction_enabled(state, owner_namespace, stable_object_id) \
 				and _availability_proposal_allows(context, addressed_identity)
 	if not bool(descriptor.get("identity_present", false)):
@@ -1307,8 +1216,6 @@ static func _apply_fact(state: Dictionary, definition: Dictionary, fact_value: D
 			_append_unique(event_receipts, event_receipt)
 			next["event_choice_receipts"] = event_receipts
 	if fact_type == "world_boundary":
-		# Presentation stages expire on real world boundaries even when a newly
-		# entered phase consumes its one-boundary progression grace.
 		var fact_boundary := maxi(int(next.get("boundary_serial", 0)), int(fact_value.get("boundary_serial", 0)))
 		next["active_stages"] = _unexpired_stages(next.get("active_stages", []), fact_boundary)
 		if not skip_phase_boundary:
@@ -1439,8 +1346,6 @@ static func _enter_phase(state: Dictionary, definition: Dictionary, phase_id: St
 	next["phase_id"] = phase_id
 	next["phase_action_counter"] = 0
 	# A UI command is followed by its turn boundary, which must not count twice.
-	# Fact/world transitions already occur at a safe boundary, so their next real
-	# boundary remains eligible for objectives and ordered compatibility advance.
 	next["phase_boundary_grace"] = 1 if str(entry_trigger.get("kind", "")) == "command" else 0
 	next["last_feedback"] = str(phase_data.get("arrival_feedback", ""))
 	transition_receipts.append(phase_receipt)
@@ -1652,9 +1557,6 @@ static func _set_objective_outcomes(state: Dictionary, definition: Dictionary, f
 		var completed := JsonCoerceScript._unique_string_array(objective_state.get("completed_steps", []))
 		var desired := forced_outcome
 		if desired.is_empty():
-			# A terminal branch or lifecycle policy may already have resolved this
-			# objective. Finalizing the aftermath must preserve that exact authored
-			# result instead of replacing ignore/cancel with completion-derived state.
 			desired = str(objective_state.get("outcome", ""))
 			if desired.is_empty():
 				desired = "success" if completed.size() == _array(objective.get("steps", [])).size() else "failure"
@@ -1703,18 +1605,6 @@ static func _phase_command_ids(state: Dictionary, definition: Dictionary, phase_
 		for action_value in _array(_dict(interaction_value).get("available_actions", [])):
 			_append_unique(result, str(_dict(action_value).get("id", "")))
 	return result
-
-
-static func state_semantics_for_definition(definition: Dictionary, phase_id: String) -> Dictionary:
-	var semantic: Dictionary = {
-		"declared_targets": _dict(SequenceSchemaScript.sequence(definition).get("declared_targets", {})),
-		"creation_owner_namespaces": _definition_creation_owner_namespaces(definition),
-	}
-	var phase_data := SequenceSchemaScript.phase(definition, phase_id)
-	for family in ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]:
-		var applied := OperationRegistryScript.apply_operations(semantic, family, _array(phase_data.get(family, [])), "definition:preview:phase:%s" % phase_id)
-		semantic = _dict(applied.get("state", semantic))
-	return semantic
 
 
 static func _definition_creation_owner_namespaces(definition: Dictionary) -> Array:
@@ -2004,9 +1894,7 @@ static func _authored_event_resolution_pair(definition: Dictionary, event_id: St
 
 
 static func _event_payload_predicate_matches(predicate: Dictionary, payload: Dictionary, require_correlation_fields: bool) -> bool:
-	# Broad predicates remain valid observers for legacy uncorrelated facts. Once
-	# an event request supplies correlation authority, a separate discriminating
-	# predicate must bind the exact supported choice and result semantics.
+	# Use the event request's correlation authority.
 	if require_correlation_fields:
 		for key in ["event_id", "choice_id", "resolution_id", "resolved", "ok"]:
 			if not predicate.has(key):
@@ -2124,17 +2012,6 @@ static func _aftermath_feedback(state: Dictionary, definition: Dictionary) -> St
 	return str(aftermath.get("revisit_feedback", state.get("last_feedback", "")))
 
 
-static func _lifecycle_outcome(definition: Dictionary, policy: String) -> String:
-	var aftermath := _dict(SequenceSchemaScript.sequence(definition).get("aftermath", {}))
-	var candidates: Array = []
-	match policy:
-		"fail": candidates = ["failure", "failed", "fail"]
-		"ignore": candidates = ["ignore", "ignored"]
-		"cancel": candidates = ["cancel", "cancelled", "canceled"]
-	for candidate_value in candidates:
-		if aftermath.has(str(candidate_value)):
-			return str(candidate_value)
-	return ""
 static func _normalize_expiry_counts(value: Variant) -> Dictionary:
 	var source := _dict(value)
 	var result: Dictionary = {}
@@ -2350,8 +2227,6 @@ static func _normalized_fact_receipt_records(value: Variant) -> Array:
 	return result
 
 
-# Persisted facts round-trip through JSON, which turns every int into a float.
-# Restore the integer envelope and payload fields before exact-type validation.
 static func _integral_fact_fields(source: Dictionary) -> Dictionary:
 	var envelope := source.duplicate(true)
 	for integer_field in ["schema_version", "producer_serial", "boundary_serial", "ingress_serial"]:
@@ -2380,6 +2255,8 @@ static func _resolved_branch_ids(records: Array) -> Array:
 		if not phase_id.is_empty() and not branch_id.is_empty():
 			_append_unique(result, "%s:%s" % [phase_id, branch_id])
 	return result
+
+
 static func _normalized_event_correlations(value: Variant, event_choices: Dictionary = {}) -> Array:
 	var result: Array = []
 	var seen: Dictionary = {}
@@ -2400,8 +2277,7 @@ static func _normalized_event_correlations(value: Variant, event_choices: Dictio
 		var trigger_id := str(source.get("trigger_id", ""))
 		if event_id != event_id.strip_edges() or resolution_id != resolution_id.strip_edges() or not _valid_id(event_id) or not _valid_id(resolution_id) or trigger_kind not in ["command", "fact"] or not _valid_persisted_text(trigger_id):
 			continue
-		# event_choices proves the authored event exists. resolution_id is the
-		# sequence's correlation identity, not an event choice id.
+		# The selected resolution must match an authored choice.
 		if event_choices.is_empty() or _array(event_choices.get(event_id, [])).is_empty():
 			continue
 		var correlation_key := _structural_receipt("event_correlation", [event_id, resolution_id, trigger_kind, trigger_id])
@@ -2441,10 +2317,7 @@ static func _canonical_variant(value: Variant) -> Variant:
 	return _canonical_variant_inner(value, 0, [])
 
 
-# Public projections are wire DTOs. Godot's JSON parser materializes every JSON
-# number as a float, so normalize public integer values at the producer boundary
-# to keep native and Web projections byte-equivalent without weakening the
-# typed canonical fingerprints used for commands, receipts, and saved state.
+# Canonicalize public integers before sealing facts.
 static func _json_projection_variant(value: Variant) -> Variant:
 	return _json_projection_variant_inner(value, 0, [])
 

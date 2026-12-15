@@ -1,9 +1,6 @@
 class_name TalkDock
 extends Control
 
-# Conversation dock for speaker portraits, queued dialogue/choices, hotkeys,
-# animation, and a stable reserved room footprint.
-
 signal choice_requested(event_id: String, choice_id: String)
 signal occupied_rect_changed(rect: Rect2)
 signal conversation_active_changed(active: bool)
@@ -125,9 +122,6 @@ class PortraitModel:
 		PortraitTableGameVisualsScript._draw_table_character(self, _faceless_style(animation_clock), Vector2(size.x * 0.5, size.y + 18.0 + idle_bob), character_scale, animation_clock)
 
 	func _faceless_style(phase: float) -> Dictionary:
-		# "shadow" is a palette color, not a semantic role. Passing it through
-		# role() fell back to white and rendered anonymous callers as a blank white
-		# paper-doll instead of a readable faceless silhouette.
 		var shadow := VisualStyle.color("shadow")
 		return {
 			"name": "",
@@ -262,7 +256,6 @@ var conversation_active := false
 var full_body_text := ""
 var reveal_elapsed := 0.0
 var typewriter_active := false
-var rendered_entry_key := ""
 var last_occupied_rect := Rect2()
 var avoid_global_rect := Rect2()
 var protected_global_rects: Array[Rect2] = []
@@ -331,8 +324,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if package_terms_scroll == null or not package_terms_scroll.is_visible_in_tree():
 		return
-	# Godot dispatches the canceled emulated mouse release before raw touch.
-	# Neither is a completed package response. A new press resets this flag.
 	for response in choice_list.get_children():
 		for child in response.get_children():
 			if child is Button:
@@ -340,8 +331,6 @@ func _input(event: InputEvent) -> void:
 
 
 func _outside_pressed(event: InputEvent) -> void:
-	# Primary touch already arrives as a mouse gesture here. Close only on a
-	# completed click that began on the backdrop of this same conversation.
 	if event is InputEventMouseMotion:
 		outside_click.completed(event)
 		return
@@ -354,12 +343,8 @@ func _outside_pressed(event: InputEvent) -> void:
 
 
 func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count: int) -> void:
-	var next_key := JSON.stringify({
-		"entry": next_entry,
-		"option": next_option,
-		"queue_count": maxi(0, next_queue_count),
-	})
-	if visible and next_key == rendered_entry_key:
+	var normalized_queue_count := maxi(0, next_queue_count)
+	if visible and normalized_queue_count == queue_count and next_entry == entry and next_option == option:
 		return
 	var same_offer_page: bool = visible and next_option.get("id","")=="vince_swap_offer" and option.get("id","")=="vince_swap_offer" and _offer_page(next_entry)==_offer_page(entry)
 	var previous_sell_price := int(option.get("sell_price", 0))
@@ -374,26 +359,21 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 	entry = next_entry.duplicate(true)
 	option = next_option.duplicate(true)
 	if quote_only_refresh:
-		rendered_entry_key = next_key
 		_render_sell_quote()
-		# Keep stale transaction tokens invalid rather than accepting a different price mid-click.
 		_render_choices()
 		_position_panel()
 		return
 	outside_press.visible = not str(option.get("background_choice","")).is_empty()
-	queue_count = maxi(0, next_queue_count)
+	queue_count = normalized_queue_count
 	if entry.is_empty() or option.is_empty():
 		clear_entry()
 		return
 	expanded = true
 	armed_choice_id = ""
 	if not same_offer_page: entry_open_input_frame = Engine.get_process_frames()
-	rendered_entry_key = next_key
 	visible = true
 	conversation_active = true
-	# Entry identity matters to simulation policy (Pal freezes tutorial time;
-	# other speakers do not). Re-publish active state whenever the rendered entry
-	# changes, including direct speaker-to-speaker queue transitions.
+	# Pal controls tutorial clock suspension.
 	conversation_active_changed.emit(true)
 	_render()
 	_play_attention_animation()
@@ -414,7 +394,6 @@ func clear_entry() -> void:
 	expanded = false
 	armed_choice_id = ""
 	entry_open_input_frame = -1
-	rendered_entry_key = ""
 	visible = false
 	if conversation_active:
 		conversation_active = false
@@ -544,10 +523,7 @@ func current_snapshot() -> Dictionary:
 	}
 
 
-# Foundation lifecycle transactions need to preserve an attention animation that
-# was already running while canceling only animations started by a failed dock
-# refresh. Keep explicit ownership here so rollback never scans or kills unrelated
-# SceneTree tweens.
+# Preserve the attention tween across lifecycle changes.
 func attention_tween_lifecycle_snapshot() -> Array:
 	_prune_attention_tweens()
 	return attention_tweens.duplicate()
@@ -580,8 +556,6 @@ func occupied_global_rect() -> Rect2:
 	return occupied
 
 
-# This footprint remains stable while dialogue is hidden, so environment
-# objects are authored into a safe composition before a future talk opens.
 func environment_reserved_global_rect() -> Rect2:
 	if not is_inside_tree():
 		return Rect2()
@@ -601,8 +575,6 @@ func set_reduce_motion(enabled: bool) -> void:
 		portrait_model.set_animation_active(visible and expanded)
 
 
-# Keep an authored instruction away from its live target without taking input
-# ownership from that target.
 func set_avoid_global_rect(next_rect: Rect2, boundary_key: String = "", focus_x_hint: float = -1.0, next_protected_rects: Array = []) -> void:
 	var clean_boundary_key := boundary_key.strip_edges()
 	var clean_protected: Array[Rect2] = []
@@ -649,9 +621,6 @@ func _best_protected_layout(preferred_side: String) -> Dictionary:
 		for protected_rect in protected_global_rects:
 			if footprint.intersects(protected_rect):
 				score += footprint.intersection(protected_rect).get_area()
-		# Conversation placement is always bottom-anchored. A live selected object
-		# still chooses the horizontal side, while the environment reserve reflows
-		# other room objects around the chosen dock.
 		var side_penalty := 0 if str(candidate.get("side", "left")) == preferred_side else 1
 		var better := score < best_score
 		if avoid_global_rect.has_area():
@@ -796,8 +765,6 @@ func _build() -> void:
 	body_label = FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
 	body_label.max_lines_visible = 4
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Shape the full line before revealing characters so wrapping cannot move
-	# live choices (including financial actions) under the player's pointer.
 	body_label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	body_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	body_label.gui_input.connect(Callable(self, "_on_body_gui_input"))
@@ -816,8 +783,6 @@ func _build() -> void:
 	sell_quote_change.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sell_quote_row.add_child(sell_quote_amount)
 	sell_quote_row.add_child(sell_quote_change)
-	# Keep full offer terms and all responses accessible even on short screens.
-	# Ordinary dialogue retains its existing body/typewriter and layout.
 	package_terms_scroll = ScrollContainer.new()
 	package_terms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	package_terms_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -944,8 +909,6 @@ func _render_choices() -> void:
 	var restore := str(owner.get_meta("choice_id","")) if vendor and owner and choice_list.is_ancestor_of(owner) else ""
 	var responses: Array[Button] = []
 	if vendor:
-		# A live price comment may update mid-click. Keep the same buttons while
-		# their offers still match. Changed prices carry distinct choice IDs.
 		var key := JSON.stringify([_offer_page(entry),_choices(),expanded,armed_choice_id,size.x,_compact_layout_enabled()])
 		if key==vendor_controls_key: return
 		vendor_controls_key = key
@@ -991,7 +954,6 @@ func _render_choices() -> void:
 		button.set_meta("choice_id", choice_id)
 		button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE if vendor else BaseButton.ACTION_MODE_BUTTON_PRESS
 		if not _package_offer_terms().is_empty():
-			# A scroll beginning over Confirm must be cancellable before release.
 			button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 			button.mouse_filter = Control.MOUSE_FILTER_PASS
 			button.pressed.disconnect(Callable(self, "_on_choice_pressed").bind(choice_id))
@@ -1035,8 +997,6 @@ func _render_choices() -> void:
 func _choice_column_count(choice_count: int) -> int:
 	if _compact_layout_enabled():
 		return 1
-	# The panel is intentionally compact. More than two columns makes the text
-	# cells narrower than their response copy and was the source of clipped labels.
 	return maxi(1, mini(2, choice_count))
 
 
@@ -1259,8 +1219,6 @@ func _on_choice_pressed(choice_id: String) -> void:
 
 
 func _entry_open_input_guard_active() -> bool:
-	# Room objects activate on press. If the new dock is laid out beneath that
-	# pointer, the opening gesture must not also reach Close or a response control.
 	return entry_open_input_frame >= 0 and Engine.get_process_frames() <= entry_open_input_frame
 
 
@@ -1411,8 +1369,6 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 	var terms_height := 0.0
 	if has_package_terms:
 		var header_height := maxf(64.0, header_row.get_combined_minimum_size().y)
-		# Responses share the scroll content; long labels/disabled reasons must
-		# never consume the fixed viewport until the terms become a 1px strip.
 		var chrome_height := header_height + VisualStyle.SPACE_2 + VisualStyle.SPACE_4 * 2.0
 		terms_height = maxf(SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT, minf(360.0, available_size.y - chrome_height))
 		desired_height = chrome_height + terms_height
@@ -1451,8 +1407,6 @@ func _render_package_terms() -> void:
 		return
 	var terms := _package_offer_terms()
 	var summary := str(option.get("summary", "")).strip_edges()
-	# Choice rebuilds also run after restoring option data. Keep both body
-	# surfaces coherent, preserving an unchanged generic reveal in progress.
 	_begin_body_reveal(summary)
 	body_label.visible = expanded and terms.is_empty()
 	package_terms_scroll.visible = expanded and not terms.is_empty()

@@ -41,10 +41,7 @@ BROWN = rgba("#5a2a18")
 
 
 def new_icon():
-    # Icons are object models, not UI cards. Their surrounding surface belongs
-    # to the screen that presents them (inventory, map, game picker, report).
-    # Keeping the source transparent lets the same art sit naturally in every
-    # context without stacking a cyan frame on top of another container/frame.
+    # Keep icons transparent so the containing screen supplies its own frame.
     image = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     return image, ImageDraw.Draw(image)
 
@@ -1408,7 +1405,6 @@ def draw_cyberpunk_city_overhead():
     d = ImageDraw.Draw(image)
     d.rectangle((0, 0, width, height), fill=rgba("#05060a"))
 
-    # Water and rail corridors give the generated node anchors readable city landmarks.
     d.polygon([(548, 0), (768, 0), (768, 118), (612, 92), (566, 42)], fill=rgba("#071c2f"))
     d.polygon([(596, 512), (768, 512), (768, 332), (650, 350), (610, 422)], fill=rgba("#071929"))
     d.rectangle((0, 372, width, 392), fill=rgba("#101018"))

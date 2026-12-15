@@ -80,9 +80,7 @@ class AlternatePlate(Ticket):
         self.rule(.029,.904,.971,self.accent)
 
     def wrapper_art(self, end):
-        # Bleed the original carton illustration to the top and right of the
-        # ticket's title field. The fade blends the card stock with the source
-        # ink without scaling individual objects out of proportion.
+        # Fade the carton art into the title field without distorting its objects.
         top = .094 if self.wide else .084
         width,height = self.point(self.wrapper.art_span,end-top)
         image = self.wrapper.illustration(self.series,(width,height))
@@ -126,7 +124,7 @@ class AlternatePlate(Ticket):
         self.text(x,y,value,size,width,self.field_ink)
 
     def registered(self, skip=()):
-        # The game data specifies the same art bounds for the foil and reveal.
+        # Use the same game-defined bounds for foil and reveal.
         for region in self.regions:
             section = region["section_id"]
             if section in skip:
@@ -199,7 +197,6 @@ class AlternatePlate(Ticket):
             self.field_box(.101,y1,.900,y2)
             self.label(.5,y1+.027,label_text,.63,.025)
         self.field_box(.113,.721,.884,.837)
-        # The label is beside the independent wild-card well.
         self.label(.267,.776,"WILD CARD",.25,.023)
         self.label(.731,.776,"POCKET ACES",.264,.022)
         self.registered()

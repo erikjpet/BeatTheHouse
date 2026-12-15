@@ -1,9 +1,6 @@
 class_name RunJournalViewModel
 extends RefCounted
 
-# Projects run history into categorized journal rows, concise summaries, and
-# stable visual tones without changing the history ledger.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -187,7 +184,6 @@ static func _detail_lines(entry: Dictionary, callbacks: Dictionary) -> Array:
 
 static func _recorded_money_detail_lines(entry: Dictionary) -> Array:
 	var lines: Array = []
-	# Explicit legs are distinct units. Never add their bankroll alias again.
 	for leg_currency in ["cash", "chips"]:
 		var leg_key: String = "%s_delta" % leg_currency
 		if entry.has(leg_key) and _recorded_integer(entry[leg_key]):
@@ -202,8 +198,6 @@ static func _recorded_money_detail_lines(entry: Dictionary) -> Array:
 	var delta: Variant = entry.get("bankroll_delta", null)
 	if not _recorded_integer(delta) or int(delta) == 0:
 		return lines
-	# Unstamped game history can be either wallet cash or a chip alias.
-	# Neither the current wallet nor a room ID establishes its recorded unit.
 	var unknown_unit: bool = str(entry.get("type", "")) == "game_action" \
 		or not str(entry.get("game_id", "")).is_empty() \
 		or entry.has("currency") or entry.has("currency_delta") \

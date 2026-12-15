@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Report-only, versioned summary of rows already removed from story_log.
-# N tracks the entire removed prefix; K tracks rows actually observed here.
-# A legacy unknown prefix stays unknown as later, known rows are appended.
 const SCHEMA := "bth.story_money_archive/v1"
 
 
@@ -77,9 +74,6 @@ static func _fold_rows(sources: Dictionary, rows: Array, rules: Dictionary) -> v
 static func money_legs(entry: Dictionary, rules: Dictionary = {}) -> Dictionary:
 	var currency := str(entry.get("currency", ""))
 	var delta := _story_delta(entry)
-	# Old Grand receipts recorded chip movement under bankroll_delta. Only
-	# recorded game/room evidence can identify that alias; never use live funds.
-	# Rules come from the owner so this pure model has no RunState dependency.
 	var legacy_chip_alias: bool = currency.is_empty() and str(entry.get("type", "")) == "game_action" \
 		and str(entry.get("game_id", entry.get("id", ""))) in rules.get("chip_game_ids", []) \
 		and _recorded_grand_room(entry, rules)
@@ -105,8 +99,6 @@ static func _recorded_grand_room(entry: Dictionary, rules: Dictionary) -> bool:
 	var environment_id := str(entry.get("environment_id", ""))
 	if environment_id in archetypes:
 		return true
-	# Same generated-room suffix format used by RunState's location reader.
-	# Early Blackjack wager receipts recorded only this stable room ID.
 	var separator := environment_id.rfind("_")
 	return separator > 0 and environment_id.substr(separator + 1).is_valid_int() \
 		and environment_id.substr(0, separator) in archetypes

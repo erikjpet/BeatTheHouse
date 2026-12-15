@@ -7,9 +7,7 @@ const ScenarioSequenceCatalogScript := preload("res://scripts/core/scenario_sequ
 const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persistent_environment_projection.gd")
 const StorageNumericJsonScript := preload("res://scripts/core/storage_numeric_json.gd")
 
-# Save-only projection. Runtime dictionaries keep their full authored state;
-# persisted data deduplicates identical environments and omits slot definition
-# arrays that are reconstructed from stable machine IDs by SlotGame.
+# Save-only projection.
 
 const CODEC_VERSION := 2
 const ENVIRONMENT_REF_KEY := "__bth_environment_ref"
@@ -28,18 +26,13 @@ const STORAGE_FORMAT := "json-zstd-z85-v1"
 const MAX_STORAGE_BYTES := 32 * 1024 * 1024
 const WEB_SAVE_ENCODE_BUDGET_USEC := 5000
 const WEB_SAVE_SIGNED_ZERO_SCAN_BATCH := 2048
-# Godot4.6 core/typedefs.h MAX_RECURSION; equality remains the first gate.
 const NATIVE_EQUALITY_MAX_RECURSION := 100
 const PACK_ERROR_EMPTY := "empty_input"
 const PACK_ERROR_TOO_LARGE := "storage_limit_exceeded"
 const PACK_ERROR_COMPRESSION := "compression_failed"
 const STORAGE_COMPRESSED_SIZE_KEY := "compressed_bytes"
 const Z85_ALPHABET := "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#"
-# The nothreads Web template executes WorkerThreadPool tasks on the calling
-# thread. Keep the exact storage format, but run its byte loops in the browser's
-# JavaScript engine instead of interpreting them once per byte in GDScript/Wasm.
-# Arguments are JSON string literals; no save text is executable source. These
-# functions are local expressions with no global state or persistence access.
+# Arguments are JSON string literals; no save text is executable source.
 const WEB_Z85_ENCODE := """(function(base64, alphabet) {
     const source = atob(base64), groups = Math.ceil(source.length / 4);
     const result = new Array(groups);
@@ -89,7 +82,6 @@ static var debug_storage_byte_limit_override: int = 0
 static var debug_force_compression_failure: bool = false
 
 
-
 static func encode(runtime_state: Dictionary) -> Dictionary:
 	var registry: Dictionary = {}
 	var fingerprints: Dictionary = {}
@@ -120,9 +112,7 @@ static func _encoding_container(source: Variant, target: Variant, split: bool = 
 	}
 
 
-# Keep native codec ordering when a Web frame stops halfway through a world
-# map or a set of seeded definitions. Each stored room keeps its normal exact
-# environment-reference encoding and immutable projection.
+# Preserve native codec ordering across Web yields.
 static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> Dictionary:
 	var pending: Array = job["pending"]
 	var registry: Dictionary = job["registry"]
@@ -228,8 +218,6 @@ static func _decode_town_in_steps(value: Variant, registry: Dictionary, decoded_
 	if value is not Dictionary or value.has(SCENARIO_DEFINITION_REF_KEY) \
 			or (value.size() == 1 and (value.has(ENVIRONMENT_REF_KEY) or value.get(EXACT_INT_KEY) is String)):
 		return _decode_value(value, registry, decoded_rooms)
-	# Decoding one town field can resolve dozens of authored scenario records.
-	# Yield between those records while retaining their original traversal order.
 	var result: Dictionary = {}
 	var frame_started := Time.get_ticks_usec()
 	for key in value:
@@ -288,12 +276,9 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 	return result
 
 
-# The save envelope remains JSON and the codec schema remains unchanged. This
-# storage layer removes the repeated authored/runtime payload cost on disk and
-# is transparently accepted alongside every previously shipped unpacked save.
+# The save envelope remains JSON and the codec schema remains unchanged.
 static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
-	# Persist enough float digits to recover gameplay/physics values exactly.
-	# This is storage text only; authority canonicalization keeps its own format.
+	# Preserve exact physics floats and signed zero.
 	var storage_limit := _storage_write_limit()
 	var source := StorageNumericJsonScript.stringify(encoded_state, storage_limit).to_utf8_buffer()
 	return _pack_storage_bytes(source, storage_limit)
@@ -303,8 +288,7 @@ static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
 	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
 
 
-# A single native operation owns each stage. The signed-zero traversal can
-# yield within a stage and uses the same deadline as the save encoder.
+# Signed-zero recovery shares the codec deadline.
 static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictionary:
 	while true:
 		match str(job["phase"]):
@@ -399,12 +383,6 @@ static func storage_envelope_valid(value: Dictionary) -> bool:
 		and expected_hash.length() == 64
 
 
-# Only content/shape validation may skip the legacy token repair. Real loads
-# keep the default so authority hashes receive exact historical integer values.
-static func unpack_from_storage(stored_state: Dictionary, preserve_legacy_authority_integers: bool = true) -> Dictionary:
-	return _unpack_from_storage_steps.call(stored_state, preserve_legacy_authority_integers)
-
-
 static func unpack_from_storage_in_steps(stored_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	return await _unpack_from_storage_steps(stored_state, true, frame_boundary)
 
@@ -418,14 +396,11 @@ static func _unpack_from_storage_steps(stored_state: Dictionary, preserve_legacy
 	var json_text := source.get_string_from_utf8()
 	if preserve_legacy_authority_integers:
 		json_text = preserve_blackjack_ledger_integer_tokens(json_text)
-	# Decompression and legacy authority repair precede the staged numeric scan.
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var parsed := await StorageNumericJsonScript.parse_in_steps(json_text, frame_boundary)
 	if int(parsed.error) != OK or typeof(parsed.data) != TYPE_DICTIONARY:
 		return {}
-	# This parser was created for this one call. Its complete JSON graph is
-	# already privately owned; another deep copy cannot detach it any further.
 	return parsed.data as Dictionary
 
 
@@ -473,11 +448,7 @@ static func _storage_source_hash_matches(source: PackedByteArray, stored_state: 
 	return _sha256(source) == str(stored_state.get(STORAGE_HASH_KEY, ""))
 
 
-# Prior packed saves wrote the authority ledger as ordinary JSON. Godot parses
-# every JSON number as a float, invalidating the ledger's type-sensitive hashes
-# even when the saved bytes are intact. Restore only integer literals inside
-# ledger objects before the existing strict authority validation runs. Float
-# literals (including 3.0) and all non-ledger save fields stay unchanged.
+# Restore integer types before validating the ledger.
 static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> String:
 	var marker := '"%s"' % BLACKJACK_LEDGER_KEY
 	var ranges: Array[Dictionary] = []
@@ -589,7 +560,6 @@ static func _z85_encode(source: PackedByteArray) -> String:
 		var fast: Variant = JavaScriptBridge.eval(WEB_Z85_ENCODE + "(" + JSON.stringify(Marshalls.raw_to_base64(source)) + "," + JSON.stringify(Z85_ALPHABET) + ")")
 		if typeof(fast) == TYPE_STRING and (fast as String).length() == int(ceil(float(source.size()) / 4.0)) * 5:
 			return fast as String
-	# Native builds and unavailable browser bridges retain the original codec.
 	return _z85_encode_gdscript(source)
 
 
@@ -616,8 +586,6 @@ static func _z85_decode(encoded_text: String, expected_size: int) -> PackedByteA
 		var fast: Variant = JavaScriptBridge.eval(WEB_Z85_DECODE + "(" + JSON.stringify(encoded_text) + "," + str(expected_size) + "," + JSON.stringify(Z85_ALPHABET) + ")")
 		if typeof(fast) == TYPE_PACKED_BYTE_ARRAY and (fast as PackedByteArray).size() == expected_size:
 			return fast as PackedByteArray
-	# All storage envelope, decompression and content-hash checks stay at their
-	# existing boundaries. A missing/failed bridge does not weaken validation.
 	return _z85_decode_gdscript(encoded_text, expected_size)
 
 
@@ -689,8 +657,7 @@ static func _uses_exact_integer_encoding(source: Variant, key_value: Variant) ->
 
 
 static func _owned_encoded_leaf(value: Variant) -> Variant:
-	# Dictionary.duplicate(true) does not detach packed-array leaves. The encoded
-	# generation may outlive this frame, so own these mutable buffers as well.
+	# The encoded generation may outlive this frame, so own these mutable buffers as well.
 	match typeof(value):
 		TYPE_DICTIONARY:
 			var owned: Dictionary = {}
@@ -772,8 +739,6 @@ static func _decode_value(value: Variant, registry: Dictionary, decoded_rooms: D
 				var room: Variant = _decode_value(stored, registry, decoded_rooms) if typeof(stored) == TYPE_DICTIONARY else {}
 				decoded_rooms[ref] = room
 				return room
-			# Apply compaction and exact-number decoding once per reference. Copies
-			# keep active and stored room mutations isolated after decode returns.
 			var decoded: Variant = decoded_rooms[ref]
 			return decoded.duplicate(true) if decoded is Dictionary or decoded is Array else decoded
 		var result: Dictionary = {}
@@ -822,7 +787,6 @@ static func _encode_seeded_scenario_definition(definition: Variant) -> Variant:
 	var entry := {SCENARIO_DEFINITION_REF_KEY: scenario_id}
 	var patch: Variant = _dictionary_patch(definition, catalog_definition)
 	if patch != null:
-		# Exact integers preserve type-sensitive sequence signatures after JSON round-trip.
 		entry[SCENARIO_DEFINITION_PATCH_KEY] = _encode_exact_integers(patch)
 	return entry
 
@@ -850,9 +814,6 @@ static func _catalog_scenario_definition(scenario_id: String) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
-# A selected scenario generally differs from its immutable catalog definition
-# only by small trusted validation markers. Persist those deltas instead of a
-# second copy of every authored sequence in the town snapshot.
 static func _dictionary_patch(source: Variant, base: Variant) -> Variant:
 	if source == base and _storage_numeric_refinement(source, base):
 		return null
@@ -899,10 +860,7 @@ static func _apply_dictionary_patch(base: Variant, patch: Variant) -> Variant:
 	return result
 
 
-# JSON has one numeric type and otherwise changes every persisted integer into a
-# float. Dynamic scenario, mounted world-sequence, delivery depth, and Blackjack
-# authority validate exact typed envelopes, so preserve integer identity for
-# those save fields.
+# JSON has one numeric type and otherwise changes every persisted integer into a float.
 static func _encode_exact_integers(value: Variant) -> Variant:
 	if typeof(value) == TYPE_INT:
 		return {EXACT_INT_KEY: str(value)}
@@ -925,10 +883,6 @@ static func _looks_like_environment(value: Dictionary) -> bool:
 	return value.has("id") and value.has("game_states") and (value.has("archetype_id") or value.has("kind"))
 
 
-# Refine an ALREADY successful native equality for storage numeric identity.
-# Do not call as a standalone comparator: opaque/nonfinite/native equality stays
-# with the caller. Frame count mirrors Godot4.6 container comparison (+2 per
-# child container, neutral after its existing MAX_RECURSION error boundary).
 static func _storage_numeric_refinement(left: Variant, right: Variant) -> bool:
 	var pending: Array = [[left, right, 0, 0, null]]
 	while not pending.is_empty():

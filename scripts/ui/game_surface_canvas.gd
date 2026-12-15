@@ -3,10 +3,6 @@ extends Control
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Hosts the active gambling surface. Game-specific drawing/state lives in the
-# active GameModule; this canvas owns scaling, hit regions, pointer capture,
-# autonomous animation channels, retained layers, shared overlays, and audio/UI
-# signal delivery. Redraw scheduling never depends on pointer movement.
 
 signal surface_action(action: String, index: int, confirm_requested: bool)
 signal surface_action_blocked(action: String, reason: String)
@@ -39,7 +35,6 @@ const SLOT_BOARD_SIZE := Vector2(960, 540)
 const MIN_SURFACE_TOUCH_HIT_SIZE := Vector2(44.0, 44.0)
 const DRUNK_TIME_SCALE_MIN := 0.33
 const PERF_DRAW_SAMPLE_LIMIT := 512
-# Godot can deliver touch plus emulated mouse after a stalled frame.
 const EMULATED_TOUCH_SUPPRESS_MS := 750
 const EMULATED_TOUCH_SUPPRESS_DISTANCE := 18.0
 const SURFACE_ANIMATION_FPS := 60.0
@@ -133,8 +128,7 @@ func set_game_module(game_module: GameModule) -> void:
 	if surface_game_module != null and surface_game_module.has_method("release_surface_host"):
 		surface_game_module.call("release_surface_host", self)
 	surface_game_module = game_module
-	# A different renderer must publish its own controls on its next draw. Never
-	# leave the previous module's hit regions actionable while that draw is queued.
+	# Discard hit regions from the previous renderer.
 	hit_regions.clear()
 	hit_region_state_revision = -1
 	surface_render_state_dirty = true
@@ -152,10 +146,6 @@ func set_environment_activity_paused(paused: bool, pause_timed_feedback: bool = 
 		surface_sfx_player.call("set_surface_activity_paused", timed_feedback_paused, _surface_audio_authority)
 	if changed:
 		queue_redraw()
-
-
-func set_modal_activity_paused(paused: bool) -> void:
-	set_environment_activity_paused(paused, paused)
 
 
 func handle_application_lifecycle(active: bool) -> void:
@@ -208,9 +198,6 @@ func clear_runtime_state() -> void:
 	perf_surface_animation_scheduler_elapsed_sec = 0.0
 	surface_animation_handoff_until_msec = 0
 	surface_render_elapsed_sec = 0.0
-	# Teardown can run while FoundationMain still owns an application/modal pause.
-	# Preserve the frozen clock values until that owner releases them; the next
-	# surface snapshot starts from authored time (or zero when it has no clock).
 	surface_clock_reset_pending = true
 	transient_surface_loop_deadline_msec = 0
 	transient_surface_loop_id = ""
@@ -220,16 +207,12 @@ func clear_runtime_state() -> void:
 
 
 func render_game_snapshot(snapshot: Dictionary) -> void:
-	# A newly rendered live surface must recover autonomous processing even if a
-	# prior lifecycle or harness owner disabled this canvas.
+	# Resume animation without waiting for input.
 	_arm_animation_heartbeat()
 	uses_foundation_snapshot = true
 	surface_render_elapsed_sec = 0.0
 	view_data = snapshot.duplicate(false)
 	surface_state_revision += 1
-	# Patch-routing metadata is never renderer state. Entry assembly can merge a
-	# module patch before this boundary, so consume it defensively here as well as
-	# in apply_surface_state_patch().
 	view_data.erase("surface_defer_patch_redraw")
 	game_id = str(view_data.get("game_id", game_id))
 	state = view_data
@@ -251,8 +234,6 @@ func render_game_snapshot(snapshot: Dictionary) -> void:
 func apply_surface_state_patch(patch: Dictionary) -> void:
 	if patch.is_empty():
 		return
-	# Realtime/action patches are live presentation boundaries. Keep their finite
-	# and idle animation clocks independent of subsequent pointer input.
 	_arm_animation_heartbeat()
 	var defer_redraw := bool(patch.get("surface_defer_patch_redraw", false))
 	for key in patch.keys():
@@ -276,10 +257,6 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	if patch.has("surface_animation_channels"):
 		_update_surface_animation_channels()
 	surface_render_state_dirty = true
-	# A deferred patch advances authoritative simulation state without making a
-	# frame visible. Preparing its dense render batch here rebuilt the complete
-	# Coin Pusher projection at authority cadence, then discarded most batches
-	# before the Web presentation scheduler could draw them.
 	if not defer_redraw:
 		_prepare_surface_render_state()
 	if not defer_redraw:
@@ -406,17 +383,12 @@ func surface_animation_liveness_active() -> bool:
 	return _surface_animation_liveness_active()
 
 
-# Idle and active animations share the same target cadence. Low-detail
-# renderers can keep the work of each idle draw small.
 func surface_idle_animation_fps() -> float:
 	if reduce_motion or not bool(state.get("surface_animates_idle", false)):
 		return 0.0
 	return SURFACE_ANIMATION_FPS
 
 
-# A lightweight boundary query for UI owners that must wait until a finite
-# presentation channel has rebuilt its final hit regions. Idle renderer motion
-# is intentionally excluded: it does not live in surface_animation_channels.
 func surface_transition_animation_active() -> bool:
 	for channel_id_value in surface_animation_channels.keys():
 		if surface_animation_active(str(channel_id_value)):
@@ -425,21 +397,14 @@ func surface_transition_animation_active() -> bool:
 
 
 func surface_bankroll_presentation_active() -> bool:
-	# Bankroll reveal ownership needs only the transition/handoff booleans. The
-	# former caller rebuilt the complete diagnostic runtime status every frame,
-	# including geometry, effects and all animation snapshots, after each wager.
 	return surface_transition_animation_active() or _surface_animation_handoff_active()
 
 
 func surface_finite_result_presentation_active() -> bool:
-	# An unanswered interactive challenge can have a duration of zero. Terminal
-	# routing blocks gameplay input, so only finite result channels may hold it.
 	for channel_id_value in surface_animation_channels.keys():
 		var channel_id := str(channel_id_value)
 		if surface_animation_duration(channel_id) > 0.0 and surface_animation_active(channel_id):
 			return true
-	# The caller's readable-result pause also covers the final 250 ms hit-region
-	# handoff. It must not restart that pause whenever a refresh retires a channel.
 	return false
 
 
@@ -454,9 +419,6 @@ func reset_performance_counters() -> void:
 	perf_surface_animation_scheduler_elapsed_sec = 0.0
 	if surface_game_module != null and surface_game_module.has_method("reset_renderer_performance_counters"):
 		surface_game_module.call("reset_renderer_performance_counters")
-	# Reduced motion intentionally freezes the animation scheduler. A performance
-	# sample still needs one real production-canvas draw after its counters reset
-	# so the measured state cannot be a stale pre-reset frame.
 	if reduce_motion:
 		perf_reduced_motion_measurement_redraw_requests += 1
 		queue_redraw()
@@ -555,7 +517,7 @@ func _draw_average_ms() -> float:
 func _draw_percentile_ms(percentile: float) -> float:
 	if perf_draw_frame_usec_samples.is_empty():
 		return 0.0
-	var sorted_samples := perf_draw_frame_usec_samples.duplicate() # SA2_PER_FRAME_OK: performance counter read, not rendering/per-frame.
+	var sorted_samples := perf_draw_frame_usec_samples.duplicate()
 	sorted_samples.sort()
 	var index := clampi(int(ceil(percentile * float(sorted_samples.size()))) - 1, 0, sorted_samples.size() - 1)
 	return float(int(sorted_samples[index])) / 1000.0
@@ -669,26 +631,6 @@ func surface_begin_design_space_inset(design_size: Vector2, inset: Vector2) -> v
 	draw_set_transform(transform.get("position", Vector2.ZERO), 0.0, transform.get("scale", Vector2.ONE))
 
 
-func surface_focus_design_space(anchor: Vector2, zoom: float, shake: Vector2) -> void:
-	# Start from the active design transform. Hit registration shares these
-	# values so the enlarged cabinet slots retain their exact click targets.
-	active_design_offset += (anchor * (1.0 - zoom) + shake) * active_design_scale
-	active_design_scale *= zoom
-	surface_set_design_space_local_offset(Vector2.ZERO)
-
-
-func surface_set_design_space_local_offset(local_offset: Vector2) -> void:
-	if not design_space_active:
-		return
-	active_design_local_offset = local_offset
-	var scale := _board_scale()
-	draw_set_transform(
-		_board_offset(scale) + active_design_offset * scale + local_offset * active_design_scale * scale,
-		0.0,
-		active_design_scale * scale
-	)
-
-
 func debug_design_space_transform(design_size: Vector2, local_offset: Vector2 = Vector2.ZERO) -> Dictionary:
 	return _design_space_transform_values(design_size, Vector2.ZERO, local_offset)
 
@@ -710,11 +652,6 @@ func surface_polyline(points: PackedVector2Array, color: Color, width: float = -
 
 
 func surface_present_multimesh_batch(multimesh: MultiMesh, texture: Texture2D, batch_material: Material, design_size: Vector2) -> void:
-	# CanvasItem.draw_multimesh records the batch in this parent's draw command
-	# stream at the exact call site. A child MultiMeshInstance2D would render only
-	# after the parent's complete _draw(), placing coins above labels/glass/hardware.
-	# Cabinet batches currently use no private material; preserve the argument so
-	# generic harnesses retain a stable seam.
 	if multimesh == null or texture == null or design_size.x <= 0.0 or design_size.y <= 0.0:
 		return
 	if batch_material != null:
@@ -773,10 +710,6 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 	var started_msec := int(channel.get("started_msec", 0))
 	if started_msec <= 0:
 		return 999.0
-	# Persistent game events are authored against the pause-safe surface clock,
-	# while UI-local transitions with no authored start time use engine time.
-	# Mixing the two makes an animation appear already over after a long run has
-	# accumulated time in dialogue, menus, or other paused presentation states.
 	var clock_source := str(channel.get("clock_source", "realtime"))
 	var now_msec := Time.get_ticks_msec()
 	if clock_source == "surface":
@@ -784,8 +717,6 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 	elif clock_source == "presentation":
 		now_msec = surface_presentation_time_msec()
 	var elapsed_msec := maxi(0, now_msec - started_msec)
-	# Resume offsets are captured from surface_elapsed(), so they are already in
-	# presentation-time units. Scale only the new UI-local clock delta.
 	var elapsed_offset_msec := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
 	return (float(elapsed_msec) * drunk_time_scale + float(elapsed_offset_msec)) / 1000.0
 
@@ -839,16 +770,13 @@ func surface_animation_active_id(channel_id: String) -> String:
 	return str(_surface_animation_channel(channel_id).get("active_id", ""))
 
 
-func surface_animation_metadata(channel_id: String) -> Dictionary:
-	return JsonCoerceScript._copy_dict(_surface_animation_channel(channel_id).get("metadata", {}))
-
-
 func play_scratch_material(command: Dictionary, authority: RefCounted) -> bool:
 	if authority != _surface_audio_authority: return false
 	if not scratch_audio:
 		scratch_audio = ScratchAudio.new()
 		add_child(scratch_audio)
 	return scratch_audio.scratch_command(command)
+
 
 func surface_play_audio_cue(cue_id: String, context: Dictionary = {}, authority: Variant = null) -> void:
 	if authority != _surface_audio_authority:
@@ -921,8 +849,6 @@ func surface_has_button_focus(action: String, index: int) -> bool:
 	return has_focus() and action == surface_button_action and index == surface_button_index
 
 
-# Registers a normal click/touch target that also activates once when the mouse
-# enters it. Repeated motion inside the same target does not emit again.
 func surface_add_exact_hover_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	surface_add_hit(rect, action, index, false)
 	if not hit_regions.is_empty():
@@ -953,35 +879,8 @@ func surface_add_drag_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true})
 
 
-# A captured pointer target that also supports the platform-neutral confirm
-# action. Games opt in per region; the canvas never names a game or command.
 func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true, "keyboard_hold": true})
-
-
-# Opt-in adapter for GameRitualLayout.compile_pointer_hits(). Existing games do
-# not call this method, so their hit registration and input traces are unchanged.
-func surface_add_ritual_hits(compiled_hits: Array) -> void:
-	for index in range(compiled_hits.size()):
-		var hit_value: Variant = compiled_hits[index]
-		if typeof(hit_value) != TYPE_DICTIONARY:
-			continue
-		var hit: Dictionary = hit_value
-		var rect: Rect2 = hit.get("rect", Rect2())
-		var action := str(hit.get("action", ""))
-		if not rect.has_area() or action.is_empty():
-			continue
-		var verb := str(hit.get("verb", ""))
-		if verb == "hold":
-			surface_add_hold_hit(rect, action, index)
-		elif bool(hit.get("capture", false)):
-			surface_add_drag_hit(rect, action, index)
-		else:
-			surface_add_exact_hit(rect, action, index)
-		var registered: Dictionary = hit_regions[-1]
-		registered["ritual_pointer_id"] = str(hit.get("pointer_id", ""))
-		registered["ritual_target_region"] = str(hit.get("target_region", ""))
-		hit_regions[-1] = registered
 
 
 func surface_region_hovered(action: String, index: int = -1) -> bool:
@@ -1038,9 +937,6 @@ func surface_label_centered_plain(text: String, rect: Rect2, font_size: int, col
 	draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, color)
 
 
-# Reel symbols redraw at 60 fps while a visible machine spins. Their labels are
-# already short and size-bounded by the renderer, so avoid general-purpose text
-# fitting, shadow, and protected-UI bookkeeping on this hot path.
 func surface_reel_symbol_label(text: String, rect: Rect2, font_size: int, color: Color) -> void:
 	var font := _surface_label_font()
 	var ascent := font.get_ascent(font_size)
@@ -1085,9 +981,6 @@ func _register_surface_text_rect(text: String, pos: Vector2, font_size: int) -> 
 
 
 func _register_surface_text_panel_rect(rect: Rect2) -> void:
-	# Readability masks are consumed only by the visible distortion overlay.
-	# Ordinary play previously allocated and measured up to sixteen label rects
-	# per draw, then discarded them without a consumer.
 	if drunk_distortion_overlay == null or not drunk_distortion_overlay.visible:
 		return
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
@@ -1098,9 +991,6 @@ func _register_surface_text_panel_rect(rect: Rect2) -> void:
 
 
 func surface_register_text_protected_rect(rect: Rect2) -> void:
-	# Retained renderer layers still own live readability metadata. Route their
-	# exact design-space rectangles through the same cap and validation as text
-	# drawn directly on this production surface.
 	_register_surface_text_panel_rect(rect)
 
 
@@ -1118,8 +1008,7 @@ func surface_draw_ready_badge(rect: Rect2, label: String) -> void:
 
 
 func _ready() -> void:
-	# Active surfaces own their animation heartbeat. Hover and selection redraws
-	# are supplemental and must never be required for visible game motion.
+	# Schedule animation independently of pointer input.
 	_arm_animation_heartbeat()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
@@ -1129,9 +1018,6 @@ func _ready() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	# This canvas handles physical mouse and touch itself. Godot also emits a
-	# marked copy for the other pointer API; a slow action can delay that copy
-	# past the time heuristic and otherwise buy twice or end capture early.
 	if event.device == InputEvent.DEVICE_ID_EMULATION and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
 		accept_event()
 		return
@@ -1258,8 +1144,6 @@ func _activate_surface_at_position(position: Vector2, confirm_requested: bool) -
 			accept_event()
 			return
 
-	# Only a new press that missed the physical print can put it back. Drag releases
-	# stay with the foil, including when a stroke ends in the letterbox.
 	if state.get("scratch_single_focus",false):
 		accept_event()
 		surface_action.emit("unfocus_scratch_item",0,false)
@@ -1417,13 +1301,9 @@ func _process(delta: float) -> void:
 	_flush_captured_pointer_move()
 	if transient_surface_loop_deadline_msec > 0 and Time.get_ticks_msec() >= transient_surface_loop_deadline_msec:
 		surface_stop_audio_loop(transient_surface_loop_id, _surface_audio_authority)
-	# Reduced motion freezes presentation clocks and redraws, not state-driven
-	# audio. Sync before the visual early return so completed actions still land
-	# their terminal cues without advancing any presentation state.
+	# Reduced motion still plays settlement audio.
 	_sync_surface_audio()
 	var clamped_delta := maxf(0.0, delta)
-	# Input and game deadlines remain live when only visual motion is reduced.
-	# Keep the existing pause owner and tick exactly once in either setting.
 	if not environment_activity_paused:
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
@@ -1434,30 +1314,12 @@ func _process(delta: float) -> void:
 		return
 	flicker += clamped_delta
 	surface_render_elapsed_sec += clamped_delta
-	# Presentation must remain live while a tutorial conversation freezes game
-	# logic. Channels opt into this clock explicitly; the simulation clock above
-	# still stops, so timers and automated game actions cannot advance.
+	# Keep presentation time during tutorial pauses.
 	surface_presentation_clock_msec += clamped_delta * 1000.0
 	_schedule_surface_animation_redraws(clamped_delta)
 
 
-func debug_pause_contract_snapshot() -> Dictionary:
-	return {
-		"environment_activity_paused": environment_activity_paused,
-		"timed_feedback_paused": timed_feedback_paused,
-		"reject_orphan_surface_events": reject_orphan_surface_events,
-		"captured_surface_action": captured_surface_action,
-		"captured_pointer_move_pending": captured_pointer_move_pending,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_clock_reset_pending": surface_clock_reset_pending,
-		"surface_sfx": surface_sfx_player.call("debug_soak_snapshot") if surface_sfx_player != null and surface_sfx_player.has_method("debug_soak_snapshot") else {},
-	}
-
-
 func _schedule_surface_animation_redraws(delta: float) -> void:
-	# The scheduler needs only the main boolean. Building a two-field diagnostic
-	# dictionary here allocated once per visible frame on every animated surface.
 	var main_redraw := _surface_main_animation_redraw_active()
 	if main_redraw:
 		perf_surface_animation_scheduler_elapsed_sec += maxf(0.0, delta)
@@ -1475,12 +1337,7 @@ func _schedule_surface_animation_redraws(delta: float) -> void:
 
 func _draw() -> void:
 	var draw_started_usec := Time.get_ticks_usec()
-	# Safety net for non-scheduler redraw sources (resize/theme/editor). Ordinary
-	# realtime presentation prepares before queueing the frame above, keeping this
-	# call a cheap dirty-bit check on the measured path.
 	_prepare_surface_render_state()
-	# Surface renderers may opt into one conditional batch material for a draw;
-	# always clear it before dispatch so materials cannot leak between games.
 	material = null
 	hit_regions.clear()
 	surface_text_protected_rects.clear()
@@ -1519,10 +1376,6 @@ func _draw() -> void:
 
 
 func _notify_hit_region_geometry_changed() -> void:
-	# Hit regions are rebuilt by draw code after the host's synchronous coach
-	# refresh. Notify only when their shape actually changes so guided highlights
-	# can follow controls such as Pull Tab's Peel -> File ticket transition without
-	# adding work to animated idle frames.
 	var signature := hash(hit_regions) ^ hash(size) ^ hash(get_global_transform())
 	if signature == last_hit_region_geometry_signature:
 		return
@@ -1630,9 +1483,6 @@ func _update_surface_animation_channels() -> void:
 		else:
 			current["active_id"] = incoming_active_id
 			current["duration_msec"] = maxi(0, int(channel.get("duration_msec", current.get("duration_msec", 0))))
-			# The incoming offset is authoritative. A changed cumulative resume
-			# offset rebases the UI-local clock so elapsed time is not counted twice;
-			# omission explicitly clears a previously transient resume projection.
 			var current_offset := maxi(0, int(current.get("elapsed_offset_msec", 0)))
 			var incoming_offset := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
 			current["elapsed_offset_msec"] = incoming_offset
@@ -1722,8 +1572,6 @@ func _surface_main_animation_redraw_active() -> bool:
 
 
 func _arm_animation_heartbeat() -> void:
-	# PROCESS_MODE_PAUSABLE opts out of an accidentally disabled inherited mode
-	# while still respecting an intentional SceneTree pause.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	set_process(true)
 
@@ -2038,7 +1886,7 @@ func _surface_action_blocked(action: String) -> bool:
 
 
 func _surface_action_block_reason(action: String) -> String:
-	# An old hit region can still exist until the pending label redraws.
+	# Reject stale hits before the next redraw.
 	if surface_exit_pending and action == "surface_back":
 		return "Leaving..."
 	for block_value in JsonCoerceScript._dictionary_array(state.get("surface_action_blocks", [])):
@@ -2060,9 +1908,6 @@ func _surface_action_block_reason(action: String) -> String:
 
 
 func _surface_audio_spec() -> Dictionary:
-	# Surface snapshots remain immutable between host patches. Callers only read
-	# this contract and already supply defaults, so a deep copy on every process
-	# frame did not protect an ownership boundary.
 	var audio_value: Variant = state.get("surface_audio", {})
 	return audio_value as Dictionary if typeof(audio_value) == TYPE_DICTIONARY else {}
 
@@ -2079,8 +1924,6 @@ func _surface_action_audio_cue(action: String) -> String:
 	return str(cue_value)
 
 
-# A missing renderer cannot expose wager controls from a different game UI.
-# Leaving remains available so a presentation failure cannot trap the player.
 func _draw_game_surface_unavailable() -> void:
 	hit_regions.clear()
 	surface_label_centered("Game surface unavailable", Rect2(200, 120, 500, 42), 20, C_SOFT)
@@ -2179,11 +2022,6 @@ func _draw_foundation_result_burst() -> void:
 func _draw_pressure_overlay() -> void:
 	var level := clampi(int(state.get("suspicion_level", 0)), 0, 100)
 	HeatFeedbackVisualsScript.draw_police_pressure(self, _active_board_size(), level, 0.0 if reduce_motion else flicker)
-
-
-func pressure_overlay_debug_profile(elapsed_sec: float = -1.0) -> Dictionary:
-	var sample_time := (0.0 if reduce_motion else flicker) if elapsed_sec < 0.0 else maxf(0.0, elapsed_sec)
-	return HeatFeedbackVisualsScript.police_pressure_profile(int(state.get("suspicion_level", 0)), sample_time)
 
 
 func _draw_drunk_overlay() -> void:

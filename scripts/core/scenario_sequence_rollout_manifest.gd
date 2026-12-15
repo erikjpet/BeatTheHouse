@@ -1,8 +1,6 @@
 class_name ScenarioSequenceRolloutManifest
 extends RefCounted
 
-# Canonical rollout census for the 55 production scenario sequences and the
-# exact package/sequence identities release validation expects.
 
 const EXPECTED_COUNT := 55
 const SEQUENCE_REQUIRED_IDS := [
@@ -19,7 +17,6 @@ const SEQUENCE_REQUIRED_IDS := [
 	"pawn_shop_estate_lot_day", "pawn_shop_sals_mood", "pawn_shop_serial_check_day",
 	"punchline_bringer_show", "punchline_debt_court", "punchline_greased_week", "punchline_headliner_night", "punchline_high_stakes_night", "punchline_new_muscle", "punchline_open_mic_night", "punchline_raid_jitters",
 ]
-# The tournament is settled by the live 8-ball fixture.
 const FIXTURE_IDS := ["bar_pool_night"]
 
 

@@ -1,8 +1,6 @@
 class_name GrandCasinoRunFacade
 extends RefCounted
 
-# RunState-bound API for Grand Casino rooms, chips, Cage services, Players Card
-# progress, Rourke pressure, duel flow, endings, and persistent rewards.
 
 const ROURKE_MOVE_EVALUATION_ACTIONS := 3
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -235,8 +233,6 @@ func grand_casino_players_card_comp_result(comp_id: String) -> Dictionary:
 		"drunk_delta": int(deltas.get("drunk_delta", 0)),
 		"duration_minutes": duration_minutes,
 		"message": message,
-		# Presentation evidence on the existing consequence row. It is committed
-		# or rolled back with that same service, never applied by a report reader.
 		"feedback_schema": PLAYERS_CARD_COMP_FEEDBACK_SCHEMA,
 		"comp_uses_before": comp_uses_before,
 		"comp_uses_after": comp_uses_before - 1,
@@ -411,7 +407,6 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 	if required_net <= 0 and target_bankroll > 0:
 		money_target_met = total_money >= target_bankroll
 	var game_target_met := games_played >= min_games
-	var heat_clean := max_visit_heat <= max_heat
 	var high_roller_ready = next_tier_id == _run.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD and ready_to_claim and card_debt <= 0 and claim_block_reason.is_empty()
 	var high_roller_pending := bool(_run.narrative_flags.get("high_roller_cashout_pending", false))
 	var showdown_event_id := str(config.get("showdown_event_id", _run.GRAND_CASINO_SHOWDOWN_EVENT_ID))
@@ -1281,9 +1276,7 @@ func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: 
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
-	# Blackjack debits the wager on Deal, then returns the settled outcome as a
-	# separate result. The wager-placement receipt is not a completed hand and
-	# must never advance Players Card progress.
+	# Only completed hands advance the duel.
 	if str(result.get("game_id", "")) == "blackjack":
 		return str(result.get("action_id", "")) == "play_basic" and int(result.get("stake", 0)) > 0
 	if int(result.get("stake", 0)) > 0 or int(result.get("stake_cost", 0)) > 0:
@@ -1322,8 +1315,6 @@ func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bo
 		active_room_id = str(_run.current_environment.get("archetype_id", _run.GRAND_CASINO_ARCHETYPE_ID)).strip_edges()
 	for room_id_value in _run.GRAND_CASINO_ARCHETYPE_IDS:
 		var room_id := str(room_id_value)
-		# current_environment already serializes the active room. Re-inserting it
-		# on load avoids duplicating that potentially large game/layout payload.
 		if room_id == active_room_id:
 			continue
 		var room: Variant = grand_casino_room_states.get(room_id, {})

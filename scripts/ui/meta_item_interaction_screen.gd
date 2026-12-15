@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Modal collection-item detail/action screen. It owns selection and responsive
-# layout while all profile mutations remain in the calling service.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -38,7 +36,6 @@ var _close_button: Button
 var _focus_return_target: Control
 var modal_focus_scope: RefCounted
 var _search_query := ""
-var _visible_item_count := 0
 
 
 func _init() -> void:
@@ -90,7 +87,6 @@ func close() -> void:
 	visible = false
 	_model = {}
 	_search_query = ""
-	_visible_item_count = 0
 	if _search_input != null:
 		_search_input.set_block_signals(true)
 		_search_input.text = ""
@@ -116,10 +112,6 @@ func is_open() -> bool:
 
 func selected_key() -> String:
 	return _surface.selected_key()
-
-
-func visible_item_count() -> int:
-	return _visible_item_count
 
 
 func set_small_screen_mode(enabled: bool) -> void:
@@ -305,7 +297,6 @@ func _apply_search() -> void:
 			visible_items.append(item)
 	var filtered := _model.duplicate(true)
 	filtered["items"] = visible_items
-	_visible_item_count = visible_items.size()
 	var containers := JsonCoerceScript._dictionary_array(filtered.get("containers", []))
 	if not containers.is_empty():
 		var container: Dictionary = containers[0]

@@ -1,8 +1,6 @@
 class_name SlotResolver
 extends RefCounted
 
-# Authoritative slot action resolver for spins, nudges, payouts, economy deltas,
-# feature entry/steps, completion metrics, and deterministic animation plans.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -309,9 +307,7 @@ func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, 
 	}
 
 
-# SlotGame's sealed candidate owns the machine it passes into resolution. Keep
-# that ownership through the bonus step instead of deep-copying the complete
-# Pinball history at both resolver entry and exit.
+# Keep owned history through the bonus step.
 func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, environment: Dictionary = {}, run_state: RunState = null, item_effects: Dictionary = {}, ui_state: Dictionary = {}) -> Dictionary:
 	machine = BonusRecoveryScript.machine_view(machine, definition)
 	if BonusRecoveryScript.recovery_required(machine, definition):
@@ -340,10 +336,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	_apply_bonus_step_display(machine, family_id, active_before, step)
 	var complete := bool(step.get("complete", false))
 	var award := maxi(0, int(step.get("award", 0)))
-	# Pinball's live simulation accumulates a feature total between inputs. That
-	# total is presentation state until the feature completes; paying individual
-	# steps and then paying the full total at settlement credits the same hits
-	# twice. Publish exactly one award from the completion result.
+	# Settle the pinball total only when the feature ends.
 	if family_id == "pinball" and not complete:
 		award = 0
 		step["award"] = 0
@@ -515,127 +508,8 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 	return completed_active
 
 
-func complete_active_bonus_for_metrics(machine: Dictionary, rng: RngStream, definition: Dictionary) -> int:
-	var total := 0
-	var guard := 0
-	var metric_active_source: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
-	var family_id := str(metric_active_source.get("family", machine.get("type_id", "pinball")))
-	var family = _family_hook(family_id)
-	if family_id == "pinball":
-		var metric_active: Dictionary = metric_active_source
-		metric_active["headless"] = true
-		if str(metric_active.get("mode", "")) == "video_feature":
-			metric_active["reference_policy"] = true
-		machine["active_bonus"] = metric_active
-	while StateScript.active_bonus_incomplete(machine) and guard < 80:
-		var action_id := "slot_bonus_launch"
-		var active: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
-		if str(active.get("mode", "")) == "wheel":
-			action_id = "slot_bonus_right"
-		var step: Dictionary = family.step_bonus(machine, action_id, rng, definition)
-		if bool(step.get("complete", false)):
-			total += int(step.get("award", 0))
-			if family_id == "buffalo":
-				var completed_active: Dictionary = JsonCoerceScript._copy_dict(step.get("active_bonus", {}))
-				if int(completed_active.get("grand_prize_awarded", step.get("grand_prize_awarded", 0))) > 0:
-					var bet_id := str(completed_active.get("bet_id", JsonCoerceScript._copy_dict(metric_active_source.get("bet_ladder", {})).get("selected_id", "bet_2")))
-					buffalo.reset_grand_prize(machine, maxi(1, int(completed_active.get("stake", 1))), bet_id)
-		guard += 1
-	if StateScript.active_bonus_incomplete(machine):
-		machine["active_bonus"] = {"active": false, "complete": true}
-	return total
-
-
-func monte_carlo_metrics(source_machine: Dictionary, definition: Dictionary, spins: int, stake: int, rng: RngStream) -> Dictionary:
-	var machine: Dictionary = StateScript.normalize(source_machine.duplicate(true))
-	var bet_id := "bet_%d" % stake
-	if stake == 10:
-		bet_id = "bet_10"
-	StateScript.set_selected_bet(machine, bet_id)
-	var bet: Dictionary = StateScript.selected_bet(machine)
-	var total_delta := 0
-	var total_stake := 0
-	var hit_count := 0
-	var true_win_count := 0
-	var ldw_count := 0
-	var near_miss_count := 0
-	var feature_count := 0
-	var outcome_counts := {}
-	var conversion_count := 0
-	var feature_award_cache: Dictionary = {}
-	var feature_award_totals: Dictionary = {}
-	var feature_award_counts: Dictionary = {}
-	for _spin_index in range(maxi(0, spins)):
-		if StateScript.active_bonus_incomplete(machine):
-			machine["active_bonus"] = {"active": false, "complete": true}
-		var resolved: Dictionary = resolve_spin(FunctionOptions.SlotResolveOptions.from({
-			"machine": machine,
-			"action_id": SPIN_ACTION,
-			"selected_bet": bet,
-			"rng": rng,
-			"definition": definition,
-			"environment": {},
-			"normalize_machine": false,
-			"audit_metrics_mode": true,
-		}))
-		var resolved_machine: Variant = resolved.get("machine", {})
-		machine = resolved_machine as Dictionary if typeof(resolved_machine) == TYPE_DICTIONARY else {}
-		var resolved_result: Variant = resolved.get("result", {})
-		var result: Dictionary = resolved_result as Dictionary if typeof(resolved_result) == TYPE_DICTIONARY else {}
-		var stake_cost := maxi(0, int(result.get("slot_stake_cost", stake)))
-		var payout := maxi(0, int(result.get("slot_payout", 0)))
-		total_delta += int(result.get("bankroll_delta", 0))
-		total_stake += stake_cost
-		var classification := str(result.get("slot_classification", ""))
-		outcome_counts[classification] = int(outcome_counts.get(classification, 0)) + 1
-		if payout > 0 or bool(result.get("slot_feature_triggered", false)):
-			hit_count += 1
-		if classification == "true_win":
-			true_win_count += 1
-		elif classification == "ldw":
-			ldw_count += 1
-		elif classification == "near_miss":
-			near_miss_count += 1
-		if bool(result.get("slot_feature_triggered", false)):
-			feature_count += 1
-			var active_bonus: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
-			var feature_key := "%s:%s:%s:%d" % [str(machine.get("type_id", "")), str(machine.get("format_id", "")), str(active_bonus.get("mode", "")), stake]
-			var feature_award := int(complete_active_bonus_for_metrics(machine, rng, definition))
-			feature_award_totals[feature_key] = int(feature_award_totals.get(feature_key, 0)) + feature_award
-			feature_award_counts[feature_key] = int(feature_award_counts.get(feature_key, 0)) + 1
-			total_delta += feature_award
-			machine["active_bonus"] = {"active": false, "complete": true}
-		if bool(result.get("slot_gold_conversion", false)):
-			conversion_count += 1
-	if StateScript.active_bonus_incomplete(machine):
-		machine["active_bonus"] = {"active": false, "complete": true}
-	var safe_spins := maxi(1, spins)
-	var safe_stake := maxi(1, total_stake)
-	for feature_key_value in feature_award_totals.keys():
-		var feature_key := str(feature_key_value)
-		var count := maxi(1, int(feature_award_counts.get(feature_key, 0)))
-		feature_award_cache[feature_key] = int(round(float(feature_award_totals.get(feature_key, 0)) / float(count)))
-	return {
-		"spins": spins,
-		"stake": stake,
-		"total_stake": total_stake,
-		"net_delta": total_delta,
-		"rtp": float(total_delta + total_stake) / float(safe_stake),
-		"hit_frequency": float(hit_count) / float(safe_spins),
-		"true_win_frequency": float(true_win_count) / float(safe_spins),
-		"ldw_frequency": float(ldw_count) / float(safe_spins),
-		"near_miss_frequency": float(near_miss_count) / float(safe_spins),
-		"feature_frequency": float(feature_count) / float(safe_spins),
-		"conversion_count": conversion_count,
-		"feature_award_cache": feature_award_cache,
-		"outcome_counts": outcome_counts,
-		"machine": machine,
-	}
-
-
 func _grid_payout_for_family(family, grid: Array, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary, entry: Dictionary) -> int:
-	# Slot family payout dispatch stays polymorphic by design: buffalo ways,
-	# pinball lines, and catalog fallback attribute wins differently.
+	# Each family attributes wins through its own payout rules.
 	if family != null and family.has_method("grid_payout_for_entry"):
 		return maxi(0, int(family.grid_payout_for_entry(grid, stake, stake_cost, machine, definition, entry)))
 	if family != null and family.has_method("grid_payout"):
@@ -2237,9 +2111,7 @@ func _blank_grid(reel_count: int, row_count: int) -> Array:
 
 
 func _compact_story_receipt(entry: Dictionary) -> Dictionary:
-	# Routine slot results carry many optional zero/default facts. Keep every
-	# non-default gameplay fact while avoiding hundreds of redundant bytes per
-	# autoplay spin in the durable story ledger.
+	# Persist non-default facts and omit redundant autoplay fields.
 	for key in [
 		"suspicion_delta", "base_suspicion_delta", "payout", "bankroll_delta",
 		"luck_payout_bonus", "item_payout_bonus", "item_loss_reduction",

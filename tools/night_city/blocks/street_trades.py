@@ -7,8 +7,6 @@ from shapely.affinity import scale
 
 from city_surfaces import font
 
-# Themes follow real streets. Neighboring blocks share a construction tradition,
-# while the particular shop, sign, roof and use vary along their frontage.
 STREETS = {
     'lantern': ('#a44d47','#f69c56','#6b5365','Laneway',('noodles','records','tea','repair')),
     'loop': ('#cca679','#69d9db','#53606d','Pier stone',('time','tailor','news','tickets')),
@@ -37,8 +35,7 @@ def theme(street,x,z,estate):
     return 'loop'
 
 def sign_art():
-    # A physical shopfront atlas. The pictogram remains readable above its
-    # lettering at map zoom, even when every floating label is switched off.
+    # Use pictograms readable at map zoom without labels.
     tile=192;im=Image.new('RGB',(tile*4,tile*4),INK);title=font(19,True)
     for i,key in enumerate(TRADES):
         art=Image.new('RGB',(tile,tile),INK);d=ImageDraw.Draw(art)
@@ -89,7 +86,7 @@ def sign_art():
     return im
 
 def facade_art(style):
-    # Four floors and four structural bays per tile, matching Scene.extrude.
+    # Match Scene.extrude’s four floors and four bays per tile.
     pier,accent,roof,_,_=STREETS[style];rng=random.Random(style)
     im=Image.new('RGB',(256,224),pier);d=ImageDraw.Draw(im)
     if style in ('malt','stoop','quay'):
@@ -142,7 +139,7 @@ class Front:
 def shop_sign(f,x,h,z,size,trade):
     i=TRADES.index(trade);u=(i%4+.014)/4;v=(i//4+.014)/4
     U=(i%4+.986)/4;V=(i//4+.986)/4
-    # An inclined, two-sided blade can be read from the elevated map.
+    # Tilt two-sided signs for the elevated camera.
     f.s.face([f.at(x-size*.5,h+size*.62,z-size*.32),f.at(x+size*.5,h+size*.62,z-size*.32),
               f.at(x+size*.5,h,z+size*.34),f.at(x-size*.5,h,z+size*.34)],'#ffffff','Shop enamel',
              [(u,v),(U,v),(U,V),(u,V)],(f.nx*.55,.8,f.nz*.55))
@@ -155,18 +152,15 @@ def storefront(s,shape,front,style,estate,bay,rng,landmark_clearance,alley):
     ranges={'lantern':(3,7),'loop':(5,10),'malt':(3,5),'quay':(2,5),'stoop':(2,4),'iron':(3,6)}
     floors=rng.randint(*ranges[style])
     if not alley and style in ('lantern','loop','iron') and landmark_clearance>25 and w>6:
-        # Stair buildings around the station have restaurants on upper floors.
-        # Smaller apartments and waterside shops maintain a lower horizon.
         tiers=(4,7,2,0,5) if style!='iron' else (1,4,0,2,0)
         floors+=tiers[(bay+len(estate['name']))%len(tiers)]
-    # Lower the street wall on the immediate approach to a monumental site.
+    # Keep the approach street wall low to reveal monumental sites.
     floors=min(floors,3 if landmark_clearance<11 else 5 if landmark_clearance<26 else floors)
     h=3.15+2.65*(floors-1)
     s.layer='Commercial frontage '+style+f' {shape.centroid.x:.1f} {shape.centroid.y:.1f}'
     s.extrude(shape,.1,h,rng.choice(('#fff0d6','#d6d4cc','#f6e0cb','#dbcbca')),roof,material,2.65,rng.choice((0,.25,.5,.75)))
     use={'stoop':'houses','loop':'core','malt':'work','quay':'quay','iron':'work','lantern':'mixed'}[style]
     s.footprints.append((shape,estate['name'],use))
-    # Ground-floor glazing has its own lintel, jambs, display light and door.
     f.box(0,.37,.07,w*.88,2.35,.18,'#49636e','Glass')
     f.box(0,2.85,.13,w*.93,.42,.45,wall)
     for off in (-.4,-.12,.18,.4):f.box(w*off,.35,.18,.18,2.6,.26,'#c6aa85')
@@ -203,7 +197,6 @@ def storefront(s,shape,front,style,estate,bay,rng,landmark_clearance,alley):
         f.box(-w*.22,.1,.65,w*.34,.28,1.45,'#b7a390');f.box(-w*.22,.38,.36,w*.34,.27,.88,'#c9b49a')
         f.box(w*.19,.84,.15,w*.43,2.05,.84,'#baae9c','Ward brick')
         if bay%4==0:shop_sign(f,0,3.48,.40,min(2.95,w*.39),trade)
-    # Upper silhouettes vary independently from the merchant below.
     core=shape.buffer(-max(.55,min(1.35,w*.11)),join_style='mitre')
     if not core.is_empty:
         if style=='loop' and bay%3!=1:
@@ -223,8 +216,7 @@ def storefront(s,shape,front,style,estate,bay,rng,landmark_clearance,alley):
         else:s.extrude(core,h,h+.43,'#ada291',roof)
     if core.is_empty:return f,trade
     p=core.representative_point();r=min(p.distance(core.boundary),4.6)
-    # Put the recognizable profile inside the lot. A jacket of signs, a copper
-    # kiln or a dock boom should read even when the camera hides the lower sash.
+    # Keep the main silhouette legible with the label hidden.
     if style=='malt' and w>7:
         for j in range(-2,3):
             cap=2.9-.85*abs(j);a=j*w*.158
@@ -258,14 +250,12 @@ def storefront(s,shape,front,style,estate,bay,rng,landmark_clearance,alley):
         s.beam(hook(0,h+1.9,0),hook(0,h+4.7,.88),.14,'#a6926d')
         s.beam(hook(0,h+4.6,.83),hook(0,h+2.1,.83),.06,'#abafb0')
     elif style=='iron' and r>1.8:
-        # Monitor roofs with north-light glazing over the machine floor.
         for j in (-1,0,1):
             def pt(u,v,y):return (p.x+r*(u*f.u+v*f.nx),h+y,p.y+r*(u*f.v+v*f.nz))
             a=j*.44-.21;b=a+.43
             s.face([pt(a,-.57,.45),pt(a,.57,.45),pt(b,.57,2),pt(b,-.57,2)],'#687f87')
             s.face([pt(b,-.57,.44),pt(b,.57,.44),pt(b,.57,2),pt(b,-.57,2)],'#95cac3')
     elif style=='stoop' and r>1.6:
-        # A row of alternating ridge roofs and Chicago back-porch landings.
         if bay%3!=1:
             def pt(u,v,y):return (p.x+r*(u*f.u+v*f.nx),h+y,p.y+r*(u*f.v+v*f.nz))
             for k in (-1,1):

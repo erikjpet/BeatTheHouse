@@ -1,8 +1,6 @@
 class_name SlotPresentation
 extends RefCounted
 
-# Normalizes persistent slot state into player-safe full and realtime surface
-# projections while leaving resolution and mutation to SlotResolver.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -35,16 +33,13 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	var spin_elapsed_msec := _surface_spin_elapsed_msec(ui_state, animation_id, 0)
 	var trigger_reveal_msec := _trigger_bonus_reveal_msec(machine)
 	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec, trigger_reveal_msec)
-	# Once the triggering reels have revealed the feature, the live pinball board
-	# owns the surface until completion. A finite animation id may expire while the
-	# player is still aiming, so it cannot be the board's lifetime owner.
+	# The revealed pinball board owns the surface until completion.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state)
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	var animation_duration := maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	var active_bonus: Dictionary = _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
 	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
-	var spin_motion_active := not animation_id.is_empty() and animation_duration > 0
 	var spin_channel := GameModule.surface_animation_channel(
 		"slot_spin",
 		animation_id,
@@ -96,9 +91,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"surface_controls_native": true,
 		"surface_fixed_price_actions": true,
 		"surface_stake_controls_required": false,
-		# The cabinet remains mechanically alive in attract/idle. Its realtime path
-		# below emits only bounded presentation scalars and shallow views; outcome,
-		# wager, feature, and machine authority still change only at action boundaries.
+		# Publish bounded idle presentation while mechanics keep running.
 		"surface_animates_idle": true,
 		"surface_realtime_state_refresh": true,
 		"slot_bonus_recovery_required": false,
@@ -155,8 +148,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_grid": JsonCoerceScript._copy_array(machine.get("last_grid", [])),
 		"slot_previous_grid": JsonCoerceScript._copy_array(machine.get("last_previous_grid", [])),
 		"slot_reel_stops": JsonCoerceScript._copy_array(machine.get("reel_stops", [])),
-		# Reel strips are immutable definition data. Surface state borrows the
-		# shared array; renderers and snapshots must treat it as read-only.
+		# Borrow the shared surface array read-only.
 		"slot_reel_strips": machine.get("reel_strips", []),
 		"slot_reel_stop_times": _reel_stop_times(machine),
 		"slot_reel_timeline": timeline,
@@ -245,11 +237,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	var spin_elapsed_msec := _surface_spin_elapsed_msec(ui_state, animation_id, 0)
 	var trigger_reveal_msec := _trigger_bonus_reveal_msec(machine)
 	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec, trigger_reveal_msec)
-	# The ordinary realtime patch only replaces time-dependent fields. Entering
-	# pinball is a structural surface change: reels, skin, animation channels,
-	# audio ownership, and native hit targets all change together. Returning the
-	# complete takeover spec keeps the first pinball frame visual and interactive
-	# state atomic instead of leaving a pinball scene inside the old cabinet.
+	# Pinball entry replaces surface structure and hit targets.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state, current_surface_state)
 	var active_bonus := _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
@@ -265,8 +253,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		"surface_realtime_state_refresh": true,
 		"slot_bonus_recovery_required": false,
 		"slot_bonus_recovery_message": "",
-		# The canvas scheduler owns the 60 Hz draw cadence. This patch updates the
-		# cabinet state without asking the canvas to redraw a second time.
+		# The canvas scheduler owns the 60 Hz draw cadence.
 		"surface_defer_patch_redraw": true,
 		"slot_visual_time_msec": surface_time_msec,
 		"slot_attract_phase": _attract_phase(surface_time_msec, skin),
@@ -285,9 +272,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		"slot_active_bonus_active": feature_active,
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
 		"slot_free_spins": int(machine.get("free_spins", 0)),
-		# Host money and pressure cannot change inside this presentation-only tick;
-		# action boundaries replace them atomically. Reuse the canonical projection
-		# instead of rebuilding wager capacity and suspicion aggregation every 100 ms.
+		# Only action commits replace host money and pressure.
 		"bankroll": int(current_surface_state.get("bankroll", 0)),
 		"suspicion_level": int(current_surface_state.get("suspicion_level", 0)),
 	}
@@ -302,10 +287,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 	var pinball_cues_value: Variant = pinball_scene.get("audio_cues", [])
 	if typeof(pinball_cues_value) == TYPE_ARRAY:
 		pinball_cues = pinball_cues_value as Array
-	# The first reveal must replace the reel cabinet atomically. Once that
-	# takeover is installed, subsequent ticks only replace live simulation and
-	# audio fields; rebuilding the static skin, bindings, and channel metadata is
-	# pure allocation churn and makes the feature's physics frames more uneven.
+	# The first reveal must replace the reel cabinet atomically.
 	if str(current_surface_state.get("slot_cabinet_identity", "")) == "pinball":
 		var surface_audio: Dictionary = current_surface_state.get("surface_audio", {}) if typeof(current_surface_state.get("surface_audio", {})) == TYPE_DICTIONARY else {}
 		var realtime_audio := surface_audio.duplicate(false)
@@ -315,9 +297,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 			"surface_realtime_state_refresh": true,
 			"slot_bonus_recovery_required": false,
 			"slot_bonus_recovery_message": "",
-			# The installed slot_feature channel keeps live Pinball at 60 fps. Let
-			# that scheduler consume the newest simulation patch instead of queueing
-			# a duplicate redraw from the realtime refresh path.
+			# Use the scheduled redraw instead of queuing a duplicate.
 			"surface_defer_patch_redraw": true,
 			"slot_visual_time_msec": surface_time_msec,
 			"slot_bonus_trigger_reveal_pending": false,
@@ -585,11 +565,7 @@ func _surface_spin_elapsed_msec(ui_state: Dictionary, expected_active_id: String
 	var spin := _surface_animation_status_view(ui_state, "slot_spin")
 	if spin.is_empty():
 		return missing_value
-	# The action boundary snapshot is built before the canvas installs the new
-	# channel. Its runtime status can still describe the prior idle/spin channel,
-	# whose 999-second inactive sentinel used to skip the triggering reels and
-	# jump straight into a one-frame takeover. Only elapsed time from this exact
-	# spin is authoritative.
+	# The action boundary snapshot is built before the canvas installs the new channel.
 	if not expected_active_id.is_empty() and str(spin.get("active_id", "")) != expected_active_id:
 		return missing_value
 	return maxi(0, int(round(float(spin.get("elapsed", 0.0)) * 1000.0)))
@@ -706,8 +682,6 @@ func _surface_spin_active(ui_state: Dictionary) -> bool:
 
 
 func _surface_animation_status_view(ui_state: Dictionary, channel_id: String) -> Dictionary:
-	# Realtime status is a host-owned snapshot used read-only by presentation.
-	# Borrow the requested channel instead of cloning the whole status tree.
 	var runtime_value: Variant = ui_state.get("surface_runtime_status", {})
 	if typeof(runtime_value) != TYPE_DICTIONARY:
 		return {}
@@ -1151,8 +1125,7 @@ func _surface_machine_view(machine: Dictionary) -> Dictionary:
 func _slot_surface_spec(payload: Dictionary = {}) -> Dictionary:
 	var spec := payload.duplicate(false)
 	spec["surface_renderer"] = str(spec.get("surface_renderer", spec.get("renderer", "result")))
-	# SlotRenderer always paints the complete 960x540 design surface before any
-	# cabinet layer. Let the shared canvas skip its hidden striped backdrop.
+	# SlotRenderer always paints the complete 960x540 design surface before any cabinet layer.
 	spec["surface_renderer_opaque"] = bool(spec.get("surface_renderer_opaque", true))
 	spec["surface_life"] = str(spec.get("surface_life", spec.get("surface_renderer", "result")))
 	spec["surface_cast"] = str(spec.get("surface_cast", "none"))

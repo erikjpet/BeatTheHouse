@@ -11,8 +11,7 @@ DOORWAY_VENUES = (
     "pawn_shop", "small_underground_casino",
 )
 BACKDROP_VENUES = DOORWAY_VENUES + ("back_alley", "beach", "delta_queen")
-# The exporter reads its tools and native build inputs from the source checkout.
-# The temporary Godot project needs only resources used by the player build.
+# Use the source checkout for build tooling and stage only player resources.
 SKIP_ROOTS = {
     ".codex", ".git", ".github", ".godot", ".tmp", ".tools", "branding", "builds",
     "docs", "native", "release", "reports", "review_artifacts", "tests", "tools",

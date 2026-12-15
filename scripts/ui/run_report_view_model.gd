@@ -18,8 +18,6 @@ const TAKE_HOME_ITEM_EXTRACTED_FLAG := "victory_container_extracted"
 const TAKE_HOME_ITEM_ID_FLAG := "victory_container_extracted_item_id"
 const TAKE_HOME_ITEM_LINE_FLAG := "victory_container_extracted_line"
 const RUN_MAP_BACKGROUND_PATH := "res://assets/art/map_backgrounds/cyberpunk_city_overhead.png"
-# Compatibility name used by report capture/tests; it now deliberately points
-# at the same geography as the live travel map.
 const RUN_REPORT_MAP_BACKGROUND_PATH := RUN_MAP_BACKGROUND_PATH
 const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
@@ -43,9 +41,6 @@ const GAME_LABELS := {
 }
 
 
-# Report readers need route geometry and scenario labels, never the generated
-# rooms' full machines and authored scenario programs. Preserve their public
-# metadata before the existing model builders take their own copies.
 static func snapshot_run(run: RunState) -> Dictionary:
 	var snapshot := run.to_action_snapshot_without_world()
 	var map := run.world_map.duplicate(false)
@@ -120,8 +115,6 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 	}
 
 
-# Reporting-only terminal aggregation. This reads serialized state once when a
-# report/profile entry is built; it never participates in run rules or unlocks.
 static func build_release_ledger(run_data: Dictionary) -> Dictionary:
 	var crew := _crew_ledger(run_data)
 	var world := _world_ledger(run_data)
@@ -166,8 +159,6 @@ static func _crew_ledger(run_data: Dictionary) -> Dictionary:
 		var rank := CrewStateModelScript.rank_for_trust(maxi(0, int(trust.get(member_id, 0))))
 		var rank_index := CrewStateModelScript.RANK_IDS.find(rank)
 		standing_index = maxi(standing_index, rank_index)
-		# RunState's heist path defines "met" as any canonical rank other than
-		# stranger. Keep terminal reporting on that exact shipped boundary.
 		if rank != "stranger":
 			member_rows.append({"id": member_id, "label": str(CREW_MEMBER_LABELS.get(member_id, member_id.replace("crew_", "").capitalize())), "standing": rank})
 	var completed := 0
@@ -188,8 +179,6 @@ static func _crew_ledger(run_data: Dictionary) -> Dictionary:
 		"jobs_completed": completed,
 		"jobs_abandoned": abandoned,
 	}
-	# The ending copy is the contract-approved public source. Never inspect the
-	# hidden Turn payload, and never name it before a completed terminal heist.
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
 	var terminal_heist := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED \
 		and str(flags.get("demo_victory_route", "")) == RunState.CREW_HEIST_ROUTE \
@@ -588,9 +577,6 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 
 
 static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_log: Array) -> Array:
-	# Old endings saved the committed payout in Crew state, but omitted the
-	# financial leg on demo_victory. Enrich only this report's copy. A wallet
-	# difference, current payout tuning or an unknown prefix is not evidence.
 	if str(run_data.get("run_status", "")) != "ended": return story_log
 	var heist := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run_data.get("crew_state", {})).get("crew_heist", {}))
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
@@ -613,7 +599,6 @@ static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_
 				or str(row.get("demo_victory_route", "")) != "crew_heist" or not bool(row.get("ended", false)) \
 				or str(row.get("finale_branch", "")) != str(heist.get("outcome", "")):
 			return story_log
-		# Explicit amounts (including a measured zero) always take precedence.
 		for key in ["bankroll_delta", "currency_delta", "cash_delta", "chips_delta"]:
 			if row.has(key): return story_log
 		ending_index = index
@@ -705,7 +690,6 @@ static func build_debt_ledger(live_debt: Array, story_log: Array) -> Array:
 				var loan := _loan_row(debt_value, str(entry.get("label", entry.get("id", "Lender"))))
 				loans[str(loan.get("id", ""))] = loan
 		elif entry_type == "grand_casino_chip_cashout" and int(entry.get("debt_paid", 0)) > 0 and int(entry.get("debt_remaining", -1)) == 0:
-			# Linda's debt-first redemption records its payoff outside debt_* events.
 			var debt_id := CageEconomyModelScript.ATM_DEBT_ID
 			if loans.has(debt_id):
 				var loan := JsonCoerceScript._copy_dict(loans[debt_id])
@@ -847,9 +831,6 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 		_append_replay_segment(segments, "dwell", node_id, node_id, label, label, arrival_clock, departure_clock, start_clock, duration_minutes, index)
 		_append_replay_segment(segments, "travel", node_id, next_node_id, label, next_label, departure_clock, next_arrival_clock, start_clock, duration_minutes, index)
 		arrival_clock = next_arrival_clock
-	# Exact compact visit clocks are the source of truth. The reconstruction
-	# above remains a migration fallback for old saves that lack complete visit
-	# boundaries, but must not override recorded multi-day dwell durations.
 	var recorded_visit_timeline := _recorded_visit_timeline(
 		environment_history,
 		current_environment,
@@ -1039,8 +1020,6 @@ static func _recorded_visit_timeline(environment_history: Array, current_environ
 			visits.append(visit)
 		previous_entered = entered
 	if visits.is_empty() or int((visits[0] as Dictionary).get("entered", start_clock + 1)) > start_clock:
-		# A capped legacy history does not cover the beginning of the run. Let the
-		# heat/travel migration reconstruction fill it instead of inventing time.
 		return {}
 	var path: Array = []
 	var keyframes: Array = []
@@ -1054,9 +1033,6 @@ static func _recorded_visit_timeline(environment_history: Array, current_environ
 		var next_visit: Dictionary = visits[index + 1] if index + 1 < visits.size() else {}
 		var next_arrival_clock := clampi(int(next_visit.get("entered", departure_clock)), departure_clock, end_clock) if not next_visit.is_empty() else departure_clock
 		if not next_visit.is_empty():
-			# Travel story rows retain the exact departure/arrival clocks in saves
-			# made while visit departures were accidentally closed at arrival. Use
-			# that compact ledger to repair zero-duration legs during report build.
 			var recorded_travel := _travel_entry_for_report_leg(
 				travel_entries,
 				node_id,
@@ -1089,9 +1065,6 @@ static func _recorded_visit_timeline(environment_history: Array, current_environ
 
 static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionary) -> Dictionary:
 	var report_map := world_map.duplicate(true)
-	# Keep the same geographic image and normalized coordinate system as the live
-	# travel map. The report may crop/scale it to its panel, but never remaps icons
-	# independently from the streets and landmarks underneath them.
 	report_map["background_path"] = str(world_map.get("background_path", RUN_MAP_BACKGROUND_PATH))
 	report_map["background_fill_canvas"] = true
 	var path := JsonCoerceScript._string_array(timeline.get("visited_node_ids", world_map.get("visited_path", [])))
@@ -1219,7 +1192,6 @@ static func _edge_id(a: String, b: String) -> String:
 	return "%s--%s" % [right, left]
 
 
-
 static func _last_at(entries: Array, key: String, progress: float) -> int:
 	var low := 0
 	var high := entries.size()
@@ -1254,7 +1226,6 @@ static func cursor_for_progress(timeline: Dictionary, progress: float) -> Dictio
 		label = "%s to %s" % [segment.get("from_label",""),segment.get("to_label","")]
 		amount = inverse_lerp(float(segment.start_progress),float(segment.end_progress),p)
 	elif segments.is_empty() and stop+1<frames.size():
-		# Early report snapshots have arrivals only. Interpolate between those known stops.
 		var next: Dictionary = frames[stop+1]
 		var since := float(frame.get("progress",0))
 		var until := float(next.get("progress",1))
