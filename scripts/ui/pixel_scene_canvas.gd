@@ -11524,7 +11524,6 @@ func _draw_slot_prop_topper(topper: Rect2, profile: Dictionary, pulse: float, ph
 
 func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profile: Dictionary, glass: Color, phase: float, preview_layer: Dictionary = {}) -> void:
 	var family := str(profile.get("family", ""))
-	var accent_color: Color = profile.get("accent", C_PINK)
 	var light_color: Color = profile.get("light", C_CYAN)
 	var preview_phase := str(preview_layer.get("phase", "idle"))
 	var spin_active := preview_phase == "spinning"
