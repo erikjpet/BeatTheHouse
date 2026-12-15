@@ -26517,7 +26517,6 @@ func _refresh_world_map_overlay() -> void:
 	world_map_overlay_controller.apply_title(_world_map_title_text(current_label))
 	_refresh_world_map_detail()
 	_position_world_map_detail_popup(snapshot)
-	_refresh_world_map_focus_scope()
 
 
 func _on_world_map_canvas_layout_changed() -> void:
@@ -26543,7 +26542,6 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	# destination list, route quotes and room-dependent details.
 	world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
 	_position_world_map_detail_popup(world_map_layout_snapshot)
-	_refresh_world_map_focus_scope()
 	_sync_coach_world_map_anchor_geometry()
 
 

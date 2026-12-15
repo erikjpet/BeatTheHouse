@@ -29,6 +29,7 @@ var close_button: Button
 var badge_row: HFlowContainer
 var badge_cells: Array = []
 var button_ids: Array = []
+var node_button_pool: Array[Button] = []
 var button_layout_size := Vector2(-1.0, -1.0)
 var detail_badges_key := "__unset__"
 var detail_badges_snapshot: Array = []
@@ -60,6 +61,9 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 	_clear_pressed_node()
 	overlay = overlay_node
 	holder = holder_node
+	if nodes_layer != nodes_layer_node:
+		node_button_pool.clear()
+		node_button_pool.resize(WORLD_MAP_NODE_BUTTON_POOL_SIZE)
 	nodes_layer = nodes_layer_node
 	title_label = title_node
 	detail_popup = detail_popup_node
@@ -130,7 +134,10 @@ func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> void:
 		button_layout_size = layer_size
 	else:
 		_position_node_buttons(snapshot, not positions_only)
-	_refresh_spatial_focus_neighbors()
+	# The camera-only layout also moves the travel card. Refresh focus once
+	# after both sets of controls have reached their new positions.
+	if not positions_only:
+		_refresh_spatial_focus_neighbors()
 
 
 func clear_node_buttons() -> void:
@@ -774,6 +781,7 @@ func _ensure_node_button_pool() -> void:
 		button.button_down.connect(Callable(self, "_on_pool_button_down").bind(index))
 		button.button_up.connect(Callable(self, "_on_pool_button_up").bind(index))
 		nodes_layer.add_child(button)
+		node_button_pool[index] = button
 
 
 func focus_first_available(fallback: Control = null) -> bool:
@@ -855,8 +863,12 @@ func _focus_neighbor_path(source: Button, candidates: Array[Button], direction: 
 func _pool_button(index: int) -> Button:
 	if nodes_layer == null:
 		return null
+	var button := node_button_pool[index]
+	if is_instance_valid(button) and button.get_parent() == nodes_layer:
+		return button
 	for child in nodes_layer.get_children():
 		if child is Button and int(child.get_meta("pool_index", -1)) == index:
+			node_button_pool[index] = child
 			return child as Button
 	return null
 
