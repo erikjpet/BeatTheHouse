@@ -4051,6 +4051,13 @@ func _draw() -> void:
 	if opaque_cover_active:
 		return
 	_scale_canvas()
+	# Keep the original backdrop image where the room shows at the edge of
+	# the modal. Procedural venues use the same dark room backing there.
+	if city_map_backing_only and not developer_placement_mode and not developer_slot_placement_mode:
+		if use_external_background and background_texture != null:
+			draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	_bg()
 	if use_external_background and background_texture != null:
 		draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
@@ -4098,10 +4105,6 @@ func _draw() -> void:
 				_draw_grand_casino_cage()
 			_:
 				_draw_corner_store()
-	# The city map covers the room stage. Keep the room backdrop in its dim
-	# margins, without rebuilding fixtures, actors and labels underneath.
-	if city_map_backing_only and not developer_placement_mode and not developer_slot_placement_mode:
-		return
 	# These closed, authored fixture faces are part of the room art. The exact
 	# same routine is replayed after live behind-counter bodies, so occlusion
 	# cannot recolor or approximate the original counter.

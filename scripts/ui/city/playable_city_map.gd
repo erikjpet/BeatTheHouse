@@ -107,6 +107,8 @@ var silhouette := TextureRect.new()
 var silhouette_material := StandardMaterial3D.new()
 var silhouette_parts := {}
 var silhouette_venue := ""
+var silhouette_far := 2500.0
+var route_depth_bias := 0.000012
 var camera := Camera3D.new()
 var key_light := DirectionalLight3D.new()
 var night_mix := -1.0
@@ -141,6 +143,9 @@ var selection_anchor := Vector3.ZERO
 var roof_faces := {}
 var selection_rect_dirty := true
 var selection_screen_rect := Rect2()
+var screen_from_world := Transform3D.IDENTITY
+var screen_middle := Vector2.ZERO
+var screen_pixels_per_unit := 1.0
 var route_screen_points := PackedVector2Array()
 var view_key := ""
 var route_options := {}
@@ -205,7 +210,7 @@ func _ready() -> void:
 	silhouette_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	silhouette_view.transparent_bg = true
 	silhouette_view.handle_input_locally = false
-	silhouette_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	silhouette_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	# The city samples this cropped viewport as well as outlining it in 2D.
 	# Render the child mask before the city uses it.
 	city_view.add_child(silhouette_view)
@@ -546,9 +551,9 @@ func _selected_building_rect() -> Rect2:
 	if selection_points.is_empty():
 		return Rect2()
 	if selection_rect_dirty:
-		selection_screen_rect = Rect2(camera.unproject_position(selection_points[0]), Vector2.ZERO)
+		selection_screen_rect = Rect2(_screen_position(selection_points[0]), Vector2.ZERO)
 		for i in range(1, selection_points.size()):
-			selection_screen_rect = selection_screen_rect.expand(camera.unproject_position(selection_points[i]))
+			selection_screen_rect = selection_screen_rect.expand(_screen_position(selection_points[i]))
 		selection_rect_dirty = false
 	return selection_screen_rect
 
@@ -820,6 +825,7 @@ func _update_camera() -> void:
 	rendered_span = maxf(1.0, rendered_span)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
 	var original_far := maxf(2500.0, distance * 2.0 + 300.0)
+	silhouette_far = original_far
 	# Anchor the orthographic sample lattice to the city. Keep the logical camera
 	# continuous so slow drags accumulate and rotation/zoom never discard input.
 	var pixel := rendered_span / maxf(1.0,city_view.size.y)
@@ -831,7 +837,13 @@ func _update_camera() -> void:
 	var far := _visible_depth_limit(rendered, axes, distance, rendered_span, original_far)
 	if camera.far != far:
 		camera.far = far
-	street.occluded.set_shader_parameter("route_depth_bias", 0.000012 * (original_far - camera.near) / (far - camera.near))
+	var bias := 0.000012 * (original_far - camera.near) / (far - camera.near)
+	if bias != route_depth_bias:
+		route_depth_bias = bias
+		street.occluded.set_shader_parameter("route_depth_bias", route_depth_bias)
+	screen_from_world = camera.global_transform.inverse()
+	screen_middle = Vector2(city_view.size) * 0.5
+	screen_pixels_per_unit = float(city_view.size.y) / camera.size
 	selection_rect_dirty = true
 	_sync_silhouette()
 	if trip_elapsed < 0 and not last_selection.is_empty():
@@ -843,6 +855,11 @@ func _update_camera() -> void:
 		_rebuild_node_screen_position_cache()
 		layout_changed.emit()
 	queue_redraw()
+
+func _screen_position(world: Vector3) -> Vector2:
+	var local := screen_from_world * world
+	return screen_middle + Vector2(local.x, -local.y) * screen_pixels_per_unit
+
 
 func _visible_depth_limit(view_center: Vector3, axes: Basis, distance: float,
 		view_span: float, original_far: float) -> float:
@@ -887,12 +904,22 @@ func _sync_silhouette() -> void:
 	var units_per_pixel := camera.size / view.y
 	var axes := camera.transform.basis
 	buildings.set_cutaway_rect(region)
-	if silhouette_view.size != Vector2i(region.size):
-		silhouette_view.size = Vector2i(region.size)
-	silhouette_camera.transform = camera.transform.translated(
+	var mask_pose := camera.transform.translated(
 		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)
-	silhouette_camera.size = region.size.y * units_per_pixel
-	silhouette_camera.far = camera.far
+	var mask_span := region.size.y * units_per_pixel
+	var previous_pose := silhouette_camera.transform
+	# Pixel-snapped pans move the cropped result on screen without necessarily
+	# changing its view of the venue. Keep the mask until that projection or
+	# one of its autonomous meshes changes.
+	if new_venue or not silhouette.visible or silhouette_view.size != Vector2i(region.size) \
+			or previous_pose.basis != mask_pose.basis \
+			or previous_pose.origin.distance_squared_to(mask_pose.origin) > 0.00000001 \
+			or silhouette_camera.size != mask_span or silhouette_camera.far != silhouette_far:
+		silhouette_view.size = Vector2i(region.size)
+		silhouette_camera.transform = mask_pose
+		silhouette_camera.size = mask_span
+		silhouette_camera.far = silhouette_far
+		silhouette_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var ui_scale := size / view
 	silhouette.position = region.position * ui_scale
 	silhouette.size = region.size * ui_scale
@@ -925,8 +952,10 @@ func _update_silhouette_poses() -> void:
 		var shown := part.is_visible_in_tree()
 		if projection.visible != shown:
 			projection.visible = shown
+			silhouette_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		if projection.transform != part.global_transform:
 			projection.transform = part.global_transform
+			silhouette_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _on_city_resize() -> void:
@@ -953,14 +982,14 @@ func _rebuild_node_screen_position_cache() -> void:
 		return
 	route_screen_points.clear()
 	for i in street.path.point_count:
-		route_screen_points.append(camera.unproject_position(street.path.get_point_position(i)))
+		route_screen_points.append(_screen_position(street.path.get_point_position(i)))
 	node_screen_position_cache.clear()
 	for id in nodes_by_id_cache:
 		var p := survey.pin(_archetype(id))
-		node_screen_position_cache[id] = camera.unproject_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
+		node_screen_position_cache[id] = _screen_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
 
 	if has_venue_callout():
-		node_screen_position_cache[snapshot.selected_node_id] = camera.unproject_position(selection_anchor) - Vector2(0, ROOF_PIN_OFFSET)
+		node_screen_position_cache[snapshot.selected_node_id] = _screen_position(selection_anchor) - Vector2(0, ROOF_PIN_OFFSET)
 
 func route_overlaps_card(card: Rect2) -> bool:
 	if route_screen_points.is_empty():
@@ -988,7 +1017,7 @@ func _draw() -> void:
 	draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
 	if has_venue_callout():
 		var pin := local_position_for_node(snapshot.selected_node_id)
-		var anchor := camera.unproject_position(selection_anchor)
+		var anchor := _screen_position(selection_anchor)
 		draw_line(pin, anchor, PIN_INK, 4.0, true)
 		draw_line(pin, anchor, ROUTE_PIN, 2.0, true)
 		draw_circle(anchor, 3.0, ROUTE_PIN, true, -1.0, true)
@@ -1034,7 +1063,9 @@ func update_navigation_drag(at: Vector2) -> bool:
 	if dragged:
 		inspecting_venue = false
 		overview_active = false
-		_pan(camera.project_position(drag_last,950)-camera.project_position(at,950))
+		var movement := (drag_last - at) / screen_pixels_per_unit
+		var axes := camera.global_basis
+		_pan(axes.x * movement.x - axes.y * movement.y)
 		drag_last = at
 	return dragged
 

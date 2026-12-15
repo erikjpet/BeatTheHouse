@@ -341,6 +341,8 @@ func confirm_departure(receipt: Dictionary) -> bool:
 	if OS.has_feature("web") and _city_ride_start_frame >= 0:
 		_city_ride_start_frame = Engine.get_process_frames() + 1
 	_set_journey_details(receipt)
+	if OS.has_feature("web") and _city_ride_start_frame >= 0:
+		_details.text = _journey_detail_text + "  ·  Preparing trip…"
 	_summary.text = str(receipt.get("receipt_text", "Journey complete."))
 	if _departure_skip_requested:
 		skip_to_receipt()
@@ -408,8 +410,9 @@ func advance_presentation(delta: float) -> void:
 		return
 	if _city_ride_start_frame >= 0:
 		# Single-threaded Web shares the render loop with destination generation.
-		# Start the original ride after that work and the committed quote clear.
-		if OS.has_feature("web") and _departure_pending:
+		# Start the ride after generation and room publication are ready.
+		if OS.has_feature("web") and (_departure_pending \
+				or (completion_ready.is_valid() and not bool(completion_ready.call()))):
 			return
 		if Engine.get_process_frames() < _city_ride_start_frame:
 			return
