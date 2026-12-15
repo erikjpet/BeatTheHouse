@@ -3,9 +3,8 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Resolves authored character pools into compact, save-safe speaker snapshots.
-# Selection uses the run seed plus a stable crew/encounter identity, so UI
-# refreshes and unrelated RNG consumption cannot reshuffle a known group.
+# Selection uses the run seed plus a stable crew/encounter identity, so UI refreshes and unrelated RNG
+# consumption cannot reshuffle a known group.
 
 
 static func resolve_speaker(

@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Coordinates describe the front elevation. Depth runs from the front glass
-# at zero to the back wall at one, looking down and in from the player's right.
 const DESIGN := Vector2(450,440)
 const CLAW_SCALE := 1.15
 const PRIZE_ENLARGEMENT := 1.5
@@ -31,8 +29,8 @@ static func rail_y(depth: float) -> float:
 	return lerpf(RAIL_FRONT_Y, RAIL_BACK_Y, depth)
 
 static func rail_point(front_x: float, depth: float) -> Vector2:
-	# The overhead tracks recede behind the marquee. Their lateral travel
-	# follows the bed so the hook stays directly above its pickup point.
+	# The overhead tracks recede behind the marquee. Their lateral travel follows the bed so the hook
+	# stays directly above its pickup point.
 	var x := project(Vector2(front_x,RAIL_FRONT_Y),depth).x
 	return Vector2(x,rail_y(depth))
 
@@ -43,5 +41,4 @@ static func panel(a: Vector2, b: Vector2, near: float, far: float) -> PackedVect
 	return PackedVector2Array([project(a,near),project(b,near),project(b,far),project(a,far)])
 
 static func shelf_back(front: Vector2) -> Vector2:
-	# The raised rear edge bolts to the sill just below the front glass.
 	return Vector2(project(front,SHELF_DEPTH).x, FLOOR_Y+5)

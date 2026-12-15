@@ -16,7 +16,6 @@ static func times(run: RunState, first: int, end: int) -> Array:
 	minutes[end] = true
 	for minute in range((first / Market.Exchange.INDICATION + 1) * Market.Exchange.INDICATION, end, Market.Exchange.INDICATION):
 		minutes[minute] = true
-	# Orders and public news can set a high or low between two regular quotes.
 	for orders: Array in run.narrative_flags.get(Market.Exchange.TAPE, {}).values():
 		for i in range(orders.size()-1, -1, -1):
 			var minute := int(orders[i].minute)
@@ -61,7 +60,6 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 			marks[key] = float(marks.get(key,0.0)) + value
 			counts[key] = int(counts.get(key,0)) + 1
 	marks["format/ticket"] = ticket_points / definitions.size()
-	# Prices are rebased member by member, then averaged within each format.
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
 	for format: String in baskets:
@@ -91,7 +89,6 @@ static func _sealed_baskets() -> Dictionary:
 			var wrappers := []
 			for series: String in Market.Series.SETS:
 				for edition: String in Stock.Trade.EDITIONS:
-					# Standard sealed issues have a public finish and no individual lot adjustment.
 					var wrapper := Stock.Paper.metadata(format, "", edition, series)
 					wrapper.bagdef_id = Stock.WRAPPER_BAGDEF_ID
 					wrappers.append(wrapper)

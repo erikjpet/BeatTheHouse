@@ -22,8 +22,8 @@ static func cycle_for_existing_room(environment: Dictionary, archetype: Dictiona
 	if stamp.begins_with("venue:v1:"):
 		var opened := int(stamp.trim_prefix("venue:v1:"))
 		return EnvironmentHours.scenario_cycle_status(archetype, maxi(0, opened)) if opened >= 0 else EnvironmentHours.scenario_cycle_status(archetype, 0)
-	# Legacy saves retain their accepted room when no close has elapsed since its
-	# recorded entry. Unknown entry history is adopted once, never fabricated.
+	# Legacy saves retain their accepted room when no close has elapsed since its recorded entry.
+	# Unknown entry history is adopted once, never fabricated.
 	return EnvironmentHours.scenario_cycle_status(archetype, int(environment.get("entered_game_clock_minutes", now)))
 
 
@@ -55,9 +55,8 @@ static func base_profiles(environment: Dictionary) -> Dictionary:
 	return result
 
 
-# Remove only the retiring scenario's declared material. Paid machine state,
-# event resolutions, merchant stock consumption and unrelated runtime owners
-# remain live; a new situation is not a new physical casino or another visit.
+# Retire scenario-owned material without resetting paid machines, event resolutions, or spent merchant
+# stock.
 static func clear_scenario(environment: Dictionary, archetype: Dictionary, prior_profiles: Dictionary = {}) -> Dictionary:
 	var result := environment.duplicate(true)
 	var old := ScenarioEngineScript.normalize_state(result.get("scenario_state", {}))
@@ -78,9 +77,8 @@ static func clear_scenario(environment: Dictionary, archetype: Dictionary, prior
 				if ordinary.has(id): continue
 				ids.erase(id)
 				if mapping[1] == "event_ids":
-					# The new immutable host must not resurrect a retired event from
-					# the previous cycle's resolved-event fallback. Its history is in
-					# the retirement record; unrelated/base resolutions remain live.
+					# The new immutable host must not resurrect a retired event from the previous
+					# cycle's resolved-event fallback.
 					var resolved := JsonCoerceScript._raw_string_array(result.get("resolved_event_ids", []))
 					resolved.erase(id); result["resolved_event_ids"] = resolved
 			result[mapping[1]] = ids
@@ -106,9 +104,6 @@ static func attach(environment: Dictionary, definition: Dictionary, archetype: D
 	if definition.is_empty(): return
 	var state := ScenarioEngineScript.initial_state(definition)
 	if ScenarioEngineScript.state_targets_environment(state, environment):
-		# Base/None generation intentionally omits expanded semantic context. A
-		# newly installed cycle needs the same authored inputs as fresh generation;
-		# carrying the old empty context makes valid scene anchors unavailable.
 		if not archetype.is_empty():
 			environment["semantic_anchors"] = JsonCoerceScript._copy_dict(archetype.get("semantic_anchors", {}))
 			environment["semantic_actors"] = JsonCoerceScript._copy_array(archetype.get("semantic_actors", []))

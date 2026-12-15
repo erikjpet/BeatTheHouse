@@ -3,7 +3,6 @@ extends RefCounted
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# User preferences plus the engine calls that apply them.
 
 const SETTINGS_PATH := "user://settings.json"
 const SETTINGS_PATH_ENV := "BTH_USER_SETTINGS_PATH"
@@ -57,7 +56,6 @@ var alternate_item_icons: bool = false
 var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.OUTCOME_NONE}
 
 
-# Restores default preference values.
 func reset() -> void:
 	resolution = Vector2i(1280, 720)
 	window_mode = "windowed"
@@ -80,7 +78,6 @@ func reset() -> void:
 	alternate_item_icons = false
 
 
-# Loads preferences from disk or defaults and reports recoverable failures.
 func load() -> Dictionary:
 	reset()
 	var path := settings_path()
@@ -134,13 +131,11 @@ func _recover_invalid_settings_file(path: String, detail: String, message: Strin
 	})
 
 
-# Saves preferences to disk.
 func save() -> Error:
 	var result := DurableStoreScript.write_json(settings_path(), to_dict(), Callable(self, "_settings_payload_valid"))
 	return int(result.get("error", FAILED))
 
 
-# Returns the live settings path, with test harnesses allowed to opt into isolation.
 static func settings_path() -> String:
 	var override := OS.get_environment(SETTINGS_PATH_ENV).strip_edges()
 	if not override.is_empty():
@@ -176,9 +171,6 @@ func to_dict() -> Dictionary:
 	}
 
 
-# Accept current versioned payloads and migrate schema-less preferences from
-# earlier releases when at least one genuine settings key is present. A random
-# JSON object is not a settings generation merely because it parses.
 func _settings_payload_valid(data: Dictionary) -> bool:
 	if data.has(SETTINGS_SCHEMA_KEY):
 		var version_value: Variant = data.get(SETTINGS_SCHEMA_KEY)
@@ -225,7 +217,6 @@ func _settings_number(value: Variant) -> bool:
 	return typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
 
 
-# Restores and clamps preference data.
 func from_dict(data: Dictionary) -> void:
 	var size: Dictionary = data.get("resolution", {})
 	resolution = Vector2i(int(size.get("width", resolution.x)), int(size.get("height", resolution.y)))
@@ -271,7 +262,6 @@ func resolution_index() -> int:
 	return max(0, RESOLUTIONS.find(resolution))
 
 
-# Sets resolution from a UI index.
 func set_resolution(index: int) -> void:
 	resolution = RESOLUTIONS[clampi(index, 0, RESOLUTIONS.size() - 1)]
 
@@ -280,7 +270,6 @@ func mode_index() -> int:
 	return max(0, WINDOW_MODES.find(window_mode))
 
 
-# Sets window mode from a UI index.
 func set_mode(index: int) -> void:
 	window_mode = WINDOW_MODES[clampi(index, 0, WINDOW_MODES.size() - 1)]
 
@@ -289,12 +278,10 @@ func text_index() -> int:
 	return max(0, TEXT_SIZES.find(text_size))
 
 
-# Sets text size from a UI index.
 func set_text(index: int) -> void:
 	text_size = TEXT_SIZES[clampi(index, 0, TEXT_SIZES.size() - 1)]
 
 
-# Returns the font multiplier for the selected readability size.
 func text_scale() -> float:
 	match text_size:
 		"small":
@@ -305,7 +292,6 @@ func text_scale() -> float:
 			return 1.0
 
 
-# Returns settings that are useful to UI and tests without exposing engine calls.
 func accessibility_snapshot() -> Dictionary:
 	return {
 		"ui_scale": ui_scale,
@@ -327,15 +313,14 @@ func drunk_effect_index() -> int:
 	return max(0, DRUNK_EFFECT_MODES.find(drunk_effect_mode))
 
 
-# Sets drunk visual effect from a UI index.
 func set_drunk_effect(index: int) -> void:
 	drunk_effect_mode = DRUNK_EFFECT_MODES[clampi(index, 0, DRUNK_EFFECT_MODES.size() - 1)]
 
 
 func _apply_window() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
-	# Keep the demo framed to the selected 16:9 size so the UI can be authored
-	# against a known canvas instead of spilling outside a resized window.
+	# Keep the demo framed to the selected 16:9 size so the UI can be authored against a known canvas
+	# instead of spilling outside a resized window.
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
 
 	match window_mode:
@@ -354,8 +339,6 @@ func _apply_window() -> void:
 
 
 func _apply_windowed_mode() -> void:
-	# Godot reports Windows work areas in the same virtual desktop coordinates
-	# that window_set_position expects. Preserve the target before changing modes.
 	var work_area := Rect2i()
 	if DisplayServer.get_name() == "Windows":
 		work_area = DisplayServer.screen_get_usable_rect()
@@ -385,7 +368,6 @@ func _apply_windowed_mode() -> void:
 	DisplayServer.window_set_position(work_area.position + margin + client_offset)
 
 
-# Keeps the selected 16:9 window inside the usable monitor area.
 func _safe_window_size() -> Vector2i:
 	var screen_size := DisplayServer.screen_get_size()
 	if resolution.x <= screen_size.x and resolution.y <= screen_size.y:
@@ -407,9 +389,7 @@ func _apply_audio() -> void:
 	_set_volume(SFX_BUS, sfx_volume)
 
 
-# Finds or creates an audio bus.
 func _bus(bus_name: String) -> int:
-	# Create buses early so audio sliders have targets.
 	var bus_index := AudioServer.get_bus_index(bus_name)
 	if bus_index >= 0:
 		return bus_index
@@ -432,6 +412,5 @@ func _set_volume(bus_name: String, value: float) -> void:
 	AudioServer.set_bus_mute(bus_index, false)
 
 
-# Clamps a value to the allowed volume range.
 func _volume(value: Variant) -> float:
 	return clampf(float(value), 0.0, 1.0)

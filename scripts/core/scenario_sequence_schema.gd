@@ -4,8 +4,7 @@ extends RefCounted
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Data-only contract for authored room sequences. Runtime state is normalized by
-# ScenarioSequenceRuntime; this class validates immutable definitions.
+# Runtime state is normalized by ScenarioSequenceRuntime; this class validates immutable definitions.
 
 const DefaultOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 
@@ -78,7 +77,6 @@ const ALLOWED_EXCEPTION_ROWS := [
 	"primary_verb", "feedback_and_exit",
 ]
 const MAX_PHASES := 16
-# Per-invocation retained fingerprint charge; oversized paths use the original scan.
 const MATERIAL_PATH_FINGERPRINT_CACHE_BUDGET_BYTES := 4 * 1024 * 1024
 const MATERIAL_PATH_FINGERPRINT_ENTRY_OVERHEAD_BYTES := 128
 const MAX_BRANCHES_PER_PHASE := 8
@@ -203,8 +201,7 @@ static func normalize_local_state(definition: Dictionary, value: Variant) -> Dic
 	return result
 
 
-# Local fields are private unless the authored schema opts them into the public
-# projection. This keeps newly added branch/control state runtime-owned.
+# Local fields are private unless the authored schema opts them into the public projection.
 static func public_local_state(definition: Dictionary, value: Variant) -> Dictionary:
 	var normalized := normalize_local_state(definition, value)
 	var fields := _dict(sequence(definition).get("local_state_schema", {}))
@@ -248,9 +245,7 @@ static func phase(definition: Dictionary, phase_id: String) -> Dictionary:
 	return {}
 
 
-# Author labels and ids are deliberately excluded. The audit compares both this
-# calculated signature and the authored signature so renaming cannot hide a
-# complete-sequence duplicate.
+# Exclude author labels and IDs from the sequence signature so renaming cannot hide duplicate content.
 static func normalized_signature(definition: Dictionary) -> Dictionary:
 	return PureValueMemo.get_value(&"normalized_signature", definition, normalized_signature_uncached.bind(definition))
 
@@ -313,8 +308,6 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 		"aftermath": aftermath_features,
 		"cleanup": cleanup_features,
 		"fact_types": _fact_subscription_types(authored.get("fact_subscriptions", [])),
-		# Authored prose/tags are review labels, not calculated uniqueness evidence.
-		# Similarity is derived only from normalized executable semantics.
 		"declared_target_counts": _declared_target_counts(authored.get("declared_targets", {})),
 		"reentry": _canonical_variant(_dict(authored.get("reentry_policy", {}))),
 		"expiry": _canonical_variant(_dict(authored.get("expiry", {}))),
@@ -354,9 +347,7 @@ static func catalog_uniqueness_report(definitions: Array, expected_count: int, o
 	return _catalog_uniqueness_report(definitions, expected_count, operation_registry, masked_visual_explanations, target_inventories, false)
 
 
-# Internal half of ScenarioEngine's same-call validation batch. The public
-# catalog audit always validates definitions itself; only ScenarioEngine calls
-# this after issuing and rechecking one-shot content-bound receipts.
+# Only ScenarioEngine's same-call content receipt can reuse a validation batch.
 static func _catalog_uniqueness_report_after_same_call_validation(definitions: Array, expected_count: int, operation_registry: Variant, masked_visual_explanations: Dictionary, target_inventories: Dictionary) -> Dictionary:
 	return _catalog_uniqueness_report(definitions, expected_count, operation_registry, masked_visual_explanations, target_inventories, true)
 
@@ -872,8 +863,8 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 		errors.append("%s aftermath keys must exactly match reachable outcomes (expected %s, got %s)." % [label, JSON.stringify(expected), JSON.stringify(keys)])
 	var material_axes: Dictionary = {}
 	var effect_signatures: Dictionary = {}
-	# Targets created during active phases are real runtime objects; external
-	# room fixtures must be named explicitly in declared_targets.
+	# Targets created during active phases are real runtime objects; external room fixtures must be
+	# named explicitly in declared_targets.
 	var terminal_target_paths := _material_target_paths_by_outcome(authored, target_inventory, errors)
 	for outcome_value in _sorted_keys(aftermaths):
 		var outcome_id := str(outcome_value)
@@ -984,14 +975,12 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 						fingerprint_charge = terminal_fingerprint.length() * 4 + MATERIAL_PATH_FINGERPRINT_ENTRY_OVERHEAD_BYTES
 						if fingerprint_charge > MATERIAL_PATH_FINGERPRINT_CACHE_BUDGET_BYTES - fingerprint_cache_bytes:
 							fingerprint_cache_enabled = false
-							# Clear inner maps as well as aliases before releasing the outer map.
 							fingerprints.clear()
 							for retained_fingerprints: Dictionary in outcome_fingerprints.values():
 								retained_fingerprints.clear()
 							outcome_fingerprints.clear()
 							fingerprint_cache_bytes = 0
 				if not fingerprint_cache_enabled:
-					# Preserve the original complete scan and exact JSON comparison.
 					for path_value in paths:
 						if JSON.stringify(_canonical_variant(path_value)) == terminal_fingerprint: duplicate = true
 				if not duplicate:

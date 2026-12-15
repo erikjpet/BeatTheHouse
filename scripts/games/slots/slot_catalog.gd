@@ -1,7 +1,6 @@
 class_name SlotCatalog
 extends RefCounted
 
-# Reads authored Slot formats, symbols, skins, and math.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

@@ -1,10 +1,8 @@
 class_name CrewWorldSequenceAdapter
 extends RefCounted
 
-# Source-neutral composition seam for environment, crew, and world sequences.
-# Every mounted owner retains an independent ScenarioSequenceRuntime state. The
-# adapter owns only registration, composition and outcome delivery receipts;
-# authored sequence behavior remains in the shared env06_6 schema/runtime.
+# Each mounted owner keeps its own runtime state. The adapter registers, composes, delivers outcomes,
+# and acknowledges cleanup.
 
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const SequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
@@ -23,8 +21,8 @@ const HIDDEN_IDENTIFIER_TERMS := [
 	"betrayal", "clue", "grievance", "mole", "rat", "snitch", "theturn", "traitor", "turncoat",
 ]
 const HASH_IDENTIFIER_LENGTHS := [32, 40, 64]
-# Wraps unchanged shared-validator messages when they are safe. A path-bearing
-# or hidden-bearing message is replaced rather than echoed into public reports.
+# Wraps unchanged shared-validator messages when they are safe. A path-bearing or hidden-bearing
+# message is replaced rather than echoed into public reports.
 static func wrap_validation_errors(source_kind: String, source_id: String, definition_id: String, instance_id: String, errors: Array) -> Array:
 	var safe_source := _safe_diagnostic_identifier(source_id)
 	var safe_definition := _safe_diagnostic_identifier(definition_id)
@@ -45,8 +43,6 @@ static func wrap_validation_errors(source_kind: String, source_id: String, defin
 	return _sorted_diagnostics(result)
 
 
-# Checks only identifiers and identifier collections. Narrative labels, prompts,
-# and feedback remain ordinary prose and are intentionally not inspected.
 static func validate_public_identifiers(value: Variant) -> Array:
 	var failures: Array = []
 	_collect_hidden_identifier_failures(value, "", failures)
@@ -63,8 +59,8 @@ static func owner_token(source: Dictionary, public_instance_token: String) -> St
 	return "%s::%s::%s::%s" % [domain, owner_id, definition_id, instance_id]
 
 
-# Eligibility is deliberately pure. Calling this on a crew-ignoring run does
-# not create a container, registration marker, cache entry, or scan receipt.
+# Calling this on a crew-ignoring run does not create a container, registration marker, cache entry,
+# or scan receipt.
 static func eligibility(environment: Dictionary, source: Dictionary, public_instance_token: String, mount_selector: Dictionary) -> Dictionary:
 	var token := owner_token(source, public_instance_token)
 	var errors := _mount_selector_errors(environment, mount_selector)
@@ -212,8 +208,7 @@ static func apply_expiry_boundary(environment: Dictionary, token: String, defini
 	)
 
 
-# Owner lifecycle sync is the only automatic cleanup ingress. The caller must
-# provide the owning model's public active bit; the adapter never inspects model
+# The caller must provide the owning model's public active bit; the adapter never inspects model
 # internals or polls when no persisted registration marker exists.
 static func sync_owner(environment: Dictionary, token: String, definition: Dictionary, owner_active: bool, reason: String = "owner_ended") -> Dictionary:
 	var entry := _dict(_container(environment).get(token, {}))
@@ -248,9 +243,8 @@ static func pending_outcomes(environment: Dictionary, token: String) -> Array:
 	return result
 
 
-# Computes the neutral terminal receipt from the exact mounted registration,
-# trusted definition fingerprint and live terminal cause. It does not persist a
-# receipt, acknowledgement or lifecycle mutation.
+# Preview the terminal receipt from the mounted registration and trusted definition without mutating
+# lifecycle state.
 static func preview_outcome(environment: Dictionary, token: String, definition: Dictionary, outcome: String, owner_cause: Dictionary = {}) -> Dictionary:
 	var entry := _dict(_container(environment).get(token, {}))
 	var clean_outcome := outcome.strip_edges()
@@ -297,9 +291,7 @@ static func preview_outcome(environment: Dictionary, token: String, definition: 
 	return {"ok": true, "receipt": receipt, "errors": []}
 
 
-# Materializes exactly the previously previewed receipt after the owner model's
-# closed checkpoint is durable. Owner-driven expiry/abandon also reaches its
-# shared-runtime terminal here; acknowledgement and cleanup remain independent.
+# Apply the exact previewed terminal receipt only after the owner's checkpoint is durable.
 static func confirm_outcome(environment: Dictionary, token: String, definition: Dictionary, expected_receipt: Dictionary, owner_cause: Dictionary = {}) -> Dictionary:
 	var outcome := str(expected_receipt.get("outcome", ""))
 	var preview := preview_outcome(environment, token, definition, outcome, owner_cause)
@@ -340,9 +332,8 @@ static func _has_terminal_outcome(state: Dictionary, outcome: String) -> bool:
 	return false
 
 
-# The owning model applies its existing API first, then acknowledges with only
-# the public result. Consumer payloads, shortfall calculations and private model
-# state are never accepted or serialized by this seam.
+# Consumer payloads, shortfall calculations and private model state are never accepted or serialized
+# by this seam.
 static func acknowledge_outcome(environment: Dictionary, token: String, receipt_id: String, public_result: Dictionary) -> Dictionary:
 	var forbidden := ["consumer_payload", "payment_shortfall", "private_state", "hidden_state", "grievance"]
 	for key in forbidden:
@@ -362,9 +353,8 @@ static func acknowledge_outcome(environment: Dictionary, token: String, receipt_
 		return {"ok": true, "replayed": true, "receipt_id": receipt_id, "public_result": _dict(existing.get("public_result", {})), "errors": []}
 	acknowledgements[receipt_id] = {"result_fingerprint": fingerprint, "public_result": public_result.duplicate(true)}
 	entry["outcome_acknowledgements"] = acknowledgements
-	# Acknowledgement completes delivery to the owning model, not runtime
-	# cleanup. Keep cleanup authority explicit and retryable until sync_owner()
-	# successfully applies the shared runtime cleanup operation.
+	# Keep cleanup authority explicit and retryable until sync_owner() successfully applies the shared
+	# runtime cleanup operation.
 	entry["lifecycle"] = LIFECYCLE_CLEANUP_PENDING
 	container[token] = entry
 	environment[CONTAINER_KEY] = container
@@ -383,9 +373,8 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 			continue
 		if SequenceSchemaScript.is_sequence(_dict(definitions.get(token, {}))):
 			live_tokens.append(token)
-	# Preserve the scenario engine's exact projection bytes when no mounted owner
-	# contributes to this room. Besides avoiding needless deep copies on ordinary
-	# rooms, this keeps Crew-ignoring runs a true serialization no-op.
+	# Preserve the scenario engine's exact projection bytes when no mounted owner contributes to this
+	# room.
 	if live_tokens.is_empty():
 		return environment_projection
 	var result := environment_projection.duplicate(true)
@@ -396,9 +385,7 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 	for token_value in live_tokens:
 		var token := str(token_value)
 		var entry := _dict(container.get(token, {}))
-		# Cleaned entries are durable receipts, not live room projections. Keeping
-		# their aftermath semantics in composition made the host scenario's next
-		# seal fail and blocked every subsequent travel action.
+		# Cleaned entries are durable receipts, not live room projections.
 		if str(entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
 			continue
 		var definition := _dict(definitions.get(token, {}))
@@ -411,11 +398,9 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 				var identity := str(identity_value)
 				var record := _dict(_dict(owner_semantic.get(collection, {})).get(identity_value, {}))
 				var created_by_owner := creation_owners.has(str(record.get("owner_namespace", "")))
-				# A mounted sequence snapshots its host semantics when created. A venue
-				# scenario can legitimately change while the sequence remains live;
-				# the new scenario projection owns base/scenario records the sequence
-				# never claimed. Replaying those stale snapshots as competing records
-				# rejects the whole room, including every ordinary door and game.
+				# A mounted sequence snapshots its host semantics when created. A venue scenario can
+				# legitimately change while the sequence remains live; the new scenario projection
+				# owns base/scenario records the sequence never claimed.
 				var claimed_by_owner := false
 				for claim_value in _array(entry.get("ownership_claims", [])):
 					if str(_dict(claim_value).get("target", "")) == identity:
@@ -589,9 +574,9 @@ static func _ownership_conflicts(token: String, claims: Array, container: Dictio
 		if str(other_token_value) == token:
 			continue
 		var other_entry := _dict(container.get(other_token_value, {}))
-		# A cleaned entry is a durable receipt/tombstone. Its runtime cleanup has
-		# removed every owned semantic object, so it must not continue reserving the
-		# temporary identity against a later instance of the same reusable package.
+		# A cleaned entry is a durable receipt/tombstone. Its runtime cleanup has removed every owned
+		# semantic object, so it must not continue reserving the temporary identity against a later
+		# instance of the same reusable package.
 		if str(other_entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
 			continue
 		occupied.append_array(_array(other_entry.get("ownership_claims", [])))
@@ -660,12 +645,9 @@ static func _durable_state(value: Variant) -> Dictionary:
 		return {}
 	var state := (value as Dictionary).duplicate(true)
 	var semantic := _dict(state.get("semantic_state", {}))
-	# Host interactions, choices, and transient transition queues are rebuilt at
-	# the ordinary presentation boundary. The public target inventory and declared
-	# zones must survive with owner-created scene/interaction/actor state: cleanup
-	# and aftermath operations validate against those mounted targets after a
-	# fresh-process load. These bounded public collections contain no private Crew
-	# authority.
+	# The public target inventory and declared zones must survive with owner-created
+	# scene/interaction/actor state: cleanup and aftermath operations validate against those mounted
+	# targets after a fresh-process load.
 	for key in ["base_interactions", "event_choices", "transition_queue"]:
 		semantic.erase(key)
 	state["semantic_state"] = semantic

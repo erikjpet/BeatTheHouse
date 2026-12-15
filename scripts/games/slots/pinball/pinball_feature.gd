@@ -1,8 +1,8 @@
 class_name PinballFeature
 extends RefCounted
 
-# Bridges slot bonus state to cached PinballSim sessions, presentation refresh,
-# timed controls, previews, settlement, save boundaries, and debug evidence.
+# Bridges slot bonus state to cached PinballSim sessions, presentation refresh, timed controls,
+# previews, settlement, save boundaries, and debug evidence.
 
 const BoardsScript := preload("res://scripts/games/slots/pinball/pinball_boards.gd")
 const BoardScript := preload("res://scripts/games/slots/pinball/pinball_board.gd")
@@ -226,9 +226,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		active["physics_tick_budget"] = ticks_to_run
 		_run_ticks_with_trajectory(sim, ticks_to_run, local_trajectory, live_display)
 	if live_display and launched_now:
-		# Establish the wall-clock origin when the ball launches. Player input no
-		# longer advances or resets physics; only the realtime accumulator below
-		# owns simulation time while a ball is live.
+		# Establish the wall-clock origin when the ball launches.
 		var live_msec := maxi(0, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", ui_state.get("slot_visual_time_msec", 0)))))
 		_surface_refresh_msec[session_id] = live_msec
 		var runtime: RuntimeSession = _runtime_for_static(active)
@@ -325,9 +323,8 @@ static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dicti
 		result["active_ball_count"] = 0
 		result["launch_in_progress"] = false
 		result["remaining_steps"] = balls_remaining
-	# The exact solver checkpoint belongs to persistence, not the render graph.
-	# Keeping it out of 60 Hz presentation patches avoids copying packed runtime
-	# arrays into the canvas while the durable machine retains the checkpoint.
+	# Keeping it out of 60 Hz presentation patches avoids copying packed runtime arrays into the
+	# canvas while the durable machine retains the checkpoint.
 	result.erase(DURABLE_RUNTIME_KEY)
 	return result
 
@@ -360,8 +357,7 @@ static func live_status(active: Dictionary) -> Dictionary:
 
 
 func _refresh_active(active: Dictionary, sim, local_events: Array, local_trajectory: Array) -> void:
-	# Any accepted feature action makes a previously persisted solver checkpoint
-	# stale. Save preparation captures a fresh one from the live runtime.
+	# Save preparation captures a fresh one from the live runtime.
 	active.erase(DURABLE_RUNTIME_KEY)
 	var snapshot: Dictionary = sim.compact_snapshot()
 	var total_steps := maxi(1, int(active.get("total_steps", 1)))
@@ -379,9 +375,7 @@ func _refresh_active(active: Dictionary, sim, local_events: Array, local_traject
 	active["max_active_count"] = maxi(int(active.get("max_active_count", 0)), int(snapshot.get("max_active_seen", 0)))
 	active["last_event_count"] = int(snapshot.get("event_total_count", 0))
 	active["pinball_summary"] = _summary_for(active, sim)
-	# Timing counters are diagnostic wall-clock measurements. Keeping them in the
-	# authoritative bonus record made two identical sealed proposals differ by a
-	# few microseconds and rejected every live pinball input.
+	# Timing counters are diagnostic wall-clock measurements.
 	var authoritative_snapshot := snapshot.duplicate(false)
 	authoritative_snapshot.erase("avg_tick_usec")
 	authoritative_snapshot.erase("max_tick_usec")
@@ -656,16 +650,13 @@ static func durable_runtime_checkpoint(active: Dictionary) -> Dictionary:
 		return {}
 	return {
 		"schema": DURABLE_RUNTIME_SCHEMA,
-		# Packed solver arrays do not survive JSON as typed values. An object-free
-		# Variant payload is compact, JSON-safe, and restores those arrays exactly.
 		"payload": payload,
 	}
 
 
 static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkpoint: Dictionary) -> bool:
-	# Tag-only save recovery must not turn an incomplete/corrupt capsule into the
-	# ordinary fresh-session fallback. Decode object-free data into a detached,
-	# configured simulation; no runtime/session/template cache is read or changed.
+	# Tag-only save recovery must not turn an incomplete/corrupt capsule into the ordinary
+	# fresh-session fallback.
 	var mode := str(active.get("mode", ""))
 	if not ["em_bumper_drop", "lane_multiball", "video_feature"].has(mode) \
 			or str(active.get("board_id", "")) != _board_id_for_mode(mode) \
@@ -681,8 +672,8 @@ static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkp
 	var template := _compile_board_template(mode, modifiers)
 	var sim := SimScript.new()
 	sim.configure(template.get("compiled", {}), int(active.get("runtime_seed", 0)), {"cap": int(active.get("session_cap", 0))})
-	# v1 records no authenticated board/session provenance. A complete matching
-	# shape cannot authenticate an arbitrary same-shaped foreign payload.
+	# V1 records no authenticated board/session provenance. A complete matching shape cannot
+	# authenticate an arbitrary same-shaped foreign payload.
 	return sim.complete_transaction_snapshot_valid(decoded as Dictionary)
 
 
@@ -700,9 +691,8 @@ static func _restore_durable_runtime_checkpoint(active: Dictionary, checkpoint: 
 	})
 	if not restored:
 		return false
-	# Time.get_ticks_msec() restarts with the process. Transaction rollback keeps
-	# its clock, but a durable restore must establish a new presentation origin or
-	# every new timestamp compares lower and the ball remains frozen forever.
+	# Transaction rollback keeps its clock, but a durable restore must establish a new presentation
+	# origin or every new timestamp compares lower and the ball remains frozen forever.
 	var runtime := _runtime_for_static(active)
 	if runtime != null:
 		runtime.last_surface_msec = 0
@@ -765,9 +755,8 @@ static func _compile_board_template(mode: String, modifiers: Dictionary) -> Dict
 
 
 static func prewarm_board_templates() -> int:
-	# These immutable layouts are used by ordinary cabinets and should never make
-	# the first feature-bearing frame pay compilation cost. Item-modified boards
-	# retain their own bounded, content-keyed cache entries.
+	# These immutable layouts are used by ordinary cabinets and should never make the first
+	# feature-bearing frame pay compilation cost.
 	for mode in ["em_bumper_drop", "lane_multiball", "video_feature"]:
 		_board_template(mode, {})
 	return _board_templates.size()

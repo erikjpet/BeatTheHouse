@@ -20,8 +20,8 @@ const LEGACY_GALA_TERMINAL_PATH := "res://data/environments/scenario_sequence_co
 const LEGACY_GALA_TERMINAL_TEXT_SHA256 := "ebc129f575b5c286bd6989fdc8eb445dac7ba326f8dda4ca918680b54856aa93"
 static var _legacy_gala_terminal_definition: Dictionary = {}
 
-# Deterministic scenario overlays. Selection belongs to RunGenerator; this
-# module only builds and advances the selected node-owned state.
+# Selection belongs to RunGenerator; this module only builds and advances the selected node-owned
+# state.
 
 const STATE_SCHEMA_VERSION := 1
 const ALLOWED_MUTATION_KEYS := [
@@ -126,9 +126,9 @@ static func attach_to_environment(environment: Dictionary, state_value: Variant,
 	environment["scenario_phase_action_counter"] = int(state.get("phase_action_counter", 0))
 	var targets_layer := _state_targets_layer(state, environment)
 	environment["scenario_applied_phase_index"] = int(state.get("phase_index", 0)) if targets_layer else -1
-	# A layered venue carries one scenario cursor so returning to its authored
-	# floor resumes deterministically. Its sequence projection is physical room
-	# state, however, and must never be installed on another floor.
+	# A layered venue carries one scenario cursor so returning to its authored floor resumes
+	# deterministically. Its sequence projection is physical room state, however, and must never be
+	# installed on another floor.
 	if not targets_layer:
 		deactivate_environment_sequence_projection(environment)
 		return
@@ -155,8 +155,7 @@ static func deactivate_environment_sequence_projection(environment: Dictionary) 
 	environment["scenario_applied_phase_index"] = -1
 
 
-# Public sequence API. Producers publish through enqueue/flush and never mutate
-# sequence internals. RunState supplies the node-owned definition/state seam.
+# Producers publish through enqueue/flush and never mutate sequence internals.
 static func sequence_definition_for_environment(environment: Dictionary, preferred: Dictionary = {}) -> Dictionary:
 	var scenario_id := str(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get("id", environment.get("scenario_id", ""))).strip_edges()
 	if scenario_id.is_empty():
@@ -167,8 +166,7 @@ static func sequence_definition_for_environment(environment: Dictionary, preferr
 	var recorded_definition := recorded_terminal_definition(environment, preferred)
 	if not recorded_definition.is_empty():
 		return recorded_definition
-	# RunState caches the immutable resolved definition. Preserve that owned
-	# validation receipt so refresh/presentation reads never re-run the schema.
+	# Preserve that owned validation receipt so refresh/presentation reads never re-run the schema.
 	if not preferred.is_empty() \
 		and str(preferred.get("id", preferred.get("scenario_id", ""))).strip_edges() == scenario_id \
 		and (bool(preferred.get(VALIDATED_SEQUENCE_MARKER, false)) \
@@ -197,9 +195,6 @@ static func sequence_definition_for_environment(environment: Dictionary, preferr
 
 
 static func recorded_terminal_definition(environment: Dictionary, preferred: Dictionary = {}) -> Dictionary:
-	# These two old Gala routes committed different authored outcomes. Keep their
-	# exact trusted content for causal replay; never rewrite accepted journals or
-	# interpret an active/new run through the historical definition.
 	var installed_id := str(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get("id", environment.get("scenario_id", "")))
 	if installed_id != "grand_casino_gala_night" or (not preferred.is_empty() and str(preferred.get("id", "")) != installed_id):
 		return {}
@@ -233,8 +228,6 @@ static func recorded_terminal_definition(environment: Dictionary, preferred: Dic
 	legacy.erase(VALIDATED_SEQUENCE_MARKER)
 	if SequenceSchemaScript.calculated_signature_hash(legacy) != str(legacy.sequence.get("sequence_signature", "")):
 		return {}
-	# Like an embedded definition, this remains provisional until the installed
-	# room finalizer validates it against the independently sealed target catalog.
 	# The finalizer stamps the shared immutable definition only after that proof.
 	_legacy_gala_terminal_definition = legacy
 	return _legacy_gala_terminal_definition
@@ -250,19 +243,15 @@ static func migrate_environment_sequence(environment: Dictionary, preferred: Dic
 		_clear_environment_sequence(environment)
 		return {"ok": true, "changed": suppressed_before != JSON.stringify(_sequence_migration_change_snapshot(environment)), "active": false, "suppressed": true, "scenario_id": scenario_id, "definition": sequence_definition_for_environment(environment, preferred)}
 	var definition := sequence_definition_for_environment(environment, preferred)
-	# A runtime installed before its content packages must leave legacy snapshots
-	# exactly alone. Once an overlay exists, migration is deterministic and in-place.
+	# A runtime installed before its content packages must leave legacy snapshots exactly alone.
 	if not SequenceSchemaScript.is_sequence(definition):
 		return {"ok": true, "changed": false, "active": false, "scenario_id": scenario_id, "definition": definition}
-	# Dynamic state, its migration receipt, and semantic authority are one atomic
-	# installation. Until finalization seals the exact room inventory, legacy
-	# phase/mutation fields remain the only active contract and stay byte-identical.
+	# Until finalization seals the exact room inventory, legacy phase/mutation fields remain the only
+	# active contract and stay byte-identical.
 	if not bool(environment.get("scenario_semantic_ready", false)):
 		return {"ok": true, "changed": false, "active": false, "pending": true, "scenario_id": scenario_id, "definition": definition}
-	# Migration owns scenario-prefixed fields plus the four materialized gameplay
-	# catalogs below. Serializing the complete room here also serialized unrelated
-	# machine physics state twice (most visibly Coin Pusher) merely to populate the
-	# informational `changed` bit.
+	# Serializing the complete room here also serialized unrelated machine physics state twice (most
+	# visibly Coin Pusher) merely to populate the informational `changed` bit.
 	var before := JSON.stringify(_sequence_migration_change_snapshot(environment)) if compute_changed else ""
 	var migration := {
 		"schema_version": SequenceRuntimeScript.STATE_SCHEMA_VERSION,
@@ -331,9 +320,6 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 		var node_binding_failed := false
 		if str(state.get("node_id", "")) != node_id:
 			if _sequence_state_can_bind_initial_node(state, environment, definition, host_semantics):
-				# Initial operation/transition receipts are structurally bound to the
-				# old node. Recreate the semantically pristine initial state instead
-				# of rewriting its node while retaining contradictory journals.
 				state = SequenceRuntimeScript.initial_state(definition, node_id, str(state.get("seed_token", "")), host_semantics)
 				if state.is_empty() or str(state.get("status", "")) == SequenceRuntimeScript.STATUS_CLEANED:
 					node_binding_failed = true
@@ -353,8 +339,7 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 			state["status"] = SequenceRuntimeScript.STATUS_CLEANED
 			state["errors"] = ["scenario semantic inventory digest changed; explicit migration is required"]
 		elif not node_binding_failed:
-			# Saved authorization arrays are never trusted. Rebuild and replace them
-			# from the immutable current EnvironmentInstance proof on every ingress.
+			# Saved authorization arrays are never trusted.
 			var semantic := JsonCoerceScript._copy_dict(state.get("semantic_state", {}))
 			var target_inventory := JsonCoerceScript._copy_dict(host_semantics.get("target_inventory", {}))
 			target_inventory["event_choices"] = JsonCoerceScript._copy_dict(host_semantics.get("event_choices", {}))
@@ -406,13 +391,12 @@ static func _rebuild_receipted_semantic_mutations(state_value: Dictionary, defin
 	replay = JsonCoerceScript._copy_dict(replay_result.get("state", replay))
 	errors.append_array(_exact_replay_journal_errors(state, replay))
 	if not errors.is_empty(): return {"ok": false, "errors": errors}
-	# Preserve only pending ingress, which has not crossed a causal boundary.
 	# Every applied mutation and visit comes from the trusted replay above.
 	replay["fact_queue"] = JsonCoerceScript._copy_array(state.get("fact_queue", []))
 	replay["fact_serial_next"] = maxi(int(replay.get("fact_serial_next", 1)), int(state.get("fact_serial_next", 1)))
 	var semantic := JsonCoerceScript._copy_dict(replay.get("semantic_state", {}))
-	# Transition operations are one-shot presentation effects. Their receipts
-	# prove they ran, but save/revisit reconstruction must never replay them.
+	# Transition operations are one-shot presentation effects. Their receipts prove they ran, but
+	# save/revisit reconstruction must never replay them.
 	semantic["transition_queue"] = []
 	replay["semantic_state"] = semantic
 	return {"ok": true, "state": replay, "errors": []}
@@ -713,17 +697,14 @@ static func sequence_host_semantics(environment: Dictionary) -> Dictionary:
 		return {"target_inventory": {}, "inventory_schema_version": 0, "inventory_digest": "", "inventory_errors": ["scenario semantic action authority is missing or stale"], "base_interactions": [], "event_choices": {}}
 	if int(environment.get("scenario_semantic_inventory_version", 0)) != int(sealed_inventory.get("schema_version", 0)) or str(environment.get("scenario_semantic_digest", "")) != str(sealed_inventory.get("digest", "")):
 		return {"target_inventory": {}, "inventory_schema_version": 0, "inventory_digest": "", "inventory_errors": ["scenario semantic proof reference does not match the sealed inventory"], "base_interactions": [], "event_choices": {}}
-	# The sealed inventory is the immutable authority envelope. Live environment
-	# geometry and material hooks may only constrain a candidate and are checked
-	# during its atomic materialization/layout pass; they can never add a target
-	# that is absent from these exact sealed collections.
+	# Live environment geometry and material hooks may only constrain a candidate and are checked
+	# during its atomic materialization/layout pass; they can never add a target that is absent from
+	# these exact sealed collections.
 	return {"target_inventory": EnvironmentSemanticInventoryScript.exact_collections(sealed_inventory), "inventory_schema_version": int(sealed_inventory.get("schema_version", 0)), "inventory_digest": str(sealed_inventory.get("digest", "")), "inventory_errors": [], "base_interactions": base_interactions, "event_choices": JsonCoerceScript._copy_dict(environment.get("scenario_event_choices", {}))}
 
 
 static func _trusted_host_semantics_match(environment: Dictionary, trusted_semantic: Dictionary) -> bool:
-	# The trusted hot path needs only to prove that the sealed host authority has
-	# not changed. Avoid materializing a second full target inventory merely to
-	# compare its already-sealed version and digest.
+	# The trusted hot path needs only to prove that the sealed host authority has not changed.
 	if not bool(environment.get("scenario_semantic_ready", false)):
 		return false
 	var sealed_inventory_value: Variant = environment.get("scenario_semantic_inventory", {})
@@ -739,9 +720,7 @@ static func _trusted_host_semantics_match(environment: Dictionary, trusted_seman
 	var sealed_inventory := sealed_inventory_value as Dictionary
 	var base_interactions := base_interactions_value as Array
 	var action_digest := str(environment.get("scenario_semantic_action_digest", ""))
-	# The action digest is the closed authority subset consumed by commands. The
-	# sealed inventory independently binds presentation identities and the trusted
-	# state fingerprint binds the state-carried copy.
+	# The action digest is the closed authority subset consumed by commands.
 	return JsonCoerceScript._valid_sha256(action_digest) \
 		and action_digest == SequenceRuntimeScript.base_interaction_action_authority_digest(base_interactions) \
 		and int(environment.get("scenario_semantic_inventory_version", 0)) == int(sealed_inventory.get("schema_version", 0)) \
@@ -752,10 +731,10 @@ static func _trusted_host_semantics_match(environment: Dictionary, trusted_seman
 
 static func sequence_command(environment: Dictionary, definition: Dictionary, command: Dictionary, context: Dictionary = {}) -> Dictionary:
 	definition = sequence_definition_for_environment(environment, definition)
-	# Sequence transactions replace top-level environment fields with freshly
-	# normalized state/projection/layout values. A shallow envelope is therefore
-	# the exact isolation boundary we need; cloning every immutable room asset and
-	# content record here made a single authored command scale with room size.
+	# Sequence transactions replace top-level environment fields with freshly normalized
+	# state/projection/layout values. A shallow envelope is therefore the exact isolation boundary we
+	# need; cloning every immutable room asset and content record here made a single authored command
+	# scale with room size.
 	var candidate := environment.duplicate(false)
 	var state := ensure_sequence_state(candidate, definition)
 	if state.is_empty():
@@ -790,8 +769,8 @@ static func _node_binding_quarantine_result(state: Dictionary) -> Dictionary:
 	return {"ok": false, "quarantine_kind": "node_binding", "errors": JsonCoerceScript._copy_array(state.get("errors", [])), "state": state.duplicate(true)}
 
 
-# One synchronous, detached preparation. The identity receipt is computed from
-# this invocation's authenticated inputs; it is never read from saved state.
+# The identity receipt is computed from this invocation's authenticated inputs; it is never read from
+# saved state.
 static func prepare_sequence_fact_flush(environment: Dictionary, definition: Dictionary, boundary_serial: int) -> Dictionary:
 	definition = sequence_definition_for_environment(environment, definition)
 	var candidate := environment.duplicate(false)
@@ -799,8 +778,6 @@ static func prepare_sequence_fact_flush(environment: Dictionary, definition: Dic
 	var state := ensure_sequence_state(candidate, definition)
 	if state.is_empty():
 		return {"candidate": candidate, "definition": definition, "result": {"ok": false, "errors": ["No dynamic room sequence is active."]}, "unchanged_state": false}
-	# Arriving in a previously cleaned room is valid. Its sealed sequence no
-	# longer consumes arrival facts, so there is no active queue to flush.
 	if is_same(state, prior_state) and state.get("status") == SequenceRuntimeScript.STATUS_CLEANED \
 			and JsonCoerceScript._copy_array(state.get("errors", [])).is_empty() \
 			and typeof(state.get("fact_queue")) == TYPE_ARRAY and (state["fact_queue"] as Array).is_empty():
@@ -832,8 +809,8 @@ static func unchanged_sequence_flush_result(environment: Dictionary, prepared: D
 		return {}
 	var stored_projection := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_projection", {}))
 	if bool(audit.get("active", true)):
-		# Same authenticated input digest and the same sealed-renderer validation
-		# as _commit_reused_sequence_layout; no geometry/readiness bypass.
+		# Same authenticated input digest and the same sealed-renderer validation as
+		# _commit_reused_sequence_layout; no geometry/readiness bypass.
 		projection["semantic_state"] = JsonCoerceScript._copy_dict(stored_projection.get("semantic_state", {}))
 		var verified_renderer := ScenarioLayoutResolverScript.sealed_renderer_snapshot({"ok": true,
 			"projection": projection, "layout_authority": authority,
@@ -849,8 +826,7 @@ static func unchanged_sequence_flush_result(environment: Dictionary, prepared: D
 		projection["semantic_state"] = semantic
 	if projection != candidate.get("scenario_sequence_projection", {}):
 		return {}
-	# Detect materialized-catalog/baseline mutations instead of trusting the
-	# projection alone. Any normalization/replacement takes the regular commit.
+	# Detect materialized-catalog/baseline mutations instead of trusting the projection alone.
 	_materialize_sequence_services_games_routes(candidate, projection)
 	if candidate != environment:
 		return {}
@@ -878,9 +854,8 @@ static func sequence_reentry(environment: Dictionary, definition: Dictionary, vi
 	var state := ensure_sequence_state(candidate, definition)
 	if state.is_empty():
 		return {"ok": false, "inactive": true, "errors": []}
-	# ensure_sequence_state already proved that the state-carried semantics match
-	# the live host. Re-entry can therefore use its exact sealed fallback without
-	# rebuilding a second full host inventory.
+	# Re-entry can therefore use its exact sealed fallback without rebuilding a second full host
+	# inventory.
 	var result := SequenceRuntimeScript.apply_reentry(state, definition, visit_id, {}, true)
 	return _commit_sequence_candidate(environment, candidate, definition, result)
 
@@ -926,17 +901,13 @@ static func drain_sequence_event_requests(environment: Dictionary, definition: D
 	return _commit_sequence_drain(environment, definition, result)
 
 
-# Draining a presentation transition or event-request envelope cannot mutate
-# scene objects, actors, interactions, services, games, routes, objectives, or
-# phase authority. Commit only the causal queues/receipts and refresh the three
-# public drain fields; rerunning the full layout resolver here made every room
-# action validate identical geometry two additional times on the main thread.
+# Draining a presentation transition or event-request envelope cannot mutate scene objects, actors,
+# interactions, services, games, routes, objectives, or phase authority.
 static func _commit_sequence_drain(environment: Dictionary, definition: Dictionary, result_value: Dictionary) -> Dictionary:
 	if not bool(result_value.get("ok", false)):
 		return result_value
-	# Both drain APIs return a fresh result over an already normalized state.
-	# Preserve the separate playback result and the live room's owned state
-	# without deep-copying the entire result before replacing its state.
+	# Preserve the separate playback result and the live room's owned state without deep-copying the
+	# entire result before replacing its state.
 	var result := result_value.duplicate(false)
 	var next := JsonCoerceScript._copy_dict(result_value.get("state", {}))
 	var current_projection := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_projection", {}))
@@ -977,8 +948,8 @@ static func _sequence_is_suppressed(environment: Dictionary, preferred: Dictiona
 
 
 static func _clear_environment_sequence(environment: Dictionary) -> void:
-	# A world-only owner shares the sealed host layout, but is not the primary
-	# environment sequence being cleared. Its causal proof must survive restore.
+	# A world-only owner shares the sealed host layout, but is not the primary environment sequence
+	# being cleared. Its causal proof must survive restore.
 	var retain_world_layout := false
 	var world_instances: Variant = environment.get("world_sequence_instances", {})
 	if not environment.has("scenario_sequence_state") and typeof(world_instances) == TYPE_DICTIONARY:
@@ -1072,9 +1043,6 @@ static func _commit_sequence_candidate(environment: Dictionary, candidate_value:
 
 static func _sequence_layout_input_digest(candidate: Dictionary, projection: Dictionary) -> String:
 	# This receipt binds every input consumed by ScenarioLayoutResolver.resolve().
-	# It permits exact reuse only for presentation-neutral operations such as a
-	# visit receipt or aftermath re-entry; any semantic, room, or viewport change
-	# necessarily changes the digest and takes the full resolver path.
 	return SequenceRuntimeScript.content_fingerprint({
 		"scenario_id": str(projection.get("scenario_id", "")),
 		"phase_id": str(projection.get("phase_id", "")),
@@ -1199,9 +1167,9 @@ static func _capture_sequence_baseline(environment: Dictionary) -> void:
 	if not environment.has("scenario_sequence_base_game_modifiers"):
 		environment["scenario_sequence_base_game_modifiers"] = JsonCoerceScript._copy_dict(environment.get("scenario_game_modifiers", {}))
 	if not environment.has("scenario_sequence_base_layout_object_rects"):
-		# Runtime-owned occupants can already be present when a room sequence starts.
-		# They are not immutable room authority, so never capture their geometry in
-		# the baseline that survives after the occupant moves away.
+		# Runtime-owned occupants can already be present when a room sequence starts. They are not
+		# immutable room authority, so never capture their geometry in the baseline that survives
+		# after the occupant moves away.
 		environment["scenario_sequence_base_layout_object_rects"] = EnvironmentSemanticInventoryScript._base_layout_object_rects(environment)
 
 
@@ -1306,10 +1274,7 @@ static func validate_sequence_definition(definition: Dictionary, references: Dic
 	return errors
 
 
-# Validates each definition through the full Engine path and consumes the
-# resulting receipts inside this call. Callers cannot request a bypass or
-# provide validation authority. Any incomplete or stale receipt set takes the
-# unchanged public Schema audit path.
+# Callers cannot request a bypass or provide validation authority.
 static func validate_sequence_catalog_and_audit(definitions: Array, validation_references: Array, expected_count: int, masked_visual_explanations: Dictionary = {}, target_inventories: Dictionary = {}) -> Dictionary:
 	var validation_errors: Array = []
 	var validation_receipts: Array = []
@@ -1326,8 +1291,8 @@ static func validate_sequence_catalog_and_audit(definitions: Array, validation_r
 		var target_inventory_fingerprint_after := SequenceRuntimeScript.content_fingerprint(target_inventory)
 		validation_errors.append_array(definition_errors)
 		if definition_errors.is_empty() and definition_fingerprint_before == definition_fingerprint_after and target_inventory_fingerprint_before == target_inventory_fingerprint_after:
-			# Receipt creation is deliberately adjacent to the successful full
-			# validation; no mutable or cross-instance state exists between them.
+			# Receipt creation is deliberately adjacent to the successful full validation; no mutable
+			# or cross-instance state exists between them.
 			validation_receipts.append(_sequence_validation_receipt(definition, target_inventory, registry_context_fingerprint, definition_fingerprint_after, target_inventory_fingerprint_after))
 	var reuse_validations := _sequence_validation_receipts_match(definitions, expected_count, target_inventories, validation_receipts, registry_context_fingerprint)
 	validation_receipts.clear() # One-shot authority is consumed in this call.
@@ -1523,7 +1488,6 @@ static func advance_environment(environment: Dictionary, amount: int) -> bool:
 	return changed
 
 
-# Synchronizes a stored layer with the authoritative node scenario cursor.
 static func reconcile_environment(environment: Dictionary, state_value: Variant) -> void:
 	var state := normalize_state(state_value)
 	if state.is_empty():

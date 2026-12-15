@@ -4,9 +4,7 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
 
-# Durable physical inventory for one generated environment/layer. Gameplay
-# collections remain authoritative for selection; this manifest is their
-# zero-RNG presentation projection.
+# Durable physical inventory for one generated environment/layer.
 const SCHEMA_VERSION := 1
 const FAMILIES := ["fixed", "event", "scenario", "exit"]
 const MAX_ROWS := 512
@@ -39,12 +37,12 @@ static var _verified_manifests: Dictionary = {}
 static var _fingerprints: Dictionary = {}
 
 
-# Rebuilds only from already-selected environment content. This method never
-# receives an RNG and never selects gameplay content.
+# Rebuilds only from already-selected environment content. This method never receives an RNG and never
+# selects gameplay content.
 static func reconcile(environment: Dictionary, active_entries: Array, surface_map: Dictionary, existing_value: Variant = {}) -> Dictionary:
-	# normalize_persisted canonicalizes an empty dictionary to {"rows": []}; keep
-	# the caller's actual envelope presence before normalization so first-time room
-	# construction remains distinguishable from a rendererless saved projection.
+	# Normalize_persisted canonicalizes an empty dictionary to {"rows": []}; keep the caller's actual
+	# envelope presence before normalization so first-time room construction remains distinguishable
+	# from a rendererless saved projection.
 	var fresh_projection := typeof(existing_value) != TYPE_DICTIONARY or (existing_value as Dictionary).is_empty()
 	var existing := normalize_persisted(existing_value)
 	var source_digest := _source_digest(environment, active_entries, surface_map)
@@ -62,10 +60,8 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	var family_overrides := _dict(surface_map.get("object_family_ids", {}))
 	var scenario_owned := _scenario_owned_presentations(environment)
 	var snapshot_present := _has_scenario_renderer_snapshot(environment)
-	# Save projections intentionally omit the renderer snapshot, so a valid saved
-	# manifest may preserve its exact scenario rows until trusted finalization
-	# rebuilds them. Never let an invalid, cross-room, or stale envelope seed that
-	# retention path: doing so would copy its rows and sign them into a fresh digest.
+	# Never let an invalid, cross-room, or stale envelope seed that retention path: doing so would
+	# copy its rows and sign them into a fresh digest.
 	var retention_manifest := existing if _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
 	for entry_value in active_entries:
 		var entry := _dict(entry_value)
@@ -79,13 +75,11 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 		var family := _entry_family(entry, presentation_id, family_overrides, scenario_owned)
 		if not declaration.is_empty():
 			family = "fixed"
-		# Scenario mutations also appear in ordinary active collections. When the
-		# renderer snapshot is absent, a saved room's only presentation authority is
-		# the trusted row path below; rebuilding from a rejected envelope would invent
-		# a generic row and can make that repair look canonical on its next validation
-		# pass. A genuinely fresh room has no envelope to authenticate, so its already-
-		# selected gameplay rows remain the authoritative initial projection. Fixed
-		# declarations (including Side Door fixtures) never enter this branch.
+		# When the renderer snapshot is absent, a saved room's only presentation authority is the
+		# trusted row path below; rebuilding from a rejected envelope would invent a generic row and
+		# can make that repair look canonical on its next validation pass. A genuinely fresh room has
+		# no envelope to authenticate, so its already- selected gameplay rows remain the authoritative
+		# initial projection.
 		if family == "scenario" and not snapshot_present and not fresh_projection \
 				and not _row_is_runtime_projection(entry):
 			continue
@@ -120,9 +114,6 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	)
 
 	if _manifest_matches(existing, environment, rows, source_digest):
-		# normalize_persisted already produced an owned deep copy. Reusing that
-		# canonical value avoids cloning every row a second time on the common
-		# idempotent layout-refresh path.
 		return existing
 	var revision := 1
 	if int(existing.get("schema_version", 0)) == SCHEMA_VERSION:
@@ -140,9 +131,8 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	return result
 
 
-# JSON restores numeric scalars as floats in some development/save paths. The
-# manifest's schema, revision, and ordinals are exact integers, so normalize
-# those losslessly before validation and idempotence checks.
+# The manifest's schema, revision, and ordinals are exact integers, so normalize those losslessly
+# before validation and idempotence checks.
 static func normalize_persisted(manifest_value: Variant) -> Dictionary:
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return {}
@@ -215,10 +205,8 @@ static func validate(manifest_value: Variant) -> Array:
 	return errors
 
 
-# Validates the persisted envelope against the exact room/gameplay inputs that
-# can be regenerated without RNG. Scenario-authored rows may be retained while
-# a save omits its renderer snapshot; every other row must still match a fresh
-# canonical projection byte-for-byte.
+# Validates the persisted envelope against the exact room/gameplay inputs that can be regenerated
+# without RNG.
 static func validate_for_environment(manifest_value: Variant, environment: Dictionary, active_entries: Array, surface_map: Dictionary) -> Array:
 	var errors := validate(manifest_value)
 	if not errors.is_empty():
@@ -239,11 +227,8 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 	if not errors.is_empty():
 		return errors
 
-	# A source-matching saved envelope is the only authority that can preserve
-	# authored scenario rows when persistence intentionally omits the renderer
-	# snapshot. Reconcile against that trusted envelope here too; rebuilding from
-	# an empty manifest makes an ordinary active-entry projection overwrite the
-	# retained scenario row and then falsely reports the valid save as stale.
+	# A source-matching saved envelope is the only authority that can preserve authored scenario rows
+	# when persistence intentionally omits the renderer snapshot.
 	var canonical := reconcile(environment, active_entries, surface_map, manifest)
 	var canonical_by_id: Dictionary = {}
 	for row_value in _array(canonical.get("rows", [])):
@@ -304,11 +289,8 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 	var source := _entry_source(entry, presentation_id)
 	var placement_class := str(entry.get("placement_class", "")).strip_edges()
 	var exact_slot_id := ""
-	# Merchandise fills stable numbered capacity by its live row ordinal. Item
-	# identity is deliberately not an exact placement authority because stock is
-	# selected per generated room and may change after purchases. The binder still
-	# derives that category slot as the initial preference, while the manifest keeps
-	# it non-exact so a surviving item can retain its original reserved position.
+	# Item identity is deliberately not an exact placement authority because stock is selected per
+	# generated room and may change after purchases.
 	if placement_class != "shop_item":
 		exact_slot_id = _exact_slot_preference(surface_map, family, presentation_id, presentation_id, str(source.get("source_id", "")))
 	var render_key := str(entry.get("render_key", entry.get("visual_type", entry.get("visual_prop", object_type)))).strip_edges()
@@ -479,10 +461,7 @@ static func _retained_scenario_rows(environment: Dictionary, existing: Dictionar
 	var result: Array = []
 	for row_value in _array(existing.get("rows", [])):
 		var row := _dict(row_value)
-		# Scenario-authored rows are durable when the save intentionally omits its
-		# renderer snapshot. Runtime projections may also consume scenario capacity,
-		# but their authoritative source is RunState and must never be resurrected
-		# from the old manifest after an offscreen save strips that source.
+		# Scenario-authored rows are durable when the save intentionally omits its renderer snapshot.
 		if (str(row.get("family", "")) == "scenario" \
 				or str(row.get("source_kind", "")) == "scenario_projection") \
 				and not _row_is_runtime_projection(row):
@@ -510,9 +489,9 @@ static func _manifest_can_seed_scenario_retention(existing: Dictionary, environm
 
 static func _scenario_owned_presentations(environment: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	# Scenario-named catalog fields can outlive a renderer refresh on transitional
-	# snapshots. They do not confer scenario ownership without a layer-active
-	# catalog scenario or a causally mounted world-sequence owner.
+	# Scenario-named catalog fields can outlive a renderer refresh on transitional snapshots. They do
+	# not confer scenario ownership without a layer-active catalog scenario or a causally mounted
+	# world-sequence owner.
 	if not has_active_sequence_presentation(environment):
 		return result
 	var state := _dict(environment.get("scenario_state", {}))
@@ -701,9 +680,7 @@ static func _upsert_row(rows_by_id: Dictionary, row: Dictionary) -> void:
 		return
 	var instance_id := str(normalized.get("instance_object_id", ""))
 	var presentation_id := str(normalized.get("presentation_object_id", ""))
-	# A declaration may use a purpose-specific instance id while replacing a
-	# generated action-facing presentation id. Remove either collision before
-	# inserting the authoritative physical host.
+	# Remove either collision before inserting the authoritative physical host.
 	for prior_id_value in rows_by_id.keys():
 		var prior := _dict(rows_by_id.get(prior_id_value, {}))
 		if str(prior.get("presentation_object_id", "")) == presentation_id and str(prior_id_value) != instance_id:
@@ -758,8 +735,8 @@ static func has_causal_scenario_renderer_snapshot(environment: Dictionary) -> bo
 	var snapshot := environment.get("scenario_render_snapshot") as Dictionary
 	var snapshot_scenario_id := str(snapshot.get("scenario_id", "")).strip_edges()
 	if active_scenario_id.is_empty():
-		# World-only snapshots have no catalog scenario id, so bind them to the
-		# independently sealed layout receipt as well as the live owner token.
+		# World-only snapshots have no catalog scenario id, so bind them to the independently sealed
+		# layout receipt as well as the live owner token.
 		var authority_digest := str(environment.get("scenario_layout_authority_digest", "")).strip_edges()
 		if not JsonCoerceScript._valid_sha256(authority_digest) \
 				or str(snapshot.get("layout_authority_digest", "")).strip_edges() != authority_digest:
@@ -789,10 +766,9 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	var resolved_event_ids := _strings(environment.get("resolved_event_ids", []))
 	resolved_event_ids.sort()
 	var semantic := _dict(sequence_state.get("semantic_state", {}))
-	# Manifest rows already seal the concrete scenario presentation. The source
-	# digest must use the same durable sequence proof saved by EnvironmentInstance,
-	# otherwise a valid save (which intentionally strips rebuilt semantic visuals)
-	# looks stale and loses every scenario slot on its first restore.
+	# The source digest must use the same durable sequence proof saved by EnvironmentInstance,
+	# otherwise a valid save (which intentionally strips rebuilt semantic visuals) looks stale and
+	# loses every scenario slot on its first restore.
 	var durable_semantic := semantic.duplicate(true)
 	for transient_key in [
 		"target_inventory", "declared_targets", "base_interactions", "event_choices",
@@ -803,9 +779,8 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	var scenario_source := {
 		"scenario_id": str(state.get("id", sequence_state.get("scenario_id", environment.get("scenario_id", "")))),
 		"phase_index": int(state.get("phase_index", environment.get("scenario_phase_index", 0))),
-		# A legacy phase's action counter advances between physical transitions.
-		# Hash the phase identity, not that presentation-neutral clock, so ordinary
-		# turns cannot invalidate an otherwise unchanged physical inventory.
+		# Hash the phase identity, not that presentation-neutral clock, so ordinary turns cannot
+		# invalidate an otherwise unchanged physical inventory.
 		"status": str(sequence_state.get("status", "")),
 		"phase_id": str(sequence_state.get("phase_id", "")),
 		"boundary_serial": int(sequence_state.get("boundary_serial", 0)),
@@ -814,13 +789,8 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	var entry_source: Array = []
 	for entry_value in active_entries:
 		var entry := _dict(entry_value)
-		# Runtime-owned rows are a live projection of RunState authorities such as
-		# Crew residency, delivery position, the Numbers itinerary, and Grand Casino
-		# floor movement. Their concrete rows remain sealed by the manifest digest,
-		# but they must not invalidate the durable source seal used to retain scenario
-		# rows while a saved renderer snapshot is absent. This lets persistence omit
-		# offscreen runtime projections and rebuild them on installation without
-		# discarding otherwise valid scenario-family inventory.
+		# Runtime-owned rows are a live projection of RunState authorities such as Crew residency,
+		# delivery position, the Numbers itinerary, and Grand Casino floor movement.
 		if not str(entry.get("runtime_owner", "")).strip_edges().is_empty() \
 				or str(entry.get("spot_field", "")).strip_edges() == "runtime_object_manifest_entries":
 			continue
@@ -909,15 +879,14 @@ static func _fingerprint(value: Variant) -> String:
 static func _memo_key(value: Variant) -> PackedByteArray:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return PackedByteArray()
-	# Native Variant encoding preserves nested types. The complete bytes are
-	# the dictionary key, so a hash collision cannot reuse a different input.
+	# The complete bytes are the dictionary key, so a hash collision cannot reuse a different input.
 	var key := var_to_bytes(value)
 	return key if key.size() <= MEMO_MAX_INPUT_BYTES else PackedByteArray()
 
 
 static func _remember(cache: Dictionary, key: PackedByteArray, input: Variant, result: Variant) -> void:
-	# Constructible manifests are plain data. A malformed input containing
-	# values the encoding cannot represent must never seed an authority cache.
+	# Constructible manifests are plain data. A malformed input containing values the encoding cannot
+	# represent must never seed an authority cache.
 	if key.is_empty():
 		return
 	var detached: Variant = bytes_to_var(key)
@@ -929,9 +898,8 @@ static func _remember(cache: Dictionary, key: PackedByteArray, input: Variant, r
 
 
 static func _canonical(value: Variant) -> Variant:
-	# Saves round-trip through JSON, which turns every int into a float. Seal
-	# integral numbers in one form so a restored room reproduces the digests it
-	# was saved with; otherwise retention rejects the saved scenario rows.
+	# Seal integral numbers in one form so a restored room reproduces the digests it was saved with;
+	# otherwise retention rejects the saved scenario rows.
 	if typeof(value) == TYPE_FLOAT and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value):
 		return int(value)
 	if typeof(value) == TYPE_DICTIONARY:

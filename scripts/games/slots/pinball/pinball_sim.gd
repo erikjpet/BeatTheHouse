@@ -1,8 +1,8 @@
 class_name PinballSim
 extends RefCounted
 
-# Deterministic fixed-step pinball feature simulation. It owns balls, collisions,
-# controls, scoring events, and rollback snapshots, but no RunState economy.
+# Deterministic fixed-step pinball feature simulation. It owns balls, collisions, controls, scoring
+# events, and rollback snapshots, but no RunState economy.
 
 const FIXED_DT := 1.0 / 120.0
 const RNG_MODULUS := 2147483647
@@ -407,11 +407,8 @@ func compact_snapshot() -> Dictionary:
 	}
 
 
-# Sealed host proposals execute twice and compare exact results before publish.
-# The live pinball simulation is intentionally kept out of RunState so it can
-# advance cheaply between rendered frames, which means proposal replay needs an
-# explicit rollback capsule. This is action-boundary-only work; it is never
-# called from the 120 Hz physics or 60 Hz presentation paths.
+# This is action-boundary-only work; it is never called from the 120 Hz physics or 60 Hz presentation
+# paths.
 func transaction_snapshot() -> Dictionary:
 	return {
 		"bumper_ready_tick": bumper_ready_tick.duplicate(),
@@ -469,12 +466,11 @@ func transaction_snapshot() -> Dictionary:
 
 
 func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
-	# Validate against this configured, detached simulation. Its own snapshot is
-	# the protocol prototype, including board/item-dependent array dimensions.
+	# Its own snapshot is the protocol prototype, including board/item-dependent array dimensions.
 	# This never restores state or advances either the simulation or its RNG.
 	var prototype := transaction_snapshot()
-	# Extra forward-compatible fields remain opaque; every current field must
-	# still be present with its exact Variant type.
+	# Extra forward-compatible fields remain opaque; every current field must still be present with
+	# its exact Variant type.
 	for key in prototype:
 		var expected: Variant = prototype[key]
 		var value: Variant = snapshot.get(key, null)
@@ -497,7 +493,6 @@ func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
 					if not (point as Vector2).is_finite():
 						return false
 			TYPE_INT:
-				# Snapshot integer scalars are counters, indices, multipliers and RNG.
 				if int(value) < 0:
 					return false
 			TYPE_FLOAT:

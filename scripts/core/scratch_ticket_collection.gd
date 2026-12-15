@@ -58,12 +58,10 @@ static func normalized(value: Variant) -> Dictionary:
 					ticket["latex_mask"] = Array(bytes)
 					ticket.erase("foil_mask_deflate")
 					ticket.erase("foil_mask_size")
-	# Old saves can have marked copies in a frame or a future run's loadout.
 	for field in ["frames", "packed"]:
 		for id in shelf[field].duplicate():
 			if shelf.copies.has(id) and marked(shelf.copies[id]):
 				shelf[field].erase(id)
-	# Legacy shelves have no hand membership. Keep only playable, unreserved copies.
 	for id in shelf.hand_tickets.keys():
 		if not available_for_home_hand(shelf, id):
 			shelf.hand_tickets.erase(id)
@@ -161,7 +159,6 @@ static func refresh_legacy(bag: Dictionary) -> void:
 static func merge_discoveries(shelf: Dictionary, run: RunState, new_prints: Array = []) -> bool:
 	var changed := false
 	for key in run.narrative_flags.get("scratch_owned_prints", {}):
-		# A false entry reveals the binder outline. True records an acquired variant.
 		if not shelf.discoveries.get(key, false):
 			shelf.discoveries[key] = true
 			var print_data: Variant = run.narrative_flags.scratch_owned_prints[key]
@@ -196,7 +193,6 @@ static func slot_key(title: String, edition: String, foil: bool) -> String:
 	return Trade.variant_key({"type_id": title, "edition": edition, "foil": foil})
 
 
-# A run purchase has a stable wrapper key before it receives a shelf instance number.
 static func wrapper_key(bag: Dictionary) -> String:
 	return str(bag.get("vendor_key",bag.get("instance_id","")))
 
@@ -254,7 +250,6 @@ static func is_all_foil_pack(bag: Dictionary) -> bool:
 
 
 static func sealed_foil_hint(bag: Dictionary) -> int:
-	# Sleeve audio and partial tears share this hint. Neither can identify a hot pack.
 	if has_bundle_draw(bag) or bag.get("bundle_pack", false): return 0
 	return wrapper_foils(bag)
 
@@ -273,7 +268,6 @@ static func _pack_roll_key(bag: Dictionary) -> String:
 	return str(bag.get("opening_seed","%s/%d" % [bag.rng_seed,roll_instance(bag)]))
 
 
-# Older sealed stock keeps its original titles, finishes and guarantees.
 # Independent digest draws avoid the low-bit correlation between title and ink.
 static func _pack_draw(bag: Dictionary, key: String) -> int:
 	if int(bag.get("collation",1)) < INDEPENDENT_DRAWS: return RunState.text_to_seed(key)
@@ -311,7 +305,6 @@ static func mint_pack(bag: Dictionary) -> Array:
 		var rng := RngStream.new()
 		rng.configure(RunState.text_to_seed(roll + "/prize"))
 		var ticket := TicketRoll.roll(definition, rng, 0, id, false)
-		# Keep serials in the original three-number blocks for saved wrapper identities.
 		ticket.merge({"copy_id": id, "edition": Edition.of(bag), "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
 			"series": series, "collection": Series.name_of(series), "source": wrapper_name(bag), "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key
@@ -327,7 +320,6 @@ static func gold_for_prize(prize: int) -> int:
 		return 1 + (prize - 1) / DOLLARS_PER_GOLD
 	if prize <= 15000:
 		return 200 + (prize - 5000) / 200
-	# Scale from the 250-gold royal flush to the cap at the $100,000 Vault jackpot.
 	var dollars_above_royal := mini(prize, 100000) - 15000
 	return 250 + dollars_above_royal * (MAX_GOLD_PER_TICKET - 250) / (100000 - 15000)
 
@@ -390,12 +382,11 @@ static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 			continue
 		var receipt := "%s/%s" % [token, id]
 		if shelf.receipts.has(receipt) or shelf.leases.has(id) or not shelf.copies.has(id) or shelf.binder_slots.values().has(id):
-			# A restored backup may predate the transfer recorded by the profile.
 			if not run.is_terminal():
 				Trade.take(run, id)
 			continue
-		# The run is written first. While the profile half is missing, the player
-		# can unpack the ticket, redeem it, and even pack the paid keepsake again.
+		# While the profile half is missing, the player can unpack the ticket, redeem it, and even
+		# pack the paid keepsake again.
 		var newer_payment: bool = shelf.copies[id].get("paid", false) and not filed.get(id, {}).get("paid", false)
 		if shelf.packed.has(id) and not newer_payment and not marked(shelf.copies[id]):
 			shelf.leases[id] = token
@@ -424,7 +415,6 @@ static func remove_returned_copies(shelf: Dictionary, run: RunState) -> bool:
 		var copy := Trade.take(run, id)
 		if not copy.is_empty():
 			returned[id] = Trade.label(copy)
-			# Filed losers can have both a compact counter receipt and a keepsake.
 			if Trade.condition(copy) == "No prize":
 				Trade.take(run, id)
 			changed = true

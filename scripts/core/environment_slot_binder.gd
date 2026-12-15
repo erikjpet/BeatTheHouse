@@ -22,10 +22,8 @@ const PRESENTATION_OVERFLOW := "overflow"
 const BASE_BINDING_KEYS := ["identity", "kind", "slot_family", "presentation_mode", "slot_id", "placement_class", "slot"]
 const BASE_LAYOUT_AUTHORITY_KEYS := ["slot_schema_version", "slot_map_digest", "slot_binding_digest", "slot_bindings", "slot_overflow_ids", "object_rects"]
 
-# Scenario scene objects may consume generic scenario geometry only when either
-# their stable identity or their closed semantic payload names a reviewed
-# concrete renderer. Location still comes from a compatible shared scenario
-# slot; labels and keyword classification never mint physical authority.
+# Scenario scene objects may consume generic scenario geometry only when either their stable identity
+# or their closed semantic payload names a reviewed concrete renderer.
 const CONCRETE_SCENARIO_ART_KEYS := [
 	"counter_phone", "jammed_machine", "motel_door", "paper_note", "payphone",
 	"room_barrier", "room_display", "room_fixture", "room_hazard", "room_refreshment",
@@ -33,19 +31,17 @@ const CONCRETE_SCENARIO_ART_KEYS := [
 	"room_vehicle", "rowdy_regular", "security_camera", "side_door", "trunk_offer",
 ]
 
-# These semantic families are action/route explanations even when their label
-# mentions a physical noun or an old icon fallback happens to resemble a prop.
-# A real prop used by one of these actions must be authored as a separate scene
-# object with its own stable id, slot preference, and concrete art key.
+# These semantic families are action/route explanations even when their label mentions a physical noun
+# or an old icon fallback happens to resemble a prop. A real prop used by one of these actions must be
+# authored as a separate scene object with its own stable id, slot preference, and concrete art key.
 const ABSTRACT_SCENARIO_ROLES := [
 	"barrier", "decision_route", "exit", "game_lane",
 	"ledger", "primary_task", "route",
 	"route_hazard", "route_marker", "task_station", "task_zone",
 ]
 
-# These authored scene-operation roles are controls attached to a tangible
-# room host, never independent physical markers. ``game_lane`` deliberately
-# remains outside this list because its lane geometry is manually positioned.
+# These authored scene-operation roles are controls attached to a tangible room host, never
+# independent physical markers.
 const ATTACHED_SCENARIO_CONTROL_ROLES := [
 	"decision_route", "task_station", "task_zone",
 ]
@@ -55,11 +51,6 @@ const ABSTRACT_SCENARIO_ID_TOKENS := [
 	"trace", "work_zone", "zone",
 ]
 
-# Base inventory uses the same physical-only presentation rule as scenario
-# inventory. These are closed renderer contracts, not guesses from labels,
-# roles, ids, placement classes, or general icon names.
-# Casino fixtures bind interaction targets to room-native desks, counters, and
-# machines that the environment canvas already renders as permanent scenery.
 const BASE_ALWAYS_PHYSICAL_TYPES := [
 	"casino_fixture", "environment_layer", "game", "home_console", "home_container", "home_storage", "home_tenure", "item",
 	"meta_bag", "meta_pawn_counter", "meta_trade_up", "meta_upgrade", "numbers", "shopkeeper", "numbers_silas",
@@ -91,7 +82,6 @@ const BASE_EVENT_ART_PROPS := [
 
 
 # Binds the complete generated base inventory to immutable authored slots.
-# No coordinate search, displacement, repack, fallback grid, or RNG is used.
 static func bind_base_layout(environment: Dictionary, active_entries: Array, shared_occupancy: Dictionary = {}, placement_context: Dictionary = {}) -> Dictionary:
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(environment)
 	var authored_map_digest := str(placement_context.get("slot_map_digest", ""))
@@ -124,11 +114,8 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		var current_entry_id := str(current_entry.get("object_id", current_entry.get("presentation_object_id", ""))).strip_edges()
 		if not current_entry_id.is_empty():
 			current_entry_ids[current_entry_id] = true
-	# A membership change invalidates the generated-layout signature, but it must
-	# not invalidate positions already shown to the player. Authenticate the prior
-	# envelope, then seed its item bindings before placing anything new. Acquired
-	# items retain a geometry-free reservation; surviving items retain both their
-	# identity and exact authored slot.
+	# A membership change invalidates the generated-layout signature, but it must not invalidate
+	# positions already shown to the player.
 	var dormant_item_ids: Dictionary = {}
 	var prior_authority := validate_base_layout_authority(environment, entries, true, validation_context)
 	if bool(prior_authority.get("ok", false)):
@@ -191,12 +178,10 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		placement_class = _normalize_base_placement_class(environment, entry, object_id, class_override, placement_class)
 		var binding_source_id := str(entry.get("slot_binding_source_id", "")).strip_edges()
 		if not binding_source_id.is_empty() and binding_source_id != object_id:
-			# This record contributes actions to an already physical room object;
-			# it is not a second person or fixture and therefore owns no slot.
 			continue
 		if not base_record_requires_room_slot(entry):
-			# Action-only records are attached to a visible room object by the
-			# interaction composer and never enter the physical slot inventory.
+			# Action-only records are attached to a visible room object by the interaction composer
+			# and never enter the physical slot inventory.
 			continue
 		var slot_family := authored_entry_slot_family(surface_map, entry, object_id)
 		if slot_family.is_empty():
@@ -204,8 +189,8 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 			continue
 		var preference_data := _slot_preference(surface_map, entry, object_id)
 		var preference := str(preference_data.get("slot_id", "")).strip_edges()
-		# Generated base records are actionable by default. Decorative-only late
-		# records bypass this inventory; never serialize an undersized room target.
+		# Decorative-only late records bypass this inventory; never serialize an undersized room
+		# target.
 		var candidate_slots := _candidate_slots_for_preference(
 			surface_map,
 			slot_family,
@@ -250,10 +235,8 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	}
 
 
-# Authenticates the complete persisted base-slot envelope before any caller may
-# reuse it, extend it with late records, or derive semantic authority from it.
-# Room bindings are immutable authored reservations; only bindings with a live
-# object_rect are rendered. Overflow is the one geometry-free presentation.
+# Authenticates the complete persisted base-slot envelope before any caller may reuse it, extend it
+# with late records, or derive semantic authority from it.
 static func validate_base_layout_authority(
 	environment: Dictionary,
 	current_records: Array = [],
@@ -262,8 +245,7 @@ static func validate_base_layout_authority(
 ) -> Dictionary:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, validation_context)
-	# Only the surface lookup observes mutable placement authority. Resolve that
-	# dependency first so edits to authored geometry automatically invalidate the proof.
+	# Only the surface lookup observes mutable placement authority.
 	var context := validation_context
 	if not context.get("surface_map") is Dictionary:
 		context = validation_context.duplicate(false)
@@ -443,10 +425,8 @@ static func _validate_base_layout_authority_uncached(
 				and exact_host_id == binding_source_id \
 				and exact_host_id != object_id
 		if exact_hosted_action:
-			# The exact scenario layout proves this action's tangible host, including
-			# route actors that never enter the base manifest. It must never own an
-			# independent base binding. Aliases without exact action-host authority
-			# continue through the replacement path and authenticate their transfer.
+			# The exact scenario layout proves this action's tangible host, including route actors
+			# that never enter the base manifest. It must never own an independent base binding.
 			if not record_binding.is_empty():
 				errors.append("Current exact hosted action %s owns a base slot binding instead of borrowing %s." % [object_id, exact_host_id])
 			continue
@@ -454,11 +434,8 @@ static func _validate_base_layout_authority_uncached(
 			if not allow_unbound_records:
 				errors.append("Current base record %s has no authenticated slot binding." % object_id)
 			continue
-		# Live production records carry their source class inputs. Durable semantic
-		# interactions deliberately keep a closed payload, so replay the same stable
-		# type/id classification used by EnvironmentInstance for its base domains.
-		# This keeps placement_class out of semantic authority without letting a
-		# re-digested wrong-class binding authenticate itself.
+		# This keeps placement_class out of semantic authority without letting a re-digested
+		# wrong-class binding authenticate itself.
 		var closed_manifest_row: Dictionary = {}
 		if not record.has("placement_class") and not record.has("object_type"):
 			closed_manifest_row = _dict(manifest_rows.get(object_id, {}))
@@ -470,22 +447,21 @@ static func _validate_base_layout_authority_uncached(
 		var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
 		var exact_exit_class := _exact_authored_exit_class(record_binding, object_id)
 		if not closed_manifest_row.is_empty():
-			# Closed semantic interactions intentionally omit presentation heuristics.
-			# Their canonical manifest row was produced while those inputs were still
-			# available, and is independent of the persisted binding being checked.
+			# Closed semantic interactions intentionally omit presentation heuristics. Their canonical
+			# manifest row was produced while those inputs were still available, and is independent of
+			# the persisted binding being checked.
 			expected_class = str(closed_manifest_row.get("placement_class", ""))
 		elif not exact_exit_class.is_empty():
-			# Exact exit slots describe the room-native navigation affordance (door,
-			# ground marker, attendant, and so on), so their authored footprint is
-			# canonical even after semantic closure removes presentation-only family
-			# and placement fields from the interaction record.
+			# Exact exit slots describe the room-native navigation affordance (door, ground marker,
+			# attendant, and so on), so their authored footprint is canonical even after semantic
+			# closure removes presentation-only family and placement fields from the interaction
+			# record.
 			expected_class = exact_exit_class
 		elif expected_family == "exit":
 			expected_class = str(record_binding.get("placement_class", ""))
 		elif class_override in EnvironmentPlacementScript.CLASSES:
-			# Generated layout inputs apply the room's exact class override before
-			# binding. Raw live records may retain their generic inferred class, so
-			# the authored room override has the same first priority during replay.
+			# Raw live records may retain their generic inferred class, so the authored room override
+			# has the same first priority during replay.
 			expected_class = class_override
 		elif record.has("placement_class"):
 			expected_class = EnvironmentPlacementScript.classify(
@@ -565,8 +541,7 @@ static func _closed_semantic_placement_class(surface_map: Dictionary, record: Di
 		return ""
 	var object_type := str(parts[0])
 	# These are the catalog-backed base domains emitted by
-	# EnvironmentBaseSemanticRecords.authoritative_interactable_records(). Their
-	# generated placement input is exactly type + stable presentation id.
+	# EnvironmentBaseSemanticRecords.authoritative_interactable_records().
 	if object_type not in ["game", "event", "service", "lender", "travel"]:
 		return ""
 	var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
@@ -575,21 +550,16 @@ static func _closed_semantic_placement_class(surface_map: Dictionary, record: Di
 	return EnvironmentPlacementScript.classify({}, object_type, object_id)
 
 
-# Positive base-room authority is deliberately structural. Games and shop
-# items are owner-approved categories; people require explicit person
-# provenance; every other object requires an authored asset or an exact
-# procedural renderer contract. Semantic nouns never mint physical geometry.
+# Semantic nouns never mint physical geometry.
 static func base_record_requires_room_slot(record: Dictionary) -> bool:
-	# The generated object manifest is the primary physical authority in slot
-	# schema v2. Renderer heuristics remain only for non-manifest action records.
+	# The generated object manifest is the primary physical authority in slot schema v2.
 	if record.has("physical") and typeof(record.get("physical")) == TYPE_BOOL:
 		return bool(record.get("physical", false))
 	var object_type := str(record.get("object_type", "")).strip_edges()
 	var visual_type := str(record.get("visual_type", "")).strip_edges()
 	var object_id := str(record.get("object_id", "")).strip_edges()
-	# These choices are deliberately hosted by another tangible object. Keep
-	# that rule ahead of carried/generated family metadata so stale layout data
-	# can never turn an action into a duplicate physical marker.
+	# Keep that rule ahead of carried/generated family metadata so stale layout data can never turn an
+	# action into a duplicate physical marker.
 	if object_id in BASE_ACTION_ONLY_EVENT_IDS:
 		return false
 	if not _entry_slot_family(record).is_empty():
@@ -605,9 +575,8 @@ static func base_record_requires_room_slot(record: Dictionary) -> bool:
 	var asset_path := str(record.get("asset_path", "")).strip_edges()
 	if asset_path.begins_with("res://assets/art/"):
 		return true
-	# Destination rows and service verbs are abstract unless their record carries
-	# concrete art provenance. Concrete props still qualify through asset_path or
-	# the closed renderer contracts below.
+	# Destination rows and service verbs are abstract unless their record carries concrete art
+	# provenance.
 	var prop := str(record.get("visual_prop", record.get("prop", ""))).strip_edges()
 	if (object_type == "home_sleep" or visual_type == "home_sleep") and prop in ["", "bed"]:
 		return true
@@ -677,11 +646,7 @@ static func _base_layout_category_address(environment: Dictionary, object_type: 
 	return {}
 
 
-# Applies the same authority to the complete interaction inventory. Some live
-# records (deliveries, transient contacts, and meta controls) are assembled
-# after EnvironmentInstance generated its serialized layout. Only records that
-# pass the same physical gate consume still-free authored base slots; every
-# other record is attached to a visible room object by the interaction composer.
+# Applies the same authority to the complete interaction inventory.
 static func bind_base_records(environment: Dictionary, records: Array, existing_bindings: Dictionary = {}, shared_occupancy: Dictionary = {}) -> Dictionary:
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var exact_action_host_ids := _dict_view(surface_map.get("scenario_instance_action_host_ids", {}))
@@ -693,9 +658,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		family_slots[family] = ordered_family_slots
 		room_slots.append_array(ordered_family_slots)
 	var layout := _dict(environment.get("layout", {}))
-	# bind_base_records consumes the complete current interaction refresh. Build
-	# its identity set before authenticating persisted geometry so a rectangle for
-	# an already-resolved object can be distinguished from a live unbound object.
+	# Build its identity set before authenticating persisted geometry so a rectangle for an
+	# already-resolved object can be distinguished from a live unbound object.
 	var current_record_ids: Dictionary = {}
 	var current_records_by_id: Dictionary = {}
 	var initial_occupancy := shared_occupancy.duplicate(true)
@@ -720,11 +684,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	var object_rects: Dictionary = {}
 	var has_persisted_authority := _has_any_base_layout_authority(layout)
 	if has_persisted_authority or not existing_bindings.is_empty():
-		# object_rects is live render membership, unlike dormant authored room
-		# reservations. A resolved object can therefore leave behind neither an
-		# orphan rectangle nor geometry attached to an overflow row. Remove only
-		# that provably dormant geometry before applying the unchanged strict
-		# authority validator; live or room-bound inconsistencies still fail closed.
+		# Remove only that provably dormant geometry before applying the unchanged strict authority
+		# validator; live or room-bound inconsistencies still fail closed.
 		layout = _without_dormant_orphan_object_rects(layout, current_record_ids)
 		var authenticated_environment := environment.duplicate(false)
 		authenticated_environment["layout"] = layout.duplicate(true)
@@ -735,9 +696,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		object_rects = _dict(prior_authority.get("object_rects", {}))
 		if not existing_bindings.is_empty() and JSON.stringify(existing_bindings) != JSON.stringify(bindings):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": ["Caller base bindings do not match the authenticated persisted authority."]}
-	# A presentation alias replaces its physical source; it never becomes a second
-	# occupant of the source slot. This is used by meta-home containers and Sal's
-	# shelf rows, whose click identity differs from the generated room identity.
+	# A presentation alias replaces its physical source; it never becomes a second occupant of the
+	# source slot.
 	var aliases_by_source: Dictionary = {}
 	for record_value in records:
 		var alias_record := _dict(record_value)
@@ -766,11 +726,6 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		if object_rects.has(source_id):
 			object_rects[alias_id] = _dict(object_rects.get(source_id, {}))
 			object_rects.erase(source_id)
-	# This refresh is the complete live inventory. Most resolved identities release
-	# their slots. Items are different: once merchandise or a pickup has appeared
-	# in the room, its slot remains a dormant reservation after acquisition. That
-	# keeps every neighboring item at its spawn position instead of compacting the
-	# shelf into the newly empty location during a later reconciliation.
 	var retained_binding_ids := current_record_ids.duplicate(true)
 	for binding_id_value in bindings.keys():
 		var binding_id := str(binding_id_value)
@@ -790,12 +745,9 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		var policy_entry := _base_layout_policy_entry(environment, binding_id)
 		var policy_family := authored_entry_slot_family(surface_map, policy_entry, binding_id)
 		if not policy_family.is_empty():
-			# Closed semantic records omit renderer fields and must not authenticate
-			# their own copied slot_family. Rebuild physical membership from the
-			# authored object/category policy before deciding whether an existing
-			# binding is dormant. Otherwise a category-authorized service/lender is
-			# dropped here, while its own shared-occupancy claim remains reserved,
-			# and the deterministic replay falsely reports that its exact slot is full.
+			# Otherwise a category-authorized service/lender is dropped here, while its own
+			# shared-occupancy claim remains reserved, and the deterministic replay falsely reports
+			# that its exact slot is full.
 			policy_entry["slot_family"] = policy_family
 		var requires_room := base_record_requires_room_slot(current_record) if current_record.has("visual_type") else base_record_requires_room_slot(policy_entry)
 		var existing_mode := str(existing_binding.get("presentation_mode", ""))
@@ -851,10 +803,9 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			continue
 		if bindings.has(object_id):
 			continue
-		# Late live records cross this binder after EnvironmentInstance generated its
-		# initial object inventory. Apply the same authored room/scenario override
-		# that generation and authority validation use, so the new binding cannot be
-		# minted from a generic record class and then fail its own sealed replay.
+		# Apply the same authored room/scenario override that generation and authority validation use,
+		# so the new binding cannot be minted from a generic record class and then fail its own sealed
+		# replay.
 		var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
 		var record_class := str(record.get("placement_class", "")).strip_edges()
 		var placement_class := class_override if class_override in EnvironmentPlacementScript.CLASSES else record_class if record_class in EnvironmentPlacementScript.CLASSES else EnvironmentPlacementScript.classify(
@@ -932,8 +883,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			record["small_screen_label_rect"] = {}
 			record["focus_point"] = {}
 		result_records.append(record)
-	# Preserve only pre-existing abstract action rows; physical objects never reach
-	# this set through collision or capacity handling.
+	# Preserve only pre-existing abstract action rows; physical objects never reach this set through
+	# collision or capacity handling.
 	overflow_ids = []
 	var binding_ids := bindings.keys()
 	binding_ids.sort_custom(func(left: Variant, right: Variant) -> bool: return str(left) < str(right))
@@ -986,11 +937,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	}
 
 
-# Binds sequence-owned visuals. Catalog scenario objects use their exact
-# scenario-instance slots, while explicitly ambient/runtime event objects use
-# the venue's shared event bank. Scenario-local safe exits remain scenario
-# doorways; only entries explicitly classified as navigation may use exit slots.
-# Route actors reserve two scenario-family endpoints.
+# Catalog scenario objects use their exact scenario-instance slots, while explicitly ambient/runtime
+# event objects use the venue's shared event bank.
 static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array, shared_occupancy: Dictionary = {}) -> Dictionary:
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var scenario_slots := _family_slots(surface_map, "scenario")
@@ -1027,7 +975,6 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		return str(_dict_view(left_value).get("identity", "")) < str(_dict_view(right_value).get("identity", ""))
 	)
-	# True navigation exits and moving actors reserve first.
 	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		var left := _dict_view(left_value)
 		var right := _dict_view(right_value)
@@ -1055,8 +1002,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 		var position_key := scenario_position_key(stable_id, semantic)
 		var art_key := scenario_visual_art_key(surface_map, entry)
 		if not scenario_visual_requires_room_slot(surface_map, entry):
-			# The layout resolver attaches abstract actions to a real actor or
-			# fixture before this physical binding pass.
+			# The layout resolver attaches abstract actions to a real actor or fixture before this
+			# physical binding pass.
 			continue
 		if not art_key.is_empty():
 			semantic["icon_key"] = art_key
@@ -1116,9 +1063,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 				continue
 			var candidate_slots := exit_slots if slot_family == "exit" else event_slots if slot_family == "event" else scenario_slots
 			placement_class = _exit_preference_class(candidate_slots, slot_family, preference, placement_class)
-			# Event/scenario preferences are hints, never hard authority. A stale,
-			# occupied, or class-incompatible preferred id falls through to the
-			# deterministic (priority, id) order.
+			# Event/scenario preferences are hints, never hard authority. A stale, occupied, or
+			# class-incompatible preferred id falls through to the deterministic (priority, id) order.
 			slot = _select_slot(candidate_slots, occupied, placement_class, preference, bool(preference_data.get("exact", false)), MIN_INTERACTIVE_TARGET)
 		if slot.is_empty():
 			_warn_missing_family_slot("scenario binding", identity, slot_family, placement_class, warnings, errors)
@@ -1153,10 +1099,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	}
 
 
-# True means the entry has closed physical authority and may own an authored
-# room slot. False means its actions must attach to a visible room object.
-# Positive authority never comes from role/label
-# inference.
+# False means its actions must attach to a visible room object. Positive authority never comes from
+# role/label inference.
 static func scenario_visual_requires_room_slot(surface_map: Dictionary, entry: Dictionary) -> bool:
 	var semantic := _dict(entry.get("semantic", {}))
 	if _scenario_semantic_is_attached_control(semantic):
@@ -1167,10 +1111,8 @@ static func scenario_visual_requires_room_slot(surface_map: Dictionary, entry: D
 		return true
 	if bool(entry.get("safe_exit", false)):
 		return true
-	# Catalog scene_ops become physical only after the generated exact scenario
-	# layout names their stable/position identity. This lets every authored
-	# physical scene object be manually placed without allowing labels, nouns, or
-	# attached task controls to mint geometry.
+	# Catalog scene_ops become physical only after the generated exact scenario layout names their
+	# stable/position identity.
 	if _scenario_visual_has_exact_slot(surface_map, entry):
 		return true
 	return not scenario_visual_art_key(surface_map, entry).is_empty()
@@ -1211,9 +1153,9 @@ static func scenario_visual_art_key(surface_map: Dictionary, entry: Dictionary) 
 	if instance_art_key in CONCRETE_SCENARIO_ART_KEYS:
 		return instance_art_key
 	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
-	# A stable-id entry in the surface map is explicit, reviewed physical
-	# authority. It must win over broad legacy role/id heuristics (for example a
-	# tangible observer rail that happens to carry the old `barrier` role).
+	# A stable-id entry in the surface map is explicit, reviewed physical authority. It must win over
+	# broad legacy role/id heuristics (for example a tangible observer rail that happens to carry the
+	# old `barrier` role).
 	var mapped_art_key := str(art_keys.get(stable_id, art_keys.get(identity, ""))).strip_edges()
 	if mapped_art_key in CONCRETE_SCENARIO_ART_KEYS:
 		return mapped_art_key
@@ -1296,9 +1238,9 @@ static func _scenario_overflow_policy(surface_map: Dictionary, errors: Array) ->
 	if typeof(value) != TYPE_ARRAY:
 		errors.append("Scenario overflow authority must be an array.")
 		return {}
-	# Validate against map-wide authoring authority rather than the visual entries
-	# for the current phase. A legal obstacle may be absent (or hidden) in one
-	# phase, while an invented stable identity must still fail closed at runtime.
+	# Validate against map-wide authoring authority rather than the visual entries for the current
+	# phase. A legal obstacle may be absent (or hidden) in one phase, while an invented stable
+	# identity must still fail closed at runtime.
 	var authored_visual_ids := _authored_scenario_visual_ids(surface_map)
 	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
 	var result: Dictionary = {}
@@ -1347,10 +1289,8 @@ static func scenario_position_key(stable_id: String, semantic: Dictionary) -> St
 	]
 
 
-# Final binding guard shared by generation, live refresh, and scenario passes.
-# Existing occupancy always wins; among bindings finalized together, sorted
-# identity order is deterministic and every later collision is reassigned to a
-# free compatible authored slot.
+# Existing occupancy always wins; among bindings finalized together, sorted identity order is
+# deterministic and every later collision is reassigned to a free compatible authored slot.
 static func guard_unique_slot_bindings(
 	bindings_value: Dictionary,
 	live_ids: Dictionary = {},
@@ -1443,10 +1383,8 @@ static func guard_unique_slot_bindings(
 
 static func _warn_missing_slot(scope: String, identity: String, placement_class: String, warnings: Array, errors: Array) -> void:
 	var warning := "%s has no free compatible authored %s slot for %s; add a hand-placed slot in placement_surfaces.json." % [scope, placement_class, identity]
-	# Binding is a pure, frequently repeated projection (travel previews and
-	# parity checks may invoke it hundreds of times). Keep diagnostics in the
-	# returned/layout envelope so callers can surface them once without flooding
-	# stderr for the same malformed synthetic or authored room.
+	# Keep diagnostics in the returned/layout envelope so callers can surface them once without
+	# flooding stderr for the same malformed synthetic or authored room.
 	warnings.append(warning)
 	errors.append(warning)
 
@@ -1470,9 +1408,9 @@ static func binding_digest_uncached(bindings: Dictionary) -> String:
 	return JSON.stringify(canonical).sha256_text()
 
 
-# Compact handoff proof for a layout that has already passed the full authority
-# validator. It lets a synchronous caller commit that exact candidate without
-# repeating the expensive map/manifest/geometry validation a second time.
+# Compact handoff proof for a layout that has already passed the full authority validator. It lets a
+# synchronous caller commit that exact candidate without repeating the expensive map/manifest/geometry
+# validation a second time.
 static func base_layout_commit_proof(environment: Dictionary) -> String:
 	var layout := _dict(environment.get("layout", {}))
 	var bindings := _dict(layout.get("slot_bindings", {}))
@@ -1530,8 +1468,6 @@ static func normalized_rect(rect: Rect2) -> Dictionary:
 	return _normalized_rect(rect)
 
 
-# Persisted label geometry follows the bound object rectangle. The room canvas
-# refines this against the final natural-size model and resolves live overlap.
 static func label_rect_from_binding(binding: Dictionary, label: String) -> Rect2:
 	return label_rect_from_slot(_dict(binding.get("slot", {})), label)
 
@@ -1555,10 +1491,6 @@ static func label_rect_from_slot(slot: Dictionary, label: String) -> Rect2:
 	return Rect2(position, size)
 
 
-# Returns actor-center points along only the portion of the ordered authored
-# lane chain between the two slot contacts. Endpoint-to-lane connectors are
-# retained (doorways commonly sit above the public lane), but no unrelated lane
-# vertex is visited and no free-space search is performed.
 static func authored_route_points(surface_map: Dictionary, start_slot: Dictionary, end_slot: Dictionary, lane_ids: Array) -> Array[Vector2]:
 	var start_rect := _slot_rect(start_slot)
 	var end_rect := _slot_rect(end_slot)
@@ -1609,9 +1541,9 @@ static func authored_entry_slot_family(
 	default_family: String = "",
 	allow_category: bool = true
 ) -> String:
-	# An active catalog layout is the final owner of every object it maps. This
-	# must run before a live record's legacy `event` family, otherwise scenario-
-	# conditioned chain/recruitment records silently consume shared event slots.
+	# An active catalog layout is the final owner of every object it maps. This must run before a live
+	# record's legacy `event` family, otherwise scenario- conditioned chain/recruitment records
+	# silently consume shared event slots.
 	if bool(surface_map.get("scenario_layout_scoped", false)):
 		var instance_objects := _dict(surface_map.get("scenario_instance_object_slot_ids", {}))
 		for key_value in [
@@ -1644,9 +1576,6 @@ static func authored_entry_slot_family(
 		return str(object_candidates.keys()[0])
 	if object_candidates.size() > 1:
 		return ""
-	# Category mappings describe capacity for a record that is already known to
-	# be physical. They do not make every member of a gameplay list into a new
-	# room object (for example, several service verbs may share one bartender).
 	if not allow_category:
 		return default_family if default_family in SLOT_FAMILIES else ""
 	var category_keys: Array = []
@@ -1738,10 +1667,8 @@ static func _slot_preference(
 	var explicit := str(entry.get("exact_slot_id", "")).strip_edges()
 	if not explicit.is_empty():
 		var exact := family in ["fixed", "exit"] or family == "scenario" and bool(surface_map.get("scenario_layout_scoped", false))
-		# Legacy persisted rows and direct binding callers can carry the numbered
-		# shop-row category as exact_slot_id. After another item is consumed that
-		# ordinal may point at a reserved slot; it remains a preference, not authority
-		# to displace the item that originally spawned there.
+		# Legacy persisted rows and direct binding callers can carry the numbered shop-row category as
+		# exact_slot_id.
 		if exact and _item_slot_preference_comes_from_category(surface_map, family, entry, object_id, explicit):
 			exact = false
 		return {"slot_id": explicit, "exact": exact, "source": "entry.exact_slot_id"}
@@ -1909,9 +1836,9 @@ static func _surface_map_errors(surface_map: Dictionary) -> Array:
 				errors.append("Environment placement action %s cannot own a slot and alias a host." % action_id)
 			elif not exact_host_ids.has(host_id):
 				errors.append("Environment placement action %s names host %s without placement authority." % [action_id, host_id])
-	# An identity may have one lifecycle owner.  A family override takes
-	# precedence during binding, so stale exact mappings in another family would
-	# otherwise be silently ignored and hide authoring drift until capacity fails.
+	# An identity may have one lifecycle owner.  A family override takes precedence during binding, so
+	# stale exact mappings in another family would otherwise be silently ignored and hide authoring
+	# drift until capacity fails.
 	var object_mapping_families: Dictionary = {}
 	for mapping_family_value in SLOT_FAMILIES:
 		var mapping_family := str(mapping_family_value)
@@ -2088,9 +2015,6 @@ static func _select_slot(slots: Array, occupied: Dictionary, placement_class: St
 	return {}
 
 
-# Returns the player-visible stock order for merchandise. The binder uses this
-# order with the priority-sorted shop slots, producing a gap-free row regardless
-# of item ids or the order in which other physical object families are emitted.
 static func _shop_item_order(environment: Dictionary, object_id: String) -> int:
 	if str(environment.get("kind", "")) == "home":
 		return -1
@@ -2106,10 +2030,7 @@ static func _shop_item_order(environment: Dictionary, object_id: String) -> int:
 	return -1
 
 
-# Inventory items placed in a home are physical belongings, not merchandise.
-# Only records in an environment's offer list (or with an explicit authored
-# shop override) may consume the dedicated shop row. Creation, late binding,
-# and persisted-authority replay must all apply this exact normalization.
+# Creation, late binding, and persisted-authority replay must all apply this exact normalization.
 static func _normalize_base_placement_class(environment: Dictionary, entry: Dictionary, object_id: String, class_override: String, placement_class: String) -> String:
 	var shop_identity := str(entry.get("slot_binding_source_id", object_id)).strip_edges()
 	if shop_identity.is_empty():
@@ -2379,8 +2300,7 @@ static func _without_dormant_orphan_object_rects(layout_value: Dictionary, curre
 
 
 static func _has_any_base_layout_authority(layout: Dictionary) -> bool:
-	# object_rects predates fixed-slot authority and remains a supported legacy
-	# input. Any slot-specific field, however, makes the whole envelope mandatory.
+	# Object_rects predates fixed-slot authority and remains a supported legacy input.
 	for key in ["slot_schema_version", "slot_map_digest", "slot_binding_digest", "slot_bindings", "slot_overflow_ids"]:
 		if layout.has(key):
 			return true
@@ -2419,8 +2339,7 @@ static func _array(value: Variant) -> Array:
 	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
 
 
-# Read-only accessors for validated placement authority. The binder keeps the
-# copying helpers above at ownership boundaries, but hot scans and comparators
+# The binder keeps the copying helpers above at ownership boundaries, but hot scans and comparators
 # must not recursively clone the same map for every lookup.
 static func _dict_view(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}

@@ -5,7 +5,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 signal gold_delta_applied(amount: int)
 
-# Owns the persistent Home collection and its loadout.
 
 const ContainerCarry := preload("res://scripts/core/sealed_container_carry.gd")
 const Collectibles := preload("res://scripts/core/collectible_catalog.gd")
@@ -156,10 +155,8 @@ func mint_players_card(instance_data: Dictionary) -> Dictionary:
 		"instance_data": instance_data.duplicate(true),
 	}
 	var granted := grant_instance(instance)
-	# The tutorial card is the player's first persistent possession. Keep that
-	# exact instance in the home loadout so upgraded/legacy homes cannot leave it
-	# silently in storage after the first run. Ordinary later cards still respect
-	# the player's explicit Pack/Unpack choice.
+	# Keep that exact instance in the home loadout so upgraded/legacy homes cannot leave it silently
+	# in storage after the first run.
 	if starter_card:
 		ensure_players_card_carried(int(granted.get("instance_id", 0)))
 		_store["starter_card_home_grant_applied"] = true
@@ -180,8 +177,7 @@ func ensure_players_card_carried(instance_id: int) -> Dictionary:
 	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
 	if loadout.has(instance_id):
 		return {"ok": true, "carried": true, "packed_instance_ids": loadout}
-	# Starter-card priority never deletes another possession. If the carry bag is
-	# full, its final item simply returns to home storage.
+	# Starter-card priority never deletes another possession.
 	loadout.push_front(instance_id)
 	var displaced_instance_ids: Array = []
 	while loadout.size() > capacity:
@@ -249,7 +245,6 @@ func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {})
 
 
 # One durable choice per completed run, retained even after its bag is opened.
-# The run receipt is unique across runs; a deterministic marker alone is not.
 func terminal_bag_claim(run_receipt: String) -> Dictionary:
 	return JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_store.get("terminal_bag_claims", {})).get(run_receipt, {}))
 
@@ -276,8 +271,8 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	_store["terminal_bag_claims"] = claims
 	var save_error := save()
 	if save_error != OK:
-		# Only discard this uncommitted staging; never reload an older generation
-		# over other in-memory profile work or acknowledge an unsaved allocation.
+		# Only discard this uncommitted staging; never reload an older generation over other in-memory
+		# profile work or acknowledge an unsaved allocation.
 		_store = before
 		_rebuild_owned_instance_index()
 		_state_revision += 1
@@ -285,8 +280,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	return {"ok": true, "bag": bag, "reused": not existing_bag.is_empty()}
 
 
-# Old versions saved the bag without the run's claimed flag. Recover only the
-# unique matching last grant, proved by the preceding durable meta generation.
+# Recover only the unique matching last grant, proved by the preceding durable meta generation.
 func legacy_terminal_bag_claim(run_receipt: String, markers: Array) -> Dictionary:
 	var marker_ids := {}
 	var marker_seeds := {}
@@ -390,7 +384,7 @@ func collectible_inventory(active_run: RunState = null) -> Dictionary:
 	return {"version": 1, "profile_namespace": profile, "assets": assets, "reservations": reservations}
 
 
-# Hand membership points to the existing copy. Transfers never duplicate or reroll it.
+# Transfers never duplicate or reroll it.
 func set_home_hand(id: String, wrapper: bool, held: bool) -> bool:
 	var shelf := ticket_shelf()
 	var members: Dictionary = shelf.hand_wrappers if wrapper else shelf.hand_tickets
@@ -415,8 +409,7 @@ func sealed_container(id: int) -> Dictionary:
 	return JsonCoerceScript._copy_dict(_unopened_bag_index.get(id, {}))
 
 
-# Save before the renderer may disclose a private finish. Rewinding a run
-# cannot turn a known wrapper back into eligible sealed stock.
+# Save before the renderer may disclose a private finish.
 func break_wrapper_seal(bag: Dictionary) -> bool:
 	var key := TicketCollection.wrapper_key(bag)
 	if key.is_empty() or not TicketCollection.PRODUCTS.has(bag.get("product","")): return false
@@ -549,7 +542,6 @@ func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
 		var receipt: Dictionary = shelf.copies[id].duplicate(false)
 		receipt.merge({"paid": true, "redeemed_by": "sal", "redeemed_gold": current[id]}, true)
 		shelf.copies[id] = receipt
-	# Persist the stamped copies and balance together before playing any gold feedback.
 	_store.gold_balance = previous_balance + total
 	if save() != OK:
 		ticket_shelf().copies.merge(unpaid, true)
@@ -713,8 +705,6 @@ func open_bag(instance_id: int) -> Dictionary:
 	if bag.has("product") and not TicketCollection.PRODUCTS.has(product):
 		return {"ok": false, "message": "This sealed product needs a newer catalog."}
 	if product == "pack":
-		# This wrapper and both prints are already owned. Capacity gates
-		# incoming loose tickets when bringing them home from a run.
 		var prints := TicketCollection.mint_pack(bag)
 		if prints.size() != TicketCollection.Series.PACK_SIZE:
 			return {"ok": false, "message": "The ticket edition is unavailable."}
@@ -732,7 +722,6 @@ func open_bag(instance_id: int) -> Dictionary:
 		_rebuild_owned_instance_index()
 		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": TicketCollection.wrapper_name(bag), "tier": "blue"}, "message": "\n".join(names)}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
-	# A ticket box already owns its packs and bonus. Opening it unpacks those contents.
 	if child_count == 0 and not can_accept_owned_instance():
 		return {"ok": false, "message": "No room for another collection item."}
 	var resolver := _collection_resolver()
@@ -986,8 +975,6 @@ func normal_run_start_modifiers() -> Dictionary:
 	return result
 
 
-# Builds the one authoritative packed-container manifest used by both the
-# meta-home room and the generated run home.
 func carried_container_rows() -> Array:
 	_ensure_store_ready()
 	var carried_ids := carried_instance_ids()
@@ -1183,7 +1170,6 @@ func sal_shelf_rows() -> Array:
 	return result
 
 
-# A separate counter keeps terminal recovery independent of Sal's stock RNG.
 func allocate_terminal_special_receipt() -> String:
 	var next_id := maxi(1, int(_store.get("next_terminal_special_receipt_id", 1)))
 	_store["next_terminal_special_receipt_id"] = next_id + 1
@@ -1813,8 +1799,8 @@ func add_gold(amount: int) -> int:
 	return int(_store.get("gold_balance", 0))
 
 
-# Emits only real profile-currency mutations; loading and normalization are
-# silent, and no presentation event becomes part of the persisted store.
+# Emits only real profile-currency mutations; loading and normalization are silent, and no
+# presentation event becomes part of the persisted store.
 func _set_gold_balance(value: int) -> void:
 	var amount := maxi(0, value) - int(_store.get("gold_balance", 0))
 	_store["gold_balance"] = maxi(0, value)
@@ -1827,18 +1813,14 @@ func snapshot() -> Dictionary:
 	return _store.duplicate(true)
 
 
-# Internal presentation boundary for read-only view-model projection. The
-# returned root is detached so callers cannot add/remove store fields, while
-# its potentially large instance arrays remain borrowed. Presentation code
-# must treat nested values as immutable; persistence and external callers keep
-# using snapshot() for a fully owned value.
+# The returned root is detached so callers cannot add/remove store fields, while its potentially large
+# instance arrays remain borrowed.
 func presentation_snapshot() -> Dictionary:
 	_ensure_store_ready()
 	return _store.duplicate(false)
 
 
-# A constant-time invalidation token for UI caches. Persisted collection data
-# is intentionally not serialized merely to discover whether it changed.
+# A constant-time invalidation token for UI caches.
 func state_revision() -> int:
 	_ensure_store_ready()
 	return _state_revision
@@ -1909,7 +1891,6 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 		if shelf.hand_wrappers.has(id) and not shelf.container_leases.has(id) and id not in shelf.container_packed and TicketCollection.PRODUCTS.has(bag.get("product","")):
 			held_wrappers[id] = true
 	shelf.hand_wrappers = held_wrappers
-	# Backfill known legacy assets from existing records. The album survives disposal.
 	var album: Dictionary = normalized.ticket_shelf.discovered_assets
 	for item: Dictionary in normalized.owned_instances:
 		album[str(item.itemdef_id)] = true

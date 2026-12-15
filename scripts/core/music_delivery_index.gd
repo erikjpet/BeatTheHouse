@@ -1,9 +1,8 @@
 class_name MusicDeliveryIndex
 extends RefCounted
 
-# Canonical, allocation-at-import-time parser for authored music deliveries.
-# Runtime playback consumes manifest entries produced from this index; it never
-# scans music folders in a frame callback.
+# Runtime playback consumes manifest entries produced from this index; it never scans music folders in
+# a frame callback.
 
 const DEFAULT_CLASSIFICATION_ALIASES := {
 	"Chords": "pad",

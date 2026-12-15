@@ -1,6 +1,4 @@
 extends RefCounted
-## The Bar owns one single-elimination bracket per opening. The table alone
-## reports match results; room visits and UI buttons cannot award a win.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const Wager := preload("res://scripts/core/bar_pool_wager.gd")
@@ -42,8 +40,7 @@ static func view(run: RunState) -> Dictionary:
 	var record: Dictionary = book.get(venue, {})
 	if record.get("key") == key:
 		return record
-	# The other semifinal is drawn from this bracket's seed. Looking at the
-	# board consumes no run RNG, and Continue always shows the same opponent.
+	# The other semifinal is drawn from this bracket's seed.
 	return {"key": key, "venue": venue, "phase": "open", "invited": false,
 		"finalist": "Red" if RunState.text_to_seed(key + "/other-semifinal") % 2 == 0 else "Mae",
 		"table": {}}

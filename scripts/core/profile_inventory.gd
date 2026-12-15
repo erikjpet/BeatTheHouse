@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Profile-level inventory lives outside RunState and survives between runs.
 
 const INVENTORY_PATH := "user://profile_inventory.json"
 const INVENTORY_PATH_ENV := "BTH_PROFILE_INVENTORY_PATH"
@@ -98,7 +97,6 @@ func to_dict() -> Dictionary:
 func from_dict(data: Dictionary) -> void:
 	loaded_schema_version = int(data.get("schema_version", 0))
 	tutorial_field_present = data.has("tutorial_completed")
-	# Copy unknown fields for forward compatibility. Known fields are normalized separately.
 	_unknown_fields = _copy_unknown_fields(data, PROFILE_STORAGE_KEYS)
 	items = []
 	challenge_completions = _normalize_challenge_completions(data.get("challenge_completions", data.get("completed_challenge_flags", {})))
@@ -268,8 +266,7 @@ func commit_run_result(receipt: String, snapshot: Dictionary, seam: Dictionary =
 
 
 func record_run_result(snapshot: Dictionary) -> Dictionary:
-	# Reporting detail is consumed once into lifetime aggregates. Retaining that
-	# same nested Crew/world ledger in every recent-run row made profile load/save
+	# Retaining that same nested Crew/world ledger in every recent-run row made profile load/save
 	# scale with redundant historical payload that no screen reads.
 	var entry := _normalize_run_history_entry(snapshot, true)
 	if entry.is_empty():
@@ -349,8 +346,8 @@ func _record_lifetime_stats(entry: Dictionary) -> void:
 		if CrewStateModelScript.MEMBER_IDS.has(member_id) and not member_ids_met.has(member_id):
 			member_ids_met.append(member_id)
 	member_ids_met = _normalize_crew_member_ids(member_ids_met)
-	# Retain the cumulative contact counter for schema compatibility, but expose
-	# the exact unique roster count as "Members met" on the career surface.
+	# Retain the cumulative contact counter for schema compatibility, but expose the exact unique
+	# roster count as "Members met" on the career surface.
 	release["crew_members_met"] = int(release.get("crew_members_met", 0)) + run_members.size()
 	release["crew_member_ids_met"] = member_ids_met
 	release["crew_members_met_unique"] = maxi(int(release.get("crew_members_met_unique", 0)), member_ids_met.size())
@@ -384,8 +381,6 @@ func _record_daily_result(entry: Dictionary) -> void:
 		return
 	var last_date := str(state.get("last_completed_date", ""))
 	var current_streak := maxi(0, int(state.get("current_streak", 0)))
-	# Daily streaks use the player's local system calendar date at completion;
-	# same-day repeats update best result but do not add another streak day.
 	if last_date == completion_date:
 		pass
 	elif not last_date.is_empty() and _date_ordinal(completion_date) == _date_ordinal(last_date) + 1:
@@ -484,8 +479,8 @@ func _normalize_run_history_entry(value: Dictionary, include_reporting: bool = f
 
 
 func _run_history_summary(entry: Dictionary) -> Dictionary:
-	# Re-normalizing the already canonical scalar row is cheap and guarantees the
-	# retained history never inherits reporting-only or caller-owned containers.
+	# Re-normalizing the already canonical scalar row is cheap and guarantees the retained history
+	# never inherits reporting-only or caller-owned containers.
 	return _normalize_run_history_entry(entry, false)
 
 
@@ -514,9 +509,7 @@ func _normalize_lifetime_stats(value: Variant) -> Dictionary:
 		"total_bankroll_lost": maxi(0, int(source.get("total_bankroll_lost", 0))),
 		"games_played": _normalize_int_dictionary(source.get("games_played", {})),
 	}, true)
-	# Reporting fields are optional schema-5 data, not a migration boundary. Always
-	# materialize their canonical zero defaults so legacy, absent, and malformed
-	# payloads expose the same read-only reporting shape.
+	# Reporting fields are optional schema-5 data, not a migration boundary.
 	result[RELEASE_REPORTING_KEY] = _normalize_release_lifetime_stats(source.get(RELEASE_REPORTING_KEY, {}))
 	return result
 
@@ -591,10 +584,9 @@ static func _normalize_reporting_count(value: Variant) -> int:
 
 
 static func _normalize_whole_number_values(value: Dictionary) -> void:
-	# JSON restores numbers as floats. Lifetime dictionaries are forward-compatible,
-	# so canonicalize unknown whole-number counters (including nested counters) too
-	# instead of losing them or allowing an otherwise identical save/load round trip
-	# to change their type.
+	# Lifetime dictionaries are forward-compatible, so canonicalize unknown whole-number counters
+	# (including nested counters) too instead of losing them or allowing an otherwise identical
+	# save/load round trip to change their type.
 	for key in value.keys():
 		value[key] = _normalize_whole_number_value(value.get(key))
 

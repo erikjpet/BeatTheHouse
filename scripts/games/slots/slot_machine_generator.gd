@@ -1,7 +1,6 @@
 class_name SlotMachineGenerator
 extends RefCounted
 
-# Builds seeded Slot cabinet definitions and initial state.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

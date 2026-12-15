@@ -141,7 +141,6 @@ static func orbit_point(a: float, radius: float, old_bed: bool = false) -> Vecto
 	var direction := Vector2.from_angle(a) * radius
 	return OLD_CENTER + direction * OLD_RADIUS if old_bed else CENTER + direction * RADIUS
 
-# A prize landing on the turntable seats in the nearest groove at its impact angle.
 static func landing_point(m: Dictionary, point: Vector2) -> Vector2:
 	if m.get("variant","") != ORBIT or int(m.get("orbit_layout",1)) < TRACK_LAYOUT:
 		return point
@@ -161,7 +160,6 @@ static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -
 			parcel.orbit = local.angle() - angle(m,now)
 			parcel.radius = local.length()
 
-# Only the held prize stops rotating, at the instant the fingers reach it.
 static func posed_stock(m: Dictionary, now: int) -> Array:
 	if m.get("variant","") != ORBIT: return m.stock
 	var stock: Array = m.stock.duplicate(true)
@@ -219,8 +217,6 @@ static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 		var progress := clampf((now-int(m.started))/maxf(1,int(m.due)-int(m.started)),0,1)
 		var release := float(m.slip_roll)/100.0 if carry_slips(m) else ARRIVED
 		if int(m.held) >= 0 and progress >= release:
-			# A prize already released finishes its own trajectory. The empty
-			# carriage will then park over the newly opened gate.
 			m.released_gate = previous.x
 		else:
 			var track := route(return_start(m),progress,previous)

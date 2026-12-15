@@ -5,13 +5,9 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
 
-# Resolves inventory, merchant, and room-service actions.
-#
-# FoundationMain should call this service for content/system behavior and keep
-# only presentation, selection, modal, and focus state in UI. The service never
-# reads UI controls and never draws; it builds shared result deltas and applies
-# them through RunState/GameModule so the same path can support a large catalog
-# of environments, items, services, and lenders.
+# The service never reads UI controls and never draws; it builds shared result deltas and applies them
+# through RunState/GameModule so the same path can support a large catalog of environments, items,
+# services, and lenders.
 
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
@@ -115,9 +111,6 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 			"disabled_reason": str(eligibility.get("reason", "")) if not bool(eligibility.get("enabled", false)) else "Not enough bankroll." if run_state.bankroll < price else "",
 			"selected": item_id == selected_item_id,
 		})
-	# The Cage shop uses the same room-item contract as every other merchant.
-	# Its saved stock remains chips-only, but each unsold offer is presented as
-	# its own shelf object instead of being collapsed into one fixture popup.
 	if str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		for cage_offer_value in cage_gift_shop_offer_view_list():
 			if typeof(cage_offer_value) != TYPE_DICTIONARY:
@@ -231,7 +224,6 @@ func _purpose_domain_label(value: String) -> String:
 			return clean if not clean.is_empty() else "this run"
 
 
-# Buys one item offer, applies its ItemEffect, removes the offer, and returns the result.
 func buy_item_offer(item_id: String) -> Dictionary:
 	var offer := item_offer(item_id)
 	if offer.is_empty():
@@ -463,9 +455,6 @@ func inventory_item_view_list() -> Array:
 	var selected_id := selected_active_item_id()
 	for item_value in run_state.inventory:
 		var item_id := _inventory_value_id(item_value)
-		# Runtime/meta items already carry their complete definition in inventory.
-		# Passing that read-only value through avoids rescanning and deep-copying the
-		# entire inventory once for every item during each room refresh.
 		var runtime_definition: Dictionary = item_value if typeof(item_value) == TYPE_DICTIONARY else {}
 		var detail := _inventory_item_detail(item_id, selected_id, runtime_definition)
 		if not detail.is_empty():
@@ -475,8 +464,8 @@ func inventory_item_view_list() -> Array:
 	return _inventory_item_view_cache.duplicate(false)
 
 
-# Returns the equipped active item id, falling back to the only held active item
-# for display without mutating save state.
+# Returns the equipped active item id, falling back to the only held active item for display without
+# mutating save state.
 func selected_active_item_id() -> String:
 	if not is_ready():
 		return ""
@@ -496,7 +485,6 @@ func active_item_detail() -> Dictionary:
 	return inventory_item_detail(item_id)
 
 
-# Equips one held active item.
 func set_active_item(item_id: String) -> Dictionary:
 	if not is_ready():
 		return _service_error("Inventory is not available.")
@@ -520,7 +508,6 @@ func set_active_item(item_id: String) -> Dictionary:
 	})
 
 
-# Returns display, type, effect, and sale data for one inventory item.
 func inventory_item_detail(item_id: String, selected_id_override: String = "__AUTO_SELECTED_ITEM__") -> Dictionary:
 	return _inventory_item_detail(item_id, selected_id_override, {})
 
@@ -906,7 +893,6 @@ func _definition_is_active_item(definition: Dictionary) -> bool:
 	return item_class == "active"
 
 
-# Returns held active item ids in inventory order.
 func _held_active_item_ids() -> Array:
 	var result: Array = []
 	if run_state == null or library == null:
@@ -975,7 +961,6 @@ func shop_description() -> String:
 	return "%s: %s buys sellable gear." % [display_name, shopkeeper_label().to_lower()]
 
 
-# Sells one inventory item through the current merchant.
 func sell_inventory_item(item_id: String) -> Dictionary:
 	if not is_ready():
 		return _service_error("Inventory is not available.")
@@ -1070,8 +1055,6 @@ func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", r
 		summary = "%s %s" % [summary.strip_edges(), terms_summary] if not summary.strip_edges().is_empty() else terms_summary
 	var supported := not definition.is_empty() and (result_deltas_have_mutation(deltas) or (kind == "service" and _is_jazz_custom_service(hook_id)) or (kind == "lender" and _lender_has_dynamic_contract(definition)))
 	var availability_class := _hook_availability_class(kind, hook_id, definition, hook_status, supported)
-	# Borrowing can be permanently unavailable while this contact still accepts
-	# repayment. Keep the existing repayment card reachable without enabling loans.
 	if kind == "lender" and supported and availability_class == RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE \
 			and run_state != null and bool(run_state.lender_repayment_status(hook_id).get("available", false)):
 		availability_class = RunState.AVAILABILITY_TRANSIENT_BLOCKED
@@ -1129,7 +1112,6 @@ func _hook_availability_class(kind: String, hook_id: String, definition: Diction
 	return RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
 
 
-# Applies a service or lender hook through shared result deltas.
 func use_hook(kind: String, hook_id: String) -> Dictionary:
 	if not is_ready():
 		return _service_error("That contact is not available.")
@@ -1159,9 +1141,8 @@ func _hook_present_in_current_environment(kind: String, hook_id: String) -> bool
 	return false
 
 
-# Commits a quoted cash item, its fallible boundary, and every owned side effect
-# as one detached publication. The item effect is rebuilt from candidate state
-# after the boundary so no live-state proposal can become stale.
+# The item effect is rebuilt from candidate state after the boundary so no live-state proposal can
+# become stale.
 func _commit_money_transaction(price: int, transaction_kind: String, source_id: String) -> Dictionary:
 	var eligibility := runtime_item_purchase_eligibility(source_id)
 	if transaction_kind == "item" and not bool(eligibility.get("enabled", false)):
@@ -1205,9 +1186,6 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
 	applied_result["deltas"] = applied_deltas
 	applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
-	# The quote is already held on the candidate. Spending the last affordable
-	# dollar is valid for this action, so defer only bankroll-zero evaluation
-	# through settlement; every other terminal condition remains authoritative.
 	applied_result["defer_bankroll_zero_failure"] = quoted_price > 0
 	var applied := GameModule.apply_result(candidate, applied_result)
 	if not bool(applied.get("ok", false)):
@@ -1227,8 +1205,7 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	return _service_success(result)
 
 
-# Hooks with a price of zero still own a fallible action boundary. All services
-# and lenders therefore use the same detached transaction as paid hooks.
+# All services and lenders therefore use the same detached transaction as paid hooks.
 func _commit_hook_transaction(price: int, transaction_kind: String, source_id: String, definition: Dictionary) -> Dictionary:
 	var candidate := run_state.detached_host_action_candidate()
 	if candidate == null:
@@ -1241,9 +1218,7 @@ func _commit_hook_transaction(price: int, transaction_kind: String, source_id: S
 	var boundary_result := _advance_transaction_hook_clock(candidate, transaction_kind, definition)
 	if not bool(boundary_result.get("ok", false)):
 		return _money_transaction_cancelled(boundary_result, "The transaction boundary could not advance safely.")
-	# Ignore only the already-reserved cash while deciding whether the boundary
-	# itself was terminal. Heat, an existing zero balance, and every other local
-	# terminal condition remain authoritative.
+	# Ignore only the already-reserved cash while deciding whether the boundary itself was terminal.
 	candidate.evaluate_immediate_terminal_state(quoted_price > 0)
 	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
 		return _service_error("The transaction was cancelled because the action boundary ended the run.")
@@ -1263,9 +1238,8 @@ func _commit_hook_transaction(price: int, transaction_kind: String, source_id: S
 		applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
 		applied_result["deltas"] = applied_deltas
 		applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
-		# Preserve the exact-price success contract while the reserved quote and
-		# authored deltas settle as one unit. Heat/debt/other failures are not
-		# deferred and are rejected below before candidate publication.
+		# Preserve the exact-price success contract while the reserved quote and authored deltas
+		# settle as one unit.
 		applied_result["defer_bankroll_zero_failure"] = true
 	var applied := GameModule.apply_result(candidate, applied_result)
 	if not bool(applied.get("ok", false)):
@@ -1302,14 +1276,11 @@ func _membership_reconciliation_error(result: Dictionary, fallback: String) -> S
 	return str(errors[0]) if not errors.is_empty() else fallback
 
 
-# Runtime string grants follow add_item's carried-only uniqueness. Distinct
-# collection-instance dictionaries and stored/collateral items remain eligible.
 func runtime_item_purchase_eligibility(item_id: String) -> Dictionary:
 	var already_carried := run_state != null and run_state.inventory.has(item_id)
 	return {"enabled": not already_carried, "reason": "Already carried." if already_carried else ""}
 
 
-# Converts an ItemEffect result plus offer data into a purchase result.
 func purchase_item_result(effect_result: Dictionary, item_definition: Dictionary, offer: Dictionary) -> Dictionary:
 	var item_id := str(item_definition.get("id", offer.get("id", "")))
 	var display_name := str(item_definition.get("display_name", offer.get("display_name", item_id)))
@@ -1392,7 +1363,6 @@ func _clear_active_purchase_use_deltas(deltas: Dictionary) -> void:
 	deltas["ended"] = false
 
 
-# Builds a service/lender result without applying it.
 func hook_result(kind: String, hook_id: String, reserved_bankroll_credit: int = 0) -> Dictionary:
 	var definition := hook_definition(kind, hook_id)
 	if definition.is_empty():
@@ -1439,7 +1409,6 @@ func hook_result(kind: String, hook_id: String, reserved_bankroll_credit: int = 
 	return result
 
 
-# Extracts result deltas from service/lender definitions.
 func hook_result_deltas(definition: Dictionary, kind: String = "", status: Dictionary = {}) -> Dictionary:
 	if kind == "lender" and _lender_has_dynamic_contract(definition):
 		return _dynamic_lender_deltas(definition, status)
@@ -1460,7 +1429,6 @@ func hook_result_deltas(definition: Dictionary, kind: String = "", status: Dicti
 	return deltas
 
 
-# Copies arbitrary result delta data into the canonical delta shape.
 func copy_result_deltas(value: Variant) -> Dictionary:
 	var source: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
 	var deltas := GameModule.empty_result_deltas()
@@ -1475,7 +1443,6 @@ func copy_result_deltas(value: Variant) -> Dictionary:
 	return deltas
 
 
-# Returns whether deltas would mutate run state.
 func result_deltas_have_mutation(deltas: Dictionary) -> bool:
 	if int(deltas.get("bankroll_delta", 0)) != 0 or int(deltas.get("suspicion_delta", 0)) != 0:
 		return true
@@ -1495,7 +1462,6 @@ func result_deltas_have_mutation(deltas: Dictionary) -> bool:
 	return false
 
 
-# Summarizes result deltas for compact UI copy.
 func delta_summary(deltas: Dictionary) -> String:
 	var parts: Array = []
 	var bankroll_delta := int(deltas.get("bankroll_delta", 0))
@@ -1547,7 +1513,6 @@ func delta_summary(deltas: Dictionary) -> String:
 	return "; ".join(parts) if not parts.is_empty() else "story changes"
 
 
-# Summarizes item effects for compact UI copy.
 func effect_summary(effect: Dictionary) -> String:
 	var parts: Array = []
 	for key in effect.keys():
@@ -1760,8 +1725,7 @@ func _dynamic_lender_result(lender_id: String, definition: Dictionary, status: D
 	return result
 
 
-# Derives terms from the exact transaction acceptance will apply. Crew delivery
-# obligations are separate from monetary debt, interest and pawn redemption.
+# Derives terms from the exact transaction acceptance will apply.
 func lender_loan_terms(definition: Dictionary, deltas: Dictionary) -> Dictionary:
 	if str(definition.get("id", "")) == "the_crew":
 		var principal := maxi(0, int(deltas.get("bankroll_delta", 0)))
@@ -1846,8 +1810,8 @@ func _crew_lender_deltas(definition: Dictionary, profile: Dictionary) -> Diction
 	var location_id := _current_lender_location_id()
 	var locations := JsonCoerceScript._copy_array(run_state.narrative_flags.get("crew_delivery_loan_locations", []))
 	if not location_id.is_empty() and not locations.has(location_id): locations.append(location_id)
-	# Absolute values belong to the same detached, exactly-once hook transaction
-	# as the cash. A stale confirmation cannot apply either half independently.
+	# Absolute values belong to the same detached, exactly-once hook transaction as the cash. A stale
+	# confirmation cannot apply either half independently.
 	return _dynamic_lender_delta_payload(definition, loan_amount, [], {
 		"crew_delivery_rules_version": 1,
 		"crew_delivery_obligations": run_state.crew_delivery_obligation_count() + 2,

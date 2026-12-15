@@ -5,8 +5,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Run-boundary bridge: run code records pending markers, this service turns
-# terminal run outcomes into meta collection grants.
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
 const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
@@ -100,8 +98,7 @@ func terminal_special_outcome_pending(run_state: RunState) -> bool:
 	if run_state.narrative_flags.has(SPECIAL_OUTCOME_RECORD_FLAG):
 		var record := JsonCoerceScript._copy_dict(run_state.narrative_flags[SPECIAL_OUTCOME_RECORD_FLAG])
 		return not _terminal_special_record_valid(record) or not bool(run_state.narrative_flags.get(SPECIAL_OUTCOME_PROCESSED_FLAG, false)) or not bool(run_state.narrative_flags.get(SPECIAL_OUTCOME_ACK_FLAG, false))
-	# Old processed outcomes have no verifiable receipt. Reapplying would also
-	# repeat correctly saved rewards or durability loss, so preserve that state.
+	# Old processed outcomes have no verifiable receipt.
 	return not bool(run_state.narrative_flags.get(SPECIAL_OUTCOME_PROCESSED_FLAG, false))
 
 
@@ -154,8 +151,6 @@ func _terminal_special_plan(run_state: RunState) -> Dictionary:
 	var card_victory := not failed and (route == RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID or (run_state.is_tutorial_run() and route == TUTORIAL_BRONZE_ROUTE))
 	var chip_amount := 0
 	if not failed and route == RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
-		# Both surviving exits earn the stack. A player leaving an empty rack
-		# takes a single commemorative chip.
 		chip_amount = maxi(1, int(run_state.narrative_flags.get("grand_casino_uncashed_chip_amount",
 			run_state.narrative_flags.get("grand_casino_duel_cashed_chip_amount", run_state.grand_casino_chips))))
 	var plan := {
@@ -183,7 +178,6 @@ func _terminal_special_plan(run_state: RunState) -> Dictionary:
 	return plan
 
 
-# Older completed runs could be saved while the report still awaited a choice.
 # Add only the newly introduced prize, under the same run's stable stock receipt.
 func settle_missing_victory_prize(run_state: RunState, meta: MetaCollectionService) -> Dictionary:
 	var flags := run_state.narrative_flags
@@ -303,8 +297,8 @@ func flush_selected_pending_bag(run_state: RunState, meta_collection_service: Va
 	return _apply_terminal_bag_claim(run_state, JsonCoerceScript._copy_dict(committed.get("bag", {})))
 
 
-# Called once at Continue, or by an explicit retry. It never chooses/grants a
-# new reward: only a durable per-run receipt or a proven legacy grant qualifies.
+# Called once at Continue, or by an explicit retry. It never chooses/grants a new reward: only a
+# durable per-run receipt or a proven legacy grant qualifies.
 func reconcile_terminal_bag_claim(run_state: RunState, meta_collection_service: Variant) -> Dictionary:
 	if run_state == null or meta_collection_service == null or run_state.run_status != RunState.RUN_STATUS_ENDED \
 			or not run_state.meta_collection_enabled_for_run() or bool(run_state.narrative_flags.get(FLUSHED_FLAG, false)):

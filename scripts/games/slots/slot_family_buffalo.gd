@@ -1,8 +1,6 @@
 class_name SlotFamilyBuffalo
 extends RefCounted
 
-# Buffalo-family ways math and bonus lifecycle, including free games, Hold and
-# Spin, wheel/monster paths, Gold Buffalo conversion, meters, and jackpots.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -1027,9 +1025,8 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 func _balance_large_free_game_gold(machine: Dictionary, active: Dictionary, grid: Array, rng: RngStream) -> Dictionary:
 	var format_id := str(machine.get("format_id", ""))
 	var reel_count := maxi(1, int(machine.get("reel_count", grid.size())))
-	# The classic cabinet's three visible cells are its authored heritage math.
-	# Returning before scanning the grid also guarantees this rebalance consumes
-	# no RNG and leaves existing 3-reel seeded outcomes byte-for-byte unchanged.
+	# Returning before scanning the grid also guarantees this rebalance consumes no RNG and leaves
+	# existing 3-reel seeded outcomes byte-for-byte unchanged.
 	if format_id == "classic_3_reel" or reel_count <= 3:
 		return {"candidates": MathScript.count_symbol(grid, "GOLD_TOKEN"), "kept": MathScript.count_symbol(grid, "GOLD_TOKEN"), "suppressed": 0}
 	var profile := _free_games_profile(format_id)
@@ -1042,7 +1039,6 @@ func _balance_large_free_game_gold(machine: Dictionary, active: Dictionary, grid
 			if str(column[row_index]) == "GOLD_TOKEN":
 				candidates.append(Vector2i(reel_index, row_index))
 	var cell_capacity := reel_count * maxi(1, int(machine.get("row_count", 1)))
-	# A literal full board is the terminal Grand result, not a retrigger source.
 	# Preserve it so the authored jackpot resolves immediately on this step.
 	if candidates.size() >= cell_capacity:
 		return {"candidates": candidates.size(), "kept": candidates.size(), "suppressed": 0, "full_screen": true}
@@ -1754,9 +1750,7 @@ func _buffalo_symbol_lookup(config: Dictionary) -> Dictionary:
 	var symbols_value: Variant = config.get("symbols", [])
 	if typeof(symbols_value) != TYPE_ARRAY:
 		return result
-	# Definitions are immutable for the lifetime of a SlotGame. Reusing their
-	# read-only dictionaries avoids rebuilding the whole symbol table for every
-	# accidental-win check and payline evaluation.
+	# Definitions are immutable for the lifetime of a SlotGame.
 	for symbol_value in symbols_value as Array:
 		if typeof(symbol_value) != TYPE_DICTIONARY:
 			continue

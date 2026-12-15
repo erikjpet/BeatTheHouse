@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Pure action-boundary calculations for the Grand Casino showdown front half.
 
 const CREW_LENDER_ID := "the_crew"
 

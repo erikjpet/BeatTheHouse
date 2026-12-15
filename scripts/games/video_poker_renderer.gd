@@ -1,8 +1,6 @@
 class_name VideoPokerRenderer
 extends RefCounted
 
-# Draws the three video-poker cabinet identities, paytables, hands, controls,
-# ritual animation, and holdout cues from player-safe surface state.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
@@ -296,7 +294,6 @@ func _draw_hands(surface, state: Dictionary, palette: Dictionary) -> void:
 	var hand_results: Array = state.get("hand_results", EMPTY_DRAW_ARRAY)
 	var layouts := _hand_layouts(hand_count)
 	var flip_active := bool(surface.surface_animation_active("video_poker_flip"))
-	# Everything except the cards and result is shared by this frame's panels.
 	_hand_panel_draw_options["holds"] = state.get("holds", EMPTY_DRAW_ARRAY)
 	_hand_panel_draw_options["drawn_indices"] = state.get("drawn_indices", EMPTY_DRAW_ARRAY)
 	_hand_panel_draw_options["hand_count"] = hand_count
@@ -463,7 +460,6 @@ func _draw_controls(surface, state: Dictionary, palette: Dictionary) -> void:
 
 
 func _coin_cost_label(state: Dictionary) -> String:
-	# Keep the cabinet's saved denomination label; disclose its actual wager unit.
 	var coin_value := maxi(1, int(state.get("coin_value", 1)))
 	return "%d CH/COIN" % coin_value if str(state.get("wager_currency", "cash")) == "chips" else "$%d/COIN" % coin_value
 

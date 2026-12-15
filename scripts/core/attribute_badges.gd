@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Read-only translator from content dictionaries to shared attribute badge rows.
 
 const GLYPH_REGISTRY_PATH := "res://data/art/attribute_glyphs.json"
 const VALID_POLARITIES := {
@@ -50,8 +49,6 @@ static func class_badge(kind: String, class_id: String) -> Dictionary:
 	if glyph_id.is_empty():
 		return {}
 	var value_text := _class_value_text(clean_kind, clean_class)
-	# The class value already owns the concrete class name. Keeping it out of the
-	# tooltip source prevents renderers from composing the same phrase twice.
 	var tooltip := _glyph_label(glyph_id)
 	return _badge(glyph_id, value_text, "class", tooltip)
 
@@ -116,9 +113,6 @@ static func for_route(route: Dictionary, route_risk: Dictionary = {}) -> Array:
 	return _filtered_badges(badges)
 
 
-# Keeps the compact world-map legend limited to destination type and the one
-# travel consequence that benefits from a visual cue. Method, distance, cost,
-# and route risk remain explicit text in the location panel.
 static func for_world_map_detail(environment_kind: String, route: Dictionary = {}) -> Array:
 	var badges: Array = []
 	var clean_kind := environment_kind.strip_edges().to_lower()
@@ -162,8 +156,7 @@ static func for_world_map_detail(environment_kind: String, route: Dictionary = {
 
 
 static func for_item(item: Dictionary) -> Array:
-	# Item definitions are only inspected while producing new badge values. Keep
-	# the caller's definition read-only instead of recursively cloning it here.
+	# Item definitions are only inspected while producing new badge values.
 	var source := item
 	var badges: Array = []
 	var item_class := str(source.get("item_class", source.get("class", source.get("item_type", "")))).strip_edges().to_lower()
@@ -361,8 +354,7 @@ static func _item_game_affinity_config() -> Dictionary:
 	var value: Variant = _registry.get("item_game_affinity", {})
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
-	# Private badge builders treat registry data as immutable. Returning the
-	# registry-owned branch avoids several whole-config copies for every item.
+	# Private badge builders treat registry data as immutable.
 	return value as Dictionary
 
 

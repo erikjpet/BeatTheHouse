@@ -45,7 +45,6 @@ static func prepare_wrappers(run: RunState) -> void:
 	var upgrading := run.narrative_flags.has(BOXES)
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
 	for bag: Dictionary in boxes.values(): Paper.refresh_legacy(bag)
-	# Migrate existing instances in place. Vince brings missing formats on his next return.
 	if not upgrading:
 		for series: String in Paper.Series.SETS:
 			for product: String in FORMATS:
@@ -87,7 +86,6 @@ static func _display_value(run: RunState, ticket: Dictionary) -> int:
 	return Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,definition),Trade.Market.elapsed_minutes(run))
 
 
-# With a full case Vince can move one featured copy into a sleeve for a better arrival.
 static func _feature_returned_print(run: RunState, layout: Dictionary, stock: Dictionary, trip: int, animate: bool) -> Array:
 	if layout.glass.has("") or not layout.placing.is_empty(): return []
 	var low_slot := 0

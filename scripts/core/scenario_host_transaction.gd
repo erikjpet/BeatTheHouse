@@ -3,9 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Cross-consumer host boundary for table-game commands. Games author pure deltas;
-# only this host replaces table state, mutates accounts, publishes facts, or
-# advances interruption/travel requests.
 
 const SCHEMA_VERSION := 1
 const FACT_SCHEMA_VERSION := 1
@@ -24,7 +21,6 @@ const MAX_DEPTH := 10
 const MAX_VALUES := 2048
 
 
-# Builds a normalized empty transaction host state from optional persisted ledgers.
 static func initial_state(accounts: Dictionary = {}, table_states: Dictionary = {}, rng_leases: Dictionary = {}) -> Dictionary:
 	var result := normalize_state({
 		"schema_version": SCHEMA_VERSION,
@@ -52,7 +48,6 @@ static func initial_state(accounts: Dictionary = {}, table_states: Dictionary = 
 	return result
 
 
-# Normalizes untrusted persisted host state into the closed transaction schema.
 static func normalize_state(value: Variant) -> Dictionary:
 	var source := _dict(value)
 	return {
@@ -79,7 +74,6 @@ static func normalize_state(value: Variant) -> Dictionary:
 	}
 
 
-# Projects the durable subset of a normalized transaction host state.
 static func persisted_ledger(state_value: Dictionary) -> Dictionary:
 	var state := normalize_state(state_value)
 	for key in ["accounts", "table_states", "trust", "tells", "canonical_snapshot_digest"]:
@@ -87,7 +81,6 @@ static func persisted_ledger(state_value: Dictionary) -> Dictionary:
 	return state
 
 
-# Binds a canonical snapshot and digest to a persisted transaction ledger.
 static func bind_canonical_snapshot(ledger_value: Dictionary, snapshot: Dictionary) -> Dictionary:
 	var combined := ledger_value.duplicate(true)
 	combined["accounts"] = _dict(snapshot.get("accounts", {}))
@@ -100,7 +93,6 @@ static func bind_canonical_snapshot(ledger_value: Dictionary, snapshot: Dictiona
 	return result
 
 
-# Creates the bounded public context shared by game and scenario producers.
 static func public_context(node_id: String, environment_visit_id: String, night_instance_id: String, context_instance_id: String) -> Dictionary:
 	return {
 		"node_id": node_id.strip_edges(),
@@ -110,7 +102,6 @@ static func public_context(node_id: String, environment_visit_id: String, night_
 	}
 
 
-# Prepares the least-authority game context visible to one producer and table.
 static func prepared_game_context(state_value: Dictionary, context: Dictionary, table_id: String, producer_id: String, requested_keys: Array = []) -> Dictionary:
 	var state := normalize_state(state_value)
 	var errors := _validate_context(context)
@@ -142,7 +133,6 @@ static func prepared_game_context(state_value: Dictionary, context: Dictionary, 
 	return {"ok": true, "context": result, "errors": []}
 
 
-# Authors a bounded game fact envelope for deferred host reduction.
 static func game_fact(fact_type: String, producer_id: String, game_id: String, table_id: String, context: Dictionary, producer_receipt: String, scenario_receipt: String, target_boundary: int, payload: Dictionary) -> Dictionary:
 	return {
 		"schema_version": FACT_SCHEMA_VERSION,
@@ -159,7 +149,6 @@ static func game_fact(fact_type: String, producer_id: String, game_id: String, t
 	}
 
 
-# Authors a prepared request whose table and boundary bindings are explicit.
 static func prepared_request(request_id: String, kind: String, table_id: String, context: Dictionary, table_digest: String, target_boundary: int, delivery_serial: int, expires_at_boundary: int, payload: Dictionary) -> Dictionary:
 	return {
 		"schema_version": REQUEST_SCHEMA_VERSION,
@@ -176,7 +165,6 @@ static func prepared_request(request_id: String, kind: String, table_id: String,
 	}
 
 
-# Authors a compare-and-swap game command with its replacement table state.
 static func game_command(producer_id: String, game_id: String, table_id: String, receipt_id: String, context: Dictionary, expected_table_digest: String, replacement_table_state: Dictionary, deltas: Dictionary = {}) -> Dictionary:
 	return {
 		"schema_version": SCHEMA_VERSION,
@@ -276,7 +264,6 @@ static func commit_game_command(state_value: Dictionary, transaction_value: Dict
 	return {"ok": true, "state": next, "replayed": false, "receipt_id": receipt_id, "errors": []}
 
 
-# Flushes queued game facts whose target boundary is now safe.
 static func flush_game_facts(state_value: Dictionary, safe_boundary: int) -> Dictionary:
 	var state := normalize_state(state_value)
 	if safe_boundary < int(state.get("safe_boundary", 0)):
@@ -310,7 +297,6 @@ static func flush_game_facts(state_value: Dictionary, safe_boundary: int) -> Dic
 	return {"ok": true, "state": next, "processed": processed, "errors": []}
 
 
-# Records an idempotent response to a prepared request under protocol CAS.
 static func respond_to_prepared_request(state_value: Dictionary, request_id: String, response: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var fingerprint := state_digest({"kind": "request_response", "request_id": request_id, "response": response})
@@ -339,7 +325,6 @@ static func respond_to_prepared_request(state_value: Dictionary, request_id: Str
 	return {"ok": true, "state": next, "replayed": false, "errors": []}
 
 
-# Applies the bounded economy operations that complete a prepared request.
 static func complete_prepared_request_economy(state_value: Dictionary, request_id: String, account_ops: Array, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var fingerprint := state_digest({"kind": "economic_complete", "request_id": request_id, "account_ops": account_ops})
@@ -367,7 +352,6 @@ static func complete_prepared_request_economy(state_value: Dictionary, request_i
 	return {"ok": true, "state": next, "replayed": false, "errors": []}
 
 
-# Acknowledges a prepared request unwind and restores its replacement table.
 static func acknowledge_prepared_request_unwound(state_value: Dictionary, request_id: String, replacement_table_state: Dictionary, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var fingerprint := state_digest({"kind": "game_unwound", "request_id": request_id, "table": replacement_table_state})
@@ -404,7 +388,6 @@ static func acknowledge_prepared_request_unwound(state_value: Dictionary, reques
 	return {"ok": true, "state": next, "replayed": false, "errors": []}
 
 
-# Applies the runtime side of an accepted prepared request under protocol CAS.
 static func apply_prepared_request_runtime(state_value: Dictionary, request_id: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var fingerprint := state_digest({"kind": "runtime_applied", "request_id": request_id})
@@ -427,7 +410,6 @@ static func apply_prepared_request_runtime(state_value: Dictionary, request_id: 
 	return {"ok": true, "state": next, "replayed": false, "errors": []}
 
 
-# Returns the canonical digest used by host-state compare-and-swap checks.
 static func state_digest(value: Variant) -> String:
 	return JSON.stringify(_canonical_variant(value)).sha256_text()
 

@@ -1,8 +1,8 @@
 class_name SlotBonusRecovery
 extends RefCounted
 
-# Read-only compatibility projection. A repaired view owns only its two changed
-# dictionaries; it never writes a save, advances physics, or consumes an RNG.
+# Read-only compatibility projection. A repaired view owns only its two changed dictionaries; it never
+# writes a save, advances physics, or consumes an RNG.
 const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 
 const PINBALL_BOARDS := {
@@ -37,9 +37,7 @@ static func recovery_required(machine: Dictionary, definition: Dictionary) -> bo
 	if typeof(active_value) != TYPE_DICTIONARY:
 		return false
 	var active: Dictionary = active_value as Dictionary
-	# Visual replay is a transient presentation projection, never an authored
-	# active machine state. Keep contradictory terminal/visual state intact and
-	# noninteractive rather than letting it masquerade as another bonus family.
+	# Visual replay is a transient presentation projection, never an authored active machine state.
 	if bool(active.get("visual_replay", false)) or (bool(active.get("active", false)) and bool(active.get("complete", false))):
 		return true
 	return _incomplete(active) and _admitted_family(machine, active, definition).is_empty()
@@ -57,8 +55,7 @@ static func _admitted_family(machine: Dictionary, active: Dictionary, definition
 	var recorded_family := str(active.get("family", ""))
 	var mode_family := _mode_family(str(active.get("mode", "")))
 	if not recorded_family.is_empty():
-		# Preserve the canonical scalar/save API and per-frame fast path. Strict
-		# tag-loss authority checks below do not redefine an explicit valid tag.
+		# Preserve the canonical scalar/save API and per-frame fast path.
 		if recorded_family != mode_family:
 			return ""
 		if machine.has("type_id") and str(machine["type_id"]) != recorded_family:
@@ -119,12 +116,10 @@ static func _pinball_authority(active: Dictionary) -> bool:
 	if active.has(PinballFeatureScript.DURABLE_RUNTIME_KEY):
 		# A present but invalid capsule cannot silently fall back to fresh physics.
 		return _durable_pinball_authority(active)
-	# Accepted actions erase stale durable capsules while their exact live
-	# runtime remains authoritative. live_status only observes that cache.
+	# Accepted actions erase stale durable capsules while their exact live runtime remains
+	# authoritative. live_status only observes that cache.
 	if bool(PinballFeatureScript.live_status(active).get("runtime_active", false)):
 		return true
-	# Keep the existing cold scalar-progress path for recorded between-launch
-	# state. Missing no-live markers are not evidence of an empty playfield.
 	return typeof(active.get("launch_in_progress", null)) == TYPE_BOOL \
 		and not bool(active["launch_in_progress"]) \
 		and _recorded_integer(active, "active_ball_count", 0) \

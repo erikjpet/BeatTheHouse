@@ -1,8 +1,6 @@
 class_name PullTabsGame
 extends "res://scripts/games/pull_tab_room_game.gd"
 
-# Bar pull-tab module. It owns finite deal state in the current environment and
-# maps the cabinet surface into the shared GameModule/RunState result path.
 
 const SYMBOLS := ["CHERRY", "LEMON", "BELL", "BAR", "7", "CROWN"]
 const TICKET_STACK_VIEW_LIMIT := 9
@@ -96,8 +94,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var file_pile := str(ui_state.get("pull_tab_file_animation_pile", ""))
 	var item_surface := _pull_tab_item_surface_state(machine, run_state)
 	var presentation_time_msec := _pull_tab_presentation_time_msec(ui_state, run_state)
-	# Build each visible receipt once. The old aggregate ripped-tabs field was
-	# unused by the renderer and rebuilt both piles a second time on every click.
+	# Build each visible receipt once.
 	var winner_pile_views := _ticket_pile_view_list(machine, "winner_pile")
 	var loser_pile_views := _ticket_pile_view_list(machine, "loser_pile")
 	var counter_ritual := _pull_tab_counter_ritual(machine, run_state, environment)
@@ -215,12 +212,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	})
 
 
-# Draws the pull-tab merchandise display, active stack, and sorted piles.
 func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	return RendererScript.draw(surface, surface_state)
 
 
-# Both the winners pile and the room counter redeem through this hook.
 func environment_action_command(hook_id: String, action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	if hook_id != REDEEM_HOOK_ID or action_id != REDEEM_ACTION_ID:
 		return {"handled": false}
@@ -230,8 +225,6 @@ func environment_action_command(hook_id: String, action_id: String, run_state: R
 	}
 
 
-# Active item entry point for pull-tab-specific gear. Keep immediate use/toggle
-# behavior here and ticket-purchase effects in _apply_pull_tab_item_purchase_effects.
 func active_item_command(item_id: String, run_state: RunState, environment: Dictionary, _rng: RngStream) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	match item_id:
@@ -338,9 +331,8 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 			and peek_count > 0 \
 			and peek_count <= 4:
 		var remaining_peeks := 4 - peek_count
-		# Keep repeated Peek coaching in one live event. Further Peeks advance that
-		# event in place, so input never leaves old reminders queued behind the current
-		# one. The final Peek retires it before the Heat follow-up is presented.
+		# Further Peeks advance that event in place, so input never leaves old reminders queued behind
+		# the current one. The final Peek retires it before the Heat follow-up is presented.
 		result["tutorial_dialogue_request"] = {
 			"dialogue_id": "tutorial_pal_guidance" if remaining_peeks > 0 else "",
 			"node_id": "gas_peek_again_%d" % remaining_peeks if remaining_peeks > 0 else "",
@@ -392,8 +384,7 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	}
 
 
-# Observe durable tutorial payment without normalizing stock or materializing a
-# missing machine. Compact saves keep player piles in the per-origin record.
+# Observe durable tutorial payment without normalizing stock or materializing a missing machine.
 func tutorial_redemption_completed(run_state: RunState, environment: Dictionary) -> bool:
 	if run_state == null or not run_state.is_tutorial_run() or environment.get("archetype_id", "") != "gas_station_casino":
 		return false
@@ -480,10 +471,8 @@ func _scripted_xray_target_filed(machine: Dictionary) -> bool:
 	return false
 
 
-# Compacted and legacy pull-tab saves can omit the per-ticket convenience flag
-# while retaining the authoritative consumed X-ray target in item_state. Coach
-# progression must follow that canonical identity or the real tutorial can
-# reveal the scripted winner and still strand the File highlight on Peel.
+# Coach progression must follow that canonical identity or the real tutorial can reveal the scripted
+# winner and still strand the File highlight on Peel.
 func _ticket_is_consumed_xray_target(machine: Dictionary, ticket: Dictionary) -> bool:
 	if bool(ticket.get("xray_target_consumed", false)):
 		return true
@@ -557,7 +546,6 @@ func _pull_tab_active_item_result(item_id: String, action_id: String, active: bo
 	return {"handled": true, "environment_changed": true, "result": result, "message": message}
 
 
-# Converts dispenser clicks into UI-local reveal state or shared action results.
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var deals := _deal_array(machine.get("deals", []))
@@ -936,8 +924,6 @@ func _pull_tab_glimmer_machine_fingerprint(machine: Dictionary, environment: Dic
 	return JSON.stringify(public_identity).sha256_text()
 
 
-# Resolves data-authored action buttons through the same finite-deal path used
-# by visible dispenser clicks.
 func resolve(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	return resolve_with_context(action_id, stake, run_state, environment, rng, {})
 
@@ -960,7 +946,6 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 	return maxi(0, int(deal.get("price", stake)))
 
 
-# Resolves the selected row by dispensing one finite-deal ticket.
 func resolve_with_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
 	if action_id == "tab_detector_scan":
 		return _resolve_tab_detector_scan(run_state, environment, rng)
@@ -976,9 +961,6 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	var deal_index := clampi(int(ui_state.get("pull_tab_deal_index", 0)), 0, maxi(0, deals.size() - 1))
 	if deals.is_empty():
 		return _empty_result(action_id, 0, environment, "The pull-tab box is empty.")
-	# Preserve the action-result/test snapshot boundary without cloning every
-	# other deal and sleeve in the machine. Mutated nested fields are replaced by
-	# _draw_ticket_from_deal before this shell is written back.
 	var deal: Dictionary = (deals[deal_index] as Dictionary).duplicate(false)
 	var price := maxi(1, int(deal.get("price", 1)))
 	if run_state.wager_capacity_for_game(get_id(), environment) < price:
@@ -1493,9 +1475,8 @@ func _pull_tab_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", Time.get_ticks_msec())))
 
 
-# Presentation hints use the host's pause-safe real surface clock. Drunk time
-# scaling remains an Auto Open cadence concern and must not stretch 25-35 real
-# active seconds or the bounded visible glimmer.
+# Drunk time scaling remains an Auto Open cadence concern and must not stretch 25-35 real active
+# seconds or the bounded visible glimmer.
 func _pull_tab_glimmer_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
 
@@ -1872,9 +1853,6 @@ func _tab_detector_purchase_heat(machine: Dictionary, ticket: Dictionary, run_st
 	return heat
 
 
-# Centralized hook for ticket-purchase item effects. Future pull-tab items that
-# alter a bought ticket, consume a marked ticket, or add heat should branch here
-# so single-column and master-button purchases stay behaviorally identical.
 func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int, run_state: RunState) -> Dictionary:
 	var tarot_applied := _apply_tarot_if_armed(machine, deal, ticket, deal_index)
 	var xray_consumed := _mark_xray_target_if_consumed(machine, deal_index, ticket)
@@ -2352,7 +2330,6 @@ func _pull_tab_presentation_time_msec(ui_state: Dictionary, run_state: RunState 
 
 func _active_dispense_events(machine: Dictionary, now_msec: int) -> Array:
 	var started_msec := int(machine.get("dispense_started_msec", 0))
-	# A re-entered game or cold Continue may restart the presentation clock.
 	# An old visual receipt must not keep purchased tickets trapped in the tray.
 	if started_msec <= 0 or now_msec < started_msec:
 		return []
@@ -2386,8 +2363,6 @@ func _ticket_pile_view_list(machine: Dictionary, pile_name: String) -> Array:
 		var ticket := _ticket_dict(tickets[ticket_index])
 		if ticket.is_empty():
 			continue
-		# Sorted tickets are rendered as miniature pile receipts. Rebuilding their
-		# full revealed rows and deal prize charts served no visible interaction.
 		var view := ticket.duplicate(true)
 		view["pile"] = pile_name
 		view["stack_index"] = ticket_index
@@ -2410,10 +2385,9 @@ func _ticket_cost_total(tickets: Array) -> int:
 	return total
 
 
-# Peek owns an exact escalating Heat ladder. Generic cheat-pressure bonuses must
-# not silently turn the promised 8/9/10/11 sequence into larger values; room
-# security can still react to the resulting total through its normal pressure
-# outcome without changing the amount shown and charged by Peek itself.
+# Generic cheat-pressure bonuses must not silently turn the promised 8/9/10/11 sequence into larger
+# values; room security can still react to the resulting total through its normal pressure outcome
+# without changing the amount shown and charged by Peek itself.
 func _pull_tab_peek_heat(base_heat: int, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var exact_heat := maxi(0, base_heat)
 	if run_state == null:

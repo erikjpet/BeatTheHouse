@@ -1,8 +1,6 @@
 class_name CageEconomyModel
 extends RefCounted
 
-# Pure math for the Grand Casino cage/ATM. Fixture ids live in environment
-# data and UI controllers; this model owns only balances, limits, and interest.
 const ATM_DEBT_ID := "grand_casino_atm_marker"
 
 const LOAN_INCREMENT := 50

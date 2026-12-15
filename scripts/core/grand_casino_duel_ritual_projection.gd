@@ -1,8 +1,8 @@
 class_name GrandCasinoDuelRitualProjection
 extends RefCounted
 
-# Contract-only presentation projection. This type cannot deal cards, transfer
-# chips, roll detection, publish heat, choose a route, or settle an ending.
+# Contract-only presentation projection. This type cannot deal cards, transfer chips, roll detection,
+# publish heat, choose a route, or settle an ending.
 
 const RITUAL_ID := "grand_casino.showdown_duel"
 const STATE_VERSION := 1
@@ -138,11 +138,8 @@ static func public_projection(duel_state: Dictionary, ritual_state_value: Dictio
 	}
 
 
-# Product-facing adapter for the existing Blackjack duel surface. The adapter
-# accepts only a fingerprint bound to the live, public duel fields and emits a
-# closed, self-verifying projection. It has no settlement, RNG, crew/world, or
-# save authority; private fields are discarded before either fingerprinting or
-# projection.
+# The adapter accepts only a fingerprint bound to the live, public duel fields and emits a closed,
+# self-verifying projection.
 static func sealed_product_projection(duel_state: Dictionary, blackjack_phase: String, authority: Dictionary) -> Dictionary:
 	var public_duel := _public_duel_state(duel_state)
 	if public_duel.is_empty(): return {}

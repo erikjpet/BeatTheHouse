@@ -1,9 +1,7 @@
 class_name CharacterOfferModel
 extends RefCounted
 
-# Optional attributes on existing physical characters. Content owns bindings and
-# effects; RunState owns rolls, claims, time, inventory and money. No game RNG or
-# action boundary is consumed by discovering, reviewing or resolving an offer.
+# Browsing offers consumes no RNG or action boundary. RunState owns claims, time, money, and items.
 const EnvironmentHoursScript := preload("res://scripts/core/environment_hours.gd")
 const RngStreamScript := preload("res://scripts/core/rng_stream.gd")
 const STATE_KEY := "character_offer_cycles"
@@ -18,8 +16,7 @@ static func definitions() -> Array:
 	return _definitions_readonly().duplicate(true)
 
 
-# Optional eligibility can change without a room turn. Bind the lightweight
-# decorated-view cache, while retaining the expensive sealed room catalog.
+# Bind the lightweight decorated-view cache, while retaining the expensive sealed room catalog.
 static func interaction_cache_stamp(run_state: RunState) -> int:
 	if run_state == null:
 		return 0
@@ -47,9 +44,7 @@ static func interaction_cache_stamp(run_state: RunState) -> int:
 	])
 
 
-# Background cabinets patch their own objects without refreshing the room.
-# Only an offer's visible presence requires a new character-card projection;
-# ordinary time/meter movement keeps the same button and its live dispatch.
+# Refresh the character card only when an offer appears or disappears.
 static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, offer_eligibility: Callable = Callable()) -> int:
 	if run_state == null or library == null:
 		return 0
@@ -57,8 +52,8 @@ static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, of
 	var visible: Array = []
 	var visited_hosts := {}
 	var eligibility_results := {}
-	# A newly selected alternative and its visible projection share one route
-	# check, even though binding the decision updates the saved cycle record.
+	# A newly selected alternative and its visible projection share one route check, even though
+	# binding the decision updates the saved cycle record.
 	var cached_eligibility := func(offer: Dictionary) -> bool:
 		var offer_id := str(offer.get("id", ""))
 		if not eligibility_results.has(offer_id):
@@ -144,8 +139,7 @@ static func _character_definitions() -> Dictionary:
 	return characters
 
 
-# Remember failed rolls too. Eligibility changes within a visit never reroll.
-# Each canonical character has one bounded record, including Dot's shared cycle.
+# Eligibility changes within a visit never reroll.
 static func synchronize(run_state: RunState) -> void:
 	if run_state == null or run_state.current_environment.is_empty():
 		return
@@ -198,8 +192,8 @@ static func expire_departure(run_state: RunState) -> void:
 		run_state.narrative_flags[STATE_KEY] = cycles
 
 
-# Host-candidate publication preserves live aliases in narrative_flags. A worker
-# save must own these small nested records even when publication updates aliases.
+# Host-candidate publication preserves live aliases in narrative_flags. A worker save must own these
+# small nested records even when publication updates aliases.
 static func snapshot_flags(flags: Dictionary) -> Dictionary:
 	var result := flags.duplicate(false)
 	if flags.has(STATE_KEY):
@@ -212,9 +206,8 @@ static func _can_view(run_state: RunState, library: ContentLibrary) -> bool:
 			and not bool(run_state.current_environment.get("environment_test", false))
 
 
-# Alternatives share a roll and claim. Bind once to the first eligible content
-# entry, using priority to preserve existing services. Route offers require an
-# authoritative UI route preview before they can consume that daily decision.
+# Alternate offers share one roll and claim. Travel offers consume it only after an authoritative
+# route preview.
 static func _select_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> void:
 	var alternatives: Array = []
 	for offer in _definitions_readonly():
@@ -332,7 +325,6 @@ static func _finish(run_state: RunState, offer: Dictionary, status: String) -> v
 	run_state.narrative_flags[STATE_KEY] = cycles
 
 
-# The ride caller owns one lifecycle transaction spanning claim, wait and travel.
 static func claim(run_state: RunState, library: ContentLibrary, offer_id: String, token: Dictionary) -> Dictionary:
 	var current := view(run_state, library, offer_id)
 	if current.is_empty() or token != _dict(current.get("token", {})):

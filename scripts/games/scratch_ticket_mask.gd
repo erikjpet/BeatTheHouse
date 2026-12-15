@@ -1,8 +1,8 @@
 class_name ScratchTicketMask
 extends RefCounted
 
-# Owns high-resolution scratch-mask creation, interpolated brush mutation,
-# completion tests, reveal-all, and safe compaction after a ticket is settled.
+# Owns high-resolution scratch-mask creation, interpolated brush mutation, completion tests,
+# reveal-all, and safe compaction after a ticket is settled.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -241,9 +241,8 @@ static func reveal_all(ticket: Dictionary) -> void:
 
 
 static func compact_settled(ticket: Dictionary) -> Dictionary:
-	# A filed ticket is a receipt, not a scratch surface. Keeping its 49,152
-	# mask samples makes every later save, travel snapshot, and conversation
-	# pay for presentation data that can never be interacted with again.
+	# Keeping its 49,152 mask samples makes every later save, travel snapshot, and conversation pay
+	# for presentation data that can never be interacted with again.
 	var receipt := ticket.duplicate(false)
 	receipt.erase("latex_mask")
 	receipt.erase("scratch_regions")
@@ -292,7 +291,6 @@ static func _rasterize_region(mask: Array, region: Dictionary, alpha: int) -> in
 	var right: int = ranges[1]
 	var top: int = ranges[2]
 	var bottom: int = ranges[3]
-	# Decode the ellipse once and reuse the squared X distance for each row.
 	var ellipse_x_squared := PackedFloat64Array()
 	var center_y := 0.0
 	var radius_y := 1.0
@@ -337,8 +335,6 @@ static func _clear_region(mask: Array, region: Dictionary) -> void:
 
 static func _apply_linear_progress(mask: Array, region: Dictionary, progress: float) -> void:
 	var ranges := _region_ranges(region)
-	# Migration preserves the old completion percentage exactly (to one mask
-	# sample), including ellipses whose cleared area is not linear in width.
 	var target := clampi(roundi(float(region.get("sample_total", 0)) * progress), 0, int(region.get("sample_total", 0)))
 	var cleared := 0
 	for column in range(int(ranges[0]), int(ranges[1])):
@@ -377,9 +373,8 @@ static func _sample_inside_region(region: Dictionary, column: int, row: int) -> 
 
 
 static func _region_ranges(region: Dictionary) -> Array:
-	# Foil is rasterized from the measured printed well. The mechanic rect is a
-	# bounded inset; using art_rect here lets one mask cell over-cover the edge so
-	# 256x192 quantization cannot leave a visible residue crescent.
+	# The mechanic rect is a bounded inset; using art_rect here lets one mask cell over-cover the edge
+	# so 256x192 quantization cannot leave a visible residue crescent.
 	var values: Array = region.get("art_rect", []) if typeof(region.get("art_rect", [])) == TYPE_ARRAY else [0.0, 0.0, 1.0, 1.0]
 	var left := clampi(ceili(float(values[0]) * MASK_COLUMNS - 0.5), 0, MASK_COLUMNS)
 	var right := clampi(ceili((float(values[0]) + float(values[2])) * MASK_COLUMNS - 0.5), left, MASK_COLUMNS)

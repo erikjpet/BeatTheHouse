@@ -6,7 +6,6 @@ const FIRST := "First Edition"
 const ORIGINAL := "Original"
 const CURRENT := [NORMAL, ALTERNATE, FIRST]
 
-# These names are part of durable binder keys, catalog IDs and market streams.
 const SAVED_NAMES := {NORMAL: "Blue", ALTERNATE: "Copper", FIRST: "Ivory"}
 const LEGACY_NAMES := {"Blue": NORMAL, "Copper": ALTERNATE, "Ivory": FIRST}
 

@@ -1,8 +1,8 @@
 class_name ScratchTicketBackgroundRenderer
 extends RefCounted
 
-# Paints ticket paper, panels, labels, and authored background regions beneath
-# symbols and foil without reading hidden prize authority.
+# Paints ticket paper, panels, labels, and authored background regions beneath symbols and foil
+# without reading hidden prize authority.
 
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
 const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")
@@ -54,7 +54,6 @@ static func plate_paths(type_id: String, edition: String) -> PackedStringArray:
 	return paths
 
 
-# The vendor, the hand and the scratch surface use the same lazy-loaded print plate.
 static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Texture2D:
 	if edition == Edition.ALTERNATE:
 		var alternate_path := ALTERNATE_PLATE % type_id
@@ -95,9 +94,6 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 
 
 static func _draw_crossword_grid(surface, ticket: Dictionary, art_frame: Rect2) -> void:
-	# Keep the authored newspaper illustration and frame, but repaint the puzzle
-	# inset from the same region data used by foil, hit testing, and lettering.
-	# That makes the denser interlocking layout mechanically impossible to drift.
 	var grid := Rect2(
 		art_frame.position + CROSSWORD_GRID_RECT.position * art_frame.size,
 		CROSSWORD_GRID_RECT.size * art_frame.size

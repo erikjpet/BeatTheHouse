@@ -4,17 +4,14 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 
-# Evaluates terminal run states that need both RunState and ContentLibrary context.
 
 
 static func evaluate(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
 	return _evaluate(run_state, library, true)
 
 
-# Foundation only needs the terminal decision at an action boundary. Keep the
-# public diagnostic evaluator above byte-compatible, while avoiding recovery
-# inventory/event/hook scans once a valid wager already proves the run cannot be
-# stranded.
+# Keep the public diagnostic evaluator above byte-compatible, while avoiding recovery
+# inventory/event/hook scans once a valid wager already proves the run cannot be stranded.
 static func evaluate_terminal(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
 	return _evaluate(run_state, library, false)
 
@@ -32,11 +29,8 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		result["reason"] = run_state.run_failure_reason
 		result["message"] = run_state.run_failure_message
 		return result
-	# Environment Library rooms always expose a practice-only Leave interaction.
-	# That exit is intentionally not a world-map route, so the normal stranded
-	# scan cannot discover it from travel_hooks. Treat the stamped practice room
-	# as recoverable before evaluating bankroll, heat, or wager availability; a
-	# placement/debug session must never become a terminal career run.
+	# Treat the stamped practice room as recoverable before evaluating bankroll, heat, or wager
+	# availability; a placement/debug session must never become a terminal career run.
 	if _is_environment_test_session(run_state):
 		result["travel_available"] = true
 		result["recovery_available"] = true
@@ -237,8 +231,6 @@ static func _has_punchline_casino_entry_recovery(run_state: RunState, library: C
 	var economy := JsonCoerceScript._copy_dict(stored_casino.get("economic_profile", casino.get("economic_profile", {})))
 	var floor := maxi(1, int(economy.get("stake_floor", 1)))
 	var ceiling := maxi(0, int(economy.get("stake_ceiling", run_state.bankroll)))
-	# The club has no wagers; its conditioned Side Door choices can still lead
-	# directly to affordable tables, without counting arbitrary layer cycles.
 	for choice_value in event_module.choices(run_state, environment):
 		var choice := JsonCoerceScript._copy_dict(choice_value)
 		var consequences := JsonCoerceScript._copy_dict(choice.get("consequences", {}))

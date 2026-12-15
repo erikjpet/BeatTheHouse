@@ -1,8 +1,6 @@
 class_name ScratchTicketsGame
 extends "res://scripts/games/scratch_ticket_room_game.gd"
 
-# Production Scratch Ticket host: deterministic stock/outcomes, physical vending
-# and tray flow, free-form masks, filing/discard, redemption, and collection.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
@@ -109,8 +107,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
 	if not active_ticket.is_empty():
 		TicketMarket.apply_foil_prize(active_ticket)
-		# Build the high-resolution foil at the presentation boundary. The purchase
-		# transaction fixes every outcome and durable field first, without making
+		# The purchase transaction fixes every outcome and durable field first, without making
 		# settlement latency depend on allocating a 49,152-sample render mask.
 		_ensure_ticket_regions(active_ticket)
 	var stock := _stock_view(machine)
@@ -770,9 +767,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 			ticket["fortune_tier"] = _fortune_tier(ticket)
 		_reserve_penalty_shields(ticket, shield_capacity)
 		purchased_tickets.append(ticket)
-		# Purchased stock belongs to the physical delivery tray until the player
-		# collects it. Outcomes remain fixed here, but no scratch mask is allocated
-		# and no ticket can be played through the moving mechanism.
+		# Purchased stock belongs to the physical delivery tray until the player collects it.
 		tray.append(ticket)
 	slot["remaining"] = maxi(0, int(slot.get("remaining", 0)) - quantity)
 	stock[stock_index] = slot
@@ -843,8 +838,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
 	})
-	# The live active ticket owns the high-resolution mask. Action results are
-	# deep-copied for presentation/history, so return mask-free purchase receipts
+	# Action results are deep-copied for presentation/history, so return mask-free purchase receipts
 	# rather than duplicating 49,152 samples at the purchase boundary.
 	var purchase_receipts: Array = []
 	for purchased_value in purchased_tickets:
@@ -900,10 +894,9 @@ func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, 
 
 
 func _compact_purchase_receipt(ticket: Dictionary) -> Dictionary:
-	# The machine owns the complete fixed outcome. The action result only needs
-	# the durable public identity used by profile/report consumers; carrying the
-	# full mechanic grid made result routing deep-copy large Bingo/Crossword
-	# payloads a second time at the purchase boundary.
+	# The action result only needs the durable public identity used by profile/report consumers;
+	# carrying the full mechanic grid made result routing deep-copy large Bingo/Crossword payloads a
+	# second time at the purchase boundary.
 	var receipt: Dictionary = {}
 	for field_value in RunState.PORTABLE_SCRATCH_RECEIPT_FIELDS:
 		var field := str(field_value)
@@ -1411,7 +1404,6 @@ func _update_feeder_ready(run: RunState, environment: Dictionary, machine: Dicti
 
 
 # Vince uses the normal cabinet motor even before the player first visits Gas Station.
-# On first arrival the room generator takes over this exact stock and any ticket in the lift.
 func advance_unvisited_gas(run: RunState, seconds: float) -> void:
 	if not VendorTerms.needs_unvisited_gas_tick(run):
 		return
@@ -1422,8 +1414,8 @@ func advance_unvisited_gas(run: RunState, seconds: float) -> void:
 	run.narrative_flags[VendorTerms.UNVISITED]=cabinet
 	advance_line(run,room,seconds,false,0)
 
-# Vince only buys loose tickets. When someone queues, count physical copies
-# across bays before starting his next purchase; an in-flight sale is already his.
+# When someone queues, count physical copies across bays before starting his next purchase; an
+# in-flight sale is already his.
 func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
 	var first := -1
 	var available := 0
@@ -1436,8 +1428,6 @@ func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
 	return -1
 
 
-# Cabinet staging reads only currently visible prints and the portable ticket
-# already in play. The normal draw path still owns all art and fallback rules.
 func cabinet_art_paths(run: RunState, environment: Dictionary) -> PackedStringArray:
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	var prints: Array = (machine.get("stock", []) as Array).duplicate()
@@ -1477,8 +1467,8 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 	var queue_changed := false
 	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
-	# Measure the pulse on the same clock as queue Heat. A room refresh can
-	# rebase the canvas clock between a milestone and its first rendered frame.
+	# Measure the pulse on the same clock as queue Heat. A room refresh can rebase the canvas clock
+	# between a milestone and its first rendered frame.
 	if at_cabinet and _queue_heat_pulse_left > 0.0:
 		_queue_heat_pulse_left = maxf(0.0, _queue_heat_pulse_left - delta)
 		queue_changed = _queue_heat_pulse_left == 0.0
@@ -1486,7 +1476,6 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 	if crossed_window:
 		changed = _advance_restock_schedule(run, environment, machine) or changed
 	# Room preparation can commit the same window before the cabinet ticks.
-	# Announce the committed load once, whichever path stocked the shelves.
 	var window := int(machine.get("restock_cursor_absolute_minute", -1))
 	var last_watched := int(machine.get("watched_restock", -1))
 	var saw_window := window > last_watched if last_watched >= 0 else crossed_window or window == run.game_clock_minutes
@@ -1533,7 +1522,6 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 		changed = true
 	if not _vince_first(machine):
 		return _queue_update(run, machine, changed, queue_changed)
-	# Stock is committed at the window. A waiting buyer sees it seated before Vince takes his turn.
 	if at_cabinet and machine.has("restock_started_msec"):
 		var elapsed := now_msec - int(machine.restock_started_msec)
 		if elapsed >= 0 and elapsed < MachineRendererScript.HATCH_MSEC + machine.restock_slots.size() * MachineRendererScript.LOAD_TICKET_MSEC:
@@ -1882,8 +1870,6 @@ func _small_screen_enabled(ui_state: Dictionary) -> bool:
 
 func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
-	# Paid tickets stay in their tray or play area. An earlier surface's lift
-	# receipt must stay settled even when the new clock eventually catches up.
 	return {"scratch_settled_dispense_id": str(machine.get("last_dispense_id", "")),
 		"scratch_settled_restock": int(machine.get("restock_cursor_absolute_minute", -1))}
 
@@ -1903,8 +1889,8 @@ func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) ->
 		return false
 	var started_msec := int(machine.get("dispense_started_msec", 0))
 	var now_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", started_msec)))
-	# Retain the existing Pull Tabs cold-clock fallback for callers without a
-	# restored surface snapshot. An old lift cannot keep paid tickets trapped.
+	# Retain the existing Pull Tabs cold-clock fallback for callers without a restored surface
+	# snapshot.
 	return started_msec > 0 and now_msec >= started_msec
 
 
@@ -1939,8 +1925,6 @@ func _scratch_dispense_events_for_tickets(tickets: Array, stock_index: int) -> A
 
 
 func _scratch_ticket_animation_payload(ticket: Dictionary) -> Dictionary:
-	# The moving paper needs only its public print identity. Keep the fixed prize,
-	# mechanic result, and item hints out of the presentation/audio event stream.
 	var art := {"id":str(ticket.get("id", "")), "display_name":str(ticket.get("display_name", "Ticket"))}
 	for field in ["type_id", "product", "series", "edition", "size_id", "foil"]:
 		if ticket.has(field): art[field] = ticket[field]

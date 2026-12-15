@@ -1,9 +1,8 @@
 class_name RunStateSchema
 extends RefCounted
 
-# One canonical list owns every persisted RunState key. The transform labels
-# document the deliberately non-generic persistence boundaries; RunState
-# supplies their values because those transforms depend on private authority.
+# The transform labels document the deliberately non-generic persistence boundaries; RunState supplies
+# their values because those transforms depend on private authority.
 const FIELDS := [
 	{"key": "seed_text"},
 	{"key": "seed_value", "transform": "exact_integer"},
@@ -81,7 +80,6 @@ const FIELDS := [
 	{"key": "run_spending_score", "transform": "exact_integer"},
 ]
 
-# Historical inputs remain readable without pretending they are current fields.
 const LEGACY_INPUT_KEYS := ["active_streets_run", "pending_bag"]
 
 

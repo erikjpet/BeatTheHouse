@@ -8,9 +8,7 @@ static func canonical_json(value: Variant) -> String:
 	return JSON.stringify(_canonical_json_value(value))
 
 
-# Compact provider evidence is normally already JSON-shaped. The native encoder
-# sorts dictionary keys itself; avoid rebuilding that graph in GDScript first.
-# Preserve the historical coercion for non-string keys and unsupported values.
+# Use the native encoder for JSON-shaped inputs. Other inputs retain the saved canonical coercion.
 static func canonical_json_native(value: Variant) -> String:
 	return PureValueMemo.get_value(&"canonical_json_native", value, canonical_json_native_uncached.bind(value))
 
@@ -68,7 +66,5 @@ static func canonical_fingerprint(value: Variant) -> String:
 
 
 static func canonical_fingerprint_uncached(value: Variant) -> String:
-	# Long run and replay journals are often already JSON-shaped. Use the
-	# same canonical bytes without building a second graph of their entries.
-	# Non-JSON values retain the historical coercion in the encoder fallback.
+	# Fingerprint the same canonical bytes without copying JSON-shaped journals.
 	return canonical_json_native_uncached(value).sha256_text()

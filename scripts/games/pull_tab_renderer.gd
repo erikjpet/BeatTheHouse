@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Draws the cabinet and builds its hit regions from the public surface snapshot.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const MachineSpecScript := preload("res://scripts/games/pull_tab_machine_spec.gd")
@@ -392,8 +391,6 @@ static func _draw_pull_tab_stack_panel(surface, rect: Rect2, surface_state: Dict
 			display_start_index = 1
 	var display_count := maxi(0, stack.size() - display_start_index)
 	var active_ticket: Dictionary = stack[display_start_index] as Dictionary if display_count > 0 else {}
-	# Keep the navigation strip in the safe span between the variable-width X/X
-	# pile counter and the shared native Leave control drawn over this header.
 	var header_button_rects := _pull_tab_stack_header_button_rects(rect)
 	_draw_pull_tab_nav_button(surface, header_button_rects[0], "<", "pull_tab_prev", count > 1 and cursor > 0)
 	_draw_pull_tab_nav_button(surface, header_button_rects[1], ">", "pull_tab_next", count > 1 and cursor < count - 1)

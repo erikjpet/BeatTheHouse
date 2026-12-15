@@ -5,8 +5,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Data and deterministic state rules for explicit, limited-use coordinated plays.
-# Presence and rank remain owned by RunState/CrewRecruitmentModel.
 
 const CONFIG_PATH := "res://data/crew/plays.json"
 const SCHEMA_VERSION := 1

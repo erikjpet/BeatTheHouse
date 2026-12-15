@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Stateless deterministic helpers for slot generation and spin projection.
 
 
 static func weighted_pick(entries: Array, rng: RngStream) -> Dictionary:

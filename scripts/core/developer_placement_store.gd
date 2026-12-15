@@ -1,21 +1,8 @@
 class_name DeveloperPlacementStore
 extends RefCounted
 
-# Durable, non-simulation authoring overrides for environment slot placement.
-#
-# Schema v3 separates coordinates that belong to the room from coordinates that
-# belong to one exact scenario layout:
-#
-# rooms[room_key].slot_positions
-# Shared fixed/event/exit slots and shared runtime-reserve scenario slots.
-# rooms[room_key].scenario_layouts[scenario_id].slot_positions
-# Exact scenario-instance slots for that scenario only.
-# `slot_layers` mirrors those scopes and stores -1 (behind), 0 (standard), or
-# 1 (front). `slot_scales` stores a bounded visual scale for each slot occupant.
-#
-# A completed manual placement pass is explicit. `base_saved` records a saved
-# no-scenario room and `scenario_layouts[scenario_id].saved` records a saved
-# scenario context, including valid layouts that happen to contain zero slots.
+# Shared room edits affect all scenarios. Instance edits affect only the exact scenario. An empty
+# saved layout can still be complete.
 const SCHEMA_VERSION := 3
 const PROJECT_PATH := "res://data/environments/developer_placement_overrides.json"
 const USER_PATH := "user://developer_environment_placements.json"
@@ -54,9 +41,8 @@ static var last_project_load_outcome: Dictionary = {}
 static var last_user_load_outcome: Dictionary = {}
 
 
-# Monotonic in-process revision for consumers that cache effective placement
-# maps. Persisted coordinates are immutable between successful writes/reloads,
-# so callers can cheaply reuse one translated map until this value changes.
+# Persisted coordinates are immutable between successful writes/reloads, so callers can cheaply reuse
+# one translated map until this value changes.
 static func authority_revision() -> int:
 	_ensure_loaded()
 	return _authority_revision
@@ -88,8 +74,7 @@ static func layout_id(environment: Dictionary) -> String:
 	return "%s::%s" % [key, BASE_LAYOUT_ID if scenario_id.is_empty() else scenario_id]
 
 
-# Effective placement authority for the active context. Only the shared room
-# coordinates and the active scenario's exact coordinates are merged.
+# Effective placement authority for the active context.
 static func slot_overrides(environment: Dictionary, field: String = "slot_positions") -> Dictionary:
 	if field not in POSITION_FIELDS:
 		return {}
@@ -113,9 +98,8 @@ static func slot_scale_overrides(environment: Dictionary) -> Dictionary:
 	return result
 
 
-# Captures the complete machine-local room record before one placement edit.
-# Restoring the room as a unit also restores completion shadows exactly, which a
-# coordinate-only undo cannot do after shared geometry invalidates scenarios.
+# Restoring the room as a unit also restores completion shadows exactly, which a coordinate-only undo
+# cannot do after shared geometry invalidates scenarios.
 static func capture_user_room_state(environment: Dictionary) -> Dictionary:
 	_ensure_loaded()
 	var key := room_key(environment)
@@ -175,8 +159,8 @@ static func save_slot_scale(environment: Dictionary, slot_id: String, scale: flo
 	return _save_slot_attribute(environment, slot_id, SLOT_SCALE_FIELD, normalized_scale)
 
 
-# Draw layer and object scale are independent per-slot presentation fields
-# with identical shared/scenario scoping, completion invalidation and rollback.
+# Draw layer and object scale are independent per-slot presentation fields with identical
+# shared/scenario scoping, completion invalidation and rollback.
 static func _save_slot_attribute(environment: Dictionary, slot_id: String, field: String, value: Variant) -> Dictionary:
 	var is_layer := field == SLOT_LAYER_FIELD
 	var key := room_key(environment)
@@ -239,8 +223,8 @@ static func _slot_attribute_changed(is_layer: bool, previous: Variant, value: Va
 	return not is_equal_approx(1.0 if previous == null else float(previous), float(value))
 
 
-# Single-slot edits remain available for drag locking. They mark the affected
-# context as needing an explicit Save Layout press.
+# Single-slot edits remain available for drag locking. They mark the affected context as needing an
+# explicit Save Layout press.
 static func save_position(
 	environment: Dictionary,
 	field: String,
@@ -398,11 +382,8 @@ static func clear_position(environment: Dictionary, field: String, object_id: St
 	}
 
 
-# Saves the complete visible slot snapshot for one manual-placement context.
-# Shared slot coordinates replace the room snapshot. Scenario coordinates replace
-# only the active scenario snapshot. Unknown legacy/non-slot identities are
-# rejected so they cannot leak into placement authority or make an incomplete
-# manual pass look complete.
+# Unknown legacy/non-slot identities are rejected so they cannot leak into placement authority or make
+# an incomplete manual pass look complete.
 static func save_layout(
 	environment: Dictionary,
 	full_positions: Dictionary,
@@ -527,10 +508,6 @@ static func layout_saved(environment: Dictionary, scenario_id: String = "") -> b
 	return bool(project_layout.get("saved", false))
 
 
-# Shared fixed/event/exit/reserve geometry participates in every layout for a
-# room. Moving or resetting any shared slot therefore invalidates every
-# previously reviewed context whose composition may have changed, not only the
-# base marker. Unsaved contexts remain absent instead of creating noisy rows.
 static func _invalidate_shared_layout_completion(key: String, room: Dictionary) -> Dictionary:
 	var result := room.duplicate(true)
 	result["base_saved"] = false
@@ -562,11 +539,10 @@ static func _invalidate_shared_layout_completion(key: String, room: Dictionary) 
 	return result
 
 
-# Reconcile completion markers after coordinates are saved or reset. This is
-# geometry-based rather than presence-based: complete local snapshots may
-# legitimately retain many project-identical rows. A true local marker remains
-# valid only while its complete snapshot is still present; otherwise committed
-# project authority is restored, or the locally changed layout becomes false.
+# Reconcile completion markers after coordinates are saved or reset. This is geometry-based rather
+# than presence-based: complete local snapshots may legitimately retain many project-identical rows. A
+# true local marker remains valid only while its complete snapshot is still present; otherwise
+# committed project authority is restored, or the locally changed layout becomes false.
 static func _reconcile_project_completion_shadows(
 	key: String,
 	room: Dictionary,
@@ -679,11 +655,8 @@ static func promote_user_overrides() -> Dictionary:
 	var local_clear_error := OK
 	if save_error == OK:
 		_project_rooms = merged
-		# A successful promotion makes the project copy the sole authority. Leaving
-		# the same coordinates in user:// lets that stale snapshot silently mask
-		# later project edits on the authoring machine while packaged/Web builds use
-		# the updated project file. Keep a failed promotion recoverable, but consume
-		# the local overlay after the project write has durably succeeded.
+		# Leaving the same coordinates in user:// lets that stale snapshot silently mask later project
+		# edits on the authoring machine while packaged/Web builds use the updated project file.
 		local_clear_error = _write_payload(user_path(), {})
 		if local_clear_error == OK:
 			_user_rooms = {}
@@ -775,9 +748,6 @@ static func coverage_snapshot() -> Dictionary:
 	}
 
 
-# Interleave each base room with its exact scenarios. This keeps a 75-layout
-# owner pass moving through one environment at a time instead of jumping from
-# all base rooms to an unrelated alphabetic scenario list.
 static func _manual_pass_layout_order() -> Array:
 	var result: Array = []
 	for base_layout_value in _expected_base_layout_ids:
@@ -794,9 +764,8 @@ static func _manual_pass_layout_order() -> Array:
 
 static func export_user_overrides() -> Dictionary:
 	_ensure_loaded()
-	# The handoff must be self-contained. Export the effective reviewed authority,
-	# not only machine-local differences whose completion flags may be inherited
-	# from a committed baseline that the recipient cannot reconstruct.
+	# Export the effective reviewed authority, not only machine-local differences whose completion
+	# flags may be inherited from a committed baseline that the recipient cannot reconstruct.
 	var local_rooms := _exportable_user_rooms()
 	var exported_rooms := _exportable_effective_rooms()
 	var coverage := coverage_snapshot()
@@ -899,13 +868,8 @@ static func _read_rooms(path: String) -> Dictionary:
 		func(payload: Dictionary) -> bool: return _placement_payload_valid(payload)
 	)
 	if not bool(result.get("ok", false)) or str(result.get("outcome", "")) != "loaded-primary":
-		# A placement catalog can legitimately gain or retire slots between
-		# authoring sessions. Do not turn that expected catalog drift into an
-		# all-or-nothing loss of the user's still-valid coordinates. The strict
-		# validator remains the write boundary; this read-only recovery path drops
-		# identities that no longer exist and clears completion markers when a new
-		# required identity is missing. Prefer a recoverable primary to an older
-		# strictly-valid backup so catalog changes cannot silently roll back edits.
+		# Prefer a recoverable primary to an older strictly-valid backup so catalog changes cannot
+		# silently roll back edits.
 		var raw_result := DurableStoreScript.read_json(path)
 		if bool(raw_result.get("ok", false)) \
 				and str(raw_result.get("outcome", "")) == "loaded-primary":
@@ -1033,8 +997,8 @@ static func _placement_payload_valid(payload: Dictionary) -> bool:
 		if raw_room_key != room_key_value_clean or room_key_value_clean.is_empty() or not _surface_map_ids.has(room_key_value_clean):
 			return false
 		if not _expected_base_layout_ids.has("%s::%s" % [room_key_value_clean, BASE_LAYOUT_ID]):
-			# Source-only placement templates are not authorable runtime rooms and
-			# must never enter a promoted/exported owner report.
+			# Source-only placement templates are not authorable runtime rooms and must never enter a
+			# promoted/exported owner report.
 			return false
 		var room_value: Variant = _dict(payload.get("rooms", {})).get(room_key_value)
 		if typeof(room_value) != TYPE_DICTIONARY or not _room_payload_valid(room_value as Dictionary, room_key_value_clean):
@@ -1096,8 +1060,7 @@ static func _slot_field_valid(value: Variant, key: String, scenario_id: String, 
 	return true
 
 
-# Canonical stored value for one per-slot field, or null when the value is not
-# valid for that field. Load validation, catalog recovery, and export share it.
+# Canonical stored value for one per-slot field, or null when the value is not valid for that field.
 static func _normalized_slot_value(field: String, value: Variant) -> Variant:
 	if field == SLOT_LAYER_FIELD:
 		if not _numeric(value) \
@@ -1224,8 +1187,7 @@ static func _ensure_catalog() -> void:
 				exact_ids[slot_id] = true
 		_scenario_slot_ids_by_layout[exact_layout_id] = exact_ids
 	_expected_scenario_layout_ids.sort()
-	# Maps without catalog scenarios have one base authoring context. Their
-	# scenario-family capacity is shared room authority in that sole context.
+	# Maps without catalog scenarios have one base authoring context.
 	for map_id_value in _surface_map_ids.keys():
 		var map_id := str(map_id_value)
 		if _dict(_catalog_scenario_ids_by_room.get(map_id, {})).is_empty():
@@ -1283,8 +1245,6 @@ static func _merged_effective_rooms() -> Dictionary:
 	return merged
 
 
-# Overlays every authored per-slot field onto an owned room or scenario layout
-# record, dropping fields that end up empty.
 static func _merge_slot_fields(target: Dictionary, authored: Dictionary) -> void:
 	for field in SLOT_FIELDS:
 		var values := _dict(target.get(field, {})).duplicate(true)

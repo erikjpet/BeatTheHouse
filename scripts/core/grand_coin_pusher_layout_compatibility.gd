@@ -1,8 +1,7 @@
 extends RefCounted
 
-# Existing rooms keep their selected machines and immutable scenario inventory.
-# Resolve the authored pre-pusher map for those rooms rather than replacing a
-# paid ticket machine or rewriting a saved manifest/semantic proof.
+# Resolve the authored pre-pusher map for those rooms rather than replacing a paid ticket machine or
+# rewriting a saved manifest/semantic proof.
 const MAIN := "grand_main_before_coin_pusher"
 const HIGH_LIMIT := "grand_high_limit_before_coin_pusher"
 
@@ -43,8 +42,6 @@ static func surface_map(current: Dictionary, profile: String) -> Dictionary:
 		return current
 	var result := current.duplicate(true)
 	if profile == MAIN:
-		# This is the exact inverse of the 0.6.1 Main cabinet replacement.
-		# Preserve authored mapping order as well as values.
 		for field in ["class_overrides", "fixed_object_slot_ids", "object_family_ids"]:
 			result[field] = _renamed_key(result.get(field, {}), "game:coin_pusher", "game:pull_tabs")
 		for slot in result.get("fixed_slots", []):
@@ -52,8 +49,6 @@ static func surface_map(current: Dictionary, profile: String) -> Dictionary:
 				slot["physical_role"] = "Pull Tabs machine"
 				slot["occupant_ids"] = ["game:pull_tabs"]
 	else:
-		# High Limit formerly had only its four tables. The new cabinet and its
-		# four policy entries are the complete map delta for that room.
 		for field in ["class_overrides", "fixed_object_slot_ids", "object_family_ids"]:
 			var mapping: Dictionary = result.get(field, {})
 			mapping.erase("game:coin_pusher")

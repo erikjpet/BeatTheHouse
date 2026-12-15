@@ -4,7 +4,6 @@ extends RefCounted
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Builds and serializes one generated venue.
 
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
@@ -40,10 +39,9 @@ var layout: Dictionary = {}
 var object_manifest: Dictionary = {}
 var object_manifest_digest: String = ""
 var object_manifest_revision: int = 0
-# Selected runtime-owned room objects are part of the active environment's
-# saveable projection. They are removed from inactive rooms by RunState, but an
-# EnvironmentInstance round trip must retain them so its sealed manifest and
-# layout can be validated without silently dropping live occupants.
+# Selected runtime-owned room objects are part of the active environment's saveable projection. They
+# are removed from inactive rooms by RunState, but an EnvironmentInstance round trip must retain them
+# so its sealed manifest and layout can be validated without silently dropping live occupants.
 var runtime_object_manifest_entries: Array = []
 var security_profile: Dictionary = {}
 var music_profile: Dictionary = {}
@@ -120,9 +118,8 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 		return await _from_layered_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario, frame_boundary)
 	if library != null:
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
-	# Sequence definitions also publish their own schema_version. Runtime scenario
-	# state is identified by its progress fields; treating every versioned
-	# definition as state discards its legacy mutations before room generation.
+	# Runtime scenario state is identified by its progress fields; treating every versioned definition
+	# as state discards its legacy mutations before room generation.
 	var selected_is_state := selected_scenario.has("phase_index") or selected_scenario.has("phase_action_counter")
 	var selected_state := ScenarioEngineScript.normalize_state(selected_scenario) if selected_is_state else ScenarioEngineScript.initial_state(selected_scenario)
 	if not selected_state.is_empty():
@@ -132,8 +129,7 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	environment.tier = int(archetype.get("tier", 1))
 	environment.kind = archetype.get("kind", "unknown")
 	environment.archetype_id = archetype.get("id", "unknown")
-	# Legacy travel still needs a stable physical-node identity. World-map
-	# generation replaces this with the concrete node id before installation.
+	# Legacy travel still needs a stable physical-node identity.
 	environment.world_node_id = environment.archetype_id
 	environment.id = "%s_%03d" % [environment.archetype_id, p_depth + 1]
 	environment.display_name = _build_name(archetype, rng)
@@ -174,11 +170,10 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	environment.travel_hooks = JsonCoerceScript._copy_array(archetype.get("travel_hooks", []))
 	environment.next_archetypes = JsonCoerceScript._copy_array(archetype.get("next_archetypes", []))
 	environment.object_fixtures = JsonCoerceScript._copy_array(archetype.get("object_fixtures", []))
-	# Semantic zones are authored base-room authority. Keep them on every room so
-	# a world sequence mounted after generation can prove its physical zone.
+	# Keep them on every room so a world sequence mounted after generation can prove its physical
+	# zone.
 	environment.semantic_zones = JsonCoerceScript._copy_dict(archetype.get("semantic_zones", {}))
-	# Expanded anchors and actors belong to an installed room sequence. Keep
-	# legacy no-sequence room snapshots compact unless that catalog is active.
+	# Keep legacy no-sequence room snapshots compact unless that catalog is active.
 	if not selected_state.is_empty():
 		environment.semantic_anchors = JsonCoerceScript._copy_dict(archetype.get("semantic_anchors", {}))
 		environment.semantic_actors = JsonCoerceScript._copy_array(archetype.get("semantic_actors", []))
@@ -198,9 +193,9 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	if not selected_state.is_empty():
 		environment.scenario_state = selected_state
 		var scenario_environment := environment.to_dict()
-		# Layer metadata is finalized by _apply_layer_metadata after flat generation,
-		# but scenario attachment must know the physical floor before it decides
-		# whether to install room-local mutations and sequence visuals.
+		# Layer metadata is finalized by _apply_layer_metadata after flat generation, but scenario
+		# attachment must know the physical floor before it decides whether to install room-local
+		# mutations and sequence visuals.
 		if archetype.has("current_layer_id"):
 			scenario_environment["current_layer_id"] = str(archetype.get("current_layer_id", "")).strip_edges()
 		ScenarioEngineScript.attach_to_environment(scenario_environment, selected_state, selected_scenario)
@@ -209,13 +204,9 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 			await frame_boundary
 		environment = from_dict(scenario_environment)
 	var finalized_environment_data := environment.to_dict()
-	# Renderer snapshots are deliberately non-durable, so from_dict strips the
-	# fresh attachment snapshot. Reinsert that trusted construction-only authority
-	# for the final library-backed manifest/layout pass. The manifest produced by
-	# that internal from_dict pass is likewise only a libraryless provisional
-	# projection; remove it so refreshed catalog hints and the trusted snapshot are
-	# sealed together as one fresh authority. Neither transient input is copied
-	# back onto the saveable EnvironmentInstance below.
+	# The manifest produced by that internal from_dict pass is likewise only a libraryless provisional
+	# projection; remove it so refreshed catalog hints and the trusted snapshot are sealed together as
+	# one fresh authority.
 	if not selected_state.is_empty():
 		finalized_environment_data.erase("object_manifest")
 		finalized_environment_data.erase("object_manifest_digest")
@@ -231,9 +222,8 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	return environment
 
 
-# Generates the exact fields shown by a travel scout while preserving the RNG
-# sequence used by full room generation. Presentation layout, events, semantic
-# inventories, and machine state are intentionally outside this projection.
+# Generates the exact fields shown by a travel scout while preserving the RNG sequence used by full
+# room generation.
 static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary = null, challenge_config: Dictionary = {}, selected_scenario: Dictionary = {}) -> Dictionary:
 	if _is_layered_archetype(archetype):
 		var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
@@ -249,9 +239,9 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 		var primary_id := str(archetype.get("compatibility_primary_layer_id", default_id)).strip_edges()
 		if not layer_ids.has(primary_id):
 			primary_id = default_id
-		# Full generation forks every non-primary floor before generating the
-		# primary one. A scout only renders the configured active floor, so select
-		# that same stream without materializing the other layer states.
+		# Full generation forks every non-primary floor before generating the primary one. A scout
+		# only renders the configured active floor, so select that same stream without materializing
+		# the other layer states.
 		var layer_rng := rng if default_id == primary_id else rng.fork("environment_layer:%s:%s" % [str(archetype.get("id", "")), default_id])
 		return travel_preview_from_archetype(_archetype_for_layer(archetype, default_id), p_depth, layer_rng, library, challenge_config, selected_scenario)
 	if library != null:
@@ -266,14 +256,10 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 	environment.kind = str(archetype.get("kind", "unknown"))
 	environment.archetype_id = str(archetype.get("id", "unknown"))
 	environment.id = "%s_%03d" % [environment.archetype_id, p_depth + 1]
-	# Name and generated music precede games/offers on the authoritative stream.
-	# Compute them even though the route card does not render either value.
 	_build_name(archetype, rng)
 	_generated_music_profile(archetype, environment, rng)
 	var game_ids := _pick_room_games(archetype, library, challenge_config, rng)
-	# attach_to_environment materializes a scenario's exclusive game after base
-	# selection. Mirror that one player-visible delta without constructing the
-	# complete semantic environment.
+	# Attach_to_environment materializes a scenario's exclusive game after base selection.
 	var exclusive_opportunity := JsonCoerceScript._copy_dict(archetype.get("scenario_exclusive_opportunity", {}))
 	var exclusive_game_id := str(exclusive_opportunity.get("game_id", "")).strip_edges()
 	if not exclusive_game_id.is_empty() and not game_ids.has(exclusive_game_id):
@@ -301,7 +287,6 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 	}
 
 
-# Restores a generated environment from saveable data.
 static func from_dict(data: Dictionary) -> EnvironmentInstance:
 	var environment := EnvironmentInstance.new()
 	environment.id = str(data.get("id", ""))
@@ -529,8 +514,7 @@ static func _durable_layer_states(value: Variant) -> Dictionary:
 	var result: Dictionary = {}
 	for layer_id_value in JsonCoerceScript._copy_dict(value).keys():
 		var body := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(value).get(layer_id_value, {})).duplicate(true)
-		# Base/live producer context belongs to the ephemeral proof. The separately
-		# named sealed context is durable rebuild authority and remains in layer state.
+		# Base/live producer context belongs to the ephemeral proof.
 		for key in ["scenario_semantic_ready", "scenario_semantic_inventory", "scenario_semantic_action_digest", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_event_choices", "scenario_sequence_projection", "scenario_sequence_lifecycle_errors", "scenario_live_producer_projection"]: body.erase(key)
 		if body.has(CrewWorldSequenceAdapterScript.CONTAINER_KEY):
 			var world_instances := CrewWorldSequenceAdapterScript.durable_container(body.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {}))
@@ -548,8 +532,8 @@ static func _durable_layer_states(value: Variant) -> Dictionary:
 	return result
 
 
-# Generates every layer from independent deterministic data while exposing the
-# active layer through the unchanged flat environment contract.
+# Generates every layer from independent deterministic data while exposing the active layer through
+# the unchanged flat environment contract.
 static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal) -> EnvironmentInstance:
 	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
 	var ids := JsonCoerceScript._string_array(layers.keys())
@@ -651,29 +635,25 @@ static func _is_layered_archetype(archetype: Dictionary) -> bool:
 	return not JsonCoerceScript._copy_dict(archetype.get("layers", {})).is_empty()
 
 
-# Ensures a generated environment owns stable object placement keyed by object id.
 static func ensure_generated_layout(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
 	return ensure_generated_layout_in_steps.call(environment_data, library, placement_context)
 
 
 static func ensure_generated_layout_in_steps(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
-	# The physical inventory is sealed before geometry so every binder and caller
-	# sees the same zero-RNG source of truth. Dictionary arguments are shared in
-	# GDScript, so this also refreshes the caller's durable manifest envelope.
+	# The physical inventory is sealed before geometry so every binder and caller sees the same
+	# zero-RNG source of truth.
 	reconcile_object_manifest(environment_data, library, placement_context)
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
-	# Town/scenario modifiers can add catalog objects after the EnvironmentInstance
-	# was first built. reconcile_object_manifest refreshed and persisted those
-	# hints above, so do not rebuild the full catalog projection a second time.
+	# Town/scenario modifiers can add catalog objects after the EnvironmentInstance was first built.
+	# reconcile_object_manifest refreshed and persisted those hints above, so do not rebuild the full
+	# catalog projection a second time.
 	var placement_environment := environment_data.duplicate(false)
 	placement_environment["layout"] = layout
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(placement_environment)
-	# Keep the exact-layout action attachment authority in the durable generated
-	# layout as well as the shipping surface map. Scenario actions that borrow a
-	# tangible host need this receipt when their sequence reaches aftermath and
-	# that host is removed from the room.
+	# Keep the exact-layout action attachment authority in the durable generated layout as well as the
+	# shipping surface map.
 	var action_host_ids := JsonCoerceScript._copy_dict(surface_map.get("scenario_instance_action_host_ids", {}))
 	if action_host_ids.is_empty():
 		layout.erase("scenario_instance_action_host_ids")
@@ -696,9 +676,8 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 	var room_slot_occupancy: Dictionary = {}
 	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy, validation_context)
 	if not bool(binding_result.get("ok", false)):
-		# Family/schema/capacity failures are not valid partial rooms. Preserve the
-		# diagnostics, but clear every derived binding and leave the version unset
-		# so a corrected authority is rebuilt on the next reconciliation.
+		# Preserve the diagnostics, but clear every derived binding and leave the version unset so a
+		# corrected authority is rebuilt on the next reconciliation.
 		layout["object_rects"] = {}
 		layout["slot_bindings"] = {}
 		layout["slot_overflow_ids"] = []
@@ -716,8 +695,8 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 	layout["slot_schema_version"] = int(binding_result.get("slot_schema_version", 0))
 	layout["slot_map_digest"] = str(binding_result.get("slot_map_digest", ""))
 	layout["slot_binding_digest"] = str(binding_result.get("binding_digest", ""))
-	# Legacy recovery diagnostics are removed deliberately. Overflow is a normal,
-	# first-class presentation mode and is never an emergency placement fallback.
+	# Overflow is a normal, first-class presentation mode and is never an emergency placement
+	# fallback.
 	layout.erase("placement_classes")
 	layout.erase("placement_surfaces")
 	layout.erase("placement_errors")
@@ -733,17 +712,14 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 
 
 # Returns the exact scenario action-to-physical-host authority for this room.
-# This is deliberately exposed through EnvironmentInstance so RunState does not
-# need to introduce another direct placement preload into its dependency graph.
 static func scenario_action_host_ids(environment_data: Dictionary) -> Dictionary:
 	return JsonCoerceScript._copy_dict(
 		EnvironmentPlacementScript.surface_map(environment_data).get("scenario_instance_action_host_ids", {})
 	)
 
 
-# Reconciles the versioned physical-object manifest in place and returns it.
-# Selection has already happened by this boundary; this projection consumes no
-# RNG and leaves gameplay arrays untouched.
+# Selection has already happened by this boundary; this projection consumes no RNG and leaves gameplay
+# arrays untouched.
 static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
 	var working := environment_data.duplicate(false)
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
@@ -751,9 +727,8 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 		var refreshed_hints := _base_placement_hints(environment_data, library)
 		if not refreshed_hints.is_empty():
 			layout["object_placement_hints"] = refreshed_hints
-			# The manifest source seal below includes the placement class derived
-			# from these hints. Keep that exact input on the durable environment so
-			# later libraryless validation cannot recompute against stale hints.
+			# Keep that exact input on the durable environment so later libraryless validation cannot
+			# recompute against stale hints.
 			environment_data["layout"] = layout.duplicate(true)
 	working["layout"] = layout
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(working)
@@ -788,14 +763,13 @@ static func object_manifest_errors(environment_data: Dictionary, placement_conte
 	return errors
 
 
-# Ticket games may never finish installation without a physical cash-out host.
-# Initial layout passes precede machine creation; enforce this once the module
-# has installed its state, including when validating a saved room on Continue.
+# Initial layout passes precede machine creation; enforce this once the module has installed its
+# state, including when validating a saved room on Continue.
 static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> Array:
 	var errors: Array = []
 	var hooks := {"pull_tabs": "ticket_redeemer", "scratch_tickets": "scratch_ticket_clerk"}
-	# Membership consumes only hooks/presence. Read opaque paid-machine buffers
-	# in place; copying their complete ledgers here repeats on every room proof.
+	# Read opaque paid-machine buffers in place; copying their complete ledgers here repeats on every
+	# room proof.
 	var states: Dictionary = environment_data.get("game_states", {}) if typeof(environment_data.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var rows: Array
 	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
@@ -820,9 +794,8 @@ static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> A
 
 static func active_object_manifest_rows(environment_data: Dictionary, family: String = "") -> Array:
 	var rows := EnvironmentObjectManifestScript.active_rows(environment_data.get("object_manifest", {}), family)
-	# Manifest metadata is the durable home for attachment authority, while the
-	# binder consumes a flat runtime record. Restore this one routing field on the
-	# transient projection so hosted actions remain nonphysical after reconcile.
+	# Manifest metadata is the durable home for attachment authority, while the binder consumes a flat
+	# runtime record.
 	for row_value in rows:
 		if typeof(row_value) != TYPE_DICTIONARY:
 			continue
@@ -836,9 +809,8 @@ static func active_object_manifest_rows(environment_data: Dictionary, family: St
 static func _physical_manifest_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
 	var result: Array = []
 	var class_overrides := JsonCoerceScript._copy_dict(surface_map.get("class_overrides", {}))
-	# Exact scenario actions borrow an already-authored tangible host. Apply that
-	# authority at the shared manifest boundary so event and service actions follow
-	# the same generation path and can never acquire a second room slot.
+	# Apply that authority at the shared manifest boundary so event and service actions follow the
+	# same generation path and can never acquire a second room slot.
 	var action_host_ids := JsonCoerceScript._copy_dict(surface_map.get("scenario_instance_action_host_ids", {}))
 	for entry_value in _active_object_layout_entries(environment_data, surface_map):
 		if typeof(entry_value) != TYPE_DICTIONARY:
@@ -849,18 +821,15 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 			continue
 		var exact_host_id := str(action_host_ids.get(object_id, "")).strip_edges()
 		if not exact_host_id.is_empty() and exact_host_id != object_id:
-			# Hosted actions are interaction authority, not room occupants. Their
-			# exact source is injected when interaction records are composed; keeping
-			# them out of the physical manifest makes slotlessness structural.
+			# Hosted actions are interaction authority, not room occupants. Their exact source is
+			# injected when interaction records are composed; keeping them out of the physical
+			# manifest makes slotlessness structural.
 			continue
 		var object_type := str(entry.get("object_type", ""))
 		var actual_exit := object_type == "travel" or object_id.begins_with("travel:") \
 				or object_type == "environment_layer" and object_id != "environment_layer:ambient"
 		var requires_room_slot := EnvironmentSlotBinderScript.base_record_requires_room_slot(entry)
-		# Identity-local family declarations are themselves physical-presence
-		# authority. Category mappings describe capacity only: leave category-only
-		# physical rows unstamped so manifest provenance can still distinguish a
-		# scenario mutation from an ordinary fixed/event object before binding.
+		# Identity-local family declarations are themselves physical-presence authority.
 		var explicit_family := EnvironmentSlotBinderScript.authored_entry_slot_family(
 			surface_map,
 			entry,
@@ -890,10 +859,8 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 
 
 static func _manifest_shop_item_order(environment_data: Dictionary, object_id: String) -> int:
-	# Home item offers represent belongings/pickups placed on ordinary household
-	# surfaces. Keep manifest classification identical to the slot binder: a home
-	# never turns those rows into shop merchandise merely because they share the
-	# durable item_offers collection.
+	# Keep manifest classification identical to the slot binder: a home never turns those rows into
+	# shop merchandise merely because they share the durable item_offers collection.
 	if str(environment_data.get("kind", "")) == "home":
 		return -1
 	if object_id.begins_with("item:"):
@@ -945,7 +912,6 @@ static func _build_name(archetype: Dictionary, rng: RngStream) -> String:
 	return "%s %s" % [rng.pick(prefixes, "Unnamed"), rng.pick(nouns, "Room")]
 
 
-# Adds rare route hooks with deterministic per-instance odds.
 static func _append_rare_archetypes(target: Array, archetype: Dictionary, rng: RngStream) -> void:
 	var rare_ids := JsonCoerceScript._string_array(archetype.get("rare_next_archetypes", []))
 	if rare_ids.is_empty():
@@ -958,7 +924,6 @@ static func _append_rare_archetypes(target: Array, archetype: Dictionary, rng: R
 			target.append(archetype_id)
 
 
-# Generates one saved composition profile for venues that request unique music.
 static func _generated_music_profile(archetype: Dictionary, environment: EnvironmentInstance, rng: RngStream) -> Dictionary:
 	var profile := JsonCoerceScript._copy_dict(archetype.get("music_profile", {}))
 	if str(profile.get("procedural_variant", "")) != "jazz_club":
@@ -1026,8 +991,7 @@ static func _simulation_visual_context(archetype: Dictionary, p_art_key: String)
 
 # Builds the per-instance room layout variant without randomizing spatial data.
 static func _generated_layout_variant(archetype: Dictionary, _rng: RngStream) -> Dictionary:
-	# Spatial composition is authored data. Run RNG may select content, but may
-	# never permute the slots to which that content binds.
+	# Run RNG may select content, but may never permute the slots to which that content binds.
 	return JsonCoerceScript._copy_dict(archetype.get("layout", {}))
 
 
@@ -1132,7 +1096,6 @@ static func _pick_lenders(archetype: Dictionary, rng: RngStream) -> Array:
 	return rng.shuffled(selected)
 
 
-# Picks event ids that match the environment scopes.
 static func _pick_events(archetype: Dictionary, rng: RngStream, library: ContentLibrary) -> Array:
 	var definitions: Array = [] if library == null else library.events
 	return EnvironmentEventResolverScript.select_ids(archetype, definitions, rng)
@@ -1177,8 +1140,6 @@ static func _event_placement_hints(event_ids: Array, library: ContentLibrary, en
 		return result
 	var surfaces := EnvironmentPlacementScript.surface_map(environment_data)
 	var has_counters := not JsonCoerceScript._copy_array(surfaces.get("counters", [])).is_empty()
-	# Background stools are not bindable event slots. Only infer a seated
-	# patron where the authored event inventory can actually place one.
 	var has_event_seats := JsonCoerceScript._copy_array(surfaces.get("event_slots", [])).any(
 		func(slot: Dictionary) -> bool: return str(slot.get("footprint_class", "")) == "seated_person"
 	)
@@ -1213,7 +1174,6 @@ static func _event_placement_hints(event_ids: Array, library: ContentLibrary, en
 	return result
 
 
-# Picks a fixed or ranged number of unique ids from a pool.
 static func _pick_ids(pool: Array, requested_count: Variant, rng: RngStream) -> Array:
 	var count := _count(requested_count, rng)
 	return rng.pick_many(pool, max(0, count))
@@ -1246,7 +1206,6 @@ static func _pick_ids_with_required(pool: Array, requested_count: Variant, requi
 	return result
 
 
-# Resolves a fixed count or random count range.
 static func _count(requested_count: Variant, rng: RngStream) -> int:
 	if typeof(requested_count) == TYPE_ARRAY:
 		var range_values: Array = requested_count
@@ -1255,7 +1214,6 @@ static func _count(requested_count: Variant, rng: RngStream) -> int:
 	return int(requested_count)
 
 
-# Assigns stable rects to simple string-id object families.
 static func _game_layout_entries(environment_data: Dictionary) -> Array:
 	var entries: Array = []
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
@@ -1278,11 +1236,6 @@ static func _game_layout_entries(environment_data: Dictionary) -> Array:
 static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
 	var entries: Array = []
 	entries.append_array(_game_layout_entries(environment_data))
-	# Resolved event-family interactions remain in event_ids as durable
-	# selection/history authority, but no longer own a physical object in the live
-	# room. An event-shaped action may instead be authored as a fixed fixture (the
-	# Punchline Side Door, for example); fixed-family presence survives resolution
-	# even though that fixture's event action has been consumed.
 	var resolved_event_ids: Dictionary = {}
 	for event_id_value in JsonCoerceScript._copy_array(environment_data.get("resolved_event_ids", [])):
 		var resolved_event_id := str(event_id_value).strip_edges()
@@ -1334,9 +1287,8 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	if _home_storage_should_exist(environment_data):
 		entries.append({"object_id": "home_storage:place", "object_type": "home_storage", "index": 0, "spot_field": "home_storage_spots"})
 	_append_string_layout_entries(entries, "home_container", _home_container_ids(environment_data), "home_container_spots")
-	# Run-state projections (currently Grand Casino living-floor people) are
-	# already-selected, zero-RNG physical inventory. They join the same manifest
-	# and binder as catalog objects instead of bypassing placement in the canvas.
+	# Run-state projections (currently Grand Casino living-floor people) are already-selected,
+	# zero-RNG physical inventory.
 	for runtime_value in JsonCoerceScript._copy_array(environment_data.get("runtime_object_manifest_entries", [])):
 		if typeof(runtime_value) != TYPE_DICTIONARY:
 			continue
@@ -1369,8 +1321,7 @@ static func _environment_layer_layout_entries(environment_data: Dictionary) -> A
 	var index := 0
 	var ambient_line := str(environment_data.get("layer_ambient_line", "")).strip_edges()
 	var ambient_prop := str(environment_data.get("layer_ambient_prop", "")).strip_edges()
-	# Some systems add ambient narration without introducing a tangible room
-	# actor. Only authored visual props own physical manifest/slot authority.
+	# Only authored visual props own physical manifest/slot authority.
 	if not ambient_line.is_empty() and not ambient_prop.is_empty():
 		entries.append({
 			"object_id": "environment_layer:ambient",
@@ -1392,12 +1343,10 @@ static func _environment_layer_layout_entries(environment_data: Dictionary) -> A
 	return entries
 
 
-# Numbers capacity is authored, but both the book and Silas are conditional
-# run-state presence. RunState projects them only after the room is installed;
-# reserving either here would turn empty capacity into unconditional content.
+# RunState projects them only after the room is installed; reserving either here would turn empty
+# capacity into unconditional content.
 static func _numbers_layout_entries(environment_data: Dictionary) -> Array:
-	# Capacity is not presence authority. RunState projects the current
-	# numbers_state.venue_status (and Town-owned Silas location) into
+	# RunState projects the current numbers_state.venue_status (and Town-owned Silas location) into
 	# runtime_object_manifest_entries after the environment is installed.
 	return []
 
@@ -1446,7 +1395,6 @@ static func _cage_gift_layout_entries(environment_data: Dictionary) -> Array:
 	return result
 
 
-# Returns unique route target ids in the same order the UI exposes them.
 static func _travel_target_ids(environment_data: Dictionary) -> Array:
 	var result: Array = []
 	for source in [
@@ -1500,14 +1448,11 @@ static func _game_hook_layout_entries(environment_data: Dictionary) -> Array:
 			var hook_id := str(hook_data.get("id", ""))
 			if hook_id.is_empty():
 				continue
-			# Help and redemption remain actionable, but live on the configured
-			# counter host. They are not additional people or counter fixtures.
 			if counter_service_game_ids.has(game_id) and hook_id != "scratch_ticket_scalper":
 				continue
-			# Legacy/custom environments may still expose separate action providers.
-			# Normalize those before the unique-object filter so they consume at
-			# most one authored person slot. Production counters skip this path.
-			# scalper is a separate person and exists only while its state says so.
+			# Normalize those before the unique-object filter so they consume at most one authored
+			# person slot. Production counters skip this path. scalper is a separate person and exists
+			# only while its state says so.
 			var unique_object_class := str(hook_data.get("unique_object_class", "")).strip_edges()
 			var physical_person := false
 			if unique_object_class in ["scratch_ticket_clerk", "pull_tab_clerk", "lottery_redemption_clerk"]:
@@ -1521,9 +1466,9 @@ static func _game_hook_layout_entries(environment_data: Dictionary) -> Array:
 			if object_id.is_empty():
 				var dialogue_id := str(hook_data.get("dialogue_id", "")).strip_edges()
 				object_id = "dialogue:%s" % dialogue_id if not dialogue_id.is_empty() else "game_hook:%s:%s" % [game_id, hook_id]
-			# This machine-owned person can arrive after the immutable scenario
-			# baseline is sealed. Keep normal physical slot/manifest validation while
-			# classifying only this exact hook as a live runtime projection.
+			# This machine-owned person can arrive after the immutable scenario baseline is sealed.
+			# Keep normal physical slot/manifest validation while classifying only this exact hook as
+			# a live runtime projection.
 			var runtime_scalper: bool = game_id == "scratch_tickets" and hook_id == "scratch_ticket_scalper"
 			result.append({
 				"object_id": object_id,
@@ -1564,8 +1509,8 @@ static func _attach_lottery_counter_manifest_actions(entries: Array, environment
 	for game_id in JsonCoerceScript._string_array(counter.get("sale_game_ids", [])):
 		if not selected_game_ids.has(game_id):
 			continue
-		# A stocked machine owns its own launch action. The counter only inherits
-		# the sale action in legacy/custom rooms that truly have no physical row.
+		# The counter only inherits the sale action in legacy/custom rooms that truly have no physical
+		# row.
 		var game_object_id := "game:%s" % game_id
 		if not physical_object_ids.has(game_object_id):
 			action_ids.append(game_object_id)
@@ -1593,9 +1538,8 @@ static func _attach_lottery_counter_manifest_actions(entries: Array, environment
 		return
 	if action_ids.is_empty():
 		return
-	# Some guaranteed people exist only as authored fixed declarations. Add a
-	# matching generated row solely to merge visit-specific action ownership into
-	# that declaration; the declaration remains the single physical identity.
+	# Add a matching generated row solely to merge visit-specific action ownership into that
+	# declaration; the declaration remains the single physical identity.
 	for declaration_value in JsonCoerceScript._copy_array(surface_map.get("fixed_objects", [])):
 		if typeof(declaration_value) != TYPE_DICTIONARY:
 			continue
@@ -1674,9 +1618,9 @@ static func _home_storage_should_exist(environment_data: Dictionary) -> bool:
 static func _shopkeeper_should_exist(environment_data: Dictionary) -> bool:
 	if _object_fixture_declared(environment_data, "shopkeeper:merchant"):
 		return true
-	# Starting possessions are represented as zero-price pickup offers so they
-	# can use the ordinary item interaction path. They do not turn a home into a
-	# shop and must not synthesize a merchant object there.
+	# Starting possessions are represented as zero-price pickup offers so they can use the ordinary
+	# item interaction path. They do not turn a home into a shop and must not synthesize a merchant
+	# object there.
 	if str(environment_data.get("kind", "")) == "home":
 		return false
 	if not JsonCoerceScript._copy_array(environment_data.get("item_offers", [])).is_empty():
@@ -1691,8 +1635,3 @@ static func _object_fixture_declared(environment_data: Dictionary, object_id: St
 		if fixture_id == object_id:
 			return true
 	return false
-
-
-# Safely duplicates array content.
-# Safely converts an array-like value to non-empty strings.
-# Safely duplicates dictionary content.

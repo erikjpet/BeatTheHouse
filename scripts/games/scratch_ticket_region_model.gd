@@ -20,7 +20,6 @@ static func build(ticket: Dictionary) -> Array:
 	return _build_from_spots(spots, definitions)
 
 
-# Returns the stable geometry for a ticket type without requiring an outcome.
 # Roles and printed values vary per ticket, but foil coverage never does.
 static func layout_template(type_id: String) -> Array:
 	var definitions := _definitions(type_id)
@@ -35,8 +34,6 @@ static func _build_from_spots(spots: Array, definitions: Array) -> Array:
 	for index in range(mini(spots.size(), definitions.size())):
 		var definition: Dictionary = definitions[index]
 		var art_rect := normalized_rect(definition.get("art_rect", []))
-		# Mechanics use a declared one-mask-cell inset. This keeps foil coverage a
-		# little generous while making art_rect and rect independently testable.
 		var rect := inset_rect(art_rect, MECHANIC_INSET_CELLS / MASK_COLUMNS, MECHANIC_INSET_CELLS / MASK_ROWS)
 		var spot: Dictionary = spots[index]
 		regions.append({

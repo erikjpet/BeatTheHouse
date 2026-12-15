@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Canonical persistent slot state schema and normalization.
 
 const SCHEMA_VERSION := 2
 const IMMUTABLE_DEFINITION_STATE_KEYS := [
@@ -35,8 +34,8 @@ static func read_machine(environment: Dictionary, game_id: String) -> Dictionary
 	return (machine as Dictionary).duplicate(true)
 
 
-# Zero-copy read for per-frame checks. The returned dictionary is the live
-# stored state: callers MUST NOT mutate it or hold it across writes.
+# The returned dictionary is the live stored state: callers MUST NOT mutate it or hold it across
+# writes.
 static func peek_machine(environment: Dictionary, game_id: String) -> Dictionary:
 	var machine: Variant = _stored_machine(environment, game_id)
 	if typeof(machine) != TYPE_DICTIONARY:
@@ -52,36 +51,28 @@ static func _stored_machine(environment: Dictionary, game_id: String) -> Variant
 
 
 static func write_machine(environment: Dictionary, game_id: String, machine: Dictionary) -> void:
-	# Replacing one machine must not deep-copy every other fixture in a large
-	# casino. The map is copied shallowly and the target value is independently
-	# normalized below, preserving ownership without cross-fixture allocation.
+	# Replacing one machine must not deep-copy every other fixture in a large casino.
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = (states_value as Dictionary).duplicate(false) if typeof(states_value) == TYPE_DICTIONARY else {}
 	states[game_id] = normalize(machine)
 	environment["game_states"] = states
 	_bump_environment_runtime_revision(environment)
-# Resolution owns its mutable values and borrows definition-cache arrays. Keep
-# those immutable arrays shared instead of normalizing/copying them again.
+# Resolution owns its mutable values and borrows definition-cache arrays.
 static func write_runtime_machine(environment: Dictionary, game_id: String, machine: Dictionary) -> void:
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = (states_value as Dictionary).duplicate(false) if typeof(states_value) == TYPE_DICTIONARY else {}
 	for key in IMMUTABLE_DEFINITION_STATE_KEYS:
 		machine.erase(key)
-	# Production SlotGame hands this method a top-level-owned, already-valid v2
-	# machine. Re-normalizing here deep-copied active feature graphs that the
-	# resolver had just produced. Keep the canonical schema marker and compact
-	# the storage-only fields without a second graph traversal.
+	# Keep the canonical schema marker and compact the storage-only fields without a second graph
+	# traversal.
 	machine["schema_version"] = SCHEMA_VERSION
 	var normalized: Dictionary = machine
-	# The animation plan is authoritative for these values and every
-	# presentation consumer already falls back to it. Do not retain a second
-	# copy per cabinet.
 	for key in DUPLICATE_PRESENTATION_STATE_KEYS:
 		normalized.erase(key)
 	var active_value: Variant = normalized.get("active_bonus", {})
 	if typeof(active_value) == TYPE_DICTIONARY:
-		# Reconstructed from the bounded runtime session and immutable board
-		# template; never duplicate the static board layout into a save cabinet.
+		# Reconstructed from the bounded runtime session and immutable board template; never duplicate
+		# the static board layout into a save cabinet.
 		(active_value as Dictionary).erase("pinball_view")
 	states[game_id] = normalized
 	environment["game_states"] = states
@@ -291,9 +282,6 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 		return {"active": false, "complete": true}
 	active["active"] = bool(active.get("active", false))
 	active["complete"] = bool(active.get("complete", not bool(active.get("active", false))))
-	# A settled feature is already represented by last_bonus_replay and bonus_state.
-	# Keep the compact terminal marker (and any forward-compatible unknown fields)
-	# instead of manufacturing every active-session default into persistent state.
 	if not bool(active["active"]):
 		return active
 	active["mode"] = str(active.get("mode", ""))

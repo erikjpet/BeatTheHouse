@@ -71,7 +71,6 @@ static func rivet(s, x: int, y: int) -> void:
 	box(s,x+1,y+1,2,1,BLUE)
 
 
-# A sheet or strip running front-to-back, between two front-elevation points.
 static func depth_panel(s, a: Vector2, b: Vector2, near: float, far: float, color: Color) -> void:
 	s.draw_colored_polygon(Cabinet.panel(a,b,near,far),color)
 
@@ -94,7 +93,6 @@ static func body(s, kind: String) -> void:
 
 
 static func trim(s, t: float, variant: String) -> void:
-	# The side glass and the front mullion sit in front of the mechanism.
 	var skin := CabinetSkin.palette(variant)
 	var themed := variant in [Variants.ORBIT,Variants.COUNT]
 	var side_top := Vector2(418,Cabinet.GLASS_TOP)
@@ -108,7 +106,6 @@ static func trim(s, t: float, variant: String) -> void:
 		box(s,x,Cabinet.GLASS_TOP-3,6,435-Cabinet.GLASS_TOP,skin.shadow)
 		box(s,x+1,Cabinet.GLASS_TOP,2,Cabinet.FLOOR_Y-Cabinet.GLASS_TOP,CHROME)
 		for y in [int(Cabinet.GLASS_TOP)+4,297,373,425]: rivet(s,x,y)
-	# The close-up starts at the marquee. Only the front lip of the roof is in view.
 	var top := Cabinet.ROOF_Y
 	var visible_depth := top / (top - Cabinet.project(Cabinet.ROOF_LEFT,1).y)
 	depth_panel(s,Cabinet.ROOF_LEFT,Cabinet.ROOF_RIGHT,0,visible_depth,BLUE)
@@ -143,7 +140,6 @@ static func trim(s, t: float, variant: String) -> void:
 
 
 static func bed_plan(x: float, y: float) -> Vector2:
-	# Keep the original stock layout and the narrow lane at the chute in bed space.
 	var inset := maxf(1.0-x, 0.0)*6
 	return Vector2(82+(x-1)*30.5+(y-3)*(x-5.5)*0.4+inset,173+(y-1)*27.5)
 
@@ -211,7 +207,6 @@ static func wheel_bed(s, m: Dictionary, now: int, time: float) -> void:
 		s.draw_polyline(orbit_ring(old_bed,0.96,a,a+0.13,4),Color("#99bfbd"),2)
 		var pin := Variants.orbit_point(a,0.92,old_bed)
 		s.draw_circle(bed(pin.x,pin.y),1.4,Color("#dcbb86"))
-	# A domed solar lamp remains readable from every angle of the turntable.
 	var hub := bed(center.x,center.y)
 	deck_oval(s,hub+Vector2(0,2),Vector2(24,12),Color("#21243a"))
 	deck_oval(s,hub,Vector2(24,12),Color("#886540"))
@@ -256,7 +251,6 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 	var back_top := Cabinet.project(left_top,1)
 	s.draw_rect(Rect2(back_top,back_right-back_top),Color("#24384a"))
 
-	# The sunset is printed on the back wall and meets the rear edge of the bed.
 	var mural := Transform2D(0.0, Vector2.ONE*Cabinet.REAR_SCALE, 0.0, back_left - Vector2(Cabinet.GLASS_LEFT,164)*Cabinet.REAR_SCALE)
 	var kind := str(m.get("variant",""))
 	var skin := CabinetSkin.palette(kind)
@@ -276,7 +270,6 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 		for i in 6: s.draw_rect(mural*Rect2(70+i*7,157,5,5),BRASS if i%2==0 else RED)
 		for i in 4: s.draw_rect(mural*Rect2(137+i*64,85+(i%2)*11,2,2),Color("#a5a4a0"))
 
-	# Through the front glass the inside of the left wall is visible.
 	var wall := PackedColorArray([Color("#273744"),Color("#314953"),Color("#41505b"),Color("#2d3c48")])
 	var felt := PackedColorArray([Color("#474851"),Color("#484951"),Color("#5a555e"),Color("#58545c")])
 	var flecks := PackedColorArray([Color("#68636b"),Color("#424850"),Color("#777078")])
@@ -513,7 +506,6 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			var tip: Vector2 = arm * shadow_scale
 			s.draw_line(ground + tip*0.4, ground + tip, guide, 1.0)
 	if show_grip_markers:
-		# Draw the eyes above the whole pile so an overlapping prize cannot hide one.
 		for i in stock.size():
 			if lifted and i==held: continue
 			var p: Dictionary = stock[i]
@@ -522,7 +514,6 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var attached := lifted and held>=0
 	if attached:
 		var prize: Dictionary = stock[held]
-		# Keep the point the fingers actually caught, including off-center catches.
 		var contact := gantry + Motion.drop_offset(m,CONTACT)
 		var origin := bed(contact.x,contact.y)
 		var catch_offset := (bed(prize.x, prize.y) - origin) / Cabinet.depth_scale(depth_at_floor(origin))
@@ -592,7 +583,6 @@ static func countdown(s, seconds: int, phase: String) -> void:
 
 
 static func control_shelf(s, kind: String, skin: Dictionary) -> void:
-	# The deck rises toward the glass. Its rear corners use the roof's sightlines.
 	var front_left := Cabinet.SHELF_LEFT
 	var front_right := Cabinet.SHELF_RIGHT
 	var back_left := Cabinet.shelf_back(front_left)
@@ -609,13 +599,11 @@ static func control_shelf(s, kind: String, skin: Dictionary) -> void:
 		finish = PackedColorArray([Color("#654539"),Color("#513932"),Color("#795143"),Color("#91684c")])
 	s.draw_polygon(PackedVector2Array([back_left,back_right,front_right,front_left]),finish)
 	if kind == Variants.ORBIT:
-		# Silver instrument-panel traces disappear under the bolted control plates.
 		for y in [314,318]:
 			s.draw_polyline(PackedVector2Array([Vector2(111,y),Vector2(138,y),Vector2(148,y+8),Vector2(226,y+8),Vector2(235,y),Vector2(327,y)]),skin.metal,1)
 			s.draw_circle(Vector2(111,y),2,skin.light)
 		for x in range(124,245,10): box(s,x,356,1,4 if x%20==4 else 2,skin.light)
 	elif kind == Variants.COUNT:
-		# Veneer grain and a double brass stringing along the control apron.
 		for i in 7:
 			var y := 315+i*7
 			s.draw_polyline(PackedVector2Array([Vector2(24,y),Vector2(104,y-1),Vector2(156,y+1),Vector2(247,y-2),Vector2(329,y),Vector2(399,y-1)]),Color("#795441"),1)
@@ -625,7 +613,6 @@ static func control_shelf(s, kind: String, skin: Dictionary) -> void:
 	s.draw_line(back_left+Vector2(2,4),back_right+Vector2(-3,4),BLUE,2)
 	s.draw_line(back_left+Vector2(2,5),front_left+Vector2(3,-2),CHROME.darkened(0.22),2)
 	s.draw_line(back_right,front_right,INK,2)
-	# The recessed speaker slots follow the rake of the panel.
 	for row in 4:
 		var slot := Vector2(174-row,328+row*5)
 		s.draw_line(slot+Vector2.DOWN*2,slot+Vector2(42,2),Color("#789094"),1)

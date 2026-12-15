@@ -1,8 +1,8 @@
 class_name DeliveryRunFacade
 extends RefCounted
 
-# RunState-bound service that owns delivery lifecycle commands while delegating
-# deterministic state transitions and validation to DeliveryRunModel.
+# RunState-bound service that owns delivery lifecycle commands while delegating deterministic state
+# transitions and validation to DeliveryRunModel.
 
 const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -42,7 +42,6 @@ func delivery_migrate_crew_window() -> void:
 	if payload.has("meeting_windows"): return
 	var windows := CrewDeliveryScheduleScript.windows_for(_run, active_delivery_run.get("targets", []), _run.game_clock_minutes)
 	if windows.is_empty(): return
-	# A legacy action-count promise gets a fresh feasible appointment on Continue.
 	# Resolved records and their receipts never pass through this migration.
 	payload["meeting_windows"] = windows
 	payload["clock_window_migrated"] = true
@@ -195,16 +194,9 @@ func delivery_physical_interactions() -> Array:
 	var hold_verbs: Array = []
 	for verb_value in JsonCoerceScript._copy_array(physical.get("available_verbs", [])):
 		var verb := str(verb_value)
-		# Only a package physically present in the room is a room object. Route
-		# choices live in the authenticated delivery strip; handoff lives on the
-		# target person. Projecting route controls into the sealed base inventory
-		# makes them look like unauthenticated environment sources and can suppress
-		# the real handoff contact at the destination.
-		# Hold routes have no package contact to carry their completion action. Give
-		# their authenticated verbs a room-surface fallback only after the player is
-		# inside the exact authored target room; this keeps Count's Cage sightline
-		# operable if the secondary HUD row is clipped without reopening the package
-		# handoff collision this filter prevents.
+		# Give their authenticated verbs a room-surface fallback only after the player is inside the
+		# exact authored target room; this keeps Count's Cage sightline operable if the secondary HUD
+		# row is clipped without reopening the package handoff collision this filter prevents.
 		var target_hold_action := str(delivery_snapshot().get("mode", "")) == DeliveryRunModelScript.MODE_HOLD \
 			and not _delivery_target_room_blocked() \
 			and _delivery_pending_target_at(node_id).size() > 0 \
@@ -410,10 +402,8 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 		_run.from_dict(rollback_run)
 		var apply_errors := JsonCoerceScript._copy_array(applied.get("errors", []))
 		return {"ok": false, "message": str(apply_errors[0]) if not apply_errors.is_empty() else "The delivery consequence could not be committed.", "errors": apply_errors}
-	# A collection handoff can append its final decision event. Existing hints
-	# cannot describe that new event's physical art, so rebuild from the host's
-	# loaded content before committing the manifest, slots and durable aliases.
-	# No event/action is replayed and the normal strict membership proof remains.
+	# Existing hints cannot describe that new event's physical art, so rebuild from the host's loaded
+	# content before committing the manifest, slots and durable aliases.
 	if library != null:
 		_run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(_run.current_environment, library)
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
@@ -479,11 +469,8 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	var physical_before := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
 	var source_node_id := str(physical_before.get("position_node_id", ""))
 	var current_archetype_id := str(_run.current_environment.get("archetype_id", "")).strip_edges()
-	# Grand Casino interior doors retain one canonical world-node identity. They
-	# may change which authored room can complete a delivery, but they are not a
-	# second street movement and must not be rejected or counted twice. Require
-	# the exact authored local-door envelope so an empty or stale arrival call at
-	# Grand cannot masquerade as a room transition.
+	# Require the exact authored local-door envelope so an empty or stale arrival call at Grand cannot
+	# masquerade as a room transition.
 	if not source_node_id.is_empty() and source_node_id == node_id \
 			and node_id == _run.GRAND_CASINO_ARCHETYPE_ID \
 			and current_archetype_id in _run.GRAND_CASINO_ARCHETYPE_IDS \
@@ -530,7 +517,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 			"route_risk_triggered": bool(route_risk.get("triggered", false)),
 		}, true)
 		active_delivery_run = DeliveryRunModelScript.add_heat(active_delivery_run, security_heat)
-	# Travel is one delivery action boundary. Ordinary travel never enters here.
+	# Ordinary travel never enters here.
 	var advance_result = _run.advance_environment_turns(1)
 	if not bool(advance_result.get("ok", false)):
 		_run.from_dict(rollback_run)
@@ -539,11 +526,8 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 		_run.grand_casino_room_states = rollback_room_states
 		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(advance_result.get("errors", []))}
 	if not delivery_has_active_run():
-		# Expiry, capture, and other modeled terminal outcomes are successful
-		# gameplay commits, not failed travel transactions. Returning `ok=false`
-		# made Foundation restore the pre-travel lifecycle snapshot, which revived
-		# the same one-action delivery and trapped the player on an enabled route
-		# that could only fail again.
+		# Expiry and capture commit successful gameplay outcomes. A failed transaction would revive
+		# the delivery on rollback.
 		var resolution := JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {}))
 		var reason := str(resolution.get("reason", "failed"))
 		var resolved_membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
@@ -730,9 +714,6 @@ func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
 				continue
 			if not WorldMap.prepared_has_path(offer_path_query, node_id) and node_id != origin_id:
 				continue
-			# Familiar places are the default: first rooms the player has entered,
-			# then the rest of the discovered map. Hidden real nodes remain the last
-			# bucket so courier work can still pull the player into unseen town.
 			var bucket_index := 0 if str(node.get("state", "hidden")) == WorldMap.STATE_VISITED else 1 if WorldMap.prepared_is_node_visible(offer_path_query, node_id) else 2
 			(buckets[bucket_index] as Array).append(node_id)
 	var candidates: Array = []

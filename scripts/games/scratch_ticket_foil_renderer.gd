@@ -1,11 +1,7 @@
 class_name ScratchTicketFoilRenderer
 extends RefCounted
 
-# Paints deterministic latex/foil textures for active Scratch Tickets; exposed
-# style identities describe appearance only and never influence outcomes.
 
-# One retained batch per cabinet. The UI may replace a ticket or its mask at
-# Continue, while brush strokes update the current mask in place.
 const EMPTY_PALETTE := {}
 
 var _batch: MultiMesh
@@ -93,15 +89,13 @@ func _build_batch() -> void:
 			var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 			pixel.fill(Color.WHITE)
 			_white_texture = ImageTexture.create_from_image(pixel)
-	# Each tinted quad has two padded 2D transform rows and one RGBA row.
 	_batch.instance_count = int(buffer.size() / 12.0)
 	if not buffer.is_empty():
 		_batch.buffer = buffer
 
 
 static func _make_unit_quad() -> ArrayMesh:
-	# The 2D-only Web export provides ArrayMesh but omits QuadMesh. Keep the
-	# same centered unit quad so the foil's instance transforms stay identical.
+	# Keep the same centered unit quad so the foil's instance transforms stay identical.
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([
@@ -155,9 +149,7 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color)
 
 
 func _append_run(buffer: PackedFloat32Array, rect: Rect2, row: int, alpha: float, dark: Color) -> void:
-	# Material variation is anchored to the ticket row, never to the start of a
-	# run. Splitting a row with the brush therefore cannot restyle untouched
-	# coating elsewhere on that row.
+	# Material variation is anchored to the ticket row, never to the start of a run.
 	var phase := posmod(row, 12)
 	var coat := _base
 	if phase <= 1:

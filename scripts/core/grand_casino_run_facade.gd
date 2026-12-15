@@ -1,7 +1,6 @@
 class_name GrandCasinoRunFacade
 extends RefCounted
 
-# Owns Grand Casino rooms, chips, cage services, and Players Card progression.
 
 const ROURKE_MOVE_EVALUATION_ACTIONS := 3
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -234,8 +233,8 @@ func grand_casino_players_card_comp_result(comp_id: String) -> Dictionary:
 		"drunk_delta": int(deltas.get("drunk_delta", 0)),
 		"duration_minutes": duration_minutes,
 		"message": message,
-		# Presentation evidence on the existing consequence row. It is committed
-		# or rolled back with that same service, never applied by a report reader.
+		# Presentation evidence on the existing consequence row. It is committed or rolled back with
+		# that same service, never applied by a report reader.
 		"feedback_schema": PLAYERS_CARD_COMP_FEEDBACK_SCHEMA,
 		"comp_uses_before": comp_uses_before,
 		"comp_uses_after": comp_uses_before - 1,
@@ -1280,9 +1279,8 @@ func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: 
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
-	# Blackjack debits the wager on Deal, then returns the settled outcome as a
-	# separate result. The wager-placement receipt is not a completed hand and
-	# must never advance Players Card progress.
+	# The wager-placement receipt is not a completed hand and must never advance Players Card
+	# progress.
 	if str(result.get("game_id", "")) == "blackjack":
 		return str(result.get("action_id", "")) == "play_basic" and int(result.get("stake", 0)) > 0
 	if int(result.get("stake", 0)) > 0 or int(result.get("stake_cost", 0)) > 0:
@@ -1321,8 +1319,6 @@ func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bo
 		active_room_id = str(_run.current_environment.get("archetype_id", _run.GRAND_CASINO_ARCHETYPE_ID)).strip_edges()
 	for room_id_value in _run.GRAND_CASINO_ARCHETYPE_IDS:
 		var room_id := str(room_id_value)
-		# current_environment already serializes the active room. Re-inserting it
-		# on load avoids duplicating that potentially large game/layout payload.
 		if room_id == active_room_id:
 			continue
 		var room: Variant = grand_casino_room_states.get(room_id, {})

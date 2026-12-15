@@ -1,8 +1,8 @@
 class_name ScenarioExtensionDispatch
 extends RefCounted
 
-# Allowlists scenario extension adapters and dispatches authenticated command
-# and render preparation without granting extensions direct host authority.
+# Allowlists scenario extension adapters and dispatches authenticated command and render preparation
+# without granting extensions direct host authority.
 
 const BASE_EXTENSION_ID := "semantic_v1"
 const HANDLER_ROOT := "res://scripts/core/scenario_handlers"
@@ -72,9 +72,6 @@ static func _validate_extension(path: String, extension_id: String, method_name:
 static func _load_extension(path: String, extension_id: String, method_name: String, kind: String) -> Dictionary:
 	if not ALLOWED_EXTENSION_IDS.has(extension_id):
 		return {"ok": false, "errors": ["scenario %s extension %s is outside the fixed extension allowlist." % [kind, extension_id]]}
-	# Exported GDScript resources are remapped to compiled .gdc payloads. A raw
-	# filesystem existence check therefore rejects valid release-package scripts;
-	# ResourceLoader is the authoritative path resolver in editor and export.
 	if extension_id.is_empty() or not ResourceLoader.exists(path, "Script"):
 		return {"ok": false, "errors": ["scenario %s extension %s is missing at %s." % [kind, extension_id, path]]}
 	var resource := ResourceLoader.load(path, "Script", ResourceLoader.CACHE_MODE_REUSE)

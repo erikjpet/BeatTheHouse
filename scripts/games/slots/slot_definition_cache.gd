@@ -1,7 +1,6 @@
 class_name SlotDefinitionCache
 extends RefCounted
 
-# Immutable, content-derived slot data shared by every matching cabinet.
 # Returned arrays are live cache values and must never be mutated by callers.
 
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
@@ -42,10 +41,9 @@ func compact_machine_for_storage(machine: Dictionary) -> Dictionary:
 func owned_runtime_machine(source: Dictionary) -> Dictionary:
 	if source.is_empty():
 		return {}
-	# Runtime mutations replace top-level machine fields. Nested feature/item
-	# helpers already take an owned copy before changing their value, so a
-	# shallow machine fork is sufficient and avoids cloning a 10-60 KB active
-	# feature twice for every scheduled tick.
+	# Nested feature/item helpers already take an owned copy before changing their value, so a shallow
+	# machine fork is sufficient and avoids cloning a 10-60 KB active feature twice for every
+	# scheduled tick.
 	var result: Dictionary = source.duplicate(false)
 	for key in StateScript.IMMUTABLE_DEFINITION_STATE_KEYS:
 		result.erase(key)

@@ -1,8 +1,8 @@
 class_name NumbersModel
 extends RefCounted
 
-# Deterministic Numbers-game world model with host-capability-gated mutation,
-# schedule advancement, public status, and compact persistence.
+# Deterministic Numbers-game world model with host-capability-gated mutation, schedule advancement,
+# public status, and compact persistence.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -84,8 +84,8 @@ func reset(p_seed_value: int, source_config: Dictionary = {}) -> void:
 	config = source_config.duplicate(true) if not source_config.is_empty() else tuning().duplicate(true)
 
 
-# RunState binds one unforgeable live object and never serializes it. Public
-# proposal dictionaries cannot substitute for this identity.
+# RunState binds one unforgeable live object and never serializes it. Public proposal dictionaries
+# cannot substitute for this identity.
 func bind_host_capability(capability: RefCounted) -> bool:
 	if capability == null or _host_capability != null:
 		return false
@@ -180,8 +180,7 @@ func status() -> Dictionary:
 	}
 
 
-# Closed player-safe projections for the world adapter. Clock and disposition
-# are derived here; callers cannot author a second book state.
+# Clock and disposition are derived here; callers cannot author a second book state.
 func bookmaker_state(venue_id: String, day: int = -1, at_action: int = -1) -> Dictionary:
 	var venue := venue_definition(venue_id)
 	if venue.is_empty():
@@ -224,8 +223,7 @@ func bookmaker_states_public(day: int = -1, at_action: int = -1) -> Array:
 	return result
 
 
-# A read-only receipt view of the player's own recent bets. Do not return raw
-# slips: they also carry hidden detection and future/fix bookkeeping.
+# Do not return raw slips: they also carry hidden detection and future/fix bookkeeping.
 func recent_slips_public() -> Array:
 	var result: Array = []
 	for index in range(slips.size() - 1, -1, -1):
@@ -436,8 +434,8 @@ func fix_begin_bribe() -> Dictionary:
 	if str(fix_state.get("status", "")) != "ready":
 		return {"ok": false, "message": "Lucky has no fix ready."}
 	var current_day := day_at(action_index)
-	# The bribe and camouflage are a real operation, so they always prepare the
-	# next handle instead of rewriting a draw whose clock is already in motion.
+	# The bribe and camouflage are a real operation, so they always prepare the next handle instead of
+	# rewriting a draw whose clock is already in motion.
 	var target_day := current_day + 1
 	fix_state = {"status": "bribe_running", "target_day": target_day, "started_action": action_index}
 	return {"ok": true, "fix": fix_state.duplicate(true)}
@@ -681,8 +679,6 @@ func _handle_record_at_boundary(day: int) -> Dictionary:
 	var saved := _dictionary(draws_by_day.get(str(maxi(0, day)), {}))
 	if not saved.is_empty():
 		return saved.duplicate(true)
-	# Pure named derivation. Only the post boundary or an explicit pre-post fix
-	# persists this value into draws_by_day.
 	return {
 		"day": maxi(0, day),
 		"number": _derived_handle(day),
@@ -698,8 +694,8 @@ func _settle_day(day: int) -> Array:
 	var winning_number := str(draw.get("number", "000"))
 	var authored_pool_cap := maxi(0, int(_dictionary(config.get("slips", {})).get("declared_pool_payout_cap", 9000)))
 	var pile_on_multiplier := maxi(100, int(active_leak.get("declared_pool_multiplier_percent", 100)))
-	# Pile-on NPC paper consumes the declared pool first. The player's available
-	# pool remains capped and therefore shrinks as leaked action crowds the books.
+	# The player's available pool remains capped and therefore shrinks as leaked action crowds the
+	# books.
 	var pool_cap := int(floor(float(authored_pool_cap) * 100.0 / float(pile_on_multiplier)))
 	var paid_from_pool := 0
 	for index in range(slips.size()):
@@ -992,8 +988,6 @@ func _bookmaker_aftermath_matches(expected: Dictionary) -> bool:
 		for key in wanted:
 			if not actual.has(key):
 				return false
-			# JSON parses integral numbers as floats. Compare only these closed
-			# integer fields numerically; retain exact keys, types and values elsewhere.
 			if key == "last_day":
 				if typeof(actual[key]) not in [TYPE_INT, TYPE_FLOAT] or float(actual[key]) != float(wanted[key]):
 					return false

@@ -48,7 +48,6 @@ static func restore(flags: Dictionary, origins: Dictionary, run_token: String) -
 		elif flags.get(FILED, {}).has(id):
 			pocket.erase(id)
 
-	# Settled counter receipts identify the physical copy even if its old pocket entry still looks unopened.
 	var closed := {}
 	for id in pocket:
 		if pocket[id].get("settled", false):
@@ -99,7 +98,6 @@ static func restore(flags: Dictionary, origins: Dictionary, run_token: String) -
 	return changed_pile
 
 
-# A save can land between revealing the last box and filing the result.
 static func _recover_finished(ticket: Dictionary, pile: Dictionary, flags: Dictionary, closed: Dictionary, run_token: String) -> bool:
 	if ticket.is_empty():
 		return false

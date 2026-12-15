@@ -3,9 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Trusted package discovery is deliberately separate from both EventModule and
-# the generic adapter. Callers name an allowlisted package; only this catalog
-# can turn that id into authored source, definition, channel and claim bytes.
+# Trusted package discovery is deliberately separate from both EventModule and the generic adapter.
 
 const PACKAGE_PATHS := {
 	"world06_1_crew_favor_delivery": "res://data/crew/world06_1_crew_favor_delivery_sequence.json",

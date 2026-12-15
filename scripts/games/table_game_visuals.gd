@@ -3,8 +3,6 @@ extends RefCounted
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Shared retained-mode drawing helpers for table-game rooms, patrons, and
-# presentation effects. Game rules and authoritative state remain in each game.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const C_DARK := VisualStyleScript.DARK
@@ -130,9 +128,9 @@ static func draw_dealer_station(surface, state: Dictionary, label_override: Stri
 	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
 	_draw_status_meter(surface, attention_rect, meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
 	_draw_status_meter(surface, danger_rect, int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
-	# A gaze phase may change the panel's presentation, but never its draw-command
-	# membership. That keeps repeated draws of one snapshot structurally stable
-	# when wall-clock time crosses into or out of a read window.
+	# A gaze phase may change the panel's presentation, but never its draw-command membership. That
+	# keeps repeated draws of one snapshot structurally stable when wall-clock time crosses into or
+	# out of a read window.
 	var panel_accent := C_TEAL if peek_window else C_SOFT
 	_draw_neon_panel(surface, panel_rect, panel_accent, 0.28 if peek_window else 0.05)
 	var focus_label := "PEEK %.1fs" % (float(int(focus.get("lookaway_remaining_msec", 0))) / 1000.0) if looking_away else "READ WINDOW" if peek_window else (label_override if not label_override.is_empty() else str(focus.get("body_language", focus.get("tell", ""))))
@@ -159,9 +157,8 @@ static func draw_table_patrons(surface, state: Dictionary, positions: Array = []
 		var watching := bool(patron.get("watching_player", false))
 		var covered := bool(patron.get("covered", false))
 		var risk := int(patron.get("active_snitch_risk", patron.get("snitch_risk", 0)))
-		# Surface state seals whether the tell is active. Re-evaluating its phase
-		# here made two draws of the same snapshot cross a wall-clock boundary and
-		# conditionally add or remove draw commands.
+		# Re-evaluating its phase here made two draws of the same snapshot cross a wall-clock boundary
+		# and conditionally add or remove draw commands.
 		var tell_active := bool(patron.get("tell_active", false))
 		var accent := C_PINK if watching else C_TEAL if covered else C_SOFT
 		var character_clock := _surface_clock(surface) + float(int(patron.get("animation_offset", 0))) / 1000.0
@@ -194,8 +191,6 @@ static func draw_table_patrons(surface, state: Dictionary, positions: Array = []
 
 
 static func _surface_low_detail_idle(surface) -> bool:
-	# Web room chrome retains its measured detail budget. Character identity,
-	# expressions and articulated poses do not depend on this budget.
 	if OS.has_feature("web"):
 		return true
 	return bool(surface.surface_low_detail_idle()) if surface != null and surface.has_method("surface_low_detail_idle") else false
@@ -445,8 +440,6 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	var gesture_amount := clampf(float(style.get("gesture_amount", 1.0)), 0.0, 1.0)
 	var gesture_side := int(style.get("gesture_side", 0))
 	var walk_stride := clampf(float(style.get("walk_stride", 0.0)), -1.0, 1.0)
-	# A semantic walk pose already exists in room callers. Only consumers that
-	# explicitly provide the stride opt into the new full-body arm animation.
 	var walk_enabled := style.has("walk_stride")
 	if not style.get("cue_stance", false):
 		if pose != "stock_left": _draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
@@ -464,8 +457,7 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 
 
 static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2, head: Rect2, scale_value: float, hair: Color) -> void:
-	# Legacy callers still get their one authored silhouette. New full-body views
-	# can explicitly layer equipment without replacing the character's identity.
+	# New full-body views can explicitly layer equipment without replacing the character's identity.
 	var kinds: Array = [str(style.get("silhouette", ""))]
 	var extra_value: Variant = style.get("accessories", [])
 	if typeof(extra_value) == TYPE_ARRAY:
@@ -488,8 +480,6 @@ static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accen
 	var side := -1.0 if left else 1.0
 	var active_side := (left and gesture_side < 0) or (not left and gesture_side >= 0)
 	if gesture_side == 0:
-		# Preserve the historical hand choice for game-surface callers that do
-		# not opt into the environment idle routine's left/right variation.
 		active_side = left if pose == "pocket_check" else not left
 	var shoulder := pos + Vector2(side * 24, -45) * scale_value
 	var resting_hand := pos + Vector2(side * 42, -22) * scale_value
@@ -642,8 +632,7 @@ static func _dictionary_array_view(value: Variant) -> Array:
 	for entry in source:
 		if typeof(entry) == TYPE_DICTIONARY:
 			continue
-		# Canonical surface projections contain only dictionaries. Preserve the
-		# previous filtering behavior for malformed compatibility fixtures without
+		# Preserve the previous filtering behavior for malformed compatibility fixtures without
 		# allocating or cloning the production redraw path.
 		var filtered: Array = []
 		for candidate in source:

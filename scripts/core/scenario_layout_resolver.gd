@@ -36,9 +36,7 @@ const ATTACHMENT_GENERIC_TOKENS := [
 	"action", "choice", "route", "scenario", "station", "task", "the", "work", "zone",
 ]
 
-# Compatibility projection used by the renderer-extension seam. Production
-# interaction composition uses resolve(), which additionally seals geometry to
-# the finalized base-record authority.
+# Compatibility projection used by the renderer-extension seam.
 static func prepare(environment: Dictionary, projection: Dictionary) -> Dictionary:
 	if projection.is_empty():
 		return {}
@@ -162,7 +160,6 @@ static func scenario_description(semantic: Dictionary, base_description: String 
 	var anchor_id := str(semantic.get("anchor_id", ""))
 	var zone_id := str(semantic.get("zone_id", ""))
 	# The ceremony rope reuses its authored anchor when it moves to the bar.
-	# Its anchor variant describes the moved position, so scope it to that zone.
 	if str(semantic.get("stable_object_id", "")) == "delta_queen_wedding_charter_ceremony_rope" and zone_id != "right":
 		anchor_id = ""
 	for key in [str(semantic.get("state", "")), str(semantic.get("appearance", "")), str(semantic.get("pose", "")), str(semantic.get("behavior", "")), anchor_id, zone_id]:
@@ -193,9 +190,7 @@ static func _ordered_semantic_values(value: Dictionary) -> Array:
 	return result
 
 
-# Renderer snapshot derived only from a successful sealed layout result. It
-# copies the exact draw/hit geometry and authority digest instead of resolving
-# a second presentation candidate.
+# Copy draw and hit geometry from the sealed layout. Presentation must not resolve a second candidate.
 static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 	if not bool(layout_result.get("ok", false)):
 		return {"ok": false, "errors": _array(layout_result.get("errors", ["Scenario renderer requires sealed layout authority."]))}
@@ -275,10 +270,8 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 		"errors": [],
 		"presentation_mode": "passive" if sealed_passive else "active",
 		"sealed_passive": sealed_passive,
-		# Placement diagnostics are useful while resolving the room, but they are
-		# not draw or hit-test authority. Keeping them in the sealed renderer made
-		# an otherwise identical projection fingerprint depend on whether a
-		# diagnostic reconciliation had already run.
+		# Placement diagnostics are useful while resolving the room, but they are not draw or hit-test
+		# authority.
 		"warnings": [],
 		"visual_objects": visuals,
 		"interaction_overlays": _ordered_semantic_values(_dict(semantic_state.get("interactions", {}))),
@@ -292,9 +285,7 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 	}
 
 
-# Entry inventory authentication retains consumed event identities. The derived
-# live layout must omit their event-family presence before claiming slots; fixed
-# fixtures and scenario-owned objects keep their own lifetime authority.
+# Retain consumed events in the entry proof, but omit them before assigning live layout slots.
 static func _live_layout_records(records: Array, projection: Dictionary, environment: Dictionary) -> Array:
 	var resolved := _array(environment.get("resolved_event_ids", []))
 	if resolved.is_empty(): return records
@@ -356,9 +347,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		}
 	if environment.is_empty():
 		return _failed_result(resolved_projection, ["An active scenario presentation requires the current validated room layout."], [], passive_audit)
-	# Runtime refresh and composed world-sequence callers can legitimately pass a
-	# room snapshot before its scenario fields have been reattached. The active
-	# projection is the authoritative scenario identity for placement overrides.
+	# The active projection is the authoritative scenario identity for placement overrides.
 	environment = environment.duplicate(false)
 	var errors: Array = []
 	var warnings: Array = []
@@ -371,9 +360,8 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	var context_base_occupied := _context_base_occupied_records(context, base_records, errors)
 	occupied.append_array(context_base_occupied)
 	var base_by_identity := _base_records_by_identity(base_records)
-	# TalkDock is transient modal/input geometry. It may cover immutable room
-	# slots while open, but it must never relocate them or invalidate their seal.
-	# The dock blocks underlying input and the same controls recover on close.
+	# TalkDock is transient modal/input geometry. It may cover immutable room slots while open, but it
+	# must never relocate them or invalidate their seal.
 	var authority := _base_layout_authority(base_records, errors, environment)
 	var collision_adjustments := 0
 	var visual_count := 0
@@ -403,8 +391,8 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 				"slot_family": _visual_slot_family(classified_semantic, navigation_exit),
 			}
 			var placement_class := ""
-			# Footprint classification is allowed only after exact physical/art
-			# authorization. Action-list semantics never acquire inferred geometry.
+			# Footprint classification is allowed only after exact physical/art authorization.
+			# Action-list semantics never acquire inferred geometry.
 			if EnvironmentSlotBinderScript.scenario_visual_requires_room_slot(surface_map, queue_entry):
 				var art_key := EnvironmentSlotBinderScript.scenario_visual_art_key(surface_map, queue_entry)
 				if not art_key.is_empty():
@@ -483,11 +471,8 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		"deterministic_z_order": true,
 	}
 	if not errors.is_empty():
-		# The Environment Library is also the repair surface for authored slot
-		# geometry. Keep the fully resolved authority available there so an
-		# obstructing object can be selected, moved, and saved. This exception is
-		# explicit in the trusted layout context; production rooms continue to
-		# reject the same findings below.
+		# The authoring view keeps obstructing objects selectable so their placement can be fixed and
+		# saved.
 		if bool(context.get("authoring_preview", false)):
 			audit["authoring_preview"] = true
 			audit["gameplay_valid"] = false
@@ -520,9 +505,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	}
 
 
-# Scenario tasks, zones, ledgers, routes, and similar concepts are commands,
-# not drawable room objects. Preserve their exact command authority while
-# placing the choices on the most closely related visible actor or fixture.
+# Expose nonvisual scenario commands on their related visible actors or fixtures.
 static func _attach_abstract_actions_to_room_objects(
 	semantic_state: Dictionary,
 	surface_map: Dictionary,
@@ -586,9 +569,7 @@ static func _attach_abstract_actions_to_room_objects(
 				target_actions.append(action)
 		target["available_actions"] = target_actions
 		target["enabled"] = bool(target.get("enabled", true)) or bool(source.get("enabled", false))
-		# Alternate-exit authority belongs to the authored action source. When an
-		# abstract objective is presented through a physical host, preserve that
-		# explicit boolean without inferring it from labels, ids, or action text.
+		# Alternate-exit authority belongs to the authored action source.
 		target["alternate_exit"] = bool(target.get("alternate_exit", false)) or bool(source.get("alternate_exit", false))
 		target["present"] = true
 		target["visible"] = true
@@ -627,9 +608,6 @@ static func _abstract_action_target(
 		return ""
 	var best_identity := ""
 	var best_score := -100000
-	# Intent tokens come from the owner-facing command label. Stable ids share a
-	# long scenario prefix with every object in the room, so treating those words
-	# as semantic evidence makes an unrelated actor beat the named prop.
 	var source_tokens := _attachment_source_tokens(semantic)
 	for family_value in [[actors, true], [scenes, false]]:
 		var family := _dict((family_value as Array)[0])
@@ -645,8 +623,8 @@ static func _abstract_action_target(
 			var entry := {"identity": candidate_identity, "semantic": candidate, "actor": actor, "safe_exit": false}
 			if not EnvironmentSlotBinderScript.scenario_visual_requires_room_slot(surface_map, entry):
 				continue
-			# Prefer an actor only as a small fallback when no tangible host has a
-			# meaningful authored relationship to the command.
+			# Prefer an actor only as a small fallback when no tangible host has a meaningful authored
+			# relationship to the command.
 			var score := 10 if actor else 5
 			score += _attachment_match_score(source_tokens, semantic, candidate_identity, candidate)
 			if _attachment_candidate_is_better(score, candidate_identity, best_score, best_identity):
@@ -693,9 +671,8 @@ static func _attachment_match_score(source_tokens: Array, source: Dictionary, ca
 		if token.length() >= 3 and candidate_tokens.has(token):
 			score += 25
 			matched_tokens += 1
-	# A command's final meaningful word is normally its subject (tray, dart,
-	# schedule), while two shared words are similarly strong evidence.  Either
-	# must outrank the broad room zone used to position the abstract control.
+	# A command's final meaningful word is normally its subject (tray, dart, schedule), while two
+	# shared words are similarly strong evidence.
 	var head_token := _attachment_head_token(source)
 	if matched_tokens >= 2 or (not head_token.is_empty() and candidate_tokens.has(head_token)):
 		score += 160
@@ -779,8 +756,7 @@ static func _interaction_shell_for_target(identity: String, scenes: Dictionary, 
 
 
 static func _interaction_navigates_environment(interaction: Dictionary) -> bool:
-	# `safe_exit` is scenario-flow semantics, not travel authority. Only an
-	# explicit navigation contract or navigation handler may consume exit.*.
+	# `safe_exit` is scenario-flow semantics, not travel authority.
 	for flag in ["navigation_exit", "navigates_environment", "travel_exit"]:
 		if typeof(interaction.get(flag)) == TYPE_BOOL and bool(interaction.get(flag, false)):
 			return true
@@ -803,9 +779,8 @@ static func _visual_slot_family(semantic: Dictionary, navigation_exit: bool) -> 
 	if navigation_exit:
 		return "exit"
 	var explicit := str(semantic.get("slot_family", "")).strip_edges()
-	# Sequence visuals may opt into the shared ambient event bank. Fixed room
-	# authority is created only by the environment manifest, while catalog
-	# scenario visuals remain exact-instance-owned by default.
+	# Fixed room authority is created only by the environment manifest, while catalog scenario visuals
+	# remain exact-instance-owned by default.
 	return explicit if explicit in ["event", "scenario"] else "scenario"
 
 
@@ -837,9 +812,8 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, semanti
 		var queue_entry := _dict(queue_value)
 		var identity := str(queue_entry.get("identity", ""))
 		var base_record := _dict(base_by_identity.get(identity, {}))
-		# Exact ordinary room identities keep their already-authored base slot.
-		# Scenario-owned visuals and routed actors bind to scenario authority;
-		# explicitly navigational visuals alone may bind to exit authority.
+		# Scenario-owned visuals and routed actors bind to scenario authority; explicitly navigational
+		# visuals alone may bind to exit authority.
 		var semantic := _dict(queue_entry.get("semantic", {}))
 		if not _record_pixel_rect(base_record).has_area() or not str(semantic.get("route_id", "")).is_empty():
 			bind_entries.append(queue_entry)
@@ -935,11 +909,8 @@ static func _resolve_fixed_visual(
 		return {}
 	var scenario_art_key := str(binding.get("scenario_art_key", "")).strip_edges()
 	if presentation_mode == "room" and not actor:
-		# A scenario object may already own sealed base-record geometry (for
-		# example, after entering its authored layer), so it is intentionally
-		# omitted from the second slot-binding pass above. Resolve its concrete
-		# renderer from the same trusted surface-map authority instead of
-		# requiring a redundant binding solely to carry the art key.
+		# A scenario object may already own sealed base-record geometry (for example, after entering
+		# its authored layer), so it is intentionally omitted from the second slot-binding pass above.
 		if scenario_art_key.is_empty():
 			scenario_art_key = EnvironmentSlotBinderScript.scenario_visual_art_key(
 				EnvironmentPlacementScript.surface_map(environment),
@@ -1034,8 +1005,6 @@ static func _slot_by_id(environment: Dictionary, slot_id: String) -> Dictionary:
 
 
 static func _validate_visual_access(scenes: Dictionary, actors: Dictionary, obstacles: Array, interactions: Dictionary, base_records: Array, environment: Dictionary, errors: Array) -> void:
-	# Labels are presentation geometry: the room canvas derives them from each
-	# live natural-size model and resolves overlap after route motion is applied.
 	for collection in [scenes, actors]:
 		var identities := (collection as Dictionary).keys()
 		identities.sort()
@@ -1056,9 +1025,8 @@ static func _validate_visual_access(scenes: Dictionary, actors: Dictionary, obst
 
 
 static func _room_path_reachable(obstacles: Array, rect_key: String = "rect") -> bool:
-	# The room is an area, not the single center pixel. Prove that at least one
-	# interior approach remains reachable when a legitimate fixture occupies the
-	# center, while a complete blockade still fails every target.
+	# Prove that at least one interior approach remains reachable when a legitimate fixture occupies
+	# the center, while a complete blockade still fails every target.
 	for goal in [
 		Vector2(BOARD_SIZE.x * 0.5, BOARD_SIZE.y * 0.5),
 		Vector2(BOARD_SIZE.x * 0.35, BOARD_SIZE.y * 0.5),
@@ -1099,11 +1067,9 @@ static func _validate_actor_routes(actors: Dictionary, obstacles: Array, _occupi
 		if not Rect2(Vector2.ZERO, BOARD_SIZE).encloses(endpoint_rect):
 			errors.append("Scenario actor %s route endpoint cannot stage its full bounds inside the room." % identity)
 			continue
-		# Scenario-local objects intentionally share authored room space in some
-		# compositions. Their deterministic z-order and overlapping-object selection
-		# keep every object usable, so geometric slot overlap is audit information,
-		# not route-invalidating collision authority. Obstacles and board bounds above
-		# remain the physical route safety boundary.
+		# Scenario-local objects intentionally share authored room space in some compositions. Their
+		# deterministic z-order and overlapping-object selection keep every object usable, so
+		# geometric slot overlap is audit information, not route-invalidating collision authority.
 
 
 static func _validate_interactions(interactions: Dictionary, authority: Dictionary, obstacles: Array, base_records: Array, environment: Dictionary, errors: Array, warnings: Array = []) -> Dictionary:
@@ -1166,14 +1132,11 @@ static func _validate_interactions(interactions: Dictionary, authority: Dictiona
 		var left := _dict(active_targets[left_index])
 		for right_index in range(left_index + 1, active_targets.size()):
 			var right := _dict(active_targets[right_index])
-			# This validator owns scenario composition. Base-only room collisions are
-			# validated by the base-environment contracts and must not become
-			# scenario failures merely because a scenario is active.
+			# Base-only room collisions are validated by the base-environment contracts and must not
+			# become scenario failures merely because a scenario is active.
 			if not bool(left.get("scenario_owned", false)) and not bool(right.get("scenario_owned", false)):
 				continue
-			# The 44px target expansion is allowed to share spacing (D2). Only the
-			# actual normal interaction rectangles own exclusive click authority.
-			# Live labels are aligned and deconflicted by the room canvas.
+			# Only the actual normal interaction rectangles own exclusive click authority.
 			for rect_key in ["rect"]:
 				var left_rect: Rect2 = left.get(rect_key, Rect2())
 				var right_rect: Rect2 = right.get(rect_key, Rect2())
@@ -1274,9 +1237,9 @@ static func _add_visual_authority(authority: Dictionary, collection: Dictionary,
 		var authority_kind := visual_kind
 		var authority_source := "semantic_visual"
 		if not existing.is_empty() and str(existing.get("source", "")) == "sealed_base_record":
-			# A semantic update to an existing machine, offer, event, or other room
-			# object shares that object's plane; it cannot create replacement draw
-			# geometry or jump ahead in a renderer-only z layer.
+			# A semantic update to an existing machine, offer, event, or other room object shares that
+			# object's plane; it cannot create replacement draw geometry or jump ahead in a
+			# renderer-only z layer.
 			normal = _dict(existing.get("normalized_hit_rect", {}))
 			small = _dict(existing.get("small_screen_rect", {}))
 			label_rect = _dict(existing.get("label_rect", {}))
@@ -1338,8 +1301,7 @@ static func _base_layout_authority(base_records: Array, errors: Array = [], envi
 		var sealed_record := _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
 			"identity": identity,
 			"presentation_object_id": object_id.strip_edges(),
-			# Overflow is the deliberately geometry-free presentation. Serializing an
-			# empty Rect2 still produces a non-empty zero dictionary, which then fails
+			# Serializing an empty Rect2 still produces a non-empty zero dictionary, which then fails
 			# the sealed authority validator and can strand an otherwise valid scenario.
 			"normal": _normalized_rect(rect) if presentation_mode == "room" else {},
 			"small": _normalized_rect(_expanded_rect(rect, SMALL_SCREEN_TARGET)) if presentation_mode == "room" else {},
@@ -1410,11 +1372,9 @@ static func _seal_projection_coverage(authority: Dictionary, semantic_state: Dic
 				errors.append("Semantic interaction %s has a non-boolean presentation presence contract." % identity)
 			else:
 				presence_values[bool(interaction.get("present", true))] = true
-		# Collection membership is sealed independently. A tombstone in either
-		# presentation collection intentionally suppresses the shared base canvas
-		# record even when the other collection still records its exact membership.
-		# The three membership booleans below preserve that distinction for the
-		# hostile pre-canvas comparison.
+		# Collection membership is sealed independently. A tombstone in either presentation collection
+		# intentionally suppresses the shared base canvas record even when the other collection still
+		# records its exact membership.
 		var required := not presence_values.has(false)
 		if record.is_empty():
 			if required:
@@ -1443,8 +1403,7 @@ static func _seal_projection_coverage(authority: Dictionary, semantic_state: Dic
 		if not interaction.is_empty():
 			interactive = required and bool(interaction.get("present", true))
 		elif not visual.is_empty() and str(visual.get("owner_namespace", "")) == "scenario":
-			# Scenario decoration is deliberately inspectable even when it has no
-			# command actions. The sealed flag means canvas selection, not mutation.
+			# The sealed flag means canvas selection, not mutation.
 			interactive = required
 		if not required:
 			visible = false
@@ -1893,9 +1852,7 @@ static func _context_base_occupied_records(context: Dictionary, base_records: Ar
 			errors.append("Scenario production base occupancy record %d has an empty or duplicate identity." % index)
 			continue
 		seen[object_id] = true
-		# Legacy geometry-free actions are attached to a visible object before this
-		# boundary. An exact sealed presentation record also supersedes the duplicate
-		# runtime reservation. Filter both before validating geometry.
+		# Legacy geometry-free actions are attached to a visible object before this boundary.
 		if presentation_mode == "overflow" or sealed_presentation_ids.has(object_id):
 			continue
 		var rect := _normalized_or_pixel_rect(source.get("focus_rect", {}))
@@ -1977,13 +1934,10 @@ static func _resolve_route_center_result(environment: Dictionary, semantic_state
 	var parsed := OperationRegistryScript.parse_owned_identity(route_id)
 	var raw_alias := route_id.strip_edges()
 	var sealed_inventory := _dict(environment.get("scenario_semantic_inventory", {}))
-	# Static content validation carries a validated catalog seal; live runtime
-	# resolution carries an instance-bound seal. Both are authoritative for their
-	# boundary, but only the latter may use exact_collections().
+	# Static content validation carries a validated catalog seal; live runtime resolution carries an
+	# instance-bound seal.
 	var inventory := EnvironmentSemanticInventoryScript.guaranteed_collections(sealed_inventory) if str(sealed_inventory.get("kind", "")) == "catalog" else EnvironmentSemanticInventoryScript.exact_collections(sealed_inventory)
-	# Actor spawn payloads may name a room-local endpoint alias rather than a
-	# world route identity. The alias never resolves directly from live geometry:
-	# it must match one guaranteed/exact anchor in the sealed inventory first.
+	# Actor spawn payloads may name a room-local endpoint alias rather than a world route identity.
 	if parsed.is_empty():
 		var raw_anchor_matches := _inventory_alias_matches(_array(inventory.get("anchors", [])), raw_alias)
 		if raw_alias.is_empty() or raw_alias != raw_alias.to_lower() or raw_alias.contains("::") or raw_anchor_matches.is_empty():
@@ -2102,9 +2056,8 @@ static func _pixel_rect(value: Dictionary) -> Rect2:
 
 
 static func _board_encloses_serialized_rect(rect: Rect2) -> bool:
-	# Exact authored pixel rectangles are serialized as normalized floats and then
-	# multiplied back by the board dimensions. Permit only the sub-pixel round-trip
-	# residue; forged geometry beyond that tiny envelope remains invalid.
+	# Exact authored pixel rectangles are serialized as normalized floats and then multiplied back by
+	# the board dimensions.
 	return rect.has_area() \
 		and _finite_point(rect.position) \
 		and _finite_point(rect.size) \

@@ -6,7 +6,6 @@ const Motion := preload("res://scripts/games/claw_motion.gd")
 const CLERK := "cabinet_clerk"
 const Art := preload("res://scripts/games/claw_machine_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
-# The first catalog index introduced after each saved cabinet version.
 const STOCK_ADDITIONS := {1:3, 2:7, 3:14}
 const STOCK_VERSION := 5
 var focused_control := ""
@@ -18,7 +17,6 @@ var shown_seconds := -1
 const TRAVEL_SPEED := 2.8
 const RAIL_MIN := Vector2(Art.HOME.x, 0.65)
 const RAIL_MAX := Vector2(10.35, 5.35)
-# Grip tolerance in bed coordinates, independent of the cabinet framing.
 const GRIP_RADIUS := Vector2(0.105, 0.175)
 
 const AIM_TIME_MSEC := 15000
@@ -54,7 +52,6 @@ func _append_prizes(stock: Array, run: RunState, rng: RngStream, first: int) -> 
 		if run.carries_item(prize.id) or not library.item_enabled_for_challenge(prize.id, run.challenge_config):
 			continue
 		var cell: Vector2i = prize.start + Vector2i(rng.randi_range(-1, 1), 0)
-		# Previously played cabinets can already have a parcel in the new slot.
 		for step in 10:
 			if not occupied.has(cell):
 				stock.append({"item":i, "x":cell.x, "y":cell.y, "turned":false})
@@ -156,8 +153,7 @@ func wager_activity_incomplete(_run: RunState, env: Dictionary, _ui: Dictionary 
 func _time(ui: Dictionary) -> int:
 	return int(ui.get("surface_time_msec", Time.get_ticks_msec()))
 
-# Older paid games could be saved before the first stick movement, or while
-# waiting for the relay. Anchor an absent deadline once in the host clock's epoch.
+# Older paid games could be saved before the first stick movement, or while waiting for the relay.
 func _ensure_deadline(m: Dictionary, now: int) -> void:
 	if int(m.get("due", 0)) == 0:
 		if m.get("phase") == "aim": m.due = now + AIM_TIME_MSEC
@@ -191,7 +187,6 @@ func _spot(stock: Array, hook: Vector2) -> int:
 	return best
 
 func _covered(stock: Array, p: Dictionary) -> bool:
-	# Stock overlap is a property of the pile, measured in its original bed coordinates.
 	var grip := Art.bed_plan(p.x, p.y)
 	var clearance := Rect2(grip - Vector2(7,7), Vector2(14,14))
 	for other: Dictionary in stock:
@@ -264,7 +259,6 @@ func release_cabinet_controls(env: Dictionary, now: int) -> Dictionary:
 	return {"lever":Vector2.ZERO, "gantry":Vector2(m.x,m.y), "swing":Motion.offset(m), "surface_realtime_state_refresh":m.phase == "aim"}
 
 func _can_add_play(m: Dictionary, run: RunState) -> bool:
-	# The active round is already paid. Leave the same cash reserve as a manual play.
 	return not m.stock.is_empty() and run.bankroll > FEE * (int(m.get("queued_plays",0)) + 1)
 
 
@@ -343,7 +337,6 @@ func _grab(m: Dictionary, now: int) -> void:
 	m.held = -1
 	m.lift_slips = false
 	m.edge_catch = false
-	# Stop the trolley at DROP, then predict only the descent to finger contact.
 	Motion.advance(m,int(m.get("motion_time",now)),Vector2.ZERO,RAIL_MIN,_rail_max(m))
 	Motion.begin_drop(m)
 	m.contact_time = now + Motion.CONTACT_MS
@@ -356,7 +349,6 @@ func _grab(m: Dictionary, now: int) -> void:
 		var edge_weight := smoothstep(0.72, 1.60, distance)
 		var item := Prizes.entry(p.item)
 		var blocked := not bool(p.turned) and _covered(stock, p)
-		# The grip gradually weakens across the brass eye and falls to zero at its rim.
 		var lift := (int(item.lift) + 6 - (20 if blocked else 0)) * (1.0 - edge_weight)
 		if int(m.lift_roll) < roundi(lift):
 			m.held = i
@@ -386,16 +378,13 @@ func _slip_cell(m: Dictionary) -> Vector2i:
 	var offsets := [Vector2i.ZERO, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT]
 	var edge_catch: bool = m.phase == "lift" and m.get("edge_catch", false)
 	if edge_catch:
-		# Tip toward the chute first, then try another adjacent spot in a crowded bed.
 		var side := Vector2i.LEFT if home == Art.HOME else Vector2i.RIGHT
 		var toward_chute := side if absi(start.x-home.x) > 2 or start.y == home.y else Vector2i.DOWN
 		offsets.erase(toward_chute)
 		offsets[0] = toward_chute
 	elif m.phase == "lift":
-		# The carriage is still above the pickup point. The prize tips off to one side.
 		landing.x += -1 if int(m.slip_roll) % 2 == 0 else 1
 	else:
-		# A loose prize keeps a little of the carriage's motion as it falls.
 		var gantry := Vector2(m.x, m.y)
 		var impact := Art.return_position(Variants.return_start(m), int(m.slip_roll) / 100.0 + 0.035,home) + (Vector2(p.x,p.y) - gantry - Motion.drop_offset(m,Motion.CONTACT))
 		if Art.chute_catches(impact,home): return home
@@ -559,7 +548,6 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	if paid or ended_play or kind == "cheat":
 		deltas.story_log = [receipt.duplicate()]
 	var result := GameModule.build_canonical_owned_action_result(receipt.merged({"deltas":deltas}))
-	# Inserting the fee starts the attempt. The cabinet's tray announces its prize.
 	result.suppress_music_outcome = true
 	if kind == "cheat":
 		result.surface_audio_cue = "attendant_glance"

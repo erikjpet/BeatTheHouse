@@ -3,7 +3,6 @@ extends RefCounted
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Draws public cabinet projections through retained and live layers.
 
 const CoinPusherSolverAPIScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
 const DESIGN_SIZE := Vector2(900, 430)
@@ -32,7 +31,6 @@ const STATIC_CACHE_LAYER_SHELL := 0
 const STATIC_CACHE_LAYER_PLAYFIELD_PRE := 1
 const STATIC_CACHE_LAYER_PLAYFIELD_POST := 2
 const STATIC_CACHE_LAYER_BACKGLASS := 3
-# The player coin uses the 17-by-12 artwork. The larger atlas belongs to the retired projection.
 const ATLAS_FRAME_SIZE := Vector2i(40, 32)
 const ROTATION_VARIANTS := [-0.12, -0.04, 0.04, 0.12]
 const AIRBORNE_SHADOW_OFFSET := Vector2(12, 10)
@@ -156,9 +154,6 @@ func prepare_render_state(state: Dictionary) -> void:
 	if str(state.get("surface_renderer", "")) != "coin_pusher":
 		return
 	if _prepared_batch_matches(state):
-		# Control-only patches (skill stop, carriage, tray/bindings) can retain the
-		# exact moving-body batch. They still must prewarm the retained hardware
-		# layer here; returning early used to push that cache miss back into _draw.
 		_prepare_hardware_for_next_draw(state)
 		_entry_hardware_layout(state)
 		return
@@ -226,10 +221,8 @@ func _clear_prepared_batch() -> void:
 
 
 func release_surface_host(surface) -> void:
-	# Web caches are children of the shared game surface, while this renderer is
-	# retained by the game module. Tear them down when the host switches modules
-	# so neither the cabinet controls nor their backing viewports can leak into a
-	# room or another game.
+	# Web caches are children of the shared game surface, while this renderer is retained by the game
+	# module.
 	if _hardware_cache_host == surface:
 		if is_instance_valid(_hardware_cache_canvas):
 			_hardware_cache_canvas.visible = false
@@ -416,7 +409,6 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 	if draw_static_pre:
 		surface.draw_rect(PLAYFIELD_RECT, Color("#07131c"))
 		_draw_delivery_board(surface, apparatus, geometry, colors)
-	# Back plate, fixed deck, and the moving platform are projected from authored geometry.
 	var back_left := _project(0, back_plate_y, 0)
 	var back_right := _project(int(geometry.get("width", 100000)), back_plate_y, 0)
 	if draw_static_pre:
@@ -430,8 +422,6 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 	var authored_deck := _project_deck_polygon(geometry)
 	if (authored_deck.size() >= 3 and draw_static_pre) or (authored_deck.size() < 3 and draw_platform):
 		surface.surface_filled_polygon(authored_deck if authored_deck.size() >= 3 else PackedVector2Array([ramp_back_left, ramp_back_right, face_right, face_left]), colors["deck"]) # SA2_PER_FRAME_OK: bounded authored public geometry.
-	# Real payout edges are inclined plates, not invisible trigger lines. Coins
-	# climb this raised band before tipping into the win chute.
 	if draw_static_pre:
 		surface.surface_filled_polygon(PackedVector2Array([lip_left, lip_right, ramp_back_right, ramp_back_left]), colors["deck"].lightened(0.16)) # SA2_PER_FRAME_OK: fixed four-point edge plate.
 		surface.draw_line(ramp_back_left, ramp_back_right, Color(colors["light"], 0.52), 1.5)
@@ -450,9 +440,8 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		_draw_delivery_targets(surface, apparatus, geometry, colors)
 	if draw_bodies:
 		_draw_interpolated_bodies(surface, state, colors, cabinet)
-	# The steel front apron is foreground hardware. Drawing its opaque face after
-	# the coin batch hides a coin while it is still behind the shelf edge; the
-	# coin reappears naturally only after its physical fall clears the bottom.
+	# Drawing its opaque face after the coin batch hides a coin while it is still behind the shelf
+	# edge; the coin reappears naturally only after its physical fall clears the bottom.
 	var apron_bottom_z := payout_ramp_rise - payout_apron_drop
 	var apron_bottom_left := _project(0, tray_lip_y, apron_bottom_z)
 	var apron_bottom_right := _project(int(geometry.get("width", 100000)), tray_lip_y, apron_bottom_z)
@@ -500,9 +489,6 @@ func _draw_delivery_pegs(surface, apparatus: Dictionary, geometry: Dictionary, c
 		var peg_projection := _project_delivery_peg(board, peg)
 		var point: Vector2 = peg_projection["center"]
 		var radius: Vector2 = peg_projection["radius"]
-		# Pins are only a few pixels across. The generic ellipse helper emits a
-		# fill and outline and recalculates trigonometry. A precomputed two-layer
-		# pixel-art pin keeps the readable body/highlight with two submissions.
 		_draw_filled_peg_ellipse(surface, point, radius.x, radius.y, colors["trim"])
 		_draw_filled_peg_ellipse(surface, point - Vector2(1, 1), radius.x * 0.42, radius.y * 0.42, colors["light"])
 
@@ -523,10 +509,8 @@ func _draw_delivery_targets(surface, apparatus: Dictionary, geometry: Dictionary
 		var bottom := _project_delivery_board_point(board, target_x, target_z - cup_depth)
 		var reward: Dictionary = target.get("reward", {}) if typeof(target.get("reward", {})) == TYPE_DICTIONARY else {}
 		var label := str(target.get("label", "+%d" % int(reward.get("count", 0))))
-		# A readable catch cup has a wide illuminated mouth, side walls, and a
-		# visible bucket below the capture plane.  The prior concentric circles read
-		# as abstract score dots and hid which side of the target actually caught a
-		# descending token.
+		# The prior concentric circles read as abstract score dots and hid which side of the target
+		# actually caught a descending token.
 		var depth_px := clampf(bottom.y - center.y, 13.0, 28.0)
 		var lip_left := center + Vector2(-rx - 4.0, 0.0)
 		var lip_right := center + Vector2(rx + 4.0, 0.0)
@@ -621,11 +605,8 @@ func _draw_interpolated_bodies(surface, state: Dictionary, colors: Dictionary, c
 		var shadow: Dictionary = shadow_value
 		var shadow_scale := float(shadow.get("scale", 1.0))
 		_draw_ellipse(surface, (shadow.get("point", Vector2.ZERO) as Vector2) + AIRBORNE_SHADOW_OFFSET, COIN_RX * 0.94 * shadow_scale, COIN_RY * 0.76 * shadow_scale, Color(0, 0, 0, 0.80), 0)
-	# One ordered batch is the exact depth order above; seeded rotation variants
-	# are per instance and never repartition or reorder overlapping bodies.
-	# These compatibility array setters cross GDScript/WebAssembly twice and run
-	# the per-instance renderer updates below that boundary. The visible order,
-	# transforms, colors and one draw_multimesh command are unchanged.
+	# One ordered batch is the exact depth order above; seeded rotation variants are per instance and
+	# never repartition or reorder overlapping bodies.
 	_coin_multimesh.call("_set_transform_2d_array", _coin_transform_buffer)
 	_coin_multimesh.call("_set_color_array", _coin_color_buffer)
 	surface.surface_present_multimesh_batch(_coin_multimesh, _coin_texture, null, DESIGN_SIZE)
@@ -735,9 +716,8 @@ func draw_hardware_cache_layer(surface, state: Dictionary) -> void:
 
 
 func _prepare_hardware_cache(surface, state: Dictionary, consume_prepared: bool = true) -> bool:
-	# Retained layers need a live Control host for child canvases and viewport
-	# textures. Protocol-only draw harnesses still exercise the same immediate
-	# production commands, but cannot own retained scene resources.
+	# Protocol-only draw harnesses still exercise the same immediate production commands, but cannot
+	# own retained scene resources.
 	if not surface is Control or not _retained_layer_cache_enabled(state):
 		if is_instance_valid(_hardware_cache_canvas):
 			_hardware_cache_canvas.visible = false
@@ -795,9 +775,8 @@ func _hardware_enabled_signature(bindings: Dictionary, hardware_catalog: Array) 
 
 
 func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_signature: int) -> String:
-	# Presentation serial is deliberately absent. It advances with the moving
-	# coin bed, while this retained layer contains only cabinet controls and
-	# readouts. Every state value consumed by _draw_hardware is represented here.
+	# Presentation serial is deliberately absent. It advances with the moving coin bed, while this
+	# retained layer contains only cabinet controls and readouts.
 	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d" % [
 		str(state.get("coin_pusher_static_content_key", "")),
 		int(state.get("coin_pusher_carriage_x", 0)),
@@ -824,16 +803,14 @@ func _feature_hardware_cache_key(state: Dictionary) -> String:
 	var descriptor_value: Variant = state.get("coin_pusher_feature_hardware")
 	var descriptor: Dictionary = descriptor_value if typeof(descriptor_value) == TYPE_DICTIONARY else {}
 	var authored_key := str(descriptor.get("cache_key", ""))
-	# Compatibility fixtures may provide a descriptor without production cache
-	# metadata. Keep those exact and reserve nested serialization for that cold
-	# test/fallback path rather than every shipped Web draw.
+	# Compatibility fixtures may provide a descriptor without production cache metadata. Keep those
+	# exact and reserve nested serialization for that cold test/fallback path rather than every
+	# shipped Web draw.
 	return authored_key if not authored_key.is_empty() else JSON.stringify(descriptor, "", true)
 
 
 func _prepare_static_cache(surface, state: Dictionary) -> bool:
-	# The cache contains only design-space commands whose complete dependencies
-	# are listed here. Moving platform/bodies, glass, hardware, hover/hit/control
-	# state and overlays remain on the live surface every draw.
+	# The cache contains only design-space commands whose complete dependencies are listed here.
 	if not surface is Control:
 		_static_cache_fallback_reason = "unsupported_surface_host"
 		return false
@@ -859,9 +836,9 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 	var transform: Dictionary = surface.debug_design_space_transform(DESIGN_SIZE)
 	var design_scale: Vector2 = transform.get("design_scale", Vector2.ONE)
 	var board_rect: Rect2 = surface.board_rect()
-	# Render at the live surface's complete logical-pixel extent. That gives the
-	# cache canvas the identical board scale/offset as the production canvas and
-	# lets the opaque cabinet texture composite one-for-one without resampling.
+	# Render at the live surface's complete logical-pixel extent. That gives the cache canvas the
+	# identical board scale/offset as the production canvas and lets the opaque cabinet texture
+	# composite one-for-one without resampling.
 	if design_scale != Vector2.ONE or board_rect.size.x < 1.0 or board_rect.size.y < 1.0:
 		_static_cache_key = ""
 		_static_cache_pending = true
@@ -873,9 +850,7 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 	var effective_font: Font = requested_font
 	_bind_static_cache_font(effective_font)
 	var font_identity: int = effective_font.get_instance_id() if effective_font != null else 0
-	# The full snapshot owns the nested static-content fingerprint. Keep the
-	# live draw key scalar-only: serializing the authored peg/apparatus trees on
-	# every Web draw was itself a material part of the measured draw callback.
+	# The full snapshot owns the nested static-content fingerprint.
 	var key := "%d:%d|%.3f:%.3f:%.3f:%.3f|%.4f:%.4f|%d|%s|%s|%d" % [
 		cache_pixel_size.x,
 		cache_pixel_size.y,
@@ -939,9 +914,8 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 func _retained_layer_cache_enabled(state: Dictionary) -> bool:
 	if OS.has_feature("web"):
 		return true
-	# The cache contract explicitly supplies this override to compare the exact
-	# immediate and retained command streams. Keep that authority ahead of the
-	# production default so both paths remain independently provable.
+	# The cache contract explicitly supplies this override to compare the exact immediate and retained
+	# command streams.
 	if state.has("coin_pusher_static_cache_test"):
 		return bool(state.get("coin_pusher_static_cache_test", false))
 	return bool(state.get("coin_pusher_native_retained_layers", false))
@@ -950,9 +924,8 @@ func _retained_layer_cache_enabled(state: Dictionary) -> bool:
 func _draw_static_cache_texture(surface, layer_index: int) -> void:
 	if layer_index < 0 or layer_index >= _static_cache_viewports.size():
 		return
-	# This method is entered inside the production design transform. Composite
-	# the full-surface cache in unscaled surface pixels, then restore the exact
-	# design transform for every live layer that follows.
+	# Composite the full-surface cache in unscaled surface pixels, then restore the exact design
+	# transform for every live layer that follows.
 	surface.surface_end_design_space()
 	surface.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	surface.draw_texture_rect(_static_cache_viewports[layer_index].get_texture(), Rect2(Vector2.ZERO, surface.size), false)
@@ -980,9 +953,6 @@ func _on_static_cache_drawn(layer_index: int) -> void:
 
 
 func _recreate_static_cache_for_host(surface: Control) -> void:
-	# A renderer instance survives surface re-entry. Never reuse a viewport that
-	# is parented to the previous canvas: its inherited theme/layout and render
-	# lifetime belong to that host.
 	for viewport in _static_cache_viewports:
 		if is_instance_valid(viewport):
 			viewport.queue_free()
@@ -1012,8 +982,6 @@ func _bind_static_cache_font(font: Font) -> void:
 
 
 func _on_static_cache_font_changed() -> void:
-	# The static layer supplies every color and size explicitly; the effective
-	# default Font is its only theme-derived dependency and can mutate in place.
 	_static_cache_key = ""
 	_static_cache_pending = true
 	_static_cache_pending_layers = [true, true, true, true]
@@ -1031,8 +999,7 @@ func _static_cache_theme_for_font(font: Font) -> Theme:
 func _backglass_cache_signature(state: Dictionary, cabinet: Dictionary) -> String:
 	var goal: Dictionary = state.get("coin_pusher_goal", {}) if typeof(state.get("coin_pusher_goal", {})) == TYPE_DICTIONARY else {}
 	if not goal.is_empty():
-		# These are exactly the fields consumed by _draw_goal_backglass. Keep the
-		# authored ID as a conservative ownership boundary between machine goals.
+		# Keep the authored ID as a conservative ownership boundary between machine goals.
 		return JSON.stringify([
 			"goal",
 			str(goal.get("id", "")),
@@ -1061,10 +1028,8 @@ func _depth_sorted_body_indices(bodies: Array, presentation_view_serial: int) ->
 	var first_id := str((bodies[0] as Dictionary).get("id", "")) if not bodies.is_empty() and typeof(bodies[0]) == TYPE_DICTIONARY else ""
 	var last_id := str((bodies[bodies.size() - 1] as Dictionary).get("id", "")) if not bodies.is_empty() and typeof(bodies[bodies.size() - 1]) == TYPE_DICTIONARY else ""
 	var key := "%d:%d:%s:%s" % [presentation_view_serial, bodies.size(), first_id, last_id]
-	# Presentation serials are session-local. A different machine can have the
-	# same serial/count/end IDs while its middle bodies require another order.
-	# Retaining the exact source Array makes cache reuse session-view-specific;
-	# a changed serial on the same Array still misses through the key.
+	# Retaining the exact source Array makes cache reuse session-view-specific; a changed serial on
+	# the same Array still misses through the key.
 	if key == _sorted_body_cache_key and is_same(bodies, _sorted_body_cache_source):
 		return _sorted_body_cache
 	_sorted_body_cache.resize(bodies.size())
@@ -1101,9 +1066,8 @@ func _ensure_coin_batch() -> void:
 
 
 func _make_coin_quad_mesh(size: Vector2) -> ArrayMesh:
-	# ArrayMesh is available in Godot's 2D-only export profile while QuadMesh is
-	# registered with the unused 3D scene classes. Match QuadMesh's FACE_Z vertex
-	# and UV order exactly so the in-order canvas batch remains visually identical.
+	# ArrayMesh is available in Godot's 2D-only export profile while QuadMesh is registered with the
+	# unused 3D scene classes.
 	var half_size := size * 0.5
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -1497,8 +1461,8 @@ func _hardware_hovered(surface, state: Dictionary, action: String) -> bool:
 
 
 func _draw_tray_heap(surface, rect: Rect2, count: int, colors: Dictionary) -> void:
-	# The numeric readout remains exact; cap the decorative pile so a large
-	# collect does not turn bounded presentation into per-frame polygon churn.
+	# The numeric readout remains exact; cap the decorative pile so a large collect does not turn
+	# bounded presentation into per-frame polygon churn.
 	var visible := mini(12, maxi(0, count))
 	for index in range(visible):
 		var row := index / 8
@@ -1579,16 +1543,12 @@ func _delivery_board(apparatus: Dictionary, geometry: Dictionary) -> Dictionary:
 
 
 func _project_delivery_board_point(board: Dictionary, x: float, z: float) -> Vector2:
-	# A single transform owns the board, pins, descent and catchment seam. Its
-	# lower edge converges exactly on the authored upper-platform landing line.
 	var z_bottom := float(board.get("z_bottom", 3600))
 	var z_top := maxf(z_bottom + 1.0, float(board.get("z_top", 24000)))
 	var t := clampf((z - z_bottom) / (z_top - z_bottom), 0.0, 1.0)
 	var landing := _project_f(x, float(board.get("y", SCHEMA_DEFAULT_BACK_Y)), z_bottom)
-	# Leave room for the largest selected entry control so the release hardware
-	# remains fully inside the glass instead of bleeding into the backglass.
-	# Keep the full-height Plinko field visually dominant while retaining enough
-	# glass clearance for the largest nozzle control at the board crown.
+	# Leave room for the largest selected entry control so the release hardware remains fully inside
+	# the glass instead of bleeding into the backglass.
 	var top_y := PLAYFIELD_RECT.position.y + COIN_RY + 10.0
 	return Vector2(landing.x, lerpf(landing.y, top_y, t))
 

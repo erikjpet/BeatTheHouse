@@ -1,8 +1,7 @@
 class_name PoliceSweepModel
 extends RefCounted
 
-# Deterministic Police Sweep scheduler and routing model. Mutations require the
-# bound host capability; public status never exposes private future movement.
+# Mutations require the bound host capability; public status never exposes private future movement.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -278,8 +277,6 @@ func swept_window(node_id: String) -> Dictionary:
 	return result
 
 
-# Presentation-only encounter seam. The model can bind this proposal to its
-# current track claim, but RunState remains the owner of every economic effect.
 func encounter_proposal(claim: Dictionary, cargo_value: Variant, exit_node_ids: Array, host_capability: Variant = null, intel_enabled: bool = false) -> Dictionary:
 	if not _encounter_claim_matches_current(claim):
 		return {}
@@ -403,8 +400,7 @@ static func encounter_costed_rungs(encounter_config: Dictionary) -> Array:
 	]
 
 
-# Narrow landed-consumer seam: deterministically rewrites future segments along
-# the graph toward one eligible target. Current/past segments never move.
+# Current/past segments never move.
 func request_reroute_toward(candidate_ids: Array, request_token: String) -> Dictionary:
 	var current := status()
 	var request := {

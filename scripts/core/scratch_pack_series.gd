@@ -1,9 +1,7 @@
 extends RefCounted
 
-# A series determines its titles. Print edition and foil are independent.
 const PACK_SIZE := 2
 const LEGACY := "legacy"
-# Stable IDs belong to saves. The print catalog owns display names, stock and artwork.
 static var _print_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_print_catalog.json"))
 static var SETS: Dictionary = _set_profiles()
 static var PRINTS: Dictionary = _print_data.prints

@@ -1,18 +1,15 @@
 class_name PlatformServices
 extends RefCounted
 
-# Supported local adapter at the platform-service boundary. External SDKs are
-# deferred; core gameplay depends on returned payloads rather than SDK branches.
+# External SDKs are deferred; core gameplay depends on returned payloads rather than SDK branches.
 
 var service_name: String = "local"
 
 
-# Configures the local service label for tests or later adapters.
 func setup(p_service_name: String = "local") -> void:
 	service_name = p_service_name if not p_service_name.is_empty() else "local"
 
 
-# Reports local platform availability.
 func initialize() -> Dictionary:
 	return _local_payload({
 		"ok": true,
@@ -31,7 +28,6 @@ func submit_score(board_id: String, seed_text: String, score: int) -> Dictionary
 	})
 
 
-# Builds a stable local daily run payload without consulting a platform SDK.
 func get_daily_run_id(date_id: String) -> Dictionary:
 	var resolved_date_id := date_id if not date_id.is_empty() else "local"
 	var daily_id := "daily:%s" % resolved_date_id

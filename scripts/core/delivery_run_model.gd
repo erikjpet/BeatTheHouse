@@ -1,8 +1,8 @@
 class_name DeliveryRunModel
 extends RefCounted
 
-# Pure state model for multi-stage delivery jobs: construction, normalization,
-# physical projection, checkpoints, cargo, timing, and terminal validation.
+# Pure state model for multi-stage delivery jobs: construction, normalization, physical projection,
+# checkpoints, cargo, timing, and terminal validation.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
@@ -170,9 +170,7 @@ static func normalize_state(value: Variant) -> Dictionary:
 		"receipt": JsonCoerceScript._copy_dict(source.get("receipt", {})),
 		"world_applied": bool(source.get("world_applied", false)),
 	}
-	# Preserve an untrusted persisted checkpoint byte-for-byte. Validation belongs
-	# at the consume boundary; silently normalizing hostile data would turn a
-	# detectable corrupt authority record into an ambiguous legacy snapshot.
+	# Preserve an untrusted persisted checkpoint byte-for-byte.
 	if source.has("closed_checkpoint"):
 		result["closed_checkpoint"] = JsonCoerceScript._copy_dict(source.get("closed_checkpoint", {}))
 	return result
@@ -183,10 +181,7 @@ static func closed_checkpoint(state_value: Variant) -> Dictionary:
 	return JsonCoerceScript._copy_dict(state.get("closed_checkpoint", {}))
 
 
-# DeliveryRunModel is the only issuer of the persisted closed checkpoint. The
-# caller supplies a preview made from trusted live adapter state; all persisted
-# identities and consequence fingerprints are sealed here from the resolved
-# delivery state and the canonical public result.
+# The model alone seals the persisted closed checkpoint from trusted live state.
 static func commit_closed_checkpoint(state_value: Variant, binding_value: Dictionary, public_result_value: Dictionary) -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty() or str(state.get("status", "")) != "resolved":
@@ -471,10 +466,8 @@ static func complete_handoff(state_value: Variant, node_id: String, current_arch
 	return state
 
 
-# Internal host seam. RunState derives every field from live map/environment
-# state and passes a closed record only after the physical action has occurred.
-# UI callers can request a verb, but cannot supply location, route, cover,
-# attention, target, or consequence authority.
+# UI callers can request a verb, but cannot supply location, route, cover, attention, target, or
+# consequence authority.
 static func apply_host_action(state_value: Variant, verb: String, receipt_key: String, host_context_value: Dictionary, current_archetype_id: String = "") -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():

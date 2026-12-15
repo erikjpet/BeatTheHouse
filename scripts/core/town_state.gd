@@ -1,8 +1,6 @@
 class_name TownState
 extends RefCounted
 
-# Persistent deterministic town simulation for conditions, schedules,
-# progressive meters, generation overrides, and action-time advancement.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -84,10 +82,9 @@ func generate(p_seed_value: int, source_conditions: Dictionary = {}) -> void:
 	_refresh_current_profiles()
 
 
-# Replaces only the requested generation-time town conditions. Environment
-# practice uses this after the ordinary seeded schedule has been generated, so
-# "default" remains byte-for-byte normal generation while exact selections use
-# the same authored condition definitions and modifier pipeline.
+# Environment practice uses this after the ordinary seeded schedule has been generated, so "default"
+# remains byte-for-byte normal generation while exact selections use the same authored condition
+# definitions and modifier pipeline.
 func apply_generation_overrides(overrides: Dictionary) -> Dictionary:
 	var errors: Array = []
 	var weather_id := str(overrides.get("weather", "")).strip_edges()
@@ -476,9 +473,8 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 	}
 
 
-# Destination previews read the current town profiles and may seed one scenario
-# or character-chain rumor. Retain immutable schedules/profile indexes and fork
-# only the living-world tables that those operations can change.
+# Scouting reuses schedules and profile indexes and copies only the scenario and rumor tables it may
+# change.
 func detached_travel_preview_candidate() -> TownState:
 	var candidate := get_script().new() as TownState
 	candidate.seed_value = seed_value

@@ -1,8 +1,7 @@
 class_name CrewPokerModel
 extends RefCounted
 
-# Pure rules/content model for the Crew's honest Texas Hold'em table. Runtime
-# presentation never receives an opponent's hole cards or hidden observation counters.
+# Runtime presentation never receives an opponent's hole cards or hidden observation counters.
 
 const POKER_PATH := "res://data/crew/poker.json"
 const PATTERNS_PATH := "res://data/crew/tells.json"
@@ -122,11 +121,10 @@ static func normalize_observations(value: Variant) -> Dictionary:
 	return result
 
 
-# Save projection packs both neutral counters into one masked integer per member;
-# raw saves contain neither authored ids nor a readable progress counter.
+# Save projection packs both neutral counters into one masked integer per member; raw saves contain
+# neither authored ids nor a readable progress counter.
 static func pack_observations(value: Dictionary) -> Dictionary:
-	# An empty projection is meaningful for saves that have not observed poker
-	# yet. Do not expand it into authored neutral member keys during a round-trip.
+	# An empty projection is meaningful for saves that have not observed poker yet.
 	if value.is_empty():
 		return {}
 	var source := normalize_observations(value)
@@ -147,8 +145,7 @@ static func pack_observations(value: Dictionary) -> Dictionary:
 
 static func unpack_observations(value: Variant) -> Dictionary:
 	var source: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
-	# start_new() owns initialization of full neutral memory. Loads preserve an
-	# explicitly empty legacy/minimal projection until gameplay records a pattern.
+	# Loads preserve an explicitly empty legacy/minimal projection until gameplay records a pattern.
 	if source.is_empty():
 		return {}
 	var result := default_observations()
@@ -298,7 +295,6 @@ static func holdem_strength(hole_value: Variant, board_value: Variant) -> int:
 	return clampi(int(round(float(_postflop_hand_profile(hole, board).get("equity", 0.0)) * 100.0)), 1, 100)
 
 
-# Exactly five RNG draws are consumed per decision, independent of the chosen path.
 static func holdem_decision(member_id: String, hole_value: Variant, board_value: Variant, context: Dictionary, rng: RngStream, profile_override: Dictionary = {}) -> Dictionary:
 	var profile := policy(member_id)
 	profile.merge(profile_override, true)
@@ -572,7 +568,6 @@ static func split_pot(pot: int, winner_ids: Array) -> Dictionary:
 		return result
 	var share := floori(float(pot) / float(winner_ids.size()))
 	var remainder := pot % winner_ids.size()
-	# Contender order is stable table order; odd chips go to its earliest winners.
 	for index in range(winner_ids.size()):
 		result[str(winner_ids[index])] = share + (1 if index < remainder else 0)
 	return result
@@ -598,7 +593,6 @@ static func draw_indices(cards_value: Variant, policy_value: Dictionary = {}) ->
 		if not held_ranks.has(rank):
 			result.append(index)
 	if held_ranks.is_empty():
-		# Cautious personalities retain high cards; loose ones take the full redraw.
 		var caution := int(policy_value.get("draw_caution", 50))
 		var best_index := -1
 		var best_rank := 0

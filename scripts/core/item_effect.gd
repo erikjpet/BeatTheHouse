@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Base contract for data-backed item effects.
 
 const DIRECT_DELTA_KEYS := [
 	"bankroll_delta",
@@ -51,7 +50,6 @@ func get_domain() -> String:
 	return str(definition.get("domain", "global"))
 
 
-# Returns a copy of the effect payload.
 func effect_data() -> Dictionary:
 	return JsonCoerceScript._copy_dict(definition.get("effect", {}))
 
@@ -91,7 +89,6 @@ func modifiers_for(context: Dictionary) -> Dictionary:
 	return modifiers
 
 
-# Adds effect data to the supplied context and optionally applies direct deltas.
 func apply(context: Dictionary, run_state: RunState = null) -> Dictionary:
 	var applied := applies(context)
 	var modifiers := modifiers_for(context) if applied else {}
@@ -120,7 +117,6 @@ func apply(context: Dictionary, run_state: RunState = null) -> Dictionary:
 	return result
 
 
-# Builds shared result deltas from direct effect keys and passive modifiers.
 func _result_deltas(context: Dictionary, modifiers: Dictionary, applied: bool) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
 	if not applied:
@@ -159,7 +155,6 @@ func _result_deltas(context: Dictionary, modifiers: Dictionary, applied: bool) -
 	return deltas
 
 
-# Adds non-delta effect keys as passive modifiers.
 func _merge_modifier_source(target: Dictionary, source: Dictionary) -> void:
 	for key in source.keys():
 		var key_text := str(key)
@@ -168,7 +163,6 @@ func _merge_modifier_source(target: Dictionary, source: Dictionary) -> void:
 		_merge_modifier_value(target, key_text, source[key])
 
 
-# Adds action-kind modifiers in their base form, such as legal_win_chance -> win_chance.
 func _merge_prefixed_modifiers(target: Dictionary, source: Dictionary, prefix: String) -> void:
 	for key in source.keys():
 		var key_text := str(key)
@@ -180,12 +174,10 @@ func _merge_prefixed_modifiers(target: Dictionary, source: Dictionary, prefix: S
 		_merge_modifier_value(target, base_key, source[key])
 
 
-# Keeps legal_/cheat_ effects scoped to their matching action context.
 func _is_action_prefixed_key(key: String) -> bool:
 	return key.begins_with("legal_") or key.begins_with("cheat_")
 
 
-# Merges numeric modifiers additively and copies structured modifiers.
 func _merge_modifier_value(target: Dictionary, key: String, value: Variant) -> void:
 	var value_type := typeof(value)
 	if value_type == TYPE_INT or value_type == TYPE_FLOAT:

@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Data and normalization contract for within-run Crew trust, jobs, and The Turn ledger.
 
 const CREW_CONFIG_PATH := "res://data/crew/crew.json"
 const CREW_JOBS_PATH := "res://data/crew/jobs.json"
@@ -188,8 +187,8 @@ static func normalize_job_definition(value: Dictionary) -> Dictionary:
 
 static func member_public_state(member_id: String, trust: int, grievances_value: Variant, jobs_value: Variant, resident: bool = false) -> Dictionary:
 	if not MEMBER_IDS.has(member_id): return {}
-	# The ledger is model-private. Room/actor state must not expose its presence,
-	# kind, source, count, or a behavior classifier derived from it.
+	# Room/actor state must not expose its presence, kind, source, count, or a behavior classifier
+	# derived from it.
 	var _private_grievances_ignored: Variant = grievances_value
 	var active_job_ids: Array = []
 	for job_value in normalize_jobs(jobs_value).values():

@@ -2,7 +2,6 @@ extends RefCounted
 
 const Variants := preload("res://scripts/games/claw_variants.gd")
 const INK := Color("#151622")
-# Lacquer, shadow, edge metal, lit trim, and the face of each physical control.
 const LAST_STOP := {"enamel":Color("#984451"),"shadow":Color("#422635"),"metal":Color("#b68554"),
 	"light":Color("#ffdfa4"),"cap":Color("#c75e60"),"sign":Color("#204850")}
 const ORBIT := {"enamel":Color("#42477c"),"shadow":Color("#272843"),"metal":Color("#8695b5"),
@@ -49,7 +48,6 @@ static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
 	for i in 5:
 		var at := Vector2(154+i*51,32+posmod(i*37,104))
 		star(c,t,at,3.4+0.7*sin(time*1.4+i),Color("#f7dcab"))
-	# The rings pass behind and in front of the banded gas giant.
 	var planet := Vector2(300,93)
 	var rings := t*Transform2D(-0.22,planet)
 	c.draw_polyline(ellipse(rings,Vector2.ZERO,Vector2(55,11)),Color("#917d8c"),maxf(1,3*t.x.length()))
@@ -66,8 +64,8 @@ static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
 	for pit in [Vector2(168,109),Vector2(174,115),Vector2(175,104)]:
 		c.draw_rect(t*Rect2(pit,Vector2(3,2)),Color("#71899e"))
 
-# A circular wheel tilted back in its mounting. Height is perpendicular to the
-# wheel face, so the rim, recessed pockets and spindle share one perspective.
+# Height is perpendicular to the wheel face, so the rim, recessed pockets and spindle share one
+# perspective.
 const WHEEL_CENTER := Vector2(214,52)
 const WHEEL_RADIUS := 140.0
 const WHEEL_TILT := PI*0.26
@@ -93,7 +91,6 @@ static func wheel_disc(c: CanvasItem, t: Transform2D, radius: float, height: flo
 static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
 	var line := t.x.length()
 	c.draw_rect(t*Rect2(25,4,380,160),Color("#1f3a37"))
-	# Cabinetmaker's corner inlays surround the turned walnut frame.
 	for x in [30,400]:
 		for y in [11,155]:
 			var dx := 1.0 if x < 200 else -1.0

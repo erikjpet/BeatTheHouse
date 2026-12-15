@@ -1,5 +1,4 @@
 extends RefCounted
-## First-play casino presentation. The Craps host still owns bets and throws.
 
 const INK := Color("#f4eada")
 const MUTED := Color("#a8c1b5")
@@ -49,7 +48,6 @@ static func actors(table: Dictionary, shooter: Dictionary) -> Array[Dictionary]:
 
 
 static func watched(table: Dictionary, ui: Dictionary) -> bool:
-	# A predictable training pattern. Waiting for the call only applies to this throw.
 	return int(table.get("roll_count", 0)) % 2 == 0 and not bool(ui.get("craps_practice_waited", false))
 
 
@@ -117,8 +115,6 @@ static func _draw_patron_control(surface, state: Dictionary) -> void:
 
 
 static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
-	# Replace the table's hit regions for the life of the popup. The player's
-	# underlying draft, wagers and automatic throw setting stay on the table.
 	surface.hit_regions.clear()
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#080f0cc9"))
 	var rect := Rect2(226, 96, 448, 290)

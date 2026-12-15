@@ -1,6 +1,5 @@
 extends GameModule
 
-# Seeded stock and state shared by venue presentation and the playable cabinet.
 
 const MachineSpecScript := preload("res://scripts/games/pull_tab_machine_spec.gd")
 const DEFAULT_DEAL_COUNT := MachineSpecScript.DEFAULT_DEAL_COUNT
@@ -9,7 +8,6 @@ const REAL_PULL_TAB_UNIT_COUNT := 540
 const PULL_TAB_INITIAL_REMOVED_MIN_RATIO := 0.04
 const PULL_TAB_INITIAL_REMOVED_BAND_RATIO := 0.045
 const PULL_TAB_INITIAL_REMOVED_JITTER_RATIO := 0.025
-# A 150-ticket deal scales to 48 payouts and 188 stake units (125.33% RTP).
 const PULL_TAB_UNIT_PRIZE_COUNTS := [
 	{"id": "small", "symbol": "CHERRY", "multiplier": 1, "count": 126},
 	{"id": "small_plus", "symbol": "LEMON", "multiplier": 2, "count": 25},
@@ -41,7 +39,6 @@ const XRAY_TARGET_COUNT := 2
 const TAROT_READING_COUNT := 5
 
 
-# Exposes help and redemption as actions on the room's existing sales counter.
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
 	var machine := _read_machine_state(run_state, environment)
 	if machine.is_empty():
@@ -93,8 +90,7 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 		"available_actions": [{"id": REDEEM_ACTION_ID, "label": "Redeem Pull Tabs" if wager_currency == "chips" else "Cash In Pull Tabs"}],
 		"confirm_action_id": REDEEM_ACTION_ID,
 	}
-	# Compatibility fallback for custom/test environments that have not declared
-	# a counter host. Authored production environments always use the host path.
+	# Compatibility fallback for custom/test environments that have not declared a counter host.
 	if host_object_id.is_empty():
 		help_record["unique_object_class"] = "lottery_redemption_clerk"
 		help_record["unique_object_priority"] = 80
@@ -189,7 +185,6 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 # Generates finite deal state with the environment, before entry/selection.
-# Pull-tab prices and action availability come from the deal rows.
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment)
 	return {

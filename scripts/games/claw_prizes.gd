@@ -2,8 +2,6 @@ extends RefCounted
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Stock entries store the index into this table in paid rounds and saves. Append new prizes.
-# Ink bounds exclude transparent padding in the original 32 px inventory sprites.
 const ALL := [
 	{
 		"id":"roadside_map", "name":"Roadside Map", "guide":"Loop grip · helps scout the road",
@@ -109,8 +107,8 @@ const ALL := [
 	}
 ]
 
-# Legacy parcels keep their numeric keys. New themed stock stores the inventory ID
-# so changing the order of the item database cannot change a saved prize.
+# New themed stock stores the inventory ID so changing the order of the item database cannot change a
+# saved prize.
 static var special := {}
 static var alternate_entries := {}
 

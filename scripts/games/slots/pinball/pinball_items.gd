@@ -1,8 +1,8 @@
 class_name PinballItems
 extends RefCounted
 
-# Compiles item effects into pinball modifiers and applies verified hooks at
-# launch, collision, award, and drain boundaries.
+# Compiles item effects into pinball modifiers and applies verified hooks at launch, collision, award,
+# and drain boundaries.
 
 
 static func compile_modifiers(item_effects: Dictionary) -> Dictionary:

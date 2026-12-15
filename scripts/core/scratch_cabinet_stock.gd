@@ -20,8 +20,8 @@ static func initial(definitions: Array, machine_rng: RngStream, stream_key: Stri
 		var count_range := ticket_type.get("stock_count", [0, 5]) as Array
 		var maximum := 100 if practice_session else clampi(int(count_range[1]) if count_range.size() > 1 else 5, 1, 5)
 		var stock_roll := machine_rng.randi_range(0, 19)
-		# Consume one stable roll per family so stock remains deterministic when
-		# ticket families are added or migrated.
+		# Consume one stable roll per family so stock remains deterministic when ticket families are
+		# added or migrated.
 		var remaining := 100 if practice_session else (0 if stock_roll < 15 else mini(maximum, stock_roll - 14))
 		stock.append({
 			"type_id": str(ticket_type.get("id", "")),
@@ -57,8 +57,6 @@ static func product_slot(bay: String, key: String, run: RunState = null) -> Dict
 		"edition": Paper.Edition.for_seed(key), "display_name": name, "price": sticker,
 		"remaining": 1, "capacity": 1, "stock_weight": 1, "release_availability": "active",
 		"palette": {"accent": "#" + Paper.Series.tint({"series": series}).to_html(false)}, "stock_key": key}
-	# Match the series' loose-ticket face-to-market ratio, up to the printed sticker.
-	# Lock the price and edition together when this physical copy enters its bay.
 	if run != null:
 		var face := 0
 		var market := 0

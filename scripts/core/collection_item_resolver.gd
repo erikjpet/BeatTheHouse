@@ -1,7 +1,6 @@
 class_name CollectionItemResolver
 extends RefCounted
 
-# Resolves authored collection definitions and physical item effects.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -17,8 +16,8 @@ const ITEM_CLASS_COLLECTION := "collection"
 const ITEM_CLASS_PLAYERS_CARD := "players_card"
 const ITEM_CLASS_CHIP_STACK := "chip_stack"
 const ITEM_CLASS_KEEPSAKE := "run_keepsake"
-# A separate ID range lets a carried item retain its catalog identity across
-# saves, independently of catalog order and the sealed collection drop tables.
+# A separate ID range lets a carried item retain its catalog identity across saves, independently of
+# catalog order and the sealed collection drop tables.
 const KEEPSAKE_ID_BASE := 1000000000
 static var _keepsake_definitions: Dictionary = {}
 const TIERS := ["blue", "purple", "pink", "red", "gold"]
@@ -150,7 +149,6 @@ static func keepsake_itemdef_id(item_id: String) -> int:
 
 
 static func can_keep_run_item(item: Dictionary) -> bool:
-	# These counters represent a live job, bet or ticket wallet.
 	return not item.is_empty() and item.get("class", "") != "ticket pile" and item.get("id", "") not in ["crew_package", "numbers_slips"]
 
 
@@ -228,8 +226,8 @@ func prestige_config() -> Dictionary:
 
 
 func players_card_help() -> Dictionary:
-	# Prestige is granted at run start, outside the ordinary scaled item effects.
-	# Both inventory presentations must describe that same authored configuration.
+	# Prestige is granted at run start, outside the ordinary scaled item effects. Both inventory
+	# presentations must describe that same authored configuration.
 	var prestige := prestige_config()
 	var lines: Array = [
 		"First Grand Casino entry: Heat %d (minimum 0)." % mini(0, int(prestige.get("recognition_heat_delta", -10))),
@@ -330,8 +328,7 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 	if item_class == ITEM_CLASS_CHIP_STACK:
 		display_name = "%s ×%d" % [str(definition.get("display_name", "Grand Casino Chips")), maxi(0, int(normalized.get("stack_amount", 0)))]
 	elif item_class == ITEM_CLASS_PLAYERS_CARD:
-		# The definition is the single collectible card template. The casino tier
-		# belongs to the minted instance, so Bronze must not present as template Gold.
+		# The casino tier belongs to the minted instance, so Bronze must not present as template Gold.
 		var earned_tier := str(instance_data.get("tier_reached", "")).strip_edges().to_lower()
 		if earned_tier in ["bronze", "silver", "gold"]:
 			presentation_tier = earned_tier

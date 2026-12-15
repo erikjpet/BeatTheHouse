@@ -3,9 +3,8 @@ extends RefCounted
 
 const ScenarioExtensionDispatchScript := preload("res://scripts/core/scenario_extension_dispatch.gd")
 
-# Scenario packages are immutable JSON overlays loaded in lexical file order.
-# They can add the dynamic sequence contract to a legacy scenario, but they can
-# never replace its identity, weight, presentation mutation, or event pool.
+# Load scenario overlays in lexical order. They may add a sequence but cannot change its identity,
+# weight, presentation, or event pool.
 
 const PACKAGE_SCHEMA_VERSION := 1
 const DEFAULT_ROOT := "res://data/environments/scenario_sequences"
@@ -156,10 +155,7 @@ static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> D
 	return result
 
 
-# Internal ContentLibrary fast path. It borrows the selected overlay, but still
-# owns the selected definition and the overlay fields installed in that result.
-# Runtime scenario preparation can normalize nested records, so sharing those
-# records with the loaded catalog would let one preview affect later arrivals.
+# Borrow only the overlay source. The selected definition and installed overlay fields must be owned.
 static func apply_overlay_readonly(definition: Dictionary, catalog: Dictionary = {}) -> Dictionary:
 	if definition.is_empty():
 		return {}
@@ -198,8 +194,7 @@ static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG
 
 
 static func retain_default_content(legacy_catalog: Dictionary, sequence_catalog: Dictionary) -> void:
-	# The Web startup has already read the packaged defaults. Own a separate
-	# snapshot so library consumers cannot change save-codec definitions.
+	# Own a separate snapshot so library consumers cannot change save-codec definitions.
 	_default_content_mutex.lock()
 	if _default_legacy_definitions.is_empty():
 		_default_legacy_definitions = _index_legacy_definitions(legacy_catalog).duplicate(true)

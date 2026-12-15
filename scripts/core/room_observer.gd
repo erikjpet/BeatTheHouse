@@ -1,6 +1,5 @@
 extends RefCounted
 
-# The venue owns the observer. Games that share an observer ID share its attention.
 static func bind_room(env: Dictionary, id: String, seed_value: int, legacy_attention: int = 0) -> Dictionary:
 	var observers: Dictionary = env.get("room_observers", {})
 	if not observers.has(id):
@@ -9,7 +8,6 @@ static func bind_room(env: Dictionary, id: String, seed_value: int, legacy_atten
 	return observers[id]
 
 
-# Resolve both the rendered pose and the witnessed Heat from the same simulation clock.
 static func pose(observer: Dictionary, now: int) -> String:
 	if int(observer.get("alert_plays", 0)) > 0:
 		return "watching"

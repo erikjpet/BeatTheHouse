@@ -1,7 +1,6 @@
 extends RefCounted
 
-# Runtime-only compilation of an inactive room's durable projection. Neither
-# the source receipt nor compiled output is exposed as a mutable alias.
+# Runtime-only compilation of an inactive room's durable projection.
 var _source: Dictionary
 var _projection: Dictionary
 var _encoded_projection: Dictionary = {}
@@ -19,17 +18,14 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 		return null
 	var entry := new()
 	entry._source = environment.duplicate(true)
-	# The existing projector may reconcile its detached working envelope. Keep
-	# that graph separate from both the live room and the exact source receipt.
+	# Keep that graph separate from both the live room and the exact source receipt.
 	entry._projection = projector.call(environment.duplicate(true))
 	entry.retained_bytes = source_bytes + var_to_bytes(entry._projection).size()
 	if entry.retained_bytes > byte_budget:
-		# The working graph is detached and will not enter the cache. Encoding
-		# callers may consume it once instead of projecting this room again.
+		# The working graph is detached and will not enter the cache.
 		declined_projection["projection"] = entry._projection
 		return null
-	# Retain only plain JSON-shaped encoded output. Opaque runtime values are
-	# never eligible for reuse from this cache.
+	# Opaque runtime values are never eligible for reuse from this cache.
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")
 	var encoded: Dictionary = codec._encode_value(entry._projection, {}, {}, true)
 	codec._compact_slot_game_states(encoded)
@@ -76,13 +72,13 @@ static func _contains_opaque_value(value: Variant) -> bool:
 
 
 func matches(environment: Dictionary) -> bool:
-	# All fields participate, including game buffers, layers, source digests and
-	# mutable aliases. A mismatch takes the original complete projection path.
+	# All fields participate, including game buffers, layers, source digests and mutable aliases. A
+	# mismatch takes the original complete projection path.
 	if not (environment == _source):
 		return false
 	var offered := var_to_bytes(environment)
-	# After the optional receipt has been evicted, regenerating it in native
-	# code is cheaper than visiting every stored field in the numeric walk.
+	# After the optional receipt has been evicted, regenerating it in native code is cheaper than
+	# visiting every stored field in the numeric walk.
 	var receipt := _source_receipt if not _source_receipt.is_empty() else var_to_bytes(_source)
 	if not offered.is_empty() and offered == receipt:
 		return true
@@ -101,9 +97,8 @@ func snapshot() -> Dictionary:
 	return _projection.duplicate(true)
 
 func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
-	# Only the canonical non-mutating codec sees this immutable graph. Never
-	# return it or lend it to a caller-supplied callback. The codec owns every
-	# resulting container/packed leaf before a generation can outlive this frame.
+	# Never return it or lend it to a caller-supplied callback. The codec owns every resulting
+	# container/packed leaf before a generation can outlive this frame.
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")
 	if not _encoded_projection.is_empty():
 		return codec._register_encoded_environment_reference(_encoded_projection.duplicate(true), registry, fingerprints, str(_projection.get("id", "environment")))

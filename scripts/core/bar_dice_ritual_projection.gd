@@ -1,9 +1,9 @@
 class_name BarDiceRitualProjection
 extends RefCounted
 
-# Contract-only presentation projection. This type cannot roll or score dice,
-# grade a skill input, accept/refund a wager, move cash, add heat, disperse a
-# street game, grant teaching progress, or settle an outcome.
+# Contract-only presentation projection. This type cannot roll or score dice, grade a skill input,
+# accept/refund a wager, move cash, add heat, disperse a street game, grant teaching progress, or
+# settle an outcome.
 
 const RITUAL_ID := "street.bar_dice"
 const STATE_VERSION := 1
@@ -59,8 +59,8 @@ static func apply_transition(state_value: Dictionary, next_phase: String, receip
 	var phase_before := str(state.get("phase_id", ""))
 	var public_authority := _public_authority(authority)
 	var result_ref := str(public_authority.get("authoritative_result_ref", ""))
-	# The replay identity excludes the caller's current phase: after a successful
-	# transition the same receipt is necessarily observed from phase_after.
+	# The replay identity excludes the caller's current phase: after a successful transition the same
+	# receipt is necessarily observed from phase_after.
 	var content := {"phase_after":next_phase,"authority":public_authority}
 	var fingerprint := _fingerprint(content)
 	var receipts := _dict(state.get("transition_receipts", {}))

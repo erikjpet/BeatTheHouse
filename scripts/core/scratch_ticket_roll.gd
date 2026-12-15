@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Builds the printed ticket from a caller-owned RNG stream and issuance key.
 const Mask := preload("res://scripts/games/scratch_ticket_mask.gd")
 
 const CROSSWORD_LAYOUT_SLOTS := [

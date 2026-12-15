@@ -3,8 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Hidden, deterministic heist-fracture rules. Persisted state uses neutral keys
-# because raw saves are a player-visible surface.
+# Persisted state uses neutral keys because raw saves are a player-visible surface.
 
 const STATE_VERSION := 2
 const LEGACY_STATE_VERSION := 1
@@ -94,10 +93,7 @@ static func private_save_fingerprint(payload_value: Variant, member_ids: Array, 
 	return "" if payload.is_empty() else (binding + "\n" + canonical_json(payload)).sha256_text()
 
 
-# The run save carries only a fixed-size authenticated capsule. Its key is a
-# random per-install host secret stored outside the run save; there is no
-# shipped key or deterministic ciphertext for an offline save observer to use
-# as a clean/turned classifier.
+# Store the per-install key outside the fixed-size private capsule.
 static func pack_private_save(payload_value: Variant, member_ids: Array, grievance_kinds: Array, binding: String) -> String:
 	var payload := normalize_private_payload(payload_value, member_ids, grievance_kinds)
 	if payload.is_empty():
@@ -212,9 +208,7 @@ static func valid_authority_id(value: String) -> bool:
 	return true
 
 
-# Stable, install-private join key for hidden consequences whose public carrier
-# intentionally omits its original source identifier. The label is retained for
-# host diagnostics; the identifying suffix cannot be recomputed from a run save.
+# The join key identifies a hidden consequence without exposing its original source ID.
 static func private_reference(label: String, context: String) -> String:
 	var master_key := _private_install_key()
 	if master_key.size() != 32 or label.strip_edges().is_empty():
@@ -282,8 +276,7 @@ static func _canonical(value: Variant) -> Variant:
 			result.append(_canonical(entry))
 		return result
 	if typeof(value) == TYPE_FLOAT:
-		# Godot's JSON parser represents every JSON number as a float. Treat exact
-		# JSON-safe integers identically before and after disk round-trip so the
+		# Treat exact JSON-safe integers identically before and after disk round-trip so the
 		# authenticated public binding does not reject its own valid save.
 		var number := float(value)
 		if absf(number) <= 9007199254740991.0 and number == floor(number):
@@ -339,7 +332,6 @@ static func _private_install_key() -> PackedByteArray:
 		if existing.size() == 32:
 			_private_key_cache = existing
 			return _private_key_cache
-		# Keep damaged bytes for diagnosis, then allow saving with a fresh key.
 		var corrupt_path := "%s.corrupt.%d.%d" % [absolute_path, OS.get_process_id(), Time.get_ticks_usec()]
 		if DirAccess.rename_absolute(absolute_path, corrupt_path) != OK:
 			return PackedByteArray()
@@ -353,7 +345,7 @@ static func _private_install_key() -> PackedByteArray:
 	temporary.store_buffer(generated)
 	temporary.flush()
 	temporary = null
-	# Another process may win first creation. Never replace a valid host key.
+	# Never replace a valid host key.
 	if FileAccess.file_exists(PRIVATE_KEY_PATH):
 		DirAccess.remove_absolute(temporary_path)
 		var raced := FileAccess.get_file_as_bytes(PRIVATE_KEY_PATH)
@@ -395,7 +387,6 @@ static func resolve(plan_definition: Dictionary, met_members: Array, ledgers: Ar
 		if weight > 0:
 			weights[member_id] = weight
 			total_weight += weight
-	# Hidden guarantee: no eligible debt means no roll and no selected member.
 	if total_weight <= 0:
 		return state
 	var per_weight := maxi(1, int(tuning.get("chance_percent_per_weight", 12)))

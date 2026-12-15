@@ -8,9 +8,6 @@ const FIXED_HZ := 60
 const DROP_RELEASE_INTERVAL_TICKS := 20
 const MAX_CATCH_UP_TICKS := 4
 const MAX_SETTLE_TICKS := 1200
-# Retain a small recent consumed prefix for diagnostics, then release it in one
-# batch. At 60 accepted moves per second, keeping the full history retained
-# about 19 MB after 30,000 inputs despite the solver consuming every event.
 const INPUT_TRACE_COMPACT_MIN_CONSUMED := 1024
 static var _native_cache_generation := 0
 
@@ -50,8 +47,8 @@ static func begin(machine: Dictionary, machine_definition: Dictionary, seed: int
 	if not machine.has("motor_started"):
 		machine["motor_started"] = false
 	if start_motor_on_open:
-		# The cabinet is frozen only while absent. Re-entry always resumes its
-		# continuously stroking platform unless a hard alarm locked the machine.
+		# The cabinet is frozen only while absent. Re-entry always resumes its continuously stroking
+		# platform unless a hard alarm locked the machine.
 		machine["motor_started"] = not bool(machine.get("locked_down", false))
 		if bool(machine.get("motor_started", false)):
 			simulation["skill_stop_engaged"] = false
@@ -81,9 +78,9 @@ static func begin(machine: Dictionary, machine_definition: Dictionary, seed: int
 		"durable_ready": true,
 		"durable_dirty": false,
 		"last_persisted_tick": int(simulation.get("tick", 0)),
-		# Presentation-only tick pair. These public views let the renderer
-		# interpolate exact contact results without reading solver internals or
-		# reconstructing a previous position from velocity.
+		# Presentation-only tick pair. These public views let the renderer interpolate exact contact
+		# results without reading solver internals or reconstructing a previous position from
+		# velocity.
 		"presentation_previous_bodies": opening_views.duplicate(true),
 		"presentation_current_bodies": opening_views,
 		"presentation_previous_packed": PackedInt64Array(),
@@ -93,20 +90,17 @@ static func begin(machine: Dictionary, machine_definition: Dictionary, seed: int
 		"presentation_current_face_y": int(simulation.get("face_y", 0)),
 		"presentation_view_serial": 0,
 		"presentation_audio_serial": 0,
-		# Empty authority ticks dominate a live cabinet. Reuse these private
-		# presentation-only arrays so the Web main thread does not create two
-		# short-lived containers on every 60 Hz tick. Non-empty audio results are
-		# copied before publication, so a later clear can never mutate canvas state.
+		# Reuse these private presentation-only arrays so the Web main thread does not create two
+		# short-lived containers on every 60 Hz tick.
 		"presentation_audio_scratch": [],
 		"presentation_audio_kind_scratch": [],
 		"presentation_motion": {},
-		# A fresh authority gets a new generation even when deterministic fixture
-		# re-entry deliberately reuses the same seed.
+		# A fresh authority gets a new generation even when deterministic fixture re-entry
+		# deliberately reuses the same seed.
 		"native_cache_key": "live:%s:%s" % [seed, _native_cache_generation],
 		"native_cache_reset": true,
-		# Reused only across synchronous native calls. The native cache drops its
-		# read-only call-context reference before returning, so these containers can
-		# be cleared and refilled without retaining input or RNG objects.
+		# The native cache drops its read-only call-context reference before returning, so these
+		# containers can be cleared and refilled without retaining input or RNG objects.
 		"native_step_config_scratch": {},
 		"native_trace_slice_scratch": [],
 		"native_body_state_dirty": false,
@@ -130,9 +124,8 @@ static func _append_input(simulation: Dictionary, session: Dictionary, input: Di
 	var trace: Array = session["input_trace"]
 	session["input_count"] = maxi(int(session.get("input_count", 0)), trace.size()) + 1
 	trace.append(event)
-	# Controls acknowledge immediately through their action patch. Dense coin
-	# views keep the cadence of the last actual publication: resetting that clock
-	# for every input would postpone them forever during continuous rail motion.
+	# Dense coin views keep the cadence of the last actual publication: resetting that clock for every
+	# input would postpone them forever during continuous rail motion.
 	session["durable_ready"] = false
 	session["durable_dirty"] = true
 	return event
@@ -179,17 +172,14 @@ static func advance(machine: Dictionary, now_msec: int, capture_presentation: bo
 	if previous < 0:
 		session["last_clock_msec"] = now_msec
 		return {"ticks": 0, "events": []}
-	# Retain the entire hitch in the accumulator. Per-frame work stays capped,
-	# but subsequent frames drain the backlog without deleting simulation time.
+	# Per-frame work stays capped, but subsequent frames drain the backlog without deleting simulation
+	# time.
 	var elapsed := maxi(0, now_msec - previous)
 	session["last_clock_msec"] = now_msec
 	var units := int(session.get("accumulator_units", 0)) + elapsed * FIXED_HZ
-	# The throttled single-threaded Web runtime must not turn a missed frame into
-	# a self-sustaining multi-tick hitch. A two-tick drain plus the host and canvas
-	# work exceeds the active-frame budget on the locked 4x-CPU profile. Keep
-	# every elapsed unit in the accumulator, but present at most one authoritative
-	# tick per browser frame;
-	# native builds retain the wider catch-up window.
+	# The throttled single-threaded Web runtime must not turn a missed frame into a self-sustaining
+	# multi-tick hitch. A two-tick drain plus the host and canvas work exceeds the active-frame budget
+	# on the locked 4x-CPU profile.
 	var catch_up_limit := 1 if OS.has_feature("web") else MAX_CATCH_UP_TICKS
 	var due := mini(catch_up_limit, units / 1000)
 	if due <= 0:
@@ -210,9 +200,8 @@ static func _compact_consumed_input_trace(session: Dictionary) -> void:
 	if cursor > trace.size():
 		return
 	session["input_count"] = maxi(int(session.get("input_count", 0)), trace.size())
-	# Normal advance owns this boundary after the synchronous solver call has
-	# released its input context. Preserve every future event and its order. The
-	# exit settlement path keeps its existing drain/trace ownership unchanged.
+	# Normal advance owns this boundary after the synchronous solver call has released its input
+	# context.
 	session["input_trace"] = trace.slice(cursor) if cursor < trace.size() else []
 	session["input_cursor"] = 0
 
@@ -226,9 +215,8 @@ static func begin_chunked_settle(machine: Dictionary) -> Dictionary:
 	session["settle_ticks"] = 0
 	session["backlog_drain_ticks"] = 0
 	session["exit_work_ticks"] = 0
-	# Inputs are authored at the current solver tick. Drain that complete boundary
-	# before imposing the exit-only motor release, otherwise a pending engaged=true
-	# skill-stop event can be replayed after the release and freeze settlement.
+	# Drain that complete boundary before imposing the exit-only motor release, otherwise a pending
+	# engaged=true skill-stop event can be replayed after the release and freeze settlement.
 	var trace: Array = session.get("input_trace", []) if typeof(session.get("input_trace", [])) == TYPE_ARRAY else []
 	var pending_before := maxi(0, trace.size() - int(session.get("input_cursor", 0)))
 	var drain_result := {"events": []}
@@ -274,8 +262,7 @@ static func advance_chunked_settle(machine: Dictionary, tick_budget: int = 8) ->
 		exit_work_ticks += drain_ticks
 		session["exit_work_ticks"] = exit_work_ticks
 		return {"done": exit_work_ticks >= MAX_SETTLE_TICKS, "ticks": drain_ticks, "total_ticks": exit_work_ticks, "settle_ticks": int(session.get("settle_ticks", 0)), "backlog_ticks": int(session.get("accumulator_units", 0)) / 1000, "draining_backlog": true, "bounded": true, "events": stepped.get("events", [])}
-	# Backlog ticks may leave the compact native cache authoritative. Publish
-	# before direct settlement reads or reloads the script body array.
+	# Backlog ticks may leave the compact native cache authoritative.
 	sync_native_body_state(machine)
 	var used := int(session.get("settle_ticks", 0))
 	var ticks := budget
@@ -390,8 +377,7 @@ static func restore_snapshot(snapshot: Dictionary, machine_definition: Dictionar
 	var rng := RngStream.new()
 	rng.configure(1)
 	var simulation := CoinPusherSolverScript.create_machine(rng, machine_definition, 0)
-	# Compact coins share this cabinet's denomination; the position blob does
-	# not store a per-body value. Legacy ordinary cabinets still default to $1.
+	# Legacy ordinary cabinets still default to $1.
 	var coins: Dictionary = machine_definition.get("coins", {}) if typeof(machine_definition.get("coins", {})) == TYPE_DICTIONARY else {}
 	var coin_value := maxi(1, int(coins.get("value", 1)))
 	simulation["phase_fp"] = int(snapshot.get("phase_fp", 0))
@@ -520,8 +506,7 @@ static func _step_traced_ticks(machine: Dictionary, tick_count: int, capture_pre
 			previous_views = _presentation_body_views(simulation)
 			previous_face_y = int(simulation.get("face_y", 0))
 		_release_due_drop(machine, simulation, tick_value)
-		# A queued release is an authored tick boundary. Batch only up to that
-		# boundary so the queue produces the same one-release-per-tick trace.
+		# Batch only up to that boundary so the queue produces the same one-release-per-tick trace.
 		var chunk_ticks := remaining
 		if remaining > 1 and not native_batch:
 			chunk_ticks = remaining - 1
@@ -640,15 +625,14 @@ static func _release_due_drop(machine: Dictionary, simulation: Dictionary, tick_
 		"bonus_origin": bool(item.get("bonus_origin", false)),
 	})
 	item["remaining"] = int(item.get("remaining", 1)) - 1
-	# All cabinet types share a human-readable three-drops-per-second feeder.
-	# Keeping this at the scheduler boundary also repairs old snapshots whose
-	# authored machine definition predates the cadence change.
+	# Keeping this at the scheduler boundary also repairs old snapshots whose authored machine
+	# definition predates the cadence change.
 	item["next_emit_tick"] = tick_value + DROP_RELEASE_INTERVAL_TICKS
 	if int(item["remaining"]) <= 0:
 		queue.pop_front()
-		# Adjacent reservations are still one physical feeder queue. A later
-		# batch may have been reserved while this one was active, so move its
-		# original due tick forward instead of allowing a one-tick batch seam.
+		# Adjacent reservations are still one physical feeder queue. A later batch may have been
+		# reserved while this one was active, so move its original due tick forward instead of
+		# allowing a one-tick batch seam.
 		if not queue.is_empty() and typeof(queue[0]) == TYPE_DICTIONARY:
 			var next_item: Dictionary = queue[0]
 			next_item["next_emit_tick"] = maxi(int(next_item.get("next_emit_tick", 0)), tick_value + DROP_RELEASE_INTERVAL_TICKS)
@@ -686,11 +670,8 @@ static func _nozzle_x(definition: Dictionary, simulation: Dictionary, nozzle_id:
 	return int(simulation.get("carriage_x", 50000))
 
 
-# Renderer-facing public state intentionally excludes canonical solver fields
-# that the cabinet never consumes (velocities, remainders, mass, and deep
-# metadata). Canonical body_views remains unchanged for determinism, saves, and
-# mechanics contracts; this lean view avoids rebuilding those values 300 times
-# per visible fixed tick.
+# Renderer-facing public state intentionally excludes canonical solver fields that the cabinet never
+# consumes (velocities, remainders, mass, and deep metadata).
 static func _presentation_body_views(simulation: Dictionary) -> Array:
 	var views: Array = []
 	var bodies: Array = simulation.get("bodies", []) if typeof(simulation.get("bodies", [])) == TYPE_ARRAY else []

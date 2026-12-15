@@ -3,7 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Deterministic, boundary-driven state model for the two launch heists.
 
 const CONFIG_PATH := "res://data/crew/heist.json"
 const CrewTurnModelScript := preload("res://scripts/core/crew_turn_model.gd")

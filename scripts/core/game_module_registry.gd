@@ -1,8 +1,8 @@
 class_name GameModuleRegistry
 extends RefCounted
 
-# Shared game-module script authority. Capability metadata is deliberately read
-# from validated definitions before a heavyweight game instance is considered.
+# Capability metadata is deliberately read from validated definitions before a heavyweight game
+# instance is considered.
 
 const SCRIPT_CACHE_MAX_ENTRIES := 32
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
@@ -14,8 +14,7 @@ const SLOT_MODULE_LOAD_ORDER := [
 	"res://scripts/games/slots/slot_renderer.gd",
 	SLOT_MODULE_PATH,
 ]
-# Travel and the room catalog need seeded game data, not the cabinet renderer
-# or action code. Only these exact authored modules share a smaller room base.
+# Travel and the room catalog need seeded game data, not the cabinet renderer or action code.
 const ROOM_SOURCE_PATHS := {
 	SLOT_MODULE_PATH: SLOT_ROOM_SOURCE_PATH,
 	"res://scripts/games/video_poker.gd": "res://scripts/games/video_poker_room_source.gd",
@@ -77,8 +76,8 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 
 static func prepare_travel_slot_in_steps(definition: Dictionary, frame_boundary: Signal) -> void:
 	if str(definition.get("module_path", "")).strip_edges() == SLOT_MODULE_PATH:
-		# Travel already owns a loading transition. Warm the cabinet there so a
-		# player arriving at the room can open it without paying that cost again.
+		# Warm the cabinet there so a player arriving at the room can open it without paying that cost
+		# again.
 		await _prepare_slot_in_steps(frame_boundary)
 	else:
 		await prepare_room_source_in_steps(definition, frame_boundary)
