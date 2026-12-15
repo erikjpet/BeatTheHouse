@@ -197,7 +197,7 @@ func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch)
 	var id := 0
 	for key: Array in sectors:
 		var members: Array = sectors[key]
-		if members.size() < 3:
+		if members.size() < 3 or members.size() > MeshBatch.MAX_SECTOR_MEMBERS:
 			continue
 		var cell: Vector2i = key[1]
 		var origin := Vector3(cell.x, 0, cell.y) * STREET_SECTOR
@@ -212,6 +212,8 @@ func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch)
 		batch.hide()
 		key[0].add_child(batch, true)
 		batch.owner = scene
-		for item: MeshInstance3D in members:
+		for index in members.size():
+			var item: MeshInstance3D = members[index]
 			item.set_meta("street_sector_member", id)
+			item.set_meta("street_sector_index", index)
 		id += 1

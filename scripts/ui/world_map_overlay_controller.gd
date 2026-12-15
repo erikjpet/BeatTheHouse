@@ -114,6 +114,7 @@ func apply_title(text: String) -> void:
 
 
 func sync_canvas_snapshot(snapshot: Dictionary, snapshot_key: String) -> void:
+	snapshot_key += "|selection:%s" % str(snapshot.get("selected_node_id", ""))
 	if snapshot.has("city_seed"):
 		snapshot_key += "|clock:%d|motion:%s" % [snapshot.clock_minute_of_day, snapshot.reduce_motion]
 	if nodes_layer != null and nodes_layer.has_method("set_map_snapshot") and canvas_snapshot_key != snapshot_key:
@@ -134,10 +135,6 @@ func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> void:
 		button_layout_size = layer_size
 	else:
 		_position_node_buttons(snapshot, not positions_only)
-	# The camera-only layout also moves the travel card. Refresh focus once
-	# after both sets of controls have reached their new positions.
-	if not positions_only:
-		_refresh_spatial_focus_neighbors()
 
 
 func clear_node_buttons() -> void:
@@ -628,14 +625,13 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> void:
 
 
 func _node_button_position(node_id: String, node: Dictionary) -> Vector2:
+	if nodes_layer != null and nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("local_position_for_node"):
+		return nodes_layer.call("local_position_for_node", node_id) as Vector2
 	var layer_size := _layer_size()
 	var inset := Vector2(32.0, 28.0)
 	var drawable := Vector2(maxf(1.0, layer_size.x - inset.x * 2.0), maxf(1.0, layer_size.y - inset.y * 2.0))
 	var position: Dictionary = node.get("position", {}) if typeof(node.get("position", {})) == TYPE_DICTIONARY else {}
-	var center := inset + Vector2(clampf(float(position.get("x", 0.5)), 0.0, 1.0), clampf(float(position.get("y", 0.5)), 0.0, 1.0)) * drawable
-	if nodes_layer != null and nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("local_position_for_node"):
-		center = nodes_layer.call("local_position_for_node", node_id) as Vector2
-	return center
+	return inset + Vector2(clampf(float(position.get("x", 0.5)), 0.0, 1.0), clampf(float(position.get("y", 0.5)), 0.0, 1.0)) * drawable
 
 
 func _node_label(node: Dictionary, node_id: String) -> String:
@@ -828,10 +824,7 @@ func _refresh_spatial_focus_neighbors() -> void:
 		if button != null and button.visible and not button.disabled:
 			buttons.append(button)
 	for button in buttons:
-		button.focus_neighbor_left = _focus_neighbor_path(button, buttons, Vector2.LEFT)
-		button.focus_neighbor_right = _focus_neighbor_path(button, buttons, Vector2.RIGHT)
-		button.focus_neighbor_top = _focus_neighbor_path(button, buttons, Vector2.UP)
-		button.focus_neighbor_bottom = _focus_neighbor_path(button, buttons, Vector2.DOWN)
+		_set_spatial_focus_neighbors(button, buttons)
 	var ring := focus_controls()
 	for index in range(ring.size()):
 		var control := ring[index]
@@ -841,23 +834,34 @@ func _refresh_spatial_focus_neighbors() -> void:
 		control.focus_previous = control.get_path_to(previous)
 
 
-func _focus_neighbor_path(source: Button, candidates: Array[Button], direction: Vector2) -> NodePath:
+func _set_spatial_focus_neighbors(source: Button, candidates: Array[Button]) -> void:
 	var source_center := source.position + source.size * 0.5
-	var best: Button = null
-	var best_score := INF
+	var scores := Vector4(INF, INF, INF, INF)
+	var left: Button
+	var right: Button
+	var above: Button
+	var below: Button
 	for candidate in candidates:
-		if candidate == source:
-			continue
 		var delta := candidate.position + candidate.size * 0.5 - source_center
-		var forward := delta.dot(direction)
-		if forward <= 0.5:
-			continue
-		var cross := absf(delta.cross(direction))
-		var score := forward + cross * 2.0
-		if score < best_score:
-			best_score = score
-			best = candidate
-	return source.get_path_to(best) if best != null else NodePath()
+		var distance := delta.abs()
+		var horizontal := distance.x + distance.y * 2.0
+		var vertical := distance.y + distance.x * 2.0
+		if delta.x < -0.5 and horizontal < scores.x:
+			left = candidate
+			scores.x = horizontal
+		elif delta.x > 0.5 and horizontal < scores.y:
+			right = candidate
+			scores.y = horizontal
+		if delta.y < -0.5 and vertical < scores.z:
+			above = candidate
+			scores.z = vertical
+		elif delta.y > 0.5 and vertical < scores.w:
+			below = candidate
+			scores.w = vertical
+	source.focus_neighbor_left = source.get_path_to(left) if left != null else NodePath()
+	source.focus_neighbor_right = source.get_path_to(right) if right != null else NodePath()
+	source.focus_neighbor_top = source.get_path_to(above) if above != null else NodePath()
+	source.focus_neighbor_bottom = source.get_path_to(below) if below != null else NodePath()
 
 
 func _pool_button(index: int) -> Button:

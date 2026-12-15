@@ -615,8 +615,11 @@ func _layout() -> void:
 	_stage = Rect2(64 * sx, 116 * sy, 1152 * sx, 500 * sy)
 	_city_picture.position = _stage.position
 	_city_picture.size = _stage.size
-	if _city_picture.visible and is_instance_valid(city_map):
-		city_map.resize_ride(_stage.size)
+	if is_instance_valid(city_map):
+		if _city_picture.visible:
+			city_map.resize_ride(_stage.size)
+		elif _city_ride_start_frame >= 0:
+			city_map.prepare_ride_view(_stage.size)
 	_title.position = Vector2(64 * sx, 26 * sy)
 	_title.size = Vector2(890 * sx, 50 * sy)
 	_details.position = Vector2(64 * sx, 76 * sy)

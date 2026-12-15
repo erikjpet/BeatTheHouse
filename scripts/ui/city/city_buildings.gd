@@ -22,7 +22,8 @@ const REVEAL_CELL := 40.0
 const REVEAL_LENGTH := 1200.0
 
 var street_sectors := {}
-var sector_members := {}
+var split_sector_members := {}
+var sector_masks := {}
 var item_sectors := {}
 var reveal_cells := {}
 var tallest_blocker := 0.0
@@ -32,13 +33,11 @@ func register_mesh(building: MeshInstance3D) -> void:
 		return
 	if building.has_meta("street_sector_batch"):
 		street_sectors[building.get_meta("street_sector_batch")] = building
+		building.show()
 		return
 	if building.has_meta("street_sector_member"):
-		var sector: int = building.get_meta("street_sector_member")
-		item_sectors[building] = sector
-		if not sector_members.has(sector):
-			sector_members[sector] = []
-		sector_members[sector].append(building)
+		item_sectors[building] = building.get_meta("street_sector_member")
+		building.hide()
 	var title := String(building.name)
 	var owner: String = FIXED_VENUES.get(title, "")
 	if title.begins_with("Lease "):
@@ -80,7 +79,6 @@ func place(survey: RefCounted) -> void:
 				if not reveal_cells.has(cell):
 					reveal_cells[cell] = []
 				reveal_cells[cell].append(i)
-	_update_street_sectors()
 
 
 func _cell(point: Vector3) -> Vector2i:
@@ -196,20 +194,40 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 	for item: MeshInstance3D in next:
 		if not faded.has(item):
 			_paint(item, true)
+	_sync_sector_cutaways(next)
 	faded = next
-	_update_street_sectors()
 
 
-func _update_street_sectors() -> void:
-	var separate := {}
-	for item in faded:
-		if item_sectors.has(item):
-			separate[item_sectors[item]] = true
-	for id: int in street_sectors:
-		var batch: MeshInstance3D = street_sectors[id]
-		var merged := not separate.has(id)
-		if batch.visible == merged:
+func _sync_sector_cutaways(next: Dictionary) -> void:
+	var changed_sectors := {}
+	for item: MeshInstance3D in faded:
+		if item_sectors.has(item) and not next.has(item):
+			var sector: int = item_sectors[item]
+			split_sector_members[sector].erase(item)
+			changed_sectors[sector] = true
+			item.hide()
+	for item: MeshInstance3D in next:
+		if item_sectors.has(item) and not faded.has(item):
+			var sector: int = item_sectors[item]
+			if not split_sector_members.has(sector):
+				split_sector_members[sector] = {}
+			split_sector_members[sector][item] = true
+			changed_sectors[sector] = true
+			item.show()
+	for sector: int in changed_sectors:
+		var batch: MeshInstance3D = street_sectors[sector]
+		var members: Dictionary = split_sector_members[sector]
+		if members.is_empty():
+			batch.material_override = null
 			continue
-		batch.visible = merged
-		for item: MeshInstance3D in sector_members[id]:
-			item.visible = not merged
+		if not sector_masks.has(sector):
+			sector_masks[sector] = batch.mesh.surface_get_material(0).duplicate()
+		var paint: ShaderMaterial = sector_masks[sector]
+		var hidden := PackedInt32Array()
+		hidden.resize(8)
+		for item: MeshInstance3D in members:
+			var index: int = item.get_meta("street_sector_index")
+			hidden[index / 32] |= 1 << (index % 32)
+		paint.set_shader_parameter("sector_cutaway", true)
+		paint.set_shader_parameter("sector_hidden", hidden)
+		batch.material_override = paint

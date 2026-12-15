@@ -101,6 +101,9 @@ var survey := Survey.new()
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
 var city_surface := CanvasTexture.new()
+var ride_view: SubViewport
+var ride_camera: Camera3D
+var ride_surface: CanvasTexture
 var silhouette_view := SubViewport.new()
 var silhouette_camera := Camera3D.new()
 var silhouette := TextureRect.new()
@@ -162,7 +165,7 @@ var moving_view := false
 var inspecting_venue := false
 var callout_height := 180.0
 const ROOF_PIN_OFFSET := 38.0
-const MASK_SIZE_STEP := Vector2(32, 32)
+const MASK_MIN_SIZE := Vector2(128, 128)
 # Both the core terrain and its apron are opaque above this plane.
 const GROUND_DEPTH_FLOOR := -1.0
 var stops: Array = []
@@ -205,7 +208,7 @@ func _ready() -> void:
 	# The mask needs only the selected meshes. Its camera can avoid traversing
 	# the lit city a second time, and its shader only writes opaque coverage.
 	silhouette_view.world_3d = World3D.new()
-	silhouette_view.size = Vector2i(2, 2)
+	silhouette_view.size = Vector2i(MASK_MIN_SIZE)
 	silhouette_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	silhouette_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	silhouette_view.transparent_bg = true
@@ -644,9 +647,14 @@ func _survey_rect(terrain := false) -> Rect2:
 	var limits: Array = survey.data.terrainBounds if terrain else survey.data.bounds
 	return Rect2(Vector2(limits[0],limits[1]),Vector2(limits[2]-limits[0],limits[3]-limits[1])).grow(-3.0)
 
+func _render_size() -> Vector2i:
+	return ride_view.size if trip_elapsed >= 0 else city_view.size
+
+
 func _footprint_per_unit(axes: Basis) -> Vector2:
 	# An orthographic unit on screen projects farther along the ground at a low pitch.
-	var aspect := float(city_view.size.x)/maxf(city_view.size.y,1)
+	var bounds := _render_size()
+	var aspect := float(bounds.x) / bounds.y
 	var horizontal := Vector2(axes.x.x,axes.x.z).abs()*aspect
 	var vertical := _ground_at(axes.y,axes)
 	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
@@ -659,7 +667,8 @@ func _span_limit(axes: Basis) -> float:
 	var limit := minf(district.size.x/footprint.x, district.size.y/footprint.y)
 	var middle := district.get_center()
 	var home := axes.inverse() * Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y)
-	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var bounds := _render_size()
+	var aspect := float(bounds.x) / bounds.y
 	var padding := _rail_end_padding(axes)
 	for end: Vector3 in rail_ends:
 		var tip := axes.inverse() * end
@@ -689,7 +698,8 @@ func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var target := axes.inverse() * bounded
 	start.z = 0
 	target.z = 0
-	var aspect := float(city_view.size.x) / maxf(city_view.size.y, 1)
+	var bounds := _render_size()
+	var aspect := float(bounds.x) / bounds.y
 	var half := Vector2(aspect, 1) * fitted * 0.5 + _rail_end_padding(axes)
 	for end: Vector3 in rail_ends:
 		var tip := axes.inverse() * end
@@ -802,7 +812,8 @@ func _refresh_reveal() -> void:
 
 func _update_camera() -> void:
 	var axes := _view_axes(tilt,bearing)
-	var limit := _span_limit(axes)
+	var target := ride_camera if trip_elapsed >= 0 else camera
+	var bounds := _render_size()
 	var rendered_span := span
 	if inspecting_venue and trip_elapsed < 0:
 		# During an eased pan/rotation keep the cutoffs and the terrain boundary
@@ -811,13 +822,13 @@ func _update_camera() -> void:
 		var ground := Vector2(center.x, center.z)
 		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
 		rendered_span = minf(span, minf(room.x, room.y))
-		var aspect := float(city_view.size.x) / maxf(1, city_view.size.y)
+		var aspect := float(bounds.x) / bounds.y
 		for tip in rail_ends:
 			var delta := axes.inverse() * (tip-center)
 			var gap := Vector2(absf(delta.x), absf(delta.y)) - _rail_end_padding(axes)
 			rendered_span = minf(rendered_span, maxf(1.0, 2.0 * maxf(gap.x/aspect, gap.y)))
 	else:
-		span = minf(span,limit)
+		span = minf(span, _span_limit(axes))
 		center = _bounded_center(center,span,axes)
 		rendered_span = span
 	# The map can finish mounting while hidden during a player's first trip.
@@ -828,22 +839,24 @@ func _update_camera() -> void:
 	silhouette_far = original_far
 	# Anchor the orthographic sample lattice to the city. Keep the logical camera
 	# continuous so slow drags accumulate and rotation/zoom never discard input.
-	var pixel := rendered_span / maxf(1.0,city_view.size.y)
+	var pixel := rendered_span / bounds.y
 	var u := center.dot(axes.x)
 	var v := center.dot(axes.y)
 	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
-	camera.transform = Transform3D(axes, rendered + axes.z * distance)
-	camera.size = rendered_span
+	target.transform = Transform3D(axes, rendered + axes.z * distance)
+	target.size = rendered_span
 	var far := _visible_depth_limit(rendered, axes, distance, rendered_span, original_far)
-	if camera.far != far:
-		camera.far = far
-	var bias := 0.000012 * (original_far - camera.near) / (far - camera.near)
+	if target.far != far:
+		target.far = far
+	var bias := 0.000012 * (original_far - target.near) / (far - target.near)
 	if bias != route_depth_bias:
 		route_depth_bias = bias
 		street.occluded.set_shader_parameter("route_depth_bias", route_depth_bias)
+	if trip_elapsed >= 0:
+		return
 	screen_from_world = camera.global_transform.inverse()
-	screen_middle = Vector2(city_view.size) * 0.5
-	screen_pixels_per_unit = float(city_view.size.y) / camera.size
+	screen_middle = Vector2(bounds) * 0.5
+	screen_pixels_per_unit = bounds.y / camera.size
 	selection_rect_dirty = true
 	_sync_silhouette()
 	if trip_elapsed < 0 and not last_selection.is_empty():
@@ -894,10 +907,12 @@ func _sync_silhouette() -> void:
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
-	# Retain the largest allocation while browsing so orbiting and zooming do
-	# not rebuild the framebuffer. Its camera still maps pixels at 1:1.
-	var needed := (covered / MASK_SIZE_STEP).ceil() * MASK_SIZE_STEP
-	var reserved := Vector2.ZERO if new_venue else Vector2(silhouette_view.size)
+	# Grow in discrete steps so a camera tween does not keep reallocating the
+	# mask. Even with spare space, each mask texel is one rendered city pixel.
+	var reserved := Vector2(silhouette_view.size)
+	if new_venue and (reserved.x > covered.x * 2.0 or reserved.y > covered.y * 2.0):
+		reserved = MASK_MIN_SIZE
+	var needed := Vector2(nearest_po2(ceili(covered.x)), nearest_po2(ceili(covered.y)))
 	var mask_size := needed.max(reserved).min(view)
 	var region := Rect2(start.min(view - mask_size), mask_size)
 	var offset := region.get_center() - view * 0.5
@@ -1098,6 +1113,35 @@ func can_start_ride(receipt: Dictionary) -> bool:
 			!= survey.venue(str(receipt.get("effective_destination_archetype_id", "")))
 
 
+func prepare_ride_view(display_size: Vector2) -> void:
+	var pixels := Vector2i(display_size.round()).max(Vector2i(2, 2))
+	if ride_view == null:
+		ride_view = SubViewport.new()
+		ride_view.world_3d = city_view.world_3d
+		ride_view.msaa_3d = city_view.msaa_3d
+		ride_view.handle_input_locally = false
+		ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(ride_view)
+		ride_camera = Camera3D.new()
+		ride_camera.projection = camera.projection
+		ride_camera.near = camera.near
+		ride_view.add_child(ride_camera)
+		ride_camera.current = true
+		ride_surface = CanvasTexture.new()
+		ride_surface.diffuse_texture = ride_view.get_texture()
+		ride_surface.texture_filter = city_surface.texture_filter
+	elif ride_view.size == pixels:
+		return
+	ride_view.size = pixels
+	if trip_elapsed < 0:
+		ride_camera.transform = camera.transform
+		ride_camera.size = camera.size
+		ride_camera.far = camera.far
+		# Resolve the full-size 4x target during departure preparation. The
+		# overview keeps its own allocation and camera when the player returns.
+		ride_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	if not can_start_ride(receipt):
 		return null
@@ -1107,6 +1151,8 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	var legs := survey.route(from,to,trip_mode)
 	if legs.is_empty():
 		return null
+	prepare_ride_view(display_size)
+	ride_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_stop_framing()
 	silhouette.hide()
 	street.previews.hide()
@@ -1119,13 +1165,12 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
 	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
 	start_center = center
-	var previous_height := maxi(1,city_view.size.y)
-	city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
-	start_span = maxf(1.0, minf(span * city_view.size.y / previous_height, _span_limit(camera.global_basis)))
+	var previous_height := maxi(1, city_view.size.y)
+	start_span = maxf(1.0, minf(span * ride_view.size.y / previous_height, _span_limit(camera.global_basis)))
 	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
 	rider.show()
 	advance_ride(0)
-	return city_surface
+	return ride_surface
 
 func advance_ride(delta: float) -> bool:
 	if trip_elapsed < 0:
@@ -1148,14 +1193,15 @@ func advance_ride(delta: float) -> bool:
 	return t < 1.0
 
 func resize_ride(display_size: Vector2) -> void:
-	if trip_elapsed >= 0 and Vector2i(display_size.round()) != city_view.size:
-		city_view.size = Vector2i(display_size.round()).max(Vector2i(2,2))
+	if trip_elapsed >= 0 and Vector2i(display_size.round()) != ride_view.size:
+		prepare_ride_view(display_size)
 		_update_camera()
 
 func finish_ride() -> void:
 	if trip_elapsed < 0:
 		return
 	trip_elapsed = -1
+	ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	rider.hide()
 	center = browse_center
 	span = browse_span
