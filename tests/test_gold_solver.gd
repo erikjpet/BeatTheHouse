@@ -24,4 +24,26 @@ func _initialize() -> void:
 		push_error("Borrowed chips should not increase the Gold recovery stake.")
 		quit(1)
 		return
+	if not _check_river_queen_lock():
+		push_error("The solver must finish the quoted River Queen action lock and reconsider travel.")
+		quit(1)
+		return
 	quit(0)
+
+
+func _check_river_queen_lock() -> bool:
+	var opening := OpeningPolicy.new()
+	var quote := "The River Queen is out on the river for 2 more actions."
+	if opening.plan_river_queen_walks(quote, 69, 50) or not opening.plan_river_queen_walks(quote, 70, 50):
+		return false
+	opening.map_rejections["grand_casino"] = true
+	var view := {"environment": {"archetype_id": "delta_queen"},
+		"screen": {"screen": "RESULT"}, "clickable": {"buttons": [
+			{"id": "deck_walk", "text": "Walk the Deck: Use", "enabled": true, "fully_visible": true},
+		]}}
+	var first := opening.river_queen_walk(view)
+	opening.record_input(first, view)
+	var second := opening.river_queen_walk(view)
+	opening.record_input(second, view)
+	return first == "click_button deck_walk" and second == first \
+		and opening.river_queen_walk(view).is_empty() and opening.map_rejections.is_empty()

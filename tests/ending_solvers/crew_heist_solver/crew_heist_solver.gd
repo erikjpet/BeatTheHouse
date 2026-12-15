@@ -150,8 +150,9 @@ func _choose_heist_command(view: Dictionary) -> String:
 		destination_rejections.clear()
 		pending_map_destination = ""
 	var archetype := str(room.get("archetype_id", ""))
-	if archetype == "delta_queen" and opening.river_queen_walk_pending:
-		return opening.room_object(view, "service:riverboat_deck_walk", ["Use"], ["Walk the Deck: Use"])
+	var walk := opening.river_queen_walk(view)
+	if not walk.is_empty():
+		return walk
 	match stage:
 		Stage.AUDIT:
 			return _search_audit(view, archetype)
@@ -526,9 +527,9 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 
 func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:
 	var reason := str(marker.get("travel_disabled_reason", ""))
-	if reason.begins_with("The River Queen is out on the river"):
-		opening.river_queen_walk_pending = true
-	else:
+	var hud: Dictionary = view.get("status_hud", {})
+	var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
+	if not opening.plan_river_queen_walks(reason, cash, int(marker.get("cost", 0)) + 1):
 		destination_rejections[marker.get("id")] = reason
 	return OpeningPolicy.map_close(view)
 
