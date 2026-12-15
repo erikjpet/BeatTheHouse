@@ -60,6 +60,7 @@ const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd
 const CoinPusherRoomPropScript := preload("res://scripts/ui/game_props/coin_pusher_room_prop.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
 const CrapsRoomPropScript := preload("res://scripts/ui/game_props/craps_room_prop.gd")
+const QueenPublicBarriers := preload("res://scripts/ui/scenario_renderers/queen_public_barriers.gd")
 const StreetCrapsCirclePropScript := preload("res://scripts/ui/game_props/street_craps_circle_prop.gd")
 const BarDiceRoomPropScript := preload("res://scripts/ui/game_props/bar_dice_room_prop.gd")
 const SLOT_COLLECTION_FIELDS := ["fixed_slots", "event_slots", "scenario_slots", "exit_slots"]
@@ -6159,6 +6160,8 @@ func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 
 
 func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> void:
+	if QueenPublicBarriers.draw(self, rect, object_data, VisualStyleScript.high_contrast_enabled):
+		return
 	var role := str(object_data.get("role", "prop"))
 	var accent := C_ORANGE if role == "obstacle" else C_PURPLE_2 if role == "exit" else C_CYAN_2
 	# Scenario props use the same concrete icon vocabulary as ordinary event

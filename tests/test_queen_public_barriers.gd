@@ -1,0 +1,86 @@
+extends SceneTree
+
+const MAIN := preload("res://scenes/main.tscn")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var app := MAIN.instantiate() as FoundationMain
+	root.add_child(app)
+	app.continuous_environment_clock_enabled = false
+	app.user_settings.coach_tips_enabled = false
+	app.autosave_slot_id = "test_queen_public_barriers"
+	var failure := await _check_barrier(app, "delta_queen", "wedding_charter", "ceremony_rope", ["secure_ceremony_lane"])
+	if failure.is_empty():
+		failure = await _check_barrier(app, "grand_casino", "convention_crowd", "table_block", ["read_booking_board", "sort_delegation_badges", "move_machine_markers"])
+	if not failure.is_empty():
+		push_error(failure)
+	quit(0 if failure.is_empty() else 1)
+
+
+func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: String, commands: Array) -> String:
+	var scenario_id := "%s_%s" % [venue, scenario]
+	var stable_id := "%s_%s" % [scenario_id, prop]
+	var modifiers := {"home_archetype_id": "back_alley", "scenario_pins": {venue: scenario_id}}
+	if not app.start_foundation_run("QUEEN-PUBLIC-BARRIERS", {"modifiers": modifiers}, false):
+		return "Could not start the barrier run."
+	var origin := app.run_state.current_world_node_id()
+	var arrival := app.generator.travel_environment_result(app.run_state, venue, true)
+	if not arrival.get("ok", false):
+		return "Could not enter %s: %s" % [scenario_id, arrival.get("errors", [])]
+	app._refresh()
+	var first := _barrier(app.run_state, stable_id)
+	if first.is_empty() or _inspect_description(app, stable_id) != first.get("short_description"):
+		return "%s did not publish an inspectable active room prop." % scenario_id
+	for command in commands:
+		if not await _advance(app, str(command)):
+			return "%s did not offer or accept %s." % [scenario_id, command]
+	var moved := _barrier(app.run_state, stable_id)
+	if moved.is_empty() or moved.get("short_description") == first.get("short_description") \
+			or _inspect_description(app, stable_id) != moved.get("short_description"):
+		return "%s did not publish the changed barrier state." % scenario_id
+	if not app._autosave_foundation_run("Barrier check", true) or not app.load_foundation_run():
+		return "%s could not save and restore its changed barrier." % scenario_id
+	await process_frame
+	if _barrier(app.run_state, stable_id).get("short_description") != moved.get("short_description"):
+		return "%s lost its changed barrier state on restore." % scenario_id
+	var removed := app.run_state.scenario_sequence_apply_expiry_boundary("night_end", 1)
+	if not removed.get("ok", false) or not removed.get("expired", false) or not _barrier(app.run_state, stable_id).is_empty():
+		return "%s left an active barrier after cleanup: %s" % [scenario_id, removed.get("errors", [])]
+	if not app.generator.travel_environment_result(app.run_state, origin, true).get("ok", false) \
+			or not app.generator.travel_environment_result(app.run_state, venue, true).get("ok", false):
+		return "%s blocked a return to the venue after cleanup." % scenario_id
+	return "" if _barrier(app.run_state, stable_id).is_empty() else "%s brought back an expired barrier." % scenario_id
+
+
+func _barrier(run: RunState, stable_id: String) -> Dictionary:
+	var snapshot: Dictionary = run.current_environment.get("scenario_render_snapshot", {})
+	for value in snapshot.get("visual_objects", []):
+		var record: Dictionary = value
+		if record.get("stable_object_id") == stable_id and record.get("visible", true) \
+				and record.get("presentation_mode") == "room":
+			return record
+	return {}
+
+
+func _inspect_description(app: FoundationMain, stable_id: String) -> String:
+	for value in app._interactable_object_view_list():
+		var record: Dictionary = value
+		if record.get("stable_object_id") == stable_id and record.get("interactive", false):
+			return str(record.get("short_description", ""))
+	return ""
+
+
+func _advance(app: FoundationMain, command: String) -> bool:
+	for value in app._interactable_object_view_list():
+		var record: Dictionary = value
+		for action_value in record.get("scenario_sequence_actions", []):
+			var action: Dictionary = action_value
+			if action.get("id") == command and action.get("enabled", true):
+				var accepted := app._execute_scenario_sequence_action(record, action)
+				await process_frame
+				return accepted
+	return false
