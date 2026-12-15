@@ -22258,6 +22258,9 @@ func _on_settings_applied() -> void:
 	if run_state != null:
 		_render_foundation_snapshots()
 		_refresh_world_header()
+		_refresh_active_item_slot()
+		if _run_inventory_popup_is_visible():
+			_render_run_inventory_popup_contents()
 
 
 # Persists the F1 slot-mode toggle and mirrors it into Settings while the
