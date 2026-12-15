@@ -116,11 +116,15 @@ func _run() -> void:
 			cabinet.surface_action.emit("surface_back", -1, false)
 			check(not cabinet.visible, "Cabinet did not return to Sal's room")
 	check_run_cabinet(app)
+	var city_path: String = app.world_map_nodes_layer.MODEL if ClassDB.class_exists(&"Camera3D") else ""
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	await process_frame
+	if not city_path.is_empty():
+		check(ResourceLoader.load_threaded_get_status(city_path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE,
+			"Leaving Sal's run left the city model request unclaimed")
 	quit(1 if failures else 0)
 
 func check_run_cabinet(app) -> void:

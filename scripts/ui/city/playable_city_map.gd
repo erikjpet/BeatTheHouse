@@ -291,6 +291,8 @@ func _process(delta: float) -> void:
 			if city == null:
 				loading = false
 		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if status == ResourceLoader.THREAD_LOAD_FAILED:
+				ResourceLoader.load_threaded_get(MODEL)
 			loading = false
 	elif city != null and not _city_ready and not preparing_city_shaders():
 		_advance_city_installation()
@@ -309,6 +311,12 @@ func preparing_city_shaders() -> bool:
 
 
 func _exit_tree() -> void:
+	# A run can end before the first map frame collects its background load.
+	# Finish only our outstanding request, without instantiating a city on exit.
+	if loading and city == null:
+		if ResourceLoader.load_threaded_get_status(MODEL) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			ResourceLoader.load_threaded_get(MODEL)
+		loading = false
 	if is_instance_valid(city) and city.get_parent() == null:
 		city.free()
 
