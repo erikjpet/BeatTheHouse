@@ -28,8 +28,7 @@ func _run() -> void:
 			quit(1)
 			return
 
-	# A fresh process keeps liveness standalone and lets us catch script errors
-	# even when Godot does not propagate them in its exit code.
+	# A fresh process exposes script errors Godot may omit from its exit code.
 	var scratch := OS.get_environment("BTH_TEST_TMPDIR")
 	if scratch.is_empty():
 		scratch = OS.get_temp_dir()
@@ -83,7 +82,7 @@ func _run_source_case(project: String, test: String) -> bool:
 	if test != "travel":
 		return true
 
-	# Reuse only the travel case's sandbox after its writer has fully exited.
+	# Wait for the travel writer before reusing its sandbox.
 	for line in log_text.split("\n", false):
 		if line.begins_with(TRAVEL_SAVE_PREFIX):
 			var expected := line.trim_prefix(TRAVEL_SAVE_PREFIX).strip_edges()
@@ -99,7 +98,7 @@ func _run_source_case(project: String, test: String) -> bool:
 
 func _run_windows_package(executable: String, boot_dir: String) -> bool:
 	var log_path := boot_dir.path_join("engine.log")
-	# Let the exact EXE load its embedded PCK without a script or pack override.
+	# Exercise the EXE's embedded PCK.
 	var pid := OS.create_process(executable, [
 		"--headless", "--audio-driver", "Dummy", "--quit-after", "300", "--log-file", log_path,
 	], false)

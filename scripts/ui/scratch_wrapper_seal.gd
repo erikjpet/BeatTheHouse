@@ -228,6 +228,7 @@ func _can_grip(point: Vector2) -> bool:
 		return frame.grow(4.0).has_point(point) or tear.can_grip((point-frame.position)/frame.size)
 	return Wrapper.can_grip(style.seam,fraction,sleeve_side,point,_frame())
 
+
 func grip_from_display(id: int, window_point: Vector2, uv: Vector2) -> void:
 	var frame := _frame()
 	_press(id,frame.position+frame.size*uv)
@@ -347,6 +348,7 @@ func _key_tear(event: InputEvent) -> bool:
 		_cut_to(tear.tip+Vector2(side*0.24,0))
 	return true
 
+
 func _key_wrapper(event: InputEvent) -> bool:
 	var accept := event.is_action_pressed("ui_accept",true)
 	if style.seam=="booster":
@@ -361,6 +363,7 @@ func _key_wrapper(event: InputEvent) -> bool:
 		sleeve_side = side
 		_advance(fraction+0.25)
 	return true
+
 
 func _drop(id: int, point: Vector2, canceled: bool) -> void:
 	if not canceled: _drag(id,point)

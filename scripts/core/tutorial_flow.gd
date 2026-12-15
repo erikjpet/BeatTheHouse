@@ -1,9 +1,6 @@
 class_name TutorialFlow
 extends RefCounted
 
-# Pure tutorial policy and recovery helpers: challenge recognition, lesson
-# gates, environment timing, completion checks, and shipped-save repair.
-
 const CHALLENGE_ID := "tutorial_first_card"
 const LESSON_SCOPE := "tutorial_run"
 const INVITATION_FLAG := "grand_casino_invite"
@@ -47,9 +44,7 @@ static func environment_status_text(run_state: RunState, archetype: Dictionary, 
 	return EnvironmentHours.travel_status_text(archetype, minute_of_day)
 
 
-# The published 0.5.1 build can persist tutorial_caught_continue without a
-# release/version discriminator in the run payload. Retain this direct migration
-# until that public save line is explicitly retired; the alias was removed.
+# Keep the direct tutorial migration for schema-less 0.5.1 saves.
 static func repair_legacy_tutorial_save(run_state: RunState) -> bool:
 	if run_state == null or not run_state.is_tutorial_run():
 		return false
@@ -64,10 +59,7 @@ static func repair_legacy_tutorial_save(run_state: RunState) -> bool:
 		run_state.narrative_flags.erase("tutorial_caught_continue")
 		return false
 
-	# Older builds barred the table, discarded the live Peek hand, marked Count
-	# complete, and sent the player to Leave. The lost hand cannot be reconstructed
-	# safely, so resume at the next honest boundary and require hand three's real
-	# count challenge before Leave can ever become eligible.
+	# Recover at the next valid boundary after a lost hand.
 	table["barred"] = false
 	for barred_key in ["barred_reason", "barred_at_hand", "barred_confiscated_bet", "barred_scope", "barred_heat_delta"]:
 		table.erase(barred_key)
@@ -98,9 +90,7 @@ static func challenge_config(library: ContentLibrary) -> Dictionary:
 	var config := library.challenge_config_for(CHALLENGE_ID, "")
 	if config.is_empty():
 		return {}
-	# The guided run owns its opening room. Enforce the authored identity at the
-	# boundary so profile home/loadout modifiers can never leak into either New
-	# Run or Replay Lessons.
+	# Protect tutorial identity from profile modifiers.
 	var modifiers: Dictionary = config.get("modifiers", {}) if typeof(config.get("modifiers", {})) == TYPE_DICTIONARY else {}
 	modifiers = modifiers.duplicate(true)
 	modifiers["home_archetype_id"] = APARTMENT_ID
@@ -146,9 +136,7 @@ static func _lifetime_stats_has_progress(value: Dictionary) -> bool:
 
 
 static func _release_reporting_is_canonical_default(release: Dictionary) -> bool:
-	# Only ProfileInventory's exact schema-5 zero shape is neutral. Unknown keys
-	# are forward-compatible evidence of activity and conservatively block the
-	# one-time automatic tutorial even when their values look empty.
+	# Only ProfileInventory's exact schema-5 zero shape is neutral.
 	if release.size() != RELEASE_REPORTING_COUNTER_KEYS.size() + 3:
 		return false
 	if not release.has("highest_crew_standing") \
@@ -223,9 +211,7 @@ static func invitation_received(run_state: RunState) -> bool:
 	return run_state != null and bool(run_state.narrative_flags.get(INVITATION_FLAG, false))
 
 
-# Tutorial travel is an authored sequence, not a sample from the normal-run
-# world-map candidate pool. Keep this presentation policy tutorial-scoped so
-# normal route discovery and selection remain byte-identical.
+# Tutorial routes are authored and do not enter the normal route discovery pool.
 static func travel_target_ids(run_state: RunState, candidate_ids: Array) -> Array:
 	if run_state == null or not run_state.is_tutorial_run():
 		return candidate_ids.duplicate()

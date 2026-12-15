@@ -1,9 +1,4 @@
-"""Build the 0.5 UI sprite exports from the approved source atlases.
-
-The exported PNGs are runtime assets.  Keeping this small deterministic
-exporter beside them makes every crop, canvas size, and palette treatment
-reproducible for the next artist.
-"""
+"""Export the 0.5 runtime UI sprites from the approved source atlases."""
 
 from __future__ import annotations
 

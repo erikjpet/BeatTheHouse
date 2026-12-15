@@ -175,6 +175,8 @@ func _settlement() -> void:
 	_ink("TAKEN HOME" if has_kept else "LAST STOP",Vector2(start,48),dims.x-start-6,11,GREEN)
 	var copy := kept_name if has_kept else str(report_model.get("outcome",{}).get("where",""))
 	_wrapped(copy,Rect2(start,54,dims.x-start-8,dims.y-58),16,INK,3)
+
+
 func _money() -> void:
 	var dims := _panel("money","Money flow",GREEN)
 	var data: Array = lists.money

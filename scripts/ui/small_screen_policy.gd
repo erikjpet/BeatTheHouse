@@ -3,9 +3,6 @@ extends RefCounted
 
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 
-# Central sizing contract for the optional phone/tablet interaction mode.
-# Keep gameplay and desktop presentation independent from these values so the
-# larger-target mode can evolve without changing rules or authored geometry.
 
 const CONTROL_TOUCH_TARGET_HEIGHT := 52.0
 const MAP_NODE_TOUCH_TARGET_SIZE := 60.0

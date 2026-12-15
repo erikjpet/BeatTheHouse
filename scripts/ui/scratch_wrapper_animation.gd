@@ -5,15 +5,13 @@ const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
 const PEEL_END := 0.35
 const Carton := ItemArt.Carton
 
-# The inspection slip, working seal and emerging contents share this tabletop.
+
 static func board_rect(extent: Vector2, rect: Rect2) -> Rect2:
 	var design := Vector2(VisualStyle.GAME_BOARD_SIZE)
 	var scale := minf(extent.x/design.x,extent.y/design.y)
 	return Rect2((extent-design*scale)*0.5+rect.position*scale,rect.size*scale)
 
 
-# Bounds are in units of the closed wrapper. The seal and its hit targets
-# use the same projection as the wrapper that continues into the reveal.
 static func motion_bounds(seam: String, fraction: float, side: int) -> Rect2:
 	var closed := Rect2(Vector2.ZERO,Vector2.ONE)
 	if seam=="booster":
@@ -42,27 +40,26 @@ static func frame_for(extent: Vector2, style: ItemArt.Styles.Profile, fraction :
 	var area := Rect2(extent*0.05,extent*0.90)
 	var bounds := motion_bounds(style.seam,fraction,0)
 	if style.seam=="bundle":
-		# Either end can be pulled. Keep the camera steady under the finger.
 		bounds = motion_bounds("bundle",1.0,-1).merge(motion_bounds("bundle",1.0,1))
 	return fit_frame(area,style,bounds)
 
 
 static func sleeve_offset(open: float, side: int) -> Vector2:
-	# A tight sleeve gives a little at first, then slips clear of the foil.
 	var slide := open-0.075*sin(PI*open*2.0)*(1.0-open)
 	return Vector2(side*1.025*slide,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))
 
+
 static func stack_offset(open: float, side: int) -> Vector2:
 	return Vector2(-side*0.33*open,side*0.063*open)
+
 
 static func grip_uv(product: String, open: float, side: int) -> Vector2:
 	if product=="bundle": return Vector2(0.50,0.62)+sleeve_offset(open,side)+stack_offset(open,side)
 	if open<PEEL_END: return Carton.tab_grip(open/PEEL_END)
 	return Carton.lid_grip((open-PEEL_END)/(1.0-PEEL_END))
 
+
 static func lifted_to(start: float, drag_y: float) -> float:
-	# Invert the projected arc so the rim follows the finger even as the lid
-	# goes edge-on. Regripping resumes from the current angle.
 	var travel := grip_uv("booster",PEEL_END,0).y-grip_uv("booster",1.0,0).y
 	var target_y := grip_uv("booster",start,0).y+drag_y*travel/0.50
 	var low := start
@@ -74,6 +71,7 @@ static func lifted_to(start: float, drag_y: float) -> float:
 		if grip_uv("booster",mid,0).y>target_y: low = mid
 		else: high = mid
 	return (high+low)*0.5
+
 
 static func can_grip(product: String, open: float, side: int, point: Vector2, frame: Rect2) -> bool:
 	var uv := (point-frame.position)/frame.size
@@ -91,11 +89,12 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 			return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))<=maxf(18,frame.size.y*0.12)
 	return false
 
-# The black paper sleeve and the two sealed inner packets are separately printed.
+
 static func bundle_sleeve_frame(frame: Rect2, open: float, side: int) -> Rect2:
 	var sleeve := frame
 	sleeve.position += frame.size * (stack_offset(open, side) + sleeve_offset(open, side))
 	return sleeve
+
 
 static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return

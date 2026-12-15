@@ -1,9 +1,6 @@
 class_name WorldMapOverlayController
 extends RefCounted
 
-# Coordinates the world-map overlay's nodes, selection, buttons, responsive
-# layout, and canvas snapshot; travel authority stays with FoundationMain.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal node_pressed(node_id: String)
@@ -185,38 +182,9 @@ func global_rect_for_node(node_id: String) -> Rect2:
 	return Rect2()
 
 
-# Returns the map artwork/hit-target bounds even when the selected destination's
-# actionable tutorial anchor has advanced to the shared Travel button.
-func global_visual_rect_for_node(node_id: String) -> Rect2:
-	if holder == null:
-		return Rect2()
-	var holder_rect := _node_visual_holder_rect(node_id.strip_edges())
-	if not holder_rect.has_area():
-		return Rect2()
-	var transform := holder.get_global_transform()
-	var corners := [
-		holder_rect.position,
-		Vector2(holder_rect.end.x, holder_rect.position.y),
-		holder_rect.end,
-		Vector2(holder_rect.position.x, holder_rect.end.y),
-	]
-	var minimum := Vector2(INF, INF)
-	var maximum := Vector2(-INF, -INF)
-	for corner_value in corners:
-		var global_point := transform * (corner_value as Vector2)
-		minimum.x = minf(minimum.x, global_point.x)
-		minimum.y = minf(minimum.y, global_point.y)
-		maximum.x = maxf(maximum.x, global_point.x)
-		maximum.y = maxf(maximum.y, global_point.y)
-	return Rect2(minimum, maximum - minimum)
-
-
 func position_detail_popup(snapshot: Dictionary) -> void:
 	if detail_popup == null or holder == null:
 		return
-	# The selected-location camera moves the popup while it eases into focus.
-	# Freeze that popup for the duration of a Travel-button press so the control
-	# cannot slide away and have Godot cancel an otherwise stationary click.
 	if confirm_button_press_active:
 		return
 	var node_id := selected_node_id.strip_edges()
@@ -248,8 +216,6 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
 		var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
 		var above := _clamp_popup_rect(preferred_rect, bounds)
-		# Keep the card attached to the pin when possible. If the route runs
-		# behind it, slide along the top of the pin or use the clear top margin.
 		var shift := popup_size.x * 0.5 - 16.0
 		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.position.y)]:
 			var option := _clamp_popup_rect(Rect2(above.position+offset,popup_size), bounds)
@@ -268,8 +234,6 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	]
 	var holder_rect := Rect2(Vector2(margin, margin), holder_size - Vector2(margin * 2.0, margin * 2.0))
 	if nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout():
-		# A route can cross every pin-adjacent slot. Include the clear space
-		# along the map edges before allowing the popup to cover a street.
 		for x: float in [holder_rect.position.x, icon_keepout.position.x - popup_size.x - 12.0,
 				icon_keepout.end.x + 12.0, holder_rect.end.x - popup_size.x]:
 			for y: float in [holder_rect.position.y, (holder_size.y - popup_size.y) * 0.5, holder_rect.end.y - popup_size.y]:
@@ -420,11 +384,6 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 					_reset_to_authored_map_view()
 				return true
 			elif not pressed_node_id.is_empty():
-				# A node can move out of view while the map camera settles between
-				# pointer-down and pointer-up. Godot then drops the moving Button's
-				# release signals, but the stationary holder still receives release.
-				# Defer just like button_up so the Button's normal pressed signal gets
-				# the first chance; the activation serial then prevents a duplicate.
 				call_deferred("_finish_pressed_node")
 				return true
 	if event is InputEventMouseMotion and _navigation_drag_in_progress():
@@ -585,9 +544,6 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		button.disabled = not in_view
 		var label := _node_label(node, node_id)
 		button.tooltip_text = label if not snapshot.has("city_seed") else ""
-		# The canvas owns the visible, bordered nameplate below the icon. This
-		# pooled Button is only its hit/focus target; drawing its text here places
-		# a duplicate location name across the icon itself.
 		button.text = ""
 		button.accessibility_name = label
 		button.set_meta("node_id", node_id)
@@ -899,18 +855,13 @@ func _on_pool_button_down(index: int) -> void:
 func _on_pool_button_up(_index: int) -> void:
 	if pressed_node_id.is_empty():
 		return
-	# BaseButton emits button_up before pressed. Defer the recovery until pressed
-	# has had its normal chance to fire; the activation serial then suppresses a
-	# duplicate, while a canceled moving-button click is completed exactly once.
+	# Wait for pressed after button_up.
 	call_deferred("_finish_pressed_node")
 
 
 func _emit_node_pressed(node_id: String) -> void:
 	node_activation_serial += 1
 	node_pressed.emit(node_id)
-	# The selection callback refreshes the canvas snapshot synchronously. Release
-	# any user camera override afterwards so the refreshed selected stop becomes
-	# the authored focus target again.
 	_reset_to_authored_map_view()
 
 
@@ -925,10 +876,6 @@ func _finish_pressed_node() -> bool:
 	var node_id := pressed_node_id
 	var activation_serial := pressed_node_activation_serial
 	_clear_pressed_node()
-	# Button.pressed normally fires before the event reaches the holder. During
-	# the map's camera animation, however, the invisible button can move between
-	# pointer press and release, causing Godot to cancel that signal. Complete the
-	# captured press here only when the button did not already activate it.
 	if node_activation_serial != activation_serial:
 		return false
 	if not button_ids.has(node_id):

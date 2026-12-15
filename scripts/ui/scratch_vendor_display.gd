@@ -50,11 +50,13 @@ const TURN_SECONDS := 0.24
 var _origin := Vector2.ZERO
 var _scale := 1.0
 
+
 func _ready() -> void:
 	set_browsing(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	resized.connect(queue_redraw)
 	mouse_exited.connect(func():hover=-1;queue_redraw())
+
 
 func set_browsing(value: bool) -> void:
 	browsing = value
@@ -69,7 +71,6 @@ func set_browsing(value: bool) -> void:
 	queue_redraw()
 
 
-# All coordinates describe physical pieces of the one floor fixture.
 func _draw() -> void:
 	_scale = minf(size.x / SIZE.x, size.y / SIZE.y)
 	_origin = (size - SIZE * _scale) * 0.5 + Vector2.DOWN * TOP_MARGIN * _scale
@@ -132,7 +133,6 @@ func _shape(points: Array, tint: Color) -> void:
 
 
 func _cloth() -> void:
-	# An uneven drop and visible folding legs break up the silhouette against the club floor.
 	_shape([Vector2(40,473),Vector2(832,462),Vector2(980,485),Vector2(939,508),Vector2(120,510)],Color(0.035,0.025,0.06,0.38))
 	for x: int in [100,873]:
 		draw_line(Vector2(x,388),Vector2(x+22,490),Color("#302f3b"),9)
@@ -146,13 +146,11 @@ func _cloth() -> void:
 
 
 func _case() -> void:
-	# The tray, metal rim and glass share a perspective. Only glass reflections overlay the stock.
 	_shape([Vector2(61,169),Vector2(500,165),Vector2(537,350),Vector2(527,376),Vector2(42,383),Vector2(36,360)],Color("#332c36"))
 	_shape([Vector2(36,346),Vector2(537,336),Vector2(530,369),Vector2(40,377)],Color("#52505a"))
 	_shape([Vector2(65,155),Vector2(499,151),Vector2(534,341),Vector2(36,351)],Color("#92969a"))
 	_shape([Vector2(72,163),Vector2(493,159),Vector2(524,335),Vector2(46,344)],Color("#243839"))
 	_shape([Vector2(75,167),Vector2(490,164),Vector2(517,330),Vector2(51,339)],Color("#25332f"))
-	# Velvet has a recessed lip under the glass and a little shade beneath each row.
 	draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
 	draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
 	var index := 0
@@ -163,14 +161,12 @@ func _case() -> void:
 		if sal_table: break
 		var x := 78.0 + index * 139.0
 		var y := 170.0 - index
-		# A folded stock card sits inside each felt bay under the same pane.
 		var card := Rect2(x+9,y,111,16)
 		draw_rect(card.grow(1), Color("#37382f"))
 		draw_rect(card,Color("#e5d5ae"))
 		draw_rect(Rect2(card.position,Vector2(5,card.size.y)),Series.SETS[series].tint.darkened(0.28))
 		draw_string(ThemeDB.fallback_font,card.position+Vector2(5,12),Series.name_of(series),HORIZONTAL_ALIGNMENT_CENTER,card.size.x-5,12,Color("#342f2c"))
 		if index > 0: draw_line(Vector2(x-4,y+3),Vector2(x-6,266),Color("#46514a"),2)
-		# One carton bay, with the smaller bundle and pack stacked beside it.
 		var slots := [Rect2(x+92,y+18,44,43), Rect2(x-2,y+18,94,82), Rect2(x+92,y+61,44,39)]
 		for place in Stock.FORMATS.size():
 			var item_index := index * Stock.FORMATS.size() + place
@@ -202,7 +198,6 @@ func _featured_slot(index: int) -> Rect2:
 
 
 func _binder() -> void:
-	# Two stitched covers, layered page edges and three rings along a recessed spine.
 	_shape([Vector2(572,171),Vector2(742,163),Vector2(761,166),Vector2(913,163),Vector2(951,347),Vector2(941,361),Vector2(770,362),Vector2(751,357),Vector2(566,370),Vector2(554,359)], Color("#562c3d"))
 	_shape([Vector2(579,177),Vector2(741,169),Vector2(750,181),Vector2(750,348),Vector2(570,360)],Color("#b9aa92"))
 	_shape([Vector2(762,175),Vector2(906,170),Vector2(938,344),Vector2(760,353)],Color("#b8ab99"))
@@ -218,7 +213,6 @@ func _binder() -> void:
 		draw_rect(pocket,Color("#363944"))
 		var index := page*BINDER_CAPACITY + i
 		if index < sleeves.size() and not (browsing and wallet_open): _item(sleeves[index], pocket.grow(-3))
-		# The clear sleeve crosses the paper; the opening catches the overhead light.
 		_shape([pocket.position+Vector2(3,1),pocket.position+Vector2(18,1),pocket.position+Vector2(3,17)],Color(0.84,0.88,0.91,0.22))
 		draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#a2a3a8"),1.5)
 	draw_dashed_line(Vector2(562,355),Vector2(572,184),Color("#a57774"),1.3,5)
@@ -323,7 +317,6 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 			draw_rect(pile_button, Color("#2d453e"))
 			draw_rect(pile_button, Color("#accc9b"), false, 1.0)
 			draw_string(ThemeDB.fallback_font, pile_button.position + Vector2(0, 16), "Add to pile", HORIZONTAL_ALIGNMENT_CENTER, pile_button.size.x, 11, Color("#eff7e4"))
-			# Added after the pocket so the button owns its part of the hit area.
 			_hit(pile_button, "add_to_pile", item.id)
 
 
@@ -378,6 +371,7 @@ func turn_sheet(direction: int) -> void:
 	turn_direction = signi(direction)
 	turn_elapsed = 0.0
 	queue_redraw()
+
 
 func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
 	if restock_run != run or not queue.has(held_id):
@@ -453,7 +447,6 @@ func _draw_placement() -> void:
 	var shoulder := VENDOR_FOOT + _reach_offset() + Vector2(-24 if _uses_left_arm(id) else 24,-45)*VENDOR_SCALE
 	var home := shoulder + Vector2(6,68)
 	var pile := _pickup(id)
-	# Vince slips off-page prints in at the binder spine.
 	var slot := _stock_slot(id)
 	var end := slot.get_center()
 	var t := clampf(placing_time / (0.18 if reduced_motion else PLACE_SECONDS),0,1)
@@ -483,7 +476,6 @@ func _draw_page_turn() -> void:
 	var spine := 752.0
 	var edge := spine + 169.0 * cos(t * PI) * turn_direction
 	var lift := sin(t * PI)
-	# At its midpoint the sheet is edge-on. Keep both corners on the same side of the rings.
 	if absf(edge-spine) < 0.5: return
 	var outer_bottom := spine + (edge-spine)*1.04
 	var fold := PackedVector2Array([Vector2(spine,174),Vector2(edge,181-30*lift),Vector2(outer_bottom,357-19*lift),Vector2(spine,350)])
@@ -580,8 +572,6 @@ func _neighbor(start: int, direction: Vector2) -> int:
 
 
 func _gui_input(event: InputEvent) -> void:
-	# The project maps the primary touch to a mouse click. One pointer stream
-	# and one release own each gesture, including when it opens another layer.
 	if event is InputEventMouseMotion:
 		keyboard_browsing = false
 		click.completed(event)

@@ -5,13 +5,16 @@ const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Trade := Stock.Trade
 var failures := 0
 
+
 func check(value: bool,msg: String) -> void:
 	if not value:
 		failures+=1
 		push_error(msg)
 
+
 func _initialize() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	OS.set_environment(MetaCollectionService.STORE_PATH_ENV,ProjectSettings.globalize_path("user://vendor-check.json"))
@@ -575,8 +578,7 @@ func _run() -> void:
 			mat._select(mat.ids.find(brush_id))
 			await process_frame
 			await RenderingServer.frame_post_draw
-			# Use ordinary brush strokes across the physical print, including the
-			# pointer release that arrives after the final patch has auto-filed.
+			# Release the pointer after the final stroke auto-files the ticket.
 			var y := paper.position.y+2.0
 			while y<paper.end.y and not mat.browsing_hand and not mat.filing:
 				var left := Vector2(paper.position.x+1,y)
@@ -587,8 +589,7 @@ func _run() -> void:
 			if mat.filing: await mat.filing.finished
 			check(mat.browsing_hand and not mat.ids.has(brush_id) and mat.mat.game_states.scratch_tickets.last_settled_ticket.copy_id==brush_id,"Finishing the foil with the brush did not file that copy and reopen the hand")
 	await process_frame
-	# Deliver the close click via the main window, as the window manager does for
-	# embedded dialogs. Both transforms include the event viewport's content scale.
+	# Route the close click through the scaled main viewport for embedded dialogs.
 	click_popup_control(mat.put_away)
 	await process_frame
 	check(not mat.visible,"Put away did not close the mat")
@@ -827,6 +828,7 @@ func _run() -> void:
 		check(app.meta_collection_service.sealed_container(int(packed.instance_id)).is_empty(),"Opened loan remained sealed at home")
 	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil, mat unpacking, save and next-run ownership")
 	quit(1 if failures else 0)
+
 
 func test_other_pile(mat,module,run: RunState,definition: Dictionary,want_winner: bool) -> void:
 	var print_copy := {}
@@ -1162,6 +1164,7 @@ func settle(stage) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 
+
 func capture(stem: String, viewport: Viewport = null) -> void:
 	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless":return
@@ -1169,6 +1172,7 @@ func capture(stem: String, viewport: Viewport = null) -> void:
 	await RenderingServer.frame_post_draw
 	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
+
 
 func hover_hand(mat, local: Vector2) -> void:
 	var point: Vector2 = root.get_screen_transform().affine_inverse()*mat.hand.get_screen_transform()*local
@@ -1204,8 +1208,7 @@ func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
 	mat.push_input(button,true)
 
 
-# Route physical events through Input so Godot also delivers the project's
-# emulated mouse/touch partner. Viewport.push_input alone bypasses that path.
+# Use Input to exercise Godot's mouse and touch emulation.
 func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
 	var screen := root.get_final_transform()*point
 	for down in [true,false]:
@@ -1249,12 +1252,14 @@ func trace_pack(mat, points: PackedVector2Array, release := true) -> void:
 		if not mat.seal.visible: break
 	if release: release_touch(mat,points[-1])
 
+
 func release_touch(mat, uv: Vector2) -> void:
 	var frame: Rect2 = mat.seal._frame()
 	var up := InputEventScreenTouch.new()
 	up.index=0
 	up.position=mat.seal.get_global_transform()*(frame.position+frame.size*uv)
 	mat.push_input(up,true)
+
 
 func drag_seal(mat, amount: float, touch: bool) -> void:
 	var frame: Rect2 = mat.seal._frame()
@@ -1319,6 +1324,7 @@ func table_key(key: Key) -> void:
 func click_fixture(view: Control) -> void:
 	click_fixture_at(view.get_global_rect().get_center())
 
+
 func click_popup_control(control: Control) -> void:
 	var point := root.get_screen_transform().affine_inverse()*control.get_screen_transform()*(control.size*0.5)
 	var motion := InputEventMouseMotion.new()
@@ -1339,6 +1345,7 @@ func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 	button = button.duplicate()
 	button.pressed = false
 	target.push_input(button, true)
+
 
 func click_prop(view: Control,kind: String,id: String, across := 0.5) -> void:
 	for hit: Dictionary in view.hits:

@@ -64,7 +64,6 @@ for(const [view,id] of [['exchange','clock'],['ballpark','diamond'],['factory','
  const [x,z]=model.landmarks.find(m=>m.id===id).at;views[view]=[x,z-5,111];
 }
 const queen=model.venues.find(v=>v.id==='queen');views.bay=[queen.ref[0]-9,queen.ref[1]-8,120];
-// A lease moves the entire building and its entrance together.
 function placeTenants(city,seed){
  const lots=new Map(city.leases.map(l=>[l.id,l])),venues=new Map(city.venues.map(v=>[v.id,v]));
  const offsets=new Map(),assignments=new Map();
@@ -85,8 +84,7 @@ function placeTenants(city,seed){
  return {offsets,assignments};
 }
 const cityUrl=new URL(location.href),freshSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-// Plain site links open the showcase layout. A shared or newly shuffled
-// city carries its seed in the URL and uses the game's tenant assignments.
+// A seeded URL uses the game’s tenant assignments. A plain link opens the showcase layout.
 const seedText=cityUrl.searchParams.get('seed');
 const seed=/^\d{1,10}$/.test(seedText||'')&&Number(seedText)<=0xffffffff?Number(seedText):0;
 const leases=placeTenants(model,seed);
@@ -96,8 +94,7 @@ for(const id of ['grand','gas','jazz']){
  const site=model.venues.find(v=>v.id===id);
  views[id]=[site.ref[0],site.ref[1]-(id==='grand'?18:8),id==='grand'?120:103];
 }
-// Choose real occupied frontages facing the fixed camera. Favor a continuous
-// cluster of like trades to show the character of the whole street.
+// Choose occupied frontages facing the fixed camera.
 for(const style of ['lantern','loop','malt','quay','stoop','iron']){
  const scenes=model.streetLife.filter(e=>e.style===style);
  if(!scenes.length)continue;
@@ -220,7 +217,7 @@ function gpuProgram(v,f){const parts=[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f
 const precision='#version 300 es\nprecision highp float;\nprecision highp int;\n';
 const camCode='uniform vec3 origin,rightV,upV,eyeV;uniform vec2 extent; vec4 screen(vec3 p){vec3 d=p-origin;return vec4(dot(d,rightV)/extent.x,dot(d,upV)/extent.y,-dot(d,eyeV)/2100.,1.-dot(d,eyeV)/(9.6*extent.y));}';
 const lightCode='const vec3 L=vec3(-.46,.78,.425); const vec3 LR=vec3(.678,0.,.735); const vec3 LU=vec3(.573,.626,-.529); vec3 sunPos(vec3 p){vec3 d=p-vec3(600.,0.,400.);return vec3(dot(d,LR)/780.,dot(d,LU)/650.,-dot(d,L)/1050.);}';
-// glTF nodes share one pose across all the materials in a building.
+// Share one glTF pose across the materials of each building.
 const movingChannels=[];
 function readPoses(doc,slices){
  const byMesh=new Map(),poses=doc.nodes.map(node=>{
@@ -249,7 +246,6 @@ function animateCity(seconds){
  }
 }
 
-// Extract hot signs and spill their light into the neighbouring pixels.
 let nightTarget=null,blurTargets=[],glowPrograms=null,quad;
 function nightAttachment(w,h,withDepth){
  const f=gl.createFramebuffer(),tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);

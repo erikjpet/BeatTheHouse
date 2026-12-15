@@ -1,7 +1,4 @@
-"""Street centerlines, waterfronts, frontage and reference pins for the city design.
-Drawing units cover 1.6 metres in the proposed plan. Coordinates correspond to
-the 1200 by 800 fully explored map frame, with north at the top.
-"""
+"""Define the surveyed street, waterfront and frontage coordinates."""
 from math import ceil, dist
 from shapely.geometry import LineString, Point, Polygon, box
 
@@ -37,7 +34,6 @@ def on(street, guess):
 def link(name, kind, start, middle, end, one=False):
     return road(name, kind, [on(*start), *middle, on(*end)], one)
 
-# The original diagonal, the east-west cross streets and the north-south spines.
 road('Crown Turnpike','arterial',[ (75,825),(173,731),(270,629),(358,552),(468,478),(588,420),(718,358),(836,302),(973,276),(1097,264),(1220,250)])
 road('Marquee Avenue','arterial',[(-20,201),(147,193),(303,188),(485,178),(610,174),(753,161),(811,164),(862,183),(917,198),(971,204),(1028,191),(1100,162),(1218,154)])
 road('Exchange Street','east',[(-20,388),(157,381),(289,379),(402,376),(520,374),(647,373),(787,368),(915,365),(1069,363),(1218,359)],True)
@@ -50,7 +46,6 @@ road('Union Avenue','arterial',[(489,-20),(498,103),(509,199),(513,289),(511,374
 road('Dynamo Avenue','collector',[(714,-20),(706,106),(694,206),(681,309),(677,373),(682,428),(693,515),(704,624),(716,730),(725,820)])
 road('Palace Crescent','collector',[on('Marquee Avenue',(946,204)),(937,244),(925,298),(915,360),(925,415),(936,481),(939,518),on('Bell Street',(930,566))])
 road('Levee Drive','collector',[on('Bell Street',(1172,517)),(1081,545),(1023,562),(991,603),(965,645),(936,679),(919,737),(905,819)])
-# West-side terraces follow the contours; small north-south streets end at collectors.
 road('Reservoir Rise','local',[(-18,107),(69,80),(145,77),(215,91),(268,115),on('Switch Street',(295,119))])
 road('Gable Terrace','local',[(-15,299),(50,273),(106,250),(161,252),(204,272),(247,282),on('Switch Street',(281,282))])
 road('Lantern Lane','local',[(-15,347),(48,329),(102,312),(168,302),(216,311),on('Switch Street',(278,325))])
@@ -64,7 +59,6 @@ link('School Lane','local',('Alder Street',(149,347)),[(184,341),(221,342)],('Sw
 link('Mews Lane','local',('Reservoir Rise',(221,96)),[(243,121),(252,151),(248,186),(231,230)],('Gable Terrace',(215,276)))
 link('Matchbook Lane','local',('Foundry Road',(240,521)),[(248,544),(263,563),(271,578)],('Bell Street',(276,606)))
 link('Larch Way','local',('Bell Street',(82,610)),[(90,634),(94,653)],('Garden Street',(98,673)))
-# Northern employment blocks with wide service depth and smaller commercial streets south of Marquee.
 road('Depot Road','collector',[on('Switch Street',(300,83)),(398,74),(505,73),(604,77),(708,77),(770,81),(810,102),on('Marquee Avenue',(840,175))])
 road('Dyer Street','local',[(398,-15),(397,75),(393,126),(391,185),(387,240),(390,298),on('Exchange Street',(398,376))])
 road('Kiln Street','local',[(587,-15),(589,68),(586,116),on('Marquee Avenue',(586,175))])
@@ -73,7 +67,7 @@ link('Station Street','collector',('Switch Street',(281,258)),[(390,250),(509,24
 link('Cooper Street','local',('Switch Street',(278,320)),[(390,314),(512,309),(595,300),(682,291),(726,284)],('Crown Turnpike',(842,300)))
 link('Signal Street','local',('Marquee Avenue',(600,173)),[(602,212),(608,237),(609,268),(602,300)],('Exchange Street',(595,374)))
 link('Clock Street','local',('Station Street',(773,226)),[(770,254),(764,300)],('Crown Turnpike',(755,339)))
-# Waterfront roads and the public boardwalk. One foot-only connection serves the Delta Queen and Beach.
+# The Delta Queen and Beach share one foot-only link.
 link('Customs Street','local',('Marquee Avenue',(839,174)),[(824,203),(835,223),(845,246)],('Crown Turnpike',(838,303)))
 road('Quayside Walk','foot',[on('Marquee Avenue',(853,180)),(869,166),(879,159),(901,166),(925,176),(941,182),(953,181),on('Marquee Avenue',(972,203))])
 road('Harbor Road','collector',[on('Palace Crescent',(925,304)),(983,327),(1050,323),(1134,297),(1221,295)])
@@ -99,9 +93,7 @@ link('Market Passage','foot',('Exchange Street',(544,373)),[(546,387),(556,396),
 link('Viaduct Steps','foot',('Foundry Road',(340,517)),[(342,503),(353,488)],('Mill Street',(366,481)))
 link('Willow Path','foot',('Furnace Street',(737,544)),[(746,561),(755,576)],('Bell Street',(758,607)))
 
-# Marker coordinates read from the fully explored original. Home options use
-# the game's authored anchors because they do not all appear in that capture.
-# id, display name, original x/y, street, address, building shape, neighborhood
+# Use authored anchors for Home pins absent from the survey capture.
 venues = [
 ('alley','Back Alley',270,578,'Matchbook Lane','18 Matchbook Lane','yard','West Ward'),
 ('store','Corner Store',216,328,'School Lane','22 School Lane','shop','West Ward'),

@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Only pure operations with owned result containers may use this cache.
-# Native bytes preserve Variant types; native equality rejects lossy encodings.
 const MAX_INPUT_BYTES := 128 * 1024
 const MAX_ENTRIES_PER_OPERATION := 16
 

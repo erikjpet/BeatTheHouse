@@ -1,9 +1,6 @@
 extends SceneTree
 
-# Captures a densely populated, deterministic end-of-run report for social
-# feature spotlights. Run windowed so the viewport texture contains the frame.
-#
-#   Godot --path . --script res://tools/capture_end_run_social.gd -- --out=<absolute png path>
+# Capture windowed with --out=<absolute PNG path>.
 
 const RunReportScreenScript := preload("res://scripts/ui/run_report_screen.gd")
 const RunReportViewModelScript := preload("res://scripts/ui/run_report_view_model.gd")

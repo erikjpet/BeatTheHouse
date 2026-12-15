@@ -7,8 +7,6 @@ from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 from city_mesh import rect
 
-# Programs share fabrication materials. Each parcel varies its bays, orientation,
-# use, roofline and colour from the streets on its boundary.
 PROGRAMS = {
     'housing': [('Wash Court','laundry','#78dbc4'),('Winter Gardens','glass','#76cb86'),('Radio Row','radio','#f3a65c'),('Lantern Mews','lantern','#f7b78e')],
     'commercial': [('Night Market','market','#ff6099'),('Picture House','screen','#a59aff'),('Ticket Arcade','arcade','#ffbf62'),('Flower Market','glass','#72daa9')],
@@ -113,8 +111,7 @@ def dress_blocks(s,data,net):
                 s.layer='Block furnishings';outfit(s,pt.x,pt.y,angle,kind,color,bays,seed)
                 if placed==0:focus=pt
                 placed+=1;free=free.difference(lot.buffer(2.4))
-        # Thin frontage strips cannot hold a whole stall. Fit a miniature
-        # version or place a lit street medallion inside the actual free space.
+        # Use miniature fixtures when a frontage lacks the depth for a full stall.
         if not placed and not free.is_empty and free.area>.02:
             solid=max((g for g in getattr(free,'geoms',[free]) if g.geom_type=='Polygon'),key=lambda g:g.area,default=None)
             if solid is not None:

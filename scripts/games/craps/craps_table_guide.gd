@@ -1,7 +1,7 @@
 extends RefCounted
-## Explain the wager using the current phase and the host's public settlement.
 
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
+
 
 static func pass_line(state: Dictionary, point: int) -> Dictionary:
 	var currency := str(state.get("currency", "chips"))
@@ -33,7 +33,6 @@ static func legacy_receipt(roll: Dictionary, last_result: Dictionary, working: A
 		return {}
 	var action := str(last_result.get("action_id", "roll_craps"))
 	if last_result.is_empty() or action not in ["roll_craps", "dice_switching", "dice_setting"]:
-		# Pass the dice and take-down actions replace last_result independently.
 		var older := receipt(roll, {}, [], 0, 0, 0, currency)
 		older["known_wagers"] = false
 		return older

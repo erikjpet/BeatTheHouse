@@ -1,6 +1,5 @@
 extends BaseButton
 
-# Stitched felt actions and printed paper controls on the cashier’s counter.
 const Serif := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const GOLD := Color("#dfb875")
 const CREAM := Color("#fff0cf")

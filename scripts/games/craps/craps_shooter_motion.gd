@@ -1,7 +1,5 @@
 extends RefCounted
-## Presentation only. The host settles the paired faces before this starts.
 
-# Windup, wall contact, second contact, arc, separation and spin per shooter.
 const STYLES := [
 	["Underhand", 0.17, 0.46, 0.60, 25.0, 11.0, 2.2],
 	["Low sweep", 0.11, 0.38, 0.52, 11.0, 18.0, 2.6],

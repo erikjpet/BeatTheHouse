@@ -286,8 +286,7 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 		stage = Stage.PLAN
 		return _plan_command(view, archetype)
 	if archetype not in ["grand_casino", "grand_casino_cage"]:
-		# Meet contacts at the outlying stops while they're available. The
-		# Punchline's existing recruitment sequence starts during planning.
+		# The Punchline recruits during planning.
 		if bishop_recruited and archetype != "small_underground_casino":
 			var recruit := _visible_recruitment(view)
 			if not recruit.is_empty():
@@ -352,8 +351,7 @@ func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 	if view.get("spatial", {}).get("selected_object_id") != atm and _room_object_visible(view, atm):
 		return "click_object " + atm
 	reserve_checked_window = camera_windows
-	# Fund the trip before accepting the package. Repeat only after the HUD
-	# confirms the previous draw, and only for a fare we've actually seen.
+	# Wait for the HUD to confirm each fare draw.
 	expected_cash_after_draw = -1
 	var projected_cash := cash + CAMERA_MARKER_DRAW
 	if (camera_windows == 0 and projected_cash < reserve) or projected_cash < departure_reserve \
@@ -695,8 +693,7 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 			return _close_blocked_travel(view, marker)
 	if stage == Stage.CAMERA_WINDOW:
 		return _camera_detour(view, markers, bool(map.get("destination_menu_visible", false)))
-	# The Queen and Lounge are ordinary approaches to the Grand. Prefer a
-	# visible approach when a return leg quotes an unaffordable through fare.
+	# Use the Queen or Lounge when the through fare is unaffordable.
 	if destination == "grand_casino":
 		for approach in ["delta_queen", "kitty_cat_lounge"]:
 			for marker: Dictionary in markers:
@@ -708,8 +705,7 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 
 
 func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String:
-	# The Destinations list supplies the reachable neighbors for this stop.
-	# Remember those connections so a later package can use a known approach.
+	# Remember visible connections for a later package route.
 	if not pending_map_destination.is_empty() and pending_map_destination != camera_target \
 			and not destination_rejections.has(pending_map_destination):
 		for marker: Dictionary in markers:

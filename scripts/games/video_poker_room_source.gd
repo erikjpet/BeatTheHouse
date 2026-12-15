@@ -1,7 +1,5 @@
 extends GameModule
 
-# Cabinet state and room readouts are available without loading interactive
-# poker play, card evaluation or the cabinet renderer during travel.
 
 const STATE_SCHEMA := "video_poker_machine_state"
 const STATE_VERSION := 3
@@ -127,9 +125,7 @@ const PAYTABLE_TIERS := {
 	},
 }
 
-# Per-variant paytables. Multipliers are gross "for 1" on the bet; the top royal row
-# also carries the max-bet rate (max_mult, an 800-for-1 jackpot at the top bet). Rows
-# are listed top to bottom for the grid.
+# Payouts are gross for one coin. The top royal row has a separate max-bet payout.
 const VARIANTS := {
 	"jacks_or_better": {
 		"label": "Jacks or Better",
@@ -223,8 +219,6 @@ const VARIANTS := {
 }
 
 
-# Generates the cabinet identity (game variant) before entry.
-# The cabinet's denomination, coin count and hands determine its actual bet.
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment)
 	return {
@@ -260,8 +254,7 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 20
 	var playable_indices: Array = _playable_denomination_indices(denomination_set, hand_count, wager_capacity)
 	if playable_indices.is_empty():
-		# Keep the authored cabinet intact even when the player arrives without
-		# enough cash for one coin. Affordability is re-evaluated live as funds move.
+		# Leave unaffordable cabinets intact.
 		playable_indices = [0]
 	var denomination_index := int(rng.pick(playable_indices, 0))
 	var machine_name := str(cabinet.get("machine_name", cabinet.get("label", "Video Poker")))
@@ -291,7 +284,6 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 	}
 
 
-# Provides a compact status payload for the room machine prop badge.
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var state: Dictionary = _machine_state(run_state, environment)
 	if state.is_empty():
@@ -323,17 +315,13 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	}
 
 
-# --- State helpers -----------------------------------------------------------
-
 func _machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var state: Dictionary = game_states.get(get_id(), {}) if typeof(game_states.get(get_id(), {})) == TYPE_DICTIONARY else {}
 	if state.is_empty():
 		state = _fallback_state(run_state, environment)
 	if _state_is_current(state):
-		# Draw replaces nested result data; double-up copies it before mutation. A
-		# shallow shell preserves caller snapshots without re-normalizing the whole
-		# prior multi-hand result on every click and surface read.
+		# Copy nested result data before Double Up mutates it.
 		return state.duplicate(false)
 	return _normalize_state(state)
 
@@ -478,10 +466,7 @@ func _playable_denomination_indices(denominations: Array, hand_count: int, wager
 	var result: Array = []
 	for i in range(denominations.size()):
 		var entry: Dictionary = denominations[i] if typeof(denominations[i]) == TYPE_DICTIONARY else {}
-		# A denomination is valid when its one-coin wager can be played. Requiring
-		# all five coins to fit made 3-Play Triple Double Bonus skip valid 50c/$1
-		# choices and could leave its denomination button stuck. Bet-level clamping
-		# independently limits how many coins are affordable at the selected value.
+		# A denomination is valid when its one-coin wager can be played.
 		var minimum_wager := maxi(1, int(entry.get("credits", 1))) * maxi(1, hand_count)
 		if minimum_wager <= wager_ceiling:
 			result.append(i)

@@ -6,8 +6,7 @@ const LOUNGE_FIRST := "lounge_first"
 const RIVERBOAT_FIRST := "riverboat_first"
 const RESERVE_FIRST := "reserve_first"
 
-# The endpoint policies control play at the Grand. Each also has one fixed
-# opening preference so a training arm is comparable across independent runs.
+# Keep each policy's opening fixed across runs.
 const OPENING_BY_ENDING := {
 	"crew_heist": {"the_count": RIVERBOAT_FIRST},
 	"gold_card": {

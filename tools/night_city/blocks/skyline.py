@@ -12,7 +12,6 @@ from city_mesh import rect
 from city_surfaces import font
 from night_plan import WIDTH
 
-# Each metropolitan center has its own skyline and tapers into its neighbors.
 CENTERS=(('center',150,112),('radio',92,85),('theatre',96,82),
          ('turntable',86,75),('terraces',68,77),('glass',70,65))
 FORMS=('lantern','split','spire','steps','oval','blade','frame')
@@ -34,7 +33,6 @@ def glass_image(i):
     return im
 
 def media_image():
-    # Original illuminated posters. The artwork reads at distance without labels.
     w,h=256,420;out=Image.new('RGB',(w*3,h*2))
     for i,word in enumerate(WORDS):
         accent=ACCENTS[(i+1)%6];bg=('#212f5a','#40224c','#223e58','#124853','#2a325a','#5c3050')[i]
@@ -99,7 +97,6 @@ def build_skyline(s,net,data,roads,legal,passages):
     candidates.sort(reverse=True,key=lambda c:c[0]);chosen=[];sites=[]
     by_district={}
     for _,x,z,w,d,angle,peak,street,site,side in candidates:
-        # Several distinct centers, with room for lower skyline and civic views.
         idx=int(data['district_tree'].nearest(Point(x,z)))
         quota=5 if peak>61 else 2
         if by_district.get(idx,0)>=quota:continue
@@ -129,7 +126,7 @@ def draw_tower(s,x,z,w,d,angle,side,H,form,i,seed,passages):
     rng=random.Random(seed);co,si=math.cos(angle),math.sin(angle);side=-side
     c=ACCENTS[(i+int(H))%len(ACCENTS)];trim='#899bab';steel='#344854';glass=GLASS[i%3]
     s.layer=f'Tower {seed}'
-    # Convert portrait pixels to physical metres before the non-uniform survey transform.
+    # Convert portrait pixels before applying the non-uniform survey transform.
     from night_plan import PLAY_SCALE
     MEDIA_HEIGHT_PER_WIDTH=(420/256)*PLAY_SCALE*1.32/1.6
     def pt(u,y,v):return (x+co*u-si*v,y,z+si*u+co*v)
@@ -212,8 +209,7 @@ def draw_tower(s,x,z,w,d,angle,side,H,form,i,seed,passages):
             s.face([pt(a,y+sh,v),pt(b,y+sh,v),pt(b,y,v),pt(a,y,v)],'#ffffff','Sky media',
                    [(U+.002,V+.002),(U+1/3-.002,V+.002),(U+1/3-.002,V+.5-.002),(U+.002,V+.5-.002)])
     if form in ('signal','theatre'):
-        # An avenue-facing return screen continues the marquee around the
-        # corner. On a north–south street this is the elevation seen on approach.
+        # Wrap the marquee onto the side visible when approaching along a north–south street.
         tile=0 if form=='signal' else 4
         u0=(tile%3)/3;v0=(tile//3)/2
         sw=D*.66;lo=H*(.20 if form=='signal' else .13);hi=H*(.76 if form=='signal' else .51)
@@ -221,7 +217,6 @@ def draw_tower(s,x,z,w,d,angle,side,H,form,i,seed,passages):
             u=k*(W*.5+.28)
             box(u,lo-.36,0,.42,hi-lo+.72,sw+.75,'#324259')
             face_u=u+k*.24
-            # Narrow elevations stack independently framed LED modules.
             count=max(1,round((hi-lo)/(sw*MEDIA_HEIGHT_PER_WIDTH)))
             slot=(hi-lo)/count
             height=min(sw*MEDIA_HEIGHT_PER_WIDTH,slot*.94)

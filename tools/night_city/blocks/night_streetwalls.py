@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from shapely import STRtree
 from shapely.affinity import scale
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString
 from shapely.ops import unary_union
 
 from city_mesh import parts, rect
@@ -19,7 +19,6 @@ PALETTES = {
     'work': (['#b97f63','#959e96','#c49d76','#81a3ab'],['#55636d','#795a64'],'Factory'),
     'quay': (['#93bab3','#c9a185','#9a99ad'],['#465e68','#725b69'],'Factory'),
 }
-# Companion forms sit beside the block's characteristic building type.
 COMPANIONS = {
     'villa':('gable','gallery'), 'gallery':('villa','arcade'), 'arcade':('rotunda','terrace'),
     'rotunda':('gallery','gable'), 'lantern':('gable','terrace'), 'terrace':('arcade','villa'),
@@ -48,7 +47,6 @@ def frontage(s,shape,use,rng,street,estate,order):
     h=2.65*levels
     if form in ('gallery','tower'):h+=1.8
     if form in ('arcade','terrace','gallery') and rectilinear and w>8:
-        # The notched corner breaks up the facade and makes a real entrance court.
         corner_x,_,corner_z=pt(w*.47,0,d*.46)
         notch=rect(corner_x,corner_z,w*.36,d*.46,angle)
         shape=shape.difference(notch)
@@ -95,8 +93,6 @@ def frontage(s,shape,use,rng,street,estate,order):
     if nx*(x-center.x)+nz*(z-center.y)<0:nx,nz=-nx,-nz
     facing=math.atan2(tz,tx)
     if length>4:
-        # A front door, its path and low garden walls make a detached building
-        # read as a property even at the neighborhood zoom.
         lawn=use=='houses'
         yard=rect(x+.85*nx,z+.85*nz,length*.94,1.85,facing)
         s.slab(yard,.055,rng.choice(('#526953','#4a6055','#5f684e')) if lawn else '#776f70','Turf' if lawn else 'Setts')
@@ -143,7 +139,6 @@ def build_neighborhoods(s,data,net):
             use='work' if name in ('Boiler Works','Quay Workshops','Tide Engine','Union Bus Garage') else 'core' if name in ('Lantern School','Customs House') else 'quay'
         if use not in PALETTES:continue
         center=shape.centroid;estate=data['districts'][int(data['district_tree'].nearest(center))]
-        # Fill the interiors behind the street wall with the original lots.
         rng=random.Random(3071+i*183);growth=rng.uniform(1.05,1.65) if use=='houses' else rng.uniform(.91,1.27)
         lot=scale(shape,growth,growth,origin='centroid')
         hits=stops.query(lot,predicate='intersects')
@@ -155,14 +150,13 @@ def build_neighborhoods(s,data,net):
     index_pads=STRtree([c[1] for c in candidates]);taken=set();counts=defaultdict(int)
     for j,(_,shape,use,estate,i) in enumerate(candidates):
         if j in taken:continue
-        # Leave a service-width gap between interior wings.
+        # Keep a service-width gap between interior wings.
         nearby=index_pads.query(shape,predicate='dwithin',distance=1.65)
         taken.update(map(int,nearby))
         n=counts[estate['name']];counts[estate['name']]+=1
         frontage(s,shape,use,random.Random(7163+i),roads[int(index.nearest(shape.centroid))],estate,n)
     net['streetBuildings']=row_count+sum(counts.values())
 
-    # Planted traffic refuges punctuate long stretches of the diagonal.
     s.layer='Crown Turnpike refuges'
     for e in net['edges']:
         if e['name']!='Crown Turnpike' or e['kind']!='arterial':continue

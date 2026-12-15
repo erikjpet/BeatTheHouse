@@ -1,5 +1,4 @@
 extends RefCounted
-## First-play casino presentation. The Craps host still owns bets and throws.
 
 const INK := Color("#f4eada")
 const MUTED := Color("#a8c1b5")
@@ -49,7 +48,6 @@ static func actors(table: Dictionary, shooter: Dictionary) -> Array[Dictionary]:
 
 
 static func watched(table: Dictionary, ui: Dictionary) -> bool:
-	# A predictable training pattern. Waiting for the call only applies to this throw.
 	return int(table.get("roll_count", 0)) % 2 == 0 and not bool(ui.get("craps_practice_waited", false))
 
 
@@ -103,7 +101,6 @@ static func draw(surface, state: Dictionary) -> void:
 		_draw_payout_popup(surface, receipt, int(practice.payout_page))
 
 
-
 static func _draw_patron_control(surface, state: Dictionary) -> void:
 	var count: int = state.craps_patron_count
 	var can_change: bool = state.craps_can_change_patrons
@@ -117,8 +114,6 @@ static func _draw_patron_control(surface, state: Dictionary) -> void:
 
 
 static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
-	# Replace the table's hit regions for the life of the popup. The player's
-	# underlying draft, wagers and automatic throw setting stay on the table.
 	surface.hit_regions.clear()
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#080f0cc9"))
 	var rect := Rect2(226, 96, 448, 290)
@@ -417,7 +412,6 @@ static func _paint_shooter(surface, state: Dictionary, progress: float, shooter:
 	surface.draw_rect(Rect2(hand - Vector2(5, 3), Vector2(10, 7)), Color("#c49371"))
 
 
-
 static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dictionary, shot: Dictionary) -> void:
 	var roll: Dictionary = state.last_roll
 	var dice: Array = roll.get("dice", [])
@@ -525,7 +519,6 @@ static func _draw_chip_drag(surface, state: Dictionary) -> void:
 	var index: int = state.craps_chip_drag_index
 	if position.is_finite() and index >= 0 and index < state.chip_denominations.size():
 		_chip_stack(surface, position, int(state.chip_denominations[index]), TURQUOISE, 0.95, 16.0)
-
 
 
 static func draw_panel(surface, state: Dictionary, point: int, progress: float, receipt: Dictionary) -> void:

@@ -1,7 +1,6 @@
 extends "res://tests/ending_solvers/ending_solver/visible_input.gd"
 
-# The guarded solver uses the GUI input routines from the playtest bridge.
-# Only the rendered observation below reaches the policy.
+# Use only visible observations.
 const GAME_FIELDS := [
 	"game_id", "display_name", "phase", "selected_stake", "stake_min", "stake_max",
 	"has_recent_outcome", "outcome_message", "round_complete", "active_hand_index",
@@ -164,8 +163,7 @@ func _choose_destination(node_id: String) -> Dictionary:
 	for index in popup.item_count:
 		if popup.is_item_disabled(index) or str(popup.get_item_metadata(index)) != node_id:
 			continue
-		# Activate the enabled row of the visible popup. Popup windows do not
-		# receive the root viewport's synthetic keyboard events.
+		# Popup windows miss synthetic keyboard events sent to the root viewport.
 		popup.hide()
 		popup.index_pressed.emit(index)
 		await _wait_frames(POST_INPUT_SETTLE_FRAMES)

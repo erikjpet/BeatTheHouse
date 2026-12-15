@@ -1,8 +1,6 @@
 class_name CoinPusherGame
 extends GameModule
 
-# Production host for Quarter Falls, Jackpot Ridge, and The Vault Drop. It owns
-# durable cabinet state, live-session scheduling, actions, settlement, and UI.
 
 var _generation_timing_enabled := false
 var _last_generation_timing_usec: Dictionary = {}
@@ -68,10 +66,7 @@ func host_action_rollback_snapshot(action_id: String, run_state: RunState, envir
 		return {}
 	var cache_key := _live_key(run_state, environment)
 	var identity_generation := int(_live_machine_generations.get(cache_key, 0))
-	# A compact token is valid only for an already-live, generation-bound cabinet.
-	# In particular, never advertise compact recovery during the exit handoff,
-	# where _ensure_live_machine() intentionally projects durable state without
-	# installing a live cache entry. The host will retain its complete fallback.
+	# Exit handoff cannot advertise compact recovery.
 	if not _live_machines.has(cache_key) or identity_generation <= 0:
 		return {}
 	var machine: Dictionary = _live_machines[cache_key]
@@ -100,10 +95,7 @@ func host_action_rollback_snapshot(action_id: String, run_state: RunState, envir
 		"durable_dirty_present": session.has("durable_dirty"),
 		"durable_dirty": bool(session.get("durable_dirty", false)),
 		"durable_present": typeof(durable_value) == TYPE_DICTIONARY,
-		# _write_live_durable() patches a shallow replacement and never mutates the
-		# existing durable dictionary or its settled checkpoint. Retain that exact
-		# immutable boundary for the rare rollback instead of cloning 300 bodies on
-		# every accepted quarter.
+		# Patch a shallow replacement without mutating the checkpoint.
 		"durable_machine": durable_value if typeof(durable_value) == TYPE_DICTIONARY else {},
 	}
 
@@ -168,13 +160,9 @@ func _record_host_rollback_failure(snapshot: Dictionary, current_key: String, re
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
-	# A lifecycle reset can abandon the final rendered exit handoff after its live
-	# cabinet has already been removed. A new authoritative entry owns a fresh
-	# session and must never inherit that stale exit-only latch.
+	# Clear the exit latch when a new authority takes over.
 	if _exit_settle_active:
 		cancel_chunked_exit_settle()
-	# Surface entry is presentation-only. Machine normalization, rumor updates,
-	# and staff-watch consequences belong to generation/action boundaries.
 	var busy := _machine_busy(environment)
 	var machine := _read_machine_state(run_state, environment) if busy else _ensure_live_machine(run_state, environment)
 	var result := super.enter(run_state, environment)
@@ -233,12 +221,9 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
-	# Pricing is a read-only query used while composing environment/action UI.
-	# It must never open a live simulation for a machine the player did not enter.
+	# Pricing must not open a live machine.
 	if action_id == DROP_ACTION:
-		# The host passes the exact rendered action context that nominated this DROP.
-		# Reuse its authoritative enabled bit instead of reconciling and potentially
-		# cloning the durable 300-piece checkpoint a second time before resolution.
+		# Reuse the live enabled bit without cloning the checkpoint.
 		var bindings_value: Variant = ui_state.get("surface_action_bindings", null)
 		if typeof(bindings_value) == TYPE_DICTIONARY:
 			var drop_binding_value: Variant = (bindings_value as Dictionary).get("coin_pusher_drop", null)
@@ -335,9 +320,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# Generic presentation sweeps query surfaces without entering them and are
-	# contractually read-only. Production `enter()` has already opened the live
-	# machine, so only use that transient state when it exists.
+	# Borrow transient state only after live entry.
 	var key := _live_key(run_state, environment)
 	var machine: Dictionary = _live_machines[key] if _live_machines.has(key) else _read_machine_state(run_state, environment)
 	return _v3_headless_surface_state(machine, run_state, environment, ui_state)
@@ -472,9 +455,7 @@ func surface_action_uses_lightweight_ui_state(_surface_action: String) -> bool:
 
 
 func surface_action_ui_state_keys() -> Array:
-	# The diagnostic key is retained when explicitly requested; charge state is
-	# included so a keyboard/click drop can share the same direct-resolve context
-	# as the hold gesture without copying the rest of the retained surface state.
+	# Keep diagnostic requests and charge state in the compact context.
 	return [
 		"coin_pusher_debug_profile_stages",
 		"coin_pusher_drop_charge_started_tick",
@@ -636,8 +617,7 @@ func _rail_x_from_board_position(machine: Dictionary, board_position: Vector2) -
 
 
 func surface_motion_signature(_surface, surface_state: Dictionary) -> Dictionary:
-	# This is deliberately an actual-solver signature. Presentation clocks may
-	# smooth the cabinet later, but must never make a stuck live loop look alive.
+	# Measure live progress from the solver clock.
 	var body_checksum := 17
 	for body_value in surface_state.get("coin_pusher_bodies", []):
 		if typeof(body_value) != TYPE_DICTIONARY:
@@ -681,9 +661,7 @@ func prepare_surface_render_state(state: Dictionary) -> void:
 
 
 func _coin_pusher_renderer() -> RefCounted:
-	# Run generation constructs every game module, including Coin Pusher, while
-	# opening a destination. Keep the presentation-only dependency graph out of
-	# that path; the renderer is needed only when the player opens this cabinet.
+	# Load the renderer only when the cabinet opens.
 	if _renderer == null:
 		var renderer_script: Script = load("res://scripts/games/coin_pusher/coin_pusher_renderer.gd")
 		_renderer = renderer_script.new() as RefCounted
@@ -704,9 +682,6 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	if debug_action_timing:
 		_last_action_timing_usec["resolve_ensure_machine"] = Time.get_ticks_usec() - debug_resolve_stage_started_usec
 		debug_resolve_stage_started_usec = Time.get_ticks_usec()
-	# A legal drop neither reads nor spends cabinet tolerance. Reconcile at the
-	# next tolerance-bearing control instead of rebuilding security modifiers on
-	# the measured coin-slot boundary.
 	if action_id != DROP_ACTION:
 		_reconcile_tolerance_modifiers(run_state, environment, machine)
 	if bool((machine.get("live_session", {}) as Dictionary).get("input_locked", false)):
@@ -721,10 +696,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 			return refused_result
 		var simulation := _simulation(machine)
 		var variation_id := str(machine.get("variation_id", "quarter_falls"))
-		# Quarter Falls riders are installed at the live-session boundary and do
-		# not replenish per drop. Avoid rescanning the full 300-piece body graph
-		# on its synchronous coin-slot path; the other variations can author new
-		# feature pieces during prepare_action and still reconcile here.
+		# Install Quarter Falls riders once per live session.
 		if variation_id != "quarter_falls":
 			_prepare_variation_action(machine)
 			_assign_feature_items(machine, run_state, environment)
@@ -799,8 +771,7 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, _current_surface_state: Dictionary) -> Dictionary:
 	if _machine_busy(environment):
-		# Occupancy is a hard absence boundary: project the durable snapshot, but
-		# never open a live session or advance one tick behind the patron's back.
+		# An occupied cabinet only exposes its durable snapshot.
 		return _v3_headless_surface_state(_read_machine_state(run_state, environment), run_state, environment, ui_state)
 	var machine := _ensure_live_machine(run_state, environment)
 	var now_msec := int(ui_state.get("surface_time_msec", 0))
@@ -849,8 +820,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	patch["coin_pusher_audio_events"] = audio_events
 	patch["coin_pusher_audio_serial"] = int(presentation_session.get("presentation_audio_serial", 0))
 	patch["surface_realtime_state_refresh"] = true
-	# The canvas redraws on its own clock. Publish the positions together without
-	# requesting an extra draw for each solver update.
+	# The canvas redraws on its own clock.
 	patch["surface_defer_patch_redraw"] = true
 	patch["coin_pusher_ticks_advanced"] = int(advanced.get("ticks", 0))
 	patch["request_foundation_autosave"] = request_autosave
@@ -863,17 +833,13 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 
 func _consume_pending_empty_settlement(session: Dictionary, settled_tray: Array) -> int:
 	var pending_count := maxi(0, int(session.get("pending_settlement_drop_count", 0)))
-	# Consume the receipt at the first all-steady boundary whether it won or lost;
-	# collecting a winning tray later must never manufacture a false empty loss.
+	# Consume the receipt at the first steady boundary.
 	session["pending_settlement_drop_count"] = 0
 	return pending_count if pending_count > 0 and settled_tray.is_empty() else 0
 
 
 func surface_realtime_entry_anchor_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary) -> Dictionary:
-	# Entry already built the complete 300-body surface from this live session.
-	# Anchor its clock without asking the realtime projector to publish those same
-	# bodies a second time. A missing/incomplete session fails back to the normal
-	# realtime path in FoundationMain.
+	# Anchor the clock without republishing coin bodies.
 	if _machine_busy(environment) or str(current_surface_state.get("game_id", "")) != get_id() \
 			or int(current_surface_state.get("coin_pusher_body_count", 0)) <= 0:
 		return {}
@@ -921,8 +887,7 @@ func checkpoint_surface_ui_state_for_save(_ui_state: Dictionary, _run_state: Run
 
 
 func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
-	# Live simulation state is owned by the machine cache/durable snapshot; this
-	# save hook never consumes the retained renderer projection.
+	# Save from machine authority rather than renderer state.
 	return false
 
 
@@ -965,9 +930,7 @@ func advance_chunked_exit_settle(run_state: RunState, environment: Dictionary, t
 		result["done"] = false
 	if bool(result.get("done", false)):
 		CoinPusherLiveSessionScript.freeze_after_chunked_settle(machine, int(result.get("settle_ticks", result.get("total_ticks", 0))))
-	# The final chunk has already replaced the live simulation with its settled
-	# snapshot. Project that snapshot too so the player sees the actual final
-	# arrangement before the surface is dismissed.
+	# Publish the final coin arrangement before dismissal.
 	result["surface_state_patch"] = _v3_headless_surface_state(machine)
 	if bool(result.get("done", false)):
 		machine["paid_drop_pending"] = false
@@ -985,8 +948,7 @@ func finalize_chunked_exit_settle(run_state: RunState, environment: Dictionary) 
 
 
 func cancel_chunked_exit_settle() -> void:
-	# Cancellation crosses a run/session authority boundary, so no transient
-	# cabinet from the abandoned session may survive into the replacement run.
+	# Discard transient cabinets when replacing the run.
 	_live_machines.clear()
 	_live_machine_generations.clear()
 	_exit_settle_active = false
@@ -1012,7 +974,6 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 		_last_generation_timing_usec["solver_create"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
 	# Keep never-visited world generation byte-identical to the Stage-1 snapshot.
-	# Live apparatus defaults are initialized at the actual entry boundary.
 	simulation.erase("carriage_x")
 	simulation.erase("selected_hole")
 	simulation.erase("collected_count")
@@ -1083,14 +1044,15 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	if _generation_timing_enabled:
 		_last_generation_timing_usec["total"] = Time.get_ticks_usec() - perf_started_usec
 	return machine
+
+
 func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool) -> Dictionary:
 	var game_states := _game_states(environment)
 	var value: Variant = game_states.get(get_id(), {})
 	var machine: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
 	if not persist and not machine.is_empty() and not _machine_read_requires_reconciliation(machine, run_state, environment):
 		return machine
-	# Read paths may normalize an old schema, roll a nightly lock forward, or
-	# initialize item state. Never let those operations write through an alias.
+	# Never let those operations write through an alias.
 	if not persist and not machine.is_empty():
 		machine = machine.duplicate(true)
 	var reset_token := _scenario_reset_token(environment)
@@ -1206,8 +1168,7 @@ func _physical_features_reconciled(machine: Dictionary) -> bool:
 	var variation_id := str(machine.get("variation_id", "quarter_falls"))
 	var has_settled := typeof(machine.get("settled_state", {})) == TYPE_DICTIONARY and str((machine.get("settled_state", {}) as Dictionary).get("schema", "")) == CoinPusherLiveSessionScript.SNAPSHOT_SCHEMA
 	if _has_v3_simulation(machine) or has_settled:
-		# Physical feature reconciliation is an actual-entry boundary. Background
-		# environment reads must leave never-visited world snapshots byte-identical.
+		# Background environment reads must leave never-visited world snapshots byte-identical.
 		return true
 	var simulation: Dictionary = machine.get("simulation", {}) if typeof(machine.get("simulation", {})) == TYPE_DICTIONARY else {}
 	if simulation.is_empty():
@@ -1356,8 +1317,6 @@ func _feature_hardware_descriptor_for_session(machine: Dictionary, vault_views: 
 	if str(session.get("presentation_feature_hardware_key", "")) == cache_key and typeof(cached_value) == TYPE_DICTIONARY:
 		return cached_value as Dictionary
 	var descriptor := _feature_hardware_descriptor(machine, vault_views)
-	# This scalar replaces per-draw serialization of the complete nested control
-	# descriptor. It is renderer metadata only and does not alter visible state.
 	descriptor["cache_key"] = cache_key
 	if not session.is_empty():
 		session["presentation_feature_hardware_key"] = cache_key
@@ -1370,8 +1329,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 	var simulation := _simulation(machine) if _has_v3_simulation(machine) else CoinPusherLiveSessionScript.restore_snapshot(machine.get("settled_state", {}), definition)
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
 	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
-	# `begin()` already created the authoritative opening projection. Reuse it on
-	# live entry; headless catalog reads without a session still project normally.
+	# `begin()` already created the authoritative opening projection.
 	var body_views: Array = session.get("presentation_current_bodies", []) if typeof(session.get("presentation_current_bodies", [])) == TYPE_ARRAY else []
 	var body_projection_reused := not body_views.is_empty()
 	if body_views.is_empty() and not (simulation.get("bodies", []) as Array).is_empty():
@@ -1387,9 +1345,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 	var geometry: Dictionary = (definition.get("geometry", {}) as Dictionary).duplicate(true) if typeof(definition.get("geometry", {})) == TYPE_DICTIONARY else {}
 	var apparatus: Dictionary = (definition.get("apparatus", {}) as Dictionary).duplicate(true) if typeof(definition.get("apparatus", {})) == TYPE_DICTIONARY else {}
 	apparatus["drop_y"] = int(geometry.get("drop_y", CoinPusherSolverScript.DROP_Y))
-	# Static-cache dependencies are authored/reinstall state, not live-frame
-	# state. Fingerprint them while constructing the complete snapshot so the
-	# shipped Web renderer never serializes these nested dictionaries per draw.
+	# Precompute fingerprints so Web draws never serialize descriptors.
 	var static_content_key := JSON.stringify([cabinet, geometry, apparatus], "", true).sha256_text()
 	var tell_rung := clampi(int(machine.get("tell_rung", 0)), 0, _tell_labels().size() - 1)
 	var goal := _machine_goal_state(machine, simulation)
@@ -1404,10 +1360,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"surface_fixed_price_actions": true,
 		"surface_stake_controls_required": false,
 		"surface_animates_idle": true,
-		# The renderer's retained layers are pixel-equivalent to the immediate
-		# painter and leave the moving platform/body batch live. Native builds
-		# use them too so an idle cabinet does not redraw its unchanged shell,
-		# backglass, playfield dressing, and controls every animation tick.
+		# Native draws reuse unchanged cabinet layers.
 		"coin_pusher_native_retained_layers": true,
 		"surface_realtime_state_refresh": true,
 		"surface_pointer_coalesce_moves": true,
@@ -1561,8 +1514,7 @@ func _v3_realtime_presentation_patch(machine: Dictionary, current_surface_state:
 	_append_realtime_change(patch, current_surface_state, "coin_pusher_nudge_direction", nudge_direction)
 	if feature_hardware_changed:
 		patch["coin_pusher_feature_hardware"] = _feature_hardware_descriptor_for_session(machine, vault_views, session)
-	# The entry snapshot owns the full control catalog. Ordinary live ticks only
-	# republish bindings when a control-visible state actually changes.
+	# Republish bindings only when control state changes.
 	var binding_signature := _realtime_binding_signature(machine, simulation, tray)
 	if int(session.get("presentation_binding_signature", -1)) != binding_signature:
 		patch["surface_action_bindings"] = _coin_pusher_action_bindings(machine, simulation, tray, run_state, environment)
@@ -1636,8 +1588,7 @@ func _queued_drop_total(machine: Dictionary) -> int:
 	var queue_value: Variant = machine.get("drop_queue")
 	if typeof(queue_value) != TYPE_ARRAY:
 		return total
-	# Paid batches retain their insertion price as they feed. Older queued rows
-	# use this cabinet's configured cost; free feature/target coins never add cost.
+	# Use configured costs for legacy queue rows. Feature coins stay free.
 	var legacy_cost := maxi(1, int(machine.get("drop_cost", _drop_cost())))
 	for item_value in queue_value as Array:
 		if typeof(item_value) != TYPE_DICTIONARY:
@@ -1688,7 +1639,6 @@ func _machine_goal_state(machine: Dictionary, simulation: Dictionary) -> Diction
 			}
 
 
-
 func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, tray: Array, run_state: RunState = null, environment: Dictionary = {}) -> Dictionary:
 	var drop_refused := _drop_refused(machine)
 	var result := {
@@ -1711,16 +1661,10 @@ func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, t
 
 
 func _surface_action_view_patch(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# Deferred embedded actions only need the shallow, action-boundary scalars.
-	# The following realtime patch remains the single owner of dense body views,
-	# so a DROP never copies the full 300-body surface merely to refresh the HUD.
+	# Only realtime refresh publishes dense coin views.
 	var simulation := _simulation(machine)
 	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
 	var patch := {
-		# This surface already refreshes from its continuous live loop. Asking for
-		# another dense body projection inside the deferred action refresh would
-		# duplicate the same frame's work; the next live tick catches up from the
-		# deterministic surface clock.
 		"surface_action_realtime_refresh_required": false,
 		"surface_action_catalog_key": _surface_action_catalog_key(machine, run_state, environment, ui_state),
 		"surface_action_stake_view": _surface_action_stake_view(run_state, environment),
@@ -1735,8 +1679,7 @@ func _surface_action_view_patch(machine: Dictionary, run_state: RunState, enviro
 		"native_selected_surface_actions": _native_surface_actions(machine),
 		"surface_action_bindings": _coin_pusher_action_bindings(machine, simulation, tray, run_state, environment),
 	}
-	# Callers without gesture context (for example Collect) retain the coherent
-	# live quote until realtime publication refreshes it with the actual gesture.
+	# Keep the live quote until the actual gesture is published.
 	if ui_state.has("coin_pusher_drop_charge_count"):
 		patch["coin_pusher_drop_charge_count"] = int(ui_state["coin_pusher_drop_charge_count"])
 		patch.merge(_drop_price_view(run_state, environment, int(ui_state["coin_pusher_drop_charge_count"])), true)
@@ -1744,21 +1687,15 @@ func _surface_action_view_patch(machine: Dictionary, run_state: RunState, enviro
 
 
 func _drop_surface_action_view_patch(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# Patches merge into the current surface. A legal enqueue changes only these
-	# action-boundary scalars; catalog, stake, goal, tray, selected controls and
-	# bindings remain valid until the normal realtime publication owns any later
-	# physical insertion. Re-sending them here rebuilt the cold action UI twice.
+	# Enqueue changes only action-boundary scalars.
 	var patch := {
 		"surface_action_realtime_refresh_required": false,
-		# The host uses these two small authority records to retain the exact legal
-		# and cheat action arrays. Omitting them forces a catalog rebuild and leaves
-		# the owned canvas without a published catalog identity.
+		# Keep the published catalog identity in the patch.
 		"surface_action_catalog_key": _surface_action_catalog_key(machine, run_state, environment, ui_state),
 		"surface_action_stake_view": _surface_action_stake_view(run_state, environment),
 		"coin_pusher_action_count": int(machine.get("action_count", 0)),
 		"coin_pusher_last_message": str(machine.get("last_message", V3_HEADLESS_MESSAGE)),
-		# Direct-resolve commands publish through this result patch, rather than
-		# their pointer-command patch. Clear the old quote and show the paid queue.
+		# Direct resolution publishes through the result patch.
 		"coin_pusher_drop_charge_count": 0,
 		"coin_pusher_drop_queue_count": _queued_drop_count(machine),
 		"coin_pusher_drop_queue_total": _queued_drop_total(machine),
@@ -1769,9 +1706,7 @@ func _drop_surface_action_view_patch(machine: Dictionary, run_state: RunState, e
 
 
 func _surface_action_catalog_key(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> String:
-	# These are the exact dependencies of legal_actions()/cheat_actions().
-	# Body motion, carriage position, bankroll, and animation time do not alter
-	# the catalog and therefore must not force it to be rebuilt every frame.
+	# Exclude transient state from the catalog cache key.
 	var challenge_cheats_disabled := run_state != null and run_state.challenge_cheat_actions_disabled()
 	var security_risk_bonus := run_state.security_risk_bonus("cheat") if run_state != null else 0
 	var security_pressure_label := run_state.security_pressure_label() if run_state != null else ""
@@ -1798,8 +1733,6 @@ func _surface_action_catalog_key(machine: Dictionary, run_state: RunState, envir
 
 
 func _drop_price_view(run_state: RunState, environment: Dictionary, held_count: int = 0) -> Dictionary:
-	# Quote the same per-gesture limit and cash affordability as Hold release.
-	# This is presentation only; the queue already contains paid drops.
 	var cost := _drop_cost(environment)
 	var requested := clampi(held_count, 0, 60)
 	var affordable := requested
@@ -1829,8 +1762,7 @@ func _ensure_live_machine(run_state: RunState, environment: Dictionary) -> Dicti
 	var key := _live_key(run_state, environment)
 	if _live_machines.has(key):
 		return _live_machines[key]
-	# During the final rendered handoff, surface reads may still occur after the
-	# solver was frozen. They must project the durable snapshot, never reopen it.
+	# After exit freeze, read the durable snapshot.
 	if _exit_settle_active:
 		return _read_machine_state(run_state, environment)
 	var machine := _read_machine_state(run_state, environment).duplicate(true)
@@ -1858,11 +1790,7 @@ func _write_live_durable(run_state: RunState, environment: Dictionary, live_mach
 		live_machine["v2_migration_logged"] = true
 		if run_state != null:
 			run_state.log_story({"type": "coin_pusher_v2_migrated", "game_id": get_id(), "environment_id": str(environment.get("id", "")), "tray_value": int(live_machine.get("tray_value", 0)), "message": "The rebuilt pusher carries the old tray forward and reseeds its changed playfield."})
-	# Active ticks retain a large live simulation while the environment owns the
-	# last settled checkpoint. Rebuilding the durable record by deep-copying the
-	# live machine copied both 300-body graphs only to discard the simulation.
-	# Patch the existing durable record instead, preserving its immutable settled
-	# checkpoint until an explicit settle boundary replaces it.
+	# Preserve the settled checkpoint until a settle boundary.
 	var game_states := _game_states(environment)
 	var existing_value: Variant = game_states.get(get_id(), {})
 	var durable: Dictionary = (existing_value as Dictionary).duplicate(false) if typeof(existing_value) == TYPE_DICTIONARY else {}
@@ -1889,9 +1817,7 @@ func _write_live_durable(run_state: RunState, environment: Dictionary, live_mach
 	if update_snapshot and _has_v3_simulation(live_machine):
 		durable["settled_state"] = CoinPusherLiveSessionScript.make_snapshot(_simulation(live_machine), live_machine)
 	elif not live_machine.has("simulation") and typeof(live_machine.get("settled_state", {})) == TYPE_DICTIONARY:
-		# freeze_after_chunked_settle() has already replaced the active solver with
-		# its final checkpoint. This is the explicit persistence boundary, so the
-		# newly frozen state must replace the prior durable checkpoint.
+		# Replace the durable checkpoint with the final frozen state.
 		durable["settled_state"] = (live_machine.get("settled_state", {}) as Dictionary).duplicate(true)
 	elif not durable.has("settled_state"):
 		var settled_value: Variant = live_machine.get("settled_state", {})
@@ -1922,7 +1848,6 @@ func _jammed_holes(machine: Dictionary, simulation: Dictionary) -> Array:
 
 func _drop_provenance(machine: Dictionary) -> Dictionary:
 	# Ridge value is sampled only when the physical coin crosses the tray lip.
-	# Insertion-time provenance would incorrectly preserve an expired multiplier.
 	return {}
 
 
@@ -2089,8 +2014,7 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	deltas["messages"] = [message]
 	var result := GameModule.build_owned_action_result({"source_id": get_id(), "game_id": get_id(), "action_id": NUDGE_ACTION, "action_kind": "cheat", "environment_id": str(environment.get("id", "")), "deltas": deltas, "message": message})
 	result["host_apply_result"] = true
-	# Surface cues name semantic classes from the profile manifest; the manifest
-	# resolves those classes to the concrete coin-pusher samples.
+	# The profile manifest maps cue classes to samples.
 	result["surface_audio_cue"] = "alarm" if alarmed else "tell_chirp"
 	result["surface_audio_context"] = {"tell_rung": int(machine.get("tell_rung", 0)), "alarmed": alarmed}
 	return result
@@ -2135,9 +2059,7 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 				if depth < depth_cap and award_count > 0:
 					CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": 1, "provenance": _drop_provenance(machine), "chain_depth": depth + 1, "parent_body_id": str(event.get("body_id", "")), "bonus_origin": true}, award_count)
 			continue
-		# Contact/peg/deposit events are presentation evidence only. Outcome
-		# accounting consumes the solver's explicit terminal tray/gutter events;
-		# avoid decoding body metadata for every collision in a dense drop.
+		# Count explicit tray and gutter events.
 		if event_kind != "tray" and event_kind != "gutter":
 			continue
 		var outcome := str(event.get("outcome", event_kind if event_kind in ["tray", "gutter"] else ""))
@@ -2333,15 +2255,12 @@ func _presentation_audio_events(machine: Dictionary, physics_events: Array) -> A
 	if gutter_count > 0:
 		result.append({"kind": "gutter_loss", "intensity_milli": clampi(520 + (gutter_count - 1) * 45, 520, 880), "metadata": {"group_count": gutter_count}})
 	_append_motion_audio_events(machine, result)
-	# The canvas retains published values. Only the private empty scratch may be
-	# shared; preserve every emitted event until a newer serial is published.
+	# Retain emitted events until a newer serial is published.
 	return result.duplicate(true) if not result.is_empty() else result
 
 
 func _append_motion_audio_events(machine: Dictionary, result: Array) -> void:
-	# Classify ratchet/slide sound from the same consecutive public views the
-	# renderer consumes. Solver contact events remain mechanics evidence; they do
-	# not get relabeled as a cabinet sound merely because a body is awake.
+	# An awake body does not make a contact event audible.
 	var session_value: Variant = machine.get("live_session")
 	var session: Dictionary = session_value if typeof(session_value) == TYPE_DICTIONARY else {}
 	var simulation := _simulation(machine)
@@ -2361,9 +2280,7 @@ func _append_motion_audio_events(machine: Dictionary, result: Array) -> void:
 		return
 	var native_motion: Dictionary = session.get("presentation_motion", {}) if typeof(session.get("presentation_motion", {})) == TYPE_DICTIONARY else {}
 	if bool(native_motion.get("valid", false)):
-		# The Web native step already classified the exact consecutive packed
-		# states. Avoid touching both 300-body projections and static geometry on
-		# every intervening authority tick; cooldown semantics remain unchanged.
+		# Skip dense body projections between cue checks.
 		plate_block_count = int(native_motion.get("plate_block_count", 0)) if classify_plate else 0
 		moving_under_face = int(native_motion.get("moving_under_face", 0)) if classify_slide else 0
 	else:
@@ -2396,10 +2313,7 @@ func _append_motion_audio_events(machine: Dictionary, result: Array) -> void:
 				var previous_body: Dictionary = previous[body_index]
 				if str(current_body.get("id", "")) != str(previous_body.get("id", "")):
 					return
-				# A plate clink is the actual blocked carry contact: the retracting
-				# platform advances while a platform-supported body remains pinned at the
-				# authored rear contact limit. A platform->deck deposit is intentionally
-				# not classified as a plate sound.
+				# Clink only on blocked carry contact at the rear limit.
 				if classify_plate and str(previous_body.get("support_kind", "")) == "platform" and str(current_body.get("support_kind", "")) == "platform" \
 						and absi(int(current_body.get("y", 0)) - plate_limit) <= 100 \
 						and int(current_body.get("y", 0)) - int(previous_body.get("y", 0)) < maxi(1, face_delta / 4):
@@ -2449,8 +2363,7 @@ func _safe_pusher_item_pool(run_state: RunState) -> Array:
 func _assign_feature_items(machine: Dictionary, run_state: RunState, environment: Dictionary) -> void:
 	var seed := int(machine.get("feature_item_seed", 0))
 	if seed == 0:
-		# The seed is saved, and JSON numbers are doubles: keep it within 53 bits so
-		# a loaded machine assigns the same feature items.
+		# Keep saved seeds within the JSON-safe 53-bit range.
 		seed = maxi(1, JsonCoerceScript._overflow_stable_hash("pusher_items:%s:%s:%s" % [
 			str(run_state.seed_text if run_state != null else "fallback"),
 			_cabinet_node_id(run_state, environment),
@@ -2502,8 +2415,7 @@ func _feature_item_views(machine: Dictionary) -> Dictionary:
 
 
 func _sync_physical_features(machine: Dictionary) -> void:
-	# Compact live ticks keep bodies in the native cache. Publish them before
-	# editing features so the next cache reset preserves every live body.
+	# Publish them before editing features so the next cache reset preserves every live body.
 	CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	var variation_id := str(machine.get("variation_id", "quarter_falls"))
 	var simulation := _simulation(machine)
@@ -2517,9 +2429,7 @@ func _sync_physical_features(machine: Dictionary) -> void:
 			var desired_id := str((value as Dictionary).get("id", ""))
 			if not desired_id.is_empty():
 				desired_features[desired_id] = value
-	# Bodies are authoritative physical pieces once created. Reconciliation may
-	# add a missing ledger-owned body, but it never deletes or repositions one.
-	# Terminal tray/gutter transitions are the only removal path.
+	# Reconcile missing bodies without moving or deleting existing ones.
 	var bodies: Array = simulation.get("bodies", []) if typeof(simulation.get("bodies", [])) == TYPE_ARRAY else []
 	var existing := {}
 	for value in bodies:
@@ -2589,9 +2499,7 @@ func _sync_physical_features(machine: Dictionary) -> void:
 			body["support_ids"] = [str(placement.get("support_id", ""))] if not placement.is_empty() else []
 			body["carried_sleep"] = bool(placement.get("carried", false)) if not placement.is_empty() else is_ridge_jam
 			if not placement.is_empty():
-				# Sleeping opening bodies still need the support centroid that the
-				# solver normally records on a live contact.  Without it the first
-				# support motion cannot advect or wake the feature, pinning it forever.
+				# A seeded support ID lets the first stroke carry the feature.
 				body["support_anchor_x"] = int(placement.get("x", feature_x))
 				body["support_anchor_y"] = int(placement.get("y", depth))
 			body["rest_state"] = "resting"
@@ -2602,9 +2510,7 @@ func _sync_physical_features(machine: Dictionary) -> void:
 		feature.erase("cell")
 		feature.erase("spawn_lane")
 		feature.erase("spawn_depth_slot")
-	# Feature reconciliation edits the authoritative body array directly. The
-	# native live cache keeps its own compact body vector, so reload it before the
-	# next tick instead of letting a replenished rider exist in only one copy.
+	# Reload the native body cache after replenishment.
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
 	if not session.is_empty():
 		session["native_cache_reset"] = true
@@ -2618,10 +2524,6 @@ func _opening_feature_support(simulation: Dictionary, requested_x: int, requeste
 			continue
 		var support: Dictionary = body_value
 		var metadata: Dictionary = support.get("meta", {}) if typeof(support.get("meta", {})) == TYPE_DICTIONARY else {}
-		# Headline pieces belong to the lower pressure bed.  An upper coin can be
-		# body-supported while still rooted on the moving platform; attaching a
-		# prize to one of those coins makes it shuttle forever instead of advancing
-		# toward the tray with the played-in pile.
 		if str(support.get("kind", "")) != "coin" \
 				or not bool(metadata.get("opening", false)) \
 				or str(support.get("support_kind", "")) != "body" \
@@ -2630,9 +2532,7 @@ func _opening_feature_support(simulation: Dictionary, requested_x: int, requeste
 		var candidate := {
 			"x": int(support.get("x", 0)),
 			"y": int(support.get("y", 0)),
-			# Compact snapshots quantize z to 100 units. Leave one quantization
-			# step above the support so restore cannot turn exact contact into a
-			# small initial penetration against neighbouring upper coins.
+			# Leave a quantization step above the support.
 			"z": int(support.get("z", 0)) + int(support.get("height", 950)) + 100,
 			"support_id": str(support.get("id", "")),
 			"carried": bool(support.get("carried_sleep", false)),
@@ -2717,9 +2617,7 @@ func _adjacent_scenario_tolerance_delta(run_state: RunState) -> int:
 		var neighbor := b if a == current_node else a if b == current_node else ""
 		if neighbor.is_empty():
 			continue
-		# This is an internal read-only policy query. The public scenario accessor
-		# deep-copies the complete sequence package, which made first Web travel pay
-		# that cost once per neighboring node before a machine was ever opened.
+		# Avoid copying scenario packages during neighboring room reads.
 		var scenario_definition := run_state._seeded_scenario_definition_for_node_readonly(neighbor)
 		var mutations: Dictionary = scenario_definition.get("mutations", {}) if typeof(scenario_definition.get("mutations", {})) == TYPE_DICTIONARY else {}
 		var hooks: Dictionary = mutations.get("hook_flags", {}) if typeof(mutations.get("hook_flags", {})) == TYPE_DICTIONARY else {}
@@ -2848,8 +2746,6 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 			"item_id": "",
 			"provenance": {"variation_id": "vault_drop", "cell_index": cell_index},
 		})
-		# The vault door dispenses an external award into the tray. Track its
-		# origin honestly; it was never an opening or paid-insert body.
 		simulation["external_origin_count"] = int(simulation.get("external_origin_count", 0)) + 1
 	_write_live_durable(run_state, environment, machine, false)
 	_register_pile_rumor(run_state, environment, machine)
@@ -2876,7 +2772,6 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 
 
 func _cabinet_node_id(run_state: RunState, environment: Dictionary) -> String:
-	# Grand rooms share one travel node but own separate cabinets and saved piles.
 	var archetype_id := str(environment.get("archetype_id", ""))
 	if archetype_id in ["grand_casino", "grand_casino_high_limit"]:
 		return archetype_id
@@ -2970,9 +2865,7 @@ func _replenish_quarter_riders(machine: Dictionary, rng: RngStream) -> void:
 	var serial := maxi(riders.size(), int(machine.get("rider_serial", riders.size())))
 	while riders.size() < desired:
 		var picked := _weighted_prize(definitions, rng)
-		# Scenario-only prizes need an authored item id.  A replenishing cabinet
-		# cannot invent one after the scenario boundary, so fall back to a tangible
-		# chip stack instead of spawning a blank prize.
+		# Fall back to chips when a scenario prize lacks an item ID.
 		if picked.is_empty() or (str(picked.get("kind", "")) == "scenario_item" and str(picked.get("item_id", "")).is_empty()):
 			picked = {"kind": "chip_stack", "label": "chip stack", "cash_value": 4, "item_id": ""}
 		riders.append({
@@ -3174,13 +3067,11 @@ func _drop_coin_label(environment: Dictionary) -> String:
 
 
 func _cabinet_price(environment: Dictionary, key: String, fallback: int) -> int:
-	# A cached module can render several cabinets. Never mutate its shared tuning.
+	# Never mutate its shared tuning.
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var machine: Dictionary = states.get(get_id(), {}) if typeof(states.get(get_id(), {})) == TYPE_DICTIONARY else {}
 	if machine.has(key):
 		return maxi(1, int(machine[key]))
-	# A denomination belongs to its room/cabinet, independently of an active
-	# scenario. Scenario-only fields are omitted for ordinary no-scenario rooms.
 	var flags: Dictionary = environment.get("local_narrative_flags", {}) if typeof(environment.get("local_narrative_flags", {})) == TYPE_DICTIONARY else {}
 	var policy_key := "coin_pusher_%s" % key
 	if flags.has(policy_key):

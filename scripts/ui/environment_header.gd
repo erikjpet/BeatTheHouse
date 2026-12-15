@@ -1,9 +1,6 @@
 class_name EnvironmentHeader
 extends PanelContainer
 
-# Renders the room title, scenario/weather/time context, and responsive header
-# state from an immutable environment snapshot.
-
 const CONFIG_PATH := "res://data/ui/environment_ui.json"
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const MIN_TEXT_TITLE_SIZE := 14
@@ -127,8 +124,6 @@ func _build() -> void:
 	blurb_label.max_lines_visible = 1
 	blurb_label.clip_text = true
 	copy_stack.add_child(blurb_label)
-	# Reserve the scenario subline even when it is empty. Showing scenario text
-	# must not change this header's minimum height or move the room canvas.
 	situation_slot = Control.new()
 	situation_slot.custom_minimum_size = Vector2(VisualStyle.FLEXIBLE_SIZE, SITUATION_LINE_HEIGHT)
 	situation_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL

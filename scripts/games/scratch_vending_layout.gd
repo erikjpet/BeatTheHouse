@@ -1,6 +1,5 @@
 extends RefCounted
 
-# The same eleven addresses are printed on the room fixture and its touchscreen.
 const SINGLES := 7
 const PACK_BANK := 0.64
 

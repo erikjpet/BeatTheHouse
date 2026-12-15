@@ -1,9 +1,6 @@
 class_name RunStateSchema
 extends RefCounted
 
-# One canonical list owns every persisted RunState key. The transform labels
-# document the deliberately non-generic persistence boundaries; RunState
-# supplies their values because those transforms depend on private authority.
 const FIELDS := [
 	{"key": "seed_text"},
 	{"key": "seed_value", "transform": "exact_integer"},
@@ -81,7 +78,6 @@ const FIELDS := [
 	{"key": "run_spending_score", "transform": "exact_integer"},
 ]
 
-# Historical inputs remain readable without pretending they are current fields.
 const LEGACY_INPUT_KEYS := ["active_streets_run", "pending_bag"]
 
 
@@ -118,15 +114,3 @@ static func _restore_fields(payload: Dictionary) -> Dictionary:
 		if payload.has(legacy_key):
 			canonical[legacy_key] = payload[legacy_key]
 	return canonical
-
-
-static func serialized_keys() -> Array:
-	var result: Array = []
-	for field in FIELDS:
-		result.append(str(field.get("key", "")))
-	result.sort()
-	return result
-
-
-static func consumed_keys() -> Array:
-	return serialized_keys()

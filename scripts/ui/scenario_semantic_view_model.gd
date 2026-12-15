@@ -1,11 +1,6 @@
 class_name ScenarioSemanticViewModel
 extends RefCounted
 
-# Converts sealed scenario semantic records into player-safe actors, objects,
-# actions, and failure projections for room presentation.
-
-
-
 static func actor_character_model(actor: Dictionary) -> Dictionary:
 	var behavior := str(actor.get("behavior", "idle"))
 	var pose := str(actor.get("pose", "")).strip_edges()
@@ -47,8 +42,6 @@ static func action_descriptor_for_token(records: Array, token: String) -> Dictio
 			var action := _dict(action_value)
 			if str(action.get("emit_object_id", "")) != wanted or not bool(action.get("enabled", true)):
 				continue
-			# Physical sequence records retain their existing deferred command path.
-			# Do not run them through the legacy scenario action's extra room turn.
 			for sequence_value in _array(record.get("scenario_sequence_actions", [])):
 				var sequence_action := _dict(sequence_value)
 				if str(sequence_action.get("id", "")) == str(action.get("id", "")):
@@ -110,9 +103,6 @@ static func _cycle_scoped_action_token(boundary_serial: int, owner: String, stab
 
 static func _venue_cycle_action_scope(action: Dictionary) -> String:
 	var origin := str(action.get("action_origin_boundary_id", ""))
-	# Older journals retain their established tokens. New venue instances use an
-	# authenticated operation scope so an old prepared click cannot bind to an
-	# identical command at boundary0 of a later instance of the same scenario.
 	return ":cycle:%s" % origin.sha256_text().substr(0, 20) if origin.contains(":cycle:") else ""
 
 

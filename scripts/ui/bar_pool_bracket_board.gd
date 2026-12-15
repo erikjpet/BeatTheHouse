@@ -1,5 +1,4 @@
 extends RefCounted
-## The wall scoreboard stays above the felt and the shot controls.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const TROPHY := preload("res://assets/art/items/champ_trophy.png")

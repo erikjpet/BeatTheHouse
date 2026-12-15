@@ -1,8 +1,6 @@
 class_name CharacterAppearanceSnapshot
 extends RefCounted
 
-# A detached presentation value, never an owner of character or equipment state.
-# These are TableGameVisuals._draw_table_character's canonical fallback colors.
 const DEFAULT_MODEL := {
 	"skin_color": "#c49371", "hair_color": "#171022",
 	"jacket_color": "#1d2030", "accent_color": "#00f5ff",
@@ -17,8 +15,6 @@ const EQUIPMENT_VISUALS := {
 
 
 static func from_character(definition: Dictionary, explicit_equipment_definitions: Array = []) -> Dictionary:
-	# Accept a catalog character/actor member, or its model alone. Never select an
-	# NPC identity on behalf of the player and never consume the run's RNG.
 	var model_value: Variant = definition.get("model", definition)
 	var model := normalize_model(model_value if typeof(model_value) == TYPE_DICTIONARY else {})
 	var result := {
@@ -47,8 +43,6 @@ static func from_character(definition: Dictionary, explicit_equipment_definition
 
 
 static func from_run(run: Variant, library: Variant) -> Dictionary:
-	# CurrentRunState has no player model or wearable slots. Its one authoritative
-	# selection is active_item_id. Owned passive items must NOT become worn gear.
 	var result := from_character({})
 	result["source"] = "run_default"
 	var active_id := str(_field(run, "active_item_id", ""))
@@ -57,7 +51,6 @@ static func from_run(run: Variant, library: Variant) -> Dictionary:
 		return result
 	var inventory_value: Variant = _field(run, "inventory", [])
 	var inventory: Array = inventory_value if typeof(inventory_value) == TYPE_ARRAY else []
-	# Match the current active-slot setter and save-restorer: string IDs only.
 	if not inventory.has(active_id):
 		result["active_item_status"] = "not_carried"
 		return result
@@ -89,8 +82,7 @@ static func normalize_model(model: Dictionary) -> Dictionary:
 
 
 static func normalized(snapshot_value: Dictionary) -> Dictionary:
-	# Whitelist serializable fields, so a view never retains a live RunState,
-	# catalog reference, or mutable caller dictionary in its snapshot.
+	# Detach presentation data from live equipment.
 	var model_value: Variant = snapshot_value.get("model", {})
 	var result := from_character({
 		"id": str(snapshot_value.get("character_id", "")),
@@ -143,8 +135,6 @@ static func _field(source: Variant, key: String, fallback: Variant) -> Variant:
 
 
 static func _item_definition(library: Variant, item_id: String) -> Dictionary:
-	# Read the loaded catalog directly. ContentLibrary.item() can populate a
-	# lookup cache, and snapshot construction promises not to mutate either input.
 	var items_value: Variant = _field(library, "items", [])
 	if typeof(items_value) == TYPE_ARRAY:
 		for value in items_value:

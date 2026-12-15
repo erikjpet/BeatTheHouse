@@ -8,6 +8,7 @@ const GOLD := Color("#ecd096")
 const SEAM := Color("#ae9975")
 const MUTED := Color("#685446")
 
+
 static func draw_counter(surface: Control, bounds: Rect2) -> void:
 	surface.draw_texture_rect(ItemArt.STOCK.counter, bounds, false)
 

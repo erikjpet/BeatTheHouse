@@ -1,9 +1,6 @@
 class_name ScratchTicketRoomProp
 extends RefCounted
 
-# Lightweight room-scale Scratch Ticket machine painter with full and low-detail
-# paths; the playable machine surface is owned by ScratchTicketsGame.
-
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
 const Layout := preload("res://scripts/games/scratch_vending_layout.gd")
 const EMPTY_STATE: Dictionary = {}

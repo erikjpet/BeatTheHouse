@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Responsive in-run inventory overlay that owns focus and item selection while
-# FoundationMain authorizes and applies all item actions.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -212,24 +210,6 @@ func rendered_item_child_count() -> int:
 
 func refresh_layout() -> void:
 	_position_popup()
-
-
-func select_item(item_id: String, source: String = "carried", emit_intent: bool = true) -> void:
-	_selected_item_id = item_id.strip_edges()
-	_selected_item_source = source.strip_edges()
-	if _selected_item_source.is_empty():
-		_selected_item_source = "carried"
-	_model["selected"] = selected_item_key()
-	var key := _selection_key_for_item(_selected_item_id, _selected_item_source)
-	_selected_item_selection_key = key
-	_model["selected_key"] = key
-	if _container_surface != null and not key.is_empty():
-		_container_surface.focus_selection(key, false)
-	_render_selected_detail()
-	_position_popup()
-	call_deferred("_position_popup")
-	if emit_intent:
-		item_selected.emit(_selected_item_id, _selected_item_source)
 
 
 func _build() -> void:
@@ -549,10 +529,6 @@ func _on_filter_selected(index: int) -> void:
 func _on_sort_selected(index: int) -> void:
 	_sort_mode = str(INVENTORY_SORT_IDS[clampi(index, 0, INVENTORY_SORT_IDS.size() - 1)])
 	_render()
-
-
-func visible_item_count() -> int:
-	return _item_array(_display_model.get("items", [])).size()
 
 
 func _sync_selection_from_surface() -> void:
@@ -910,17 +886,12 @@ func _position_popup() -> void:
 	)
 	var stacked_layout := popup_size.x < 820.0
 	var portrait := overlay_rect.size.y > overlay_rect.size.x
-	# The existing stacked panes still inherited a414px horizontal toolbar.
-	# Reflow the same controls before measuring; retain the desktop toolbar.
 	if _browse_toolbar != null:
 		_browse_toolbar.vertical = portrait
 	if _title_label != null:
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if portrait else TextServer.AUTOWRAP_OFF
 	if _inventory_header_label != null:
 		_inventory_header_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if portrait else TextServer.AUTOWRAP_OFF
-	# On short phone-sized viewports the title and browser controls already convey
-	# this context. Hiding the two explanatory lines keeps the modal inside the
-	# viewport while leaving the item list and full detail pane scrollable.
 	if _summary_label != null:
 		_summary_label.visible = not stacked_layout
 	if _inventory_hint_label != null:
@@ -971,7 +942,6 @@ func _on_surface_slot_selected(selection_key: String) -> void:
 
 
 func _on_surface_slot_confirmed(selection_key: String) -> void:
-	# A second confirm keeps permanent actions behind their explicit detail button.
 	_on_surface_slot_selected(selection_key)
 
 
@@ -1111,20 +1081,6 @@ func _texture_for_item(item: Dictionary) -> Texture2D:
 	if not _texture_provider.is_valid():
 		return null
 	return _texture_provider.call(ItemIconArt.path(str(item.get("asset_path", "")), str(item.get("id", "")))) as Texture2D
-
-
-func _selection_key_for_item(item_id: String, source: String) -> String:
-	for container_value in _model.get("containers", []):
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		for slot_value in (container_value as Dictionary).get("slots", []):
-			if typeof(slot_value) != TYPE_DICTIONARY:
-				continue
-			var slot: Dictionary = slot_value
-			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
-			if str(item.get("id", "")) == item_id and str(item.get("storage_source", "carried")) == source:
-				return str(slot.get("selection_key", ""))
-	return "run:%s:%s" % [source, item_id]
 
 
 func _selected_item(items: Array) -> Dictionary:

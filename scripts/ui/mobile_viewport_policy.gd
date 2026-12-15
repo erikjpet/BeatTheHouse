@@ -1,8 +1,5 @@
 extends RefCounted
 
-# The 0.6 game is authored at 16:9 on every platform and orientation. Keep its
-# logical canvas fixed; the Window's kept-aspect stretch owns phone letterboxing
-# and pointer coordinates. Portrait UI helpers must not change that contract.
 const DESKTOP_SIZE := Vector2i(1280, 720)
 
 

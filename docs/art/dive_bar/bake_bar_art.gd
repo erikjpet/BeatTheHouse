@@ -1,6 +1,5 @@
 extends SceneTree
-## Rebuild bar_fixtures.png with the project's Compatibility renderer.
-## Pass the output PNG path after -- when running this script.
+# Use Compatibility and pass an absolute PNG path after --.
 
 const Art := preload("res://docs/art/dive_bar/bar_art_source.gd")
 
@@ -32,8 +31,7 @@ func _bake() -> void:
 		art.free()
 		quit(1)
 		return
-	# Canvas blending in the transparent viewport produces premultiplied RGB.
-	# PNG textures use straight alpha when composited over the live game.
+	# Convert premultiplied viewport RGB to straight alpha for the PNG.
 	pixels.convert(Image.FORMAT_RGBA8)
 	var bytes := pixels.get_data()
 	for i in range(3, bytes.size(), 4):

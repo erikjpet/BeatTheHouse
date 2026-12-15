@@ -1,9 +1,6 @@
 class_name CareerStatsViewModel
 extends RefCounted
 
-# Builds career totals, route progress, and outcome summaries from immutable
-# profile history for the statistics screen.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
@@ -19,8 +16,6 @@ static func build(profile_inventory: ProfileInventory) -> Dictionary:
 	var daily := JsonCoerceScript._copy_dict(profile_inventory.daily_runs if profile_inventory != null else {})
 	var lifetime := JsonCoerceScript._copy_dict(profile_inventory.lifetime_stats if profile_inventory != null else {})
 	var challenges := profile_inventory.completed_challenge_rows() if profile_inventory != null else []
-	# The screen renders eight compact rows. Ask the profile for exactly that
-	# projection instead of recursively copying all retained run records first.
 	var history := profile_inventory.recent_run_history(8) if profile_inventory != null else []
 	var victories := _dict_view(lifetime.get("victories_per_route", {}))
 	var total_runs := int(lifetime.get("total_runs", 0))
@@ -189,7 +184,6 @@ static func _challenge_rows(challenges: Array) -> Array:
 	return rows
 
 
-# Row projections only read their inputs and construct fresh scalar fields.
 static func _dict_view(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 

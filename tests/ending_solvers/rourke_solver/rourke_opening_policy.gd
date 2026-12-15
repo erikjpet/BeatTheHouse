@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Opening decisions share the same rendered observation as the duel policy.
 const RouteProfiles := preload("res://tests/ending_solvers/ending_solver/route_profiles.gd")
 const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
@@ -237,8 +236,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 	if best.is_empty():
 		if menu_open:
 			return "key Escape"
-		# A rejected route can leave the camera tight on an unreachable stop.
-		# Fit the city once per new set of rejected routes to find other markers.
+		# Refit once when rejected routes change.
 		if map_overview_rejections != map_rejections.size():
 			var overview := button(view, ["All stops"])
 			if not overview.is_empty():
@@ -251,8 +249,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		retried_map_marker = true
 		return "choose_destination " + target
 	if target != selected:
-		# A visible marker can share a hit area with a nearby stop. Accept the
-		# click only once the next public observation shows the intended stop.
+		# Overlapping markers require destination confirmation.
 		if pending_map_marker == target and retried_map_marker:
 			var menu := open_destinations(view)
 			if not menu.is_empty():

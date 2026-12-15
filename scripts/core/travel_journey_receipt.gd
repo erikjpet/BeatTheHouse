@@ -1,8 +1,6 @@
 class_name TravelJourneyReceipt
 extends RefCounted
 
-# Presentation-only evidence of a travel transaction that has already committed.
-# This model never resolves risk, spends fare, advances time, or consumes RNG.
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const LEGACY_SCHEMA_VERSION := 1
 const SCHEMA_VERSION := 2
@@ -59,8 +57,7 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 		"distance": _text(route.get("distance", departure_route_status.get("distance")), 32),
 		"distance_blocks": _integer(route.get("distance_blocks"), 0),
 		"world_path": _path_snapshot(route.get("world_path")),
-		# Never re-quote after destination installation: origin-specific discounts
-		# and offered rides have already been settled by the host transaction.
+		# Keep the quoted fare from before destination installation.
 		"quoted_departure_fare": _integer(departure_route_status.get("cost"), 0),
 		"route_risk": risk,
 		"outcome_label": _outcome_label(risk),
@@ -72,8 +69,7 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 	return normalize(receipt)
 
 
-# A save is not an instruction. Read only bounded, whitelisted data; unknown
-# versions/visuals retain their frozen receipt as text, never regenerate effects.
+# A save is not an instruction.
 static func normalize(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or (value as Dictionary).is_empty():
 		return {}
@@ -102,8 +98,7 @@ static func normalize(value: Variant) -> Dictionary:
 		return {}
 	var legacy_pair: bool = result["origin_archetype_id"] == "back_alley" and result["effective_destination_archetype_id"] == "bar"
 	if version == LEGACY_SCHEMA_VERSION:
-		# Keep the original v1 shape and eligibility. Do not invent frozen labels
-		# that were never stored by an old save.
+		# Do not invent frozen labels that were never stored by an old save.
 		if not legacy_pair:
 			return {}
 	else:
@@ -119,7 +114,6 @@ static func normalize(value: Variant) -> Dictionary:
 	result["travel_method_label"] = WorldMapScript.travel_method_label(method_kind) if known_method else "Travel"
 	for key in ["travel_count", "departed_game_clock_minutes", "arrived_game_clock_minutes", "base_minutes", "quoted_departure_fare", "distance_blocks"]:
 		result[key] = _integer(source.get(key), 0)
-	# Neither supported version adds travel timing or outcome variants.
 	result["extra_minutes"] = 0
 	result["distance"] = _text(source.get("distance"), 32)
 	result["world_path"] = _path_snapshot(source.get("world_path"))
@@ -134,13 +128,8 @@ static func normalize(value: Variant) -> Dictionary:
 	return result
 
 
-# The host calls build only after committing travel. Distinct installed world
-# nodes prove the scope without consulting/mutating map state or route quotes.
-# Local route labels must be checked before the gameplay canonicalizer: its
-# distance fallback turns Door/Inside/Begin into walk (or even night_cab).
+# Match local route labels first.
 static func _is_world_journey(origin: Dictionary, destination: Dictionary, route: Dictionary) -> bool:
-	# The host captures this before rewriting local route copy to a gameplay
-	# canonical mode. An explicit rejection remains authoritative afterward.
 	if route.has("presentation_world_travel") and (typeof(route.get("presentation_world_travel")) != TYPE_BOOL or not route.get("presentation_world_travel")):
 		return false
 	if _archetype(origin).is_empty() or _archetype(destination).is_empty():
@@ -163,8 +152,6 @@ static func _is_world_journey(origin: Dictionary, destination: Dictionary, route
 
 
 static func _committed_method_kind(route: Dictionary) -> String:
-	# Generated world routes already carry the actual canonical mode. An
-	# explicitly unknown mode is not permission to fabricate one from distance.
 	if route.has("travel_method_kind"):
 		var explicit_kind := _text(route.get("travel_method_kind"), 32).strip_edges().to_lower()
 		return explicit_kind if explicit_kind in STANDARD_METHOD_KINDS else "unknown"

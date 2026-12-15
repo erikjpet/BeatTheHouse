@@ -1,9 +1,7 @@
 class_name WebSaveDurabilityBridge
 extends RefCounted
 
-# This bridge requires the separately pinned BTH Web template capability.
-# The template binds each manual request ID to its own FS.syncfs callback;
-# a changed or already-resolved engine Promise is never treated as an ack.
+# Requires the custom Web save-sync template.
 const SUPPORTED_ENGINE_HASH_PREFIX := "89cea1439"
 const TIMEOUT_MSEC := 15000
 const WEB_ADAPTER_SCRIPT := """
@@ -111,7 +109,6 @@ func begin(generation: String) -> Dictionary:
 			or str(version.get("status", "")) != "stable" \
 			or not str(version.get("hash", "")).begins_with(SUPPORTED_ENGINE_HASH_PREFIX):
 		return _failure("browser_sync_unsupported")
-	# The non-global context is required: GodotOS belongs to this engine module.
 	if not bool(JavaScriptBridge.eval(WEB_ADAPTER_SCRIPT, false)):
 		return _failure("browser_sync_unsupported")
 	_interface = JavaScriptBridge.get_interface("BTHWebSaveDurability")
@@ -124,8 +121,6 @@ func begin(generation: String) -> Dictionary:
 	return result
 
 
-# A background/pagehide boundary cannot await the manual Save acknowledgement.
-# Start an engine-owned sync without waiting for another animation frame.
 func request_lifecycle_sync() -> bool:
 	if not OS.has_feature("web") or not bool(JavaScriptBridge.eval(WEB_ADAPTER_SCRIPT, false)):
 		return false

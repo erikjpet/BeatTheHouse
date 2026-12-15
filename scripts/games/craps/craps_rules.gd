@@ -1,8 +1,6 @@
 class_name CrapsRules
 extends RefCounted
 
-# Pure Craps rules engine for wager validation, dice resolution, point travel,
-# take-down/refund behavior, true odds, and exact payoff calculations.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -148,9 +146,7 @@ static func settle_roll(table: Dictionary, pending_value: Variant, roll: Diction
 	var existing_come := _dict(working.get("come", {})).duplicate(true)
 	var existing_dont_come := _dict(working.get("dont_come", {})).duplicate(true)
 	_merge_pending_persistent(working, pending)
-	# Pending odds are attached to already-established Come numbers before this
-	# throw and must settle on an immediate number or seven. New Come wagers are
-	# still excluded because _merge_pending_persistent never merges the apron bet.
+	# Attach pending odds before settling a number or seven.
 	var existing_come_odds := _dict(working.get("come_odds", {})).duplicate(true)
 	var existing_dont_come_odds := _dict(working.get("dont_come_odds", {})).duplicate(true)
 
@@ -454,9 +450,6 @@ static func _settle_proposition_bets(pending: Dictionary, total: int, rules: Dic
 			results.append(_bet_result(str(spec.get("label", bet_id)), stake, -stake, "loss"))
 	var horn_stake := int(pending.get("horn", 0))
 	if horn_stake > 0:
-		# Whole-unit Horn High 12 allocation: equal units on 2/3/11/12, with
-		# any remainder pressed on 12. This matches the familiar $5 Horn High
-		# without inventing fractional chips or overstating a losing number.
 		var base_unit := int(horn_stake / 4)
 		var allocations := {2: base_unit, 3: base_unit, 11: base_unit, 12: base_unit + (horn_stake % 4)}
 		var hit_stake := int(allocations.get(total, 0))
@@ -577,8 +570,7 @@ static func _combined_stake(bet_id: String, working: Dictionary, pending: Dictio
 	elif bet_id in ["big_6", "big_8"]:
 		value += int(_dict(working.get("big", {})).get(bet_id.trim_prefix("big_"), 0))
 	elif bet_id != "come" and bet_id != "dont_come":
-		# Come and Don't Come working state is a traveled-number map. A new
-		# apron wager is scalar and must not coerce that collection to an int.
+		# Keep traveled Come wagers keyed by number.
 		value += int(working.get(bet_id, 0))
 	return value
 

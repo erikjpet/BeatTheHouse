@@ -28,6 +28,7 @@ var item_sectors := {}
 var reveal_cells := {}
 var tallest_blocker := 0.0
 
+
 func register_mesh(building: MeshInstance3D) -> void:
 	if not building.mesh:
 		return
@@ -48,8 +49,6 @@ func register_mesh(building: MeshInstance3D) -> void:
 	if building.has_meta("city_static_batch"):
 		return
 	var box := building.global_transform * building.get_aabb()
-	# Survey-wide ground and street-furniture batches have no building volume.
-	# The elevated railway and cranes are individually addressable spans.
 	if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x, box.size.z) >= 135):
 		return
 	buildings.append(building)
@@ -59,6 +58,7 @@ func register_mesh(building: MeshInstance3D) -> void:
 		if not venue_meshes.has(owner):
 			venue_meshes[owner] = []
 		venue_meshes[owner].append(building)
+
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
@@ -86,8 +86,6 @@ func _cell(point: Vector3) -> Vector2i:
 
 
 func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
-	# No blocker reaches the sweep beyond the tallest roof. The actual
-	# intersection still uses the full segment to preserve edge cases.
 	var distance := REVEAL_LENGTH
 	if direction.y > 0.0:
 		distance = clampf((tallest_blocker - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
@@ -101,6 +99,7 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
 				candidates[index] = true
 	return candidates
 
+
 func set_cutaway_rect(rect: Rect2) -> void:
 	var pixels := Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
 	if pixels == cutaway_rect:
@@ -112,7 +111,6 @@ func set_cutaway_rect(rect: Rect2) -> void:
 
 func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 	var venue := active_venues.has(owners.get(item, ""))
-	# Stops and translucent blockers share the city lighting while retaining their contrast.
 	var style := Vector2i(int(cut_away), int(venue))
 	if not surface_variants.has(style):
 		surface_variants[style] = {}
@@ -136,6 +134,7 @@ func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 		var override_paint: Material = null if desired == original else desired
 		if item.get_surface_override_material(surface) != override_paint:
 			item.set_surface_override_material(surface, override_paint)
+
 
 func set_active_stops(survey: RefCounted, stops: Array) -> void:
 	var next := {}
@@ -168,8 +167,6 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 	var door: Vector3 = survey.pin(selected)
 	if door != Vector3.ZERO:
 		targets.append(AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3)))
-		# The alley is an open passage. Reveal its entrance without
-		# fading both streets just because they overlap a boundary wall.
 		if venue != "alley":
 			for item: MeshInstance3D in highlighted:
 				targets.append(item.global_transform * item.get_aabb())

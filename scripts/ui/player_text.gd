@@ -1,11 +1,6 @@
 class_name PlayerText
 extends RefCounted
 
-# Shared player-facing text boundary. Simulation and authority code may retain
-# detailed diagnostics, while presentation consumes stable keys and parameters.
-
-# Keep support diagnostics at the rejected-action boundary while players see
-# the consequence and a next action. Unknown, already-player-facing text passes through.
 const SUPPORT_MESSAGES := {
 	"Room object authority is invalid.": "That can't be used right now. Try another action.",
 	"The Players Card tier sequence is invalid.": "Linda can't upgrade this card right now. Keep playing and ask her again later.",
@@ -99,8 +94,6 @@ static func resolve(key: String, params: Dictionary = {}) -> String:
 	return str(params.get("fallback", key))
 
 
-# JSON represents whole numbers as floats. Format at the display boundary;
-# keep fractional values and textual codes (including roulette "00") intact.
 static func whole_number(value: Variant) -> String:
 	if typeof(value) == TYPE_FLOAT:
 		var number := float(value)

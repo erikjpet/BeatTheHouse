@@ -22,6 +22,7 @@ static func dealer_bid(run: RunState, value: int, minute: int = -1, sealed := fa
 		return maxi(1, floori(value*0.85) if sealed else roundi(value*0.8))
 	return maxi(1, value - roundi(value * DEALER_PERCENT / 100.0))
 
+
 static func gas_phase(run: RunState) -> int:
 	if run.narrative_flags.has("vince_gas_phase"):
 		return int(run.narrative_flags.vince_gas_phase)
@@ -33,6 +34,7 @@ static func gas_phase(run: RunState) -> int:
 		break
 	run.narrative_flags["vince_gas_phase"]=phase
 	return phase
+
 
 static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> int:
 	var bonus := 0
@@ -46,8 +48,8 @@ static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> i
 
 static func delivery(run: RunState, boundary: int) -> bool:
 	var rng := run.create_rng("scratch-restock:world:gas_station_casino:%d" % boundary)
-	# Use the same roll table as the vending motor.
 	return delivery_count(rng.randi_range(0, 99), run, boundary) > 0
+
 
 static func needs_unvisited_gas_tick(run: RunState) -> bool:
 	return run.narrative_flags.has(UNVISITED) or trip(run) >= 0
@@ -66,13 +68,16 @@ static func trip(run: RunState) -> int:
 			return boundary
 	return -1
 
+
 static func at_table(run: RunState) -> bool:
 	return run != null and not run.is_terminal() and run.current_environment.get("archetype_id") == "small_underground_casino" and run.current_environment.get("current_layer_id") == "club"
+
 
 static func receipt(run: RunState, id: String, side: String, period: int, book_key := "offers") -> Dictionary:
 	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
 	if int(book.get("period", -1)) != period: return {}
 	return book.get(book_key, {}).get(side + "/" + id, {})
+
 
 static func price(run: RunState, id: String, side: String, period: int, listed: int) -> int:
 	var cash := receipt(run, id, side, period, "cash_offers")
@@ -95,13 +100,13 @@ static func proposed_price(run: RunState, side: String, listed: int, bold: bool)
 	var buying := side in ["Ask", "Box"]
 	var change := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
 	if Exchange.slow_at(run, run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE):
-		# A counter can give up the spread. Round the recovered bid down so
-		# negotiating both sides at the same market value cannot yield a profit.
+		# Round bids down to prevent a negotiation loop.
 		var midpoint := listed * 100 / (100 - DEALER_PERCENT)
 		if buying: midpoint = roundi(listed * 100.0 / (100 + DEALER_PERCENT))
 		var concession := absi(midpoint - listed)
 		change = concession if bold else ceili(concession * 0.5)
 	return maxi(1, listed + (-change if buying else change))
+
 
 static func counter(run: RunState, id: String, side: String, period: int, listed: int, bold: bool, move: float, marked: int) -> Dictionary:
 	var buying := side in ["Ask", "Box"]
@@ -116,8 +121,7 @@ static func counter(run: RunState, id: String, side: String, period: int, listed
 	var accepted := rng.randi_range(0, 99) < odds
 	var price := proposed_price(run, side, listed, bold) if accepted else listed
 	if buying and stance == 2:
-		# The sticker stays a bargain on a misfiled foil. Vince only reprices
-		# the sticker's movement, never its hidden collector premium.
+		# Vince only reprices the sticker's movement, never its hidden collector premium.
 		price = maxi(ceili(listed * 1.04), ceili(marked * 1.08))
 		accepted = false
 	return {"listed": listed, "price": price, "bold": bold, "stance": stance, "accepted": accepted}
@@ -128,7 +132,6 @@ static func offer_all_cash(run: RunState, id: String, side: String, period: int,
 		return
 	if not receipt(run, id, side, period, "cash_offers").is_empty():
 		return
-	# One decision per item and market set, including after walking away or loading a save.
 	var rng := RngStream.new()
 	rng.configure(RunState.text_to_seed("%s/cash-offer/%d/%s/%s" % [run.seed_text, period, side, id]))
 	var fraction := float(amount) / asking

@@ -1,4 +1,4 @@
-// Bake street directions once per physical doorway. Seeded leases look them up at runtime.
+// Bake doorway-to-doorway routes before seeded leases choose their venues.
 const fs = require('node:fs');
 const model = JSON.parse(fs.readFileSync(0,'utf8'));
 const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
@@ -6,8 +6,7 @@ function arc(points){const lengths=[0];for(let i=1;i<points.length;i++)lengths.p
 function at(path,d){d=clamp(d,0,path.length);let lo=1,hi=path.lengths.length-1;while(lo<hi){const k=(lo+hi)>>1;if(path.lengths[k]<d)lo=k+1;else hi=k}
  const a=path.points[lo-1],b=path.points[lo],t=(d-path.lengths[lo-1])/(path.lengths[lo]-path.lengths[lo-1]||1);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,Math.atan2(b[1]-a[1],b[0]-a[0])]}
 const bus=arc(model.bus);
-// Split the published one-way circuit at surveyed stops. The walking portions
-// use the same legal street graph as any other walk from a venue entrance.
+// Walking connections use the public street graph.
 function locateOn(path,p){
  let best={distance:Infinity,at:0};
  for(let i=1;i<path.points.length;i++){
@@ -22,9 +21,8 @@ function section(path,a,b){
  if(a>b)return section(path,b,a).reverse();
  return [at(path,a).slice(0,2),...path.points.filter((_,i)=>path.lengths[i]>a+.001&&path.lengths[i]<b-.001),at(path,b).slice(0,2)];
 }
-// Use the same centerline cuts for driving, walking and stop access. A bus stop
-// on the same block as a passage is reachable without walking to an end first.
-const roads = model.edges.map((edge, i) => ({edge, i, path:arc(edge.p), cuts:[]}));
+// Split every mode at shared centerline points so nearby stop access stays direct.
+const roads = model.edges.map(edge => ({edge, path:arc(edge.p), cuts:[]}));
 const nodes = model.nodes.slice();
 const foot = nodes.map(() => []);
 const cars = nodes.map(() => []);
@@ -53,8 +51,7 @@ function nearestRoad(point, candidates) {
   }
   return best;
 }
-// Survey rounding left the end of Canal Road just short of Floodgate Road.
-// Weld only street terminals lying on another public centerline, never flyovers.
+// Weld road terminals to public centerlines. Exclude flyovers.
 const incidents = model.nodes.map(() => []);
 for (const road of publicRoads) {
   incidents[road.edge.a].push(road); incidents[road.edge.b].push(road);
@@ -85,9 +82,8 @@ const stops = model.survey.bus_service.filter(([,fields])=>fields[1]==='stop').m
   const cross = ends.flatMap(n=>incidents[n]).find(r=>r.edge.name!==name && r.edge.kind!=='foot');
   return {name:cross?name+' at '+cross.edge.name:name, node:insertCut(hit.road,hit.at), p:point, s:locateOn(bus,point).at};
 }).sort((a,b)=>a.s-b.s);
-// A local bus can also take passengers at a venue's public frontage or the
-// street end of a footpath. The driveway and the gangway remain walking legs.
-const stopNodes = new Map(stops.map(stop => [stop.node, stop]));
+// Keep the driveway and gangway as walking legs.
+const stopNodes = new Set(stops.map(stop => stop.node));
 const frontageNodes = new Set(model.edges.filter(e => e.driveway).flatMap(e => [e.a,e.b]));
 for (const [node, touching] of incidents.entries()) {
   if (stopNodes.has(node) || !(frontageNodes.has(node) || passengerAccess.has(node))) continue;
@@ -95,7 +91,7 @@ for (const [node, touching] of incidents.entries()) {
   if (!street) continue;
   const stop = {name:street.edge.name+' request stop', node, p:nodes[node]};
   stops.push(stop);
-  stopNodes.set(node, stop);
+  stopNodes.add(node);
 }
 for (const {edge,path,cuts} of roads) {
   const splits=[{s:0,node:edge.a},...cuts.sort((a,b)=>a.s-b.s),{s:path.length,node:edge.b}];
@@ -111,9 +107,7 @@ for (const {edge,path,cuts} of roads) {
   }
 }
 
-// Trees are reused across all destinations. On equal-distance alternatives
-// prefer fewer turns, with the same treatment for left and right. Arrival
-// via a different oriented edge is a different state at the same junction.
+// Break distance ties by turn count.
 function routeTree(graph,start, depart=null, arrive=null) {
   const heap=[], best=new Map(), destinations=new Map();
   const better=(a,b)=>a.cost<b.cost || (a.cost===b.cost && a.turns<b.turns);
@@ -174,7 +168,6 @@ function curbs(site) {
   if (curbCache.has(site)) return curbCache.get(site);
   const choices=[];
   for (const [node,access] of tree(walks,foot,site)) {
-    // Pickups and drop-offs use actual street junctions or this venue's door.
     if (!cars[node].length || (node!==site && !passengerAccess.has(node) && !(incidents[node]?.length>=2))) continue;
     choices.push({node,access});
   }
@@ -186,7 +179,6 @@ function reverseWalk(access) {
   return steps(access).reverse().map(leg=>({...leg,pts:leg.pts.slice().reverse()}));
 }
 function cabTrip(a,b) {
-  // An adjoining room or gangway can be reached entirely on its own footway.
   const direct=steps(tree(walks,foot,a).get(b));
   if (direct.length && direct.every(l=>['Motel Mews','Beach Steps','Queen Gangway','Quayside Walk'].includes(l.edge.name))) return direct;
   let best;
@@ -214,15 +206,13 @@ function walksToStops(node) {
     if (Math.hypot(stop.p[0]-pts.at(-1)[0],stop.p[1]-pts.at(-1)[1])>.001) pts.push(stop.p);
     return {index,stop,pts,m:arc(pts).length*model.metersPerUnit};
   }).filter(Boolean);
-  // Scheduled shelters are always available. Request stops serve their own
-  // neighborhood, including venues reached by a footpath from the street.
+  // Allow request stops in their own neighborhood, including venues reached by footpath.
   const localLimit=Math.min(...choices.map(choice=>choice.m))+CURB_WALK_METRES;
   const eligible=choices.filter(choice=>choice.stop.s!==undefined || choice.m<=localLimit);
   stopCache.set(node,eligible);
   return eligible;
 }
-// A limited-stop bus may turn onto a connecting street. Keep the published
-// loop as an option and board and alight on the side with the actual shelter.
+// Retain the published loop and board or alight on the shelter side.
 function followsCurb(stop,points,entering) {
   if (stop.s === undefined) return true;
   const a=entering?points.at(-2):points[0], b=entering?points.at(-1):points[1];

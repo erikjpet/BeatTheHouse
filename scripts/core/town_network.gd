@@ -1,8 +1,6 @@
 class_name TownNetwork
 extends RefCounted
 
-# Coordinates the generated WorldMap with town schedules and seeded scenario
-# assignment, including detached travel previews and snapshot/restore.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -62,8 +60,7 @@ func restore(source: Dictionary, p_seed_value: int, share_seeded_definitions: bo
 	rumor_registry = _normalize_fact_registry(source.get("rumor_registry", {}))
 	heard_by_node = _dictionary(source.get("heard_by_node", {})).duplicate(true)
 	seeded_scenarios_by_node = _dictionary(source.get("seeded_scenarios_by_node", {})).duplicate(true)
-	# Runtime snapshots can retain the immutable definitions installed by
-	# seed_scenario_for_node. Their outer index is still independently writable.
+	# Runtime snapshots can retain the immutable definitions installed by seed_scenario_for_node.
 	seeded_scenario_definitions_by_node = _dictionary(source.get("seeded_scenario_definitions_by_node", {})).duplicate(not share_seeded_definitions)
 	reputation_incidents = JsonCoerceScript._dictionary_array(source.get("reputation_incidents", []))
 	reputation_type_registry = _dictionary(source.get("reputation_type_registry", reputation_type_registry)).duplicate(true)
@@ -112,9 +109,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 		"rumor_registry": rumor_registry.duplicate(true),
 		"heard_by_node": heard_by_node.duplicate(true),
 		"seeded_scenarios_by_node": seeded_scenarios_by_node.duplicate(true),
-		# Definitions are immutable after trusted seeding. Travel rollback can own
-		# the outer map without recursively copying every authored sequence on its
-		# success path; restore still deep-copies before installing the snapshot.
+		# Rollback may borrow immutable authored sequences.
 		"seeded_scenario_definitions_by_node": seeded_scenario_definitions_by_node.duplicate(deep_copy_seeded_definitions),
 		"reputation_incidents": reputation_incidents.duplicate(true),
 		"reputation_type_registry": reputation_type_registry.duplicate(true),
@@ -122,11 +117,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 	}
 
 
-# Builds the isolated slice used by destination scouting. Preview generation
-# only adds a scenario seed (and its rumor) to this candidate; the schedules,
-# topology, reputation, and heard-rumor records are read-only. Copying just the
-# mutable indexes avoids serializing and restoring the whole living town for a
-# UI hover/click while keeping every preview mutation off the live run.
+# Scouting owns only scenario and rumor additions.
 func detached_travel_preview_candidate() -> TownNetwork:
 	var candidate := get_script().new() as TownNetwork
 	candidate.seed_value = seed_value
@@ -156,16 +147,9 @@ func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 		"tags": JsonCoerceScript._string_array(scenario.get("tags", [])),
 	}
 	seeded_scenarios_by_node[clean_node] = public_scenario
-	# Cache the canonical selector output, not a later content-library lookup.
-	# Challenge pins can preserve identity while intentionally suppressing the
-	# authored mutation/phase payload for controlled tutorial rooms.
-	# Runtime scenario preparation can normalize nested authored records, so each
-	# town node must own its selected definition even though the library is cached.
+	# Own nested authored records before runtime normalization.
 	var persistent_definition := scenario.duplicate(true)
-	# Catalog-resolution receipts are process-local cache authority, not authored
-	# scenario data. Keeping them in the living-world seed needlessly grows every
-	# save and makes identical gameplay serialize differently depending on whether
-	# ContentLibrary validation happened eagerly or in Web stages.
+	# Do not persist process-local catalog receipts with living-world data.
 	persistent_definition.erase("__scenario_sequence_catalog_resolved")
 	seeded_scenario_definitions_by_node[clean_node] = persistent_definition
 	return register_rumor_fact(RUMOR_CLASS_SCENARIO, "scenario:%s" % clean_node, {
@@ -192,8 +176,7 @@ func register_rumor_fact(fact_class: String, fact_id: String, payload: Dictionar
 	return _register_rumor_fact(fact_class, fact_id, payload.duplicate(true))
 
 
-# Internal world-model handoff for freshly constructed payloads. The caller
-# transfers ownership, avoiding a second recursive copy on every turn refresh.
+# The caller transfers ownership, avoiding a second recursive copy on every turn refresh.
 func register_owned_rumor_fact(fact_class: String, fact_id: String, payload: Dictionary) -> bool:
 	return _register_rumor_fact(fact_class, fact_id, payload)
 
@@ -319,10 +302,6 @@ func heard_rumor_for_node(node_id: String) -> Dictionary:
 	return _dictionary(heard_by_node.get(node_id.strip_edges(), {})).duplicate(true)
 
 
-func rumor_trace_is_live(rumor: Dictionary) -> bool:
-	return _rumor_trace_is_live(rumor)
-
-
 func traveler_node(character_id: String) -> String:
 	return str(traveler_state(character_id).get("node_id", ""))
 
@@ -404,14 +383,6 @@ func departed_traveler_modifier(node_id: String, character_id: String) -> Dictio
 	return result
 
 
-func register_reputation_incident_type(incident_type: String, definition: Dictionary) -> bool:
-	var clean_type := incident_type.strip_edges().to_lower()
-	if clean_type.is_empty() or definition.is_empty():
-		return false
-	reputation_type_registry[clean_type] = definition.duplicate(true)
-	return true
-
-
 func record_reputation_incident(incident_type: String, node_id: String, magnitude: float = 1.0, context: Dictionary = {}) -> Dictionary:
 	var clean_type := incident_type.strip_edges().to_lower()
 	var clean_node := node_id.strip_edges()
@@ -435,14 +406,6 @@ func record_reputation_incident(incident_type: String, node_id: String, magnitud
 	if reputation_incidents.size() > max_incidents:
 		reputation_incidents = reputation_incidents.slice(reputation_incidents.size() - max_incidents, reputation_incidents.size())
 	return incident.duplicate(true)
-
-
-func reputation_value(node_id: String, incident_type: String = "") -> float:
-	var local := local_reputation(node_id)
-	var clean_type := incident_type.strip_edges().to_lower()
-	if clean_type.is_empty():
-		return float(local.get("attention", 0.0))
-	return float(_dictionary(local.get("values_by_type", {})).get(clean_type, 0.0))
 
 
 func local_reputation(node_id: String) -> Dictionary:

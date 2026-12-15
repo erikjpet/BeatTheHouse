@@ -249,7 +249,6 @@ func show_error(text: String) -> void:
 
 func show_receipt(kept: String) -> void:
 	receipt_open = true
-	# Keep the identity and artwork of the durable claim on recovery.
 	if not selected.is_empty() and (kept==str(selected.title) or kept.begins_with(str(selected.title)+":")):
 		kept = str(selected.title)
 	else:
@@ -625,7 +624,6 @@ func _draw_receipt(amount: float) -> void:
 	for i in 7:
 		draw_line(Vector2(14+i*3.5,12),Vector2(14+i*3.5,stub.size.y-12),Color("#95785d"),1+i%2)
 	draw_set_transform_matrix(board)
-	# Cover the unfed paper with the exact same portion of felt as the table.
 	if amount<1.0:
 		var start_y := maxf(sheet.position.y-2,(board.affine_inverse()*Vector2.ZERO).y)
 		var mask := Rect2(r.position.x-16,start_y,r.size.x+32,r.position.y-start_y)

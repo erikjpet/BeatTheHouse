@@ -51,13 +51,11 @@ static func _draw_rope(canvas: CanvasItem, rect: Rect2, high_contrast: bool) -> 
 
 static func _draw_carts(canvas: CanvasItem, rect: Rect2, parked: bool, high_contrast: bool) -> void:
 	var cart_size := rect.size * Vector2(0.39 if parked else 0.45, 0.49)
-	# Park the near cart below the neighboring table label within the same slot.
 	var left := rect.position + rect.size * Vector2(0.03, 0.47 if parked else 0.23)
 	var right := Vector2(rect.end.x - cart_size.x - rect.size.x * 0.03, rect.position.y + rect.size.y * (0.17 if parked else 0.23))
 	_draw_cart(canvas, Rect2(left, cart_size), CREAM if high_contrast else BLUE, -1.0)
 	_draw_cart(canvas, Rect2(right, cart_size), GOLD if high_contrast else VELVET, 1.0)
 	if not parked:
-		# Crossed sign at the meeting point leaves a shape cue even with labels off.
 		var center := rect.position + rect.size * Vector2(0.50, 0.53)
 		canvas.draw_rect(Rect2(center - Vector2(5, 6), Vector2(10, 12)), INK)
 		canvas.draw_line(center - Vector2(3, 3), center + Vector2(3, 3), CREAM, 2)

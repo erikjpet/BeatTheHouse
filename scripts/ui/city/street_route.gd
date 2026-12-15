@@ -15,6 +15,7 @@ var previews := MeshInstance3D.new()
 var current_legs: Array = []
 var preview_edges := {}
 
+
 func _init() -> void:
 	neon.shader = NEON
 	occluded.shader = OCCLUDED
@@ -44,6 +45,7 @@ func _init() -> void:
 	previews.extra_cull_margin = extra_cull_margin
 	previews.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(previews)
+
 
 func set_trip(legs: Array, reduce_motion: bool) -> void:
 	for material in [neon, occluded]:
@@ -83,8 +85,7 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	mesh = strip.commit()
 	_place_street_names()
 
-# Undirected centerline pieces shared by multiple trips are lit just once.
-# Keep the selected road clear of amber, even where another trip follows it.
+
 func _edges(routes: Array) -> Dictionary:
 	var edges := {}
 	for legs: Array in routes:
@@ -97,6 +98,7 @@ func _edges(routes: Array) -> Dictionary:
 					var key := Vector4(a.x,a.y,b.x,b.y) if a < b else Vector4(b.x,b.y,a.x,a.y)
 					edges[key] = true
 	return edges
+
 
 func set_previews(routes: Array, selected: Array) -> void:
 	var edges := _edges(routes)
@@ -118,18 +120,17 @@ func set_previews(routes: Array, selected: Array) -> void:
 			adjacent[b] = []
 		adjacent[a].append(b)
 		adjacent[b].append(a)
-	# Continue through bends with a miter. A new strip starts at each branch.
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
 			while not adjacent[endpoint].is_empty():
 				_add_strip(strip,_take_chain(adjacent,endpoint))
-	# Closed rings can have no endpoints.
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
 			_add_strip(strip,_take_chain(adjacent,endpoint))
 	previews.mesh = strip.commit()
+
 
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	var points := PackedVector3Array([Vector3(start.x,0.56,start.y)])
@@ -144,9 +145,8 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 			break
 	return points
 
+
 func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
-	# Both banks share a centerline vertex. The shader projects the two street
-	# bearings before joining the banks, so bends stay closed at any camera pitch.
 	var length := 0.0
 	var previous_bearings := Vector2.ZERO
 	for i in points.size():
@@ -164,6 +164,7 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
 				strip.add_vertex(before if corner<2 else point)
 			length = end
 		previous_bearings = bearings
+
 
 func _place_street_names() -> void:
 	var start := 0.0
@@ -200,6 +201,7 @@ func _place_street_names() -> void:
 		visited[street_name] = true
 		if placed.size()==5:
 			break
+
 
 func leg_at(distance: float) -> int:
 	for i in ends.size():

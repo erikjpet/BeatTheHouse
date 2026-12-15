@@ -54,6 +54,7 @@ var discovery_queue: Array[Dictionary] = []
 var discovery_layer: PanelContainer
 var retire_id := ""
 
+
 func install(app, header: HBoxContainer) -> void:
 	host = app
 	sal_table.desk = self
@@ -106,8 +107,6 @@ func location() -> String:
 		return "Take tickets home"
 	if host.current_screen == host.SCREEN_GAME and host.current_game != null and host.current_game.get_id() == "scratch_tickets":
 		return "Scratch mat"
-	# The map receipt and room events can own the result/event screen while
-	# the club is already on the floor. Furniture follows that published room.
 	if not host.meta_session_active and host.current_game == null and host.current_screen in [host.SCREEN_ENVIRONMENT,host.SCREEN_RESULT,host.SCREEN_EVENT]:
 		if Trade.Terms.at_table(run):
 			return "Swap Table"
@@ -389,7 +388,6 @@ func tick_market(run: RunState) -> void:
 		_vendor_display(run)
 	else:
 		_sync_price_screen()
-
 
 
 func _request_name(request: Dictionary) -> String:
@@ -776,14 +774,17 @@ func open_inventory(merchant: bool) -> void:
 		mat.install(host)
 	mat.open_mat()
 
+
 func _shop_sale(id: String) -> void:
 	notice.text = Stock.shop_sale(host.run_state,id,Collection.Series.catalog(),host._shopkeeper_available() and screen_mode=="Shop tickets")
 	host._autosave_foundation_run("Counter sale saved.")
 	host._refresh()
 	refresh()
 
+
 func _definition(type_id: String) -> Dictionary:
 	return Collection.Series.definition(type_id)
+
 
 func _install_table() -> void:
 	if table_view != null: return
@@ -944,7 +945,7 @@ func _stock_table(run: RunState) -> void:
 
 func _vendor_display(run: RunState) -> void:
 	if table_view==null:return
-	var desk:=Trade.set_for(run)
+	Trade.set_for(run)
 	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0
@@ -1075,6 +1076,7 @@ func _turn_page(delta: int) -> void:
 		page=new_page
 	_vendor_display(host.run_state)
 
+
 func _table_touch(kind: String,id: String) -> void:
 	if table_view.sal_table:
 		if kind == "browse": host.activate_interactable_object(SalPrints.TABLE, true)
@@ -1127,6 +1129,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 	var def:=_definition(ticket.type_id)
 	return Trade.listed_price(run,ticket,def,side) if base else Trade.offer(run,ticket,def,side)
 
+
 func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	var run: RunState = host.run_state
 	if not Trade.Terms.at_table(run): return
@@ -1146,7 +1149,6 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	host._refresh_talk_dock()
 	if table_open(): host.talk_dock.focus_vendor_response()
 	host._autosave_foundation_run("Offer saved.")
-
 
 
 func _reference(id: String, side: String, minute: int) -> int:
@@ -1431,7 +1433,6 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		_finish_trade(run,c,Trade.cash_with_vince(run,choice.get_slice("/",1)))
 		return
 	if choice.begins_with("all_cash/"):
-		# The refreshed choice above binds this click to its displayed price, window and bankroll.
 		Trade.Terms.offer_all_cash(run, c.id, c.side, int(choice.get_slice("/",1)),
 			int(choice.get_slice("/",2)), int(choice.get_slice("/",3)), int(choice.get_slice("/",4)))
 		_change_topic(run, "haggle")
@@ -1491,7 +1492,6 @@ func _change_topic(run: RunState, topic: String, result := "") -> void:
 	host._refresh_talk_dock()
 
 
-# The item transfer is authoritative for both listed and negotiated purchases.
 func purchase_delivered(run: RunState, offer: Dictionary) -> bool:
 	match offer.get("side", ""):
 		"Ask": return run.narrative_flags.get(Trade.WALLET, {}).has(offer.id)

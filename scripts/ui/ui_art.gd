@@ -1,14 +1,10 @@
 class_name UIArt
 extends RefCounted
 
-# Single runtime door for bundled UI raster art and original control SVGs.
-
 const ICON_ROOT := "res://assets/art/ui/icons"
 const TITLE_ROOT := "res://assets/art/ui/environment_titles"
 const PORTRAIT_ROOT := "res://assets/art/ui/portraits"
 
-# Explicit dependencies are exported with the UI. These contain geometry only,
-# never text, a system font, a remote reference or an emoji fallback.
 const CONTROL_ICONS := {
 	"settings": preload("res://assets/art/ui/icons/controls/settings.svg"),
 	"run_setup": preload("res://assets/art/ui/icons/controls/run_setup.svg"),
@@ -46,7 +42,6 @@ static func apply_control_icon(button: Button, icon_id: String, accessible_label
 	if button.tooltip_text.is_empty():
 		button.tooltip_text = accessible_label
 	if icon_only:
-		# Unknown IDs remain usable text controls, never empty glyph boxes.
 		button.text = "" if button.icon != null else accessible_label
 
 

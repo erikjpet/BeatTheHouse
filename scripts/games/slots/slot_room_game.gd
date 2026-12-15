@@ -1,7 +1,6 @@
 extends GameModule
 
-# Seeded fixtures and room readouts share the cabinet's state and timing
-# without compiling interactive settlement, presentation, or rendering.
+# Projects seeded Slot fixtures and room readouts.
 
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const DefinitionCacheScript := preload("res://scripts/games/slots/slot_definition_cache.gd")
@@ -166,9 +165,7 @@ func generate_environment_fixture_states(_run_state: RunState, environment: Dict
 		var machine: Dictionary = generator.build_machine_from_ids(definition, spec, rng.fork("grand_casino_slot_fixture:%d" % fixture_index))
 		var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 		machine["environment_display_name"] = str(skin.get("cabinet_title", "Slot"))
-		# Build the immutable family/format view during room generation, outside
-		# active play, so the first autoplay spin for a newly unique cabinet cannot
-		# pay a one-time strip/cache construction cost.
+		# Compile the immutable cabinet view during room generation.
 		definition_cache.view_for_machine(machine)
 		result[key] = definition_cache.compact_machine_for_storage(machine)
 	return result
@@ -195,7 +192,6 @@ func _read_machine(environment: Dictionary) -> Dictionary:
 func _bonus_recovery_required(machine: Dictionary) -> bool:
 	if not _needs_bonus_authority(machine):
 		return false
-	# Only a recorded bonus needs the Pinball-dependent compatibility rules.
 	if _bonus_recovery_script == null:
 		_bonus_recovery_script = load(SLOT_BONUS_RECOVERY_PATH) as Script
 	var machine_view: Dictionary = _bonus_recovery_script.call("machine_view", machine, definition)
@@ -213,13 +209,11 @@ func _write_machine(environment: Dictionary, machine: Dictionary, consume_saved_
 
 
 func environment_runtime_enabled() -> bool:
-	# The host consults this room source for due times and resolves due spins
-	# through the playable Slot module's wager and settlement authority.
+	# The playable Slot module owns due-spin settlement.
 	return true
 
 
 func environment_runtime_needs_tick(_run_state: RunState, environment: Dictionary, now_msec: int) -> bool:
-	# Per-frame check: peek (zero-copy, read-only) instead of deep-copying the machine.
 	var machine: Dictionary = _peek_machine(environment)
 	if machine.is_empty() or not bool(machine.get("slot_autoplay_active", false)):
 		return false
@@ -676,13 +670,9 @@ func _slot_cross_game_item_effects(run_state: RunState, machine: Dictionary, is_
 		return {}
 	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
 	var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal")
-	# The batch returns zero for an absent modifier. An unmodified reel uses
-	# its full weight, while Feature Magnet supplies a replacement percentage.
 	var reel_weight := int(effects["slot_reel_win_weight_percent"])
 	if reel_weight == 0:
 		reel_weight = 100
-	# Only the sleeves' Slot-family bonus applies to reels. The general
-	# win-chance total also includes modifiers for other kinds of game.
 	var family_bonus := run_state.item_effect_total("win_chance", get_family(), "legal") \
 			- run_state.item_effect_total("win_chance", "", "legal")
 	effects["slot_reel_win_weight_percent"] = reel_weight + family_bonus

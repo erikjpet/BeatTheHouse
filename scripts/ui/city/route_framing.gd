@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Work in the orthographic camera plane. Include every street bend and allow
-# fixed screen space for the departure marker, roof pin and destination card.
 static func fit(points: PackedVector3Array, roof: Vector3, axes: Basis, viewport: Vector2,
 		context_span: float, card_height: float, pin_height: float, rail_ends: PackedVector3Array,
 		rail_padding: Vector2) -> Dictionary:
@@ -10,8 +8,6 @@ static func fit(points: PackedVector3Array, roof: Vector3, axes: Basis, viewport
 	for point in points:
 		bounds = bounds.expand(local * point)
 	var margin := minf(44.0, minf(viewport.x, viewport.y) * 0.1)
-	# Only the roof pin needs clearance for an attached card. Streets to
-	# either side remain usable all the way to the viewport margin.
 	var top := margin
 	var roof_top := minf(maxf(margin, card_height + 16.0) + pin_height, viewport.y - 2.0 * margin)
 	var roof_y := (local * roof).y
@@ -22,11 +18,10 @@ static func fit(points: PackedVector3Array, roof: Vector3, axes: Basis, viewport
 	for span: float in [maxf(context_span, minimum), minimum]:
 		var scale := span / viewport.y
 		var half := viewport * scale * 0.5
-		# Interval of camera centers that contain the complete itinerary.
 		var low := Vector2(bounds.end.x, bounds.end.y) - half + Vector2(margin, top) * scale
 		low.y = maxf(low.y, roof_y - half.y + roof_top * scale)
 		var high := Vector2(bounds.position.x, bounds.position.y) + half - Vector2.ONE * margin * scale
-		high = high.max(low) # Protect exact fits against float roundoff.
+		high = high.max(low)  # Allow for roundoff.
 		var middle := (low + high) * 0.5
 		var xs := PackedFloat32Array([middle.x, low.x, high.x])
 		var ys := PackedFloat32Array([middle.y, low.y, high.y])

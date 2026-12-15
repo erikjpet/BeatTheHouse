@@ -3,8 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Small allowlisted semantic operations. Definitions never name callables or
-# node/resource paths; each operation has a fixed data contract here.
+# Definitions cannot provide executable paths or callables.
 
 const OWNER_NAMESPACES := ["base", "traveler", "service", "game", "event", "crew", "scenario", "sweep"]
 const OWNER_PRIORITY := {
@@ -58,11 +57,6 @@ const MAX_ACTIONS_PER_INTERACTION := 8
 const MAX_OPERATION_RECEIPTS := 512
 const MAX_TRANSITION_QUEUE := 128
 const MAX_VARIANT_DEPTH := 12
-# The closed runtime can retain 256 authenticated command/fact causes. Their
-# exact envelopes, replay results, fingerprints, and receipt records exceed the
-# old 4096-node aggregate traversal budget before the declared lifetime limit.
-# Depth, per-container, per-string, and authoritative receipt bounds remain the
-# controlling limits; this is only the aggregate traversal ceiling.
 const MAX_VARIANT_VALUES := 16384
 const MAX_VARIANT_TEXT := 512
 const MAX_VARIANT_COLLECTION := 512
@@ -287,9 +281,7 @@ static func apply_operations(state_value: Dictionary, family: String, operations
 	var fingerprints := _dict(original.get("operation_fingerprints", {}))
 	var collection_key := _collection_key(family)
 	var known_targets := _dict(original.get(collection_key, {}))
-	# Sealed host targets are live even before a scenario materializes its overlay.
-	# Per-operation declared-target checks below still gate mutation, while create
-	# operations continue to reject every identity already present in inventory.
+	# Declared targets independently gate each mutation.
 	for target_value in JsonCoerceScript._unique_string_array(_dict(original.get("target_inventory", {})).get(collection_key, [])):
 		known_targets[str(target_value)] = true
 	var existing_receipts := JsonCoerceScript._unique_string_array(original.get("operation_receipts", []))
@@ -312,10 +304,7 @@ static func apply_operations(state_value: Dictionary, family: String, operations
 			if fingerprints.has(authoritative_receipt) and str(fingerprints.get(authoritative_receipt, "")) != fingerprint:
 				errors.append("operation receipt %s was reused for conflicting content." % authoritative_receipt)
 			pending.append({"operation": candidate.duplicate(true), "receipt_id": authoritative_receipt, "authored_receipt_id": authored_receipt, "fingerprint": fingerprint, "operation_index": index})
-			# An exact structural receipt plus content fingerprint authenticates a
-			# replay against the state that already contains its result. Do not run
-			# create/live-target validation a second time; conflicting fingerprints
-			# remain errors above and every new receipt is validated below.
+			# An exact receipt and fingerprint authorize replay without revalidating live targets.
 			if existing_receipts.has(authoritative_receipt) and str(fingerprints.get(authoritative_receipt, "")) == fingerprint:
 				continue
 		_validate_and_track_target(family, candidate, known_targets, errors)
@@ -342,7 +331,6 @@ static func apply_operations(state_value: Dictionary, family: String, operations
 		return {"ok": false, "state": original, "applied": [], "errors": errors}
 	for pending_value in pending:
 		var item := pending_value as Dictionary
-		var operation := _dict(item.get("operation", {}))
 		var receipt_id := str(item.get("receipt_id", ""))
 		if existing_receipts.has(receipt_id):
 			continue
@@ -375,8 +363,7 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 	var records: Dictionary = {}
 	var tainted: Dictionary = {}
 	var errors: Array = []
-	# Reject cycles/oversize graphs before any recursive duplicate. This direct
-	# resolver is a public ingress, not merely a helper behind operation validation.
+	# Reject cycles/oversize graphs before any recursive duplicate.
 	var input_errors := validate_bounded_variant("base interaction records", base_records)
 	input_errors.append_array(validate_bounded_variant("overlay interaction records", overlay_records))
 	if not input_errors.is_empty(): return {"ok": false, "records": [], "errors": input_errors}
@@ -384,9 +371,7 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 		_ingest_interaction_record(records, tainted, errors, source_value, false)
 	for source_value in overlay_records:
 		_ingest_interaction_record(records, tainted, errors, source_value, true)
-	# Effective overlay ownership is reducer-private. Mutating a base-owned record
-	# must not rewrite its public identity, but later overlays still compare against
-	# the strongest owner that already won that target.
+	# Preserve base-owned public identity during mutation.
 	var effective_winners: Dictionary = {}
 	for record_key_value in records.keys():
 		var record_key := str(record_key_value)
@@ -532,8 +517,7 @@ static func _ingest_interaction_record(records: Dictionary, tainted: Dictionary,
 	if tainted.has(key):
 		return
 	if records.has(key):
-		# Same-owner duplicates are hostile and fail closed rather than letting
-		# iteration order silently pick a winner.
+		# Reject duplicate records from the same owner.
 		records.erase(key)
 		tainted[key] = true
 		errors.append("illegal duplicate interaction identity %s." % key)
@@ -617,9 +601,6 @@ static func _apply_operation(state: Dictionary, family: String, operation: Dicti
 				current["anchor_id"] = str(operation.get("anchor_id", current.get("anchor_id", "")))
 				current["zone_id"] = str(operation.get("zone_id", current.get("zone_id", "")))
 				if family == "actor_ops" and op_id == "set_position":
-					# Placement authority is authored once and must remain stable across
-					# nodes, transitions, saves, and seeds.  The structural receipt hashes
-					# the runtime boundary and is therefore unsuitable as a layout key.
 					current["authored_position_route_id"] = str(operation.get("receipt_id", ""))
 			"reveal": current["visible"] = true
 			"hide": current["visible"] = false
@@ -752,9 +733,7 @@ static func resolved_semantic_state(state_value: Dictionary) -> Dictionary:
 	return state
 
 
-# Closed player-facing projection. Authorization catalogs, provenance digests,
-# tombstones, and replay journals remain runtime-owned even though resolving the
-# visible collections needs them internally.
+# Keep private authority out of public projections.
 static func public_semantic_state(state_value: Dictionary) -> Dictionary:
 	var resolved := resolved_semantic_state(state_value)
 	return {
@@ -785,9 +764,7 @@ static func _public_collection_with_tombstones(resolved: Dictionary, collection_
 	for identity_value in tombstones.keys():
 		var identity_key := str(identity_value)
 		var parsed := parse_owned_identity(identity_key)
-		# Scenario-created identities have no immutable base presentation to
-		# suppress. Their removal is represented by absence; only declared,
-		# inventory-backed producer identities need a closed public tombstone.
+		# Scenario-created identities have no immutable base presentation to suppress.
 		if parsed.is_empty() or JsonCoerceScript._unique_string_array(resolved.get("creation_owner_namespaces", ["scenario"])).has(str(parsed.get("owner_namespace", ""))) or not _target_authorized(resolved, collection_key, identity_key):
 			continue
 		result[identity_key] = {
@@ -882,8 +859,7 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 	_append_unknown_keys("interaction payload", payload, ["owner_namespace", "stable_object_id", "presentation_object_id", "source_kind", "source_field", "source_record_id", "label", "state_label", "prompt", "enabled", "disabled_reason", "available_actions", "input_actions", "non_color_state", "focus_order", "hit_bounds", "normalized_hit_rect", "min_target_size", "safe_exit", "alternate_exit", "presentation_mode", "mode", "target_owner_namespace", "target_stable_object_id", "source_id", "operation_receipt_key", "operation_boundary_id", "operation_fingerprint"], errors)
 	if payload.has("presentation_mode"):
 		var presentation_mode := str(payload.get("presentation_mode", ""))
-		# The optional durable extension marks only the non-default, geometry-free
-		# action-list presentation. Room presentation remains field absence.
+		# Preserve legacy proofs when the optional extension is absent.
 		if presentation_mode != "overflow":
 			errors.append("interaction presentation_mode may only declare overflow.")
 		elif payload.has("normalized_hit_rect"):
@@ -1219,8 +1195,6 @@ static func _validate_and_track_target(family: String, operation: Dictionary, kn
 	var owner := str(operation.get("owner_namespace", ""))
 	var key := identity_from(operation)
 	var op_id := str(operation.get("op", ""))
-	# Base objects/interactions live in the prepared host snapshot rather than the
-	# scenario-owned reducer. The host resolver validates those targets later.
 	if owner != "scenario":
 		return
 	if family == "interaction_ops" and not ["add", "remove"].has(op_id):
@@ -1238,8 +1212,7 @@ static func _validate_and_track_target(family: String, operation: Dictionary, kn
 		else:
 			known_targets[key] = true
 	elif removes:
-		# Cleanup/removal is deliberately conditional and idempotent: a branch may
-		# never have created its temporary identity, but cleanup must still succeed.
+		# Cleanup must tolerate branches that never created a target.
 		known_targets.erase(key)
 	elif requires_existing and not known_targets.has(key):
 		errors.append("%s %s targets missing scenario identity %s." % [family, op_id, key])

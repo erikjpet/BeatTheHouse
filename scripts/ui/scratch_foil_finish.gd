@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Reflection is printed in the item's local coordinates, beneath the scratch coating.
-# One sampled gradient serves every copy of a finish, including tiny case prints.
 const Profile := preload("res://scripts/ui/scratch_opening_profile.gd")
 const RAMPS := {
 	"prism": ["76eacf00","68f4dc40","91b7ff76","fff3eca0","ffacd96c","ffd98a45","ffd98a00"],
@@ -29,8 +27,6 @@ static func _gradient(kind: String) -> GradientTexture1D:
 
 static func _light(canvas: CanvasItem, item: Dictionary, still: bool) -> float:
 	if still: return 0.48
-	# CanvasItem retains its drawing until invalidated. Request one idle update per
-	# canvas, even when several finished items share that canvas.
 	if canvas.is_inside_tree() and not canvas.has_meta(&"_foil_redraw") and canvas.is_visible_in_tree() and canvas.get_window().visible:
 		canvas.set_meta(&"_foil_redraw",true)
 		canvas.get_tree().create_timer(0.05,false).timeout.connect(_redraw.bind(weakref(canvas)))
@@ -49,7 +45,6 @@ static func _redraw(ref: WeakRef) -> void:
 
 
 static func _glaze(canvas: CanvasItem, corners: PackedVector2Array, finish: String, light: float, alpha: float) -> void:
-	# The gradient ends are transparent. UVs outside that interval leave the ink visible.
 	var x := 0.5-(light+0.20)*1.62
 	var uvs := PackedVector2Array([Vector2(x,0.5),Vector2(x+1.62,0.5),Vector2(x+2.27,0.5),Vector2(x+0.65,0.5)])
 	canvas.draw_colored_polygon(corners,Color(1,1,1,alpha),uvs,_gradient(finish))
@@ -64,7 +59,6 @@ static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bo
 	var weight := clampf(minf(frame.size.x,frame.size.y)*0.018,0.85,3)
 	var light := _light(canvas,item,still)
 	_glaze(canvas,_rect_points(frame),"prism",light,0.86)
-	# Two edges of stamped metal remain legible at case size and with Reduce Motion.
 	canvas.draw_line(frame.position,Vector2(frame.end.x,frame.position.y),Color("#a1f1e1"),weight)
 	canvas.draw_line(Vector2(frame.position.x,frame.end.y),frame.end,Color("#cbb8f1"),weight)
 	var center := frame.position+frame.size*Vector2(0.93,0.095)
@@ -74,9 +68,8 @@ static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bo
 	canvas.draw_colored_polygon(PackedVector2Array([facet[0],facet[1],facet[3]]),Color("#e3ffef"))
 
 
-# Tint a white copy of the artwork's alpha channel. All highlights, including
-# those on a detached piece, sample the same UVs as the printed wrapper.
 static var wrapper_masks := {}
+
 
 static func _wrapper_mask(art: Texture2D) -> Texture2D:
 	if not wrapper_masks.has(art):
@@ -114,8 +107,6 @@ static func wrapper_piece(canvas: CanvasItem, item: Dictionary, style: Profile, 
 static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: PackedVector2Array, mask: Texture2D,
 		finish: String, light: float, opacity: float) -> void:
 	var gradient := _gradient(finish).gradient
-	# Draw the diagonal bands in print coordinates, then map each clipped
-	# triangle onto its moving piece. Transparent crimp teeth stay transparent.
 	var triangles := Geometry2D.triangulate_polygon(uvs)
 	var bands := gradient.offsets
 	for i in range(0, triangles.size(), 3):
@@ -132,7 +123,6 @@ static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: P
 			var strip := PackedVector2Array([Vector2(lo+0.4,-1),Vector2(hi+0.4,-1),Vector2(hi-0.8,2),Vector2(lo-0.8,2)])
 			for clipped: PackedVector2Array in Geometry2D.intersect_polygons(tri, strip):
 				if clipped.size() < 3: continue
-				# A clipped band can collapse when the reward shrinks into its slot.
 				var vertices := mapping * clipped
 				var indices := Geometry2D.triangulate_polygon(vertices)
 				if indices.is_empty(): continue

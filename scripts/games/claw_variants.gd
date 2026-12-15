@@ -24,6 +24,7 @@ const WHEEL_SLOTS := 7
 const MIN_STOCK := 5
 const MAX_STOCK := 9
 
+
 static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, rng: RngStream) -> Array:
 	var capacity := rng.randi_range(MIN_STOCK, MAX_STOCK)
 	var featured := []
@@ -76,6 +77,7 @@ static func stock_cabinet(kind: String, run: RunState, library: ContentLibrary, 
 	Prizes.prepare(stock, library)
 	return stock
 
+
 static func spaced_cells(rng: RngStream, count: int, two_chutes: bool) -> Array:
 	var cells := []
 	for y in range(1,6):
@@ -97,6 +99,7 @@ static func spaced_cells(rng: RngStream, count: int, two_chutes: bool) -> Array:
 		chosen.append(cells.pop_at(best))
 	return chosen
 
+
 # The original seven-sector layout is also used to recover legacy orbit saves.
 static func orbit_layout(rng: RngStream, count: int = WHEEL_SLOTS) -> Array[Vector2]:
 	var ring_order := [0, 1, 2, 2, 1, 0, 2].slice(0,count)
@@ -109,12 +112,14 @@ static func orbit_layout(rng: RngStream, count: int = WHEEL_SLOTS) -> Array[Vect
 		result.append(Vector2(a, RING_RADII[rings[i]]))
 	return result
 
+
 static func nearest_ring(radius: float) -> float:
 	var nearest := RING_RADII[0]
 	for ring in RING_RADII:
 		if absf(ring-radius) < absf(nearest-radius):
 			nearest = ring
 	return nearest
+
 
 static func upgrade_orbit(m: Dictionary) -> void:
 	if m.get("variant","") != ORBIT or int(m.get("orbit_layout", 1)) >= TRACK_LAYOUT or m.phase != "idle":
@@ -134,20 +139,23 @@ static func upgrade_orbit(m: Dictionary) -> void:
 		p.radius = nearest_ring(p.radius)
 	m.orbit_layout = TRACK_LAYOUT
 
+
 static func angle(m: Dictionary, now: int) -> float:
 	return fposmod(now * 0.001 * WHEEL_SPEED + int(m.seed) % 360 * PI / 180.0, TAU)
+
 
 static func orbit_point(a: float, radius: float, old_bed: bool = false) -> Vector2:
 	var direction := Vector2.from_angle(a) * radius
 	return OLD_CENTER + direction * OLD_RADIUS if old_bed else CENTER + direction * RADIUS
 
-# A prize landing on the turntable seats in the nearest groove at its impact angle.
+
 static func landing_point(m: Dictionary, point: Vector2) -> Vector2:
 	if m.get("variant","") != ORBIT or int(m.get("orbit_layout",1)) < TRACK_LAYOUT:
 		return point
 	var local := (point - CENTER) / RADIUS
 	if local.length_squared() > 1.0: return point
 	return orbit_point(local.angle(), nearest_ring(local.length()))
+
 
 static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -> void:
 	point = landing_point(m,point)
@@ -161,7 +169,7 @@ static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -
 			parcel.orbit = local.angle() - angle(m,now)
 			parcel.radius = local.length()
 
-# Only the held prize stops rotating, at the instant the fingers reach it.
+
 static func posed_stock(m: Dictionary, now: int) -> Array:
 	if m.get("variant","") != ORBIT: return m.stock
 	var stock: Array = m.stock.duplicate(true)
@@ -176,31 +184,39 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 		p.y = point.y
 	return stock
 
+
 static func home(m: Dictionary) -> Vector2i:
 	return RIGHT if m.get("black_chute",false) else LEFT
 
 const ARRIVED := 0.82
 const RETURN_MS := 1650
 
+
 static func return_home(m: Dictionary) -> Vector2i:
 	return LEFT if int(m.get("released_gate",home(m).x)) == LEFT.x else RIGHT
+
 
 static func return_start(m: Dictionary) -> Vector2:
 	return Vector2(m.get("return_x",m.x),m.get("return_y",m.y))
 
+
 static func route(start: Vector2, progress: float, destination: Vector2i) -> Vector2:
 	return start.lerp(Vector2(destination),smoothstep(0,ARRIVED,progress))
+
 
 static func carry_slips(m: Dictionary) -> bool:
 	return int(m.held) >= 0 and int(m.carry_roll) >= mini(95,int(m.hold_chance)+int(m.carry_bonus))
 
+
 static func hour(run: RunState) -> int:
 	return floori(run.game_clock_minutes / 60.0)
+
 
 static func pocket_for_hour(machine_seed: int, slot: int) -> int:
 	var rng := RngStream.new()
 	rng.configure(RngStream.derive_seed(machine_seed,slot,"count_room_wheel"))
 	return rng.randi_range(0,35)
+
 
 static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 	if m.get("variant","") != COUNT: return
@@ -219,8 +235,6 @@ static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 		var progress := clampf((now-int(m.started))/maxf(1,int(m.due)-int(m.started)),0,1)
 		var release := float(m.slip_roll)/100.0 if carry_slips(m) else ARRIVED
 		if int(m.held) >= 0 and progress >= release:
-			# A prize already released finishes its own trajectory. The empty
-			# carriage will then park over the newly opened gate.
 			m.released_gate = previous.x
 		else:
 			var track := route(return_start(m),progress,previous)

@@ -4,7 +4,6 @@ extends RefCounted
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
 
-# Base contract for foundation gambling modules.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
@@ -61,41 +60,31 @@ func presentation_actions_for_kind(run: RunState, environment: Dictionary, kind:
 	return _presentation_value(kind, run, environment, read.bind(run, environment))
 
 
-# Stores the game definition used by this module.
 func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	definition = p_definition.duplicate(true)
 	library = p_library
 
 
-# Returns this game id.
 func get_id() -> String:
 	return str(definition.get("id", ""))
 
 
-# Returns the player-facing game name.
 func get_display_name() -> String:
 	return str(definition.get("display_name", get_id()))
 
 
-# Returns the game family used by item modifiers.
 func get_family() -> String:
 	return str(definition.get("family", ""))
 
 
-# Selects a generated fixture for the current host interaction without writing
-# that presentation choice into RunState. Hosts may temporarily override this
-# context while advancing another fixture in the background.
 func set_transient_state_key_context(state_key: String) -> void:
 	_transient_state_key_context = state_key.strip_edges()
 
 
-# Returns the host-selected fixture key used for the current read/action only.
 func transient_state_key_context() -> String:
 	return _transient_state_key_context
 
 
-# Distinguishes simple data-authored odds games from modules that own their
-# full subgame state and rules.
 func gameplay_model() -> String:
 	if bool(definition.get("full_simulation", false)):
 		return GAMEPLAY_MODEL_FULL_SIMULATION
@@ -103,25 +92,14 @@ func gameplay_model() -> String:
 	return GAMEPLAY_MODEL_FULL_SIMULATION if model == GAMEPLAY_MODEL_FULL_SIMULATION else GAMEPLAY_MODEL_GENERIC_ODDS
 
 
-# Convenience predicate for hosts choosing between generic odds and a complete
-# module-owned surface/state lifecycle.
-func is_full_simulation() -> bool:
-	return gameplay_model() == GAMEPLAY_MODEL_FULL_SIMULATION
-
-
-# Optional closed authority provider for modules whose live actions require a
-# Foundation-owned sealed transaction host. Generic modules return no provider.
 func sealed_action_authority_script() -> Script:
 	return null
 
 
-# Module-owned vocabulary for the optional sealed authority provider. The live
-# host consumes generic field names and never infers game identity from methods.
 func sealed_action_authority_contract() -> Dictionary:
 	return {}
 
 
-# Creates the entry message shown when a player enters the game.
 func enter(_run_state: RunState, environment: Dictionary) -> Dictionary:
 	return {
 		"ok": true,
@@ -132,7 +110,6 @@ func enter(_run_state: RunState, environment: Dictionary) -> Dictionary:
 	}
 
 
-# Returns legal actions from the game definition.
 func legal_actions(run_state: RunState, environment: Dictionary) -> Array:
 	var result := _copy_array(definition.get("legal_actions", []))
 	if run_state != null:
@@ -140,7 +117,6 @@ func legal_actions(run_state: RunState, environment: Dictionary) -> Array:
 	return result
 
 
-# Returns cheat actions from the game definition.
 func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 	if run_state != null and run_state.challenge_cheat_actions_disabled():
 		return []
@@ -170,7 +146,6 @@ func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 	return result
 
 
-# Packages all actions and stake bounds for the UI.
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}
 	var base_stake_ceiling := stake_ceiling_for_game(environment, get_id(), run_state.wager_capacity_for_game(get_id(), environment))
@@ -191,7 +166,6 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 }
 
 
-# Returns the room stake floor, optionally overridden per game id.
 static func stake_floor_for_game(environment: Dictionary, game_id: String, fallback_floor: int = 1) -> int:
 	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}
 	var floor := int(economic_profile.get("stake_floor", fallback_floor))
@@ -202,7 +176,6 @@ static func stake_floor_for_game(environment: Dictionary, game_id: String, fallb
 	return maxi(0, floor)
 
 
-# Returns the room stake ceiling, optionally overridden per game id.
 static func stake_ceiling_for_game(environment: Dictionary, game_id: String, fallback_ceiling: int = 1) -> int:
 	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}
 	var ceiling := int(economic_profile.get("stake_ceiling", fallback_ceiling))
@@ -213,56 +186,34 @@ static func stake_ceiling_for_game(environment: Dictionary, game_id: String, fal
 	return maxi(0, ceiling)
 
 
-# Optional game-specific surface presentation. Returned data is display/input
-# state only; simulation changes still happen through resolve/apply_result.
 func surface_state(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
 	return {}
 
 
-# Optional complete action-boundary patch for an embedded surface. Unlike a
-# result-carried patch, this is derived after the sealed candidate has published
-# and therefore does not enlarge replay receipts with presentation-only state.
 func embedded_action_view_patch(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
 	return {}
 
 
-# Most embedded game actions refresh their complete presentation before the
-# input callback returns. Solver-heavy modules may opt into the same next-frame
-# presentation handoff used by autoplay after their authoritative result and
-# post-action interrupt boundaries have completed synchronously.
 func defers_embedded_action_presentation_refresh(_run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
 
-# Solver-heavy modules may provide a small exact rollback token for mutations
-# they make before the host's atomic environment-turn boundary. An empty token
-# keeps the conservative whole-run snapshot used by every other game.
 func host_action_rollback_snapshot(_action_id: String, _run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
 
 
-# Restores a module-provided rollback capsule after the host rejects publication.
-# Returning false asks the host to use its conservative whole-run fallback.
 func restore_host_action_rollback(_snapshot: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
 
-# Exposes sparse, action-boundary tutorial facts without teaching the UI any
-# game-specific state schema.
 func coach_state(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
 	return {}
 
 
-# Reports whether a wager that already started still needs player/automatic
-# actions before its outcome is final. Venue closing may block a new wager, but
-# must never strand one of these in-progress activities.
 func wager_activity_incomplete(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
 	return false
 
 
-# Optional game-owned renderer for the active surface. The shared UI canvas
-# passes itself in only as a draw/hit host; game-specific scene composition must
-# stay in the concrete game module.
 func uses_room_focus() -> bool:
 	return false
 
@@ -271,7 +222,6 @@ func draw_surface(_surface_canvas, _surface_state: Dictionary, _render_context: 
 	return false
 
 
-# Named cabinet choices available on the practice cartridge.
 func practice_variants() -> Dictionary:
 	return {}
 
@@ -283,274 +233,178 @@ func configured_variation_id(environment: Dictionary) -> String:
 	return str(settings.get("variation_id", "")).strip_edges() if settings is Dictionary else ""
 
 
-# Optional game-specific state generated with an environment before the UI sees
-# it. This lets involved games own machine/table state without mutating on
-# selection or entry.
 func generate_environment_state(_run_state: RunState, _environment: Dictionary, _rng: RngStream) -> Dictionary:
 	return {}
 
 
-# Commits effects that belong to canonical environment generation rather than
-# to a UI read. RunGenerator invokes this only after it creates and stores a
-# new game state; previews operate on their cloned RunState.
 func environment_state_generated(_run_state: RunState, _environment: Dictionary, _generated_state: Dictionary) -> void:
 	pass
 
 
-# Optional translation layer for visible game-surface clicks. Modules can
-# update UI-local state or nominate an existing legal/cheat action to resolve.
 func surface_action_command(_surface_action: String, _index: int, _confirm_requested: bool, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"handled": false}
 
 
-# Button-native surfaces can opt out of cloning the complete retained UI
-# session before every click. Their action and direct-resolve paths must consume
-# only the declared keys plus the host-owned selected action/stake scalars.
 func surface_action_uses_lightweight_ui_state(_surface_action: String) -> bool:
 	return false
 
 
-# Declares the retained UI keys required by lightweight surface action commands.
 func surface_action_ui_state_keys() -> Array:
 	return []
 
 
-# Commits UI-local interaction state only when a surface is being dismissed.
-# This preserves the non-mutating click contract while allowing physical
-# partially opened objects to survive travel, closure, inventory, and save UI.
 func checkpoint_surface_ui_state(_ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> void:
 	pass
 
 
-# Autosaves and actual surface dismissal are different lifecycle boundaries.
-# Most modules use the same checkpoint for both; continuous simulations may
-# defer a save until they have produced a natural settled snapshot.
 func checkpoint_surface_ui_state_for_save(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> void:
 	checkpoint_surface_ui_state(ui_state, run_state, environment)
 
 
-# Modules whose save checkpoint is entirely backed by durable/runtime state can
-# skip construction of the retained surface UI snapshot. That snapshot may hold
-# a complete card shoe, roulette undo history, or dense physical-machine view.
 func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
 	return true
 
 
-# A module may restore a small durable in-progress surface after Continue or
-# after leaving and re-entering its room. The default keeps existing games' UI
-# lifecycle unchanged.
 func restored_surface_ui_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
 
 
-# Reports whether the module has reached a durable state safe for Foundation's
-# normal save path; continuous simulations can hold this false while settling.
 func foundation_save_ready(_run_state: RunState, _environment: Dictionary) -> bool:
 	return true
 
 
-# Selects the bounded multi-frame exit-settlement protocol instead of immediate
-# checkpointing for a dense continuous simulation.
 func requires_chunked_exit_settle(_run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
 
-# Starts module-owned chunked settlement and returns progress metadata for the
-# host. The default is already complete.
 func begin_chunked_exit_settle(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"started": false, "done": true}
 
 
-# Advances at most tick_budget settlement steps and reports completion/progress.
 func advance_chunked_exit_settle(_run_state: RunState, _environment: Dictionary, _tick_budget: int = 8) -> Dictionary:
 	return {"done": true, "ticks": 0}
 
 
-# Publishes the final durable checkpoint after chunked settlement completes.
 func finalize_chunked_exit_settle(_run_state: RunState, _environment: Dictionary) -> void:
 	pass
 
 
-# Cancels transient work when the host abandons a chunked exit during a broader
-# lifecycle reset (load, main menu, test-room replacement, or scene teardown).
-# Modules must not publish additional durable state from this callback.
 func cancel_chunked_exit_settle() -> void:
 	pass
 
 
-# Optional pointer-capture path for drag-native surfaces. Positions are in the
-# shared board design space and phases are begin, move, or end.
 func surface_pointer_command(_surface_action: String, _index: int, _phase: String, _board_position: Vector2, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"handled": false}
 
 
-# Drag-heavy surfaces can opt out of rebuilding time/status/talk UI state for
-# every pointer sample. Their pointer handler must only consume UI-local keys.
 func surface_pointer_uses_lightweight_ui_state(_surface_action: String) -> bool:
 	return false
 
 
-# Optional per-frame game-surface automation hook. The foundation UI provides
-# only UI-local state, the current environment, and a surface snapshot; modules
-# decide whether to request a resolved action.
 func surface_uses_auto_tick() -> bool:
 	return false
 
 
-# Optional allocation-free guard for surfaces whose automatic action loop is
-# normally dormant. FoundationMain calls this before constructing timestamps,
-# stake data, or a tick snapshot. Returning false must mean that no automatic
-# command can become due until a player command changes the retained UI state.
 func surface_auto_tick_may_be_active(_retained_ui_state: Dictionary) -> bool:
 	return true
 
 
-# Exact due predicate for automatic surface commands. It is evaluated without
-# making animation liveness depend on pointer input.
 func surface_needs_auto_tick(_ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
 
-# Declares the retained UI keys required by the automatic surface due predicate
-# and command when lightweight state is enabled.
 func surface_auto_tick_state_keys() -> Array:
 	return []
 
 
-# Automation normally receives the complete surface UI state at the action
-# boundary. Modules whose command and resolution paths consume only the
-# lightweight tick keys can opt out of that deep copy.
 func surface_auto_action_uses_lightweight_ui_state() -> bool:
 	return false
 
 
-# Realtime simulations that consume only a few UI-local fields can opt out of
-# duplicating the complete retained surface session on every fixed tick.
 func surface_realtime_uses_lightweight_ui_state() -> bool:
 	return false
 
 
-# Declares the retained UI keys required to build a lightweight realtime patch.
 func surface_realtime_ui_state_keys() -> Array:
 	return []
 
 
-# Modules whose realtime patch cannot change bankroll, pressure, intoxication,
-# selection, or accessibility host state may retain those existing surface
-# fields until the next normal action/refresh boundary.
 func surface_realtime_patch_preserves_host_state() -> bool:
 	return false
 
 
-# Foreground games can suspend background machine/runtime ticks while a player
-# decision is unresolved. The default is intentionally a zero-allocation false;
-# modules that need the gate can inspect their authoritative retained state
-# directly instead of asking FoundationMain to construct a complete surface.
 func foreground_blocks_environment_runtime(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
 	return false
 
 
-# Indicates whether a still-playing foreground presentation also suspends that
-# fixture's background runtime to prevent double advancement.
 func foreground_blocks_environment_runtime_during_surface_presentation() -> bool:
 	return false
 
 
-# Returns one host-normalized automatic command when due; it does not apply the
-# result itself.
 func surface_auto_action_command(_ui_state: Dictionary, _run_state: RunState, _environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
 	return {"handled": false}
 
 
-# Optional hook for stopping repeating surface actions before the shared UI opens
-# a blocking decision popup such as an all-in wager confirmation.
 func surface_pause_repeating_action_for_confirmation(_ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"handled": false}
 
 
-# Optional environment-level runtime state. Games use this for persistent
-# machine/table activity that should continue while the detailed surface is
-# closed, such as an autoplaying slot cabinet.
 func environment_runtime_enabled() -> bool:
 	return false
 
 
-# Returns the player-safe current background-runtime projection for this fixture.
 func environment_runtime_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
 
 
-# Cheap exact predicate used by the scheduler at or after the declared due time.
 func environment_runtime_needs_tick(_run_state: RunState, _environment: Dictionary, _now_msec: int) -> bool:
 	return false
 
 
-# Returns the next monotonic simulation timestamp this fixture needs. A
-# negative value means inactive. Modules with background runtime should
-# override this so the host does not poll every fixture every frame.
 func environment_runtime_next_due_msec(run_state: RunState, environment: Dictionary, now_msec: int) -> int:
 	return now_msec if environment_runtime_needs_tick(run_state, environment, now_msec) else -1
 
 
-# Advances one background-runtime boundary and returns a host-normalized patch or
-# action request; modules must not perform unrelated RunState work here.
 func environment_runtime_tick(_run_state: RunState, _environment: Dictionary, _rng: RngStream, _now_msec: int) -> Dictionary:
 	return {"handled": false}
 
 
-# Optional game-authored presentation payload for the room sprite/object.
-# Foundation UI merges this with the data definition and runtime state.
 func environment_object_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
 
 
-# Optional game-authored room objects, such as a cashier or attendant attached
-# to a specific machine. Foundation UI renders and activates these generically.
 func environment_interactable_objects(_run_state: RunState, _environment: Dictionary) -> Array:
 	return []
 
 
-# Causal room publication calls this before discovering read-only hooks. A
-# module with visit/time-driven physical occupants must commit its own state
-# and matching membership here; ordinary modules have nothing to prepare.
 func prepare_environment_presentation_boundary(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"ok": true, "changed": false, "errors": []}
 
 
-# Optional action resolver for game-authored room objects.
 func environment_action_command(_hook_id: String, _action_id: String, _run_state: RunState, _environment: Dictionary, _rng: RngStream) -> Dictionary:
 	return {"handled": false}
 
 
-# Optional action resolver for active inventory items used against the current
-# game surface or environment.
 func active_item_command(_item_id: String, _run_state: RunState, _environment: Dictionary, _rng: RngStream) -> Dictionary:
 	return {"handled": false}
 
 
-# Optional resolve entry point that receives UI-local surface context. The
-# default preserves the existing foundation GameModule behavior.
 func resolve_with_context(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, _ui_state: Dictionary = {}) -> Dictionary:
 	if action_id.begins_with("crew_play:"):
 		return run_state.crew_play_activate(action_id.trim_prefix("crew_play:"), get_id(), environment)
 	return resolve(action_id, stake, run_state, environment, rng)
 
 
-# Returns the bankroll at risk for a selected action before the result is known.
-# Concrete games can override this when free plays or fixed-price tickets apply.
 func wager_cost_for_context(action_id: String, stake: int, _run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> int:
 	if action_id.begins_with("crew_play:"):
 		return 0
 	return maxi(0, stake)
 
 
-# Returns cash guaranteed to be credited back even in the action's worst
-# possible bankroll outcome. Games can override this for refund effects.
 func minimum_wager_return_for_context(_action_id: String, _stake: int, _wager_cost: int, _run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> int:
 	return 0
 
 
-# Returns the shared result-delta shape used by foundation modules.
 static func empty_result_deltas() -> Dictionary:
 	return {
 		"bankroll_delta": 0,
@@ -583,8 +437,6 @@ static func empty_result_deltas() -> Dictionary:
 	}
 
 
-# Builds the shared game-surface state shape. Concrete modules can still add
-# any renderer-specific fields; these keys are the reusable host contract.
 static func surface_spec(payload: Dictionary = {}) -> Dictionary:
 	var spec := payload.duplicate(true)
 	spec["surface_renderer"] = str(spec.get("surface_renderer", spec.get("renderer", "result")))
@@ -597,8 +449,6 @@ static func surface_spec(payload: Dictionary = {}) -> Dictionary:
 	spec["surface_realtime_state_refresh"] = bool(spec.get("surface_realtime_state_refresh", false))
 	spec["surface_embeds_outcomes"] = bool(spec.get("surface_embeds_outcomes", false))
 	spec["surface_suppresses_game_result_burst"] = bool(spec.get("surface_suppresses_game_result_burst", false))
-	# The full payload copy above already owns every nested container. Reusing
-	# those owned values avoids copying the largest renderer fields a second time.
 	spec["surface_action_bindings"] = _owned_dict(spec.get("surface_action_bindings", {}))
 	spec["native_selected_surface_actions"] = _owned_array(spec.get("native_selected_surface_actions", []))
 	spec["surface_animation_channels"] = _normalize_surface_animation_channels(spec.get("surface_animation_channels", []), true)
@@ -610,8 +460,6 @@ static func surface_spec(payload: Dictionary = {}) -> Dictionary:
 	return spec
 
 
-# Declares one reusable animation channel for GameSurfaceCanvas. The module owns
-# the ids and timing; the canvas only tracks elapsed time.
 static func surface_animation_channel(channel_id: String, active_id: String = "", duration_msec: int = 0, started_msec: int = 0, payload: Dictionary = {}) -> Dictionary:
 	var channel := payload.duplicate(true)
 	channel["id"] = channel_id
@@ -627,8 +475,6 @@ static func surface_animation_channel(channel_id: String, active_id: String = ""
 	return channel
 
 
-# Normalizes the semantic audio profile, deterministic selection seed, action
-# cues, and state-sync values consumed by SfxPlayer.
 static func surface_audio_spec(payload: Dictionary = {}) -> Dictionary:
 	var spec := payload.duplicate(true)
 	spec["profile_id"] = str(spec.get("profile_id", "default"))
@@ -638,16 +484,13 @@ static func surface_audio_spec(payload: Dictionary = {}) -> Dictionary:
 	return spec
 
 
-# Returns and, when requested, starts the shared between-round timer stored in
-# the mutable table dictionary.
 static func table_round_timer_status(table: Dictionary, now_msec: int, label: String = "Next round", duration_msec: int = TABLE_ROUND_START_DELAY_MSEC, auto_start: bool = true) -> Dictionary:
 	return _table_round_timer_status_impl(table, now_msec, label, duration_msec, auto_start, true)
 
 
-# Read-only timer projection; unlike table_round_timer_status, it never writes a
-# missing start timestamp into the table.
-static func table_round_timer_status_peek(table: Dictionary, now_msec: int, label: String = "Next round", duration_msec: int = TABLE_ROUND_START_DELAY_MSEC, auto_start: bool = true) -> Dictionary:
-	return _table_round_timer_status_impl(table, now_msec, label, duration_msec, auto_start, false)
+# Read the timer without advancing it.
+static func table_round_timer_status_peek(table: Dictionary, now_msec: int, label: String = "Next round", duration_msec: int = TABLE_ROUND_START_DELAY_MSEC) -> Dictionary:
+	return _table_round_timer_status_impl(table, now_msec, label, duration_msec, true, false)
 
 
 static func _table_round_timer_status_impl(table: Dictionary, now_msec: int, label: String, duration_msec: int, auto_start: bool, mutate_start: bool) -> Dictionary:
@@ -672,7 +515,6 @@ static func _table_round_timer_status_impl(table: Dictionary, now_msec: int, lab
 	}
 
 
-# Clears the shared timer or restarts it from an explicit monotonic timestamp.
 static func reset_table_round_timer(table: Dictionary, now_msec: int = 0) -> void:
 	if now_msec > 0:
 		table["table_round_timer_started_msec"] = now_msec
@@ -680,8 +522,6 @@ static func reset_table_round_timer(table: Dictionary, now_msec: int = 0) -> voi
 		table["table_round_timer_started_msec"] = 0
 
 
-# Selects the host-provided presentation clock when available, otherwise the
-# deterministic RunState simulation clock; it never returns zero.
 static func deterministic_time_msec(run_state: RunState, ui_state: Dictionary = {}) -> int:
 	if ui_state.has("surface_time_msec"):
 		return maxi(1, int(ui_state.get("surface_time_msec", 0)))
@@ -694,7 +534,6 @@ static func _is_skill_action_kind(action_kind: String) -> bool:
 	return action_kind == "cheat" or action_kind == "risky" or action_kind == "advantage"
 
 
-# Normalizes UI-local command responses from surface click handlers.
 static func surface_command(payload: Dictionary = {}, zero_copy_transient: bool = false) -> Dictionary:
 	var command := payload.duplicate(not zero_copy_transient)
 	command["handled"] = bool(command.get("handled", true))
@@ -714,8 +553,8 @@ static func surface_command(payload: Dictionary = {}, zero_copy_transient: bool 
 		command["stake_multiplier"] = int(command.get("stake_multiplier", 1))
 	command["message"] = str(command.get("message", ""))
 	return command
-# Orders and clamps timing windows so perfect is contained by good, which is
-# contained by close.
+
+
 static func normalize_skill_timing_windows(perfect_msec: int, good_msec: int, close_msec: int, min_perfect_msec: int = 1) -> Dictionary:
 	var perfect := maxi(maxi(1, min_perfect_msec), perfect_msec)
 	var good := maxi(perfect, good_msec)
@@ -727,8 +566,6 @@ static func normalize_skill_timing_windows(perfect_msec: int, good_msec: int, cl
 	}
 
 
-# Grades an absolute timing distance against normalized windows and returns the
-# shared grade, accuracy, distance, and effective windows.
 static func skill_timing_grade_from_distance(distance_msec: int, perfect_msec: int, good_msec: int, close_msec: int, min_perfect_msec: int = 1) -> Dictionary:
 	var windows := normalize_skill_timing_windows(perfect_msec, good_msec, close_msec, min_perfect_msec)
 	var distance := maxi(0, distance_msec)
@@ -753,28 +590,19 @@ static func skill_timing_grade_from_distance(distance_msec: int, perfect_msec: i
 	}
 
 
-# True for grades that apply the attempted advantage rather than a complete miss.
 static func skill_grade_applies(grade: String) -> bool:
 	return grade == "perfect" or grade == "good" or grade == "partial"
 
 
-# Builds the stable shared outcome key for a game-specific skill prefix/grade.
 static func skill_outcome_for_grade(prefix: String, grade: String, fallback_grade: String = "miss") -> String:
 	var resolved_grade := grade if not grade.is_empty() else fallback_grade
 	return "%s_%s" % [prefix, resolved_grade]
 
 
-# Builds a normalized ActionResult dictionary from module payload data.
 static func build_action_result(payload: Dictionary = {}) -> Dictionary:
 	return _build_action_result(payload, false)
 
 
-# Builds a normalized ActionResult while taking ownership of the payload's
-# delta containers. Use this only for fresh, action-local payloads that are not
-# retained by their producer. The public result shape and alias boundaries are
-# identical to build_action_result. Legacy aliases or unknown delta keys fall
-# back to the copying builder; only canonical single-owner deltas take the fast
-# path.
 static func build_owned_action_result(payload: Dictionary = {}) -> Dictionary:
 	var deltas_value: Variant = payload.get("deltas", {})
 	if typeof(deltas_value) != TYPE_DICTIONARY or not _has_only_canonical_result_delta_keys(deltas_value as Dictionary):
@@ -782,11 +610,8 @@ static func build_owned_action_result(payload: Dictionary = {}) -> Dictionary:
 	return _build_action_result(payload, true)
 
 
-# Fast path for trusted action-local payloads already known to contain only the
-# canonical result-delta vocabulary.
 static func build_canonical_owned_action_result(payload: Dictionary = {}) -> Dictionary:
-	# Hot paths that construct only canonical delta keys can transfer ownership
-	# directly. The normal public builder remains fail-safe for untrusted shapes.
+	# Only transfer action-local canonical deltas.
 	return _build_action_result(payload, true)
 
 
@@ -826,9 +651,6 @@ static func _build_action_result(payload: Dictionary, take_delta_ownership: bool
 	return normalize_skill_cheat_contract(result, payload, take_delta_ownership)
 
 
-# Adds the cross-game skill-cheat contract to cheat/risky/advantage results.
-# Game-specific modules still own their rules; this keeps shared systems from
-# chasing blackjack_*, slot_*, roulette_*, etc. variants for the same facts.
 static func normalize_skill_cheat_contract(result: Dictionary, payload: Dictionary = {}, take_delta_ownership: bool = false) -> Dictionary:
 	var action_kind := str(result.get("action_kind", ""))
 	if not _is_skill_action_kind(action_kind):
@@ -930,8 +752,8 @@ static func normalize_skill_cheat_contract(result: Dictionary, payload: Dictiona
 	deltas["story_log"] = normalized_story
 	result["deltas"] = deltas
 	return result
-# Copies patrons and marks the TalkDock-focused patron as visibly speaking and
-# watching without mutating the module's stored patron array.
+
+
 static func patrons_with_talk_focus(patrons: Array, focused_speaker_value: Variant) -> Array:
 	var focused_speaker := _copy_dict(focused_speaker_value)
 	if focused_speaker.is_empty() or str(focused_speaker.get("role", "")) != "patron":
@@ -956,24 +778,12 @@ static func patrons_with_talk_focus(patrons: Array, focused_speaker_value: Varia
 	return result
 
 
-# Returns the player-facing wager currency for this game/context; Grand Casino
-# chip games use chips and all other contexts use cash.
 static func presentation_currency_for_game(run_state: RunState, game_id: String, environment: Dictionary = {}) -> String:
 	if run_state != null and run_state.grand_casino_game_uses_chips(game_id, environment):
 		return "chips"
 	return "cash"
 
 
-# Compatibility entry point for callers that only own a transient result. New
-# action settlement uses finalize_routed_settlement() so the durable embedded
-# surface receives the same structured currency record.
-static func finalize_routed_player_message(result: Dictionary, deltas: Dictionary) -> void:
-	finalize_routed_settlement(null, result, deltas)
-
-
-# Establishes one post-routing settlement authority for transient and persisted
-# presentation. Zero-net results are intentional records too: a push still has
-# a routed account and must not fall back to pre-routing Bankroll/CASH copy.
 static func finalize_routed_settlement(run_state: RunState, result: Dictionary, deltas: Dictionary, sync_persisted: bool = true) -> void:
 	var applied := applied_currency_settlement(result)
 	var cash_delta := int(applied.get("cash_delta", deltas.get("bankroll_delta", 0)))
@@ -1089,7 +899,6 @@ static func _merge_routed_settlement_messages(result: Dictionary, deltas: Dictio
 
 
 static func _replace_cash_amounts_with_chips(message: String) -> String:
-	# Hand-rolled scan for "$[+-]digits[,digits]": the Web release template is built without the RegEx module.
 	var result := ""
 	var index := 0
 	while index < message.length():
@@ -1111,8 +920,7 @@ static func _replace_cash_amounts_with_chips(message: String) -> String:
 	return result
 
 
-# A measured zero differs from missing legacy history. Never infer this witness
-# from a wallet observed after a later action or after Continue.
+# A recorded zero differs from a missing value.
 static func applied_currency_settlement(value: Dictionary) -> Dictionary:
 	var raw: Variant = value.get("applied_currency_settlement", null)
 	if typeof(raw) != TYPE_DICTIONARY:
@@ -1131,8 +939,7 @@ static func applied_currency_settlement(value: Dictionary) -> Dictionary:
 
 
 static func _record_blackjack_penalty_applied_currency(run_state: RunState, result: Dictionary, deltas: Dictionary, cash_before: int, chips_before: int) -> void:
-	# The original debit already ran. Preserve its nominal instructions and
-	# confiscation metadata; the receipt records the observed wallet difference.
+	# The stake has already been debited.
 	var applied := {
 		"schema": APPLIED_CURRENCY_SETTLEMENT_SCHEMA, "currency": "chips",
 		"delta": run_state.grand_casino_chips - chips_before,
@@ -1242,13 +1049,10 @@ static func _routed_settlement_state_key(environment: Dictionary, states: Dictio
 	return candidates[0] if candidates.size() == 1 else ""
 
 
-# Applies structured module changes through RunState.
 static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream = null, trusted_result_fingerprint: String = "") -> Dictionary:
 	if run_state == null:
 		return IoResultScript.failed(ERR_INVALID_PARAMETER, "missing_run_state", "Run state is required to apply a game result.")
-	# Reject before receipt consumption, currency routing, or any other mutation.
-	# Explicit terminal settlements are the only results allowed to finalize an
-	# already-ended run.
+	# Reject invalid input before consuming the receipt.
 	if bool(result.get(KeysScript.OK, false)) and run_state.is_terminal() and not bool(result.get("terminal_settlement", false)):
 		return IoResultScript.failed(FAILED, "terminal_state_rejected", "A non-terminal result cannot be applied after the run has ended.")
 	if not bool(result.get(KeysScript.OK, false)):
@@ -1451,12 +1255,6 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 	return IoResultScript.ok({"result": result})
 
 
-# Resolves one action with data-driven odds and item modifiers.
-#
-# `payout_mult` is the gross casino payout, including the returned wager. A
-# 2x payout therefore nets +1 stake on a win and -1 stake on a loss. This keeps
-# the generic game contract aligned with slot and pull-tab modules, where the
-# wager is always paid before any winnings are awarded.
 func resolve(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	var action := _action(action_id)
 	if action.is_empty():
@@ -1548,7 +1346,6 @@ func resolve(action_id: String, stake: int, run_state: RunState, environment: Di
 	return result
 
 
-# Returns a no-op result when an action cannot run.
 func _empty_result(action_id: String, stake: int, environment: Dictionary, text: String) -> Dictionary:
 	return build_action_result({
 		"ok": false,
@@ -1564,7 +1361,6 @@ func _empty_result(action_id: String, stake: int, environment: Dictionary, text:
 	})
 
 
-# Finds an action definition across legal and cheat actions.
 func _action(action_id: String) -> Dictionary:
 	for action in definition.get("legal_actions", []):
 		if action.get("id", "") == action_id:
@@ -1575,7 +1371,6 @@ func _action(action_id: String) -> Dictionary:
 	return {}
 
 
-# Checks whether an action is a cheat or advantage action.
 func _is_cheat_action(action_id: String) -> bool:
 	for action in definition.get("cheat_actions", []):
 		if action.get("id", "") == action_id:
@@ -1583,7 +1378,6 @@ func _is_cheat_action(action_id: String) -> bool:
 	return false
 
 
-# Sums matching item bonuses for this game context.
 func _item_bonus(key: String, run_state: RunState, is_cheat: bool) -> int:
 	if run_state == null or library == null:
 		return 0
@@ -1610,7 +1404,6 @@ func _item_bonus(key: String, run_state: RunState, is_cheat: bool) -> int:
 	return total
 
 
-# Returns UI-ready item badges for skill-cheat modifiers on the current game.
 func skill_item_modifier_badges(run_state: RunState, effect_keys: Array) -> Array:
 	if run_state == null or library == null:
 		return []
@@ -1671,7 +1464,6 @@ func _numeric_item_modifier_value(value: Variant) -> int:
 	return 0
 
 
-# Builds the player-facing result message.
 func _result_message(action: Dictionary, won: bool, bankroll_delta: int, suspicion_delta: int, security_summary: String = "") -> String:
 	var outcome := "won" if won else "lost"
 	var suspicion_text := "" if suspicion_delta <= 0 else " Suspicion pressure rises."
@@ -1685,7 +1477,6 @@ func _result_message(action: Dictionary, won: bool, bankroll_delta: int, suspici
 	]
 
 
-# Returns an item id from the foundation string form or a future-safe dictionary.
 func _inventory_item_id(entry: Variant) -> String:
 	if typeof(entry) == TYPE_DICTIONARY:
 		return str((entry as Dictionary).get("id", ""))
@@ -1712,7 +1503,6 @@ func _fallback_state(run_state: RunState, environment: Dictionary) -> Dictionary
 	return generate_environment_state(run_state, environment, rng)
 
 
-# Returns the stored game state for read-only, per-frame checks.
 func _peek_table_state(environment: Dictionary) -> Dictionary:
 	var states: Variant = environment.get("game_states", {})
 	if typeof(states) != TYPE_DICTIONARY:
@@ -1723,12 +1513,10 @@ func _peek_table_state(environment: Dictionary) -> Dictionary:
 	return table as Dictionary
 
 
-# Safely duplicates array content.
 static func _copy_array(value: Variant) -> Array:
 	return JsonCoerceScript._copy_array(value)
 
 
-# Safely duplicates dictionary content.
 static func _copy_dict(value: Variant) -> Dictionary:
 	return JsonCoerceScript._copy_dict(value)
 
@@ -1918,7 +1706,6 @@ static func _default_skill_accuracy(skill_grade: String, action_kind: String, wo
 	return 50
 
 
-# Normalizes legacy or partial result-delta dictionaries into the shared shape.
 static func _normalize_result_deltas(value: Variant, take_ownership: bool = false) -> Dictionary:
 	var source := _owned_dict(value) if take_ownership else _copy_dict(value)
 	if source.has("bankroll") and not source.has("bankroll_delta"):
@@ -1983,40 +1770,49 @@ static func _has_only_canonical_result_delta_keys(deltas: Dictionary) -> bool:
 	return true
 
 
-# Read-only presentation policy. The shell coordinates these contracts without
-# interpreting any game's private receipt, selector or tutorial state.
 func restored_surface_stake(_ui_state: Dictionary) -> int:
 	return 0
+
 
 func environment_hook_is_recovery(_hook_id: String, _action_id: String) -> bool:
 	return false
 
+
 func environment_coach_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
+
 
 func uses_round_net_feedback() -> bool:
 	return false
 
+
 func round_net_feedback_delta(_result: Dictionary) -> Variant:
 	return null
+
 
 func round_net_feedback_lead(_result: Dictionary) -> String:
 	return ""
 
+
 func story_is_unwagered_observation(_entry: Dictionary) -> bool:
 	return false
+
 
 func story_is_unmeasured_penalty(_entry: Dictionary) -> bool:
 	return false
 
+
 func story_feedback_keys() -> Array:
 	return []
+
 
 func unmeasured_penalty_message(_entry: Dictionary, _nominal: int) -> String:
 	return ""
 
+
 func settled_round_message() -> String:
 	return ""
+
 
 func terminal_checkpoint_uses_web_phases(_environment: Dictionary) -> bool:
 	return false

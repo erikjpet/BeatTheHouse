@@ -1,15 +1,4 @@
-"""Generate the Beat the House logo from the game's actual art assets.
-
-The emblem is a symmetrical, mirrored row of real game-icon tiles from
-assets/art/games (cards - dice - roulette - dice - cards), scaled with
-nearest-neighbour so the pixel art stays crisp, finished with a soft neon
-glow, over the smooth neon "BEAT THE HOUSE" wordmark. No tagline.
-
-Outputs to builds/itch/images/:
-  logo_mark.png   1024x1024  transparent - roulette mark (icon/avatar)
-  logo_full.png   transparent - symmetrical emblem + wordmark
-  cover.png        630x500   itch cover (logo on the dark scene bg)
-"""
+"""Render the logo mark, wordmark and itch cover under builds/itch/images."""
 
 from pathlib import Path
 import random

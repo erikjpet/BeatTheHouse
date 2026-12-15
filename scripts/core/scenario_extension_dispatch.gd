@@ -1,9 +1,6 @@
 class_name ScenarioExtensionDispatch
 extends RefCounted
 
-# Allowlists scenario extension adapters and dispatches authenticated command
-# and render preparation without granting extensions direct host authority.
-
 const BASE_EXTENSION_ID := "semantic_v1"
 const HANDLER_ROOT := "res://scripts/core/scenario_handlers"
 const RENDERER_ROOT := "res://scripts/ui/scenario_renderers"
@@ -64,6 +61,8 @@ static func prepare_render(definition: Dictionary, environment: Dictionary, proj
 		return {"schema_version": 1, "ok": false, "errors": contract_errors, "visual_objects": [], "interaction_overlays": []}
 	response["renderer_id"] = extension_id
 	return response
+
+
 static func _validate_extension(path: String, extension_id: String, method_name: String, kind: String) -> Array:
 	var loaded := _load_extension(path, extension_id, method_name, kind)
 	return _array(loaded.get("errors", [])) if not bool(loaded.get("ok", false)) else []
@@ -72,9 +71,6 @@ static func _validate_extension(path: String, extension_id: String, method_name:
 static func _load_extension(path: String, extension_id: String, method_name: String, kind: String) -> Dictionary:
 	if not ALLOWED_EXTENSION_IDS.has(extension_id):
 		return {"ok": false, "errors": ["scenario %s extension %s is outside the fixed extension allowlist." % [kind, extension_id]]}
-	# Exported GDScript resources are remapped to compiled .gdc payloads. A raw
-	# filesystem existence check therefore rejects valid release-package scripts;
-	# ResourceLoader is the authoritative path resolver in editor and export.
 	if extension_id.is_empty() or not ResourceLoader.exists(path, "Script"):
 		return {"ok": false, "errors": ["scenario %s extension %s is missing at %s." % [kind, extension_id, path]]}
 	var resource := ResourceLoader.load(path, "Script", ResourceLoader.CACHE_MODE_REUSE)

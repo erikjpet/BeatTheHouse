@@ -1,8 +1,6 @@
 class_name JackpotRidgeVariation
 extends RefCounted
 
-# Cabinet-specific Jackpot Ridge logic for stroke cycles, goals, multipliers,
-# tolerance bands, feature events, and award settlement.
 
 
 static func initial_state(config: Dictionary, rng: RngStream, lane_count: int, cell_count: int) -> Dictionary:
@@ -152,12 +150,7 @@ static func apply_physical_events(state: Dictionary, physics_events: Array, conf
 	state["ridge_goal_progress"] = ridge_progress
 	var ridge_triggered := ridge_runs_triggered > 0
 	if ridge_triggered:
-		# Anchor bonus lifetime to the physical cycle that completed the three
-		# banks. A stale consumer serial must not make the next boundary consume
-		# several cycles (or clear the new run immediately).
-		# The cycle containing the third bank is the trigger cycle, not one of the
-		# three promised full-speed cycles. Anchor consumption at the following
-		# boundary so cycles N+1, N+2, and N+3 all run at the bonus rate.
+		# Start bonus timing on the cycle that completed the banks.
 		state["ridge_cycle_serial"] = maxi(int(state.get("ridge_cycle_serial", triggered_cycle + 1)), triggered_cycle + 1)
 		state["ridge_run_cycles_remaining"] = maxi(int(state.get("ridge_run_cycles_remaining", 0)), maxi(1, int(config.get("ridge_run_cycles", 3))))
 		state["ridge_run_count"] = int(state.get("ridge_run_count", 0)) + ridge_runs_triggered

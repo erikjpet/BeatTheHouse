@@ -1,8 +1,6 @@
 class_name BarDiceGame
 extends GameModule
 
-# Release bar dice table. The canonical ruleset is Ship, Captain, Crew:
-# five dice, up to three shakes, lock 6-5-4, then compare cargo.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -93,8 +91,6 @@ const BAR_DICE_DEALER_STATUS_LAYOUT := {
 	"status_panel": Rect2(352, 216, 196, 16),
 }
 const DICE_GOAL_LABELS := ["SHIP 6", "CAPTAIN 5", "CREW 4", "CARGO"]
-# The row painter only reads its inputs. Reuse the player marks across draws
-# and share one empty set of marks between all opponent rows.
 const EMPTY_DRAW_MARKS: Array = []
 const OPPONENT_DICE_DRAW_OPTIONS := {
 	"reroll": EMPTY_DRAW_MARKS,
@@ -183,9 +179,7 @@ var player_dice_draw_options := {"compact": false}
 
 
 func sealed_action_authority_script() -> Script:
-	# Bar Dice consumes the already-landed sealed action host. The authority
-	# engine is deliberately shared with Blackjack; this module only supplies
-	# pure proposal methods and its own table-state adapter.
+	# Share Blackjack’s authority engine through a Bar Dice adapter.
 	return ActionAuthorityScript
 
 
@@ -193,9 +187,7 @@ func sealed_action_authority_contract() -> Dictionary:
 	return {
 		"resolve_proposal_method": &"_bar_dice_resolve_proposal",
 		"wager_cost_proposal_method": &"_bar_dice_wager_cost_proposal",
-		# Foundation already owns an isolated transaction candidate. Resolve and
-		# replay against that candidate directly so late-run history is neither
-		# serialized nor fingerprinted as part of every dice settlement.
+		# Foundation already owns an isolated transaction candidate.
 		"trusted_candidate_resolve_method": &"_bar_dice_resolve_candidate",
 		"trusted_candidate_wager_method": &"_bar_dice_wager_cost_candidate",
 		"trusted_candidate_first_proposal_owns_transaction": true,
@@ -203,15 +195,9 @@ func sealed_action_authority_contract() -> Dictionary:
 		"trusted_candidate_structural_replay_match": true,
 		"lightweight_resolution_candidate": true,
 		# The replay candidate is fully detached before the accepted proposal runs.
-		# Its first execution can therefore fork only the table shell: any nested
-		# writes remain inside the already-private transaction candidate, while the
-		# independently deep replay still proves the complete result.
 		"trusted_candidate_shallow_machine_detach": true,
-		# With no authored scenario or injected rollback fixture, the host's turn
-		# boundary cannot reject. Publish the replay-validated table directly instead
-		# of cloning and reconciling the complete run around every throw.
+		# Only authored scenarios or rollback fixtures can reject this boundary.
 		"in_place_nonrejecting_commit": true,
-		# Synchronous retry needs only the current response and its predecessor.
 		"active_replay_limit": 2,
 		"host_auto_tick_method": &"",
 		"surface_intent_key": BAR_DICE_SURFACE_INTENT_KEY,
@@ -232,9 +218,7 @@ func _bar_dice_restore_recovery_session(candidate: RunState, session: Dictionary
 	var table := _dice_state_preview(candidate, environment)
 	if _ante_block_reason(table, session, candidate, environment).is_empty():
 		return
-	# The host has authenticated cancellation of an uncommitted delivery. An
-	# unfundable legacy preview cannot be settled; return it to choosing an ante.
-	# Fundable interrupted cups retain their exact dice and normal call sequence.
+	# An unfundable legacy preview cannot be settled; return it to choosing an ante.
 	session["rolled"] = false
 	session["shake_number"] = 0
 	session["bar_dice_ritual_phase"] = "agree_wager"
@@ -251,10 +235,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	if state_key != get_id() and not state_key.begins_with("%s:" % get_id()):
 		state_key = get_id()
 	var binding := RunState.action_authority_table_binding(state_key, environment)
-	# Entry already recovers an interrupted delivery. Read only the remaining
-	# validated session; caller UI must never invent a covered cup or its dice.
-	# Cold loading strips checkpoint-mismatched ledgers, while a trusted live
-	# balance change can retain a delivery-free, still-fundable session.
+	# Cold restore discards mismatched ledgers.
 	var ledger := ActionAuthorityScript.validate_persisted_ledger_cow(state.get(ActionAuthorityScript.LEDGER_KEY, {}), binding)
 	if ledger.is_empty() or not (ledger.get("pending_delivery", {}) as Dictionary).is_empty():
 		return {}
@@ -267,8 +248,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	if not _ante_block_reason(state, session, run_state, environment).is_empty():
 		return {}
 	var restored := session.duplicate(true)
-	# The cup and marked dice are durable; an old process's cosmetic tumble
-	# clock is not. Keep accepted skill challenges and grades unchanged.
+	# The cup and marked dice are durable; an old process's cosmetic tumble clock is not.
 	for key in ["tumble_id", "tumble_started_msec", "tumble_indices"]:
 		restored.erase(key)
 	return restored
@@ -324,9 +304,7 @@ func environment_state_generated(run_state: RunState, environment: Dictionary, g
 
 
 func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
-	# Live funding is owned by Foundation's sealed transaction host. Returning a
-	# caller-computed cost here would let the legacy path charge before the exact
-	# action/session boundary has been authenticated.
+	# Authenticate the action before quoting any charge.
 	return 0
 
 
@@ -483,8 +461,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_cast": "dealer_table",
 		"surface_controls_native": true,
 		"surface_stake_controls_required": false,
-		# Accessibility confirmation bypasses the native chip hit region, but it
-		# must still fund the exact authored ladder chip shown on the table.
+		# Keyboard confirmation funds the exact displayed chip.
 		"surface_action_stake_view": {
 			"stake_floor": maxi(1, active_stake),
 			"stake_ceiling": maxi(1, active_stake),
@@ -873,9 +850,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 
 
 func _bar_dice_compatibility_simulation(action_id: String, stake: int, run_state: RunState, rng: RngStream, _ui_state: Dictionary) -> Dictionary:
-	# Legacy callers receive only an observer rejection. Pure simulation remains
-	# available through the sealed proposal method, where Foundation can validate
-	# and bind the exact input before publishing any result.
+	# Legacy callers receive only an observer rejection.
 	if run_state == null or rng == null:
 		return _empty_result(action_id, stake, {}, "Bar Dice simulation requires serialized run and RNG inputs.")
 	var result := _empty_result(action_id, stake, run_state.current_environment, "Bar Dice settlement requires the authenticated table host.")
@@ -933,13 +908,11 @@ func _bar_dice_authority_evidence(candidate: RunState, action_id: String, stake:
 	var environment := candidate.current_environment
 	var table := _table_state_preview(candidate, environment).duplicate(false)
 	# The host authenticates replay history and pending apply state separately.
-	# Excluding those growing receipt collections keeps this evidence constant-cost.
 	table.erase(ActionAuthorityScript.LEDGER_KEY)
 	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := environment.duplicate(false)
 	environment_evidence.erase("environment_runtime_revision")
-	# Only Bar Dice's table can affect its result. Other games and retained run
-	# histories remain outside this exact deterministic authority projection.
+	# Exclude unrelated games and histories from replay authority.
 	environment_evidence["game_states"] = {get_id(): table}
 	return {
 		"version": 1,
@@ -1593,10 +1566,7 @@ func _dice_state_preview(run_state: RunState, environment: Dictionary) -> Dictio
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var stored: Variant = game_states.get(get_id(), {})
 	var has_stored_state := typeof(stored) == TYPE_DICTIONARY and not (stored as Dictionary).is_empty()
-	# Current tables are immutable to preview callers. Detach only their outer
-	# shell because the assignment refresh below replaces top-level values and
-	# never edits retained patrons/results in place. Older schemas still take the
-	# conservative deep path before normalization.
+	# Copy the shell and borrow patron and result records read-only.
 	var stored_state := stored as Dictionary if has_stored_state else {}
 	var state: Dictionary
 	if not has_stored_state:
@@ -1609,9 +1579,6 @@ func _dice_state_preview(run_state: RunState, environment: Dictionary) -> Dictio
 	return state if _state_is_current(state) else _normalize_state(state)
 
 
-# Foundation's accepted sealed host addresses a game-owned table through this
-# small public adapter. Bar Dice keeps its existing state schema and storage;
-# no second ledger, receipt path, or settlement engine is introduced.
 func _table_state(run_state: RunState, environment: Dictionary, observational: bool = false) -> Dictionary:
 	return _dice_state_preview(run_state, environment) if observational else _dice_state(run_state, environment)
 
@@ -2411,8 +2378,6 @@ func _active_stake_from_context(stake: int, state: Dictionary, ui_state: Diction
 	var selected := _selected_stake_index(state, ui_state)
 	if not ui_state.has("selected_stake_index") and stake > 0:
 		selected = _nearest_chip_index(ladder, stake)
-	# The resolver accepts exact ladder chips. Clamping to a wallet balance can
-	# advertise an unauthored ante and allow an entire cup that cannot settle.
 	return int(ladder[selected])
 
 
@@ -2423,7 +2388,6 @@ func _ante_block_reason(state: Dictionary, ui_state: Dictionary, run_state: RunS
 		return ""
 	var minimum := 0
 	for chip in _int_array(state.get("stake_ladder", [])):
-		# Find the table's minimum before the current wallet ceiling is applied.
 		if _sealed_bar_dice_stake(chip, state, {}, null, environment) > 0:
 			minimum = chip if minimum == 0 else mini(minimum, chip)
 	var currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
@@ -2435,10 +2399,7 @@ func _ante_block_reason(state: Dictionary, ui_state: Dictionary, run_state: RunS
 
 
 func _sealed_bar_dice_stake(stake: int, state: Dictionary, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> int:
-	# The sealed host funds the caller's exact intent before requesting a result.
-	# Bar Dice therefore rejects values that are not an authored ladder chip or
-	# that disagree with the staged surface selection; it never rounds a funded
-	# wager to a different table amount during settlement.
+	# Reject stakes outside the authored ladder or staged selection.
 	if stake <= 0:
 		return 0
 	var ladder := _int_array(state.get("stake_ladder", []))
@@ -2454,9 +2415,6 @@ func _sealed_bar_dice_stake(stake: int, state: Dictionary, ui_state: Dictionary,
 		if int(ladder[selected]) != stake:
 			return 0
 	if stake < stake_floor or stake > stake_ceiling:
-		# Venue situations may retire while a covered cup is still open. Its
-		# already agreed ante belongs to the sealed cup, not the next room limits.
-		# Caller UI alone cannot create this exception to the current limits.
 		if _accepted_cup_ante(state, ui_state, run_state, environment) != stake:
 			return 0
 	return stake
@@ -2477,9 +2435,7 @@ func _accepted_cup_ante(state: Dictionary, ui_state: Dictionary, run_state: RunS
 	if typeof(table_value) != TYPE_DICTIONARY:
 		return 0
 	var table: Dictionary = table_value
-	# Cold restore already validates the account checkpoint. Funding also owns
-	# its checkpoint update; this read verifies the canonical cup and binding,
-	# including authenticated pending Call state, without inventing a session.
+	# Funding owns the checkpoint update.
 	var ledger := ActionAuthorityScript.validate_persisted_ledger_cow(table.get(ActionAuthorityScript.LEDGER_KEY, {}), binding)
 	if ledger.is_empty():
 		return 0
@@ -2529,9 +2485,7 @@ func _accepted_cup_ante(state: Dictionary, ui_state: Dictionary, run_state: RunS
 			return 0
 		if float(agreed) != float(int(agreed)) or int(agreed) != ante or float(caller_agreed) != float(int(caller_agreed)) or int(caller_agreed) != ante:
 			return 0
-	# Older accepted cups predate the explicit ante field. Their validated raw
-	# phase, index, dice and retained authored rung supply the same exact ante.
-	# A malformed present field never falls back to this legacy case.
+	# Infer the ante only for validated legacy cups without an explicit ante.
 	return ante
 
 
@@ -3902,8 +3856,7 @@ func _index_array_raw(value: Variant) -> Array:
 	return result
 
 
-# Surface-state collections are immutable for a draw. Renderer-only views avoid
-# rebuilding normalized dice and control data on every animation frame.
+# Surface-state collections are immutable for a draw.
 static func _draw_dict_view(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 

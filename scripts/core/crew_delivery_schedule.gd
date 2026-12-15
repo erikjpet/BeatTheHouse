@@ -1,8 +1,6 @@
 class_name CrewDeliverySchedule
 extends RefCounted
 
-# Absolute game minutes, including the day. Windows are [opens, closes).
-# Walking is the slow, fare-free travel option used to budget the appointment.
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const EnvironmentHoursScript := preload("res://scripts/core/environment_hours.gd")
 const WALK_MINUTES_PER_BLOCK := 10
@@ -47,8 +45,6 @@ static func windows_for(run: Object, targets: Array, offered_clock: int) -> Arra
 		var opens := ceili(float(cursor + lead) / 30.0) * 30
 		var node := WorldMap.node_metadata_by_id(run.world_map, node_id)
 		var archetype: Dictionary = _archetypes.get(str(node.get("archetype_id", "")), {})
-		# Find a complete half-hour inside the venue's existing operating hours.
-		# The bounded daily scan also handles overnight venues and midnight.
 		var available := false
 		for _slot in range(49):
 			if run.is_tutorial_run() or (EnvironmentHoursScript.environment_open_at(archetype, opens) and EnvironmentHoursScript.environment_open_at(archetype, opens + WINDOW_MINUTES - 1)):
@@ -81,7 +77,7 @@ static func next_deadline(state: Dictionary) -> int:
 static func handoff_open(state: Dictionary, node_id: String) -> bool:
 	var window := window_for(state, node_id)
 	if window.is_empty(): return true
-	# advance_clock is the sole owner of elapsed game time in delivery state.
+	# Advance_clock is the sole owner of elapsed game time in delivery state.
 	var now := int(state.get("deadline_game_clock_minutes", 0)) - int(state.get("deadline_remaining", 0))
 	return now >= int(window.get("opens", 0)) and now < int(window.get("closes", 0))
 

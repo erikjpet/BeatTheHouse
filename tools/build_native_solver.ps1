@@ -58,12 +58,7 @@ try {
         $env:PATH = (Join-Path $mingw "bin") + [System.IO.Path]::PathSeparator + $env:PATH
     }
     else {
-        # emsdk's environment helper writes its normal "current shell only"
-        # notice to stderr. Under this script's Stop policy PowerShell promotes
-        # that informational line to a build failure, even though construct_env
-        # succeeded. Temporarily allow the native diagnostic through while the
-        # helper installs its environment in this process, then restore the
-        # caller's strict policy. Its exit code and the compiler remain authoritative.
+        # Let emsdk report setup on stderr without replacing its exit code.
         $emsdkErrorActionPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = "Continue"

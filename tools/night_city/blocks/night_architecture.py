@@ -45,7 +45,7 @@ class Lot:
             self.s.face([self.p3(*rib(a,-d/2)),self.p3(*rib(b,-d/2)),self.p3(*rib(b,d/2)),self.p3(*rib(a,d/2))],wall if i%2 else GLASS if glass else '#465665',n=(math.cos((a+b)/2),math.sin((a+b)/2),0))
             for j in [-.5,-.25,0,.25,.5]:self.tube(rib(a,d*j),rib(b,d*j),.22,self.q if j==.5 else '#a29c87','Neon' if j==.5 else 'Paint')
     def sign(self,word,u,h,v,w,angle=.45):
-        # An inclined enamel fascia keeps the lettering readable from above.
+        # Incline the sign so it remains legible from above.
         row=list(SIGNS).index(word);n=len(SIGNS);ht=max(1.8,min(w*.23,5.2))
         self.box(u,h-.3,v-.45,w+.9,.45,2.5,INK)
         xyz=[self.p3(u-w/2,h+ht,v-ht*angle),self.p3(u+w/2,h+ht,v-ht*angle),self.p3(u+w/2,h,v),self.p3(u-w/2,h,v)]
@@ -74,7 +74,6 @@ class Lot:
 def architecture(b,s,net):
     x,z=b['at'];style=b['style'];L=Lot(s,x,z,b['color'],b['second'],b['name']);p,q=L.p,L.q
     if style in ('bank_west','bank_east'):
-        # Each tower occupies its own surveyed frontage across from the square.
         L.shell(0,0,15,23,14,'Deco','#cfac7e','#514954')
         for w,d,h,base in [(13,19,12,14),(10,15,8,26),(7,10,5,34)]:
             L.shell(0,0,w,d,h,'Glass','#72b8b3','#365766',base)
@@ -95,7 +94,6 @@ def architecture(b,s,net):
         for k in range(16):
             a=k*TAU/16;L.box(8*math.cos(a),16.8,8*math.sin(a),2.3,.55+(k%3)*.3,.6,p if k%3 else q,'Hologram',-a)
     elif style=='diamond':
-        # Contoured grandstand follows the outfield; the diamond remains open.
         for k in range(13):
             a=math.pi*1.13+k*math.pi*.74/12
             for tier in range(4):
@@ -104,7 +102,6 @@ def architecture(b,s,net):
         for u in [-23,23]:
             L.flag(u,13,-9);L.box(u,11,-9,5.2,.4,1.1,'#edffe7','Neon')
         L.sign('LAST INNING',0,7,-19,22)
-        # Scoreboard and spectators are part of the field from every camera.
         L.sign('HOME  3    GUEST  2',0,5.2,-19,19)
         crowd=random.Random(774)
         for k in range(13):
@@ -138,7 +135,6 @@ def architecture(b,s,net):
             for k in range(7):
                 a=k*.77+i;r=1+k*.36
                 L.ring(u+math.cos(a)*r,h+8+k*1.35,math.sin(a)*r,1.1+k*.24,['#ff8248','#ffa976','#ed8b9c'][i],'Hologram',.22,n=12)
-        # Ramped slat conveyor out to the loading bay.
         for rail in [-1,1]:L.tube((-19,4,15+rail),(-31,1.4,22+rail),.3,IRON)
         for n in range(12):
             f=n/11;L.tube((-19-12*f,4-2.6*f,14+7*f),(-19-12*f,4-2.6*f,16+7*f),.15,'#b38c72')

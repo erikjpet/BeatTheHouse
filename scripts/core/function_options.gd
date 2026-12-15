@@ -1,9 +1,6 @@
 class_name FunctionOptions
 extends RefCounted
 
-# Typed callable-option wrappers used to pass optional behavior without sentinel
-# lambdas or untyped dictionaries at core authority boundaries.
-
 
 class SlotSpinResultOptions extends RefCounted:
 	var values: Dictionary
@@ -83,11 +80,3 @@ static func scenario_sequence_command(command_id: String, node_id: String, phase
 	values["phase_id"] = phase_id
 	values["idempotency_key"] = idempotency_key
 	return ScenarioSequenceCommandOptions.from(values)
-
-
-static func slot_resolve(machine: Dictionary, action_id: String, selected_bet: Dictionary, remaining: Dictionary) -> SlotResolveOptions:
-	var values := remaining.duplicate(false)
-	values["machine"] = machine
-	values["action_id"] = action_id
-	values["selected_bet"] = selected_bet
-	return SlotResolveOptions.from(values)

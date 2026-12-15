@@ -55,7 +55,7 @@ def cinema(s, v):
         s.box(side*9+(k-1)*.75,3.1,5.08,.28,h+3-k*.8,.22,col,mat='Neon')
     for level in (0,.52,1.04):
         s.box(-3,3.3+level,6,18.6-level, .31,3.1-level*.35,col,mat='Neon' if level==.52 else 'Paint')
-    # Frame the portrait panel to match the atlas' physical display aspect.
+    # Match the portrait frame to the atlas display aspect.
     width=6.9
     from night_plan import PLAY_SCALE
     height=width*(420/256)*PLAY_SCALE*1.32/1.6
@@ -77,7 +77,6 @@ def parking_deck(s, v):
         s.box(0,y,-.6,27,.42,11.5,'#737985','#596673')
         for z in (-6.2,5.05):
             s.box(0,y+.55,z,26.8,.31,.22,steel)
-        # Alternating external ramps leave open slots through the street elevation.
         if i+1<floors:
             a,b=(-11,10) if i%2==0 else (10,-11)
             s.face([(a,y+.42,5.1),(a,y+.42,7.6),(b,y+3.22,7.6),(b,y+3.22,5.1)],'#999997')
@@ -130,7 +129,6 @@ def bathhouse(s, v):
     h=(5.2,7.5,6.4)[v]
     s.box(0,.15,-.7,26,h,13,'#d8c5b2','#717583',mat='Cream brick')
     x=(-7,5,0)[v]
-    # Tiered round lantern and a slim boiler flue stand above the changing rooms.
     for y,r,top in ((h+.15,5.1,4.85),(h+2.6,4.3,3.1),(h+4.9,2.65,.65)):
         s.pole(x,-1,y,2.45,r,tile,sides=16,tip=top)
     s.pole(x,-1,h+2.45,.32,4.92,'#9ad9c5','Neon',sides=16)
@@ -145,7 +143,6 @@ def boathall(s, v):
     col=('#688e94','#738597','#829483')[v]
     h=(4.5,7,5.6)[v]
     s.box(-2,.18,-1,23,h,12,'#b8c2bb',col,mat='Wharf sash')
-    # Ribs span a barrel vault. Each roof panel has physical width and depth.
     for i in range(8):
         a,b=i*math.pi/8,(i+1)*math.pi/8
         def edge(t,z):
@@ -160,7 +157,6 @@ def boathall(s, v):
 
 
 def sky_inn(s, v):
-    # Two unequal wings flank an open upper garden and a glazed lift shaft.
     crown=(25,32,38)[v]
     accent=('#699fae','#b97e8f','#86a997')[v]
     x=(-6,5,-5)[v]

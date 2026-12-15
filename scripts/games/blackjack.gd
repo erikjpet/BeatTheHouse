@@ -1,10 +1,6 @@
 class_name BlackjackGame
 extends GameModule
 
-# Full-simulation blackjack module. The shared UI canvas only hosts the surface;
-# this module owns shoe state, table rules, side bets, player decisions, and
-# cheat detection.
-
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -148,10 +144,7 @@ func sealed_action_authority_script() -> Script:
 
 
 func defers_embedded_action_presentation_refresh(run_state: RunState, _environment: Dictionary) -> bool:
-	# Settlement publishes its authoritative result before returning. Building the
-	# complete Foundation/HUD presentation in that same input callback can consume
-	# an entire visible frame on a mature run, so hand the presentation to the
-	# guarded next-frame path. Tutorial boundaries stay synchronous for the coach.
+	# Publish settlement before returning control.
 	return run_state != null and not run_state.is_tutorial_run()
 
 
@@ -164,8 +157,6 @@ func surface_action_ui_state_keys() -> Array:
 
 
 func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
-	# The sealed table ledger, not Foundation's retained presentation dictionary,
-	# is the durable Blackjack session.
 	return false
 
 
@@ -188,9 +179,6 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 
 
 func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# The Blackjack surface projection is the complete post-action table view. Send
-	# it directly to the live canvas after a sealed action instead of rebuilding the
-	# surrounding Foundation snapshot, room context, and game-entry presentation.
 	var patch := surface_state(run_state, environment, ui_state)
 	patch["surface_action_realtime_refresh_required"] = false
 	return patch
@@ -202,11 +190,6 @@ func sealed_action_authority_contract() -> Dictionary:
 		"wager_cost_proposal_method": ActionAuthorityScript.WAGER_COST_PROPOSAL_METHOD,
 		"trusted_candidate_resolve_method": &"_blackjack_resolve_candidate",
 		"trusted_candidate_wager_method": &"_blackjack_wager_cost_candidate",
-		# Ordinary Blackjack resolution mutates only its bound table. Bind and replay
-		# that table plus the exact account/risk inputs instead of serializing a late
-		# run's world, travel history, and unrelated machines for every settlement.
-		# Crew and Rourke use broader evidence with two isolated run candidates.
-		# Scenario-bound actions retain the full snapshot proof.
 		"compact_authority_evidence_method": &"_blackjack_authority_evidence",
 		"compact_authority_evidence_predicate_method": &"_blackjack_compact_authority_allowed",
 		"compact_authority_full_replay_predicate_method": &"_blackjack_proposal_needs_full_replay",
@@ -214,20 +197,13 @@ func sealed_action_authority_contract() -> Dictionary:
 		"prepared_surface_direct_resolve_predicate_method": &"_blackjack_prepared_direct_resolve_allowed",
 		"restore_recovery_session_method": &"_blackjack_restore_recovery_session",
 		"trusted_candidate_structural_replay_match": true,
-		# The current response and its predecessor cover synchronous duplicate input
-		# and automatic recovery. Retaining four complete two-boundary hands made every
-		# later click re-hash old shoes, hands, patrons, and animation payloads.
+		# Retain the current and previous response for retries.
 		"active_replay_limit": 2,
-		# Ordinary Deal and terminal hand controls run on an exact, independently
-		# replayed table candidate. When no scenario turn can reject, publish that
-		# accepted table directly instead of cloning the accumulated run around it.
 		"in_place_nonrejecting_commit": true,
 		"in_place_nonrejecting_commit_predicate_method": &"_blackjack_in_place_commit_allowed",
 		"host_auto_tick_method": ActionAuthorityScript.HOST_AUTO_TICK_METHOD,
 		"surface_intent_key": ActionAuthorityScript.SURFACE_INTENT_KEY,
 		"surface_intent_index_key": ActionAuthorityScript.SURFACE_INTENT_INDEX_KEY,
-		# Failed deliveries restore the prior table automatically. Blackjack never
-		# asks the player to understand or operate the transaction recovery layer.
 		"automatic_pending_recovery": true,
 		"retry_surface_actions": [],
 		"cancel_surface_actions": [],
@@ -235,9 +211,6 @@ func sealed_action_authority_contract() -> Dictionary:
 		"authoritative_result_marker": "",
 		"place_bet_action": ActionAuthorityScript.PLACE_BET_ACTION,
 		"host_pointer_intent": false,
-		# Count pulses, non-terminal card decisions, and the count-reveal stage of
-		# settlement alter only the authenticated session. Economic/terminal variants
-		# automatically fall back to the transaction path.
 		"in_place_session_intents": [
 			"blackjack_count_icon", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand",
 			"blackjack_double", "blackjack_split", "blackjack_surrender", "blackjack_distraction", "blackjack_peek",
@@ -250,8 +223,6 @@ func sealed_action_authority_contract() -> Dictionary:
 
 
 func blackjack_ritual_contract() -> Dictionary:
-	# This is a Blackjack-owned consumer declaration. It deliberately contains no
-	# executable handler reference and does not import a shared ritual runtime.
 	var action_ids := [
 		"blackjack_chip", "blackjack_correct_bet", "blackjack_remove_chip", "blackjack_undo_bet",
 		"blackjack_clear_bet", "blackjack_max_bet", "blackjack_repeat_bet",
@@ -561,8 +532,6 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func presentation_stake_view(run: RunState, environment: Dictionary) -> Dictionary:
-	# The stake selector can read current funds and table limits directly.
-	# Only the action menu needs the legal and cheat option catalogs.
 	var ceiling := _surface_stake_ceiling(run, environment)
 	return {
 		"stake_floor": _surface_stake_floor(run, environment),
@@ -579,8 +548,6 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 	var deck_count: int = int(rng.pick(deck_count_options, 6))
 	var shoe: Array = _build_shoe(deck_count, rng)
 	var cut_remaining := CardShoeScript.cut_card_remaining(deck_count)
-	# Act 1 tables intentionally model common shoe variants: S17/H17, DAS/no
-	# DAS, split to 3-4 hands, and late surrender.
 	var rule_variants: Array = [
 		{"dealer_hits_soft_17": false, "double_after_split": true, "split_aces_one_card": false, "max_split_hands": 4, "late_surrender": true},
 		{"dealer_hits_soft_17": true, "double_after_split": true, "split_aces_one_card": false, "max_split_hands": 3, "late_surrender": false},
@@ -787,12 +754,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"count_attention_risk": int(count_challenge.get("dealer_attention_risk", 0)),
 		"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
 	}
-	var table_notice := _table_notice_for_session(session, table)
+	var table_notice := _table_notice_for_session(session)
 	var payout_active_id := str(last_result.get("payout_animation_id", ""))
 	var payout_started_msec := _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec)
-	# Deal and payout channels run on the presentation clock so their liveness
-	# must be decided against that same clock. Comparing them with the simulation
-	# clock could disable a payout before the canvas had presented its first frame.
 	var deal_animation_active := not deal_active_id.is_empty() and deal_started_msec > 0 and presentation_msec - deal_started_msec >= 0 and presentation_msec - deal_started_msec < deal_duration_msec
 	var payout_animation_active := not payout_active_id.is_empty() and payout_started_msec > 0 and presentation_msec - payout_started_msec >= 0 and presentation_msec - payout_started_msec < PAYOUT_ANIMATION_DURATION_MSEC
 	var timer_active := not dealt and not barred and not deal_animation_active and not payout_animation_active and (run_state == null or not run_state.is_tutorial_run())
@@ -805,7 +769,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			table_notice = "Place chips or watch the next hand."
 	var chip_denominations: Array = _chip_denominations(table)
 	if table_notice.is_empty():
-		table_notice = _table_notice_for_session(session, table)
+		table_notice = _table_notice_for_session(session)
 	if barred:
 		table_notice = str(table.get("barred_reason", "The dealer has barred you from this blackjack table."))
 	if not dealt and not last_result.is_empty():
@@ -846,10 +810,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_stake_controls_required": true,
 		"surface_embeds_outcomes": true,
 		"surface_animates_idle": true,
-		# The low-detail cast keeps the dealer and patrons
-		# visibly alive without rebuilding the full table 60 times per second.
-		# Any active deal, attention, count, or payout channel leaves this mode and
-		# returns to the full 60 FPS surface cadence.
 		"surface_native_low_detail_idle": true,
 		"surface_dynamic_overlay_channels": [DEAL_ANIMATION_CHANNEL, ATTENTION_ANIMATION_CHANNEL, COUNT_ANIMATION_CHANNEL, PAYOUT_ANIMATION_CHANNEL],
 		"surface_realtime_state_refresh": false,
@@ -1376,9 +1336,6 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["table_rules_text"] = "Up to %d hands. Tap either stack for the finish bands." % int(spec["boss_hand_limit"])
 	spec["table_notice"] = str(session.get("table_notice", duel.get("last_bark", "Rourke cuts the cards.")))
 	spec["surface_ui_protected_regions"] = _rourke_duel_ui_protected_regions()
-	# Game7 is presentation-only here. The frozen Blackjack projection remains
-	# untouched; this additive adapter consumes a closed projection fingerprinted
-	# to the live public duel state and carries no crew/world or settlement input.
 	var blackjack_projection := _blackjack_ritual_projection(run_state, environment, table, session, spec, deal_animation_active, payout_animation_active)
 	var duel_fingerprint: String = ShowdownDuelProjectionScript.public_duel_fingerprint(duel)
 	var hands := _dictionary_array(duel.get("hands", []))
@@ -1415,10 +1372,6 @@ func _rourke_call_feedback(edge: Dictionary) -> String:
 
 
 func _surface_table_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	# Rendering is read-only. Normal play stores a normalized table, so borrow it
-	# instead of cloning the full shoe/session/patron graph for every surface patch.
-	# Tutorial repair, migrated tables, and a newly rotated Grand Casino dealer
-	# retain the conservative preview normalization path.
 	var stored := _peek_table_state(environment)
 	if stored.is_empty() \
 			or str(stored.get("schema", "")) != "blackjack_table_state" \
@@ -1437,9 +1390,6 @@ func _surface_table_state(run_state: RunState, environment: Dictionary) -> Dicti
 
 
 func table_approach_talk_snapshot(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# Action-boundary dialogue needs only the visible patrons and completed-hand
-	# count. Avoid constructing cards, side bets, animation channels, count hints,
-	# audio, and controls solely to decide whether a patron may speak.
 	var table := _surface_table_state(run_state, environment)
 	var session := _normalized_session(run_state, environment, ui_state, table)
 	return {
@@ -1630,8 +1580,6 @@ func surface_uses_auto_tick() -> bool:
 
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
-	# This is queried every frame. Keep the active-count path read-only and
-	# allocation-free; action boundaries already synchronize newly dealt cards.
 	var table: Dictionary = _peek_table_state(environment)
 	if table.is_empty():
 		return false
@@ -1639,17 +1587,12 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 
 
 func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary) -> bool:
-	# Foundation calls this every frame. Read the canonical table, ledger, and
-	# session in place; the subsequent auto-intent boundary owns every mutation.
 	var table: Dictionary = _peek_table_state(environment)
 	if table.is_empty():
 		return false
 	var ledger_value: Variant = table.get(BLACKJACK_HOST_LEDGER_KEY, null)
 	if typeof(ledger_value) != TYPE_DICTIONARY:
-		# Restore can retain a settled table's timer without its old authority.
-		# Let the existing sealed auto-intent initialize that due cadence before a
-		# new player draft is staged. Never repair malformed present authority or
-		# invent a timer/session for a fresh table here.
+		# A restored timer may lack its original session.
 		if table.has(BLACKJACK_HOST_LEDGER_KEY):
 			return false
 		var last_result: Variant = table.get("last_result", null)
@@ -1687,9 +1630,6 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		return true
 	if dealt or bool(table.get("barred", false)):
 		return false
-	# The guided table advances only from an explicit DEAL. Timed count misses and
-	# completed-hand settlement above remain live, but an idle lesson can never
-	# deal the next hand out from under a first-time player.
 	if run_state != null and run_state.is_tutorial_run():
 		return false
 	if _blackjack_table_motion_active(table, now_msec):
@@ -1800,8 +1740,6 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 
 
 func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
-	# Blackjack's authoritative in-progress hand is carried by the existing UI
-	# session seam. Gesture boundaries therefore need that compact full session.
 	return false
 
 
@@ -1911,10 +1849,6 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 	var table: Dictionary = _table_state_preview(run_state, environment)
 	var next_state: Dictionary = _normalized_session(run_state, environment, ui_state, table)
 	var selected_stake: int = _effective_table_stake(_session_stake(int(ui_state.get("selected_stake", next_state.get("selected_stake", 1))), next_state), next_state, run_state, environment)
-	# The ordinary host range clamps against bankroll, but Blackjack's visible main
-	# wager also reserves every active side bet. Reapply that exact table-specific
-	# ceiling at the command boundary so a stale selection cannot be sealed above
-	# the wager the felt currently presents as affordable.
 	if not _has_dealt_hand(next_state) and not bool(next_state.get("locked_stake", false)):
 		var effective_floor := _surface_stake_floor(run_state, environment)
 		var effective_ceiling := _max_table_stake_for_blackjack(next_state, table, run_state, environment)
@@ -1985,7 +1919,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 					"selected_index": index,
 					"message": "Confirm the all-in blackjack wager.",
 				})
-			var command := _opening_deal_command(dealt_state, index, _opening_deal_notice(dealt_state, table))
+			var command := _opening_deal_command(dealt_state, index, _opening_deal_notice(dealt_state))
 			command["action_id"] = BLACKJACK_CHARGED_DEAL_ACTION
 			command["action_kind"] = "legal"
 			command["ritual_command"] = ritual_envelope
@@ -2013,7 +1947,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var hit_hand_index := int(next_state.get("active_hand_index", 0))
 			var hit_strategy_notice := _record_strategy_deviation(next_state, table, run_state, "hit")
 			_deal_to_active_hand(next_state, table)
-			_autoadvance_finished_hands(next_state, table)
+			_autoadvance_finished_hands(next_state)
 			_sync_count_challenge_icons(next_state, run_state)
 			if _all_hands_complete(next_state):
 				var terminal_hit_message := _terminal_round_message(next_state)
@@ -2046,11 +1980,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var doubled_hand_index := int(next_state.get("active_hand_index", 0))
 			var double_strategy_notice := _record_strategy_deviation(next_state, table, run_state, "double")
 			_double_active_hand(next_state, table)
-			_autoadvance_finished_hands(next_state, table)
+			_autoadvance_finished_hands(next_state)
 			_sync_count_challenge_icons(next_state, run_state)
 			var double_message := _append_strategy_notice(_post_hand_action_message(next_state, doubled_hand_index, "Double"), double_strategy_notice)
 			if bool(next_state.get("boss_duel_session", false)):
-				# The duel settles the doubled stake between its own chip stacks.
 				return _settle_completed_round_command(next_state, index, double_message, table, run_state)
 			return _additional_hand_wager_command(next_state, index, double_message)
 		"blackjack_split":
@@ -2090,9 +2023,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 				return _action_command("peek_hole_card", "cheat", true, next_state, index, "The dealer catches your eyes on the hole card.", true, run_state != null and run_state.is_tutorial_run(), true)
 			next_state["dealer_hole_visible"] = true
 			_sync_count_challenge_icons(next_state, run_state)
-			# Peek changes information inside the current hand; it is not a hand
-			# settlement. Preserve that exact session so the player can use the read and
-			# finish with Hit or Stand before another tutorial lesson becomes eligible.
+			# A peek reveals information without settling the hand.
 			return _action_command("peek_hole_card", "cheat", confirm_requested, next_state, index, "You catch a glimpse of the down card. The dealer may notice.", false, true)
 		"blackjack_count":
 			return _toggle_counting_command(index, next_state, table, environment, run_state)
@@ -2112,19 +2043,10 @@ func _blackjack_in_place_session_intent_command(surface_action: String, index: i
 		return _hit_count_icon(index, session, table, run_state)
 	if not surface_action in [BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender", "blackjack_peek"]:
 		return {"handled": false}
-	# The ordinary hand buttons first transform only the authenticated session.
-	# Foundation stages non-terminal results directly in that ledger. A card that
-	# completes the round returns a resolve command, which Foundation detects and
-	# reruns through the isolated wager/settlement transaction before publishing.
 	return _blackjack_surface_action_command(surface_action, index, _confirm_requested if surface_action == "blackjack_peek" else false, session, run_state, environment)
 
 
 func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	# Session-only decisions must become visible on the same input boundary. A
-	# complete Foundation refresh rebuilds the environment, HUD, dialogue and
-	# action panels before the canvas sees the new card, producing a player-visible
-	# hitch and consuming most of the short deal animation. Project only the fields
-	# that a live decision can change and let the host apply them atomically.
 	var table := _peek_table_state(environment)
 	if table.is_empty():
 		return {}
@@ -2206,7 +2128,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"deal_started_msec": deal_started_msec,
 		"deal_animation_events": deal_events,
 		"deal_animation_duration_msec": deal_duration_msec,
-		"table_notice": _table_notice_for_session(session, table),
+		"table_notice": _table_notice_for_session(session),
 		"active_hand_status": _active_hand_status_text(session),
 		"round_complete": round_complete,
 		"settle_available": round_complete or dealer_blackjack_pending,
@@ -2247,15 +2169,9 @@ func _blackjack_in_place_session_intent_allowed(surface_action: String, run_stat
 		return true
 	var session := session_value as Dictionary
 	if surface_action != BLACKJACK_SETTLE_ACTION:
-		# A decision that will finish the last live hand must cross the wager/result
-		# boundary. Send it there immediately instead of first executing the same
-		# decision as a session-only preview and then throwing that work away.
 		if _blackjack_decision_will_settle(surface_action, session, table, run_state):
 			return false
 		return true
-	# Only the non-economic reveal/wait variants use the cheap session path. Once
-	# the reveal exists, route the click directly to the sealed payout transaction
-	# instead of running the same command once as a preflight and then again there.
 	if not _has_dealt_hand(session) or (not _all_hands_complete(session) and not _dealer_has_blackjack(_card_array(session.get("dealer_cards", [])))):
 		return true
 	if bool(session.get("presentation_timing_enforced", false)) and _deal_presentation_active(session):
@@ -2353,10 +2269,7 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 				command = _message_command(next_state, "You steal a look. Rourke watches your hands.")
 		_:
 			command = _blackjack_surface_action_command(surface_action, index, confirm_requested, next_state, run_state, environment)
-	# The Rourke hand is owned by the serialized duel rather than the ordinary
-	# table host ledger. Keep every dealt intermediate state durable at the same
-	# surface-action boundary that produced it so save/exit/revisit can reopen the
-	# exact cards, pending animation, edge call, and settlement state.
+	# Rourke owns the duel session across room changes.
 	var command_ui: Dictionary = _local_copy_dict(command.get("ui_state", {}))
 	if bool(command.get("handled", false)) and _has_dealt_hand(command_ui):
 		run_state.persist_grand_casino_duel_session(command_ui)
@@ -2372,14 +2285,8 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 
 
 func _blackjack_compatibility_simulation(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
-	# Legacy probes may simulate Blackjack locally, but this API carries no live
-	# authority. It snapshots the caller inputs, resolves only detached copies,
-	# and returns a receipt-free result that GameModule.apply_result rejects.
 	if run_state == null or rng == null:
 		return _empty_result(action_id, stake, environment, "Blackjack simulation requires serialized run and RNG inputs.")
-	# Standard compatibility actions use the proven read-only core against the
-	# live RunState and a detached environment graph. Crew and Rourke paths can
-	# author run-owned state, so they retain the full detached restore fallback.
 	var simulation_run_state := run_state
 	var simulation_environment := _blackjack_compatibility_environment_snapshot(run_state.current_environment)
 	var read_only_core := _blackjack_compatibility_read_only_core_allowed(action_id, run_state)
@@ -2393,9 +2300,6 @@ func _blackjack_compatibility_simulation(action_id: String, stake: int, run_stat
 	var resolution_ui_state := ui_state.duplicate(true)
 	if not resolution_ui_state.has("surface_time_msec"):
 		resolution_ui_state["surface_time_msec"] = GameModule.deterministic_time_msec(simulation_run_state, {})
-	# The compatibility environment above already owns its detached table. Let
-	# normalization update that private graph in place instead of cloning the
-	# complete shoe and table payload a second time before every ordinary hand.
 	var result := _resolve_blackjack_proposal_core(action_id, stake, simulation_run_state, simulation_environment, simulation_rng, resolution_ui_state, read_only_core, read_only_core)
 	result.erase("blackjack_proposal_requires_apply")
 	result.erase("blackjack_host_apply_receipt")
@@ -2406,12 +2310,6 @@ func _blackjack_compatibility_simulation(action_id: String, stake: int, run_stat
 
 
 func _blackjack_compatibility_environment_snapshot(environment: Dictionary) -> Dictionary:
-	# Ordinary compatibility simulations are read-only, but they still need a
-	# detached Blackjack table because normalization and dealing mutate that
-	# table. Copying the complete environment also cloned every unrelated game,
-	# ticket mask, room payload, and event record before each hand. Detach only
-	# the game-state map and this table; every other environment value is merely
-	# observed by the proposal core.
 	var snapshot := environment.duplicate(false)
 	var source_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var detached_states := source_states.duplicate(false)
@@ -2429,8 +2327,6 @@ func _blackjack_compatibility_read_only_core_allowed(action_id: String, run_stat
 
 
 func _blackjack_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# This is a pure proposal boundary: serialized values enter, serialized values
-	# leave, and no live Foundation object can be retained or mutated by the game.
 	var proposal_input := {
 		"action_id": action_id,
 		"stake": stake,
@@ -2458,10 +2354,6 @@ func _blackjack_resolve_proposal(action_id: String, stake: int, run_snapshot: Di
 func _blackjack_compact_authority_allowed(candidate: RunState, action_id: String, _stake: int, _ui_state: Dictionary = {}) -> bool:
 	if candidate == null:
 		return false
-	# Pal's protected tutorial Peek records its one-time warning on the run's
-	# narrative flags. The compact replay candidate deliberately aliases broad
-	# run collections, so this exceptional action must retain the full isolated
-	# transaction path instead of letting the first replay mark the second one.
 	if action_id == "peek_hole_card" \
 			and candidate.blackjack_tutorial_peek_reprieve_eligible(action_id, candidate.current_environment):
 		return false
@@ -2473,8 +2365,6 @@ func _blackjack_proposal_needs_full_replay(candidate: RunState, action_id: Strin
 
 
 func _blackjack_full_authority_replay_required(candidate: RunState) -> bool:
-	# The room variant survives the last hand clearing the active-duel flags.
-	# Its terminal proposal still needs the same broad evidence and isolation.
 	if candidate == null:
 		return false
 	var flags := _local_copy_dict(candidate.current_environment.get("local_narrative_flags", {}))
@@ -2482,8 +2372,6 @@ func _blackjack_full_authority_replay_required(candidate: RunState) -> bool:
 
 
 func _blackjack_can_encode_compact_evidence_natively(candidate: RunState) -> bool:
-	# The native path verifies the JSON shape and falls back to the historical
-	# encoder when needed. Replay and the persisted fingerprint bytes are unchanged.
 	return candidate != null
 
 
@@ -2493,8 +2381,6 @@ func _blackjack_prepared_direct_resolve_allowed(candidate: RunState, action_id: 
 
 
 func _blackjack_restore_recovery_session(candidate: RunState, session: Dictionary) -> void:
-	# Rourke owns a serialized duel session in addition to the table ledger. Both
-	# must return to the same pre-intent cards when a pending delivery is cancelled.
 	if _blackjack_full_authority_replay_required(candidate):
 		candidate.persist_grand_casino_duel_session(session)
 
@@ -2505,12 +2391,7 @@ func _blackjack_in_place_commit_allowed(action_id: String, run_state: RunState, 
 	var table := _peek_table_state(environment)
 	var ledger_value: Variant = table.get(BLACKJACK_HOST_LEDGER_KEY, null)
 	if typeof(ledger_value) != TYPE_DICTIONARY or not bool((ledger_value as Dictionary).get("initialized", false)):
-		# First entry also normalizes the persisted table/authority boundary. Keep that
-		# one-time setup detached so save/retry callers can reconstruct it exactly.
 		return false
-	# These are the only surface/provider ids that can reach an ordinary wager or
-	# completed-hand settlement. Crew actions and Pal's tutorial Peek keep the full
-	# detached transaction because they may mutate broader RunState collections.
 	return action_id in [
 		"blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand",
 		"blackjack_double", "blackjack_split", "blackjack_surrender",
@@ -2522,9 +2403,6 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 	if not _blackjack_compact_authority_allowed(candidate, action_id, stake, ui_state):
 		return {}
 	if _blackjack_proposal_needs_full_replay(candidate, action_id):
-		# Action-neutral evidence authenticates pending deliveries issued by older
-		# builds. Proposal evidence can use the already-detached live room and
-		# keep only Blackjack's machine, avoiding persistent layout compilation.
 		var legacy_context := action_id.is_empty()
 		var snapshot := candidate.to_action_snapshot_without_world(not legacy_context)
 		snapshot.erase("music_tempo_state")
@@ -2543,8 +2421,6 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 		if not legacy_context:
 			states = {}
-			# Both actions settle on Blackjack. A Crew warm-up can also write
-			# the canonical table when the active surface is dynamically mounted.
 			if state_key != get_id() and environment.get("game_states", {}).has(get_id()):
 				var canonical_table: Dictionary = environment["game_states"][get_id()].duplicate(false)
 				canonical_table.erase(ActionAuthorityScript.LEDGER_KEY)
@@ -2556,8 +2432,6 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		var reputation: Dictionary = {}
 		if candidate.town_state != null and candidate.town_state.living_world != null:
 			var network := candidate.town_state.living_world
-			# A taken-out-back ending records a reputation incident. Bind its full
-			# mutable ledger and the exact topology/type inputs used for propagation.
 			reputation = {
 				"action_index": network.action_index,
 				"node_metadata": network.node_metadata,
@@ -2570,16 +2444,8 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		return {"rourke_run_state" if legacy_context else "live_proposal_state": snapshot,
 			"room_context": _blackjack_authority_room_context(candidate), "town_reputation": reputation}
 	var environment := candidate.current_environment
-	# The sealed host has already materialized and normalized the bound table before
-	# asking for compact evidence. Evidence is read-only and immediately
-	# canonicalized, so borrow its immutable nested values and detach only the root
-	# from which authority metadata is removed. Falling back to the preview keeps
-	# direct/headless callers with an unmaterialized table on the conservative path.
 	var stored_table := _peek_table_state(environment)
 	var table := stored_table.duplicate(false) if not stored_table.is_empty() else _table_state_preview(candidate, environment).duplicate(false)
-	# Delivery, replay, and apply receipts authenticate themselves. Keeping that
-	# growing history in the gameplay proof would make every later hand slower
-	# even though no prior receipt can change the cards or settlement.
 	table.erase(ActionAuthorityScript.LEDGER_KEY)
 	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := {
@@ -2592,9 +2458,6 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		"local_narrative_flags": environment.get("local_narrative_flags", {}),
 		"game_states": {get_id(): table},
 	}
-	# Staffing can fall back to the authored main-floor room when the current room
-	# has no rotation config. Preserve only that configuration context, never the
-	# unrelated machines retained inside those rooms.
 	var room_context := _blackjack_authority_room_context(candidate)
 	return {
 		"version": 1,
@@ -2667,18 +2530,10 @@ func _blackjack_authority_room_context(candidate: RunState) -> Dictionary:
 
 
 func _blackjack_resolve_candidate(action_id: String, stake: int, candidate: RunState, rng: RngStream, ui_state: Dictionary = {}, external_rollback: bool = true) -> Dictionary:
-	# Proposal replay may never consult wall time. A normal rendered surface owns
-	# this clock explicitly; headless, restored, and direct host settlements can
-	# legitimately omit it. Bind that missing transient value to the sealed
-	# candidate's simulation clock, which is already covered by run_snapshot and
-	# therefore produces the same proposal on fail-closed replay.
 	var resolution_ui_state := ui_state.duplicate(true)
 	if not resolution_ui_state.has("surface_time_msec"):
 		resolution_ui_state["surface_time_msec"] = GameModule.deterministic_time_msec(candidate, {})
-	# The host gives each accepted/replay execution its own detached Blackjack
-	# table. Settlement can normalize and update that private table in place instead
-	# of deep-copying the shoe, patrons, session, and animation payload twice more.
-	# Other action families retain their existing defensive paths below.
+	# Each replay owns a detached table.
 	var result: Dictionary
 	if external_rollback and action_id.begins_with("crew_play:"):
 		result = candidate.crew_play_activate_with_external_rollback(action_id.trim_prefix("crew_play:"), get_id())
@@ -2702,11 +2557,6 @@ func _blackjack_resolve_candidate(action_id: String, stake: int, candidate: RunS
 	return result
 
 
-# Crew plays and a clean-duel cashout apply their money directly to the detached
-# candidate. Keep the already sealed pending
-# delivery intact while rebinding its restore checkpoint to those canonical
-# balances; otherwise the proposal's own save/load validation discards the
-# ledger before the host can verify and commit it.
 func _rebind_pending_authority_checkpoint(run_state: RunState) -> void:
 	if run_state == null:
 		return
@@ -2793,8 +2643,6 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		raw_suspicion_delta -= collectible_absorb
 	var suspicion_delta: int = run_state.alcohol_adjusted_suspicion_delta(raw_suspicion_delta) if raw_suspicion_delta > 0 else raw_suspicion_delta
 	suspicion_delta = run_state.blackjack_suspicion_delta_before_backoff(suspicion_delta) if suspicion_delta > 0 else suspicion_delta
-	# A basic-strategy mistake may add a trace of local heat, but it must not
-	# cascade into the security penalties reserved for actual advantage play.
 	var security_pressure: Dictionary = run_state.security_action_pressure("cheat", stake, run_state.suspicion_level() + suspicion_delta) if suspicion_delta > 0 and bool(cheat.get("advantage_play", false)) else {}
 	var security_bankroll_delta: int = int(security_pressure.get("bankroll_delta", 0))
 	var security_message := str(security_pressure.get("message", ""))
@@ -2810,9 +2658,6 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	var used_cards: Array = _cards_used_for_counting(hands, dealer_cards, patron_hands)
 	var patron_action_events: Array = _patron_action_event_array(session.get("patron_action_events", []))
 	var actual_count_delta: int = _count_cards_delta(used_cards)
-	# The durable shoe count is derived from the cards the canonical table dealt.
-	# Caller challenge payload may describe presentation/click progress, but it can
-	# never author the persisted count (or inject an arbitrary declared delta).
 	var count_record_delta: int = actual_count_delta if bool(session.get("count_answered", false)) else 0
 	var message := _blackjack_result_message(hand_results, side_results, main_delta, side_delta, cheat, item_adjustment, security_message)
 	if suspicion_delta > 0 and run_state.is_grand_casino_environment(environment) and bool(cheat.get("pit_boss_watched", false)) \
@@ -2842,9 +2687,6 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	(table["last_result"] as Dictionary)["main_stake"] = table_stake
 	(table["last_result"] as Dictionary)["side_bet_ids"] = _string_array(session.get("blackjack_side_bets", []))
 	(table["last_result"] as Dictionary)["total_wager"] = total_wager
-	# A sealed candidate already stores this exact private table dictionary. Its
-	# accepted result may remain in place; ordinary/live callers still cross the
-	# defensive storage-copy boundary.
 	if not owns_table_state:
 		_update_environment_table(environment, table)
 
@@ -2859,7 +2701,6 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"settlement_return_delta": settlement_return_delta,
 		"sat_out": sit_out,
 		"bankroll_delta": bankroll_delta,
-		# Durable display metadata only; monetary instructions remain unchanged.
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": bankroll_delta,
 		"round_net_delta": round_net_delta,
@@ -2905,7 +2746,6 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 	})
-	# Keep the committed return private until the existing final-card channel ends.
 	result["hold_money_for_presentation"] = true
 	result["blackjack_player_hands"] = hands
 	result["blackjack_dealer"] = dealer_cards
@@ -3069,9 +2909,6 @@ func _blackjack_wager_cost_candidate(action_id: String, stake: int, candidate: R
 	var environment := candidate.current_environment
 	if action_id != "play_basic" and action_id != "blackjack_place_bet":
 		return 0
-	# Rourke's fixed ante belongs to the duel's internal player/Rourke stacks.
-	# Charging the normal cash/chip wager again at hand settlement can reject a
-	# completed hand and leave the player trapped behind the SETTLE control.
 	if _is_rourke_duel(candidate, environment):
 		return 0
 	var table: Dictionary = _table_state_preview(candidate, environment)
@@ -3126,7 +2963,6 @@ func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStr
 		"stake": int(session.get("locked_stake", session.get("selected_stake", 0))),
 		"total_wager": int(session.get("wager_debited", 0)),
 		"bankroll_delta": bankroll_delta,
-		# Durable display metadata only; monetary instructions remain unchanged.
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": bankroll_delta,
 		"environment_id": environment.get("id", ""),
@@ -3218,9 +3054,6 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 			_finalize_count_challenge(session, run_state, result_msec)
 		_persist_tutorial_count_lesson_result(table, session, run_state, environment)
 		_update_environment_table(environment, table)
-	# Locking the player's answer is an input boundary, not an observable casino
-	# verdict. Assess it once when the hand settles, alongside the wager and play
-	# decisions; doing it here as well used to charge the same count twice.
 	var cheat: Dictionary = {
 		"suspicion_delta": 0,
 		"caught": false,
@@ -3266,7 +3099,6 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		"action_id": action_id,
 		"action_kind": "cheat",
 		"bankroll_delta": bankroll_delta,
-		# Durable display metadata only; monetary instructions remain unchanged.
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
@@ -3320,10 +3152,6 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 		and run_state.blackjack_tutorial_peek_reprieve_eligible("peek_hole_card", environment)
 	var first_tutorial_warning := tutorial_practice_protected \
 		and not bool(run_state.narrative_flags.get("tutorial_blackjack_peek_reprieve_used", false))
-	# Every caught Peek before the real counting lesson is complete keeps the
-	# practice hand playable. The dealer's authored warning is still spoken once,
-	# but a resumed or repeated Peek can no longer fall through to the old barred
-	# table / skipped Count path.
 	var confiscated_bet := 0 if tutorial_practice_protected else maxi(1, _wager_cost_from_session(table_stake, session, table, run_state))
 	var current_heat := run_state.suspicion_level_for_environment_id(str(environment.get("id", ""))) if run_state != null else 0
 	var raw_heat := rng.randi_range(60, 80) if rng != null else 70
@@ -3387,7 +3215,6 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 		"stake": table_stake,
 		"total_wager": confiscated_bet,
 		"bankroll_delta": -confiscated_bet,
-		# Durable display metadata only; monetary instructions remain unchanged.
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": -confiscated_bet,
 		"suspicion_delta": applied_heat_preview,
@@ -3454,8 +3281,6 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 
 
 func _apply_blackjack_authority_result(run_state: RunState, result: Dictionary, rng: RngStream) -> void:
-	# FoundationMain applies the result to its detached candidate only after it
-	# has validated the complete proposal and staged an exact one-use receipt.
 	result["blackjack_proposal_requires_apply"] = true
 
 
@@ -3503,8 +3328,6 @@ func _blackjack_shoe_status_text(surface_state: Dictionary) -> String:
 	if bool(surface_state.get("between_hands_count_visible", false)):
 		shoe_status += "   YOUR COUNT %+d" % int(surface_state.get("between_hands_recorded_running_count", 0))
 	elif bool(surface_state.get("counting_enabled", false)):
-		# Preserve the live-hand player count that this HUD already showed. The
-		# between-hands branch above deliberately switches to the persisted count.
 		shoe_status += "   YOUR COUNT %+d" % int(surface_state.get("recorded_running_count", 0))
 	return shoe_status
 
@@ -3535,8 +3358,6 @@ func _draw_blackjack_table(surface, surface_state: Dictionary) -> void:
 
 
 func _draw_dealer_station(surface, surface_state: Dictionary) -> void:
-	# Cadence may change between hand phases; the cast's identity and articulated
-	# expressions always use the same painter, including during decisions.
 	var focus: Dictionary = _dealer_focus_for_surface_state(surface, surface_state)
 	var profile: Dictionary = surface_state.get("dealer_profile", {}) if typeof(surface_state.get("dealer_profile", {})) == TYPE_DICTIONARY else {}
 	var looking_away := bool(focus.get("lookaway_active", false))
@@ -3648,8 +3469,6 @@ func _blackjack_between_hand_cast_active(surface_state: Dictionary) -> bool:
 
 
 func _blackjack_between_hand_character_motion(clock: float, phase_offset: float = 0.0) -> Dictionary:
-	# Each gesture returns to its resting pose before the next one is selected, so
-	# the cast moves continuously without popping between arm poses.
 	var gesture_clock := maxf(0.0, clock) / 2.8 + phase_offset
 	var gesture_phase := fposmod(gesture_clock, 1.0)
 	var breath_clock := maxf(0.0, clock) * 2.15 + phase_offset * TAU
@@ -3724,9 +3543,6 @@ func _draw_compact_patron_card(surface, card_value: Variant, pos: Vector2, scale
 	if bool(card.get("hidden", false)):
 		PlayingCardRendererScript.draw_card_back(surface, rect)
 		return
-	# Background hands need a readable rank and suit, but creating a general-purpose
-	# text control for every tiny card dominates Web canvas time. This 3x5 pixel
-	# rank retains the information entirely through draw primitives.
 	surface.draw_rect(rect, Color("#ddd6c8"))
 	surface.draw_rect(Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)), Color("#fffaf0"))
 	surface.draw_rect(rect, Color("#251b2a"), false, 1.0)
@@ -3779,7 +3595,7 @@ func _draw_patron_move_badge(surface, pos: Vector2, patron: Dictionary, active_e
 		surface.surface_label(reason.left(17), rect.position + Vector2(4, -4), 7, C_SOFT)
 
 
-func _draw_player_station(surface, surface_state: Dictionary, include_betting_chrome: bool = true) -> void:
+func _draw_player_station(surface, surface_state: Dictionary) -> void:
 	var hands: Array = _draw_array_view(surface_state.get("player_hands", []))
 	var result: Dictionary = _draw_dict_view(surface_state.get("last_result", {}))
 	var showdown_hands: Array = _draw_array_view(result.get("player_hands", []))
@@ -3805,13 +3621,12 @@ func _draw_player_station(surface, surface_state: Dictionary, include_betting_ch
 			_draw_hand_result_badge(surface, pos + Vector2(6, 54), result_hands[i])
 	if showing_showdown:
 		surface.surface_label_centered("SHOWDOWN HELD ON FELT", Rect2(342, 226, 216, 16), 10, C_YELLOW)
-	if include_betting_chrome and display_hands.is_empty():
+	if display_hands.is_empty():
 		TableVisualsScript._draw_neon_panel(surface, Rect2(346, 236, 208, 36), C_CYAN, 0.12)
 		var hint := "Minimum $%d" % int(surface_state.get("minimum_wager", 1)) if bool(surface_state.get("wager_blocked", false)) else "slide chips, then deal"
 		surface.surface_label_centered(hint, Rect2(358, 246, 184, 16), 13, C_SOFT)
-	if include_betting_chrome:
-		_draw_player_wager_chips(surface, surface_state)
-		_draw_side_bet_felt(surface, surface_state)
+	_draw_player_wager_chips(surface, surface_state)
+	_draw_side_bet_felt(surface, surface_state)
 
 
 func _draw_player_wager_chips(surface, surface_state: Dictionary) -> void:
@@ -3852,8 +3667,6 @@ func _draw_hand_state_badge(surface, pos: Vector2, hand: Dictionary, active: boo
 
 func _draw_blackjack_table_notice(surface, surface_state: Dictionary) -> void:
 	var notice := str(surface_state.get("table_notice", ""))
-	# The final summary also contains dealer totals and settlement amounts.
-	# Keep this secondary copy behind the result board's existing reveal gate.
 	if _settlement_reveal_waiting(surface, surface_state):
 		notice = "Cards still moving; settlement follows."
 	elif not str(surface_state.get("deal_animation_id", "")).is_empty() \
@@ -3931,9 +3744,6 @@ func _draw_side_bet_felt(surface, surface_state: Dictionary) -> void:
 	if side_bets.is_empty():
 		surface.surface_label_centered("none on this table", Rect2(panel.position + Vector2(12, 32), Vector2(panel.size.x - 24, 18)), 11, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.58))
 		return
-	# Insurance is a conditional offer in addition to the permanent table pair.
-	# Keep the ordinary geometry exact; fit that temporary third choice in the
-	# same panel instead of clipping an enabled action or growing another row.
 	var offer_count := mini(side_bets.size(), BLACKJACK_MAX_SIDE_BETS + 1)
 	var compact := offer_count > BLACKJACK_MAX_SIDE_BETS
 	var compact_width := (panel.size.x - 24.0 - 8.0 * float(offer_count - 1)) / float(maxi(1, offer_count))
@@ -4015,8 +3825,6 @@ func _draw_chip_rack(surface, surface_state: Dictionary) -> void:
 
 func _draw_table_actions(surface, surface_state: Dictionary) -> void:
 	var panel := Rect2(586, BJ_CONSOLE_Y + 8.0, 292, BJ_CONSOLE_H - 16.0)
-	# The legal-action snapshot can outlive a presentation frame. Match the
-	# canvas's live deal-animation input block when drawing lit hit regions.
 	var deal_actions_ready: bool = not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL)
 	TableVisualsScript._draw_neon_panel(surface, panel, C_CYAN, 0.10)
 	if bool(surface_state.get("boss_duel_active", false)):
@@ -4278,7 +4086,6 @@ func _draw_chip_payout_animation(surface, surface_state: Dictionary) -> void:
 		return
 	var elapsed_msec := float(surface.surface_elapsed(PAYOUT_ANIMATION_CHANNEL)) * 1000.0
 	var t := clampf(elapsed_msec / float(PAYOUT_ANIMATION_DURATION_MSEC), 0.0, 1.0)
-	var eased := 1.0 - pow(1.0 - t, 3.0)
 	var settlement_delta := int(result.get("bankroll_delta", 0))
 	var delta := int(result.get("round_net_delta", settlement_delta))
 	var boss := bool(surface_state.get("boss_duel_active", false))
@@ -4634,8 +4441,6 @@ func _draw_chip_stack(surface, pos: Vector2, stack_value: Variant, scale: float 
 
 func _draw_casino_chip(surface, center: Vector2, value: int, radius: float, alpha: float = 1.0, selected: bool = false) -> void:
 	if surface is CanvasItem and (alpha == 1.0 or alpha == 0.92 or alpha == 0.35):
-		# Rack chips and moving stacks reuse center-relative geometry.
-		# A continuously fading payout chip uses the immediate path.
 		var mesh := _chip_mesh(radius, value, alpha, selected)
 		surface.draw_mesh(mesh, null, Transform2D(0.0, center))
 	else:
@@ -4656,7 +4461,6 @@ func _draw_chip_geometry(surface, center: Vector2, radius: float, color: Color, 
 	if surface.has_method("draw_multiline"):
 		surface.draw_multiline(rim_points, rim_color, rim_width)
 	else:
-		# Existing lightweight audit surfaces can replay the same segment pairs.
 		for point_index in range(0, rim_points.size(), 2):
 			surface.draw_line(rim_points[point_index], rim_points[point_index + 1], rim_color, rim_width)
 	surface.draw_circle(center, radius * 0.50, Color("#101018"))
@@ -4743,9 +4547,6 @@ func _draw_count_challenge(surface, surface_state: Dictionary) -> void:
 	var challenge_value: Variant = surface_state.get("count_challenge", {})
 	if typeof(challenge_value) != TYPE_DICTIONARY or (challenge_value as Dictionary).is_empty():
 		return
-	# The snapshot clock is intentionally static between actions. Bubble motion
-	# must use the canvas' live simulation clock, which advances without forcing
-	# an expensive full blackjack state rebuild every frame.
 	var challenge: Dictionary = challenge_value as Dictionary
 	var now_msec := int(surface.call("surface_simulation_time_msec")) if surface != null and surface.has_method("surface_simulation_time_msec") else _surface_time_for_count(surface_state)
 	var icons_value: Variant = challenge.get("icons", [])
@@ -4768,9 +4569,6 @@ func _draw_count_challenge(surface, surface_state: Dictionary) -> void:
 		var duration := int(icon.get("duration_msec", COUNT_ICON_DURATION_MSEC))
 		if now_msec > spawn + duration:
 			visual_miss_count += 1
-	# The hand delta starts over on every deal. The badge represents the running
-	# count for the entire shoe, so it must include the count carried from prior
-	# hands and only return to zero when the shoe is shuffled.
 	var hand_delta := int(surface_state.get("count_delta", int(challenge.get("recorded_delta", 0))))
 	var current_count := int(surface_state.get(
 		"recorded_running_count",
@@ -4839,11 +4637,6 @@ func _table_state(run_state: RunState, environment: Dictionary, observational: b
 		environment["game_states"] = game_states
 	_apply_grand_casino_dealer_assignment(table, run_state, environment, observational)
 	var normalized := _normalize_table_state(table, owns_table_state)
-	# Peek is a mandatory guided-run lesson, so its real setup controls cannot be
-	# sampled out of the table. Repair both newly generated tables and resumed
-	# saves whose old random distraction roll omitted DRINK PASS. Keep this scoped
-	# to Pal's underground table; normal blackjack retains the complete random
-	# distraction catalog and distribution.
 	if _ensure_tutorial_peek_distractions(normalized, run_state, environment):
 		_update_environment_table(environment, normalized)
 	return normalized
@@ -4859,8 +4652,6 @@ func _build_table_state_preview(run_state: RunState, environment: Dictionary) ->
 	var table: Dictionary = _duplicate_table_with_immutable_authority(stored as Dictionary) if typeof(stored) == TYPE_DICTIONARY and not (stored as Dictionary).is_empty() else _fallback_state(run_state, environment)
 	_apply_grand_casino_dealer_assignment(table, run_state, environment, true)
 	var normalized := _normalize_table_state(table, true)
-	# Tutorial repair is also a projection here. Action boundaries persist it via
-	# _table_state(); passive activation must never rewrite a resumed save.
 	_ensure_tutorial_peek_distractions(normalized, run_state, environment)
 	return normalized
 
@@ -5098,9 +4889,6 @@ func _chip_denominations(table: Dictionary) -> Array:
 
 
 func _normalize_table_state(table: Dictionary, owns_table_state: bool = false) -> Dictionary:
-	# Sealed proposal candidates own their complete bound table graph. Reusing that
-	# graph is safe because neither candidate can escape until both executions have
-	# matched; all other callers keep the defensive deep copy.
 	var normalized := table if owns_table_state else _duplicate_table_with_immutable_authority(table)
 	normalized["schema"] = str(normalized.get("schema", "blackjack_table_state"))
 	normalized["version"] = maxi(2, int(normalized.get("version", 2)))
@@ -5163,9 +4951,6 @@ func _normalized_session(run_state: RunState, environment: Dictionary, ui_state:
 	var host_session_initialized := bool(host_ledger.get("initialized", false))
 	var session: Dictionary = run_state.grand_casino_duel_session() if _is_rourke_duel(run_state, environment) else (host_ledger.get("session", {}) as Dictionary).duplicate(true) if host_session_initialized and typeof(host_ledger.get("session", {})) == TYPE_DICTIONARY else {}
 	for key in ui_state.keys():
-		# Once the table host has initialized its durable session, caller UI is
-		# presentation-only. Cards, phase, wager debit, cheats and shoe data are
-		# always read from the saved host session.
 		if not host_session_initialized or _is_rourke_duel(run_state, environment) or BLACKJACK_HOST_TRANSIENT_UI_KEYS.has(str(key)):
 			session[str(key)] = ui_state[key]
 	if _is_rourke_duel(run_state, environment):
@@ -5345,11 +5130,6 @@ func _start_initial_hand(session: Dictionary, table: Dictionary, stake: int = 1,
 		_start_count_challenge(session, table, run_state)
 
 
-# The guided second hand teaches a timed interaction. A random opening natural
-# settles before the player can create the lookaway and leaves the lesson aimed
-# at a control that no longer exists. Preserve the same four cards and shoe
-# consumption, but pair them into the first deterministic non-natural layout.
-# Normal runs and every post-Peek tutorial hand retain the exact shoe order.
 func _stabilize_tutorial_peek_opening(hands: Array, dealer_cards: Array, table: Dictionary, run_state: RunState) -> void:
 	if run_state == null \
 			or not run_state.is_tutorial_run() \
@@ -5385,7 +5165,7 @@ func _draw_card_from_session(session: Dictionary, table: Dictionary) -> Dictiona
 	var cards: Array = _draw_cards_from_session(session, table, 1)
 	if cards.is_empty():
 		return {"rank": 2, "suit": 0, "deck": 0}
-	return (cards[0] as Dictionary).duplicate(true) # SA2_PER_FRAME_OK: shoe mutation helper, not rendering/per-frame.
+	return (cards[0] as Dictionary).duplicate(true)
 
 
 func _draw_cards_from_session(session: Dictionary, table: Dictionary, count: int) -> Array:
@@ -5425,7 +5205,7 @@ func _draw_cards_from_table_cursor(session: Dictionary, table: Dictionary, targe
 		var card_value: Variant = table_shoe[cursor]
 		cursor += 1
 		if typeof(card_value) == TYPE_DICTIONARY:
-			drawn.append((card_value as Dictionary).duplicate(true)) # SA2_PER_FRAME_OK: shoe mutation helper, not rendering/per-frame.
+			drawn.append((card_value as Dictionary).duplicate(true))
 	session["cards_consumed"] = cursor
 	session["shoe_remaining"] = maxi(0, table_shoe.size() - cursor)
 	return drawn.size() >= target_count
@@ -5526,8 +5306,6 @@ func _restore_rourke_edge_session(session: Dictionary) -> void:
 	var hands := _hand_array(session.get("player_hands", []))
 	var opening_hands := _hand_array(original.get("player_hands", []))
 	var original_shoe := _card_array(original.get("shoe", []))
-	# Edge application swaps opening cards with shoe positions. Replaying the
-	# already-drawn positions restores the straight deck without undoing Hit.
 	if not hands.is_empty() and not opening_hands.is_empty():
 		var hand: Dictionary = hands[0]
 		var opening_hand: Dictionary = opening_hands[0]
@@ -5921,11 +5699,10 @@ func _split_active_hand(session: Dictionary, table: Dictionary) -> void:
 		split_events.append(_deal_animation_event(second_cards[1], "player", active_index + 1, 1, DEAL_CARD_SHOE_POS, _player_hand_card_target(active_index + 1, 1), 315, PLAYER_CARD_SCALE, "split second draw"))
 	_mark_deal_animation(session, "split_%d_%d" % [active_index, int(session.get("split_count", 0))], split_events)
 	session["moves_made"] = true
-	_autoadvance_finished_hands(session, table)
+	_autoadvance_finished_hands(session)
 
 
-func _autoadvance_finished_hands(session: Dictionary, table: Dictionary) -> void:
-	var _rules: Dictionary = _table_rules(table)
+func _autoadvance_finished_hands(session: Dictionary) -> void:
 	var hands: Array = _hand_array(session.get("player_hands", []))
 	var active_index: int = int(session.get("active_hand_index", 0))
 	if active_index >= 0 and active_index < hands.size():
@@ -5964,9 +5741,6 @@ func _stand_all_hands(session: Dictionary) -> void:
 
 func _dealer_final_cards(session: Dictionary, table: Dictionary) -> Array:
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
-	# A counting settlement preview already played the complete dealer/patron
-	# reveal. Resolution must reuse those cards without dealing or animating them
-	# a second time behind the payout.
 	if bool(session.get("settlement_preview_complete", false)):
 		session["settlement_deal_animation_events"] = []
 		return dealer_cards
@@ -5999,7 +5773,6 @@ func _dealer_final_cards(session: Dictionary, table: Dictionary) -> Array:
 		var info: Dictionary = _hand_total_info(dealer_cards)
 		var total: int = int(info.get("total", 0))
 		var soft: bool = bool(info.get("soft", false))
-		# Dealer line is table-driven: S17 stops here, H17 takes one more card.
 		var should_hit := total < 17 or (total == 17 and soft and bool(rules.get("dealer_hits_soft_17", false)))
 		if not should_hit:
 			break
@@ -6209,7 +5982,6 @@ func _patron_should_hit(cards: Array, hand: Dictionary, patron_index: int) -> bo
 
 
 func _blackjack_natural_profit(wager: int) -> int:
-	# A 3:2 payout rounds down to whole chips or dollars.
 	return maxi(1, int(floor(float(wager) * 1.5)))
 
 
@@ -6382,12 +6154,6 @@ func _counter_bet_count_correlation(samples: Array) -> float:
 	return clampf(covariance / sqrt(count_variance * bet_variance), -1.0, 1.0)
 
 
-# Casinos cannot see a mental running count. They can see wagers and decisions,
-# then compare those observations with the shoe over time. This assessment keeps
-# that distinction explicit: accurate flat betting is invisible; a count-shaped
-# wager ramp, a sustained bet/count correlation, or repeated visible misses adds
-# evidence. The bounded window is long enough to cover many hands without making
-# save size or assessment cost grow with session length.
 func _counter_surveillance_for_hand(session: Dictionary, table: Dictionary, stake: int) -> Dictionary:
 	var challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
 	var missed_count := (_string_array(challenge.get("missed_icons", []))).size()
@@ -6539,7 +6305,6 @@ func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state
 		var response := str(profile.get("strategy_response", "watch"))
 		var scrutiny := clampi(int(profile.get("strategy_scrutiny", 10)), 0, 30)
 		if ordinary_strategy_count > 0:
-			# A player who simply does not know the book receives only a faint signal.
 			base_heat += mini(ORDINARY_STRATEGY_HEAT_MAX, ordinary_strategy_count)
 			catch_chance += mini(6, ordinary_strategy_count * 2 + int(float(scrutiny) / 12.0))
 		if count_advantage_score > 0:
@@ -6568,10 +6333,6 @@ func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state
 		pit_boss_heat_bonus = int(pit_boss.get("cheat_heat_bonus", 0))
 		catch_chance += pit_boss_heat_bonus
 		base_heat += pit_boss_heat_bonus
-	# Universal concealment gear reduces visible heat from any risky blackjack
-	# behavior. Keep an accurate, flat-bet mental count at zero, but do not skip
-	# the modifier merely because a first visible count error has not yet grown
-	# into a sustained surveillance pattern.
 	if base_heat > 0:
 		base_heat += _item_effect_total("cheat_suspicion_delta", run_state)
 	if used_peek:
@@ -6622,9 +6383,6 @@ func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state
 
 
 func _blackjack_item_adjustment(main_delta: int, side_delta: int, session: Dictionary, run_state: RunState, stake: int) -> Dictionary:
-	# Passive blackjack item effects are resolved here after main and side-bet
-	# payouts are known. New result modifiers should add one effect key instead
-	# of branching through the hand settlement flow.
 	var main_adjust := 0
 	var side_adjust := 0
 	var cheats: Dictionary = _local_copy_dict(session.get("cheats_used", {}))
@@ -6658,8 +6416,6 @@ func _persist_counter_surveillance(table: Dictionary, cheat: Dictionary) -> void
 	table["counter_observation_samples"] = _counter_observation_samples(assessment.get("samples", []))
 	table["counter_evidence_points"] = clampi(int(assessment.get("evidence_points", table.get("counter_evidence_points", 0))), 0, 100)
 	table["counter_miss_streak"] = maxi(0, int(assessment.get("miss_streak", 0)))
-	# Keep the diagnostic payload compact and save-safe. The full sample window is
-	# already stored separately; last assessment is for UI/test explainability.
 	table["counter_last_assessment"] = {
 		"true_count_at_bet": int(assessment.get("true_count_at_bet", 0)),
 		"current_bet": int(assessment.get("current_bet", 0)),
@@ -6699,8 +6455,6 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 		if str(event.get("information_source", "ordinary")) != "ordinary":
 			advantage_strategy_score += maxi(1, int(event.get("score", 1)))
 	if strategy_score > 0:
-		# Ordinary mistakes can cause a brief look this hand, but only decisions
-		# that reveal count/hole-card knowledge build persistent table scrutiny.
 		table["strategy_deviation_strikes"] = maxi(0, int(table.get("strategy_deviation_strikes", 0))) + advantage_strategy_score
 		var response := str(profile.get("strategy_response", "watch"))
 		var watch_add := clampi(int(session.get("strategy_attention_boost", 0)), 0, STRATEGY_DEVIATION_MAX_WATCH) if advantage_strategy_score > 0 else 0
@@ -6742,15 +6496,17 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 
 
 func _update_environment_table(environment: Dictionary, table: Dictionary) -> void:
+	_publish_owned_sealed_action_table(environment, _duplicate_table_with_immutable_authority(table))
+
+
+# The sealed host's default _table_state call hands over an already detached table.
+func _publish_owned_sealed_action_table(environment: Dictionary, table: Dictionary) -> void:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	game_states[get_id()] = _duplicate_table_with_immutable_authority(table)
+	game_states[get_id()] = table
 	environment["game_states"] = game_states
 
 
-# Authority operations use copy-on-write containers and never mutate cached
-# response or journal values in place. Preserve those immutable values across
-# the table's otherwise defensive deep copy so repeated play does not clone the
-# complete replay window every time the table is normalized or stored.
+# Treat cached records as immutable.
 func _duplicate_table_with_immutable_authority(table: Dictionary) -> Dictionary:
 	var source := table.duplicate(false)
 	var authority_value: Variant = source.get(BLACKJACK_HOST_LEDGER_KEY, null)
@@ -6758,8 +6514,6 @@ func _duplicate_table_with_immutable_authority(table: Dictionary) -> Dictionary:
 	var shoe: Variant = source.get("shoe")
 	source.erase("shoe")
 	var copy := source.duplicate(true)
-	# Shoe cards are read by cursor. Draws copy the cards they hand out, and
-	# shuffling and settlement replace the shoe instead of editing its rows.
 	if typeof(shoe) == TYPE_ARRAY:
 		copy["shoe"] = (shoe as Array).duplicate(false)
 	if typeof(authority_value) == TYPE_DICTIONARY:
@@ -6778,8 +6532,6 @@ func _action_command(action_id: String, action_kind: String, confirm_requested: 
 		"action_id": action_id,
 		"action_kind": action_kind,
 		"resolve": force_resolve or confirm_requested or (already_selected and resolve_when_selected),
-		# Resolving Peek already carries a sealed delivery and exact stake. Do not
-		# rebuild the whole room/action selection just before consuming it.
 		"direct_resolve": action_id == "peek_hole_card" and (force_resolve or confirm_requested or (already_selected and resolve_when_selected)),
 		"preserve_surface_ui_state": preserve_surface_ui_state,
 		"selected_index": index,
@@ -6788,8 +6540,6 @@ func _action_command(action_id: String, action_kind: String, confirm_requested: 
 
 
 func _additional_hand_wager_command(session: Dictionary, index: int, message: String) -> Dictionary:
-	# Keep the existing paid hand, shoe, sibling and ritual phase. Only the
-	# difference from wager_debited is charged by the sealed placement resolver.
 	session["incremental_hand_wager"] = true
 	var command := _action_command(BLACKJACK_CHARGED_DEAL_ACTION, "legal", true, session, index, message, true, true, true)
 	command["direct_resolve"] = true
@@ -6800,8 +6550,6 @@ func _additional_hand_wager_command(session: Dictionary, index: int, message: St
 func _opening_deal_command(ui_state: Dictionary, index: int, message: String) -> Dictionary:
 	if not message.is_empty():
 		ui_state["table_notice"] = message
-	# Interactive surfaces always carry the simulation clock. Headless rules
-	# probes may omit it and should remain free to advance actions synchronously.
 	ui_state["presentation_timing_enforced"] = ui_state.has("surface_time_msec")
 	var compact_state: Dictionary = _compact_session_for_ui(ui_state)
 	return GameModule.surface_command({
@@ -6825,8 +6573,6 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 
 
 func _wager_edit_command(ui_state: Dictionary, index: int, stake: int, message: String) -> Dictionary:
-	# A successful draft edit replaces any notice about the preceding wager.
-	# Keep the raw session and existing stake payload, including edit history.
 	ui_state["table_notice"] = message
 	return GameModule.surface_command({
 		"handled": true,
@@ -6884,9 +6630,6 @@ func _prepare_count_settlement_preview(ui_state: Dictionary, table: Dictionary, 
 	if not settlement_events.is_empty():
 		_mark_deal_animation(ui_state, "count_settlement_preview", settlement_events, presentation_msec)
 	_sync_count_challenge_icons(ui_state, run_state, now_msec)
-	# Newly revealed cards create bubbles only after their card motion completes.
-	# This leaves the terminal hand readable and prevents payout from replacing
-	# bubbles that have not appeared yet.
 	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
 	var icons := _dictionary_array(challenge.get("icons", []))
 	var terminal_icon_index := 0
@@ -6941,12 +6684,11 @@ func _session_stake(stake: int, session: Dictionary) -> int:
 	return maxi(1, int(session.get("locked_stake", stake)))
 
 
-func _opening_deal_notice(session: Dictionary, _table: Dictionary) -> String:
+func _opening_deal_notice(session: Dictionary) -> String:
 	if bool(session.get("blackjack_sit_out", false)):
 		return "You sit out this hand. The dealer deals the table without your wager."
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
 	var hand: Dictionary = _active_hand(session)
-	var cards: Array = _card_array(hand.get("cards", []))
 	if _dealer_has_blackjack(dealer_cards):
 		if not dealer_cards.is_empty() and _card_rank_value(dealer_cards[0]) == RANK_ACE:
 			return "Dealer shows an ace. Insurance is open; settle before any hit."
@@ -6956,7 +6698,7 @@ func _opening_deal_notice(session: Dictionary, _table: Dictionary) -> String:
 	return "Cards are out. Play the live hand: hit, stand, double, or split."
 
 
-func _table_notice_for_session(session: Dictionary, table: Dictionary) -> String:
+func _table_notice_for_session(session: Dictionary) -> String:
 	var notice := str(session.get("table_notice", ""))
 	var count_notice := str(session.get("count_live_notice", ""))
 	if not notice.is_empty() and not count_notice.is_empty() and notice != count_notice:
@@ -6969,7 +6711,7 @@ func _table_notice_for_session(session: Dictionary, table: Dictionary) -> String
 		return "Slide chips, choose side bets, then press DEAL."
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
 	if _dealer_has_blackjack(dealer_cards):
-		return _opening_deal_notice(session, table)
+		return _opening_deal_notice(session)
 	if _all_hands_complete(session):
 		return _terminal_round_message(session)
 	return _active_hand_status_text(session)
@@ -7605,8 +7347,6 @@ func _max_table_stake_for_blackjack(session: Dictionary, table: Dictionary, run_
 	var low := 1
 	var high := bankroll
 	var best := 1
-	# Side-bet costs can round by stake, but total wager cost remains monotonic.
-	# Binary search avoids a per-dollar scan when bankrolls get large.
 	while low <= high:
 		var stake := int(floor(float(low + high) * 0.5))
 		if _wager_cost_from_session(stake, probe, table, run_state) <= bankroll:
@@ -7666,9 +7406,6 @@ func _start_distraction_command(index: int, ui_state: Dictionary, table: Diction
 	var distraction_id := str(distraction.get("id", "distraction"))
 	ui_state["dealer_lookaway_started_msec"] = now
 	var duration_msec := int(distraction.get("duration_msec", 2800))
-	# The guided run opens Pal's required explanation after the real distraction
-	# starts. Give a first-time player enough time to read that instruction and
-	# still act on the production Peek window; normal-run timing is untouched.
 	if run_state != null and run_state.is_tutorial_run():
 		duration_msec = maxi(duration_msec, 15000)
 	ui_state["dealer_lookaway_duration_msec"] = duration_msec
@@ -7715,13 +7452,8 @@ func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionar
 	return _message_command(ui_state, "%s %s. Total risk $%d." % [str(bet.get("label", bet_id)), "removed" if not active.has(bet_id) else "added", cost])
 
 
-# Count stays local by design: it is a multi-icon card-identity state machine,
-# not the scalar timing window shared by holdout, controlled roll, and past-post.
 func _count_icon_duration_msec(run_state: RunState) -> int:
 	var duration_msec := clampi(COUNT_ICON_DURATION_MSEC + _item_effect_total("blackjack_count_window_msec", run_state), 1800, 4600)
-	# As with the tutorial Peek, Pal's required explanation opens after the real
-	# timed interaction begins. Preserve normal difficulty while making the
-	# fixed guided run readable before its bubbles expire.
 	if run_state != null and run_state.is_tutorial_run():
 		return maxi(duration_msec, 30000)
 	return duration_msec
@@ -7879,9 +7611,6 @@ func _hit_count_icon(index: int, ui_state: Dictionary, table: Dictionary, _run_s
 		delta,
 		int(table.get("recorded_running_count", 0)) + delta,
 	])
-	# The host has already staged the complete sealed session. Patch the rendered
-	# pulse state directly so a hover claim does not rebuild the entire Foundation
-	# screen before drawing the fade/count change.
 	command["surface_state_patch"] = {
 		"count_challenge": challenge.duplicate(true),
 		"count_delta": delta,
@@ -8094,7 +7823,6 @@ func _finalize_count_challenge(ui_state: Dictionary, run_state: RunState, now_ms
 	var target := int(challenge.get("target_delta", 0))
 	var declared := int(ui_state.get("count_delta", int(challenge.get("recorded_delta", 0))))
 	var clicked: Array = _string_array(challenge.get("clicked_icons", []))
-	var missed: Array = _string_array(challenge.get("missed_icons", []))
 	var icons: Array = _dictionary_array(challenge.get("icons", []))
 	var tolerance := maxi(0, int(challenge.get("tolerance", 0)))
 	var bad_hits := int(challenge.get("bad_hits", 0))
@@ -8120,9 +7848,6 @@ func _persist_tutorial_count_lesson_result(table: Dictionary, ui_state: Dictiona
 			or int(table.get("hands_played", 0)) < 2 \
 			or not bool(ui_state.get("count_answered", false)):
 		return
-	# Surface state is intentionally discarded after a settled hand. Store the
-	# lesson proof on the table so Coach observes the completed third-hand count
-	# at the following boundary instead of losing it with the transient bubbles.
 	table["tutorial_count_completed"] = true
 	table["tutorial_count_perfect"] = bool(ui_state.get("count_perfect", false))
 
@@ -8135,14 +7860,8 @@ func _surface_time_for_count(ui_state: Dictionary, now_msec: int = -1) -> int:
 	return Time.get_ticks_msec()
 
 
-# Finite card and payout motion belongs to the presentation clock: it remains
-# live while Pal freezes tutorial logic. Peek windows, count bubbles, and every
-# automatic action continue to use surface_time_msec and therefore stay frozen.
 func _blackjack_presentation_time_msec(ui_state: Dictionary, fallback_msec: int = -1) -> int:
 	if ui_state.has("surface_presentation_time_msec"):
-		# Saved Blackjack sessions from older builds can retain the presentation
-		# timestamp from the action that dealt the card. Never let that stale value
-		# move a later explicit boundary backwards and keep settlement waiting forever.
 		return maxi(1, maxi(int(ui_state.get("surface_presentation_time_msec", 0)), fallback_msec))
 	if fallback_msec >= 0:
 		return maxi(1, fallback_msec)
@@ -8157,10 +7876,6 @@ func _blackjack_payout_started_msec(last_result: Dictionary, deal_started_msec: 
 	var resolved_msec := int(last_result.get("resolved_at_msec", last_result.get("timestamp_msec", 0)))
 	if deal_started_msec <= 0 or deal_duration_msec <= 0:
 		return resolved_msec
-	# The payout follows the actual final-card reveal. Basing it on resolution plus
-	# a duration assumes both clocks began together, which is not true after a
-	# restored hand or a delayed authority handoff and can consume the whole payout
-	# window while the reveal is still on screen.
 	return maxi(resolved_msec, deal_started_msec + deal_duration_msec)
 
 
@@ -8267,7 +7982,6 @@ func _can_double(session: Dictionary, table: Dictionary, stake: int = 1, run_sta
 
 func _can_split(session: Dictionary, table: Dictionary, stake: int = 1, run_state: RunState = null) -> bool:
 	var hands: Array = _hand_array(session.get("player_hands", []))
-	# Re-splitting non-ace pairs is allowed until the table's max hand count.
 	if hands.size() >= int(_table_rules(table).get("max_split_hands", 4)):
 		return false
 	var hand: Dictionary = _active_hand(session)
@@ -8280,8 +7994,6 @@ func _can_split(session: Dictionary, table: Dictionary, stake: int = 1, run_stat
 func _can_surrender(session: Dictionary, table: Dictionary) -> bool:
 	if not bool(_table_rules(table).get("late_surrender", true)):
 		return false
-	# Surrender is late surrender only: the opening hand before any other move,
-	# unavailable after splits/doubles/hits and after a dealer blackjack check.
 	if bool(session.get("moves_made", false)) or int(session.get("split_count", 0)) > 0:
 		return false
 	var hands: Array = _hand_array(session.get("player_hands", []))
@@ -8359,8 +8071,6 @@ func _main_wager_cost(stake: int, session: Dictionary) -> int:
 
 
 func _wager_cost_from_session(stake: int, session: Dictionary, table: Dictionary, run_state: RunState) -> int:
-	# Blackjack wager cost is deliberately session-derived because splits,
-	# doubles, insurance, and side bets change risk after the initial stake.
 	var cost: int = _main_wager_cost(stake, session)
 	var active_ids: Array = _string_array(session.get("blackjack_side_bets", []))
 	for bet in _available_side_bets_for_session(table, session):
@@ -9069,8 +8779,6 @@ func _is_natural_blackjack(hand: Dictionary) -> bool:
 	var cards := _card_array(hand.get("cards", []))
 	if cards.size() != 2 or _hand_total(cards) != 21:
 		return false
-	# Active saves from the old rule carry explicit false on every split hand.
-	# Recognize only an Ace-origin two-card split; settled history is untouched.
 	var split_ace := bool(hand.get("split", false)) and _card_rank_value(cards[0]) == RANK_ACE \
 		and not bool(hand.get("doubled", false)) and not bool(hand.get("surrendered", false))
 	return bool(hand.get("blackjack_eligible", false)) or split_ace
@@ -9183,8 +8891,6 @@ func _side_bet_labels(side_bets: Array) -> Array:
 
 
 func _item_effect_total(key: String, run_state: RunState) -> int:
-	# Shared item lookup for blackjack-specific effect keys. It supports both
-	# direct effect entries and family-scoped entries for future table games.
 	if library == null or run_state == null:
 		return 0
 	var total := 0
@@ -9210,8 +8916,6 @@ func _failed_peek(action_id: String, cheat: Dictionary) -> bool:
 func _collectible_peek_heat_absorption(base_heat: int, run_state: RunState) -> int:
 	if run_state == null or base_heat <= 0:
 		return 0
-	# An ordinary pair takes precedence and is handled by the one-shot swap.
-	# Packed physical copies contribute their resolved potency without changing ownership.
 	return mini(base_heat, maxi(0, run_state.item_effect_total(FAILED_PEEK_HEAT_ABSORB, get_family())))
 
 
@@ -9245,9 +8949,7 @@ func _local_copy_dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true)
 
 
-# Surface-state collections are immutable for the duration of a draw. These
-# zero-copy views keep animated hands, actors, side bets, and settlement records
-# off the allocator without changing any renderer output.
+# Keep draw access read-only.
 static func _draw_dict_view(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
@@ -9283,8 +8985,6 @@ func round_net_feedback_lead(result: Dictionary) -> String:
 func story_is_unwagered_observation(entry: Dictionary) -> bool:
 	if str(entry.get("type", "")) != "game_action" or str(entry.get("game_id", "")) != "blackjack" or not bool(entry.get("sat_out", false)):
 		return false
-	# Watching the next automatic hand must not replace the last paid outcome.
-	# Retain any money, Heat, security or terminal consequence as a real result.
 	if bool(entry.get("ended", false)) or bool(entry.get("dealer_caught_cheat", false)) \
 			or not str(entry.get("security_message", "")).is_empty() or entry.has("applied_currency_settlement"):
 		return false
@@ -9307,21 +9007,27 @@ func story_is_unmeasured_penalty(entry: Dictionary) -> bool:
 func _feedback_value_is_integer(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) == float(int(value))
 
+
 func restored_surface_stake(ui_state: Dictionary) -> int:
 	return int(ui_state.get("selected_stake", 0))
+
 
 func uses_round_net_feedback() -> bool:
 	return true
 
+
 func story_feedback_keys() -> Array:
 	return ["round_net_delta", "outcome_bankroll_delta", "blackjack_round_net_delta"]
+
 
 func unmeasured_penalty_message(entry: Dictionary, nominal: int) -> String:
 	var label := "Caught peeking" if str(entry.get("action_id", "")) == "peek_hole_card" else "Blackjack penalty"
 	return "%s. Recorded penalty: %d chips. The actual applied loss was not recorded in this older save." % [label, absi(nominal)]
 
+
 func settled_round_message() -> String:
 	return "Blackjack hand settled."
+
 
 func terminal_checkpoint_uses_web_phases(environment: Dictionary) -> bool:
 	var flags := JsonCoerceScript._copy_dict(environment.get("local_narrative_flags", {}))

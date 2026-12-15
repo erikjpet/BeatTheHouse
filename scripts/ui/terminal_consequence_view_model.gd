@@ -1,9 +1,6 @@
 class_name TerminalConsequenceViewModel
 extends RefCounted
 
-# Projects terminal and significant nonterminal results into consequence cards,
-# pressure summaries, and environment feedback without mutating the run.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -120,6 +117,8 @@ static func consequence_cards(run_state: RunState, context: Dictionary) -> Array
 		cards.append({"title": "Story", "tone": "story", "lines": story_card_lines(message, story_messages)})
 	cards.append({"title": "Next", "tone": "next", "lines": next_action_lines(bool(context.get("current_game_active", false)), travel_choices)})
 	return cards
+
+
 static func result_is_visible_consequence(result: Dictionary, recent_message: String = "") -> bool:
 	if result.is_empty() or ["game_enter", "game_actions"].has(str(result.get("type", ""))):
 		return false
@@ -251,6 +250,8 @@ static func next_action_lines(current_game_active: bool, travel_choices: Array) 
 	var lines: Array = ["Keep playing, change your stake, or go back to the environment." if current_game_active else "Choose a game, check events, review items, or save the run."]
 	if not travel_choices.is_empty(): lines.append("Travel is available when you are ready to move on.")
 	return lines
+
+
 static func story_entry_label(entry: Dictionary, _library: ContentLibrary, label_from_id: Callable, player_facing_text: Callable, game_display_name: Callable) -> String:
 	var message := str(player_facing_text.call(str(entry.get("message", ""))) if not player_facing_text.is_null() else entry.get("message", ""))
 	if not message.is_empty(): return message
@@ -261,6 +262,8 @@ static func story_entry_label(entry: Dictionary, _library: ContentLibrary, label
 		"travel": return "Traveled to %s" % str(entry.get("to_environment_name", entry.get("to_archetype_id", "destination")))
 		"event": return "Event: %s" % str(entry.get("event_id", entry.get("id", "event")))
 	return _call_label(label_from_id, str(entry.get("type", "story")))
+
+
 static func outcome_object_id(result: Dictionary) -> String:
 	if result.is_empty(): return ""
 	match str(result.get("type", "")):
@@ -299,21 +302,6 @@ static func pressure_status_text(pressure: Dictionary) -> String:
 	var summary := str(pressure.get("summary", ""))
 	if title.is_empty(): return summary
 	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
-
-
-static func run_summary_text(state: RunState, pressure: Dictionary) -> String:
-	if state == null: return "No active run."
-	var environment := state.current_environment
-	return "%s | Bankroll %d | %s | Heat %d | Story %d | Details %d | Routes %d" % [str(environment.get("display_name", environment.get("id", "No environment"))), state.bankroll, pressure_status_text(pressure), state.suspicion_level(), state.story_log_entry_count(), state.narrative_flags.size(), run_travel_target_count(state)]
-
-
-static func run_travel_target_count(state: RunState) -> int:
-	var result: Array = []
-	if state == null: return 0
-	for source in [state.current_environment.get("next_archetypes", []), state.current_environment.get("travel_hooks", [])]:
-		for target_id in JsonCoerceScript._string_array(source):
-			if not result.has(target_id): result.append(target_id)
-	return result.size()
 
 
 static func game_result_from_story_log(entries: Array, game_display_name: Callable, label_from_id: Callable) -> Dictionary:

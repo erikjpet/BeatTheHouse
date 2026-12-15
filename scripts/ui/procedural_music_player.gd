@@ -14,10 +14,6 @@ const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_ind
 const MusicLayerChoreographyScript := preload("res://scripts/ui/music_layer_choreography.gd")
 const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome_director_model.gd")
 
-# Adaptive music runtime for procedural beds and authored synchronized stems.
-# It owns manifest delivery, room/Heat arrangements, phrase/bar choreography,
-# outcome cues, feature layers, cache lifetime, WebAudio delivery, and Music-bus
-# playback while keeping deterministic selection in focused model helpers.
 
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
@@ -101,7 +97,6 @@ const MUSIC_FEATURE_ROLE_WEIGHTS := {
 }
 const MUSIC_STINGER_PLAYER_COUNT := 4
 const MUSIC_STINGER_PENDING_LIMIT := 8
-const MUSIC_STINGER_CUE_COOLDOWN_BEATS := 2
 const FLOAT_PCM_FEED_MAX_FRAMES := 4096
 const BIG_WIN_ENVELOPE_BARS := 4
 const BIG_WIN_COOLDOWN_BARS := 2
@@ -185,7 +180,6 @@ var _current_music_context: Dictionary = {}
 var _current_live_mix_profile: Dictionary = {}
 var _pending_cache_key: String = ""
 var _transition_target_cache_key: String = ""
-var _transition_target_profile: Dictionary = {}
 var _deferred_transition_cache_key: String = ""
 var _deferred_transition_stream: AudioStreamWAV
 var _deferred_transition_stem_set: Dictionary = {}
@@ -201,8 +195,6 @@ var _web_travel_prepared_key := ""
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
 var _thread_cache_key: String = ""
-var _thread_token: int = 0
-var _thread_stage: String = ""
 var _queued_generation_profile: Dictionary = {}
 var _queued_generation_cache_key: String = ""
 var _queued_generation_token: int = 0
@@ -215,7 +207,6 @@ var _current_stem_set: Dictionary = {}
 var _current_stem_stage: String = ""
 var _music_mix_target: Dictionary = {}
 var _music_mix_live: Dictionary = {}
-var _music_mix_applied_target: Dictionary = {}
 var _music_mix_pending: Dictionary = {}
 var _music_mix_input_snapshot: Dictionary = {}
 var _authored_manifest_cache: Dictionary = {}
@@ -233,12 +224,10 @@ var _current_feature_stem_set: Dictionary = {}
 var _current_feature_music_id: String = ""
 var _feature_mix_target: Dictionary = {}
 var _feature_mix_live: Dictionary = {}
-var _feature_mix_applied_target: Dictionary = {}
 var _feature_mix_pending: Dictionary = {}
 var _feature_input_snapshot: Dictionary = {}
 var _feature_stinger_pending: Array = []
 var _feature_stinger_history: Array = []
-var _stinger_last_target_by_cue: Dictionary = {}
 var _music_fx_runtime_bus_index := -1
 var _music_fx_runtime_indices: Dictionary = {}
 var _music_send_players: Dictionary = {}
@@ -307,10 +296,8 @@ func _ready() -> void:
 	_music_fx_live = _neutral_music_fx_vector()
 	_music_mix_target = _neutral_music_mix_vector()
 	_music_mix_live = _neutral_music_mix_vector()
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_live = _neutral_feature_mix_vector()
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 	_reset_adaptive_tempo()
 	_reset_music_choreography()
 	_reset_music_outcome_director()
@@ -318,9 +305,6 @@ func _ready() -> void:
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.ensure()
 	if _running_headless():
-		# Headless playback requests stop before creating players or generation
-		# work. Direct snapshot APIs remain callable, but there is no live audio
-		# transport for this per-frame callback to advance.
 		set_process(false)
 	else:
 		_ensure_stem_players()
@@ -423,8 +407,6 @@ func pcm_cache_policy_snapshot() -> Dictionary:
 
 
 func clear_run_scoped_caches() -> void:
-	# Menu music is the sole shared hot set. Run-owned PCM is released at both
-	# run boundaries so a long page lifetime cannot accumulate every visited room.
 	var keep: Dictionary = {}
 	for key_value in _ambient_profile_cache.keys():
 		var key := str(key_value)
@@ -443,21 +425,6 @@ func clear_run_scoped_caches() -> void:
 	_rebuild_pcm_cache_accounting()
 	WebAudioBridgeScript.clear_inactive_pcm()
 	_enforce_pcm_cache_budget()
-
-
-func debug_configure_pcm_cache_budget(byte_budget: int) -> void:
-	_pcm_cache_budget_bytes = maxi(1, byte_budget)
-	_enforce_pcm_cache_budget()
-
-
-func debug_store_pcm_cache_entry(cache_key: String, byte_count: int, menu_hot: bool = false) -> void:
-	var wav := AudioStreamWAV.new()
-	var bytes := PackedByteArray()
-	bytes.resize(maxi(1, byte_count))
-	wav.data = bytes
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
-	_store_pcm_cache_entry("full", cache_key, {"stems": {"pad": wav}})
-	_remember_profile(cache_key, {"environment_id": "main_menu_tour" if menu_hot else "debug_run"})
 
 
 func _store_pcm_cache_entry(domain: String, cache_key: String, value: Dictionary) -> void:
@@ -561,8 +528,6 @@ func _enforce_pcm_cache_budget() -> void:
 		_evict_pcm_cache_key(victim)
 		_pcm_cache_eviction_count += 1
 		shared_policy = WebAudioBridgeScript.set_shared_pcm_budget(_pcm_cache_budget_bytes, _pcm_cache_total_bytes())
-	# A single active composition may exceed the budget; it remains protected
-	# until playback moves, at which point the next insertion/clear evicts it.
 	WebAudioBridgeScript.set_shared_pcm_budget(_pcm_cache_budget_bytes, _pcm_cache_total_bytes())
 
 
@@ -602,9 +567,6 @@ func _rebuild_pcm_cache_accounting() -> void:
 			_pcm_cache_lru.remove_at(index)
 
 
-# Starts or updates the generated theme for the current environment.
-# A generated overture that moves through the sound vocabulary used by the
-# game's rooms while preserving a single memorable menu motif.
 func play_main_menu_theme() -> void:
 	play_for_environment_state(main_menu_theme_environment(), 0, {})
 
@@ -631,8 +593,6 @@ func main_menu_theme_environment() -> Dictionary:
 	}
 
 
-# Native CRT entry can prepare the approved master while a run save is writing.
-# The worker owns only the immutable file bytes and does not touch audio players.
 func prepare_crt_practice_theme() -> void:
 	_crt_title_preparation_cancelled = false
 	if _crt_title_master_thread != null or not audio_enabled or _running_headless() or OS.has_feature("web"):
@@ -650,8 +610,6 @@ func cancel_crt_practice_theme_preparation() -> void:
 	_crt_title_preparation_cancelled = true
 
 
-# Presentation-only console composition. Keep its identity independent of the
-# title tour and every run's RNG, Heat, bankroll, and arrangement save state.
 func play_crt_practice_theme() -> void:
 	play_for_environment_state(crt_practice_theme_environment(), 0, {})
 
@@ -670,7 +628,6 @@ func crt_practice_theme_environment() -> Dictionary:
 			"bpm": 112.0,
 			"mode": "dorian",
 			"root_midi": 45,
-			# Only the approved fixed master plays; no generated accompaniment.
 			"safety": 1.0,
 			"ambience": 0.66,
 			"volume": 0.24,
@@ -685,8 +642,6 @@ func _is_crt_title_master_profile(profile: Dictionary) -> bool:
 	return str(profile.get("archetype_id", "")) == "crt_practice_console" and str(profile.get("authored_track_id", "")) == CRT_TITLE_TRACK_ID
 
 
-# Both platforms consume the same validated PCM master through the ordinary
-# authored Music players/bridge. Missing delivery fails closed, never to a primer.
 func _play_crt_title_master(profile: Dictionary, cache_key: String) -> void:
 	_remember_profile(cache_key, profile)
 	if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
@@ -705,11 +660,9 @@ func _play_crt_title_master(profile: Dictionary, cache_key: String) -> void:
 		_prepare_web_bridge_payloads(stem_set)
 		_store_pcm_cache_entry("web", cache_key, stem_set)
 	_store_pcm_cache_entry("full", cache_key, stem_set)
-	# Explicit zero prevents inheriting the prior room/primer's playback phase.
 	_play_full_stem_set(cache_key, stem_set, 0.0)
 
 
-# Starts or updates the generated theme and live FX from one run-state snapshot.
 func play_for_environment_state(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
 	var snapshot := _music_fx_state_from_environment(environment, heat_level, music_state)
 	update_music_state(snapshot)
@@ -724,14 +677,10 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 		_play_crt_title_master(profile, cache_key)
 		return
 	if WebAudioBridgeScript.available():
-		# Authored WAV masters use a deterministic desktop decoder. Opening and
-		# downmixing them on the browser's main thread can block navigation, so
-		# web prepares its bounded bridge bed on the audio worker instead.
 		_configure_adaptive_tempo(profile, {})
 		_configure_music_choreography(profile, {})
 		if not str(profile.get("authored_track_id", "")).is_empty():
-			# Parse the small manifest on the main thread; the worker only opens
-			# and downsamples the selected PCM masters.
+			# Parse the manifest before handing off to the worker.
 			_authored_manifest_entries()
 			profile["_web_authored_selection_state"] = _music_mix_input_snapshot.duplicate(true)
 		_remember_profile(cache_key, profile)
@@ -770,7 +719,6 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 			return
 		if _should_defer_music_change(cache_key):
 			_transition_target_cache_key = cache_key
-			_transition_target_profile = profile.duplicate(true)
 			_set_deferred_transition_stem_set(cache_key, authored_stem_set)
 			return
 		_accept_full_stem_set(cache_key, authored_stem_set)
@@ -791,16 +739,11 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 		return
 	_pending_cache_key = cache_key
 	var token := _advance_generation_token()
-	# The generation request starts a cached primer immediately. Avoid
-	# synthesizing a temporary bed that it would replace before the next frame.
 	if not _ambient_primer_cache.has(cache_key):
 		_play_instant_stem_bed(profile, cache_key)
 	_request_ambient_generation(profile, cache_key, token)
 
 
-# Web browsers resume the audio graph from a user gesture. If streams were
-# started during the same frame as that gesture, replay them once the graph is
-# running so the worklet receives live samples instead of persistent silence.
 func refresh_after_web_audio_unlock(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
 	if not audio_enabled or environment.is_empty() or _running_headless():
 		return
@@ -830,7 +773,6 @@ func web_audio_user_gesture() -> void:
 		WebAudioBridgeScript.unlock()
 
 
-# Stops current music without clearing generated stream cache.
 func stop() -> void:
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.stop_music()
@@ -844,7 +786,6 @@ func stop() -> void:
 	_current_stream_is_primer = false
 	_pending_cache_key = ""
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	_deferred_transition_cache_key = ""
 	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
@@ -883,7 +824,6 @@ func stop() -> void:
 	_pending_feature_cache_key = ""
 	_feature_stinger_pending = []
 	_feature_stinger_history = []
-	_stinger_last_target_by_cue = {}
 	_last_music_state = {}
 	_music_event_envelope = {}
 	_last_big_win_event_token = ""
@@ -907,7 +847,6 @@ func stop() -> void:
 	_reset_feature_mix()
 
 
-# Builds a stream without starting playback; used by headless validation.
 func preview_stream_for_environment(environment: Dictionary, heat_level: int):
 	if environment.is_empty():
 		return null
@@ -915,132 +854,6 @@ func preview_stream_for_environment(environment: Dictionary, heat_level: int):
 	if _is_crt_title_master_profile(profile):
 		return _load_authored_audio_stream(CRT_TITLE_MASTER_PATH, CRT_TITLE_LOOP_FRAMES)
 	return _ambient_music_stream(profile)
-
-
-# Exposes the generated composition plan for validation without building PCM.
-func music_theory_snapshot_for_environment(environment: Dictionary, heat_level: int) -> Dictionary:
-	if environment.is_empty():
-		return {}
-	var context := _ambient_generation_context(_music_profile_from_environment(environment, heat_level))
-	return {
-		"mode": str(context.get("mode", "")),
-		"scale": (context.get("scale", []) as Array).duplicate(true),
-		"progression_degrees": (context.get("progression_degrees", []) as Array).duplicate(true),
-		"chord_roots": (context.get("chord_roots", []) as Array).duplicate(true),
-		"chord_intervals": (context.get("chord_intervals", []) as Array).duplicate(true),
-		"chord_voicings": (context.get("chord_voicings", []) as Array).duplicate(true),
-		"voicing_inversions": (context.get("voicing_inversions", []) as Array).duplicate(true),
-		"motif": (context.get("motif", []) as Array).duplicate(true),
-		"phrase_count": int(context.get("phrase_count", 0)),
-		"swing_amount": snappedf(float(context.get("swing_amount", 0.0)), 0.0001),
-		"arrangement_form": str(context.get("arrangement_form", "")),
-		"bridge_phrase_index": int(context.get("bridge_phrase_index", 0)),
-		"answer_transform": str(context.get("answer_transform", "")),
-		"instrument_palette": JsonCoerceScript._copy_dict(context.get("instrument_palette", {})),
-		"palette_id": str(context.get("palette_id", "")),
-	}
-
-
-# Exposes staged live-generation sizing for validation without starting threads.
-func music_generation_latency_snapshot_for_environment(environment: Dictionary, heat_level: int) -> Dictionary:
-	if environment.is_empty():
-		return {}
-	var profile := _music_profile_from_environment(environment, heat_level)
-	var context := _ambient_generation_context(profile)
-	var full_frames := int(context.get("frames", 0))
-	var primer_context := _primer_context(context)
-	var primer_frames := int(primer_context.get("frames", 0))
-	var instant_frames := int(INSTANT_BED_SECONDS * float(SAMPLE_RATE))
-	var web_bed_seconds := _web_music_bed_duration_seconds(context, WEB_AUDIO_MUSIC_BED_SECONDS)
-	var web_bed_frames := int(web_bed_seconds * float(WEB_AUDIO_MUSIC_BED_SAMPLE_RATE))
-	var web_bed_track_id := "web_%s_%s" % [str(profile.get("archetype_id", "environment")), str(profile.get("palette_id", ""))]
-	var authored_stem_set := _authored_stem_set_from_profile(profile)
-	var web_mixdown_source := "procedural"
-	var web_mixdown_source_seconds := float(full_frames) / float(SAMPLE_RATE)
-	if not authored_stem_set.is_empty():
-		web_mixdown_source = "authored"
-		var authored_sample_rate := _stem_set_source_sample_rate(authored_stem_set)
-		web_mixdown_source_seconds = float(int(authored_stem_set.get("loop_frames", 0))) / float(authored_sample_rate)
-	var web_mixdown_frames := mini(
-		maxi(1, int(WEB_AUDIO_MUSIC_STEM_MAX_PCM_BYTES / PCM_BYTES_PER_FRAME)),
-		maxi(1, int(clampf(web_mixdown_source_seconds, 1.0, WEB_AUDIO_MUSIC_BED_SECONDS) * float(WEB_AUDIO_MUSIC_BED_SAMPLE_RATE)))
-	)
-	return {
-		"full_frames": full_frames,
-		"full_seconds": float(full_frames) / float(SAMPLE_RATE),
-		"instant_frames": instant_frames,
-		"instant_seconds": INSTANT_BED_SECONDS,
-		"primer_frames": primer_frames,
-		"primer_seconds": float(primer_frames) / float(SAMPLE_RATE),
-		"primer_steps": PRIMER_STEPS,
-		"web_bed_frames": web_bed_frames,
-		"web_bed_seconds": web_bed_seconds,
-		"web_bed_sample_rate": WEB_AUDIO_MUSIC_BED_SAMPLE_RATE,
-		"web_bed_pcm_bytes": web_bed_frames * PCM_BYTES_PER_FRAME,
-		"web_bed_bridge_cap_bytes": WEB_AUDIO_MUSIC_STEM_MAX_PCM_BYTES,
-		"web_bed_cache_key": _ambient_cache_key(profile),
-		"web_bed_track_id": web_bed_track_id,
-		"web_mixdown_source": web_mixdown_source,
-		"web_mixdown_source_seconds": web_mixdown_source_seconds,
-		"web_mixdown_frames": web_mixdown_frames,
-		"web_mixdown_seconds": float(web_mixdown_frames) / float(WEB_AUDIO_MUSIC_BED_SAMPLE_RATE),
-		"web_mixdown_pcm_bytes": web_mixdown_frames * PCM_BYTES_PER_FRAME,
-	}
-
-
-func music_stem_manifest_snapshot_for_environment(environment: Dictionary, heat_level: int, music_state: Dictionary = {}, bake: bool = false) -> Dictionary:
-	if environment.is_empty():
-		return {}
-	var profile := _music_profile_from_environment(environment, heat_level)
-	var cache_key := _ambient_cache_key(profile)
-	var authored_state := _normalize_music_mix_input(_music_fx_state_from_environment(environment, heat_level, music_state))
-	var authored := _authored_stem_set_from_profile(profile, authored_state)
-	if not authored.is_empty():
-		cache_key = "%s:selection:%s" % [cache_key, str(authored.get("selection_key", "base"))]
-		var authored_manifest := _stem_manifest_from_contract(authored)
-		authored_manifest["cache_key"] = cache_key
-		authored_manifest["cache_key_uses_heat"] = not (JsonCoerceScript._copy_dict(authored.get("selected_variants", {}))).is_empty()
-		authored_manifest["music_state"] = _normalize_music_mix_input(_music_fx_state_from_environment(environment, heat_level, music_state))
-		return authored_manifest
-	var context := _ambient_generation_context(profile)
-	var stem_set := _procedural_stem_contract_from_context(profile, context, AMBIENT_STAGE_FULL)
-	if bake:
-		stem_set["bake_requested"] = true
-	var manifest := _stem_manifest_from_contract(stem_set)
-	manifest["cache_key"] = cache_key
-	manifest["cache_key_uses_heat"] = false
-	manifest["music_state"] = _normalize_music_mix_input(_music_fx_state_from_environment(environment, heat_level, music_state))
-	return manifest
-
-
-func music_mix_snapshot(music_state: Dictionary = {}, playback_position: float = -1.0) -> Dictionary:
-	if playback_position >= 0.0:
-		_apply_music_mix_pending_for_position(playback_position)
-	var input := _music_mix_input_snapshot.duplicate(true)
-	var target := _music_mix_target.duplicate(true)
-	if not music_state.is_empty():
-		input = _normalize_music_mix_input(music_state)
-		target = _music_mix_vector_from_input(input)
-		if audio_calm:
-			target = _calm_music_mix_vector(target)
-	return {
-		"input": input,
-		"target": _music_mix_public_vector(target),
-		"live": _music_mix_public_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector()),
-		"applied_target": _music_mix_public_vector(_music_mix_applied_target if not _music_mix_applied_target.is_empty() else _neutral_music_mix_vector()),
-		"pending": JsonCoerceScript._copy_dict(_music_mix_pending),
-		"source": str(_current_stem_set.get("source", "procedural" if _current_stem_set.is_empty() else "")),
-		"stage": _current_stem_stage,
-		"cache_key": _current_cache_key,
-		"bar_seconds": _music_director_bar_seconds(),
-		"attack_seconds": MUSIC_MIX_ATTACK_SECONDS,
-		"release_seconds": MUSIC_MIX_RELEASE_SECONDS,
-		"headless": _running_headless(),
-		"player_instantiated": _any_audio_player_instantiated(),
-		"stem_manifest": _stem_manifest_from_contract(_current_stem_set),
-		"feature": music_feature_snapshot({}, playback_position),
-		"audio_calm": audio_calm,
-	}
 
 
 func update_feature_music_state(feature_state: Dictionary) -> void:
@@ -1053,7 +866,7 @@ func update_feature_music_state(feature_state: Dictionary) -> void:
 			if audio_enabled and not _running_headless():
 				_ensure_feature_stem_players()
 				if not _play_feature_stem_set(_feature_stem_set_for_input(input), 0.0):
-					# A failed handoff must remain retryable on the next state update.
+					# Allow retries after failed handoffs.
 					_current_feature_music_id = ""
 	else:
 		_current_feature_music_id = ""
@@ -1072,7 +885,6 @@ func stop_feature_music() -> void:
 		if str(pending.get("time_domain", "")) == "transport_beats" and str(pending.get("outcome_class", "")) != "feature_start":
 			retained_outcomes.append(pending)
 	_feature_stinger_pending = retained_outcomes
-	_stinger_last_target_by_cue = {}
 	_stop_feature_stem_players()
 	_stop_feature_stinger_players()
 	_enforce_pcm_cache_budget()
@@ -1082,81 +894,6 @@ func stop_feature_music() -> void:
 		_schedule_music_choreography_feature_release()
 
 
-func play_feature_stinger(cue_id: String, context: Dictionary = {}) -> void:
-	var normalized := cue_id.strip_edges()
-	if normalized.is_empty():
-		return
-	var step_period := _music_director_step_seconds()
-	var position := _director_playback_position()
-	var target_step := ceili((position + 0.0001) / maxf(0.001, step_period))
-	var target_position := snappedf(float(target_step) * step_period, 0.0001)
-	var last_target := float(_stinger_last_target_by_cue.get(normalized, -9999.0))
-	var cooldown_beats := maxi(0, int(context.get("cooldown_beats", MUSIC_STINGER_CUE_COOLDOWN_BEATS)))
-	if target_position - last_target < step_period * float(cooldown_beats):
-		return
-	var pending := {
-		"cue_id": normalized,
-		"context": context.duplicate(true),
-		"target_position": target_position,
-		"step_seconds": snappedf(step_period, 0.0001),
-		"volume_db": clampf(float(context.get("volume_db", -2.0)), -24.0, 3.0),
-	}
-	_stinger_last_target_by_cue[normalized] = target_position
-	while _feature_stinger_pending.size() >= MUSIC_STINGER_PENDING_LIMIT:
-		_feature_stinger_pending.pop_front()
-	_feature_stinger_pending.append(pending)
-
-
-func music_feature_snapshot(feature_state: Dictionary = {}, playback_position: float = -1.0) -> Dictionary:
-	if playback_position >= 0.0:
-		_apply_feature_mix_pending_for_position(playback_position)
-		_apply_feature_stingers_for_position(playback_position, false)
-	var input := _feature_input_snapshot.duplicate(true)
-	var target := _feature_mix_target.duplicate(true)
-	if not feature_state.is_empty():
-		input = _normalize_feature_music_input(feature_state)
-		target = _feature_mix_vector_from_input(input)
-	return {
-		"input": input,
-		"target": _feature_mix_public_vector(target),
-		"live": _feature_mix_public_vector(_feature_mix_live if not _feature_mix_live.is_empty() else _neutral_feature_mix_vector()),
-		"applied_target": _feature_mix_public_vector(_feature_mix_applied_target if not _feature_mix_applied_target.is_empty() else _neutral_feature_mix_vector()),
-		"pending": JsonCoerceScript._copy_dict(_feature_mix_pending),
-		"active_music_id": _current_feature_music_id,
-		"stem_manifest": _stem_manifest_from_contract(_current_feature_stem_set),
-		"pending_stingers": JsonCoerceScript._copy_array(_feature_stinger_pending),
-		"stinger_history": JsonCoerceScript._copy_array(_feature_stinger_history),
-		"bar_seconds": _music_director_bar_seconds(),
-		"beat_seconds": _music_director_step_seconds(),
-		"headless": _running_headless(),
-		"player_instantiated": _any_audio_player_instantiated(),
-	}
-
-
-# Exposes the live transition policy for validation and tuning.
-func music_transition_policy_snapshot_for_environment(environment: Dictionary, heat_level: int) -> Dictionary:
-	if environment.is_empty():
-		return {}
-	var context := _ambient_generation_context(_music_profile_from_environment(environment, heat_level))
-	var step_period := float(context.get("step_period", 0.36))
-	var authored := _authored_stem_set_from_profile(_music_profile_from_environment(environment, heat_level), _music_mix_input_snapshot)
-	var transitions := JsonCoerceScript._copy_dict(authored.get("transitions", {}))
-	return {
-		"deferred_stream_changes": true,
-		"break_steps": TRANSITION_BREAK_STEPS,
-		"break_seconds": step_period * float(TRANSITION_BREAK_STEPS),
-		"break_window_seconds": TRANSITION_BREAK_WINDOW_SECONDS,
-		"quantize": str(transitions.get("quantize", "phrase")),
-		"phrase_bars": maxi(1, int(transitions.get("phrase_bars", 4))),
-		"filler_clips": true,
-		"destination_time": str(transitions.get("destination_time", "same_position")),
-		"parallel_stem_phase_lock": true,
-		"audio_stream_interactive_semantics": ClassDB.class_exists("AudioStreamInteractive"),
-	}
-
-
-# Updates live DSP targets from a run-state music snapshot. This does not start
-# audio playback, so headless tests can drive the mapping safely.
 func update_music_state(music_state: Dictionary) -> void:
 	_last_music_state = music_state.duplicate(true)
 	_set_adaptive_tempo_target(float(music_state.get("heat", music_state.get("suspicion_level", 0.0))))
@@ -1169,23 +906,6 @@ func update_music_state(music_state: Dictionary) -> void:
 	if _music_fx_live.is_empty():
 		_music_fx_live = _music_fx_target.duplicate(true)
 	_update_music_mix_state(effective_state)
-
-
-func music_event_envelope_snapshot(music_state: Dictionary = {}, playback_position: float = -1.0) -> Dictionary:
-	var position := _director_playback_position() if playback_position < 0.0 else maxf(0.0, playback_position)
-	if not music_state.is_empty():
-		_consume_music_events(music_state, position)
-	var transport_beat := position / maxf(0.001, _music_director_bar_seconds() / 4.0)
-	var effective := _music_state_with_event_envelope_at_beat(_last_music_state if music_state.is_empty() else music_state, transport_beat)
-	return {
-		"envelope": JsonCoerceScript._copy_dict(_music_event_envelope),
-		"event_token": _last_big_win_event_token,
-		"active": bool(effective.get("big_win", false)),
-		"bars_remaining": int(effective.get("big_win_bars_remaining", 0)),
-		"cooldown_bars": BIG_WIN_COOLDOWN_BARS,
-		"voice_limit": MUSIC_STINGER_PLAYER_COUNT,
-		"pending_voice_limit": MUSIC_STINGER_PENDING_LIMIT,
-	}
 
 
 func schedule_music_outcome_event(event_value: Dictionary) -> Dictionary:
@@ -1290,30 +1010,6 @@ func schedule_music_outcome_event(event_value: Dictionary) -> Dictionary:
 		_music_event_last_bar = floori(transport_beat / 4.0)
 	_remember_music_outcome_schedule(token, schedule)
 	return schedule.duplicate(true)
-
-
-func music_outcome_director_snapshot(transport_beat: float = -1.0) -> Dictionary:
-	var beat := maxf(0.0, _adaptive_tempo_transport_beats) if transport_beat < 0.0 else maxf(0.0, transport_beat)
-	_apply_outcome_stingers_for_transport(beat, false)
-	var reverb_level := MusicOutcomeDirectorModelScript.reverb_level(_music_outcome_reverb_envelope, beat)
-	var effective := _music_state_with_event_envelope_at_beat(_last_music_state, beat)
-	return {
-		"transport_beat": snappedf(beat, 0.000001),
-		"last_schedule": JsonCoerceScript._copy_dict(_music_outcome_last_schedule),
-		"pending": JsonCoerceScript._copy_array(_feature_stinger_pending),
-		"history": JsonCoerceScript._copy_array(_music_outcome_history),
-		"stinger_history": JsonCoerceScript._copy_array(_feature_stinger_history),
-		"deduplicated_token_count": _music_outcome_tokens.size(),
-		"deduplicated_token_limit": MUSIC_OUTCOME_TOKEN_LIMIT,
-		"voice_limit": MUSIC_STINGER_PLAYER_COUNT,
-		"pending_voice_limit": MUSIC_STINGER_PENDING_LIMIT,
-		"reverb_envelope": JsonCoerceScript._copy_dict(_music_outcome_reverb_envelope),
-		"reverb_send": snappedf(reverb_level, 0.000001),
-		"reverb_send_limit": MUSIC_OUTCOME_REVERB_MAX_SEND,
-		"shared_full_mix_reverb": false,
-		"big_win_active": bool(effective.get("big_win", false)),
-		"big_win_bars_remaining": int(effective.get("big_win_bars_remaining", 0)),
-	}
 
 
 func _consume_music_events(music_state: Dictionary, playback_position: float) -> void:
@@ -1421,7 +1117,6 @@ func _advance_authored_arrangement() -> void:
 	_remember_profile(next_cache_key, profile)
 	_store_pcm_cache_entry("full", next_cache_key, next_stem_set)
 	_transition_target_cache_key = next_cache_key
-	_transition_target_profile = profile.duplicate(true)
 	_set_deferred_transition_stem_set(next_cache_key, next_stem_set)
 
 
@@ -1474,8 +1169,6 @@ func _emit_harmony_phrase_boundaries(track_id: String, phrase_slot: int, current
 	_authored_phrase_slot = phrase_slot
 
 
-# Rebinds the live phrase counter after a RunState load without rebuilding the
-# transport. The next boundary continues from the restored event index.
 func sync_authored_arrangement_state(state: Dictionary) -> void:
 	_pending_authored_arrangement_restore = state.duplicate(true)
 	_authored_phrase_track_id = ""
@@ -1485,9 +1178,6 @@ func sync_authored_arrangement_state(state: Dictionary) -> void:
 	_last_arrangement_selection_notice = ""
 
 
-# Restores the compact live-tempo state before the next track/profile binds.
-# No audio stream is restarted here; the pending state is consumed only when
-# its matching profile is configured.
 func sync_adaptive_tempo_state(state: Dictionary) -> void:
 	_pending_adaptive_tempo_restore = state.duplicate(true)
 	_adaptive_tempo_restore_source_position = maxf(-1.0, float(state.get("source_position", -1.0)))
@@ -1497,8 +1187,6 @@ func sync_music_choreography_state(state: Dictionary) -> void:
 	_pending_music_choreography_restore = state.duplicate(true)
 
 
-# Called only on save paths. The live debug accessor below intentionally
-# returns its stable dictionary directly and remains allocation-free.
 func adaptive_tempo_save_state() -> Dictionary:
 	var source_position := _director_playback_position()
 	return {
@@ -1510,11 +1198,6 @@ func adaptive_tempo_save_state() -> Dictionary:
 		"transport_beats": snappedf(_adaptive_tempo_transport_beats, 0.000001),
 		"source_position": snappedf(source_position, 0.000001),
 	}
-
-
-func adaptive_tempo_debug_snapshot() -> Dictionary:
-	_update_adaptive_tempo_debug_snapshot()
-	return _adaptive_tempo_debug_snapshot
 
 
 func music_choreography_save_state() -> Dictionary:
@@ -1530,19 +1213,6 @@ func music_choreography_save_state() -> Dictionary:
 		"role_target": _music_choreography_role_target.duplicate(true),
 		"role_live": _music_choreography_role_live.duplicate(true),
 	}
-
-
-func music_choreography_debug_snapshot() -> Dictionary:
-	_update_music_choreography_debug_snapshot()
-	return _music_choreography_debug_snapshot
-
-
-static func music_choreography_timeline_snapshot(recipe: Dictionary, bar_count: int) -> Array:
-	return MusicLayerChoreographyScript.timeline_snapshot(recipe, bar_count)
-
-
-static func resolve_music_fill_request(fill_metadata: Dictionary, requests: Array, default_lead_in_bars: int = 2) -> Dictionary:
-	return MusicLayerChoreographyScript.resolve_fill_request(fill_metadata, requests, default_lead_in_bars)
 
 
 func _pending_restore_matches_authored_stem_set(stem_set: Dictionary) -> bool:
@@ -1759,8 +1429,6 @@ func _apply_adaptive_pitch_compensation() -> void:
 	var pitch_shift := AudioServer.get_bus_effect(bus_index, pitch_shift_index)
 	var compensation := 1.0 / maxf(0.001, _adaptive_tempo_ratio) if _adaptive_tempo_native_enabled else 1.0
 	_set_effect_property(pitch_shift, "pitch_scale", compensation)
-	# Keep the FFT processor engaged throughout an adaptive track so crossing
-	# the base BPM cannot toggle latency or create a transient seam.
 	AudioServer.set_bus_effect_enabled(bus_index, pitch_shift_index, _adaptive_tempo_native_enabled)
 
 
@@ -1980,7 +1648,6 @@ func _finish_music_choreography_feature_release() -> void:
 	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_pending = {}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _reset_music_choreography() -> void:
@@ -2027,28 +1694,6 @@ func _normalized_choreography_role_gains(value: Variant) -> Dictionary:
 		var role := str(role_value)
 		result[role] = clampf(float(source.get(role, 1.0)), 0.0, 1.0)
 	return result
-
-
-func music_fx_snapshot(music_state: Dictionary = {}) -> Dictionary:
-	var input := _music_fx_input_snapshot.duplicate(true)
-	var target := _music_fx_target.duplicate(true)
-	if not music_state.is_empty():
-		input = _normalize_music_fx_input(music_state)
-		target = _music_fx_vector_from_input(input)
-		if audio_calm:
-			target = _calm_music_fx_vector(target)
-	return {
-		"graph": music_fx_bus_graph_snapshot(),
-		"input": input,
-		"target": _music_fx_public_vector(target),
-		"send_matrix": _music_send_matrix_from_vector(target),
-		"live": _music_fx_public_vector(_music_fx_live if not _music_fx_live.is_empty() else _neutral_music_fx_vector()),
-		"attack_seconds": MUSIC_FX_ATTACK_SECONDS,
-		"release_seconds": MUSIC_FX_RELEASE_SECONDS,
-		"headless": _running_headless(),
-		"player_instantiated": _any_audio_player_instantiated(),
-		"audio_calm": audio_calm,
-	}
 
 
 static func ensure_music_fx_bus_graph() -> Dictionary:
@@ -2150,11 +1795,6 @@ static func music_send_bus_graph_snapshot() -> Dictionary:
 	return {"effects": MUSIC_SEND_EFFECT_ORDER.duplicate(true), "buses": buses}
 
 
-static func ensure_music_stem_bus_graph() -> Dictionary:
-	_ensure_music_stem_buses()
-	return music_stem_bus_graph_snapshot()
-
-
 func _ensure_stem_players() -> void:
 	_ensure_music_stem_buses()
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
@@ -2197,21 +1837,6 @@ func _ensure_feature_stinger_players() -> void:
 		_feature_stinger_players.append(player)
 
 
-func _any_audio_player_instantiated() -> bool:
-	if _ambient_player != null:
-		return true
-	for player_value in _stem_players.values():
-		if player_value is AudioStreamPlayer:
-			return true
-	for player_value in _feature_stem_players.values():
-		if player_value is AudioStreamPlayer:
-			return true
-	for player_value in _feature_stinger_players:
-		if player_value is AudioStreamPlayer:
-			return true
-	return false
-
-
 func _running_headless() -> bool:
 	return DisplayServer.get_name().to_lower() == "headless"
 
@@ -2227,7 +1852,6 @@ func _reset_music_mix() -> void:
 	_music_mix_input_snapshot = _normalize_music_mix_input({})
 	_music_mix_target = _neutral_music_mix_vector()
 	_music_mix_live = _neutral_music_mix_vector()
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 	_music_mix_pending = {}
 	_apply_music_mix_vector(_music_mix_live, true)
 
@@ -2236,7 +1860,6 @@ func _reset_feature_mix() -> void:
 	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_live = _neutral_feature_mix_vector()
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 	_feature_mix_pending = {}
 	_apply_feature_mix_vector(_feature_mix_live, true)
 
@@ -2343,7 +1966,6 @@ func _update_music_mix_state(music_state: Dictionary) -> void:
 	if _music_mix_target.is_empty() or _music_mix_live.is_empty():
 		_music_mix_target = next_target.duplicate(true)
 		_music_mix_live = next_target.duplicate(true)
-		_music_mix_applied_target = next_target.duplicate(true)
 		_music_mix_pending = {}
 		return
 	_schedule_or_apply_music_mix_target(next_target, _director_playback_position())
@@ -2367,7 +1989,6 @@ func _schedule_or_apply_music_mix_target(next_target: Dictionary, playback_posit
 		_music_mix_target[key] = float(next_target.get(key, 0.0))
 	if pending_changes.is_empty():
 		_music_mix_pending = {}
-		_music_mix_applied_target = _music_mix_target.duplicate(true)
 		return
 	_music_mix_pending = {
 		"changes": pending_changes,
@@ -2375,7 +1996,6 @@ func _schedule_or_apply_music_mix_target(next_target: Dictionary, playback_posit
 		"target_position": snappedf(float(target_bar) * bar_seconds, 0.0001),
 		"bar_seconds": snappedf(bar_seconds, 0.0001),
 	}
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 
 
 func _apply_music_mix_pending_for_position(playback_position: float) -> void:
@@ -2389,7 +2009,6 @@ func _apply_music_mix_pending_for_position(playback_position: float) -> void:
 		var key := str(key_value)
 		_music_mix_target[key] = float(changes.get(key_value, 0.0))
 	_music_mix_pending = {}
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 
 
 func _advance_feature_mix(delta: float) -> void:
@@ -2453,7 +2072,6 @@ func _schedule_or_apply_feature_mix_target(next_target: Dictionary, playback_pos
 			pending_changes[key] = snappedf(new_value, 0.0001)
 	if pending_changes.is_empty():
 		_feature_mix_pending = {}
-		_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 		return
 	_feature_mix_pending = {
 		"changes": pending_changes,
@@ -2461,7 +2079,6 @@ func _schedule_or_apply_feature_mix_target(next_target: Dictionary, playback_pos
 		"target_position": snappedf(float(target_bar) * bar_seconds, 0.0001),
 		"bar_seconds": snappedf(bar_seconds, 0.0001),
 	}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _apply_feature_mix_pending_for_position(playback_position: float) -> void:
@@ -2475,7 +2092,6 @@ func _apply_feature_mix_pending_for_position(playback_position: float) -> void:
 		var key := str(key_value)
 		_feature_mix_target[key] = float(changes.get(key_value, 0.0))
 	_feature_mix_pending = {}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
@@ -2487,7 +2103,6 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var chorus_depth := clampf(float(vector.get("chorus_depth", 0.0)), 0.0, 1.0)
 	var distortion_drive := clampf(float(vector.get("distortion_drive", 0.0)), 0.0, 1.0)
 	var reverb_wet := clampf(float(vector.get("reverb_wet", 0.0)), 0.0, 1.0)
-	var watch_tinge := clampf(float(vector.get("watch_tinge", 0.0)), 0.0, 1.0)
 	var compressor_pump := clampf(float(vector.get("compressor_pump", 0.0)), 0.0, 1.0)
 	var lowpass_cutoff_hz := snappedf(lerpf(18000.0, 4200.0, lowpass_amount), 0.01)
 	var lowpass_resonance := 0.18
@@ -2754,9 +2369,7 @@ func _stop_music_send_players(players: Dictionary, clear_streams: bool) -> void:
 
 func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: float = 0.0, phase_group: String = "") -> void:
 	_float_pcm_player_states.erase(player.get_instance_id())
-	# Web music is delivered exclusively by WebAudioBridge. Keep a final guard
-	# here so no future caller can route a long stream into Godot 4.6's
-	# no-threads AudioWorklet path, whose MessagePort can grow until OOM.
+	# WebAudioBridge owns browser playback.
 	if WebAudioBridgeScript.available():
 		player.stop()
 		player.stream = null
@@ -2771,8 +2384,6 @@ func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: floa
 	if playback == null:
 		player.stop()
 		return
-	# A newly instantiated generator playback starts empty. Godot rejects
-	# clear_buffer() after the playback becomes active, so prefill it directly.
 	var process_frame := Engine.get_process_frames()
 	var launch_key := "%s:%d" % [phase_group, process_frame] if not phase_group.is_empty() else ""
 	var authority_frame := -1
@@ -2825,15 +2436,6 @@ static func float_pcm_launch_frame_snapshot(source_position_seconds: float, mix_
 		"authoritative": authoritative_frame >= 0,
 		"phase_error_frames": absi(source_frame - (authoritative_frame if authoritative_frame >= 0 else requested_wrapped)),
 		"phase_model": "director_position_authoritative_group_launch",
-	}
-
-
-func float_pcm_provider_snapshot() -> Dictionary:
-	return {
-		"active_players": _float_pcm_player_states.size(),
-		"launches": _float_pcm_phase_launches.duplicate(true),
-		"phase_model": "director_position_authoritative_group_launch_then_native_mixer_clock",
-		"launch_phase_tolerance_frames": 0,
 	}
 
 
@@ -2992,26 +2594,6 @@ static func _music_fx_vector_from_input(input: Dictionary) -> Dictionary:
 	}
 
 
-static func _music_fx_public_vector(vector: Dictionary) -> Dictionary:
-	var result := vector.duplicate(true)
-	var lowpass_amount := clampf(float(result.get("lowpass_amount", 0.0)), 0.0, 1.0)
-	var watch_tinge := clampf(float(result.get("watch_tinge", 0.0)), 0.0, 1.0)
-	var compressor_pump := clampf(float(result.get("compressor_pump", 0.0)), 0.0, 1.0)
-	result["lowpass_cutoff_hz"] = snappedf(lerpf(18000.0, 4200.0, lowpass_amount), 0.01)
-	result["lowpass_resonance"] = 0.18
-	result["watch_bandpass_amount"] = snappedf(watch_tinge, 0.001)
-	result["watch_bandpass_center_hz"] = snappedf(lerpf(1250.0, 2250.0, watch_tinge), 0.01)
-	result["watch_bandpass_q"] = snappedf(float(result.get("bandpass_q", 0.45)), 0.001)
-	result["compressor_threshold_db"] = snappedf(lerpf(-6.0, -22.0, compressor_pump), 0.001)
-	result["compressor_ratio"] = snappedf(lerpf(2.0, 5.2, compressor_pump), 0.001)
-	result["compressor_gain_db"] = snappedf(lerpf(0.0, 2.2, compressor_pump), 0.001)
-	for key_value in MUSIC_FX_LERP_KEYS:
-		var key := str(key_value)
-		if result.has(key):
-			result[key] = snappedf(float(result.get(key, 0.0)), 0.0001)
-	return result
-
-
 static func _neutral_music_fx_vector() -> Dictionary:
 	return {
 		"heat": 0.0,
@@ -3124,22 +2706,6 @@ static func _music_mix_vector_from_input(input: Dictionary) -> Dictionary:
 		"tension": clampf(pow(clampf((heat - 60.0) / 40.0, 0.0, 1.0), 1.3) * 0.38 + watch_amount * 0.62 + danger_amount * 0.32, 0.0, 0.95),
 		"texture": clampf(0.48 + (1.0 - heat_amount) * 0.10 - danger_amount * 0.16, 0.18, 0.62),
 	}
-
-
-static func _music_mix_public_vector(vector: Dictionary) -> Dictionary:
-	var result := {}
-	for key_value in MUSIC_MIX_LERP_KEYS:
-		var key := str(key_value)
-		result[key] = snappedf(clampf(float(vector.get(key, 0.0)), 0.0, 1.35), 0.0001)
-	return result
-
-
-static func _feature_mix_public_vector(vector: Dictionary) -> Dictionary:
-	var result := {}
-	for key_value in MUSIC_FEATURE_LERP_KEYS:
-		var key := str(key_value)
-		result[key] = snappedf(clampf(float(vector.get(key, 0.0)), 0.0, 1.2), 0.0001)
-	return result
 
 
 static func _neutral_music_mix_vector() -> Dictionary:
@@ -3322,8 +2888,6 @@ func _ambient_cache_key(profile: Dictionary) -> String:
 
 
 func composition_fingerprint(profile: Dictionary) -> String:
-	# Only values that affect decoded PCM belong here. Ambience and volume are
-	# applied as live gains below, so weather can remix a cached composition.
 	var identity := {
 		"archetype_id": str(profile.get("archetype_id", "")),
 		"theme": str(profile.get("theme", "")),
@@ -3346,12 +2910,6 @@ func composition_fingerprint(profile: Dictionary) -> String:
 	return JSON.stringify(_canonical_cache_value(identity)).sha256_text()
 
 
-func live_mix_fingerprint(profile: Dictionary) -> String:
-	var identity := {
-		"ambience": snappedf(float(profile.get("ambience", 0.7)), 0.0001),
-		"volume": snappedf(float(profile.get("volume", 0.26)), 0.0001),
-	}
-	return JSON.stringify(_canonical_cache_value(identity)).sha256_text()
 func _canonical_cache_value(value: Variant) -> Variant:
 	if typeof(value) == TYPE_DICTIONARY:
 		var source := value as Dictionary
@@ -3402,8 +2960,6 @@ func _start_ambient_generation(profile: Dictionary, cache_key: String, token: in
 		_queued_generation_stage = stage
 		return
 	_thread_cache_key = cache_key
-	_thread_token = token
-	_thread_stage = stage
 	_generation_thread = Thread.new()
 	var thread_priority := Thread.PRIORITY_LOW if OS.has_feature("web") else Thread.PRIORITY_NORMAL
 	var error := _generation_thread.start(Callable(self, "_generate_ambient_data_thread").bind(profile.duplicate(true), cache_key, token, stage), thread_priority)
@@ -3411,8 +2967,6 @@ func _start_ambient_generation(profile: Dictionary, cache_key: String, token: in
 		push_warning("Procedural music generation thread failed to start: %s" % str(error))
 		_generation_thread = null
 		_thread_cache_key = ""
-		_thread_token = 0
-		_thread_stage = ""
 		_pending_cache_key = ""
 
 
@@ -3476,8 +3030,6 @@ func _poll_generation_thread() -> void:
 	var result: Variant = _generation_thread.wait_to_finish()
 	_generation_thread = null
 	_thread_cache_key = ""
-	_thread_token = 0
-	_thread_stage = ""
 	if typeof(result) == TYPE_DICTIONARY:
 		_apply_generated_ambient_data(result as Dictionary)
 	_start_queued_generation()
@@ -3489,8 +3041,6 @@ func _join_generation_thread() -> void:
 	_generation_thread.wait_to_finish()
 	_generation_thread = null
 	_thread_cache_key = ""
-	_thread_token = 0
-	_thread_stage = ""
 
 
 func _start_queued_generation() -> void:
@@ -3591,12 +3141,7 @@ func _ambient_pcm_data_range(context: Dictionary, start_frame: int, frame_count:
 	var end_frame := start_frame + frames
 	var data := PackedByteArray()
 	data.resize(frames * PCM_BYTES_PER_FRAME)
-	# Match the full stem renderer's production sampling policy while retaining
-	# the preview stream's exact frame count, byte size, and loop duration.
 	var render_stride := maxi(1, AMBIENT_RENDER_STRIDE_FRAMES)
-	# Pull immutable synthesis parameters out of the dictionary once. The preview
-	# renderer visits hundreds of thousands of frames, so repeating these typed
-	# dictionary conversions for every frame dominated headless startup.
 	var step_period := float(context.get("step_period", 0.36))
 	var beat_period := float(context.get("beat_period", 0.72))
 	var phrase_steps := int(context.get("phrase_steps", BASE_PHRASE_STEPS))
@@ -3673,23 +3218,6 @@ func _ambient_pcm_data_range(context: Dictionary, start_frame: int, frame_count:
 			data[byte_index + 1] = high_byte
 		i += render_stride
 	return data
-
-
-func _procedural_stem_contract_from_context(profile: Dictionary, context: Dictionary, stage: String) -> Dictionary:
-	var frames := int(context.get("frames", 0))
-	var stems := {}
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		var role := str(role_value)
-		stems[role] = {
-			"planned": true,
-			"loop_begin": 0,
-			"loop_end": frames,
-			"frames": frames,
-		}
-	var contract := _stem_set_contract("procedural", stems, float(context.get("bpm", profile.get("bpm", 82.0))), int(context.get("bars", 1)), frames, str(profile.get("palette_id", "")), {}, stage)
-	contract["step_period"] = float(context.get("step_period", 0.36))
-	contract["profile"] = profile.duplicate(true)
-	return contract
 
 
 func _procedural_stem_pcm_contract_from_context(profile: Dictionary, context: Dictionary, stage: String, token: int = -1) -> Dictionary:
@@ -3865,7 +3393,6 @@ func _schedule_breakpoint_music_change(profile: Dictionary, cache_key: String) -
 			_set_deferred_transition_stem_set(cache_key, _ambient_stream_cache[cache_key])
 		return
 	_transition_target_cache_key = cache_key
-	_transition_target_profile = profile.duplicate(true)
 	_deferred_transition_cache_key = ""
 	_deferred_transition_stream = null
 	_deferred_transition_plan = {}
@@ -3889,7 +3416,6 @@ func _accept_authored_boundary_stem_set(cache_key: String, stem_set: Dictionary)
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	var exact_position := _authored_phrase_boundary_position if _authored_phrase_boundary_position >= 0.0 else _director_playback_position()
 	if _play_full_stem_set(cache_key, stem_set, exact_position):
 		_last_authored_boundary_applied_cache_key = cache_key
@@ -3924,7 +3450,6 @@ func _poll_breakpoint_transition() -> void:
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	_play_full_stem_set(cache_key, stem_set, transition_resume_position)
 
 
@@ -4033,8 +3558,6 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 		return
 	if OS.has_feature("web") and not OS.has_feature("threads"):
 		var frame_boundary := get_tree().process_frame
-		# Keep the outgoing mix running between stem decompression and bridge
-		# uploads. A newer transition owns playback as soon as its token changes.
 		var authored_source := await _authored_web_mixdown_source_from_profile(profile, frame_boundary, token)
 		if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 			return
@@ -4249,9 +3772,6 @@ func _web_music_bed_pcm_data(context: Dictionary, frames: int, sample_rate: int,
 	var texture_seed := int(context.get("texture_seed", 0))
 	var variation_seed := int(context.get("variation_seed", texture_seed))
 	var humanize_seed := int(context.get("humanize_seed", variation_seed))
-	# Browser music uses the same synthesis voices and a proper audio-bandwidth
-	# source rate. Rendering remains on the worker and yields in bounded chunks
-	# so fidelity does not come at the cost of starving the browser renderer.
 	var render_stride := maxi(1, WEB_AUDIO_RENDER_STRIDE_FRAMES)
 	var i := 0
 	while i < frames:
@@ -4297,20 +3817,6 @@ func _web_music_bed_pcm_data(context: Dictionary, frames: int, sample_rate: int,
 			_write_i16(data, (i + repeat_index) * PCM_BYTES_PER_FRAME, sample)
 		i += render_stride
 	return data
-
-
-func _stem_set_source_sample_rate(stem_set: Dictionary) -> int:
-	var explicit_rate := int(stem_set.get("sample_rate", 0))
-	if explicit_rate > 0:
-		return explicit_rate
-	var stems_value: Variant = stem_set.get("stems", {})
-	if typeof(stems_value) == TYPE_DICTIONARY:
-		var stems: Dictionary = stems_value
-		for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-			var stream_value: Variant = stems.get(str(role_value), null)
-			if stream_value is AudioStreamWAV:
-				return maxi(1, (stream_value as AudioStreamWAV).mix_rate)
-	return SAMPLE_RATE
 
 
 func _instant_bed_stem_pcm_data(context: Dictionary, frames: int) -> Dictionary:
@@ -4433,8 +3939,6 @@ func _ambient_generation_context(profile: Dictionary) -> Dictionary:
 	var frames := int(duration * SAMPLE_RATE)
 	var root_midi := int(profile.get("root_midi", 45))
 	var safety := clampf(float(profile.get("safety", 0.5)), 0.0, 1.0)
-	# Ambience and output volume are live mix axes. Keeping their neutral values
-	# in rendered PCM lets weather/scenario remixes reuse the same decoded stems.
 	var ambience := 0.7
 	var heat_pressure := clampf(float(profile.get("heat_pressure", 0.0)), 0.0, 1.0)
 	var danger := 1.0 - safety
@@ -4572,10 +4076,6 @@ func _feature_stem_set_for_input(input: Dictionary) -> Dictionary:
 		bpm = 96.0
 	var style := _feature_music_style(cue_id)
 	var palette_id := "%s_feature" % style
-	# Feature outcomes are known before the reels start. Baking their multi-stem
-	# PCM here used to block that first jackpot/bonus spin for several seconds.
-	# Delivery PCM is physically identical for every cue/palette/BPM request of a
-	# style, so retain one shared pack per style and overlay contextual metadata.
 	var delivery_cache_key := "feature_delivery:%d:%s" % [AMBIENT_VERSION, style]
 	if _feature_stem_cache.has(delivery_cache_key):
 		_pending_feature_cache_key = delivery_cache_key
@@ -4591,8 +4091,6 @@ func _feature_stem_set_for_input(input: Dictionary) -> Dictionary:
 		_pending_feature_cache_key = delivery_cache_key
 		_store_pcm_cache_entry("feature", delivery_cache_key, delivered.duplicate(true))
 		return _feature_contract_for_context(delivered, cue_id, palette_id)
-	# Procedural synthesis remains a development fallback when a delivery asset
-	# is missing. Unlike delivered packs, its BPM/root alter the PCM identity.
 	var cache_key := "feature_fallback:%d:%s:%s:%0.2f" % [AMBIENT_VERSION, style, str(base_profile.get("palette_id", "")), bpm]
 	if _feature_stem_cache.has(cache_key):
 		_pending_feature_cache_key = cache_key
@@ -4946,7 +4444,6 @@ func _feature_stinger_stream_for_cue(cue_id: String) -> AudioStream:
 	var current_stingers: Dictionary = _current_stem_set.get("stingers", {}) as Dictionary
 	if current_stingers.has(cue_id) and current_stingers[cue_id] is AudioStream:
 		return current_stingers[cue_id] as AudioStream
-	# Repeated outcomes use the same deterministic fallback waveform.
 	var cache_key := "fallback_stinger:%s" % cue_id
 	if _fallback_stinger_cache.has(cache_key):
 		_touch_pcm_cache_key(cache_key)
@@ -5132,123 +4629,6 @@ func _stem_set_contract_valid(stem_set: Dictionary) -> bool:
 	return true
 
 
-func _stem_manifest_from_contract(stem_set: Dictionary) -> Dictionary:
-	if stem_set.is_empty():
-		return {
-			"source": "",
-			"roles": {},
-			"present_roles": [],
-			"missing_roles": MUSIC_STEM_PLAYBACK_ROLES.duplicate(true),
-			"sync_ok": false,
-			"sparse": true,
-			"loop_frames": 0,
-			"bpm": 0.0,
-			"bars": 0,
-			"palette_id": "",
-			"player_count": _stem_players.size(),
-		}
-	var loop_frames := int(stem_set.get("loop_frames", 0))
-	var stems: Dictionary = stem_set.get("stems", {})
-	var roles := {}
-	var present_roles: Array = []
-	var missing_roles: Array = []
-	var float_pcm_precision := {}
-	var sync_ok := loop_frames > 0
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		var role := str(role_value)
-		var value: Variant = stems.get(role)
-		var present := value is AudioStream or (typeof(value) == TYPE_DICTIONARY and bool((value as Dictionary).get("planned", false)))
-		var frames := 0
-		var loop_begin := 0
-		var loop_end := 0
-		if value is MusicFloatPcmStream:
-			var float_stream := value as MusicFloatPcmStream
-			frames = float_stream.frame_count
-			loop_begin = float_stream.loop_begin_frame
-			loop_end = float_stream.loop_end_frame
-			float_pcm_precision[role] = float_stream.precision_snapshot()
-		elif value is AudioStreamWAV:
-			var stream := value as AudioStreamWAV
-			frames = int(stream.loop_end)
-			loop_begin = int(stream.loop_begin)
-			loop_end = int(stream.loop_end)
-		elif typeof(value) == TYPE_DICTIONARY:
-			var planned := value as Dictionary
-			frames = int(planned.get("frames", planned.get("loop_end", loop_frames)))
-			loop_begin = int(planned.get("loop_begin", 0))
-			loop_end = int(planned.get("loop_end", loop_frames))
-		elif value is AudioStream:
-			frames = loop_frames
-			loop_begin = 0
-			loop_end = loop_frames
-		if present:
-			present_roles.append(role)
-			if loop_begin != 0 or loop_end != loop_frames or frames != loop_frames:
-				sync_ok = false
-		else:
-			missing_roles.append(role)
-		roles[role] = {
-			"present": present,
-			"frames": frames,
-			"loop_begin": loop_begin,
-			"loop_end": loop_end,
-			"bus": _music_stem_bus_name(role),
-		}
-	return {
-		"version": int(stem_set.get("version", 0)),
-		"source": str(stem_set.get("source", "")),
-		"stage": str(stem_set.get("stage", "")),
-		"roles": roles,
-		"present_roles": present_roles,
-		"missing_roles": missing_roles,
-		"sync_ok": sync_ok,
-		"sparse": not missing_roles.is_empty(),
-		"loop_frames": loop_frames,
-		"bpm": snappedf(float(stem_set.get("bpm", 0.0)), 0.001),
-		"bars": int(stem_set.get("bars", 0)),
-		"palette_id": str(stem_set.get("palette_id", "")),
-		"sample_rate": int(stem_set.get("sample_rate", SAMPLE_RATE)),
-		"channels": int(stem_set.get("channels", 1)),
-		"bit_depth": int(stem_set.get("bit_depth", 16)),
-		"delivery_files": JsonCoerceScript._copy_array(stem_set.get("delivery_files", [])),
-		"source_audio_format": JsonCoerceScript._copy_dict(stem_set.get("source_audio_format", {})),
-		"playback_audio_format": JsonCoerceScript._copy_dict(stem_set.get("playback_audio_format", {})),
-		"preferred_dsp_sends": JsonCoerceScript._copy_dict(stem_set.get("preferred_dsp_sends", {})),
-		"float_pcm_precision": float_pcm_precision,
-		"selection_key": str(stem_set.get("selection_key", "base")),
-		"selected_variants": JsonCoerceScript._copy_dict(stem_set.get("selected_variants", {})),
-		"selected_role_epochs": JsonCoerceScript._copy_dict(stem_set.get("selected_role_epochs", {})),
-		"selected_tags": JsonCoerceScript._copy_array(stem_set.get("selected_tags", [])),
-		"selection_context": JsonCoerceScript._copy_dict(stem_set.get("selection_context", {})),
-		"compatibility_set_id": str(stem_set.get("compatibility_set_id", "")),
-		"progression_id": str(stem_set.get("progression_id", "")),
-		"recipe_state": JsonCoerceScript._copy_dict(stem_set.get("recipe_state", {})),
-		"recipe_id": str(stem_set.get("recipe_id", "")),
-		"phrase_index": int(stem_set.get("phrase_index", 0)),
-		"cycle_index": int(stem_set.get("cycle_index", 0)),
-		"excluded_candidates": JsonCoerceScript._copy_array(stem_set.get("excluded_candidates", [])),
-		"transitions": JsonCoerceScript._copy_dict(stem_set.get("transitions", {})),
-		"stinger_metadata": JsonCoerceScript._copy_dict(stem_set.get("stinger_metadata", {})),
-		"stinger_loop_modes": _audio_stream_loop_mode_snapshot(JsonCoerceScript._copy_dict(stem_set.get("stingers", {}))),
-		"fill_loop_modes": _audio_stream_loop_mode_snapshot(JsonCoerceScript._copy_dict(stem_set.get("fills", {}))),
-		"step_period": snappedf(float(stem_set.get("step_period", _step_period_from_bpm(float(stem_set.get("bpm", 82.0))))), 0.0001),
-		"player_count": _stem_players.size(),
-	}
-
-
-func _audio_stream_loop_mode_snapshot(streams: Dictionary) -> Dictionary:
-	var result := {}
-	for cue_value in streams.keys():
-		var stream: AudioStream = streams.get(cue_value, null)
-		if stream is AudioStreamWAV:
-			result[str(cue_value)] = int((stream as AudioStreamWAV).loop_mode)
-		elif stream is MusicFloatPcmStream:
-			result[str(cue_value)] = AudioStreamWAV.LOOP_FORWARD if (stream as MusicFloatPcmStream).loop_enabled else AudioStreamWAV.LOOP_DISABLED
-		else:
-			result[str(cue_value)] = -1
-	return result
-
-
 func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String) -> void:
 	if _stem_players.is_empty() or not _stem_set_contract_valid(stem_set):
 		return
@@ -5335,8 +4715,6 @@ func _web_audio_stem_set_pcm_bytes(stem_set: Dictionary) -> int:
 func _web_stem_set_key(stem_set: Dictionary, stage: String, group_id: String) -> String:
 	var profile: Dictionary = stem_set.get("profile", {}) as Dictionary
 	var identity := str(stem_set.get("track_id", profile.get("palette_id", stem_set.get("palette_id", group_id)))).strip_edges()
-	# Feature context labels change for every outcome, but the decoded PCM is the
-	# shared physical delivery pack. Keep the Web key on that physical identity.
 	if group_id == "feature" and not str(stem_set.get("pcm_cache_key", "")).is_empty():
 		identity = str(stem_set.get("pcm_cache_key", ""))
 	if identity.is_empty():
@@ -5551,13 +4929,8 @@ func _authored_delivery_snapshot(entry: Dictionary, selected_stems: Dictionary) 
 			files.append({"ok": false, "original_filename": filename, "role": role, "error": str(parsed.get("error", "legacy filename"))})
 		var sends_value: Variant = null
 		if typeof(metadata_value) == TYPE_DICTIONARY and (metadata_value as Dictionary).has("dsp_sends"):
-			# An explicit variant value wins, including an empty dictionary when the
-			# engineer deliberately wants the variation dry.
 			sends_value = (metadata_value as Dictionary).get("dsp_sends")
 		else:
-			# Stem-bank variants inherit the role's base preference when they do not
-			# declare an override. Harmony selection must not silently erase the
-			# engineer's mix intent.
 			var role_default: Variant = role_defaults.get(role)
 			if typeof(role_default) == TYPE_DICTIONARY:
 				sends_value = (role_default as Dictionary).get("dsp_sends")
@@ -5747,9 +5120,6 @@ func _load_authored_audio_stream(path: String, loop_frames: int, loop_enabled: b
 	if lowered.ends_with(".bthadpcm.gz"):
 		return _load_web_adpcm_stream(path, loop_frames, loop_enabled)
 	if lowered.ends_with(".wav"):
-		# Decode the untouched source master ourselves. This keeps 24-bit source
-		# validation deterministic across editor/import settings; 24-bit masters
-		# enter the cached float provider rather than a 16-bit WAV container.
 		return _load_authored_wav_stream(path, loop_frames, loop_enabled)
 	var loaded: Resource = load(path)
 	if loaded is AudioStreamWAV:
@@ -5849,22 +5219,15 @@ func _decode_authored_wav_stream(bytes: PackedByteArray, loop_frames: int, loop_
 	if bits_per_sample == 24:
 		var float_frames := PackedVector2Array()
 		float_frames.resize(source_frames)
-		var precision_samples := 0
-		# Every signed 24-bit integer and its power-of-two normalization are
-		# exactly representable in a float32. The low byte measures the source
-		# precision directly, with no reconstruction pass on the load path.
+		# Signed 24-bit samples fit exactly in float32.
 		const PCM24_SCALE := 1.0 / 8388608.0
 		for frame_index in range(source_frames):
 			var source_offset := data_start + frame_index * source_frame_bytes
 			var left_24 := _s24_le(bytes, source_offset)
 			var right_24 := _s24_le(bytes, source_offset + 3) if channels > 1 else left_24
 			float_frames[frame_index] = Vector2(float(left_24) * PCM24_SCALE, float(right_24) * PCM24_SCALE)
-			if bytes[source_offset] != 0:
-				precision_samples += 1
-			if channels > 1 and bytes[source_offset + 3] != 0:
-				precision_samples += 1
 		var float_stream := MusicFloatPcmStream.new()
-		float_stream.configure(float_frames, sample_rate, channels, loop_enabled, 0, loop_frames if loop_enabled and loop_frames > 0 else source_frames, precision_samples, 0)
+		float_stream.configure(float_frames, sample_rate, loop_enabled, 0, loop_frames if loop_enabled and loop_frames > 0 else source_frames)
 		return float_stream
 	var data := bytes.slice(data_start, data_start + data_size)
 	var stream := AudioStreamWAV.new()
@@ -6660,9 +6023,7 @@ static func _ensure_audio_bus(bus_name: String) -> int:
 static func _set_audio_bus_send_if_changed(bus_index: int, send_bus: String) -> void:
 	if bus_index < 0 or AudioServer.get_bus_send(bus_index) == send_bus:
 		return
-	# AudioServer reads the bus graph on its mixer thread. Keep routing writes
-	# exceptional: the authored layout supplies the steady-state topology, and
-	# this fallback repairs a missing route once instead of racing every frame.
+	# Avoid rewriting routes while the mixer reads them.
 	AudioServer.set_bus_send(bus_index, send_bus)
 
 
@@ -6681,54 +6042,6 @@ static func _ensure_music_stem_buses() -> Dictionary:
 			"music_bus_index": music_index,
 		}
 	return result
-
-
-static func music_bus_topology_snapshot() -> Dictionary:
-	var expected_sends := {
-		MUSIC_BUS: "Master",
-		SFX_BUS: "Master",
-	}
-	for effect_value in MUSIC_SEND_EFFECT_ORDER:
-		expected_sends[_music_send_bus_name(str(effect_value))] = MUSIC_BUS
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		expected_sends[_music_stem_bus_name(str(role_value))] = MUSIC_BUS
-	var missing: Array = []
-	var misrouted := {}
-	for bus_name_value in expected_sends:
-		var bus_name := str(bus_name_value)
-		var bus_index := AudioServer.get_bus_index(bus_name)
-		if bus_index < 0:
-			missing.append(bus_name)
-			continue
-		var actual_send := str(AudioServer.get_bus_send(bus_index))
-		var expected_send := str(expected_sends.get(bus_name, ""))
-		if actual_send != expected_send:
-			misrouted[bus_name] = {"expected": expected_send, "actual": actual_send}
-	return {
-		"bus_count": AudioServer.get_bus_count(),
-		"expected_bus_count": expected_sends.size() + 1,
-		"missing": missing,
-		"misrouted": misrouted,
-		"preconfigured": missing.is_empty() and misrouted.is_empty(),
-	}
-
-
-static func music_stem_bus_graph_snapshot() -> Dictionary:
-	var buses := {}
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		var role := str(role_value)
-		var bus_name := _music_stem_bus_name(role)
-		var bus_index := AudioServer.get_bus_index(bus_name)
-		buses[role] = {
-			"bus": bus_name,
-			"bus_index": bus_index,
-			"send": AudioServer.get_bus_send(bus_index) if bus_index >= 0 else "",
-		}
-	return {
-		"music_bus": MUSIC_BUS,
-		"roles": MUSIC_STEM_PLAYBACK_ROLES.duplicate(true),
-		"buses": buses,
-	}
 
 
 static func _music_fx_graph_matches(bus_index: int) -> bool:

@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Isolated authority for the existing six-cabinet Slot practice room. The
-# shipped Grand Casino map/hashes remain unchanged for ordinary runs and saves.
 const PROFILE := "slot_cabinet_bank"
 const POSITIONS := [Vector2(85, 150), Vector2(220, 150), Vector2(355, 150), Vector2(525, 150), Vector2(675, 150), Vector2(825, 150)]
 

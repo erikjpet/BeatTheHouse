@@ -1,8 +1,6 @@
 class_name TownState
 extends RefCounted
 
-# Persistent deterministic town simulation for conditions, schedules,
-# progressive meters, generation overrides, and action-time advancement.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -84,10 +82,7 @@ func generate(p_seed_value: int, source_conditions: Dictionary = {}) -> void:
 	_refresh_current_profiles()
 
 
-# Replaces only the requested generation-time town conditions. Environment
-# practice uses this after the ordinary seeded schedule has been generated, so
-# "default" remains byte-for-byte normal generation while exact selections use
-# the same authored condition definitions and modifier pipeline.
+# Apply practice overrides after seeded scheduling.
 func apply_generation_overrides(overrides: Dictionary) -> Dictionary:
 	var errors: Array = []
 	var weather_id := str(overrides.get("weather", "")).strip_edges()
@@ -368,10 +363,6 @@ func heard_rumor_for_node(node_id: String) -> Dictionary:
 	return living_world.heard_rumor_for_node(node_id) if living_world != null else {}
 
 
-func rumor_trace_is_live(rumor: Dictionary) -> bool:
-	return living_world != null and living_world.rumor_trace_is_live(rumor)
-
-
 func traveler_node(character_id: String) -> String:
 	return living_world.traveler_node(character_id) if living_world != null else ""
 
@@ -392,20 +383,12 @@ func departed_traveler_modifier(node_id: String, character_id: String) -> Dictio
 	return living_world.departed_traveler_modifier(node_id, character_id) if living_world != null else {}
 
 
-func register_reputation_incident_type(incident_type: String, definition: Dictionary) -> bool:
-	return living_world != null and living_world.register_reputation_incident_type(incident_type, definition)
-
-
 func record_reputation_incident(incident_type: String, node_id: String, magnitude: float = 1.0, context: Dictionary = {}) -> Dictionary:
 	return living_world.record_reputation_incident(incident_type, node_id, magnitude, context) if living_world != null else {}
 
 
 func local_reputation(node_id: String) -> Dictionary:
 	return living_world.local_reputation(node_id) if living_world != null else {}
-
-
-func reputation_value(node_id: String, incident_type: String = "") -> float:
-	return living_world.reputation_value(node_id, incident_type) if living_world != null else 0.0
 
 
 func weather_now() -> String:
@@ -420,18 +403,6 @@ func active_happenings() -> Array:
 	var visible := _active_happening_ids.duplicate()
 	visible.erase("police_sweep")
 	return visible
-
-
-func happening_active(id: String) -> bool:
-	if id.strip_edges() == "police_sweep":
-		return false
-	return _active_happening_lookup.has(id)
-
-
-func town_flag_active(id: String) -> bool:
-	if id.strip_edges() == "police_sweep":
-		return false
-	return _active_town_flags.has(id)
 
 
 func scenario_weight_multiplier(archetype_id: String, scenario_id: String, tags: Array) -> float:
@@ -476,9 +447,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 	}
 
 
-# Destination previews read the current town profiles and may seed one scenario
-# or character-chain rumor. Retain immutable schedules/profile indexes and fork
-# only the living-world tables that those operations can change.
+# Scouting borrows immutable schedules and profiles.
 func detached_travel_preview_candidate() -> TownState:
 	var candidate := get_script().new() as TownState
 	candidate.seed_value = seed_value

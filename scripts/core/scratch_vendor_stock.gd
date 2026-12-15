@@ -10,6 +10,7 @@ const WRAPPER_BAGDEF_ID := 9000
 const Terms := Trade.Terms
 const BOXES := "scratch_vendor_boxes"
 
+
 static func prepare(run: RunState, definitions: Array) -> void:
 	if definitions.is_empty(): return
 	if run.narrative_flags.has(BOXES):
@@ -45,7 +46,6 @@ static func prepare_wrappers(run: RunState) -> void:
 	var upgrading := run.narrative_flags.has(BOXES)
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
 	for bag: Dictionary in boxes.values(): Paper.refresh_legacy(bag)
-	# Migrate existing instances in place. Vince brings missing formats on his next return.
 	if not upgrading:
 		for series: String in Paper.Series.SETS:
 			for product: String in FORMATS:
@@ -87,7 +87,6 @@ static func _display_value(run: RunState, ticket: Dictionary) -> int:
 	return Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,definition),Trade.Market.elapsed_minutes(run))
 
 
-# With a full case Vince can move one featured copy into a sleeve for a better arrival.
 static func _feature_returned_print(run: RunState, layout: Dictionary, stock: Dictionary, trip: int, animate: bool) -> Array:
 	if layout.glass.has("") or not layout.placing.is_empty(): return []
 	var low_slot := 0
@@ -155,8 +154,10 @@ static func box_price(run: RunState, id: String, _definitions: Array, resolver: 
 	if box.is_empty(): return 0
 	return wrapper_ask(run,box,resolver,minute)
 
+
 static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItemResolver, minute := -1) -> int:
 	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute), minute)
+
 
 static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."
@@ -174,6 +175,7 @@ static func buy_box(run: RunState,id: String,displayed: int,period: int,definiti
 	Terms.fill_cash_offer(run,id,"Box",period)
 	run.change_bankroll(-price)
 	return "Bought sealed for $%d. Open it on your scratch mat or bring it home with a win." % price
+
 
 static func shop_sale(run: RunState, id: String, definitions: Array, merchant_available: bool) -> String:
 	if not merchant_available or run.is_terminal(): return "Find an open shop counter."

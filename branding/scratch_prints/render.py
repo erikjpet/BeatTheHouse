@@ -1,8 +1,4 @@
-"""Compose scratch-ticket print plates from editable stock, ink drawings and game dies.
-
-Requires Pillow and resvg-py. Run from any directory; pass stable print IDs to
-rebuild individual plates, or omit them to print the whole catalog.
-"""
+"""Compose print plates from stock, ink drawings and game dies."""
 import argparse
 import io
 import json
@@ -43,10 +39,9 @@ def fitted_text(draw, x, y, text, height, width, color, family=None, anchor="lm"
 
 
 def title_art(title, style, size, inks):
-    paper, ink, spot, accent = inks
+    paper, ink, _, accent = inks
     width, height = size
     layer = Image.new("RGBA", size)
-    draw = ImageDraw.Draw(layer)
     if style == "serif" or any(c not in GLYPHS and c != " " for c in title.upper()):
         font = ImageFont.truetype(str(SERIF), height)
         bbox = font.getbbox(title)
@@ -55,8 +50,7 @@ def title_art(title, style, size, inks):
         shape = shape.resize((width-4,height-8), Image.Resampling.LANCZOS)
         layer.alpha_composite(shape,(2,4))
         return layer
-    # The two alphabets share the punch positions. Roadside is a slanted solid
-    # stamp; the club signs use a separate backing stroke and an ivory tube.
+    # Roadside and club stamps share punch positions.
     letters = title.upper()
     native = Image.new("RGBA", (len(letters) * 100 + 30, 120))
     pen = ImageDraw.Draw(native)
@@ -146,14 +140,12 @@ class Ticket:
 
     def hero(self, profile, design, wide):
         start, end = (.118, .419) if wide else (.086, .352)
-        # The illustration has its own ink bed and a ticket-specific caption.
-        # On wide stock, the title and the object meet at one angled cut.
+        # Wide stock shares one diagonal cut between the title and art.
         edge = .55 if wide else .51
         if self.style == "tube":
             self.rect(0,start,1,end-start,self.ink)
         self.d.polygon([self.point(edge, start), self.point(1, start), self.point(1, end),
                         self.point(edge - .052, end)], fill=self.spot if self.style == "block" else self.accent)
-        # Screen the image bed in a pattern cut for each printing process.
         for row in range(12):
             y = start + (end-start) * row / 12
             for col in range(21):
@@ -190,7 +182,6 @@ class Ticket:
                 shape((a-grow, b-grow, c+grow, d+grow), fill=color)
 
     def match_field(self, regions):
-        # The route map, stage valance and strip of film run behind the same three foils.
         self.rect(0, .49, 1, .254, self.spot if self.style == "block" else self.ink)
         if self.style == "block":
             for y in (.556, .578):
@@ -232,7 +223,6 @@ class Ticket:
                 self.d.line([self.point(x,.766),self.point(x,.879)],self.spot,width=3)
 
     def pump_board(self, definition, regions):
-        # Faded service-bay ruling joins the nine inspection boxes.
         for row in range(3):
             y = .466 + row*.119
             self.d.line([self.point(.047,y),self.point(.685,y)],self.spot,width=3)
@@ -242,7 +232,7 @@ class Ticket:
         self.rect(0,.357,1,.049,self.ink)
         self.text(.035,.382,"THREE WINS IN A LINE",.032,.73,self.paper)
         self.text(.967,.382,"PIT BOARD",.023,.22,self.paper,"rm")
-        # Pump housing surrounds the independent bonus well. Its hose stays outside the foil.
+        # Keep the pump hose outside the foil.
         self.d.rounded_rectangle(self.box(.699,.434,.252,.302),radius=22,fill=self.ink)
         self.d.rounded_rectangle(self.box(.716,.445,.218,.248),radius=12,fill=self.accent)
         self.text(.826,.476,"BONUS",.034,.18,self.ink,"mm",True)
@@ -253,7 +243,7 @@ class Ticket:
         bonus = next(row["payout"] for row in definition["prize_table"] if row.get("bonus"))
         self.text(.826,.671,f"GOLD  ${bonus}",.026,.191,self.ink,"mm")
         self.rect(0,.775,1,.125,self.ink)
-        # A forecourt price board quotes the actual complete-line payouts from the definition.
+        # Read complete-line payouts from the ticket definition.
         entries = sorted((r["line_count"],r["payout"]) for r in definition["prize_table"] if r["line_count"])
         for i,(count,amount) in enumerate(entries):
             x = (i+.5)/len(entries)
@@ -264,7 +254,6 @@ class Ticket:
 
     def number_sign(self, mechanic, regions):
         self.rect(0,.352,1,.55,self.ink)
-        # Marquee bulbs echo the ticket's header. Player amounts sit inside the numbered lenses.
         for i in range(23):
             x=.032+i*.0425
             for y in (.366,.683):
@@ -305,8 +294,7 @@ class Ticket:
         self.perforation(.915)
         self.text(.032,.955,"FORM  " + design["form"],.040 if wide else .023,.235,self.ink)
         self.text(.797,.955,"CLAIM",.036 if wide else .022,.15,self.ink,"rm")
-        # The live validation stamp occupies the middle. The shared B/H die
-        # occupies the right corner on both this stock and the machine originals.
+        # Reuse the validation marks from the machine originals.
 
 
 def render(catalog, selected, output_dir):

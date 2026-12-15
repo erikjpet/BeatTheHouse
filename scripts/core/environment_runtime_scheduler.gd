@@ -1,9 +1,6 @@
 class_name EnvironmentRuntimeScheduler
 extends RefCounted
 
-# Deterministic due-time queues for background game fixtures. Queues are
-# rebuilt at explicit state boundaries and periodically reconciled as a safety
-# net; ordinary frames inspect only the earliest entry.
 
 const RECONCILE_INTERVAL_MSEC := 1000
 

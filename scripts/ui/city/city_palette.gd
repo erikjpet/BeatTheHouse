@@ -6,10 +6,11 @@ const CUTAWAY := preload("res://scripts/ui/city/city_cutaway.gdshader")
 const FADED := preload("res://scripts/ui/city/city_faded.gdshader")
 const WINDOW_ATLASES := ["Office curtain","Apartment lights","Broadcast glass"]
 
-# Full night through 06:00 and from 20:00, matching the travel cinematics.
+
 static func night_mix(clock_minutes: float) -> float:
 	var hour := fposmod(clock_minutes, 1440.0) / 60.0
 	return 1.0 - smoothstep(6.0, 8.0, hour) + smoothstep(18.0, 20.0, hour)
+
 
 static func surface(original: Material, venue := false) -> ShaderMaterial:
 	if original is ShaderMaterial and not venue:

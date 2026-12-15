@@ -5,11 +5,8 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Data and deterministic state rules for explicit, limited-use coordinated plays.
-# Presence and rank remain owned by RunState/CrewRecruitmentModel.
 
 const CONFIG_PATH := "res://data/crew/plays.json"
-const SCHEMA_VERSION := 1
 const STATE_SCHEMA_VERSION := 2
 const LEGACY_STATE_SCHEMA_VERSION := 1
 const TOMBSTONE_LIMIT := 16
@@ -190,82 +187,6 @@ static func availability(run_state: RunState, environment: Dictionary, game_id: 
 		"free_heist_use": free_heist_use,
 		"cost_summary": summary,
 	}
-
-
-# Player-safe description of the table-presence sequence a host adapter may
-# mount. This model has no sealed adapter receipt or live actor/scene inventory,
-# so the projection is deliberately non-authoritative and never mutates state.
-static func table_presence_proposal(run_state: RunState, environment: Dictionary, game_id: String, play_id: String) -> Dictionary:
-	var base := {
-		"authoritative": false,
-		"proposal_only": true,
-		"can_mutate": false,
-		"authority_gap": "adapter_host_root_unavailable",
-		"play_id": play_id,
-		"game_id": game_id,
-		"environment_key": environment_key(environment),
-	}
-	if run_state == null or environment.is_empty() or JSON.stringify(environment) != JSON.stringify(run_state.current_environment) \
-			or str(environment.get("active_game_id", "")) != game_id:
-		return base.merged({"eligible": false, "reason": "untrusted_table_context"}, true)
-	var status := availability(run_state, environment, game_id, play_id)
-	if not bool(status.get("available", false)):
-		return base.merged({"eligible": false, "reason": str(status.get("reason", "unavailable"))}, true)
-	var play := _definition_ref(play_id)
-	var members := JsonCoerceScript._string_array(status.get("member_ids", []))
-	var action_index := run_state.crew_action_index()
-	var state := normalize_state(run_state.crew_play_state)
-	var used := maxi(0, int((state.get("uses", {}) as Dictionary).get(play_id, 0)))
-	var uses_per_run := maxi(0, int(play.get("uses_per_run", 0)))
-	var window_boundaries := maxi(0, int(play.get("window_boundaries", 0)))
-	var cooldown_boundaries := maxi(0, int(play.get("cooldown_boundaries", 0)))
-	var actor_ops: Array = []
-	for member_id in members:
-		actor_ops.append({"phase_id": "arrive", "verb": "behavior", "actor_id": member_id, "state": "arriving"})
-		actor_ops.append({"phase_id": "work", "verb": "behavior", "actor_id": member_id, "state": "working"})
-		actor_ops.append({"phase_id": "detected", "verb": "behavior", "actor_id": member_id, "state": "detected"})
-		actor_ops.append({"phase_id": "clean", "verb": "behavior", "actor_id": member_id, "state": "working"})
-		actor_ops.append({"phase_id": "leave", "verb": "behavior", "actor_id": member_id, "state": "leaving"})
-	var funding: Dictionary = {}
-	if play_id == "chip_dump":
-		var effect := _dict(play.get("effect", {}))
-		funding = {
-			"model": "A_player_funded",
-			"direction": str(effect.get("direction", "")),
-			"cash_debit": maxi(0, int(effect.get("transfer_amount", 0))) + maxi(0, int(effect.get("transfer_fee", 0))),
-			"chip_credit": maxi(0, int(effect.get("transfer_amount", 0))),
-			"fee_sink": maxi(0, int(effect.get("transfer_fee", 0))),
-		}
-	return base.merged({
-		"eligible": true,
-		"reason": "proposal_ready_host_authorization_required",
-		"member_ids": members,
-		"lifecycle_phases": ["arrive", "work", "detected_or_clean", "leave"],
-		"actor_ops": actor_ops,
-		"transition_ops": [
-			{"from": "arrive", "to": "work", "cause": "host_arrival_complete"},
-			{"from": "work", "to": "detected", "cause": "host_authenticated_detected"},
-			{"from": "work", "to": "clean", "cause": "host_authenticated_clean"},
-			{"from": "detected", "to": "leave", "cause": "host_aftermath_complete"},
-			{"from": "clean", "to": "leave", "cause": "host_window_complete"},
-		],
-		"window_state": {
-			"boundaries": window_boundaries,
-			"active": is_active(state, play_id, action_index, environment),
-			"would_expire_at_action": action_index + window_boundaries + 1 if window_boundaries > 0 else action_index,
-		},
-		"cooldown_state": {"boundaries": cooldown_boundaries, "would_end_at_action": action_index + cooldown_boundaries + 1},
-		"use_state": {"used": used, "cap": uses_per_run, "remaining": maxi(0, uses_per_run - used)},
-		"detection": {
-			"chance_percent": clampi(int(play.get("detection_chance_percent", 0)), 0, 100),
-			"heat": maxi(0, int(play.get("detection_heat", 0))),
-			"outcome_authority": "host_authenticated_only",
-			"branches": ["detected", "clean"],
-		},
-		"funding": funding,
-		"effect": _dict(play.get("effect", {})),
-		"voice_lines": _dict(play.get("voice_lines", {})),
-	}, true)
 
 
 static func activate(run_state: RunState, environment: Dictionary, game_id: String, play_id: String, host_capability: Variant = null) -> Dictionary:
@@ -457,32 +378,6 @@ static func mark_distraction_grievance_recorded(state_value: Variant) -> Diction
 	var state := normalize_state(state_value)
 	state["distraction_liability"] = {}
 	return state
-
-
-static func validate_content(member_ids: Array) -> Array:
-	var failures: Array = []
-	var source := _config_ref()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("plays.json schema_version must match CrewPlayModel.")
-	var seen: Array = []
-	for value in _array(source.get("plays", [])):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var play: Dictionary = value
-		var play_id := str(play.get("id", ""))
-		if not PLAY_IDS.has(play_id) or seen.has(play_id):
-			failures.append("plays.json contains unknown or duplicate play %s." % play_id)
-		seen.append(play_id)
-		if not RANK_IDS.has(str(play.get("minimum_rank", ""))) or JsonCoerceScript._string_array(play.get("game_ids", [])).is_empty():
-			failures.append("Play %s has an invalid rank/context." % play_id)
-		for member_id in JsonCoerceScript._string_array(play.get("member_ids", [])):
-			if member_id != "*" and not member_ids.has(member_id):
-				failures.append("Play %s references unknown member %s." % [play_id, member_id])
-		if int(play.get("uses_per_run", 0)) <= 0 or int(play.get("cooldown_boundaries", 0)) <= 0:
-			failures.append("Play %s needs positive uses and cooldown tuning." % play_id)
-	if seen != PLAY_IDS:
-		failures.append("plays.json must define the five coordinated plays in contract order.")
-	return failures
 
 
 static func environment_key(environment: Dictionary) -> String:

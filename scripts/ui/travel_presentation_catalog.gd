@@ -1,8 +1,6 @@
 class_name TravelPresentationCatalog
 extends RefCounted
 
-# One route-neutral scene contract. UI, ownership and receipt behavior live in
-# TravelCinematicOverlay; modes supply only assets, captions and choreography.
 const LEGACY_KEY := "back_alley_bar_typical_v1"
 const STANDARD_KEY := "standard_travel_typical_v1"
 const MODES := ["walk", "bus", "taxi", "night_cab"]
@@ -49,15 +47,9 @@ static func profile(receipt: Dictionary) -> Dictionary:
 		for point in exterior.get("door_polygon_uv", []):
 			door_top = minf(door_top, float(point[1]))
 			door_bottom = maxf(door_bottom, float(point[1]))
-		# Keep adult/vehicle proportions together across taller generated
-		# frontages. This is presentation zoom, never a character-model change.
 		scene_scale = clampf((door_bottom - door_top) / 0.25, 1.0, 1.4)
-		# The measured sill is the floor, not an arbitrary upward depth offset.
-		# Keep the same fitted adult height throughout exit, approach and entry.
 		inside.y = door_bottom
 		avatar_height = minf(0.20 * scene_scale, (door_bottom - door_top) * 0.82)
-	# The facade and its extended road are one authored image. All modes use
-	# the same close view; only the separate distant backdrop has slower motion.
 	var road := float(exterior.get("road_y_uv", 0.95))
 	var reference: Array = exterior.get("reference_size", [2.0, 1.0])
 	var aspect := float(reference[0]) / maxf(1.0, float(reference[1]))
@@ -75,8 +67,6 @@ static func profile(receipt: Dictionary) -> Dictionary:
 		motion["approach_waypoint_uv"] = _vector(exterior["approach_waypoint_uv"])
 	var clearance_key := "passage_clearance_rect_uv" if entrance == "passage" else "boarding_clearance_rect_uv"
 	if entrance in ["dock", "passage"] and exterior.has(clearance_key):
-		# Painted low openings supply a measured perspective target, never a
-		# fabricated door. Recede continuously before reaching the overhang.
 		var clearance := _rect(exterior[clearance_key])
 		var far_scale := clampf(clearance.size.y * 0.82 / avatar_height, 0.15, 0.58)
 		var near_fraction := clampf((threshold.y - inside.y) / maxf(road - inside.y, 0.000001), 0.0, 1.0)
@@ -159,8 +149,6 @@ static func _humanize(value: String, fallback: String) -> String:
 	return value.replace("_", " ").capitalize() if not value.is_empty() else fallback
 
 
-# Replacing placeholder art must fail closed to the static receipt if its
-# composition contract is missing or malformed, never crash the common UI.
 static func validated_vehicle_contract(value: Variant) -> Dictionary:
 	if not value is Dictionary or not value.get("texture") is String or not value["texture"].begins_with("res://"):
 		return {}
@@ -201,6 +189,7 @@ static func _finite_numbers(value: Variant, count: int) -> bool:
 
 static func _rect(value: Array) -> Rect2:
 	return Rect2(float(value[0]), float(value[1]), float(value[2]), float(value[3]))
+
 
 static func exterior_contract(destination_id: String) -> Dictionary:
 	for path in EXTERIOR_CONTRACTS:

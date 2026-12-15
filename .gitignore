@@ -20,7 +20,7 @@ builds/
 /native/coin_pusher/**/*.o
 user/
 user://
-# Generated player/test profiles are never release source.
+# Local profiles
 user_data/
 app_userdata/
 saves/

@@ -1,8 +1,6 @@
 class_name ScratchTicketIconRenderer
 extends RefCounted
 
-# Stateless renderer for mechanic-specific Scratch Ticket symbols, numbers,
-# card marks, and prize icons within authored ticket regions.
 
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
@@ -100,7 +98,6 @@ static func _reveal_sheet(type_id: String) -> Texture2D:
 	return _reveal_sheets[type_id] as Texture2D
 
 
-# A press sheet is one row of equal cells. Fit each die without distorting its silhouette.
 static func _draw_die(surface, sheet: Texture2D, column: int, columns: int, field: Rect2) -> void:
 	var cell := Vector2(sheet.get_width() / float(columns), sheet.get_height())
 	var fitted := cell * minf(field.size.x / cell.x, field.size.y / cell.y)
@@ -242,7 +239,6 @@ static func _paint_symbol_texture(surface, texture_id: String, rect: Rect2) -> v
 	var texture: Texture2D = SYMBOLS.get(texture_id)
 	if texture == null:
 		return
-	# One conservative inset keeps every reveal inside its measured printed well.
 	var source := texture.get_size()
 	var scale := minf(rect.size.x / source.x, rect.size.y / source.y) * SYMBOL_INSET
 	var fitted := source * scale

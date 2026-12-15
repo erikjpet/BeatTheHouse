@@ -1,9 +1,6 @@
 class_name PerfTelemetryOverlay
 extends Control
 
-# Debug-only runtime telemetry for low-end/web baselines. The node is never
-# created unless an explicit command-line flag or web query parameter enables it.
-
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewTurnModelScript := preload("res://scripts/core/crew_turn_model.gd")
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
@@ -110,10 +107,6 @@ const FEATURE_PCM_SOAK_BOUNDARIES := 3
 const FEATURE_PCM_SOAK_REQUESTS_PER_BOUNDARY := 32
 const FEATURE_PCM_SOAK_MIN_DISTINCT_CONTEXTS := 25
 const FEATURE_PCM_MEMORY_WARMUP_BOUNDARIES := 2
-# Native allocator telemetry reaches its reusable high-water mark on the second
-# completed boundary. From that fixed reference onward, one complete two-style
-# raw-plus-base64 delivery working set (just under 16 MiB) is the maximum slack;
-# a further monotonic working-set increase is treated as leakage.
 const FEATURE_PCM_MEMORY_PLATEAU_ALLOWANCE_BYTES := 16 * 1024 * 1024
 const ACTIVE_PHASE_CHANNELS := {
 	"baccarat": "baccarat_deal",
@@ -143,9 +136,6 @@ const PERF06_SYSTEM_ALLOCATION_ROOTS := {
 	"maximal_composition": ALLOCATION_COPY_SOURCE_IDS,
 	"run_trajectory": ALLOCATION_COPY_SOURCE_IDS,
 }
-# CPU-throttled shipped Web frames can leave a substantial live-session
-# accumulator for the production chunked-exit path to drain. This bound affects
-# setup synchronization only; locked measurement windows remain unchanged.
 const COIN_PUSHER_EXIT_WAIT_FRAMES := 600
 
 var app: FoundationMain
@@ -203,7 +193,6 @@ var overhead_total_usec := 0
 var overhead_max_usec := 0
 var overhead_samples_usec: Array = []
 var l02_driver_started := false
-var l02_driver_complete := false
 var last_web_heap_sample_frame := -WEB_HEAP_SAMPLE_STRIDE_FRAMES
 var last_web_heap_bytes := 0
 var foundation_snapshot_usec_samples: Array = []
@@ -292,21 +281,6 @@ func configure(owner: FoundationMain) -> void:
 		call_deferred("_run_coin_pusher_plan")
 
 
-func configure_for_probe(owner: FoundationMain, overlay_visible: bool) -> void:
-	app = owner
-	runtime_options = {}
-	telemetry_enabled = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	z_index = 4096
-	created_msec = Time.get_ticks_msec()
-	show_overlay = overlay_visible
-	visible = overlay_visible
-	if show_overlay:
-		_build_overlay()
-	_begin_scenario("overlay_cost_probe", {"surface": "environment", "mode": "idle"})
-
-
 func _ensure_perf_plan_scripts(script_fields: Array) -> bool:
 	if not plan_script_failure_reason.is_empty():
 		return false
@@ -314,9 +288,6 @@ func _ensure_perf_plan_scripts(script_fields: Array) -> bool:
 		var field_name := str(field_name_value)
 		if get(field_name) is Script:
 			continue
-		# configure() has already emitted truthful READY. Give every optional
-		# helper graph its own later frame so plan setup does not form a new
-		# monolithic post-READY hitch.
 		await get_tree().process_frame
 		var script_path := str(PERF_PLAN_SCRIPT_PATHS.get(field_name, ""))
 		var loaded_script: Variant = ResourceLoader.load(script_path) if not script_path.is_empty() else null
@@ -336,7 +307,6 @@ func _ensure_perf_plan_scripts(script_fields: Array) -> bool:
 
 func _abort_perf_plan_setup() -> void:
 	_end_scenario()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -390,10 +360,6 @@ func record_foundation_subsystem_usec(subsystem: String, elapsed_usec: int) -> v
 		mark_allocation_root_audited(allocation_source)
 
 
-# Opt-in probes call this only when the telemetry overlay exists. Normal play
-# never constructs this node, so explicit allocation/copy accounting has zero
-# default-game frame cost. `source` must name the instrumented operation rather
-# than inferring language allocations from memory deltas.
 func mark_allocation_root_audited(source: String) -> void:
 	var source_index := ALLOCATION_COPY_SOURCE_IDS.find(source.strip_edges())
 	if source_index >= 0:
@@ -456,9 +422,6 @@ func dump_report() -> Dictionary:
 	return report
 
 
-# The Web runtime can close before its final console message crosses the
-# browser/probe boundary. Keep the tree alive for two frames so a successful
-# auto-quit run cannot be misreported as a timeout.
 func _quit_after_report_flush() -> void:
 	if not auto_quit:
 		return
@@ -495,7 +458,6 @@ func _run_l02_plan() -> void:
 	await _measure_pinball_feature()
 	await _measure_world_map()
 	await _measure_scripted_memory()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -537,7 +499,6 @@ func _run_secure_entropy_plan() -> void:
 	await _wait_frames(8)
 	_end_scenario()
 	mark_event("secure_entropy_contract", _secure_entropy_contract())
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -550,15 +511,11 @@ func _run_feature_pcm_cache_plan() -> void:
 	_end_scenario()
 	var evidence: Dictionary = await _feature_pcm_cache_soak_contract()
 	mark_event("feature_pcm_cache_soak_contract", evidence)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
 
 func _feature_pcm_cache_soak_contract() -> Dictionary:
-	# Stop the menu transport so Web bridge baselines cannot change while the
-	# feature-only probe crosses repeated run boundaries. The process exits as
-	# soon as evidence is emitted, so restoring diagnostic playback is unnecessary.
 	var app_player: Variant = app.get("procedural_music_player") if app != null else null
 	if app_player != null:
 		app_player.call("stop")
@@ -916,7 +873,6 @@ func _run_distribution_fresh_start_plan() -> void:
 		"play_to_tutorial_msec": maxi(0, Time.get_ticks_msec() - play_started_msec),
 		"first_interactive_msec": maxi(0, play_started_msec - created_msec),
 	})
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -1005,7 +961,6 @@ func _run_corner_store_plan() -> void:
 		await _quit_after_report_flush()
 		return
 	await _measure_corner_store()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -1035,9 +990,6 @@ func _run_grand_casino_plan() -> void:
 	run_state.add_suspicion("web_grand_casino_late_probe", 85, "behavior")
 	run_state.narrative_flags["grand_casino_high_limit_access"] = true
 	run_state.narrative_flags["grand_casino_high_limit_access_method"] = "performance_probe"
-	# Suspicion changes late-run Crew standing, which is an input to scenario
-	# semantic placement. Establish all late-run inputs before sealing the room;
-	# mutating them afterward correctly invalidates the proof on refresh.
 	var grand_installed := _install_generated_grand_casino_fixture(run_state)
 	mark_event("grand_casino_fixture_install", grand_installed)
 	app.call("_refresh")
@@ -1065,7 +1017,6 @@ func _run_grand_casino_plan() -> void:
 	await _measure_scenario("grand_casino_late_idle", {"surface": "grand_casino", "mode": "late_run_idle"}, scenario_frames)
 	mark_event("grand_casino_late_debug", app.call("debug_soak_snapshot"))
 	mark_event("grand_casino_web_audio_bridge_stats", WebAudioBridgeScript.debug_stats())
-	l02_driver_complete = true
 	dump_report()
 	_publish_grand_casino_browser_summary()
 	await _quit_after_report_flush()
@@ -1126,10 +1077,6 @@ func _install_generated_grand_casino_fixture(run_state: RunState) -> Dictionary:
 		var generated_states: Variant = generator.call("_generated_game_states", run_state, environment, candidate_rng)
 		if typeof(generated_states) == TYPE_DICTIONARY:
 			environment["game_states"] = generated_states
-		# Match the production Grand Casino room-install boundary before semantic
-		# sealing. Omitting routed travel and Crew inputs makes a nominally valid
-		# fixture lose its proof on the first refresh, so every downstream phase is
-		# correctly rejected as unobserved.
 		generator.call("_apply_world_travel_targets", environment, run_state, run_state.world_map, RunState.GRAND_CASINO_ARCHETYPE_ID)
 		CrewRecruitmentModelScript.apply_to_environment(run_state, environment)
 		environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
@@ -1141,9 +1088,6 @@ func _install_generated_grand_casino_fixture(run_state: RunState) -> Dictionary:
 		if bool(installed.get("ok", false)):
 			installed_scenario = scenario
 			break
-	# Keep the rest of the system matrix runnable while an authored scenario is
-	# fail-closed by its own layout contract. The dynamic rows remain red and carry
-	# every rejected scenario attempt; no fallback is allowed to counterfeit them.
 	if not bool(installed.get("ok", false)):
 		var fallback_rng := rng.fork("scenario_fixture:plain_grand_casino")
 		var fallback := EnvironmentInstance.from_archetype(archetype, 1, fallback_rng, library, run_state.challenge_config)
@@ -1473,9 +1417,6 @@ func _run_coin_pusher_plan() -> void:
 		dump_report()
 		await _quit_after_report_flush()
 		return
-	# start_game_test_session opens the ordinary 150-body practice machine. Exit
-	# it through the production boundary first so that transient live state cannot
-	# shadow the durable shipped-cap fixture installed below.
 	app.back_to_environment()
 	if not await _wait_for_coin_pusher_exit():
 		mark_event("coin_pusher_fixture_failed", {"reason": "initial_exit_timeout"})
@@ -1507,9 +1448,6 @@ func _run_coin_pusher_plan() -> void:
 		["coin_pusher_skill_stop", "coin_pusher_active_skill_release"],
 	]:
 		await _measure_coin_pusher_action(str(action_value[0]), str(action_value[1]), fixture)
-	# COLLECT receives a fresh authoritative fixture. Earlier action windows may
-	# legitimately move or consume bodies, so seeding their derivative live state
-	# cannot prove the binding shipped-origin conservation law.
 	var collect_reinstall := await _reinstall_coin_pusher_fixture(run_state, game)
 	if collect_reinstall.is_empty():
 		mark_event("coin_pusher_collect_fixture_failed")
@@ -1525,9 +1463,6 @@ func _run_coin_pusher_plan() -> void:
 		await _quit_after_report_flush()
 		return
 	await _measure_coin_pusher_action("coin_pusher_collect", "coin_pusher_active_collect", collect_fixture)
-	# The active-action sequence is allowed to consume or move fixture bodies.
-	# Reinstall and re-enter the identical durable 160-body fixture so reduced-
-	# motion evidence cannot silently measure a depleted derivative state.
 	var reduced_reinstall := await _reinstall_coin_pusher_fixture(run_state, game)
 	if reduced_reinstall.is_empty():
 		mark_event("coin_pusher_reduced_fixture_failed")
@@ -1541,7 +1476,6 @@ func _run_coin_pusher_plan() -> void:
 	await _measure_coin_pusher_idle("coin_pusher_reduced_motion", true, reduced_fixture)
 	await _set_coin_pusher_reduce_motion(false)
 	await _measure_coin_pusher_ceiling_refusal(run_state, game)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -1566,9 +1500,6 @@ func _reinstall_coin_pusher_fixture(run_state: RunState, game: GameModule) -> Di
 		return {}
 	if not bool(app.call("enter_game", "coin_pusher")):
 		return {}
-	# Capture the reinstall identity at the synchronous entry boundary. The live
-	# production solver remains authoritative immediately afterward, so keep a
-	# separate observation proving that the following frames were not frozen.
 	var canvas := _coin_pusher_canvas()
 	var fixture := _coin_pusher_fixture_identity(run_state, game)
 	var boundary_state := _coin_pusher_surface_state(canvas)
@@ -1608,9 +1539,6 @@ func _coin_pusher_machine_definition(game: GameModule) -> Dictionary:
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
 
 
-# This intentionally mirrors foundation_performance_probe's maintained native
-# shipped-cap Quarter Falls fixture: same seed namespace, fork, production solver
-# API, durable snapshot and real cabinet entry path.
 func _install_coin_pusher_fixture(run_state: RunState, game: GameModule) -> bool:
 	if not _install_coin_pusher_fixture_at_body_count(run_state, game, COIN_PUSHER_SHIPPED_BODY_COUNT):
 		return false
@@ -1698,8 +1626,6 @@ func _coin_pusher_conservation_snapshot(run_state: RunState, game: GameModule) -
 
 
 func _seed_coin_pusher_collect_fixture(run_state: RunState, game: GameModule) -> bool:
-	# Once the cabinet is entered, the transient live machine is authoritative;
-	# the durable row deliberately no longer carries a simulation dictionary.
 	var machine := game.call("_ensure_live_machine", run_state, run_state.current_environment) as Dictionary
 	CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	var simulation_value: Variant = game.call("_simulation", machine)
@@ -1710,8 +1636,7 @@ func _seed_coin_pusher_collect_fixture(run_state: RunState, game: GameModule) ->
 	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
 	if bodies.is_empty() or not tray.is_empty():
 		return false
-	# Preserve the shipped-origin conservation law: move one deterministic fixture
-	# coin into the tray instead of fabricating an extra outcome.
+	# Preserve ticket custody in the fixture.
 	var seeded_body: Dictionary = bodies.pop_back() as Dictionary
 	tray.append({
 		"body_id": str(seeded_body.get("id", "web_perf_collect_seed")),
@@ -1722,8 +1647,6 @@ func _seed_coin_pusher_collect_fixture(run_state: RunState, game: GameModule) ->
 	})
 	simulation["bodies"] = bodies
 	simulation["tray_ledger"] = tray
-	# Refresh from that same live authority so the sampled before-state observes
-	# the seeded tray rather than a stale durable projection.
 	app.call("_refresh")
 	_enable_coin_pusher_stage_diagnostic()
 	mark_event("coin_pusher_collect_seed", {
@@ -1755,12 +1678,6 @@ func _coin_pusher_canvas_counters(canvas: Control) -> Dictionary:
 
 func _coin_pusher_surface_state(canvas: Control) -> Dictionary:
 	if canvas != null and canvas.has_method("realtime_surface_state"):
-		# Performance evidence only reads boundary scalars plus the existing action
-		# binding dictionary. Deep-copying the shipped-cap presentation arrays here
-		# made the observer allocate several complete machines inside an active
-		# action window, then charged the resulting browser GC pauses to gameplay.
-		# A shallow boundary copy keeps the scalar observations stable without
-		# cloning presentation data that the report never consumes.
 		return (canvas.call("realtime_surface_state") as Dictionary).duplicate(false)
 	return {}
 
@@ -1987,15 +1904,9 @@ func _measure_coin_pusher_action(surface_action: String, name: String, fixture: 
 	var accepted_result: Dictionary = app.get("last_game_result") if typeof(app.get("last_game_result")) == TYPE_DICTIONARY else {}
 	var accepted_host_timing_variant: Variant = accepted_result.get("coin_pusher_debug_host_timing_usec", {})
 	var host_timing: Dictionary = accepted_host_timing_variant if typeof(accepted_host_timing_variant) == TYPE_DICTIONARY else {}
-	# Only DROP crosses the host resolve boundary in this fixture sequence. The
-	# other controls are immediate production surface commands, so the retained
-	# last result would otherwise mislabel DROP's timing as their own.
 	if surface_action != "coin_pusher_drop" or str(accepted_result.get("action_id", "")) != "drop_quarter":
 		host_timing = {}
 	var action_timing: Dictionary = game.call("action_timing_snapshot") if game != null and game.has_method("action_timing_snapshot") else {}
-	# Action acceptance and the maintained 60-frame physical observation are
-	# distinct boundaries. Retain both so later legitimate exits cannot overwrite
-	# proof of what the accepted action itself did.
 	var accepted_state := _coin_pusher_surface_state(canvas)
 	var accepted_conservation := _coin_pusher_conservation_snapshot(run_state, game) if run_state != null else {}
 	var draw_window := await _wait_coin_pusher_draw_sample_window(canvas, maxi(active_frames, COIN_PUSHER_ACTION_SAMPLE_FRAMES))
@@ -2081,9 +1992,6 @@ func _wait_coin_pusher_draw_sample_window(canvas: Control, minimum_frames: int) 
 	var sample_count := 0
 	var maximum_frames := maxi(minimum_frames, COIN_PUSHER_DRAW_SAMPLE_MAX_FRAMES)
 	while sampled_frames < maximum_frames:
-		# Measurement-only redraws exercise the real production canvas at a sparse
-		# cadence. They make the draw percentile eligible without changing gameplay,
-		# the animation scheduler, or the maintained frame/draw thresholds.
 		if canvas != null and sampled_frames % COIN_PUSHER_DRAW_PROBE_INTERVAL_FRAMES == 0:
 			canvas.queue_redraw()
 		await get_tree().process_frame
@@ -2219,7 +2127,6 @@ func _run_lb3_plan() -> void:
 		await _measure_lb3_game_open(game_id, true)
 		await _measure_lb3_game_open(game_id, false)
 	await _measure_lb3_save_stall()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2391,7 +2298,6 @@ func _run_la1_plan() -> void:
 			"duration_ms": float(save_usec) / 1000.0,
 			"error": int(save_error),
 		})
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2417,7 +2323,6 @@ func _run_la5_plan() -> void:
 	_force_drunk_distortion_level(72)
 	await _wait_frames(8)
 	await _measure_scenario("la5_game_drunk_distortion", {"surface": "slot", "mode": "drunk_distortion"}, scenario_frames)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2449,7 +2354,6 @@ func _run_la6_plan() -> void:
 		await _wait_frames(2)
 	await _measure_scenario("la6_audio_unlocked_idle", {"surface": "environment", "mode": "audio"}, scenario_frames)
 	mark_event("la6_web_audio_bridge_stats", WebAudioBridgeScript.debug_stats())
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2482,8 +2386,6 @@ func _measure_game(game_id: String) -> void:
 	if game_id == "craps":
 		var craps_run: RunState = app.get("run_state") as RunState
 		if craps_run != null and craps_run.grand_casino_table_uses_chips("craps", craps_run.current_environment):
-			# Retain cash so the host's normal zero-bankroll terminal guard does not
-			# close the table while preparing this disposable active fixture.
 			craps_run.buy_grand_casino_chips(mini(1000, maxi(100, int(craps_run.bankroll / 2))), craps_run.grand_casino_chip_exchange_rate())
 			app.call("_refresh")
 	var entered_game: GameModule = app.get("current_game") as GameModule
@@ -2565,9 +2467,6 @@ func _game_surface_live_status() -> Dictionary:
 
 func _measure_named_active_phase(channel_id: String, frame_count: int) -> Dictionary:
 	var canvas := app.get("game_surface_canvas") as Control if app != null else null
-	# Headless/exported builds can advance much faster than an interactive frame.
-	# Sample until both the frame and wall-clock residency gates are proven, while
-	# retaining a finite bound when a production channel goes missing.
 	var maximum_sample_frames := maxi(600, frame_count)
 	var active_at_start := canvas != null and canvas.has_method("surface_animation_active") \
 		and bool(canvas.call("surface_animation_active", channel_id))
@@ -2590,8 +2489,6 @@ func _measure_named_active_phase(channel_id: String, frame_count: int) -> Dictio
 			active_elapsed_msec += float(maxi(0, now_usec - prior_usec)) / 1000.0
 		else:
 			consecutive_active_frames = 0
-		# Advance on both branches: retaining the old baseline while active would
-		# triangularly overcount a sustained phase and qualify a short sample.
 		prior_usec = now_usec
 		if longest_consecutive_active_frames >= ACTIVE_PHASE_MINIMUM_FRAMES \
 				and active_elapsed_msec >= float(ACTIVE_PHASE_MINIMUM_MSEC):
@@ -2777,8 +2674,6 @@ func _measure_scenario(name: String, tags: Dictionary, frames: int) -> void:
 func _begin_scenario(name: String, tags: Dictionary = {}) -> void:
 	if scenario_active:
 		_end_scenario()
-	# Reset the production canvases before the start snapshot so draw cost and
-	# liveness belong to this phase rather than an earlier fixture.
 	var game_canvas := app.get("game_surface_canvas") as Control if app != null else null
 	if game_canvas != null and game_canvas.has_method("reset_performance_counters"):
 		game_canvas.call("reset_performance_counters")
@@ -2840,9 +2735,6 @@ func _end_scenario() -> void:
 	var end_liveness := _liveness_counter_snapshot()
 	var frame_attribution_samples := {}
 	if current_scenario.begins_with("coin_pusher_"):
-		# Keep the per-frame rows for Coin Pusher closure captures. Aggregate p95
-		# numbers identify a regression, but these aligned samples identify which
-		# production subsystem occupied each slow browser frame.
 		frame_attribution_samples = {
 			"frame_ms": frame_ms_samples.duplicate(),
 			"snapshot_builds_usec": foundation_snapshot_usec_samples.duplicate(),
@@ -2926,9 +2818,6 @@ func _surface_draw_stats(end_liveness: Dictionary, measured_frame_samples: Array
 			"max_ms": float(game_status.get("draw_max_ms", 0.0)),
 			"source": "production_game_canvas",
 		}
-	# PixelSceneCanvas exposes a liveness count but does not publish a separate
-	# CPU draw timer. The complete frame cost is a conservative upper bound for
-	# environment/system draw cost and can never hide a draw regression.
 	var frame_stats := _float_stats(measured_frame_samples)
 	return {
 		"count": int(frame_stats.get("count", 0)),
@@ -3027,8 +2916,7 @@ func _trigger_active_game_action(game_id: String) -> Dictionary:
 	var after := app.current_game_view_snapshot()
 	var turns_after := int(run_state.current_environment.get("turns", 0)) if run_state != null else -1
 	var story_after := run_state.story_log_entry_count() if run_state != null else -1
-	# Accepted alone is not progress: a host bug could acknowledge a no-op. Every
-	# ordinary game action must advance a canonical turn or append its story fact.
+	# Require a state change after acceptance.
 	var progressed := bool(result.get("ok", false)) and (turns_after > turns_before or story_after > story_before)
 	if game_id == "crew_draw_poker":
 		progressed = bool(result.get("ok", false)) and str(after.get("phase", "idle")) != "idle" \
@@ -3066,7 +2954,6 @@ func _trigger_timed_surface_game_action(game_id: String) -> Dictionary:
 	var before := app.current_game_view_snapshot()
 	var action_id := ""
 	if game_id == "baccarat":
-		# The table minimum is $20; select that real chip before placing the wager.
 		_emit_surface_action("baccarat_chip", 2, false)
 		await _wait_frames(2)
 		_emit_surface_action("baccarat_bet", 0, false)
@@ -3298,9 +3185,6 @@ func _current_game_phase_evidence() -> Dictionary:
 
 
 func _measure_pull_tab_redeem_phase() -> void:
-	# The purchased tab first exists in the dispenser tray. Follow the ordinary
-	# collect/reveal/file controls; never mutate the ticket outcome to manufacture
-	# a winning row for this measurement.
 	await _wait_for_animation_quiet(240)
 	_emit_surface_action("pull_tab_collect_tray", 0, false)
 	await _wait_frames(4)
@@ -3337,9 +3221,6 @@ func _install_slot_handpay_fixture() -> bool:
 	var machine: Dictionary = SlotStateScript.read_machine(environment, "slot")
 	if machine.is_empty():
 		return false
-	# Install a presentation-only jackpot result around the machine's current
-	# authoritative spin ordinal. The sealed acknowledgement still travels through
-	# Foundation's normal action boundary and writes the only durable receipt.
 	machine["spin_count"] = maxi(1, int(machine.get("spin_count", 0)))
 	machine["last_outcome_id"] = "perf06_jackpot_attendant"
 	machine["last_classification"] = "jackpot"
@@ -3368,9 +3249,6 @@ func _install_video_poker_double_fixture() -> bool:
 	var last_result: Dictionary = machine.get("last_result", {}) if typeof(machine.get("last_result", {})) == TYPE_DICTIONARY else {}
 	if last_result.is_empty():
 		return false
-	# Keep the already-rendered authoritative hand and expose the product's normal
-	# double-up offer with a bounded diagnostic credit. The following pick still
-	# resolves through the production action authority and RNG stream.
 	last_result["double_credits"] = maxi(5, int(last_result.get("win_credits", 0)))
 	last_result["win_credits"] = int(last_result["double_credits"])
 	last_result["summary"] = "Performance fixture: settled hand offers Double Up."
@@ -3382,8 +3260,6 @@ func _install_video_poker_double_fixture() -> bool:
 
 
 func _measure_craps_offer_and_aim() -> void:
-	# Rebet the completed round. A fresh pass-line wager can be illegal while a
-	# point is established, which leaves the real throw interaction unavailable.
 	_emit_surface_action("craps_rebet", 0, false)
 	await _wait_frames(2)
 	_emit_surface_pointer("craps_throw", 0, "begin", Vector2(426, 240))
@@ -3708,25 +3584,6 @@ func _refresh_overlay() -> void:
 		int(environment_live.get("scene_idle_animation_redraw_count", 0)),
 		float(overhead.get("avg_ms", 0.0)),
 	]
-
-
-func overhead_snapshot() -> Dictionary:
-	return _overhead_stats()
-
-
-func foundation_attribution_snapshot() -> Dictionary:
-	return {
-		"snapshot_builds": _int_stats(foundation_snapshot_usec_samples),
-		"environment_runtime": _int_stats(foundation_environment_runtime_usec_samples),
-		"autosave_flush": _int_stats(foundation_autosave_usec_samples),
-		"layout": _int_stats(foundation_layout_usec_samples),
-		"coin_pusher_native_step": _int_stats(foundation_coin_pusher_native_step_usec_samples),
-		"surface_automation": _int_stats(foundation_surface_automation_usec_samples),
-		"surface_realtime": _int_stats(foundation_surface_realtime_usec_samples),
-		"surface_realtime_ui": _int_stats(foundation_surface_realtime_ui_usec_samples),
-		"surface_realtime_module": _int_stats(foundation_surface_realtime_module_usec_samples),
-		"surface_realtime_augment": _int_stats(foundation_surface_realtime_augment_usec_samples),
-	}
 
 
 func _liveness_counter_snapshot() -> Dictionary:

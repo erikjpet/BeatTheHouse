@@ -2,8 +2,6 @@ extends RefCounted
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Stock entries store the index into this table in paid rounds and saves. Append new prizes.
-# Ink bounds exclude transparent padding in the original 32 px inventory sprites.
 const ALL := [
 	{
 		"id":"roadside_map", "name":"Roadside Map", "guide":"Loop grip · helps scout the road",
@@ -109,15 +107,16 @@ const ALL := [
 	}
 ]
 
-# Legacy parcels keep their numeric keys. New themed stock stores the inventory ID
-# so changing the order of the item database cannot change a saved prize.
+# Persist item IDs so catalog order cannot change a prize.
 static var special := {}
 static var alternate_entries := {}
+
 
 static func key_for(id: String) -> Variant:
 	for i in ALL.size():
 		if ALL[i].id == id: return i
 	return id
+
 
 static func prepare(stock: Array, library: ContentLibrary) -> void:
 	for parcel: Dictionary in stock:
@@ -127,6 +126,7 @@ static func prepare(stock: Array, library: ContentLibrary) -> void:
 		special[key] = {"id":key, "name":item.display_name, "guide":item.description,
 			"lift":74, "carry":77, "sprite_size":Vector2(29,28), "ink":Rect2(1,1,30,30),
 			"texture":load(item.asset_path)}
+
 
 static func entry(key: Variant) -> Dictionary:
 	var original: Dictionary = special[key] if key is String else ALL[int(key)]

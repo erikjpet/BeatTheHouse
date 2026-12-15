@@ -1,50 +1,12 @@
 class_name CrewPokerModel
 extends RefCounted
 
-# Pure rules/content model for the Crew's honest Texas Hold'em table. Runtime
-# presentation never receives an opponent's hole cards or hidden observation counters.
+# Keep hidden cards and counters out of presentation.
 
 const POKER_PATH := "res://data/crew/poker.json"
 const PATTERNS_PATH := "res://data/crew/tells.json"
-const SCHEMA_VERSION := 2
-const PROFILE_VERSION := 1
 const DECISION_RNG_DRAWS := 5
 const PATTERN_CACHE_MAX_ENTRIES := 64
-const PROFILE_ATTRIBUTES: Array[String] = [
-	"looseness", "preflop_raise", "reraise", "limp", "position_awareness",
-	"aggression", "continuation_bet", "bluff", "semi_bluff", "stickiness",
-	"fold_to_pressure", "draw_chasing", "trap", "check_raise", "river_bluff",
-	"bet_size", "size_variance", "overbet_shove", "tilt", "momentum",
-	"short_stack_gamble", "adapt_to_player", "signal_belief", "multiway_caution",
-	"tell_leak", "draw_caution",
-]
-# Personality schema (all values are integer 0..100).
-# looseness: width of the starting-hand range that voluntarily enters a pot.
-# preflop_raise: preference for opening with a raise instead of a call.
-# reraise: willingness to three-bet after another player has raised.
-# limp: preference for calling the blind with speculative starting hands.
-# position_awareness: how strongly late position widens and early position tightens.
-# aggression: preference for betting or raising over checking or calling postflop.
-# continuation_bet: likelihood of betting the flop after raising preflop.
-# bluff: frequency of betting without made-hand or draw equity.
-# semi_bluff: frequency of betting or raising a live draw.
-# stickiness: willingness to call with marginal showdown value.
-# fold_to_pressure: sensitivity to bets large relative to the pot or stack.
-# draw_chasing: willingness to continue with draws beyond direct pot odds.
-# trap: likelihood of slow-playing a very strong hand before striking later.
-# check_raise: likelihood of raising after checking earlier on the same street.
-# river_bluff: bluff frequency on the river, independent of earlier streets.
-# bet_size: typical bet or raise increment as a share of the pot.
-# size_variance: deterministic per-decision variation around the typical size.
-# overbet_shove: willingness to overbet or commit the whole remaining stack.
-# tilt: strength of the temporary looseness/aggression response to a large loss.
-# momentum: strength of the aggression response to a current win streak.
-# short_stack_gamble: willingness to widen and shove as stack depth falls.
-# adapt_to_player: weight given to observed player folds, raises, and shown bluffs.
-# signal_belief: weight given to player fake tells and their public credibility.
-# multiway_caution: tightening applied for each additional live opponent.
-# tell_leak: tell frequency and the strategic cost assigned to bluffing while leaky.
-# draw_caution: legacy five-card-draw preference for retaining a high card.
 const PREFLOP_STRENGTH := [
 	[100, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64],
 	[82, 98, 82, 80, 78, 75, 72, 69, 66, 63, 60, 57, 54],
@@ -122,11 +84,9 @@ static func normalize_observations(value: Variant) -> Dictionary:
 	return result
 
 
-# Save projection packs both neutral counters into one masked integer per member;
-# raw saves contain neither authored ids nor a readable progress counter.
+# Pack private counters by member without exposing authored IDs.
 static func pack_observations(value: Dictionary) -> Dictionary:
-	# An empty projection is meaningful for saves that have not observed poker
-	# yet. Do not expand it into authored neutral member keys during a round-trip.
+	# An empty projection is meaningful for saves that have not observed poker yet.
 	if value.is_empty():
 		return {}
 	var source := normalize_observations(value)
@@ -147,8 +107,6 @@ static func pack_observations(value: Dictionary) -> Dictionary:
 
 static func unpack_observations(value: Variant) -> Dictionary:
 	var source: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
-	# start_new() owns initialization of full neutral memory. Loads preserve an
-	# explicitly empty legacy/minimal projection until gameplay records a pattern.
 	if source.is_empty():
 		return {}
 	var result := default_observations()
@@ -298,11 +256,6 @@ static func holdem_strength(hole_value: Variant, board_value: Variant) -> int:
 	return clampi(int(round(float(_postflop_hand_profile(hole, board).get("equity", 0.0)) * 100.0)), 1, 100)
 
 
-static func holdem_action(member_id: String, hole: Array, board: Array, street: String, amount_to_call: int, pot: int, can_raise: bool, player_signal: Dictionary, signal_credibility: int, rng: RngStream) -> String:
-	return str(holdem_decision(member_id, hole, board, {"street": street, "amount_to_call": amount_to_call, "pot": pot, "can_raise": can_raise, "player_signal": player_signal, "signal_credibility": signal_credibility}, rng).get("action", "call"))
-
-
-# Exactly five RNG draws are consumed per decision, independent of the chosen path.
 static func holdem_decision(member_id: String, hole_value: Variant, board_value: Variant, context: Dictionary, rng: RngStream, profile_override: Dictionary = {}) -> Dictionary:
 	var profile := policy(member_id)
 	profile.merge(profile_override, true)
@@ -576,7 +529,6 @@ static func split_pot(pot: int, winner_ids: Array) -> Dictionary:
 		return result
 	var share := floori(float(pot) / float(winner_ids.size()))
 	var remainder := pot % winner_ids.size()
-	# Contender order is stable table order; odd chips go to its earliest winners.
 	for index in range(winner_ids.size()):
 		result[str(winner_ids[index])] = share + (1 if index < remainder else 0)
 	return result
@@ -602,7 +554,6 @@ static func draw_indices(cards_value: Variant, policy_value: Dictionary = {}) ->
 		if not held_ranks.has(rank):
 			result.append(index)
 	if held_ranks.is_empty():
-		# Cautious personalities retain high cards; loose ones take the full redraw.
 		var caution := int(policy_value.get("draw_caution", 50))
 		var best_index := -1
 		var best_rank := 0
@@ -659,48 +610,6 @@ static func surface_pattern(member_id: String, cards: Array, action: String, dra
 		if rng.randi_range(1, 100) <= scaled_frequency:
 			return authored
 	return {}
-
-
-static func validate_content(member_ids: Array) -> Array:
-	var failures: Array = []
-	var source := config()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("poker.json schema_version must match CrewPokerModel.")
-	for key in ["ante", "bet_unit", "raise_unit", "session_hand_cap", "session_swing_cap", "session_trust", "hustle_threshold", "hustle_sessions_required", "learned_exposures", "table_talk_heads_up_pot", "table_talk_multiway_pot", "table_talk_cooldown_actions", "table_talk_max_per_hand"]:
-		if int(source.get(key, 0)) <= 0:
-			failures.append("poker.json %s must be positive." % key)
-	var seen_keys := {}
-	for member_id_value in member_ids:
-		var member_id := str(member_id_value)
-		var member_policy := policy(member_id)
-		if member_policy.is_empty():
-			failures.append("poker.json is missing policy profile %s." % member_id)
-		elif int(member_policy.get("profile_version", 0)) != PROFILE_VERSION:
-			failures.append("poker.json policy %s profile_version must match CrewPokerModel." % member_id)
-		else:
-			if str(member_policy.get("style_summary", "")).is_empty():
-				failures.append("poker.json policy %s needs a style_summary." % member_id)
-			for attribute in PROFILE_ATTRIBUTES:
-				if not member_policy.has(attribute):
-					failures.append("poker.json policy %s is missing %s." % [member_id, attribute])
-				elif int(member_policy.get(attribute, -1)) < 0 or int(member_policy.get(attribute, -1)) > 100:
-					failures.append("poker.json policy %s %s must be 0..100." % [member_id, attribute])
-		var member_patterns := patterns(member_id)
-		if member_patterns.size() < 1 or member_patterns.size() > 2:
-			failures.append("tells.json member %s must author one or two patterns." % member_id)
-		for pattern_value in member_patterns:
-			var authored: Dictionary = pattern_value
-			var state_key := str(authored.get("state_key", ""))
-			if state_key.is_empty() or seen_keys.has(state_key):
-				failures.append("tells.json pattern keys must be unique neutral ids.")
-			seen_keys[state_key] = true
-			if not ["strong", "weak_aggression", "one_pair", "made_straight"].has(str(authored.get("condition", ""))):
-				failures.append("tells.json %s has an unsupported condition." % state_key)
-			if int(authored.get("frequency_percent", 0)) <= 0 or int(authored.get("frequency_percent", 0)) > 100:
-				failures.append("tells.json %s frequency must be 1..100." % state_key)
-			if str(authored.get("line", "")).to_lower().contains("tell") or str(authored.get("quirk", "")).to_lower().contains("tell"):
-				failures.append("tells.json %s labels the observation in presentation copy." % state_key)
-	return failures
 
 
 static func _ensure_patterns() -> void:

@@ -1,10 +1,6 @@
 extends SceneTree
 
-# Captures the five-image itch.io gallery set from the current 0.6 runtime.
-# Run windowed so the viewport texture contains the production renderer:
-#   godot --path . --rendering-method gl_compatibility --resolution 1280x720 \
-#     --script res://tools/itch_screenshots_0_6.gd \
-#     -- --out=res://branding/itch/0.6
+# Capture windowed at 1280x720 with gl_compatibility.
 
 const MainScene := preload("res://scenes/main.tscn")
 const CAPTURE_SIZE := Vector2i(1280, 720)
@@ -124,8 +120,7 @@ func _capture_blackjack() -> bool:
 		return false
 	await create_timer(3.7).timeout
 	await _settle(3)
-	# The deterministic gallery seed opens on a playable total. Capture the
-	# third card in motion to show an actual decision rather than an idle table.
+	# Catch the third card in motion.
 	if not bool(app.call("_handle_module_surface_action", "blackjack_hit", 0, false, true)):
 		_fail("Blackjack Hit was not handled.")
 		return false

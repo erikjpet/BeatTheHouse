@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Cabinet timings, action IDs and stock dimensions shared with presentation.
 
 const PULL_TAB_DISPENSE_CHANNEL := "pull_tab_dispense"
 const PULL_TAB_DISPENSE_EVENT_DURATION_MSEC := 760

@@ -46,9 +46,7 @@ function Invoke-TypedConsoleProcess {
 
     $previousErrorAction = $ErrorActionPreference
     try {
-        # Windows PowerShell promotes native stderr to NativeCommandError when
-        # Stop is active. Consume both streams for operator visibility while
-        # keeping the success stream reserved for the typed exit code.
+        # Forward native stderr without letting PowerShell replace the typed exit code.
         $ErrorActionPreference = "Continue"
         & $FilePath @ArgumentList 2>&1 | ForEach-Object { Write-Host ([string]$_) }
         [int]$exitCode = $LASTEXITCODE
@@ -248,7 +246,7 @@ function Complete-CandidatePlatformAttempt {
     return $Attempt
 }
 
-# Web-only build-time policy. Every immutable reuse rechecks current source policy.
+# Check the current Web transform policy even when reusing a stage.
 function Invoke-WebGlHandlesStage {
     [CmdletBinding()]
     param(

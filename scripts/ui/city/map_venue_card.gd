@@ -19,6 +19,7 @@ var footer := HBoxContainer.new()
 var fare := Widgets.label("", 14)
 var pointer_x := -1.0
 
+
 static func surface(fill: Color, edge: Color, radius: int, horizontal: int, vertical: int) -> StyleBoxFlat:
 	var box := VisualStyle.pixel_box(fill, edge, 1)
 	box.set_corner_radius_all(radius)
@@ -27,6 +28,7 @@ static func surface(fill: Color, edge: Color, radius: int, horizontal: int, vert
 	box.content_margin_top = vertical
 	box.content_margin_bottom = vertical
 	return box
+
 
 static func style_button(button: Button, primary := false) -> void:
 	button.flat = false
@@ -47,6 +49,7 @@ static func style_button(button: Button, primary := false) -> void:
 		popup.add_theme_stylebox_override("panel", surface(INK, EDGE, 6, 8, 6))
 		popup.add_theme_stylebox_override("hover", surface(Color("#2d445a"), Color("#2d445a"), 3, 4, 2))
 		popup.add_theme_constant_override("v_separation", 9)
+
 
 func _init() -> void:
 	var skin := surface(INK, EDGE, 7, 14, 10)
@@ -84,6 +87,7 @@ func _init() -> void:
 	fare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Widgets.set_control_font_color(fare, BLUE)
 
+
 func set_venue(title: String, street: String, availability: String, quote: String) -> void:
 	if venue_name.text != title or address.text != street:
 		reading_area.scroll_vertical = 0
@@ -96,12 +100,14 @@ func set_venue(title: String, street: String, availability: String, quote: Strin
 	fare.text = quote
 	fare.visible = not quote.is_empty()
 
+
 func summary_text() -> String:
 	var lines := PackedStringArray()
 	for label: Label in [venue_name, address, status, details, fare]:
 		if not label.text.is_empty():
 			lines.append(label.text)
 	return "\n".join(lines)
+
 
 func fit_to_map(available: Vector2) -> Vector2:
 	var width := minf(336.0, maxf(1.0, available.x - 16))
@@ -110,10 +116,12 @@ func fit_to_map(available: Vector2) -> Vector2:
 	size = Vector2(width, get_combined_minimum_size().y)
 	return size
 
+
 func point_to(local_x: float) -> void:
 	if not is_equal_approx(local_x, pointer_x):
 		pointer_x = local_x
 		queue_redraw()
+
 
 func _draw() -> void:
 	if pointer_x < 0:

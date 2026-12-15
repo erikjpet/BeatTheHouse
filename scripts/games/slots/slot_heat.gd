@@ -1,6 +1,5 @@
 extends RefCounted
 
-# The room's nudge forecast and action settlement use the same Heat rules.
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const NUDGE_ACTION := "nudge"
@@ -29,8 +28,6 @@ static func apply_nudge_item_heat(machine: Dictionary, item_effects: Dictionary,
 
 
 static func preview_nudge_heat(machine: Dictionary, run_state: RunState, definition: Dictionary, environment: Dictionary, item_effects: Dictionary) -> Dictionary:
-	# Use the settlement helpers on detached item state. Forecast the worst
-	# skill outcome cost without spending a Cold Quarter or resolving an action.
 	var projected_machine := {"slot_item_state": JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))}
 	var projected_effects := item_effects.duplicate(true)
 	var offer := JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))

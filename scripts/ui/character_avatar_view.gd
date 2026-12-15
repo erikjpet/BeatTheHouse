@@ -42,13 +42,11 @@ func _draw() -> void:
 
 
 static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: String, clock: float, locomotion: Dictionary = {}) -> void:
-	# Deliberately supplied clock: travel owns timeline; another future view can
-	# own its idle schedule. No wall clock, random generator, or run reads here.
+	# Travel owns the animation clock.
 	if bounds.x <= 0.0 or bounds.y <= 0.0:
 		return
 	var model: Dictionary = appearance["model"]
 	var scale_value := minf(bounds.x / DESIGN_SIZE.x, bounds.y / DESIGN_SIZE.y)
-	# Same authored scale mapping as PixelSceneCanvas._character_actor_scale.
 	scale_value *= lerpf(0.90, 1.08, (float(model["scale"]) - 0.75) / 0.50)
 	var foot := Vector2(bounds.x * 0.5, bounds.y)
 	var walking := pose in ["walk", "walking", "enter", "walk_away"]
@@ -58,8 +56,6 @@ static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: 
 	var arm_stride := stride
 	var walk_weight := 1.0
 	if not locomotion.is_empty():
-		# Travel supplies a continuous gait independently of semantic pose. An
-		# idle clock never changes source when the arms settle after stopping.
 		walk_weight = clampf(_motion_number(locomotion, "walk_weight", 1.0 if walking else 0.0), 0.0, 1.0)
 		var walk_phase := _motion_number(locomotion, "walk_phase", clock * 8.0)
 		var amplitude := clampf(_motion_number(locomotion, "walk_amplitude", 1.0), 0.0, 1.0)
@@ -85,8 +81,6 @@ static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: 
 		var kind := str(accessory.get("kind", ""))
 		if kind in AppearanceScript.ACCESSORY_KINDS and not kinds.has(kind):
 			kinds.append(kind)
-	# Identity, torso, arms, head, facial features and accessory primitives all
-	# remain in the actual game painter. Only the full-body legs are added here.
 	TableVisualsScript._draw_table_character(surface, {
 		"name": "", "skin": Color(model["skin_color"]),
 		"hair": Color(model["hair_color"]), "jacket": jacket,

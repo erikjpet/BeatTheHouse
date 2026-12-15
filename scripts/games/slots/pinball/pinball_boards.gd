@@ -1,8 +1,6 @@
 class_name PinballBoards
 extends RefCounted
 
-# Production board content for all three pinball formats: Bumper Alley,
-# Lock & Cascade, and Jackpot Works.
 
 
 static func bumper_alley() -> Dictionary:

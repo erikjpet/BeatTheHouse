@@ -4,9 +4,8 @@ var bodies := {}
 var walk_head: MeshInstance3D
 var mode := ""
 
+
 func _ready() -> void:
-	# Keep the person or vehicle visible inside a mint locator as the camera
-	# follows the street. Only the locator can shine through foreground towers.
 	var locator := MeshInstance3D.new()
 	var light := ShaderMaterial.new()
 	light.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
@@ -38,6 +37,7 @@ func _ready() -> void:
 				for axle: float in [-.32,.32]:
 					_box(body,Vector3(side*width*.49,.48,length*axle),Vector3(.23,.68,.7),Color("#24263b"))
 
+
 func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> MeshInstance3D:
 	var result := MeshInstance3D.new()
 	var shape := BoxMesh.new()
@@ -49,6 +49,7 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> Mes
 	parent.add_child(result)
 	result.position = at
 	return result
+
 
 func move_to(point: Vector3, ahead: Vector3, kind: String, distance: float) -> void:
 	if mode != kind:

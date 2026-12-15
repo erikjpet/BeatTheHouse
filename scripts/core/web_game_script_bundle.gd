@@ -1,8 +1,6 @@
 extends RefCounted
 
-# The single-threaded Web export compiles these scripts before the title
-# becomes interactive. This script retains the cabinet and room resources
-# together so traveling and opening machines do not compile them again.
+# Compile cabinet scripts before Web title input.
 const SCRIPTS := [
 	preload("res://scripts/games/scratch_ticket_room_game.gd"),
 	preload("res://scripts/games/pull_tab_room_game.gd"),

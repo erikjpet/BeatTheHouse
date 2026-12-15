@@ -37,8 +37,6 @@ func featured() -> bool:
 
 func display_frame(area: Rect2, units_to_pixels := INF) -> Rect2:
 	if print_data.has("icon"): return Art.Regions.art_frame(area,Vector2.ONE)
-	# A pull is a loose ticket or a pack. Reserve room for the largest print
-	# in every pocket so smaller prints and packs keep their relative sizes.
 	var zoom := minf(units_to_pixels,minf(area.size.x,area.size.y)/Art.TICKET_LONG_EDGE)
 	var dimensions := Art.physical_size(print_data)*zoom
 	return Rect2(area.get_center()-dimensions*0.5,dimensions)

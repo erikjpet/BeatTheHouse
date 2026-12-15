@@ -39,7 +39,7 @@ class Scene:
         if mat=='Outer estuary':
             uv=[(x/64,z/64) for x,y,z in p]
         if mat=='Paint':
-            # Tile at a fixed physical pitch on roofs and along each wall tangent.
+            # Use a common physical tile pitch along roofs and walls.
             from night_plan import PLAY_SCALE
             scale=PLAY_SCALE*1.32
             if abs(n[1])>.7: uv=[(x*scale/5,z*scale/5) for x,y,z in p]
@@ -130,7 +130,7 @@ class Scene:
             normals=np.ascontiguousarray(arr[:,3:6],dtype='<f4')
             colors=np.ascontiguousarray(arr[:,8:11],dtype='u1')
             at={'POSITION':attr(pos,'VEC3',5126,min=pos.min(axis=0).tolist(),max=pos.max(axis=0).tolist()),'NORMAL':attr(normals,'VEC3',5126)}
-            # A fourth byte keeps each normalized glTF vertex color four-byte aligned.
+            # Pad glTF vertex colors to four bytes for alignment.
             rgba=np.column_stack([colors,np.full(len(colors),255,np.uint8)])
             at['COLOR_0']=attr(rgba,'VEC4',5121,normalized=True)
             if mat in self.textures:at['TEXCOORD_0']=attr(np.ascontiguousarray(arr[:,6:8],dtype='<f4'),'VEC2',5126)

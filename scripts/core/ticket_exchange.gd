@@ -1,7 +1,6 @@
 extends RefCounted
 
-# The public tape is the only market data stored in saves. The derived book can
-# be replayed from the run seed without changing the run's gameplay RNG.
+# Replay the exchange book without consuming gameplay RNG.
 const BAR := 15
 const INDICATION := 5
 const TAPE := "scratch_exchange_orders"
@@ -93,15 +92,11 @@ static func board(run: RunState, tick: int) -> Dictionary:
 				strength = previous.strength
 			else:
 				program = posmod(int(previous.program) + 1 + rng.randi_range(1, 2), 3) - 1
-		# Outside buyers work orders over several auctions. Last quarter's public
-		# flow reinforces or offsets them. Crowded positions attract profit-taking.
 		var public_flow := clampi(int(_public_flow(run).get(index - 1, 0)), -10, 10)
 		var risk := clampi(roundi(previous_risk * 0.56 - exposure * 0.025) + public_flow + program * rng.randi_range(5, 9) + rng.randi_range(-3, 3), -19, 19)
 		var direction := 0
 		if risk >= 6 or (previous_direction == 1 and risk >= 3): direction = 1
 		if risk <= -6 or (previous_direction == -1 and risk <= -3): direction = -1
-		# Each fresh program has its own strength. A reversal can peter out
-		# well inside the previous range or carry on to a new local extreme.
 		if intraday:
 			demand = lerpf(demand, risk / 19.0 * 0.13 * strength, 0.42)
 		elif slow:
@@ -144,7 +139,6 @@ static func _clear(run: RunState, title: String, minute: int, book: Dictionary) 
 	var rng := _stream(run, "ticket-flow/%s/%d" % [title, minute])
 	if slow_at(run, minute):
 		if not book.has("anchor"):
-			# Continue an old book from its last traded level at the handover.
 			book.anchor = book.marks[0] if int(run.narrative_flags[SLOW_START]) == 0 else book.price
 		var customers := rng.randi_range(7, 18) if auction else rng.randi_range(2, 6)
 		var imbalance := rng.randi_range(-customers, customers)
@@ -157,8 +151,6 @@ static func _clear(run: RunState, title: String, minute: int, book: Dictionary) 
 		_mark(book, minute, move, customers + absi(imbalance))
 		return
 	var scale := 1.0 if auction else 0.22
-	# Buyers follow breadth and recent returns. Value buyers and profit takers
-	# lean against a dislocation from prize value. Small books move further.
 	var value_flow := 13.0 * log(float(book.fair) / float(book.price))
 	var trend_flow := clampf(book.momentum * 42.0, -8, 8)
 	var flow: float = scale * (market.risk * book.beta + value_flow + trend_flow + book.pressure)
@@ -183,8 +175,6 @@ static func _fill(book: Dictionary, minute: int, kind: String, slow: bool) -> vo
 		"Vince", "Shop":
 			demand = -2.0
 			lots = 1
-	# A collector's premium and a shop's face-value guarantee are individual
-	# executions. Their order direction affects the book, not their sticker price.
 	if slow and lots > 0: demand *= 0.4
 	book.pressure = clampf(book.pressure + demand * 0.30, -18, 18)
 	_mark(book, minute, demand / float(book.depth), lots)

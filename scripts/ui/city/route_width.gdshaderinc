@@ -1,4 +1,4 @@
-// UV.x selects the bank. UV2 stores the incoming and outgoing street bearings.
+// UV.x selects the side. UV2 holds street bearings.
 uniform float half_width_px = 12.0;
 #ifdef CITY_ROUTE_OCCLUDED
 uniform float route_depth_bias = 0.000012;
@@ -20,8 +20,7 @@ void vertex() {
 	vec4 clip = to_clip * vec4(VERTEX, 1.0);
 	clip.xy += miter * UV.x * width * 2.0 * clip.w / VIEWPORT_SIZE;
 #ifdef CITY_ROUTE_OCCLUDED
-	// Keep the reverse-Z tolerance of the occluded glow in window-depth
-	// units. The inverted hardware test can use the live depth attachment.
+	// Apply the reverse-Z bias in window depth.
 	clip.z += route_depth_bias * (1.0 - CLIP_SPACE_FAR) * clip.w;
 #endif
 	POSITION = clip;

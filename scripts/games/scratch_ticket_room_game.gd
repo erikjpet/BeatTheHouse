@@ -2,7 +2,6 @@ extends GameModule
 
 const TicketTrade := preload("res://scripts/core/scratch_ticket_trade.gd")
 
-# Seeded stock and state shared by venue presentation and the playable cabinet.
 
 const MaskSchemaScript := preload("res://scripts/games/scratch_ticket_mask_schema.gd")
 const DISPENSE_DURATION_MSEC := 1500
@@ -93,8 +92,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
-	# Interaction discovery is observational. Project visit/restock state on a
-	# detached machine; gameplay action boundaries persist the same projection.
+	# Project on a detached machine. Actions own persistence.
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var payout := _pending_payout(machine)
 	var winners := _dictionary_array(machine.get("winner_pile", [])).size()
@@ -172,9 +170,7 @@ func begin_room_presentation_boundary(run_state: RunState, environment: Dictiona
 	var projected := _ensure_machine_state(run_state, environment, false)
 	if projected == prior:
 		return {"ok": true, "changed": false, "errors": []}
-	# The same deterministic visit/restock projection used by observers belongs
-	# to this causal boundary. Commit it before the room manifest and hook list
-	# are paired, including a negative visit roll so later reads cannot reroll it.
+	# Commit even a negative visit roll before publishing the room.
 	var candidate := run_state.detached_host_action_candidate(get_id())
 	_ensure_machine_state(candidate, candidate.current_environment, true, false)
 	return {"run": run_state, "environment": environment, "candidate": candidate}
@@ -504,8 +500,6 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 		return false
 	machine["scalper_visit_token"] = visit_token
 	var rng := run_state.create_rng("scratch-scalper:%s:%s" % [_machine_identity(environment), visit_token])
-	# Empty-on-arrival is the encounter condition itself. The percentage roll is
-	# only needed to decide whether Vince joins a stocked machine.
 	var present := _stock_total(machine, true) <= 0 or scalper_present_for_roll(rng.randi_range(0, 99))
 	var knows_schedule := present and scalper_knows_for_roll(rng.randi_range(0, 99))
 	machine["scalper_present"] = present
@@ -694,9 +688,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	if typeof(value) == TYPE_DICTIONARY and not (value as Dictionary).is_empty():
 		var machine := value as Dictionary if persist else (value as Dictionary).duplicate(true)
 		_normalize_machine_state(machine, run_state)
-		# Project elapsed restocks and the visit-scoped scalper on the owned copy
-		# used by presentation reads. Persistent callers receive the same
-		# deterministic projection and commit it at their action boundary.
+		# Persistent callers commit the same projection.
 		_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
 		_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
 		if persist:
@@ -728,9 +720,6 @@ func _reconcile_persisted_scalper_transition(environment: Dictionary, machine: D
 	if typeof(states_value) != TYPE_DICTIONARY:
 		return
 	var persisted_value: Variant = (states_value as Dictionary).get(get_id(), {})
-	# Read-only projections intentionally exercise the same deterministic visit and
-	# restock logic on a detached copy. Only an owned machine can change physical
-	# room membership or any persisted alias.
 	if typeof(persisted_value) != TYPE_DICTIONARY or not is_same(persisted_value, machine):
 		return
 	_reconcile_scalper_membership(environment, run_state)
@@ -853,7 +842,6 @@ func _scratch_dispense_event_array(value: Variant, purchased_slot := -1) -> Arra
 			continue
 		var event := (event_value as Dictionary).duplicate(true)
 		event["slot"] = maxi(0, int(event.get("slot", 0)))
-		# Older saves could clip the sealed bay to the final loose-ticket address.
 		if purchased_slot >= ACTIVE_TICKET_TYPE_IDS.size() and event.slot == ACTIVE_TICKET_TYPE_IDS.size() - 1:
 			event.slot = purchased_slot
 		event["start_msec"] = maxi(0, int(event.get("start_msec", result.size() * DISPENSE_DURATION_MSEC)))

@@ -249,7 +249,6 @@ func _play_from(time: float, hurry_until := -1.0) -> void:
 	_advance(time)
 	motion = create_tween().set_speed_scale(playback_speed)
 	if hurry_until > time:
-		# Accelerate the existing extraction and filing path from its current pose.
 		var seconds := minf(hurry_until-time,0.22 if hurry_until < end else 0.58)
 		motion.tween_method(_advance,time,hurry_until,seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		time = hurry_until
@@ -261,7 +260,6 @@ func _play_from(time: float, hurry_until := -1.0) -> void:
 func next_pull(advance_pending := false) -> void:
 	if complete or product.is_empty(): return
 	if advance_pending and skip_target > elapsed:
-		# A repeated footer press starts from the pull already requested.
 		if skip_target >= summary_time + SPREAD_SECONDS:
 			_settle_sheet()
 			return
@@ -365,7 +363,6 @@ func _layout() -> void:
 		var selectable := complete or can_scratch(str(tile.print_data.key))
 		tile.disabled = not selectable
 		tile.focus_mode = FOCUS_ALL if selectable else FOCUS_NONE
-		# Once put back, the moving collectible must not cover the next pack's hit target.
 		var returning_gear := gear and review < 0 and review_mix > 0.0
 		tile.mouse_filter = MOUSE_FILTER_STOP if selectable and not returning_gear else MOUSE_FILTER_IGNORE
 	queue_redraw()

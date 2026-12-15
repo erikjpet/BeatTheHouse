@@ -1,20 +1,20 @@
 extends RefCounted
 
-# A series determines its titles. Print edition and foil are independent.
 const PACK_SIZE := 2
 const LEGACY := "legacy"
-# Stable IDs belong to saves. The print catalog owns display names, stock and artwork.
 static var _print_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/games/scratch_print_catalog.json"))
 static var SETS: Dictionary = _set_profiles()
 static var PRINTS: Dictionary = _print_data.prints
 static var _catalog: Array = []
 static var _by_id := {}
 
+
 static func _set_profiles() -> Dictionary:
 	var profiles: Dictionary = _print_data.sets
 	for profile: Dictionary in profiles.values():
 		profile.tint = Color(profile.tint)
 	return profiles
+
 
 static func catalog() -> Array:
 	if _catalog.is_empty():
@@ -31,19 +31,24 @@ static func catalog() -> Array:
 			_by_id[id] = row
 	return _catalog
 
+
 static func definition(id: String) -> Dictionary:
 	catalog()
 	return _by_id.get(id,{})
 
+
 static func layout(id: String) -> String:
 	return PRINTS[id].layout if PRINTS.has(id) else id
+
 
 static func titles(series: String) -> Array:
 	if series == LEGACY: return ["two_fer","lucky_7s"]
 	return SETS.get(series,{}).get("titles",[])
 
+
 static func name_of(series: String) -> String:
 	return SETS.get(series, SETS.roadside).name
+
 
 static func tint(item: Dictionary) -> Color:
 	return SETS.get(item.get("series",""),{}).get("tint",Color.WHITE)

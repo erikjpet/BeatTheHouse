@@ -1,9 +1,6 @@
 class_name DeliveryRunModel
 extends RefCounted
 
-# Pure state model for multi-stage delivery jobs: construction, normalization,
-# physical projection, checkpoints, cargo, timing, and terminal validation.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
 
@@ -170,9 +167,7 @@ static func normalize_state(value: Variant) -> Dictionary:
 		"receipt": JsonCoerceScript._copy_dict(source.get("receipt", {})),
 		"world_applied": bool(source.get("world_applied", false)),
 	}
-	# Preserve an untrusted persisted checkpoint byte-for-byte. Validation belongs
-	# at the consume boundary; silently normalizing hostile data would turn a
-	# detectable corrupt authority record into an ambiguous legacy snapshot.
+	# Preserve an untrusted persisted checkpoint byte-for-byte.
 	if source.has("closed_checkpoint"):
 		result["closed_checkpoint"] = JsonCoerceScript._copy_dict(source.get("closed_checkpoint", {}))
 	return result
@@ -183,10 +178,7 @@ static func closed_checkpoint(state_value: Variant) -> Dictionary:
 	return JsonCoerceScript._copy_dict(state.get("closed_checkpoint", {}))
 
 
-# DeliveryRunModel is the only issuer of the persisted closed checkpoint. The
-# caller supplies a preview made from trusted live adapter state; all persisted
-# identities and consequence fingerprints are sealed here from the resolved
-# delivery state and the canonical public result.
+# The model alone seals the persisted closed checkpoint from trusted live state.
 static func commit_closed_checkpoint(state_value: Variant, binding_value: Dictionary, public_result_value: Dictionary) -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty() or str(state.get("status", "")) != "resolved":
@@ -341,6 +333,8 @@ static func cargo(state_value: Variant) -> Dictionary:
 		"status": str(physical.get("cargo_state", CARGO_NONE)),
 		"node_id": str(physical.get("cargo_node_id", "")),
 	}
+
+
 static func bind_legacy_position(state_value: Variant, host_node_id: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var clean_node := host_node_id.strip_edges()
@@ -419,16 +413,6 @@ static func advance_clock(state_value: Variant, current_game_clock_minutes: int)
 	return state
 
 
-static func note_arrival(state_value: Variant, node_id: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty() or str(state.get("status", "")) != "active":
-		return state
-	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))
-	if str(depth.get("origin", "")) == "current":
-		return state
-	return _note_arrival_state(state, node_id)
-
-
 static func _note_arrival_state(state_value: Dictionary, node_id: String) -> Dictionary:
 	var state := state_value.duplicate(true)
 	var clean_node_id := node_id.strip_edges()
@@ -481,10 +465,7 @@ static func complete_handoff(state_value: Variant, node_id: String, current_arch
 	return state
 
 
-# Internal host seam. RunState derives every field from live map/environment
-# state and passes a closed record only after the physical action has occurred.
-# UI callers can request a verb, but cannot supply location, route, cover,
-# attention, target, or consequence authority.
+# The host owns delivery authority beyond the requested verb.
 static func apply_host_action(state_value: Variant, verb: String, receipt_key: String, host_context_value: Dictionary, current_archetype_id: String = "") -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():
@@ -633,21 +614,6 @@ static func apply_host_action(state_value: Variant, verb: String, receipt_key: S
 	return state
 
 
-static func use_assist(state_value: Variant, assist_id: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var clean_id := assist_id.strip_edges()
-	if state.is_empty() or str(state.get("status", "")) != "active" or str(state.get("mode", "")) != MODE_GETAWAY:
-		return state
-	var available := JsonCoerceScript._string_array(state.get("assists_available", []))
-	var used := JsonCoerceScript._string_array(state.get("assists_used", []))
-	if clean_id.is_empty() or not available.has(clean_id) or used.has(clean_id):
-		return state
-	used.append(clean_id)
-	state["assists_used"] = used
-	state["pursuit_pressure"] = maxi(0, int(state.get("pursuit_pressure", 0)) - int(state.get("assists_effect", 4)))
-	return state
-
-
 static func add_heat(state_value: Variant, amount: int) -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():
@@ -666,13 +632,6 @@ static func confiscate(state_value: Variant, reason: String = "swept") -> Dictio
 	depth["cargo"] = _physical_cargo(CARGO_CONFISCATED, str(position.get("node_id", "")), "police", "")
 	state["depth_state"] = depth
 	return _resolve(state, "failed", reason.strip_edges() if not reason.strip_edges().is_empty() else "swept", false)
-
-
-static func abandon(state_value: Variant, reason: String = "abandoned") -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty() or str(state.get("status", "")) != "active":
-		return state
-	return _resolve(state, "failed", reason.strip_edges() if not reason.strip_edges().is_empty() else "abandoned", false)
 
 
 static func _resolve(state_value: Dictionary, outcome: String, reason: String, clean: bool) -> Dictionary:
@@ -712,6 +671,8 @@ static func _all_targets_delivered(state: Dictionary) -> bool:
 		if typeof(target_value) != TYPE_DICTIONARY or str((target_value as Dictionary).get("status", "pending")) != "delivered":
 			return false
 	return true
+
+
 static func _record_physical_position(state_value: Dictionary, node_id: String, verb: String) -> Dictionary:
 	var state := state_value.duplicate(true)
 	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))

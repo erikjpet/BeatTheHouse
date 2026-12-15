@@ -6,9 +6,6 @@ const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
 
-# Shared JSON persistence boundary. A primary is never displaced until its
-# replacement has been written and validated, and a failed install restores
-# the prior primary from the rotated backup.
 
 const OUTCOME_PRIMARY := "loaded-primary"
 const OUTCOME_BACKUP := "loaded-backup"
@@ -16,13 +13,6 @@ const OUTCOME_NONE := "nothing-loadable"
 const OUTCOME_SAVED := "saved-primary"
 
 static var debug_force_write_failure := false
-static var debug_force_rename_failure := false
-static var debug_fail_transition := ""
-
-const TRANSITION_STAGE_BACKUP := "stage_backup"
-const TRANSITION_ROTATE_PRIMARY := "rotate_primary"
-const TRANSITION_INSTALL_PRIMARY := "install_primary"
-const TRANSITION_VALIDATE_PRIMARY := "validate_primary"
 
 
 static func write_json(path: String, payload: Dictionary, validator: Callable = Callable(), reuse_validated_image: bool = false, validated_primary_sha256: String = "") -> Dictionary:
@@ -55,8 +45,6 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 		return _result(false, ERR_FILE_CORRUPT, "temporary_generation_invalid", OUTCOME_NONE)
 
 	# A caller may supply a proof from this validator's prior successful install.
-	# Rehash the old primary itself before treating it as safe to rotate into the
-	# backup. Unknown or changed bytes still receive the full validator.
 	var same_validated_primary := reuse_validated_image and validator.is_valid() \
 		and validated_primary_sha256.length() == 64 \
 		and FileAccess.file_exists(absolute_path) \
@@ -69,8 +57,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	var backup_absolute := ProjectSettings.globalize_path(backup_path(clean_path))
 	var backup_rollback_absolute := "%s.rollback" % backup_absolute
 	var invalid_primary_rollback_absolute := "%s.rollback" % absolute_path
-	# Saves are disposable across versions. Clear abandoned transaction names so
-	# one interrupted cleanup cannot permanently prevent every future write.
+	# Clear abandoned transaction names before retrying.
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		var cleanup_error := _remove_if_exists(rollback_path)
 		if cleanup_error != OK:
@@ -81,21 +68,11 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	var staged_invalid_primary := false
 	if bool(primary.get("loadable", false)):
 		if FileAccess.file_exists(backup_absolute):
-			if _debug_transition_fails(TRANSITION_STAGE_BACKUP):
-				_remove_if_exists(temp_absolute)
-				return _result(false, ERR_CANT_CREATE, "debug_forced_backup_stage_failure", OUTCOME_NONE)
 			var stage_backup_error := DirAccess.rename_absolute(backup_absolute, backup_rollback_absolute)
 			if stage_backup_error != OK:
 				_remove_if_exists(temp_absolute)
 				return _result(false, stage_backup_error, "backup_stage_failed", OUTCOME_NONE)
 			staged_backup = true
-		if _debug_transition_fails(TRANSITION_ROTATE_PRIMARY):
-			_remove_if_exists(temp_absolute)
-			var restore_staged_error := _restore_install_generations(
-				absolute_path, backup_absolute, backup_rollback_absolute,
-				invalid_primary_rollback_absolute, false, staged_backup, false, false
-			)
-			return _result(false, ERR_CANT_CREATE if restore_staged_error == OK else restore_staged_error, "debug_forced_primary_rotation_failure", OUTCOME_NONE)
 		var rotate_error := DirAccess.rename_absolute(absolute_path, backup_absolute)
 		if rotate_error != OK:
 			_remove_if_exists(temp_absolute)
@@ -106,23 +83,11 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 			return _result(false, rotate_error if restore_staged_error == OK else restore_staged_error, "backup_rotation_failed", OUTCOME_NONE)
 		rotated_primary = true
 	elif bool(primary.get("exists", false)):
-		if _debug_transition_fails(TRANSITION_ROTATE_PRIMARY):
-			_remove_if_exists(temp_absolute)
-			return _result(false, ERR_CANT_CREATE, "debug_forced_invalid_primary_stage_failure", OUTCOME_NONE)
 		var stage_invalid_error := DirAccess.rename_absolute(absolute_path, invalid_primary_rollback_absolute)
 		if stage_invalid_error != OK:
 			_remove_if_exists(temp_absolute)
 			return _result(false, stage_invalid_error, "invalid_primary_stage_failed", OUTCOME_NONE)
 		staged_invalid_primary = true
-
-	if (not PersistencePathsScript.distribution_build() and debug_force_rename_failure) or _debug_transition_fails(TRANSITION_INSTALL_PRIMARY):
-		_remove_if_exists(temp_absolute)
-		var restore_error := _restore_install_generations(
-			absolute_path, backup_absolute, backup_rollback_absolute,
-			invalid_primary_rollback_absolute, rotated_primary, staged_backup,
-			staged_invalid_primary, false
-		)
-		return _result(false, ERR_CANT_CREATE if restore_error == OK else restore_error, "debug_forced_rename_failure", OUTCOME_NONE)
 
 	var install_error := DirAccess.rename_absolute(temp_absolute, absolute_path)
 	if install_error != OK:
@@ -136,10 +101,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 			return _result(false, restore_error, "primary_restore_failed", OUTCOME_NONE)
 		return _result(false, install_error, "primary_install_failed", OUTCOME_NONE)
 
-	# The atomic rename installs the same temporary file already parsed and
-	# validated above. Reuse that proof only when the installed bytes still have
-	# the digest of the exact text that was validated; otherwise take the normal
-	# full-validation path so an external write cannot bypass the validator.
+	# Reuse validation only for identical bytes.
 	var validated_digest := str(temporary.get("validated_sha256", "")) if reuse_validated_image else ""
 	var installed_digest := FileAccess.get_sha256(absolute_path) if not validated_digest.is_empty() else ""
 	var installed_reused := not installed_digest.is_empty() and installed_digest == validated_digest
@@ -148,7 +110,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 		installed = {"exists": true, "loadable": true, "data": temporary.get("data", {}), "error": OK, "validated_sha256": validated_digest}
 	else:
 		installed = _read_generation(clean_path, validator, reuse_validated_image)
-	if _debug_transition_fails(TRANSITION_VALIDATE_PRIMARY) or not bool(installed.get("loadable", false)):
+	if not bool(installed.get("loadable", false)):
 		var restore_error := _restore_install_generations(
 			absolute_path, backup_absolute, backup_rollback_absolute,
 			invalid_primary_rollback_absolute, rotated_primary, staged_backup,
@@ -157,12 +119,9 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 		if restore_error != OK:
 			return _result(false, restore_error, "installed_invalid_restore_failed", OUTCOME_NONE)
 		return _result(false, ERR_FILE_CORRUPT, "installed_generation_invalid", OUTCOME_NONE)
-	# The new primary has been validated and the old primary is now the normal
-	# backup. Only now may the pre-transaction backup be discarded.
+	# Discard the prior backup only after validation and backup rotation succeed.
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		if _remove_if_exists(rollback_path) != OK:
-			# The installed primary is valid. Retry once; a remaining stale name
-			# is handled explicitly at the next write without denying this save.
 			_remove_if_exists(rollback_path)
 	var saved_result := _result(true, OK, "", OUTCOME_SAVED, installed.get("data", {}))
 	if reuse_validated_image:
@@ -208,20 +167,10 @@ static func status(path: String, validator: Callable = Callable()) -> Dictionary
 
 static func reset_debug_faults() -> void:
 	debug_force_write_failure = false
-	debug_force_rename_failure = false
-	debug_fail_transition = ""
 
 
 static func set_debug_force_write_failure(enabled: bool) -> void:
 	debug_force_write_failure = enabled
-
-
-static func set_debug_force_rename_failure(enabled: bool) -> void:
-	debug_force_rename_failure = enabled
-
-
-static func set_debug_fail_transition(transition: String) -> void:
-	debug_fail_transition = transition.strip_edges()
 
 
 static func _read_generation(path: String, validator: Callable, capture_validated_sha256: bool = false) -> Dictionary:
@@ -248,10 +197,6 @@ static func _read_generation(path: String, validator: Callable, capture_validate
 	return result
 
 
-static func _debug_transition_fails(transition: String) -> bool:
-	return not PersistencePathsScript.distribution_build() and not transition.is_empty() and debug_fail_transition == transition
-
-
 static func _restore_install_generations(
 	primary_absolute: String,
 	backup_absolute: String,
@@ -274,8 +219,7 @@ static func _restore_install_generations(
 		var restore_invalid_error := DirAccess.rename_absolute(invalid_primary_rollback_absolute, primary_absolute)
 		if first_error == OK and restore_invalid_error != OK:
 			first_error = restore_invalid_error
-	# Do not displace the rotated primary if restoring it failed: both prior
-	# generations remain recoverable under the backup and rollback names.
+	# Keep both recoverable generations if restoration fails.
 	if staged_backup and FileAccess.file_exists(primary_absolute):
 		if FileAccess.file_exists(backup_absolute):
 			var remove_backup_error := _remove_if_exists(backup_absolute)

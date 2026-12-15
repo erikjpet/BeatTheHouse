@@ -6,7 +6,6 @@ const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const START := "scratch_premium_market_start"
 const APPRECIATION_START := "scratch_appreciation_start"
 const DAILY_PREMIUM := 0.02
-# Maximum deviation from the opening multiplier and minutes between demand targets.
 const PROFILES := {
 	"set": Vector2(0.44, 80), "sealed": Vector2(0.28, 90),
 	"pack": Vector2(0.40, 45), "bundle": Vector2(0.37, 65), "booster": Vector2(0.48, 75),
@@ -69,7 +68,6 @@ static func level(run: RunState, key: String, minute: int) -> float:
 
 static func _profile_level(run: RunState, key: String, age: int, profile: Vector2) -> float:
 	var span := int(profile.y)
-	# Short buying cycles can oppose the slower collecting cycle in the same segment.
 	var pressure := 0.70 * _demand(run,key,age,span) + 0.30 * _demand(run,key+"/slow",age,span*3)
 	return 1.0 + profile.x * pressure
 
@@ -99,7 +97,6 @@ static func copy_key(item: Dictionary) -> String:
 
 static func lot_id(bag: Dictionary) -> String:
 	var id := str(bag.get("market_lot",bag.get("vendor_key",bag.get("instance_id",""))))
-	# Sibling packs share their carton’s public lot, irrespective of hidden pulls.
 	var split := id.rfind("/pack/")
 	return id.left(split) if split >= 0 and id.substr(split+6).is_valid_int() else id
 

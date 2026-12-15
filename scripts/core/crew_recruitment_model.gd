@@ -3,9 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Deterministic, data-backed placement and presence rules for the seven Crew
-# members. The model never advances run RNG and only mutates rooms at generation
-# or revisit boundaries through apply_to_environment().
+# Recruitment preserves the run RNG.
 
 const CONFIG_PATH := "res://data/crew/recruitment.json"
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
@@ -27,7 +25,6 @@ static func config() -> Dictionary:
 	return _config_ref().duplicate(true)
 
 
-# Internal immutable configuration view; public projections retain owned copies.
 static func _config_ref() -> Dictionary:
 	if _config_cache.is_empty():
 		var rows := _load_array(CONFIG_PATH)
@@ -65,14 +62,11 @@ static func contact_event_ids() -> Array:
 	return result
 
 
-# Internal read-only member rows; callers copy selected definitions before return.
 static func _members_ref() -> Array:
 	var members: Variant = _config_ref().get("members", [])
 	return members as Array if typeof(members) == TYPE_ARRAY else []
 
 
-# Model-owned recruitment memory. Scene commands and their authentication stay
-# with the world adapter; this compact state records only resolved public facts.
 static func new_encounter_state() -> Dictionary:
 	return {"schema_version": ENCOUNTER_STATE_SCHEMA_VERSION, "meetings": {}, "contacts": {}}
 
@@ -96,9 +90,7 @@ static func normalize_encounter_state(value: Variant) -> Dictionary:
 
 
 static func encounter_state_from_save(value: Variant) -> Dictionary:
-	# Legacy JSON transported these bounded counters as floats. Convert only the
-	# schema-declared integer fields, then run the unchanged strict normalizer.
-	# Unknown keys, fractional/nonfinite values and malformed rows still fail.
+	# Legacy JSON transported these bounded counters as floats.
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	var restored := (value as Dictionary).duplicate(true)
@@ -123,7 +115,6 @@ static func _restore_encounter_integer(row: Dictionary, key: String) -> bool:
 	var value: Variant = row.get(key)
 	if typeof(value) == TYPE_INT:
 		return value >= 0
-	# Above the exact JSON integer range the original counter is unknowable.
 	if typeof(value) != TYPE_FLOAT or not is_finite(value) or value < 0 \
 			or value > 9007199254740991.0 or value != floor(value):
 		return false
@@ -169,41 +160,6 @@ static func first_meeting_proposal(run_state: Variant, environment: Dictionary, 
 	}
 
 
-static func contact_proposal(run_state: Variant, environment: Dictionary, member_id: String) -> Dictionary:
-	var clean_member := member_id.strip_edges()
-	if not (run_state is RunState) or not MEMBER_IDS.has(clean_member) or JSON.stringify(environment) != JSON.stringify(run_state.current_environment) \
-			or not run_state.crew_member_present(clean_member, environment):
-		return {"authoritative": false, "proposal_only": true, "can_mutate": false, "reason": "ineligible_environment", "member_id": clean_member}
-	var standing: String = str(run_state.crew_rank(clean_member))
-	var job_out := false
-	for job_value in run_state.crew_jobs.values():
-		var job := _dict(job_value)
-		if str(job.get("member_id", "")) == clean_member and str(job.get("status", "")) in ["offered", "accepted", "active"]:
-			job_out = true
-			break
-	var contact_state := "job_out" if job_out else ("trusted" if standing in ["made", "inner_circle"] else "familiar")
-	return {
-		"authoritative": false,
-		"proposal_only": true,
-		"can_mutate": false,
-		"reason": "adapter_host_root_unavailable",
-		"member_id": clean_member,
-		"standing": standing,
-		"contact_state": contact_state,
-		"contact_event_id": str(member_definition(clean_member).get("contact_event_id", "")),
-	}
-
-
-static func record_first_meeting(state_value: Variant, _member_id: String, _path_kind: String, _outcome: String, _action_index: int = 0, _authenticated_adapter_outcome: Dictionary = {}) -> Dictionary:
-	var state := normalize_encounter_state(state_value)
-	return state
-
-
-static func record_contact(state_value: Variant, _member_id: String, _standing: String, _aggrieved: bool, _job_out: bool, _action_index: int = 0, _authenticated_adapter_outcome: Dictionary = {}) -> Dictionary:
-	var state := normalize_encounter_state(state_value)
-	return state
-
-
 static func encounter_public_state(state_value: Variant, member_id: String) -> Dictionary:
 	var state := normalize_encounter_state(state_value)
 	var clean_member := member_id.strip_edges()
@@ -233,9 +189,6 @@ static func apply_to_environment(run_state: RunState, environment: Dictionary) -
 	if run_state == null or environment.is_empty() or not crew_path_started(run_state):
 		return
 	var event_ids := JsonCoerceScript._string_array(environment.get("event_ids", []))
-	# Rook's contextual leads follow his seeded presence. Remove the derived
-	# event before recomputing so a revisit never leaves his voice in an empty
-	# room after his itinerary rotates.
 	event_ids.erase("recruitment_rook_leads")
 	for contact_event_id in contact_event_ids():
 		event_ids.erase(contact_event_id)
@@ -309,9 +262,7 @@ static func primary_available(run_state: RunState, definition: Dictionary) -> bo
 	var scenario_ids := JsonCoerceScript._string_array(primary.get("scenario_ids", []))
 	if not scenario_ids.is_empty():
 		for node_id in _world_node_ids(run_state):
-			# Town scenario definitions are immutable generation authority. Placement
-			# needs only their id; duplicating every sequence payload here made each
-			# room entry scale with the full authored scenario pack.
+			# Town scenario definitions are immutable generation authority.
 			if scenario_ids.has(str(run_state._seeded_scenario_definition_for_node_readonly(node_id).get("id", ""))):
 				return true
 		return false
@@ -470,9 +421,6 @@ static func rook_signpost_choices(run_state: RunState, resolve_event: bool = tru
 
 static func presence_for_environment(run_state: RunState, environment: Dictionary) -> Array:
 	var result: Array = []
-	# Recovery venues intentionally author no room actors. Recruitment can still
-	# surface as an event beat there, but ambient Crew presence never weakens
-	# that shipped environment rule.
 	if str(environment.get("kind", "")) == "recovery":
 		return result
 	var canonical_node := str(environment.get("world_node_id", environment.get("archetype_id", ""))).strip_edges()
@@ -513,9 +461,7 @@ static func presence_for_environment(run_state: RunState, environment: Dictionar
 	return result
 
 
-# Layer 3 is a home base rather than another itinerary stop. Two to four met
-# members rotate into residence on the same seeded schedule as their public
-# appearances. The result depends only on seed, segment, and canonical trust.
+# Layer 3 residence rotates two to four met members from the same seeded appearance schedule.
 static func _back_room_residency(run_state: RunState, segment: int) -> Array:
 	var candidates: Array = []
 	for member_id in MEMBER_IDS:
@@ -556,38 +502,6 @@ static func stash_cap() -> int:
 	return maxi(0, int(_dict(CrewStateModelScript.config().get("member_services", {})).get("knuckles_stash_cap", 0)))
 
 
-static func validate_content() -> Array:
-	var failures: Array = []
-	var source := config()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("recruitment.json schema_version must match CrewRecruitmentModel.")
-	if int(source.get("associate_trust", -1)) != CrewStateModelScript.rank_threshold("associate"):
-		failures.append("recruitment.json associate_trust must match crew.json's Associate threshold.")
-	var seen: Array = []
-	for value in _array(source.get("members", [])):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = value
-		var member_id := str(definition.get("member_id", ""))
-		if not MEMBER_IDS.has(member_id) or seen.has(member_id):
-			failures.append("Crew recruitment has an unknown or duplicate member %s." % member_id)
-			continue
-		seen.append(member_id)
-		if _dict(definition.get("primary", {})).is_empty() or _dict(definition.get("fallback", {})).is_empty():
-			failures.append("Crew recruitment %s needs primary and fallback placement data." % member_id)
-		if str(definition.get("contact_event_id", "")).strip_edges().is_empty():
-			failures.append("Crew recruitment %s needs a contact event id." % member_id)
-		if JsonCoerceScript._string_array(definition.get("presence", [])).is_empty():
-			failures.append("Crew recruitment %s needs a seeded presence itinerary." % member_id)
-		var lines := _dict(definition.get("presence_lines", {}))
-		for rank in ["marker", "associate", "made", "inner_circle"]:
-			if str(lines.get(rank, "")).strip_edges().is_empty():
-				failures.append("Crew recruitment %s is missing its %s presence line." % [member_id, rank])
-	if seen != MEMBER_IDS:
-		failures.append("Crew recruitment must define all seven members in contract order.")
-	return failures
-
-
 static func _fallback_system_live(run_state: RunState, fallback: Dictionary) -> bool:
 	var system_id := str(fallback.get("requires_system", "")).strip_edges()
 	if system_id.is_empty():
@@ -615,8 +529,7 @@ static func _meeting_environment_eligible(run_state: Variant, environment: Dicti
 	if not (run_state is RunState) or environment.is_empty() or not MEMBER_IDS.has(member_id) or path_kind not in MEETING_PATHS \
 			or JSON.stringify(environment) != JSON.stringify(run_state.current_environment):
 		return false
-	# Rook's loan/legacy-marker authority is owned by the shipped debt encounter,
-	# not by an environment placement this model can authenticate.
+	# Only the debt encounter can authorize Rook's loan.
 	if member_id == "crew_rook":
 		return false
 	var definition := member_definition(member_id)

@@ -1,8 +1,6 @@
 class_name ScratchTicketMachineRenderer
 extends RefCounted
 
-# Draws the vending cabinet, stock glass, console, motorized shelf, timed ticket
-# transfer, output tray, lighting, and discard basket from surface state.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const StockArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
@@ -103,8 +101,6 @@ static func _draw_stock_loader(surface, state: Dictionary, glass: Rect2) -> void
 	var load: Array = state.get("restock_slots", [])
 	if _lift_busy(surface, state):
 		return
-	# The feed cassette sits below the purchase lift. Its striped door reveals the
-	# magazine under glass, even on a check where there is no sheet to pick up.
 	var door := Rect2(glass.position.x + 8, glass.end.y + 14, glass.size.x - 16, 22)
 	var seal_time := elapsed - HATCH_MSEC - load.size() * LOAD_TICKET_MSEC
 	var opening := smoothstep(0, HATCH_MSEC, elapsed) * (1.0 - smoothstep(0, SEAL_MSEC, seal_time))
@@ -226,7 +222,6 @@ static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: 
 	var alarm := watching and int(state.get("alarm_tick_msec", -1)) >= 0
 	var gaze := -3.0 if watching else 0.0 if quiet else 3.0 * sin(now * 0.0009)
 	var lens := mount + Vector2(gaze - 4, 3 if watching else 0)
-	# Suspended pan head and recessed lens. A separate amber beacon sits on the arm.
 	surface.draw_rect(Rect2(mount + Vector2(9, -15), Vector2(17, 6)), Color("#c7cfbf"))
 	surface.draw_line(mount + Vector2(20, -12), mount + Vector2(15, 4), Color("#41545c"), 5)
 	surface.draw_circle(mount + Vector2(15, 4), 5, Color("#adb9b2"))
@@ -313,8 +308,6 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 		var moving := not sale.is_empty() and index == int(sale.slot)
 		var lifted := moving and now - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
 		_paint_stock_bubble(surface, stock[index], row, int(stock[index].get("source_stock_index", index)), incoming, moving, lifted, not sale.is_empty())
-	# Tempered-glass reflection and the little anti-tamper seal make the cabinet
-	# read as a real merchandise machine instead of a flat menu.
 	surface.draw_polygon([
 		glass.position + Vector2(5, 2),
 		glass.position + Vector2(24, 2),

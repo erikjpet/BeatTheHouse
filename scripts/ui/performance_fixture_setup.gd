@@ -1,10 +1,6 @@
 class_name PerformanceFixtureSetup
 extends RefCounted
 
-# Diagnostic-only setup for gated surfaces that cannot be measured honestly
-# from an unaffiliated fresh RunState. This grants no product access: callers
-# mutate only their disposable performance fixture, then use normal game APIs.
-
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 
 
@@ -44,10 +40,3 @@ static func install_actor_present_crew_draw_poker(app: Node) -> Dictionary:
 		"rendered_member_count": rendered_members.size(),
 		"legal_action_ids": legal_ids,
 	}
-
-
-static func crew_draw_poker_progressed(environment: Dictionary) -> bool:
-	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var table: Dictionary = states.get("crew_draw_poker", {}) if typeof(states.get("crew_draw_poker", {})) == TYPE_DICTIONARY else {}
-	return str(table.get("phase", "idle")) != "idle" \
-		and (int(table.get("hand_number", 0)) > 0 or int(table.get("action_ordinal", 0)) > 0)

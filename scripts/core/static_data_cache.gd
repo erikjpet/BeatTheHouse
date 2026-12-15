@@ -1,7 +1,6 @@
 class_name StaticDataCache
 extends RefCounted
 
-# Process-local bounded LRU for immutable parsed/static source data.
 
 static var _entries: Dictionary = {}
 static var _order: Array[String] = []

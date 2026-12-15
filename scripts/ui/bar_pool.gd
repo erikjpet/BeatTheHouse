@@ -1,5 +1,4 @@
 extends RefCounted
-## One physical table for the Bar, free play, and an optional 8-ball match.
 
 signal impact(kind: String, strength: float)
 signal match_boundary
@@ -21,8 +20,6 @@ const POCKETS := [Vector2.ZERO, Vector2(144, 0), Vector2(288, 0),
 const BALL_COLORS := ["fff2d5", "eab548", "4a7dda", "d15149", "9659bc", "dd873a", "428b65", "a24759", "242330"]
 
 const STEP := 1.0 / 180.0
-# A 78-by-39-inch bar table. Convert SI accelerations once into table units.
-# Alciatore, TP B.6: sliding μ = 0.20, rolling μ = 0.01, power shot ≈ 20 mph.
 const UNITS_PER_METRE := TABLE_SIZE.x / 1.9812
 const GRAVITY := 9.81 * UNITS_PER_METRE
 const MAX_SPEED := 8.94 * UNITS_PER_METRE
@@ -30,16 +27,13 @@ const SLIDE_FRICTION := 0.20 * GRAVITY
 const ROLL_RESISTANCE := 0.01 * GRAVITY
 const CUSHION_BOUNCE := 0.74
 const BALL_BOUNCE := 0.95
-const SPIN_RESISTANCE := 10.0 * BALL_RADIUS  # Rim speed lost at 10 rad/s².
+const SPIN_RESISTANCE := 10.0 * BALL_RADIUS  # Rim deceleration at 10 rad/s².
 const BALL_CONTACT_FRICTION := 0.045
 
 var balls := PackedVector2Array()
 var velocities := PackedVector2Array()
-# Rolling surface speed in table units/sec. A mismatch with velocity is cloth slip.
 var roll := PackedVector2Array()
 var side_spin := PackedFloat32Array()
-# Each orientation carries the printed surface from ball space into table space.
-# X runs right, Y away from the player and Z up from the cloth.
 var orientations: Array[Quaternion] = []
 var _spinning := false
 var cue_curve := 0.0
@@ -89,7 +83,6 @@ func rack(competitive := false) -> void:
 	_spinning = false
 	orientations.resize(BALL_COUNT)
 	for ball in range(BALL_COUNT):
-		# Set the spotted cue ball obliquely so its marks travel on a straight break.
 		var yaw := 0.72 if ball == 0 else sin(ball * 2.4) * 0.52
 		var tilt := -0.44 + 0.30 * cos(ball * 1.6)
 		orientations[ball] = Quaternion(Vector3.BACK, yaw) * Quaternion(Vector3.RIGHT, tilt) * Quaternion(Vector3.UP, sin(ball * 1.8) * 0.45)
@@ -120,8 +113,6 @@ func can_shoot(side := Match.Side.PLAYER) -> bool:
 
 static func shot_speed(power: float) -> float:
 	var fraction := clampf(power, 0.0, 1.0)
-	# The linear term gives short pulls a light touch. At half draw the two
-	# terms give 15% of break speed, a 3 mph center-ball shot.
 	var speed_fraction := 0.2 * fraction + 0.8 * pow(fraction, 4.0)
 	return MAX_SPEED * speed_fraction
 
@@ -138,7 +129,6 @@ func strike(direction: Vector2, speed: float, contact: Vector2, elevation: float
 	var line := direction.normalized()
 	var power := minf(speed, MAX_SPEED) * lerpf(1.0, 0.88, lift)
 	velocities[0] = line * power
-	# High contact follows through the collision. Low contact draws back.
 	roll[0] = line * (-tip.y * power * 1.8)
 	side_spin[0] += tip.x * power * 1.1
 	cue_curve = tip.x * lift * 2.2
@@ -191,7 +181,6 @@ func advance(delta: float) -> bool:
 		if not match_state.enabled and sunk == BALL_COUNT - 1:
 			rack()
 			return true
-		# A brushed cue can fall after leaving a match with ball in hand.
 		if pocketed[0] and not match_state.enabled and sunk < BALL_COUNT - 1:
 			_respot_ball(0, CUE_SPOT)
 			return true
@@ -202,7 +191,6 @@ func advance(delta: float) -> bool:
 	_rail_sound = 0.0
 	while step_time >= STEP and (moving or _spinning):
 		step_time -= STEP
-		# On a fast break, sample contacts before either ball can cross its radius.
 		var fastest_squared := 0.0
 		for velocity in velocities:
 			fastest_squared = maxf(fastest_squared, velocity.length_squared())
@@ -243,13 +231,10 @@ func _step(dt: float) -> void:
 			continue
 		var slip := rotation - velocity
 		if ball == 0 and absf(cue_curve) > 0.005:
-			# Swerve acts during the sliding phase, before natural roll takes over.
 			var curve_angle := cue_curve * clampf(slip.length() / 55.0, 0.0, 1.0) * dt
 			velocity = velocity.rotated(curve_angle)
 			cue_curve *= exp(-3.0 * dt)
 			slip = rotation - velocity
-		# A solid sphere has I = 2mR²/5. Sliding closes the contact-speed
-		# mismatch at (1 + 5/2) μs g. Only the rest of this step is rolling.
 		var skid_time := minf(dt, slip.length() / (3.5 * SLIDE_FRICTION))
 		var traction := slip.limit_length(3.5 * SLIDE_FRICTION * dt) / 3.5
 		var skid_travel := (velocity + 0.5 * traction) * skid_time
@@ -284,8 +269,6 @@ func _step(dt: float) -> void:
 
 
 func _turn(ball: int, rolling: Vector2, spin: float, elapsed: float) -> void:
-	# For no slip, one radius of travel is one radian of rotation. Spin about
-	# the vertical axis can persist even after the ball stops travelling.
 	var rim := Vector3(rolling.y, rolling.x, spin)
 	var speed := rim.length()
 	if speed > 0.0:
@@ -336,8 +319,6 @@ func _bank(ball: int, velocity: Vector2, normal: Vector2) -> Vector2:
 	var slip := side_spin[ball] - velocity.dot(tangent)
 	var grip := clampf(slip * 0.25, -incoming * 0.36, incoming * 0.36)
 	side_spin[ball] -= grip * 2.5
-	# The cushion takes most of the incoming forward roll. Cloth grips the
-	# skidding rebound and brings the surface into roll in its new direction.
 	roll[ball] -= normal * (0.90 * roll[ball].dot(normal))
 	return velocity + normal * (incoming * (1.0 + CUSHION_BOUNCE)) + tangent * grip
 
@@ -363,7 +344,7 @@ func _resolve_collision(left: int, right: int) -> void:
 		var normal_impulse := closing * (1.0 + BALL_BOUNCE) * 0.5
 		var tangent := Vector2(-normal.y, normal.x)
 		var slip := (velocities[left] - velocities[right]).dot(tangent) - side_spin[left] - side_spin[right]
-		# Two equal solid spheres: 2 linear + 2 * 5/2 rotational inverse masses.
+		# Two spheres contribute 2 + 2 × 2.5 inverse mass.
 		var grip_limit := normal_impulse * BALL_CONTACT_FRICTION
 		var grip := clampf(slip / 7.0, -grip_limit, grip_limit)
 		var impulse := normal * normal_impulse + tangent * grip
@@ -404,7 +385,6 @@ func _respot_ball(ball: int, spot: Vector2) -> void:
 	if _spot_clear(spot, ball):
 		_place_ball(ball, spot)
 		return
-	# Two staggered rows ensure a clear fallback even if the head spot is blocked.
 	for row in [CUE_SPOT.y, CUE_SPOT.y - DIAMETER * 2.0, CUE_SPOT.y + DIAMETER * 2.0]:
 		for column in range(16):
 			var target := Vector2(BALL_RADIUS + column * DIAMETER * 2.0, row)
@@ -426,8 +406,6 @@ func _place_ball(ball: int, point: Vector2) -> void:
 	balls[ball] = point
 
 
-# Saved on a strike, placement or settlement. An interrupted rolling shot
-# replays from the accepted impulse with the same contact and foul rules.
 func match_checkpoint() -> Dictionary:
 	var rows: Array = []
 	for i in range(BALL_COUNT):

@@ -1,9 +1,6 @@
 class_name HeatGainFeedbackOverlay
 extends Control
 
-# A short, non-bloody consequence pulse layered above the run UI. Persistent
-# Heat pressure remains the red/blue police-light treatment in the canvases.
-
 const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
 
 const ALERT_RED := Color("#ff2d35")
@@ -32,8 +29,6 @@ func set_reduce_motion(enabled: bool) -> void:
 func trigger(applied_amount: int) -> void:
 	if applied_amount <= 0:
 		return
-	# Consecutive gains during the same half-second response read as one event,
-	# avoiding rapid flashes while retaining the full applied amount.
 	_applied_amount = mini(100, _applied_amount + applied_amount) if _elapsed_sec < HeatFeedbackVisualsScript.GAIN_DURATION_SEC else mini(100, applied_amount)
 	_intensity = HeatFeedbackVisualsScript.heat_gain_intensity(_applied_amount)
 	_elapsed_sec = 0.0
@@ -91,8 +86,6 @@ func _draw() -> void:
 		draw_rect(Rect2(offset, size.y - offset - band_size, size.x - offset * 2.0, band_size), Color(color.r, color.g, color.b, alpha * 0.86))
 		draw_rect(Rect2(offset, offset + band_size, band_size, maxf(0.0, size.y - (offset + band_size) * 2.0)), Color(color.r, color.g, color.b, alpha * 0.94))
 		draw_rect(Rect2(size.x - offset - band_size, offset + band_size, band_size, maxf(0.0, size.y - (offset + band_size) * 2.0)), Color(color.r, color.g, color.b, alpha * 0.94))
-	# A small cool corner accent visually ties the momentary warning to the
-	# persistent police-light pressure without turning the screen into a red wash.
 	var corner_alpha := peak_alpha * strength * 0.48
 	var corner_length := minf(size.x, size.y) * (0.055 + _intensity * 0.025)
 	draw_rect(Rect2(0, 0, corner_length, 3), Color(COOL_ACCENT.r, COOL_ACCENT.g, COOL_ACCENT.b, corner_alpha))

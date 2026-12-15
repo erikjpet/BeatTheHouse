@@ -1,9 +1,6 @@
 class_name DrunkDistortionOverlay
 extends ColorRect
 
-# Presentation-only screen-space filter for alcohol distortion. It samples the
-# already-rendered surface behind this overlay, then bends the sampled image.
-
 const DISTORTION_SHADER := """
 shader_type canvas_item;
 render_mode unshaded;

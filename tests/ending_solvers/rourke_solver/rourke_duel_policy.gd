@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Each alternative evaluates the same player-facing hand and control signals.
 const WAIT := "wait 12"
 const CLASSIFIED_ITEMS := [
 	"marked_cards", "foil_sleeve", "weighted_keyring", "xray_glasses", "tab_detector", "tarot_card",
@@ -158,8 +157,7 @@ static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
 	var safer_score := maxi(clean, social)
 	if not scores.has(safer):
 		return "take_the_edge"
-	# A strong clean answer keeps the record clean. Once a watched answer
-	# has invited tells, another edge must justify the extra aggression.
+	# Raise the threshold after a watched answer.
 	if (edge_answers == 0 and clean > 0 and safer_score >= edge - 3) \
 			or (edge_answers > 0 and safer_score >= edge - 12):
 		return safer
@@ -236,9 +234,7 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 		return hit if total < 17 else stand
 	var soft := bool(hand.get("soft", game.get("blackjack_soft", false)))
 	var margin := int(game.get("boss_player_stack", 0)) - int(game.get("boss_rourke_stack", 0))
-	# With a chip lead, let weak dealer upcards play out on hard stiffs.
-	# The survival estimate can otherwise prefer extra bust exposure while
-	# expecting a later tell to repair it.
+	# Avoid extra bust risk when ahead against a weak upcard.
 	if policy == "risk_aware" and bool(game.get("boss_duel_active", false)) and margin >= 0 \
 			and not bool(game.get("dealer_hole_visible", false)) and not soft \
 			and ((total >= 13 and total <= 16 and up >= 2 and up <= 6) or (total == 12 and up >= 4 and up <= 6)):
@@ -310,8 +306,7 @@ static func _add_card(total: int, soft: bool, value: int) -> Vector2i:
 
 
 static func _dealer_distribution(up: int, hole: int, hits_soft_17: bool) -> PackedFloat64Array:
-	# The six entries represent dealer 17 through 21, then bust. The rank
-	# weights approximate a shoe without using any undealt cards or seed data.
+	# Approximate dealer totals 17 through 21 and bust using rank frequencies.
 	var result := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	var opening := _add_card(0, false, up)
 	var memo := {}
@@ -412,8 +407,7 @@ static func _future_victory(player: int, rourke: int, rounds: int, ante: int, te
 	var key := Vector2i(player, rounds)
 	if memo.has(key):
 		return float(memo[key])
-	# Approximate unseen future hands from aggregate blackjack frequencies.
-	# The future callout chance is a planning prior, never the actual schedule.
+	# Estimate future callouts from aggregate frequencies.
 	var result := 0.0
 	for call_index in range(2):
 		var call := 0 if call_index == 0 else mini(18, rourke)

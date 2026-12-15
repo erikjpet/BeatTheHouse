@@ -191,8 +191,7 @@ func _run() -> void:
 	await _check_full_shelf_opening(app,service)
 	await _check_hand_filing(app,service)
 	await _check_automatic_bundle_opening(app,service)
-	# Stop queuing loads and keep pumping frames until the current one finishes.
-	# Joining an active loader from the scene's delete notification can deadlock.
+	# Pump frames before deletion to avoid joining the loader during teardown.
 	app.script_prewarm_stopping = true
 	var prewarm: Thread = app.script_prewarm_thread
 	while prewarm != null and prewarm.is_alive():
@@ -346,6 +345,7 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	var before := failed.snapshot()
 	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")
 
+
 func _check_bundle_foil_draw(service: MetaCollectionService) -> void:
 	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 	var resolver := CollectionItemResolver.new()
@@ -403,7 +403,7 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	mat.show_hand.pressed.emit()
 	check(mat.browsing_hand and mat.hand.focused_index == mat.hand.items.size()-1, "Returning from inspection lost the selected copy")
 	await process_frame
-	# The headless runner has no rendered window. Deliver mouse events in the slip's local coordinates.
+	# In headless mode, send input in slip-local coordinates.
 	var slip_point: Vector2 = mat.hand.plate.size*0.5
 	for canceled in [true,false]:
 		for down in [true,false]:
@@ -454,7 +454,6 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	for copy: Dictionary in Paper.mint_pack(last):
 		check(service.ticket_shelf().copies.has(copy.copy_id), "Previously stuck pack lost its original contents")
 	check(not service.open_shelf_ticket_product(int(last.instance_id)).ok, "Opened pack could be claimed again after reload")
-
 
 
 func _check_automatic_bundle_opening(app, service: MetaCollectionService) -> void:

@@ -1,12 +1,4 @@
-# Downloads and installs the Godot export templates required to export builds.
-#
-# Godot has no headless command to fetch export templates, so this mirrors what
-# the editor's "Manage Export Templates > Download and Install" does: it grabs
-# the official .tpz package and extracts it to the path Godot expects.
-#
-# Examples:
-#   .\tools\install_export_templates.ps1            # install 4.6-stable templates
-#   .\tools\install_export_templates.ps1 -Force     # re-download and reinstall
+# Godot’s headless CLI cannot fetch export templates.
 
 param(
     [string]$Version = "4.6-stable",
@@ -18,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $toolRoot = Join-Path $root ".tools"
 New-Item -ItemType Directory -Force -Path $toolRoot | Out-Null
 
-# Download tag "4.6-stable" maps to the templates folder name "4.6.stable".
+# Godot’s template folder uses 4.6.stable for the 4.6-stable tag.
 $verDir = $Version -replace "-", "."
 $templatesRoot = Join-Path $env:APPDATA "Godot/export_templates"
 $targetDir = Join-Path $templatesRoot $verDir
@@ -42,7 +34,7 @@ if (-not (Test-Path $archive)) {
 
 if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
 Write-Host "Extracting..."
-# .tpz is a zip; we downloaded it with a .zip name so Expand-Archive accepts it.
+# Expand-Archive requires the .zip suffix, even for a .tpz payload.
 Expand-Archive -LiteralPath $archive -DestinationPath $extractDir -Force
 
 $inner = Join-Path $extractDir "templates"
