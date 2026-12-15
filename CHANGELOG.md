@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Include the Young Serif font notice in Windows and Web downloads and leave the artist provenance files in the project sources.
 - Use the scratch-ticket machine in its casino room. The cabinet holds the queue controls, scratch mat, payout button, ticket tray and delivery display.
 - Keep the Punchline’s room interactions and exit usable when midnight passes at Vince’s Swap Table.
 - Watch the ticket machine load each delivered print into its slot and see a receipt when a shipment is empty or the cabinet is full.

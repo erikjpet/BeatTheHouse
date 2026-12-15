@@ -35,6 +35,17 @@ The implementation started from main at `7c5bb566b` in the clean `BTH-second-aud
 | Media and art | `tools/generate_*.py` generate their named icon, logo, UI, ticket, social, trailer-card and itch assets. `tools/render_trailer.ps1` and its capture script produce trailer material. The inventory and itch screenshot scripts are Godot entry points. The art and UI source manifests preserve authoring provenance. Room coordinates in `developer_placement_overrides.json` are consumed by the shipped placement store. |
 | Player-path tests and developer controls | The root [test instructions](../../README.md#tests) cover the isolated runner. Standalone ticket and Craps checks run with Godot’s `--script res://tests/<name>.gd`. The `bth_*_solver.py` drivers under `tests/ending_solvers/tools/` exercise the ending routes. The Coin Pusher parity scene takes its input from `tests/coin_pusher/`. Settings calls support diagnostics, and the performance overlay calls its fixture helper in development. |
 
+### Windows and Web exports
+
+Both candidate packages were built from `77694ee33490408d72737786fe69dc31568e19ad`. Its 1,638 tracked paths total 1,055,168,753 bytes. Compared with the original 1,688-path planning revision, the published source history records 50 fewer paths and about 273 MiB less tracked content. Compared with the immediate integration base `05d1c9b51`, this audit removed two net paths and added about 28 KiB, including the expanded design record and checks. The official media paths are identical to that base.
+
+| Candidate | Exact size | PCK entries | Checks |
+| --- | ---: | ---: | --- |
+| Windows executable with embedded PCK | 314,718,872 bytes | 1,761 | The executable booted with its source-bound manifest and verified native extension. The stage including the DLL and manifest is 315,621,798 bytes. |
+| Web PCK | 171,918,272 bytes | 1,817 | Pinned single-thread template and WebGL startup transform passed. Chromium rendered the title and accepted Settings input. The extracted Web stage is 201,394,715 bytes. |
+
+Both packs contain the 4,397-byte Young Serif notice and live travel data. Both omit the UI provenance file, authoring art manifest and development folders. The Windows Coin Pusher diagnostic ran the native v3 backend for 260 ticks and repeated the result exactly. The retained native donors were checked against their build sources. The CRT renderer reproduced the checked-in audio master byte for byte. The Web pack passes the local 300 MB limit. Public upload requires a further 21,918,272-byte reduction to meet the packager’s 150 MB ceiling. [Package budget](../../tools/export_itch.ps1) · [Manifest rules](../../tools/audit_pck_manifest.py)
+
 ### Performance and blocker results
 
 The map comparison used the same seeded trip, engine settings and hardware for each half. It compared `8cbb05d0b` with `403be9537`, where camera movement began reusing controls and cutaway targets. Those changes were already on main at the start of this pass. The values below are observed 95th-percentile frame times in milliseconds, with 100 samples per camera gesture. [Map change](https://github.com/erikjpet/BeatTheHouse/commit/403be9537)
