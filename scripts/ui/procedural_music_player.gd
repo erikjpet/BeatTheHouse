@@ -180,7 +180,6 @@ var _current_music_context: Dictionary = {}
 var _current_live_mix_profile: Dictionary = {}
 var _pending_cache_key: String = ""
 var _transition_target_cache_key: String = ""
-var _transition_target_profile: Dictionary = {}
 var _deferred_transition_cache_key: String = ""
 var _deferred_transition_stream: AudioStreamWAV
 var _deferred_transition_stem_set: Dictionary = {}
@@ -196,8 +195,6 @@ var _web_travel_prepared_key := ""
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
 var _thread_cache_key: String = ""
-var _thread_token: int = 0
-var _thread_stage: String = ""
 var _queued_generation_profile: Dictionary = {}
 var _queued_generation_cache_key: String = ""
 var _queued_generation_token: int = 0
@@ -210,7 +207,6 @@ var _current_stem_set: Dictionary = {}
 var _current_stem_stage: String = ""
 var _music_mix_target: Dictionary = {}
 var _music_mix_live: Dictionary = {}
-var _music_mix_applied_target: Dictionary = {}
 var _music_mix_pending: Dictionary = {}
 var _music_mix_input_snapshot: Dictionary = {}
 var _authored_manifest_cache: Dictionary = {}
@@ -228,7 +224,6 @@ var _current_feature_stem_set: Dictionary = {}
 var _current_feature_music_id: String = ""
 var _feature_mix_target: Dictionary = {}
 var _feature_mix_live: Dictionary = {}
-var _feature_mix_applied_target: Dictionary = {}
 var _feature_mix_pending: Dictionary = {}
 var _feature_input_snapshot: Dictionary = {}
 var _feature_stinger_pending: Array = []
@@ -301,10 +296,8 @@ func _ready() -> void:
 	_music_fx_live = _neutral_music_fx_vector()
 	_music_mix_target = _neutral_music_mix_vector()
 	_music_mix_live = _neutral_music_mix_vector()
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_live = _neutral_feature_mix_vector()
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 	_reset_adaptive_tempo()
 	_reset_music_choreography()
 	_reset_music_outcome_director()
@@ -726,7 +719,6 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 			return
 		if _should_defer_music_change(cache_key):
 			_transition_target_cache_key = cache_key
-			_transition_target_profile = profile.duplicate(true)
 			_set_deferred_transition_stem_set(cache_key, authored_stem_set)
 			return
 		_accept_full_stem_set(cache_key, authored_stem_set)
@@ -794,7 +786,6 @@ func stop() -> void:
 	_current_stream_is_primer = false
 	_pending_cache_key = ""
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	_deferred_transition_cache_key = ""
 	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
@@ -1126,7 +1117,6 @@ func _advance_authored_arrangement() -> void:
 	_remember_profile(next_cache_key, profile)
 	_store_pcm_cache_entry("full", next_cache_key, next_stem_set)
 	_transition_target_cache_key = next_cache_key
-	_transition_target_profile = profile.duplicate(true)
 	_set_deferred_transition_stem_set(next_cache_key, next_stem_set)
 
 
@@ -1658,7 +1648,6 @@ func _finish_music_choreography_feature_release() -> void:
 	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_pending = {}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _reset_music_choreography() -> void:
@@ -1863,7 +1852,6 @@ func _reset_music_mix() -> void:
 	_music_mix_input_snapshot = _normalize_music_mix_input({})
 	_music_mix_target = _neutral_music_mix_vector()
 	_music_mix_live = _neutral_music_mix_vector()
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 	_music_mix_pending = {}
 	_apply_music_mix_vector(_music_mix_live, true)
 
@@ -1872,7 +1860,6 @@ func _reset_feature_mix() -> void:
 	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_live = _neutral_feature_mix_vector()
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 	_feature_mix_pending = {}
 	_apply_feature_mix_vector(_feature_mix_live, true)
 
@@ -1979,7 +1966,6 @@ func _update_music_mix_state(music_state: Dictionary) -> void:
 	if _music_mix_target.is_empty() or _music_mix_live.is_empty():
 		_music_mix_target = next_target.duplicate(true)
 		_music_mix_live = next_target.duplicate(true)
-		_music_mix_applied_target = next_target.duplicate(true)
 		_music_mix_pending = {}
 		return
 	_schedule_or_apply_music_mix_target(next_target, _director_playback_position())
@@ -2003,7 +1989,6 @@ func _schedule_or_apply_music_mix_target(next_target: Dictionary, playback_posit
 		_music_mix_target[key] = float(next_target.get(key, 0.0))
 	if pending_changes.is_empty():
 		_music_mix_pending = {}
-		_music_mix_applied_target = _music_mix_target.duplicate(true)
 		return
 	_music_mix_pending = {
 		"changes": pending_changes,
@@ -2011,7 +1996,6 @@ func _schedule_or_apply_music_mix_target(next_target: Dictionary, playback_posit
 		"target_position": snappedf(float(target_bar) * bar_seconds, 0.0001),
 		"bar_seconds": snappedf(bar_seconds, 0.0001),
 	}
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 
 
 func _apply_music_mix_pending_for_position(playback_position: float) -> void:
@@ -2025,7 +2009,6 @@ func _apply_music_mix_pending_for_position(playback_position: float) -> void:
 		var key := str(key_value)
 		_music_mix_target[key] = float(changes.get(key_value, 0.0))
 	_music_mix_pending = {}
-	_music_mix_applied_target = _music_mix_target.duplicate(true)
 
 
 func _advance_feature_mix(delta: float) -> void:
@@ -2089,7 +2072,6 @@ func _schedule_or_apply_feature_mix_target(next_target: Dictionary, playback_pos
 			pending_changes[key] = snappedf(new_value, 0.0001)
 	if pending_changes.is_empty():
 		_feature_mix_pending = {}
-		_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 		return
 	_feature_mix_pending = {
 		"changes": pending_changes,
@@ -2097,7 +2079,6 @@ func _schedule_or_apply_feature_mix_target(next_target: Dictionary, playback_pos
 		"target_position": snappedf(float(target_bar) * bar_seconds, 0.0001),
 		"bar_seconds": snappedf(bar_seconds, 0.0001),
 	}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _apply_feature_mix_pending_for_position(playback_position: float) -> void:
@@ -2111,7 +2092,6 @@ func _apply_feature_mix_pending_for_position(playback_position: float) -> void:
 		var key := str(key_value)
 		_feature_mix_target[key] = float(changes.get(key_value, 0.0))
 	_feature_mix_pending = {}
-	_feature_mix_applied_target = _feature_mix_target.duplicate(true)
 
 
 func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
@@ -2980,8 +2960,6 @@ func _start_ambient_generation(profile: Dictionary, cache_key: String, token: in
 		_queued_generation_stage = stage
 		return
 	_thread_cache_key = cache_key
-	_thread_token = token
-	_thread_stage = stage
 	_generation_thread = Thread.new()
 	var thread_priority := Thread.PRIORITY_LOW if OS.has_feature("web") else Thread.PRIORITY_NORMAL
 	var error := _generation_thread.start(Callable(self, "_generate_ambient_data_thread").bind(profile.duplicate(true), cache_key, token, stage), thread_priority)
@@ -2989,8 +2967,6 @@ func _start_ambient_generation(profile: Dictionary, cache_key: String, token: in
 		push_warning("Procedural music generation thread failed to start: %s" % str(error))
 		_generation_thread = null
 		_thread_cache_key = ""
-		_thread_token = 0
-		_thread_stage = ""
 		_pending_cache_key = ""
 
 
@@ -3054,8 +3030,6 @@ func _poll_generation_thread() -> void:
 	var result: Variant = _generation_thread.wait_to_finish()
 	_generation_thread = null
 	_thread_cache_key = ""
-	_thread_token = 0
-	_thread_stage = ""
 	if typeof(result) == TYPE_DICTIONARY:
 		_apply_generated_ambient_data(result as Dictionary)
 	_start_queued_generation()
@@ -3067,8 +3041,6 @@ func _join_generation_thread() -> void:
 	_generation_thread.wait_to_finish()
 	_generation_thread = null
 	_thread_cache_key = ""
-	_thread_token = 0
-	_thread_stage = ""
 
 
 func _start_queued_generation() -> void:
@@ -3421,7 +3393,6 @@ func _schedule_breakpoint_music_change(profile: Dictionary, cache_key: String) -
 			_set_deferred_transition_stem_set(cache_key, _ambient_stream_cache[cache_key])
 		return
 	_transition_target_cache_key = cache_key
-	_transition_target_profile = profile.duplicate(true)
 	_deferred_transition_cache_key = ""
 	_deferred_transition_stream = null
 	_deferred_transition_plan = {}
@@ -3445,7 +3416,6 @@ func _accept_authored_boundary_stem_set(cache_key: String, stem_set: Dictionary)
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	var exact_position := _authored_phrase_boundary_position if _authored_phrase_boundary_position >= 0.0 else _director_playback_position()
 	if _play_full_stem_set(cache_key, stem_set, exact_position):
 		_last_authored_boundary_applied_cache_key = cache_key
@@ -3480,7 +3450,6 @@ func _poll_breakpoint_transition() -> void:
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""
-	_transition_target_profile = {}
 	_play_full_stem_set(cache_key, stem_set, transition_resume_position)
 
 

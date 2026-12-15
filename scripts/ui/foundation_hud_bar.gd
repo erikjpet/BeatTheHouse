@@ -46,14 +46,11 @@ var meta_gold_value: Label
 var meta_goal_value: Label
 var reduce_motion := false
 var compact_mode := false
-var _last_bankroll := 0
-var _last_bankroll_delta := 0
 var _wallet_delta_tone := ""
 const MONEY_FEEDBACK_DURATION_SEC := 1.6
 var _money_feedback_elapsed_sec := MONEY_FEEDBACK_DURATION_SEC
 var _money_feedback_presentations := 0
 var _money_feedback_entries: Array = []
-var _has_rendered := false
 var _last_statuses: Array = []
 var _status_icons_key := ""
 var _heat_feedback_elapsed_sec := HeatFeedbackVisualsScript.GAIN_DURATION_SEC
@@ -92,10 +89,7 @@ func set_reduce_motion(enabled: bool) -> void:
 
 
 func reset_wallet_delta() -> void:
-	_last_bankroll = 0
-	_last_bankroll_delta = 0
 	_wallet_delta_tone = ""
-	_has_rendered = false
 	if wallet_delta != null:
 		wallet_delta.text = ""
 		wallet_delta.modulate = Color.WHITE
@@ -186,8 +180,6 @@ func render_bankroll(bankroll: int, _bankroll_delta: int = 0) -> void:
 		wallet_value.text = wallet_text
 		(wallet_value.get_parent() as Container).queue_sort()
 		wallet_value.queue_redraw()
-	_last_bankroll = bankroll
-	_has_rendered = true
 	wallet_value.tooltip_text = "Bankroll: " + wallet_text
 	_refresh_open_details()
 

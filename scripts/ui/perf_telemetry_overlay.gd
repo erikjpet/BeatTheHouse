@@ -193,7 +193,6 @@ var overhead_total_usec := 0
 var overhead_max_usec := 0
 var overhead_samples_usec: Array = []
 var l02_driver_started := false
-var l02_driver_complete := false
 var last_web_heap_sample_frame := -WEB_HEAP_SAMPLE_STRIDE_FRAMES
 var last_web_heap_bytes := 0
 var foundation_snapshot_usec_samples: Array = []
@@ -308,7 +307,6 @@ func _ensure_perf_plan_scripts(script_fields: Array) -> bool:
 
 func _abort_perf_plan_setup() -> void:
 	_end_scenario()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -460,7 +458,6 @@ func _run_l02_plan() -> void:
 	await _measure_pinball_feature()
 	await _measure_world_map()
 	await _measure_scripted_memory()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -502,7 +499,6 @@ func _run_secure_entropy_plan() -> void:
 	await _wait_frames(8)
 	_end_scenario()
 	mark_event("secure_entropy_contract", _secure_entropy_contract())
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -515,7 +511,6 @@ func _run_feature_pcm_cache_plan() -> void:
 	_end_scenario()
 	var evidence: Dictionary = await _feature_pcm_cache_soak_contract()
 	mark_event("feature_pcm_cache_soak_contract", evidence)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -878,7 +873,6 @@ func _run_distribution_fresh_start_plan() -> void:
 		"play_to_tutorial_msec": maxi(0, Time.get_ticks_msec() - play_started_msec),
 		"first_interactive_msec": maxi(0, play_started_msec - created_msec),
 	})
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -967,7 +961,6 @@ func _run_corner_store_plan() -> void:
 		await _quit_after_report_flush()
 		return
 	await _measure_corner_store()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -1024,7 +1017,6 @@ func _run_grand_casino_plan() -> void:
 	await _measure_scenario("grand_casino_late_idle", {"surface": "grand_casino", "mode": "late_run_idle"}, scenario_frames)
 	mark_event("grand_casino_late_debug", app.call("debug_soak_snapshot"))
 	mark_event("grand_casino_web_audio_bridge_stats", WebAudioBridgeScript.debug_stats())
-	l02_driver_complete = true
 	dump_report()
 	_publish_grand_casino_browser_summary()
 	await _quit_after_report_flush()
@@ -1484,7 +1476,6 @@ func _run_coin_pusher_plan() -> void:
 	await _measure_coin_pusher_idle("coin_pusher_reduced_motion", true, reduced_fixture)
 	await _set_coin_pusher_reduce_motion(false)
 	await _measure_coin_pusher_ceiling_refusal(run_state, game)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2136,7 +2127,6 @@ func _run_lb3_plan() -> void:
 		await _measure_lb3_game_open(game_id, true)
 		await _measure_lb3_game_open(game_id, false)
 	await _measure_lb3_save_stall()
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2308,7 +2298,6 @@ func _run_la1_plan() -> void:
 			"duration_ms": float(save_usec) / 1000.0,
 			"error": int(save_error),
 		})
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2334,7 +2323,6 @@ func _run_la5_plan() -> void:
 	_force_drunk_distortion_level(72)
 	await _wait_frames(8)
 	await _measure_scenario("la5_game_drunk_distortion", {"surface": "slot", "mode": "drunk_distortion"}, scenario_frames)
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
@@ -2366,7 +2354,6 @@ func _run_la6_plan() -> void:
 		await _wait_frames(2)
 	await _measure_scenario("la6_audio_unlocked_idle", {"surface": "environment", "mode": "audio"}, scenario_frames)
 	mark_event("la6_web_audio_bridge_stats", WebAudioBridgeScript.debug_stats())
-	l02_driver_complete = true
 	dump_report()
 	await _quit_after_report_flush()
 
