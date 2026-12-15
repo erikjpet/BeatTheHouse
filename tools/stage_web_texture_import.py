@@ -21,9 +21,13 @@ SKIP_ROOTS = {
 
 def travel_illustrations(project: Path):
     travel = project / "assets/art/travel"
-    for folder, venues in (("backdrops", BACKDROP_VENUES), ("doorways", DOORWAY_VENUES)):
-        for venue in venues:
-            yield travel / folder / f"{venue}.png"
+    for folder, illustrations in (
+        ("backdrops", BACKDROP_VENUES),
+        ("doorways", DOORWAY_VENUES),
+        ("vehicle_interiors", ("bus", "taxi", "night_cab")),
+    ):
+        for name in illustrations:
+            yield travel / folder / f"{name}.png"
 
 
 def stage(source: Path, destination: Path) -> None:
