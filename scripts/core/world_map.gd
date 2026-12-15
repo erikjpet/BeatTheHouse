@@ -226,14 +226,6 @@ static func _apply_directional_route_overrides(route: Dictionary, source_id: Str
 	return result
 
 
-func preview_for_target(map_data: Dictionary, target_id: String) -> Dictionary:
-	var node := node_by_id(map_data, target_id)
-	if node.is_empty():
-		return {}
-	var environment: Dictionary = node.get("environment", {}) if typeof(node.get("environment", {})) == TYPE_DICTIONARY else {}
-	return environment.duplicate(true)
-
-
 static func normalize(map_data: Dictionary) -> Dictionary:
 	if map_data.is_empty():
 		return {}
@@ -712,25 +704,6 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	if source_id == BEACH_GATEWAY_ID and total_limit > 0:
 		result = _ensure_visible_neighbor_target(result, source_id, BEACH_ID, total_limit, visible_lookup, edge_lookup, node_lookup)
 	return result
-
-
-static func store_environment(map_data: Dictionary, node_id: String, environment_data: Dictionary) -> Dictionary:
-	var target_id := node_id.strip_edges()
-	if target_id.is_empty() or environment_data.is_empty():
-		return normalize(map_data)
-	var normalized := normalize(map_data)
-	var nodes: Array = normalized.get("nodes", [])
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		if str(node.get("id", "")) != target_id:
-			continue
-		node["environment"] = environment_data.duplicate(true)
-		nodes[index] = node
-		break
-	normalized["nodes"] = nodes
-	return _bump_revision(normalized)
 
 
 # RunState owns an already-normalized map and passes a detached persistence

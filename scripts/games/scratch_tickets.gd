@@ -725,41 +725,6 @@ func scalper_low_tier_item_pool(run_state: RunState = null) -> Array[String]:
 	return result
 
 
-func measure_rtp(type_id: String, samples: int = 20000, seed_text: String = "SCRATCH-RTP") -> Dictionary:
-	var ticket_type := _ticket_type(type_id)
-	var table := _dictionary_array(ticket_type.get("prize_table", []))
-	var total_weight := 0
-	for entry_value in table:
-		total_weight += maxi(0, int((entry_value as Dictionary).get("weight", 0)))
-	var price := maxi(1, int(ticket_type.get("price", 1)))
-	var stream_seed := RunState.text_to_seed("%s:%s" % [seed_text, type_id])
-	var stream_state := posmod(stream_seed, RngStream.MODULUS)
-	if stream_state == 0:
-		stream_state = 1
-	var total_cost := 0
-	var total_return := 0
-	for _sample in range(maxi(1, samples)):
-		stream_state = int((stream_state * RngStream.MULTIPLIER) % RngStream.MODULUS)
-		var roll := 1 + int(stream_state % maxi(1, total_weight))
-		var cursor := 0
-		var payout := 0
-		for entry_value in table:
-			var entry: Dictionary = entry_value
-			cursor += maxi(0, int(entry.get("weight", 0)))
-			if roll <= cursor:
-				payout = maxi(0, int(entry.get("payout", 0)))
-				break
-		total_cost += price
-		total_return += payout
-	return {
-		"type_id": type_id,
-		"samples": maxi(1, samples),
-		"cost": total_cost,
-		"return": total_return,
-		"rtp": float(total_return) / float(maxi(1, total_cost)),
-	}
-
-
 func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var stock := _dictionary_array(machine.get("stock", []))

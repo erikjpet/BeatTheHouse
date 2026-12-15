@@ -399,12 +399,6 @@ static func storage_envelope_valid(value: Dictionary) -> bool:
 		and expected_hash.length() == 64
 
 
-# Only content/shape validation may skip the legacy token repair. Real loads
-# keep the default so authority hashes receive exact historical integer values.
-static func unpack_from_storage(stored_state: Dictionary, preserve_legacy_authority_integers: bool = true) -> Dictionary:
-	return _unpack_from_storage_steps.call(stored_state, preserve_legacy_authority_integers)
-
-
 static func unpack_from_storage_in_steps(stored_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	return await _unpack_from_storage_steps(stored_state, true, frame_boundary)
 

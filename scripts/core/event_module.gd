@@ -5,8 +5,7 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Data-backed event contract for trigger checks, player choices, conversations,
-# consequences, follow-ups, character chains, and shared ActionResult deltas.
+# Evaluates authored event triggers, choices, and consequences.
 
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const CharacterChainModelScript := preload("res://scripts/core/character_chain_model.gd")
@@ -116,34 +115,28 @@ static func is_person_conversation_definition(event_definition: Dictionary) -> b
 	return not speaker.is_empty() and bool(speaker.get("environment_actor", true))
 
 
-# Stores the event definition used by this module.
 func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	definition = p_definition.duplicate(true)
 	content_library = p_library
 	_crew_offer_clock = -1
 
 
-# Returns this event id.
 func get_id() -> String:
 	return str(definition.get("id", ""))
 
 
-# Returns the player-facing event name.
 func get_display_name() -> String:
 	return str(definition.get("display_name", get_id()))
 
 
-# Returns the event type.
 func get_event_type() -> String:
 	return str(definition.get("type", ""))
 
 
-# Returns the event interaction mode.
 func get_interaction_mode() -> String:
 	return str(definition.get("interaction_mode", "interactable"))
 
 
-# Returns available event choices.
 func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
 	if get_id() == "crew_planning_table":
@@ -399,7 +392,6 @@ func _lender_terms_choice(choice_data: Dictionary, run_state: RunState) -> Dicti
 	return resolved
 
 
-# Finds one event choice by id.
 func choice(choice_id: String, run_state: RunState = null, environment: Dictionary = {}) -> Dictionary:
 	for option in choices(run_state, environment):
 		if option.get("id", "") == choice_id:
@@ -441,7 +433,6 @@ func _mags_bench_choices(payload: Dictionary, run_state: RunState, environment: 
 	return result
 
 
-# Checks whether this event can fire in the current run context.
 func can_trigger(run_state: RunState, environment: Dictionary, context: Dictionary = {}) -> bool:
 	if get_id() == "crew_favor_delivery" and (run_state.delivery_has_active_run() or not run_state.crew_delivery_request_context_valid() or (not run_state.crew_package_solicitation_available() and not run_state.triggered_event_pending(get_id()))): return false
 	var min_suspicion := int(definition.get("min_suspicion", 0))
@@ -475,7 +466,6 @@ func can_trigger(run_state: RunState, environment: Dictionary, context: Dictiona
 	return _trigger_allows(environment, context)
 
 
-# Applies simple event consequences to the run.
 func resolve(
 	run_state: RunState,
 	environment: Dictionary,
@@ -899,7 +889,6 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		result["debug_event_resolve_usec"] = profile_timing
 
 
-# Returns a no-op event result for invalid choices.
 func _empty_result(choice_id: String, environment: Dictionary, text: String) -> Dictionary:
 	var result := GameModule.build_action_result({
 		"ok": false,
@@ -1157,7 +1146,6 @@ static func _apply_trigger_hook_story(run_state: RunState, entries: Array) -> vo
 		run_state.log_story(entry_value as Dictionary)
 
 
-# Checks the event trigger payload.
 func _trigger_allows(environment: Dictionary, context: Dictionary = {}) -> bool:
 	var trigger := _readonly_dict(definition.get("trigger", {"type": "manual"}))
 	var trigger_type := str(trigger.get("type", "manual"))
@@ -1540,7 +1528,6 @@ func _resolved_checked_consequences(run_state: RunState, environment: Dictionary
 	return resolved
 
 
-# Returns the player-facing event resolution text.
 func _message(selected_choice: Dictionary) -> String:
 	if not selected_choice.is_empty():
 		return str(selected_choice.get("text", selected_choice.get("label", get_display_name())))

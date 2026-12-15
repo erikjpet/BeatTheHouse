@@ -1,8 +1,7 @@
 class_name SlotPresentation
 extends RefCounted
 
-# Normalizes persistent slot state into player-safe full and realtime surface
-# projections while leaving resolution and mutation to SlotResolver.
+# Projects persistent Slot state into player-safe views.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

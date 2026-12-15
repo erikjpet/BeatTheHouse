@@ -1,8 +1,7 @@
 class_name BuildIdentity
 extends RefCounted
 
-# Reads and caches the shipped build manifest, then exposes validated version
-# and telemetry identity without giving callers mutable manifest authority.
+# Reads the shipped manifest for version and revision labels.
 
 const MANIFEST_PATH := "res://build_manifest.json"
 const REQUIRED_FIELDS := [

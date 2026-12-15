@@ -118,15 +118,3 @@ static func _restore_fields(payload: Dictionary) -> Dictionary:
 		if payload.has(legacy_key):
 			canonical[legacy_key] = payload[legacy_key]
 	return canonical
-
-
-static func serialized_keys() -> Array:
-	var result: Array = []
-	for field in FIELDS:
-		result.append(str(field.get("key", "")))
-	result.sort()
-	return result
-
-
-static func consumed_keys() -> Array:
-	return serialized_keys()

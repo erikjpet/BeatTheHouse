@@ -37,7 +37,6 @@ var last_async_failure_outcome: Dictionary = {}
 var _web_manual_durability_fence: Dictionary = {}
 
 
-# Checks whether a run save exists.
 func has_run(slot_id: String = "autosave") -> bool:
 	var clean_slot := _slot_id(slot_id)
 	io_mutex.lock()
@@ -377,7 +376,6 @@ static func _payload_dictionary_loadable(payload: Dictionary) -> bool:
 	return payload.has("seed_text") and payload.has("rng_state") and payload.has("current_environment")
 
 
-# Loads run state from a save slot.
 func load_run(slot_id: String = "autosave") -> Variant:
 	return _load_run_steps.call(slot_id)
 
@@ -508,7 +506,6 @@ func _slot_generation_status(path: String) -> Dictionary:
 	}
 
 
-# Builds the foundation run save path for a slot.
 func run_save_path(slot_id: String = "autosave") -> String:
 	return "%s/%s.json" % [save_dir(), _slot_id(slot_id)]
 

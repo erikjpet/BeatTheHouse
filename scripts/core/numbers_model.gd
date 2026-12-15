@@ -180,16 +180,6 @@ func status() -> Dictionary:
 	}
 
 
-# Private systems/test projection. Presentation code must use status().
-func internal_status() -> Dictionary:
-	var result := status()
-	result["knowledge"] = knowledge.duplicate(true)
-	result["fix"] = fix_state.duplicate(true)
-	result["leak"] = active_leak.duplicate(true)
-	result["collection"] = collection_state.duplicate(true)
-	return result
-
-
 # Closed player-safe projections for the world adapter. Clock and disposition
 # are derived here; callers cannot author a second book state.
 func bookmaker_state(venue_id: String, day: int = -1, at_action: int = -1) -> Dictionary:
@@ -234,31 +224,6 @@ func bookmaker_states_public(day: int = -1, at_action: int = -1) -> Array:
 	return result
 
 
-func slip_public_state(slip_id: String) -> Dictionary:
-	var slip := _slip_by_id(slip_id)
-	if slip.is_empty():
-		return {}
-	var physical := _physical_slip_state(slip)
-	return {
-		"schema_version": DEPTH_SCHEMA_VERSION,
-		"id": str(slip.get("id", "")),
-		"day": int(slip.get("day", 0)),
-		"venue_id": str(slip.get("venue_id", "")),
-		"digits": str(slip.get("digits", "")),
-		"stake": int(slip.get("stake", 0)),
-		"play_type": str(slip.get("play_type", "")),
-		"status": str(slip.get("status", "")),
-		"won": bool(slip.get("won", false)),
-		"payout": int(slip.get("payout", 0)),
-		"item_id": "numbers_slips",
-		"instance_id": str(physical.get("instance_id", str(slip.get("id", "")))),
-		"node_id": str(physical.get("node_id", "")),
-		"place_id": str(physical.get("place_id", "")),
-		"holder_id": str(physical.get("holder_id", "")),
-		"physical_state": str(physical.get("state", "carried")),
-	}
-
-
 # A read-only receipt view of the player's own recent bets. Do not return raw
 # slips: they also carry hidden detection and future/fix bookkeeping.
 func recent_slips_public() -> Array:
@@ -282,19 +247,6 @@ func recent_slips_public() -> Array:
 		})
 		if result.size() == 6:
 			break
-	return result
-
-
-func draw_occasion_status(day: int = -1) -> Dictionary:
-	var target_day := day_at(action_index) if day < 0 else maxi(0, day)
-	var saved := _dictionary(draw_occasions.get(str(target_day), {}))
-	if saved.is_empty():
-		return {"schema_version": DEPTH_SCHEMA_VERSION, "day": target_day, "status": "unregistered", "presence": "absent", "post_action": post_action(target_day)}
-	var result := saved.duplicate(true)
-	result.erase("receipt_key")
-	result.erase("cause_sequence")
-	if action_index >= post_action(target_day):
-		result["number"] = str(_dictionary(draws_by_day.get(str(target_day), {})).get("number", ""))
 	return result
 
 
@@ -327,43 +279,6 @@ func host_mark_draw_presence(capability: RefCounted, target_action: int, venue_i
 		}
 		marked = true
 	return marked
-
-
-# The public model entry remains proposal-only. RunState's bound object identity
-# is the sole host path, so caller dictionaries never mutate Numbers authority
-# and never mint a second receipt authority.
-func apply_action(receipt_key: String, action: String, context: Dictionary) -> Dictionary:
-	var clean_action := action.strip_edges().to_lower()
-	if clean_action in ["draw_present", "draw_absent"] and action_index >= post_action(maxi(0, int(context.get("day", day_at(action_index))))):
-		return {"ok": false, "proposed": false, "reason": "attendance_closed"}
-	return {
-		"ok": false,
-		"proposed": true,
-		"reason": "host_authority_unavailable",
-		"proposal": {"proposal_id": receipt_key.strip_edges(), "action": clean_action, "context": context.duplicate(true), "authoritative": false, "requires": ["host_presence", "host_proximity", "host_command_or_transaction"]},
-	}
-
-
-func begin_action_proposal(sequence_kind: String, context: Dictionary = {}) -> Dictionary:
-	var verbs: Array = []
-	match sequence_kind.strip_edges().to_lower():
-		"place_slip": verbs = ["approach_bookmaker", "choose_number", "choose_money", "write_slip", "hand_slip"]
-		"collect_payday": verbs = ["approach_bookmaker", "present_winning_slip", "witness_verification", "receive_payday"]
-		"solo_past_post": verbs = ["learn_posted_handle", "travel_to_open_book", "choose_number", "choose_money", "write_slip", "hand_slip", "leave_unseen"]
-		_: return {}
-	return {"schema_version": DEPTH_SCHEMA_VERSION, "kind": sequence_kind.strip_edges().to_lower(), "step_index": 0, "verbs": verbs, "context": context.duplicate(true), "status": "proposed", "authoritative": false, "requires": ["host_presence", "host_proximity", "host_command_or_transaction"]}
-
-
-func advance_action_proposal(proposal_value: Variant, verb: String, evidence_claim: Dictionary = {}) -> Dictionary:
-	if typeof(proposal_value) != TYPE_DICTIONARY: return {}
-	var proposal: Dictionary = (proposal_value as Dictionary).duplicate(true)
-	var verbs: Array = proposal.get("verbs", []) if typeof(proposal.get("verbs", [])) == TYPE_ARRAY else []
-	var index := int(proposal.get("step_index", 0))
-	if str(proposal.get("status", "")) != "proposed" or index < 0 or index >= verbs.size() or str(verbs[index]) != verb.strip_edges(): return proposal
-	proposal["step_index"] = index + 1
-	proposal["last_evidence_claim"] = evidence_claim.duplicate(true)
-	proposal["status"] = "ready_for_host_commit" if index + 1 == verbs.size() else "proposed"
-	return proposal
 
 
 func buy_slip(venue_id: String, digits_value: Variant, stake: int, play_type: String, known_number: String = "") -> Dictionary:
@@ -918,13 +833,6 @@ func _slip_index(slip_id: String) -> int:
 func _slip_by_id(slip_id: String) -> Dictionary:
 	var index := _slip_index(slip_id)
 	return _dictionary(slips[index]).duplicate(true) if index >= 0 else {}
-
-
-func _physical_slip_state(slip: Dictionary) -> Dictionary:
-	var saved := _dictionary(slip.get("physical_state", {}))
-	if not saved.is_empty(): return saved.duplicate(true)
-	var status := str(slip.get("status", "open"))
-	return _new_physical_slip_state(str(slip.get("id", "")), str(slip.get("venue_id", "")), "player", "carried" if status in ["open", "settled"] else status, "visible", 0)
 
 
 func _new_physical_slip_state(slip_id: String, node_id: String, holder_id: String, possession: String, visibility: String, cause_sequence: int) -> Dictionary:

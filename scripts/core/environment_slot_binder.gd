@@ -1275,11 +1275,6 @@ static func slot_map_digest_uncached(surface_map: Dictionary) -> String:
 	}).sha256_text()
 
 
-static func validate_slot_map(surface_map: Dictionary) -> Dictionary:
-	var errors := _surface_map_errors(surface_map)
-	return {"ok": errors.is_empty(), "errors": errors, "digest": slot_map_digest(surface_map)}
-
-
 static func _validate_scenario_art_policy(surface_map: Dictionary, art_keys: Dictionary, errors: Array) -> void:
 	var value: Variant = surface_map.get("scenario_art_keys")
 	if typeof(value) != TYPE_DICTIONARY:

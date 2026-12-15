@@ -140,42 +140,6 @@ static func overlay_for_readonly(scenario_id: String, catalog: Dictionary = {}) 
 	return overlay_value as Dictionary if typeof(overlay_value) == TYPE_DICTIONARY else {}
 
 
-static func package_for_scenario(scenario_id: String, catalog: Dictionary = {}) -> Dictionary:
-	var wanted := scenario_id.strip_edges()
-	var source := _default_catalog() if catalog.is_empty() else catalog
-	if wanted.is_empty() or not bool(source.get("ok", false)):
-		return {}
-	var matched_package: Dictionary = {}
-	var claim_count := 0
-	for package_value in _array(source.get("packages", [])):
-		var package := _dict(package_value)
-		var scenario_ids := _array(package.get("scenario_ids", []))
-		var package_claims := scenario_ids.count(wanted)
-		if package_claims == 0:
-			continue
-		claim_count += package_claims
-		if package_claims == 1 and matched_package.is_empty():
-			matched_package = package
-	# Arbitrary/synthetic catalogs receive the same fail-closed uniqueness
-	# guarantee as load_catalog, without assuming a singleton rollout.
-	return matched_package if claim_count == 1 else {}
-
-
-static func definition_for_id(definitions: Array, scenario_id: String) -> Dictionary:
-	var wanted := scenario_id.strip_edges()
-	if wanted.is_empty():
-		return {}
-	var matched_definition: Dictionary = {}
-	for definition_value in definitions:
-		var definition := _dict(definition_value)
-		if str(definition.get("id", "")).strip_edges() != wanted:
-			continue
-		if not matched_definition.is_empty():
-			return {}
-		matched_definition = definition
-	return matched_definition
-
-
 static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> Dictionary:
 	if definition.is_empty():
 		return {}
@@ -256,10 +220,6 @@ static func _index_legacy_definitions(source: Dictionary) -> Dictionary:
 			if not id.is_empty() and not index.has(id):
 				index[id] = definition_value
 	return index
-
-
-static func default_catalog_snapshot() -> Dictionary:
-	return _default_catalog().duplicate(true)
 
 
 static func _default_catalog() -> Dictionary:

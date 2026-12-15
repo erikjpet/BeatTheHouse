@@ -5,8 +5,7 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 signal gold_delta_applied(amount: int)
 
-# Owns profile collection persistence and mutations: item instances, bags,
-# containers, housing/loadouts, trade-ups, pawn sales, and special rewards.
+# Owns the persistent Home collection and its loadout.
 
 const ContainerCarry := preload("res://scripts/core/sealed_container_carry.gd")
 const Collectibles := preload("res://scripts/core/collectible_catalog.gd")
@@ -51,16 +50,6 @@ const GRAND_CASINO_CHIPS_ITEMDEF_ID := 9501
 const PRESTIGE_RECOGNITION_HEAT_DELTA := -10
 const PRESTIGE_CLEAN_HEAT_CEILING_DELTA := -5
 const PRESTIGE_DROP_TIER_BONUS_STEPS := 1
-const STORE_STORAGE_KEYS := [
-	"schema_version", "owned_instances", "unopened_bags", "gold_balance",
-	"housing_tier", "owned_containers", "loadout",
-	"starter_card_home_grant_applied", "meta_home", "trade_up_history",
-	"sale_history", "pending_sale", "pending_trade_up", "meta_rng",
-	"next_instance_id", "sal_resale", "terminal_bag_claims", "terminal_container_claims",
-	"terminal_special_outcomes", "next_terminal_special_receipt_id",
-	"ticket_shelf",
-]
-
 const FIXTURE_PROVENANCE_TOKENS := [
 	"ui-",
 	"fixture",
@@ -1194,19 +1183,6 @@ func sal_shelf_rows() -> Array:
 	return result
 
 
-func sal_shelf_row(slot_index: int) -> Dictionary:
-	if slot_index < 0 or slot_index >= SAL_SHELF_SLOT_COUNT:
-		return {}
-	var rows := sal_shelf_rows()
-	if slot_index >= rows.size():
-		return {}
-	return JsonCoerceScript._copy_dict(rows[slot_index])
-
-
-func sal_resale_rng_snapshot() -> Dictionary:
-	return JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_store.get("sal_resale", {})).get("rng_streams", {}))
-
-
 # A separate counter keeps terminal recovery independent of Sal's stock RNG.
 func allocate_terminal_special_receipt() -> String:
 	var next_id := maxi(1, int(_store.get("next_terminal_special_receipt_id", 1)))
@@ -1810,11 +1786,6 @@ func unopened_bag_count() -> int:
 	return (value as Array).size() if typeof(value) == TYPE_ARRAY else 0
 
 
-func meta_rng_snapshot() -> Dictionary:
-	_ensure_store_ready()
-	return JsonCoerceScript._copy_dict(_store.get("meta_rng", {}))
-
-
 func owned_instances() -> Array:
 	_ensure_store_ready()
 	return JsonCoerceScript._copy_array(_store.get("owned_instances", []))
@@ -1854,12 +1825,6 @@ func _set_gold_balance(value: int) -> void:
 func snapshot() -> Dictionary:
 	_ensure_store_ready()
 	return _store.duplicate(true)
-
-
-static func store_storage_keys() -> Array:
-	var result: Array = STORE_STORAGE_KEYS.duplicate()
-	result.sort()
-	return result
 
 
 # Internal presentation boundary for read-only view-model projection. The

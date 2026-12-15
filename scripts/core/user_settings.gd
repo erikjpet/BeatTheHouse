@@ -148,7 +148,6 @@ static func settings_path() -> String:
 	return PersistencePathsScript.file_path(SETTINGS_PATH, "settings.json")
 
 
-# Converts preferences to saveable data.
 func to_dict() -> Dictionary:
 	return {
 		SETTINGS_SCHEMA_KEY: SETTINGS_SCHEMA_VERSION,
@@ -260,13 +259,6 @@ func from_dict(data: Dictionary) -> void:
 		selected_home_type_id = "random"
 
 
-static func storage_keys() -> Array:
-	var result: Array = STORAGE_KEYS.duplicate()
-	result.sort()
-	return result
-
-
-# Applies preferences to Godot services.
 func apply() -> void:
 	ItemIconArt.enabled = alternate_item_icons
 	_bus(MUSIC_BUS)
@@ -275,7 +267,6 @@ func apply() -> void:
 	_apply_audio()
 
 
-# Returns the selected resolution index.
 func resolution_index() -> int:
 	return max(0, RESOLUTIONS.find(resolution))
 
@@ -285,7 +276,6 @@ func set_resolution(index: int) -> void:
 	resolution = RESOLUTIONS[clampi(index, 0, RESOLUTIONS.size() - 1)]
 
 
-# Returns the selected window mode index.
 func mode_index() -> int:
 	return max(0, WINDOW_MODES.find(window_mode))
 
@@ -295,7 +285,6 @@ func set_mode(index: int) -> void:
 	window_mode = WINDOW_MODES[clampi(index, 0, WINDOW_MODES.size() - 1)]
 
 
-# Returns the selected text size index.
 func text_index() -> int:
 	return max(0, TEXT_SIZES.find(text_size))
 
@@ -334,7 +323,6 @@ func accessibility_snapshot() -> Dictionary:
 	}
 
 
-# Returns the selected drunk visual-effect index.
 func drunk_effect_index() -> int:
 	return max(0, DRUNK_EFFECT_MODES.find(drunk_effect_mode))
 
@@ -344,7 +332,6 @@ func set_drunk_effect(index: int) -> void:
 	drunk_effect_mode = DRUNK_EFFECT_MODES[clampi(index, 0, DRUNK_EFFECT_MODES.size() - 1)]
 
 
-# Applies current window and display settings.
 func _apply_window() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
 	# Keep the demo framed to the selected 16:9 size so the UI can be authored
@@ -414,7 +401,6 @@ func _safe_window_size() -> Vector2i:
 	return Vector2i(safe_width, safe_height)
 
 
-# Applies current audio bus volumes.
 func _apply_audio() -> void:
 	_set_volume("Master", master_volume)
 	_set_volume(MUSIC_BUS, music_volume)
@@ -433,7 +419,6 @@ func _bus(bus_name: String) -> int:
 	return bus_index
 
 
-# Sets one audio bus volume from a linear value.
 func _set_volume(bus_name: String, value: float) -> void:
 	var bus_index := AudioServer.get_bus_index(bus_name)
 	if bus_index < 0:

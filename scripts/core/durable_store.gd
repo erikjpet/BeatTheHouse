@@ -157,8 +157,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 		if restore_error != OK:
 			return _result(false, restore_error, "installed_invalid_restore_failed", OUTCOME_NONE)
 		return _result(false, ERR_FILE_CORRUPT, "installed_generation_invalid", OUTCOME_NONE)
-	# The new primary has been validated and the old primary is now the normal
-	# backup. Only now may the pre-transaction backup be discarded.
+	# Discard the prior backup only after validation and backup rotation succeed.
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		if _remove_if_exists(rollback_path) != OK:
 			# The installed primary is valid. Retry once; a remaining stale name

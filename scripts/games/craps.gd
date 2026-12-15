@@ -1,8 +1,7 @@
 class_name CrapsGame
 extends GameModule
 
-# Production casino/street Craps host. It owns table persistence, sealed action
-# routing, surface interaction, rituals, advantage play, and rules projection.
+# Hosts Craps tables with sealed rolls and persistent bets.
 
 const Practice := preload("res://scripts/games/craps/craps_practice_table.gd")
 const PracticeLayout := preload("res://scripts/games/craps/craps_felt_layout.gd")
@@ -1084,8 +1083,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	if action_kind == "cheat":
 		GameModule.normalize_skill_cheat_contract(result, result)
 	GameModule.apply_result(run_state, result, rng)
-	# These chips are now paid working wagers (or settled), not a new draft.
-	# Keep selections, but never let THROW or Undo submit the consumed set again.
+	# Paid or settled chips must stay out of a new draft wager.
 	var next_ui_state := ui_state.duplicate(true)
 	next_ui_state["craps_pending_bets"] = {}
 	next_ui_state["craps_pending_history"] = []

@@ -169,41 +169,6 @@ static func first_meeting_proposal(run_state: Variant, environment: Dictionary, 
 	}
 
 
-static func contact_proposal(run_state: Variant, environment: Dictionary, member_id: String) -> Dictionary:
-	var clean_member := member_id.strip_edges()
-	if not (run_state is RunState) or not MEMBER_IDS.has(clean_member) or JSON.stringify(environment) != JSON.stringify(run_state.current_environment) \
-			or not run_state.crew_member_present(clean_member, environment):
-		return {"authoritative": false, "proposal_only": true, "can_mutate": false, "reason": "ineligible_environment", "member_id": clean_member}
-	var standing: String = str(run_state.crew_rank(clean_member))
-	var job_out := false
-	for job_value in run_state.crew_jobs.values():
-		var job := _dict(job_value)
-		if str(job.get("member_id", "")) == clean_member and str(job.get("status", "")) in ["offered", "accepted", "active"]:
-			job_out = true
-			break
-	var contact_state := "job_out" if job_out else ("trusted" if standing in ["made", "inner_circle"] else "familiar")
-	return {
-		"authoritative": false,
-		"proposal_only": true,
-		"can_mutate": false,
-		"reason": "adapter_host_root_unavailable",
-		"member_id": clean_member,
-		"standing": standing,
-		"contact_state": contact_state,
-		"contact_event_id": str(member_definition(clean_member).get("contact_event_id", "")),
-	}
-
-
-static func record_first_meeting(state_value: Variant, _member_id: String, _path_kind: String, _outcome: String, _action_index: int = 0, _authenticated_adapter_outcome: Dictionary = {}) -> Dictionary:
-	var state := normalize_encounter_state(state_value)
-	return state
-
-
-static func record_contact(state_value: Variant, _member_id: String, _standing: String, _aggrieved: bool, _job_out: bool, _action_index: int = 0, _authenticated_adapter_outcome: Dictionary = {}) -> Dictionary:
-	var state := normalize_encounter_state(state_value)
-	return state
-
-
 static func encounter_public_state(state_value: Variant, member_id: String) -> Dictionary:
 	var state := normalize_encounter_state(state_value)
 	var clean_member := member_id.strip_edges()

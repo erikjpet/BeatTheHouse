@@ -450,71 +450,6 @@ static func exact_collections(inventory: Dictionary) -> Dictionary:
 	return _dict(inventory.get("guaranteed", {}))
 
 
-# A valid seal is not portable between rooms or layers. Besides the explicit
-# room/layer identity, bind the seal to every authored source collection used
-# to build its exact target inventory.
-static func validate_instance_binding(inventory: Dictionary, environment: Dictionary) -> Array:
-	var errors := validate(inventory)
-	if not errors.is_empty(): return errors
-	if str(inventory.get("kind", "")) != "instance":
-		errors.append("semantic inventory binding requires an instance proof.")
-	var expected_environment_id := str(environment.get("id", "")).strip_edges()
-	if expected_environment_id.is_empty() or str(inventory.get("environment_id", "")) != expected_environment_id:
-		errors.append("semantic inventory proof is not bound to the current environment.")
-	if str(inventory.get("layer_id", "")) != str(environment.get("current_layer_id", "")).strip_edges():
-		errors.append("semantic inventory proof is not bound to the current environment layer.")
-	if _canonical(inventory.get("source_provenance", {})) != _canonical(_instance_source_provenance(environment)):
-		errors.append("semantic inventory proof source provenance does not match the current environment.")
-	var layout := _dict(environment.get("layout", {}))
-	if _layout_has_slot_authority(layout):
-		var interactions := _array(environment.get("scenario_base_interactions", []))
-		var exact_action_host_ids := _exact_action_host_ids(environment)
-		var slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(
-			environment,
-			_without_exact_hosted_actions(interactions, exact_action_host_ids)
-		)
-		if not bool(slot_authority.get("ok", false)):
-			errors.append_array(_array(slot_authority.get("errors", [])))
-		else:
-			var overflow_ids := _array(slot_authority.get("overflow_ids", []))
-			for interaction_value in interactions:
-				var interaction := _dict(interaction_value)
-				var presentation_id := str(interaction.get("presentation_object_id", ""))
-				var authenticated_non_room := overflow_ids.has(presentation_id) or exact_action_host_ids.has(presentation_id)
-				if (str(interaction.get("presentation_mode", "")) == "overflow") != authenticated_non_room:
-					errors.append("semantic inventory non-room interaction %s no longer matches authenticated whole-layout or exact action-host authority." % presentation_id)
-	errors.append_array(_validate_consumed_dynamic_sources(inventory, environment))
-	return errors
-
-
-# Live producer context is intentionally not part of the durable inventory
-# digest. Only dynamic records actually sealed into this inventory are checked,
-# so unrelated Numbers/Silas/delivery churn cannot invalidate a sequence.
-static func _validate_consumed_dynamic_sources(inventory: Dictionary, environment: Dictionary) -> Array:
-	var errors: Array = []
-	var context := _dict(environment.get("scenario_base_producer_context", {}))
-	var authority := _array(_dict(inventory.get("source_provenance", {})).get("base_interaction_authority", []))
-	for authority_value in authority:
-		var record := _dict(authority_value)
-		var source_field := str(record.get("source_field", ""))
-		var presentation_id := str(record.get("presentation_object_id", ""))
-		match source_field:
-			"numbers_state.venue_status":
-				var venue_id := str(environment.get("archetype_id", environment.get("world_node_id", "")))
-				var venue_ids := _ids(context.get("numbers_venue_ids", []))
-				if not _closed_id_array(context.get("numbers_venue_ids")) or not venue_ids.has(venue_id):
-					errors.append("consumed dynamic target %s is no longer backed by current numbers_state.venue_status." % presentation_id)
-			"numbers_state.silas_presence":
-				if typeof(context.get("numbers_silas_present")) != TYPE_BOOL or not bool(context.get("numbers_silas_present", false)):
-					errors.append("consumed dynamic target %s is no longer backed by current numbers_state.silas_presence." % presentation_id)
-			"active_delivery_run.handoff_pending_node_id":
-				var node_id := str(environment.get("world_node_id", ""))
-				var handoff_id := str(context.get("delivery_handoff_node_id", ""))
-				if typeof(context.get("delivery_handoff_node_id")) != TYPE_STRING or handoff_id != handoff_id.strip_edges() or handoff_id != node_id:
-					errors.append("consumed dynamic target %s is no longer backed by the current delivery handoff node." % presentation_id)
-	return errors
-
-
 static func _closed_id_array(value: Variant) -> bool:
 	if typeof(value) != TYPE_ARRAY: return false
 	var seen: Dictionary = {}
@@ -534,13 +469,6 @@ static func guaranteed_collections(inventory: Dictionary) -> Dictionary:
 static func possible_collections(inventory: Dictionary) -> Dictionary:
 	if not validate(inventory).is_empty(): return {}
 	return _dict(inventory.get("possible", {}))
-
-
-static func diagnose_declared_targets(inventory: Dictionary, declared_value: Variant, alternate_layers: Dictionary = {}) -> Array:
-	var errors := validate(inventory)
-	for diagnostic_value in diagnose_declared_targets_structured(inventory, declared_value, alternate_layers):
-		errors.append(str(_dict(diagnostic_value).get("message", "")))
-	return errors
 
 
 static func diagnose_declared_targets_structured(inventory: Dictionary, declared_value: Variant, alternate_layers: Dictionary = {}) -> Array:

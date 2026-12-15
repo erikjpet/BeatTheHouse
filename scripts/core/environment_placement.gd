@@ -1,8 +1,7 @@
 class_name EnvironmentPlacement
 extends RefCounted
 
-# Resolves authored fixed, event, scenario, and exit slot geometry, including
-# developer overrides and exact scenario-local placement authority.
+# Resolves authored geometry for room objects and exits.
 
 const SURFACE_MAP_PATH := "res://data/environments/placement_surfaces.json"
 const SCENARIO_LAYOUT_PATH := "res://data/environments/scenario_slot_layouts.json"
@@ -537,13 +536,6 @@ static func _translate_slot(slot: Dictionary, target: Vector2) -> bool:
 	return true
 
 
-# Preserves authored geometry whenever its class contact already rests on a
-# physical room support. Recovery is deliberately local and bounded; the
-# content pass owns composition, while this is only a malformed-slot safety net.
-static func support_for_rect(environment: Dictionary, placement_class: String, rect: Rect2) -> Dictionary:
-	return support_for_rect_on_surfaces(surface_map(environment), placement_class, rect)
-
-
 # Static slot validation already holds the immutable effective surface map.
 # Reusing it avoids re-merging developer/project placement layers for each
 # authored slot while checking its physical support.
@@ -605,12 +597,6 @@ static func support_for_rect_on_surfaces(surfaces: Dictionary, placement_class: 
 			if _rect_array(doorway.get("bounds", [])).has_point(contact):
 				return {"surface_id": str(doorway.get("id", "doorway"))}
 	return {}
-
-
-static func valid_rect(environment: Dictionary, placement_class: String, rect: Rect2, constraint: Rect2 = Rect2()) -> bool:
-	if not constraint.is_equal_approx(Rect2()) and not constraint.encloses(rect):
-		return false
-	return not support_for_rect(environment, placement_class, rect).is_empty()
 
 
 static func is_person_class(placement_class: String) -> bool:

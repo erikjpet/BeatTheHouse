@@ -4,9 +4,7 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
-# Loads, validates, indexes, and exposes the immutable JSON content catalog.
-# Start-menu loading is intentionally partial; the first run/load boundary fills
-# the complete game, world, scenario, audio, tutorial, and collection catalog.
+# Loads and indexes the authored content catalog.
 
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
@@ -51,8 +49,6 @@ const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective"
 static var _music_wav_info_cache: Dictionary = {}
 static var _music_wav_info_cache_order: Array[String] = []
 static var _music_web_adpcm_info_cache: Dictionary = {}
-static var _music_wav_info_cache_hits := 0
-static var _music_wav_info_cache_misses := 0
 static var _validated_load_cache: Dictionary = {}
 static var _validated_load_cache_order: Array[String] = []
 const VALIDATED_LOAD_CACHE_MAX_ENTRIES := 2
@@ -90,43 +86,11 @@ var _table_approach_game_targets: Dictionary = {}
 var _table_approach_has_wildcard := false
 var _trigger_event_indexed_events: Array = []
 var _trigger_event_index_full_pack_scan_count := 0
-var _content_index_generation := 0
 var _load_timing: Dictionary = {}
 var _load_pack_timings: Array = []
 var _validated_scenario_definition_cache: Dictionary = {}
 var _runtime_validated_scenario_definition_cache: Dictionary = {}
 var _fully_loaded := false
-
-
-# Returns the active README pack paths required by the foundation path.
-static func required_pack_paths() -> Dictionary:
-	return {
-		"environment_archetypes": ENVIRONMENT_ARCHETYPES_PATH,
-		"environment_scenarios": ENVIRONMENT_SCENARIOS_PATH,
-		"environment_scenario_sequences": ENVIRONMENT_SCENARIO_SEQUENCES_PATH,
-		"games": GAMES_PATH,
-		"scratch_ticket_types": SCRATCH_TICKETS_PATH,
-		"items": ITEMS_PATH,
-		"content_groups": CONTENT_GROUPS_PATH,
-		"events": EVENTS_PATH,
-		"dialogues": DIALOGUES_PATH,
-		"characters": CHARACTERS_PATH,
-		"character_pools": CHARACTER_POOLS_PATH,
-		"tutorial_lessons": TUTORIAL_LESSONS_PATH,
-		"town_conditions": TOWN_CONDITIONS_PATH,
-		"character_chains": CHARACTER_CHAINS_PATH,
-	}
-
-
-# Returns future README pack paths that are known but optional until needed.
-static func future_pack_paths() -> Dictionary:
-	return {
-		"challenges": CHALLENGES_PATH,
-		"lenders": LENDERS_PATH,
-		"services": SERVICES_PATH,
-		"travel_routes": TRAVEL_ROUTES_PATH,
-		"music_tracks": MUSIC_MANIFEST_PATH,
-	}
 
 
 # Loads the active packs and any future packs that already exist.
@@ -771,7 +735,6 @@ func archetypes_for(tier: int) -> Array:
 	return candidates
 
 
-# Finds an environment archetype definition by id.
 func environment_archetype(archetype_id: String) -> Dictionary:
 	if archetype_by_id.size() != environment_archetypes.size() or not archetype_by_id.has(archetype_id):
 		archetype_by_id = _index_by_id(environment_archetypes)
@@ -927,12 +890,10 @@ static func _without_sequence_overlay(definition: Dictionary) -> Dictionary:
 	return result
 
 
-# Finds a game definition by id.
 func game(game_id: String) -> Dictionary:
 	return _lookup("games", games, game_id)
 
 
-# Finds an item definition by id.
 func item(item_id: String) -> Dictionary:
 	return _lookup("items", items, item_id)
 
@@ -945,7 +906,6 @@ static func item_sale_price(item_definition: Dictionary) -> int:
 	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
 
 
-# Finds a run content group definition by id.
 func content_group(group_id: String) -> Dictionary:
 	return _lookup("content_groups", content_groups, group_id)
 
@@ -1011,11 +971,6 @@ func content_group_options(selected_group_ids: Array = []) -> Array:
 	return result
 
 
-# Returns true if a game definition belongs to at least one enabled group.
-func game_enabled_for_challenge(game_id: String, challenge_config: Dictionary = {}) -> bool:
-	return _definition_enabled_for_groups(game(game_id), enabled_content_group_ids(challenge_config))
-
-
 # Returns true if an item definition belongs to at least one enabled group.
 func item_enabled_for_challenge(item_id: String, challenge_config: Dictionary = {}) -> bool:
 	return _definition_enabled_for_groups(item(item_id), enabled_content_group_ids(challenge_config))
@@ -1071,7 +1026,6 @@ func shop_item_pool_for_challenge(archetype_item_pool: Variant, challenge_config
 	return result
 
 
-# Finds an event definition by id.
 func event(event_id: String) -> Dictionary:
 	return _lookup("events", events, event_id)
 
@@ -1124,12 +1078,10 @@ func table_approach_talk_event_candidates_readonly() -> Array:
 	return _table_approach_talk_event_candidates
 
 
-# Finds a dialogue definition by id.
 func dialogue(dialogue_id: String) -> Dictionary:
 	return _lookup("dialogues", dialogues, dialogue_id)
 
 
-# Finds an authored reusable character identity.
 func character(character_id: String) -> Dictionary:
 	return _lookup("characters", characters, character_id)
 
@@ -1144,7 +1096,6 @@ func tutorial_lesson(lesson_id: String) -> Dictionary:
 	return _lookup("tutorial_lessons", tutorial_lessons, lesson_id)
 
 
-# Finds a challenge definition by id.
 func challenge(challenge_id: String) -> Dictionary:
 	return _lookup("challenges", challenges, challenge_id)
 
@@ -1208,17 +1159,14 @@ func environment_archetype_for_challenge(archetype: Dictionary, challenge_config
 	return JsonCoerceScript.merge_dicts(archetype, override)
 
 
-# Finds a lender definition by id.
 func lender(lender_id: String) -> Dictionary:
 	return _lookup("lenders", lenders, lender_id)
 
 
-# Finds a service definition by id.
 func service(service_id: String) -> Dictionary:
 	return _lookup("services", services, service_id)
 
 
-# Finds a travel route definition by id.
 func route(route_id: String) -> Dictionary:
 	return _lookup("travel_routes", travel_routes, route_id)
 
@@ -1288,7 +1236,6 @@ func scenario_target_catalog_messages(scenario_id: String, target_catalog: Dicti
 	return result
 
 
-# Finds an authored music track manifest entry by id.
 func music_track(track_id: String) -> Dictionary:
 	return _lookup("music_tracks", music_tracks, track_id)
 
@@ -1308,27 +1255,6 @@ func music_delivery_index(track_id: String) -> Dictionary:
 	)
 
 
-static func inspect_music_wav(path: String) -> Dictionary:
-	return _wav_info(path)
-
-
-static func music_wav_info_cache_snapshot() -> Dictionary:
-	return {
-		"entries": _music_wav_info_cache.size(),
-		"hits": _music_wav_info_cache_hits,
-		"misses": _music_wav_info_cache_misses,
-		"max_entries": MUSIC_WAV_INFO_CACHE_MAX_ENTRIES,
-	}
-
-
-static func clear_music_wav_info_cache() -> void:
-	_music_wav_info_cache.clear()
-	_music_wav_info_cache_order.clear()
-	_music_web_adpcm_info_cache.clear()
-	_music_wav_info_cache_hits = 0
-	_music_wav_info_cache_misses = 0
-
-
 static func synchronized_wav_mismatches(reference: Dictionary, candidate: Dictionary) -> Array[String]:
 	var mismatches: Array[String] = []
 	for property_name in ["sample_rate", "channels", "bits_per_sample", "frames"]:
@@ -1337,7 +1263,6 @@ static func synchronized_wav_mismatches(reference: Dictionary, candidate: Dictio
 	return mismatches
 
 
-# Reads one JSON array content pack from disk.
 func _load_array(path: String, required: bool) -> Array:
 	var started_usec := Time.get_ticks_usec()
 	if not FileAccess.file_exists(path):
@@ -1382,7 +1307,6 @@ func _load_array(path: String, required: bool) -> Array:
 	return parsed
 
 
-# Reads one JSON dictionary content pack from disk.
 func _load_dictionary(path: String, required: bool) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	if not FileAccess.file_exists(path):
@@ -1516,11 +1440,6 @@ static func _normalize_event_timing(value: Variant) -> Dictionary:
 # this method once after the edit. Runtime action paths never rescan content.
 func rebuild_content_indexes() -> void:
 	_rebuild_indexes()
-	_content_index_generation += 1
-
-
-func content_index_generation() -> int:
-	return _content_index_generation
 
 
 # Test/diagnostic seam for proving that immutable runtime reads do not rebuild
@@ -2513,7 +2432,6 @@ func _validate_art_asset(label: String, entry: Dictionary) -> void:
 		validation_errors.append("%s references missing asset_path: %s" % [label, asset_path])
 
 
-# Validates lender profile data without adding debt lifecycle behavior.
 func _validate_lender_definitions() -> void:
 	for lender_def in lenders:
 		if typeof(lender_def) != TYPE_DICTIONARY:
@@ -2704,7 +2622,6 @@ func _validate_lender_character_ownership(lender: Dictionary) -> void:
 			validation_errors.append("lenders %s speaker character %s must declare lender_id %s." % [lender_id, character_id, lender_id])
 
 
-# Validates service data that can later map cleanly to result-deltas.
 func _validate_service_definitions() -> void:
 	for service_def in services:
 		if typeof(service_def) != TYPE_DICTIONARY:
@@ -3369,10 +3286,6 @@ func _music_delivery_asset_path(track_id: String, filename: String) -> String:
 	return "%s/%s/%s" % [MUSIC_ASSET_ROOT, track_id, filename]
 
 
-static func inspect_web_music_delivery(path: String) -> Dictionary:
-	return _web_adpcm_info(path, true)
-
-
 static func _web_adpcm_info(path: String, inspect_payload: bool = true) -> Dictionary:
 	var cache_key := "%s|%s" % [path, str(inspect_payload)]
 	if _music_web_adpcm_info_cache.has(cache_key):
@@ -3429,11 +3342,9 @@ static func _wav_info(path: String) -> Dictionary:
 	var modified_time := FileAccess.get_modified_time(path)
 	var cache_key := "%s|%d|%d" % [normalized_path, file_size, modified_time]
 	if _music_wav_info_cache.has(cache_key):
-		_music_wav_info_cache_hits += 1
 		var cached_entry: Dictionary = _music_wav_info_cache.get(cache_key, {}) as Dictionary
 		file.close()
 		return (cached_entry.get("info", {}) as Dictionary).duplicate(true)
-	_music_wav_info_cache_misses += 1
 	var info := _inspect_wav_file(file, file_size)
 	file.close()
 	_store_music_wav_info_cache(cache_key, normalized_path, info)
@@ -4176,7 +4087,6 @@ func _validate_count_range(label: String, value: Variant, pool_size: int) -> voi
 		validation_errors.append("%s cannot exceed its source pool size." % label)
 
 
-# Validates that every id in a reference array exists in the supplied index.
 func _validate_id_references(label: String, ids: Variant, valid_ids: Dictionary) -> void:
 	if typeof(ids) != TYPE_ARRAY:
 		if typeof(ids) != TYPE_NIL:
@@ -4190,7 +4100,6 @@ func _validate_id_references(label: String, ids: Variant, valid_ids: Dictionary)
 			validation_errors.append("%s references unknown id: %s" % [label, id])
 
 
-# Builds an id set from a content array.
 static func _ids_for(values: Array) -> Dictionary:
 	var ids := {}
 	for value in values:
@@ -4233,7 +4142,6 @@ static func _as_dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true)
 
 
-# Returns a dictionary by id through the cached lookup table.
 func _lookup(index_name: String, values: Array, id: String) -> Dictionary:
 	var index: Dictionary = _indexes.get(index_name, {})
 	if index.size() != values.size() or not index.has(id):
@@ -4242,7 +4150,6 @@ func _lookup(index_name: String, values: Array, id: String) -> Dictionary:
 	return index.get(id, {})
 
 
-# Builds a dictionary keyed by content id.
 static func _index_by_id(values: Array) -> Dictionary:
 	var index := {}
 	for value in values:

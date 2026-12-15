@@ -1,8 +1,7 @@
 class_name SlotMachineGenerator
 extends RefCounted
 
-# Deterministically builds complete slot-machine definitions and initial state
-# from authored format/family/math/bonus/skin identities and run RNG.
+# Builds seeded Slot cabinet definitions and initial state.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

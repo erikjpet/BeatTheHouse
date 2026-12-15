@@ -35,22 +35,18 @@ const EFFECT_METADATA_KEYS := [
 var definition: Dictionary = {}
 
 
-# Stores the item definition used by this effect.
 func setup(p_definition: Dictionary) -> void:
 	definition = p_definition.duplicate(true)
 
 
-# Returns this item effect id.
 func get_id() -> String:
 	return str(definition.get("id", ""))
 
 
-# Returns the item class from README itemization.
 func get_item_class() -> String:
 	return str(definition.get("class", ""))
 
 
-# Returns the effect domain.
 func get_domain() -> String:
 	return str(definition.get("domain", "global"))
 
@@ -60,7 +56,6 @@ func effect_data() -> Dictionary:
 	return JsonCoerceScript._copy_dict(definition.get("effect", {}))
 
 
-# Checks whether the effect applies to the supplied context.
 func applies(context: Dictionary) -> bool:
 	var domain := get_domain()
 	if domain == "global":
@@ -78,7 +73,6 @@ func applies(context: Dictionary) -> bool:
 	return false
 
 
-# Returns modifiers that affect the supplied domain context.
 func modifiers_for(context: Dictionary) -> Dictionary:
 	if not applies(context):
 		return {}

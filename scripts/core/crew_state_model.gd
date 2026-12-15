@@ -186,28 +186,6 @@ static func normalize_job_definition(value: Dictionary) -> Dictionary:
 	}
 
 
-# Additive player-safe Layer 3 projections. Residency is supplied by the
-# authoritative itinerary owner; this model only renders member/job state.
-static func layer3_room_state(resident_member_ids: Array, trust_value: Variant, grievances_value: Variant, jobs_value: Variant) -> Dictionary:
-	var trust := normalize_trust(trust_value)
-	var grievances := normalize_grievances(grievances_value)
-	var jobs := normalize_jobs(jobs_value)
-	var residents: Array = []
-	for member_value in resident_member_ids:
-		var member_id := str(member_value).strip_edges()
-		if MEMBER_IDS.has(member_id) and not residents.has(member_id): residents.append(member_id)
-	residents.sort()
-	var members: Array = []
-	for member_id in residents: members.append(member_public_state(member_id, int(trust.get(member_id, 0)), grievances, jobs, true))
-	return {
-		"schema_version": JOB_EXECUTION_SCHEMA_VERSION,
-		"occupancy_count": members.size(),
-		"resident_member_ids": residents,
-		"members": members,
-		"objects": layer3_service_states(trust, residents, jobs),
-	}
-
-
 static func member_public_state(member_id: String, trust: int, grievances_value: Variant, jobs_value: Variant, resident: bool = false) -> Dictionary:
 	if not MEMBER_IDS.has(member_id): return {}
 	# The ledger is model-private. Room/actor state must not expose its presence,
@@ -256,32 +234,6 @@ static func layer3_service_states(trust_value: Variant, resident_member_ids: Arr
 	return result
 
 
-static func new_job_execution(definition_id: String, instance_id: String, offered_action: int = 0) -> Dictionary:
-	var definition := job_definition(definition_id)
-	var clean_id := instance_id.strip_edges()
-	if definition.is_empty() or clean_id.is_empty(): return {}
-	return {
-		"schema_version": JOB_EXECUTION_SCHEMA_VERSION,
-		"instance_id": clean_id,
-		"definition_id": definition_id,
-		"member_id": str(definition.get("member_id", "")),
-		"kind": str(definition.get("kind", "")),
-		"phase": "offered_proposal",
-		"offered_action": maxi(0, offered_action),
-		"expires_at_action": maxi(0, offered_action) + int(definition.get("expiry_in_actions", 1)),
-		"payload": (definition.get("payload", {}) as Dictionary).duplicate(true),
-		"verbs": job_proposal_verbs(str(definition.get("kind", ""))),
-		"definition_fingerprint": _job_fingerprint(definition),
-		"step_index": 0,
-		"evidence_claims": [],
-		"proposal_chain": [],
-		"proposal_sequence": 0,
-		"outcome_proposal": "",
-		"authoritative": false,
-		"authority_gap": "host_commitment_not_verifiable_in_model",
-	}
-
-
 static func normalize_job_execution(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY: return {}
 	var state: Dictionary = (value as Dictionary).duplicate(true)
@@ -296,22 +248,6 @@ static func normalize_job_execution(value: Variant) -> Dictionary:
 	if bool(state.get("authoritative", true)) or str(state.get("authority_gap", "")) != "host_commitment_not_verifiable_in_model": return {}
 	if typeof(state.get("proposal_chain", [])) != TYPE_ARRAY or not (state.get("proposal_chain", []) as Array).is_empty() or int(state.get("proposal_sequence", -1)) != 0: return {}
 	return state
-
-
-static func apply_job_action(state_value: Variant, receipt_key: String, action: String, context: Dictionary = {}) -> Dictionary:
-	var state := normalize_job_execution(state_value)
-	# This model has no host-rooted job/game/world authority. Caller-authored
-	# dictionaries cannot authenticate an offer, played fact, terminal result,
-	# or deadline. Preserve the exact projection until the host supplies such a
-	# root through an integration-owned API outside this row.
-	var _ignored_proposal := {"proposal_id": receipt_key, "action": action, "context": context}
-	return state
-
-
-static func job_execution_public_state(value: Variant) -> Dictionary:
-	var state := normalize_job_execution(value)
-	if state.is_empty(): return {}
-	return {"instance_id": str(state.get("instance_id", "")), "definition_id": str(state.get("definition_id", "")), "member_id": str(state.get("member_id", "")), "kind": str(state.get("kind", "")), "phase": str(state.get("phase", "")), "expires_at_action": int(state.get("expires_at_action", 0)), "outcome_proposal": str(state.get("outcome_proposal", "")), "step_index": int(state.get("step_index", 0)), "step_count": (state.get("verbs", []) as Array).size(), "authoritative": false, "authority_gap": "host_commitment_not_verifiable_in_model", "requires": ["host_job_record", "host_game_or_world_evidence"]}
 
 
 static func _service(id: String, object_id: String, state: String, operator_id: String, occupied: bool) -> Dictionary:

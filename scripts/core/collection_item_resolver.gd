@@ -1,8 +1,7 @@
 class_name CollectionItemResolver
 extends RefCounted
 
-# Loads collection/item definitions and resolves their effects, presentation,
-# and validation through one cached, read-only catalog boundary.
+# Resolves authored collection definitions and physical item effects.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -54,7 +53,6 @@ const KNOWN_EFFECT_KEYS := [
 ]
 const DEFINITION_CACHE_MAX_ENTRIES := 2
 
-static var _definition_parse_count := 0
 
 var _definitions_ready := false
 var _root: Dictionary = {}
@@ -75,7 +73,6 @@ func load_definitions() -> void:
 
 
 func _load_definition_bundle(_path: String) -> Dictionary:
-	_definition_parse_count += 1
 	_definitions_ready = true
 	_root = {}
 	_collections = []
@@ -127,15 +124,6 @@ func _apply_definition_bundle(value: Variant) -> void:
 		_validation_errors.append(str(error_value))
 
 
-static func debug_clear_definition_cache() -> void:
-	StaticDataCacheScript.erase(COLLECTIONS_PATH)
-	_definition_parse_count = 0
-
-
-static func debug_definition_parse_count() -> int:
-	return _definition_parse_count
-
-
 func validate_definitions() -> Array[String]:
 	_ensure_loaded()
 	var errors: Array[String] = []
@@ -155,11 +143,6 @@ func item_definitions() -> Array:
 	for itemdef_id in _items_by_itemdef_id.keys():
 		items.append(JsonCoerceScript._copy_dict(_items_by_itemdef_id[itemdef_id]))
 	return items
-
-
-func special_item_definitions() -> Array:
-	_ensure_loaded()
-	return _special_items.duplicate(true)
 
 
 static func keepsake_itemdef_id(item_id: String) -> int:
@@ -316,24 +299,6 @@ func roll_instance(itemdef_id: int, rng_seed: String) -> Dictionary:
 		"resonance": _unit_float(seed, "resonance"),
 		"usage": clampf(0.82 + (_unit_float(seed, "usage") * 0.18), 0.0, 1.0),
 	})
-
-
-func apply_usage_decay(instance: Dictionary, rng_seed: String) -> Dictionary:
-	_ensure_loaded()
-	var next := normalize_instance_for_definition(instance)
-	var itemdef_id := int(next.get("itemdef_id", -1))
-	var definition := item_definition(itemdef_id)
-	if definition.is_empty():
-		return next
-	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) != ITEM_CLASS_COLLECTION:
-		return next
-	var usage_binding := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("float_bindings", {})).get("usage", {}))
-	var decay_min := maxf(0.0, float(usage_binding.get("decay_min", 0.02)))
-	var decay_max := maxf(decay_min, float(usage_binding.get("decay_max", decay_min)))
-	var decay := lerpf(decay_min, decay_max, _unit_float("%s|%d" % [rng_seed, itemdef_id], "usage_decay"))
-	var current_usage := clampf(float(next.get("usage", 0.0)), 0.0, 1.0)
-	next["usage"] = 0.0 if current_usage <= decay else clampf(current_usage - decay, 0.0, 1.0)
-	return next
 
 
 func resolved_effect(definition: Dictionary, instance: Dictionary) -> Dictionary:

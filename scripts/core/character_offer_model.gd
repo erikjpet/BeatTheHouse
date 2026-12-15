@@ -207,19 +207,6 @@ static func snapshot_flags(flags: Dictionary) -> Dictionary:
 	return result
 
 
-static func view_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> Dictionary:
-	if not _can_view(run_state, library):
-		return {}
-	synchronize(run_state)
-	_select_for_host(run_state, library, host, offer_eligibility)
-	for offer in _definitions_readonly():
-		if str(host.get("manifest_object_id", "")) in _host_ids(offer, run_state.current_environment):
-			var result := view(run_state, library, str(offer.get("id", "")))
-			if not result.is_empty():
-				return result
-	return {}
-
-
 static func _can_view(run_state: RunState, library: ContentLibrary) -> bool:
 	return run_state != null and library != null and not run_state.is_terminal() and not run_state.is_tutorial_run() \
 			and not bool(run_state.current_environment.get("environment_test", false))

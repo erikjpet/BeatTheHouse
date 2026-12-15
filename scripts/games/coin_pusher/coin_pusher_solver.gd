@@ -1,8 +1,7 @@
 class_name CoinPusherSolver
 extends RefCounted
 
-# Deterministic fixed-point body solver for Coin Pusher platforms, contacts,
-# support transfer, sleeping, terminal tray/gutter events, and compact snapshots.
+# Simulates fixed-point platforms, contacts, and cabinet bodies.
 
 const SCHEMA := "coin_pusher_machine_v3"
 const VERSION := 3
@@ -34,9 +33,7 @@ const SOLVER_PASSES := 6
 const SLOP := 60
 const BETA := 600
 const RESTITUTION_BODY := 100
-## A steel coin against a fixed cabinet pin needs a visible first rebound. The
-## old 0.25 response lost enough normal speed to remain inside the discrete
-## contact band and read as a slide.
+## The first rebound must leave the discrete contact band instead of sliding along the pin.
 const RESTITUTION_PEG := 520
 const PEG_CONTACT_HYSTERESIS := 320
 const PEG_IMPACT_EVENT_SPEED := 3600
@@ -44,8 +41,7 @@ const PEG_CROWN_ESCAPE_ACCEL := 450
 const MU_BODY := 500
 const MU_DECK := 700
 const MU_PLATFORM := 800
-## Calibrated for a ~0.6 s unobstructed insert-board fall. The previous 560
-## value took roughly a second before peg contacts and read as slow/floaty.
+## An unobstructed insert-board fall should take about 0.6 seconds.
 const GRAVITY := 1800
 const AIR_DRAG_NUM := 61
 const AIR_DRAG_DEN := 64

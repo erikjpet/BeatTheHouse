@@ -9,14 +9,14 @@ extends "res://scripts/games/video_poker_room_source.gd"
 #
 # REAL-MACHINE QUALITIES MODELED:
 #   - Coin betting 1-5 with the max-coin Royal Flush bonus (250-for-1 at 1-4 coins,
-#     800-for-1 / 4000 credits at 5 coins) -- the defining video poker mechanic.
+# 800-for-1 / 4000 credits at 5 coins) -- the defining video poker mechanic.
 #   - Three owner-locked cabinets, each with its authentic paytable and hand count:
 #       * Jacks or Better (9/6), 1 hand
 #       * Double Deuces (Deuces Wild), 2 hands
 #       * Triple Double Bonus (Double Double Bonus), 3 hands
 #   - A focused current-bet paytable, CREDITS / BET / WIN meters, large active
-#     hand presentation, multi-hand result lanes, and BET / DEAL / DRAW /
-#     DOUBLE-UP button states.
+# hand presentation, multi-hand result lanes, and BET / DEAL / DRAW /
+# DOUBLE-UP button states.
 #   - Fixed bet ladder of 2 / 5 / 10 / 15 / 20 credits, with the top-bet Royal jackpot
 #     (250-for-1 below the max bet, 800-for-1 at the max bet).
 #   - Double-Up (double-or-nothing) gamble after any win.
@@ -136,97 +136,6 @@ func sealed_action_authority_contract() -> Dictionary:
 	}
 
 
-func video_poker_ritual_contract() -> Dictionary:
-	# Consumer declaration only. Cards, evaluation, paytable units, detection,
-	# and RNG stay exclusively in this game's existing authority.
-	var action_ids := ["video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_mark", "video_poker_palm", "video_poker_double", "video_poker_double_pick", "video_poker_collect"]
-	var declarations: Array = []
-	for action_id in action_ids:
-		var parameters := {"index": "int"} if action_id in ["video_poker_hold", "video_poker_palm", "video_poker_double_pick"] else {}
-		declarations.append({"action_id": action_id, "handler_id": "video_poker_authority", "parameters": parameters})
-	return {
-		"contract": VIDEO_POKER_RITUAL_CONTRACT,
-		"ritual_id": VIDEO_POKER_RITUAL_ID,
-		"initial_phase": "bankroll",
-		"ritual_phases": [
-			_video_poker_ritual_phase("bankroll", ["video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_deal"], "commitment"),
-			_video_poker_ritual_phase("commitment", ["video_poker_deal"], "initial_deal"),
-			_video_poker_ritual_phase("initial_deal", [], "hold_selection"),
-			_video_poker_ritual_phase("hold_selection", ["video_poker_hold", "video_poker_mark", "video_poker_palm", "video_poker_draw"], "draw"),
-			_video_poker_ritual_phase("draw", ["video_poker_draw"], "result_read"),
-			{"id": "result_read", "entry_conditions": [], "permitted_actions": ["video_poker_double", "video_poker_collect"], "entry_operations": [], "transitions": [
-				{"id": "result_to_double", "condition": {"kind": "public_state_equals", "key": "double_up_offered", "value": true}, "next_phase": "double_up", "operations": []},
-				{"id": "result_to_payout", "condition": {"kind": "public_state_equals", "key": "double_up_offered", "value": false}, "next_phase": "payout", "operations": []},
-			], "terminal": false},
-			_video_poker_ritual_phase("double_up", ["video_poker_double_pick"], "payout"),
-			_video_poker_ritual_phase("payout", ["video_poker_collect"], "bankroll"),
-		],
-		"action_declarations": declarations,
-		"staged_commitment": {
-			"pending_collection": "pending_items", "working_collection": "working_items", "resolution_collection": "item_resolutions", "funds_authority": "video_poker_game_rules",
-			"actions": [{"id": "video_poker_bet_one", "effect": "add_or_increment_one"}, {"id": "video_poker_bet_down", "effect": "remove_one_pending_item"}, {"id": "video_poker_bet_max", "effect": "correct_one_pending_amount"}, {"id": "video_poker_deal", "effect": "authorize_pending_set"}],
-			"readable_totals": ["available_funds", "pending_total", "at_risk_total", "returned_stake", "payout", "net_change"],
-		},
-		"pointer_verbs": [
-			_video_poker_pointer("video_poker_deal_press", "hold", "video_poker_deal", "button_deck"),
-			_video_poker_pointer("video_poker_card_hold", "place", "video_poker_hold", "card_regions"),
-			_video_poker_pointer("video_poker_draw_press", "hold", "video_poker_draw", "button_deck"),
-		],
-		"actors": [
-			{"id": "attendant_primary", "role": "attendant", "anchor": "attendant_station", "poses": ["absent", "approaching", "servicing"], "behavior_states": ["idle", "security"], "initial_pose": "absent", "initial_behavior": "idle", "fact_reactions": []},
-			{"id": "neighbour_seats", "role": "neighbours", "anchor": "seat_rail", "poses": ["seated", "turning"], "behavior_states": ["idle", "playing", "reacting"], "initial_pose": "seated", "initial_behavior": "idle", "fact_reactions": []},
-		],
-		"scene_objects": [
-			_video_poker_ritual_object("cabinet_body", "cabinet", ["attract", "idle", "play", "lockup"], ["passive"]),
-			_video_poker_ritual_object("cabinet_playfield", "playfield", ["deal", "holds", "draw", "result"], ["read_only"]),
-			_video_poker_ritual_object("cabinet_paytable", "paytable", ["idle", "highlighted"], ["read_only"]),
-			_video_poker_ritual_object("cabinet_credit_meter", "credit_meter", ["ready", "committed", "paying"], ["read_only"]),
-			_video_poker_ritual_object("cabinet_tower_light", "tower_light", ["off", "service", "security"], ["passive"]),
-			_video_poker_ritual_object("cabinet_money_path", "money_path", ["idle", "accepting", "paying"], ["enabled", "locked"]),
-			_video_poker_ritual_object("card_0_to_4", "card_regions", ["dealt", "held", "replaced", "final"], ["selectable", "locked"]),
-		],
-		"energy": {"initial_tier": "quiet", "tiers": [
-			{"id": "quiet", "actor_operations": [{"target": "neighbour_seats", "behavior": "idle"}], "object_operations": [{"target": "cabinet_body", "state": "idle"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "engaged", "actor_operations": [{"target": "neighbour_seats", "behavior": "playing"}], "object_operations": [{"target": "cabinet_playfield", "state": "holds"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "big_win", "actor_operations": [{"target": "neighbour_seats", "behavior": "reacting"}], "object_operations": [{"target": "cabinet_tower_light", "state": "service"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "lockup", "actor_operations": [{"target": "attendant_primary", "behavior": "security"}], "object_operations": [{"target": "cabinet_tower_light", "state": "security"}], "interaction_operations": [{"target": "button_deck", "state": "locked"}], "audio_cues": []},
-		]},
-		"game_facts": [
-			{"fact_type": "video_poker.initial_deal_completed", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"card_count": "int"}},
-			{"fact_type": "video_poker.holds_changed", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"held_indices": "int_array"}},
-			{"fact_type": "video_poker.result_completed", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"pay_label": "string", "bankroll_payout": "int", "drawn_indices": "int_array"}},
-		],
-		"ritual_persistence": {
-			"authoritative_serialized": ["machine_state", "wager", "holds", "result", "result_receipts"],
-			"derived_projection": ["actors", "scene_objects", "energy", "hit_regions", "paytable_highlight"],
-			"transient_presentation": ["pointer_path", "card_flip", "draw_cascade", "hover"],
-			"one_shot_receipted": ["deal_audio", "draw_audio", "win_audio", "room_reaction"],
-			"save_boundaries": ["bankroll", "commitment", "initial_deal", "hold_selection", "draw", "result_read", "double_up", "payout"],
-			"restore_policy": "restore_legal_phase_without_replay",
-		},
-		"handler_registry": [{
-			"handler_id": "video_poker_authority", "version": 1, "accepted_actions": action_ids, "accepted_operations": [], "inputs": {"phase_id": "string"}, "outputs": {"public_projection": "qualified_id"},
-			"authority": "sealed_host_video_poker_game_rules", "persisted_state": ["machine_state", "result_receipts"], "transient_state": ["pointer_path", "card_flip", "draw_cascade"],
-			"rng": {"owner": "video_poker_game_rules", "stream": "existing_action_stream", "consumption": "accepted_authoritative_action_only"},
-			"emitted_facts": ["video_poker.initial_deal_completed", "video_poker.holds_changed", "video_poker.result_completed"], "rejection": "side_effect_free",
-		}],
-		"declared_targets": {"anchors": ["cabinet", "attendant_station", "seat_rail", "playfield", "paytable", "credit_meter", "tower_light", "money_path"], "regions": ["button_deck", "card_regions"], "sealed_host_targets": []},
-	}
-
-
-func _video_poker_ritual_phase(phase_id: String, permitted_actions: Array, next_phase: String) -> Dictionary:
-	return {"id": phase_id, "entry_conditions": [], "permitted_actions": permitted_actions, "entry_operations": [], "transitions": [{"id": "%s_to_%s" % [phase_id, next_phase], "condition": {"kind": "public_state_equals", "key": "phase_complete", "value": true}, "next_phase": next_phase, "operations": []}], "terminal": false}
-
-
-func _video_poker_pointer(pointer_id: String, verb: String, action_id: String, region: String) -> Dictionary:
-	return {"id": pointer_id, "verb": verb, "source_region": region, "target_regions": [region], "bounds": {"space": "design", "min_distance": 0, "max_distance": 220}, "phases": ["bankroll", "hold_selection", "draw"], "accepted_action": action_id, "rejection": "restore_focus", "rejection_effects": [], "equivalents": {"keyboard": {"action_id": action_id, "target_selection": "focus"}, "controller": {"action_id": action_id, "target_selection": "focus"}, "reduced_motion": {"action_id": action_id, "target_selection": "focus", "staging": "short"}}}
-
-
-func _video_poker_ritual_object(object_id: String, anchor: String, appearances: Array, functions: Array) -> Dictionary:
-	return {"id": object_id, "anchor": anchor, "bounds": {"space": "design", "x": 80, "y": 50, "w": 740, "h": 330}, "z_layer": 10, "visual_states": appearances, "functional_states": functions, "initial_visual_state": str(appearances[0]), "initial_functional_state": str(functions[0]), "hit_regions": [], "text_safety_regions": []}
-
-
-# Creates the entry message for the cabinet.
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_strategy_hint_job.clear()
 	_ritual_host_run_state = run_state
@@ -1910,7 +1819,6 @@ func _wager_for(state: Dictionary, ui: Dictionary) -> int:
 	return maxi(1, coin_count * coin_value * _hand_count(state))
 
 
-# --- Deck and deal -----------------------------------------------------------
 
 func _deal_deck(run_state: RunState, state: Dictionary) -> Array:
 	var hands := int(state.get("hands_played", 0))
@@ -2008,7 +1916,6 @@ func _hand_contains(hand: Array, rank: int, suit: int, except_index: int) -> boo
 	return false
 
 
-# --- Evaluation --------------------------------------------------------------
 
 # Evaluates five cards into a base hand descriptor. Non-wild variants use the
 # natural evaluator (includes pairs); wild variants use the wild evaluator.
@@ -2168,7 +2075,6 @@ func _wild_kings_or_better(nat_counts: Dictionary, nat_ranks: Array, wilds: int)
 	return false
 
 
-# --- Paytable mapping --------------------------------------------------------
 
 # Maps a hand descriptor to the paying row of the active variant (or a no-pay row).
 func _pay_for(descriptor: Dictionary, variant: Dictionary) -> Dictionary:
@@ -2301,7 +2207,6 @@ func _variant_id_of(variant: Dictionary) -> String:
 	return variant_id if VARIANTS.has(variant_id) else "jacks_or_better"
 
 
-# --- Rank / count helpers ----------------------------------------------------
 
 func _rank_counts(ranks: Array) -> Dictionary:
 	var counts: Dictionary = {}
@@ -2406,7 +2311,6 @@ func _natural_scoring_indices(ranks: Array, base: String, rank_counts: Dictionar
 	return indices
 
 
-# --- Strategy / holds --------------------------------------------------------
 
 # Fred's hat uses the active cabinet's real paytable to compare every possible
 # hold. One- and two-card draws are exhaustive; larger draws use a deterministic
@@ -3118,7 +3022,6 @@ func _hold_summary(holds: Array) -> String:
 	return ", ".join(labels)
 
 
-# --- Double-up ---------------------------------------------------------------
 
 func _pending_double_credits(last_result: Dictionary) -> int:
 	return maxi(0, int(last_result.get("double_credits", 0)))
@@ -3201,7 +3104,6 @@ func _double_up_message(outcome: String, pick_rank: int, dealer_rank: int, bankr
 			return "Double up: your %s loses to the %s. Bankroll %+d." % [pick_word, dealer_word, bankroll_delta]
 
 
-# --- Copy / message helpers --------------------------------------------------
 
 func _hand_blurb(descriptor: Dictionary, pay_row: Dictionary, variant: Dictionary) -> String:
 	var key := str(pay_row.get("key", ""))
@@ -3370,7 +3272,6 @@ func _cheat_action_def() -> Dictionary:
 	return {}
 
 
-# --- Surface command helpers -------------------------------------------------
 
 func _bet_command(ui_state: Dictionary, set_stake: int, message: String) -> Dictionary:
 	var wager_ui_state := ui_state.duplicate(false)
@@ -3477,9 +3378,7 @@ func _build_result(action_id: String, action_kind: String, stake: int, bankroll_
 	})
 
 
-# --- Drawing -----------------------------------------------------------------
 
-# --- Value helpers -----------------------------------------------------------
 
 func _index_array(value: Variant) -> Array:
 	var result: Array = []

@@ -333,30 +333,6 @@ static func normalize_encounter_proposal(value: Variant) -> Dictionary:
 	return normalized
 
 
-static func encounter_action_proposal(state_value: Variant, action: String) -> Dictionary:
-	var state := normalize_encounter_proposal(state_value)
-	var clean_action := action.strip_edges().to_lower()
-	if state.is_empty() or clean_action not in ["observe_officers", "use_intel", "choose_exit", "comply"]: return {}
-	var intel := _dictionary(state.get("intel_projection", {}))
-	if clean_action == "use_intel" and not bool(intel.get("available", false)): return {}
-	var result := {
-		"action": clean_action,
-		"current_phase": "arrival_proposal",
-		"next_phase_proposal": "route_choice_proposal" if clean_action in ["observe_officers", "use_intel"] else "host_resolution_required",
-		"authoritative": false,
-		"can_mutate": false,
-		"authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-	if clean_action == "use_intel":
-		var exits := JsonCoerceScript._string_array(state.get("exit_node_ids", []))
-		var heading := str(intel.get("heading_node_id", ""))
-		for exit_id in exits:
-			if exit_id != heading:
-				result["recommended_exit_id"] = exit_id
-				break
-	return result
-
-
 static func encounter_public_state(state_value: Variant) -> Dictionary:
 	var state := normalize_encounter_proposal(state_value)
 	if state.is_empty(): return {}
@@ -381,16 +357,6 @@ static func aftermath_proposal(state_value: Variant, outcome: String, cost_kind:
 		"cargo_consequence": "host_may_confiscate_delivery" if clean_cost == "contraband" and bool(cargo.get("active", false)) else "none",
 		"officer_presence": "departing", "wake_expected": true,
 		"authoritative": false, "can_mutate": false, "authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-
-
-func swept_window_aftermath(node_id: String) -> Dictionary:
-	var window := swept_window(node_id)
-	if window.is_empty(): return {}
-	return {
-		"node_id": str(window.get("node_id", "")), "phase": "swept_window", "officer_presence": "departed", "remaining_actions": int(window.get("remaining_actions", 0)),
-		"security_strictness_band_delta": int(window.get("security_strictness_band_delta", 0)), "cheat_window_open": bool(window.get("cheat_window_open", false)),
-		"pusher_alarm_tolerance_band_delta": int(window.get("pusher_alarm_tolerance_band_delta", 0)), "visible_cues": ["fresh_tire_tracks", "street_reopening"],
 	}
 
 

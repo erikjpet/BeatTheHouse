@@ -68,14 +68,6 @@ static func for_object_overlay(badges: Array) -> Array:
 	return result
 
 
-static func class_badge_map(kind: String) -> Dictionary:
-	var classes := _class_badges()
-	var value: Variant = classes.get(kind.strip_edges().to_lower(), {})
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	return (value as Dictionary).duplicate(true)
-
-
 static func legend_entries() -> Array:
 	var result: Array = []
 	for glyph_id_value in glyph_ids():

@@ -263,29 +263,6 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	return step_result
 
 
-func preview(machine: Dictionary, stake: int, definition: Dictionary, rng: RngStream, inputs: Array) -> int:
-	var active := open(machine, _mode_for_machine(machine), stake, rng, {
-		"cap": _session_cap(stake, _mode_for_machine(machine), 1.0),
-		"ball_budget": _ball_budget_for_mode(_mode_for_machine(machine), stake),
-	})
-	active["headless"] = true
-	machine["active_bonus"] = active
-	var guard := 0
-	while bool(active.get("active", false)) and guard < 24:
-		var action_id := "slot_bonus_launch"
-		if guard < inputs.size():
-			action_id = str(inputs[guard])
-		var result: Dictionary = step(machine, action_id, rng, definition, {})
-		active = _dict(result.get("active_bonus", machine.get("active_bonus", {})))
-		machine["active_bonus"] = active
-		guard += 1
-	var forecast := maxi(
-		int(active.get("feature_score", 0)),
-		int(active.get("awarded", active.get("feature_total", 0)))
-	)
-	return forecast + _input_bonus(inputs, stake, str(active.get("mode", "")))
-
-
 static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dictionary:
 	var result := active.duplicate(false)
 	var runtime: RuntimeSession = _runtime_for_static(result)
@@ -1070,16 +1047,6 @@ func _reference_policy_cap(active: Dictionary) -> int:
 	return maxi(1, int(active.get("session_cap", stake)))
 
 
-func _mode_for_machine(machine: Dictionary) -> String:
-	match str(machine.get("format_id", "classic_3_reel")):
-		"line_5x3":
-			return "lane_multiball"
-		"video_feature":
-			return "video_feature"
-		_:
-			return "em_bumper_drop"
-
-
 static func _board_id_for_mode(mode: String) -> String:
 	if mode == "lane_multiball":
 		return "lock_cascade"
@@ -1103,21 +1070,6 @@ func _session_cap(stake: int, mode: String, feature_scale: float) -> int:
 	elif mode == "video_feature":
 		multiplier = 30.0
 	return maxi(1, int(round(float(stake) * multiplier * maxf(0.35, feature_scale))))
-
-
-func _input_bonus(inputs: Array, stake: int, mode: String) -> int:
-	var score := 0
-	for input_value in inputs:
-		var action := str(input_value)
-		if action == "slot_bonus_left":
-			score += 1
-		elif action == "slot_bonus_right":
-			score += 3
-		elif action == "slot_bonus_launch":
-			score += 2
-	if mode == "video_feature":
-		score *= 20
-	return maxi(0, score * maxi(1, stake) / 2)
 
 
 static func _launch_meter_power(active: Dictionary, time_msec: int, target_power: int) -> int:

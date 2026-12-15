@@ -4,9 +4,7 @@ extends RefCounted
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# One deterministic generated location regardless of venue type. It combines
-# archetype content, games/services/items/events, layered scenarios, semantic
-# inventory, object manifests, and sealed placement bindings for persistence.
+# Builds and serializes one generated venue.
 
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
@@ -113,7 +111,6 @@ var layer_ambient_index: int = 0
 var layer_ambient_line: String = ""
 
 
-# Builds one environment from an archetype and content library.
 static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary = null, challenge_config: Dictionary = {}, selected_scenario: Dictionary = {}) -> EnvironmentInstance:
 	return from_archetype_in_steps.call(archetype, p_depth, rng, library, challenge_config, selected_scenario)
 
@@ -401,7 +398,6 @@ static func from_dict(data: Dictionary) -> EnvironmentInstance:
 	return environment
 
 
-# Converts the environment to saveable data.
 func to_dict() -> Dictionary:
 	var result := {
 		"id": id,
@@ -1015,7 +1011,6 @@ static func _generated_jazz_motif(rng: RngStream) -> Array:
 	return motif
 
 
-# Returns the presentation manifest key for this environment.
 static func _art_key(archetype: Dictionary) -> String:
 	var visual := JsonCoerceScript._copy_dict(archetype.get("visual_context", {}))
 	var key := str(archetype.get("art_key", visual.get("art_key", "")))
@@ -1036,7 +1031,6 @@ static func _generated_layout_variant(archetype: Dictionary, _rng: RngStream) ->
 	return JsonCoerceScript._copy_dict(archetype.get("layout", {}))
 
 
-# Removes presentation-only paths from generated environment state.
 static func _strip_presentation_paths(visual: Dictionary, p_art_key: String) -> Dictionary:
 	visual.erase("asset_path")
 	visual.erase("scene_asset_path")
@@ -1044,7 +1038,6 @@ static func _strip_presentation_paths(visual: Dictionary, p_art_key: String) -> 
 	return visual
 
 
-# Builds priced item offers from the archetype item pool.
 static func _build_offers(archetype: Dictionary, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary = {}) -> Array:
 	if library == null:
 		return []
@@ -1678,7 +1671,6 @@ static func _home_storage_should_exist(environment_data: Dictionary) -> bool:
 		and not bool(environment_data.get("home_lost", false))
 
 
-# Returns whether this environment should expose a merchant prop.
 static func _shopkeeper_should_exist(environment_data: Dictionary) -> bool:
 	if _object_fixture_declared(environment_data, "shopkeeper:merchant"):
 		return true

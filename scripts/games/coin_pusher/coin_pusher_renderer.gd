@@ -3,8 +3,7 @@ extends RefCounted
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Prepares and draws player-safe Coin Pusher cabinet projections, splitting
-# retained static/hardware layers from bounded live platform and body batches.
+# Draws public cabinet projections through retained and live layers.
 
 const CoinPusherSolverAPIScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
 const DESIGN_SIZE := Vector2(900, 430)
@@ -33,9 +32,7 @@ const STATIC_CACHE_LAYER_SHELL := 0
 const STATIC_CACHE_LAYER_PLAYFIELD_PRE := 1
 const STATIC_CACHE_LAYER_PLAYFIELD_POST := 2
 const STATIC_CACHE_LAYER_BACKGLASS := 3
-# Match the pre-expansion 17x12 coin artwork exactly. The 68 px atlas belonged
-# to the temporary 31 px radius; retaining it with a 17 px ellipse compressed
-# the textured quad horizontally and made flat coins read as upright circles.
+# The player coin uses the 17-by-12 artwork. The larger atlas belongs to the retired projection.
 const ATLAS_FRAME_SIZE := Vector2i(40, 32)
 const ROTATION_VARIANTS := [-0.12, -0.04, 0.04, 0.12]
 const AIRBORNE_SHADOW_OFFSET := Vector2(12, 10)

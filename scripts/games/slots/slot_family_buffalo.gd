@@ -595,17 +595,6 @@ func _grand_prize_bucket(machine: Dictionary, bet_id: String) -> Dictionary:
 	return JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
 
 
-func hold_award_for_lock_count(stake: int, lock_count: int, max_cells: int, bet_id: String = "bet_10", grand_prize: int = -1) -> int:
-	var safe_count := clampi(lock_count, 0, maxi(1, max_cells))
-	var base := stake * safe_count
-	var coin_bonus := stake * int(floor(float(safe_count) / 4.0))
-	var multiplier := 1 + int(floor(float(safe_count) / 12.0))
-	var total := (base + coin_bonus) * multiplier
-	if safe_count >= max_cells:
-		total += _full_screen_jackpot_award(bet_id, stake, grand_prize)
-	return maxi(0, total)
-
-
 func _free_games_feature(machine: Dictionary, stake: int, feature_scale: float, scatter_count: int, step_bonus: int) -> Dictionary:
 	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
 	var grand_prize := current_grand_prize(machine, stake, bet_id)

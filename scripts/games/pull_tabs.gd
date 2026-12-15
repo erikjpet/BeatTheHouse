@@ -59,7 +59,6 @@ var _pull_tab_glimmer_target: Dictionary = {}
 var _pull_tab_glimmer_target_machine_fingerprint := ""
 
 
-# Creates the entry message from the deal machine already generated with the room.
 func gameplay_model() -> String:
 	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
 

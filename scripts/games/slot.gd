@@ -79,92 +79,6 @@ func sealed_action_authority_contract() -> Dictionary:
 	}
 
 
-func slot_machine_ritual_contract() -> Dictionary:
-	# Slot-owned declaration only: resolver authority and RNG remain in the
-	# shipped machine state/resolver. Shared runtime use is limited to canonical
-	# sealed-proposal fingerprints; it does not execute Slot phases or math.
-	var action_ids := ["slot_handpay_acknowledge", "slot_bet", "spin", "nudge", "slot_auto_toggle", "launch", "left", "right", "soft", "hard", "power_down", "power_up", "tilt"]
-	var declarations: Array = []
-	for action_id in action_ids:
-		declarations.append({"action_id": action_id, "handler_id": "slot_machine_authority", "parameters": {}})
-	return {
-		"contract": SLOT_RITUAL_CONTRACT,
-		"ritual_id": SLOT_RITUAL_ID,
-		"initial_phase": "bankroll",
-		"ritual_phases": [
-			_slot_ritual_phase("bankroll", ["slot_bet", "spin", "slot_auto_toggle"], "commitment"),
-			_slot_ritual_phase("commitment", ["spin"], "activation"),
-			_slot_ritual_phase("activation", [], "outcome_staging"),
-			{"id": "outcome_staging", "entry_conditions": [], "permitted_actions": ["nudge"], "entry_operations": [], "transitions": [
-				{"id": "outcome_to_feature", "condition": {"kind": "public_state_equals", "key": "feature_active", "value": true}, "next_phase": "feature", "operations": []},
-				{"id": "outcome_to_payout", "condition": {"kind": "public_state_equals", "key": "feature_active", "value": false}, "next_phase": "payout_or_handpay", "operations": []},
-			], "terminal": false},
-			_slot_ritual_phase("feature", ["launch", "left", "right", "soft", "hard", "power_down", "power_up", "tilt"], "payout_or_handpay"),
-			_slot_ritual_phase("payout_or_handpay", ["slot_handpay_acknowledge"], "bankroll"),
-		],
-		"action_declarations": declarations,
-		"staged_commitment": {
-			"pending_collection": "pending_items", "working_collection": "working_items", "resolution_collection": "item_resolutions", "funds_authority": "slot_game_rules",
-			"actions": [{"id": "slot_bet", "effect": "correct_one_pending_amount"}, {"id": "spin", "effect": "authorize_pending_set"}],
-			"readable_totals": ["available_funds", "pending_total", "at_risk_total", "returned_stake", "payout", "net_change"],
-		},
-		"pointer_verbs": [
-			_slot_ritual_pointer("slot_button_press", "hold", "spin", "button_deck"),
-			_slot_ritual_pointer("slot_handle_pull", "drag", "spin", "handle_lane"),
-		],
-		"actors": [
-			{"id": "attendant_primary", "role": "attendant", "anchor": "attendant_station", "poses": ["absent", "approaching", "servicing"], "behavior_states": ["idle", "handpay", "security"], "initial_pose": "absent", "initial_behavior": "idle", "fact_reactions": []},
-			{"id": "neighbour_seats", "role": "neighbours", "anchor": "seat_rail", "poses": ["seated", "turning"], "behavior_states": ["idle", "playing", "reacting"], "initial_pose": "seated", "initial_behavior": "idle", "fact_reactions": []},
-		],
-		"scene_objects": [
-			_slot_ritual_object("cabinet_body", "cabinet", ["attract", "idle", "play", "feature", "lockup"], ["passive"]),
-			_slot_ritual_object("cabinet_reels", "reel_window", ["idle", "spinning", "stopped", "feature"], ["read_only"]),
-			_slot_ritual_object("cabinet_button_deck", "button_deck", ["ready", "pressed", "locked"], ["enabled", "locked"]),
-			_slot_ritual_object("cabinet_credit_meter", "credit_meter", ["ready", "committed", "paying"], ["read_only"]),
-			_slot_ritual_object("cabinet_tower_light", "tower_light", ["off", "service", "feature", "handpay", "security"], ["passive"]),
-			_slot_ritual_object("cabinet_money_path", "money_path", ["idle", "accepting", "paying"], ["enabled", "locked"]),
-		],
-		"energy": {"initial_tier": "quiet", "tiers": [
-			{"id": "quiet", "actor_operations": [{"target": "neighbour_seats", "behavior": "idle"}], "object_operations": [{"target": "cabinet_body", "state": "idle"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "engaged", "actor_operations": [{"target": "neighbour_seats", "behavior": "playing"}], "object_operations": [{"target": "cabinet_button_deck", "state": "pressed"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "feature", "actor_operations": [{"target": "neighbour_seats", "behavior": "reacting"}], "object_operations": [{"target": "cabinet_tower_light", "state": "feature"}], "interaction_operations": [], "audio_cues": []},
-			{"id": "lockup", "actor_operations": [{"target": "attendant_primary", "behavior": "handpay"}], "object_operations": [{"target": "cabinet_tower_light", "state": "handpay"}], "interaction_operations": [{"target": "button_deck", "state": "locked"}], "audio_cues": []},
-		]},
-		"game_facts": [
-			{"fact_type": "machine.commitment_accepted", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"bankroll_at_risk": "int"}},
-			{"fact_type": "machine.result_completed", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"coin_out": "int", "result_class": "string"}},
-			{"fact_type": "machine.handpay_required", "fact_version": 1, "boundary": "action", "visibility": "public", "payload": {"jackpot_result_id": "string"}},
-		],
-		"ritual_persistence": {
-			"authoritative_serialized": ["machine_state", "selected_bet", "host_bankroll", "active_bonus", "result_receipts"],
-			"derived_projection": ["actors", "scene_objects", "energy", "hit_regions"],
-			"transient_presentation": ["pointer_path", "reel_interpolation", "pulse", "hover"],
-			"one_shot_receipted": ["coin_out_audio", "feature_entry", "room_reaction", "handpay_call"],
-			"save_boundaries": ["bankroll", "commitment", "activation", "outcome_staging", "feature", "payout_or_handpay"],
-			"restore_policy": "restore_legal_phase_without_replay",
-		},
-		"handler_registry": [{
-			"handler_id": "slot_machine_authority", "version": 1, "accepted_actions": action_ids, "accepted_operations": [], "inputs": {"phase_id": "string"}, "outputs": {"public_projection": "qualified_id"},
-			"authority": "sealed_host_slot_game_rules", "persisted_state": ["machine_state", "result_receipts"], "transient_state": ["pointer_path", "reel_interpolation"],
-			"rng": {"owner": "slot_game_rules", "stream": "existing_action_stream", "consumption": "accepted_authoritative_action_only"},
-			"emitted_facts": ["machine.commitment_accepted", "machine.result_completed", "machine.handpay_required"], "rejection": "side_effect_free",
-		}],
-		"declared_targets": {"anchors": ["cabinet", "attendant_station", "seat_rail", "reel_window", "credit_meter", "tower_light", "money_path"], "regions": ["button_deck", "handle_lane"], "sealed_host_targets": []},
-	}
-
-
-func _slot_ritual_phase(phase_id: String, permitted_actions: Array, next_phase: String) -> Dictionary:
-	return {"id": phase_id, "entry_conditions": [], "permitted_actions": permitted_actions, "entry_operations": [], "transitions": [{"id": "%s_to_%s" % [phase_id, next_phase], "condition": {"kind": "public_state_equals", "key": "phase_complete", "value": true}, "next_phase": next_phase, "operations": []}], "terminal": false}
-
-
-func _slot_ritual_pointer(pointer_id: String, verb: String, action_id: String, region: String) -> Dictionary:
-	return {"id": pointer_id, "verb": verb, "source_region": region, "target_regions": [region], "bounds": {"space": "design", "min_distance": 0, "max_distance": 220}, "phases": ["bankroll", "commitment"], "accepted_action": action_id, "rejection": "restore_focus", "rejection_effects": [], "equivalents": {"keyboard": {"action_id": action_id, "target_selection": "focus"}, "controller": {"action_id": action_id, "target_selection": "focus"}, "reduced_motion": {"action_id": action_id, "target_selection": "focus", "staging": "short"}}}
-
-
-func _slot_ritual_object(object_id: String, anchor: String, appearances: Array, functions: Array) -> Dictionary:
-	return {"id": object_id, "anchor": anchor, "bounds": {"space": "design", "x": 80, "y": 50, "w": 740, "h": 330}, "z_layer": 10, "visual_states": appearances, "functional_states": functions, "initial_visual_state": str(appearances[0]), "initial_functional_state": str(functions[0]), "hit_regions": [], "text_safety_regions": []}
-
-
 func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	super.setup(p_definition, p_library)
 	resolver = ResolverScript.new()
@@ -447,19 +361,6 @@ func _slot_handpay_result_id(machine: Dictionary) -> String:
 	return "slot_result_%d_%s" % [spin_count, outcome_id]
 
 
-func _slot_handpay_acknowledgement(run_state: RunState, environment: Dictionary, caller_claims: Dictionary = {}, sealed_host_proposal: bool = false) -> Dictionary:
-	# Compatibility seam is deliberately non-authoritative. Neither a cached live
-	# RunState identity nor a caller-authored boolean/capability may mutate Slot.
-	return {
-		"ok": false,
-		"error_code": "unsealed_authority",
-		"caller_claims_ignored": not caller_claims.is_empty(),
-		"live_identity_ignored": run_state != null,
-		"caller_proposal_flag_ignored": sealed_host_proposal,
-		"environment_observed_only": not environment.is_empty(),
-	}
-
-
 func _slot_handpay_acknowledgement_proposal(environment: Dictionary) -> Dictionary:
 	# Pure proposal construction. Only _machine_game_resolve_proposal writes this
 	# candidate into its detached RunState snapshot; Foundation alone can commit it.
@@ -494,12 +395,6 @@ func _slot_handpay_acknowledgement_proposal(environment: Dictionary) -> Dictiona
 	return {"ok": true, "machine": machine, "result": result}
 
 
-func _slot_sealed_handpay_acknowledgement_result(_run_state: RunState, environment: Dictionary) -> Dictionary:
-	# Kept only as a hostile compatibility target: direct invocation never returns
-	# a committable acknowledgement, regardless of live-object identity.
-	return _empty_slot_result("slot_handpay_acknowledge", environment, "The attendant acknowledgement requires the sealed host.")
-
-
 func _saved_checkpoint_presentation_view(machine: Dictionary) -> Dictionary:
 	if not machine.has("slot_animation_resume_elapsed_msec"):
 		return machine
@@ -516,10 +411,7 @@ func _saved_checkpoint_presentation_view(machine: Dictionary) -> Dictionary:
 
 
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
-	# Realtime slot presentation used to rebuild the entire machine snapshot,
-	# including reel strips, grids, audio cues, and bonus history, every frame.
-	# Machine mutations still rebuild canonically at action boundaries; frames in
-	# between only need the time-dependent presentation fields below.
+	# Reuse the immutable machine definition while the reels animate.
 	var machine := _peek_machine(environment)
 	var patch: Dictionary = presentation.realtime_state_patch(machine, run_state, ui_state, current_surface_state, definition)
 	if bool(patch.get("slot_bonus_trigger_revealed", false)):

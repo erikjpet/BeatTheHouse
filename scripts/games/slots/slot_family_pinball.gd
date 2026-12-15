@@ -186,16 +186,6 @@ func shot_table(definition: Dictionary) -> Array:
 	return JsonCoerceScript._dictionary_array(_pinball_config(definition).get("shot_table", []))
 
 
-func feature_mode_for_machine(machine: Dictionary) -> String:
-	return _feature_mode(machine)
-
-
-func preview_feature_award(machine: Dictionary, stake: int, definition: Dictionary, seed_rng: RngStream, inputs: Array) -> int:
-	var feature := FeatureScript.new()
-	return feature.preview(machine, stake, definition, seed_rng, inputs)
-
-
-
 func _feature_ball_budget(machine: Dictionary, stake: int, mode: String, step_bonus: int) -> int:
 	if mode == "em_bumper_drop":
 		return mini(8, _starting_balls(machine, stake) + step_bonus)

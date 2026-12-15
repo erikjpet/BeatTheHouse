@@ -790,11 +790,6 @@ static func _node_binding_quarantine_result(state: Dictionary) -> Dictionary:
 	return {"ok": false, "quarantine_kind": "node_binding", "errors": JsonCoerceScript._copy_array(state.get("errors", [])), "state": state.duplicate(true)}
 
 
-static func flush_sequence_facts(environment: Dictionary, definition: Dictionary, boundary_serial: int) -> Dictionary:
-	var prepared := prepare_sequence_fact_flush(environment, definition, boundary_serial)
-	return _commit_sequence_candidate(environment, prepared["candidate"], prepared["definition"], prepared["result"])
-
-
 # One synchronous, detached preparation. The identity receipt is computed from
 # this invocation's authenticated inputs; it is never read from saved state.
 static func prepare_sequence_fact_flush(environment: Dictionary, definition: Dictionary, boundary_serial: int) -> Dictionary:
@@ -971,14 +966,6 @@ static func _commit_sequence_drain(environment: Dictionary, definition: Dictiona
 	return result
 
 
-static func refresh_sequence_snapshots(environment: Dictionary, definition: Dictionary = {}) -> Dictionary:
-	if _sequence_is_suppressed(environment, definition):
-		_clear_environment_sequence(environment)
-		return {}
-	definition = sequence_definition_for_environment(environment, definition)
-	return _refresh_sequence_snapshots(environment, definition)
-
-
 static func suppress_sequence_definition(definition: Dictionary) -> Dictionary:
 	var result := _without_sequence_overlay(definition)
 	result[SEQUENCE_SUPPRESSION_KEY] = true
@@ -1024,17 +1011,6 @@ static func _clear_environment_sequence(environment: Dictionary) -> void:
 		environment.erase(key)
 	environment.erase(TRUSTED_STATE_REFERENCE_KEY)
 	environment.erase(TRUSTED_LAYOUT_INPUT_DIGEST_KEY)
-
-
-static func _refresh_sequence_snapshots(environment: Dictionary, definition: Dictionary) -> Dictionary:
-	var state := SequenceRuntimeScript.normalize_state(environment.get("scenario_sequence_state", {}), definition)
-	if state.is_empty():
-		return {"ok": false, "errors": ["Scenario snapshot refresh requires normalized state."]}
-	var candidate := environment.duplicate(false)
-	var committed := _commit_sequence_candidate(environment, candidate, definition, {"ok": true, "state": state, "errors": []})
-	if not bool(committed.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(committed.get("errors", []))}
-	return JsonCoerceScript._copy_dict(environment.get("scenario_render_snapshot", {}))
 
 
 static func _commit_sequence_candidate(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary) -> Dictionary:
@@ -1328,10 +1304,6 @@ static func validate_sequence_definition(definition: Dictionary, references: Dic
 			for layout_error_value in JsonCoerceScript._copy_array(prepared.get("errors", [])):
 				errors.append("scenario %s layout: %s" % [scenario_id, str(layout_error_value)])
 	return errors
-
-
-static func sequence_catalog_audit(definitions: Array, expected_count: int, masked_visual_explanations: Dictionary = {}, target_inventories: Dictionary = {}) -> Dictionary:
-	return SequenceSchemaScript.catalog_uniqueness_report(definitions, expected_count, OperationRegistryScript, masked_visual_explanations, target_inventories)
 
 
 # Validates each definition through the full Engine path and consumes the

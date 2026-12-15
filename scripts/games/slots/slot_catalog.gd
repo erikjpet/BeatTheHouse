@@ -1,8 +1,7 @@
 class_name SlotCatalog
 extends RefCounted
 
-# Read-only access to authored slot formats, symbols, skins, math variants,
-# families, bonuses, and machine-definition lookup helpers.
+# Reads authored Slot formats, symbols, skins, and math.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

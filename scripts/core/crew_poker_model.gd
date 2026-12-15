@@ -298,10 +298,6 @@ static func holdem_strength(hole_value: Variant, board_value: Variant) -> int:
 	return clampi(int(round(float(_postflop_hand_profile(hole, board).get("equity", 0.0)) * 100.0)), 1, 100)
 
 
-static func holdem_action(member_id: String, hole: Array, board: Array, street: String, amount_to_call: int, pot: int, can_raise: bool, player_signal: Dictionary, signal_credibility: int, rng: RngStream) -> String:
-	return str(holdem_decision(member_id, hole, board, {"street": street, "amount_to_call": amount_to_call, "pot": pot, "can_raise": can_raise, "player_signal": player_signal, "signal_credibility": signal_credibility}, rng).get("action", "call"))
-
-
 # Exactly five RNG draws are consumed per decision, independent of the chosen path.
 static func holdem_decision(member_id: String, hole_value: Variant, board_value: Variant, context: Dictionary, rng: RngStream, profile_override: Dictionary = {}) -> Dictionary:
 	var profile := policy(member_id)

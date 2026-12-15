@@ -1,8 +1,7 @@
 class_name RouletteGame
 extends GameModule
 
-# Full-simulation roulette module. The outcome is produced by a deterministic
-# wheel/ball physics model, then settled against visible table bets.
+# Resolves seeded roulette outcomes and table bets.
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -3662,8 +3661,7 @@ func _normalized_session(_run_state: RunState, _environment: Dictionary, ui_stat
 	if typeof(session.get("cheats_used", {})) != TYPE_DICTIONARY:
 		session["cheats_used"] = {}
 	var cheats := _copy_dict(session.get("cheats_used", {}))
-	# Wheel reads now reveal persistent table knowledge; legacy one-spin read
-	# markers must not charge Heat on the player's next legal spin.
+	# Wheel observations retain table knowledge. Old one-spin reads still load from saves.
 	cheats.erase(WHEEL_READ_ACTION_ID)
 	cheats.erase("read_wheel_heat")
 	session["cheats_used"] = cheats

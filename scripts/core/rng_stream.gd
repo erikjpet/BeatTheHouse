@@ -10,7 +10,6 @@ var seed_value: int = 1
 var state_value: int = 1
 
 
-# Sets the seed and optional stream state.
 func configure(p_seed: int, p_state: Variant = null) -> void:
 	seed_value = _normalize(p_seed)
 	if p_state == null:
@@ -74,7 +73,6 @@ func shuffled(values: Array) -> Array:
 	return result
 
 
-# Returns the current seed and state.
 func snapshot() -> Dictionary:
 	return {
 		"seed": seed_value,

@@ -337,10 +337,6 @@ static func calculated_signature_hash(definition: Dictionary) -> String:
 	return signature_text(definition).sha256_text()
 
 
-static func signature_similarity(left: Dictionary, right: Dictionary) -> float:
-	return _signature_similarity_from_tokens(_signature_tokens(left), _signature_tokens(right))
-
-
 static func _signature_similarity_from_tokens(left_tokens: Dictionary, right_tokens: Dictionary) -> float:
 	if left_tokens.is_empty() and right_tokens.is_empty():
 		return 1.0

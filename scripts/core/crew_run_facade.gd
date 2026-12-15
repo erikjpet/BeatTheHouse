@@ -1,8 +1,7 @@
 class_name CrewRunFacade
 extends RefCounted
 
-# RunState-bound public API for Crew relationships, jobs, poker observations,
-# coordinated plays, heist planning, and their exactly-once consequences.
+# Owns Crew commands and projections backed by RunState.
 
 const CrewTurnModelScript := preload("res://scripts/core/crew_turn_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")

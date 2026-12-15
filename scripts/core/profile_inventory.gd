@@ -98,9 +98,7 @@ func to_dict() -> Dictionary:
 func from_dict(data: Dictionary) -> void:
 	loaded_schema_version = int(data.get("schema_version", 0))
 	tutorial_field_present = data.has("tutorial_completed")
-	# Copy only genuinely unknown forward-compatible fields. The old path first
-	# deep-copied the complete profile-including every retained run-and then erased
-	# all known fields, so startup paid for history once here and again below.
+	# Copy unknown fields for forward compatibility. Known fields are normalized separately.
 	_unknown_fields = _copy_unknown_fields(data, PROFILE_STORAGE_KEYS)
 	items = []
 	challenge_completions = _normalize_challenge_completions(data.get("challenge_completions", data.get("completed_challenge_flags", {})))
@@ -184,17 +182,6 @@ func add_item(item: Dictionary, quantity: int = 1) -> void:
 	var copy: Dictionary = item.duplicate(true)
 	copy["quantity"] = add_quantity
 	items.append(copy)
-
-
-func has_item(item_id: String) -> bool:
-	return item_quantity(item_id) > 0
-
-
-func item_quantity(item_id: String) -> int:
-	for entry in items:
-		if typeof(entry) == TYPE_DICTIONARY and str((entry as Dictionary).get("id", "")) == item_id:
-			return int((entry as Dictionary).get("quantity", 0))
-	return 0
 
 
 func discover_scratch_ticket_type(type_id: String) -> bool:

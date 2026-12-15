@@ -419,16 +419,6 @@ static func advance_clock(state_value: Variant, current_game_clock_minutes: int)
 	return state
 
 
-static func note_arrival(state_value: Variant, node_id: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty() or str(state.get("status", "")) != "active":
-		return state
-	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))
-	if str(depth.get("origin", "")) == "current":
-		return state
-	return _note_arrival_state(state, node_id)
-
-
 static func _note_arrival_state(state_value: Dictionary, node_id: String) -> Dictionary:
 	var state := state_value.duplicate(true)
 	var clean_node_id := node_id.strip_edges()

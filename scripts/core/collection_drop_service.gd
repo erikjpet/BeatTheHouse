@@ -147,24 +147,6 @@ func commit_terminal_special_outcome(run_state: RunState, meta_collection_servic
 	return result
 
 
-func apply_terminal_special_outcome(run_state: RunState, meta_collection_service: Variant) -> Dictionary:
-	if run_state == null or meta_collection_service == null or not run_state.is_terminal():
-		return {"ok": false, "mutated": false}
-	if not terminal_special_outcome_eligible(run_state):
-		return {"ok": true, "mutated": false}
-	if bool(run_state.narrative_flags.get(SPECIAL_OUTCOME_PROCESSED_FLAG, false)):
-		return {
-			"ok": true, "mutated": false,
-			"card_reward": JsonCoerceScript._copy_dict(run_state.narrative_flags.get(PLAYERS_CARD_REWARD_FLAG, {})),
-			"chips_reward": JsonCoerceScript._copy_dict(run_state.narrative_flags.get(GRAND_CASINO_CHIPS_REWARD_FLAG, {})),
-			"destroyed_cards": JsonCoerceScript._copy_array(run_state.narrative_flags.get(PLAYERS_CARD_DESTROYED_FLAG, [])),
-		}
-	var result: Dictionary = meta_collection_service.stage_terminal_special_outcome(_terminal_special_plan(run_state))
-	if bool(result.get("ok", false)):
-		_acknowledge_terminal_special_outcome(run_state, result)
-	return result
-
-
 func _terminal_special_plan(run_state: RunState) -> Dictionary:
 	var modifiers := run_state.challenge_modifiers()
 	var failed := run_state.run_status == RunState.RUN_STATUS_FAILED
@@ -283,11 +265,6 @@ func ensure_run_end_pending_bags(run_state: RunState, profile_inventory: Variant
 	return run_state.pending_bag_markers()
 
 
-# Callers without a selection may recover a saved claim, never auto-grant the offers.
-func flush_pending_bags(run_state: RunState, meta_collection_service: Variant) -> Dictionary:
-	return flush_selected_pending_bag(run_state, meta_collection_service, "")
-
-
 func flush_selected_pending_bag(run_state: RunState, meta_collection_service: Variant, marker_id: String) -> Dictionary:
 	if run_state == null or meta_collection_service == null:
 		return {"ok": false, "granted": [], "summary_lines": [], "message": "Collection storage is unavailable."}
@@ -388,18 +365,6 @@ func summary_lines_for_markers(markers: Array) -> Array:
 			tier_label = "Tiered"
 		lines.append("%s: %s, %s." % [display_name, collection_name, tier_label])
 	return lines
-
-
-func marker_from_static_bag(bagdef_id: int, source: String, source_id: String, rng_seed: String = "") -> Dictionary:
-	var marker := {
-		"bagdef_id": bagdef_id,
-		"source": source.strip_edges(),
-		"source_id": source_id.strip_edges(),
-		"rng_seed": rng_seed.strip_edges(),
-	}
-	if str(marker.get("rng_seed", "")).is_empty():
-		marker["rng_seed"] = "%s|%s|%d" % [str(marker.get("source", "static")), str(marker.get("source_id", "")), bagdef_id]
-	return _enriched_marker(marker)
 
 
 func _roll_bag_marker(run_state: RunState, source: String, source_id: String, rng: RngStream) -> Dictionary:

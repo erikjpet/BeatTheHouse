@@ -102,10 +102,6 @@ static func _is_environment_test_session(run_state: RunState) -> bool:
 	return bool(flags.get("environment_test_session", false))
 
 
-static func evaluate_and_apply(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
-	return _evaluate_and_apply(run_state, library, false)
-
-
 static func evaluate_terminal_and_apply(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
 	return _evaluate_and_apply(run_state, library, true)
 

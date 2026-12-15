@@ -110,19 +110,6 @@ static func public_context(node_id: String, environment_visit_id: String, night_
 	}
 
 
-# Returns an environment copy with its validated public context attached.
-static func inject_public_context(environment_value: Dictionary, context: Dictionary) -> Dictionary:
-	var errors := _validate_context(context)
-	if not errors.is_empty():
-		return {"ok": false, "environment": environment_value.duplicate(true), "errors": errors}
-	var environment := environment_value.duplicate(true)
-	environment["world_node_id"] = str(context.get("node_id", ""))
-	environment["environment_visit_id"] = str(context.get("environment_visit_id", ""))
-	environment["night_instance_id"] = str(context.get("night_instance_id", ""))
-	environment["context_instance_id"] = str(context.get("context_instance_id", ""))
-	return {"ok": true, "environment": environment, "errors": []}
-
-
 # Prepares the least-authority game context visible to one producer and table.
 static func prepared_game_context(state_value: Dictionary, context: Dictionary, table_id: String, producer_id: String, requested_keys: Array = []) -> Dictionary:
 	var state := normalize_state(state_value)
@@ -209,20 +196,6 @@ static func game_command(producer_id: String, game_id: String, table_id: String,
 		"rng_updates": JsonCoerceScript._dictionary_array(deltas.get("rng_updates", [])),
 		"prepared_request": _dict(deltas.get("prepared_request", {})),
 	}
-
-
-# Adds one prepared request to a command before a travel boundary commits.
-static func pre_travel_hook(command_value: Dictionary, request: Dictionary) -> Dictionary:
-	var command := command_value.duplicate(true)
-	var errors: Array = []
-	if str(request.get("kind", "")) != "travel":
-		errors.append("pre-travel hook requires a prepared travel request.")
-	if command.has("room_ops") or command.has("travel_ops"):
-		errors.append("games cannot mutate room or travel runtime records.")
-	if not errors.is_empty():
-		return {"ok": false, "command": command, "errors": errors}
-	command["prepared_request"] = request.duplicate(true)
-	return {"ok": true, "command": command, "errors": []}
 
 
 # Validates and reduces a game command without mutating the caller's state.

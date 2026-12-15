@@ -23,39 +23,6 @@ const HIDDEN_IDENTIFIER_TERMS := [
 	"betrayal", "clue", "grievance", "mole", "rat", "snitch", "theturn", "traitor", "turncoat",
 ]
 const HASH_IDENTIFIER_LENGTHS := [32, 40, 64]
-# Machine-checks the frozen EventModule seam against both the production event
-# catalog and the exact routing syntax used by EventModule. Additions are errors,
-# not silently accepted inventory growth.
-static func validate_frozen_event_module_inventory(event_catalog: Array, event_module_source: String, frozen_inventory: Dictionary) -> Array:
-	var actual_events: Array = []
-	for event_value in event_catalog:
-		var event := _dict(event_value)
-		var event_id := str(event.get("id", "")).strip_edges()
-		if _is_event_module_surface_id(event_id) and not actual_events.has(event_id): actual_events.append(event_id)
-	var actual_kinds := _source_comparison_literals(event_module_source, 'payload.get("kind"', '== "')
-	var actual_direct := _source_comparison_literals(event_module_source, "get_id()", '== "')
-	var actual_hooks: Array = []
-	for line in event_module_source.split("\n"):
-		var trimmed := str(line).strip_edges()
-		if not trimmed.begins_with('"crew_') or not trimmed.ends_with(":"): continue
-		# GDScript match arms may group semantically identical hooks on one line,
-		# for example `"crew_recruit", "crew_meet":`. Inventory validation must
-		# still account for each literal instead of treating the grouped syntax as
-		# a removed production route.
-		var arm := trimmed.trim_suffix(":")
-		for hook_literal_value in arm.split(","):
-			var hook_literal := str(hook_literal_value).strip_edges()
-			if not hook_literal.begins_with('"crew_') or not hook_literal.ends_with('"') or hook_literal.count('"') != 2: continue
-			var hook_id := hook_literal.trim_prefix('"').trim_suffix('"')
-			if not actual_hooks.has(hook_id): actual_hooks.append(hook_id)
-	var diagnostics: Array = []
-	_append_inventory_difference(diagnostics, "event_catalog", actual_events, _array(frozen_inventory.get("event_catalog", [])))
-	_append_inventory_difference(diagnostics, "dynamic_kind", actual_kinds, _array(frozen_inventory.get("dynamic_kind", [])))
-	_append_inventory_difference(diagnostics, "direct_surface", actual_direct, _array(frozen_inventory.get("direct_surface", [])))
-	_append_inventory_difference(diagnostics, "event_hook", actual_hooks, _array(frozen_inventory.get("event_hook", [])))
-	return _sorted_diagnostics(diagnostics)
-
-
 # Wraps unchanged shared-validator messages when they are safe. A path-bearing
 # or hidden-bearing message is replaced rather than echoed into public reports.
 static func wrap_validation_errors(source_kind: String, source_id: String, definition_id: String, instance_id: String, errors: Array) -> Array:
@@ -734,38 +701,6 @@ static func _definition_creation_owner_namespaces(definition: Dictionary) -> Arr
 static func _is_event_module_surface_id(value: String) -> bool:
 	return value == "heist_live_table" or value.begins_with("crew_") or value.begins_with("recruitment_") \
 		or value.begins_with("numbers_") or value.begins_with("police_sweep_")
-
-
-static func _source_comparison_literals(source: String, subject_marker: String, comparison_marker: String) -> Array:
-	var result: Array = []
-	for line_value in source.split("\n"):
-		var line := str(line_value)
-		if not line.contains(subject_marker): continue
-		var marker_index := line.find(comparison_marker)
-		if marker_index < 0: continue
-		var value_start := marker_index + comparison_marker.length()
-		var value_end := line.find('"', value_start)
-		if value_end <= value_start: continue
-		var value := line.substr(value_start, value_end - value_start)
-		if _is_event_module_surface_id(value) or value.begins_with("crew_"):
-			if not result.has(value): result.append(value)
-	result.sort()
-	return result
-
-
-static func _append_inventory_difference(diagnostics: Array, source_kind: String, actual_value: Array, frozen_value: Array) -> void:
-	var actual := actual_value.duplicate()
-	var frozen := frozen_value.duplicate()
-	actual.sort()
-	frozen.sort()
-	for source_id_value in actual:
-		var source_id := str(source_id_value)
-		if frozen.has(source_id): continue
-		diagnostics.append_array(wrap_validation_errors(source_kind, source_id, "", "", ["Unclassified EventModule crew/world surface."]))
-	for source_id_value in frozen:
-		var source_id := str(source_id_value)
-		if actual.has(source_id): continue
-		diagnostics.append_array(wrap_validation_errors(source_kind, source_id, "", "", ["Frozen EventModule crew/world surface is no longer routed."]))
 
 
 static func _sorted_diagnostics(value: Array) -> Array:

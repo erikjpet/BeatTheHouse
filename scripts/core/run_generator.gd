@@ -25,7 +25,6 @@ var _last_environment_install_errors: Array = []
 var _last_environment_install_failure: Dictionary = {}
 var _world_environment_timing_enabled := false
 var _last_world_environment_timing_usec: Dictionary = {}
-var _last_preview_environment_timing_usec: Dictionary = {}
 var _world_environment_build_stages_usec: Dictionary = {}
 var _world_environment_install_stages_usec: Dictionary = {}
 var _world_scenario_prime_stages_usec: Dictionary = {}
@@ -43,10 +42,6 @@ func world_environment_timing_snapshot() -> Dictionary:
 	return _last_world_environment_timing_usec.duplicate(true)
 
 
-func preview_environment_timing_snapshot() -> Dictionary:
-	return _last_preview_environment_timing_usec.duplicate(true)
-
-
 # Exposes only the deterministic identity needed by the run-start recovery
 # boundary. The failed environment itself can contain large machine state and
 # must not be retained after rollback.
@@ -58,7 +53,6 @@ func cache_game_module_script(module_path: String, module_script: Script) -> voi
 	GameModuleRegistryScript.cache_script(module_path, module_script)
 
 
-# Stores the content library used for generation.
 func _init(p_library: ContentLibrary) -> void:
 	library = p_library
 
@@ -395,9 +389,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 		"environment": run_state.current_environment.duplicate(true),
 		"source_id": source_id,
 		"target_id": arrived_id,
-		# _install_environment_with_rollback is the authority that seals scenario
-		# semantics. Presentation callers can trust this marker and avoid rebuilding
-		# the same immutable proof immediately after installation.
+		# Installation already seals scenario semantics. Presentation can reuse that proof.
 		"scenario_finalized": true,
 	}
 
@@ -468,62 +460,29 @@ func next_environment(run_state: RunState, target_archetype_id: String = "", tar
 
 # Builds the next environment from a cloned run so route previews do not mutate state.
 func preview_environment(run_state: RunState, target_archetype_id: String = "", target_prevalidated: bool = false) -> Dictionary:
-	var perf_total_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
-	var perf_stage_started_usec := perf_total_started_usec
-	var perf_stages: Dictionary = {}
 	if run_state == null:
 		return {}
 	var stored_preview := _stored_world_environment_preview(run_state, target_archetype_id)
 	if not stored_preview.is_empty():
 		return stored_preview
-	if _world_environment_timing_enabled:
-		perf_stages["stored_lookup"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	# Exact scouting reads most run state and mutates only preview-local scenario,
-	# rumor, and recent-selection indexes. Fork that narrow graph directly instead
-	# of round-tripping the run through its persistence codec on the UI thread.
-	# Home initialization intentionally keeps the conservative full candidate.
+	# Scouting forks the scenario, rumor, and recent-selection indexes it can mutate. Home initialization needs a full candidate.
 	var target_archetype := _archetype_by_id(target_archetype_id.strip_edges())
 	var preview_state: RunState
 	if run_state.has_world_map() and str(target_archetype.get("kind", "")) != "home":
 		preview_state = run_state.detached_travel_preview_candidate()
-		if _world_environment_timing_enabled:
-			perf_stages["candidate"] = Time.get_ticks_usec() - perf_stage_started_usec
-			perf_stage_started_usec = Time.get_ticks_usec()
 	else:
 		preview_state = RunState.new()
 		var preview_data := run_state.to_travel_preview_snapshot()
-		if _world_environment_timing_enabled:
-			perf_stages["snapshot"] = Time.get_ticks_usec() - perf_stage_started_usec
-			perf_stage_started_usec = Time.get_ticks_usec()
 		preview_state.from_dict(preview_data)
-		if _world_environment_timing_enabled:
-			perf_stages["restore"] = Time.get_ticks_usec() - perf_stage_started_usec
-			perf_stage_started_usec = Time.get_ticks_usec()
 	var environment_data: Dictionary
 	if preview_state.has_world_map():
 		environment_data = _preview_world_environment_data(preview_state, target_archetype_id, target_prevalidated)
 	else:
 		environment_data = next_environment(preview_state, target_archetype_id).to_dict()
-	if _world_environment_timing_enabled:
-		perf_stages["generate"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	var projection := _travel_preview_environment_projection(environment_data)
-	if _world_environment_timing_enabled:
-		perf_stages["projection"] = Time.get_ticks_usec() - perf_stage_started_usec
-		_last_preview_environment_timing_usec = {
-			"target_id": target_archetype_id,
-			"stages_usec": perf_stages,
-			"build_stages_usec": _world_environment_build_stages_usec.duplicate(true),
-			"total_usec": Time.get_ticks_usec() - perf_total_started_usec,
-		}
-	return projection
+	return _travel_preview_environment_projection(environment_data)
 
 
-# Exact route cards consume only the destination's public offer projection.
-# Building installable game machines, layouts, semantic receipts, and rollback
-# state here used to cold-load every game shown on the card, even though none of
-# that state is rendered or retained by scouting.
+# Route cards need public offers, so scouting skips installable machines, layouts, and semantic receipts.
 func _preview_world_environment_data(run_state: RunState, target_archetype_id: String, target_prevalidated: bool) -> Dictionary:
 	var perf_stage_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 	_world_environment_build_stages_usec = {}
@@ -1775,7 +1734,6 @@ func _pick_archetype(run_state: RunState, depth: int, rng: RngStream, target_arc
 	return _weighted_pick_archetype(library.archetypes_for(tier), rng)
 
 
-# Returns archetypes marked as valid run starts.
 func _start_archetypes() -> Array:
 	var starts: Array = []
 	for archetype in library.environment_archetypes:
@@ -1804,7 +1762,6 @@ func _archetypes_with_shop_items(archetypes: Array, include_rare: bool = true, c
 	return matches
 
 
-# Returns archetypes with at least one game option.
 func _archetypes_with_games(archetypes: Array, include_rare: bool = true, challenge_config: Dictionary = {}) -> Array:
 	var matches: Array = []
 	for archetype in archetypes:
@@ -1820,7 +1777,6 @@ func _archetypes_with_games(archetypes: Array, include_rare: bool = true, challe
 	return matches
 
 
-# Returns archetypes matching a list of ids.
 func _archetypes_by_id(ids: Array) -> Array:
 	var matches: Array = []
 	for archetype in library.environment_archetypes:
@@ -1829,7 +1785,6 @@ func _archetypes_by_id(ids: Array) -> Array:
 	return matches
 
 
-# Returns one archetype matching an id.
 func _archetype_by_id(id: String) -> Dictionary:
 	for archetype in library.environment_archetypes:
 		if archetype.get("id", "") == id:

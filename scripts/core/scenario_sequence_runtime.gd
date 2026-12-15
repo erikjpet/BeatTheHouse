@@ -1705,18 +1705,6 @@ static func _phase_command_ids(state: Dictionary, definition: Dictionary, phase_
 	return result
 
 
-static func state_semantics_for_definition(definition: Dictionary, phase_id: String) -> Dictionary:
-	var semantic: Dictionary = {
-		"declared_targets": _dict(SequenceSchemaScript.sequence(definition).get("declared_targets", {})),
-		"creation_owner_namespaces": _definition_creation_owner_namespaces(definition),
-	}
-	var phase_data := SequenceSchemaScript.phase(definition, phase_id)
-	for family in ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]:
-		var applied := OperationRegistryScript.apply_operations(semantic, family, _array(phase_data.get(family, [])), "definition:preview:phase:%s" % phase_id)
-		semantic = _dict(applied.get("state", semantic))
-	return semantic
-
-
 static func _definition_creation_owner_namespaces(definition: Dictionary) -> Array:
 	var result: Array = []
 	var authored := SequenceSchemaScript.sequence(definition)

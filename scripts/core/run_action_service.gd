@@ -5,7 +5,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
 
-# Resolves non-game run actions from data definitions.
+# Resolves inventory, merchant, and room-service actions.
 #
 # FoundationMain should call this service for content/system behavior and keep
 # only presentation, selection, modal, and focus state in UI. The service never
@@ -49,7 +49,6 @@ var _inventory_item_view_cache_key: String = ""
 var _inventory_item_view_cache: Array = []
 
 
-# Stores the current content library and run state used by resolver methods.
 func setup(p_library: ContentLibrary, p_run_state: RunState) -> void:
 	if library != p_library or run_state != p_run_state:
 		_inventory_item_view_cache_key = ""
@@ -58,12 +57,10 @@ func setup(p_library: ContentLibrary, p_run_state: RunState) -> void:
 	run_state = p_run_state
 
 
-# Returns true when both ContentLibrary and RunState are available.
 func is_ready() -> bool:
 	return library != null and run_state != null
 
 
-# Builds presentation data for current environment item offers.
 func item_offer_view_list(selected_item_id: String = "") -> Array:
 	if not is_ready():
 		return []
@@ -150,7 +147,6 @@ func _effect_addition_count(effect_value: Variant) -> int:
 	return count
 
 
-# Finds one current environment item offer by id.
 func item_offer(item_id: String, selected_item_id: String = "") -> Dictionary:
 	if item_id.is_empty():
 		return {}
@@ -452,7 +448,6 @@ func _mark_cage_gift_shop_offer_sold(item_id: String) -> void:
 	run_state.current_environment["cage_gift_shop_state"] = shop_state
 
 
-# Builds presentation data for current run inventory.
 func inventory_item_view_list() -> Array:
 	if not is_ready():
 		return []
@@ -494,7 +489,6 @@ func selected_active_item_id() -> String:
 	return ""
 
 
-# Returns display data for the current active item slot.
 func active_item_detail() -> Dictionary:
 	var item_id := selected_active_item_id()
 	if item_id.is_empty():
@@ -904,7 +898,6 @@ func _item_enabled_for_run(item_id: String) -> bool:
 	return library.item_enabled_for_challenge(item_id, run_state.challenge_config)
 
 
-# Returns true for item definitions that can be placed in the active item slot.
 func _definition_is_active_item(definition: Dictionary) -> bool:
 	var effect: Dictionary = definition.get("effect", {}) if typeof(definition.get("effect", {})) == TYPE_DICTIONARY else {}
 	if bool(effect.get("active_item", false)):
@@ -935,7 +928,6 @@ func _auto_select_active_item_after_gain(item_id: String) -> void:
 		run_state.set_active_item(item_id)
 
 
-# Returns the sale price for an item definition.
 func item_sale_price(item_definition: Dictionary) -> int:
 	return ContentLibrary.item_sale_price(item_definition)
 
@@ -959,7 +951,6 @@ func item_sale_price_breakdown(item_definition: Dictionary) -> Dictionary:
 	}
 
 
-# Returns whether the current environment can host merchant sales.
 func shopkeeper_available() -> bool:
 	if run_state == null:
 		return false
@@ -972,13 +963,11 @@ func shopkeeper_available() -> bool:
 	return false
 
 
-# Returns the player-facing merchant label for the current environment.
 func shopkeeper_label() -> String:
 	var kind := str(run_state.current_environment.get("kind", "")) if run_state != null else ""
 	return "Shopkeeper" if kind == "shop" else "Merchant"
 
 
-# Returns the compact merchant description for the current environment.
 func shop_description() -> String:
 	if run_state == null:
 		return ""
@@ -1033,7 +1022,6 @@ func sell_inventory_item(item_id: String) -> Dictionary:
 	return _service_success(result)
 
 
-# Builds presentation options for current environment service hooks.
 func service_hook_view_list(selected_service_id: String = "") -> Array:
 	if run_state == null:
 		return []
@@ -1051,7 +1039,6 @@ func service_hook_view_list(selected_service_id: String = "") -> Array:
 	return options
 
 
-# Builds presentation options for current environment lender hooks.
 func lender_hook_view_list(selected_lender_id: String = "") -> Array:
 	if run_state == null:
 		return []
@@ -1063,17 +1050,14 @@ func lender_hook_view_list(selected_lender_id: String = "") -> Array:
 	return options
 
 
-# Finds one service hook option.
 func service_hook(service_id: String, selected_service_id: String = "") -> Dictionary:
 	return _find_option(service_hook_view_list(selected_service_id), service_id)
 
 
-# Finds one lender hook option.
 func lender_hook(lender_id: String, selected_lender_id: String = "") -> Dictionary:
 	return _find_option(lender_hook_view_list(selected_lender_id), lender_id)
 
 
-# Builds one service or lender hook presentation option.
 func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", reserved_bankroll_credit: int = 0) -> Dictionary:
 	var definition := hook_definition(kind, hook_id)
 	var display_name := hook_display_name(kind, hook_id, definition)

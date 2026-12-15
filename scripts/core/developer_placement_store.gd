@@ -7,9 +7,9 @@ extends RefCounted
 # belong to one exact scenario layout:
 #
 # rooms[room_key].slot_positions
-#     Shared fixed/event/exit slots and shared runtime-reserve scenario slots.
+# Shared fixed/event/exit slots and shared runtime-reserve scenario slots.
 # rooms[room_key].scenario_layouts[scenario_id].slot_positions
-#     Exact scenario-instance slots for that scenario only.
+# Exact scenario-instance slots for that scenario only.
 # `slot_layers` mirrors those scopes and stores -1 (behind), 0 (standard), or
 # 1 (front). `slot_scales` stores a bounded visual scale for each slot occupant.
 #
@@ -97,13 +97,6 @@ static func slot_overrides(environment: Dictionary, field: String = "slot_positi
 	var result := _room_slot_overrides(_project_rooms, environment, field)
 	result.merge(_room_slot_overrides(_user_rooms, environment, field), true)
 	return result
-
-
-static func user_slot_overrides(environment: Dictionary, field: String = "slot_positions") -> Dictionary:
-	if field not in POSITION_FIELDS:
-		return {}
-	_ensure_loaded()
-	return _room_slot_overrides(_user_rooms, environment, field)
 
 
 static func slot_layer_overrides(environment: Dictionary) -> Dictionary:
