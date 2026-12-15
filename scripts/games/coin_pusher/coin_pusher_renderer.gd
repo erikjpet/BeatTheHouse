@@ -60,9 +60,6 @@ var _static_cache_pending := true
 var _static_cache_pending_layers := [true, true, true, true]
 var _static_cache_host: Control
 var _static_cache_font: Font
-var _static_cache_render_serial := 0
-var _static_cache_rebuild_serial := 0
-var _static_cache_fallback_reason := "cold"
 var _static_cache_pixel_size := Vector2i.ZERO
 var _static_cache_state_key := ""
 var _static_cache_backglass_key := ""
@@ -243,7 +240,6 @@ func release_surface_host(surface) -> void:
 		_static_cache_backglass_key = ""
 		_static_cache_pending = true
 		_static_cache_pending_layers = [true, true, true, true]
-		_static_cache_fallback_reason = "host_released"
 		if is_instance_valid(_static_cache_font) and _static_cache_font.changed.is_connected(_on_static_cache_font_changed):
 			_static_cache_font.changed.disconnect(_on_static_cache_font_changed)
 		_static_cache_font = null
@@ -812,10 +808,8 @@ func _feature_hardware_cache_key(state: Dictionary) -> String:
 func _prepare_static_cache(surface, state: Dictionary) -> bool:
 	# The cache contains only design-space commands whose complete dependencies are listed here.
 	if not surface is Control:
-		_static_cache_fallback_reason = "unsupported_surface_host"
 		return false
 	if not _retained_layer_cache_enabled(state):
-		_static_cache_fallback_reason = "non_web_runtime"
 		return false
 	var state_key := str(state.get("coin_pusher_static_content_key", "missing"))
 	var locked := bool(state.get("coin_pusher_locked", false))
@@ -831,7 +825,6 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 			and _static_cache_state_key == state_key \
 			and _static_cache_backglass_key == backglass_key \
 			and _static_cache_locked == locked:
-		_static_cache_fallback_reason = ""
 		return true
 	var transform: Dictionary = surface.debug_design_space_transform(DESIGN_SIZE)
 	var design_scale: Vector2 = transform.get("design_scale", Vector2.ONE)
@@ -842,7 +835,6 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 	if design_scale != Vector2.ONE or board_rect.size.x < 1.0 or board_rect.size.y < 1.0:
 		_static_cache_key = ""
 		_static_cache_pending = true
-		_static_cache_fallback_reason = "unsupported_design_transform"
 		return false
 	var cache_pixel_size := requested_pixel_size
 	if not is_instance_valid(_static_cache_host) or _static_cache_host != surface:
@@ -894,8 +886,6 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 		_static_cache_locked = locked
 		_static_cache_pending = true
 		_static_cache_pending_layers = [true, true, true, true]
-		_static_cache_rebuild_serial += 1
-		_static_cache_fallback_reason = "rebuild_pending"
 		for layer_index in range(STATIC_CACHE_LAYER_COUNT):
 			var viewport := _static_cache_viewports[layer_index]
 			var canvas := _static_cache_canvases[layer_index]
@@ -907,7 +897,6 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if _static_cache_pending:
 		return false
-	_static_cache_fallback_reason = ""
 	return true
 
 
@@ -947,7 +936,6 @@ func _on_static_cache_drawn(layer_index: int) -> void:
 	if layer_index >= 0 and layer_index < _static_cache_pending_layers.size():
 		_static_cache_pending_layers[layer_index] = false
 	_static_cache_pending = _static_cache_pending_layers.has(true)
-	_static_cache_render_serial += 1
 	if not _static_cache_pending and is_instance_valid(_static_cache_host):
 		_static_cache_host.queue_redraw()
 
@@ -964,7 +952,6 @@ func _recreate_static_cache_for_host(surface: Control) -> void:
 	_static_cache_backglass_key = ""
 	_static_cache_pending = true
 	_static_cache_pending_layers = [true, true, true, true]
-	_static_cache_fallback_reason = "host_reentry"
 
 
 func _bind_static_cache_font(font: Font) -> void:
@@ -978,14 +965,12 @@ func _bind_static_cache_font(font: Font) -> void:
 	_static_cache_key = ""
 	_static_cache_pending = true
 	_static_cache_pending_layers = [true, true, true, true]
-	_static_cache_fallback_reason = "effective_font_changed"
 
 
 func _on_static_cache_font_changed() -> void:
 	_static_cache_key = ""
 	_static_cache_pending = true
 	_static_cache_pending_layers = [true, true, true, true]
-	_static_cache_fallback_reason = "effective_font_changed"
 	if is_instance_valid(_static_cache_host):
 		_static_cache_host.queue_redraw()
 

@@ -17,7 +17,6 @@ var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
 var _surface_input_bytes := PackedByteArray()
 var _compilation_input_bytes := PackedByteArray()
-var _compilation_kind := ""
 var _empty_flush_definition_bytes := PackedByteArray()
 var _empty_flush_input_bytes := PackedByteArray()
 var _empty_flush_boundary := -1
@@ -337,7 +336,6 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	publication._authority_game_inputs = game_inputs
 	publication._proof_reuse_safe = true
 	publication._compilation_input_bytes = expected_bytes
-	publication._compilation_kind = "authenticated_event_removal"
 	publication._surface_input_bytes = _surface_input_bytes
 	# Carry this private verified empty-batch receipt, never a caller-provided readiness token.
 	publication._empty_flush_definition_bytes = _empty_flush_definition_bytes

@@ -112,7 +112,6 @@ var draw_card_events_cache_id := ""
 var draw_card_events_cache: Array = []
 var draw_chip_events_cache_id := ""
 var draw_chip_events_cache: Array = []
-var last_npc_decision_usec := 0
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -962,9 +961,7 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 		"win_streak": int(temperament.get("win_streak", 0)),
 		"stack_big_blinds": float(int(seat.get("stack", 0))) / float(maxi(1, int(CrewPokerModelScript.config().get("big_blind", 2)))),
 	}
-	var decision_started := Time.get_ticks_usec()
 	var decision := CrewPokerModelScript.holdem_decision(actor, _card_array(seat.get("cards", [])), _card_array(state.get("community_cards", [])), context, rng)
-	last_npc_decision_usec = Time.get_ticks_usec() - decision_started
 	var action := str(decision.get("action", "call"))
 	var intent := str(decision.get("intent", ""))
 	var action_amount := 0

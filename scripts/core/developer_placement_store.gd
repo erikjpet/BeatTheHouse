@@ -37,8 +37,6 @@ static var _catalog_scenario_ids_by_room: Dictionary = {}
 static var _scenario_slot_ids_by_layout: Dictionary = {}
 static var _expected_base_layout_ids: Array = []
 static var _expected_scenario_layout_ids: Array = []
-static var last_project_load_outcome: Dictionary = {}
-static var last_user_load_outcome: Dictionary = {}
 
 
 # Persisted coordinates are immutable between successful writes/reloads, so callers can cheaply reuse
@@ -854,12 +852,8 @@ static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	var project_result := _read_rooms(project_path())
-	last_project_load_outcome = _dict(project_result.get("outcome", {})).duplicate(true)
-	_project_rooms = _dict(project_result.get("rooms", {})).duplicate(true)
-	var user_result := _read_rooms(user_path())
-	last_user_load_outcome = _dict(user_result.get("outcome", {})).duplicate(true)
-	_user_rooms = _dict(user_result.get("rooms", {})).duplicate(true)
+	_project_rooms = _read_rooms(project_path())
+	_user_rooms = _read_rooms(user_path())
 
 
 static func _read_rooms(path: String) -> Dictionary:
@@ -877,19 +871,10 @@ static func _read_rooms(path: String) -> Dictionary:
 				_dict(raw_result.get("data", {}))
 			)
 			if not recovered_payload.is_empty() and _placement_payload_valid(recovered_payload):
-				var recovery_outcome := raw_result.duplicate(true)
-				recovery_outcome["recovered_catalog_drift"] = true
-				recovery_outcome["strict_outcome"] = str(result.get("outcome", ""))
-				return {
-					"rooms": _dict(recovered_payload.get("rooms", {})).duplicate(true),
-					"outcome": recovery_outcome,
-				}
+				return _dict(recovered_payload.get("rooms", {})).duplicate(true)
 	if not bool(result.get("ok", false)):
-		return {"rooms": {}, "outcome": result}
-	return {
-		"rooms": _dict(_dict(result.get("data", {})).get("rooms", {})).duplicate(true),
-		"outcome": result,
-	}
+		return {}
+	return _dict(_dict(result.get("data", {})).get("rooms", {})).duplicate(true)
 
 
 static func _payload_recovered_for_catalog(payload: Dictionary) -> Dictionary:

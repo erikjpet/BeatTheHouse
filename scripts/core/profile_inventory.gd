@@ -42,7 +42,6 @@ var scratch_ticket_collection_acknowledged := false
 var tips_seen: Dictionary = {}
 var tutorial_completed := false
 var loaded_from_disk := false
-var loaded_schema_version := 0
 var tutorial_field_present := false
 var _unknown_fields: Dictionary = {}
 var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.OUTCOME_NONE}
@@ -50,7 +49,6 @@ var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.
 
 func load() -> void:
 	loaded_from_disk = false
-	loaded_schema_version = 0
 	tutorial_field_present = false
 	from_dict({})
 	var path := store_path()
@@ -95,7 +93,6 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(data: Dictionary) -> void:
-	loaded_schema_version = int(data.get("schema_version", 0))
 	tutorial_field_present = data.has("tutorial_completed")
 	_unknown_fields = _copy_unknown_fields(data, PROFILE_STORAGE_KEYS)
 	items = []

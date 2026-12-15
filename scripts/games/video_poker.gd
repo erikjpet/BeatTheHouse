@@ -66,13 +66,9 @@ const SUIT_WORD := {0: "Spades", 1: "Hearts", 2: "Clubs", 3: "Diamonds"}
 var machine_renderer := VideoPokerRendererScript.new()
 const STRATEGY_HINT_SLICE_USEC := 3000
 const STRATEGY_HINT_MAX_COMPLETIONS_PER_SLICE := 2048
-var _strategy_hint_last_completed: Dictionary = {}
-var _strategy_hint_last_slice_usec := 0
-var _strategy_hint_max_slice_usec := 0
 var _strategy_hint_job: Dictionary = {}
 var _strategy_hold_cache: Dictionary = {}
 var _strategy_hold_cache_order: Array[String] = []
-var _ritual_host_run_state: RunState = null
 
 
 func sealed_action_authority_script() -> Script:
@@ -113,7 +109,6 @@ func sealed_action_authority_contract() -> Dictionary:
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_strategy_hint_job.clear()
-	_ritual_host_run_state = run_state
 	var result: Dictionary = super.enter(run_state, environment)
 	var state: Dictionary = _machine_state(run_state, environment)
 	result["message"] = "%s: %s %s, %d Play. Bet 1-5 coins, hold, draw, double up." % [
@@ -2321,13 +2316,10 @@ func _strategy_hint_projection(hand: Array, variant: Dictionary, state: Dictiona
 		var context := _strategy_numeric_context(variant, state, coin_count, coin_value, is_max_bet)
 		if encoded.size() != HAND_SIZE or encoded_deck.size() != deck.size() or not bool(context.supported):
 			return {"pending": false, "holds": _best_odds_holds(hand, variant, state, coin_count, coin_value, is_max_bet)}
-		_strategy_hint_max_slice_usec = 0
-		_strategy_hint_last_slice_usec = 0
 		_strategy_hint_job = {"key": key, "owner": owner, "hand": encoded, "deck": encoded_deck,
 			"pays": context.pays, "wild_order": context.wild_order, "wild": not wild_ranks.is_empty(),
 			"variant_id": _variant_id_of(variant), "progressive": context.progressive, "sequential": context.sequential,
-			"mask": 0, "best_average": -1.0, "best_holds": [], "created_frame": Engine.get_process_frames(),
-			"completed_samples": 0, "scores": PackedFloat64Array()}
+			"mask": 0, "best_average": -1.0, "best_holds": [], "created_frame": Engine.get_process_frames()}
 		_start_strategy_hint_mask(_strategy_hint_job)
 	return {"pending": true, "holds": []}
 
@@ -2372,8 +2364,6 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 	var variant_id := str(job.variant_id)
 	var progressive := int(job.progressive)
 	var sequential := int(job.sequential)
-	var scores: PackedFloat64Array = job.scores
-	var completed_samples := int(job.completed_samples)
 	var slots: PackedInt32Array = job.slots
 	var draw_count := slots.size()
 	# Keep the working hand private to this slice so writing it never copies an array shared with the
@@ -2409,20 +2399,16 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 			mask_done = samples + 1 >= STRATEGY_SAMPLE_CAP
 		total += _strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential)
 		samples += 1
-		completed_samples += 1
 		if mask_done:
 			var average := total / float(samples)
-			scores.append(average)
 			var best := float(job.best_average)
 			if average > best + 0.000001 or (is_equal_approx(average, best) and (job.holds as Array).size() > (job.best_holds as Array).size()):
 				job.best_average = average
 				job.best_holds = (job.holds as Array).duplicate()
 			job.mask = int(job.mask) + 1
 			if int(job.mask) >= (1 << HAND_SIZE):
-				_strategy_hint_last_completed = {"key": str(job.key), "scores": scores, "completed_samples": completed_samples}
 				_strategy_cache_holds(str(job.key), job.best_holds)
 				_strategy_hint_job.clear()
-				_record_strategy_hint_slice(started_usec)
 				return
 			_start_strategy_hint_mask(job)
 			slots = job.slots
@@ -2439,13 +2425,6 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 	job.second = second
 	job.samples = samples
 	job.total = total
-	job.completed_samples = completed_samples
-	job.scores = scores
-	_record_strategy_hint_slice(started_usec)
-
-func _record_strategy_hint_slice(started_usec: int) -> void:
-	_strategy_hint_last_slice_usec = Time.get_ticks_usec() - started_usec
-	_strategy_hint_max_slice_usec = maxi(_strategy_hint_max_slice_usec, _strategy_hint_last_slice_usec)
 
 
 # Numeric cards and payout rows are private strategy scratch data, never a save or settlement
