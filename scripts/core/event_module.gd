@@ -561,6 +561,11 @@ func _resolve_event_choice(
 	var heat_cooldown_per_action := int(consequences.get("heat_cooldown_per_action", 0))
 	var alcoholic_delta := int(consequences.get("alcoholic_delta", 0))
 	var baseline_luck_delta := int(consequences.get("baseline_luck_delta", 0))
+	if not consequences.has("baseline_luck_delta"):
+		for item_id in JsonCoerceScript._unique_string_array(consequences.get("inventory_add", [])):
+			baseline_luck_delta += run_state.scene_item_acquisition_luck(item_id)
+		if baseline_luck_delta != 0:
+			consequences["baseline_luck_delta"] = baseline_luck_delta
 	var choice_key := str(selected_choice.get("id", choice_id))
 	var message := _message(selected_choice)
 	var story_entry := {

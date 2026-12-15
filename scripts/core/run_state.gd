@@ -10152,6 +10152,17 @@ func surrender_portable_ticket_winners_to_sal(item_id: String) -> Dictionary:
 	}
 
 
+# Returns the authored, immediate luck gain for a souvenir newly granted in a scene.
+func scene_item_acquisition_luck(item_id: String) -> int:
+	if carries_item(item_id):
+		return 0
+	var definition := _item_definition(item_id)
+	if str(definition.get("class", "")) != "souvenir":
+		return 0
+	var effect := JsonCoerceScript._copy_dict(definition.get("effect", {}))
+	return int(effect.get("baseline_luck_delta", 0))
+
+
 # Adds a run item if it is not already owned.
 func add_item(item_id: String) -> void:
 	if item_id.is_empty():

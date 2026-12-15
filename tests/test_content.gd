@@ -19,6 +19,7 @@ func _run() -> void:
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
+	_check_scene_souvenir_luck(library, failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
@@ -228,6 +229,54 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 	if not response.get("ok", false) or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK \
 			or restored.bankroll != run.bankroll:
 		failures.append("Continuing a stranded save did not restore Rourke's call: %s" % response.get("messages", []))
+
+
+func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("SCENE-SOUVENIR-LUCK")
+	run.bankroll = 100
+	var generator := RunGenerator.new(library)
+	var gains := [
+		["delta_queen", "delta_queen_wedding_charter", "scenario_wedding_best_man",
+			"cover_one_hand", "wedding_ribbon_favor", -12, 0],
+		["jazz_club", "jazz_club_rent_party", "scenario_rent_party_hat",
+			"cover_a_corner", "rent_party_hat_pin", -8, -2],
+	]
+	var initial_luck := run.baseline_luck
+	for gain: Array in gains:
+		var room := generator.environment_test_result(run, {"archetype_id": gain[0], "scenario_id": gain[1]})
+		if not room.get("ok", false):
+			failures.append("Could not install souvenir scene %s: %s" % [gain[1], room.get("errors", [])])
+			return
+		var event := EventModule.new()
+		event.setup(library.event(gain[2]), library)
+		var cash_before := run.bankroll
+		var luck_before := run.baseline_luck
+		var result := event.resolve(run, run.current_environment, gain[3])
+		var deltas: Dictionary = result.get("deltas", {})
+		if not result.get("ok", false) or not run.carries_item(gain[4]) \
+				or run.baseline_luck != luck_before + 1 or run.bankroll != cash_before + gain[5] \
+				or int(deltas.get("baseline_luck_delta", 0)) != 1 or int(deltas.get("suspicion_delta", 0)) != gain[6]:
+			failures.append("Souvenir scene %s did not grant the item, luck, and authored costs: %s" % [gain[1], result.get("message", "")])
+			return
+		var repeated := event.resolve(run, run.current_environment, gain[3])
+		if repeated.get("ok", false) or run.baseline_luck != luck_before + 1:
+			failures.append("Resolving the same souvenir choice twice granted extra luck.")
+
+	var saved := run.to_dict()
+	var restored := RunState.new()
+	restored.from_dict(saved)
+	if restored.baseline_luck != initial_luck + 2:
+		failures.append("The two earned souvenir bonuses did not survive Save and Continue.")
+	for gain: Array in gains:
+		if not restored.carries_item(gain[4]) or restored.scene_item_acquisition_luck(gain[4]) != 0:
+			failures.append("Restoring a carried souvenir made it eligible for another acquisition bonus.")
+
+	# A save written before the fix already contains its authoritative luck total.
+	saved["baseline_luck"] = initial_luck
+	restored.from_dict(saved)
+	if restored.baseline_luck != initial_luck:
+		failures.append("Loading older souvenir inventory replayed the scene's luck reward.")
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:
