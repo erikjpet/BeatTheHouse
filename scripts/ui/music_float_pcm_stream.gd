@@ -1,9 +1,6 @@
 class_name MusicFloatPcmStream
 extends AudioStreamGenerator
 
-# Cached 24-bit integer PCM decoded into Godot mixer float frames. Playback is
-# fed by ProceduralMusicPlayer so all parallel stems share one source cursor.
-
 var pcm_frames := PackedVector2Array()
 var frame_count := 0
 var loop_enabled := true

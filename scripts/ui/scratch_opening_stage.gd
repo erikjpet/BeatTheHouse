@@ -52,8 +52,6 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 	var packet_zoom := packet.size.y/Reward.Art.package_size(style).y
 	var space := arena.size.min(Vector2(480,302))
 	var mouth := packet.position+packet.size*Vector2(0.5,maxf(Tear.HIGH,cut.height_at(0.5))+0.018)
-	# Paint back to front. The actual torn face above this canvas masks the
-	# hidden portions of both tickets until the wrapper slides clear of them.
 	for i in range(rewards.size()-1,maxi(0,index)-1,-1):
 		var tile: Reward = rewards[i]
 		var stock := tile.display_frame(Rect2(-arena.size*0.5,arena.size),zoom)
@@ -73,7 +71,7 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 		center.y -= packet.size.y*0.065*sin(PI*travel)
 		var angle := lerpf(-cut.side*PI*0.5 if sideways else 0.0,-cut.side*layer*0.095,turn)
 		var scale := lerpf(fit,1.0,turn)
-		if index>=0 and i==index: continue # Draw the leading ticket with its inspection and filing beats below.
+		if index>=0 and i==index: continue
 		c.draw_set_transform(center,angle,Vector2.ONE*scale)
 		c.draw_rect(Rect2(stock.position+Vector2(2,3),stock.size),Color(0.02,0.05,0.04,0.43))
 		tile.face(c,stock)
@@ -88,7 +86,6 @@ static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper
 	var depart := smoothstep(0.69, 0.86, phase)
 	var width := minf(arena.size.x * 0.82, arena.size.y * 0.96)
 	var size := source.size.lerp(source.size * (width / source.size.x), arrive)
-	# Rotate around the printed body, below the transparent space around the clip.
 	var pivot := Vector2(0.5, 0.655)
 	var side_room := minf(arena.size.x * 0.18, (arena.size.x - width) * 0.45)
 	var resting := arena.get_center() + Vector2(side * side_room, arena.size.y * 0.14)
@@ -180,7 +177,6 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	var leave := 0.0 if inspecting else smoothstep(0.82,1,phase)
 	var card := arena.size.min(Vector2(480,302))
 	var display := card if tile.print_data.has("icon") else arena.size
-	# The sleeve stays on the side the player pulled while the pack comes close for inspection.
 	if style.seam == "bundle" and index < sealed_count:
 		zoom = minf(arena.size.y, w * 0.45) / Reward.Art.TICKET_LONG_EDGE
 	var frame := tile.display_frame(Rect2(-display*0.5,display),zoom)

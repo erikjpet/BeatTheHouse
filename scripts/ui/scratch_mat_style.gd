@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Paper and case fittings are shared by the swap table and the portable wallet.
 const PAPER := Color("#efdfbd")
 const INK := Color("#322633")
 const WINE := Color("#70364c")

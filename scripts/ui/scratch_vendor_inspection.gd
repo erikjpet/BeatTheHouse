@@ -192,7 +192,6 @@ func _layout() -> void:
 		slip.size = Vector2(minf(345, minf(field.size.x * 0.44, beside_monitor)), minf(348, field.size.y))
 		slip.position = Vector2(field.end.x - slip.size.x, field.get_center().y - slip.size.y * 0.5)
 		art_area.size.x = maxf(0, slip.position.x - GAP - field.position.x)
-	# Fit the largest product once so every item is inspected at the same magnification.
 	var carton := ItemArt.package_size(ItemArt.Styles.resolve("booster"))
 	var space := art_area
 	var reserved := art_area.intersection(monitor_rect.grow(GAP))

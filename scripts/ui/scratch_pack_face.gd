@@ -68,8 +68,6 @@ func relax() -> void:
 	target_strain = Vector2.ZERO
 
 func _bend() -> void:
-	# Pivot about the fingertip. The loose corners lift without moving the cut
-	# away from the pointer. The spring also settles between motion events.
 	var tension := Vector2.ZERO if still else strain
 	rotation = tension.x*0.055 + tension.y*(tear.tip.x-0.5)*0.075
 	scale = Vector2(1.0-absf(tension.x)*0.038,1.0-absf(tension.y)*0.04)
@@ -122,7 +120,6 @@ func _print_flap() -> void:
 		lip.append(size*(uv+curl))
 		top.append(size*(Vector2(x,0)+curl+Vector2(tear.side*lift,lift*0.35)))
 		if i>0:
-			# The lifted crimp uncovers the stacked paper edges inside the sachet.
 			if retreat<=0.0:
 				var a := contour[i-1]
 				var b := contour[i]
@@ -137,8 +134,6 @@ func _print_flap() -> void:
 			flap.draw_colored_polygon(quad,tint,print_uv,printed)
 			Art.Finish.wrapper_piece(flap, packet, profile, quad, print_uv, still, 1.0, printed)
 		previous_uv = uv
-	# The slit stays fine. Soft light reflects on both foil banks independently
-	# of the gap width, even while the detached crimp lifts clear.
 	flap.draw_polyline(contour,Color(glow,0.10),maxf(2.0,size.x*0.065),true)
 	flap.draw_polyline(contour,Color(glow,0.20),maxf(1.5,size.x*0.034),true)
 	flap.draw_polyline(lip,glow.lerp(Color("#fff2ce"),0.36),maxf(0.7,size.x*0.005),true)

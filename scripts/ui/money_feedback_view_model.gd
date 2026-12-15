@@ -1,9 +1,6 @@
 class_name MoneyFeedbackViewModel
 extends RefCounted
 
-# Presentation only. Amounts come from applied monetary mutations, never HUD
-# balance comparisons. A frame coalesces a transfer's two legs without inventing
-# income, while profile gold remains a separate monetary unit.
 static func add_delta(pending: Dictionary, currency: String, delta: int) -> void:
 	if currency in ["cash", "chips", "gold"] and delta != 0:
 		pending[currency] = int(pending.get(currency, 0)) + delta
@@ -14,7 +11,6 @@ static func build(pending: Dictionary, push_currency: String = "", chip_cash_rat
 	var cash := int(pending.get("cash", 0))
 	var chips := int(pending.get("chips", 0))
 	if cash != 0 and chips != 0:
-		# The Cage's canonical rate values chips when both accounts change.
 		_append(entries, cash + chips * maxi(1, chip_cash_rate), "cash")
 	else:
 		_append(entries, cash, "cash")
@@ -25,8 +21,6 @@ static func build(pending: Dictionary, push_currency: String = "", chip_cash_rat
 	return entries
 
 
-# Accumulate only entries already released to the HUD. Never exchange units or
-# infer a settlement/push from a visible total crossing zero.
 static func accumulate_visible(visible: Array, incoming: Array) -> Array:
 	var totals: Dictionary = {}
 	for group in [visible, incoming]:
@@ -52,8 +46,6 @@ static func _append(entries: Array, amount: int, currency: String) -> void:
 	entries.append({"delta": amount, "currency": currency, "text": text, "tone": "success" if amount > 0 else "danger"})
 
 
-# A zero balance change alone is never a push. Require an applied settlement
-# and an explicit push outcome for every settled hand/bet, not offsetting wins.
 static func explicit_push_currency(result: Dictionary) -> String:
 	if not bool(result.get("ok", false)) or bool(result.get("replayed", false)) or result.has("blackjack_host_replay"):
 		return ""

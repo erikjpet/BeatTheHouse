@@ -1,9 +1,6 @@
 class_name CoachViewModel
 extends RefCounted
 
-# Pure tutorial/coach projection logic for trigger matching, live anchors,
-# bubble placement, allowed input, and completion recognition.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const ANCHOR_KINDS := ["interactable_object", "hud_element", "surface_action", "none"]
@@ -19,8 +16,6 @@ static func trigger_matches(lesson: Dictionary, context: Dictionary, seen: Dicti
 	var tutorial_lesson := str(lesson.get("scope", "")).strip_edges() == "tutorial_run"
 	if tutorial_context != tutorial_lesson:
 		return false
-	# The guided run is binding even when the profile's ambient-tip preference is
-	# off. That preference only controls normal-run Dealer's Advice lessons.
 	if not tutorial_lesson and not tips_enabled:
 		return false
 	var trigger := _dict(lesson.get("trigger", {}))
@@ -33,9 +28,6 @@ static func trigger_matches(lesson: Dictionary, context: Dictionary, seen: Dicti
 		var expected := str(trigger.get(field, "")).strip_edges()
 		if not expected.is_empty() and str(_path_value(context, field)).strip_edges() != expected:
 			return false
-	# Guided highlights must be evaluated on the surface that can actually draw
-	# their target. This is a runtime backstop for authored data and prevents a
-	# room object lesson from opening over a table, map, or other covered view.
 	if tutorial_lesson and not _tutorial_anchor_screen_matches(lesson, context):
 		return false
 	var predicates: Variant = trigger.get("state_predicates", [])
@@ -100,9 +92,6 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 	var available_width := maxf(1.0, viewport_rect.size.x - VIEWPORT_MARGIN * 2.0)
 	var preferred_width := 420.0 if small_screen else 384.0
 	var bubble_width := minf(available_width, preferred_width)
-	# Four rendered copy lines, container spacing, and the dismiss control need
-	# the same safe height for ambient advice as for explicit acknowledgements.
-	# The former 144 px ambient bubble clipped long normal-run Skip tip controls.
 	var bubble_height := 172.0
 	if small_screen:
 		bubble_height += 14.0
@@ -115,10 +104,7 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 		bubble_rect = _bubble_rect_avoiding_context(viewport_rect, bubble_rect, bubble_size, context)
 	var guidance := _dict(lesson.get("gating", {}))
 	var suggested_action_ids := JsonCoerceScript._string_array(guidance.get("allowed_action_ids", []))
-	# A lesson that explicitly offers several controls must expose all of their
-	# live hit regions through the tutorial shield. Authored additional anchors
-	# remain useful for non-action emphasis, while allowed actions automatically
-	# become equivalent clickable focus targets when they share the anchor kind.
+	# Expose every offered control to the tutorial.
 	for suggested_action_id in suggested_action_ids:
 		if suggested_action_id == anchor_id:
 			continue
@@ -166,10 +152,6 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 	}
 
 
-# A lesson may follow a short interaction loop without becoming a chain of
-# repetitive popups. The first matching variant owns the highlight; the base
-# anchor remains the fallback. Variants are presentation-only and are evaluated
-# at the same explicit UI boundaries as the rest of the coach model.
 static func resolved_anchor(lesson: Dictionary, context: Dictionary) -> Dictionary:
 	var fallback := _dict(lesson.get("anchor", {}))
 	var variants: Variant = lesson.get("anchor_variants", [])
@@ -195,8 +177,6 @@ static func resolved_anchor(lesson: Dictionary, context: Dictionary) -> Dictiona
 
 
 static func input_allowed(_snapshot: Dictionary, _action_id: String) -> bool:
-	# Tutorial guidance is advisory. Retain this compatibility method for callers
-	# and tests, but never turn a highlight into an input permission boundary.
 	return true
 
 
@@ -225,8 +205,6 @@ static func state_completion_matches(lesson: Dictionary, context: Dictionary) ->
 	var completion := _dict(lesson.get("completion", {}))
 	var predicate_key := "state_predicates"
 	if str(completion.get("type", "")) != "state_predicate":
-		# An authored anchored lesson may name durable proof of a missed action.
-		# This opt-in never replaces its normal action completion or invents play.
 		if str(completion.get("type", "")) != "anchored_action" \
 				or str(lesson.get("scope", "")) != "tutorial_run" \
 				or _path_value(context, "run.tutorial") != true:
@@ -302,9 +280,6 @@ static func _bubble_rect(viewport_rect: Rect2, anchor_rect: Rect2, bubble_size: 
 	return Rect2(position, bubble_size)
 
 
-# Live room selection can replace an object's broad hit area with its inline
-# action button after the lesson has already rendered. Keep the bubble tied to
-# that current target so the guidance never covers the control it names.
 static func bubble_rect_for_live_anchor(viewport_rect: Rect2, anchor_rect: Rect2, bubble_size: Vector2, placement: String = "") -> Rect2:
 	if placement == "beside_card" and anchor_rect.has_area():
 		const ANCHOR_GAP := 24.0
@@ -322,9 +297,6 @@ static func bubble_rect_for_live_anchor(viewport_rect: Rect2, anchor_rect: Rect2
 	return _bubble_rect(viewport_rect, anchor_rect, bubble_size)
 
 
-# Ambient advice keeps its one intentional pointer receiver (Skip tip) while
-# choosing the least-contended standard placement from public UI geometry. The
-# choice is pure and deterministic; guided tutorial placement remains authored.
 static func _bubble_rect_avoiding_context(viewport_rect: Rect2, preferred: Rect2, bubble_size: Vector2, context: Dictionary) -> Rect2:
 	var targets: Array[Rect2] = []
 	var anchor_rects := _dict(context.get("anchor_rects", {}))

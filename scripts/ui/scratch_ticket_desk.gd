@@ -106,8 +106,6 @@ func location() -> String:
 		return "Take tickets home"
 	if host.current_screen == host.SCREEN_GAME and host.current_game != null and host.current_game.get_id() == "scratch_tickets":
 		return "Scratch mat"
-	# The map receipt and room events can own the result/event screen while
-	# the club is already on the floor. Furniture follows that published room.
 	if not host.meta_session_active and host.current_game == null and host.current_screen in [host.SCREEN_ENVIRONMENT,host.SCREEN_RESULT,host.SCREEN_EVENT]:
 		if Trade.Terms.at_table(run):
 			return "Swap Table"
@@ -389,7 +387,6 @@ func tick_market(run: RunState) -> void:
 		_vendor_display(run)
 	else:
 		_sync_price_screen()
-
 
 
 func _request_name(request: Dictionary) -> String:
@@ -1148,7 +1145,6 @@ func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	host._autosave_foundation_run("Offer saved.")
 
 
-
 func _reference(id: String, side: String, minute: int) -> int:
 	var run: RunState = host.run_state
 	if side == "Cargo":
@@ -1431,7 +1427,6 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		_finish_trade(run,c,Trade.cash_with_vince(run,choice.get_slice("/",1)))
 		return
 	if choice.begins_with("all_cash/"):
-		# The refreshed choice above binds this click to its displayed price, window and bankroll.
 		Trade.Terms.offer_all_cash(run, c.id, c.side, int(choice.get_slice("/",1)),
 			int(choice.get_slice("/",2)), int(choice.get_slice("/",3)), int(choice.get_slice("/",4)))
 		_change_topic(run, "haggle")
@@ -1491,7 +1486,6 @@ func _change_topic(run: RunState, topic: String, result := "") -> void:
 	host._refresh_talk_dock()
 
 
-# The item transfer is authoritative for both listed and negotiated purchases.
 func purchase_delivered(run: RunState, offer: Dictionary) -> bool:
 	match offer.get("side", ""):
 		"Ask": return run.narrative_flags.get(Trade.WALLET, {}).has(offer.id)

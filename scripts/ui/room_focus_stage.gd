@@ -1,7 +1,5 @@
 extends Container
 
-# These are the same canvases used for ordinary room and game play.
-# The room's actual projected fixture supplies the start of the close-up.
 const TABLE := "fixture:swap_table"
 const VendorDisplay := preload("res://scripts/ui/scratch_vendor_display.gd")
 var table: VendorDisplay
@@ -36,8 +34,6 @@ func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> v
 	soft_focus.hide()
 	add_child(soft_focus)
 	add_child(surface)
-	# Capture after the cabinet and its room blur. A plain canvas item keeps the
-	# same draw order in the trimmed Web template.
 	add_child(_distortion_capture)
 	_focused_distortion.name = "FocusedDrunkDistortionOverlay"
 	_focused_distortion.protected_rect_limit = DrunkDistortionOverlay.SHADER_RECT_CAPACITY
@@ -55,8 +51,6 @@ func install_table(display: VendorDisplay) -> void:
 	add_child(table)
 	inspection = Inspection.new()
 	add_child(inspection)
-	# Sibling order keeps the graph clear of the table shade without
-	# putting its canvas above the run menu and other overlays.
 	price_screen = PriceScreen.new()
 	add_child(price_screen)
 	table.visibility_changed.connect(_place_price_screen)
@@ -106,7 +100,6 @@ func _process(_delta: float) -> void:
 	var pose := preload("res://scripts/core/room_observer.gd").pose(room.room_observer, room.observer_clock.call())
 	if pose == last_pose: return
 	last_pose = pose
-	# Gaze is gameplay information. Refresh its discrete changes even with reduced motion.
 	room.queue_redraw()
 	if surface.visible: surface.queue_redraw()
 

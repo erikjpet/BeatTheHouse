@@ -6,9 +6,6 @@ const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 const ROOM_UNLOCK_SECONDS := 4.0
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Draws and interacts with first-person venue scenes as hard-edged pixel art.
-# It owns camera/focus animation, object hit regions, selection feedback, and the
-# developer placement overlay, but consumes sealed room geometry from core.
 
 signal object_hovered(object_id: String)
 signal bar_bottles_dropped(count: int)
@@ -26,12 +23,11 @@ const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
 var ticket_frames: Array = []
 const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
 var ticket_pile := TicketStorageShelf.Pile.new()
-# Board coordinates shared by the mounted artwork, room guide and shelf controls.
 const HOME_TICKET_DISPLAYS := {
-	"back_alley": Rect2(211, 39, 164, 112), # Brick between the sign and the hanging lamp.
-	"motel_room": Rect2(436, 5, 115, 78), # Above the headboard, clear of the window and TV.
-	"apartment": Rect2(350, 14, 150, 102), # The framed-print wall over the sofa.
-	"house": Rect2(64, 17, 146, 98), # Left sitting-room wall, above the chair.
+	"back_alley": Rect2(211, 39, 164, 112),
+	"motel_room": Rect2(436, 5, 115, 78),
+	"apartment": Rect2(350, 14, 150, 102),
+	"house": Rect2(64, 17, 146, 98),
 }
 var ticket_monitors: TicketMarketMonitors
 var _monitor_button: Button
@@ -122,7 +118,7 @@ const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
 const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
 const BAR_EDGE_PAN_ZONE := 0.05
-const BAR_EDGE_PAN_MAX_SPEED := 0.5 # Viewport widths per second.
+const BAR_EDGE_PAN_MAX_SPEED := 0.5  # Viewport widths per second.
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -196,7 +192,6 @@ const OBJECT_LABEL_TEXT_PADDING_X := 3.0
 const OBJECT_LABEL_BASELINE_Y := 11.0
 const OBJECT_LABEL_LINE_HEIGHT := 11.0
 const OBJECT_LABEL_MAX_TETHER_GAP := OBJECT_LABEL_GAP + float(OBJECT_LABEL_MAX_OFFSET_STEPS) * (OBJECT_LABEL_LINE_HEIGHT + 2.0)
-# Godot can deliver touch plus emulated mouse after a stalled frame.
 const EMULATED_TOUCH_SUPPRESS_MS := 750
 const EMULATED_TOUCH_SUPPRESS_DISTANCE := 18.0
 const DRUNK_TIME_SCALE_MIN := 0.33
@@ -339,8 +334,6 @@ var scenario_palette_overlay := Color.TRANSPARENT
 var scenario_crowd_count := 0
 var scenario_signage := ""
 var selected_info_action_index := 0
-# Mutable draw geometry is allocated once per canvas and rewritten in place.
-# Building PackedVector2Array values inside _draw_* ran at idle animation rate.
 var _scenario_route_arrow_points := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _scenario_vehicle_canopy_points := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _scenario_hazard_fill_points := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
@@ -445,8 +438,7 @@ var developer_slot_family_filters := {
 
 
 func _ready() -> void:
-	# Animation liveness is owned by this canvas. Pointer input may request extra
-	# redraws for hover state, but must never be the heartbeat for room motion.
+	# Idle animation runs without pointer input.
 	_arm_animation_heartbeat()
 	resized.connect(_refresh_room_projection)
 	_refresh_room_projection()
@@ -509,9 +501,6 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 	if developer_slot_layer_row != null:
 		developer_slot_layer_row.visible = enabled
 	if enabled:
-		# A placement pass must expose every authored coordinate by default. The
-		# owner can still hide capacity temporarily, but a newly opened context
-		# never looks complete while silently concealing positions.
 		developer_slot_show_empty_capacity = true
 		developer_slot_show_runtime_reserves = true
 		developer_slot_edit_shared_in_scenario = false
@@ -531,8 +520,6 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 		_flush_deferred_developer_placement_authority()
 
 
-# Enables the F1 shortcut only on the live authoring canvas. Decorative room
-# canvases intentionally leave this disabled so they cannot open placement UI.
 func set_developer_slot_placement_shortcut_enabled(enabled: bool) -> void:
 	developer_slot_placement_shortcut_enabled = enabled
 
@@ -589,14 +576,8 @@ func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 	var normalized_family := family.strip_edges().to_lower()
 	if normalized_family not in SLOT_FILTER_OPTIONS:
 		return
-	# Scenario slots are meaningful only while an exact scenario owns the current
-	# room/layer. Shared runtime reserves remain in the placement map for delivery
-	# and chain binding, but they are not base-room authoring choices.
 	if visible and normalized_family != "all" and not _developer_slot_family_available(normalized_family):
 		return
-	# Families are tabs, not accumulating checkboxes. Only one lifecycle family
-	# is presented at a time so a room never opens as a wall of every possible
-	# slot. The active tab cannot be unpressed without selecting another one.
 	if not visible and bool(developer_slot_family_filters.get(normalized_family, false)):
 		return
 	if visible:
@@ -614,9 +595,6 @@ func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 				and _developer_slot_family_available(candidate_family) \
 				or candidate_family == normalized_family
 		developer_slot_family_filters["all"] = normalized_family == "all"
-		# Choosing a shared family is an explicit request to edit the shared room,
-		# even while a scenario is previewed. Keep the warning toggle synchronized
-		# instead of leaving the selected markers visible but immovable.
 		if _developer_slot_has_active_scenario():
 			set_developer_slot_edit_shared_in_scenario(normalized_family != "scenario")
 	for family_value in SLOT_FILTER_OPTIONS:
@@ -673,13 +651,8 @@ func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
 func _configure_developer_slot_context(reset_family: bool) -> void:
 	var exact_scenario := _developer_slot_has_active_scenario()
 	if not exact_scenario and bool(developer_slot_family_filters.get("scenario", false)):
-		# A same-canvas transition from a scenario layout to its base room must not
-		# leave the now-unavailable Scenario tab selected.
 		reset_family = true
 	if reset_family:
-		# Every newly opened layout starts as a complete review surface. Filters
-		# are a temporary convenience inside one context and must not silently
-		# carry hidden authored positions into Load Next Missing.
 		developer_slot_show_empty_capacity = true
 		developer_slot_show_runtime_reserves = true
 		developer_slot_edit_shared_in_scenario = false
@@ -838,8 +811,7 @@ func acknowledge_developer_placement_authority_refresh() -> void:
 
 
 func _invalidate_developer_placement_geometry_caches() -> void:
-	# Effective surface maps are shared immutable cache values. Drop this canvas's
-	# reference instead of clearing the dictionary owned by EnvironmentPlacement.
+	# Replace shared cached maps instead of mutating them.
 	developer_placement_surface_map_cache = {}
 	developer_placement_surface_map_cache_valid = false
 	room_surface_slots_by_id_cache.clear()
@@ -1631,9 +1603,6 @@ func _save_current_developer_slot_layout(load_next_missing: bool = false) -> voi
 			return
 		pending_request = _developer_slot_placement_request()
 	var request := _developer_full_slot_layout_request()
-	# The complete layout transaction owns the pending coordinate too. Avoid a
-	# separate durable single-slot write and full room refresh immediately before
-	# this full-layout save.
 	if not pending_request.is_empty():
 		var full_positions: Dictionary = request.get("full_positions", {})
 		full_positions[str(pending_request.get("slot_id", ""))] = pending_request.get("position", Vector2.ZERO)
@@ -1669,8 +1638,6 @@ func _developer_layout_save_failed(request: Dictionary) -> bool:
 func _developer_full_slot_layout_request() -> Dictionary:
 	var environment := _developer_slot_environment()
 	var full_positions: Dictionary = {}
-	# Full saves preserve hidden shared runtime-reserve geometry even though the
-	# base-room placement list no longer offers those scenario-family markers.
 	for slot_value in _developer_authored_slots():
 		var slot := slot_value as Dictionary
 		var slot_id := str(slot.get("id", "")).strip_edges()
@@ -1687,9 +1654,6 @@ func _developer_full_slot_layout_request() -> Dictionary:
 
 
 func _developer_placement_identity(object_data: Dictionary) -> Dictionary:
-	# Schema-v2 object placement is a convenience view over the reusable slot
-	# authority. Moving an occupied object therefore moves its authored slot; it
-	# must never recreate the retired per-object/category coordinate overlays.
 	var occupied_slot_id := str(object_data.get("slot_id", "")).strip_edges()
 	var occupied_slot_family := str(object_data.get("slot_family", object_data.get("family", ""))).strip_edges()
 	if occupied_slot_family.is_empty() and occupied_slot_id.contains("."):
@@ -1731,9 +1695,6 @@ func _developer_placement_request() -> Dictionary:
 		"stable_object_id": str(identity.get("stable_object_id", "")),
 		"field": str(identity.get("field", "slot_positions")),
 		"slot_id": str(identity.get("slot_id", selected_object_id)),
-		# Slot overrides store the authored contact/anchor, not the visual hit
-		# rectangle's top-left. Keep both so persistence and immediate preview use
-		# the coordinate appropriate to each representation.
 		"position": slot_position,
 		"preview_top_left": object_rect.position,
 		"size": object_rect.size,
@@ -1763,14 +1724,11 @@ func _notification(what: int) -> void:
 		_arm_animation_heartbeat()
 
 
-# Copies a foundation EnvironmentInstance view snapshot into canvas-local state.
 func render_environment_snapshot(snapshot: Dictionary) -> void:
 	_render_owned_environment_snapshot(snapshot.duplicate(true))
 
 
-# Internal ownership-transfer path for a freshly assembled presentation value.
-# The canvas treats foundation_snapshot as immutable; callers that retain or may
-# mutate their dictionary must continue using render_environment_snapshot().
+# Transfer ownership of the new snapshot.
 func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_render_owned_environment_snapshot(snapshot)
 
@@ -1854,15 +1812,8 @@ func _toggle_ticket_monitors() -> void:
 
 
 func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
-	# Re-arm presentation processing at every live-content boundary. This repairs
-	# a canvas disabled by a prior lifecycle/test owner without waiting for input.
 	_arm_animation_heartbeat()
 	environment_snapshot_render_generation += 1
-	# Ambient clock ticks can rebuild the room snapshot while the selected
-	# object's complete presentation record remains identical. Retain that old
-	# record by reference so the camera target is only refreshed when an input to
-	# its composition actually changed; the rebuilt scene array does not mutate
-	# the outgoing dictionary.
 	var previous_camera_focus_source := _camera_focus_source()
 	var room_visit_changed := _person_transit_snapshot_key(foundation_snapshot) != _person_transit_snapshot_key(snapshot)
 	var previous_slot_context := _developer_slot_snapshot_context_key(foundation_snapshot)
@@ -1902,8 +1853,6 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 		if previous_slot_context != next_slot_context:
 			developer_slot_edit_shared_in_scenario = false
 			_configure_developer_slot_context(true)
-	# The incoming snapshot replaces either preview, so clear their presentation
-	# state before deriving labels and scene caches from authoritative geometry.
 	clear_developer_placement_preview(false, false)
 	clear_developer_slot_placement_preview(false, false)
 	_apply_authoring_slot_positions_to_scene_objects(false)
@@ -1918,8 +1867,6 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 		hovered_object_id = ""
 	if not developer_slot_selected_id.is_empty() and _developer_slot(developer_slot_selected_id).is_empty():
 		developer_slot_selected_id = ""
-	# Same-context refreshes remain non-committing. Exact context transitions have
-	# already retained a valid changed nudge above, against the outgoing layout.
 	_update_developer_placement_panel()
 	if camera_target_dirty or previous_camera_focus_source != _camera_focus_source():
 		_invalidate_camera_target()
@@ -1993,8 +1940,6 @@ func _developer_placement_undo_shortcut_pressed(event: InputEvent) -> bool:
 
 
 func _undo_developer_placement_change() -> void:
-	# A keyboard nudge is not durable until it is locked. Undoing it should simply
-	# discard that preview rather than consume an earlier saved edit.
 	if developer_slot_placement_mode and developer_slot_pending_rect.has_area():
 		var slot_preview_changed := not developer_slot_original_rect.has_area() \
 				or not developer_slot_pending_rect.position.is_equal_approx(developer_slot_original_rect.position)
@@ -2083,9 +2028,6 @@ func set_object_labels_and_borders_enabled(enabled: bool) -> void:
 	queue_redraw()
 
 
-# Keeps camera focus clear of a live conversation without changing stable room
-# object placement. TalkDock owns target avoidance; the canvas never relocates
-# generated environment objects in response to overlay motion.
 func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
 	if global_rect.is_equal_approx(reserved_overlay_global_rect):
 		return false
@@ -2097,8 +2039,6 @@ func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
 	return true
 
 
-# Exact board-space reserve consumed by scenario layout validation. This is a
-# read-only presentation snapshot and never authorizes sequence behavior.
 func scenario_layout_context() -> Dictionary:
 	var local_rect := _reserved_overlay_local_rect()
 	var board_rect := Rect2()
@@ -2192,7 +2132,6 @@ func _normalized_drunk_effect_mode(value: String) -> String:
 	return "classic" if value == "classic" else "distortion"
 
 
-# Updates UI-local selection without changing simulation state.
 func set_selected_object(object_id: String, snap_to_target: bool = true) -> void:
 	if not object_id.is_empty():
 		_clear_bar_pool_focus()
@@ -2210,9 +2149,6 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		_invalidate_camera_target()
 	_update_object_label_accessibility()
 	_update_camera_target_if_needed()
-	# Reduced-motion and explicit room resets snap. A tutorial conversation only
-	# freezes autonomous room activity; player-driven focus presentation remains
-	# animated while simulation time is stopped.
 	if reduce_motion or (selected_object_id.is_empty() and snap_to_target):
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
@@ -2222,15 +2158,11 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		view_geometry_changed.emit()
 
 
-# Returns the rendered object id under a local canvas coordinate.
 func object_id_at_local_position(local_position: Vector2) -> String:
 	var object_ids := _object_ids_at_local_position(local_position, false)
 	return object_ids[0] if not object_ids.is_empty() else ""
 
 
-# Returns the already-rendered interaction record for an input callback. The
-# host treats this as read-only and avoids rebuilding or deep-copying the room
-# catalog for an object the canvas has just proven is current.
 func interactable_object_view(object_id: String) -> Dictionary:
 	for object_value in _array_view(foundation_snapshot.get("interactable_objects", [])):
 		if typeof(object_value) != TYPE_DICTIONARY:
@@ -2241,9 +2173,6 @@ func interactable_object_view(object_id: String) -> Dictionary:
 	return {}
 
 
-# Applies a simulation-owned state change to one already-rendered room object.
-# Background fixtures use this path so an AUTO spin can become visible without
-# rebuilding the complete room catalog, layout, text caches, and actor routes.
 func apply_interactable_object_state_patch(object_id: String, object_state: Dictionary) -> bool:
 	if not uses_foundation_snapshot or object_id.is_empty() or object_state.is_empty():
 		return false
@@ -2270,10 +2199,6 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 			continue
 		interaction_record["status_summary"] = str(object_state.get("status_summary", ""))
 		interaction_record["state_badge"] = str(object_state.get("state_badge", ""))
-		# Both canvas projections treat these dictionaries as immutable. Reuse the
-		# one detached copy so an autoplay result does not recursively copy the reel,
-		# win-cell, bonus, and timeline payload a second time on the presentation
-		# frame.
 		interaction_record["runtime_state"] = runtime_state
 		interaction_record["visual_state"] = visual_state
 		patched = true
@@ -2283,15 +2208,10 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 	return patched
 
 
-# Returns rendered objects under a point from front to back. Actionable objects
-# remain ahead of view-only scenery when their hit regions overlap so a passive
-# prop cannot conceal a usable interaction. Hover/focus may include passive
-# objects. Activation requires a currently available action.
 func _object_ids_at_local_position(local_position: Vector2, interactive_only: bool = true) -> Array[String]:
 	var board_position := _local_to_board_position(local_position)
 	var objects := _active_scene_objects()
 	if room_guides_visible():
-		# The pointed caption is painted last. Pick visible signs in the same order.
 		var hit := _room_caption_at(board_position)
 		if not hit.is_empty():
 			if interactive_only and not _object_info_is_actionable(_scene_object(hit)):
@@ -2331,7 +2251,6 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 	return interactive_ids
 
 
-# Returns canvas-owned view data only; this is not a simulation source.
 func current_view_snapshot() -> Dictionary:
 	_update_camera_target_if_needed()
 	var current_board_rect := _board_screen_rect(camera_offset, camera_zoom)
@@ -2428,8 +2347,7 @@ func _gui_input(event: InputEvent) -> void:
 				bar_interior.brush_pool(_bar_art_point(previous), _bar_art_point(bar_pointer))
 		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 			bar_edge_mouse_active = false
-	# Placement owns ordinary room input, but its safe exit must remain usable so
-	# an author can leave the current room without first disabling the tool.
+	# Keep the placement exit reachable.
 	if _developer_placement_mode_active() and _handle_developer_placement_safe_exit_input(event):
 		accept_event()
 		return
@@ -2439,8 +2357,6 @@ func _gui_input(event: InputEvent) -> void:
 	if developer_placement_mode and _handle_developer_placement_input(event):
 		accept_event()
 		return
-	# Authored action bindings own their declared input. Navigation is the
-	# fallback only when the selected interaction does not consume the event.
 	if _activate_selected_info_action_for_authored_input(event):
 		accept_event()
 		return
@@ -2534,9 +2450,6 @@ func _gui_input(event: InputEvent) -> void:
 		_set_hovered_object(object_id_at_local_position((event as InputEventScreenDrag).position))
 
 
-# The placement overlay keeps ordinary click/drag ownership of Leave so its
-# exit slot remains selectable and movable. A deliberate double-click (or Enter
-# after selecting its slot/object) uses the exit without disabling placement.
 func _handle_developer_placement_safe_exit_input(event: InputEvent) -> bool:
 	const SAFE_EXIT_OBJECT_ID := "travel:leave"
 	var active_drag := developer_slot_dragging or developer_placement_dragging
@@ -2584,9 +2497,6 @@ func _developer_safe_exit_is_selected() -> bool:
 	return developer_placement_mode and selected_object_id == "travel:leave"
 
 
-# Buttons inside the placement menu own keyboard focus while they are used.
-# F1 must still toggle slot mode, and F2 must still reach the menu toggle when
-# focus has moved to the sibling Restore button after minimizing.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -2796,9 +2706,6 @@ func _validate_developer_placement_preview(refresh_panel: bool = true) -> void:
 	if placement_class.is_empty():
 		placement_class = EnvironmentPlacementScript.classify(object_data, str(object_data.get("interaction_type", object_data.get("type", ""))), selected_object_id, str(object_data.get("prop", object_data.get("icon_key", ""))))
 	var support := EnvironmentPlacementScript.support_for_rect_on_surfaces(_developer_placement_surface_map(), placement_class, developer_placement_pending_rect)
-	# Developer placement is direct composition authoring. Physical surfaces and
-	# overlaps remain useful diagnostics, but they never veto an intentional
-	# in-bounds coordinate selected by the owner.
 	developer_placement_valid = Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)).encloses(developer_placement_pending_rect)
 	developer_placement_surface_id = str(support.get("surface_id", ""))
 	for other_value in _active_scene_objects():
@@ -2833,8 +2740,6 @@ func _finish_developer_placement_edit() -> void:
 
 
 func _developer_edit_rect_for_object(object_data: Dictionary) -> Rect2:
-	# Small-screen expansion and actor-route animation are presentation
-	# derivatives. Author only the canonical 900x430 placement rectangle.
 	if developer_placement_mode and developer_placement_pending_rect.has_area() \
 			and str(object_data.get("id", "")) == selected_object_id:
 		return developer_placement_pending_rect
@@ -2857,16 +2762,10 @@ func _lock_developer_placement() -> void:
 		developer_placement_authority_dirty = true
 		_invalidate_developer_placement_geometry_caches()
 		_update_developer_placement_panel()
-	# Normal locks update locally and defer the authoritative room rebuild. Keep
-	# the exact accepted position visible; this also protects against a custom
-	# synchronous host returning a stale interaction projection.
 	_apply_saved_developer_placement(request)
 
 
 func _save_developer_placement_to_project() -> void:
-	# This is intentionally one gesture. Previously this button promoted only an
-	# older locked value, so a newly dragged preview disappeared on the next room
-	# refresh even though the player had just asked to save it to the project.
 	var saved_request: Dictionary = {}
 	var render_generation := environment_snapshot_render_generation
 	if developer_placement_pending_rect.has_area():
@@ -3131,9 +3030,6 @@ func _developer_slot_preview_context() -> Dictionary:
 	var sequence_state := _copy_dictionary(foundation_snapshot.get("scenario_sequence_state", {}))
 	var scenario_state := _copy_dictionary(foundation_snapshot.get("scenario_state", {}))
 	var projection := _copy_dictionary(foundation_snapshot.get("scenario_sequence_projection", {}))
-	# Use the same layer-aware scenario identity as placement composition and
-	# persistence. A club scenario cursor can remain in run state while the
-	# player views the casino floor, but it is not the active placement context.
 	var scenario_id := EnvironmentPlacementScript.active_scenario_id(foundation_snapshot)
 	var scenario_name := str(foundation_snapshot.get("scenario_display_name", scenario_state.get("display_name", ""))).strip_edges()
 	if scenario_name.is_empty():
@@ -3191,9 +3087,6 @@ func _developer_slot_visual_rect(slot: Dictionary, base_rect: Rect2 = Rect2()) -
 	var authored_rect := _developer_slot_rect(slot)
 	var rect := base_rect if base_rect.has_area() else authored_rect
 	var scale := _developer_slot_object_scale(slot)
-	# Keep sealed slot anchors unchanged. An occupied cabinet's movable bounds
-	# follow its drawn frame, including while previewing a drag, rather than the
-	# unrelated compact space reserved by the room layout.
 	for occupant in _developer_slot_occupant_records(str(slot.get("id", ""))):
 		if typeof(occupant) != TYPE_DICTIONARY:
 			continue
@@ -3353,10 +3246,6 @@ func _developer_slot_known_claimants(slot: Dictionary) -> Array[String]:
 
 
 func _developer_slot_claimant_labels(slot: Dictionary) -> Array[String]:
-	# Room-shared slots already lead with the live occupant when one exists and
-	# otherwise use their authored capacity role. Their raw occupant_ids are
-	# stable migration/runtime aliases, not owner-facing names. Exact scenario
-	# slots carry explicit scenario_occupant_labels and retain this detail.
 	if not bool(slot.get("scenario_instance", false)):
 		return []
 	var candidates: Array[Dictionary] = []
@@ -3757,11 +3646,6 @@ func _validate_developer_slot_placement_preview(refresh_panel: bool = true) -> v
 		if refresh_panel:
 			_update_developer_placement_panel()
 		return
-	# Manual placement is the one opportunity to inspect future capacity. Warn
-	# against every authored marker in this exact context, including currently
-	# empty and injected-content reserves. Scenario-local overlap is always
-	# advisory: deterministic draw order and overlap cycling keep those objects
-	# usable. Shared route endpoints retain the stricter obstruction check.
 	for slot_value in _developer_slots(true):
 		var slot := slot_value as Dictionary
 		var slot_id := str(slot.get("id", ""))
@@ -3872,9 +3756,6 @@ func _lock_developer_slot_placement() -> void:
 	if _developer_placement_lock_failed(request):
 		return
 	_record_developer_placement_undo(request)
-	# Normal locks deliberately defer the authoritative room rebuild. Apply the
-	# saved surface map locally, while still avoiding duplicate work if a custom
-	# host rendered a fresh snapshot synchronously.
 	if environment_snapshot_render_generation == render_generation:
 		developer_placement_authority_dirty = true
 		_invalidate_developer_placement_geometry_caches()
@@ -4007,7 +3888,6 @@ func _mouse_duplicates_recent_touch_press(position: Vector2) -> bool:
 	return position.distance_to(last_touch_press_position) <= EMULATED_TOUCH_SUPPRESS_DISTANCE
 
 
-# Keeps fluorescent and neon elements alive without using image files.
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -4034,8 +3914,6 @@ func _process(delta: float) -> void:
 		return
 	_advance_bar_edge_pan(delta)
 	var scaled_delta := maxf(0.0, delta) * drunk_time_scale
-	# Environment animation is presentation, not simulation. It remains alive
-	# while Pal freezes tutorial clocks and game progression.
 	flicker += scaled_delta
 	actor_route_time += scaled_delta
 	_update_camera_target_if_needed()
@@ -4059,22 +3937,17 @@ func _process(delta: float) -> void:
 			bar_interior.moving_art.queue_redraw()
 		if bar_pool_view != null and bar_pool_view.visible and not pool_changed:
 			bar_pool_view.refresh()
-	# Arrival/departure completion changes both the visible object rectangle and
-	# whether it can receive input. Guided interactions cache those live hit
-	# regions, so settling a person must publish geometry just like a camera move.
+	# Rebuild hit regions when actors settle.
 	if camera_changed or person_transit_changed:
 		view_geometry_changed.emit()
 
 
 func _scene_idle_animation_active() -> bool:
-	# Release-gated invariant: authoring overlays may optimize their own geometry,
-	# but they cannot make room animation depend on hover/drag pointer redraws.
+	# Keep room animation live during placement.
 	return not reduce_motion
 
 
 func _arm_animation_heartbeat() -> void:
-	# PROCESS_MODE_PAUSABLE opts out of an accidentally disabled inherited mode
-	# while still respecting an intentional SceneTree pause.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	set_process(true)
 
@@ -4150,8 +4023,6 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		_refresh_room_projection()
 		bar_pointer = BarInteriorArt.NO_POINTER
 		bar_pan = 0.0
-		# A pan offset belongs to the Bar's wider projection. Reset before the
-		# next room draws or accepts an input in its own board coordinates.
 		camera_zoom = 1.0
 		camera_offset = Vector2(_bar_pan_offset() if _bar_panorama_active() else 0.0, 0.0)
 		_invalidate_camera_target()
@@ -4249,8 +4120,6 @@ func _bar_pan_offset() -> float:
 	return (0.5 - bar_pan) * _bar_pan_span()
 
 
-# The active strip is measured in screen space. Its speed rises exponentially
-# from zero at the inner boundary to full speed at the outermost pixel.
 static func _bar_edge_pan_speed(screen_fraction: float) -> float:
 	if screen_fraction < 0.0 or screen_fraction > 1.0:
 		return 0.0
@@ -4266,7 +4135,6 @@ func _advance_bar_edge_pan(delta: float) -> void:
 		return
 	if bar_pool_view != null and bar_pool_view.visible:
 		return
-	# Inspection and room-focus games own their camera until the player backs out.
 	if bar_pool_focused or not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:
 		return
 	var screen_width := get_viewport_rect().size.x
@@ -4291,8 +4159,6 @@ func _set_bar_pan(value: float) -> void:
 		return
 	_clear_bar_pool_focus()
 	bar_pan = value
-	# Deliberately moving the room view leaves an existing inspection in the
-	# same way as clicking empty floor. An object click can still focus anywhere.
 	if not selected_object_id.is_empty():
 		set_selected_object("", false)
 		object_focused.emit("")
@@ -4307,12 +4173,10 @@ func _draw_room_margins(room_rect: Rect2) -> void:
 	draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
 
 
-# Selects the active venue drawing routine.
 func _draw() -> void:
 	selected_info_badge_hit_entries = []
 	if opaque_cover_active or (city_map_backing_only and not _developer_placement_mode_active()):
-		# The scheduled room redraw and its clocks stay live. Only the stage
-		# backdrop can contribute pixels through the edges of the city modal.
+		# Reuse static layers while the room clock runs.
 		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 		if not opaque_cover_active and use_external_background and background_texture != null:
 			_scale_canvas()
@@ -4377,9 +4241,6 @@ func _draw() -> void:
 				_draw_grand_casino_cage()
 			_:
 				_draw_corner_store()
-	# These closed, authored fixture faces are part of the room art. The exact
-	# same routine is replayed after live behind-counter bodies, so occlusion
-	# cannot recolor or approximate the original counter.
 	_draw_authored_counter_foregrounds()
 	_draw_ticket_furniture()
 	if environment_id == "punchline_back_room" and ticket_monitors != null:
@@ -4448,8 +4309,6 @@ func _draw_developer_slot_overlay() -> void:
 		draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
 		if occupied:
 			draw_circle(center, 3.0, color)
-		# Keep the full room readable: every slot retains its compact marker, while
-		# only the hovered/selected slot expands into a text label and stable ID.
 		if not selected and not hovered:
 			continue
 		var label_width := maxf(112.0, minf(200.0, maxf(rect.size.x, 160.0)))
@@ -4503,8 +4362,6 @@ func _developer_slot_overlay_rows() -> Array:
 	return developer_slot_overlay_rows_cache
 
 
-# Wraps stable slot IDs without deleting or replacing any character. Semantic
-# separators are preferred as line endings so IDs remain easy to scan.
 func _wrap_developer_slot_label(text: String, font: Font, font_size: int, max_width: float) -> Array[String]:
 	var lines: Array[String] = []
 	var remaining := text
@@ -4554,14 +4411,11 @@ func _cache_scenario_presentation() -> void:
 			scenario_crowd_count = 10
 
 
-# Maps all drawings to a stable low-resolution art board.
 func _scale_canvas() -> void:
 	var scale := board_base_axes * camera_zoom
 	draw_set_transform(board_base_offset + camera_offset, 0.0, scale)
 
 
-# The room fit only changes on resize, venue switch or placement-mode change.
-# Panning and focus apply their current offset and zoom to this base transform.
 func _refresh_room_projection() -> void:
 	room_board_size = Vector2(BOARD_SIZE)
 	if bar_interior != null and bar_interior.visible:
@@ -4576,8 +4430,6 @@ func _refresh_room_projection() -> void:
 	board_base_offset = (size - room_board_size * fit) * 0.5
 
 
-# Authored placements use a shared 900x430 map. Only the anchor moves apart
-# in a panoramic room. Models, hit targets and captions keep square pixels.
 func _room_model_rect(authored: Rect2) -> Rect2:
 	if room_board_size == Vector2(BOARD_SIZE):
 		return authored
@@ -4594,7 +4446,6 @@ func _board_screen_rect(offset: Vector2, zoom: float) -> Rect2:
 	return Rect2(board_base_offset + offset, room_board_size * scale)
 
 
-# Base room gradient made from pixel bands.
 func _bg() -> void:
 	var board_size := Vector2(BOARD_SIZE)
 	draw_rect(Rect2(Vector2.ZERO, board_size), C_DARK)
@@ -4605,7 +4456,6 @@ func _bg() -> void:
 
 
 func _draw_corner_store() -> void:
-	# Narrow store aisle, glass counter, scratchers, beer neon, and boxes.
 	draw_rect(Rect2(0, 0, 900, 245), Color("#10101d"))
 	for x in [78, 212, 620, 758]:
 		draw_rect(Rect2(x, 0, 18, 238), Color("#16162a"))
@@ -4637,8 +4487,6 @@ func _draw_corner_store() -> void:
 	for i in range(4):
 		draw_rect(Rect2(642 + i * 48, 220 - i * 9, 42, 32), Color("#513315"))
 		draw_rect(Rect2(648 + i * 48, 228 - i * 9, 16, 4), C_AMBER)
-	# A dedicated service ledge keeps the payphone physically supported instead
-	# of floating over the aisle floor.
 	draw_rect(Rect2(170, 270, 100, 16), Color("#2b2036"))
 	draw_line(Vector2(174, 270), Vector2(266, 270), C_CYAN_2.darkened(0.20), 3)
 	draw_rect(Rect2(180, 286, 10, 58), Color("#151522"))
@@ -4649,7 +4497,6 @@ func _draw_corner_store() -> void:
 
 
 func _draw_back_alley() -> void:
-	# Wet alley with brick walls, graffiti, a folding table, watches, trash, and neon rain.
 	draw_rect(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), Color("#090911"))
 	for x in range(0, 900, 54):
 		for y in range(0, 236, 24):
@@ -4677,7 +4524,6 @@ func _draw_back_alley() -> void:
 
 
 func _draw_motel() -> void:
-	# Motel room with bedspread, cards, CRT static, window sign, vending glow, and curtain slit.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#141025"))
 	draw_rect(Rect2(42, 56, 242, 168), Color("#221239"))
 	draw_rect(Rect2(62, 72, 202, 116), Color("#090914"))
@@ -4705,8 +4551,6 @@ func _draw_motel() -> void:
 	draw_rect(Rect2(742, 58, 54, 146), Color("#13283a"))
 	for y in range(78, 172, 22):
 		draw_rect(Rect2(752, y, 34, 12), _cycle_color(y))
-	# The low phone desk is an authored interaction support on the room floor.
-	# Keep its top/front aligned with placement_surfaces.json (286 / 324).
 	draw_rect(Rect2(450, 286, 224, 38), Color("#241a2d"))
 	draw_line(Vector2(454, 286), Vector2(670, 286), C_CYAN_2.darkened(0.28), 3)
 	draw_rect(Rect2(466, 324, 12, 48), Color("#11111d"))
@@ -4733,13 +4577,9 @@ func _draw_motel_room() -> void:
 
 
 func _draw_apartment() -> void:
-	# Compact city apartment: a curtained skyline window, lived-in sofa,
-	# framed print, floor lamp, and a small kitchenette make the room read as a
-	# home before any interactive storage or rent props are layered on top.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#171a2a"))
 	draw_rect(Rect2(0, 34, 900, 212), Color("#202038"))
 	draw_rect(Rect2(0, 232, 900, 14), Color("#30213b"))
-	# Window, distant buildings, and curtains.
 	draw_rect(Rect2(42, 42, 230, 152), Color("#0b0c18"))
 	draw_rect(Rect2(52, 52, 210, 132), Color("#071727"))
 	for building_index in range(7):
@@ -4754,14 +4594,12 @@ func _draw_apartment() -> void:
 	draw_rect(Rect2(258, 38, 24, 166), Color("#44234c"))
 	draw_rect(Rect2(32, 116, 28, 8), Color("#b43a73"))
 	draw_rect(Rect2(254, 116, 28, 8), Color("#b43a73"))
-	# Framed Miami print above the sofa.
 	if ticket_desk_mode != "Ticket Shelf":
 		draw_rect(Rect2(354, 48, 146, 64), Color("#0c0d18"))
 		draw_rect(Rect2(362, 56, 130, 48), Color("#29304c"))
 		draw_rect(Rect2(370, 84, 114, 12), Color("#e95f77"))
 		draw_circle(Vector2(458, 72), 10, Color("#ffbf69"))
 		draw_line(Vector2(374, 84), Vector2(406, 64), Color("#34cfe0"), 3)
-	# Sofa with visible arms, cushions, and feet.
 	draw_rect(Rect2(304, 132, 252, 82), Color("#2b1835"))
 	draw_rect(Rect2(320, 118, 220, 70), Color("#46254d"))
 	draw_rect(Rect2(328, 126, 98, 46), Color("#54305b"))
@@ -4771,12 +4609,10 @@ func _draw_apartment() -> void:
 	draw_rect(Rect2(540, 154, 24, 58), Color("#512a51"))
 	draw_rect(Rect2(326, 210, 12, 12), Color("#15101d"))
 	draw_rect(Rect2(522, 210, 12, 12), Color("#15101d"))
-	# Floor lamp beside the seating area.
 	draw_line(Vector2(592, 96), Vector2(592, 220), Color("#b75f75"), 4)
 	draw_rect(Rect2(568, 84, 48, 18), Color("#ffad66"))
 	draw_rect(Rect2(576, 72, 32, 14), Color("#ffd27d"))
 	draw_rect(Rect2(572, 218, 40, 8), Color("#3a2439"))
-	# Small kitchenette with upper cabinets, counter, sink, and fridge.
 	draw_rect(Rect2(626, 48, 224, 178), Color("#171722"))
 	draw_rect(Rect2(638, 60, 126, 62), Color("#3b2940"))
 	for cabinet_x in [642, 704]:
@@ -4789,7 +4625,6 @@ func _draw_apartment() -> void:
 	draw_rect(Rect2(784, 60, 54, 154), Color("#293141"))
 	draw_line(Vector2(788, 130), Vector2(834, 130), Color("#59606d"), 2)
 	draw_rect(Rect2(790, 94, 4, 24), Color("#d7c6b4"))
-	# Rug anchors the interactive belongings without adding another prop.
 	draw_rect(Rect2(260, 246, 374, 58), Color("#24162f"))
 	for stripe_x in range(278, 620, 44):
 		draw_rect(Rect2(stripe_x, 258, 26, 5), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.26))
@@ -4865,7 +4700,6 @@ func _draw_pawn_shop() -> void:
 
 
 func _draw_bar() -> void:
-	# Dive bar with bottle mirror, stools, pool table, neon signs, and patrons.
 	draw_rect(Rect2(0, 0, 900, 244), Color("#0f1320"))
 	draw_rect(Rect2(54, 52, 498, 130), Color("#151c2d"))
 	draw_rect(Rect2(72, 70, 462, 84), Color("#202842"))
@@ -4874,7 +4708,6 @@ func _draw_bar() -> void:
 		draw_rect(Rect2(x + 3, 74, 8, 10), C_AMBER)
 	_neon_text("DIVE", Vector2(620, 58), 28, C_PINK)
 	_neon_text("COLD BEER", Vector2(604, 104), 22, C_CYAN)
-	# The dartboard gives league-night display props a real wall fixture.
 	draw_circle(Vector2(824, 92), 24, Color("#1a1422"))
 	draw_circle(Vector2(824, 92), 19, C_AMBER.darkened(0.25))
 	draw_circle(Vector2(824, 92), 13, Color("#4b1730"))
@@ -4889,7 +4722,6 @@ func _draw_bar() -> void:
 	draw_rect(Rect2(612, 200, 196, 48), Color("#176b4d"))
 	draw_rect(Rect2(654, 124, 112, 14), C_AMBER)
 	draw_line(Vector2(710, 80), Vector2(710, 124), C_SOFT, 2)
-	# A low wall booth supports the one seated aftermath patron.
 	draw_rect(Rect2(654, 302, 142, 42), Color("#23172b"))
 	draw_rect(Rect2(662, 310, 126, 22), Color("#42213a"))
 	draw_rect(Rect2(670, 332, 110, 14), C_PINK_2.darkened(0.38))
@@ -4899,7 +4731,6 @@ func _draw_bar() -> void:
 
 
 func _draw_jazz_club() -> void:
-	# Late-1960s jazz room architecture: low amber stage, smoky tables, and bar.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#120d17"))
 	for x in range(0, 900, 72):
 		var panel_color := Color("#1a111c") if int(x / 72) % 2 == 0 else Color("#211420")
@@ -4970,7 +4801,6 @@ func _draw_jazz_player(foot: Vector2, scale_value: float, instrument: String) ->
 
 
 func _draw_kitty_cat_lounge() -> void:
-	# Velvet lounge architecture with a stage, champagne bar, tables, and low lighting.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#130918"))
 	for x in range(0, 900, 60):
 		var panel := Color("#241022") if int(x / 60) % 2 == 0 else Color("#1a0d1d")
@@ -5008,7 +4838,6 @@ func _draw_kitty_cat_lounge() -> void:
 
 
 func _draw_delta_queen() -> void:
-	# Riverboat casino deck with brass rails, mid-stakes tables, and dock lights out the windows.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#071018"))
 	for x in range(0, 900, 72):
 		draw_rect(Rect2(x, 0, 72, 246), Color("#0d1822") if int(x / 72) % 2 == 0 else Color("#101b26"))
@@ -5042,7 +4871,6 @@ func _draw_delta_queen() -> void:
 
 
 func _draw_beach() -> void:
-	# Night beach below the casino docks with surf, boardwalk neon, towels, and a suspicious sand pile.
 	draw_rect(Rect2(0, 0, 900, 246), Color("#071221"))
 	draw_rect(Rect2(0, 0, 900, 80), Color("#061025"))
 	for x in range(0, 900, 120):
@@ -5075,12 +4903,9 @@ func _draw_beach() -> void:
 
 
 func _draw_gas_station() -> void:
-	# Converted gas station with canopy, highway window, slot row, cage, camera, and fluorescents.
 	draw_rect(Rect2(0, 0, 900, 248), Color("#101122"))
 	draw_rect(Rect2(0, 34, 900, 36), Color("#1f1f31"))
 	draw_rect(Rect2(0, 70, 900, 8), C_CYAN_2)
-	# Two raised merchandise/service ledges support the compact back rows used by
-	# crowded gas-casino compositions; they are physical fixtures, not UI lanes.
 	draw_rect(Rect2(16, 78, 868, 6), Color("#343447"))
 	draw_line(Vector2(24, 84), Vector2(876, 84), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.24), 2)
 	draw_rect(Rect2(16, 166, 868, 6), Color("#343447"))
@@ -5091,7 +4916,6 @@ func _draw_gas_station() -> void:
 	draw_line(Vector2(64, 154), Vector2(294, 132), C_PINK, 2)
 	draw_line(Vector2(64, 170), Vector2(294, 160), C_PURPLE_2, 2)
 	_neon_text("HIGHWAY", Vector2(82, 116), 18, C_CYAN)
-	# Authored counter contacts for the drink, ticket, and staff stations.
 	for shelf in [Rect2(320, 76, 104, 8), Rect2(532, 76, 104, 8), Rect2(660, 76, 104, 8), Rect2(788, 76, 96, 8)]:
 		draw_rect(shelf, Color("#493116"))
 		draw_line(Vector2(shelf.position.x, shelf.end.y), Vector2(shelf.end.x, shelf.end.y), C_AMBER.darkened(0.22), 2)
@@ -5104,7 +4928,6 @@ func _draw_gas_station() -> void:
 	draw_rect(Rect2(720, 70, 38, 24), C_SHADOW)
 	draw_line(Vector2(739, 94), Vector2(782, 126), C_CYAN, 2)
 	draw_rect(Rect2(780, 124, 20, 16), Color("#05050b"))
-	# Low utility rail for scenario controls (cooler locks, monitor, shutters).
 	draw_rect(Rect2(100, 244, 700, 10), Color("#202838"))
 	draw_line(Vector2(108, 254), Vector2(792, 254), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.30), 2)
 	for post_x in [116, 450, 784]:
@@ -5115,7 +4938,6 @@ func _draw_gas_station() -> void:
 
 
 func _draw_underground() -> void:
-	# Basement casino with low ceiling, felt tables, string lights, smoke, and bar cart.
 	draw_rect(Rect2(0, 0, 900, 245), Color("#0d0a18"))
 	for y in [34, 68, 102]:
 		draw_rect(Rect2(0, y, 900, 8), Color("#1d1730"))
@@ -5140,8 +4962,6 @@ func _draw_underground() -> void:
 
 
 func _draw_punchline_club() -> void:
-	# Public-facing comedy room: a small stage, bad brickwork, two-drink tables,
-	# and one deliberately unremarkable side door.
 	draw_rect(Rect2(0, 0, 900, 245), Color("#130d18"))
 	for y in range(18, 238, 28):
 		for x in range(-12 if int(y / 28) % 2 == 0 else 20, 900, 64):
@@ -5194,32 +5014,27 @@ func _draw_punchline_table(position: Vector2) -> void:
 
 
 func _draw_punchline_back_room() -> void:
-	# Furnished crew floor: each gameplay surface has a stable diegetic zone.
 	draw_rect(Rect2(0, 0, 900, 245), Color("#090b10"))
 	for x in range(0, 900, 76):
 		draw_rect(Rect2(x, 0, 38, 245), Color("#10151d"))
 		draw_rect(Rect2(x + 38, 0, 38, 245), Color("#0c1117"))
 	_neon_text("THE BACK ROOM", Vector2(682, 23), 15, C_PINK)
-	# Job board and pinned cards.
 	draw_rect(Rect2(42, 54, 170, 104), Color("#402c20"))
 	draw_rect(Rect2(49, 61, 156, 90), Color("#6b4a2d"))
 	for note in [Rect2(60, 70, 38, 26), Rect2(108, 68, 42, 32), Rect2(159, 78, 34, 24), Rect2(76, 110, 48, 28), Rect2(139, 114, 46, 26)]:
 		draw_rect(note, C_SOFT.darkened(0.12))
 		draw_circle(note.position + Vector2(note.size.x * 0.5, 4), 2, C_PINK)
 	_neon_text("WORK", Vector2(92, 49), 13, C_AMBER)
-	# Planning table in the center; the clean middle is reserved for crew06_8.
 	draw_rect(Rect2(264, 151, 372, 74), Color("#1b2027"))
 	draw_rect(Rect2(282, 162, 336, 44), Color("#3d464b"))
 	draw_rect(Rect2(382, 170, 136, 28), Color("#27343b"))
 	for x in [304, 346, 552, 592]:
 		_card_back(Rect2(x, 135 + (x % 3) * 4, 24, 34))
-	# Numbers desk and adding machine.
 	draw_rect(Rect2(42, 184, 170, 52), Color("#26201c"))
 	draw_rect(Rect2(58, 173, 64, 30), Color("#d3c39a"))
 	for y in [181, 188, 195]:
 		draw_line(Vector2(64, y), Vector2(114, y), Color("#5c5544"), 1)
 	draw_rect(Rect2(142, 168, 46, 36), Color("#232a2d"))
-	# Mags' bench and Practice Rig occupy the right wall.
 	draw_rect(Rect2(680, 62, 154, 46), Color("#33281e"))
 	for x in [694, 732, 770, 808]:
 		draw_rect(Rect2(x, 48, 20, 18), C_AMBER.darkened(0.45))
@@ -5230,16 +5045,12 @@ func _draw_punchline_back_room() -> void:
 	draw_circle(Vector2(760, 177), 12, C_YELLOW.darkened(0.2))
 	draw_circle(Vector2(760, 177), 4, C_SHADOW)
 	_neon_text("RIG", Vector2(742, 132), 12, C_YELLOW)
-	# The exit remains the normal travel seam; Rook is rendered by the manifest.
 	draw_rect(Rect2(790, 70, 80, 174), Color("#12151b"))
 	draw_circle(Vector2(808, 158), 3, C_AMBER)
 	_floor_reflections()
 
 
 func _draw_grand_casino() -> void:
-	# Boss-floor casino arranged as a legible working room: one machine bank,
-	# two staffed felt tables, and a central host station. The room art supplies
-	# physical supports; live game objects and people occupy the authored slots.
 	draw_rect(Rect2(0, 0, 900, 430), Color("#090914"))
 	for x in range(0, 900, 90):
 		draw_rect(Rect2(x, 0, 48, 246), Color("#11112a"))
@@ -5249,7 +5060,6 @@ func _draw_grand_casino() -> void:
 	_neon_text("GRAND CASINO", Vector2(330, 48), 24, C_YELLOW)
 	draw_line(Vector2(282, 72), Vector2(618, 72), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.32), 2)
 
-	# Five equal machine bays form a single uninterrupted row.
 	for machine_x in [90, 246, 402, 558, 714]:
 		draw_rect(Rect2(machine_x - 6, 78, 108, 120), Color("#160f27"))
 		draw_rect(Rect2(machine_x, 84, 96, 108), Color("#21113a"), false, 2)
@@ -5257,7 +5067,6 @@ func _draw_grand_casino() -> void:
 		draw_rect(Rect2(machine_x + 14, 150, 68, 28), Color("#100d1c"))
 		draw_line(Vector2(machine_x + 12, 186), Vector2(machine_x + 84, 186), C_AMBER.darkened(0.20), 4)
 
-	# A distinct ticket kiosk and cocktail shelf bookend the machine bank.
 	draw_rect(Rect2(8, 84, 72, 112), Color("#161226"))
 	draw_rect(Rect2(14, 96, 60, 52), Color("#080914"))
 	_neon_text("CAGE", Vector2(16, 88), 10, C_CYAN)
@@ -5266,8 +5075,6 @@ func _draw_grand_casino() -> void:
 	_neon_text("BAR", Vector2(830, 122), 12, C_PINK)
 	draw_rect(Rect2(816, 170, 76, 14), C_AMBER.darkened(0.24))
 
-	# Tabletop art extends above the authored contact edge at y=258; the darker
-	# apron below it is replayed after any behind-table staff are drawn.
 	for table_x in [82, 546]:
 		draw_rect(Rect2(table_x, 206, 272, 88), Color("#0c2e25"))
 		draw_rect(Rect2(table_x + 12, 214, 248, 44), Color("#1a7755"))
@@ -5276,7 +5083,6 @@ func _draw_grand_casino() -> void:
 		draw_line(Vector2(table_x, 258), Vector2(table_x + 272, 258), C_AMBER.darkened(0.10), 4)
 		draw_line(Vector2(table_x + 20, 286), Vector2(table_x + 252, 286), Color("#08231c"), 3)
 
-	# The central host desk has a clear work position and a solid foreground.
 	draw_rect(Rect2(344, 318, 212, 48), Color("#171225"))
 	draw_line(Vector2(344, 318), Vector2(556, 318), C_AMBER, 4)
 	draw_rect(Rect2(364, 330, 172, 20), Color("#0e0b18"))
@@ -5284,16 +5090,12 @@ func _draw_grand_casino() -> void:
 	draw_line(Vector2(370, 366), Vector2(364, 394), C_SOFT.darkened(0.45), 4)
 	draw_line(Vector2(530, 366), Vector2(536, 394), C_SOFT.darkened(0.45), 4)
 
-	# Low floor bands define the public circulation area without implying routes.
 	draw_rect(Rect2(72, 302, 756, 6), Color("#2d2037"))
 	draw_rect(Rect2(96, 398, 708, 6), C_AMBER.darkened(0.35))
 	_floor_reflections()
 
 
 func _draw_grand_casino_private_room(title: String, subtitle: String, accent: Color) -> void:
-	# High Limit and the Back Room share the main floor's exact felt geometry so
-	# their fixed game slots remain truthful, but they do not inherit the public
-	# machine bank, cocktail shelf, or host signage.
 	draw_rect(Rect2(0, 0, 900, 430), Color("#080812"))
 	for x in range(0, 900, 112):
 		draw_rect(Rect2(x, 0, 56, 246), Color("#111126"))
@@ -5302,8 +5104,6 @@ func _draw_grand_casino_private_room(title: String, subtitle: String, accent: Co
 	draw_rect(Rect2(0, 32, 900, 5), accent)
 	_neon_text(title, Vector2(450.0 - float(title.length()) * 8.0, 48), 24, C_YELLOW)
 	_neon_text(subtitle, Vector2(450.0 - float(subtitle.length()) * 5.0, 78), 12, accent)
-	# Two quiet felt pits replace the public machine row. Their apron edges match
-	# the authored counter contacts used by both private-room maps.
 	for table_x in [82, 546]:
 		draw_rect(Rect2(table_x, 206, 272, 88), Color("#0c2e25"))
 		draw_rect(Rect2(table_x + 12, 214, 248, 44), Color("#1a7755"))
@@ -5311,16 +5111,12 @@ func _draw_grand_casino_private_room(title: String, subtitle: String, accent: Co
 		draw_rect(Rect2(table_x, 258, 272, 36), Color("#123f30"))
 		draw_line(Vector2(table_x, 258), Vector2(table_x + 272, 258), C_AMBER.darkened(0.10), 4)
 		draw_line(Vector2(table_x + 20, 286), Vector2(table_x + 252, 286), Color("#08231c"), 3)
-	# A private central desk supports the room's stationary contact without
-	# presenting the public-floor HOST identity.
 	draw_rect(Rect2(344, 318, 212, 48), Color("#171225"))
 	draw_line(Vector2(344, 318), Vector2(556, 318), accent, 4)
 	draw_rect(Rect2(364, 330, 172, 20), Color("#0e0b18"))
 	_neon_text("VIP" if environment_id == "grand_casino_high_limit" else "OFFICE", Vector2(420, 334), 14, accent)
 	draw_line(Vector2(370, 366), Vector2(364, 394), C_SOFT.darkened(0.45), 4)
 	draw_line(Vector2(530, 366), Vector2(536, 394), C_SOFT.darkened(0.45), 4)
-	# Real framed notices occupy the wall areas; no route or status graphics are
-	# painted into the player view.
 	draw_rect(Rect2(8, 36, 72, 48), Color("#171326"))
 	draw_rect(Rect2(16, 44, 56, 32), Color(accent.r, accent.g, accent.b, 0.16), false, 2)
 	draw_rect(Rect2(820, 36, 72, 48), Color("#171326"))
@@ -5331,8 +5127,6 @@ func _draw_grand_casino_private_room(title: String, subtitle: String, accent: Co
 
 
 func _draw_grand_casino_cage() -> void:
-	# A room-native Cage: teller bars dominate the center while ATM, gift case,
-	# and return door remain visually and spatially separate.
 	draw_rect(Rect2(0, 0, 900, 420), Color("#080914"))
 	for x in range(0, 900, 72):
 		draw_rect(Rect2(x, 0, 34, 250), Color("#11132a"))
@@ -5340,7 +5134,6 @@ func _draw_grand_casino_cage() -> void:
 	draw_rect(Rect2(0, 0, 900, 34), Color("#1b1034"))
 	draw_rect(Rect2(0, 34, 900, 5), C_CYAN)
 	_neon_text("THE CAGE", Vector2(350, 66), 30, C_YELLOW)
-	# Gift case at left.
 	draw_rect(Rect2(54, 124, 190, 150), Color("#090b16"))
 	draw_rect(Rect2(62, 132, 174, 112), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.13))
 	for shelf_y in [178, 238]:
@@ -5350,13 +5143,10 @@ func _draw_grand_casino_cage() -> void:
 	for stock_value in shop_state.get("stock", []):
 		if typeof(stock_value) == TYPE_DICTIONARY and not bool((stock_value as Dictionary).get("sold", false)):
 			available_stock.append(stock_value)
-	# Live shelf stock is drawn by the normal item-object renderer so each offer
-	# uses its authored icon and owns an independent click target.
 	if available_stock.is_empty():
 		_neon_text("EMPTY", Vector2(116, 198), 13, C_SOFT.darkened(0.25))
 	draw_rect(Rect2(60, 246, 178, 20), Color("#241331"))
 	_neon_text("CHIPS ONLY", Vector2(92, 260), 12, C_PINK)
-	# Counter, trays, ledger, and barred teller windows.
 	draw_rect(Rect2(274, 112, 356, 168), Color("#050711"))
 	for window_index in range(3):
 		var window_x := 286 + window_index * 112
@@ -5372,12 +5162,10 @@ func _draw_grand_casino_cage() -> void:
 	draw_rect(Rect2(464, 246, 58, 10), Color("#d5d0b2"))
 	for line_y in range(248, 255, 3):
 		draw_line(Vector2(470, line_y), Vector2(516, line_y), Color("#43384a"), 1)
-	# Queue rails keep the counter zone readable.
 	for rail_x in [296, 430, 604]:
 		draw_line(Vector2(rail_x, 320), Vector2(rail_x, 370), C_AMBER, 4)
 	draw_line(Vector2(296, 330), Vector2(430, 330), C_PINK_2, 3)
 	draw_line(Vector2(430, 330), Vector2(604, 330), C_PINK_2, 3)
-	# ATM at right, separated from the counter by a lit wall strip.
 	draw_rect(Rect2(668, 116, 104, 174), Color("#10172a"))
 	draw_rect(Rect2(680, 132, 80, 54), Color("#143f49"))
 	draw_rect(Rect2(690, 144, 60, 10), C_CYAN.darkened(0.25))
@@ -5387,7 +5175,6 @@ func _draw_grand_casino_cage() -> void:
 		var key_y := 218 + int(key_index / 3) * 15
 		draw_rect(Rect2(key_x, key_y, 13, 8), Color("#51566b"))
 	draw_rect(Rect2(782, 102, 5, 204), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.35))
-	# Main-floor return door.
 	draw_rect(Rect2(812, 118, 70, 206), Color("#23152e"))
 	draw_rect(Rect2(820, 128, 54, 184), Color("#100d1d"))
 	draw_rect(Rect2(862, 220, 7, 7), C_YELLOW)
@@ -5396,8 +5183,6 @@ func _draw_grand_casino_cage() -> void:
 
 
 func _draw_scene_life() -> void:
-	# Venue animation overlays run on both production PNGs and procedural fallback art.
-	# They sit below interactable props so motion never hides gameplay-critical clicks.
 	_draw_floor_sheen()
 	match environment_id:
 		"corner_store":
@@ -5522,8 +5307,6 @@ func _draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
 	var feet := authored_feet
 	var idle_y: float = 0.0 if reduce_motion else sin(flicker * 1.7 + float(pose_index)) * 1.5
 	var pos: Vector2 = feet + Vector2(0, idle_y)
-	# Featureless by contract: opaque head/body only, with no skin, eye, nose,
-	# mouth, or hair layers. The bars are redrawn across her afterward.
 	draw_rect(Rect2(pos.x - 16, pos.y - 74, 32, 30), Color("#03040a"))
 	draw_rect(Rect2(pos.x - 25, pos.y - 46, 50, 48), Color("#04050b"))
 	draw_rect(Rect2(pos.x - 31 if facing == "left" else pos.x + 21, pos.y - 39, 10, 38), Color("#03040a"))
@@ -5538,7 +5321,6 @@ func _draw_room_observer() -> void:
 	var observer_model := preload("res://scripts/core/room_observer.gd")
 	var now := int(observer_clock.call())
 	var gaze := observer_model.pose(room_observer, now)
-	# The final camera frustum is in board space. The actor pans with the floor.
 	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))
 	if anchor.is_empty() and focused_game_object.is_empty(): return
 	var offset := target_camera_offset
@@ -5855,11 +5637,7 @@ func _draw_string_lights() -> void:
 
 
 func _draw_scene_objects() -> void:
-	# Interactable props are rendered here; transparent buttons only provide hit testing.
 	var objects := _active_scene_objects()
-	# Static rooms retain the layout built with their scene cache. Only authored
-	# live routes need a global relayout each frame; placement previews resolve the
-	# moving owner's label directly without the all-pairs label pass.
 	if scene_has_live_actor_routes:
 		_rebuild_object_label_rect_cache(objects)
 		_rebuild_room_marker_rects(objects, true)
@@ -5888,7 +5666,6 @@ func _draw_scene_objects() -> void:
 		for object_value in room_front:
 			_draw_scene_object_body(object_value as Dictionary)
 	_scale_canvas()
-	# Labels and focus affordances stay above fixtures and remain fully usable.
 	for object_value in objects:
 		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
@@ -5941,13 +5718,9 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	if _uses_illustrated_bar_exit(object_data):
 		return
-	# Prop painters share this command stream. Re-establish the same board
-	# transform used by input geometry at each boundary so a painter cannot
-	# leak a local transform into the next object's body or label.
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_type := str(object_data.get("type", "item"))
-	# Selection is drawn with the room guide, independently of the prop's art.
 	var active := _developer_placement_mode_active() and object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
 	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
@@ -5973,7 +5746,7 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		"sal_ticket_machine":
 			ScratchTicketRoomPropScript.draw(self, rect, object_data, C_AMBER, active, false, flicker)
 		"sal_trade_table":
-			pass # The shared vendor tabletop occupies this fixture.
+			pass
 		"home_console":
 			_draw_home_practice_console(rect, active)
 		_:
@@ -5984,7 +5757,6 @@ func _draw_home_practice_console(rect: Rect2, active: bool) -> void:
 	var accent := C_YELLOW if active else C_CYAN
 	var television := Rect2(rect.position, Vector2(rect.size.x * 0.66, rect.size.y * 0.83))
 	var screen := Rect2(television.position + Vector2(5, 5), Vector2(television.size.x * 0.75, television.size.y - 11))
-	# Chunky television bezel and glass, with a separate wired console and pad.
 	draw_rect(television, Color("#302b38"))
 	draw_rect(television.grow(-2), Color("#736474"), false, 2)
 	draw_rect(screen.grow(2), Color("#100e1c"))
@@ -6118,7 +5890,6 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	return false
 
 
-# The body painter only emphasizes the selected object.
 func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 	var object_id := str(object_data.get("id", ""))
 	return not object_id.is_empty() and object_id == selected_object_id
@@ -6128,8 +5899,6 @@ func _room_guide_bounds(object_data: Dictionary) -> Rect2:
 	if bool(object_data.get("person_transit_active", false)):
 		return Rect2()
 	var rect := _natural_model_rect_for_object(object_data)
-	# The hit region includes padding around the painted object. Keep guides
-	# on the cabinet body, item face, or inset silhouette inside that target.
 	var prop := str(object_data.get("prop", ""))
 	if prop == "machine" and str(object_data.get("source_id", "")) != "pull_tabs":
 		var body: Rect2 = _slot_prop_static_layer(rect, object_data, C_CYAN).get("body", rect)
@@ -6204,8 +5973,6 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 	_rebuild_room_captions(action_ids + readable_ids, occupied)
 
 
-# Show a route, an available action and an inspectable example in the room.
-# The rest can be read by pointing or opening Names.
 func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	var previous := room_captions
 	room_captions = {}
@@ -6260,7 +6027,6 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if rank > best_rank or (advantage >= RoomOpportunities.MIN_SUGGESTION and rank == best_rank and id == previous_landmark):
 			room_landmark_id = id
 			best_rank = rank
-	# A second label earns its place only for a distinct, competitive action.
 	var runner_up := maxi(RoomOpportunities.MIN_SUGGESTION, ceili(best_rank * 0.72))
 	var primary_key := str(_scene_object(room_landmark_id).get("opportunity_key", ""))
 	for id: String in candidates:
@@ -6270,8 +6036,6 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if rank > runner_up or (rank == runner_up and (room_alternative_id.is_empty() or id == previous_alternative)):
 			runner_up = rank
 			room_alternative_id = id
-	# When the example unlocks, keep attention on it. Naming another fixture
-	# at the same instant makes both appear newly available.
 	if others.has(previous_example) and _object_info_is_actionable(_scene_object(previous_example)):
 		room_inspect_id = previous_example
 	if not room_inspect_id.is_empty():
@@ -6319,7 +6083,6 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		var title_width := ceilf(_draw_text_width(title, font, font_size)) + 14.0
 		var extent := Vector2(maxf(title_width, ceilf(_draw_text_width(hint, font, font_size)) + 14.0), font_size * 2 + 9)
 		if data.get("interaction_type") == "home_storage":
-			# Reserve the same space for the requirement and the ready action.
 			extent.x = maxf(extent.x, _draw_text_width("Look only · bring the bag", font, font_size) + 14.0)
 		var owner: Rect2 = room_marker_bounds[id]
 		var initial := Rect2(Vector2(owner.get_center().x - extent.x * 0.5, owner.position.y - extent.y - 2), extent)
@@ -6397,8 +6160,6 @@ func _room_caption_rect(id: String) -> Rect2:
 	if _is_bar_exit_caption(id):
 		var exit_rect: Rect2 = caption.compact
 		var door: Rect2 = room_marker_bounds[id]
-		# Keep the label beside the entrance while it is visible, then pin it
-		# to the left edge as the room pans away from the doorway.
 		var visible := _visible_board_rect().grow(-4.0)
 		var anchor := Vector2(door.end.x + OBJECT_LABEL_GAP, door.position.y)
 		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
@@ -6406,7 +6167,6 @@ func _room_caption_rect(id: String) -> Rect2:
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.rect if (id == room_landmark_id or id == room_alternative_id) and selected_object_id.is_empty() else caption.compact
 		if id == "travel:leave" and camera_zoom > 1.0:
-			# Keep the exit itself clickable while the camera eases toward a selection.
 			var near_edge := _local_to_board_position(Vector2.ZERO) + Vector2(4, 4)
 			var far_edge := _local_to_board_position(size) - Vector2(4, 4)
 			sign_rect.position = sign_rect.position.clamp(near_edge, (far_edge - sign_rect.size).max(near_edge))
@@ -6514,10 +6274,6 @@ func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> 
 		return
 	var role := str(object_data.get("role", "prop"))
 	var accent := C_ORANGE if role == "obstacle" else C_PURPLE_2 if role == "exit" else C_CYAN_2
-	# Scenario props use the same concrete icon vocabulary as ordinary event
-	# props. The semantic icon key chooses paper, furniture, barriers, lights,
-	# refreshments, machinery, or doors. Room placement never authorizes the
-	# generic room-fixture fallback.
 	_draw_event_prop(rect, object_data, active)
 	if role in ["obstacle", "exit"]:
 		var mark := "!" if role == "obstacle" else ">"
@@ -6619,8 +6375,6 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
 	var accent := RoomObjectGuide.tint(_object_info_is_actionable(object_data), true, VisualStyleScript.high_contrast_enabled)
-	# Room art and labels must not show through selected-object details, including
-	# shop cards brightened by a guided highlight.
 	RoomObjectGuide.draw_plate(self, card, accent, 1.0, opacity)
 	draw_line(card.position + Vector2(0, OBJECT_INFO_HEADER_RULE_Y), Vector2(card.end.x, card.position.y + OBJECT_INFO_HEADER_RULE_Y), Color(accent.r, accent.g, accent.b, 0.34 * opacity), 1)
 	var font := get_theme_default_font()
@@ -6764,8 +6518,6 @@ func _object_info_reveal_opacity() -> float:
 	return smoothstep(0.0, 1.0, object_info_reveal_elapsed / OBJECT_INFO_REVEAL_SECONDS)
 
 
-# Keep the card full-sized. Only a slight shift toward the selected object
-# accompanies the fade, and input follows the same translation.
 func _object_info_reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
 	var opacity := _object_info_reveal_opacity()
 	if opacity >= 1.0:
@@ -6932,9 +6684,6 @@ func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
 	var objects: Array = []
 	if snapshot.has("interactable_objects"):
 		objects = _objects_from_interactable_records(interactable_objects)
-		# The composed interaction catalog is the room. It already contains ordinary
-		# environment records and scenario additions with their final shared-plane
-		# geometry, so no renderer-only layer may relocate or supplement it.
 		objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
 		return objects
 	else:
@@ -6991,9 +6740,6 @@ func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
 	if not EnvironmentObjectManifestScript.has_causal_scenario_renderer_snapshot(snapshot):
 		objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
 		return objects
-	# Active-stage text is public room status, not a physical prop. Its actions
-	# remain available in the room action list; the canvas only renders authored
-	# physical visual_objects, so no generic status boxes float along the wall.
 	for visual_value in _array_view(render_snapshot.get("visual_objects", [])):
 		if typeof(visual_value) != TYPE_DICTIONARY:
 			continue
@@ -7019,9 +6765,6 @@ func _objects_from_interactable_records(records: Array) -> Array:
 		if object_id.is_empty():
 			continue
 		if rendered_object_ids.has(object_id):
-			# Binding and placement audits retain the duplicate identities. The
-			# renderer only needs a deterministic last-line defense, and may be
-			# exercised repeatedly by diagnostic fixtures without flooding stderr.
 			continue
 		var slot_id := str(record.get("slot_id", "")).strip_edges()
 		var slot_holder := str(rendered_slot_holders.get(slot_id, "")) if not slot_id.is_empty() else ""
@@ -7141,8 +6884,6 @@ func _objects_from_interactable_records(records: Array) -> Array:
 func _sync_person_transits() -> void:
 	var room_key := _person_transit_snapshot_key(foundation_snapshot)
 	var current_settled := _settled_person_objects(foundation_scene_objects)
-	# A late, filtered or rejected interaction catalog is not a population
-	# change. Only a change in committed physical membership can start a walk.
 	var previous_members := person_transit_members
 	var had_manifest := person_transit_manifest_ready
 	var manifest: Variant = foundation_snapshot.get("object_manifest")
@@ -7168,9 +6909,6 @@ func _sync_person_transits() -> void:
 	var departures: Array[String] = []
 	for id_value in current_settled.keys():
 		var object_id := str(id_value)
-		# Delivery recipients are already waiting at the destination. A late
-		# owner projection must not spend their appointment on an ambient walk-in
-		# that disables the authenticated handoff target.
 		if bool((current_settled[object_id] as Dictionary).get("delivery_contact", false)):
 			person_transits.erase(object_id)
 			person_transit_ids.erase(object_id)
@@ -7525,9 +7263,6 @@ func _apply_draw_hints(object_data: Dictionary, object_type: String, index: int)
 		"scenario_object":
 			if str(object_data.get("prop", "")).strip_edges().is_empty():
 				var scenario_prop := _fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
-				# A scenario-authored object with no more specific icon still needs a
-				# physical fixture silhouette. Ordinary events retain their 0.5-era
-				# conversational fallback below.
 				var icon_hint := str(object_data.get("icon_key", "")).strip_edges().to_lower()
 				var authored_patron := icon_hint == "patron_talk" or icon_hint.begins_with("scenario_scene ")
 				object_data["prop"] = "room_fixture" if scenario_prop == "patron_talk" and not authored_patron else scenario_prop
@@ -7591,8 +7326,6 @@ func _production_game_prop(object_data: Dictionary) -> String:
 	var source_id := str(object_data.get("source_id", object_data.get("icon_key", ""))).strip_edges().to_lower()
 	var family := str(object_data.get("visual_key", "")).strip_edges().to_lower()
 	var authored := str(object_data.get("prop", "")).strip_edges().to_lower()
-	# Coin Pusher was authored with the historical slot_machine alias, which the
-	# room renderer did not implement and therefore drew as a card table.
 	if authored == "claw_machine" or family == "claw_machine" or source_id == "claw_machine":
 		return "claw_machine"
 	if source_id == "coin_pusher" or family == "coin_pusher":
@@ -7623,9 +7356,7 @@ func _normalized_rect_from_record(record: Dictionary) -> Rect2:
 	var layout_resolved := bool(record.get("scenario_layout_resolved", false)) or bool(record.get("fixed_slot_geometry", false))
 	var rect := _rect_from_dict(record.get("normalized_rect", record.get("focus_rect", {})))
 	if layout_resolved:
-		# Finalized scenario records are already board-bounded and digested by the
-		# layout resolver. Legacy visual minima and position clamps must not alter
-		# the exact rectangle after validation.
+		# Use the sealed board coordinates.
 		return rect
 	var object_type := str(record.get("visual_type", record.get("object_type", "info")))
 	var minimum_visual_size := _minimum_object_visual_size(object_type)
@@ -7890,7 +7621,6 @@ func _object_info_lines(object_data: Dictionary) -> Array:
 		_append_wrapped_info_lines(lines, "Risk: %s" % risk if not risk.begins_with("Risk:") else risk, max_chars, 3 if object_type == "game" else 1)
 	var action := str(object_data.get("action_summary", "")).strip_edges()
 	if str(object_data.get("interaction_type", object_type)) == "event" and action == description:
-		# Event setup can supply the same introduction in both fields.
 		action = ""
 	if _object_info_is_actionable(object_data) and not action.is_empty():
 		_append_wrapped_info_lines(lines, action, max_chars, 1)
@@ -8065,8 +7795,6 @@ func _selected_info_has_single_action_button(object_data: Dictionary) -> bool:
 		return false
 	var authored_actions := _array_view(object_data.get("available_actions", []))
 	var visible_actions := _selected_info_available_actions(object_data)
-	# If action records exist, their presentation visibility is authoritative.
-	# An object-level confirm id must not resurrect an explicitly hidden action.
 	if not authored_actions.is_empty() and visible_actions.is_empty():
 		return false
 	if not str(object_data.get("confirm_action_id", "")).strip_edges().is_empty():
@@ -8099,8 +7827,6 @@ func _selected_info_inline_actions(object_data: Dictionary) -> Array:
 		return []
 	var actions := _array_view(object_data.get("inline_actions", [])).duplicate()
 	var has_attached_service := false
-	# Services and cash-out aliases share tangible room hosts. Use the same
-	# published descriptors as the context sidebar, including their eligibility.
 	for descriptor_value in _array_view(object_data.get("attached_room_actions", [])):
 		var descriptor := descriptor_value as Dictionary
 		var record: Dictionary = descriptor.get("record", {})
@@ -8745,7 +8471,6 @@ func _update_camera_target() -> void:
 		return
 	if ticket_table_focused:
 		camera_focus_active = true
-		# Frame the merchandise in world space. The cloth hem can extend below the camera.
 		var stand := _ticket_furniture_rect()
 		var frame := Rect2(stand.position + stand.size * Vector2(0.0, 0.01), stand.size * Vector2(1.0, 0.83))
 		camera_focus_point = frame.get_center() / room_board_size
@@ -9071,8 +8796,6 @@ func _board_rect_to_local_rect(board_rect: Rect2) -> Rect2:
 	return Rect2(board_base_offset + camera_offset + board_rect.position * scale, board_rect.size * scale)
 
 
-# Returns the live viewport-space rectangle after the current camera pan/zoom.
-# Cached canvas object data keeps this path free of environment snapshot copies.
 func global_rect_for_object(object_id: String) -> Rect2:
 	var object_data := _scene_object(object_id)
 	if object_data.is_empty():
@@ -9080,9 +8803,6 @@ func global_rect_for_object(object_id: String) -> Rect2:
 	return _local_rect_to_global_rect(_board_rect_to_local_rect(_interaction_rect_for_object(object_data)))
 
 
-# Converts sealed scenario authority geometry without depending on the current
-# presentation object cache. This lets TalkDock choose a safe corner before its
-# own reserve causes the room projection to be revalidated.
 func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
 	var normalized := _rect_from_dict(value)
 	if not normalized.has_area():
@@ -9157,12 +8877,6 @@ func _uses_illustrated_bar_exit(object_data: Dictionary) -> bool:
 		and not _developer_placement_mode_active()
 
 
-# Sealed fixed/scenario rectangles are normally exact draw, interaction, and
-# label authority. Grand Casino's compact game anchors deliberately keep their
-# collision/layout footprint separate from their larger cabinet/table artwork;
-# enlarging the authority rectangles makes the shared room resolver relocate
-# otherwise valid placements. Legacy and otherwise unslotted room models retain
-# their natural dimensions and are anchored to the slot's physical contact.
 func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	if _uses_illustrated_bar_exit(object_data):
 		var door := BarInteriorArt.exit_door_bounds()
@@ -9171,10 +8885,6 @@ func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	var rect := _room_model_rect(_unbounded_natural_model_rect_for_object(object_data))
 	if not bool(object_data.get("person_transit_active", false)):
 		return rect
-	# Exit connectors end at the doorway's center, which can put a departing
-	# person's body beyond the board. Translate the final displayed geometry
-	# after small-screen sizing and slot scaling; never crop or resize the actor.
-	# The normal layout inset also leaves room for idle gestures and feet shadows.
 	var inset := Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN)
 	var last_position := (room_board_size - inset - rect.size).max(inset)
 	return Rect2(Vector2(
@@ -9214,9 +8924,6 @@ func _unbounded_natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	return Rect2(center - model_size * 0.5, model_size)
 
 
-# Reel format controls the contents of a cabinet, not its physical size. Use
-# one regular housing in every room and apply the authored percentage literally.
-# Camera transforms are applied later and never change these world dimensions.
 func _is_slot_cabinet(object_data: Dictionary) -> bool:
 	var object_id := str(object_data.get("id", ""))
 	return str(object_data.get("source_id", "")) == "slot" \
@@ -9325,8 +9032,6 @@ func _natural_model_size_for_object(object_data: Dictionary) -> Vector2:
 	return DEFAULT_OBJECT_VISUAL_MIN_SIZE
 
 
-# Canonical pre-slot canvas footprints. These are model dimensions, not source
-# texture dimensions and not lower bounds to be reconciled with a slot.
 func _natural_model_size_for_type(object_type: String) -> Vector2:
 	match object_type:
 		"game":
@@ -9367,9 +9072,7 @@ func _natural_model_size_for_type(object_type: String) -> Vector2:
 
 
 func _board_rect_for_object(object_data: Dictionary) -> Rect2:
-	# Placement previews are presentation-only until the owner locks the edit.
-	# Keeping authored objects immutable here avoids rebuilding every scene,
-	# label, badge, and camera cache for each mouse-motion event.
+	# Commit only locked placements.
 	if developer_placement_mode and developer_placement_pending_rect.has_area() \
 			and str(object_data.get("id", "")) == selected_object_id:
 		return developer_placement_pending_rect
@@ -9399,12 +9102,9 @@ func _interaction_rect_for_object(object_data: Dictionary) -> Rect2:
 	if bool(object_data.get("person_transit_active", false)):
 		return Rect2()
 	var rect := _natural_model_rect_for_object(object_data)
-	# A format's reserved footprint includes transparent cabinet margins. Use
-	# the drawn frame so those margins cannot steal a visible neighbor's click.
 	if _is_slot_cabinet(object_data):
 		rect = _slot_cabinet_frame_rect(rect)
 	elif object_data.get("type") == "travel" and str(object_data.get("prop", "arrow")) not in ["door", "bus_stop", "payphone", "ride"]:
-		# The sign has a fixed-size face even on a small authored footprint.
 		var face := Rect2(_travel_arrow_center(rect) - Vector2(40, 14), Vector2(80, 28))
 		rect = rect.merge(face.grow(4.0))
 	if not bool(object_data.get("interactive", true)) or not rect.has_area() \
@@ -9502,7 +9202,6 @@ func _sync_actor_route_starts() -> void:
 		var key := _actor_route_cache_key(object_data)
 		active[key] = true
 		if receipt_id.is_empty():
-			# Authored patrol/ambient routes retain their normal live animation.
 			if not actor_route_started_at_cache.has(key):
 				actor_route_started_at_cache[key] = actor_route_time
 		else:
@@ -9510,8 +9209,6 @@ func _sync_actor_route_starts() -> void:
 			var previous_receipt := str(actor_position_receipt_cache.get(object_id, ""))
 			var duration := maxf(0.001, float(_copy_dictionary(object_data.get("actor_route_stage", {})).get("duration_sec", 1.0)))
 			if not fresh_room_snapshot and had_actor and previous_receipt != receipt_id:
-				# Only an already-rendered actor receiving a new persisted movement
-				# receipt animates. Reconstruction and revisit seal directly at endpoint.
 				actor_route_started_at_cache[key] = actor_route_time
 			elif not actor_route_started_at_cache.has(key):
 				actor_route_started_at_cache[key] = actor_route_time - duration
@@ -9723,9 +9420,6 @@ func _resolve_object_label_overlap(label_rect: Rect2, object_rect: Rect2, occupi
 	var directions := [-1.0, 1.0] if above else [1.0, -1.0]
 	var best := label_rect
 	var best_overlap := _label_overlap_area(label_rect, occupied)
-	# Labels are identifiers, not free-floating annotations. Search only a small
-	# tether around the owning object; in a very crowded room, a little overlap
-	# is preferable to a perfectly clear label that appears to name something else.
 	for offset_index in range(OBJECT_LABEL_MAX_OFFSET_STEPS + 1):
 		for direction_value in directions:
 			var direction := float(direction_value)
@@ -10223,8 +9917,6 @@ func _build_character_idle_gesture_events(cache_key: String, poses: Array, segme
 		var timing_hash := _stable_character_animation_hash(cache_key, 149 + index * 53)
 		var pose_index := index if index < poses.size() else pose_hash % poses.size()
 		var pose := str(poses[pose_index])
-		# Occasional empty segments create natural long pauses without requiring
-		# mutable RNG or making the result depend on draw order.
 		if index >= poses.size() and pose_hash % 6 == 0:
 			pose = ""
 		elif pose == previous_pose and poses.size() > 1:
@@ -10292,8 +9984,6 @@ func _character_idle_profile(identity: String, role: String, authored: Dictionar
 		"tempo": authored_tempo if authored_tempo > 0.0 else 0.72 + float(hash_a % 47) / 100.0,
 		"phase": authored_phase if authored_phase >= 0.0 else float(hash_b % 628) / 100.0,
 		"cycle_duration": gesture_cycle_duration,
-		# Preserve the old profile fields for debug consumers while the live
-		# sampler uses the richer per-segment routine above.
 		"primary_start": float(primary_event.get("start", 0.0)) / gesture_cycle_duration,
 		"primary_duration": float(primary_event.get("duration", 0.0)) / gesture_cycle_duration,
 		"secondary_start": (gesture_segment_duration + float(secondary_event.get("start", 0.0))) / gesture_cycle_duration,
@@ -10454,8 +10144,6 @@ func _draw_character_actor(rect: Rect2, object_data: Dictionary) -> void:
 		_draw_character_actor_member(object_data, actor, right_member, 2, faceless, Vector2(rect.position.x + rect.size.x * 0.70, foot_y - 1.0), float(member_scales[2]))
 	var lead_member: Dictionary = members[0] if not members.is_empty() and typeof(members[0]) == TYPE_DICTIONARY else {}
 	_draw_character_actor_member(object_data, actor, lead_member, 0, faceless, Vector2(rect.position.x + rect.size.x * 0.50, foot_y), float(member_scales[0]))
-	# Talk events keep their person in the room while the authored event badge
-	# identifies why that person is selectable (rumor, offer, warning, and so on).
 	var show_badge := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
 	var event_icon := _object_icon_texture(object_data) if show_badge else null
 	if event_icon != null:
@@ -10489,9 +10177,6 @@ func _scenario_actor_pose_allows_idle_routine(object_data: Dictionary, role: Str
 	var interaction_type := str(object_data.get("interaction_type", object_data.get("type", ""))).strip_edges()
 	if interaction_type != "scenario_actor":
 		return semantic_pose in ["", "idle", "watch", "watching"]
-	# Scenario phases commonly keep people in passive semantic states for several
-	# minutes. Those labels must not freeze the character's generated idle routine.
-	# Explicit action poses remain authoritative while the action is being shown.
 	if role.to_lower() not in ["idle", "watch", "guard", "work"]:
 		return false
 	if semantic_pose.begins_with("aftermath_"):
@@ -10511,8 +10196,6 @@ func _character_actor_member_idle_state(object_data: Dictionary, actor: Dictiona
 	if semantic_pose.is_empty():
 		semantic_pose = "idle"
 	if not _scenario_actor_pose_allows_idle_routine(object_data, role, semantic_pose):
-		# Authored work/fight/movement poses communicate scenario state and must
-		# not be replaced by a decorative scratch, stretch, or pocket check.
 		idle_state["pose"] = semantic_pose
 		idle_state["gesture_amount"] = 1.0
 	return idle_state
@@ -10570,14 +10253,11 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 	_draw_interactable_light(rect, accent, selected)
 	var icon_rect := _centered_icon_rect(rect, 52.0, Vector2(0, -5))
 	if not selected and not _generic_prop_has_art(object_data):
-		# Restore the original two-tone icon frame as the artless placeholder,
-		# but leave out idle scanlines and pulsing selection lights.
 		_draw_item_surface(rect, surface, accent)
 		_draw_legacy_icon_corners(icon_rect, accent, 0.56, false)
 		draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent, 0.24))
 		return
 	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
-	# The idle sprite sits on the fixture without moving or glowing.
 	if not selected:
 		icon_rect.position.y = rect.position.y + rect.size.y * 0.72 - icon_rect.size.y
 	_draw_game_object_icon(object_data, icon_rect, accent, selected, bool(object_data.get("disabled", false)))
@@ -10730,8 +10410,6 @@ func _draw_game_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> vo
 		accent = C_SOFT
 	var prop := str(object_data.get("prop", "card_table"))
 	var game_key := str(object_data.get("source_id", object_data.get("icon_key", "")))
-	# Every room and focus state uses the current prop painter. Web room detail
-	# budgets control ambient work/cadence, never a different game-art identity.
 	if prop == "machine":
 		_draw_interactable_light(rect, accent, selected)
 		if game_key == "pull_tabs":
@@ -10740,8 +10418,6 @@ func _draw_game_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> vo
 			_draw_slot_cabinet_prop(rect, object_data, accent, selected, disabled)
 		_draw_game_runtime_badge(rect, object_data, accent)
 		return
-	# The street circle is painted directly on the alley floor. The generic
-	# fixture spotlight/base would make its chalk ring read as another table.
 	if prop != "street_craps_circle":
 		_draw_interactable_light(rect, accent, selected)
 	if prop == "claw_machine":
@@ -10889,10 +10565,6 @@ func _fallback_event_prop(visual_key: String, icon_key: String, public_state: St
 		return explicit_icon
 	if explicit_icon.begins_with("scenario_scene ") or explicit_icon.begins_with("scenario_actor "):
 		return _fallback_scenario_semantic_prop(explicit_icon)
-	# Public semantic state participates in fallback selection. Authored physical
-	# icons remain authoritative, while an un-authored changed object can now use
-	# its visible state to select a concrete prop. Private local_state never
-	# reaches this renderer.
 	var key := ("%s %s %s" % [visual_key, icon_key, public_state]).to_lower()
 	if key.find("manifest") != -1 or key.find("paper") != -1 or key.find("label") != -1 or key.find("evidence") != -1:
 		return "paper_note"
@@ -10938,9 +10610,6 @@ func _fallback_event_prop(visual_key: String, icon_key: String, public_state: St
 		return "clerk_talk"
 	if key.find("actor") != -1 or key.find("person") != -1 or key.find("patron") != -1 or key.find("guest") != -1 or key.find("witness") != -1 or key.find("crowd") != -1 or key.find("audience") != -1:
 		return "patron_talk"
-	# Lifecycle words are useful only when the author supplied no physical noun.
-	# Keep them last so an aftermath tray remains a tray and an interrupted row
-	# of chairs remains seating in the unlabeled room.
 	if key.find("trace") != -1 or key.find("aftermath") != -1 or key.find("debris") != -1 or key.find("abandoned") != -1 or key.find("interrupted") != -1:
 		return "room_trace"
 	return "patron_talk"
@@ -10950,9 +10619,6 @@ func _public_prop_state_variant(public_state: String) -> String:
 	var normalized := public_state.strip_edges().to_lower()
 	if normalized.is_empty():
 		return ""
-	# The input is the validated public scene-object DTO, never scenario
-	# local_state. Persist only a presentation fingerprint in the canvas object;
-	# the authored state string is not republished under a new field.
 	return "public_%s" % normalized.sha256_text().left(10)
 
 
@@ -10968,9 +10634,7 @@ func _public_prop_state_label(public_state: String) -> String:
 			return preferred.to_upper().substr(0, 9)
 	if tokens.is_empty():
 		return ""
-	# Never turn arbitrary state tokens into player-facing text. The explicit
-	# vocabulary above is presentation-safe; every other public state gets a
-	# generic non-color acknowledgement.
+	# Show only approved state labels.
 	return "CHANGED"
 
 
@@ -10984,12 +10648,8 @@ func _draw_public_prop_state_marker(rect: Rect2, object_data: Dictionary) -> voi
 		1: marker_color = C_YELLOW
 		2: marker_color = C_PINK
 		3: marker_color = C_TEAL
-	# Keep the state cue inside the object's lower edge. A perimeter around the
-	# complete model reads like a leftover placeholder in dense floor layouts.
 	var rail := Rect2(rect.position + Vector2(5.0, rect.size.y - 7.0), Vector2(maxf(1.0, rect.size.x - 10.0), 3.0))
 	draw_rect(rail, Color(0.02, 0.02, 0.05, 0.72))
-	# Ten hexadecimal cells expose forty deterministic non-color bits. Actual
-	# authored states remain collision-audited by the presentation gate.
 	for column in range(mini(10, fingerprint.length())):
 		var code := fingerprint.unicode_at(column)
 		var nibble := code - 48 if code <= 57 else code - 87
@@ -11290,8 +10950,6 @@ func _draw_event_door_prop(rect: Rect2, accent: Color, motel: bool) -> void:
 
 func _draw_event_machine_prop(rect: Rect2, accent: Color) -> void:
 	var machine := Rect2(rect.position + Vector2(rect.size.x * 0.26, 6), Vector2(rect.size.x * 0.48, rect.size.y * 0.74))
-	# This is damaged event equipment, not a playable generated slot cabinet.
-	# Keep it visibly inert instead of borrowing any slot-machine renderer.
 	draw_rect(machine, Color("#0b0c13"))
 	draw_rect(machine, Color(accent.r, accent.g, accent.b, 0.24), false, 2)
 	var service_panel := Rect2(machine.position + Vector2(machine.size.x * 0.16, machine.size.y * 0.18), Vector2(machine.size.x * 0.68, machine.size.y * 0.42))
@@ -11364,7 +11022,6 @@ func _draw_drink_prop(rect: Rect2, selected: bool) -> void:
 
 
 func _draw_pressure_overlay() -> void:
-	# Heat reads as distant patrol lights, while the HUD carries exact status.
 	var level := clampi(suspicion_level, 0, 100)
 	HeatFeedbackVisualsScript.draw_police_pressure(self, room_board_size, level, 0.0 if reduce_motion else flicker)
 	if level >= 70:
@@ -11569,8 +11226,6 @@ func _slot_cabinet_frame_rect(rect: Rect2) -> Rect2:
 
 func _slot_prop_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Color) -> Dictionary:
 	var object_id := str(object_data.get("id", object_data.get("label", "generated_machine")))
-	# Spin previews are animated independently and can be large. Key this static
-	# cabinet geometry only by the profile fields it actually consumes.
 	var visual := _slot_prop_visual_state(object_data)
 	var cached_value: Variant = slot_prop_static_layer_cache.get(object_id, {})
 	if typeof(cached_value) == TYPE_DICTIONARY:
@@ -11603,8 +11258,6 @@ func _slot_prop_static_layer(rect: Rect2, object_data: Dictionary, fallback_acce
 	var row_count := maxi(1, int(profile.get("row_count", 1)))
 	var video_feature := format_id == "video_feature"
 	var classic := format_id == "classic_3_reel" or row_count <= 1
-	# All formats share the physical housing. Reels, feature panels, lever and
-	# palette retain their own design inside it without stretching raster art.
 	var base := Rect2(safe.position + Vector2(safe.size.x * 0.08, safe.size.y * 0.86), Vector2(safe.size.x * 0.84, safe.size.y * 0.10))
 	var body := Rect2(safe.position + Vector2(safe.size.x * 0.08, safe.size.y * 0.15), Vector2(safe.size.x * 0.84, safe.size.y * 0.73))
 	var topper := Rect2(safe.position + Vector2(safe.size.x * 0.04, safe.size.y * 0.04), Vector2(safe.size.x * 0.92, safe.size.y * 0.15))
@@ -11641,10 +11294,6 @@ func _slot_prop_static_layer(rect: Rect2, object_data: Dictionary, fallback_acce
 	return layer
 
 
-# Decodes a newly published slot preview once. The environment canvas continues
-# redrawing autonomously for neon, reels, and cabinet motion, but steady frames
-# reuse the grid reference and a compact per-reel win mask instead of copying and
-# rescanning the preview payload for every visible cell.
 func _slot_prop_preview_layer(object_data: Dictionary) -> Dictionary:
 	var object_id := str(object_data.get("id", object_data.get("label", "generated_machine")))
 	var preview := _slot_prop_preview_state(object_data)

@@ -4,8 +4,6 @@ extends VBoxContainer
 signal user_selection_changed(game_id: String)
 signal launch_accepted(game_id: String)
 
-# Presentation only. FoundationMain owns generation and suspended save state.
-# The complete 4:3 image and its input use the same barrel/analog transform.
 const DISPLAY_SIZE := Vector2(768, 576)
 const CURVATURE := 0.055
 const CORNER_RADIUS := 0.065
@@ -214,8 +212,6 @@ func configure(host: Variant) -> void:
 
 
 func _build_game_select() -> void:
-	# The original pixel lettering is drawn on the cartridge backdrop. The real
-	# text remains present for accessibility and canonical title inspection.
 	var title := _label("Beat the House", 36, Color(1, 1, 1, 0))
 	title.name = "GameTitle"
 	title.position = Vector2(105, 32)
@@ -245,8 +241,6 @@ func _build_game_select() -> void:
 		button.set_meta("game_test_id", game_id)
 		button.set_meta("game_icon_asset_path", str(definition.get("asset_path", "")))
 		button.tooltip_text = str(definition.get("description", ""))
-		# The fixed cartridge grid allocates 96 pixels per row. Text-size changes
-		# affect the visible captions, never native Button's hidden text minimum.
 		button.custom_minimum_size = Vector2(163, 0)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -448,8 +442,6 @@ func _layout_television() -> void:
 	_stage.queue_redraw()
 
 
-# Native controls still perform their usual redraws. Only the static cartridge
-# image is retained between changes. The outer glass keeps animating every frame.
 func _track_cartridge_visual(node: Node) -> void:
 	if not node.child_entered_tree.is_connected(_track_cartridge_visual):
 		node.child_entered_tree.connect(_track_cartridge_visual)
@@ -494,7 +486,6 @@ func _process(_delta: float) -> void:
 		var burst := pow(maxf(0, sin(seconds * 1.73) * sin(seconds * 0.63 + 1.1)), 4)
 		displacement = Vector4(sin(seconds * 32.7) * 0.00035 * burst,
 			sin(seconds * 19.1) * 0.00018 * burst, seconds * 2.3, 0.00034 * burst)
-		# A prompt upward pass, then quiet glass without sending new uniforms.
 		var sweep_time := fmod(float(now_msec - _glass_entry_msec) / 1000.0, SCAN_CYCLE_SECONDS)
 		if sweep_time < SCAN_SWEEP_SECONDS:
 			roll = Vector2(lerpf(1.18, -0.18, sweep_time / SCAN_SWEEP_SECONDS), 1.0)
@@ -528,9 +519,6 @@ func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_close_generation(false)
 		_display_viewport.gui_release_focus()
-		# Godot's input-disable transition already drops mouse focus and sends
-		# the viewport's mouse-leave cleanup. Both the overlay and this menu
-		# can hide in one exit; an extra notify_mouse_exited() duplicates it.
 		_display_viewport.gui_disable_input = true
 		_display_mouse_inside = false
 	else:
@@ -554,8 +542,7 @@ func _notify_display_mouse_exited() -> void:
 
 
 func _on_display_gui_input(event: InputEvent) -> void:
-	# push_input does not synthesize emulation. Convert each real touch once and
-	# ignore the project's emulated duplicate (also its emulated touch for mouse).
+	# Forward each real touch once.
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		_display.accept_event()
 		return
@@ -600,8 +587,6 @@ func _on_display_gui_input(event: InputEvent) -> void:
 		_notify_display_mouse_entered()
 		_forwarding_real_mouse_motion = event is InputEventMouseMotion and _inside_glass(position / _display.size)
 		_display_viewport.push_input(forwarded, true)
-		# mouse_entered alone misses motion within a tile after keyboard navigation.
-		# Query the actual GUI hit owner, so popup/seed/setup occlusion stays native.
 		if _forwarding_real_mouse_motion and _inside_glass(position / _display.size):
 			var hovered := _display_viewport.gui_get_hovered_control()
 			if hovered is GameTile:
@@ -624,8 +609,7 @@ func _forward_touch(event: InputEventScreenTouch) -> void:
 	pointer.position = _local_to_display(event.position)
 	pointer.global_position = pointer.position
 	if event.canceled:
-		# An OS-cancelled touch is not a confirm. Move the held pointer outside
-		# before releasing so BaseButton clears its in-bounds press attempt.
+		# Release cancelled touches outside the button.
 		var cancel_motion := InputEventMouseMotion.new()
 		cancel_motion.position = Vector2(-100, -100)
 		cancel_motion.global_position = cancel_motion.position
@@ -680,7 +664,6 @@ func _toggle_generation() -> void:
 		_close_generation()
 
 
-# Populate the machine catalogs on the first visit to Setup.
 func _build_variant_tabs() -> void:
 	var selectors := ButtonGroup.new()
 	for game_id in _game_order:
@@ -771,8 +754,6 @@ func _on_game_hovered(game_id: String) -> void:
 		return
 	var button: Button = _game_buttons.get(game_id)
 	if button != null and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
-		# Update explicitly even if this tile already owns focus. The idempotent
-		# selection guard keeps the ensuing focus_entered signal silent.
 		_remember_selection(game_id)
 		button.grab_focus()
 

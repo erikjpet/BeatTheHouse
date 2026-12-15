@@ -1,5 +1,4 @@
 extends RefCounted
-## The same bar regular appears at the rail in the room and at the close-up table.
 
 const People := preload("res://scripts/games/table_game_visuals.gd")
 const STYLES := {
@@ -48,8 +47,6 @@ static func draw_stroke(canvas: CanvasItem, regular: String, foot: Vector2, ball
 	var tip := ball - axis * gap
 	var shoulder := foot + Vector2(0, -26)
 	var side := Vector2(signf(axis.x) if absf(axis.x) > 0.2 else 1.0, 0)
-	# Plant the bridge on the shaft beside the shoulder. The back hand slides
-	# with the cue while the bridge stays put through the stroke.
 	var reach := clampf((ball - shoulder).dot(axis), minf(42.0, span * 0.52), span * 0.82)
 	var bridge := ball - axis * maxf(gap + 1.0, reach - 12.0)
 	var grip := ball - axis * minf(span - 1.0, reach + 9.0 + (gap - 8.0) * 0.60)

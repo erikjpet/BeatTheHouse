@@ -6,7 +6,7 @@ uniform vec4 ball_colors[16];
 uniform sampler2D numerals : filter_linear, repeat_disable;
 
 vec3 into_ball_space(vec3 normal, vec4 pose) {
-	// Inverse of the ball's unit quaternion. Both signs give the same rotation.
+	// Undo the ball rotation before sampling.
 	vec3 axis = -pose.xyz;
 	vec3 twice_cross = 2.0 * cross(axis, normal);
 	return normal + pose.w * twice_cross + cross(axis, twice_cross);
@@ -20,7 +20,6 @@ void fragment() {
 	float radius_sq = dot(p, p);
 	float depth = sqrt(max(0.0, 1.0 - radius_sq));
 
-	// Apparent depth/width of each painted table fixes the camera elevation.
 	float elevation_sin = cell.y < 2 ? 0.33 : 0.53;
 	float elevation_cos = sqrt(1.0 - elevation_sin * elevation_sin);
 	vec3 table_normal = vec3(p.x, -elevation_sin * p.y - elevation_cos * depth,
@@ -29,7 +28,6 @@ void fragment() {
 	vec3 ivory = ball_colors[0].rgb;
 	vec3 albedo = ball_colors[ball].rgb;
 	if (ball == 0) {
-		// Six small practice-ball spots reveal draw, follow and side spin.
 		float spot = max(max(abs(local.x), abs(local.y)), abs(local.z));
 		albedo = mix(albedo, vec3(0.63, 0.22, 0.18), smoothstep(0.983, 0.994, spot));
 	} else {
@@ -45,7 +43,6 @@ void fragment() {
 		albedo = mix(albedo, mix(ivory, vec3(0.13, 0.10, 0.14), ink), plate);
 	}
 
-	// The lamp lights the sphere in screen space while the ink rolls under it.
 	vec3 surface = vec3(p, depth);
 	float light = dot(surface, vec3(-0.40, -0.55, 0.73));
 	albedo *= mix(0.72, 1.0, smoothstep(-0.40, 0.56, light));

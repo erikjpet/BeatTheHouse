@@ -1,10 +1,6 @@
 class_name PerformanceFixtureSetup
 extends RefCounted
 
-# Diagnostic-only setup for gated surfaces that cannot be measured honestly
-# from an unaffiliated fresh RunState. This grants no product access: callers
-# mutate only their disposable performance fixture, then use normal game APIs.
-
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 
 

@@ -9,8 +9,6 @@ const STREET_SECTOR := 88.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
 
-# The glTF embeds PNGs. Godot imports their full-size images, even when the
-# glTF sampler requests mipmaps. Store one prefiltered pyramid per city atlas.
 func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 	var original := material.albedo_texture
 	if not original:
@@ -32,8 +30,6 @@ func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 	else:
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-# Share materials within models, then submit nearby static scenery in small
-# sectors. Repeated buildings outside the city share their original geometry.
 func _post_import(scene: Node) -> Object:
 	var textures := {}
 	var prepared_meshes := {}
@@ -80,8 +76,6 @@ func _post_import(scene: Node) -> Object:
 			var center := _model_center(item)
 			var distance := _distance_to_city(center, playable_bounds)
 			if distance >= DISTANT_WARD_START:
-				# Keep small visibility bounds where players spend most of their
-				# time. Further away, group repeated geometry across more blocks.
 				var band := mini(floori((distance - DISTANT_WARD_START) / 200.0), DISTANT_WARD_CELLS.size() - 1)
 				var cell := _sector_cell(center, DISTANT_WARD_CELLS[band])
 				chunk = Vector3i(cell.x, band, cell.y)
@@ -188,7 +182,6 @@ func _is_street_scenery(item: MeshInstance3D, animated: Dictionary) -> bool:
 		if animated.has(ancestor):
 			return false
 		ancestor = ancestor.get_parent()
-	# Wide infrastructure already has its own visibility bounds and views.
 	var extent := (item.transform * item.get_aabb()).size
 	return maxf(extent.x, extent.z) <= STREET_SECTOR
 

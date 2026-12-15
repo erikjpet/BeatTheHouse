@@ -12,7 +12,6 @@ void fragment() {
 	soft += texture(room_screen, uv + vec2(-step_uv.x, step_uv.y)).rgb * 0.17;
 	soft += texture(room_screen, uv + vec2(step_uv.x, -step_uv.y)).rgb * 0.17;
 	soft += texture(room_screen, uv - step_uv).rgb * 0.17;
-	// Keep the clerk and the player's peripheral view readable.
 	float peripheral = smoothstep(0.64, 0.9, UV.x);
 	vec3 room = mix(soft, center, peripheral * 0.72);
 	COLOR = vec4(mix(center, room * mix(0.73, 0.91, peripheral), strength), 1.0);

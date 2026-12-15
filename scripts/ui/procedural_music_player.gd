@@ -14,10 +14,6 @@ const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_ind
 const MusicLayerChoreographyScript := preload("res://scripts/ui/music_layer_choreography.gd")
 const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome_director_model.gd")
 
-# Adaptive music runtime for procedural beds and authored synchronized stems.
-# It owns manifest delivery, room/Heat arrangements, phrase/bar choreography,
-# outcome cues, feature layers, cache lifetime, WebAudio delivery, and Music-bus
-# playback while keeping deterministic selection in focused model helpers.
 
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
@@ -316,9 +312,6 @@ func _ready() -> void:
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.ensure()
 	if _running_headless():
-		# Headless playback requests stop before creating players or generation
-		# work. Direct snapshot APIs remain callable, but there is no live audio
-		# transport for this per-frame callback to advance.
 		set_process(false)
 	else:
 		_ensure_stem_players()
@@ -421,8 +414,6 @@ func pcm_cache_policy_snapshot() -> Dictionary:
 
 
 func clear_run_scoped_caches() -> void:
-	# Menu music is the sole shared hot set. Run-owned PCM is released at both
-	# run boundaries so a long page lifetime cannot accumulate every visited room.
 	var keep: Dictionary = {}
 	for key_value in _ambient_profile_cache.keys():
 		var key := str(key_value)
@@ -544,8 +535,6 @@ func _enforce_pcm_cache_budget() -> void:
 		_evict_pcm_cache_key(victim)
 		_pcm_cache_eviction_count += 1
 		shared_policy = WebAudioBridgeScript.set_shared_pcm_budget(_pcm_cache_budget_bytes, _pcm_cache_total_bytes())
-	# A single active composition may exceed the budget; it remains protected
-	# until playback moves, at which point the next insertion/clear evicts it.
 	WebAudioBridgeScript.set_shared_pcm_budget(_pcm_cache_budget_bytes, _pcm_cache_total_bytes())
 
 
@@ -585,9 +574,6 @@ func _rebuild_pcm_cache_accounting() -> void:
 			_pcm_cache_lru.remove_at(index)
 
 
-# Starts or updates the generated theme for the current environment.
-# A generated overture that moves through the sound vocabulary used by the
-# game's rooms while preserving a single memorable menu motif.
 func play_main_menu_theme() -> void:
 	play_for_environment_state(main_menu_theme_environment(), 0, {})
 
@@ -614,8 +600,6 @@ func main_menu_theme_environment() -> Dictionary:
 	}
 
 
-# Native CRT entry can prepare the approved master while a run save is writing.
-# The worker owns only the immutable file bytes and does not touch audio players.
 func prepare_crt_practice_theme() -> void:
 	_crt_title_preparation_cancelled = false
 	if _crt_title_master_thread != null or not audio_enabled or _running_headless() or OS.has_feature("web"):
@@ -633,8 +617,6 @@ func cancel_crt_practice_theme_preparation() -> void:
 	_crt_title_preparation_cancelled = true
 
 
-# Presentation-only console composition. Keep its identity independent of the
-# title tour and every run's RNG, Heat, bankroll, and arrangement save state.
 func play_crt_practice_theme() -> void:
 	play_for_environment_state(crt_practice_theme_environment(), 0, {})
 
@@ -653,7 +635,6 @@ func crt_practice_theme_environment() -> Dictionary:
 			"bpm": 112.0,
 			"mode": "dorian",
 			"root_midi": 45,
-			# Only the approved fixed master plays; no generated accompaniment.
 			"safety": 1.0,
 			"ambience": 0.66,
 			"volume": 0.24,
@@ -668,8 +649,6 @@ func _is_crt_title_master_profile(profile: Dictionary) -> bool:
 	return str(profile.get("archetype_id", "")) == "crt_practice_console" and str(profile.get("authored_track_id", "")) == CRT_TITLE_TRACK_ID
 
 
-# Both platforms consume the same validated PCM master through the ordinary
-# authored Music players/bridge. Missing delivery fails closed, never to a primer.
 func _play_crt_title_master(profile: Dictionary, cache_key: String) -> void:
 	_remember_profile(cache_key, profile)
 	if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
@@ -688,11 +667,9 @@ func _play_crt_title_master(profile: Dictionary, cache_key: String) -> void:
 		_prepare_web_bridge_payloads(stem_set)
 		_store_pcm_cache_entry("web", cache_key, stem_set)
 	_store_pcm_cache_entry("full", cache_key, stem_set)
-	# Explicit zero prevents inheriting the prior room/primer's playback phase.
 	_play_full_stem_set(cache_key, stem_set, 0.0)
 
 
-# Starts or updates the generated theme and live FX from one run-state snapshot.
 func play_for_environment_state(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
 	var snapshot := _music_fx_state_from_environment(environment, heat_level, music_state)
 	update_music_state(snapshot)
@@ -707,14 +684,10 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 		_play_crt_title_master(profile, cache_key)
 		return
 	if WebAudioBridgeScript.available():
-		# Authored WAV masters use a deterministic desktop decoder. Opening and
-		# downmixing them on the browser's main thread can block navigation, so
-		# web prepares its bounded bridge bed on the audio worker instead.
 		_configure_adaptive_tempo(profile, {})
 		_configure_music_choreography(profile, {})
 		if not str(profile.get("authored_track_id", "")).is_empty():
-			# Parse the small manifest on the main thread; the worker only opens
-			# and downsamples the selected PCM masters.
+			# Parse the manifest before handing off to the worker.
 			_authored_manifest_entries()
 			profile["_web_authored_selection_state"] = _music_mix_input_snapshot.duplicate(true)
 		_remember_profile(cache_key, profile)
@@ -774,16 +747,11 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 		return
 	_pending_cache_key = cache_key
 	var token := _advance_generation_token()
-	# The generation request starts a cached primer immediately. Avoid
-	# synthesizing a temporary bed that it would replace before the next frame.
 	if not _ambient_primer_cache.has(cache_key):
 		_play_instant_stem_bed(profile, cache_key)
 	_request_ambient_generation(profile, cache_key, token)
 
 
-# Web browsers resume the audio graph from a user gesture. If streams were
-# started during the same frame as that gesture, replay them once the graph is
-# running so the worklet receives live samples instead of persistent silence.
 func refresh_after_web_audio_unlock(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
 	if not audio_enabled or environment.is_empty() or _running_headless():
 		return
@@ -813,7 +781,6 @@ func web_audio_user_gesture() -> void:
 		WebAudioBridgeScript.unlock()
 
 
-# Stops current music without clearing generated stream cache.
 func stop() -> void:
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.stop_music()
@@ -889,7 +856,6 @@ func stop() -> void:
 	_reset_feature_mix()
 
 
-# Builds a stream without starting playback; used by headless validation.
 func preview_stream_for_environment(environment: Dictionary, heat_level: int):
 	if environment.is_empty():
 		return null
@@ -909,7 +875,7 @@ func update_feature_music_state(feature_state: Dictionary) -> void:
 			if audio_enabled and not _running_headless():
 				_ensure_feature_stem_players()
 				if not _play_feature_stem_set(_feature_stem_set_for_input(input), 0.0):
-					# A failed handoff must remain retryable on the next state update.
+					# Allow retries after failed handoffs.
 					_current_feature_music_id = ""
 	else:
 		_current_feature_music_id = ""
@@ -937,8 +903,6 @@ func stop_feature_music() -> void:
 		_schedule_music_choreography_feature_release()
 
 
-# Updates live DSP targets from a run-state music snapshot. This does not start
-# audio playback, so headless tests can drive the mapping safely.
 func update_music_state(music_state: Dictionary) -> void:
 	_last_music_state = music_state.duplicate(true)
 	_set_adaptive_tempo_target(float(music_state.get("heat", music_state.get("suspicion_level", 0.0))))
@@ -1215,8 +1179,6 @@ func _emit_harmony_phrase_boundaries(track_id: String, phrase_slot: int, current
 	_authored_phrase_slot = phrase_slot
 
 
-# Rebinds the live phrase counter after a RunState load without rebuilding the
-# transport. The next boundary continues from the restored event index.
 func sync_authored_arrangement_state(state: Dictionary) -> void:
 	_pending_authored_arrangement_restore = state.duplicate(true)
 	_authored_phrase_track_id = ""
@@ -1226,9 +1188,6 @@ func sync_authored_arrangement_state(state: Dictionary) -> void:
 	_last_arrangement_selection_notice = ""
 
 
-# Restores the compact live-tempo state before the next track/profile binds.
-# No audio stream is restarted here; the pending state is consumed only when
-# its matching profile is configured.
 func sync_adaptive_tempo_state(state: Dictionary) -> void:
 	_pending_adaptive_tempo_restore = state.duplicate(true)
 	_adaptive_tempo_restore_source_position = maxf(-1.0, float(state.get("source_position", -1.0)))
@@ -1238,8 +1197,6 @@ func sync_music_choreography_state(state: Dictionary) -> void:
 	_pending_music_choreography_restore = state.duplicate(true)
 
 
-# Called only on save paths. The live debug accessor below intentionally
-# returns its stable dictionary directly and remains allocation-free.
 func adaptive_tempo_save_state() -> Dictionary:
 	var source_position := _director_playback_position()
 	return {
@@ -1482,8 +1439,6 @@ func _apply_adaptive_pitch_compensation() -> void:
 	var pitch_shift := AudioServer.get_bus_effect(bus_index, pitch_shift_index)
 	var compensation := 1.0 / maxf(0.001, _adaptive_tempo_ratio) if _adaptive_tempo_native_enabled else 1.0
 	_set_effect_property(pitch_shift, "pitch_scale", compensation)
-	# Keep the FFT processor engaged throughout an adaptive track so crossing
-	# the base BPM cannot toggle latency or create a transient seam.
 	AudioServer.set_bus_effect_enabled(bus_index, pitch_shift_index, _adaptive_tempo_native_enabled)
 
 
@@ -2435,9 +2390,7 @@ func _stop_music_send_players(players: Dictionary, clear_streams: bool) -> void:
 
 func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: float = 0.0, phase_group: String = "") -> void:
 	_float_pcm_player_states.erase(player.get_instance_id())
-	# Web music is delivered exclusively by WebAudioBridge. Keep a final guard
-	# here so no future caller can route a long stream into Godot 4.6's
-	# no-threads AudioWorklet path, whose MessagePort can grow until OOM.
+	# WebAudioBridge owns browser playback.
 	if WebAudioBridgeScript.available():
 		player.stop()
 		player.stream = null
@@ -2452,8 +2405,6 @@ func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: floa
 	if playback == null:
 		player.stop()
 		return
-	# A newly instantiated generator playback starts empty. Godot rejects
-	# clear_buffer() after the playback becomes active, so prefill it directly.
 	var process_frame := Engine.get_process_frames()
 	var launch_key := "%s:%d" % [phase_group, process_frame] if not phase_group.is_empty() else ""
 	var authority_frame := -1
@@ -2958,8 +2909,6 @@ func _ambient_cache_key(profile: Dictionary) -> String:
 
 
 func composition_fingerprint(profile: Dictionary) -> String:
-	# Only values that affect decoded PCM belong here. Ambience and volume are
-	# applied as live gains below, so weather can remix a cached composition.
 	var identity := {
 		"archetype_id": str(profile.get("archetype_id", "")),
 		"theme": str(profile.get("theme", "")),
@@ -3221,12 +3170,7 @@ func _ambient_pcm_data_range(context: Dictionary, start_frame: int, frame_count:
 	var end_frame := start_frame + frames
 	var data := PackedByteArray()
 	data.resize(frames * PCM_BYTES_PER_FRAME)
-	# Match the full stem renderer's production sampling policy while retaining
-	# the preview stream's exact frame count, byte size, and loop duration.
 	var render_stride := maxi(1, AMBIENT_RENDER_STRIDE_FRAMES)
-	# Pull immutable synthesis parameters out of the dictionary once. The preview
-	# renderer visits hundreds of thousands of frames, so repeating these typed
-	# dictionary conversions for every frame dominated headless startup.
 	var step_period := float(context.get("step_period", 0.36))
 	var beat_period := float(context.get("beat_period", 0.72))
 	var phrase_steps := int(context.get("phrase_steps", BASE_PHRASE_STEPS))
@@ -3646,8 +3590,6 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 		return
 	if OS.has_feature("web") and not OS.has_feature("threads"):
 		var frame_boundary := get_tree().process_frame
-		# Keep the outgoing mix running between stem decompression and bridge
-		# uploads. A newer transition owns playback as soon as its token changes.
 		var authored_source := await _authored_web_mixdown_source_from_profile(profile, frame_boundary, token)
 		if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 			return
@@ -3862,9 +3804,6 @@ func _web_music_bed_pcm_data(context: Dictionary, frames: int, sample_rate: int,
 	var texture_seed := int(context.get("texture_seed", 0))
 	var variation_seed := int(context.get("variation_seed", texture_seed))
 	var humanize_seed := int(context.get("humanize_seed", variation_seed))
-	# Browser music uses the same synthesis voices and a proper audio-bandwidth
-	# source rate. Rendering remains on the worker and yields in bounded chunks
-	# so fidelity does not come at the cost of starving the browser renderer.
 	var render_stride := maxi(1, WEB_AUDIO_RENDER_STRIDE_FRAMES)
 	var i := 0
 	while i < frames:
@@ -4032,8 +3971,6 @@ func _ambient_generation_context(profile: Dictionary) -> Dictionary:
 	var frames := int(duration * SAMPLE_RATE)
 	var root_midi := int(profile.get("root_midi", 45))
 	var safety := clampf(float(profile.get("safety", 0.5)), 0.0, 1.0)
-	# Ambience and output volume are live mix axes. Keeping their neutral values
-	# in rendered PCM lets weather/scenario remixes reuse the same decoded stems.
 	var ambience := 0.7
 	var heat_pressure := clampf(float(profile.get("heat_pressure", 0.0)), 0.0, 1.0)
 	var danger := 1.0 - safety
@@ -4171,10 +4108,6 @@ func _feature_stem_set_for_input(input: Dictionary) -> Dictionary:
 		bpm = 96.0
 	var style := _feature_music_style(cue_id)
 	var palette_id := "%s_feature" % style
-	# Feature outcomes are known before the reels start. Baking their multi-stem
-	# PCM here used to block that first jackpot/bonus spin for several seconds.
-	# Delivery PCM is physically identical for every cue/palette/BPM request of a
-	# style, so retain one shared pack per style and overlay contextual metadata.
 	var delivery_cache_key := "feature_delivery:%d:%s" % [AMBIENT_VERSION, style]
 	if _feature_stem_cache.has(delivery_cache_key):
 		_pending_feature_cache_key = delivery_cache_key
@@ -4190,8 +4123,6 @@ func _feature_stem_set_for_input(input: Dictionary) -> Dictionary:
 		_pending_feature_cache_key = delivery_cache_key
 		_store_pcm_cache_entry("feature", delivery_cache_key, delivered.duplicate(true))
 		return _feature_contract_for_context(delivered, cue_id, palette_id)
-	# Procedural synthesis remains a development fallback when a delivery asset
-	# is missing. Unlike delivered packs, its BPM/root alter the PCM identity.
 	var cache_key := "feature_fallback:%d:%s:%s:%0.2f" % [AMBIENT_VERSION, style, str(base_profile.get("palette_id", "")), bpm]
 	if _feature_stem_cache.has(cache_key):
 		_pending_feature_cache_key = cache_key
@@ -4545,7 +4476,6 @@ func _feature_stinger_stream_for_cue(cue_id: String) -> AudioStream:
 	var current_stingers: Dictionary = _current_stem_set.get("stingers", {}) as Dictionary
 	if current_stingers.has(cue_id) and current_stingers[cue_id] is AudioStream:
 		return current_stingers[cue_id] as AudioStream
-	# Repeated outcomes use the same deterministic fallback waveform.
 	var cache_key := "fallback_stinger:%s" % cue_id
 	if _fallback_stinger_cache.has(cache_key):
 		_touch_pcm_cache_key(cache_key)
@@ -4817,8 +4747,6 @@ func _web_audio_stem_set_pcm_bytes(stem_set: Dictionary) -> int:
 func _web_stem_set_key(stem_set: Dictionary, stage: String, group_id: String) -> String:
 	var profile: Dictionary = stem_set.get("profile", {}) as Dictionary
 	var identity := str(stem_set.get("track_id", profile.get("palette_id", stem_set.get("palette_id", group_id)))).strip_edges()
-	# Feature context labels change for every outcome, but the decoded PCM is the
-	# shared physical delivery pack. Keep the Web key on that physical identity.
 	if group_id == "feature" and not str(stem_set.get("pcm_cache_key", "")).is_empty():
 		identity = str(stem_set.get("pcm_cache_key", ""))
 	if identity.is_empty():
@@ -5033,13 +4961,8 @@ func _authored_delivery_snapshot(entry: Dictionary, selected_stems: Dictionary) 
 			files.append({"ok": false, "original_filename": filename, "role": role, "error": str(parsed.get("error", "legacy filename"))})
 		var sends_value: Variant = null
 		if typeof(metadata_value) == TYPE_DICTIONARY and (metadata_value as Dictionary).has("dsp_sends"):
-			# An explicit variant value wins, including an empty dictionary when the
-			# engineer deliberately wants the variation dry.
 			sends_value = (metadata_value as Dictionary).get("dsp_sends")
 		else:
-			# Stem-bank variants inherit the role's base preference when they do not
-			# declare an override. Harmony selection must not silently erase the
-			# engineer's mix intent.
 			var role_default: Variant = role_defaults.get(role)
 			if typeof(role_default) == TYPE_DICTIONARY:
 				sends_value = (role_default as Dictionary).get("dsp_sends")
@@ -5229,9 +5152,6 @@ func _load_authored_audio_stream(path: String, loop_frames: int, loop_enabled: b
 	if lowered.ends_with(".bthadpcm.gz"):
 		return _load_web_adpcm_stream(path, loop_frames, loop_enabled)
 	if lowered.ends_with(".wav"):
-		# Decode the untouched source master ourselves. This keeps 24-bit source
-		# validation deterministic across editor/import settings; 24-bit masters
-		# enter the cached float provider rather than a 16-bit WAV container.
 		return _load_authored_wav_stream(path, loop_frames, loop_enabled)
 	var loaded: Resource = load(path)
 	if loaded is AudioStreamWAV:
@@ -6135,9 +6055,7 @@ static func _ensure_audio_bus(bus_name: String) -> int:
 static func _set_audio_bus_send_if_changed(bus_index: int, send_bus: String) -> void:
 	if bus_index < 0 or AudioServer.get_bus_send(bus_index) == send_bus:
 		return
-	# AudioServer reads the bus graph on its mixer thread. Keep routing writes
-	# exceptional: the authored layout supplies the steady-state topology, and
-	# this fallback repairs a missing route once instead of racing every frame.
+	# Avoid rewriting routes while the mixer reads them.
 	AudioServer.set_bus_send(bus_index, send_bus)
 
 

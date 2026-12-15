@@ -6,8 +6,6 @@ const VENUES := {
 	"kitty_cat_lounge":"lounge", "delta_queen":"queen", "beach":"beach", "pawn_shop":"pawn",
 	"grand_casino":"grand", "motel_room":"room", "apartment":"apartment", "house":"house",
 }
-# The three rooms share the Palace Ward building. Their individual pins belong
-# to that building, while crossing an interior door stays a local game action.
 const GRAND_ROOMS := {"grand_casino_high_limit":Vector2(-11,-7),
 	"grand_casino_back_room":Vector2(12,-6), "grand_casino_cage":Vector2(9,5)}
 var data: Dictionary

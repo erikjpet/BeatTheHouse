@@ -1,6 +1,4 @@
 extends Node2D
-## Luke's angled table with a front rail wide enough for the chalk and Leave plate.
-## The standing fixture is retained between frames. Balls and cue are drawn above it.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const DESIGN := Vector2(640, 296)
@@ -33,7 +31,6 @@ func _ellipse(center: Vector2, radii: Vector2, color: String) -> void:
 
 
 func _draw() -> void:
-	# The amber shade and painted legs use the same profile as the room fixture.
 	_box(319, -4, 1.5, 39, "a6a1a1")
 	_poly([Vector2(272,32),Vector2(366,32),Vector2(379,44),Vector2(259,44)], "a47a45")
 	_box(260,44,118,2,"ffe2a0")
@@ -75,7 +72,6 @@ func _draw() -> void:
 		_ellipse(center+Vector2(0,0.7),radius-Vector2(1.7,1.0),"111a1e")
 	_box(543,212,35,9,"77525e")
 	_box(545,214,31,5,"201d25")
-	# Blue chalk and sleeve.
 	_poly([Vector2(88,212),Vector2(98,208),Vector2(109,211),Vector2(99,216)], "78afac")
 	_poly([Vector2(88,212),Vector2(99,216),Vector2(99,224),Vector2(88,220)], "436266")
 	_poly([Vector2(99,216),Vector2(109,211),Vector2(109,220),Vector2(99,224)], "284451")
@@ -86,7 +82,6 @@ func _draw() -> void:
 	_box(461,218,2,2,"ae987c")
 	_box(522,218,2,2,"ae987c")
 	draw_string(ThemeDB.fallback_font,Vector2(465,223),"LEAVE",HORIZONTAL_ALIGNMENT_CENTER,55,10,Color("ead2a5"))
-	# The shot controls hang below the playing surface on a wooden scoring rail.
 	_box(37,232,566,63,"2b2230")
 	_box(39,233,562,60,"947257")
 	_box(41,235,558,56,"263b39")

@@ -1,6 +1,5 @@
 extends RefCounted
 
-# The crimp can wander along the player's stroke within this top band.
 const WIDTH := 144
 const RADIUS := 8.0
 const SEAM_Y := 0.106
@@ -59,8 +58,6 @@ func extend(to: Vector2) -> void:
 	var length_sq := line.length_squared()
 	if length_sq<0.00001: return
 	direction = line.normalized()
-	# Row zero stores the cut height in each crossed column. The shader and
-	# loose crimp sample the same contour; old portions keep their shape.
 	var first_x := floori(minf(a.x,b.x))
 	var last_x := ceili(maxf(a.x,b.x))
 	if not has_cut:
@@ -79,7 +76,6 @@ func extend(to: Vector2) -> void:
 		for x in range(lo.x,hi.x+1):
 			var rel := Vector2(x,y)-a
 			var nearest := rel-line*clampf(rel.dot(line)/length_sq,0,1)
-			# A slit ends in a point. Its open banks are wider than its tip.
 			var past_end := nearest.dot(direction)
 			var d2 := nearest.length_squared()+8.0*past_end*past_end
 			if d2>=RADIUS*RADIUS: continue
@@ -91,7 +87,6 @@ func extend(to: Vector2) -> void:
 	if is_equal_approx(progress,0.5): progress = 0.5
 	if traveled>=1.0-2.0*EDGE-0.0001: progress = 1.0
 
-# Retrace the cut the player actually made as the crimp settles back down.
 func retract(value: float) -> void:
 	if value<=0.0:
 		field.fill(0)

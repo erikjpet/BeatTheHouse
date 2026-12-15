@@ -136,7 +136,6 @@ func stroke(source: AudioStreamWAV, speed: float, coverage := 1.0, peak_db := -8
 		grip_pitch = rng.randf_range(0.95,1.035)
 		_start_loop(friction,source,grip_pitch)
 	target_pitch = lerpf(0.88,1.08,activity)*grip_pitch
-	# The second print shares the first edge's body and adds a softer fifth.
 	sheen_gain = 0.0
 	if foils>0:
 		var edge := FOIL_EDGE if foils==1 else FOIL_PAIR_EDGE
@@ -197,7 +196,6 @@ func tap(source: AudioStreamWAV, gain_db: float) -> void:
 	contacts.append(player)
 	player.stream = _next_take(source)
 	player.volume_db = gain_db + rng.randf_range(-0.65,0.45)
-	# Keep pitched finishes in the room's key. The material takes can flex.
 	var tonal := source in [FOIL_PRINT,FOIL_BAND]
 	player.pitch_scale = 1.0 if tonal else rng.randf_range(0.95,1.045)
 	player.play()
@@ -228,7 +226,6 @@ func play_return(delta_cash: int, delay: float) -> void:
 	return_delay.start(maxf(delay,_return_gap()))
 
 func _return_gap() -> float:
-	# Leave room for the pitched pull or payout cue before the value phrase.
 	return maxf(0.0,(tonal_tail_usec-Time.get_ticks_usec())*0.000001+0.075)
 
 func _follow(player: AudioStreamPlayer, gain: float, delta: float) -> void:

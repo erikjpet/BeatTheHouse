@@ -6,7 +6,6 @@ const Variants := preload("res://scripts/games/claw_variants.gd")
 const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 
-# A room-scale pixel drawing. The base and shadow use the original fixture bounds.
 const DESIGN := Vector2(54, 68)
 const INK := Color("#151622")
 const CHROME := Color("#bdc9be")
@@ -46,7 +45,6 @@ static func _shell(c: CanvasItem, t: Transform2D, skin: Dictionary) -> void:
 	c.draw_colored_polygon(t * PackedVector2Array([Vector2(2,5),Vector2(7,1),Vector2(53,1),Vector2(48,5)]), skin.metal)
 	_line(c, t, [Vector2(7,1),Vector2(53,1),Vector2(53,58)], INK)
 	_line(c, t, [Vector2(6,4),Vector2(10,2),Vector2(48,2)], skin.light)
-	# Side window, above the kicked-out edge of the physical control deck.
 	c.draw_colored_polygon(t * PackedVector2Array([Vector2(49,13),Vector2(52,10),Vector2(52,43),Vector2(49,47)]), Color("#3d5964"))
 	_line(c, t, [Vector2(51,16),Vector2(51,31)], Color("#79a5a6"))
 	for y in [53,56,59]:
@@ -68,10 +66,8 @@ static func _glass(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary
 		floor_color = Color("#4b4d72")
 	elif kind == Variants.COUNT:
 		_box(c, t, 8, 13, 38, 25, Color("#244039"))
-		# Keep the rim and fixed bottom ball readable at this scale.
 		var center := Vector2(29,24)
 		CabinetSkin.oval(c, t, center, Vector2(14,10), skin.metal)
-		# Group the wheel into legible sectors while keeping the rolled color under the ball.
 		var sector := TAU / 18
 		var phase := PI/2 - (int(visual.get("wheel_pocket",0)) + 0.5)*sector
 		for i in 18:
@@ -107,7 +103,6 @@ static func _glass(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary
 		_box(c, t, 46-mouth.x, 47-mouth.y, mouth.x, mouth.y, INK if right_open else skin.metal)
 
 
-# The back row is higher, narrower and offset into the right-hand side of the case.
 static func _bed_point(cell: Vector2) -> Vector2:
 	var depth := clampf(cell.y / 5.7, 0, 1)
 	return Vector2(lerpf(12,7,depth) + cell.x*lerpf(2.9,3.4,depth), 34.2 + depth*11.7)
@@ -159,7 +154,6 @@ static func _front(c: CanvasItem, t: Transform2D, kind: String, skin: Dictionary
 	while font_size > 1 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 		font_size -= 1
 	c.draw_string(font, t * Vector2(7,10.8), title, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, skin.light)
-	# The shelf projects forward of the glass. The coin slot and return sit below it.
 	c.draw_colored_polygon(t * PackedVector2Array([Vector2(4,48),Vector2(47,48),Vector2(46,53),Vector2(1,53)]), skin.metal)
 	c.draw_colored_polygon(t * PackedVector2Array([Vector2(5,48),Vector2(46,48),Vector2(45,52),Vector2(2,52)]), skin.sign.lightened(0.18))
 	_box(c, t, 1, 53, 45, 2, INK)

@@ -1,9 +1,6 @@
 class_name WebAudioBridge
 extends RefCounted
 
-# JavaScript/WebAudio bridge for unlock, prewarm, one-shots, loops, and music
-# stems; native builds safely report the bridge as unavailable.
-
 static var _ensured := false
 static var _bridge_interface: Variant = null
 static var _last_music_payload_key := ""
@@ -817,9 +814,6 @@ static func clear_inactive_pcm() -> Dictionary:
 	return result
 
 
-# Coordinates the bridge's decoded AudioBuffer LRU with the raw/base64 owner.
-# The caller reports its retained bytes and the browser receives only the
-# remaining portion of the one process-wide PCM ceiling.
 static func set_shared_pcm_budget(total_budget_bytes: int, owner_retained_bytes: int) -> Dictionary:
 	_shared_pcm_budget_bytes = maxi(1, total_budget_bytes)
 	_shared_pcm_owner_bytes = clampi(owner_retained_bytes, 0, _shared_pcm_budget_bytes)
@@ -827,9 +821,7 @@ static func set_shared_pcm_budget(total_budget_bytes: int, owner_retained_bytes:
 	if available() and _bridge_ready():
 		var payload := JSON.stringify({
 			"budget_bytes": _bridge_pcm_budget_bytes,
-			# The JavaScript LRU derives protection from live loops, one-shots, and
-			# music groups. Supplying stale GDScript registrations here would make
-			# inactive decoded buffers unevictable.
+			# The browser tracks active PCM users.
 			"protected_keys": [],
 		})
 		_record_bridge_call("set_pcm_budget", payload.length())

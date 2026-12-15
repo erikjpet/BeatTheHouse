@@ -1,6 +1,4 @@
 extends Control
-## Luke's Dive Bar illustration, fitted beneath the game's room objects.
-## Fixed furnishings use an atlas. Animated parts draw at their original depths.
 
 signal bottles_dropped(count: int)
 
@@ -14,15 +12,12 @@ const ART_ORIGIN := Vector2(325, 0)
 const NO_POINTER := Vector2(-1000, -1000)
 const HOVER_OPEN := 12.0 / 90.0
 
-# Successive planes in the illustration, from the back wall to the near table.
 enum FurnitureDepth { BACK, COUNTER, POOL, CARDS }
 const CARD_OFFSET := Vector2(105, 0)
 const COUNTER_FRONT := [Vector2(67,356), Vector2(824,356), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835,501), Vector2(58,501), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
 const POOL_FRONT := [Vector2(955,368), Vector2(1275,368), Vector2(1290,446), Vector2(1290,475), Vector2(940,475), Vector2(940,446)]
 const CARD_FRONT := [Vector2(950,508), Vector2(1180,508), Vector2(1210,535), Vector2(1210,566), Vector2(1188,584), Vector2(942,584), Vector2(920,566), Vector2(920,535)]
 
-# Atlas regions are in pixels. Each room-space origin keeps the cached art
-# on the same plane and at the same scale as its moving components.
 const ATLAS_PATH := "res://assets/art/environments/bar_fixtures.png"
 const ATLAS_SIZE := Vector2i(1936, 1228)
 const BACKDROP := Rect2(0, 0, 1935, 720)
@@ -41,7 +36,6 @@ var neon_paths: Array[PackedVector2Array] = []
 var neon_colors: Array[Color] = []
 var neon_phases: Array[float] = []
 
-# The painted doorway and the Leave object's hit region use the same frame.
 const WALL_VANISHING_POINT := Vector2(430, 240)
 const WALL_BACK_TOP := Vector2(-235, 65)
 const WALL_BACK_FLOOR := Vector2(-235, 410)
@@ -114,8 +108,6 @@ func _ready() -> void:
 
 
 func reset_visit() -> void:
-	# The same art node is reused across venues. A new visit gets a straight
-	# shelf and a fresh break, with no pointer gesture from the previous room.
 	for values in [bottle_angles, bottle_speeds, bottle_wait, bottle_drop, bottle_lean]:
 		var bottles: Array[float] = values
 		bottles.resize(26)
@@ -157,7 +149,6 @@ func fit_room(room_rect: Rect2) -> void:
 func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 	var art_pointer := (local_pointer - position) / scale
 	mouse = art_pointer - ART_ORIGIN if Rect2(Vector2.ZERO, ART_SIZE).has_point(art_pointer) else NO_POINTER
-	# Hover follows the moving room. Keep camera motion out of the prop physics.
 	if camera_moving:
 		previous_mouse = mouse
 		stool_mouse = mouse
@@ -189,7 +180,6 @@ func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 			tap_speeds[i] = clampf(tap_speeds[i]+swipe.x*0.045,-4.0,4.0)
 		tap_speeds[i] += (-tap_angles[i]*24.0-tap_speeds[i]*5.0)*delta
 		tap_angles[i] = clampf(tap_angles[i]+tap_speeds[i]*delta,-0.42,0.42)
-	# Cosmetic register interaction: hover or sweep through, then auto-close.
 	var register_rect := Rect2(640,266,104,72)
 	var register_hit: bool = register_rect.has_point(mouse)
 	if not register_hit and swipe.length_squared() > 0.25:
@@ -204,7 +194,6 @@ func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 		register_hover_hold = maxf(0.0,register_hover_hold-delta)
 	drawer_target = 1.0 if register_hover_hold > 0.0 else 0.0
 	drawer_open = lerpf(drawer_open,drawer_target,1.0-exp(- (18.0 if drawer_target > drawer_open else 9.0)*delta))
-	# Test the swipe against the moving shade in its local coordinates.
 	var shade_angle: float = lamp_angle+sin(clock*1.1)*0.004*motion_strength
 	var shade_center: Vector2 = Vector2(1110,65)+Vector2(0,170).rotated(shade_angle)
 	var shade_rect := Rect2(-110,-18,220,34)
@@ -221,7 +210,6 @@ func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
 					hit = true
 					break
 		if hit:
-			# Positive rotation moves a downward hanging arm to the left.
 			lamp_velocity = clampf(lamp_velocity-local_swipe.x*0.012*motion_strength,-2.8,2.8)
 	stool_mouse = mouse
 	lamp_velocity += (-lamp_angle*15.0-lamp_velocity*3.5)*delta
@@ -299,8 +287,6 @@ func _art_transform(origin: Vector2, angle := 0.0, axes := Vector2.ONE) -> void:
 	paint.draw_set_transform_matrix(paint_transform * Transform2D(angle, axes, 0.0, origin))
 
 
-# A slot's Behind/Front override wins. A standard object's feet decide its
-# floor depth, while a supported prop rests above its own playing surface.
 static func object_plane(foot_y: float, layer: int, tabletop: String) -> FurnitureDepth:
 	if layer < 0:
 		return FurnitureDepth.BACK
@@ -313,7 +299,6 @@ static func object_plane(foot_y: float, layer: int, tabletop: String) -> Furnitu
 	return FurnitureDepth.BACK
 
 
-# Transparent spaces between table legs leave the object behind reachable.
 static func solid_plane(point: Vector2) -> FurnitureDepth:
 	var card := point - CARD_OFFSET
 	if Geometry2D.is_point_in_polygon(card, CARD_FRONT) or Rect2(960,565,13,115).has_point(card) or Rect2(1165,565,13,115).has_point(card):
@@ -327,7 +312,6 @@ static func solid_plane(point: Vector2) -> FurnitureDepth:
 	if Geometry2D.is_point_in_polygon(point, COUNTER_FRONT):
 		return FurnitureDepth.COUNTER
 	return FurnitureDepth.BACK
-
 
 
 func rect(x:float,y:float,w:float,h:float,c:String) -> void:
@@ -496,7 +480,6 @@ func pool_hint(point: Vector2, focused: bool) -> String:
 func lamp_beam() -> void:
 	var angle: float = lamp_angle+sin(clock*1.1)*0.004*motion_strength
 	var end := Vector2(1110,65)+Vector2(0,170).rotated(angle)
-	# Nested feathered trapezoids: no light above the shade.
 	for i in range(12):
 		var t: float = float(i)/11.0
 		var top: float = lerpf(105.0,62.0,t)
@@ -505,7 +488,6 @@ func lamp_beam() -> void:
 		var points := PackedVector2Array()
 		for p in [Vector2(-top,16),Vector2(top,16),Vector2(bottom,depth),Vector2(-bottom,depth)]:
 			points.append(end+p.rotated(angle))
-		# Fade along the beam as well as across its edges.
 		paint.draw_polygon(points,PackedColorArray([Color(1.0,0.73,0.39,0.024),Color(1.0,0.73,0.39,0.024),Color(1.0,0.73,0.39,0.0),Color(1.0,0.73,0.39,0.0)]))
 
 
@@ -552,7 +534,6 @@ func draw_moth() -> void:
 
 
 func bottle_blocked(index: int) -> bool:
-	# Lower shelf bottles whose fall path intersects glass stacks or register.
 	if index < 13:
 		return false
 	var x: float = 125.0+float(index%13)*51.0
@@ -687,7 +668,6 @@ func clock_hand() -> void:
 
 
 func opener() -> void:
-	# Hanging metal opener, spring-driven by cursor motion.
 	var hook := Vector2(815,252)
 	paint.draw_circle(hook,3,Color("8b7764"))
 	_art_transform(art_offset+hook,opener_angle,Vector2.ONE)
@@ -695,7 +675,6 @@ func opener() -> void:
 	paint.draw_arc(Vector2(0,19),7,0,TAU,20,Color("9a8c78"),3)
 	line(Vector2(0,26),Vector2(0,43),"8b7e70",5)
 	line(Vector2(-1,28),Vector2(-1,40),"b3a18a",1)
-	# Flat opener head with an open jaw.
 	paint.draw_arc(Vector2(0,45),5,0.2,PI*1.75,20,Color("a99a78"),3)
 	_art_transform(art_offset,0,Vector2.ONE)
 
@@ -740,7 +719,6 @@ func water_dispenser(p: Vector2) -> void:
 		line(surface[j],surface[j+1],"64858b",1.5)
 	rect(p.x-17,p.y-53,4,32,"68858b")
 
-	# Side-mounted transparent cup sleeve with visible nested rims.
 	rect(p.x+25,p.y+5,15,39,"293640")
 	for i in range(5):
 		var y: float = p.y+11.0+i*5.0
@@ -750,7 +728,6 @@ func water_dispenser(p: Vector2) -> void:
 
 
 func water_station() -> void:
-	# Customer-facing freestanding cooler at the left end of the bar.
 	var p := Vector2(-50,422)
 	cast_shadow(p+Vector2(-23,0),46.0,Vector2(-24,17))
 	rect(p.x-23,p.y-91,46,91,"39434a")
@@ -777,7 +754,6 @@ func arcade_road() -> void:
 
 
 func entrance_wall(door_only := false) -> void:
-	# One vanishing point for the side wall, door, trim and mat.
 	var vp := WALL_VANISHING_POINT
 	var near_top := WALL_NEAR_TOP
 	var near_floor := WALL_NEAR_FLOOR
@@ -792,7 +768,6 @@ func entrance_wall(door_only := false) -> void:
 	var right_bottom := Vector2(1610,crown_bottom.y)
 	if not door_only:
 		poly([near_top,back_top,back_floor,near_floor],"222131")
-		# Continuous crown molding: both runs share the same miter vertices.
 		poly([near_top,back_top,crown_bevel,near_bevel],"503741")
 		poly([back_top,right_top,right_bevel,crown_bevel],"503741")
 		poly([near_bevel,crown_bevel,crown_bottom,near_bottom],"392b37")
@@ -805,8 +780,6 @@ func entrance_wall(door_only := false) -> void:
 	var door_b := _exit_door[1]
 	var door_c := _exit_door[2]
 	var opening: float = exit_open*HOVER_OPEN
-	# Outward swing: the room's depth axis converges on vp, while its
-	# transverse axis is horizontal. Project both free corners at the same depth.
 	var angle: float = opening * PI * 0.5
 	var closed_scale: float = (door_c.y-vp.y)/(near_floor.y-vp.y)
 	var depth_delta: float = 1.0/closed_scale-1.0
@@ -848,22 +821,19 @@ func entrance_wall(door_only := false) -> void:
 
 
 func draw_threshold_light(hinge: Vector2, jamb: Vector2, leaf_tip: Vector2, opening: float) -> void:
-	# All rays originate on the fixed floor threshold, never on the moving leaf.
-	# A diagonal incoming direction projects into the room and toward the camera.
+	# Anchor rays to the threshold.
 	var direction := Vector2(1.0, 0.58).normalized()
 	var threshold: Vector2 = hinge - jamb
 	var denominator: float = threshold.cross(direction)
 	if absf(denominator) < 0.001:
 		return
 	var aperture: float = clampf((leaf_tip-jamb).cross(direction)/denominator, 0.0, 1.0)
-	# At the wide-open cinematic angle the whole threshold is exposed.
 	aperture = lerpf(aperture, 1.0, smoothstep(0.28, 0.8, opening))
 	if aperture < 0.001:
 		return
 	var gap: Vector2 = jamb.lerp(hinge, aperture)
 	var reach: float = lerpf(125.0, 365.0, aperture)
 	var obstacles: Array[Rect2] = [Rect2(-270, 413, 41, 9), Rect2(-219, 493, 30, 15), Rect2(-170, 493, 29, 15)]
-	# Fan rays from the same threshold, with feathered sides and distance falloff.
 	var count := 20
 	var bands := 8
 	var spread: float = lerpf(0.12, 0.34, aperture)
@@ -882,7 +852,6 @@ func draw_threshold_light(hinge: Vector2, jamb: Vector2, leaf_tip: Vector2, open
 			var d0: float = reach*float(j)/float(bands)
 			var d1: float = reach*float(j+1)/float(bands)
 			var e: float = minf(d1,minf(lengths[i],lengths[i+1]))
-			# A ray stopped at a band boundary has no remaining drawable area.
 			if e - d0 < 0.01:
 				break
 			var points := PackedVector2Array([origins[i]+directions[i]*d0,origins[i+1]+directions[i+1]*d0,origins[i+1]+directions[i+1]*e,origins[i]+directions[i]*e])
@@ -925,7 +894,6 @@ func is_exit_door(point: Vector2) -> bool:
 
 
 func entrance_atm() -> void:
-	# Extrude a single side silhouette along the side-wall axis.
 	var p := Vector2(-270,419)
 	var d := Vector2(12,-3)
 	var shape := [Vector2(0,0),Vector2(0,-132),Vector2(21,-132),Vector2(25,-94),Vector2(37,-76),Vector2(37,-66),Vector2(29,-66),Vector2(29,0)]

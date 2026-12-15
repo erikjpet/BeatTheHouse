@@ -9,7 +9,6 @@ const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
 const Carton := preload("res://scripts/ui/scratch_carton.gd")
 static var sealed_regions := {}
 
-# Board-space measurements. The paper band wraps two flat packs of the same length.
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
 const TICKET_LONG_EDGE := 73.0
 const TABLE_SCALE := 0.64
@@ -28,8 +27,6 @@ static func shelf_package_frame(area: Rect2, style: Styles.Profile, approach := 
 	if area.size.x <= 0.0 or area.size.y <= 0.0: return Rect2(area.get_center(),Vector2.ZERO)
 	var carton := package_size(Styles.resolve("booster"))
 	var item := package_size(style)
-	# At shelf distance the same carton fits every bay. Moving an item toward
-	# the camera changes the projected size until its whole wrapper fills the view.
 	var shelf_distance := maxf(carton.x/area.size.x,carton.y/area.size.y)
 	var near_distance := maxf(item.x/area.size.x,item.y/area.size.y)
 	var extent := item/lerpf(shelf_distance,near_distance,clampf(approach,0.0,1.0))
@@ -41,7 +38,6 @@ static func physical_size(item: Dictionary) -> Vector2:
 		return package_size(style)
 	var type_id := str(item.get("type_id", ""))
 	var dimensions := Regions.art_size(type_id)
-	# Preserve the printed proportions at every viewing distance.
 	var long_edge := 61.0 if Series.layout(type_id) == "two_fer" else TICKET_LONG_EDGE
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
@@ -98,7 +94,6 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
 	return fitted
 
-# Cast the foil or sleeve silhouette onto the surface so the crimp and clip stay visible.
 static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D, alpha: float) -> void:
 	var long_edge := maxf(frame.size.x,frame.size.y)
 	for offset in [0.017,0.007]:
@@ -106,8 +101,6 @@ static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D,
 		shadow.position += Vector2(0.68,1.0)*long_edge*float(offset)
 		canvas.draw_texture_rect(texture,shadow,false,Color(0.035,0.045,0.05,0.20*alpha))
 
-# Small, flat packages on the shop table share the carton's camera. Inspection
-# still shows the face square to the player, keeping both tear tracks reachable.
 static func draw_on_table(canvas: CanvasItem, item: Dictionary, at: Vector2, still: bool, board: Transform2D) -> Rect2:
 	var dimensions := physical_size(item)
 	if not item.get("box",false) or item.get("product","")=="booster":

@@ -1,9 +1,6 @@
 class_name FoundationHudBar
 extends PanelContainer
 
-# Main run HUD for money, bankroll, time, Heat, debt, and status feedback,
-# including compact layout and reduced-motion behavior.
-
 signal time_requested
 
 const SegmentedMeterScript := preload("res://scripts/ui/segmented_meter.gd")
@@ -14,8 +11,6 @@ const MoneyFeedbackViewModelScript := preload("res://scripts/ui/money_feedback_v
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 
-# The shell reserves the remaining width for its four persistent actions. Text
-# must not alter these columns; exact values are available from Run details.
 const HUD_VALUE_WIDTH := 60.0
 const HUD_CHIPS_WIDTH := 44.0
 const HUD_METER_WIDTH := 76.0
@@ -189,8 +184,6 @@ func render_bankroll(bankroll: int, _bankroll_delta: int = 0) -> void:
 	var wallet_text := "$%d" % bankroll
 	if wallet_value.text != wallet_text:
 		wallet_value.text = wallet_text
-		# Refresh the immediate value stack without resetting this clipped label
-		# to its 1px text minimum when the balance changes.
 		(wallet_value.get_parent() as Container).queue_sort()
 		wallet_value.queue_redraw()
 	_last_bankroll = bankroll
@@ -260,8 +253,6 @@ func current_snapshot() -> Dictionary:
 		snapshot["mode"] = mode
 		snapshot["meta_fields"] = _meta_field_snapshot()
 	return snapshot
-# Returns the rectangle of the control the player actually sees. Tutorial
-# focus must never target the hidden legacy status label that predates this HUD.
 func global_rect_for_element(element_id: String) -> Rect2:
 	var control: Control
 	match element_id.strip_edges().to_lower():
@@ -321,9 +312,6 @@ func _build() -> void:
 	wallet_delta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	wallet_delta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	delta_row.add_child(wallet_delta)
-	# A plain Control owns the badge so its text cannot participate in the row's
-	# minimum-size calculation. Feedback briefly replaces the caption above the
-	# bottom-aligned balance, leaving the current amount readable throughout.
 	var feedback_overlay := Control.new()
 	feedback_overlay.name = "MoneyFeedbackOverlay"
 	feedback_overlay.z_index = 1
@@ -348,8 +336,6 @@ func _build() -> void:
 	heat_delta_badge.clip_text = true
 	heat_delta_badge.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	FoundationWidgets.set_control_font_color(heat_delta_badge, Color("#ffd166"))
-	# This transient badge overlays the meter instead of creating a new
-	# minimum-width column when Heat changes.
 	heat_meter.add_child(heat_delta_badge)
 	heat_delta_badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heat_delta_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -648,8 +634,6 @@ func _cancel_heat_feedback() -> void:
 		heat_delta_badge.modulate = Color.WHITE
 
 
-# Only applied-event delivery calls this method. Rendering balances, restoring
-# a save, and refreshing the HUD cannot manufacture or replay a money event.
 func present_money_feedback(entries: Array) -> void:
 	if entries.is_empty() or wallet_delta_panel == null:
 		return
@@ -675,8 +659,6 @@ func present_money_feedback(entries: Array) -> void:
 	style.content_margin_top = 2.0
 	style.content_margin_bottom = 2.0
 	wallet_delta_panel.add_theme_stylebox_override("panel", style)
-	# A Control retains a prior larger theme minimum after that theme changes.
-	# Reapply the bounded badge size once its compact style is installed.
 	wallet_delta_panel.size = Vector2(84, 26)
 	FoundationWidgets.set_control_font_color(wallet_delta, accent)
 	wallet_delta.modulate = Color.WHITE
@@ -688,8 +670,6 @@ func present_money_feedback(entries: Array) -> void:
 	set_process(true)
 
 
-# Save completion/failure is a scalar mutation boundary, independent of the
-# heavier objective/room model and of autonomous animation scheduling.
 func show_save_warning_notice(text: String) -> void:
 	if not is_instance_valid(save_warning_notice):
 		save_warning_notice = FoundationWidgets.label("", VisualStyle.TYPE_SMALL)
@@ -734,8 +714,6 @@ func render_save_status(status: Dictionary, warning: bool) -> void:
 
 
 func _clear_status_tray() -> void:
-	# Detach now so the two-icon limit counts only replacement controls.
-	# Their destruction still follows the normal deferred ownership boundary.
 	for child in status_tray.get_children():
 		status_tray.remove_child(child)
 		child.queue_free()
@@ -820,9 +798,6 @@ func _on_details_pressed() -> void:
 
 
 func _build_details_overlay() -> void:
-	# The pinned Web runtime omits CanvasLayer. A top-level Control remains a
-	# separate GUI root outside the clipped HUD's layout and transform hierarchy,
-	# while staying owned by the HUD for visibility, focus and lifetime cleanup.
 	var viewport := get_viewport()
 	details_overlay = Control.new()
 	details_overlay.name = "HudDetails"

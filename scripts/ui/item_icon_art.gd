@@ -2,7 +2,6 @@ extends RefCounted
 
 const ITEM_DIR := "res://assets/art/items/"
 const ALTERNATE_DIR := ITEM_DIR + "alternate/"
-# These items share art with a different item or a game cabinet in the original set.
 const DEDICATED_ICONS := {
 	"pickled_olive_jar": true, "lucky_bar_napkin": true, "false_bottom_cup": true,
 	"pile_of_pull_tabs": true, "pile_of_scratch_tickets": true,

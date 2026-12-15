@@ -16,7 +16,6 @@ const ALTERNATE_ENVELOPE := preload("res://assets/art/items/alternate/cashout_en
 const SECTION_NAMES := {"booster":"Boxes", "bundle":"Bundles", "pack":"Packs", "other":"Bags"}
 
 var items: Array
-# Buttons and room picks use the original inventory slot, including after regrouping.
 var frames: Array[Rect2] = []
 var sections := {}
 var section_spans := {}
@@ -57,8 +56,6 @@ func _init(stock: Array = []) -> void:
 
 
 func _stack(slots: Array, edge: Vector2, lid_height: float) -> void:
-	# Only the top item exposes its lid or foil face. Every lower copy keeps
-	# a selectable front edge. Fill the height before taking more shelf.
 	var capacity := maxi(1,floori((HEIGHT-lid_height)/edge.y))
 	for i in slots.size():
 		var layer := i%capacity
@@ -74,8 +71,6 @@ func _stack(slots: Array, edge: Vector2, lid_height: float) -> void:
 
 
 func _stand_bundles(slots: Array, paper: Vector2) -> void:
-	# Stand the sleeves on the same shelf line, like records in a bin. Seen
-	# from the side, only the end bundle shows the broad side of its band.
 	var spine := paper.x*BUNDLE_SPINE
 	for i in slots.size():
 		var last := i == slots.size()-1
@@ -172,7 +167,6 @@ static func _bundle(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, en
 	var trim := rect.size.y*0.13
 	var side_width := rect.size.x*BUNDLE_SPINE/(BUNDLE_SPINE+BUNDLE_SIDE) if end else rect.size.x
 	var spine := Rect2(rect.position+Vector2(unit,0),Vector2(side_width-2*unit,rect.size.y))
-	# Two crimped foil ends peek out of each paper sleeve.
 	for n in 2:
 		var foil := Rect2(spine.position+Vector2(n*spine.size.x*0.5,n*unit),Vector2(spine.size.x*0.48,trim*1.4))
 		_region(c,plates.inner_pack,foil,Rect2(0.08,0.0,0.84,0.11),plates.ink)

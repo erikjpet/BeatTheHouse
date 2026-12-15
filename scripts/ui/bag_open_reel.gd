@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Animated collection-bag opening surface. It owns reel timing and responsive
-# rendering while reward creation remains outside the UI.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

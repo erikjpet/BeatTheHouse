@@ -83,8 +83,6 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	mesh = strip.commit()
 	_place_street_names()
 
-# Undirected centerline pieces shared by multiple trips are lit just once.
-# Keep the selected road clear of amber, even where another trip follows it.
 func _edges(routes: Array) -> Dictionary:
 	var edges := {}
 	for legs: Array in routes:
@@ -118,14 +116,12 @@ func set_previews(routes: Array, selected: Array) -> void:
 			adjacent[b] = []
 		adjacent[a].append(b)
 		adjacent[b].append(a)
-	# Continue through bends with a miter. A new strip starts at each branch.
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
 			while not adjacent[endpoint].is_empty():
 				_add_strip(strip,_take_chain(adjacent,endpoint))
-	# Closed rings can have no endpoints.
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
 			_add_strip(strip,_take_chain(adjacent,endpoint))
@@ -145,8 +141,6 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	return points
 
 func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
-	# Both banks share a centerline vertex. The shader projects the two street
-	# bearings before joining the banks, so bends stay closed at any camera pitch.
 	var length := 0.0
 	var previous_bearings := Vector2.ZERO
 	for i in points.size():

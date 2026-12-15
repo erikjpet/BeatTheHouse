@@ -48,8 +48,6 @@ func register_mesh(building: MeshInstance3D) -> void:
 	if building.has_meta("city_static_batch"):
 		return
 	var box := building.global_transform * building.get_aabb()
-	# Survey-wide ground and street-furniture batches have no building volume.
-	# The elevated railway and cranes are individually addressable spans.
 	if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x, box.size.z) >= 135):
 		return
 	buildings.append(building)
@@ -86,8 +84,6 @@ func _cell(point: Vector3) -> Vector2i:
 
 
 func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
-	# No blocker reaches the sweep beyond the tallest roof. The actual
-	# intersection still uses the full segment to preserve edge cases.
 	var distance := REVEAL_LENGTH
 	if direction.y > 0.0:
 		distance = clampf((tallest_blocker - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
@@ -112,7 +108,6 @@ func set_cutaway_rect(rect: Rect2) -> void:
 
 func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 	var venue := active_venues.has(owners.get(item, ""))
-	# Stops and translucent blockers share the city lighting while retaining their contrast.
 	var style := Vector2i(int(cut_away), int(venue))
 	if not surface_variants.has(style):
 		surface_variants[style] = {}
@@ -168,8 +163,6 @@ func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 	var door: Vector3 = survey.pin(selected)
 	if door != Vector3.ZERO:
 		targets.append(AABB(door - Vector3(1.5, 2.5, 1.5), Vector3(3, 5, 3)))
-		# The alley is an open passage. Reveal its entrance without
-		# fading both streets just because they overlap a boundary wall.
 		if venue != "alley":
 			for item: MeshInstance3D in highlighted:
 				targets.append(item.global_transform * item.get_aabb())

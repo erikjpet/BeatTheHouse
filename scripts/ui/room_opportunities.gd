@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Compare the marginal value of public actions at this point in the run.
-# Scores are for choosing captions only. They never execute or select a move.
 const MIN_SUGGESTION := 10
 const GEAR := 27
 const INVITATION := 40
@@ -9,8 +7,6 @@ const CASH_IN := 40
 const CLAIM := 76
 const HANDOFF := 88
 
-# Signed directions correspond to modifiers consumed by each table. The run's
-# effect lookup includes carried items, family effects and active synergies.
 const GAME_EFFECTS := {
 	"blackjack": ["cards", {"blackjack_basic_strategy_card": 1, "blackjack_peek_loss_reduction": 1, "blackjack_count_edge_bonus": 1, "blackjack_side_bet_flat_bonus": 1}],
 	"baccarat": ["cards", {"baccarat_edge_sort_cue_count": -1, "baccarat_edge_sort_memory_tolerance": 1}],
@@ -36,7 +32,7 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 	for game: String in games:
 		var minimum := maxi(1, GameModule.stake_floor_for_game(run.current_environment, game))
 		if game == "pull_tabs":
-			minimum = 1 # The physical rack also checks the cheapest in-stock row.
+			minimum = 1
 		if game == "blackjack":
 			if bool(run.current_environment.get("game_states", {}).get(game, {}).get("barred", false)):
 				scores["game:" + game] = -1
@@ -49,7 +45,6 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 			continue
 		var edge := _gear_score(run, game)
 		local_edges[game] = edge
-		# Gold runs stayed at an affordable clean table until a review was due.
 		var progress := 0
 		if card_open and not bool(objective.get("players_card_ready_to_claim", false)) and not bool(objective.get("showdown_pending", false)) and not bool(objective.get("showdown_active", false)):
 			if game == "blackjack" and maxi(needs.heat, int(objective.get("players_card_segment_max_heat", 0))) <= heat_limit:
@@ -66,7 +61,6 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 		for choice: Dictionary in event.get("choices", []):
 			if not bool(choice.get("enabled", true)) or bool(choice.get("dismissal", false)) or bool(choice.get("effects_hidden", false)):
 				continue
-			# A private or probabilistic outcome has no certain payoff to score.
 			if not choice.get("check", {}).is_empty() or not choice.get("loan_terms", {}).is_empty():
 				continue
 			var changes: Dictionary = choice.get("consequences", {})
@@ -123,8 +117,6 @@ static func _cash_value(needs: Dictionary, change: int) -> int:
 	if change == 0:
 		return 0
 	var after := maxi(0, int(needs.cash) + change)
-	# The same gain buys more options near zero. Spending the fare also gives
-	# up a known way out of the room.
 	var value := roundi(62.0 * log((12.0 + after) / (12.0 + float(needs.cash))))
 	if change < 0 and (after == 0 or (after < int(needs.fare) and int(needs.cash) >= int(needs.fare))):
 		value -= 20
@@ -230,7 +222,6 @@ static func action_priority(record: Dictionary, action: Dictionary, scores: Dict
 		var state: Dictionary = record.get("runtime_state", {})
 		if not bool(state.get("can_play", true)):
 			return -1
-		# Already paid or earned plays remain useful even at zero bankroll.
 		var free_spins := int(state.get("slot_free_spins", 0))
 		if free_spins > 0 or bool(state.get("slot_bonus_active", false)):
 			return 45 + mini(12, free_spins)
@@ -239,8 +230,6 @@ static func action_priority(record: Dictionary, action: Dictionary, scores: Dict
 		var value := int(scores.get("game:" + str(record.get("source_id", "")), 0))
 		if value < 0 or not bool(state.get("can_buy_pull_tab", true)):
 			return -1
-		# Only the player's recorded count survives this boundary. A fresh shoe
-		# (or one about to be cut) has no observed advantage.
 		var cards := int(state.get("shoe_remaining", 0))
 		if cards > int(state.get("cut_card_remaining", 0)):
 			var count_per_deck := float(state.get("recorded_running_count", 0)) / maxf(1.0, cards / 52.0)

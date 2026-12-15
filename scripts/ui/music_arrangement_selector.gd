@@ -3,8 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Deterministic authored-stem bank selection. The selector works on manifest
-# data only so the same decisions are available in headless tests and builds.
 
 const DEFAULT_INTENSITY_BUCKETS := 10
 

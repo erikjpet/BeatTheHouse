@@ -1,9 +1,6 @@
 class_name MetaItemInteractionViewModel
 extends RefCounted
 
-# Builds the player-facing actions and details for one collection item instance
-# from profile state and immutable item definitions.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
@@ -65,9 +62,6 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 			visible_items = _sorted_meta_items(trade_items)
 		_:
 			visible_items = _sorted_meta_items(item_models)
-	# Every mode exposes one container. Reusing the sorted projection as the flat
-	# item list avoids walking thousands of slots three more times merely to
-	# rediscover selection and the already-known container key.
 	var containers: Array = [_dynamic_container(container_key, "home_storage", container_label, visible_items)]
 	var selection_found := false
 	for item_value in visible_items:
@@ -129,9 +123,6 @@ static func _valid_trade_selection(resolver: Variant, owned: Array, requested_id
 
 static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: Array, carried_ids: Array, mode: String, trade_selected_ids: Array) -> Array:
 	var result: Array = []
-	# Large collections contain many instances of the same small definition set.
-	# Resolver access returns an owned deep copy, so cache one copy per definition
-	# and collection for this immutable projection instead of cloning it per item.
 	var definitions_by_id: Dictionary = {}
 	var collections_by_id: Dictionary = {}
 	var trade_position_by_id: Dictionary = {}
@@ -197,8 +188,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"disabled_reason": trade_reason if not trade_compatible else "Five items are already selected." if trade_selected_ids.size() >= 5 and not trade_selected else "",
 			})
 		var band: Dictionary = resolver.condition_band(definition, instance)
-		# Use the cached definition already in hand; resolving a complete run-item
-		# projection for every collection instance is unnecessary work in large vaults.
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
 		var exact_effect_lines := _meta_effect_lines(exact_effect)
 		var use_instructions := _meta_use_instructions(packable, exact_effect_lines.is_empty())
@@ -454,9 +443,6 @@ static func _asset_path_for_icon(icon_key: String) -> String:
 
 
 static func _cached_attribute_badges(definition: Dictionary, mode: String, definition_key: int, item_class: String, sale_price: int) -> Array:
-	# Sale badges include an instance-specific quote. Other modes share authored
-	# definition badges. Check that cache before creating a mutable badge context
-	# so a large stack does not clone the same definition thousands of times.
 	var cache_key := "%s|%d|%s" % [mode, definition_key, str(definition.get("tier", ""))]
 	if mode != MODE_SALE and _badge_cache.has(cache_key):
 		return _badge_cache.get(cache_key, [])

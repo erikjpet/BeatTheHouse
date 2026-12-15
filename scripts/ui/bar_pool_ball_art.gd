@@ -1,6 +1,4 @@
 extends SubViewport
-## A shared sheet of the sixteen balls from the room and close-up camera angles.
-## The room can draw its tiles between furniture planes without a second simulation.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const Surface := preload("res://scripts/ui/bar_pool_ball_surface.gdshader")

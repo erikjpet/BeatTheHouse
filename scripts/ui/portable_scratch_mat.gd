@@ -128,7 +128,6 @@ func install(app) -> void:
 	hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Keep the inspection label outside the scroll area so it cannot cover another row.
 	playfield.add_child(hand.plate)
 	hand_scroll.offset_bottom = -hand.DETAIL_HEIGHT
 	hand_scroll.add_child(hand)
@@ -159,8 +158,6 @@ func install(app) -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation",10)
 	body.add_child(footer)
-	# Status text can wrap or scroll inside the reserved action row. Neither
-	# its length nor the visible buttons contribute height to the playfield.
 	var status_scroll := ScrollContainer.new()
 	status_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	status_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -221,7 +218,7 @@ func _grip_hand_pack(index: int, pointer: int, window_point: Vector2, uv: Vector
 
 func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if seal.visible and seal.has_focus(): return # The focused seal handles this in _gui_input.
+		if seal.visible and seal.has_focus(): return  # The focused seal handles this input.
 		set_input_as_handled()
 		if seal.visible: _return_to_hand()
 		elif opening_scroll.visible and opening.review>=0: opening.close_review()
@@ -408,8 +405,6 @@ func _list() -> void:
 	var in_tray := {}
 	for pile: Dictionary in run.portable_ticket_piles.get("scratch_tickets",{}).values():
 		for print_copy: Dictionary in pile.get("tray_stack",[]): in_tray[Trade.copy_key(run,print_copy)] = true
-	# Moving a print from the wallet onto the mat changes its storage location.
-	# Keep its position in the hand stable across that move.
 	var ordered_ids: Array = host.meta_collection_service.ticket_shelf().hand_tickets.keys() if home else held.keys()
 	if home: ordered_ids = ordered_ids.filter(func(id): return held.has(id))
 	ordered_ids.sort_custom(func(a,b):
@@ -733,7 +728,6 @@ func _present_opening(bag: Dictionary, result: Dictionary) -> void:
 	wrapper_generation += 1
 	browsing_hand = false
 	home_copy = ""
-	# Keep the slip on the felt as the contents come out of the actual wrapper.
 	_fade_inspection(0.0 if host.user_settings.reduce_motion else 0.42)
 	hand_scroll.hide()
 	opening_scroll.show()
@@ -1071,7 +1065,6 @@ func _save(message: String) -> bool:
 		home_copy = ""
 		status.text = "This ticket is no longer available on the mat."
 		return false
-	# A cached mat face must never replace the shelf's final, possibly paid, receipt.
 	if previous.get("settled", false) or previous.get("paid", false): return true
 	var local: Dictionary=mat.game_states.scratch_tickets
 	for ticket: Dictionary in [local.get("active_ticket",{}),local.get("last_settled_ticket",{})]:

@@ -35,15 +35,12 @@ void vertex() {
 	if (sector_cutaway) {
 		int member = tag / 4 - 1;
 		if (member >= 0 && (sector_hidden[member / 32] & (1 << (member % 32))) != 0) {
-			// The separate cutaway instance draws these triangles in both
-			// passes. Degenerate triangles in the batch write no pixels.
+			// Cutaway geometry draws separately.
 			VERTEX = vec3(0.0);
 		}
 	}
 }
 
-// Reflectance of the night materials. Source-color uniforms work in both the
-// Compatibility renderer's sRGB space and the linear lighting renderers.
 uniform vec4 sky_fill : source_color = vec4(0.62, 0.84, 1.0, 1.0);
 uniform vec4 navy : source_color = vec4(0.31, 0.55, 1.0, 1.0);
 uniform vec4 violet : source_color = vec4(0.65, 0.39, 0.97, 1.0);
@@ -75,12 +72,10 @@ vec3 sample_facade(vec2 uv, vec2 dx, vec2 dy, float tag) {
 }
 
 void fragment() {
-	// UV2 selects the original surface within one draw. Derivatives are taken
-	// before branching so adjacent faces retain their original mip selection.
+	// Compute derivatives before divergent texture sampling.
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
 #ifdef CITY_CUTAWAY
-	// Complementary passes keep unmasked pixels in the opaque depth pass.
-	// Depth testing leaves anything behind the selected venue hidden.
+	// Keep unmasked pixels in the depth pass.
 	bool covered = covers_venue(FRAGCOORD.xy);
 	#ifdef CITY_FADED
 		if (!covered) { discard; }
@@ -95,8 +90,6 @@ void fragment() {
 	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
 	ROUGHNESS = 1.0;
 	if (luminous || (tag.y > 0.5 && tag.y < 1.5)) {
-		// Signs, holograms and neon tubing retain their authored hues. Keep the
-		// dark fields of a billboard dark so its lettering reads at a distance.
 		float value = dot(ink, luma);
 		vec3 sign_color = mix(vec3(value), ink, 1.0 + 0.22 * city_night_mix);
 		ALBEDO = vec3(0.0);
@@ -105,8 +98,6 @@ void fragment() {
 		float value = dot(ink, luma);
 		vec3 day = vec3(0.0);
 		vec3 night = vec3(0.0);
-		// The night blend is uniform across the viewport. At either extreme,
-		// each pixel only needs the palette that contributes to its color.
 		if (city_night_mix < 1.0) {
 			float shade = OUTPUT_IS_SRGB ? 1.0 - smoothstep(0.18, 0.68, value) : 1.0 - smoothstep(0.025, 0.42, value);
 			day = mix(ink, value * sky_fill.rgb, 0.18 + 0.32 * shade);
@@ -122,7 +113,6 @@ void fragment() {
 			tint = mix(tint, harbor.rgb, 0.80 * smoothstep(0.10, 0.52, green));
 			night = mix(ink, value * tint, 0.91);
 
-			// Only the lit panes on the three glass atlases catch this extra light.
 			if (glass) {
 				float pane = OUTPUT_IS_SRGB ? smoothstep(0.37, 0.82, value) : smoothstep(0.11, 0.64, value);
 				vec3 window_color = mix(ice.rgb, orchid.rgb, smoothstep(-0.12, 0.48, warmth));

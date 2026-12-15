@@ -1,9 +1,6 @@
 class_name FoundationHudViewModel
 extends RefCounted
 
-# Pure HUD projection for clock, run status, objectives, boss-floor guidance,
-# debt, inventory, housing, save state, and pressure meters.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CLOCK_DISPLAY_STEP_MINUTES := 15
@@ -22,8 +19,6 @@ static func clock_model(run_state: RunState) -> Dictionary:
 	return {
 		"clock_display": PlayerTextScript.format_game_clock(absolute_display_minutes),
 		"clock_day": run_state.game_day(),
-		# The watch face always receives the authoritative minute. Only the
-		# adjacent digital readout is intentionally less precise without the item.
 		"clock_minute_of_day": minute_of_day,
 		"clock_display_minute_of_day": display_minute_of_day,
 		"clock_exact_display": exact_display,

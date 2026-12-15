@@ -1,9 +1,5 @@
 extends Control
 
-# Presentation only. The caller owns time, actor placement and the source crop.
-# Every polygon UV is relative to the FULL exterior PNG, never the cropped view.
-# Two instances surround the actor: the back owns the aperture, and the front
-# owns the actual textured door/frame only after the actor crosses the threshold.
 const EPS := 0.000001
 const MAX_ANGLE := 80.0
 const INTERIOR := Color("#15121b")
@@ -43,7 +39,6 @@ func configure(texture: Texture2D, exterior_contract: Dictionary, front_layer: b
 	_leaves.clear()
 	_draw_plan.clear()
 	queue_redraw()
-	# Open streets, passages and docks must not acquire a made-up doorway.
 	if texture == null or exterior_contract.get("arrival_kind") != "door": return
 	if not exterior_contract.get("texture") is String or not exterior_contract["texture"].begins_with("res://"): return
 	if not _number_pair(exterior_contract.get("reference_size")): return
@@ -77,8 +72,6 @@ func configure(texture: Texture2D, exterior_contract: Dictionary, front_layer: b
 			return
 	_interior_source_uv = Rect2(Vector2.ZERO, Vector2.ONE)
 	if _interior_texture != null:
-		# Cover the actual opening without stretching the room. Align the image
-		# bottom to the sill so its entry floor stays under the actor's feet.
 		var portal_aspect := _bounds.size.x * reference.x / (_bounds.size.y * reference.y)
 		var interior_aspect := float(_interior_texture.get_width()) / maxf(1.0, _interior_texture.get_height())
 		if interior_aspect > portal_aspect:
@@ -106,8 +99,6 @@ func set_frame(source_window_uv: Rect2, opening: float, player_inside: bool, sho
 	var panels: Array[Dictionary] = []
 	var frames: Array[Dictionary] = []
 	var owns_panels := player_inside == _front
-	# At closed/outside the underlying exterior is untouched, pixel for pixel.
-	# At closed/inside the front must restore the door to occlude the actor.
 	if owns_panels and (amount > 0.0 or player_inside):
 		if amount == 0.0:
 			panels.append({"hinge_x_uv": _leaves[0]["hinge_x"], "angle_radians": 0.0,
@@ -137,7 +128,6 @@ func portal_rect() -> Rect2:
 
 
 func draw_snapshot() -> Dictionary:
-	# This plan is consumed below, not a parallel test-only reconstruction.
 	return _draw_plan.duplicate(true)
 
 
@@ -168,11 +158,8 @@ func _leaf_plan(leaf: Dictionary, window: Rect2, opening: float) -> Dictionary:
 		var projected := PackedVector2Array()
 		for uv in source:
 			var fraction := absf(uv.x - hinge) / maxf(width, EPS)
-			# A restrained perspective depth retains the facade's measured silhouette.
 			projected.append(Vector2(hinge + (uv.x - hinge) * cos(radians),
 				uv.y + _bounds.size.y * 0.025 * sin(radians) * fraction))
-		# Clip transformed textured triangles to the original aperture. This keeps
-		# a stepped door from painting across the jamb or neighboring wall.
 		for aperture_triangle in _triangles:
 			var clipped := _clip_textured(projected, source, aperture_triangle)
 			if clipped["points"].size() >= 3 and absf(_signed_area(clipped["points"])) > EPS:
@@ -216,9 +203,6 @@ func _split_at_x(polygon: PackedVector2Array, x: float, keep_left: bool) -> Pack
 
 
 func _frame_strips(polygon: PackedVector2Array, reference: Vector2) -> Array[PackedVector2Array]:
-	# Scanline bands build the source-textured complement, including concave step
-	# corners inside the actor's rectangular clip. No hole triangulation or tinted
-	# replacement wall is needed. The two-source-pixel rim also covers raster seams.
 	var margin := Vector2(2.0, 2.0) / reference
 	var outer := Rect2((_bounds.position - margin).clamp(Vector2.ZERO, Vector2.ONE), Vector2.ZERO)
 	outer.end = (_bounds.end + margin).clamp(Vector2.ZERO, Vector2.ONE)
@@ -252,8 +236,6 @@ func _frame_strips(polygon: PackedVector2Array, reference: Vector2) -> Array[Pac
 func _append_strip(strips: Array[PackedVector2Array], left_top: float, left_bottom: float, right_top: float, right_bottom: float, y0: float, y1: float) -> void:
 	var polygon := PackedVector2Array([Vector2(left_top, y0), Vector2(right_top, y0), Vector2(right_bottom, y1), Vector2(left_bottom, y1)])
 	if absf(_signed_area(polygon)) > EPS:
-		# Degenerate corners at a sloped aperture's extremum are harmless after
-		# triangulation, but draw_polygon requires distinct adjacent vertices.
 		var clean := PackedVector2Array()
 		for point in polygon:
 			if clean.is_empty() or not point.is_equal_approx(clean[-1]): clean.append(point)

@@ -47,8 +47,6 @@ func _layout() -> void:
 func arm(owner_id: int) -> void:
 	reset()
 	run_id = owner_id
-	# The table can dispose of its cabinet and result surface during settlement.
-	# Capture the frame the player saw before that handoff, once per live loss.
 	if DisplayServer.get_name() != "headless":
 		var viewport_texture := get_viewport().get_texture()
 		if viewport_texture and viewport_texture.get_width() > 0:
@@ -161,7 +159,6 @@ func _draw() -> void:
 		else:
 			draw_texture_rect(MAT, Rect2(Vector2.ZERO, size), false)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(DARK, 0.43 * cover))
-	# The outer shutters extend past the virtual tabletop to cover letterboxed viewports.
 	var seam := size.y * 0.5
 	_shutter(size, -seam * (1.0 - cover), seam, true)
 	_shutter(size, seam + seam * (1.0 - cover), seam, false)

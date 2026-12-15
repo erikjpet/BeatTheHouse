@@ -1,7 +1,5 @@
 extends Control
 
-# Presentation only. Receipts are snapshots; this node never receives RunState
-# and has no authority to debit cash, advance a clock, move or resolve a route.
 signal completed(journey_id: String)
 
 const PRESENTATION_KEY := "back_alley_bar_typical_v1"
@@ -73,7 +71,6 @@ var _departure_art: Dictionary = {}
 var _departure_art_staged := false
 var _departure_art_loaded_frame := -1
 var synchronous_art_decodes := 0
-# One trip's worth of textures, shared by the quoted and direct travel paths.
 const ART_CACHE_LIMIT := 8
 var _art_cache: Dictionary = {}
 
@@ -148,8 +145,6 @@ func _ready() -> void:
 	_continue.add_theme_font_size_override("font_size", 18)
 	_continue.pressed.connect(acknowledge)
 	add_child(_continue)
-	# Keep retained text/buttons in an explicit UI layer above the redrawable
-	# street canvas, including the static receipt's final redraw.
 	for child in get_children():
 		if child is CanvasItem:
 			child.z_index = 1
@@ -218,8 +213,7 @@ func poll_departure_art(wait: bool = false) -> bool:
 	if missing.is_empty():
 		return true
 	if _departure_art_staged and not wait:
-		# The browser export has no loading thread. Decode a single texture
-		# between map draws and hold the results until the approach starts.
+		# Decode one texture per frame on Web.
 		if _departure_art_loaded_frame == Engine.get_process_frames():
 			return false
 		_departure_art_loaded_frame = Engine.get_process_frames()
@@ -232,7 +226,6 @@ func poll_departure_art(wait: bool = false) -> bool:
 	if _departure_art_thread.start(_load_departure_art.bind(missing), Thread.PRIORITY_LOW) == OK:
 		return poll_departure_art(true) if wait else false
 	_departure_art_thread = null
-	# Thread startup can fail. The normal art loader remains available.
 	_wanted_departure_art.clear()
 	return true
 
@@ -261,9 +254,6 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	elapsed = 0.0
 	_high_contrast = high_contrast
 	_static = reduced_motion or receipt_only or not bool(_scene["supported"])
-	# Fresh menu travel must reveal the prepared room even when its truthful
-	# presentation is a static fallback. Recovery and reduced-motion receipts
-	# remain explicit, readable summaries rather than replaying a journey.
 	_auto_complete = receipt.has("base_minutes") and not reduced_motion and not receipt_only \
 		and bool(_receipt.get("arrival_context_current", true))
 	_street = _load_art(str(_scene["street_path"]))
@@ -310,8 +300,6 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	move_to_front()
 	if not _static and is_instance_valid(city_map) and city_map.has_method("can_start_ride") \
 			and not bool(receipt.get("route_risk", {}).get("triggered", false)) and city_map.can_start_ride(receipt):
-		# The first city draw can allocate the ride-sized multisample target.
-		# Prepare it on a frame separate from the travel lifecycle handoff.
 		_city_ride_start_frame = Engine.get_process_frames() + 1
 		if OS.has_feature("web") and _departure_pending:
 			_details.text = _journey_detail_text + "  ·  Preparing trip…"
@@ -408,8 +396,6 @@ func advance_presentation(delta: float) -> void:
 	if not active or phase == "receipt":
 		return
 	if _city_ride_start_frame >= 0:
-		# Single-threaded Web shares the render loop with destination generation.
-		# Start the ride after generation and room publication are ready.
 		if OS.has_feature("web") and (_departure_pending \
 				or (completion_ready.is_valid() and not bool(completion_ready.call()))):
 			return
@@ -433,8 +419,6 @@ func advance_presentation(delta: float) -> void:
 		_end_street_travel()
 		elapsed = ArrivalTimelineScript.WALK_TRANSIT_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
 		_details.text = _journey_detail_text
-	# A quote can depict the approach. Entry, Skip, and receipt completion
-	# wait for the host to publish the committed trip.
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
 	elapsed = minf(end_time, elapsed + maxf(0.0, delta))
 	if elapsed >= DURATION_SECONDS:
@@ -497,9 +481,7 @@ func skip_to_receipt() -> void:
 	if not _auto_complete:
 		_focus_action(_continue)
 	if _auto_complete:
-		# Natural finish, Skip and fresh fallback share exactly-once arrival. Defer
-		# emission so the host can refresh/free views without reentering input,
-		# drawing or present(). Explicit recovery/reduced-motion text waits.
+		# All exit paths emit one arrival.
 		call_deferred("_acknowledge_finished_cinematic", _presentation_generation)
 
 
@@ -530,7 +512,7 @@ func release_prepared_arrival() -> void:
 
 func cancel() -> void:
 	_end_street_travel()
-	# Invalidate queued completion even when a replacement has the same receipt.
+	# Cancel stale completions even for identical receipts.
 	_presentation_generation += 1
 	_sampled_elapsed = -1.0
 	_departure_pending = false
@@ -558,8 +540,6 @@ func _focus_action(control: Control) -> void:
 		else:
 			focus_scope.call("push_scope", self, control, null, [control])
 	else:
-		# Standalone previews have no host focus manager. Still prevent traversal
-		# escaping into covered controls with keyboard or directional input.
 		for property in ["focus_next", "focus_previous", "focus_neighbor_left", "focus_neighbor_right", "focus_neighbor_top", "focus_neighbor_bottom"]:
 			control.set(property, control.get_path())
 		control.grab_focus()
@@ -572,7 +552,6 @@ func _input(event: InputEvent) -> void:
 		_summary_scroll.scroll_vertical += -60 if event.is_action_pressed("ui_up") else 60
 		get_viewport().set_input_as_handled()
 		return
-	# One press performs at most one action. Skip can never cancel settlement.
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		if phase == "receipt": acknowledge()
 		else: skip_to_receipt()
@@ -657,8 +636,6 @@ func _source_height_uv() -> float:
 
 
 func _draw_environment_layer(texture: Texture2D, choreography: Dictionary) -> void:
-	# Far city first; the retained alpha facade/road is drawn above it and
-	# below every actor. No extra ground image or near strip is composited.
 	draw_texture_rect_region(texture, _stage, _environment_source_rect(texture, choreography))
 
 
@@ -680,8 +657,6 @@ func _update_scene_views() -> void:
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
 		return
 	if _city_ride_start_frame >= 0 or _city_picture.visible:
-		# The city view fills this stage. Keep the 2D layers off the renderer
-		# until the arrival shot uses them, including the frame before takeoff.
 		for view in [_main_scene_view, _vehicle_view, _entrance_back, _entrance_front, _avatar_clip, _stage_tint]:
 			view.hide()
 		return
@@ -745,7 +720,6 @@ func choreography_snapshot(seconds: float = -1.0) -> Dictionary:
 func _choreography(seconds: float = -1.0) -> Dictionary:
 	if seconds >= 0.0:
 		return ArrivalTimelineScript.sample(seconds, _mode, _scene.get("motion", {}))
-	# Phase updates, retained layers, and canvas drawing use the same sample.
 	if _sampled_elapsed != elapsed:
 		_frame_choreography = ArrivalTimelineScript.sample(elapsed, _mode, _scene.get("motion", {}))
 		_sampled_elapsed = elapsed

@@ -1,10 +1,6 @@
 class_name HeatFeedbackVisuals
 extends RefCounted
 
-# Shared presentation math for the persistent police-light Heat pressure. Both
-# environment and game canvases call this renderer so their intensity, timing,
-# and thresholds cannot drift apart.
-
 const POLICE_RED := Color("#ff173d")
 const POLICE_BLUE := Color("#1f64ff")
 const GAIN_DURATION_SEC := 0.50

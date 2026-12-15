@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Orchestrates environment interaction records across sealed base geometry,
-# scenario projection, dynamic hooks, services, games, homes, and travel exits.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
@@ -70,19 +67,13 @@ static func _event_option_with_exact_host(option_value: Dictionary, action_hosts
 	if not event_id.is_empty() and action_hosts.has(object_id):
 		option["slot_binding_source_id"] = str(action_hosts.get(object_id, "")).strip_edges()
 	else:
-		# Event definitions document their canonical scenario host, but that
-		# relationship is valid only while the matching exact layout is active. A
-		# deliberately pre-seeded/standalone event keeps its ordinary event slot.
 		option.erase("slot_binding_source_id")
 	return option
 
 
 static func interactable_object_view_list(host: Variant) -> Array:
-	# Meta fixtures are profile projections and do not use run-room publication.
 	if host._is_meta_session():
 		return host._meta_interactable_object_view_list()
-	# The owner refresh publishes this detached catalog. Looking it up cannot
-	# synchronize runtime producers, finalize semantics or repair physical state.
 	return host.room_catalog_snapshot()
 
 
@@ -115,10 +106,7 @@ static func finish_room_catalog_at_boundary(host: Variant, inputs: Dictionary) -
 	var finalized: Dictionary = inputs["finalized"]
 	var result := live
 	if not bool(finalized.get("inactive", true)):
-		# Authenticate the complete immutable baseline first. Filtering a consumed
-		# clerk/contact here makes the sealed-coverage validator reject every room
-		# control. restore_live_presentation_fields below already suppresses resolved
-		# ordinary events against the committed journal, after strict validation.
+		# Validate membership before filtering.
 		var sealed := _array(finalized.get("records", []))
 		var projected := project_finalized_sequence_interaction_result(sealed, finalized)
 		if not bool(projected.get("ok", false)):
@@ -225,10 +213,6 @@ static func _gather_live_records(host: Variant) -> Array:
 	return result
 
 
-# Inspectable map routes may exist while no local exit is part of the committed
-# room (for example every destination is currently closed). They must not mint
-# an unsealed door and invalidate otherwise valid room geometry. The global map
-# remains available; ordinary sealed exits and initial construction are unchanged.
 static func _room_has_authorized_exit(environment: Dictionary) -> bool:
 	var rows := _array(_dict(environment.get("object_manifest", {})).get("rows", []))
 	if rows.is_empty():
@@ -246,19 +230,13 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 		return []
 	if host._is_meta_session():
 		return host._meta_interactable_object_view_list()
-	# Some normal preparation helpers populate public scenario context. If the
-	# persisted base envelope later fails authentication, restore the exact entry
-	# environment so a read-only catalog request cannot partially mutate it.
 	var entry_environment := JsonCoerceScript._copy_dict(host.run_state.current_environment)
 	var preparation: Dictionary = _dict(host.run_state.scenario_prepare_semantic_finalization())
 	var world_preparation: Dictionary = _dict(host.run_state.world_sequence_prepare_semantic_finalization())
 	var result := _gather_live_records(host)
 	var layout: Dictionary = host._current_environment_layout()
 	var scenario_action_hosts := _dict(EnvironmentPlacementScript.surface_map(host.run_state.current_environment).get("scenario_instance_action_host_ids", {}))
-	# A cold save intentionally omits renderer caches. Authenticate its durable
-	# envelope for this provisional base pass. The existing production finalizers
-	# rebuild scenario/world projections below, and the complete strict proof must
-	# pass before the completed room can be published.
+	# Rebuild renderer caches after loading.
 	var restoring_saved_projection := bool(entry_environment.get("scenario_restore_pending_trusted_rebuild", false)) \
 			and not entry_environment.has("scenario_layout_audit") \
 			and not entry_environment.has("scenario_render_snapshot") \
@@ -266,26 +244,11 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 	var initial_authority_proof := _object_manifest_join_proof(host.run_state.current_environment, not restoring_saved_projection)
 	var initial_authority_errors := _array(initial_authority_proof.get("errors", []))
 	if not bool(initial_authority_proof.get("ok", false)) or not initial_authority_errors.is_empty():
-		# Preparing semantic projections is allowed to populate transient context,
-		# but an unauthenticated object/slot envelope must never reach the binder.
-		# Restore the exact entry state and expose only a non-spatial failure surface.
 		host.run_state.set("current_environment", entry_environment)
 		return _fail_closed_room_records(result, "object authority preflight failed")
 	result = _join_object_manifest(result, host.run_state.current_environment, true, initial_authority_proof)
-	# Action-only records used to consume a second, geometry-free UI plane. Fold
-	# them into a visible person or fixture before the slot binder sees the live
-	# inventory, so every record that survives this point owns room geometry.
-	# Delivery handoffs must claim their destination person first so their
-	# owner-scoped world-sequence token is not flattened into a generic attached
-	# action by this pass.
 	result = _attach_delivery_handoff_to_contact(host, result)
-	# Exact scenario hosts are introduced by finalization below, so their action
-	# aliases are intentionally hostless during this base-only pass. Defer only
-	# those known pairs; the authoritative final pass still reports a missing host.
 	result = _attach_action_only_records(result, scenario_action_hosts)
-	# Seal the complete live base inventory against authored slots before scenario
-	# composition. Runtime-only physical objects consume remaining compatible room
-	# capacity; abstract controls retain their existing action-list presentation.
 	var binding_environment: Dictionary = host.run_state.current_environment.duplicate(false)
 	binding_environment["layout"] = layout
 	var room_slot_occupancy: Dictionary = {}
@@ -297,34 +260,22 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 	)
 	if not bool(record_binding.get("ok", false)):
 		var binding_failure := projection_failure_result(result, _array(record_binding.get("errors", [])))
-		# The persisted base envelope failed before scenario composition. Present the
-		# read-only failure surface, but do not let scenario rejection mutate or heal
-		# the exact hostile/current environment being diagnosed.
 		host.run_state.set("current_environment", entry_environment)
 		return _fail_closed_room_records(
 			_array(binding_failure.get("records", result)),
 			"base slot binding failed: %s" % JSON.stringify(record_binding.get("errors", []))
 		)
 	result = _array(record_binding.get("records", result))
-	# The exact fixed-slot result is semantic authority, not an ephemeral view
-	# detail. Commit it atomically before any sequence stamps records so a real
-	# late overflow has the same identity/membership/digest proof after reload.
 	layout = commit_base_record_binding(host.run_state, layout, record_binding)
 	var definition: Dictionary = _dict(host.run_state.scenario_sequence_definition())
 	var scenario_active := ScenarioSequenceSchemaScript.is_sequence(definition)
 	var world_sequence_active := bool(world_preparation.get("active", false))
-	# Ordinary/no-scene rooms stop at the already authenticated base binding.
-	# Only an active sequence needs a rollback copy plus scenario reservation data.
 	var trusted_base_result := result.duplicate(true) if scenario_active or world_sequence_active else result
 	var layout_context: Dictionary = {}
 	if scenario_active or world_sequence_active:
 		if host.environment_canvas != null and host.environment_canvas.has_method("scenario_layout_context"):
 			layout_context = _dict(host.environment_canvas.call("scenario_layout_context"))
-		# The sealed scenario inventory deliberately excludes runtime-only controls
-		# such as Numbers, Crew arrivals, and live game clerks. They are already bound
-		# to authored base slots above. Feed those immutable rectangles into scenario
-		# validation so fixed/event/exit occupancy remains disjoint from the scenario
-		# family; these records authorize no scenario behavior.
+		# Runtime objects stay outside the scenario seal.
 		layout_context["base_occupied_records"] = _base_layout_reservations(trusted_base_result, layout)
 		layout_context["slot_occupancy"] = room_slot_occupancy.duplicate(true)
 	if not bool(preparation.get("ok", false)):
@@ -397,9 +348,6 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 	return result
 
 
-# Optional offers decorate an existing authenticated host after all room and
-# scenario composition. They do not add physical members, replace existing
-# services, or change the sealed manifest action/geometry authority.
 static func _attach_character_offers(host: Variant, records: Array) -> Array:
 	var result := records.duplicate(false)
 	var offer_eligibility := func(offer: Dictionary) -> bool:
@@ -434,8 +382,6 @@ static func _attach_character_offers(host: Variant, records: Array) -> Array:
 			"action": {"id": "review", "source_id": offer_id, "enabled": true},
 		})
 		record["attached_room_actions"] = attached
-		# The canvas card consumes inline actions. Keep the attached descriptor as
-		# live dispatch authority and expose its existing URI route on that card.
 		var inline_actions := _array(record.get("inline_actions", [])).duplicate(true)
 		inline_actions.append({
 			"label": str(offer.get("label", "Review offer")),
@@ -452,8 +398,6 @@ static func _attach_character_offers(host: Variant, records: Array) -> Array:
 	return result
 
 
-# Route alternatives bind a character's saved decision only after their real
-# destination is available. Other eligibility remains in the shared model.
 static func _character_offer_route_available(host: Variant, offer: Dictionary) -> bool:
 	if str(offer.get("ride_target_node_id", "")).is_empty():
 		return true
@@ -477,10 +421,6 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 		var event_id := str(event_id_value).strip_edges()
 		if not event_id.is_empty():
 			resolved_event_ids[event_id] = true
-	# The manifest seals membership, while the persisted binder envelope seals the
-	# actual family-local slot chosen for dynamic rows. Reuse that authority only
-	# after authenticating its map and binding digests; runtime scenario contacts
-	# usually have no authored exact-slot preference in the manifest itself.
 	var layout_authority := _dict(proof.get("layout_authority", {}))
 	var trusted_bindings := _dict(layout_authority.get("slot_bindings", {}))
 	var trusted_rects := _dict(layout_authority.get("object_rects", {}))
@@ -510,17 +450,12 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			presentation_id = manifest_object_id
 		if manifest_object_id.is_empty() or presentation_id.is_empty():
 			continue
-		# Manifest action ids describe actions owned by this physical host; they are
-		# not globally unique. Remember every tangible identity up front so a shared
-		# command id cannot turn one physical host into an alias of another.
 		physical_manifest_ids[manifest_object_id] = true
 		physical_manifest_ids[presentation_id] = true
 		var host_index := int(record_indices.get(presentation_id, record_indices.get(manifest_object_id, -1)))
 		var direct_delivery_contact := family == "scenario" \
 				and str(row.get("spot_field", "")) == "runtime_object_manifest_entries" \
 				and _array(row.get("action_ids", [])).has("delivery_handoff_direct")
-		# Projected owners return from their authenticated composition below. A
-		# saved event-family contact is not a new base event or fixture.
 		if host_index < 0 and synthesize_missing_hosts \
 				and str(row.get("source_kind", "")) != "scenario_projection" \
 				and (family != "scenario" or direct_delivery_contact):
@@ -562,9 +497,6 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			if index == host_index:
 				continue
 			var source := _dict(result[index])
-			# Exact scenario/service attachment is authored authority. The manifest
-			# join may corroborate it, but must never replace it based on a command id
-			# that another host can legitimately share (for example a refusal action).
 			var existing_binding_source_id := str(source.get("slot_binding_source_id", "")).strip_edges()
 			if not existing_binding_source_id.is_empty():
 				if existing_binding_source_id == presentation_id:
@@ -574,8 +506,6 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			var source_object_id := str(source.get("object_id", "")).strip_edges()
 			if physical_manifest_ids.has(source_object_id):
 				continue
-			# Manifest annotation leaves the live action identities unchanged. Build
-			# each alias's lookup once, even when several hosts share a command.
 			if not action_identities_by_index.has(index):
 				action_identities_by_index[index] = _manifest_action_identities(source)
 			if not _record_matches_manifest_action(action_identities_by_index[index], action_ids):
@@ -583,9 +513,6 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			var candidates := _dict(action_host_candidates_by_index.get(index, {}))
 			candidates[presentation_id] = manifest_object_id
 			action_host_candidates_by_index[index] = candidates
-	# Inference is safe only for a nonphysical action alias with one manifest
-	# owner. Ambiguous aliases remain unattached so the authoritative final pass
-	# reports the content error instead of silently choosing whichever row ran last.
 	for index_value in action_host_candidates_by_index.keys():
 		var index := int(index_value)
 		var candidates := _dict(action_host_candidates_by_index.get(index_value, {}))
@@ -626,8 +553,6 @@ static func _manifest_layout_annotated_record(record: Dictionary, bindings: Dict
 		result["slot_family"] = family
 	if not result.has("presentation_mode"):
 		result["presentation_mode"] = str(binding.get("presentation_mode", "overflow"))
-	# This binding has passed the sealed family/class/slot join above. A live
-	# view model's default false must not re-enable legacy geometry expansion.
 	result["fixed_slot_geometry"] = true
 	var rect := _dict(object_rects.get(binding_id, {}))
 	if not rect.is_empty() and str(result.get("presentation_mode", "")) == "room" and not result.has("focus_rect"):
@@ -642,9 +567,7 @@ static func _manifest_layout_annotated_record(record: Dictionary, bindings: Dict
 	return result
 
 
-# A record without manifest/binder authority may remain actionable in the Room
-# actions surface, but it may not claim physical room presentation. Clearing all
-# geometry fields prevents downstream renderers from fabricating a rectangle.
+# Unbound actions remain available in overflow.
 static func _fail_closed_room_records(records: Array, reason: String) -> Array:
 	var result: Array = []
 	for record_value in records:
@@ -700,11 +623,6 @@ static func _manifest_host_record(row: Dictionary, manifest_object_id: String, p
 		"label": label,
 		"short_description": str(metadata.get("description", metadata.get("short_description", label))),
 		"presence": "fixed" if family == "fixed" else family,
-		# A manifest row seals where a physical host belongs; it is not live
-		# gameplay authority for whether that host currently has an action. Missing
-		# live event records (for example The House Calls before Rourke actually
-		# calls) must therefore begin inert. Exact live/action records restore or
-		# attach availability later in the same projection pass.
 		"interactive": false if missing_event_host else not action_ids.is_empty(),
 		"decorative": true if missing_event_host else action_ids.is_empty(),
 		"enabled": false if missing_event_host else true,
@@ -787,9 +705,6 @@ static func _manifest_label(value: String) -> String:
 
 
 static func _attached_room_action_label(source: Dictionary, action: Dictionary) -> String:
-	# Sal is one visible character hosting both the shop merchant and pawn-lender
-	# aliases. Preserve that single physical object while naming the two services
-	# by what they actually do instead of exposing generic Talk / Use actions.
 	var object_id := str(source.get("object_id", "")).strip_edges()
 	var binding_source_id := str(source.get("slot_binding_source_id", "")).strip_edges()
 	if object_id == "lender:sals_pawn_counter":
@@ -820,10 +735,6 @@ static func _attach_action_only_records(records: Array, deferred_exact_action_ho
 			continue
 		var target_index := _attached_action_target_index(room_records, source)
 		if target_index < 0:
-			# Scenario composition can retain a self-hosted visual record and also
-			# surface its action alias during the same refresh. If the visible record
-			# already carries every action, the alias has nothing left to attach and
-			# is not an orphan. Keep warnings for genuinely missing hosts/actions.
 			if _visible_room_record_already_carries_actions(room_records, source, actions):
 				continue
 			if not _missing_action_host_warning_deferred(source, deferred_exact_action_hosts):
@@ -913,9 +824,6 @@ static func _missing_action_host_warning_deferred(source: Dictionary, deferred_e
 static func _attached_action_target_index(records: Array, source: Dictionary) -> int:
 	var explicit_source_id := str(source.get("slot_binding_source_id", "")).strip_edges()
 	if not explicit_source_id.is_empty():
-		# Authored action aliases are placement authority, not a preference. If
-		# their tangible host is absent, do not silently move the action onto an
-		# unrelated person or prop merely because that record scored next-best.
 		for index in range(records.size()):
 			var explicit_candidate := _dict(records[index])
 			if bool(explicit_candidate.get("visible", true)) \
@@ -1012,9 +920,6 @@ static func commit_base_record_binding(run_state: Variant, layout_value: Diction
 	if run_state == null or not bool(record_binding.get("ok", false)):
 		return layout_value
 	var environment := _dict(run_state.get("current_environment"))
-	# bind_base_records has already authenticated both the reconciled prior layout
-	# and this exact candidate. Verify its compact synchronous handoff proof instead
-	# of repeating both complete map/manifest/geometry validation passes here.
 	var layout := _dict(record_binding.get("validated_candidate_layout", {}))
 	var expected_proof := str(record_binding.get("validated_candidate_commit_proof", ""))
 	if layout.is_empty() or expected_proof.length() != 64:
@@ -1047,9 +952,6 @@ static func _base_layout_reservations(records: Array, layout: Dictionary = {}) -
 			"focus_rect": _duplicate_variant(authoritative_rect),
 			"label": label,
 		}
-	# Generated slots remain part of the ordinary environment plane while their
-	# events are dormant. Reserve those authored positions so a scenario prop can
-	# never occupy a chain-event slot that becomes live later in the same visit.
 	if not object_rects.is_empty():
 		for object_id_value in object_rects.keys():
 			var object_id := str(object_id_value).strip_edges()
@@ -1068,12 +970,6 @@ static func _base_layout_reservations(records: Array, layout: Dictionary = {}) -
 	return result
 
 
-# Static games/events/services/routes are already supplied as sealed base
-# geometry. Only UI/runtime families omitted from that authority need a second
-# read-only occupancy record; including the whole live list double-counts base
-# controls and can over-constrain a scenario refresh. Delivery is deliberately
-# excluded: its placement pass consumes the sealed scenario plane, so it must
-# not feed back and relocate that plane on every cargo-state refresh.
 static func _runtime_layout_reservation_id(object_id: String) -> bool:
 	for prefix in [
 		"numbers:", "crew_presence:", "game_hook:", "dialogue:",
@@ -1087,8 +983,6 @@ static func _runtime_layout_reservation_id(object_id: String) -> bool:
 	return false
 
 
-# Consumed ordinary event-family presence has no live layout authority. Retain
-# its immutable semantic identity, fixed fixtures, and scenario-owned lifetimes.
 static func _without_resolved_event_presence(records: Array, resolved_event_ids: Array) -> Array:
 	if resolved_event_ids.is_empty(): return records
 	var result: Array = []
@@ -1103,9 +997,7 @@ static func _without_resolved_event_presence(records: Array, resolved_event_ids:
 	return result
 
 
-# Scenario seals own identity and geometry, while live producers own current
-# event/service/lender membership and the closed presentation allowlists below.
-# Arbitrary runtime state never crosses this boundary.
+# Use live availability with sealed geometry.
 static func restore_live_presentation_fields(projected_records: Array, live_records: Array, resolved_event_ids: Array = []) -> Array:
 	var live_by_id: Dictionary = {}
 	for live_value in live_records:
@@ -1124,8 +1016,6 @@ static func restore_live_presentation_fields(projected_records: Array, live_reco
 			and resolved_event_ids.has(str(record.get("source_id", "")).strip_edges())
 		if resolved_base_event:
 			continue
-		# Sealed identity/geometry does not keep a gated or departed event alive.
-		# An inert manifest placeholder is placement authority, not live presence.
 		if owner_namespace != "scenario" and _requires_live_membership(record) \
 				and (live.is_empty() or bool(live.get("manifest_live_membership_missing_event", false))):
 			continue
@@ -1135,15 +1025,12 @@ static func restore_live_presentation_fields(projected_records: Array, live_reco
 				if live.has(field):
 					record[field] = _duplicate_variant(live.get(field))
 			_restore_live_cabinet_state(record, live)
-			# Live base actions replace their stale sealed snapshot. Authenticated
-			# scenario augments remain additive and must still resolve by token.
 			if not scenario_augmented_inline_actions.is_empty():
 				record["inline_actions"] = _base_inline_actions_with_scenario_augments(live, scenario_augmented_inline_actions)
 		result.append(record)
 	return result
 
 
-# Scenario roles can decorate a cabinet. Its game supplies the visible machine.
 static func _restore_live_cabinet_state(record: Dictionary, live: Dictionary) -> void:
 	if record.get("object_type") != "game":
 		return
@@ -1179,13 +1066,6 @@ static func _requires_live_membership(record: Dictionary) -> bool:
 	return str(record.get("object_id", "")).strip_edges().begins_with("%s:" % object_type)
 
 
-# Static scenario authority owns every record it seals, including removals.
-# Runtime-only controls (delivery pickup/stash, Numbers, Crew presence, and
-# authored live game hooks) have separate RunState/ContentLibrary producers and
-# are not legal scenario targets until they are explicitly sealed. Preserve
-# those ordinary controls only when their presentation id was never admitted to
-# the scenario base inventory; a sealed tombstone can therefore never be
-# resurrected by the live presentation pass.
 static func append_unsealed_live_records(projected_records: Array, live_records: Array, sealed_base_records: Array, environment: Dictionary = {}) -> Array:
 	var result := projected_records.duplicate(true)
 	var sealed_ids: Dictionary = {}
@@ -1210,10 +1090,6 @@ static func append_unsealed_live_records(projected_records: Array, live_records:
 	return _reconcile_unsealed_record_slots(result, appended_ids, environment)
 
 
-# Live and sealed inventories are bound independently. A late traveler can
-# therefore claim a slot already retained by a sealed contact. Keep every
-# projected record fixed and reconcile only newcomers through the existing
-# authored-slot guard, before the combined catalog reaches the Canvas guard.
 static func _reconcile_unsealed_record_slots(records: Array, appended_ids: Dictionary, environment: Dictionary) -> Array:
 	if environment.is_empty() or appended_ids.is_empty():
 		return records
@@ -1250,8 +1126,7 @@ static func _reconcile_unsealed_record_slots(records: Array, appended_ids: Dicti
 			occupied[claim] = identity
 	if newcomers.is_empty():
 		return records
-	# Reserve uncontested newcomer slots first. A displaced actor must not steal
-	# the valid position of a later row; colliding newcomers resolve by stable ID.
+	# Reserve uncontested slots before relocating actors.
 	var ordered := newcomers.keys()
 	ordered.sort()
 	for identity in ordered:
@@ -1381,10 +1256,6 @@ static func _finalized_actor_authority_errors(semantic_state: Dictionary, author
 
 
 static func projection_failure_result(base_records: Array, errors: Array, layout_audit: Dictionary = {}, _fallback_authority: Dictionary = {}, trusted_projection: Dictionary = {}) -> Dictionary:
-	# Layout is presentation only. Preserve every ordinary control exactly and
-	# expose actions from the already-committed semantic projection through the
-	# geometry-free Room actions surface. Never turn a drawing failure into a
-	# disabled room object or an input blocker.
 	var clean_errors: Array = []
 	for value in errors:
 		var message := str(value).strip_edges()
@@ -1431,9 +1302,6 @@ static func _projection_action_overflow_records(base_records: Array, projection:
 			var action := _dict(action_value)
 			if action.is_empty():
 				continue
-			# Scenario-owned identities own all of their actions. An augmented base
-			# identity contributes only actions stamped by a scenario/world receipt;
-			# its ordinary action remains on the untouched base record.
 			if owner == "scenario" \
 					or not world_owner_token.is_empty() \
 					or not str(action.get("world_sequence_owner_token", "")).strip_edges().is_empty() \
@@ -1510,9 +1378,6 @@ static func _compose_projected_records(base_records: Array, resolved_projection:
 		if not authority.has(identity):
 			errors.append("Finalized base interaction %s lost its sealed layout authority." % identity)
 			continue
-		# Layout authority seals the entire final record set, including ordinary
-		# controls the sequence does not otherwise rewrite. This prevents a stale
-		# producer normalized_rect from outranking the validated focus_rect later.
 		record = _apply_layout_authority(record, _dict(authority.get(identity, {})), authority_digest)
 		var semantic_scene := _dict(semantic_visuals.get(identity, {}))
 		var semantic_interaction := _dict(semantic_interactions.get(identity, {}))
@@ -1529,8 +1394,6 @@ static func _compose_projected_records(base_records: Array, resolved_projection:
 			record = _merge_projected_visual(record, semantic_scene, _dict(authority.get(identity, {})), authority_digest)
 		if not semantic_interactions.has(identity):
 			if semantic_visuals.has(identity) and str(semantic_scene.get("owner_namespace", "")) == "scenario":
-				# Scenario-owned decoration is read-only, not inert: selecting it must
-				# still open its authored room-history description.
 				record["interactive"] = true
 				record["scenario_sequence_actions"] = []
 			projected.append(record)
@@ -1621,14 +1484,9 @@ static func _merge_projected_interaction(base: Dictionary, semantic: Dictionary,
 		var action := _dict(action_value)
 		if scenario_owned or not str(action.get("action_origin_receipt_key", "")).is_empty() or not str(action.get("world_sequence_owner_token", "")).is_empty(): sequence_actions.append(action)
 	result["scenario_sequence_actions"] = sequence_actions
-	# The floating mouse card uses inline choices for multiple commands; its
-	# generic fallback exposes only the first action on an ordinary object.
 	if str(semantic.get("owner_namespace", "")) == "scenario" and world_owner_token.is_empty() and actions.size() > 1:
 		result["inline_actions"] = ScenarioSemanticViewModelScript.inline_actions_for_interaction(semantic, boundary_serial)
 	elif not scenario_owned and world_owner_token.is_empty():
-		# Abstract scenario tasks may be hosted by an ordinary event or fixture.
-		# Keep their exact origin/proof, but publish their choices additively so
-		# the live base refresh and floating card cannot reduce them to just Talk.
 		var attached_actions: Array = []
 		for action_value in sequence_actions:
 			var action := _dict(action_value)
@@ -1654,8 +1512,6 @@ static func _base_inline_actions_with_scenario_augments(base: Dictionary, augmen
 				and not bool(action.get("hidden", false)) and not bool(action.get("hidden_only", false)):
 			own_inline.append(action)
 	if own_inline.is_empty():
-		# The ordinary floating card normally emits the host identity for its
-		# primary action. Retain that same dispatch when adding inline tasks.
 		for value in _array(base.get("available_actions", [])):
 			var action := _dict(value)
 			if action.is_empty() or not bool(action.get("visible", true)) or not bool(action.get("presentation_visible", true)) \
@@ -1710,9 +1566,6 @@ static func _merge_projected_scene_object(base: Dictionary, semantic: Dictionary
 	result["state_label"] = str(semantic.get("state", semantic.get("appearance", result.get("state_label", "Present"))))
 	result["enabled"] = bool(semantic.get("enabled", result.get("enabled", true)))
 	result["visible"] = bool(semantic.get("visible", result.get("visible", true)))
-	# Scenario decorations are authored investigation targets even without a
-	# command. A world-sequence aftermath prop can explicitly seal as inert once
-	# its correlated action has gone away.
 	result["interactive"] = bool(authority.get("presentation_interactive", owner == "scenario"))
 	result["scenario_sequence_actions"] = _array(result.get("scenario_sequence_actions", []))
 	result["anchor_id"] = str(semantic.get("anchor_id", result.get("anchor_id", "")))
@@ -1779,9 +1632,6 @@ static func _apply_layout_authority(record: Dictionary, authority: Dictionary, a
 	var label_rect := _dict(authority.get("label_rect", {}))
 	var small_label_rect := _dict(authority.get("small_screen_label_rect", {}))
 	var final_rect := Rect2(float(normalized.get("x", 0.0)), float(normalized.get("y", 0.0)), float(normalized.get("w", 0.0)), float(normalized.get("h", 0.0)))
-	# Every production geometry consumer receives the same sealed rectangle.
-	# `normalized_rect` used to retain a producer's stale pre-sequence value and
-	# silently outrank focus_rect on PixelSceneCanvas.
 	result["object_id"] = str(authority.get("presentation_object_id", ""))
 	result["normalized_rect"] = normalized.duplicate(true)
 	result["focus_rect"] = final_rect
@@ -1805,9 +1655,7 @@ static func _apply_layout_authority(record: Dictionary, authority: Dictionary, a
 
 static func committed_projection_status_result(run_state: Variant, projection_result: Dictionary, trusted_base_records: Array) -> Dictionary:
 	var audit := _dict(projection_result.get("layout_audit", {}))
-	# Pull fallback behavior only from the committed runtime. A rejected or forged
-	# projection can never mint an action, while a real presentation failure keeps
-	# the exact semantic command authority that was already playable.
+	# Only committed state can supply fallback actions.
 	var trusted_projection: Dictionary = _dict(run_state.scenario_sequence_projection()) if run_state != null and run_state.has_method("scenario_sequence_projection") else {}
 	if bool(projection_result.get("ok", false)):
 		var committed_digest := str(run_state.current_environment.get("scenario_layout_authority_digest", ""))
@@ -1957,9 +1805,6 @@ static func _semantic_projection_coverage_errors(projection: Dictionary, authori
 				errors.append("Semantic coverage identity %s has non-boolean presence." % identity)
 			else:
 				presence_values[bool(semantic.get("present", true))] = true
-		# A tombstone in either finalized collection suppresses the shared base
-		# canvas record. Exact collection membership below, plus the committed
-		# semantic-state comparison at the public gate, authenticates the split.
 		var required := not presence_values.has(false)
 		if not authority.has(identity):
 			errors.append("Semantic presentation %s has no sealed collection-membership authority." % identity)
@@ -2021,9 +1866,6 @@ static func crew_presence_interactable_objects(host: Variant, event_options: Arr
 		var label := str(speaker.get("speaking_character_name", member_id.trim_prefix("crew_").capitalize()))
 		var choices: Array = contact_event.get("choices", []) if typeof(contact_event.get("choices", [])) == TYPE_ARRAY else []
 		var interactive := not contact_event_id.is_empty() and not choices.is_empty()
-		# Choice availability changes after taking a package, but an authenticated
-		# contact still owns the same physical slot. Do not invent an unbound
-		# ambient identity during a read-only room publication refresh.
 		var contact_object_id := "event:%s" % contact_event_id
 		var contact_identity := interactive or (
 			not contact_event_id.is_empty()
@@ -2081,9 +1923,6 @@ static func delivery_interactable_objects(host: Variant) -> Array:
 		var delivery_prop := "crate" if package_action else "street_sign"
 		var object_id := str(interaction.get("object_id", "delivery:%s" % verb))
 		var delivery_class := EnvironmentPlacementScript.classify(interaction, "scene_object", object_id, delivery_prop)
-		# Runtime delivery membership is reconciled into a scenario-family binding
-		# before this read. Consume that exact authority instead of calculating a
-		# second rectangle from whatever happens to be occupied on this frame.
 		var focus_rect: Rect2 = host._interaction_rect_for_object(object_id, host.CONTEXT_MODE_DELIVERY, physical_index)
 		result.append(host._make_interactable_object({
 			"object_id": object_id,
@@ -2130,9 +1969,6 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 	var presentation_owner := ""
 	if host.run_state.has_method("delivery_world_sequence_owner_for_presentation"):
 		presentation_owner = str(host.run_state.delivery_world_sequence_owner_for_presentation(node_id)).strip_edges()
-	# The first manifest pass occurs before a world sequence's scenario actor is
-	# finalized. Do not borrow an ordinary NPC during that gap; the second pass
-	# will transform the sole `crew::package_handoff` actor once it exists.
 	if handoff_index < 0 and not presentation_owner.is_empty():
 		return records
 	var target := {}
@@ -2146,9 +1982,6 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 	var contact_index := -1
 	var contact_score := -1
 	var direct_handoff_id := str(handoff.get("object_id", "delivery:handoff:%s" % node_id)).strip_edges()
-	# Direct jobs now own a reconciled runtime-manifest actor. Prefer that exact
-	# host before considering ordinary NPCs so a delivery never steals another
-	# object's identity, slot, or rectangle.
 	if handoff_index < 0 and not direct_handoff_id.is_empty():
 		for index in range(result.size()):
 			if str(_dict(result[index]).get("object_id", "")) == direct_handoff_id:
@@ -2161,9 +1994,6 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 		var record := _dict(result[index])
 		var object_type := str(record.get("object_type", ""))
 		if str(record.get("visual_type", "")) == "character" or object_type in [host.CONTEXT_MODE_DIALOGUE, host.CONTEXT_MODE_SHOPKEEPER, "character", "scenario_actor"]:
-			# Prefer an actual person in a room slot. Event portraits and overflow-only
-			# people remain valid fallbacks, but a handoff must not disappear behind
-			# the room-action drawer when a visible contact is already present.
 			var score := 0
 			if str(record.get("presentation_mode", "room")) == "room":
 				score += 4
@@ -2175,9 +2005,6 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 				contact_score = score
 				contact_index = index
 	if handoff_index >= 0:
-		# The mounted world sequence already owns a reconciled scenario slot. Render
-		# that authority as the contact itself; an ordinary bartender, clerk, or
-		# patron remains a separate manifest-backed object in its original slot.
 		var contact := _dict(result[handoff_index])
 		var handoff_actions := _array(contact.get("scenario_sequence_actions", [])).duplicate(true)
 		for action_value in handoff_actions:
@@ -2194,24 +2021,17 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 		contact["icon_key"] = "dialogue"
 		contact["delivery_contact"] = true
 		contact["delivery_contact_label"] = contact_label
-		# The delivery owner is the live authority at this destination. A room NPC
-		# may be unavailable for ordinary dialogue, but it must not swallow the
-		# authenticated package handoff attached to that contact.
 		contact["interactive"] = true
 		contact["enabled"] = true
 		contact["disabled_reason"] = ""
 		contact["action_summary"] = "%s is expecting The Package." % contact_label.capitalize()
 		contact["status_summary"] = "Delivery contact"
 		result[handoff_index] = contact
-		# Older semantic snapshots may still contain the former direct producer.
-		# The owner-scoped actor is the sole handoff contact while mounted.
 		for index in range(result.size() - 1, -1, -1):
 			if index != handoff_index and str(_dict(result[index]).get("object_id", "")) == direct_handoff_id:
 				result.remove_at(index)
 		return _promote_delivery_contact_to_room_slot(result, str(contact.get("object_id", "")))
 	if handoff_index < 0 and contact_index >= 0:
-		# Legacy and non-world-sequence package jobs use the same NPC-facing flow,
-		# but their completion is owned directly by DeliveryRunModel.
 		var contact := _dict(result[contact_index])
 		contact["delivery_handoff_object_id"] = str(handoff.get("object_id", "delivery:handoff:%s" % node_id))
 		contact["object_type"] = "character"
@@ -2223,9 +2043,7 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 		contact["delivery_contact_label"] = contact_label
 		contact["delivery_handoff_direct"] = true
 		contact["delivery_handoff_node_id"] = node_id
-		# This contact temporarily borrows an ordinary room person. Its authored
-		# event responses do not belong to the active delivery, so expose only the
-		# authenticated handoff while the delivery owns the contact.
+		# The contact borrows an existing room actor.
 		contact["available_actions"] = [{"id": "delivery_handoff_direct", "label": "Hand Over The Package"}]
 		contact["inline_actions"] = []
 		contact["scenario_sequence_actions"] = []
@@ -2237,9 +2055,6 @@ static func _attach_delivery_handoff_to_contact(host: Variant, records: Array) -
 		contact["status_summary"] = "Delivery contact"
 		result[contact_index] = contact
 		return _promote_delivery_contact_to_room_slot(result, str(contact.get("object_id", "")))
-	# A sparse generated venue may genuinely contain no ordinary person. Add the
-	# named contact to the action drawer. Legacy jobs have no sealed scenario
-	# owner, so they must not invent room geometry or borrow another object's slot.
 	var generated_contact: Dictionary = _dict(host._make_interactable_object({
 		"object_id": str(handoff.get("object_id", "delivery:handoff:%s" % node_id)),
 		"object_type": "character",
@@ -2291,8 +2106,6 @@ static func _promote_delivery_contact_to_room_slot(records: Array, contact_id: S
 			and has_room_geometry
 	if owns_room_slot:
 		return result
-	# A contact without sealed authority remains playable in overflow. It never
-	# acquires another object's identity, slot, rectangle, or manifest annotation.
 	contact["presentation_mode"] = "overflow"
 	for field in ["slot_id", "slot_family", "normalized_rect", "focus_rect", "small_screen_rect", "label_rect", "small_screen_label_rect", "focus_point", "fixed_slot_geometry", "scenario_layout_resolved", "scenario_layout_authority_identity", "scenario_layout_authority_digest"]:
 		contact.erase(field)
@@ -2314,10 +2127,6 @@ static func numbers_interactable_objects(host: Variant) -> Array:
 		var venue_label := str(venue_row.get("label", host._label_from_id(venue_id)))
 		var book_source := "desk" if at_desk else "book"
 		var object_id := "event:numbers_desk" if at_desk else "numbers:book"
-		# The generated manifest and authenticated slot binding own both the Crew
-		# desk and ordinary Numbers-book geometry. This keeps developer slot moves
-		# authoritative and prevents the legacy category spot from overriding the
-		# fixed.event_numbers_desk binding.
 		var focus_rect: Rect2 = host._interaction_rect_for_object(object_id, host.CONTEXT_MODE_NUMBERS, 0)
 		objects.append(host._make_interactable_object({
 			"object_id": object_id,
@@ -2438,8 +2247,6 @@ static func game_hook_interactable_objects(host: Variant, apply_failure_lock: bo
 				unique_object_class = ""
 			if unique_object_class in ["scratch_ticket_clerk", "pull_tab_clerk", "lottery_redemption_clerk"]:
 				unique_object_class = "lottery_redemption_clerk"
-			# Legacy/custom rooms without a configured sales-counter host still
-			# merge both redemption providers into the Scratch Tickets identity.
 			var unique_object_priority := int(hook.get("unique_object_priority", 0))
 			if hook_id == "scratch_ticket_clerk":
 				unique_object_priority = maxi(unique_object_priority, 121)
@@ -2630,9 +2437,7 @@ static func hook_interactable_objects(host: Variant, object_type: String, option
 			continue
 		var supported := bool(option.get("mutation_supported", false))
 		var lender_definition: Dictionary = host.library.lender(hook_id) if object_type == host.CONTEXT_MODE_LENDER else {}
-		# A pawn counter is an inventory interface, not a one-shot loan action. It
-		# must remain openable with empty pockets so players can inspect the counter,
-		# redeem existing tickets, or return after their carried inventory changes.
+		# Keep the pawn counter reusable.
 		var is_pawn_counter := str(lender_definition.get("lender_type", "")) == "pawn"
 		var repayment: Dictionary = {}
 		if object_type == host.CONTEXT_MODE_LENDER and supported and not is_pawn_counter and not bool(option.get("enabled", true)) and host.run_state != null:
@@ -2702,10 +2507,6 @@ static func interactable_object(host: Variant, object_id: String) -> Dictionary:
 	return {}
 
 
-# Programmatic category selection still names the gameplay action (for example
-# service:cashier_tip), even when that action lives on one named physical host.
-# Resolve only focus to that host; action dispatch continues to use the attached
-# descriptor and therefore cannot impersonate the host's own action.
 static func interactable_object_hosting_action(host: Variant, action_object_id: String) -> Dictionary:
 	if action_object_id.is_empty():
 		return {}
@@ -2763,9 +2564,6 @@ static func casino_spatial_interactable_objects(host: Variant) -> Array:
 		var fixture_id := str(fixture.get("id", "")).strip_edges()
 		if fixture_id.is_empty():
 			continue
-		# The Cage case is scenery and shelving, not a catalog control. Its saved
-		# stock is exposed below through the normal item-offer path so every gift
-		# has its own icon, focus target, details, and purchase action.
 		if fixture_id == "cage_gift_shop":
 			continue
 		var object_id := "casino_fixture:%s" % fixture_id
@@ -2964,11 +2762,6 @@ static func local_parent_home_door_travel_choice(host: Variant, target_id: Strin
 	var door_kind = host._local_parent_home_door_kind(target_id)
 	if door_kind.is_empty():
 		return {}
-	# A parent-home door is a physical adjacency, not one of the capped map
-	# suggestions.  The map list may legitimately omit an undiscovered lobby;
-	# requiring it here turned the room's only exit into Open Map and stranded the
-	# player.  The authored parent relationship above is the authority for this
-	# local move, while the ordinary route status below still preserves real locks.
 	var route = host._world_route_for_target(target_id)
 	if route.is_empty():
 		route = host.library.route(target_id) if host.library != null else {}

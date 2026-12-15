@@ -5,7 +5,6 @@ signal arrival_requested(progress: float)
 const GOLD := Color("#ffd27d")
 const AQUA := Color("#70f5df")
 const GLASS := Color("#0e1725")
-# The number tab sits below the venue artwork. Both pieces select the same stop.
 const STOP_BOUNDS := Rect2(-18, -18, 36, 43)
 var cursor: Dictionary = {}
 var visits := {}
@@ -30,12 +29,10 @@ func set_run_report_replay(frames: Array, reduced: bool, segments: Array = []) -
 
 
 func _compute_map_view_bounds() -> Rect2:
-	# The recap opens on the whole city, including districts outside this run.
 	return _navigation_or_authored_bounds(Rect2(Vector2.ZERO, Vector2.ONE))
 
 
 func _background_destination_rect(rect: Rect2, _bounds: Rect2) -> Rect2:
-	# Streets and pins share this projection. Keep labels and markers in screen units.
 	return rect
 
 
@@ -127,7 +124,6 @@ func _draw() -> void:
 	_ensure_layout_cache()
 	var face := Rect2(Vector2.ZERO,size)
 	_draw_background(face)
-	# The complete itinerary remains behind the played portion, including return trips.
 	for i in range(1,replay_keyframes.size()):
 		var a_id := str(replay_keyframes[i-1].get("node_id",""))
 		var b_id := str(replay_keyframes[i].get("node_id",""))

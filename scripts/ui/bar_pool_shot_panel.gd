@@ -1,5 +1,4 @@
 extends RefCounted
-## Controls on the scoring rail, in the angled table's design coordinates.
 
 const ACTION := Rect2(487, 243, 98, 40)
 const BALL := Vector2(230, 263)

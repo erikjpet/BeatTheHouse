@@ -5,8 +5,6 @@ var walk_head: MeshInstance3D
 var mode := ""
 
 func _ready() -> void:
-	# Keep the person or vehicle visible inside a mint locator as the camera
-	# follows the street. Only the locator can shine through foreground towers.
 	var locator := MeshInstance3D.new()
 	var light := ShaderMaterial.new()
 	light.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")

@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Builds world-map and travel-choice projections, including route costs, locks,
-# risk, node visibility, and decision frames, without committing travel.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -43,9 +40,6 @@ static func travel_result(target_id: String, destination_name: String, route: Di
 		detail_parts.append(risk_detail)
 	if not detail_parts.is_empty():
 		message = "%s %s." % [message, ", ".join(detail_parts)]
-	# Fresh presentation fallbacks reveal the room automatically. Preserve the
-	# complete incident explanation in its persistent Result panel and journal,
-	# alongside the already-recorded cash/Heat consequences.
 	if bool(route_risk.get("triggered", false)):
 		var incident_message := str(route_risk.get("message", "")).strip_edges()
 		if not incident_message.is_empty():
@@ -117,9 +111,6 @@ static func travel_result(target_id: String, destination_name: String, route: Di
 		"deltas": deltas,
 		"message": message,
 	})
-	# The shared builder intentionally normalizes to the canonical action-result
-	# keys. Restore the travel receipt's exact departure price so public observers
-	# can distinguish a real comp from a paid route without parsing display copy.
 	built["route_cost"] = cost
 	return built
 
@@ -140,8 +131,6 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 		host.world_map_snapshot_cache = meta_snapshot.duplicate(true)
 		return meta_snapshot
 	var topology_key: String = host._travel_base_cache_key()
-	# Choosing a stop only changes the selected ID. Reuse the visibility,
-	# hours, badges and route geometry for the same travel availability.
 	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
 	var enriched: Dictionary
 	if host.world_map_snapshot_cache_key == cache_key:
@@ -374,8 +363,6 @@ static func _append_route_path_geometry(result: Array, nodes_by_id: Dictionary, 
 static func world_map_node_should_render(host: Variant, node: Dictionary, is_current: bool, is_available_target: bool) -> bool:
 	if is_current or is_available_target:
 		return true
-	# Discovery and scouting may mark a stop as seen before the player can use it.
-	# Keep that progression state private until the stop is travelable or visited.
 	var state = str(node.get("state", host.WorldMapScript.STATE_HIDDEN)).strip_edges().to_lower()
 	return state == host.WorldMapScript.STATE_VISITED
 
@@ -419,9 +406,6 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	var cache_key = "%s|selected:%s|availability:%d|heat:%d|scout:%d|day:%d" % [topology_key, host.selected_travel_target_id, availability["revision"], host.run_state.suspicion_level(), host.run_state.travel_scouting_level(), host.run_state.game_day()]
 	if host.travel_choice_cache_key == cache_key:
 		_refresh_travel_choice_countdowns(host)
-		# View-model consumers are read-only and downstream snapshots transfer these
-		# rows without mutation. Deep-copying all route/world-path dictionaries on
-		# every HUD query made even a cache hit scale with the map size.
 		return host.travel_choice_cache
 	var ids = host._travel_target_ids()
 	var choices: Array = []
@@ -531,9 +515,6 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 		choice["attribute_badges"] = []
 		return choice
 	choice["distance"] = str(status.get("distance", choice.get("distance", "")))
-	# The status is authoritative for contextual fares such as
-	# free_from_archetypes. Keeping the authored/generated fare here made a
-	# genuinely free route display and badge itself as paid.
 	choice["cost"] = int(status.get("cost", choice.get("cost", route.get("cost", 0))))
 	choice["risk_decay"] = int(status.get("risk_decay", choice.get("risk_decay", 0)))
 	choice["risk_text"] = str(status.get("risk_text", ""))
@@ -547,7 +528,6 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 	var full_preview = host._travel_full_preview_enabled_for(target_id)
 	var preview_environment = {}
 	if full_preview and host.generator != null:
-		# target_id was checked against the authoritative travel target list above.
 		preview_environment = host.generator.preview_environment(host.run_state, target_id, true)
 	var preview = host.run_state.travel_route_preview(route, archetype, preview_environment, full_preview)
 	choice["preview"] = preview
@@ -657,7 +637,6 @@ static func travel_target_ids(host: Variant) -> Array:
 			result.append(local_target_id)
 	result = host.TutorialFlowScript.travel_target_ids(host.run_state, result)
 	result = _retain_delivery_next_hops(host, result, total_target_limit)
-	# The closing exit can be outside the ordinary presentation cap.
 	var closing_walk_target_id = host._closing_time_walk_fallback_target_id()
 	if not closing_walk_target_id.is_empty() and not result.has(closing_walk_target_id):
 		result.append(closing_walk_target_id)
@@ -668,9 +647,6 @@ static func travel_target_ids(host: Variant) -> Array:
 
 
 static func _remove_hidden_world_targets(host: Variant, target_ids: Array) -> Array:
-	# Local room doors do not have a world route. Every world target, however,
-	# must pass the same visibility gate used by travel_choice(); otherwise the
-	# public target list can advertise a choice that the view model omits.
 	var result: Array = []
 	for target_id_value in target_ids:
 		var target_id := str(target_id_value).strip_edges()
@@ -687,9 +663,6 @@ static func _remove_hidden_world_targets(host: Variant, target_ids: Array) -> Ar
 
 
 static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array, total_target_limit: int) -> Array:
-	# Delivery runs still use ordinary map choices and route execution. Keep
-	# real handoff hops visible, and prioritize recovering stashed cargo before
-	# recipients that cannot take it while it is elsewhere.
 	var result := ordinary_target_ids.duplicate()
 	if not host.run_state.has_world_map() or not host.run_state.has_method("delivery_has_active_run") \
 			or not host.run_state.delivery_has_active_run():
@@ -727,8 +700,6 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 		var next_hop := str(path[1]).strip_edges()
 		if not next_hop.is_empty() and not required_next_hops.has(next_hop):
 			required_next_hops.append(next_hop)
-	# More recipients than cards must not protect every existing card against
-	# the recovery hop. Only this stashed-away case changes their priority.
 	if not recovery_next_hop.is_empty() and required_next_hops.size() > maxi(0, total_target_limit):
 		required_next_hops = required_next_hops.slice(0, maxi(0, total_target_limit))
 	for next_hop_value in required_next_hops:
@@ -749,10 +720,6 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 static func travel_base_cache_key(host: Variant) -> String:
 	if host.run_state == null:
 		return "no-run"
-	# This key is evaluated throughout environment/HUD rendering. Reading the
-	# authoritative scalar fields directly keeps the cache check O(1); helper
-	# accessors and generic deep-copy helpers were measurable here once visited
-	# rooms and inventory entries accumulated.
 	var has_map: bool = not host.run_state.world_map.is_empty()
 	var map_current_id: String = str(host.run_state.world_map.get("current_node_id", host.run_state.world_map.get("start_node_id", ""))).strip_edges() if has_map else ""
 	var map_nodes_value: Variant = host.run_state.world_map.get("nodes", []) if has_map else []
@@ -762,8 +729,6 @@ static func travel_base_cache_key(host: Variant) -> String:
 	var map_revision: int = int(host.run_state.world_map.get("revision", 0)) if has_map else 0
 	var closing_status: Dictionary = host.run_state.closing_time_state
 	var flags: Dictionary = host.run_state.narrative_flags
-	# Authored invitations and Rook's discount can change in place. Keep
-	# availability distinct from path geometry and unrelated flag payloads.
 	var access_stamp := "%d:%s:%s:%s:%d" % [
 		flags.size(), str(flags.get("underground_tip")), str(flags.get("grand_casino_invite")),
 		str(flags.get("crew_rook_ride_active")), int(flags.get("crew_rook_ride_discount_percent", 0)),
@@ -961,13 +926,7 @@ static func travel_full_preview_enabled_for(host: Variant, target_id: String) ->
 	if not scouting_available:
 		return false
 	if str(node.get("state", host.WorldMapScript.STATE_HIDDEN)) == host.WorldMapScript.STATE_VISITED:
-		# Visited nodes already have a stored, exact preview and are cheap to include.
 		return true
-	# Exact scouting generates the not-yet-visited room so its games and stock
-	# match arrival. Only do that work for the route the player is inspecting.
-	# HUD/object snapshots also request the route list, but do not display these
-	# details; generating every destination there made all late-run interactions
-	# scale with the full accumulated save.
 	var selected_target := target_id == str(host.selected_travel_target_id).strip_edges()
 	var selected_map_node := target_id == str(host.selected_world_map_node_id).strip_edges()
 	var map_visible: bool = host.world_map_overlay != null and bool(host.world_map_overlay.visible)

@@ -8,15 +8,12 @@ const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
 const TravelMarker := preload("res://scripts/ui/city/travel_marker.gd")
 const PIN_SHEET := preload("res://assets/city/venue_pins.png")
 const PIN_CELL := 24
-# Half-extents of the exposed rail cross section, including a little clearance
-# for the train and the subpixel camera snap. The survey rail uses ground X/Z.
 const RAIL_END_HALF_SIZE := Vector3(5, 7, 5)
 const PLAYER_PIN := Color("#69ffda")
 const OPTION_PIN := Color("#ffb742")
 const ROUTE_PIN := Color("#49adff")
 const PIN_INK := Color("#081425")
 
-# Row order in the 4-column pixel-art sheet.
 const PIN_ARCHETYPES := [
 	"gas_station_casino", "corner_store", "pawn_shop", "bar",
 	"small_underground_casino", "kitty_cat_lounge", "motel", "motel_room",
@@ -45,8 +42,6 @@ class CompatibilityWarmup extends SubViewport:
 		world_3d.environment = lighting
 		msaa_3d = antialiasing
 		materials = variants
-		# Same vertex and lighting paths as the city; a tiny viewport keeps
-		# this work to shader preparation without drawing the full street grid.
 		var camera_node := Camera3D.new()
 		camera_node.position.z = 4.0
 		add_child(camera_node)
@@ -166,7 +161,6 @@ var inspecting_venue := false
 var callout_height := 180.0
 const ROOF_PIN_OFFSET := 38.0
 const MASK_MIN_SIZE := Vector2(128, 128)
-# Both the core terrain and its apron are opaque above this plane.
 const GROUND_DEPTH_FLOOR := -1.0
 var stops: Array = []
 var reveal_angle := Vector2(INF,INF)
@@ -205,8 +199,7 @@ func _ready() -> void:
 	camera.far = 2500
 	city_view.add_child(camera)
 	camera.current = true
-	# The mask needs only the selected meshes. Its camera can avoid traversing
-	# the lit city a second time, and its shader only writes opaque coverage.
+	# Render only selected meshes into the mask.
 	silhouette_view.world_3d = World3D.new()
 	silhouette_view.size = Vector2i(MASK_MIN_SIZE)
 	silhouette_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -214,8 +207,6 @@ func _ready() -> void:
 	silhouette_view.transparent_bg = true
 	silhouette_view.handle_input_locally = false
 	silhouette_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	# The city samples this cropped viewport as well as outlining it in 2D.
-	# Render the child mask before the city uses it.
 	city_view.add_child(silhouette_view)
 	silhouette_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	silhouette_camera.near = camera.near
@@ -311,8 +302,7 @@ func preparing_city_shaders() -> bool:
 
 
 func _exit_tree() -> void:
-	# A run can end before the first map frame collects its background load.
-	# Finish only our outstanding request, without instantiating a city on exit.
+	# Collect the pending load before shutdown.
 	if loading and city == null:
 		if ResourceLoader.load_threaded_get_status(MODEL) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_get(MODEL)
@@ -529,9 +519,6 @@ func _stop_points(archetype: String) -> PackedVector3Array:
 			points.append(part.global_transform*box.get_endpoint(i))
 	return points
 
-# The bounding box includes empty space above sloped roofs. Intersect a
-# vertical line through the model with its projected triangles so the pin's
-# leader meets the rendered roof. Recompute only on selection or rotation.
 func _roof_anchor(axes: Basis) -> Vector3:
 	var to_camera := axes.inverse()
 	var bounds := AABB(to_camera * selection_points[0], Vector3.ZERO)
@@ -599,8 +586,6 @@ func fit_selection(animate := true) -> void:
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
 	for i in street.path.point_count:
 		points.append(street.path.get_point_position(i))
-	# Frame the route at the player's angle. If it is too tight for the
-	# card above the roof, the venue card can use its existing side placement.
 	var axes := _view_axes(goal_tilt, goal_bearing)
 	selection_anchor = _roof_anchor(axes)
 	var padding := _rail_end_padding(axes)
@@ -634,7 +619,6 @@ func _fit_pose(points: PackedVector3Array, axes: Basis) -> Dictionary:
 	for i in range(1,points.size()):
 		box = box.expand(axes.inverse()*points[i])
 	var usable := Vector2(maxf(size.x,1),maxf(size.y,1))
-	# The marker and current-location halo have fixed pixel sizes at every zoom.
 	var margin := minf(42.0, minf(usable.x,usable.y)*0.15)
 	usable -= Vector2.ONE*margin*2.0
 	var fitted := maxf(box.size.y/usable.y,box.size.x/usable.x)*size.y
@@ -660,7 +644,6 @@ func _render_size() -> Vector2i:
 
 
 func _footprint_per_unit(axes: Basis) -> Vector2:
-	# An orthographic unit on screen projects farther along the ground at a low pitch.
 	var bounds := _render_size()
 	var aspect := float(bounds.x) / bounds.y
 	var horizontal := Vector2(axes.x.x,axes.x.z).abs()*aspect
@@ -668,8 +651,6 @@ func _footprint_per_unit(axes: Basis) -> Vector2:
 	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
 
 func _span_limit(axes: Basis) -> float:
-	# The original playable district sets the scale. The surrounding wards only
-	# provide scenery when looking past an edge venue.
 	var footprint := _footprint_per_unit(axes)*2.0
 	var district := _survey_rect()
 	var limit := minf(district.size.x/footprint.x, district.size.y/footprint.y)
@@ -689,7 +670,6 @@ func _rail_end_padding(axes: Basis) -> Vector2:
 
 func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var city_rect := _survey_rect()
-	# Looking across a high roof puts its projected focus beyond the ground lot.
 	var roof_offset := _ground_at(Vector3.UP*overview_height,axes)
 	city_rect = city_rect.merge(Rect2(city_rect.position+Vector2(roof_offset.x,roof_offset.z),city_rect.size))
 	var terrain := _survey_rect(true)
@@ -698,8 +678,6 @@ func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var high := city_rect.end.min(terrain.end-half_view)
 	var ground := _ground_at(at,axes)
 	var bounded := Vector3(clampf(ground.x,low.x,maxf(low.x,high.x)),0,clampf(ground.z,low.y,maxf(low.y,high.y)))
-	# Clip the pan from the district center in the camera plane. Only a view
-	# that would expose a rail cutoff is stopped; edge venues stay pannable.
 	var middle := _survey_rect().get_center()
 	var home := _ground_at(Vector3(middle.x, RAIL_END_HALF_SIZE.y, middle.y), axes)
 	var start := axes.inverse() * home
@@ -748,7 +726,6 @@ func _advance_camera(delta: float) -> void:
 	tilt = lerpf(tilt,goal_tilt,weight)
 	bearing = rad_to_deg(lerp_angle(deg_to_rad(bearing),deg_to_rad(goal_bearing),weight))
 	if orbiting_overview and not overview_points.is_empty():
-		# A diagonal silhouette can be wider midway through a turn than at either end.
 		var pose := _fit_pose(overview_points,_view_axes(tilt,bearing))
 		center = pose.center
 		span = pose.span
@@ -805,7 +782,7 @@ func handle_orbit_input(event: InputEvent) -> bool:
 		orbit_drag = event.pressed and not city_drag
 		return not city_drag
 	if event is InputEventMouseMotion and orbit_drag:
-		# A release outside the holder must not make the next hover rotate.
+		# A lost release must end rotation.
 		orbit_drag = (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0
 		if orbit_drag:
 			_set_view_angles(goal_tilt + event.relative.y * 0.22, goal_bearing - event.relative.x * 0.24)
@@ -824,8 +801,6 @@ func _update_camera() -> void:
 	var bounds := _render_size()
 	var rendered_span := span
 	if inspecting_venue and trip_elapsed < 0:
-		# During an eased pan/rotation keep the cutoffs and the terrain boundary
-		# offscreen as well. The final pose already satisfies these bounds.
 		var rect := _survey_rect(true)
 		var ground := Vector2(center.x, center.z)
 		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
@@ -839,14 +814,11 @@ func _update_camera() -> void:
 		span = minf(span, _span_limit(axes))
 		center = _bounded_center(center,span,axes)
 		rendered_span = span
-	# The map can finish mounting while hidden during a player's first trip.
-	# Keep the render projection valid before its browse camera has been framed.
 	rendered_span = maxf(1.0, rendered_span)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
 	var original_far := maxf(2500.0, distance * 2.0 + 300.0)
 	silhouette_far = original_far
-	# Anchor the orthographic sample lattice to the city. Keep the logical camera
-	# continuous so slow drags accumulate and rotation/zoom never discard input.
+	# Snap the sample grid while preserving drag precision.
 	var pixel := rendered_span / bounds.y
 	var u := center.dot(axes.x)
 	var v := center.dot(axes.y)
@@ -889,9 +861,6 @@ func _visible_depth_limit(view_center: Vector3, axes: Basis, distance: float,
 	var footprint := Rect2(Vector2(floor_center.x, floor_center.z) - half_footprint, half_footprint * 2.0)
 	if not _survey_rect(true).encloses(footprint):
 		return original_far
-	# Every view ray now meets opaque land or water. The ray at the top edge
-	# travels furthest before reaching it, so anything beyond this plane is
-	# already hidden by the survey, including at the most tilted angle.
 	var top := view_center.y + absf(axes.y.y) * view_span * 0.5
 	return minf(original_far, distance + (top - GROUND_DEPTH_FLOOR) / axes.z.y)
 
@@ -915,8 +884,6 @@ func _sync_silhouette() -> void:
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
-	# Grow in discrete steps so a camera tween does not keep reallocating the
-	# mask. Even with spare space, each mask texel is one rendered city pixel.
 	var reserved := Vector2(silhouette_view.size)
 	if new_venue and (reserved.x > covered.x * 2.0 or reserved.y > covered.y * 2.0):
 		reserved = MASK_MIN_SIZE
@@ -931,9 +898,7 @@ func _sync_silhouette() -> void:
 		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)
 	var mask_span := region.size.y * units_per_pixel
 	var previous_pose := silhouette_camera.transform
-	# Pixel-snapped pans move the cropped result on screen without necessarily
-	# changing its view of the venue. Keep the mask until that projection or
-	# one of its autonomous meshes changes.
+	# A snapped pan can reuse the cropped view.
 	if new_venue or not silhouette.visible or silhouette_view.size != Vector2i(region.size) \
 			or previous_pose.basis != mask_pose.basis \
 			or previous_pose.origin.distance_squared_to(mask_pose.origin) > 0.00000001 \
@@ -1020,7 +985,6 @@ func route_overlaps_card(card: Rect2) -> bool:
 	var origin := str(snapshot.get("current_node_id", ""))
 	if origin != snapshot.get("selected_node_id", "") and card.intersects(local_visual_rect_for_node(origin)):
 		return true
-	# A long street can cross the card with both vertices outside it.
 	var padded := card.grow(10)
 	var slab := AABB(Vector3(padded.position.x, padded.position.y, -1), Vector3(padded.size.x, padded.size.y, 2))
 	for i in range(1, route_screen_points.size()):
@@ -1105,15 +1069,10 @@ func end_navigation_drag() -> bool:
 	return dragged
 
 func reset_navigation_view() -> void:
-	# The legacy canvas resets after every button press. The city owns its
-	# persistent camera and exposes an explicit Fit action in the View menu.
 	if not _active_city():
 		super()
 
 func can_start_ride(receipt: Dictionary) -> bool:
-	# Compatibility compiles city shaders on their first visible draw. The
-	# existing street cinematic can start immediately while the city map is
-	# still cold; use the live city view after it has presented a whole frame.
 	if not _active_city() or not is_inside_tree() or _first_city_draw_frame < 0 \
 			or Engine.get_process_frames() <= _first_city_draw_frame:
 		return false
@@ -1145,8 +1104,6 @@ func prepare_ride_view(display_size: Vector2) -> void:
 		ride_camera.transform = camera.transform
 		ride_camera.size = camera.size
 		ride_camera.far = camera.far
-		# Resolve the full-size 4x target during departure preparation. The
-		# overview keeps its own allocation and camera when the player returns.
 		ride_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 

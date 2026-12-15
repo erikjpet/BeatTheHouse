@@ -4,7 +4,6 @@ const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
 const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
 
 var _custom_face: Texture2D
-## Optional override for custom opening profiles.
 @export var artwork: Texture2D:
 	get: return face_for(STOCK)
 	set(value): _custom_face = value

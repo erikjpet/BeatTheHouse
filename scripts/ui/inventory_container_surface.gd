@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Interactive bag/container grid surface that owns focus, hit regions, and
-# responsive animation while consuming an immutable prepared model.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -301,8 +299,6 @@ func _build() -> void:
 	_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_background.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	# Container plates are authored directly in the shared limited palette; do
-	# not apply a second tint that would bury their intentional material cues.
 	_background.modulate = Color.WHITE
 	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_background.visible = false
@@ -731,7 +727,6 @@ func _render_compact_badges(host: HBoxContainer, badges_value: Variant) -> void:
 
 func _on_stage_resized() -> void:
 	if _grouped_card_mode():
-		# Page capacity depends on the settled stage size, not just card bounds.
 		_render_active_container()
 	else:
 		_layout_slots()
@@ -788,9 +783,6 @@ func _layout_slots() -> void:
 		var icon := _slot_icons[index] as TextureRect
 		var icon_side := floorf(minf(pixel_rect.size.x, pixel_rect.size.y) * icon_scale)
 		icon.size = Vector2(icon_side, icon_side)
-		# Objects rest against the compartment floor instead of floating in the
-		# geometric center. The tiny deterministic offset breaks up card-grid
-		# regularity without blurring the pixel art with rotation.
 		var visual_index := int((_slot_models[index] as Dictionary).get("presentation_slot_index", index))
 		var horizontal_nudge := float((visual_index % 3) - 1) * maxf(1.0, pixel_rect.size.x * 0.012)
 		icon.position = Vector2(
@@ -909,16 +901,12 @@ func _apply_slot_styles() -> void:
 		_set_slot_marker(marker, cue, state_marker, accent if not cue.is_empty() else Color(VisualStyle.SOFT, 0.68))
 		var disabled_reason := str(slot.get("disabled_reason", "")).strip_edges()
 		icon.modulate = Color(1.0, 1.0, 1.0, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
-		# The underline/marker already communicates focus. Scaling the object itself
-		# makes a nearly full-size model spill out of its physical recess and adds a
-		# showy pulse that fights the container art.
 		icon.scale = Vector2.ONE
 		button.modulate = Color.WHITE
 		button.scale = Vector2.ONE
 
 
 func _set_slot_marker(marker: Label, cue_id: String, state_marker: String, accent: Color) -> void:
-	# Trade-position numerals remain text; selection/focus/hover are bundled art.
 	marker.text = state_marker
 	marker.add_theme_color_override("font_color", accent)
 	marker.accessibility_name = ("%s %s" % [cue_id.capitalize(), state_marker]).strip_edges()
@@ -927,8 +915,6 @@ func _set_slot_marker(marker: Label, cue_id: String, state_marker: String, accen
 	cue_icon.modulate = accent
 	cue_icon.visible = cue_icon.texture != null
 	cue_icon.set_meta("local_ui_icon_id", cue_id)
-	# Keep the cue beside the numeric marker at both inventory layout sizes.
-	# Only the ordinary numeral needs font measurement; the cue is a texture.
 	var text_width := marker.get_theme_font("font").get_string_size(state_marker, HORIZONTAL_ALIGNMENT_LEFT, -1, marker.get_theme_font_size("font_size")).x if not state_marker.is_empty() else 0.0
 	cue_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	cue_icon.offset_right = -text_width - 4.0 if text_width > 0.0 else 0.0

@@ -1,8 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// This texture contains only the selected venue, seen by the map camera.
-// Stroke the outside of its projected geometry and preserve all facade art.
 void fragment() {
 	float center = texture(TEXTURE, UV).a;
 	float edge = 0.0;

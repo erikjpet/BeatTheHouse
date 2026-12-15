@@ -6,7 +6,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 signal layout_changed
 
-# Lightweight persistent travel-map renderer.
 
 const ICON_SIZE := Vector2(28.0, 28.0)
 const MARKER_RADIUS := 17.0
@@ -905,9 +904,6 @@ func end_navigation_drag() -> bool:
 
 
 func reset_navigation_view() -> void:
-	# Releasing a manual camera override must preserve the current frame while
-	# the authored bounds become the new target. Treating this as a first layout
-	# copies target into current and makes location focus appear to skip its zoom.
 	var had_initialized_view := not map_view_bounds_signature.is_empty()
 	var transition_start := map_view_bounds_cache
 	navigation_user_view_active = false

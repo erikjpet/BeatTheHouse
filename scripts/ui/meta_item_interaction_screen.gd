@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Modal collection-item detail/action screen. It owns selection and responsive
-# layout while all profile mutations remain in the calling service.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 

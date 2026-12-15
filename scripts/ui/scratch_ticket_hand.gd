@@ -131,7 +131,6 @@ func _fit() -> void:
 			row_height = maxf(row_height,extent.y)
 			if col > 0:
 				var previous_width := frames[first+col-1].size.x
-				# A wide carton should still leave the middle of a much smaller print accessible.
 				var step := maxf((previous_width+extent.x)*0.30,maxf(previous_width,extent.x)*0.58)
 				steps.append(step)
 				span += step
@@ -158,7 +157,6 @@ func _fit() -> void:
 
 
 func _set_focus_targets() -> void:
-	# Part the selected fan only. The other rows keep their stacking and spacing.
 	offsets_to.fill(Vector2.ZERO)
 	if focused_index < 0: return
 	var first := focused_index-focused_index%columns
@@ -291,7 +289,6 @@ func _draw() -> void:
 	if items.is_empty():
 		draw_string(get_theme_default_font(),Vector2(0,hand_scroll.size.y*0.5),"Your hand is empty",HORIZONTAL_ALIGNMENT_CENTER,viewport_width,21,Color("#fff1d5"))
 	elif plate.visible:
-		# Container minimums settle after the labels receive their new width.
 		plate.size.y = plate.get_combined_minimum_size().y
 		var width := plate.size.x
 		var x := lerpf(plate_from_x,_pose(focused_index).origin.x,blend)
@@ -344,7 +341,6 @@ func _press(point: Vector2, pointer: int) -> void:
 	drag_axis = Vector2.ZERO
 	press_position = get_global_transform()*point
 	press_scroll = hand_scroll.scroll_vertical
-	# The fan can lift away from a stationary mouse between hover and press.
 	var anchored := pointer < 0 and focused_index >= 0 and point.distance_to(hover_anchor) <= 7
 	pressed_index = focused_index if anchored else _hit(point)
 	var grip_pose := _pose(pressed_index) if pressed_index >= 0 else Transform2D.IDENTITY
@@ -352,7 +348,6 @@ func _press(point: Vector2, pointer: int) -> void:
 	if pressed_index >= 0 and items[pressed_index].get("product","") == "pack":
 		var rect := _bounds(pressed_index)
 		var uv := hover_uv if anchored else (grip_pose.affine_inverse()*point-rect.position)/rect.size
-		# A finger can scroll a tall hand from a pack's body. Its crimp still lifts immediately.
 		if Rect2(Vector2.ZERO,Vector2.ONE).has_point(uv) and (pointer < 0 or size.y <= hand_scroll.size.y+1 or uv.y <= 0.21):
 			var index := pressed_index
 			pressed_index = -1

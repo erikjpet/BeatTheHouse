@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Pure presentation choreography in normalized street-art coordinates. No run
-# state, wall clock, outcome resolution or RNG is available to this model.
 const DURATION_SECONDS := 8.0
 const CAMERA_END_UV := 0.18
 const BACKGROUND_CAMERA_RATE := 0.35
@@ -62,8 +60,6 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var walk_start := WALK_TRANSIT_SECONDS if on_foot else BUS_DEPARTURE_SECONDS + sqrt(clampf((curb.x + 0.02 - stop_left) / departure_distance, 0.0, 1.0)) * (WALK_SECONDS - BUS_DEPARTURE_SECONDS)
 	var walking := _range(t, walk_start, DOOR_REACH_SECONDS)
 	var entering := _smooth(_range(t, ENTER_SECONDS, ENTRY_INSIDE_SECONDS)) if has_door else _smooth(_range(t, DOOR_REACH_SECONDS, DESTINATION_CLOSE_SECONDS))
-	# A single advancing camera owns both layers, including all door pauses.
-	# Wider destination crops receive a smaller positive distance, never a clamp.
 	var camera_end := clampf(_profile_number(profile, "camera_end_uv", CAMERA_END_UV), 0.001, 0.25)
 	var camera_approach := minf(0.07, camera_end * 0.32)
 	var camera := camera_approach * approach + (camera_end - camera_approach) * t / DURATION_SECONDS
@@ -77,8 +73,6 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		vehicle_speed = 2.0 * departure_distance * departure_time / (WALK_SECONDS - BUS_DEPARTURE_SECONDS)
 		suspension_envelope = sin(PI * departing)
 	var wheel_angle := vehicle_distance / float(geometry["wheel_radius_uv"])
-	# Restrained road suspension uses an irregular deterministic time signal,
-	# not wheel phase or randomness. Changing wheel size cannot speed its bounce.
 	var road_motion := 0.68 * sin(t * 4.7 + 0.16) + 0.22 * sin(t * 7.9 - 0.80) + 0.10 * sin(t * 11.3 + 0.45)
 	var body_bob := BUS_BODY_BOB_MAX_PIXELS * road_motion * suspension_envelope
 	var player_start: Vector2 = geometry["player_start_uv"]
@@ -93,14 +87,9 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var approach_clock := clampf(t - walk_start, 0.0, DOOR_REACH_SECONDS - walk_start)
 	var entry_clock := clampf(t - ENTER_SECONDS, 0.0, ENTRY_INSIDE_SECONDS - ENTER_SECONDS) if has_door else clampf(t - DOOR_REACH_SECONDS, 0.0, DESTINATION_CLOSE_SECONDS - DOOR_REACH_SECONDS)
 	var player_motion_seconds := transit_clock + approach_clock + entry_clock
-	# Integrating a bounded cadence signal keeps the phase continuous instead
-	# of restarting a short loop at each beat, turn or door pause. Its rate is
-	# always within 6% of the original slightly quicker travel cadence.
 	var cadence_seconds := player_motion_seconds + 0.035 / 1.73 * (1.0 - cos(player_motion_seconds * 1.73)) + 0.025 / 0.83 * (sin(player_motion_seconds * 0.83 + 0.6) - sin(0.6))
 	var player_animation_seconds := cadence_seconds * WALK_CADENCE_SCALE
 	var walk_amplitude := 0.94 + 0.04 * sin(player_motion_seconds * 1.13 + 0.4) + 0.02 * sin(player_motion_seconds * 2.37 + 1.2)
-	# Adjacent movement beats share one envelope. Only a physical stop brings
-	# the limbs gently to rest; semantic pose switches do not snap the arms.
 	var approach_end := DOOR_REACH_SECONDS if has_door else DESTINATION_CLOSE_SECONDS
 	var walk_weight := _walk_envelope(t, 0.0 if on_foot else walk_start, approach_end)
 	if not on_foot:
@@ -113,8 +102,6 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		var direction := _approach_direction(curb, destination, walking, profile)
 		if (has_door and t >= ENTER_SECONDS) or (not has_door and t >= DOOR_REACH_SECONDS):
 			direction = inside - destination
-		# Genuine movement into scene depth faces back. Sideways transit and
-		# stepping out toward the camera retain the canonical front-facing view.
 		facing_away = direction.y < -0.001
 	var beat := "walk" if on_foot else "approach"
 	if t >= DESTINATION_CLOSE_SECONDS: beat = "arrival"
@@ -147,16 +134,12 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var travelled := transport_length * approach + first_length * first_progress + middle_length * walking + last_length * entering
 	var progress := clampf(travelled / total_length, 0.0, 1.0)
 	if has_door: progress = progress * 0.98 + 0.02 * _smooth(_range(t, ENTRY_INSIDE_SECONDS, DESTINATION_CLOSE_SECONDS))
-	# The actor never grows while exiting or approaching. Only the explicit
-	# outdoor walk-away recedes into depth; a door occludes normal-size entry.
 	var entry_scale := 1.0
 	if not has_door:
 		var end_scale := clampf(_profile_number(profile, "walkaway_end_scale", 0.58, true), 0.05, 1.0)
 		var start_scale := 1.0
 		if bool(profile.get("walkaway_scale_during_approach", false)):
 			start_scale = clampf(_profile_number(profile, "walkaway_start_scale", 1.0, true), end_scale, 1.0)
-			# Authored depth follows the actual ground plane, including an optional
-			# path bend, without changing foot positions or the approach schedule.
 			var depth_progress := walking
 			if curb.y > destination.y + 0.000001:
 				depth_progress = clampf((curb.y - _approach_position(curb, destination, walking, profile).y) / (curb.y - destination.y), 0.0, 1.0)
@@ -183,8 +166,7 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		"entry_progress": entering, "player_facing_away": facing_away, "player_in_entrance": has_door and t >= ENTER_SECONDS,
 		"player_visible": (on_foot or t >= DROPOFF_SECONDS) and (not has_door or t < DESTINATION_CLOSE_SECONDS),
 		"player_position_uv": player, "player_curb_uv": curb,
-		# Entry is never an alpha disappearance. The actual closing leaf covers
-		# the actor, then visibility retires only after the door is closed.
+		# Hide the actor only after the door closes.
 		"player_alpha": 1.0,
 		"player_scale": entry_scale, "player_motion_seconds": player_motion_seconds,
 		"player_animation_seconds": player_animation_seconds,
@@ -200,8 +182,6 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 
 
 static func _walk_envelope(seconds: float, start: float, stop: float) -> float:
-	# The final outdoor arrival has only 0.10s left before the static receipt.
-	# Finish its followthrough inside that beat rather than freezing mid-stride.
 	var settle_end := minf(stop + WALK_BLEND_OUT_SECONDS, DURATION_SECONDS)
 	return _smooth(_range(seconds, start, start + WALK_BLEND_IN_SECONDS)) * (1.0 - _smooth(_range(seconds, stop, settle_end)))
 
@@ -212,8 +192,6 @@ static func _approach_length(start: Vector2, destination: Vector2, profile: Dict
 
 
 static func _approach_position(start: Vector2, destination: Vector2, progress: float, profile: Dictionary) -> Vector2:
-	# Optional authored path bend follows a garden path or courtyard approach.
-	# Arc-length timing keeps walking speed continuous across both segments.
 	var waypoint := _profile_vector2(profile, "approach_waypoint_uv", destination)
 	var first := start.distance_to(waypoint)
 	var second := waypoint.distance_to(destination)
@@ -237,7 +215,6 @@ static func _vehicle_geometry(mode: String, profile: Dictionary) -> Dictionary:
 	var width := clampf(_profile_number(profile, "vehicle_width_uv", BUS_WIDTH_UV if is_bus else CAR_WIDTH_UV, true), 0.1, 0.8)
 	var stop_left := clampf(_profile_number(profile, "vehicle_stop_left_uv", BUS_STOP_LEFT_UV if is_bus else CAR_STOP_LEFT_UV), -0.1, 0.8)
 	var road := clampf(_profile_number(profile, "vehicle_road_y_uv", BUS_ROAD_Y_UV), 0.1, 1.0)
-	# Door center is normalized within the source vehicle art, not the street.
 	var door_center := clampf(_profile_number(profile, "vehicle_door_center_uv", 0.8828 if is_bus else CAR_DOOR_CENTER_UV), 0.0, 1.0)
 	var radius := clampf(_profile_number(profile, "vehicle_wheel_radius_uv", BUS_WHEEL_RADIUS_UV if is_bus else CAR_WHEEL_RADIUS_UV, true), 0.001, 0.2)
 	var step_y := _profile_number(profile, "vehicle_step_y_uv", PLAYER_START_UV.y if is_bus else CAR_STEP_Y_UV)
@@ -246,7 +223,6 @@ static func _vehicle_geometry(mode: String, profile: Dictionary) -> Dictionary:
 	var player_start := Vector2(stop_left + width * door_center, step_y)
 	var player_curb := _profile_vector2(profile, "player_curb_uv", PLAYER_CURB_UV if is_bus else CAR_PLAYER_CURB_UV)
 	if is_bus and width == BUS_WIDTH_UV and stop_left == BUS_STOP_LEFT_UV and door_center == 0.8828:
-		# Preserve the approved bus's exact values, including art rounding.
 		start_left = BUS_START_LEFT_UV
 		departure_distance = BUS_DEPARTURE_DISTANCE_UV
 		player_start = Vector2(PLAYER_START_UV.x, step_y)

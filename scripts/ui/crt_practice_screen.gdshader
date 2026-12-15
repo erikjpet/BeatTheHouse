@@ -1,8 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// CrtPracticeMenu inverts precisely these operations for mouse/touch hit tests.
-// Animated displacement is CPU-owned; there is no independent shader TIME.
+// Match the inverse transform in CrtPracticeMenu.
 uniform float curvature = 0.055;
 uniform float corner_radius = 0.065;
 uniform vec4 glass_displacement = vec4(0.0);
@@ -17,17 +16,12 @@ void fragment() {
 	float rounded = length(max(corner, vec2(0.0)));
 	bool outside = rounded > corner_radius || sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0;
 	vec3 image = texture(TEXTURE, clamp(sample_uv, vec2(0.0), vec2(1.0))).rgb;
-	// Restrained phosphor fringe keeps captions clear.
 	float red = texture(TEXTURE, clamp(sample_uv + vec2(0.00035, 0.0), vec2(0.0), vec2(1.0))).r;
 	float blue = texture(TEXTURE, clamp(sample_uv - vec2(0.00035, 0.0), vec2(0.0), vec2(1.0))).b;
 	image = mix(image, vec3(red, image.g, blue), 0.35);
-	// Keep at least three output pixels per phosphor line, including small TVs.
-	// Fixed subpixel lines averaged away when the glass was scaled down.
+	// Allow three pixels per phosphor line.
 	float line_count = min(192.0, 1.0 / max(fwidth(sample_uv.y) * 3.0, 0.0001));
 	float scanline = 0.91 + 0.09 * cos(sample_uv.y * line_count * 6.2831853);
-	// A soft camera-like dark roll carries several uneven pronounced lines.
-	// The CPU moves it completely off either edge between intermittent passes.
-	// Luminance alone changes: text, curved clipping and hit targets do not move.
 	float roll = 1.0;
 	if (roll_band.y > 0.0) {
 		float roll_distance = sample_uv.y - roll_band.x;

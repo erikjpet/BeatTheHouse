@@ -31,7 +31,6 @@ void fragment() {
 	float strain = exp(-dot(grip_delta,grip_delta)*30.0)*length(pull);
 	float opening = mix(0.90, 0.77, smoothstep(0.0, 0.98, opened)) - 0.032*strain - 0.075*retreat;
 	float distance_to_lip = field - opening + tooth * 0.013;
-	// Fan creases converge on the player's pinch and relax when the hand stops.
 	vec2 axis = pull / max(0.01,length(pull));
 	float along = dot(grip_delta,axis);
 	float across = dot(grip_delta,vec2(-axis.y,axis.x));
@@ -50,7 +49,6 @@ void fragment() {
 	paint.rgb = mix(paint.rgb, metal, curl);
 	float lip = 1.0-smoothstep(0.013,0.050,abs(distance_to_lip+0.020));
 	paint.rgb += vec3(0.25,0.23,0.20)*lip;
-	// Light leaks between the foil banks. Only the finish roll affects its color.
 	float clock = moving_light ? TIME : 0.0;
 	float shimmer = 0.5 + 0.5*sin(paper_uv.x*14.0 - clock*(2.0+tier));
 	float halo = smoothstep(-0.43,-0.005,distance_to_lip);

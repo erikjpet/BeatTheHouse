@@ -32,7 +32,7 @@ func _init(samples: PackedVector2Array, window: int, capacity: int) -> void:
 	for bar in bars:
 		low = minf(low, bar.low)
 		high = maxf(high, bar.high)
-		average = lerpf(average, bar.close, 2.0 / 5.0) # Four-candle exponential moving average.
+		average = lerpf(average, bar.close, 2.0 / 5.0)  # Four-candle moving average.
 		var time := minf(bar.minute + interval, last.x)
 		if time == knots[-1].x:
 			knots[-1] = Vector2(time, average)
@@ -41,8 +41,6 @@ func _init(samples: PackedVector2Array, window: int, capacity: int) -> void:
 	trend = _smooth(knots)
 
 
-# Round the EMA's corners inside the adjacent segments. This preserves the
-# endpoints and cannot introduce a new high or low between quoted candles.
 static func _smooth(knots: PackedVector2Array) -> PackedVector2Array:
 	for pass_index in 2:
 		if knots.size() < 3: break

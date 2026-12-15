@@ -3,8 +3,6 @@ extends Control
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
-# Responsive in-run inventory overlay that owns focus and item selection while
-# FoundationMain authorizes and applies all item actions.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -906,17 +904,12 @@ func _position_popup() -> void:
 	)
 	var stacked_layout := popup_size.x < 820.0
 	var portrait := overlay_rect.size.y > overlay_rect.size.x
-	# The existing stacked panes still inherited a414px horizontal toolbar.
-	# Reflow the same controls before measuring; retain the desktop toolbar.
 	if _browse_toolbar != null:
 		_browse_toolbar.vertical = portrait
 	if _title_label != null:
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if portrait else TextServer.AUTOWRAP_OFF
 	if _inventory_header_label != null:
 		_inventory_header_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if portrait else TextServer.AUTOWRAP_OFF
-	# On short phone-sized viewports the title and browser controls already convey
-	# this context. Hiding the two explanatory lines keeps the modal inside the
-	# viewport while leaving the item list and full detail pane scrollable.
 	if _summary_label != null:
 		_summary_label.visible = not stacked_layout
 	if _inventory_hint_label != null:
@@ -967,7 +960,6 @@ func _on_surface_slot_selected(selection_key: String) -> void:
 
 
 func _on_surface_slot_confirmed(selection_key: String) -> void:
-	# A second confirm keeps permanent actions behind their explicit detail button.
 	_on_surface_slot_selected(selection_key)
 
 

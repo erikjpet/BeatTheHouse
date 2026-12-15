@@ -1,10 +1,6 @@
 class_name ModalFocusScope
 extends RefCounted
 
-# Shared keyboard/controller ownership for stacked modal surfaces. Each scope
-# remembers the control that opened it, traps traversal inside the topmost
-# visible modal, and restores a valid owner when that modal closes.
-
 var _stack: Array[Dictionary] = []
 var _viewport: Viewport
 var _redirecting := false
@@ -99,9 +95,6 @@ func handle_input(event: InputEvent) -> bool:
 	_prune_invalid_scopes()
 	if _stack.is_empty():
 		return false
-	# A modal scope owns the complete navigation gesture. Claiming the release as
-	# well as the press prevents Godot's native GUI traversal from applying a
-	# second wrap after the scope has already moved focus explicitly.
 	if not event.is_pressed():
 		if _is_focus_navigation_event(event):
 			_claim_input_event()
@@ -263,11 +256,6 @@ func _controls_for_entry(entry: Dictionary) -> Array[Control]:
 	var modal_root := _live_control(entry.get("root", null))
 	var explicit: Array = entry.get("controls", [])
 	if not explicit.is_empty():
-		# Preserve the authored order for controls that are still live, then merge
-		# any control that became visible/enabled after the last host refresh. World
-		# Map camera settling can reveal a destination without rebuilding the stored
-		# array in that exact frame; traversal must reflect the live modal, not a
-		# stale visibility snapshot.
 		for value in explicit:
 			var control := _live_control(value)
 			if _is_focusable(control) and _belongs_to(control, modal_root) and not controls.has(control):
@@ -321,8 +309,6 @@ func _belongs_to(control: Control, modal_root: Control) -> bool:
 
 
 func _live_control(value: Variant) -> Control:
-	# Focus owners and modal contents can be retired while another scope is open.
-	# A cast itself fails on a freed Object, before _is_focusable can reject it.
 	if typeof(value) != TYPE_OBJECT or not is_instance_valid(value):
 		return null
 	return value as Control

@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Constructs and wires the persistent start/run Control hierarchy used by
-# FoundationMain; behavior and state transitions remain in their owners.
-
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 
@@ -14,8 +11,6 @@ static func build_start_screen(host: Variant) -> void:
 static func _build_redesigned_start_screen(host: Variant) -> void:
 	host._ensure_main_menu_background_built()
 	var shade := ColorRect.new()
-	# Keep the authored venue readable. The button plates supply their own contrast;
-	# the menu should not recolor the environment into a generic dark backdrop.
 	shade.color = Color("#05050c", 0.18)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,9 +107,6 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	action_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	host.main_menu_action_row.add_child(action_grid)
 
-	# A fixed three-column marquee grid keeps every action on the same visual
-	# rails. PLAY spans two columns, preserving its primary weight without
-	# scattering the secondary actions around the room art.
 	var primary_row := HBoxContainer.new()
 	primary_row.add_theme_constant_override("separation", 12)
 	primary_row.custom_minimum_size = Vector2(916, 106)
@@ -124,7 +116,6 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host.new_run_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	host._set_control_font_size(host.new_run_button, 28)
 	primary_row.add_child(host.new_run_button)
-	# Continue replaces Play in place; this alias keeps old callers compatible.
 	host.continue_button = host.new_run_button
 	host.daily_run_button = host._main_menu_button("DAILY CHALLENGE", "Start today's hidden-seed challenge", Callable(host, "_queue_player_start").bind(Callable(host, "start_daily_challenge_run").bind(true)))
 	host.daily_run_button.custom_minimum_size = Vector2(296, 106)
@@ -238,9 +229,6 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host._set_control_font_color(host.release_framing_label, VisualStyle.CYAN_2)
 	footer.add_child(host.release_framing_label)
 	host.release_version_label = host._label(host._release_version_text(), 10)
-	# Development trial identities include the commit suffix. Keep the footer
-	# wide enough to show the full player-visible version instead of clipping
-	# everything before the hash.
 	host.release_version_label.custom_minimum_size = Vector2(220, 18)
 	host.release_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	host.release_version_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -363,8 +351,6 @@ static func _switch_mobile_row(pair: Dictionary, enabled: bool) -> void:
 static func _set_mobile_minimum_width(host: Variant, control: Control, width: float) -> void:
 	if not is_equal_approx(control.custom_minimum_size.x, width):
 		control.custom_minimum_size.x = width
-	# Accessibility captures a base minimum once. Keep its width consistent with
-	# the active layout, retaining the original height instead of compounding it.
 	var key: String = host.ACCESSIBILITY_BASE_MIN_SIZE_META
 	if control.has_meta(key):
 		var base: Vector2 = control.get_meta(key)
@@ -416,8 +402,6 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 		var button := value as BaseButton
 		if button == null:
 			continue
-		# Recompute from the unchanged accessibility base, never from the snapped
-		# result. Integer scroll offsets must be able to reveal the full control.
 		host._apply_accessibility_minimum_size(button, host._accessibility_control_scale())
 		if enabled:
 			var height: float = ceilf(button.custom_minimum_size.y)
@@ -448,8 +432,6 @@ static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width
 		layout["active"] = enabled
 	var available_width := maxf(1.0, canvas_width - float(VisualStyle.SPACE_4 * 2))
 	if enabled:
-		# Reserve the scrollbar's themed width even before overflow appears. A
-		# bar appearing later must not widen a fixed child beyond its viewport.
 		available_width = maxf(1.0, available_width - ceil(scroll.get_v_scroll_bar().get_combined_minimum_size().x))
 	else:
 		host.portrait_hud_pointer_cancelled = false
@@ -462,8 +444,6 @@ static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width
 		configure_portrait_hud_button(button, enabled)
 	configure_portrait_hud_button(host.delivery_action_button, enabled)
 	_switch_mobile_row(layout["header"], enabled)
-	# Reparenting releases GUI focus. Preserve the eligible old HUD control,
-	# while leaving a different/new modal focus owner alone.
 	if restore_hud_focus and is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree() and previous_focus.focus_mode != Control.FOCUS_NONE:
 		var eligible := not (previous_focus is BaseButton and (previous_focus as BaseButton).disabled)
 		if eligible and host.get_viewport().gui_get_focus_owner() == null:
@@ -531,8 +511,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.top_inventory_button.tooltip_text = "Inspect current run items."
 	hud_row.add_child(host.top_inventory_button)
 	host.active_item_button = host._hud_nav_button("Use Item: Empty", Callable(host, "use_active_item_slot"))
-	# Reserve the action widths; variable HUD content must fit the remaining
-	# space instead of wrapping actions into the room's fixed play area.
 	host.active_item_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 5.0 + VisualStyle.SPACE_6, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	host.active_item_button.clip_text = true
 	host.active_item_button.expand_icon = true
@@ -552,8 +530,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.save_status_label.clip_text = true
 	host.save_status_label.custom_minimum_size = Vector2(VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x, VisualStyle.FLEXIBLE_SIZE)
 	hud_row.add_child(host.save_status_label)
-	# Timing and street choices remain persistent actions, disclosed from one
-	# touch/focus target rather than adding another row to the banner.
 	host.delivery_action_button = host._hud_nav_button("Package", Callable(host, "_show_delivery_actions_popup"))
 	host.delivery_action_button.custom_minimum_size.x = 84
 	host.delivery_action_button.visible = false
