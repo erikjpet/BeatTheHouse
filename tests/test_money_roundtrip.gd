@@ -7,7 +7,7 @@ const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const PINBALL := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const SEED := "CORE-MONEY"
 
-# Use the production host to commit sealed table actions while advancing presentation on the test clock.
+# Only the presentation clock is simulated.
 class TestHost extends MAIN:
 	var test_time := 100000
 	var test_game := ""

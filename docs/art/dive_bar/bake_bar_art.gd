@@ -1,5 +1,5 @@
 extends SceneTree
-# Rebuilds bar_fixtures.png with the Compatibility renderer. Pass an absolute PNG path after --.
+# Use Compatibility and pass an absolute PNG path after --.
 
 const Art := preload("res://docs/art/dive_bar/bar_art_source.gd")
 

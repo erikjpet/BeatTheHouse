@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Each alternative evaluates the same player-facing hand and control signals.
 const WAIT := "wait 12"
 const CLASSIFIED_ITEMS := [
 	"marked_cards", "foil_sleeve", "weighted_keyring", "xray_glasses", "tab_detector", "tarot_card",

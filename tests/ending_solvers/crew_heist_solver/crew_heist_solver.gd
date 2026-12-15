@@ -259,8 +259,7 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 		stage = Stage.PLAN
 		return _plan_command(view, archetype)
 	if archetype not in ["grand_casino", "grand_casino_cage"]:
-		# Meet contacts at the outlying stops while they're available. The
-		# Punchline's existing recruitment sequence starts during planning.
+		# The Punchline recruits during planning.
 		if camera_windows > 0 and archetype != "small_underground_casino":
 			var recruit := _visible_recruitment(view)
 			if not recruit.is_empty():
@@ -325,8 +324,7 @@ func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 	if view.get("spatial", {}).get("selected_object_id") != atm and _room_object_visible(view, atm):
 		return "click_object " + atm
 	reserve_checked_window = camera_windows
-	# Fund the trip before accepting the package. Repeat only after the HUD
-	# confirms the previous draw, and only for a fare we've actually seen.
+	# Wait for the HUD to confirm each fare draw.
 	expected_cash_after_draw = -1
 	var projected_cash := cash + CAMERA_MARKER_DRAW
 	if (camera_windows == 0 and projected_cash < reserve) or projected_cash < departure_reserve \

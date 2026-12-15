@@ -90,7 +90,7 @@ func _ending_stop_reason(view: Dictionary) -> String:
 	var screen: Dictionary = view.get("screen", {})
 	if _bar_recovery_view_blocked(view):
 		return ""
-	# Allow the opening policy to inspect the floor and follow The House Calls before checking the seat again.
+	# Inspect the floor before retrying the seat.
 	if screen.get("screen") in ["ENVIRONMENT", "RESULT"] \
 			and view.get("environment", {}).get("archetype_id") == "grand_casino":
 		barred_table_check = BarredTableCheck.FLOOR_SEEN

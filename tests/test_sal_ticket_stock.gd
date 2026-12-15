@@ -169,8 +169,7 @@ func check_run_cabinet(app) -> void:
 	if result.has("result"): GameModule.apply_result(run, result.result, run.create_rng())
 	check(run.bankroll == cash - int(slot.price) + 3 and Paper.Trade.winner_quote(run).gross == 0, "Run machine left a paid copy in the wallet")
 
-	# Only the purchased bay can accept a delivery. Cross real supply windows and
-	# check the persisted shelf after the loader has finished, then try the old sale.
+	# Only the purchased bay can restock.
 	machine = env.game_states.scratch_tickets
 	for row: Dictionary in machine.stock:
 		if row.get("bay", "") != "sunday": row.remaining = row.capacity
@@ -187,8 +186,7 @@ func check_run_cabinet(app) -> void:
 	game.resolve_with_context(game.BUY_ACTION, slot.price, run, env, run.create_rng("retry"), action.ui_state)
 	check(run.bankroll == old_cash and env.game_states.scratch_tickets.stock[9].remaining == 1, "Old sale consumed the next shipment")
 
-	# Vince can finish an in-flight purchase, then yields the last loose copy
-	# even with sealed merchandise still on display.
+	# Vince leaves the last loose copy.
 	machine = env.game_states.scratch_tickets
 	for row: Dictionary in machine.stock:
 		if not row.has("product"): row.remaining = 0

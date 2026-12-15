@@ -110,8 +110,7 @@ func _check_slot_weights(game) -> String:
 
 
 func _choose_bet(cash: int) -> int:
-	# First spend odd cash on an odd stake; then prefer the largest wager that
-	# does not leave a wallet smaller than the cabinet's minimum stake.
+	# Avoid leaving less than the minimum stake.
 	var stakes := [2, 5, 10, 15, 20]
 	if cash % 2 != 0 and cash >= 5:
 		return 3 if cash >= 15 else 1

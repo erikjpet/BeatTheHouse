@@ -1,6 +1,6 @@
 extends "res://tests/ending_solvers/ending_solver/visible_input.gd"
 
-# Pass only rendered observations to the solver policy.
+# Use only visible observations.
 const GAME_FIELDS := [
 	"game_id", "display_name", "phase", "selected_stake", "stake_min", "stake_max",
 	"has_recent_outcome", "outcome_message", "round_complete", "active_hand_index",

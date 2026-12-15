@@ -758,8 +758,7 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 		else:
 			var holds := offset in [Vector2(0.05, 0.08), Vector2(0.11, 0)]
 			check(test_m.held == 0 and (not test_m.lift_slips) == holds, "A centered catch holds more reliably than a grazing pickup: " + str(offset))
-	# Stop after a brisk move with the trolley directly over a prize. The
-	# suspended head overshoots it, but catches a prize placed at contact.
+	# The suspended head overshoots the stopped trolley.
 	var swinging := env.duplicate(true)
 	var machine: Dictionary = swinging.game_states.claw_machine
 	machine.stock = [prize.duplicate()]

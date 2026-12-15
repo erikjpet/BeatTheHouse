@@ -874,8 +874,7 @@ func _check_roadside_map_scout(app) -> String:
 			var departure: Array = streets.segments[outbound.front()][2].front()
 			if entrance.distance_to(Vector2(arrival[0], arrival[1])) > 0.01 or entrance.distance_to(Vector2(departure[0], departure[1])) > 0.01:
 				return "The %s route misses the gas station entrance." % mode
-	# The bar and Punchline swap leases. Both have a direct public-road trip
-	# from the alley, with only the two frontage approaches on foot.
+	# The bar and Punchline swap leases.
 	for stop in ["bar", "small_underground_casino"]:
 		var bus: Array = city.survey.route("back_alley", stop, "bus")
 		var direct: Array = city.survey.route("back_alley", stop, "taxi")

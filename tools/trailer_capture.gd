@@ -1,11 +1,6 @@
 extends SceneTree
 
-# Deterministic Movie Maker driver for the 0.5 gameplay trailer.
-# Run one segment at a time so failed or outdated shots can be replaced without
-# re-rendering the whole trailer:
-#   godot --path . --resolution 1536x864 --fixed-fps 60 \
-#     --write-movie .tmp/trailer/raw/slot.avi \
-#     --script res://tools/trailer_capture.gd -- --segment=game_slot
+# Capture one --segment at 1536×864 and 60 fps.
 
 const MainScene := preload("res://scenes/main.tscn")
 const CAPTURE_SEED := "BEAT-THE-HOUSE-TRAILER-05"

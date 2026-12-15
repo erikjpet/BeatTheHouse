@@ -1,6 +1,4 @@
 extends "res://scripts/ui/bar_interior_art.gd"
-# Source geometry for the Bar atlas.
-
 
 func draw_backdrop() -> void:
 	rect(-325,0,1935,720,"11172b")

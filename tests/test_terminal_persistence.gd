@@ -68,8 +68,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 	home.add_gold(60)
 	if not home.purchase_housing_upgrade().get("ok", false) or home.grant_container("backpack").is_empty():
 		return "Could not set up Home and carry space for the collection luck test."
-	# Card +1, two distinct rolled Keychains +3 and +1, Foot +1,
-	# resonant Golden Token +4, resonant Watch +1. Leave a third Keychain stored.
+	# The third Keychain stays in storage.
 	var packed_keychains: Array[String] = []
 	var resolver := CollectionItemResolver.new()
 	for spec: Array in [[1000, 0.0, 0.0], [1008, 1.0, 0.0], [1008, 0.0, 0.0],
