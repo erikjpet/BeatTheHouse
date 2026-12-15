@@ -676,6 +676,16 @@ func _slot_cross_game_item_effects(run_state: RunState, machine: Dictionary, is_
 		return {}
 	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
 	var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal")
+	# The batch returns zero for an absent modifier. An unmodified reel uses
+	# its full weight, while Feature Magnet supplies a replacement percentage.
+	var reel_weight := int(effects["slot_reel_win_weight_percent"])
+	if reel_weight == 0:
+		reel_weight = 100
+	# Only the sleeves' Slot-family bonus applies to reels. The general
+	# win-chance total also includes modifiers for other kinds of game.
+	var family_bonus := run_state.item_effect_total("win_chance", get_family(), "legal") \
+			- run_state.item_effect_total("win_chance", "", "legal")
+	effects["slot_reel_win_weight_percent"] = reel_weight + family_bonus
 	var contextual := run_state.item_effect_totals(SLOT_CONTEXTUAL_ITEM_EFFECT_KEYS, get_family(), "cheat" if is_cheat else "legal")
 	for key_value in contextual.keys():
 		effects[key_value] = contextual[key_value]

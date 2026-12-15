@@ -41,6 +41,9 @@ func _play_run(app) -> String:
 	app.back_to_environment()
 	if run.current_world_node_id() != ROOM or not app.enter_game("slot"):
 		return "The bot arrived without access to the generated Slot cabinet."
+	var weight_failure := _check_slot_weights(app.current_game)
+	if not weight_failure.is_empty():
+		return weight_failure
 
 	var rounds := 0
 	for round_index in range(ROUND_LIMIT):
@@ -70,6 +73,39 @@ func _play_run(app) -> String:
 	if rounds < 2 or not run.is_terminal() or run.run_failure_reason != RunState.FAILURE_BANKROLL_ZERO \
 			or run.run_status != RunState.RUN_STATUS_FAILED or run.bankroll != 0:
 		return "The bot did not reach the natural broke ending: %d rounds, %s, %s, $%d." % [rounds, run.run_status, run.run_failure_reason, run.bankroll]
+	return ""
+
+
+func _check_slot_weights(game) -> String:
+	var carried := RunState.new()
+	# Generic luck items should never act as reel modifiers.
+	carried.add_item("creased_luck_card")
+	for family_id in ["pinball", "buffalo"]:
+		var machine := {"type_id": family_id, "format_id": "line_5x3", "math_variant_id": "standard"}
+		var family = game.resolver._family_hook(family_id)
+		var base: Array = family.outcome_table(machine, game.definition, false)
+		var ordinary: Dictionary = game._slot_cross_game_item_effects(carried, machine, false)
+		if base.is_empty() or game.resolver._slot_item_adjusted_outcome_table(machine, family, game.definition, false, ordinary) != base:
+			return "%s did not use its authored reel weights without Slot gear." % family_id
+		for sleeve in ["foil_sleeve", "mags_lined_sleeve"]:
+			carried.add_item(sleeve)
+			var effects: Dictionary = game._slot_cross_game_item_effects(carried, machine, false)
+			var paid: Array = game.resolver._slot_item_adjusted_outcome_table(machine, family, game.definition, false, effects)
+			var percent := 106 if sleeve == "foil_sleeve" else 107
+			for index in base.size():
+				var weight := int(base[index].weight)
+				if base[index].classification in ["ldw", "true_win"]:
+					weight = roundi(weight * percent / 100.0)
+				if int(paid[index].weight) != weight:
+					return "%s applied the wrong %s weight with %s." % [family_id, base[index].id, sleeve]
+			if game.resolver._slot_item_adjusted_outcome_table(machine, family, game.definition, true, effects) != family.outcome_table(machine, game.definition, true):
+				return "A sleeve changed the free-spin table."
+			carried.remove_item(sleeve)
+	carried.add_item("feature_magnet")
+	carried.add_item("foil_sleeve")
+	var combined: Dictionary = game._slot_cross_game_item_effects(carried, {}, false)
+	if combined.slot_reel_win_weight_percent != 41 or combined.slot_feature_weight_bonus_percent != 125:
+		return "Foil Sleeve displaced the Feature Magnet trade-off."
 	return ""
 
 
