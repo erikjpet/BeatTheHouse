@@ -5210,7 +5210,7 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 		if not event_module.can_trigger(run_state, environment, context):
 			continue
 		if event_id == "crew_favor_delivery":
-			if run_state.enqueue_triggered_event(event_id, source, _event_context_with_environment(context, environment), _triggered_entry_overrides(event_definition)):
+			if run_state.enqueue_triggered_event(event_id, source, context, _triggered_entry_overrides(event_definition), environment):
 				enqueued = true
 				break
 			continue
@@ -5223,7 +5223,7 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 					continue
 				if travel_chance < 100 and cadence_rng.randi_range(1, 100) > travel_chance:
 					continue
-			if run_state.enqueue_triggered_event(event_id, source, _event_context_with_environment(context, environment), _triggered_entry_overrides(event_definition)):
+			if run_state.enqueue_triggered_event(event_id, source, context, _triggered_entry_overrides(event_definition), environment):
 				run_state.event_cadence_note_event_enqueued(event_id, not run_state.event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition))
 				enqueued = true
 				break
@@ -5242,7 +5242,7 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 			var picked := _weighted_triggered_event_pick(rolled, cadence_rng)
 			var picked_id := str(picked.get("id", ""))
 			var picked_event: Dictionary = picked.get("event", {}) if typeof(picked.get("event", {})) == TYPE_DICTIONARY else {}
-			if run_state.enqueue_triggered_event(picked_id, source, _event_context_with_environment(context, environment), _triggered_entry_overrides(picked_event)):
+			if run_state.enqueue_triggered_event(picked_id, source, context, _triggered_entry_overrides(picked_event), environment):
 				run_state.event_cadence_note_event_enqueued(picked_id, not run_state.event_cadence_event_bypasses_budget(picked_id, "random", source, picked_event))
 				enqueued = true
 	if debug_enabled:
@@ -5322,14 +5322,15 @@ func _enqueue_heat_threshold_talk_events(source: String) -> bool:
 		if bool(run_state.narrative_flags.get(seen_flag, false)):
 			continue
 		var event_id := str(event_definition.get("id", ""))
-		var context := _event_context_with_environment({
+		var context := {
 			"trigger": "heat_threshold",
 			"type": "heat_threshold",
 			"source": source,
 			"threshold": threshold,
 			"previous_suspicion": previous_level,
 			"current_suspicion": current_level,
-		}, run_state.current_environment)
+			"environment_snapshot": RunState.environment_context_snapshot(run_state.current_environment),
+		}
 		var event_module := _cached_triggered_event_module(event_definition)
 		if event_module == null:
 			continue
@@ -5390,9 +5391,8 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var patron: Dictionary = patrons[patron_index] if typeof(patrons[patron_index]) == TYPE_DICTIONARY else {}
 		if patron.is_empty():
 			continue
-		context = _event_context_with_environment(context, run_state.current_environment)
 		var overrides := _triggered_entry_overrides(event_definition, _talk_speaker_from_patron(patron, patron_index, event_definition))
-		if run_state.enqueue_triggered_event(str(event_definition.get("id", "")), "table_approach", context, overrides):
+		if run_state.enqueue_triggered_event(str(event_definition.get("id", "")), "table_approach", context, overrides, run_state.current_environment):
 			enqueued = true
 			break
 	run_state.save_event_cadence_rng(cadence_rng)
@@ -5518,12 +5518,6 @@ func _weighted_triggered_event_pick(candidates: Array, rng: RngStream) -> Dictio
 		if roll <= cursor:
 			return candidate
 	return (candidates[candidates.size() - 1] as Dictionary).duplicate(true)
-
-
-func _event_context_with_environment(context: Dictionary, environment: Dictionary) -> Dictionary:
-	var queued_context := context.duplicate(true)
-	queued_context["environment_snapshot"] = RunState.environment_context_snapshot(environment)
-	return queued_context
 
 
 func _event_environment_for_context(context: Dictionary, copy_snapshot: bool = true) -> Dictionary:

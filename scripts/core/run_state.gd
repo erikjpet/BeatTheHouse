@@ -13808,7 +13808,7 @@ func set_story_flag(flag_id: String, value: Variant = true) -> void:
 	narrative_flags[clean_id] = value
 
 
-func enqueue_triggered_event(event_id: String, source: String = "", context: Dictionary = {}, entry_overrides: Dictionary = {}) -> bool:
+func enqueue_triggered_event(event_id: String, source: String = "", context: Dictionary = {}, entry_overrides: Dictionary = {}, event_environment: Variant = null) -> bool:
 	var normalized_id := event_id.strip_edges()
 	if normalized_id == "crew_favor_delivery" and not crew_package_solicitation_available(): return false
 	if normalized_id.is_empty():
@@ -13841,7 +13841,11 @@ func enqueue_triggered_event(event_id: String, source: String = "", context: Dic
 		entry[str(key)] = entry_overrides[key]
 	if normalized_id == "crew_favor_delivery":
 		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	pending_triggered_events.append(_normalize_triggered_event_entry(entry))
+	var queued := _normalize_triggered_event_entry(entry)
+	# Snapshot the room once, after admission.
+	if event_environment is Dictionary:
+		queued["context"]["environment_snapshot"] = environment_context_snapshot(event_environment)
+	pending_triggered_events.append(queued)
 	return true
 
 

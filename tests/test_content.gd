@@ -70,6 +70,15 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 	context["environment_snapshot"]["id"] = "changed"
 	if run.pending_talk_event("snapshot_owner").get("context", {}).get("environment_snapshot", {}).get("id") != "underground":
 		failures.append("Mutating the enqueue input changed the saved talk environment snapshot.")
+	var room := {"id": "underground", "actor": {"seat": 4}, "game_states": {"blackjack": {}}}
+	var source := {"roll": 10}
+	if not run.enqueue_triggered_event("patron", "table_approach", source, {"presentation": "talk"}, room):
+		failures.append("Could not enqueue a table approach.")
+		return
+	room.actor.seat = 2
+	var saved: Dictionary = run.pending_talk_event("patron").get("context", {}).get("environment_snapshot", {})
+	if source.has("environment_snapshot") or saved.has("game_states") or saved.get("actor", {}).get("seat") != 4:
+		failures.append("The table approach must own a filtered copy of the original room.")
 
 
 func _check_talk_dock_refresh_preserves_owned_content(failures: Array[String]) -> void:
