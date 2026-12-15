@@ -35,7 +35,7 @@ func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String
 	var settings := UserSettings.new()
 	settings.from_dict({"resolution": {"width": 1280, "height": 720}})
 	var jar := library.item("pickled_olive_jar")
-	var flask := library.item("flask_of_courage")
+	var flask_art := "res://assets/art/items/flask_of_courage.png"
 	var slips := library.item("numbers_slips")
 	var pile := library.item("pile_of_pull_tabs")
 	var key: Variant = Prizes.key_for("pickled_olive_jar")
@@ -44,7 +44,7 @@ func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String
 	root.add_child(menu)
 	menu.setup(settings)
 	menu.open()
-	if menu.alternate_item_icons.button_pressed or ItemIconArt.path(jar.asset_path, jar.id) != flask.asset_path:
+	if menu.alternate_item_icons.button_pressed or ItemIconArt.path(jar.asset_path, jar.id) != flask_art:
 		failures.append("Existing profiles must open with main's original icons.")
 	menu.alternate_item_icons.button_pressed = true
 	menu.discard_draft()
@@ -57,7 +57,7 @@ func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String
 	restored.load()
 	var art := ItemIconArt.ALTERNATE_DIR
 	if not restored.alternate_item_icons or ItemIconArt.path(jar.asset_path, jar.id) != art + "pickled_olive_jar.png" \
-			or ItemIconArt.path(flask.asset_path, flask.id) != art + "flask_of_courage.png" \
+			or ItemIconArt.path(flask_art) != art + "flask_of_courage.png" \
 			or ItemIconArt.path(slips.asset_path, slips.id) != art + "numbers_slips.png" \
 			or ItemIconArt.path(pile.asset_path, pile.id) != art + "pile_of_pull_tabs.png" \
 			or ItemIconArt.path(pile.asset_path) != pile.asset_path:
@@ -72,7 +72,7 @@ func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String
 	menu.apply_draft()
 	restored.load()
 	if restored.alternate_item_icons or Prizes.entry(key).texture != original_prize.texture \
-			or ItemIconArt.path(jar.asset_path, jar.id) != flask.asset_path:
+			or ItemIconArt.path(jar.asset_path, jar.id) != flask_art:
 		failures.append("Switching icons off must immediately restore the original images.")
 	menu.free()
 
