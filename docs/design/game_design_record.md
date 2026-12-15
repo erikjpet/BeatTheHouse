@@ -97,7 +97,7 @@ The archived artist package contains 20 individual briefs. The branch that creat
 | Grand Main, High-Limit, Back Room, Cage | Keep the Main Floor’s fixed machines and delegation carts including their cleared lane. High-Limit needs table positions for its five games. The Back Room needs clear interrogation and duel staging. Leave the Cage gift case, ATM, card review and return door readable in the same room. |
 | Private Motel Room, Apartment, House | Ground furniture, keep storage and ticket surfaces usable, and make the House exit identifiable while a close-up is open. |
 
-The current TODO records 16 awaiting review without naming them individually. The accessible Luke reference is one Dive Bar example plus a reusable template. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
+The current TODO records 16 awaiting review without naming them individually. The November room briefs target 900 × 430 backgrounds. The December Bar handoff uses 1800 × 860 and a separate counter. Luke’s 1935 × 720 layered Dive Bar example accompanies a reusable template. Artists should use the dimensions and layer contract attached to their assigned handoff. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
 
 ## Decisions still open
 
