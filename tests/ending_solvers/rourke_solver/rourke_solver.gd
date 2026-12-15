@@ -22,6 +22,7 @@ var played_showdown := false
 var duel_hands_seen: Dictionary = {}
 var duel_double_attempted := 0
 var duel_peeked := 0
+var duel_edge_answers := 0
 
 
 func observe() -> Dictionary:
@@ -65,6 +66,7 @@ func _ending_command(view: Dictionary) -> String:
 	var alternate := progression.decide_rourke(view)
 	if not alternate.is_empty():
 		return alternate
+	view["duel_edge_answers"] = duel_edge_answers
 	var duel := DuelPolicy.decide(view, active_policy)
 	if not duel.is_empty():
 		return duel
@@ -74,6 +76,8 @@ func _ending_command(view: Dictionary) -> String:
 
 func _record_ending_input(command: String, view: Dictionary) -> void:
 	progression.record_input(command, view)
+	if command == "click_choice take_the_edge":
+		duel_edge_answers += 1
 	var game: Dictionary = view.get("game", {})
 	if bool(game.get("boss_duel_active", false)):
 		var hand := int(game.get("boss_hand_number", 0))

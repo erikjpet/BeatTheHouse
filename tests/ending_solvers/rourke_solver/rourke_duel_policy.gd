@@ -6,7 +6,8 @@ const CLASSIFIED_ITEMS := [
 	"marked_cards", "foil_sleeve", "weighted_keyring", "xray_glasses", "tab_detector", "tarot_card",
 ]
 const WARNING_CHOICES := {
-	"eye_in_the_sky": "press_anyway",
+	"eye_in_the_sky": "change_table",
+	"pit_boss_sweep": "lay_low",
 	"blackjack_counter_probe": "play_dumb",
 	"floor_staff_heat_warning": "talk_back",
 	"pit_boss_heat_warning": "walk_now",
@@ -21,6 +22,7 @@ const INCIDENTAL_CHOICES := {
 	"lights_out": "freeze",
 	"lights_out_return": "stand_still",
 	"whale_sighting": "fade",
+	"comped_suite_offer": "decline",
 	"lay_low_booth": "keep_moving",
 	"door_bribe": "walk_past",
 	"lucky_streak_temptation": "pocket",
@@ -47,9 +49,9 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
 			return _confirm_wager(clickable)
-		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat)
+		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
 	if bool(talk.get("visible", false)) and bool(talk.get("expanded", false)):
-		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat)
+		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
 	if not blackjack or not (grand or duel):
 		return ""
 	var actions: Array = clickable.get("game_surface_actions", [])
@@ -101,7 +103,7 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 	return _choose_hand(game, policy, hit, stand, double, peek)
 
 
-static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int) -> String:
+static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
@@ -111,9 +113,11 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if surface.has("body_complete") and not bool(surface["body_complete"]):
 		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
-		for choice in ["enter_back_room", "face_rourke", "take_the_edge"]:
+		for choice in ["enter_back_room", "face_rourke"]:
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
+		if _enabled_choice(choices, "take_the_edge"):
+			return "click_choice " + _interrogation_answer(choices, edge_answers)
 		if _enabled_choice(choices, "keep_everything"):
 			for item_id in CLASSIFIED_ITEMS:
 				for prefix in ["hand_to_crew__", "trash_item__"]:
@@ -129,6 +133,37 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if route_context and not warning.is_empty() and _enabled_choice(choices, warning):
 		return "click_choice %s" % warning
 	return ""
+
+
+static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
+	var scores := {}
+	for choice: Dictionary in choices:
+		if not bool(choice.get("enabled", false)):
+			continue
+		var text := str(choice.get("text", ""))
+		var close := text.rfind(" leverage)")
+		if close > 0:
+			var start := text.rfind("(", close)
+			var signed := text.substr(start + 1, close - start - 1)
+			if signed.is_valid_int():
+				scores[choice.get("id")] = int(signed)
+		elif text.contains("no leverage"):
+			scores[choice.get("id")] = 0
+	if not scores.has("take_the_edge"):
+		return "take_the_edge"
+	var edge := int(scores["take_the_edge"])
+	var clean := int(scores.get("hold_steady", 0))
+	var social := int(scores.get("talk_down", -99))
+	var safer := "hold_steady" if clean >= social else "talk_down"
+	var safer_score := maxi(clean, social)
+	if not scores.has(safer):
+		return "take_the_edge"
+	# A strong clean answer keeps the record clean. Once a watched answer
+	# has invited tells, another edge must justify the extra aggression.
+	if (edge_answers == 0 and clean > 0 and safer_score >= edge - 3) \
+			or (edge_answers > 0 and safer_score >= edge - 12):
+		return safer
+	return "take_the_edge"
 
 
 static func _enabled_choice(choices: Array, expected_id: String) -> bool:
