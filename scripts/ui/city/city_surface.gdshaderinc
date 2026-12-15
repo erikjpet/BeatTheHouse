@@ -1,7 +1,13 @@
 uniform sampler2D facade : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
-uniform sampler2D facade_b : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
-uniform sampler2D facade_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
-uniform sampler2D facade_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2DArray facade_layers_0 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_1 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_3 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_4 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_5 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_6 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_7 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray facade_layers_8 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float city_night_mix;
 uniform float venue_contrast = 1.0;
 #ifdef CITY_CUTAWAY
@@ -29,6 +35,29 @@ uniform vec4 harbor : source_color = vec4(0.23, 0.72, 0.98, 1.0);
 uniform vec4 ice : source_color = vec4(0.24, 0.88, 1.0, 1.0);
 uniform vec4 orchid : source_color = vec4(0.96, 0.42, 0.93, 1.0);
 
+vec3 sample_facade(vec2 uv, vec2 dx, vec2 dy, float tag) {
+	if (!surface_tags) {
+		return textureGrad(facade, uv, dx, dy).rgb;
+	}
+	if (tag < -0.5) {
+		return vec3(1.0);
+	}
+	int index = int(tag + 0.5);
+	vec3 tile = vec3(uv, float(index % 16));
+	switch (index / 16) {
+		case 0: return textureGrad(facade_layers_0, tile, dx, dy).rgb;
+		case 1: return textureGrad(facade_layers_1, tile, dx, dy).rgb;
+		case 2: return textureGrad(facade_layers_2, tile, dx, dy).rgb;
+		case 3: return textureGrad(facade_layers_3, tile, dx, dy).rgb;
+		case 4: return textureGrad(facade_layers_4, tile, dx, dy).rgb;
+		case 5: return textureGrad(facade_layers_5, tile, dx, dy).rgb;
+		case 6: return textureGrad(facade_layers_6, tile, dx, dy).rgb;
+		case 7: return textureGrad(facade_layers_7, tile, dx, dy).rgb;
+		case 8: return textureGrad(facade_layers_8, tile, dx, dy).rgb;
+	}
+	return vec3(1.0);
+}
+
 void fragment() {
 	// UV2 selects the original surface within one draw. Derivatives are taken
 	// before branching so adjacent faces retain their original mip selection.
@@ -44,18 +73,7 @@ void fragment() {
 	#endif
 #endif
 	vec2 tag = surface_tags ? UV2 : vec2(0.0);
-	vec3 texel;
-	if (tag.x < -0.5) {
-		texel = vec3(1.0);
-	} else if (tag.x < 0.5) {
-		texel = textureGrad(facade, UV, dx, dy).rgb;
-	} else if (tag.x < 1.5) {
-		texel = textureGrad(facade_b, UV, dx, dy).rgb;
-	} else if (tag.x < 2.5) {
-		texel = textureGrad(facade_c, UV, dx, dy).rgb;
-	} else {
-		texel = textureGrad(facade_d, UV, dx, dy).rgb;
-	}
+	vec3 texel = sample_facade(UV, dx, dy, tag.x);
 	bool glass = window_glass || tag.y > 1.5;
 	vec3 ink = texel * COLOR.rgb * venue_contrast;
 	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);

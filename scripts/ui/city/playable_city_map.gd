@@ -104,6 +104,8 @@ var city_surface := CanvasTexture.new()
 var silhouette_view := SubViewport.new()
 var silhouette_camera := Camera3D.new()
 var silhouette := TextureRect.new()
+var silhouette_material := StandardMaterial3D.new()
+var silhouette_parts := {}
 var camera := Camera3D.new()
 var key_light := DirectionalLight3D.new()
 var night_mix := -1.0
@@ -116,6 +118,7 @@ var _city_ready := false
 var _first_city_draw_frame := -1
 var _pending_city_meshes: Array[Node] = []
 var _next_city_mesh := 0
+var _next_facade_array := 0
 var center := Vector3(600,15,400)
 var span := 460.0
 var tilt := DEFAULT_TILT
@@ -191,14 +194,17 @@ func _ready() -> void:
 	camera.far = 2500
 	city_view.add_child(camera)
 	camera.current = true
-	silhouette_view.world_3d = city_view.world_3d
+	# The mask needs only the selected meshes. Its camera can avoid traversing
+	# the lit city a second time, and its shader only writes opaque coverage.
+	silhouette_view.world_3d = World3D.new()
+	silhouette_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	silhouette_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	silhouette_view.transparent_bg = true
 	silhouette_view.handle_input_locally = false
 	silhouette_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	# The city samples this cropped viewport as well as outlining it in 2D.
 	# Render the child mask before the city uses it.
 	city_view.add_child(silhouette_view)
-	silhouette_camera.cull_mask = Buildings.SELECTION_LAYER
 	silhouette_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	silhouette_camera.near = camera.near
 	silhouette_view.add_child(silhouette_camera)
@@ -282,6 +288,8 @@ func _process(delta: float) -> void:
 			_advance_camera(delta)
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
+		if silhouette.visible:
+			_update_silhouette_poses()
 		queue_redraw()
 
 
@@ -303,6 +311,17 @@ func _advance_city_installation() -> void:
 		metric.add_child(city)
 		_pending_city_meshes = city.find_children("*", "MeshInstance3D", true, false)
 		return
+	if city.has_meta("city_facade_images"):
+		var banks: Array = city.get_meta("city_facade_images")
+		if _next_facade_array < banks.size():
+			var material: ShaderMaterial = city.get_meta("city_facade_material")
+			var layers := Texture2DArray.new()
+			if layers.create_from_images(banks[_next_facade_array]) == OK:
+				material.set_shader_parameter("facade_layers_%d" % _next_facade_array, layers)
+			_next_facade_array += 1
+			return
+		city.remove_meta("city_facade_images")
+		city.remove_meta("city_facade_material")
 	if _next_city_mesh < _pending_city_meshes.size():
 		var deadline := Time.get_ticks_usec() + SCENE_REGISTRATION_BUDGET_USEC
 		while _next_city_mesh < _pending_city_meshes.size():
@@ -823,6 +842,7 @@ func _sync_silhouette() -> void:
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
+	_sync_silhouette_parts()
 	var view := Vector2(city_view.size)
 	var projected := _selected_building_rect().grow(4.0)
 	var start := projected.position.floor().clamp(Vector2.ZERO, view)
@@ -832,15 +852,17 @@ func _sync_silhouette() -> void:
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
-	# Keep a little spare space so each pixel of camera movement doesn't
-	# allocate a new render target. The projection still maps pixels 1:1.
-	var mask_size := ((covered / MASK_SIZE_STEP).ceil() * MASK_SIZE_STEP).min(view)
+	# Retain the largest allocation while browsing so orbiting and zooming do
+	# not rebuild the framebuffer. Its camera still maps pixels at 1:1.
+	var needed := (covered / MASK_SIZE_STEP).ceil() * MASK_SIZE_STEP
+	var mask_size := needed.max(Vector2(silhouette_view.size)).min(view)
 	var region := Rect2(start.min(view - mask_size), mask_size)
 	var offset := region.get_center() - view * 0.5
 	var units_per_pixel := camera.size / view.y
 	var axes := camera.transform.basis
 	buildings.set_cutaway_rect(region)
-	silhouette_view.size = Vector2i(region.size)
+	if silhouette_view.size != Vector2i(region.size):
+		silhouette_view.size = Vector2i(region.size)
 	silhouette_camera.transform = camera.transform.translated(
 		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)
 	silhouette_camera.size = region.size.y * units_per_pixel
@@ -849,6 +871,31 @@ func _sync_silhouette() -> void:
 	silhouette.position = region.position * ui_scale
 	silhouette.size = region.size * ui_scale
 	silhouette.show()
+
+
+func _sync_silhouette_parts() -> void:
+	var source: Array = buildings.venue_meshes.get(survey.venue(last_selection), [])
+	for part: MeshInstance3D in silhouette_parts.keys():
+		if not source.has(part):
+			silhouette_parts[part].hide()
+			silhouette_parts[part].queue_free()
+			silhouette_parts.erase(part)
+	for part: MeshInstance3D in source:
+		if silhouette_parts.has(part):
+			continue
+		var projection := MeshInstance3D.new()
+		projection.mesh = part.mesh
+		projection.material_override = silhouette_material
+		silhouette_view.add_child(projection)
+		silhouette_parts[part] = projection
+	_update_silhouette_poses()
+
+
+func _update_silhouette_poses() -> void:
+	for part: MeshInstance3D in silhouette_parts:
+		var projection: MeshInstance3D = silhouette_parts[part]
+		if projection.transform != part.global_transform:
+			projection.transform = part.global_transform
 
 
 func _on_city_resize() -> void:

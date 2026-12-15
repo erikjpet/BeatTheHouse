@@ -6,6 +6,8 @@
 
 - [x] Reduce city rendering and travel preparation work while preserving geometry, lighting, antialiasing, and the map effects.
 
+- [ ] Reduce remaining Web city frame times under CPU stress while retaining full-quality rendering and travel effects.
+
 - [ ] Qualify city map frame pacing on a physical integrated-GPU machine. Check sustained 30 fps in Web and compare against the 60 fps desktop budget. The 4× Chromium CPU stress run still misses 30 fps.
 
 - [x] Restrict the city cutaway to the visible silhouette of the selected venue.

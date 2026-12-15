@@ -304,6 +304,7 @@ var selected_info_badge_hover_local_position := Vector2.ZERO
 var reduce_motion := false
 var small_screen_mode := false
 var scene_idle_animation_redraw_accumulator := 0.0
+var opaque_cover_active := false
 var scene_idle_animation_redraw_count := 0
 var last_touch_press_msec: int = -100000
 var last_touch_press_position: Vector2 = Vector2(-100000.0, -100000.0)
@@ -4032,10 +4033,21 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
+func set_opaque_cover_active(value: bool) -> void:
+	if value == opaque_cover_active:
+		return
+	opaque_cover_active = value
+	queue_redraw()
+
+
 # Selects the active venue drawing routine.
 func _draw() -> void:
 	selected_info_badge_hit_entries = []
 	draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+	# Keep the scheduled heartbeat and all animation clocks. The opaque trip
+	# presentation makes the room's sprite commands invisible until arrival.
+	if opaque_cover_active:
+		return
 	_scale_canvas()
 	_bg()
 	if use_external_background and background_texture != null:

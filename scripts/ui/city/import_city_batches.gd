@@ -4,7 +4,8 @@ extends EditorScenePostImport
 const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const MeshBatch := preload("res://scripts/ui/city/city_mesh_batch.gd")
 const SurfaceTiles := preload("res://scripts/ui/city/city_surface_tiles.gd")
-const STREET_SECTOR := 72.0
+const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
+const STREET_SECTOR := 88.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
 
@@ -42,18 +43,26 @@ func _post_import(scene: Node) -> Object:
 	SurfaceTiles.split(scene)
 	var models := scene.find_children("*", "MeshInstance3D", true, false)
 	var playable_bounds := _playable_footprint(models)
+	var animated := _animated_nodes(scene)
+	for item: MeshInstance3D in models:
+		if not item.mesh:
+			continue
+		for surface in item.mesh.get_surface_count():
+			var source := item.mesh.surface_get_material(surface) as BaseMaterial3D
+			if source and not prepared_materials.has(source):
+				prepare_material(source, textures)
+				prepared_materials[source] = true
+
+	batcher.prepare(textures.values())
+	scene.set_meta("city_facade_images", batcher.facade_images)
+	scene.set_meta("city_facade_material", batcher.paint)
 	for item: MeshInstance3D in models:
 		if not item.mesh:
 			continue
 		if not prepared_meshes.has(item.mesh):
-			for surface in item.mesh.get_surface_count():
-				var source := item.mesh.surface_get_material(surface) as BaseMaterial3D
-				if source and not prepared_materials.has(source):
-					prepare_material(source, textures)
-					prepared_materials[source] = true
 			prepared_meshes[item.mesh] = batcher.combine(item.mesh) if item.mesh is ArrayMesh else item.mesh
 		var extras: Dictionary = item.get_meta("extras", {})
-		if not extras.has("ward_chunk") and _is_street_scenery(item):
+		if not extras.has("ward_chunk") and _is_street_scenery(item, animated):
 			var cell := _sector_cell(_model_center(item), STREET_SECTOR)
 			_add_to_group(street_sectors, [item.get_parent(), cell], item)
 
@@ -152,17 +161,36 @@ func _build_ward_instances(scene: Node, groups: Dictionary) -> void:
 		batch.custom_aabb = bounds.grow(0.01)
 
 
-# Ward templates and the numbered towers and wharves are stationary even
-# when neighbouring signs or rooftop effects have animation tracks.
-func _is_street_scenery(item: MeshInstance3D) -> bool:
+func _animated_nodes(scene: Node) -> Dictionary:
+	var nodes := {}
+	for player: AnimationPlayer in scene.find_children("*", "AnimationPlayer", true, false):
+		var root := player.get_node_or_null(player.root_node)
+		if root == null:
+			continue
+		for clip in player.get_animation_list():
+			var animation := player.get_animation(clip)
+			for i in animation.get_track_count():
+				var path := animation.track_get_path(i).get_concatenated_names()
+				var target := root if path.is_empty() else root.get_node_or_null(NodePath(path))
+				if target != null:
+					nodes[target] = true
+	return nodes
+
+
+func _is_street_scenery(item: MeshInstance3D, animated: Dictionary) -> bool:
 	if not item.mesh is ArrayMesh or item.has_meta("city_static_batch"):
 		return false
 	var title := String(item.name)
-	if title.begins_with("Street walls ") or title.begins_with("Commercial frontage "):
-		return true
-	if title.begins_with("Ward "):
-		return title.rsplit(" ", false, 1)[-1].is_valid_int()
-	return (title.begins_with("Tower ") or title.begins_with("Wharf ")) and title.get_slice(" ", 1).is_valid_int()
+	if title.begins_with("Lease ") or Buildings.FIXED_VENUES.has(title):
+		return false
+	var ancestor: Node = item
+	while ancestor != null:
+		if animated.has(ancestor):
+			return false
+		ancestor = ancestor.get_parent()
+	# Wide infrastructure already has its own visibility bounds and views.
+	var extent := (item.transform * item.get_aabb()).size
+	return maxf(extent.x, extent.z) <= STREET_SECTOR
 
 
 func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> void:
