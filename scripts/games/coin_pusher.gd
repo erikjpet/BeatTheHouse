@@ -629,7 +629,7 @@ func _rail_x_from_board_position(machine: Dictionary, board_position: Vector2) -
 	var rail: Dictionary = apparatus.get("rail", {}) if typeof(apparatus.get("rail", {})) == TYPE_DICTIONARY else {}
 	var rail_min := int(rail.get("x_min", 8000))
 	var rail_max := int(rail.get("x_max", 92000))
-	var layout: Dictionary = _coin_pusher_renderer().debug_entry_hardware_layout_for_test({"coin_pusher_geometry": geometry, "coin_pusher_apparatus": apparatus, "coin_pusher_carriage_x": int(_simulation(machine).get("carriage_x", (rail_min + rail_max) / 2))})
+	var layout: Dictionary = _coin_pusher_renderer().project_entry_hardware_layout({"coin_pusher_geometry": geometry, "coin_pusher_apparatus": apparatus, "coin_pusher_carriage_x": int(_simulation(machine).get("carriage_x", (rail_min + rail_max) / 2))})
 	var drag_rect: Rect2 = layout.get("drag_rect", V3_RAIL_DRAG_RECT)
 	var normalized := clampf((board_position.x - drag_rect.position.x) / maxf(1.0, drag_rect.size.x), 0.0, 1.0)
 	return clampi(int(round(lerpf(float(rail_min), float(rail_max), normalized))), rail_min, rail_max)
@@ -666,10 +666,6 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 func release_surface_host(surface) -> void:
 	if _renderer != null:
 		_renderer.release_surface_host(surface)
-
-
-func renderer_signature(state: Dictionary) -> Dictionary:
-	return _coin_pusher_renderer().render_signature(state)
 
 
 func reset_renderer_performance_counters() -> void:
@@ -799,11 +795,6 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 		"environment_id": str(environment.get("id", "")), "deltas": deltas, "message": message,
 	})
 	return {"handled": true, "environment_changed": true, "result": result, "message": message}
-
-
-func deterministic_state_digest(environment: Dictionary) -> String:
-	var machine := _read_machine_state(null, environment)
-	return JSON.stringify(_digest_state(machine), "", true)
 
 
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, _current_surface_state: Dictionary) -> Dictionary:
@@ -3028,20 +3019,6 @@ func _empty_pusher_result(action_id: String, environment: Dictionary, message: S
 		"ok": false, "source_id": get_id(), "game_id": get_id(), "action_id": action_id,
 		"environment_id": str(environment.get("id", "")), "message": message,
 	})
-
-
-func _digest_state(machine: Dictionary) -> Dictionary:
-	var physical_state: Variant = CoinPusherSolverScript.canonical_digest(_simulation(machine)) if _has_v3_simulation(machine) else machine.get("settled_state", {})
-	return {
-		"schema": str(machine.get("schema", "")), "version": int(machine.get("version", 0)), "variation_id": str(machine.get("variation_id", "")),
-		"variation_state": machine.get("variation_state", {}),
-		"simulation": physical_state, "riders": machine.get("riders", []),
-		"action_count": int(machine.get("action_count", 0)), "tray_value": int(machine.get("tray_value", 0)),
-		"total_cost": int(machine.get("total_cost", 0)), "total_payout": int(machine.get("total_payout", 0)),
-		"alarm_tolerance_remaining": int(machine.get("alarm_tolerance_remaining", 0)), "tell_rung": int(machine.get("tell_rung", 0)),
-		"locked_down": bool(machine.get("locked_down", false)), "staff_watch_memory": bool(machine.get("staff_watch_memory", false)),
-		"suspicion_floor": int(machine.get("suspicion_floor", 0)), "shim_uses_remaining": int(machine.get("shim_uses_remaining", 0)),
-	}
 
 
 func _tuning() -> Dictionary:

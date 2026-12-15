@@ -3485,13 +3485,6 @@ func _draw_hand_explainer(surface, state: Dictionary) -> void:
 	surface.surface_label_centered(str(explainer.get("bet_summary", "")).left(44), Rect2(rect.position + Vector2(8, 47), Vector2(rect.size.x - 16, 8)), 6, C_YELLOW)
 
 
-func baccarat_overlay_layout_snapshot() -> Dictionary:
-	return {
-		"explainer_rect": BACCARAT_EXPLAINER_RECT,
-		"surface_back_rect": BACCARAT_SURFACE_BACK_RECT,
-	}
-
-
 func _draw_table_patrons(surface, state: Dictionary) -> void:
 	TableVisualsScript.draw_table_patrons(surface, state)
 

@@ -1231,19 +1231,6 @@ func _reveal_all(machine: Dictionary) -> void:
 	MaskScript.reveal_all(ticket_value as Dictionary)
 
 
-func _draw_compact_tabs(surface, active_tab: String) -> void:
-	var origin := Vector2(306, 8) if active_tab == "machine" else Vector2(18, 8)
-	_draw_compact_tab(surface, Rect2(origin, Vector2(118, 30)), "MACHINE", "scratch_compact_machine", active_tab == "machine")
-	_draw_compact_tab(surface, Rect2(origin + Vector2(124, 0), Vector2(118, 30)), "TICKET", "scratch_compact_ticket", active_tab == "ticket")
-
-
-func _draw_compact_tab(surface, rect: Rect2, label: String, action: String, selected: bool) -> void:
-	surface.draw_rect(rect, Color("#17644c") if selected else Color("#171313"))
-	surface.draw_rect(rect, Color("#69efb3") if selected else Color("#7d6249"), false, 2)
-	surface.surface_label_centered(label, rect, 9, C_WHITE if selected else C_SOFT)
-	surface.surface_add_hit(rect, action, 0)
-
-
 func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -> void:
 	var ticket := _dict_ref(state.get("scratch_ticket", {}))
 	_configure_active_ticket_layout(ticket, bool(state.get("scratch_compact_mode", false)))

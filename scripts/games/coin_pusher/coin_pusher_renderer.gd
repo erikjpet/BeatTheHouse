@@ -280,61 +280,6 @@ func _capture_perf_stage(stage_id: String, started_usec: int, enabled: bool) -> 
 	return finished_usec
 
 
-func render_signature(state: Dictionary) -> Dictionary:
-	_configure_projection(state)
-	var cabinet := _cabinet(state)
-	var bodies: Array = state.get("coin_pusher_bodies", []) if typeof(state.get("coin_pusher_bodies", [])) == TYPE_ARRAY else []
-	var airborne := 0
-	var stacked := 0
-	var riding := 0
-	for body_value in bodies:
-		if typeof(body_value) != TYPE_DICTIONARY:
-			continue
-		var body: Dictionary = body_value
-		airborne += 1 if str(body.get("rest_state", "")) == "falling" else 0
-		stacked += 1 if int(body.get("z", 0)) >= int(state.get("coin_pusher_coin_height", 950)) else 0
-		riding += 1 if str(body.get("support_kind", "")) == "platform" else 0
-	return {
-		"identity": str(cabinet.get("identity", "")),
-		"marquee": str(cabinet.get("marquee", "")),
-		"palette": str(cabinet.get("palette", "")),
-		"topper_style": str(cabinet.get("topper_style", "")),
-		"rear_width_factor": REAR_WIDTH_FACTOR,
-		"projection_width": _world_width,
-		"projection_back_y": _world_back_y,
-		"projection_coin_height": _coin_height,
-		"coin_rx": COIN_RX,
-		"coin_ry": COIN_RY,
-		"coin_atlas_frame_size": ATLAS_FRAME_SIZE,
-		"front_contact_radius_px": _projected_contact_radius_x(0.0, _coin_radius),
-		"rear_contact_radius_px": _projected_contact_radius_x(_world_back_y, _coin_radius),
-		"z_layer_offset": Z_LAYER_OFFSET,
-		"rotation_frames": 4,
-		"depth_sorted": true,
-		"batch_draws": 1,
-		"batched_nodes": 0,
-		"per_coin_nodes": 0,
-		"draw_order": ["shadows", "coin_batch", "feature_labels", "payout_edge_face", "glass", "hardware"],
-		"body_count": bodies.size(),
-		"airborne_count": airborne,
-		"stacked_count": stacked,
-		"riding_count": riding,
-		"tray_heap_count": int(state.get("coin_pusher_tray_count", 0)),
-		"cabinet_rect": CABINET_RECT,
-		"marquee_rect": MARQUEE_RECT,
-		"backglass_rect": BACKGLASS_RECT,
-		"playfield_rect": PLAYFIELD_RECT,
-		"playfield_width_ratio": PLAYFIELD_RECT.size.x / CABINET_RECT.size.x,
-		"playfield_height_ratio": PLAYFIELD_RECT.size.y / CABINET_RECT.size.y,
-		"delivery_board": debug_delivery_board_for_test(state),
-		"entry_hardware": _entry_hardware_layout(state),
-		"airborne_shadow_offset": AIRBORNE_SHADOW_OFFSET,
-		"locked_dark": bool(state.get("coin_pusher_locked", false)),
-		"hardware_actions": _hardware_actions(state),
-		"hardware_catalog": _hardware_catalog(state),
-	}
-
-
 func _locked_colors(colors: Dictionary) -> Dictionary:
 	var result := colors.duplicate(false)
 	for key in result.keys():
@@ -886,11 +831,6 @@ func _feature_hardware_cache_key(state: Dictionary) -> String:
 	return authored_key if not authored_key.is_empty() else JSON.stringify(descriptor, "", true)
 
 
-func debug_hardware_cache_signature_for_test(state: Dictionary, hover_action: String = "") -> String:
-	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
-	return _hardware_cache_signature(state, hover_action, _hardware_enabled_signature(bindings, _hardware_catalog(state)))
-
-
 func _prepare_static_cache(surface, state: Dictionary) -> bool:
 	# The cache contains only design-space commands whose complete dependencies
 	# are listed here. Moving platform/bodies, glass, hardware, hover/hit/control
@@ -1031,13 +971,6 @@ func _register_static_cache_text_rects(surface, layer_index: int) -> void:
 			surface.surface_register_text_protected_rect(rect_value)
 
 
-func debug_static_cache_text_protected_rects_for_test(layer_index: int) -> Array:
-	if layer_index < 0 or layer_index >= _static_cache_canvases.size():
-		return []
-	var rects_value: Variant = _static_cache_canvases[layer_index].get("surface_text_protected_rects")
-	return (rects_value as Array).duplicate() if typeof(rects_value) == TYPE_ARRAY else []
-
-
 func _on_static_cache_drawn(layer_index: int) -> void:
 	if layer_index >= 0 and layer_index < _static_cache_pending_layers.size():
 		_static_cache_pending_layers[layer_index] = false
@@ -1096,49 +1029,6 @@ func _static_cache_theme_for_font(font: Font) -> Theme:
 	return cache_theme
 
 
-func debug_static_cache_for_test() -> Dictionary:
-	return {
-		"active": not _static_cache_pending and not _static_cache_key.is_empty(),
-		"pending": _static_cache_pending,
-		"key": _static_cache_key,
-		"host_instance_id": _static_cache_host.get_instance_id() if is_instance_valid(_static_cache_host) else 0,
-		"viewport_count": _static_cache_viewports.size(),
-		"viewport_parent_instance_id": _static_cache_viewports[0].get_parent().get_instance_id() if not _static_cache_viewports.is_empty() and is_instance_valid(_static_cache_viewports[0]) and is_instance_valid(_static_cache_viewports[0].get_parent()) else 0,
-		"font_instance_id": _static_cache_font.get_instance_id() if is_instance_valid(_static_cache_font) else 0,
-		"pixel_size": _static_cache_pixel_size,
-		"backglass_key": _static_cache_backglass_key,
-		"render_serial": _static_cache_render_serial,
-		"rebuild_serial": _static_cache_rebuild_serial,
-		"fallback_reason": _static_cache_fallback_reason,
-	}
-
-
-func debug_static_cache_command_equivalence_for_test() -> Dictionary:
-	# Layer textures replace only the commands named for that layer. Expanding
-	# those textures at their four call sites yields the unchanged production
-	# painter's order; every stateful/dynamic stage remains a live command.
-	var uncached := [
-		"shell", "backglass", "playfield_static_pre", "platform",
-		"playfield_static_post", "bodies", "apron", "glass", "hardware",
-	]
-	var cached_expanded := [
-		"shell", "backglass", "playfield_static_pre", "platform",
-		"playfield_static_post", "bodies", "apron", "glass", "hardware",
-	]
-	return {
-		"uncached": uncached,
-		"cached_expanded": cached_expanded,
-		"exact_order_match": uncached == cached_expanded,
-		"layers": [
-			{"index": 0, "commands": ["shell"]},
-			{"index": 1, "commands": ["playfield_static_pre"]},
-			{"index": 2, "commands": ["playfield_static_post"]},
-			{"index": 3, "commands": ["backglass"]},
-		],
-		"live_commands": ["platform", "bodies", "apron", "glass", "hardware"],
-	}
-
-
 func _backglass_cache_signature(state: Dictionary, cabinet: Dictionary) -> String:
 	var goal: Dictionary = state.get("coin_pusher_goal", {}) if typeof(state.get("coin_pusher_goal", {})) == TYPE_DICTIONARY else {}
 	if not goal.is_empty():
@@ -1168,10 +1058,6 @@ func _backglass_cache_signature(state: Dictionary, cabinet: Dictionary) -> Strin
 	return JSON.stringify(["display", display, live_values], "", true)
 
 
-func debug_backglass_cache_signature_for_test(state: Dictionary) -> String:
-	return _backglass_cache_signature(state, _cabinet(state))
-
-
 func _depth_sorted_body_indices(bodies: Array, presentation_view_serial: int) -> Array:
 	var first_id := str((bodies[0] as Dictionary).get("id", "")) if not bodies.is_empty() and typeof(bodies[0]) == TYPE_DICTIONARY else ""
 	var last_id := str((bodies[bodies.size() - 1] as Dictionary).get("id", "")) if not bodies.is_empty() and typeof(bodies[bodies.size() - 1]) == TYPE_DICTIONARY else ""
@@ -1197,34 +1083,6 @@ func _depth_sorted_body_indices(bodies: Array, presentation_view_serial: int) ->
 	return _sorted_body_cache
 
 
-func debug_batch_body_order_for_test(bodies: Array, liveness_tick: int) -> Array:
-	var result: Array = []
-	for body_index in _depth_sorted_body_indices(bodies, liveness_tick):
-		result.append(str((bodies[int(body_index)] as Dictionary).get("id", "")))
-	return result
-
-
-func debug_interpolated_bodies_for_test(current: Array, previous: Array, alpha: float, presentation_view_serial: int) -> Array:
-	var aligned_previous := _body_order_matches(current, previous)
-	var previous_by_id := {}
-	if not aligned_previous:
-		for value in previous:
-			if typeof(value) == TYPE_DICTIONARY:
-				previous_by_id[str((value as Dictionary).get("id", ""))] = value
-	var result: Array = []
-	for body_index_value in _depth_sorted_body_indices(current, presentation_view_serial):
-		var body_index := int(body_index_value)
-		var body: Dictionary = current[body_index]
-		var prior: Dictionary = previous[body_index] if aligned_previous else previous_by_id.get(str(body.get("id", "")), body)
-		result.append({
-			"id": str(body.get("id", "")),
-			"x": lerpf(float(prior.get("x", body.get("x", 0))), float(body.get("x", 0)), alpha),
-			"y": lerpf(float(prior.get("y", body.get("y", 0))), float(body.get("y", 0)), alpha),
-			"z": lerpf(float(prior.get("z", body.get("z", 0))), float(body.get("z", 0)), alpha),
-		})
-	return result
-
-
 func _body_order_matches(current: Array, previous: Array) -> bool:
 	if current.size() != previous.size():
 		return false
@@ -1233,10 +1091,6 @@ func _body_order_matches(current: Array, previous: Array) -> bool:
 				or str((current[body_index] as Dictionary).get("id", "")) != str((previous[body_index] as Dictionary).get("id", "")):
 			return false
 	return true
-
-
-func debug_depth_cache_key_for_test() -> String:
-	return _sorted_body_cache_key
 
 
 func _ensure_coin_batch() -> void:
@@ -1302,11 +1156,6 @@ func _make_coin_texture() -> Texture2D:
 				color = Color(shade, shade, shade, 1.0)
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
-
-
-func _body_color(kind: String, cabinet: Dictionary) -> Color:
-	var body_colors: Dictionary = cabinet.get("body_colors", {}) if typeof(cabinet.get("body_colors", {})) == TYPE_DICTIONARY else {}
-	return Color(str(body_colors.get(kind, body_colors.get("default", NEUTRAL_CABINET["body_colors"]["default"]))))
 
 
 func _draw_ellipse(surface, center: Vector2, rx: float, ry: float, color: Color, rotation_frame: int) -> void:
@@ -1562,33 +1411,6 @@ func _feature_hardware_action_ids(state: Dictionary) -> Array:
 	return result
 
 
-func _hardware_actions(state: Dictionary) -> Array:
-	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
-	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
-	var actions: Array = []
-	for action in ["coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]:
-		if _binding_enabled(bindings, action):
-			actions.append(action)
-	if str(apparatus.get("type", "rail_slot")) == "hole_set":
-		for hole_index in range((apparatus.get("holes", []) as Array).size() if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else 0):
-			var action := "coin_pusher_hole_%d" % hole_index
-			if _binding_enabled(bindings, action):
-				actions.append(action)
-	else:
-		var left_enabled := _binding_enabled(bindings, "coin_pusher_carriage_left")
-		var right_enabled := _binding_enabled(bindings, "coin_pusher_carriage_right")
-		if left_enabled and right_enabled:
-			actions.append("coin_pusher_carriage_drag")
-		if left_enabled:
-			actions.append("coin_pusher_carriage_left")
-		if right_enabled:
-			actions.append("coin_pusher_carriage_right")
-	for action in _feature_hardware_action_ids(state):
-		if _binding_enabled(bindings, str(action)):
-			actions.append(action)
-	return actions
-
-
 func _hardware_catalog(state: Dictionary) -> Array:
 	var apparatus_value: Variant = state.get("coin_pusher_apparatus")
 	var apparatus: Dictionary = apparatus_value if typeof(apparatus_value) == TYPE_DICTIONARY else {}
@@ -1655,7 +1477,7 @@ func _entry_hardware_layout(state: Dictionary) -> Dictionary:
 	return rail_result
 
 
-func debug_entry_hardware_layout_for_test(state: Dictionary) -> Dictionary:
+func project_entry_hardware_layout(state: Dictionary) -> Dictionary:
 	_configure_projection(state)
 	return _entry_hardware_layout(state)
 
@@ -1729,92 +1551,6 @@ func _configure_projection(state: Dictionary) -> void:
 	_world_back_y = maxf(1.0, float(geometry.get("back_plate_y", SCHEMA_DEFAULT_BACK_Y)))
 	_coin_height = maxf(1.0, float(state.get("coin_pusher_coin_height", SCHEMA_DEFAULT_COIN_HEIGHT)))
 	_coin_radius = maxf(1.0, float(state.get("coin_pusher_coin_radius", SCHEMA_DEFAULT_COIN_RADIUS)))
-
-
-func _projected_contact_radius_x(y: float, radius: float) -> float:
-	var depth := clampf(y / _world_back_y, 0.0, 1.0)
-	return radius / _world_width * PLAYFIELD_RECT.size.x * 0.91 * lerpf(1.0, REAR_WIDTH_FACTOR, depth)
-
-
-func debug_project_for_test(state: Dictionary, x: float, y: float, z: float) -> Vector2:
-	_configure_projection(state)
-	return _project_f(x, y, z)
-
-
-func debug_project_delivery_board_point_for_test(state: Dictionary, x: float, z: float) -> Vector2:
-	_configure_projection(state)
-	var geometry: Dictionary = state.get("coin_pusher_geometry", {}) if typeof(state.get("coin_pusher_geometry", {})) == TYPE_DICTIONARY else {}
-	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
-	return _project_delivery_board_point(_delivery_board(apparatus, geometry), x, z)
-
-
-func debug_interpolated_face_y_for_test(state: Dictionary) -> int:
-	var current := float(state.get("coin_pusher_face_position_y", 0))
-	if bool(state.get("reduce_motion", false)):
-		return int(round(current))
-	return int(round(lerpf(float(state.get("coin_pusher_previous_face_position_y", current)), current, clampf(float(state.get("coin_pusher_interpolation_alpha", 1.0)), 0.0, 1.0))))
-
-
-func debug_deck_polygon_for_test(state: Dictionary) -> PackedVector2Array:
-	_configure_projection(state)
-	var geometry: Dictionary = state.get("coin_pusher_geometry", {}) if typeof(state.get("coin_pusher_geometry", {})) == TYPE_DICTIONARY else {}
-	return _project_deck_polygon(geometry)
-
-
-func debug_payout_ramp_for_test(state: Dictionary) -> Dictionary:
-	_configure_projection(state)
-	var geometry: Dictionary = state.get("coin_pusher_geometry", {}) if typeof(state.get("coin_pusher_geometry", {})) == TYPE_DICTIONARY else {}
-	var width := int(geometry.get("width", 100000))
-	var lip := int(geometry.get("tray_lip_y", 4000))
-	var run := maxi(1, int(geometry.get("payout_ramp_run", 6500)))
-	var rise := maxi(0, int(geometry.get("payout_ramp_rise", 900)))
-	var apron_drop := maxi(1, int(geometry.get("payout_apron_drop", 3000)))
-	return {
-		"run": run,
-		"rise": rise,
-		"apron_drop": apron_drop,
-		"front_left": _project(0, lip, rise),
-		"front_right": _project(width, lip, rise),
-		"apron_bottom_left": _project(0, lip, rise - apron_drop),
-		"apron_bottom_right": _project(width, lip, rise - apron_drop),
-		"back_left": _project(0, lip + run, 0),
-		"back_right": _project(width, lip + run, 0),
-	}
-
-
-func debug_authored_cabinet_for_test(state: Dictionary, body_kind: String = "coin") -> Dictionary:
-	var cabinet := _cabinet(state)
-	var colors := _colors(cabinet)
-	var display: Dictionary = cabinet.get("backglass_display", {}) if typeof(cabinet.get("backglass_display", {})) == TYPE_DICTIONARY else {}
-	var labels: Dictionary = cabinet.get("body_labels", {}) if typeof(cabinet.get("body_labels", {})) == TYPE_DICTIONARY else {}
-	return {
-		"identity": str(cabinet.get("identity", "generic")),
-		"display_style": str(display.get("style", "none")),
-		"display_state_key": str(display.get("value_state_key", display.get("count_state_key", ""))),
-		"body_color": _body_color(body_kind, cabinet).to_html(false),
-		"body_label": str(labels.get(body_kind, body_kind.left(1).to_upper())),
-		"backglass_color": (colors["backglass"] as Color).to_html(false),
-	}
-
-
-func debug_delivery_board_for_test(state: Dictionary) -> Dictionary:
-	_configure_projection(state)
-	var geometry: Dictionary = state.get("coin_pusher_geometry", {}) if typeof(state.get("coin_pusher_geometry", {})) == TYPE_DICTIONARY else {}
-	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
-	var board := _delivery_board(apparatus, geometry)
-	var peg_projections: Array = []
-	for peg_value in apparatus.get("pegs", []):
-		if typeof(peg_value) == TYPE_DICTIONARY:
-			var projection := _project_delivery_peg(board, peg_value)
-			peg_projections.append({"source": (peg_value as Dictionary).duplicate(true), "center": projection["center"], "radius": projection["radius"]})
-	return {
-		"source": board.duplicate(true),
-		"top_left": _project_delivery_board_point(board, float(board["x_min"]), float(board["z_top"])),
-		"top_right": _project_delivery_board_point(board, float(board["x_max"]), float(board["z_top"])),
-		"landing_left": _project_delivery_board_point(board, float(board["x_min"]), float(board["z_bottom"])),
-		"landing_right": _project_delivery_board_point(board, float(board["x_max"]), float(board["z_bottom"])),
-		"pegs": peg_projections,
-	}
 
 
 func _delivery_board(apparatus: Dictionary, geometry: Dictionary) -> Dictionary:
