@@ -315,7 +315,7 @@ it into Now.
 - Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
 - Wedding Ribbon Favor and Rent-Party Hat Pin omit their luck bonus on the scene grant. Review the other 11 souvenirs with them.
 - Equipping Creased Luck Card, Lucky Keychain, Rabbit's Foot or Golden Motel Token at Home omits their baseline luck adjustment.
-- Cooler's Cufflinks can shield a failed peek when found during a run. The Home-equipped copy is missed by that check.
+- Ordinary Cooler's Cufflinks shield a failed Blackjack peek. The Home collectible with the same name misses that protection.
 
 ## Decide (Erik)
 

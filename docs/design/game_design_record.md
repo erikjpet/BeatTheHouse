@@ -2,7 +2,7 @@
 
 **Edition 1 · December 15, 2026 · Product owner: Erik**
 
-This record describes the game a player can reach in the Windows and Web source for version 0.6.2. Its baseline is [`main` at 25096717e](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f). The game rules below come from that tree. Owner decisions, open defects and proposed work are identified separately. A new release or a material rule change should update this record in the same change as the affected implementation.
+This record describes the game a player can reach in the Windows and Web source for version 0.6.2. It began with [the original audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f) and includes subsequent changes to room entry and live Craps. The [feature assessment](feature_completeness.md) records which player paths have been exercised and which still need work. Update the affected rule here when it changes.
 
 ## The run
 
