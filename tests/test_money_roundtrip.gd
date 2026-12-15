@@ -15,6 +15,7 @@ class TestHost extends MAIN:
 	var test_game := ""
 	var simulate_table_interrupt := false
 	var room_preparation_count := 0
+	var test_loadout: Array = []
 
 	func _apply_post_action_environment_interrupt(source: String, forced_travel_just_armed: bool = false) -> bool:
 		if simulate_table_interrupt and source == "game_action":
@@ -37,6 +38,8 @@ class TestHost extends MAIN:
 		super._prepare_game_test_prerequisites(game_id, environment)
 		# Fund the two real wallets before the game binds its authority.
 		run_state.grand_casino_chips = 100
+		run_state.inventory.append_array(test_loadout.duplicate(true))
+		run_state.invalidate_inventory_effect_cache()
 
 	func _game_test_seed(game_id: String) -> String:
 		return SEED + "-" + game_id
@@ -76,7 +79,9 @@ func _run() -> void:
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
 			await _check_blackjack_cached_history()
+			await _check_blackjack_cufflinks()
 			await _check_first_gold_blackjack_deal()
+			app.return_to_main_menu()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
@@ -182,6 +187,89 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 			_fail(game_id, "runtime rollback changed the serialized run after a settled round")
 			return {}
 	return settled
+
+
+func _check_blackjack_cufflinks() -> void:
+	const GAME := "blackjack"
+	const ORDINARY := "coolers_cufflinks"
+	const BROKEN := "broken_cufflinks"
+	const EFFECT := "blackjack_failed_peek_heat_absorb"
+	var resolver := CollectionItemResolver.new()
+	var copy := resolver.resolve_run_item({"itemdef_id": 2012, "instance_id": 1234567,
+		"potency": 1.0, "condition": 1.0, "usage": 1.0})
+	var absorption := int(copy.get("effect", {}).get(EFFECT, 0))
+	if absorption <= 0:
+		_fail(GAME, "the Home collectible fixture has no authored peek absorption")
+		return
+	var baseline_heat := 0
+	var baseline_stake := 0
+	for loadout in [[], [copy], [copy, ORDINARY]]:
+		app.close_game_test_menu()
+		app.test_game = GAME
+		app.test_loadout = loadout
+		var opened := app.start_game_test_session(GAME)
+		app.test_loadout = []
+		if not bool(opened.get("ok", false)):
+			_fail(GAME, "could not enter the seeded cufflinks table")
+			return
+		app.game_surface_canvas.set_process(false)
+		await _tick()
+		await _click("blackjack_deal")
+		var watched_peek_available := false
+		for _step in range(8):
+			await _tick()
+			app._advance_game_surface_automation()
+			var surface: Dictionary = app.game_surface_canvas.state
+			watched_peek_available = bool(surface.get("can_stand", false)) \
+				and bool(surface.get("peek_available", false)) \
+				and not bool(surface.get("peek_window_open", true)) \
+				and not app._deferred_embedded_refresh_blocks_current_surface_input()
+			if watched_peek_available:
+				break
+		if not watched_peek_available:
+			var surface: Dictionary = app.game_surface_canvas.state
+			_fail(GAME, "watched Peek never became actionable (phase=%s stand=%s peek=%s window=%s deferred=%s): %s" % [
+				surface.get("phase", ""), surface.get("can_stand", false), surface.get("peek_available", false),
+				surface.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
+			return
+		var history_start := app.run_state.story_log.size()
+		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
+		app._on_game_surface_action("blackjack_peek", 0, true)
+		await _tick()
+		var run := app.run_state
+		var caught: Array = run.story_log.slice(history_start).filter(func(row):
+			return row.get("game_id") == GAME and row.get("action_id") == "peek_hole_card" and row.get("dealer_caught_cheat", false)
+		)
+		if caught.size() != 1 or not bool(caught[0].get("blackjack_table_barred", false)):
+			_fail(GAME, "watched Peek did not commit one ban (clock=%d blocked=%d confirm=%s last=%s): %s" % [
+				app.test_time, app.deferred_embedded_refresh_blocked_surface_input_count - blocked_start,
+				app.pending_wager_confirm_action_id, app.last_game_result.get("action_id", ""), _message()])
+			return
+		var heat := int(caught[0].get("base_suspicion_delta", -1))
+		var confiscated := -int(caught[0].get("currency_delta", 0))
+		var ordinary_broke: bool = loadout.has(ORDINARY)
+		if loadout.is_empty():
+			baseline_heat = heat
+			baseline_stake = confiscated
+			if baseline_heat <= absorption or baseline_stake <= 0:
+				_fail(GAME, "unprotected peek did not charge Heat and confiscate the bet")
+		elif confiscated != baseline_stake or heat != (0 if ordinary_broke else baseline_heat - absorption):
+			_fail(GAME, "a pair did not grant its expected peek shielding or changed the confiscated stake")
+		if run.inventory.has(BROKEN) != ordinary_broke or run.inventory.has(ORDINARY):
+			_fail(GAME, "the caught peek converted the wrong kind of cufflinks")
+		if not loadout.is_empty() and not run.inventory.has(copy):
+			_fail(GAME, "the caught peek changed the physical Home copy")
+		var settled := _account(run)
+		var settled_heat := run.suspicion_level()
+		app._on_game_surface_action("blackjack_peek", 0, true)
+		await _tick()
+		if _account(run) != settled or run.suspicion_level() != settled_heat:
+			_fail(GAME, "retrying the barred peek applied its consequences again")
+		app._prepare_foundation_run_save()
+		var restored := RunState.new()
+		restored.from_dict(run.to_dict())
+		if _account(restored) != settled or restored.suspicion_level() != settled_heat:
+			_fail(GAME, "restoring the caught peek changed Heat, money or cufflinks custody")
 
 
 func _check_eye_in_the_sky() -> void:
@@ -307,55 +395,114 @@ func _check_blackjack_redeal_after_payout() -> void:
 
 func _check_first_gold_blackjack_deal() -> void:
 	const GAME := "blackjack"
+	const DEAL := "blackjack_deal"
 	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
 	const CAGE := RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID
+	# Leaving a practice table returns to the selector. Close the selector as
+	# well, or leaving the Bronze table will park the real run as practice.
+	if app.current_game != null:
+		app.back_to_environment()
 	app.close_game_test_menu()
-	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+	if app._crt_practice_active() or not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		_fail(GAME, "could not start the Gold qualification fixture")
 		return
 	var run := app.run_state
 	# Seed the Casino invitation and earlier Bronze/Silver qualification.
-	# Claim Silver and play the first Gold-stage hand through the normal host.
+	# Play a real Bronze hand first so the first Gold Deal encounters its retained payout.
 	run.bankroll = 1500
 	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
 	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
-	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false) \
-			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false) \
-			or not app.generator.enter_grand_casino_room_result(run, CAGE).get("ok", false):
-		_fail(GAME, "could not reach Linda's Cage with Bronze")
+	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false):
+		_fail(GAME, "could not reach the Grand Casino floor")
 		return
-	run.grand_casino_chips = 1500
+	if not bool(run.buy_grand_casino_chips(100).get("ok", false)) \
+			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false):
+		_fail(GAME, "could not fund the table and award the seeded Bronze tier")
+		return
+	app.user_settings.reduce_motion = false
+	if not await _open_gold_fixture_blackjack():
+		return
+	app.set_selected_stake(10, true)
+	await _click(DEAL)
+	if not await _finish(GAME, {}):
+		return
+	app.back_to_environment()
+	if app.current_game != null or app.run_state != run or not app.generator.enter_grand_casino_room_result(run, CAGE).get("ok", false):
+		_fail(GAME, "could not leave the settled Bronze table for Linda's Cage")
+		return
+	app._refresh()
 	var silver := run.demo_objective_status()
-	run.narrative_flags["grand_casino_games_played"] = int(silver["players_card_next_min_games"])
-	run.change_bankroll(int(silver["players_card_next_net_winnings"]))
+	var required_games := int(silver.get("players_card_next_min_games", 0))
+	var required_net := int(silver.get("players_card_next_net_winnings", 0))
+	var started_games := int(run.narrative_flags.get("grand_casino_players_card_segment_start_games", 0))
+	var started_net := int(run.narrative_flags.get("grand_casino_players_card_segment_start_net_winnings", 0))
+	var current_net := int(silver.get("grand_casino_net_winnings", 0))
+	run.narrative_flags["grand_casino_games_played"] = maxi(
+		int(run.narrative_flags.get("grand_casino_games_played", 0)), started_games + required_games)
+	run.change_bankroll(maxi(0, started_net + required_net - current_net))
 	run.evaluate_environment_objective_state()
+	silver = run.demo_objective_status()
+	if silver.get("players_card_next_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER \
+			or not bool(silver.get("players_card_can_claim", false)):
+		_fail(GAME, "Silver cannot be claimed after the prior hand: %s (games %d/%d, net %d/%d, Heat %d/%d)" % [
+			silver.get("players_card_claim_block_reason", ""), silver.get("players_card_segment_games", -1), required_games,
+			silver.get("players_card_segment_net_winnings", -1), required_net,
+			silver.get("players_card_segment_max_heat", -1), silver.get("players_card_next_max_heat", -1),
+		])
+		return
 	app._complete_cage_players_card_review()
 	var gold := run.demo_objective_status()
 	if gold.get("players_card_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER \
 			or gold.get("players_card_next_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-		_fail(GAME, "Linda did not award Silver and start the Gold qualification segment")
+		_fail(GAME, "Linda did not award Silver and start the Gold segment (tier %s, next %s): %s" % [
+			gold.get("players_card_tier", ""), gold.get("players_card_next_tier", ""), _message(),
+		])
 		return
 	if not app.generator.enter_grand_casino_room_result(run, FLOOR).get("ok", false):
 		_fail(GAME, "could not return to the live casino floor after Silver")
 		return
-	app._refresh()
-	if not app.activate_interactable_object("game:blackjack", true):
-		_fail(GAME, "the normal room fixture rejected Blackjack after Silver")
+	if not await _open_gold_fixture_blackjack():
 		return
-	for _frame in range(120):
-		if app._pending_cabinet_open.is_empty():
-			break
-		app._advance_cabinet_open()
-		await process_frame
-	if not app._pending_cabinet_open.is_empty() or app.current_game == null or app.current_game.get_id() != GAME:
-		_fail(GAME, "the normal room fixture did not open Blackjack after Silver")
-		return
-	app.game_surface_canvas.set_process(false)
-	await _tick()
 	app.set_selected_stake(30, true)
 	var before := _account()
 	var first_event := run.story_log.size()
-	await _click("blackjack_deal")
+	var canvas: Control = app.game_surface_canvas
+	var deal_position: Vector2 = canvas.local_position_for_surface_action(DEAL, 0)
+	var payout_started := int(canvas.state.get("payout_started_msec", 0))
+	var payout_duration := 0
+	for channel: Dictionary in canvas.state.get("surface_animation_channels", []):
+		if channel.get("id") == "blackjack_payout":
+			payout_duration = int(channel.get("duration_msec", 0))
+			break
+	if deal_position.x < 0 or payout_started <= 0 or payout_duration <= 0:
+		_fail(GAME, "the Gold table did not retain the previous hand's payout and Deal target")
+		return
+	# Use the previous hand's real payout timestamps with the test host's clock.
+	# Visiting the Cage takes no wall-clock time in this fixture.
+	app.test_time = payout_started + 1
+	canvas.surface_simulation_clock_msec = app.test_time
+	canvas.surface_presentation_clock_msec = app.test_time
+	app._refresh()
+	await process_frame
+	if canvas.state.get("ritual_projection", {}).get("phase_id", "") != "settlement" \
+			or not canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "first Gold Deal was not blocked while the Ritual HUD showed Settlement")
+		return
+	canvas._activate_surface_at_position(deal_position, false)
+	if _account() != before or run.story_log.size() != first_event or _incomplete():
+		_fail(GAME, "a rejected Gold Deal changed funds, journal, or hand state")
+		return
+	app.test_time = payout_started + payout_duration + 1
+	canvas.surface_simulation_clock_msec = app.test_time
+	canvas.surface_presentation_clock_msec = app.test_time
+	app._refresh()
+	await process_frame
+	deal_position = canvas.local_position_for_surface_action(DEAL, 0)
+	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "first Gold Deal did not reopen after Settlement")
+		return
+	canvas._activate_surface_at_position(deal_position, false)
+	await _tick()
 	if run.grand_casino_chips != before.chips - 30 or run.bankroll != before.cash:
 		_fail(GAME, "first Gold-stage Deal did not debit exactly 30 chips: " + _message())
 		return
@@ -367,11 +514,31 @@ func _check_first_gold_blackjack_deal() -> void:
 	if int(gold.get("players_card_segment_games", -1)) != 1:
 		_fail(GAME, "first Gold-stage hand did not advance qualification exactly once")
 		return
+	app.back_to_environment()
 	app._prepare_foundation_run_save()
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict().duplicate(true))
-	if _account(restored) != settled or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
-		_fail(GAME, "restoring the settled Gold-stage hand changed money or qualification")
+	if _account(restored) != settled or restored.story_log.slice(first_event) != run.story_log.slice(first_event) \
+			or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
+		_fail(GAME, "restoring the settled Gold-stage hand changed money, the journal, or qualification")
+
+
+func _open_gold_fixture_blackjack() -> bool:
+	app._refresh()
+	if not app.activate_interactable_object("game:blackjack", true):
+		_fail("blackjack", "the normal room fixture rejected Blackjack for the Gold test")
+		return false
+	for _frame in range(120):
+		if app._pending_cabinet_open.is_empty():
+			break
+		app._advance_cabinet_open()
+		await process_frame
+	if not app._pending_cabinet_open.is_empty() or app.current_game == null or app.current_game.get_id() != "blackjack":
+		_fail("blackjack", "the normal room fixture did not open Blackjack for the Gold test")
+		return false
+	app.game_surface_canvas.set_process(false)
+	await _tick()
+	return true
 
 
 func _check_home_ticket_gold() -> void:

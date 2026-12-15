@@ -19205,7 +19205,9 @@ func _consume_scenario_event_requests() -> String:
 		if kind == "item":
 			var item_id := str(request.get("item_id", "")).strip_edges()
 			if library != null and not library.item(item_id).is_empty():
+				var luck_delta := run_state.scene_item_acquisition_luck(item_id)
 				run_state.add_item(item_id)
+				run_state.change_baseline_luck(luck_delta)
 				if not message.is_empty(): messages.append(message)
 			continue
 		if kind == "cash":
@@ -21808,6 +21810,9 @@ func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
 			continue
 		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
 			# Catalog gear uses its normal inventory key for interactions and consumption.
+			if item_id == "creased_luck_card" and not target.carries_item(item_id):
+				# This version's luck is an acquisition effect rather than a rolled Home modifier.
+				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
 			target.add_item(item_id)
 		elif not target.inventory.has(item):
 			target.inventory.append(item.duplicate(true))

@@ -64,6 +64,7 @@ const COUNTER_SURVEILLANCE_MAX_MISS_HEAT := 6
 const COUNTER_SURVEILLANCE_CAUGHT_BONUS := 6
 const COOLERS_CUFFLINKS_ITEM_ID := "coolers_cufflinks"
 const BROKEN_CUFFLINKS_ITEM_ID := "broken_cufflinks"
+const FAILED_PEEK_HEAT_ABSORB := "blackjack_failed_peek_heat_absorb"
 const PLAYER_CARD_SCALE := 0.84
 const DEALER_CARD_SCALE := 0.78
 const PATRON_CARD_SCALE := 0.43
@@ -2781,10 +2782,15 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		_finalize_count_challenge(session, run_state, result_msec)
 	_persist_tutorial_count_lesson_result(table, session, run_state, environment)
 	var cheat: Dictionary = {} if sit_out else _cheat_detection_for_hand(session, table, run_state, environment, rng, table_stake)
-	var cufflinks_broke := _coolers_cufflinks_absorbed_failed_peek(action_id, cheat, run_state)
+	var failed_peek := _failed_peek(action_id, cheat)
+	var cufflinks_broke := failed_peek and run_state.inventory.has(COOLERS_CUFFLINKS_ITEM_ID)
 	var raw_suspicion_delta: int = int(cheat.get("suspicion_delta", 0))
+	var collectible_absorb := 0
 	if cufflinks_broke:
 		raw_suspicion_delta = 0
+	elif failed_peek:
+		collectible_absorb = _collectible_peek_heat_absorption(raw_suspicion_delta, run_state)
+		raw_suspicion_delta -= collectible_absorb
 	var suspicion_delta: int = run_state.alcohol_adjusted_suspicion_delta(raw_suspicion_delta) if raw_suspicion_delta > 0 else raw_suspicion_delta
 	suspicion_delta = run_state.blackjack_suspicion_delta_before_backoff(suspicion_delta) if suspicion_delta > 0 else suspicion_delta
 	# A basic-strategy mistake may add a trace of local heat, but it must not
@@ -2814,6 +2820,8 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		message = "%s Rourke's floor staff marks the play." % message
 	if cufflinks_broke:
 		message = "%s Cooler's Cufflinks absorb the peek heat and break." % message
+	elif collectible_absorb > 0:
+		message = "%s Your packed Cooler's Cufflinks absorb some of the peek Heat." % message
 	if sit_out:
 		message = "You watch the blackjack hand without wagering. %s" % message
 	var result_action_kind := "legal"
@@ -3221,10 +3229,15 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		"used_count": action_id == "count_cards",
 		"counter_surveillance": {},
 	} if action_id == "count_cards" else _cheat_detection_for_hand(session, table, run_state, environment, rng, _session_stake(maxi(1, int(ui_state.get("selected_stake", 1))), session))
-	var cufflinks_broke := _coolers_cufflinks_absorbed_failed_peek(action_id, cheat, run_state)
+	var failed_peek := _failed_peek(action_id, cheat)
+	var cufflinks_broke := failed_peek and run_state != null and run_state.inventory.has(COOLERS_CUFFLINKS_ITEM_ID)
 	var raw_suspicion_delta: int = maxi(1, int(cheat.get("suspicion_delta", 0))) if action_id == "peek_hole_card" else maxi(0, int(cheat.get("suspicion_delta", 0)))
+	var collectible_absorb := 0
 	if cufflinks_broke:
 		raw_suspicion_delta = 0
+	elif failed_peek:
+		collectible_absorb = _collectible_peek_heat_absorption(raw_suspicion_delta, run_state)
+		raw_suspicion_delta -= collectible_absorb
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
 	var pit_boss_watched := bool(cheat.get("pit_boss_watched", pit_boss_status.get("watched", false)))
 	var pit_boss_heat_bonus := int(cheat.get("pit_boss_heat_bonus", pit_boss_status.get("cheat_heat_bonus", 0)))
@@ -3236,6 +3249,8 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 	var message := str(cheat.get("message", "The dealer narrows their eyes."))
 	if cufflinks_broke:
 		message = "%s Cooler's Cufflinks take the heat, then snap." % message
+	elif collectible_absorb > 0:
+		message = "%s Your packed Cooler's Cufflinks absorb some of the peek Heat." % message
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
 	var deltas := GameModule.empty_result_deltas()
@@ -3314,7 +3329,6 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	var raw_heat := rng.randi_range(60, 80) if rng != null else 70
 	var desired_applied_heat := maxi(0, mini(raw_heat, RunState.BLACKJACK_BACKOFF_HEAT - current_heat))
 	var heat_delta := _base_suspicion_for_applied_cap(desired_applied_heat, run_state)
-	var applied_heat_preview := run_state.alcohol_adjusted_suspicion_delta(heat_delta) if run_state != null else heat_delta
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
 	var pit_boss_watched := bool(pit_boss_status.get("watched", false))
 	var pit_boss_heat_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
@@ -3328,8 +3342,13 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	var cufflinks_broke := run_state != null and run_state.inventory.has(COOLERS_CUFFLINKS_ITEM_ID)
 	if cufflinks_broke:
 		heat_delta = 0
-		applied_heat_preview = 0
 		message = "%s Cooler's Cufflinks catch the heat, then snap into useless metal." % message
+	else:
+		var collectible_absorb := _collectible_peek_heat_absorption(heat_delta, run_state)
+		heat_delta -= collectible_absorb
+		if collectible_absorb > 0:
+			message = "%s Your packed Cooler's Cufflinks absorb some of the peek Heat." % message
+	var applied_heat_preview := run_state.alcohol_adjusted_suspicion_delta(heat_delta) if run_state != null else heat_delta
 	table["barred"] = not tutorial_practice_protected
 	if tutorial_practice_protected:
 		table.erase("barred_reason")
@@ -9184,12 +9203,16 @@ func _item_effect_total(key: String, run_state: RunState) -> int:
 	return total
 
 
-func _coolers_cufflinks_absorbed_failed_peek(action_id: String, cheat: Dictionary, run_state: RunState) -> bool:
-	if run_state == null or not ["peek_hole_card", "play_basic"].has(action_id):
-		return false
-	if not run_state.inventory.has(COOLERS_CUFFLINKS_ITEM_ID):
-		return false
-	return bool(cheat.get("used_peek", false)) and bool(cheat.get("caught", false))
+func _failed_peek(action_id: String, cheat: Dictionary) -> bool:
+	return action_id in ["peek_hole_card", "play_basic"] and bool(cheat.get("used_peek", false)) and bool(cheat.get("caught", false))
+
+
+func _collectible_peek_heat_absorption(base_heat: int, run_state: RunState) -> int:
+	if run_state == null or base_heat <= 0:
+		return 0
+	# An ordinary pair takes precedence and is handled by the one-shot swap.
+	# Packed physical copies contribute their resolved potency without changing ownership.
+	return mini(base_heat, maxi(0, run_state.item_effect_total(FAILED_PEEK_HEAT_ABSORB, get_family())))
 
 
 func _hand_array(value: Variant) -> Array:

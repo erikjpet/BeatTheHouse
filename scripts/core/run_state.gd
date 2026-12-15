@@ -370,7 +370,11 @@ var active_item_id: String = ""
 var debt: Array = []
 var sals_forfeited_item_ids: Array = []
 var suspicion: Dictionary = {}
-var baseline_luck: int = 0
+# Persist only earned and challenge luck. Home gear contributes while carried.
+var _earned_baseline_luck: int = 0
+var baseline_luck: int:
+	get:
+		return clampi(_earned_baseline_luck + _carried_collection_baseline_luck(), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 var drunk_level: int = 0
 var alcoholic_level: int = 0
 var pending_drunk_absorption: Array = []
@@ -552,7 +556,7 @@ var _owned_turn_publication_pending := false
 const TURN_TRANSACTION_SCALAR_FIELDS := [
 	"_room_presentation_publication",
 	"seed_text", "seed_value", "rng_seed", "rng_state", "bankroll",
-	"grand_casino_chips", "economic_state", "active_item_id", "baseline_luck",
+	"grand_casino_chips", "economic_state", "active_item_id", "_earned_baseline_luck",
 	"drunk_level", "alcoholic_level", "drunk_distortion_suppression_turns",
 	"rourke_current_room", "rourke_current_spot", "rourke_facing",
 	"rourke_actions_until_move", "rourke_off_floor_actions",
@@ -609,7 +613,7 @@ const WORLD_SEQUENCE_OUTCOME_CHANNELS := ["delivery_handoff", "heist_scene"]
 const ENVIRONMENT_TEST_PLAYER_STATE_VERSION := 1
 const ENVIRONMENT_TEST_PLAYER_STATE_FIELDS := [
 	"bankroll", "grand_casino_chips", "economic_state", "inventory", "portable_ticket_piles",
-	"active_item_id", "debt", "sals_forfeited_item_ids", "suspicion", "baseline_luck",
+	"active_item_id", "debt", "sals_forfeited_item_ids", "suspicion",
 	"drunk_level", "alcoholic_level", "pending_drunk_absorption", "drunk_distortion_suppression_turns",
 	"pending_bags", "crew_trust_by_member", "crew_grievance_ledger", "crew_grievance_sequence",
 	"crew_pattern_memory", "crew_match_marks", "crew_contraband_stash", "crew_play_state",
@@ -639,7 +643,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 		"cues": [],
 		"local_levels": {},
 	}
-	baseline_luck = 0
+	_earned_baseline_luck = 0
 	drunk_level = 0
 	alcoholic_level = 0
 	pending_drunk_absorption = []
@@ -737,6 +741,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 # can be regenerated from its own seed without carrying hidden generator state.
 func environment_test_player_state() -> Dictionary:
 	var snapshot: Dictionary = {"version": ENVIRONMENT_TEST_PLAYER_STATE_VERSION, "crew_reputation": crew_reputation()}
+	snapshot["baseline_luck"] = _earned_baseline_luck
 	for field_name in ENVIRONMENT_TEST_PLAYER_STATE_FIELDS:
 		var value: Variant = get(field_name)
 		snapshot[field_name] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
@@ -746,6 +751,7 @@ func environment_test_player_state() -> Dictionary:
 func restore_environment_test_player_state(snapshot: Dictionary) -> bool:
 	if int(snapshot.get("version", 0)) != ENVIRONMENT_TEST_PLAYER_STATE_VERSION:
 		return false
+	_earned_baseline_luck = clampi(int(snapshot.get("baseline_luck", _earned_baseline_luck)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 	for field_name in ENVIRONMENT_TEST_PLAYER_STATE_FIELDS:
 		if not snapshot.has(field_name):
 			continue
@@ -7062,8 +7068,7 @@ func _apply_starting_challenge_modifiers() -> void:
 		bankroll = maxi(1, int(modifiers.get("starting_bankroll", DEFAULT_BANKROLL)))
 	if modifiers.has("starting_bankroll_delta"):
 		bankroll = maxi(1, bankroll + int(modifiers.get("starting_bankroll_delta", 0)))
-	if modifiers.has("baseline_luck_delta"):
-		baseline_luck = clampi(baseline_luck + int(modifiers.get("baseline_luck_delta", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	change_baseline_luck(int(modifiers.get("baseline_luck_delta", 0)))
 	var starting_heat := clampi(int(modifiers.get("starting_heat", 0)), 0, 100)
 	if starting_heat > 0:
 		suspicion["level"] = starting_heat
@@ -7505,7 +7510,30 @@ func change_alcoholic(delta: int) -> void:
 func change_baseline_luck(delta: int) -> void:
 	if delta == 0:
 		return
-	baseline_luck = clampi(baseline_luck + delta, BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	_earned_baseline_luck = clampi(_earned_baseline_luck + delta, BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+
+
+func _carried_collection_baseline_luck() -> int:
+	const CACHE_KEY := "carried_collection_baseline_luck"
+	if _item_effect_total_cache.has(CACHE_KEY):
+		return int(_item_effect_total_cache[CACHE_KEY])
+	var total := 0
+	var seen_instances := {}
+	for entry in inventory:
+		if not entry is Dictionary:
+			continue
+		var meta: Variant = entry.get("meta_collection")
+		if not meta is Dictionary or meta.get("item_class") != CollectionItemResolver.ITEM_CLASS_COLLECTION:
+			continue
+		var instance_id := int(meta.get("instance_id", 0))
+		if instance_id <= 0 or seen_instances.has(instance_id):
+			continue
+		seen_instances[instance_id] = true
+		var effect: Variant = entry.get("effect")
+		if effect is Dictionary:
+			total += _numeric_effect_value(effect, "baseline_luck_delta")
+	_item_effect_total_cache[CACHE_KEY] = total
+	return total
 
 
 # Returns the total luck modifier currently affecting game odds and small payouts.
@@ -10150,6 +10178,17 @@ func surrender_portable_ticket_winners_to_sal(item_id: String) -> Dictionary:
 		"face_value": face_value,
 		"cash_value": cash_value,
 	}
+
+
+# Returns the authored, immediate luck gain for a souvenir newly granted in a scene.
+func scene_item_acquisition_luck(item_id: String) -> int:
+	if carries_item(item_id):
+		return 0
+	var definition := _item_definition(item_id)
+	if str(definition.get("class", "")) != "souvenir":
+		return 0
+	var effect := JsonCoerceScript._copy_dict(definition.get("effect", {}))
+	return int(effect.get("baseline_luck_delta", 0))
 
 
 # Adds a run item if it is not already owned.
@@ -13991,7 +14030,8 @@ func capture_runtime_rollback() -> Dictionary:
 		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var field := str(property.get("name", ""))
-		if field.is_empty() or field == "script":
+		# The stored luck and inventory already capture the derived value.
+		if field.is_empty() or field == "script" or field == "baseline_luck":
 			continue
 		fields[field] = _copy_runtime_rollback_field(field, get(field))
 	var rooms: Dictionary = fields["grand_casino_room_states"]
@@ -15370,8 +15410,7 @@ func next_pending_talk_event() -> Dictionary:
 func pending_talk_event_count() -> int:
 	var count := 0
 	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value)
-		if str(entry.get("presentation", "modal")) == "talk":
+		if _is_pending_triggered_talk(entry_value):
 			count += 1
 	return count
 
@@ -15448,9 +15487,11 @@ func advance_focused_talk_event_actions(amount: int = 1) -> Dictionary:
 	if step_count <= 0:
 		return {}
 	for index in range(pending_triggered_events.size()):
-		var entry := _normalize_triggered_event_entry(pending_triggered_events[index])
-		if str(entry.get("presentation", "modal")) != "talk":
+		var entry_value: Variant = pending_triggered_events[index]
+		if not _is_pending_triggered_talk(entry_value):
 			continue
+		# The queue owns this context. Countdown updates timing only, and expiry returns a deep copy.
+		var entry := _normalize_triggered_event_entry(entry_value, false)
 		var timing: Dictionary = entry.get("timing", {})
 		if not bool(timing.get("expires", false)):
 			return {}
@@ -15963,7 +16004,7 @@ func _run_state_schema_values() -> Dictionary:
 		"debt": debt.duplicate(true),
 		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(true),
 		"suspicion": suspicion.duplicate(true),
-		"baseline_luck": baseline_luck,
+		"baseline_luck": _earned_baseline_luck,
 		"drunk_level": drunk_level,
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(true),
@@ -16248,7 +16289,7 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 		"debt": debt.duplicate(false),
 		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(false),
 		"suspicion": suspicion.duplicate(false),
-		"baseline_luck": baseline_luck,
+		"baseline_luck": _earned_baseline_luck,
 		"drunk_level": drunk_level,
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(false),
@@ -16392,7 +16433,7 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 		_set_grand_casino_atm_debt(int(data.get("grand_casino_atm_debt", 0)))
 	sals_forfeited_item_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(data.get("sals_forfeited_item_ids", [])))
 	suspicion = _normalize_suspicion(JsonCoerceScript._copy_dict(data.get("suspicion", {"level": 0, "cues": []})))
-	baseline_luck = clampi(int(data.get("baseline_luck", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	_earned_baseline_luck = clampi(int(data.get("baseline_luck", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 	drunk_level = clampi(int(data.get("drunk_level", 0)), 0, ALCOHOL_MAX)
 	alcoholic_level = clampi(int(data.get("alcoholic_level", 0)), 0, ALCOHOL_MAX)
 	pending_drunk_absorption = _normalize_pending_drunk_absorption(JsonCoerceScript._copy_array(data.get("pending_drunk_absorption", [])))
@@ -17798,14 +17839,23 @@ static func _normalize_triggered_event_queue(entries: Array) -> Array:
 	return result
 
 
-static func _normalize_triggered_event_entry(value: Variant) -> Dictionary:
+static func _is_pending_triggered_talk(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var source: Dictionary = value as Dictionary
+	var event_id := str(source.get("event_id", source.get("id", ""))).strip_edges()
+	return not event_id.is_empty() and str(source.get("presentation", "modal")).strip_edges().to_lower() == "talk"
+
+
+static func _normalize_triggered_event_entry(value: Variant, copy_context: bool = true) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	var source: Dictionary = value as Dictionary
 	var event_id := str(source.get("event_id", source.get("id", ""))).strip_edges()
 	if event_id.is_empty():
 		return {}
-	var context := JsonCoerceScript._copy_dict(source.get("context", {}))
+	var context_value: Variant = source.get("context", {})
+	var context: Dictionary = context_value as Dictionary if not copy_context and typeof(context_value) == TYPE_DICTIONARY else JsonCoerceScript._copy_dict(context_value)
 	var presentation := str(source.get("presentation", "modal")).strip_edges().to_lower()
 	if not ["talk", "modal"].has(presentation):
 		presentation = "modal"

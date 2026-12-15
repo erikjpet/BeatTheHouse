@@ -19,16 +19,48 @@ func _run() -> void:
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
+	_check_scene_souvenir_luck(library, failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_web_game_script_bundle(library, failures)
 	_check_outcome_stinger_cache(failures)
+	_check_talk_countdown_snapshot(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.pending_triggered_events = [
+		null,
+		{"event_id": " ", "id": "invalid", "presentation": "talk"},
+		{"id": "modal", "presentation": "custom"},
+		{
+			"id": " timed ",
+			"presentation": " TALK ",
+			"context": {"room": {"cash": 50}},
+			"timing": {"expires": true, "duration_actions": 2, "timeout_choice_id": "leave"},
+		},
+		{"id": "timed", "presentation": "talk"},
+	]
+	if run.pending_talk_event_count() != 2 or not run.advance_focused_talk_event_actions().is_empty():
+		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
+	var snapshot := run.pending_talk_event("timed")
+	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
+		failures.append("Talk countdown lost the first event's context or remaining action.")
+		return
+	snapshot["context"]["room"]["cash"] = 0
+	var expired := run.advance_focused_talk_event_actions()
+	if expired.get("context", {}).get("room", {}).get("cash") != 50 or expired.get("timing", {}).get("remaining_actions") != 0:
+		failures.append("Talk expiry should return the original context and the elapsed countdown.")
+		return
+	expired["context"]["room"]["cash"] = 0
+	if run.pending_talk_event("timed").get("context", {}).get("room", {}).get("cash") != 50:
+		failures.append("Mutating the expired talk snapshot changed the queued event.")
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
@@ -228,6 +260,59 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 	if not response.get("ok", false) or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK \
 			or restored.bankroll != run.bankroll:
 		failures.append("Continuing a stranded save did not restore Rourke's call: %s" % response.get("messages", []))
+
+
+func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("SCENE-SOUVENIR-LUCK")
+	run.bankroll = 100
+	var generator := RunGenerator.new(library)
+	var gains := [
+		["delta_queen", "delta_queen_wedding_charter", "scenario_wedding_best_man",
+			"cover_one_hand", "wedding_ribbon_favor", -12, 0],
+		["jazz_club", "jazz_club_rent_party", "scenario_rent_party_hat",
+			"cover_a_corner", "rent_party_hat_pin", -8, -2],
+	]
+	var initial_luck := run.baseline_luck
+	for gain: Array in gains:
+		var room := generator.environment_test_result(run, {"archetype_id": gain[0], "scenario_id": gain[1]})
+		if not room.get("ok", false):
+			failures.append("Could not install souvenir scene %s: %s" % [gain[1], room.get("errors", [])])
+			return
+		var event := EventModule.new()
+		event.setup(library.event(gain[2]), library)
+		var cash_before := run.bankroll
+		var luck_before := run.baseline_luck
+		var result := event.resolve(run, run.current_environment, gain[3])
+		var deltas: Dictionary = result.get("deltas", {})
+		# At zero Heat the game reports the floored change and retains the authored delta.
+		var authored_heat := int(deltas.get("base_suspicion_delta", deltas.get("suspicion_delta", 0)))
+		if not result.get("ok", false) or not run.carries_item(gain[4]) \
+				or run.baseline_luck != luck_before + 1 or run.bankroll != cash_before + gain[5] \
+				or int(deltas.get("baseline_luck_delta", 0)) != 1 or authored_heat != gain[6]:
+			failures.append("Souvenir scene %s: %s (cash %+d, luck %+d, authored Heat %+d, carried %s)." % [
+				gain[1], result.get("message", ""), run.bankroll - cash_before, run.baseline_luck - luck_before,
+				authored_heat, run.carries_item(gain[4]),
+			])
+			return
+		var repeated := event.resolve(run, run.current_environment, gain[3])
+		if repeated.get("ok", false) or run.baseline_luck != luck_before + 1:
+			failures.append("Resolving the same souvenir choice twice granted extra luck.")
+
+	var saved := run.to_dict()
+	var restored := RunState.new()
+	restored.from_dict(saved)
+	if restored.baseline_luck != initial_luck + 2:
+		failures.append("The two earned souvenir bonuses did not survive Save and Continue.")
+	for gain: Array in gains:
+		if not restored.carries_item(gain[4]) or restored.scene_item_acquisition_luck(gain[4]) != 0:
+			failures.append("Restoring a carried souvenir made it eligible for another acquisition bonus.")
+
+	# A save written before the fix already contains its authoritative luck total.
+	saved["baseline_luck"] = initial_luck
+	restored.from_dict(saved)
+	if restored.baseline_luck != initial_luck:
+		failures.append("Loading older souvenir inventory replayed the scene's luck reward.")
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:
