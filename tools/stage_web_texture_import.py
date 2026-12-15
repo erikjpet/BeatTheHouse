@@ -5,17 +5,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-BACKDROPS = (
-    "apartment", "back_alley", "bar", "beach", "gas_station_casino", "house",
-    "jazz_club", "kitty_cat_lounge", "motel", "motel_room", "pawn_shop",
-    "small_underground_casino",
+DOORWAY_VENUES = (
+    "apartment", "bar", "corner_store", "gas_station_casino", "grand_casino",
+    "house", "jazz_club", "kitty_cat_lounge", "motel", "motel_room",
+    "pawn_shop", "small_underground_casino",
 )
+BACKDROP_VENUES = DOORWAY_VENUES + ("back_alley", "beach", "delta_queen")
 # The exporter reads its tools and native build inputs from the source checkout.
 # The temporary Godot project needs only resources used by the player build.
 SKIP_ROOTS = {
     ".codex", ".git", ".github", ".godot", ".tmp", ".tools", "branding", "builds",
     "docs", "native", "release", "reports", "review_artifacts", "tests", "tools",
 }
+
+
+def travel_illustrations(project: Path):
+    travel = project / "assets/art/travel"
+    for folder, venues in (("backdrops", BACKDROP_VENUES), ("doorways", DOORWAY_VENUES)):
+        for venue in venues:
+            yield travel / folder / f"{venue}.png"
 
 
 def stage(source: Path, destination: Path) -> None:
@@ -41,8 +49,7 @@ def stage(source: Path, destination: Path) -> None:
     extension = Path("addons/coin_pusher_native")
     shutil.copytree(source / extension, destination / extension,
                     ignore=shutil.ignore_patterns(".git", ".godot", "*.pdb"))
-    for name in BACKDROPS:
-        png = destination / f"assets/art/travel/backdrops/{name}.png"
+    for png in travel_illustrations(destination):
         if not png.is_file():
             raise ValueError(f"Missing Web compression input: {png}")
         sidecar = png.with_suffix(".png.import")
@@ -61,8 +68,8 @@ def stage(source: Path, destination: Path) -> None:
 
 
 def verify(destination: Path) -> None:
-    for name in BACKDROPS:
-        sidecar = destination / f"assets/art/travel/backdrops/{name}.png.import"
+    for png in travel_illustrations(destination):
+        sidecar = png.with_suffix(".png.import")
         content = sidecar.read_text(encoding="utf-8")
         imported = re.search(r'^path="res://(\.godot/imported/[^"]+\.ctex)"$', content, re.M)
         if (not imported or not (destination / imported[1]).is_file()
