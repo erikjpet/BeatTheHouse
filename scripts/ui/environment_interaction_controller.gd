@@ -138,7 +138,7 @@ static func _gather_live_records(host: Variant) -> Array:
 		})
 	var before_travel_objects: Array = []
 	var all_event_options: Array = host._eligible_event_option_view_list()
-	before_travel_objects.append_array(host._game_hook_interactable_objects())
+	before_travel_objects.append_array(game_hook_interactable_objects(host))
 	before_travel_objects.append_array(host._home_interactable_objects())
 	before_travel_objects.append_array(casino_spatial_interactable_objects(host))
 	before_travel_objects.append_array(environment_layer_interactable_objects(host))
@@ -2199,16 +2199,14 @@ static func _array(value: Variant) -> Array:
 	return value as Array if typeof(value) == TYPE_ARRAY else []
 
 
-static func game_hook_interactable_objects(host: Variant, apply_failure_lock: bool = true) -> Array:
+static func game_hook_interactable_objects(host: Variant) -> Array:
 	var objects: Array = []
 	if host.run_state == null or host.library == null:
 		return objects
-	var run_failed_without_recovery = host._run_failed_without_recovery() if apply_failure_lock else false
-	var failed_reason := ""
-	if apply_failure_lock:
-		failed_reason = host._pressure_status_text(host._run_pressure_view())
-		if failed_reason.strip_edges().is_empty():
-			failed_reason = "Run failed."
+	var run_failed_without_recovery = host._run_failed_without_recovery()
+	var failed_reason: String = host._pressure_status_text(host._run_pressure_view())
+	if failed_reason.strip_edges().is_empty():
+		failed_reason = "Run failed."
 	var hook_index := 0
 	for game_id in JsonCoerceScript._raw_string_array(host.run_state.current_environment.get("game_ids", [])):
 		var game = host._room_game_source_for_id(game_id)

@@ -302,7 +302,6 @@ var library: ContentLibrary
 var run_state: RunState
 var generator: RunGenerator
 var save_service: SaveService
-var platform_services: PlatformServices
 var run_action_service: RunActionService
 var current_game: GameModule
 var game_exit_settle_active := false
@@ -10355,9 +10354,6 @@ func _initialize_foundation() -> void:
 	_request_game_module_script_prewarm()
 	save_service = SaveService.new()
 	autosave_loadable_available = save_service.has_run(autosave_slot_id)
-	platform_services = PlatformServices.new()
-	platform_services.setup("local")
-	platform_services.initialize()
 	run_action_service = RunActionServiceScript.new()
 	_refresh_run_action_service()
 	_mark_boot_event("foundation_init_complete")
@@ -19449,10 +19445,6 @@ func _interactable_object_cache_key() -> String:
 		selected_event_choice_id,
 		selected_item_offer_id,
 	]
-
-
-func _game_hook_interactable_objects(apply_failure_lock: bool = true) -> Array:
-	return EnvironmentInteractionControllerScript.game_hook_interactable_objects(self, apply_failure_lock)
 
 
 func _home_interactable_objects() -> Array:
