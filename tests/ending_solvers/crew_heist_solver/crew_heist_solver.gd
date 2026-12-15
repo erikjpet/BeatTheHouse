@@ -46,6 +46,8 @@ var last_checked_day := ""
 var audit_days: Array[String] = []
 var destination_rejections: Dictionary = {}
 var pending_map_destination := ""
+var map_detour_goal := ""
+var map_detour_target := ""
 var map_destination_retries := 0
 var obscured_delivery_object := ""
 var previous_world_node := ""
@@ -248,6 +250,8 @@ func _choose_heist_command(view: Dictionary) -> String:
 func _reset_route_search() -> void:
 	destination_rejections.clear()
 	pending_map_destination = ""
+	map_detour_goal = ""
+	map_detour_target = ""
 	opening.map_rejections.clear()
 	opening.destinations_checked = false
 	opening.map_overview_rejections = -1
@@ -287,7 +291,8 @@ func _search_audit(view: Dictionary, archetype: String) -> String:
 func _earn_access(view: Dictionary, archetype: String) -> String:
 	var standing := _earned_standing()
 	var try_recruiting_before_more_jobs := bishop_recruited and next_planning_window == CAMERA_WINDOWS_FOR_PLANNING \
-		and (standing >= 72 or (archetype == "small_underground_casino" and standing >= 60))
+		and standing >= INNER_CIRCLE_STANDING - ASSOCIATE_STANDING \
+		and (camera_windows > 0 or archetype == "small_underground_casino")
 	if _ready_to_plan() or try_recruiting_before_more_jobs:
 		stage = Stage.PLAN
 		return _plan_command(view, archetype)
@@ -605,6 +610,11 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 	var screen: Dictionary = view.get("screen", {})
 	if not bool(screen.get("world_map_overlay_visible", false)):
 		return opening.room_object(view, "travel:leave", ["Open Map"], ["Open Map", "Leave: Open Map"])
+	if not map_detour_target.is_empty() and destination == map_detour_goal:
+		if destination_rejections.has(map_detour_target):
+			map_detour_target = ""
+		else:
+			return _travel(view, map_detour_target)
 	var map: Dictionary = screen.get("world_map", {})
 	var selected := str(map.get("selected_node_id", ""))
 	var menu_open := bool(map.get("destination_menu_visible", false))
@@ -717,8 +727,15 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 				if bool(map.get("destination_menu_visible", false)) and not bool(marker.get("listed", false)):
 					continue
 				if marker.get("id") == approach and not marker.get("current", false) and not opening.map_rejections.has(approach):
+					map_detour_goal = destination
+					map_detour_target = approach
 					return _travel(view, approach)
-	return opening.decide(view)
+	var command := opening.decide(view)
+	if (command.begins_with("choose_destination ") or command.begins_with("click_map ")) \
+			and command.get_slice(" ", 1) != destination:
+		map_detour_goal = destination
+		map_detour_target = command.get_slice(" ", 1)
+	return command
 
 
 func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String:
