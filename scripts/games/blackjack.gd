@@ -6496,8 +6496,13 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 
 
 func _update_environment_table(environment: Dictionary, table: Dictionary) -> void:
+	_publish_owned_sealed_action_table(environment, _duplicate_table_with_immutable_authority(table))
+
+
+# The sealed host's default _table_state call hands over an already detached table.
+func _publish_owned_sealed_action_table(environment: Dictionary, table: Dictionary) -> void:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	game_states[get_id()] = _duplicate_table_with_immutable_authority(table)
+	game_states[get_id()] = table
 	environment["game_states"] = game_states
 
 

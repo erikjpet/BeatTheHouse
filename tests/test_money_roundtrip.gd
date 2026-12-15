@@ -306,6 +306,17 @@ func _check_blackjack_cached_history() -> void:
 	response["message"] = message
 	if BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
 		_fail("blackjack", "restoring exact replay history still rejected the hand")
+	var receipt_key := BlackjackActionAuthority.PENDING_APPLY_RECEIPT_KEY
+	table[receipt_key] = {"fixture": true}
+	app._sealed_action_host._sealed_action_host_store_ledger(run, ledger)
+	var published: Dictionary = run.current_environment["game_states"][app.current_game_state_key]
+	if is_same(table, published) or is_same(table["rules"], published["rules"]) or published.has(receipt_key) or not table.has(receipt_key):
+		_fail("blackjack", "publishing a sealed ledger changed the previous table or kept a pending apply receipt")
+	var published_ledger: Dictionary = published[BlackjackActionAuthority.LEDGER_KEY]
+	var checkpoint := str(ledger["checkpoint_fingerprint"])
+	ledger["checkpoint_fingerprint"] = "changed only in the caller"
+	if str(published_ledger["checkpoint_fingerprint"]) != checkpoint:
+		_fail("blackjack", "publishing a sealed ledger retained its mutable header")
 
 
 func _check_blackjack_redeal_after_payout() -> void:

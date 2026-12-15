@@ -68,6 +68,9 @@ func _sealed_action_host_store_ledger(candidate: RunState, ledger: Dictionary) -
 	var table: Dictionary = _foundation.current_game.call("_table_state", candidate, environment)
 	table[_foundation.ActionAuthorityScript.LEDGER_KEY] = ledger.duplicate(false)
 	table.erase(_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+	if _foundation.current_game.has_method("_publish_owned_sealed_action_table"):
+		_foundation.current_game.call("_publish_owned_sealed_action_table", environment, table)
+		return
 	_foundation.current_game.call("_update_environment_table", environment, table)
 
 
