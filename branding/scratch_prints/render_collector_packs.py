@@ -50,7 +50,7 @@ ALTERNATE_TICKETS = {
     "sunday/copper": WRAPPERS["crossword_corner"],
 }
 
-# The clip and crimp teeth sit outside the print area. Restore the source alpha after applying the plate.
+# Restore the source alpha around the clip and crimp.
 SURFACES = {
     "lid": ((704, 480), (0, 0, 704, 480)),
     "sleeve": ((640, 567), (6, 188, 634, 559)),

@@ -107,7 +107,7 @@ for (const {edge,path,cuts} of roads) {
   }
 }
 
-// Keep arrival direction in the routing state so equal-distance routes can favor fewer turns.
+// Break distance ties by turn count.
 function routeTree(graph,start, depart=null, arrive=null) {
   const heap=[], best=new Map(), destinations=new Map();
   const better=(a,b)=>a.cost<b.cost || (a.cost===b.cost && a.turns<b.turns);

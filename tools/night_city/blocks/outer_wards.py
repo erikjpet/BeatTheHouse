@@ -345,6 +345,6 @@ def populate_wards(scene, parcels, core, sea):
                     name = palette.choose(x,z,[rows[bay],rows[bay+4]],alternate)
                 sx,sz = w/32,d/18
                 height = 58
-            # Keep near buildings individually addressable. At minimum tilt, cast silhouettes reach 3.82 plan units per unit of height.
+            # At minimum tilt, shadows extend 3.82 units per unit of height.
             batchable = distance > height*3.85 + 55
             scene.instances[name].append((x,z,angle,sx,sz,batchable))

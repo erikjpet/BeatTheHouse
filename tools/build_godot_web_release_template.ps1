@@ -56,7 +56,7 @@ foreach ($changedFile in $changedTrackedFiles) {
     }
 }
 
-# Godot enables Web release assertions by default. Disable them without changing the pinned ABI.
+# Disable release assertions without changing the pinned ABI.
 $detectPath = Join-Path $SourcePath "platform/web/detect.py"
 $detectText = [System.IO.File]::ReadAllText($detectPath)
 $forcedAssertions = "    else:`n        env[`"use_assertions`"] = True`n`n    if env[`"use_assertions`"]:"

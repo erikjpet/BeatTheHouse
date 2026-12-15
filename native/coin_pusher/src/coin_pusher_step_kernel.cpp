@@ -410,7 +410,7 @@ struct Kernel {
     body_index_scratch.reserve(b.size());
     for (int index = 0; index < int(b.size()); ++index)
       body_index_scratch[b[size_t(index)].id] = index;
-    // States are unknown, visiting and resolved. Resolve restored stacks before applying shelf motion.
+    // Resolve restored stacks before shelf motion.
     std::vector<uint8_t> marks(b.size(), uint8_t(0));
     std::vector<uint8_t> rooted(b.size(), uint8_t(0));
     std::function<bool(int)> resolve_root = [&](int index) -> bool {
@@ -539,7 +539,7 @@ struct Kernel {
           q.x += divi(nx * corr, FP);
           q.z += divi(nz * corr, FP);
         } else {
-          // Separate using exact radial components to avoid rounding a shallow offset to vertical.
+          // Preserve shallow offsets during radial separation.
           auto radial_correction = [&](int64_t component) {
             if (component == 0 || corr <= 0)
               return int64_t(0);
@@ -603,7 +603,7 @@ struct Kernel {
           int64_t remaining = std::max<int64_t>(0, friction_budget - std::abs(tangent_impulse));
           q.vy += clampi(-q.vy, -remaining, remaining);
         }
-        // Use the physical offset or integration remainder to start crown roll without angular state.
+        // Start crown roll from the offset or integration remainder.
         if (std::abs(dx) <= std::max<int64_t>(1, divi(minimum, 12)) && std::abs(q.vx) < GRAVITY) {
           int64_t before_crown_energy = body_energy(q);
           int64_t crown_sign = dx < 0 ? -1 : (dx > 0 ? 1 : 0);
@@ -1369,7 +1369,7 @@ struct Kernel {
     }
   }
   void write() {
-    // Reuse dictionary keys within each export without retaining Godot values across teardown.
+    // Scope reused dictionary keys to this export.
     const Variant key_id("id");
     const Variant key_kind("kind");
     const Variant key_x("x");
