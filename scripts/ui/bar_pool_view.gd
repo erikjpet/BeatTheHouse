@@ -3,6 +3,7 @@ extends Control
 
 signal closed
 signal round_requested(key: String, phase: String)
+signal bid_requested(key: String, action: String, quote: int)
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
@@ -10,8 +11,10 @@ const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
 const ShotPanel := preload("res://scripts/ui/bar_pool_shot_panel.gd")
 const Night := preload("res://scripts/core/bar_pool_night.gd")
 const Board := preload("res://scripts/ui/bar_pool_bracket_board.gd")
+const Regular := preload("res://scripts/ui/bar_pool_opponent.gd")
+const STROKE_TIME := 0.95
 enum Pointer { NONE, MOUSE, TOUCH }
-enum Gesture { NONE, LEAVE, BRACKET, AIM, PULL, CONTACT, ELEVATION, LOCK, PLACE }
+enum Gesture { NONE, LEAVE, BRACKET, BID, AIM, PULL, CONTACT, ELEVATION, LOCK, PLACE }
 const FULL_DRAW := 52.0
 const HANDLE_RADIUS := 12.0
 
@@ -30,12 +33,27 @@ var _draw_travel := FULL_DRAW
 var _last_rack := -1
 var _last_shots := -1
 var _house_delay := 0.0
+var _house_pull := Vector2.ZERO
+var _house_cue := Vector2.ZERO
+var _house_axis := Vector2.RIGHT
+var _house_stance := Regular.PARKED
+var _house_cue_length := 160.0
+var _regular_foot := Regular.PARKED
+var _rail_marks := PackedFloat32Array([0.0])
+var _walk_distance := -1.0
+var _follow := 0.0
+var _bid_action := ""
+var _bid_quote := 0
+var _fade: Tween
 var _opened_at := 0.0
 var _feedback := ""
 var _hover := Vector2(-1000,-1000)
 
 
 func _ready() -> void:
+	for i in range(Regular.RAIL.size()):
+		var corner: Vector2 = Regular.RAIL[i]
+		_rail_marks.append(_rail_marks[-1] + corner.distance_to(Regular.RAIL[(i + 1) % Regular.RAIL.size()]))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
@@ -63,6 +81,8 @@ func _fit() -> void:
 func set_bracket(state: Dictionary) -> void:
 	if state.get("key") != bracket.get("key") or state.get("phase") != bracket.get("phase"):
 		_house_delay = 0.0
+		_house_pull = Vector2.ZERO
+		_follow = 0.0
 		_feedback = ""
 		_reset_shot()
 	bracket = state
@@ -72,19 +92,87 @@ func set_bracket(state: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or pool == null:
 		return
-	if bracket.is_empty() or not Night.playing(bracket.phase) or pool.moving or pool.match_state.side != Pool.Match.Side.HOUSE:
+	_follow = maxf(0.0, _follow - delta)
+	var house_turn := Night.playing(str(bracket.get("phase", ""))) and not pool.moving and pool.match_state.winner < 0 and pool.match_state.side == Pool.Match.Side.HOUSE
+	if not house_turn:
 		_house_delay = 0.0
+		_house_pull = Vector2.ZERO
+		if _follow == 0.0 and not _regular_foot.is_equal_approx(Regular.PARKED):
+			_walk_to_stance(Regular.PARKED, delta)
 		return
 	_house_delay += delta
-	if _house_delay < 0.8:
-		return
 	if pool.match_state.ball_in_hand:
-		pool.place_cpu_cue()
-	elif pool.can_shoot(Pool.Match.Side.HOUSE):
-		var spread := 0.036 if bracket.phase == "semifinal" else 0.013
-		if pool.shoot(pool.cpu_pull(spread), Pool.Match.Side.HOUSE):
-			_feedback = "%s’s shot" % ("Dot" if bracket.phase == "semifinal" else bracket.finalist)
-	_house_delay = 0.0
+		if _house_delay >= 0.65:
+			pool.place_cpu_cue()
+			_house_delay = 0.0
+		return
+	if not pool.can_shoot(Pool.Match.Side.HOUSE):
+		return
+	if _house_pull.is_zero_approx():
+		var spread := 0.013 if bracket.phase == "final" else 0.036
+		_house_pull = pool.cpu_pull(spread)
+		_house_cue = Art.project(pool.balls[0])
+		var axis := -_house_pull.normalized()
+		var projected := Art.project(pool.balls[0] + axis) - _house_cue
+		_house_axis = projected.normalized()
+		_house_cue_length = clampf(projected.length() * 171.0, 130.0, 276.0)
+		_house_stance = _stance_at_rail(_house_cue - _house_axis * _house_cue_length * 0.43)
+	_walk_to_stance(_house_stance, delta)
+	if _regular_foot.distance_squared_to(_house_stance) > 4.0:
+		_house_delay = minf(_house_delay, 0.18)
+		return
+	if _house_delay >= STROKE_TIME:
+		if pool.shoot(_house_pull, Pool.Match.Side.HOUSE):
+			_feedback = "%s’s shot" % Night.opponent(bracket)
+			_follow = 0.25
+		_house_pull = Vector2.ZERO
+		_house_delay = 0.0
+
+
+func _walk_to_stance(foot: Vector2, delta: float) -> void:
+	var perimeter := _rail_marks[-1]
+	if _walk_distance < 0.0:
+		_walk_distance = _rail_offset(_regular_foot)
+	var arrival := _rail_offset(foot)
+	var gap := wrapf(arrival - _walk_distance, -perimeter * 0.5, perimeter * 0.5)
+	var step := 770.0 * delta
+	if absf(gap) <= step:
+		_walk_distance = arrival
+		_regular_foot = foot
+		return
+	_walk_distance = fposmod(_walk_distance + signf(gap) * step, perimeter)
+	var lean := foot - _rail_point(arrival)
+	_regular_foot = _rail_point(_walk_distance) + lean * (1.0 - smoothstep(0.0, 32.0, absf(gap) - step))
+
+
+func _rail_offset(point: Vector2) -> float:
+	var offset := 0.0
+	var nearest := INF
+	for i in range(Regular.RAIL.size()):
+		var a: Vector2 = Regular.RAIL[i]
+		var b: Vector2 = Regular.RAIL[(i + 1) % Regular.RAIL.size()]
+		var projected := Geometry2D.get_closest_point_to_segment(point, a, b)
+		var distance := point.distance_squared_to(projected)
+		if distance < nearest:
+			nearest = distance
+			offset = _rail_marks[i] + a.distance_to(projected)
+	return offset
+
+
+func _rail_point(offset: float) -> Vector2:
+	for i in range(Regular.RAIL.size()):
+		if offset <= _rail_marks[i + 1]:
+			var corner: Vector2 = Regular.RAIL[i]
+			var fraction := inverse_lerp(_rail_marks[i], _rail_marks[i + 1], offset)
+			return corner.lerp(Regular.RAIL[(i + 1) % Regular.RAIL.size()], fraction)
+	return Regular.RAIL[0]
+
+
+func _stance_at_rail(reach: Vector2) -> Vector2:
+	var foot := _rail_point(_rail_offset(reach)) + Vector2(0, 8)
+	if foot.x < 275.0 or foot.x > 408.0:
+		foot.y = maxf(109.0, foot.y)
+	return foot.clamp(Vector2(29,78), Vector2(610,207))
 
 
 func _use_board() -> void:
@@ -107,15 +195,24 @@ func _player_placing() -> bool:
 	return pool.match_state.enabled and pool.match_state.side == Pool.Match.Side.PLAYER and pool.match_state.ball_in_hand
 
 
-func open(table: Pool, art: BallArt) -> void:
+func open(table: Pool, art: BallArt, reduced_motion := false) -> void:
 	pool = table
 	ball_art = art
 	ball_art.sync(pool)
 	_feedback = ""
 	_hover = Vector2(-1000,-1000)
 	_opened_at = Time.get_ticks_usec() / 1000000.0
-	_reset_shot()
+	if _last_rack != pool.rack_id or _last_shots != pool.shots:
+		_reset_shot()
+	else:
+		_cancel_gesture()
 	show()
+	if _fade != null:
+		_fade.kill()
+	modulate.a = 1.0 if reduced_motion else 0.0
+	if not reduced_motion:
+		_fade = create_tween()
+		_fade.tween_property(self, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	grab_focus()
 	refresh()
 
@@ -149,6 +246,15 @@ func _reset_shot() -> void:
 		_last_rack = pool.rack_id
 		_last_shots = pool.shots
 		shot.reset()
+		var nearest := INF
+		var target := pool.match_state.target_group(pool.pocketed)
+		for ball in range(1, Pool.BALL_COUNT):
+			if pool.pocketed[ball] or (pool.match_state.enabled and not pool.match_state.legal_target(ball, target)):
+				continue
+			var distance := pool.balls[0].distance_squared_to(pool.balls[ball])
+			if distance < nearest:
+				nearest = distance
+				shot.aim_at(pool.balls[ball] - pool.balls[0])
 
 
 func _cancel_gesture() -> void:
@@ -222,6 +328,11 @@ func _press(at: Vector2) -> void:
 	if Art.LEAVE_PLATE.has_point(at):
 		gesture = Gesture.LEAVE
 		return
+	_bid_action = Board.bid_at(bracket, at)
+	if not _bid_action.is_empty():
+		_bid_quote = int(bracket.quote)
+		gesture = Gesture.BID
+		return
 	if _board_action(at):
 		gesture = Gesture.BRACKET
 		return
@@ -239,18 +350,16 @@ func _press(at: Vector2) -> void:
 	else:
 		var cue := Art.project(pool.balls[0])
 		var axis := _cue_direction()
-		if shot.locked:
-			if _can_grab_cue(at, cue, axis):
-				gesture = Gesture.PULL
-				_press_at = at
-				_draw_axis = axis
-				_draw_travel = _available_draw(at, axis)
-		else:
-			var handle := _crosshair()
-			var on_handle := at.distance_to(handle) <= HANDLE_RADIUS
-			if on_handle or (_on_felt(at) and ((at - cue).dot(axis) >= 0.0 or at.distance_to(cue) <= 9.0)):
-				gesture = Gesture.AIM
-				_aim_grab_offset = handle - at if on_handle else Vector2.ZERO
+		var handle := _crosshair()
+		var on_handle := at.distance_to(handle) <= HANDLE_RADIUS and at.distance_squared_to(handle) < at.distance_squared_to(cue)
+		if not shot.locked and (on_handle or (_on_felt(at) and (at - cue).dot(axis) > 0.0 and at.distance_squared_to(cue) > 25.0)):
+			gesture = Gesture.AIM
+			_aim_grab_offset = handle - at if on_handle else Vector2.ZERO
+		elif _can_grab_cue(at, cue, axis):
+			gesture = Gesture.PULL
+			_press_at = at
+			_draw_axis = axis
+			_draw_travel = _available_draw(at, axis)
 	_adjust(at)
 
 
@@ -259,6 +368,9 @@ func _release(at: Vector2) -> void:
 		Gesture.LEAVE:
 			if Art.LEAVE_PLATE.has_point(at):
 				close()
+		Gesture.BID:
+			if _bid_action == Board.bid_at(bracket, at):
+				bid_requested.emit(bracket.key, _bid_action, _bid_quote)
 		Gesture.BRACKET:
 			if _board_action(at):
 				_use_board()
@@ -328,12 +440,12 @@ func _motion(at: Vector2, source: Pointer) -> void:
 	if pointer == source:
 		_adjust(at)
 	var cursor := Control.CURSOR_ARROW
-	if Art.LEAVE_PLATE.has_point(at) or _board_action(at):
+	if Art.LEAVE_PLATE.has_point(at) or _board_action(at) or not Board.bid_at(bracket, at).is_empty():
 		cursor = Control.CURSOR_POINTING_HAND
 	elif pool.can_shoot():
 		if ShotPanel.ACTION.has_point(at) or ShotPanel.TIP_AREA.has_point(at) or ShotPanel.LIFT_AREA.has_point(at):
 			cursor = Control.CURSOR_POINTING_HAND
-		elif gesture == Gesture.PULL or (shot.locked and _can_grab_cue(at, Art.project(pool.balls[0]), _cue_direction())):
+		elif gesture == Gesture.PULL or _can_grab_cue(at, Art.project(pool.balls[0]), _cue_direction()):
 			cursor = Control.CURSOR_DRAG
 		elif not shot.locked and (_on_felt(at) or at.distance_to(_crosshair()) <= HANDLE_RADIUS):
 			cursor = Control.CURSOR_CROSS
@@ -347,6 +459,15 @@ func _draw() -> void:
 	draw_set_transform(fixture.position, 0.0, fixture.scale)
 	var lamp_light := 0.09 + 0.035 * sin(float(Time.get_ticks_msec() % 8000) * TAU / 8000.0)
 	draw_line(Vector2(265,46), Vector2(374,46), Color(1.0,0.87,0.62,lamp_light),2.0)
+	var regular := Night.opponent(bracket)
+	if not regular.is_empty():
+		var stroking := (not _house_pull.is_zero_approx() and _regular_foot.distance_squared_to(_house_stance) <= 4.0) or _follow > 0.0
+		Regular.draw_person(self, regular, _regular_foot, 0.58, Time.get_ticks_msec() * 0.001, stroking, _house_axis)
+		if stroking:
+			var t := clampf(_house_delay / STROKE_TIME, 0.0, 1.0)
+			var draw := smoothstep(0.34, 0.82, t) * (1.0 - smoothstep(0.82, 1.0, t))
+			var gap := lerpf(8.0, 29.0, draw) if _follow <= 0.0 else -3.0 + 4.0 * (1.0 - _follow / 0.25)
+			Regular.draw_stroke(self, regular, _regular_foot, _house_cue, _house_axis, _house_cue_length, gap)
 	var available := pool.can_shoot()
 	if available:
 		_draw_cue()
@@ -379,34 +500,47 @@ func _draw() -> void:
 			title = "Rack complete"
 			detail = pool.match_state.note
 		elif pool.match_state.enabled and pool.match_state.side == Pool.Match.Side.HOUSE:
-			title = "%s is lining up" % ("Dot" if bracket.get("phase") == "semifinal" else bracket.get("finalist", "House"))
+			title = "%s is lining up" % regular
 			detail = pool.match_state.note
 		else:
 			title = "Clearing the pocket"
 	shot.paint(self, available, _hover, title, detail, gesture == Gesture.PULL)
 	if not bracket.is_empty():
 		Board.paint(self, bracket, pool, _hover)
+	Board.paint_score(self, pool, "Dot" if bracket.get("phase") == "final_call" else regular)
 
 
 func _draw_cue() -> void:
 	var middle := Art.project(pool.balls[0])
 	var direction := _cue_direction()
-	var distance := pool.aim_distance(shot.aim)
+	var contact := pool.aim_contact(shot.aim)
+	var distance := float(contact.distance)
 	if distance > 2.0:
 		var end := Art.project(pool.balls[0] + shot.aim * distance)
 		var line_start := middle + direction*7.0
 		draw_dashed_line(line_start, end, Color("#b4d4b6b8"), 1.0, 3.4)
 		var depth := clampf((end.y-80.0)/120.0, 0.0, 1.0)
 		draw_arc(end, lerpf(6.2,7.8,depth), 0.0, TAU, 24, Color("#d1e2c8aa"), 1.0)
+	if contact.ball >= 0:
+		var center := pool.balls[int(contact.ball)]
+		var normal: Vector2 = contact.normal
+		var length := 24.0
+		for i in range(2):
+			if not is_zero_approx(normal[i]):
+				var rail: float = Pool.TABLE_SIZE[i] - Pool.BALL_RADIUS if normal[i] > 0 else Pool.BALL_RADIUS
+				length = minf(length, (rail - center[i]) / normal[i])
+		if length > Pool.BALL_RADIUS + 2.0:
+			var tail := Art.project(center + normal * Pool.BALL_RADIUS)
+			var end := Art.project(center + normal * length)
+			var axis := tail.direction_to(end)
+			var ink := Color("#f1dfa880")
+			draw_line(tail, end, ink, 1.3)
+			for side in [-1, 1]:
+				draw_line(end, end - axis * 3.5 + axis.orthogonal() * (2.0 * side), ink, 1)
 	var pullback := shot.power * FULL_DRAW
 	var tip := middle - direction * (8.5 + pullback)
 	var butt := tip - direction * 114.0
-	draw_line(tip+Vector2(1,2),butt+Vector2(1,2),Color("15232b8a"),4)
-	draw_line(butt,tip-direction*66,Color("754b49"),4.8)
-	draw_line(butt-direction,tip-direction*89,Color("a47462"),2.5)
-	draw_line(tip-direction*68,tip,Color("dbb781"),2.6)
-	draw_line(tip-direction*62,tip-direction*3,Color("f4d6a0"),1)
-	draw_line(tip-direction*2,tip,Color("72aaa5"),2.8)
+	Regular.cue(self, tip, butt)
 
 
 func _draw_crosshair() -> void:

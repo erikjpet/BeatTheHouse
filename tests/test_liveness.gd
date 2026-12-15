@@ -467,7 +467,16 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 	canvas._set_bar_pan(1.0)
 	canvas._update_camera_target_if_needed()
 	canvas.camera_offset = canvas.target_camera_offset
-	var plate: Vector2 = (art.POOL_PLAY_RECT.get_center() + art.ART_ORIGIN) * canvas.room_board_size / art.ART_SIZE
+	var felt: Vector2 = (art.pool_to_art(Vector2(148, 90)) + art.ART_ORIGIN) * canvas.room_board_size / art.ART_SIZE
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = canvas._board_to_local_position(felt)
+	canvas._gui_input(tap)
+	if not canvas.bar_pool_focused or canvas.target_camera_zoom <= 1.0 or (canvas.bar_pool_view != null and canvas.bar_pool_view.visible):
+		push_error("The first table tap should focus the room and leave the balls reachable.")
+		return false
+	canvas.camera_zoom = canvas.target_camera_zoom
+	canvas.camera_offset = canvas.target_camera_offset
 	pool.rack(true)
 	var cue: Vector2 = art.pool_to_art(pool.balls[0]) + art.ART_ORIGIN
 	for offset in [-20.0, 18.0]:
@@ -482,13 +491,11 @@ func _check_bar_pool_visit(canvas: Control) -> bool:
 		push_error("A room swipe did not move the live ball and switch to free play.")
 		return false
 
-	var tap := InputEventScreenTouch.new()
-	tap.pressed = true
-	tap.position = canvas._board_to_local_position(plate)
+	tap.position = canvas._board_to_local_position(felt)
 	canvas._gui_input(tap)
 	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe \
 			or canvas.bar_pool_view.ball_art != art.ball_art or pool.orientations[0] != brushed_pose:
-		push_error("Play Pool did not open and preserve the exact live room table.")
+		push_error("The second table tap did not open the live room rack.")
 		return false
 	var view = canvas.bar_pool_view
 	view._opened_at = -1.0  # The opening tap is complete.
@@ -562,9 +569,10 @@ func _check_shot_controls(canvas: Control) -> bool:
 		var axis := view._cue_direction()
 		var rear := cue - axis * 24.0
 		_pool_pointer(view, "press", rear, touch)
-		_pool_pointer(view, "release", rear - axis * 15.0, touch)
+		_pool_pointer(view, "drag", rear - axis * 15.0, touch)
+		_pool_pointer(view, "release", rear, touch)
 		if view.shot.locked or pool.shots != 0 or not view.shot.aim.is_equal_approx(line):
-			push_error("The crosshair lost its chosen line or a rear gesture shot before Lock aim.")
+			push_error("Returning an unlocked cue to rest fired or changed the aim.")
 			return false
 
 		var tip := Panel.BALL + Vector2(11, -9)
@@ -608,11 +616,14 @@ func _check_shot_controls(canvas: Control) -> bool:
 			return false
 		pool.rack()
 		view.refresh()
-		_pool_click(view, lock, touch)
+		var contact := pool.aim_contact(Vector2.RIGHT)
+		if contact.ball != 1 or not contact.normal.is_equal_approx(Vector2.RIGHT):
+			push_error("The break guide did not identify the apex ball and its outgoing direction.")
+			return false
 		_pool_pointer(view, "press", cue, touch)
 		_pool_pointer(view, "release", cue - Vector2(0.5, 0), touch)
 		if pool.shots != 1 or pool.velocities[0].x <= 0.0:
-			push_error("A short positive draw was discarded.")
+			push_error("A short unlocked draw was discarded.")
 			return false
 		view.close()
 	pool.rack()

@@ -3,13 +3,28 @@ extends RefCounted
 ## reports match results; room visits and UI buttons cannot award a win.
 
 const Pool := preload("res://scripts/ui/bar_pool.gd")
+const Wager := preload("res://scripts/core/bar_pool_wager.gd")
 const SCENARIO := "bar_pool_night"
 const TROPHY := "champ_trophy"
 const BOOK := "pool_night_brackets"
 
 
 static func playing(phase: String) -> bool:
-	return phase == "semifinal" or phase == "final"
+	return phase in ["semifinal", "final", "cash_rack"]
+
+
+static func table_view(run: RunState) -> Dictionary:
+	var bracket := view(run)
+	return Wager.view(run) if bracket.is_empty() else bracket
+
+
+static func opponent(state: Dictionary) -> String:
+	if state.has("opponent"):
+		return str(state.opponent)
+	match str(state.get("phase", "")):
+		"open", "semifinal", "lost_semifinal": return "Dot"
+		"final_call", "final", "champion", "lost_final": return str(state.finalist)
+	return ""
 
 
 static func view(run: RunState) -> Dictionary:
@@ -65,7 +80,7 @@ static func record_table(run: RunState, key: String, round_name: String, table: 
 	var next := "lost_" + round_name
 	if winner == Pool.Match.Side.PLAYER:
 		next = "final_call" if round_name == "semifinal" else "champion"
-	_store(run, state, {"phase": next, "table": {}})
+	_store(run, state, {"phase": next, "table": table.match_checkpoint()})
 	if next == "champion" and not run.carries_item(TROPHY):
 		run.narrative_flags["champ_trophy_earned_minute"] = run.game_clock_minutes
 		run.add_item(TROPHY)

@@ -11,6 +11,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 signal object_hovered(object_id: String)
 signal bar_bottles_dropped(count: int)
 signal bar_pool_round_requested(key: String, phase: String)
+signal bar_pool_bid_requested(key: String, action: String, quote: int)
 signal bar_pool_match_boundary(key: String, phase: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
@@ -228,6 +229,7 @@ var board_base_axes := Vector2.ONE
 var board_base_offset := Vector2.ZERO
 var bar_interior: BarInteriorArt
 var bar_pool_view: BarPoolView
+var bar_pool_focused := false
 var bar_pointer := BarInteriorArt.NO_POINTER
 var bar_edge_mouse_active := false
 var bar_pan_row: HBoxContainer
@@ -2187,6 +2189,8 @@ func _normalized_drunk_effect_mode(value: String) -> String:
 
 # Updates UI-local selection without changing simulation state.
 func set_selected_object(object_id: String, snap_to_target: bool = true) -> void:
+	if not object_id.is_empty():
+		_clear_bar_pool_focus()
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
 	if object_id.is_empty() and not hovered_object_id.is_empty():
@@ -2474,6 +2478,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			queue_redraw()
 			return
+	if bar_pool_focused and event.is_action_pressed("ui_accept"):
+		_open_bar_pool()
+		accept_event()
+		return
 	if event.is_action_pressed("ui_accept") and _activate_selected_info_action_by_index():
 		accept_event()
 		return
@@ -2499,7 +2507,7 @@ func _gui_input(event: InputEvent) -> void:
 		var point := _local_to_board_position(motion.position)
 		var fixture := _room_fixture_at(point, hovered_object_id.is_empty())
 		if _bar_pool_play_at(motion.position):
-			fixture = "Play Pool"
+			fixture = bar_interior.pool_hint(_bar_art_point(motion.position), bar_pool_focused)
 		if not fixture.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			tooltip_text = fixture if selected_object_id.is_empty() else ""
@@ -2518,7 +2526,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			if _bar_pool_play_at(mouse_event.position):
-				_open_bar_pool()
+				_select_bar_pool()
 			elif mouse_event.double_click:
 				_activate_object_at_local_position(mouse_event.position)
 			else:
@@ -2536,7 +2544,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			if _bar_pool_play_at(touch_event.position):
-				_open_bar_pool()
+				_select_bar_pool()
 			elif touch_event.double_tap:
 				_activate_object_at_local_position(touch_event.position)
 			else:
@@ -4137,6 +4145,7 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		bar_interior.hide()
 		add_child(bar_interior)
 	if bar_interior != null and (bar_interior.visible != use_bar_art or (use_bar_art and visit_changed)):
+		_clear_bar_pool_focus()
 		if bar_pool_view != null and bar_pool_view.visible:
 			bar_pool_view.close()
 		if use_bar_art:
@@ -4151,6 +4160,8 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		camera_offset = Vector2(_bar_pan_offset() if _bar_panorama_active() else 0.0, 0.0)
 		_invalidate_camera_target()
 	if use_bar_art:
+		bar_interior.room_has_dot = foundation_scene_objects.any(func(obj: Dictionary) -> bool:
+			return obj.get("id") == "bar:dot" or obj.get("manifest_render_key") == "fixed_host_dot")
 		set_pool_night(foundation_snapshot.get("pool_night", {}))
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
@@ -4178,19 +4189,36 @@ func _bar_pool_play_at(local_position: Vector2) -> bool:
 	if not _bar_panorama_active() or not focused_game_object.is_empty() or ticket_table_focused:
 		return false
 	var point := _bar_art_point(local_position)
-	if BarInteriorArt.POOL_PLAY_RECT.has_point(point):
-		return true
-	if point.y < 379.5 or point.y > 429.5:
-		return false
-	# A foreground room object keeps its own inspect interaction.
-	return Rect2(Vector2.ZERO, bar_interior.pool.TABLE_SIZE).has_point(bar_interior._art_to_pool(point)) \
-			and object_id_at_local_position(local_position).is_empty()
+	var on_table := BarInteriorArt.solid_plane(point) == BarInteriorArt.FurnitureDepth.POOL
+	return (on_table or bar_interior.opponent_at(point)) and object_id_at_local_position(local_position).is_empty()
+
+
+func _select_bar_pool() -> void:
+	if bar_pool_focused:
+		_open_bar_pool()
+		return
+	set_selected_object("", false)
+	object_focused.emit("")
+	bar_pool_focused = true
+	_invalidate_camera_target()
+	_update_camera_target_if_needed()
+	if reduce_motion:
+		camera_zoom = target_camera_zoom
+		camera_offset = target_camera_offset
+	queue_redraw()
+
+
+func _clear_bar_pool_focus() -> void:
+	if bar_pool_focused:
+		bar_pool_focused = false
+		_invalidate_camera_target()
 
 
 func _open_bar_pool() -> void:
 	if bar_pool_view == null:
 		bar_pool_view = BarPoolView.new()
 		bar_pool_view.round_requested.connect(bar_pool_round_requested.emit)
+		bar_pool_view.bid_requested.connect(bar_pool_bid_requested.emit)
 		add_child(bar_pool_view)
 		bar_pool_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		bar_pool_view.closed.connect(func():
@@ -4200,14 +4228,17 @@ func _open_bar_pool() -> void:
 		)
 	bar_pointer = BarInteriorArt.NO_POINTER
 	bar_pool_view.set_bracket(bar_interior.pool_night)
-	bar_pool_view.open(bar_interior.pool, bar_interior.ball_art)
+	bar_pool_view.open(bar_interior.pool, bar_interior.ball_art, reduce_motion)
 
 
 func close_bar_pool() -> bool:
-	if bar_pool_view == null or not bar_pool_view.is_visible_in_tree():
-		return false
-	bar_pool_view.back()
-	return true
+	if bar_pool_view != null and bar_pool_view.is_visible_in_tree():
+		bar_pool_view.back()
+		return true
+	if bar_pool_focused:
+		_clear_bar_pool_focus()
+		return true
+	return false
 
 
 func _bar_panorama_active() -> bool:
@@ -4240,7 +4271,7 @@ func _advance_bar_edge_pan(delta: float) -> void:
 	if bar_pool_view != null and bar_pool_view.visible:
 		return
 	# Inspection and room-focus games own their camera until the player backs out.
-	if not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:
+	if bar_pool_focused or not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:
 		return
 	var screen_width := get_viewport_rect().size.x
 	var span := _bar_pan_span()
@@ -4262,6 +4293,7 @@ func _advance_bar_edge_pan(delta: float) -> void:
 func _set_bar_pan(value: float) -> void:
 	if bar_pan == value:
 		return
+	_clear_bar_pool_focus()
 	bar_pan = value
 	# Deliberately moving the room view leaves an existing inspection in the
 	# same way as clicking empty floor. An object click can still focus anywhere.
@@ -5712,7 +5744,7 @@ func _character_style(id: String) -> Dictionary:
 		"rafi":
 			return {"skin": Color("#b7755c"), "hair": Color("#08090e"), "jacket": Color("#2f1a18"), "accent": C_YELLOW, "tempo": 1.4, "phase": 0.4, "idle_primary": "counter_tap", "idle_secondary": "arms_folded"}
 		"dot":
-			return {"skin": Color("#dfb28d"), "hair": Color("#551b42"), "jacket": Color("#26315a"), "accent": C_PINK_2, "tempo": 1.8, "phase": 1.0, "idle_primary": "adjust_cuff", "idle_secondary": "shoulder_roll"}
+			return BarInteriorArt.Regular.STYLES.Dot.duplicate()
 		"nell":
 			return {"skin": Color("#c48968"), "hair": Color("#513315"), "jacket": Color("#27384f"), "accent": C_YELLOW, "tempo": 0.8, "phase": 1.4, "idle_primary": "chin_touch", "idle_secondary": "lookaround"}
 		"sable":
@@ -8744,6 +8776,12 @@ func _update_camera_target() -> void:
 		target_camera_zoom = maxf(1.0, minf(size.x * 0.98 / frame.size.x, size.y / frame.size.y) / board_base_axes.y)
 		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
 		return
+	if bar_pool_focused and _bar_panorama_active():
+		camera_focus_active = true
+		camera_focus_point = (BarInteriorArt.ART_ORIGIN + Vector2(1115, 405)) / BarInteriorArt.ART_SIZE
+		target_camera_zoom = 1.28
+		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
+		return
 	var object_data := _scene_object(selected_object_id) if not selected_object_id.is_empty() else {}
 	if object_data.is_empty():
 		camera_focus_active = false
@@ -8989,6 +9027,7 @@ func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
 
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
+	_clear_bar_pool_focus()
 	var object_ids := _object_ids_at_local_position(local_position, false)
 	var point := _local_to_board_position(local_position)
 	match _room_fixture_at(point, object_ids.is_empty()):
@@ -9021,6 +9060,7 @@ func _focus_object_at_local_position(local_position: Vector2) -> void:
 
 
 func _activate_object_at_local_position(local_position: Vector2) -> void:
+	_clear_bar_pool_focus()
 	var object_ids := _object_ids_at_local_position(local_position)
 	var object_id := selected_object_id if object_ids.has(selected_object_id) else ""
 	if object_id.is_empty() and not object_ids.is_empty():
