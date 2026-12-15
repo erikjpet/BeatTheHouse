@@ -97,6 +97,8 @@ static func style_selected_button(button_node: Button) -> void:
 	button_node.add_theme_stylebox_override("normal", VisualStyle.state_box("selected"))
 	button_node.add_theme_stylebox_override("hover", VisualStyle.state_box("focus"))
 	button_node.add_theme_stylebox_override("pressed", VisualStyle.state_box("armed"))
+
+
 static func stat_chip(icon: Texture2D, label_text: String, value_text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", VisualStyle.SPACE_2)
@@ -130,6 +132,8 @@ static func icon_label_row(icon: Texture2D, text_value: String) -> HBoxContainer
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	return row
+
+
 static func clear(container: Node) -> void:
 	for child in container.get_children():
 		child.queue_free()

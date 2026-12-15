@@ -930,6 +930,8 @@ static func discover_spawn_open_neighbors(map_data: Dictionary, source_node_ids:
 		return normalized
 	normalized["nodes"] = nodes
 	return _bump_revision(normalized)
+
+
 static func mark_home_lost(map_data: Dictionary, node_id: String) -> Dictionary:
 	var target_id := node_id.strip_edges()
 	if target_id.is_empty():
@@ -1874,6 +1876,8 @@ static func _ensure_visible_neighbor_target(result: Array, source_id: String, ta
 	elif not normalized_result.is_empty():
 		normalized_result[normalized_result.size() - 1] = target_id
 	return normalized_result
+
+
 static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: String, visited_only: bool, enabled_lookup: Dictionary, visible_ids: Array, visible_lookup: Dictionary, node_lookup: Dictionary, edge_lookup: Dictionary, visited_path: Array) -> Array:
 	var entries: Array = []
 	for target_id_value in visible_ids:
@@ -2029,6 +2033,8 @@ static func _reconstruct_path(previous_by_id: Dictionary, source_id: String, tar
 	if path.is_empty() or str(path[0]) != source_id:
 		return []
 	return path
+
+
 static func _path_distance_blocks_prepared(edge_lookup: Dictionary, path: Array) -> int:
 	var blocks := 0
 	for index in range(path.size() - 1):

@@ -11,6 +11,7 @@ const INK := Color("#151622")
 const CHROME := Color("#bdc9be")
 const TITLES := {Variants.LAST_STOP:"LAST STOP", Variants.ORBIT:"LUCKY ORBIT", Variants.COUNT:"COUNT ROOM"}
 
+
 static func draw(c: CanvasItem, space: Rect2, object: Dictionary, selected: bool, disabled: bool, time: float) -> void:
 	var height := minf(space.size.y, space.size.x * 1.18)
 	var size := Vector2(height * 0.84, height)

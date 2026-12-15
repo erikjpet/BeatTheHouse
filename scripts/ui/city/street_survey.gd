@@ -12,9 +12,11 @@ var data: Dictionary
 var assigned := {}
 var layout_seed := -1
 
+
 func _init() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city_streets.json"))
 	set_seed(0)
+
 
 func set_seed(value: int) -> void:
 	if layout_seed == value:
@@ -35,13 +37,16 @@ func set_seed(value: int) -> void:
 		for i in tenants.size():
 			assigned[tenants[i]] = group[i]
 
+
 func venue(archetype: String) -> String:
 	if GRAND_ROOMS.has(archetype):
 		return "grand"
 	return VENUES.get(archetype,"")
 
+
 func site(archetype: String) -> Dictionary:
 	return data.sites.get(assigned.get(venue(archetype),""),{})
+
 
 func pin(archetype: String) -> Vector3:
 	var lot := site(archetype)
@@ -50,6 +55,7 @@ func pin(archetype: String) -> Vector3:
 	var p: Array = lot.door
 	var offset: Vector2 = GRAND_ROOMS.get(archetype,Vector2.ZERO)
 	return Vector3(p[0]+offset.x,3.0,p[1]+offset.y)
+
 
 func route(origin: String, destination: String, method: String) -> Array:
 	var key := "%s/%s" % [assigned.get(venue(origin),""), assigned.get(venue(destination),"")]

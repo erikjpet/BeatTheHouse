@@ -42,6 +42,7 @@ var last_motion := 0
 var last_fleck := 0
 var tonal_tail_usec := 0
 
+
 func _ready() -> void:
 	rng.randomize()
 	slip.one_shot = true
@@ -76,16 +77,19 @@ func _ready() -> void:
 		takes[bank] = clips
 		remaining[bank] = []
 
+
 func bind_wrapper(wrapper) -> void:
 	seal = wrapper
 	seal.foil_advanced.connect(_tear)
 	seal.wrapper_advanced.connect(_wrapper_moved)
 	seal.grip_released.connect(lift)
 
+
 func begin_wrapper() -> void:
 	first_tooth = true
 	last_move_usec = 0
 	silence()
+
 
 func opened_wrapper() -> void:
 	lift()
@@ -97,17 +101,20 @@ func opened_wrapper() -> void:
 		"bundle": tap(SLEEVE_FREE,-10.5)
 		"booster": tap(LID_STOP,-10.0)
 
+
 func _speed(distance: float) -> float:
 	var now := Time.get_ticks_usec()
 	var delta := clampf((now-last_move_usec)*0.000001,0.006,0.07)
 	last_move_usec = now
 	return distance/delta/2.0
 
+
 func _tear(distance: float) -> void:
 	if first_tooth:
 		tap(TOOTH,-8.0)
 		first_tooth = false
 	stroke(TEAR,_speed(distance),1.0,-8.5,seal.quality)
+
 
 func _wrapper_moved(previous: float, current: float) -> void:
 	var distance := absf(current-previous)
@@ -123,6 +130,7 @@ func _wrapper_moved(previous: float, current: float) -> void:
 	else:
 		var lid_fraction := (current-peel_end)/(1.0-peel_end)
 		stroke(HINGE,_speed(distance/(1.0-peel_end)),0.42+0.58*sin(PI*lid_fraction),-12.0,seal.quality)
+
 
 func stroke(source: AudioStreamWAV, speed: float, coverage := 1.0, peak_db := -8.0, foils := 0) -> void:
 	var strength := clampf(coverage,0,1)
@@ -143,11 +151,13 @@ func stroke(source: AudioStreamWAV, speed: float, coverage := 1.0, peak_db := -8
 		if sheen.stream!=edge or not sheen.playing:
 			_start_loop(sheen,edge,1.0)
 
+
 func _start_loop(player: AudioStreamPlayer, source: AudioStreamWAV, pitch: float) -> void:
 	player.stream = source
 	player.pitch_scale = pitch
 	player.volume_linear = 0.0001
 	player.play(rng.randf()*source.get_length())
+
 
 func scratch_command(command: Dictionary, ticket_return := true) -> bool:
 	var handled := false
@@ -172,9 +182,11 @@ func scratch_command(command: Dictionary, ticket_return := true) -> bool:
 		play_return(int(command.scratch_return),0.55)
 	return handled
 
+
 func lift() -> void:
 	target_gain = 0.0
 	sheen_gain = 0.0
+
 
 func _next_take(source: AudioStreamWAV) -> AudioStreamWAV:
 	var pool: Array = remaining[source]
@@ -186,6 +198,7 @@ func _next_take(source: AudioStreamWAV) -> AudioStreamWAV:
 	pool.erase(index)
 	last_take[source] = index
 	return takes[source][index]
+
 
 func tap(source: AudioStreamWAV, gain_db: float) -> void:
 	if source == FLECK:
@@ -206,6 +219,7 @@ func tap(source: AudioStreamWAV, gain_db: float) -> void:
 		if not return_delay.is_stopped() and return_delay.time_left < gap:
 			return_delay.start(gap)
 
+
 func silence() -> void:
 	slip.stop()
 	tonal_tail_usec = 0
@@ -215,9 +229,11 @@ func silence() -> void:
 	sheen.stop()
 	for player in contacts: player.stop()
 
+
 func cancel_return() -> void:
 	return_delay.stop()
 	return_voice.stop()
+
 
 func play_return(delta_cash: int, delay: float) -> void:
 	cancel_return()
@@ -225,14 +241,17 @@ func play_return(delta_cash: int, delay: float) -> void:
 	return_voice.volume_db = -9.0
 	return_delay.start(maxf(delay,_return_gap()))
 
+
 func _return_gap() -> float:
 	return maxf(0.0,(tonal_tail_usec-Time.get_ticks_usec())*0.000001+0.075)
+
 
 func _follow(player: AudioStreamPlayer, gain: float, delta: float) -> void:
 	if not player.playing: return
 	var response := 0.023 if gain==0.0 else 0.035
 	player.volume_linear = lerpf(player.volume_linear,gain,1.0-exp(-delta/response))
 	if gain==0.0 and player.volume_linear<0.0015: player.stop()
+
 
 func _process(delta: float) -> void:
 	if not friction.playing and not sheen.playing: return

@@ -11,6 +11,7 @@ const SET_MINUTES := 30
 const FOIL_MULTIPLIER := 2.0
 const FOIL_PRIZE_MULTIPLIER := 2
 
+
 # Apply the finish bonus once, before filing a winning receipt.
 static func apply_foil_prize(ticket: Dictionary) -> void:
 	if not ticket.get("foil", false) or not ticket.has("payout") or ticket.has("foil_base_prize"):

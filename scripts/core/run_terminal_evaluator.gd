@@ -5,7 +5,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 
 
-
 static func evaluate(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
 	return _evaluate(run_state, library, true)
 
@@ -293,6 +292,7 @@ static func _has_game_hook_recovery(run_state: RunState, library: ContentLibrary
 			if typeof(hook_value) == TYPE_DICTIONARY and bool((hook_value as Dictionary).get("enabled", true)) and bool((hook_value as Dictionary).get("recovery", false)):
 				return true
 	return false
+
 
 static func _choice_can_recover(choice: Dictionary) -> bool:
 	var consequences := JsonCoerceScript._copy_dict(choice.get("consequences", {}))

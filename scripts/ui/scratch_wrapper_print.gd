@@ -5,8 +5,10 @@ const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
 const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")
 const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
 
+
 static func is_inner_pack(item: Dictionary) -> bool:
 	return item.get("inner_pack",false) or item.has("source_bag_instance_id") or "/pack/" in str(item.get("vendor_key",""))
+
 
 static func stamp_corners(product: String, item: Dictionary) -> PackedVector2Array:
 	match product:
@@ -15,6 +17,7 @@ static func stamp_corners(product: String, item: Dictionary) -> PackedVector2Arr
 		_:
 			var y := 0.77 if is_inner_pack(item) else 0.505
 			return PackedVector2Array([Vector2(0.21,y),Vector2(0.86,y-0.052),Vector2(0.85,y+0.021),Vector2(0.20,y+0.074)])
+
 
 static func stamp(canvas: CanvasItem, product: String, item: Dictionary, frame: Rect2, alpha := 1.0,
 		corners := PackedVector2Array()) -> void:

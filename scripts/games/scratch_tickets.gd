@@ -500,6 +500,7 @@ func _add_revealed_return(command: Dictionary, ticket: Dictionary) -> void:
 	if ticket.get("result_ready",false) and ticket.has("purchase_cash"):
 		command.scratch_return = int(ticket.payout) - int(ticket.purchase_cash)
 
+
 func _scratch_pointer_surface_command(machine: Dictionary, ui_state: Dictionary, extra: Dictionary = {}, refresh_animation_channels: bool = false) -> Dictionary:
 	var command := extra
 	var active_ticket: Dictionary = machine.get("active_ticket", {}) if typeof(machine.get("active_ticket", {})) == TYPE_DICTIONARY else {}
@@ -1410,6 +1411,7 @@ func advance_unvisited_gas(run: RunState, seconds: float) -> void:
 	run.narrative_flags[VendorTerms.UNVISITED]=cabinet
 	advance_line(run,room,seconds,false,0)
 
+
 # Count in-flight sales in the buyer’s queue inventory.
 func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
 	var first := -1
@@ -1569,13 +1571,13 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 	return _queue_update(run, machine, changed, queue_changed)
 
 
-
 func _queue_update(run: RunState, machine: Dictionary, changed: bool, queue_changed: bool) -> Dictionary:
 	if changed:
 		return {"refresh_room": true}
 	if queue_changed:
 		return {"queue_heat": run.suspicion_level(), "alarm_tick_msec": _queue_alarm_time(run, machine)}
 	return {}
+
 
 func play_pocket_copy(run: RunState, id: String) -> bool:
 	var wallet: Dictionary = run.narrative_flags.get(TicketTrade.WALLET, {})

@@ -5,6 +5,7 @@ const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
 const PEEL_END := 0.35
 const Carton := ItemArt.Carton
 
+
 static func board_rect(extent: Vector2, rect: Rect2) -> Rect2:
 	var design := Vector2(VisualStyle.GAME_BOARD_SIZE)
 	var scale := minf(extent.x/design.x,extent.y/design.y)
@@ -47,13 +48,16 @@ static func sleeve_offset(open: float, side: int) -> Vector2:
 	var slide := open-0.075*sin(PI*open*2.0)*(1.0-open)
 	return Vector2(side*1.025*slide,-side*0.148*open+0.06*smoothstep(0.78,1.0,open))
 
+
 static func stack_offset(open: float, side: int) -> Vector2:
 	return Vector2(-side*0.33*open,side*0.063*open)
+
 
 static func grip_uv(product: String, open: float, side: int) -> Vector2:
 	if product=="bundle": return Vector2(0.50,0.62)+sleeve_offset(open,side)+stack_offset(open,side)
 	if open<PEEL_END: return Carton.tab_grip(open/PEEL_END)
 	return Carton.lid_grip((open-PEEL_END)/(1.0-PEEL_END))
+
 
 static func lifted_to(start: float, drag_y: float) -> float:
 	var travel := grip_uv("booster",PEEL_END,0).y-grip_uv("booster",1.0,0).y
@@ -67,6 +71,7 @@ static func lifted_to(start: float, drag_y: float) -> float:
 		if grip_uv("booster",mid,0).y>target_y: low = mid
 		else: high = mid
 	return (high+low)*0.5
+
 
 static func can_grip(product: String, open: float, side: int, point: Vector2, frame: Rect2) -> bool:
 	var uv := (point-frame.position)/frame.size
@@ -84,10 +89,12 @@ static func can_grip(product: String, open: float, side: int, point: Vector2, fr
 			return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))<=maxf(18,frame.size.y*0.12)
 	return false
 
+
 static func bundle_sleeve_frame(frame: Rect2, open: float, side: int) -> Rect2:
 	var sleeve := frame
 	sleeve.position += frame.size * (stack_offset(open, side) + sleeve_offset(open, side))
 	return sleeve
+
 
 static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return

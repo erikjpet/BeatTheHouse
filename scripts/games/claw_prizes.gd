@@ -111,10 +111,12 @@ const ALL := [
 static var special := {}
 static var alternate_entries := {}
 
+
 static func key_for(id: String) -> Variant:
 	for i in ALL.size():
 		if ALL[i].id == id: return i
 	return id
+
 
 static func prepare(stock: Array, library: ContentLibrary) -> void:
 	for parcel: Dictionary in stock:
@@ -124,6 +126,7 @@ static func prepare(stock: Array, library: ContentLibrary) -> void:
 		special[key] = {"id":key, "name":item.display_name, "guide":item.description,
 			"lift":74, "carry":77, "sprite_size":Vector2(29,28), "ink":Rect2(1,1,30,30),
 			"texture":load(item.asset_path)}
+
 
 static func entry(key: Variant) -> Dictionary:
 	var original: Dictionary = special[key] if key is String else ALL[int(key)]

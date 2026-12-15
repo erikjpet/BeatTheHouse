@@ -1044,6 +1044,8 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	if _generation_timing_enabled:
 		_last_generation_timing_usec["total"] = Time.get_ticks_usec() - perf_started_usec
 	return machine
+
+
 func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool) -> Dictionary:
 	var game_states := _game_states(environment)
 	var value: Variant = game_states.get(get_id(), {})
@@ -1635,7 +1637,6 @@ func _machine_goal_state(machine: Dictionary, simulation: Dictionary) -> Diction
 				"bonus_tokens": maxi(0, _int_tuning("prize_goal_bonus_tokens", 5)),
 				"active": false,
 			}
-
 
 
 func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, tray: Array, run_state: RunState = null, environment: Dictionary = {}) -> Dictionary:

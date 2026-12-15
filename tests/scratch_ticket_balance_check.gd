@@ -4,8 +4,10 @@ const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Market := Trade.Market
 const Machine := preload("res://scripts/games/scratch_tickets.gd")
 
+
 func _initialize() -> void:
 	call_deferred("_measure")
+
 
 func _measure() -> void:
 	var library := ContentLibrary.new()
@@ -112,6 +114,7 @@ func _measure() -> void:
 	for message in failures.slice(0,3):push_error(message)
 	if failures.is_empty():print("PASS timed deliveries, sealed demand and one returning-copy premium")
 	quit(0 if failures.is_empty() else 1)
+
 
 func check_collation(failures: Array[String]) -> void:
 	const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")

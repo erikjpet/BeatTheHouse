@@ -24,6 +24,8 @@ const DEFAULT_PATRON_POSITIONS := [
 	Vector2(628, 130),
 	Vector2(772, 176),
 ]
+
+
 static func draw_room(surface, state: Dictionary, title: String, info: String = "", room_note: String = "") -> void:
 	var clock := _surface_clock(surface)
 	var low_detail := _surface_low_detail_idle(surface)

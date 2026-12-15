@@ -16,7 +16,7 @@ static func definitions() -> Array:
 	return _definitions_readonly().duplicate(true)
 
 
-	# Share the sealed room catalog across offer views.
+# Share the sealed room catalog across offer views.
 static func interaction_cache_stamp(run_state: RunState) -> int:
 	if run_state == null:
 		return 0

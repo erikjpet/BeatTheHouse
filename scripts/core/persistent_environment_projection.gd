@@ -92,6 +92,7 @@ func release_source_receipt() -> int:
 func snapshot() -> Dictionary:
 	return _projection.duplicate(true)
 
+
 func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
 	# Never lend the cached projection to caller callbacks.
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")

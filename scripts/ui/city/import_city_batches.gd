@@ -9,6 +9,7 @@ const STREET_SECTOR := 88.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
 
+
 func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 	var original := material.albedo_texture
 	if not original:
@@ -29,6 +30,7 @@ func prepare_material(material: BaseMaterial3D, textures: Dictionary) -> void:
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	else:
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
 
 func _post_import(scene: Node) -> Object:
 	var textures := {}

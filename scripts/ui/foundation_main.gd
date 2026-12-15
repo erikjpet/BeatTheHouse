@@ -9074,6 +9074,7 @@ func _talk_dock_canvas_lifecycle_snapshot() -> Dictionary:
 		"game_surface_presentation_clock_msec": game_surface_canvas.surface_presentation_clock_msec if game_surface_canvas != null else 0.0,
 	}
 
+
 func _restore_talk_dock_canvas_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	var restored_environment_canvas: Variant = snapshot.get("environment_ref", null)
 	if restored_environment_canvas != null and environment_canvas == restored_environment_canvas:
@@ -10834,10 +10835,12 @@ func _queue_current_room_game_scripts() -> void:
 	_request_game_module_script_prewarm()
 	_game_prewarm_context_ids = []
 
+
 func _cache_game_module_script(module_path: String, module_script: Script) -> void:
 	game_module_script_cache[module_path] = module_script
 	if generator != null:
 		generator.cache_game_module_script(module_path, module_script)
+
 
 func _run_ui_stage_scripts_ready(stage_index: int) -> bool:
 	_poll_script_prewarm_worker()
@@ -18057,6 +18060,8 @@ func _consume_scenario_event_requests() -> String:
 		if not event_id.is_empty():
 			_activate_event_object(event_id)
 	return " ".join(messages)
+
+
 func _complete_delivery_handoff(node_id: String) -> bool:
 	if run_state == null:
 		return false
@@ -19591,6 +19596,8 @@ func _run_report_outcome_snapshot() -> Dictionary:
 		return {}
 	_render_run_report()
 	return JsonCoerceScript._copy_dict(run_report_model.get("outcome", {}))
+
+
 func _victory_container_item_choices() -> Array:
 	if run_state == null or library == null:
 		return []
@@ -19626,6 +19633,8 @@ func _consequence_view_snapshot() -> Dictionary:
 		"item_labeler": Callable(self, "_item_id_list_label"),
 		"travel_labeler": Callable(self, "_travel_id_list_label"),
 	})
+
+
 func _refresh_environment_result_feedback() -> void:
 	if environment_result_panel == null:
 		return
@@ -22462,6 +22471,7 @@ func _refresh_profile_inventory_page() -> void:
 		var description := _label(str(item_data.get("description", "")), 12)
 		_set_control_font_color(description, VisualStyle.CYAN_2)
 		text_stack.add_child(description)
+
 
 func _collection_reveal_text(result: Dictionary) -> String:
 	_ensure_meta_session_controller()
@@ -26439,17 +26449,21 @@ func _recorded_result_game(result: Dictionary) -> GameModule:
 		return null
 	return _game_module_for_id(game_id)
 
+
 func _round_net_feedback_delta(result: Dictionary) -> Variant:
 	var game := _recorded_result_game(result)
 	return game.round_net_feedback_delta(result) if game != null else null
+
 
 func _round_net_feedback_lead(result: Dictionary) -> String:
 	var game := _recorded_result_game(result)
 	return game.round_net_feedback_lead(result) if game != null else ""
 
+
 func _story_is_unwagered_game_observation(entry: Dictionary) -> bool:
 	var game := _recorded_result_game(entry)
 	return game != null and game.story_is_unwagered_observation(entry)
+
 
 func _story_is_unmeasured_game_penalty(entry: Dictionary) -> bool:
 	var game := _recorded_result_game(entry)

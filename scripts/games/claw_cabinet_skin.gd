@@ -9,11 +9,13 @@ const ORBIT := {"enamel":Color("#42477c"),"shadow":Color("#272843"),"metal":Colo
 const COUNT := {"enamel":Color("#30645c"),"shadow":Color("#402b2b"),"metal":Color("#b88a50"),
 	"light":Color("#f5d79b"),"cap":Color("#bb4e4c"),"sign":Color("#173d39")}
 
+
 static func palette(kind: String) -> Dictionary:
 	match kind:
 		Variants.ORBIT: return ORBIT
 		Variants.COUNT: return COUNT
 		_: return LAST_STOP
+
 
 # Points are authored on the back panel so the graphics also fit the room prop.
 static func ellipse(t: Transform2D, center: Vector2, radius: Vector2, start: float = 0, end: float = TAU, steps: int = 60) -> PackedVector2Array:
@@ -22,10 +24,12 @@ static func ellipse(t: Transform2D, center: Vector2, radius: Vector2, start: flo
 		points.append(t*(center+Vector2.from_angle(lerpf(start,end,float(i)/steps))*radius))
 	return points
 
+
 static func oval(c: CanvasItem, t: Transform2D, center: Vector2, radius: Vector2, color: Color) -> void:
 	var points := ellipse(t,center,radius)
 	points.resize(points.size()-1)
 	c.draw_colored_polygon(points,color)
+
 
 static func star(c: CanvasItem, t: Transform2D, at: Vector2, size: float, color: Color) -> void:
 	var points := PackedVector2Array()
@@ -33,6 +37,7 @@ static func star(c: CanvasItem, t: Transform2D, at: Vector2, size: float, color:
 		var ray := size if i%2 == 0 else size*0.29
 		points.append(t*(at+Vector2.from_angle(i*TAU/8)*ray))
 	c.draw_colored_polygon(points,color)
+
 
 static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
 	c.draw_rect(t*Rect2(25,5,380,159),Color("#1b2038"))
@@ -70,10 +75,12 @@ const WHEEL_RADIUS := 140.0
 const WHEEL_TILT := PI*0.26
 const BALL_ANGLE := PI/2
 
+
 static func wheel_point(point: Vector2, height: float) -> Vector2:
 	var depth := point.y*sin(WHEEL_TILT) + height*cos(WHEEL_TILT)
 	var scale := 800.0/(800.0-depth)
 	return WHEEL_CENTER + Vector2(point.x,point.y*cos(WHEEL_TILT)-height*sin(WHEEL_TILT))*scale
+
 
 static func wheel_arc(t: Transform2D, radius: float, height: float, start: float = 0, end: float = TAU, steps: int = 64) -> PackedVector2Array:
 	var points := PackedVector2Array()
@@ -82,10 +89,12 @@ static func wheel_arc(t: Transform2D, radius: float, height: float, start: float
 		points.append(t*wheel_point(direction*radius,height))
 	return points
 
+
 static func wheel_disc(c: CanvasItem, t: Transform2D, radius: float, height: float, color: Color) -> void:
 	var points := wheel_arc(t,radius,height)
 	points.resize(points.size()-1)
 	c.draw_colored_polygon(points,color)
+
 
 static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
 	var line := t.x.length()
@@ -132,6 +141,7 @@ static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
 	oval(c,t,ball+Vector2(2,2),Vector2(5.5,5),INK)
 	oval(c,t,ball,Vector2(5,5),Color("#f2dfb7"))
 	oval(c,t,ball-Vector2(1.5,1.5),Vector2(2,2),Color("#fff6d9"))
+
 
 static func roulette_phase(m: Dictionary, now: int) -> float:
 	var progress := clampf((now-int(m.get("spin_started",-10000)))/1400.0,0,1)

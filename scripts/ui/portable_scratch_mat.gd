@@ -53,6 +53,7 @@ var discard_changes := ConfirmationDialog.new()
 var primary_action := ""
 var last_hint := ""
 
+
 func install(app) -> void:
 	host = app
 	visible = false
@@ -392,10 +393,12 @@ func _pending_delivery(run: RunState) -> bool:
 		if stored.get("game_states",{}).get("scratch_tickets",{}).get("deliver_to_wallet",false): return true
 	return false
 
+
 func _active_id() -> String:
 	var state: Dictionary = game.call("_ensure_machine_state",host.run_state,mat,false)
 	var active: Dictionary = state.get("active_ticket",{})
 	return "" if active.is_empty() else Trade.copy_key(host.run_state,active)
+
 
 func _list() -> void:
 	var run: RunState = host.run_state
@@ -650,6 +653,7 @@ func _focus_ticket(origins: Dictionary) -> void:
 	_lift_from(origins)
 	show_hand.grab_focus()
 
+
 func _open_wrapper(generation: int) -> void:
 	if generation != wrapper_generation: return
 	prepare_wrapper(selected_wrapper)
@@ -894,6 +898,7 @@ func _render() -> void:
 	last_hint = tip
 	if not browsing_hand: surface.render_game_snapshot(state)
 
+
 func _action(action: String,index: int,confirm: bool) -> void:
 	if filing or seal.visible or opening_scroll.visible: return
 	if action=="unfocus_scratch_item":
@@ -923,6 +928,7 @@ func _action(action: String,index: int,confirm: bool) -> void:
 	_render()
 	host._refresh()
 
+
 func _pointer(action: String,index: int,phase: String,position: Vector2) -> void:
 	if filing or browsing_hand or opening_scroll.visible or not selected_wrapper.is_empty(): return
 	ui["surface_time_msec"] = Time.get_ticks_msec()
@@ -936,6 +942,7 @@ func _pointer(action: String,index: int,phase: String,position: Vector2) -> void
 		_save("Scratch progress saved.")
 		_list()
 		_render()
+
 
 func _file_ready() -> bool:
 	var machine: Dictionary = mat.game_states.scratch_tickets
@@ -1053,6 +1060,7 @@ func _visibility() -> void:
 		_save("Scratch mat put away.")
 		surface.stop_surface_audio()
 		surface.clear_runtime_state()
+
 
 func _save(message: String) -> bool:
 	if not home:

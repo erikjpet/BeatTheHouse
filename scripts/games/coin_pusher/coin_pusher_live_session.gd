@@ -706,6 +706,8 @@ static func _restore_extra(body: Dictionary, definition: Dictionary) -> Dictiona
 static func _restored_body(id: String, kind: String, x: int, y: int, z: int, meta: Dictionary, definition: Dictionary, support: String, carried: bool) -> Dictionary:
 	var coins: Dictionary = definition.get("coins", {})
 	return {"id": id, "kind": kind, "x": x, "y": y, "z": z, "vx": 0, "vy": 0, "vz": 0, "radius": int(meta.get("radius", coins.get("radius", 2350))), "height": int(meta.get("height", coins.get("height", 950))), "mass": int(meta.get("mass", coins.get("mass", 1000))), "sleeping": true, "sleep_ticks": 8, "rest_state": "resting", "support_kind": support, "carried_sleep": carried, "meta": meta.duplicate(true)}
+
+
 static func _read_u16(bytes: PackedByteArray, offset: int) -> int:
 	return int(bytes[offset]) | (int(bytes[offset + 1]) << 8)
 

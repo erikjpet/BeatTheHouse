@@ -173,6 +173,7 @@ var railway := Curve3D.new()
 var rail_ends := PackedVector3Array()
 var rail_distance := 0.0
 
+
 func _ready() -> void:
 	for i in PIN_ARCHETYPES.size():
 		var symbol := AtlasTexture.new()
@@ -237,6 +238,7 @@ func _ready() -> void:
 		_compatibility_warmup.prepare(env, city_view.msaa_3d, variants, stroke)
 		add_child(_compatibility_warmup)
 
+
 func _light_city(clock_minutes: float) -> void:
 	var amount := Palette.night_mix(clock_minutes)
 	if is_equal_approx(amount, night_mix):
@@ -249,6 +251,7 @@ func _light_city(clock_minutes: float) -> void:
 	env.ambient_light_energy = lerpf(0.96, 0.67, amount)
 	key_light.light_color = Color("#fff3de").lerp(Color("#c8d8ff"), amount)
 	key_light.light_energy = lerpf(1.08, 0.77, amount)
+
 
 func set_map_snapshot(value: Dictionary) -> void:
 	city_enabled = value.has("city_seed")
@@ -267,6 +270,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 		has_view = false
 		view_key = ""
 	_apply_snapshot()
+
 
 func _process(delta: float) -> void:
 	if _compatibility_warmup != null:
@@ -373,6 +377,7 @@ func _finish_city_installation() -> void:
 	_on_city_resize()
 	_apply_snapshot()
 
+
 func _move_train(delta: float) -> void:
 	var length := railway.get_baked_length()
 	if length < 2:
@@ -385,11 +390,14 @@ func _move_train(delta: float) -> void:
 		train_cars[i].position = p
 		train_cars[i].rotation.y = atan2(p.x-next.x,p.z-next.z)
 
+
 func _active_city() -> bool:
 	return city_enabled and _city_ready and is_instance_valid(city)
 
+
 func allows_node_title(node_id: String) -> bool:
 	return not city_enabled or (not node_id.is_empty() and node_id == snapshot.get("selected_node_id", ""))
+
 
 func _texture_for_node(node: Dictionary) -> Texture2D:
 	if city_enabled:
@@ -397,6 +405,7 @@ func _texture_for_node(node: Dictionary) -> Texture2D:
 		if symbol:
 			return symbol
 	return super(node)
+
 
 func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
 		color: Color, fill: Color, alpha: float) -> void:
@@ -418,10 +427,12 @@ func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selecte
 	elif selected:
 		draw_arc(pos, radius + 6.5, -PI*0.75, PI*0.75, 32, ROUTE_PIN, 2.5, true)
 
+
 func _you_tag_rect(pos: Vector2) -> Rect2:
 	var tag_size := Vector2(39, 18)
 	var y := pos.y - 39 if pos.y >= 41 else pos.y + 22
 	return Rect2(Vector2(clampf(pos.x - tag_size.x/2, 2, maxf(2, size.x - tag_size.x - 2)), y).round(), tag_size)
+
 
 func _draw_you_tag() -> void:
 	var current := str(snapshot.get("current_node_id", ""))
@@ -434,15 +445,19 @@ func _draw_you_tag() -> void:
 	var baseline := rect.position + Vector2(0, roundf((rect.size.y - font.get_height(12))/2 + font.get_ascent(12)))
 	draw_string(font, baseline, "YOU", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PIN_INK)
 
+
 func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) -> void:
 	if not has_venue_callout():
 		super(pos, node, color)
 
+
 func _archetype(node_id: String) -> String:
 	return str(nodes_by_id_cache.get(node_id,{}).get("archetype_id",node_id))
 
+
 func address_for_node(node_id: String) -> String:
 	return str(survey.site(_archetype(node_id)).get("address","")) if city_enabled else ""
+
 
 func _apply_snapshot() -> void:
 	if not _active_city() or trip_elapsed >= 0:
@@ -507,6 +522,7 @@ func _apply_snapshot() -> void:
 	layout_changed.emit()
 	queue_redraw()
 
+
 func _stop_points(archetype: String) -> PackedVector3Array:
 	var points := PackedVector3Array()
 	var door := survey.pin(archetype)
@@ -518,6 +534,7 @@ func _stop_points(archetype: String) -> PackedVector3Array:
 		for i in 8:
 			points.append(part.global_transform*box.get_endpoint(i))
 	return points
+
 
 func _roof_anchor(axes: Basis) -> Vector3:
 	var to_camera := axes.inverse()
@@ -545,6 +562,7 @@ func _roof_anchor(axes: Basis) -> Vector3:
 				a = b
 	return anchor
 
+
 func _selected_building_rect() -> Rect2:
 	if selection_points.is_empty():
 		return Rect2()
@@ -555,6 +573,7 @@ func _selected_building_rect() -> Rect2:
 		selection_rect_dirty = false
 	return selection_screen_rect
 
+
 func local_visual_rect_for_node(node_id: String) -> Rect2:
 	var marker := super(node_id)
 	if _active_city() and node_id == snapshot.get("current_node_id", "") and not allows_node_title(node_id):
@@ -563,8 +582,10 @@ func local_visual_rect_for_node(node_id: String) -> Rect2:
 		return marker.merge(_selected_building_rect())
 	return marker
 
+
 func has_venue_callout() -> bool:
 	return _active_city() and not selection_points.is_empty() and not snapshot.get("selected_node_id","").is_empty()
+
 
 func set_callout_height(height: float) -> void:
 	if is_equal_approx(height, callout_height):
@@ -572,6 +593,7 @@ func set_callout_height(height: float) -> void:
 	callout_height = height
 	if inspecting_venue and has_venue_callout() and trip_elapsed < 0:
 		fit_selection()
+
 
 func fit_selection(animate := true) -> void:
 	if not _active_city():
@@ -609,10 +631,12 @@ func show_all_stops(animate := true) -> void:
 	if _active_city() and not overview_points.is_empty():
 		_fit_points(overview_points,animate)
 
+
 func _fit_points(points: PackedVector3Array, animate: bool) -> void:
 	var pose := _fit_pose(points,_view_axes(goal_tilt,goal_bearing))
 	has_view = true
 	_frame(pose.center,pose.span,animate)
+
 
 func _fit_pose(points: PackedVector3Array, axes: Basis) -> Dictionary:
 	var box := AABB(axes.inverse()*points[0],Vector3.ZERO)
@@ -626,18 +650,23 @@ func _fit_pose(points: PackedVector3Array, axes: Basis) -> Dictionary:
 	var focus := axes*box.get_center()
 	return {"center":_bounded_center(focus,fitted,axes),"span":fitted}
 
+
 func _view_axes(pitch: float, yaw: float) -> Basis:
 	return Basis(Vector3.UP,deg_to_rad(yaw)) * Basis(Vector3.RIGHT,-deg_to_rad(pitch))
+
 
 func _ground_at(point: Vector3, axes: Basis) -> Vector3:
 	return point - axes.z * (point.y/axes.z.y)
 
+
 func _on_ground(vector: Vector3) -> Vector3:
 	return _ground_at(vector,camera.global_basis)
+
 
 func _survey_rect(terrain := false) -> Rect2:
 	var limits: Array = survey.data.terrainBounds if terrain else survey.data.bounds
 	return Rect2(Vector2(limits[0],limits[1]),Vector2(limits[2]-limits[0],limits[3]-limits[1])).grow(-3.0)
+
 
 func _render_size() -> Vector2i:
 	return ride_view.size if trip_elapsed >= 0 else city_view.size
@@ -649,6 +678,7 @@ func _footprint_per_unit(axes: Basis) -> Vector2:
 	var horizontal := Vector2(axes.x.x,axes.x.z).abs()*aspect
 	var vertical := _ground_at(axes.y,axes)
 	return (horizontal+Vector2(vertical.x,vertical.z).abs())*0.5
+
 
 func _span_limit(axes: Basis) -> float:
 	var footprint := _footprint_per_unit(axes)*2.0
@@ -665,8 +695,10 @@ func _span_limit(axes: Basis) -> float:
 		limit = minf(limit, 2.0 * maxf(gap.x/aspect, gap.y))
 	return limit
 
+
 func _rail_end_padding(axes: Basis) -> Vector2:
 	return Vector2(axes.x.abs().dot(RAIL_END_HALF_SIZE), axes.y.abs().dot(RAIL_END_HALF_SIZE))
+
 
 func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var city_rect := _survey_rect()
@@ -695,6 +727,7 @@ func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 			target = hit
 	return _ground_at(axes * target, axes)
 
+
 func _frame(at: Vector3, requested: float, animate := true) -> void:
 	var axes := _view_axes(goal_tilt,goal_bearing)
 	var limit := _span_limit(axes)
@@ -708,6 +741,7 @@ func _frame(at: Vector3, requested: float, animate := true) -> void:
 	if not animate or bool(snapshot.get("reduce_motion",false)):
 		_settle_camera()
 
+
 func _settle_camera() -> void:
 	orbiting_overview = false
 	if moving_view:
@@ -717,6 +751,7 @@ func _settle_camera() -> void:
 	bearing = goal_bearing
 	moving_view = false
 	_update_camera()
+
 
 func _advance_camera(delta: float) -> void:
 	var weight := 1.0-exp(-8.0*delta)
@@ -736,11 +771,13 @@ func _advance_camera(delta: float) -> void:
 	else:
 		_update_camera()
 
+
 func _stop_framing() -> void:
 	orbiting_overview = false
 	moving_view = false
 	goal_center = center
 	goal_span = span
+
 
 func view_angles() -> Vector2:
 	return Vector2(goal_tilt, goal_bearing)
@@ -848,6 +885,7 @@ func _update_camera() -> void:
 		_rebuild_node_screen_position_cache()
 		layout_changed.emit()
 	queue_redraw()
+
 
 func _screen_position(world: Vector3) -> Vector2:
 	var local := screen_from_world * world
@@ -964,6 +1002,7 @@ func _on_city_resize() -> void:
 	if moving_view:
 		_frame(goal_center,goal_span)
 
+
 func _rebuild_node_screen_position_cache() -> void:
 	if not _active_city() or not camera.is_inside_tree():
 		super()
@@ -979,6 +1018,7 @@ func _rebuild_node_screen_position_cache() -> void:
 	if has_venue_callout():
 		node_screen_position_cache[snapshot.selected_node_id] = _screen_position(selection_anchor) - Vector2(0, ROOF_PIN_OFFSET)
 
+
 func route_overlaps_card(card: Rect2) -> bool:
 	if route_screen_points.is_empty():
 		return false
@@ -993,6 +1033,7 @@ func route_overlaps_card(card: Rect2) -> bool:
 		if slab.intersects_segment(Vector3(a.x,a.y,0), Vector3(b.x,b.y,0)) != null:
 			return true
 	return false
+
 
 func _draw() -> void:
 	if not _active_city():
@@ -1013,6 +1054,7 @@ func _draw() -> void:
 	_draw_courier_header()
 	_draw_sweep_marker()
 
+
 func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
 	if not _active_city():
 		return super(step,local_anchor)
@@ -1027,9 +1069,11 @@ func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
 	_frame(center+offset*(1.0-requested/span),requested)
 	return true
 
+
 func _pan(displacement: Vector3) -> void:
 	center += _on_ground(displacement)
 	_update_camera()
+
 
 func begin_navigation_drag(at: Vector2) -> void:
 	if not _active_city():
@@ -1040,6 +1084,7 @@ func begin_navigation_drag(at: Vector2) -> void:
 	dragged = false
 	drag_start = at
 	drag_last = at
+
 
 func update_navigation_drag(at: Vector2) -> bool:
 	if not _active_city():
@@ -1056,11 +1101,14 @@ func update_navigation_drag(at: Vector2) -> bool:
 		drag_last = at
 	return dragged
 
+
 func preserves_route_on_pan() -> bool:
 	return _active_city()
 
+
 func navigation_drag_in_progress() -> bool:
 	return city_drag if _active_city() else super()
+
 
 func end_navigation_drag() -> bool:
 	if not _active_city():
@@ -1068,9 +1116,11 @@ func end_navigation_drag() -> bool:
 	city_drag = false
 	return dragged
 
+
 func reset_navigation_view() -> void:
 	if not _active_city():
 		super()
+
 
 func can_start_ride(receipt: Dictionary) -> bool:
 	if not _active_city() or not is_inside_tree() or _first_city_draw_frame < 0 \
@@ -1137,6 +1187,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	advance_ride(0)
 	return ride_surface
 
+
 func advance_ride(delta: float) -> bool:
 	if trip_elapsed < 0:
 		return false
@@ -1157,10 +1208,12 @@ func advance_ride(delta: float) -> bool:
 	_update_camera()
 	return t < 1.0
 
+
 func resize_ride(display_size: Vector2) -> void:
 	if trip_elapsed >= 0 and Vector2i(display_size.round()) != ride_view.size:
 		prepare_ride_view(display_size)
 		_update_camera()
+
 
 func finish_ride() -> void:
 	if trip_elapsed < 0:

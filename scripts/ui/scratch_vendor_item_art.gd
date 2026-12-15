@@ -14,6 +14,8 @@ const TICKET_LONG_EDGE := 73.0
 const TABLE_SCALE := 0.64
 const STOCK := Styles.Profile.STOCK
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
+
+
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
 	var plates := STOCK.print_for(item)
 	return plates.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.face_for(plates)
@@ -23,6 +25,7 @@ static func package_size(style: Styles.Profile) -> Vector2:
 	var frame: Vector2 = FRAMES[style.seam]
 	return frame*float(PACKAGE_LENGTH[style.seam])/maxf(frame.x,frame.y)
 
+
 static func shelf_package_frame(area: Rect2, style: Styles.Profile, approach := 0.0) -> Rect2:
 	if area.size.x <= 0.0 or area.size.y <= 0.0: return Rect2(area.get_center(),Vector2.ZERO)
 	var carton := package_size(Styles.resolve("booster"))
@@ -31,6 +34,7 @@ static func shelf_package_frame(area: Rect2, style: Styles.Profile, approach := 
 	var near_distance := maxf(item.x/area.size.x,item.y/area.size.y)
 	var extent := item/lerpf(shelf_distance,near_distance,clampf(approach,0.0,1.0))
 	return Rect2(area.get_center()-extent*0.5,extent)
+
 
 static func physical_size(item: Dictionary) -> Vector2:
 	if item.get("box", false):
@@ -94,12 +98,14 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
 	return fitted
 
+
 static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D, alpha: float) -> void:
 	var long_edge := maxf(frame.size.x,frame.size.y)
 	for offset in [0.017,0.007]:
 		var shadow := frame
 		shadow.position += Vector2(0.68,1.0)*long_edge*float(offset)
 		canvas.draw_texture_rect(texture,shadow,false,Color(0.035,0.045,0.05,0.20*alpha))
+
 
 static func draw_on_table(canvas: CanvasItem, item: Dictionary, at: Vector2, still: bool, board: Transform2D) -> Rect2:
 	var dimensions := physical_size(item)
@@ -124,6 +130,7 @@ static func bundle_slot(index: int, open := 0.0, side := 0) -> Rect2:
 	var spread := smoothstep(0.45,0.96,open)*(2*index-1)
 	slot.position += Vector2(0.052,-side*0.048)*spread
 	return slot
+
 
 static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0) -> void:
 	var plates := STOCK.print_for(item)

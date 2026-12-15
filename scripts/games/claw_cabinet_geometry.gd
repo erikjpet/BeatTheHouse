@@ -19,25 +19,32 @@ const ROOF_RIGHT := Vector2(418,ROOF_Y)
 const SHELF_LEFT := Vector2(4,365)
 const SHELF_RIGHT := Vector2(412,365)
 
+
 static func project(point: Vector2, depth: float) -> Vector2:
 	return point.lerp(VANISHING_POINT, depth * (1.0 - REAR_SCALE))
+
 
 static func depth_scale(depth: float) -> float:
 	return lerpf(1.0, REAR_SCALE, depth)
 
+
 static func rail_y(depth: float) -> float:
 	return lerpf(RAIL_FRONT_Y, RAIL_BACK_Y, depth)
+
 
 static func rail_point(front_x: float, depth: float) -> Vector2:
 	# Align the hook vertically with its pickup point.
 	var x := project(Vector2(front_x,RAIL_FRONT_Y),depth).x
 	return Vector2(x,rail_y(depth))
 
+
 static func raised_head_y(depth: float) -> float:
 	return rail_y(depth) + RETRACTED_CABLE * depth_scale(depth)
 
+
 static func panel(a: Vector2, b: Vector2, near: float, far: float) -> PackedVector2Array:
 	return PackedVector2Array([project(a,near),project(b,near),project(b,far),project(a,far)])
+
 
 static func shelf_back(front: Vector2) -> Vector2:
 	return Vector2(project(front,SHELF_DEPTH).x, FLOOR_Y+5)

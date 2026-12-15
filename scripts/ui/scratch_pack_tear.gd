@@ -19,10 +19,12 @@ var direction := Vector2.RIGHT
 var progress := 0.0
 var has_cut := false
 
+
 func _init(aspect: Vector2, foils: int) -> void:
 	foil_count = foils
 	dimensions = Vector2i(WIDTH,maxi(2,roundi(WIDTH*aspect.y/aspect.x)))
 	field.resize(dimensions.x*dimensions.y)
+
 
 func flush() -> ImageTexture:
 	if dirty:
@@ -32,18 +34,22 @@ func flush() -> ImageTexture:
 		dirty = false
 	return texture
 
+
 func in_band(uv: Vector2) -> bool:
 	return uv.y>=-0.055 and uv.y<=0.205
+
 
 func can_grip(uv: Vector2) -> bool:
 	if not in_band(uv) or uv.x< -0.065 or uv.x>1.065: return false
 	if has_cut: return absf(uv.x-tip.x)<=CORNER_GRIP
 	return uv.x<=CORNER_GRIP or uv.x>=1.0-CORNER_GRIP
 
+
 func begin(at: Vector2) -> void:
 	if has_cut: return
 	side = 1 if at.x<0.5 else -1
 	tip = Vector2(EDGE if side==1 else 1.0-EDGE,clampf(at.y,LOW,HIGH))
+
 
 func extend(to: Vector2) -> void:
 	if side==0 or not in_band(to) or (to.x-tip.x)*side<=0: return
@@ -87,6 +93,7 @@ func extend(to: Vector2) -> void:
 	if is_equal_approx(progress,0.5): progress = 0.5
 	if traveled>=1.0-2.0*EDGE-0.0001: progress = 1.0
 
+
 func retract(value: float) -> void:
 	if value<=0.0:
 		field.fill(0)
@@ -105,6 +112,7 @@ func retract(value: float) -> void:
 			for col in range(first,last+1): field[y*WIDTH+col] = 0
 		progress = value
 	dirty = true
+
 
 func height_at(x: float) -> float:
 	var col := clampi(roundi(x*(dimensions.x-1)),0,dimensions.x-1)

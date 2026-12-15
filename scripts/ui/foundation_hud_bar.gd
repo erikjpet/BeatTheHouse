@@ -245,6 +245,8 @@ func current_snapshot() -> Dictionary:
 		snapshot["mode"] = mode
 		snapshot["meta_fields"] = _meta_field_snapshot()
 	return snapshot
+
+
 func global_rect_for_element(element_id: String) -> Rect2:
 	var control: Control
 	match element_id.strip_edges().to_lower():

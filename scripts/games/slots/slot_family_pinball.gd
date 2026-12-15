@@ -216,7 +216,6 @@ func _pinball_item_effects(item_effects: Dictionary) -> Dictionary:
 	return result
 
 
-
 func _feature_mode(machine: Dictionary) -> String:
 	match str(machine.get("format_id", "classic_3_reel")):
 		"line_5x3":
@@ -225,7 +224,6 @@ func _feature_mode(machine: Dictionary) -> String:
 			return "video_feature"
 		_:
 			return "em_bumper_drop"
-
 
 
 func _starting_balls(machine: Dictionary, stake: int) -> int:
@@ -240,7 +238,6 @@ func _starting_balls(machine: Dictionary, stake: int) -> int:
 	if stake <= 15:
 		return 4
 	return 5
-
 
 
 func _adjusted_table(table: Array, math_id: String) -> Array:

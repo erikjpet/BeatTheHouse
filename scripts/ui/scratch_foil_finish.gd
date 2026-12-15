@@ -70,6 +70,7 @@ static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bo
 
 static var wrapper_masks := {}
 
+
 static func _wrapper_mask(art: Texture2D) -> Texture2D:
 	if not wrapper_masks.has(art):
 		var mask := art.get_image()

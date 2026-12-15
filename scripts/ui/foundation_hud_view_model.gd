@@ -212,6 +212,8 @@ static func meta_status_model(home: Dictionary) -> Dictionary:
 		"housing_label": housing_label,
 		"location_id": str(home.get("location_id", "")),
 	}
+
+
 static func hud_goal_text(run_state: RunState, pressure: Dictionary, objective: Dictionary, player_facing_text: Callable) -> String:
 	return hud_short(objective_goal_text(run_state, pressure, objective), 54, player_facing_text).replace("Double-click it to win.", "double-click to win.")
 
@@ -379,6 +381,8 @@ static func hud_save_text(has_save: bool, status: String, player_facing_text: Ca
 	if has_save and status == "Autosave pending.":
 		return "Resume ready · New changes pending."
 	return "Autosave %s · %s" % [("on" if has_save else "pending").capitalize(), hud_short("current run" if status.is_empty() else status, 24, player_facing_text)]
+
+
 static func hud_short(text: String, max_length: int, player_facing_text: Callable) -> String:
 	var cleaned := _call_string(player_facing_text, text).strip_edges()
 	if cleaned.length() <= max_length: return cleaned

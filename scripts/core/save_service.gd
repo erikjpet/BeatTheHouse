@@ -554,6 +554,8 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal) -> Dictiona
 	if load_text == text and bool(validation_proof.get("loadable", false)):
 		result["validated_sha256"] = text.sha256_text()
 	return result
+
+
 func _trusted_primary_digest(slot_id: String, path: String) -> String:
 	var entry_value: Variant = trusted_primary_fingerprints.get(slot_id, {})
 	if typeof(entry_value) != TYPE_DICTIONARY:

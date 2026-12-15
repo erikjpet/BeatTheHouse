@@ -40,6 +40,7 @@ const CHROME := Color("#b2c8c3")
 const BLUE := Color("#3e626c")
 const TEAL := Color("#76dfd1")
 
+
 static func box(s, x: float, y: float, w: float, h: float, color: Color) -> void:
 	s.draw_rect(Rect2(x,y,w,h),color)
 
@@ -159,8 +160,10 @@ static func bed(x: float, y: float) -> Vector2:
 static func mouth_for(home: Vector2i) -> Rect2:
 	return Rect2(Vector2(Cabinet.GLASS_RIGHT,BED_FRONT)-CHUTE_MOUTH.size,CHUTE_MOUTH.size) if home == Variants.RIGHT else CHUTE_MOUTH
 
+
 static func chute_catches(impact: Vector2, home: Vector2i = HOME) -> bool:
 	return mouth_for(home).grow(CHUTE_LIP).has_point(bed_plan(impact.x, impact.y))
+
 
 static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
 	var mouth := mouth_for(home)
@@ -183,6 +186,7 @@ static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
 		var lamp := Color("#dc6960") if home == HOME else Color("#25212b")
 		var lip := Cabinet.project(left.lerp(right,0.5),near)
 		plate(s,Rect2(lip-Vector2(16,2),Vector2(32,5)),lamp,CREAM if open else BRASS)
+
 
 static func orbit_ring(old_bed: bool, radius: float, start: float, end: float, steps: int) -> PackedVector2Array:
 	var points := PackedVector2Array()

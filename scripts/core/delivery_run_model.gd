@@ -333,6 +333,8 @@ static func cargo(state_value: Variant) -> Dictionary:
 		"status": str(physical.get("cargo_state", CARGO_NONE)),
 		"node_id": str(physical.get("cargo_node_id", "")),
 	}
+
+
 static func bind_legacy_position(state_value: Variant, host_node_id: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var clean_node := host_node_id.strip_edges()
@@ -669,6 +671,8 @@ static func _all_targets_delivered(state: Dictionary) -> bool:
 		if typeof(target_value) != TYPE_DICTIONARY or str((target_value as Dictionary).get("status", "pending")) != "delivered":
 			return false
 	return true
+
+
 static func _record_physical_position(state_value: Dictionary, node_id: String, verb: String) -> Dictionary:
 	var state := state_value.duplicate(true)
 	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))

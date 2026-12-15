@@ -2001,6 +2001,8 @@ static func _canonical_string_values(value: Variant) -> bool:
 		if item.is_empty() or item != item.strip_edges() or seen.has(item): return false
 		seen[item] = true
 	return true
+
+
 static func _valid_receipt_component(value: String) -> bool:
 	var text := value.strip_edges()
 	if text.is_empty() or text.length() > MAX_TEXT_LENGTH:

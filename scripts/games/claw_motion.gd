@@ -8,6 +8,7 @@ const LIFT_MS := CONTACT_MS + 900
 const CONTACT := 0.38
 const LOWER_STEPS := 48
 
+
 static func phase_progress(m: Dictionary, now: int) -> float:
 	var start := int(m.get("started",now))
 	var end := int(m.due)
@@ -17,6 +18,7 @@ static func phase_progress(m: Dictionary, now: int) -> float:
 			return CONTACT * clampf(float(now-start)/maxi(1,contact-start),0,1)
 		return lerpf(CONTACT,1.0,clampf(float(now-contact)/maxi(1,end-contact),0,1))
 	return clampf(float(now-start)/maxi(1,end-start),0,1)
+
 
 static func reset(m: Dictionary, now: int) -> void:
 	m.motion_time = now
@@ -28,14 +30,17 @@ static func reset(m: Dictionary, now: int) -> void:
 	m.drive_y = 0.0
 	m.erase("drop_path")
 
+
 static func offset(m: Dictionary) -> Vector2:
 	return Vector2(m.get("swing_x",0.0),m.get("swing_y",0.0))
+
 
 static func coast(q: float, v: float, dt: float) -> Vector2:
 	var w := sqrt(OMEGA*OMEGA - DAMPING*DAMPING)
 	var sn := sin(w*dt) / w
 	var cs := cos(w*dt)
 	return exp(-DAMPING*dt) * Vector2(q*cs + (v+DAMPING*q)*sn, v*cs - (OMEGA*OMEGA*q+DAMPING*v)*sn)
+
 
 # Split at the hard stop so pushing into a wall cannot continuously pump the claw.
 static func advance_axis(pos: float, q: float, v: float, old_drive: float, drive: float,
@@ -50,12 +55,14 @@ static func advance_axis(pos: float, q: float, v: float, old_drive: float, drive
 		drive = 0.0
 	return Vector4(pos,swing.x,swing.y,drive)
 
+
 static func advance(m: Dictionary, until: int, drive: Vector2, lo: Vector2, hi: Vector2) -> void:
 	var dt := maxf(0,(until-int(m.get("motion_time",until)))*0.001)
 	var x := advance_axis(m.x,m.get("swing_x",0),m.get("speed_x",0),m.get("drive_x",0),drive.x,dt,lo.x,hi.x)
 	var y := advance_axis(m.y,m.get("swing_y",0),m.get("speed_y",0),m.get("drive_y",0),drive.y,dt,lo.y,hi.y)
 	m.merge({"motion_time":maxi(until,int(m.get("motion_time",until))),"x":x.x,"y":y.x,"swing_x":x.y,"swing_y":y.y,
 		"speed_x":x.z,"speed_y":y.z,"drive_x":x.w,"drive_y":y.w},true)
+
 
 # Keep contact samples for rendering, pickup, and restore.
 static func begin_drop(m: Dictionary) -> void:
@@ -72,6 +79,7 @@ static func begin_drop(m: Dictionary) -> void:
 		samples.append(displacement.x)
 		samples.append(displacement.y)
 	m.drop_path = samples
+
 
 static func drop_offset(m: Dictionary, progress: float) -> Vector2:
 	var path: Array = m.get("drop_path",[])

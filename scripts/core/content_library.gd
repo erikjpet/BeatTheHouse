@@ -2193,7 +2193,6 @@ func _validate_event_definitions() -> void:
 						validation_errors.append("events %s choice %s trigger_event chance must be between 0 and 1." % [event_id, choice_id])
 
 
-
 func _validate_active_count_condition(label: String, conditions: Dictionary) -> void:
 	if conditions.has("requires_active_count") and typeof(conditions.get("requires_active_count")) != TYPE_BOOL:
 		validation_errors.append("%s requires_active_count must be boolean." % label)
@@ -3625,6 +3624,8 @@ func _validate_scenario_definitions() -> void:
 	for rollout_error_value in JsonCoerceScript._copy_array(validation_channels.get("errors", [])):
 		if not validation_errors.has(rollout_error_value):
 			validation_errors.append(rollout_error_value)
+
+
 static func scenario_uniqueness_validation_channels(report: Dictionary) -> Dictionary:
 	# P2 receipts produce warnings; only product/P1 failures block boot.
 	var review_findings: Array = []

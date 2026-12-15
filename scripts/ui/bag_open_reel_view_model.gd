@@ -60,6 +60,8 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		"product_summary": str(bag.get("contents", "")),
 		"rarity_colors": _rarity_color_map(),
 	}
+
+
 static func _reel_sequence(possible_definitions: Array, winning_card: Dictionary, item: Dictionary, bag: Dictionary, seed_key: String) -> Array:
 	var options := JsonCoerceScript._dictionary_array(possible_definitions)
 	if options.is_empty():

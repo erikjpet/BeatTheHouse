@@ -4,6 +4,7 @@ const PAPER := Color("#efdfbd")
 const INK := Color("#322633")
 const WINE := Color("#70364c")
 
+
 static func button(control: Button, primary := false) -> void:
 	control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	control.custom_minimum_size.y = VisualStyle.TOUCH_TARGET

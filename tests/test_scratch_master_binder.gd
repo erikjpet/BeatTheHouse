@@ -345,6 +345,7 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	var before := failed.snapshot()
 	check(not failed.grant_developer_booster("roadside").ok and failed.snapshot() == before, "Failed grant changed the profile")
 
+
 func _check_bundle_foil_draw(service: MetaCollectionService) -> void:
 	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 	var resolver := CollectionItemResolver.new()
@@ -453,7 +454,6 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	for copy: Dictionary in Paper.mint_pack(last):
 		check(service.ticket_shelf().copies.has(copy.copy_id), "Previously stuck pack lost its original contents")
 	check(not service.open_shelf_ticket_product(int(last.instance_id)).ok, "Opened pack could be claimed again after reload")
-
 
 
 func _check_automatic_bundle_opening(app, service: MetaCollectionService) -> void:

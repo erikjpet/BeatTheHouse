@@ -3,6 +3,7 @@ extends RefCounted
 const ArtContracts := preload("res://scripts/core/art_contracts.gd")
 const BOARD_SIZE := Vector2(ArtContracts.ENVIRONMENT_BOARD_SIZE)
 
+
 # Read rendered views and dispatch mouse input through the actual viewport.
 static func push_exact_canvas_mouse_click(
 	viewport: Viewport,
@@ -50,6 +51,7 @@ static func push_exact_canvas_mouse_click(
 		"errors": [],
 	}
 
+
 static func observable_host_snapshot(host: Variant) -> Dictionary:
 	if host == null:
 		return {}
@@ -75,10 +77,12 @@ static func observable_host_snapshot(host: Variant) -> Dictionary:
 		"game_canvas": game_canvas.call("current_view_snapshot") if game_canvas != null and game_canvas.visible and game_canvas.has_method("current_view_snapshot") else {},
 	}
 
+
 static func _host_snapshot(host: Variant, method_name: String) -> Dictionary:
 	if not host.has_method(method_name):
 		return {}
 	return _dict(host.call(method_name)).duplicate(true)
+
 
 static func resolve_exact_canvas_object(
 	canvas: Variant,
@@ -118,6 +122,7 @@ static func resolve_exact_canvas_object(
 		"errors": [],
 	}
 
+
 static func _local_hit_position(canvas: Variant, snapshot: Dictionary, object_data: Dictionary) -> Vector2:
 	var object_id := _object_id(object_data)
 	if object_id.is_empty() or not canvas.has_method("object_id_at_local_position"):
@@ -144,6 +149,7 @@ static func _local_hit_position(canvas: Variant, snapshot: Dictionary, object_da
 			return local_position
 	return Vector2(-1.0, -1.0)
 
+
 static func _fail(failures: Array, message: String, stage: String, travel: Dictionary = {}, finalization: Dictionary = {}) -> Dictionary:
 	failures.append(message)
 	return {
@@ -154,8 +160,10 @@ static func _fail(failures: Array, message: String, stage: String, travel: Dicti
 		"errors": [message],
 	}
 
+
 static func _object_id(object_data: Dictionary) -> String:
 	return str(object_data.get("id", object_data.get("object_id", ""))).strip_edges()
+
 
 static func _rect(value: Variant) -> Rect2:
 	if typeof(value) == TYPE_RECT2:
@@ -168,8 +176,10 @@ static func _rect(value: Variant) -> Rect2:
 		float(data.get("h", data.get("height", 0.0)))
 	)
 
+
 static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
+
 
 static func _array(value: Variant) -> Array:
 	return value as Array if typeof(value) == TYPE_ARRAY else []

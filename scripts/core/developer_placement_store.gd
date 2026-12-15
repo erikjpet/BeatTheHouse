@@ -1085,6 +1085,8 @@ static func _slot_scope(key: String, scenario_id: String, slot_id: String) -> St
 		return "scenario_missing"
 	var exact_layout_id := "%s::%s" % [key, scenario_id]
 	return "scenario" if bool(_dict(_scenario_slot_ids_by_layout.get(exact_layout_id, {})).get(slot_id, false)) else "unsupported"
+
+
 static func _supported_slot_id(slot_id: String) -> bool:
 	return slot_id.get_slice(".", 0) in ["fixed", "event", "scenario", "exit"]
 

@@ -247,6 +247,7 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 		push_error("Reduce Motion did not bypass the item entrance.")
 	return snapped
 
+
 # Check room recommendations without pointer input or accepting an offer.
 func _check_contextual_room_caption(canvas: Control) -> bool:
 	var run := RunState.new()

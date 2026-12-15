@@ -5546,6 +5546,8 @@ func _character_style(id: String) -> Dictionary:
 			return {"skin": Color("#bf8366"), "hair": Color("#1b1210"), "jacket": Color("#24212a"), "accent": C_YELLOW, "tempo": 0.60, "phase": 1.7, "idle_primary": "counter_tap", "idle_secondary": "pocket_check"}
 		_:
 			return {"skin": Color("#d9a36a"), "hair": Color("#271018"), "jacket": Color("#24404a"), "accent": C_CYAN, "tempo": 1.0, "phase": 0.2, "idle_primary": "counter_tap", "idle_secondary": "lookaround"}
+
+
 func _draw_interactable_light(rect: Rect2, accent: Color, selected: bool) -> void:
 	if not selected:
 		return
@@ -6751,6 +6753,8 @@ func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
 		ids[object_id] = true
 	objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
 	return objects
+
+
 func _objects_from_interactable_records(records: Array) -> Array:
 	var objects: Array = []
 	var rendered_slot_holders: Dictionary = {}
@@ -7441,6 +7445,8 @@ func _grand_casino_staffing_snapshot() -> Dictionary:
 		return {}
 	var value: Variant = foundation_snapshot.get("grand_casino_staffing", {})
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
+
+
 func _selected_object_info_snapshot() -> Dictionary:
 	var info := _selected_object_info()
 	if info.is_empty():
@@ -8399,6 +8405,8 @@ func _draw_text_width(text: String, font: Font, font_size: int) -> float:
 		draw_text_width_cache.clear()
 	draw_text_width_cache[cache_key] = width
 	return width
+
+
 func _clamp_rect_to_visible(rect: Rect2, visible_rect: Rect2) -> Rect2:
 	var x := clampf(rect.position.x, visible_rect.position.x, visible_rect.end.x - rect.size.x)
 	var y := clampf(rect.position.y, visible_rect.position.y, visible_rect.end.y - rect.size.y)

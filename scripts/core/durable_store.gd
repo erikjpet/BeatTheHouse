@@ -13,6 +13,8 @@ const OUTCOME_NONE := "nothing-loadable"
 const OUTCOME_SAVED := "saved-primary"
 
 static var debug_force_write_failure := false
+
+
 static func write_json(path: String, payload: Dictionary, validator: Callable = Callable(), reuse_validated_image: bool = false, validated_primary_sha256: String = "") -> Dictionary:
 	var clean_path := path.strip_edges()
 	if clean_path.is_empty():

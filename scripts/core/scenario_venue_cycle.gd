@@ -6,6 +6,7 @@ const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const RuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const InstanceScript := preload("res://scripts/core/environment_instance.gd")
 
+
 static func window_minutes(definition: Dictionary) -> int:
 	return int(definition.get("venue_window_minutes", 0))
 

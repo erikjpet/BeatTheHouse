@@ -2,6 +2,7 @@ extends RefCounted
 
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
 
+
 static func pass_line(state: Dictionary, point: int) -> Dictionary:
 	var currency := str(state.get("currency", "chips"))
 	var pending := int(state.craps_pending_bets.get("pass_line", 0))

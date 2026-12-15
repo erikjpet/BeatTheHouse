@@ -278,7 +278,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	return {"ok": true, "bag": bag, "reused": not existing_bag.is_empty()}
 
 
-	# Require the prior generation to prove one matching grant.
+# Require the prior generation to prove one matching grant.
 func legacy_terminal_bag_claim(run_receipt: String, markers: Array) -> Dictionary:
 	var marker_ids := {}
 	var marker_seeds := {}

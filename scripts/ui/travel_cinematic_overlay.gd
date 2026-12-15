@@ -427,6 +427,7 @@ func advance_presentation(delta: float) -> void:
 	_update_scene_views()
 	queue_redraw()
 
+
 func _prepare_sprite_geometry() -> void:
 	_vehicle_source = Rect2()
 	_vehicle_wheels.clear()
@@ -441,6 +442,7 @@ func _prepare_sprite_geometry() -> void:
 	_vehicle_door_uv = _contract_rect(contract.get("door_rect_uv", []), Vector2.ONE)
 	_vehicle_wheels = contract.get("wheels", []).duplicate(true)
 
+
 func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 	if not value is Array or value.size() != 4:
 		return Rect2()
@@ -454,6 +456,7 @@ func _end_street_travel() -> void:
 	if was_traveling and is_instance_valid(city_map):
 		city_map.finish_ride()
 	_city_picture.texture = null
+
 
 func skip_to_receipt() -> void:
 	_end_street_travel()
@@ -582,6 +585,7 @@ func snapshot() -> Dictionary:
 		"avatar_pose": _avatar_view.pose_snapshot() if is_instance_valid(_avatar_view) else {},
 		"wheel_angle": vehicle_frame.get("wheel_angle", 0.0), "body_bob": vehicle_frame.get("body_bob", 0.0),
 		"caption": _caption.text if _caption != null else "", "vehicle_renderer": "shared"}
+
 
 func _layout() -> void:
 	if _title == null:
@@ -713,6 +717,7 @@ func _update_scene_views() -> void:
 
 func choreography_snapshot(seconds: float = -1.0) -> Dictionary:
 	return _choreography(elapsed if seconds < 0 else seconds)
+
 
 func _choreography(seconds: float = -1.0) -> Dictionary:
 	if seconds >= 0.0:

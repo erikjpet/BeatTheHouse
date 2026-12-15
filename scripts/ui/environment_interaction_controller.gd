@@ -1911,6 +1911,7 @@ static func _crew_contact_has_physical_manifest_row(environment: Dictionary, obj
 			return true
 	return false
 
+
 static func delivery_interactable_objects(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
@@ -2111,6 +2112,8 @@ static func _promote_delivery_contact_to_room_slot(records: Array, contact_id: S
 		contact.erase(field)
 	result[contact_index] = contact
 	return result
+
+
 static func numbers_interactable_objects(host: Variant) -> Array:
 	var objects: Array = []
 	if host.run_state == null:

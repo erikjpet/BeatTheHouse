@@ -553,6 +553,8 @@ static func surface_command(payload: Dictionary = {}, zero_copy_transient: bool 
 		command["stake_multiplier"] = int(command.get("stake_multiplier", 1))
 	command["message"] = str(command.get("message", ""))
 	return command
+
+
 static func normalize_skill_timing_windows(perfect_msec: int, good_msec: int, close_msec: int, min_perfect_msec: int = 1) -> Dictionary:
 	var perfect := maxi(maxi(1, min_perfect_msec), perfect_msec)
 	var good := maxi(perfect, good_msec)
@@ -750,6 +752,8 @@ static func normalize_skill_cheat_contract(result: Dictionary, payload: Dictiona
 	deltas["story_log"] = normalized_story
 	result["deltas"] = deltas
 	return result
+
+
 static func patrons_with_talk_focus(patrons: Array, focused_speaker_value: Variant) -> Array:
 	var focused_speaker := _copy_dict(focused_speaker_value)
 	if focused_speaker.is_empty() or str(focused_speaker.get("role", "")) != "patron":
@@ -1769,35 +1773,46 @@ static func _has_only_canonical_result_delta_keys(deltas: Dictionary) -> bool:
 func restored_surface_stake(_ui_state: Dictionary) -> int:
 	return 0
 
+
 func environment_hook_is_recovery(_hook_id: String, _action_id: String) -> bool:
 	return false
+
 
 func environment_coach_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {}
 
+
 func uses_round_net_feedback() -> bool:
 	return false
+
 
 func round_net_feedback_delta(_result: Dictionary) -> Variant:
 	return null
 
+
 func round_net_feedback_lead(_result: Dictionary) -> String:
 	return ""
+
 
 func story_is_unwagered_observation(_entry: Dictionary) -> bool:
 	return false
 
+
 func story_is_unmeasured_penalty(_entry: Dictionary) -> bool:
 	return false
+
 
 func story_feedback_keys() -> Array:
 	return []
 
+
 func unmeasured_penalty_message(_entry: Dictionary, _nominal: int) -> String:
 	return ""
 
+
 func settled_round_message() -> String:
 	return ""
+
 
 func terminal_checkpoint_uses_web_phases(_environment: Dictionary) -> bool:
 	return false

@@ -170,6 +170,8 @@ static func apply_overlay_readonly(definition: Dictionary, catalog: Dictionary =
 	var authoring_value: Variant = overlay.get("authoring", {})
 	result["sequence_authoring"] = (authoring_value as Dictionary).duplicate(true) if typeof(authoring_value) == TYPE_DICTIONARY else {}
 	return result
+
+
 static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG_PATH, catalog: Dictionary = {}) -> Dictionary:
 	var wanted := scenario_id.strip_edges()
 	if wanted.is_empty():

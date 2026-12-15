@@ -1200,6 +1200,8 @@ static func _game_layout_entries(environment_data: Dictionary) -> Array:
 			})
 			layout_index += 1
 	return entries
+
+
 static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
 	var entries: Array = []
 	entries.append_array(_game_layout_entries(environment_data))

@@ -190,6 +190,7 @@ static func _finite_numbers(value: Variant, count: int) -> bool:
 static func _rect(value: Array) -> Rect2:
 	return Rect2(float(value[0]), float(value[1]), float(value[2]), float(value[3]))
 
+
 static func exterior_contract(destination_id: String) -> Dictionary:
 	for path in EXTERIOR_CONTRACTS:
 		var data := _read_dictionary(path)

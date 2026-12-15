@@ -2601,8 +2601,6 @@ func _normalize_tarot_reading(value: Variant, fill_count: int = 0) -> Array:
 	return result
 
 
-
-
 func environment_hook_is_recovery(hook_id: String, action_id: String) -> bool:
 	return hook_id == "ticket_redeemer" and action_id in ["", "redeem_pull_tab_winners"]
 

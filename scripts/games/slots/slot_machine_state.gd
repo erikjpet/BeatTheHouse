@@ -56,6 +56,8 @@ static func write_machine(environment: Dictionary, game_id: String, machine: Dic
 	states[game_id] = normalize(machine)
 	environment["game_states"] = states
 	_bump_environment_runtime_revision(environment)
+
+
 # Resolution owns its mutable values and borrows definition-cache arrays.
 static func write_runtime_machine(environment: Dictionary, game_id: String, machine: Dictionary) -> void:
 	var states_value: Variant = environment.get("game_states", {})
@@ -173,6 +175,8 @@ static func set_selected_bet_by_index(machine: Dictionary, index: int) -> Dictio
 	var safe_index := clampi(index, 0, BET_OPTIONS.size() - 1)
 	var option: Dictionary = BET_OPTIONS[safe_index]
 	return set_selected_bet(machine, str(option.get("id", "bet_2")))
+
+
 static func seeded_buffalo_bonus_state(rng: RngStream) -> Dictionary:
 	var per_bet: Dictionary = {}
 	for option_value in BET_OPTIONS:
@@ -265,6 +269,8 @@ static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
 		BUFFALO_GRAND_PRIZE_INITIAL_MULTIPLIER_KEY: maxi(0, int(bucket.get(BUFFALO_GRAND_PRIZE_INITIAL_MULTIPLIER_KEY, 0))),
 		BUFFALO_GRAND_PRIZE_SPINS_KEY: maxi(0, int(bucket.get(BUFFALO_GRAND_PRIZE_SPINS_KEY, 0))),
 	}
+
+
 static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	var active: Dictionary = JsonCoerceScript._copy_dict(value)
 	if active.is_empty():

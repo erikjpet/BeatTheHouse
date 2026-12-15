@@ -18,6 +18,8 @@ const HIDDEN_IDENTIFIER_TERMS := [
 	"betrayal", "clue", "grievance", "mole", "rat", "snitch", "theturn", "traitor", "turncoat",
 ]
 const HASH_IDENTIFIER_LENGTHS := [32, 40, 64]
+
+
 static func validate_public_identifiers(value: Variant) -> Array:
 	var failures: Array = []
 	_collect_hidden_identifier_failures(value, "", failures)

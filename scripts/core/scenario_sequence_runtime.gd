@@ -2255,6 +2255,8 @@ static func _resolved_branch_ids(records: Array) -> Array:
 		if not phase_id.is_empty() and not branch_id.is_empty():
 			_append_unique(result, "%s:%s" % [phase_id, branch_id])
 	return result
+
+
 static func _normalized_event_correlations(value: Variant, event_choices: Dictionary = {}) -> Array:
 	var result: Array = []
 	var seen: Dictionary = {}

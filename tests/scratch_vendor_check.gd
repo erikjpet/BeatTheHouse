@@ -5,13 +5,16 @@ const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Trade := Stock.Trade
 var failures := 0
 
+
 func check(value: bool,msg: String) -> void:
 	if not value:
 		failures+=1
 		push_error(msg)
 
+
 func _initialize() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	OS.set_environment(MetaCollectionService.STORE_PATH_ENV,ProjectSettings.globalize_path("user://vendor-check.json"))
@@ -826,6 +829,7 @@ func _run() -> void:
 	if failures==0: print("PASS vendor case, binder, two-way dialogue, shop counter, travel, queue release, portable foil, mat unpacking, save and next-run ownership")
 	quit(1 if failures else 0)
 
+
 func test_other_pile(mat,module,run: RunState,definition: Dictionary,want_winner: bool) -> void:
 	var print_copy := {}
 	for i in 100:
@@ -1160,6 +1164,7 @@ func settle(stage) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 
+
 func capture(stem: String, viewport: Viewport = null) -> void:
 	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless":return
@@ -1167,6 +1172,7 @@ func capture(stem: String, viewport: Viewport = null) -> void:
 	await RenderingServer.frame_post_draw
 	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
+
 
 func hover_hand(mat, local: Vector2) -> void:
 	var point: Vector2 = root.get_screen_transform().affine_inverse()*mat.hand.get_screen_transform()*local
@@ -1246,12 +1252,14 @@ func trace_pack(mat, points: PackedVector2Array, release := true) -> void:
 		if not mat.seal.visible: break
 	if release: release_touch(mat,points[-1])
 
+
 func release_touch(mat, uv: Vector2) -> void:
 	var frame: Rect2 = mat.seal._frame()
 	var up := InputEventScreenTouch.new()
 	up.index=0
 	up.position=mat.seal.get_global_transform()*(frame.position+frame.size*uv)
 	mat.push_input(up,true)
+
 
 func drag_seal(mat, amount: float, touch: bool) -> void:
 	var frame: Rect2 = mat.seal._frame()
@@ -1316,6 +1324,7 @@ func table_key(key: Key) -> void:
 func click_fixture(view: Control) -> void:
 	click_fixture_at(view.get_global_rect().get_center())
 
+
 func click_popup_control(control: Control) -> void:
 	var point := root.get_screen_transform().affine_inverse()*control.get_screen_transform()*(control.size*0.5)
 	var motion := InputEventMouseMotion.new()
@@ -1336,6 +1345,7 @@ func click_fixture_at(point: Vector2, viewport: Viewport = null) -> void:
 	button = button.duplicate()
 	button.pressed = false
 	target.push_input(button, true)
+
 
 func click_prop(view: Control,kind: String,id: String, across := 0.5) -> void:
 	for hit: Dictionary in view.hits:

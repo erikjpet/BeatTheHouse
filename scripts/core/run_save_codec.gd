@@ -82,7 +82,6 @@ static var debug_storage_byte_limit_override: int = 0
 static var debug_force_compression_failure: bool = false
 
 
-
 static func encode(runtime_state: Dictionary) -> Dictionary:
 	var registry: Dictionary = {}
 	var fingerprints: Dictionary = {}

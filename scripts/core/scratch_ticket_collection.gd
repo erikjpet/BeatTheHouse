@@ -20,10 +20,12 @@ const PRODUCTS := {
 	"booster": {"name": "Booster box", "contents": "4 sealed packs + 1 rolled item · 1 guaranteed foil", "packs": 4},
 }
 
+
 static func product_price(product: String, series: String) -> int:
 	var pack_price := int(PACK_PRICES.get(series, PACK_PRICES.roadside))
 	if product == "pack": return pack_price
 	return int(PRODUCTS[product].packs) * pack_price + BOX_ITEM_PRICE
+
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}

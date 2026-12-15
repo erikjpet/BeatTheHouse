@@ -1282,6 +1282,8 @@ func stop_all() -> void:
 
 func preview_event_stream(event_id: String) -> AudioStreamWAV:
 	return _event_stream(event_id)
+
+
 func render_event_master_stream(event_id: String) -> AudioStreamWAV:
 	return _synthesized_event_stream(_normalized_event_id(event_id))
 

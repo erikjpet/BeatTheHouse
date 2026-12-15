@@ -777,6 +777,7 @@ func play_scratch_material(command: Dictionary, authority: RefCounted) -> bool:
 		add_child(scratch_audio)
 	return scratch_audio.scratch_command(command)
 
+
 func surface_play_audio_cue(cue_id: String, context: Dictionary = {}, authority: Variant = null) -> void:
 	if authority != _surface_audio_authority:
 		return

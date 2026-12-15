@@ -16,6 +16,7 @@ const GAME_EFFECTS := {
 	"coin_pusher": ["coin_pusher", {"coin_pusher_gutter_recovery_uses": 1}],
 }
 
+
 static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {}) -> Dictionary:
 	var scores := {"cash": run.bankroll, "chips": run.grand_casino_chips}
 	var routes: Array = offers.get("travel_choices", [])

@@ -3,6 +3,7 @@ extends RefCounted
 
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
 
+
 static func snapshot(save_outcome: Dictionary, load_outcome: Dictionary, autosave_code: String) -> Dictionary:
 	var identity := BuildIdentityScript.telemetry_identity()
 	return {

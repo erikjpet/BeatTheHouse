@@ -127,6 +127,7 @@ func _run() -> void:
 			"Leaving Sal's run left the city model request unclaimed")
 	quit(1 if failures else 0)
 
+
 func check_run_cabinet(app) -> void:
 	app.start_foundation_run("CABINET-DELIVERY", {}, false)
 	var run: RunState = app.run_state

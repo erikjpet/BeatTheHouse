@@ -1676,6 +1676,8 @@ func _public_action_history(value: Variant) -> Array:
 			row.erase(private_key)
 		result.append(row)
 	return result
+
+
 func _active_actor_ids(state: Dictionary) -> Array:
 	var result: Array = []
 	if bool(state.get("player_active", true)):
@@ -2030,6 +2032,8 @@ func _prepare_animation_draw_cache(state: Dictionary) -> void:
 
 func environment_object_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"prop": "card_table", "label": "Back-Room Hold'em", "status": "The crew is seated around a live Texas Hold'em table."}
+
+
 func _deal_hand(run_state: RunState, state: Dictionary, rng: RngStream) -> Dictionary:
 	if str(state.get("phase", "idle")) != "idle" or bool(state.get("session_settled", false)):
 		return {"ok": false, "delta": 0, "message": "Finish the live hand first."}

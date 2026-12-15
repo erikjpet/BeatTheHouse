@@ -50,11 +50,13 @@ const TURN_SECONDS := 0.24
 var _origin := Vector2.ZERO
 var _scale := 1.0
 
+
 func _ready() -> void:
 	set_browsing(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	resized.connect(queue_redraw)
 	mouse_exited.connect(func():hover=-1;queue_redraw())
+
 
 func set_browsing(value: bool) -> void:
 	browsing = value
@@ -369,6 +371,7 @@ func turn_sheet(direction: int) -> void:
 	turn_direction = signi(direction)
 	turn_elapsed = 0.0
 	queue_redraw()
+
 
 func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
 	if restock_run != run or not queue.has(held_id):

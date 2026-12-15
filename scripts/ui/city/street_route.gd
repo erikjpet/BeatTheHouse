@@ -15,6 +15,7 @@ var previews := MeshInstance3D.new()
 var current_legs: Array = []
 var preview_edges := {}
 
+
 func _init() -> void:
 	neon.shader = NEON
 	occluded.shader = OCCLUDED
@@ -44,6 +45,7 @@ func _init() -> void:
 	previews.extra_cull_margin = extra_cull_margin
 	previews.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(previews)
+
 
 func set_trip(legs: Array, reduce_motion: bool) -> void:
 	for material in [neon, occluded]:
@@ -83,6 +85,7 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	mesh = strip.commit()
 	_place_street_names()
 
+
 func _edges(routes: Array) -> Dictionary:
 	var edges := {}
 	for legs: Array in routes:
@@ -95,6 +98,7 @@ func _edges(routes: Array) -> Dictionary:
 					var key := Vector4(a.x,a.y,b.x,b.y) if a < b else Vector4(b.x,b.y,a.x,a.y)
 					edges[key] = true
 	return edges
+
 
 func set_previews(routes: Array, selected: Array) -> void:
 	var edges := _edges(routes)
@@ -127,6 +131,7 @@ func set_previews(routes: Array, selected: Array) -> void:
 			_add_strip(strip,_take_chain(adjacent,endpoint))
 	previews.mesh = strip.commit()
 
+
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	var points := PackedVector3Array([Vector3(start.x,0.56,start.y)])
 	var at := start
@@ -139,6 +144,7 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 		if degree != 2:
 			break
 	return points
+
 
 func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
 	var length := 0.0
@@ -158,6 +164,7 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
 				strip.add_vertex(before if corner<2 else point)
 			length = end
 		previous_bearings = bearings
+
 
 func _place_street_names() -> void:
 	var start := 0.0
@@ -194,6 +201,7 @@ func _place_street_names() -> void:
 		visited[street_name] = true
 		if placed.size()==5:
 			break
+
 
 func leg_at(distance: float) -> int:
 	for i in ends.size():

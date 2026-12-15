@@ -9007,21 +9007,27 @@ func story_is_unmeasured_penalty(entry: Dictionary) -> bool:
 func _feedback_value_is_integer(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) == float(int(value))
 
+
 func restored_surface_stake(ui_state: Dictionary) -> int:
 	return int(ui_state.get("selected_stake", 0))
+
 
 func uses_round_net_feedback() -> bool:
 	return true
 
+
 func story_feedback_keys() -> Array:
 	return ["round_net_delta", "outcome_bankroll_delta", "blackjack_round_net_delta"]
+
 
 func unmeasured_penalty_message(entry: Dictionary, nominal: int) -> String:
 	var label := "Caught peeking" if str(entry.get("action_id", "")) == "peek_hole_card" else "Blackjack penalty"
 	return "%s. Recorded penalty: %d chips. The actual applied loss was not recorded in this older save." % [label, absi(nominal)]
 
+
 func settled_round_message() -> String:
 	return "Blackjack hand settled."
+
 
 func terminal_checkpoint_uses_web_phases(environment: Dictionary) -> bool:
 	var flags := JsonCoerceScript._copy_dict(environment.get("local_narrative_flags", {}))

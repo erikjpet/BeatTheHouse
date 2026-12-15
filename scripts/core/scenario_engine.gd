@@ -653,16 +653,22 @@ static func _exact_replay_journal_errors(stored: Dictionary, replayed: Dictionar
 		if SequenceRuntimeScript.content_fingerprint(stored_semantic.get(key)) != SequenceRuntimeScript.content_fingerprint(replayed_semantic.get(key)):
 			errors.append("scenario saved semantic %s does not exactly match causal replay" % key)
 	return errors
+
+
 static func _exact_string_values(value: Dictionary, fields: Array, allow_empty: Array = []) -> bool:
 	for field_value in fields:
 		var field := str(field_value)
 		if typeof(value.get(field)) != TYPE_STRING or str(value.get(field, "")) != str(value.get(field, "")).strip_edges() or str(value.get(field, "")).is_empty() and not allow_empty.has(field): return false
 	return true
+
+
 static func _exact_string_fields(value: Dictionary, fields: Array) -> bool:
 	for field_value in fields:
 		var field := str(field_value)
 		if typeof(value.get(field)) != TYPE_STRING or str(value.get(field, "")) != str(value.get(field, "")).strip_edges() or str(value.get(field, "")).is_empty(): return false
 	return true
+
+
 static func sequence_apply_reentry(environment: Dictionary, definition: Dictionary, visit_id: String) -> Dictionary:
 	var candidate := environment.duplicate(false)
 	var state := ensure_sequence_state(candidate, definition)

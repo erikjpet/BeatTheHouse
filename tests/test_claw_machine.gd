@@ -17,10 +17,12 @@ class CashierPracticeHost extends FoundationMain:
 func _initialize() -> void:
 	call_deferred("_run")
 
+
 func check(ok: bool, fact: String) -> void:
 	if not ok:
 		failures.append(fact)
 		push_error(fact)
+
 
 func _run() -> void:
 	var app = MAIN.instantiate()
@@ -75,6 +77,7 @@ func _run() -> void:
 	await process_frame
 	print("Claw playtest assertions: ",failures)
 	quit(0 if failures.is_empty() else 1)
+
 
 func _check_room_game_pools(library: ContentLibrary) -> void:
 	var venues := {
@@ -203,6 +206,7 @@ func _check_variant_buttons(app) -> void:
 	check(app.run_state.current_environment.game_states.claw_machine.variant == Variants.LAST_STOP,
 		"Use seed restores the claw cartridge's seeded choice")
 
+
 func _check_variants(app) -> void:
 	var orbit_stock := []
 	for seed_text: String in ["3", "1", "3"]:
@@ -295,6 +299,7 @@ func _check_variants(app) -> void:
 		check(run.carries_item(Prizes.entry(prize.item).id) and Vector2i(m.x,m.y) == Variants.home(m),
 			"The prize is delivered once at the active chute")
 
+
 func _check_orbit_tracks(m: Dictionary) -> void:
 	var ring_counts := {}
 	var rotating := 0
@@ -340,6 +345,7 @@ func _check_orbit_tracks(m: Dictionary) -> void:
 	check(is_equal_approx(old.stock[0].radius,Variants.RING_RADII[1]) and
 		is_equal_approx(old.stock[0].orbit,old_angle) and old.stock.back() == stationary,
 		"An idle older cabinet seats prizes on the closest ring at the same angle")
+
 
 func _play(app, run: RunState) -> void:
 	var game: GameModule = app.current_game
@@ -439,6 +445,7 @@ func _play(app, run: RunState) -> void:
 	_apply(game,restored,re,rng,"claw_hold",ui)
 	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),"Repeated witnessed cheat ends the run before delivery")
 
+
 func _check_stock(game, run: RunState) -> void:
 	for kind: String in Variants.CABINET_ORDER:
 		var counts := {}
@@ -516,6 +523,7 @@ func _check_stock(game, run: RunState) -> void:
 	game.enter(restored,previous)
 	check(m.stock.size() == 2, "Re-entry never refills a depleted cabinet")
 
+
 func _check_queued_plays(game, source: RunState) -> void:
 	var run := RunState.new()
 	run.from_dict(source.to_dict())
@@ -564,6 +572,7 @@ func _check_chute_release(m: Dictionary) -> void:
 	var opening := Art.grip_closure(m.phase, lerpf(Art.ARRIVED, 1.0, 0.5))
 	check(Art.grip_closure(m.phase, Art.ARRIVED) == 1 and opening > 0 and opening < 1 and Art.grip_closure(m.phase, 1) == 0,
 		"The returning claw reaches the chute clasped, then opens over it")
+
 
 func _check_slips(game, run: RunState, clock: int) -> void:
 	for case_name in ["lift", "carry", "off_center", "weak_centered"]:
@@ -618,6 +627,7 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		check(flight.stock.size() == size_before and saved.bankroll == cash and not saved.carries_item(Prizes.ALL[int(parcel.item)].id), "A slip ends the paid play once and leaves the prize available")
 		check(not game.resolve_with_context("claw_settle",5,saved,resumed,rng,{"surface_time_msec":clock}).get("ok",false), "A completed slip rejects a second settlement")
 
+
 func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
 	for stage: String in ["edge", "carry", "outside"]:
 		var copy := RunState.new()
@@ -655,6 +665,7 @@ func _check_chute_catches(game: GameModule, run: RunState, clock: int) -> void:
 		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME) and copy.bankroll == cash, "The carriage parks after a single paid attempt")
 		check(copy.inventory.count(prize_id) == int(through) and not game.resolve_with_context("claw_settle",5,copy,env,rng,ui).get("ok",false), "Save and settlement preserve exactly one award for a chute catch")
 
+
 func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
 	var m: Dictionary = fork.game_states.claw_machine
@@ -680,6 +691,7 @@ func _check_countdown(game, run: RunState, env: Dictionary, now: int) -> void:
 	var repaired := int(m.due)
 	game.surface_state(run,fork,{"surface_time_msec":int(later.surface_time_msec)+500})
 	check(repaired > int(later.surface_time_msec) and int(m.due) == repaired, "Legacy untimed rounds get one deadline which survives refresh")
+
 
 func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
 	var fork := env.duplicate(true)
@@ -709,6 +721,7 @@ func _check_tag(game, run: RunState, env: Dictionary, now: int) -> void:
 	m.y = 1.0
 	game.surface_action_command("claw_prize",0,false,ui,run,fork)
 	check(Art.prize_under_hook(m.stock, Vector2(m.x,m.y)) == -1, "Inspecting a different prize leaves a tag over empty bed clear")
+
 
 func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	var m: Dictionary = env.game_states.claw_machine
@@ -790,8 +803,10 @@ func _check_aim(game, run: RunState, env: Dictionary, clock: int) -> void:
 	game.resolve_with_context("claw_drop", 5, run, cutoff_env, run.create_rng(), ui)
 	check(cutoff.x > 5.0 and cutoff.x < 5.5, "Automatic drops lock the claw at the deadline even on a late frame")
 
+
 func _settle(game: GameModule, run: RunState, env: Dictionary, rng: RngStream) -> void:
 	_apply(game,run,env,rng,"claw_settle",{"surface_time_msec": int(env.game_states.claw_machine.due)+1})
+
 
 func _apply(game: GameModule, run: RunState, env: Dictionary, rng: RngStream, action: String, ui: Dictionary) -> void:
 	var result := game.resolve_with_context(action,5,run,env,rng,ui)

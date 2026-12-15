@@ -28,6 +28,7 @@ var item_sectors := {}
 var reveal_cells := {}
 var tallest_blocker := 0.0
 
+
 func register_mesh(building: MeshInstance3D) -> void:
 	if not building.mesh:
 		return
@@ -57,6 +58,7 @@ func register_mesh(building: MeshInstance3D) -> void:
 		if not venue_meshes.has(owner):
 			venue_meshes[owner] = []
 		venue_meshes[owner].append(building)
+
 
 func place(survey: RefCounted) -> void:
 	for key in leases:
@@ -97,6 +99,7 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
 				candidates[index] = true
 	return candidates
 
+
 func set_cutaway_rect(rect: Rect2) -> void:
 	var pixels := Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
 	if pixels == cutaway_rect:
@@ -131,6 +134,7 @@ func _paint(item: MeshInstance3D, cut_away: bool) -> void:
 		var override_paint: Material = null if desired == original else desired
 		if item.get_surface_override_material(surface) != override_paint:
 			item.set_surface_override_material(surface, override_paint)
+
 
 func set_active_stops(survey: RefCounted, stops: Array) -> void:
 	var next := {}

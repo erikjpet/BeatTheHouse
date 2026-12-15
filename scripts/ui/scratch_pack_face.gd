@@ -15,6 +15,7 @@ var strain := Vector2.ZERO
 var target_strain := Vector2.ZERO
 var last_tug_usec := 0
 
+
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	cover.mouse_filter = MOUSE_FILTER_IGNORE
@@ -27,6 +28,7 @@ func _ready() -> void:
 	add_child(flap)
 	flap.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	flap.draw.connect(_print_flap)
+
 
 func display(frame: Rect2, item: Dictionary, cut: Tear, reduced: bool, away := 0.0) -> void:
 	if tear!=cut or packet.is_empty() or size!=frame.size:
@@ -48,6 +50,7 @@ func display(frame: Rect2, item: Dictionary, cut: Tear, reduced: bool, away := 0
 	refresh()
 	show()
 
+
 func refresh() -> void:
 	if not tear: return
 	foil.set_shader_parameter("opened",tear.progress)
@@ -55,6 +58,7 @@ func refresh() -> void:
 	foil.set_shader_parameter("pull",Vector2.ZERO if still else strain)
 	flap.queue_redraw()
 	queue_redraw()
+
 
 func tug(delta: Vector2) -> void:
 	if not still and delta.length_squared()>0.000001:
@@ -64,13 +68,16 @@ func tug(delta: Vector2) -> void:
 		last_tug_usec = now
 	refresh()
 
+
 func relax() -> void:
 	target_strain = Vector2.ZERO
+
 
 func _bend() -> void:
 	var tension := Vector2.ZERO if still else strain
 	rotation = tension.x*0.055 + tension.y*(tear.tip.x-0.5)*0.075
 	scale = Vector2(1.0-absf(tension.x)*0.038,1.0-absf(tension.y)*0.04)
+
 
 func _process(dt: float) -> void:
 	if not tear or still or not is_visible_in_tree(): return
@@ -82,9 +89,11 @@ func _process(dt: float) -> void:
 	foil.set_shader_parameter("pull",strain)
 	flap.queue_redraw()
 
+
 func _print_cover() -> void:
 	if packet.is_empty(): return
 	Art.draw(cover,packet,Rect2(Vector2.ZERO,size),false,still,false)
+
 
 func _print_flap() -> void:
 	if retreat>0 and tear:
@@ -137,6 +146,7 @@ func _print_flap() -> void:
 	flap.draw_polyline(contour,Color(glow,0.10),maxf(2.0,size.x*0.065),true)
 	flap.draw_polyline(contour,Color(glow,0.20),maxf(1.5,size.x*0.034),true)
 	flap.draw_polyline(lip,glow.lerp(Color("#fff2ce"),0.36),maxf(0.7,size.x*0.005),true)
+
 
 func _draw() -> void:
 	if packet.is_empty() or not tear: return

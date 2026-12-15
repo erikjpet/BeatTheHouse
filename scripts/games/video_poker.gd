@@ -1743,7 +1743,6 @@ func _wager_for(state: Dictionary, ui: Dictionary) -> int:
 	return maxi(1, coin_count * coin_value * _hand_count(state))
 
 
-
 func _deal_deck(run_state: RunState, state: Dictionary) -> Array:
 	var hands := int(state.get("hands_played", 0))
 	var rng_state := int(run_state.rng_state) if run_state != null else 0
@@ -1837,7 +1836,6 @@ func _hand_contains(hand: Array, rank: int, suit: int, except_index: int) -> boo
 		if int(card.get("rank", 0)) == rank and int(card.get("suit", -1)) == suit:
 			return true
 	return false
-
 
 
 func _evaluate(hand: Array, wild_ranks: Array) -> Dictionary:
@@ -1995,7 +1993,6 @@ func _wild_kings_or_better(nat_counts: Dictionary, nat_ranks: Array, wilds: int)
 	return false
 
 
-
 func _pay_for(descriptor: Dictionary, variant: Dictionary) -> Dictionary:
 	var key := _pay_key(descriptor, variant)
 	if key.is_empty():
@@ -2123,7 +2120,6 @@ func _variant_id_of(variant: Dictionary) -> String:
 	return variant_id if VARIANTS.has(variant_id) else "jacks_or_better"
 
 
-
 func _rank_counts(ranks: Array) -> Dictionary:
 	var counts: Dictionary = {}
 	for rank in ranks:
@@ -2225,7 +2221,6 @@ func _natural_scoring_indices(ranks: Array, base: String, rank_counts: Dictionar
 		_:
 			indices = []
 	return indices
-
 
 
 # One- and two-card draws are exhaustive; larger draws use a deterministic capped sample.
@@ -2753,6 +2748,7 @@ func _recommended_hold_text(holds: Array) -> String:
 		positions.append(str(int(hold_value) + 1))
 	return "HOLD CARDS %s" % ", ".join(positions)
 
+
 func _suggested_holds(hand: Array, variant: Dictionary) -> Array:
 	var wild_ranks: Array = _wild_ranks(variant)
 	if not wild_ranks.is_empty():
@@ -2900,7 +2896,6 @@ func _hold_summary(holds: Array) -> String:
 	return ", ".join(labels)
 
 
-
 func _pending_double_credits(last_result: Dictionary) -> int:
 	return maxi(0, int(last_result.get("double_credits", 0)))
 
@@ -2978,7 +2973,6 @@ func _double_up_message(outcome: String, pick_rank: int, dealer_rank: int, bankr
 			return "Double up: your %s ties the %s. Win held." % [pick_word, dealer_word]
 		_:
 			return "Double up: your %s loses to the %s. Bankroll %+d." % [pick_word, dealer_word, bankroll_delta]
-
 
 
 func _hand_blurb(descriptor: Dictionary, pay_row: Dictionary, variant: Dictionary) -> String:
@@ -3148,7 +3142,6 @@ func _cheat_action_def() -> Dictionary:
 	return {}
 
 
-
 func _bet_command(ui_state: Dictionary, set_stake: int, message: String) -> Dictionary:
 	var wager_ui_state := ui_state.duplicate(false)
 	for transient_key in ["hand_active", "holds", "marked_holds", "selected_action_id", "selected_action_kind", "deal_cards", "draw_cards"]:
@@ -3249,8 +3242,6 @@ func _build_result(action_id: String, action_kind: String, stake: int, bankroll_
 		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 	})
-
-
 
 
 func _index_array(value: Variant) -> Array:

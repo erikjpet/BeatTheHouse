@@ -5,6 +5,7 @@ const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Main := preload("res://scenes/main.tscn")
 var failures := 0
 
+
 func check(value: bool, message: String) -> void:
 	if not value:
 		failures += 1

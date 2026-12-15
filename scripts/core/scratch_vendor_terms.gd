@@ -22,6 +22,7 @@ static func dealer_bid(run: RunState, value: int, minute: int = -1, sealed := fa
 		return maxi(1, floori(value*0.85) if sealed else roundi(value*0.8))
 	return maxi(1, value - roundi(value * DEALER_PERCENT / 100.0))
 
+
 static func gas_phase(run: RunState) -> int:
 	if run.narrative_flags.has("vince_gas_phase"):
 		return int(run.narrative_flags.vince_gas_phase)
@@ -33,6 +34,7 @@ static func gas_phase(run: RunState) -> int:
 		break
 	run.narrative_flags["vince_gas_phase"]=phase
 	return phase
+
 
 static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> int:
 	var bonus := 0
@@ -47,6 +49,7 @@ static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> i
 static func delivery(run: RunState, boundary: int) -> bool:
 	var rng := run.create_rng("scratch-restock:world:gas_station_casino:%d" % boundary)
 	return delivery_count(rng.randi_range(0, 99), run, boundary) > 0
+
 
 static func needs_unvisited_gas_tick(run: RunState) -> bool:
 	return run.narrative_flags.has(UNVISITED) or trip(run) >= 0
@@ -65,13 +68,16 @@ static func trip(run: RunState) -> int:
 			return boundary
 	return -1
 
+
 static func at_table(run: RunState) -> bool:
 	return run != null and not run.is_terminal() and run.current_environment.get("archetype_id") == "small_underground_casino" and run.current_environment.get("current_layer_id") == "club"
+
 
 static func receipt(run: RunState, id: String, side: String, period: int, book_key := "offers") -> Dictionary:
 	var book: Dictionary = run.narrative_flags.get("scratch_negotiations", {})
 	if int(book.get("period", -1)) != period: return {}
 	return book.get(book_key, {}).get(side + "/" + id, {})
+
 
 static func price(run: RunState, id: String, side: String, period: int, listed: int) -> int:
 	var cash := receipt(run, id, side, period, "cash_offers")
@@ -100,6 +106,7 @@ static func proposed_price(run: RunState, side: String, listed: int, bold: bool)
 		var concession := absi(midpoint - listed)
 		change = concession if bold else ceili(concession * 0.5)
 	return maxi(1, listed + (-change if buying else change))
+
 
 static func counter(run: RunState, id: String, side: String, period: int, listed: int, bold: bool, move: float, marked: int) -> Dictionary:
 	var buying := side in ["Ask", "Box"]

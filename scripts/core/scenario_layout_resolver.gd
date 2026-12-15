@@ -36,6 +36,7 @@ const ATTACHMENT_GENERIC_TOKENS := [
 	"action", "choice", "route", "scenario", "station", "task", "the", "work", "zone",
 ]
 
+
 # Compatibility projection used by the renderer-extension seam.
 static func prepare(environment: Dictionary, projection: Dictionary) -> Dictionary:
 	if projection.is_empty():
@@ -1859,6 +1860,8 @@ static func _label_rect(rect: Rect2, label: String) -> Rect2:
 	if y < 16.0:
 		y = rect.end.y + LABEL_GAP
 	return _clamp_label_inside_board(Rect2(Vector2(rect.get_center().x - width * 0.5, y), Vector2(width, LABEL_HEIGHT)))
+
+
 static func _clamp_label_inside_board(rect: Rect2) -> Rect2:
 	var margin := 16.0
 	var position := Vector2(
@@ -1905,6 +1908,8 @@ static func _resolve_center(environment: Dictionary, anchor_id: String, zone_id:
 			if index >= 0 and index < spots.size():
 				return _point(spots[index])
 	return Vector2(-1.0, -1.0)
+
+
 static func _resolve_route_center_result(environment: Dictionary, semantic_state: Dictionary, route_id: String) -> Dictionary:
 	var parsed := OperationRegistryScript.parse_owned_identity(route_id)
 	var raw_alias := route_id.strip_edges()

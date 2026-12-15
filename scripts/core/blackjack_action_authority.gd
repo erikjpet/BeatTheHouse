@@ -210,6 +210,8 @@ static func delivery_matches(ledger: Dictionary, request_key: String, action_id:
 	if not bool(issued.get("ok", false)):
 		return issued
 	return {"ok": true, "delivery": pending.duplicate(true)}
+
+
 static func cancel_delivery_cow(ledger: Dictionary, delivery: Dictionary) -> Dictionary:
 	return _cancel_delivery(ledger, delivery, false)
 
@@ -304,6 +306,8 @@ static func receipt_for(delivery: Dictionary, table_binding: String, result: Dic
 		"rng_fingerprint": rng_fingerprint,
 		"result_fingerprint": result_fingerprint(result),
 	}
+
+
 static func valid_receipt_with_result_fingerprint(receipt: Variant, pending: Variant, table_binding: String, verified_result_fingerprint: String) -> bool:
 	if not _fingerprint(verified_result_fingerprint):
 		return false

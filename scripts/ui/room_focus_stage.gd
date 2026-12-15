@@ -20,6 +20,7 @@ var object_id := ""
 var progress := 0.0
 var motion: Tween
 
+
 func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> void:
 	room = room_canvas
 	surface = game_canvas

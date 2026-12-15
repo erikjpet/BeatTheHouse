@@ -697,6 +697,7 @@ func _current_node_label_rect(pos: Vector2) -> Rect2:
 func _current_marker_pulse_active() -> bool:
 	return not bool(snapshot.get("reduce_motion", false)) and not str(snapshot.get("current_node_id", "")).strip_edges().is_empty()
 
+
 func _rebuild_snapshot_cache() -> void:
 	nodes_by_id_cache = {}
 	courier_edge_reads_by_id = {}

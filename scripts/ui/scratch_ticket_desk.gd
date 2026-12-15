@@ -54,6 +54,7 @@ var discovery_queue: Array[Dictionary] = []
 var discovery_layer: PanelContainer
 var retire_id := ""
 
+
 func install(app, header: HBoxContainer) -> void:
 	host = app
 	sal_table.desk = self
@@ -773,14 +774,17 @@ func open_inventory(merchant: bool) -> void:
 		mat.install(host)
 	mat.open_mat()
 
+
 func _shop_sale(id: String) -> void:
 	notice.text = Stock.shop_sale(host.run_state,id,Collection.Series.catalog(),host._shopkeeper_available() and screen_mode=="Shop tickets")
 	host._autosave_foundation_run("Counter sale saved.")
 	host._refresh()
 	refresh()
 
+
 func _definition(type_id: String) -> Dictionary:
 	return Collection.Series.definition(type_id)
+
 
 func _install_table() -> void:
 	if table_view != null: return
@@ -1072,6 +1076,7 @@ func _turn_page(delta: int) -> void:
 		page=new_page
 	_vendor_display(host.run_state)
 
+
 func _table_touch(kind: String,id: String) -> void:
 	if table_view.sal_table:
 		if kind == "browse": host.activate_interactable_object(SalPrints.TABLE, true)
@@ -1123,6 +1128,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 	if ticket.is_empty():return 0
 	var def:=_definition(ticket.type_id)
 	return Trade.listed_price(run,ticket,def,side) if base else Trade.offer(run,ticket,def,side)
+
 
 func _start_table_talk(id: String, side: String, page_name: String) -> void:
 	var run: RunState = host.run_state

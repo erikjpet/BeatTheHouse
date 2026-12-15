@@ -969,6 +969,7 @@ static func _legacy_layout_digest(inventory: Dictionary, half_up: bool) -> Strin
 	if marked.count(quoted) != 1: return ""
 	return marked.replace(quoted,rects_text).sha256_text()
 
+
 static func _legacy_layout_rects_json(rects: Dictionary, half_up: bool) -> String:
 	var rows := PackedStringArray()
 	var keys := rects.keys();keys.sort()
@@ -986,6 +987,7 @@ static func _legacy_layout_rects_json(rects: Dictionary, half_up: bool) -> Strin
 			fields.append(JSON.stringify(axis)+":"+number)
 		rows.append(JSON.stringify(identity)+":{"+",".join(fields)+"}")
 	return "{"+",".join(rows)+"}"
+
 
 static func _legacy_layout_float_text(value: float, half_up: bool) -> String:
 	if not is_finite(value): return ""
@@ -1293,6 +1295,8 @@ static func _semantic_position(value: Variant) -> Array:
 	var board := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
 	if x < 0.0 or y < 0.0 or x > board.x or y > board.y: return []
 	return [x, y]
+
+
 static func _ids(value: Variant) -> Array:
 	var result: Array = []
 	for item in _array(value):
