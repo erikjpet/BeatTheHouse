@@ -7,7 +7,7 @@ signal bottles_dropped(count: int)
 const PoolNight := preload("res://scripts/core/bar_pool_night.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
-const POOL_PLAY_RECT := Rect2(1061, 450, 108, 22)
+const Regular := preload("res://scripts/ui/bar_pool_opponent.gd")
 
 const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
@@ -90,6 +90,7 @@ var lamp_angle: float = 0.0
 var lamp_velocity: float = 0.0
 var pool := Pool.new()
 var pool_night: Dictionary = {}
+var room_has_dot := false
 var ball_art := BallArt.new()
 var room_ball_contact := -1
 var pool_sounds: Dictionary = {}
@@ -134,12 +135,14 @@ func reset_visit() -> void:
 
 func set_pool_night(state: Dictionary) -> void:
 	var changed: bool = state.get("key") != pool_night.get("key") or state.get("phase") != pool_night.get("phase")
+	var live_result: bool = state.get("key") == pool_night.get("key") and pool.match_state.winner >= 0
 	pool_night = state
 	if not changed:
 		return
-	if PoolNight.playing(str(state.get("phase", ""))):
-		pool.restore_match(state.get("table", {}))
-	elif state.is_empty() and pool.match_state.enabled:
+	var saved: Dictionary = state.get("table", {})
+	if PoolNight.playing(str(state.get("phase", ""))) or (not live_result and int(saved.get("winner", -1)) >= 0):
+		pool.restore_match(saved)
+	elif (state.is_empty() or state.get("phase") == "offer") and pool.match_state.enabled:
 		pool.rack()
 	ball_art.sync(pool)
 	moving_art.queue_redraw()
@@ -282,9 +285,9 @@ func draw_furniture(room: CanvasItem, plane: int) -> void:
 			for i in range(6):
 				stool_stitching(Vector2(175 + i * 110, 455), stool_motion[i])
 		FurnitureDepth.POOL:
+			Regular.draw_person(paint, _extra_regular(), Regular.ROOM_FOOT, 0.94, clock)
 			paint.draw_texture_rect_region(atlas, Rect2(POOL_ORIGIN, POOL.size), POOL)
 			pool_balls()
-			draw_pool_play_label()
 			lamp_beam()
 			lamp()
 			draw_moth()
@@ -469,13 +472,25 @@ func _pool_impact_sample(kind: String) -> AudioStreamWAV:
 	return sample
 
 
-func draw_pool_play_label() -> void:
-	var button := POOL_PLAY_RECT
-	var hovered := button.has_point(mouse)
-	paint.draw_rect(button, Color("3f3444") if hovered else Color("261d2a"))
-	paint.draw_rect(button, Color("d0a879") if hovered else Color("956d71"), false, 1.0)
-	var caption := "Pool Night" if not pool_night.is_empty() else "Play Pool"
-	label_at(caption, button.position + Vector2(25, 15), 12, "f8e0bb")
+func _extra_regular() -> String:
+	var regular := PoolNight.opponent(pool_night)
+	return "" if regular == "Dot" and room_has_dot else regular
+
+
+func opponent_at(point: Vector2) -> bool:
+	return not _extra_regular().is_empty() and Rect2(Regular.ROOM_FOOT - Vector2(24,74), Vector2(48,55)).has_point(point)
+
+
+func pool_hint(point: Vector2, focused: bool) -> String:
+	var regular := PoolNight.opponent(pool_night)
+	if opponent_at(point):
+		return "%s · Cash game available" % regular if pool_night.get("phase") == "offer" else "%s · Pool table" % regular
+	if focused:
+		for ball in ball_art.order:
+			if not pool.pocketed[ball] and pool_to_art(pool.balls[ball]).distance_squared_to(point) < 36:
+				return Pool.ball_name(ball)
+		return "Pool table · Click to take a shot"
+	return "Pool table"
 
 
 func lamp_beam() -> void:

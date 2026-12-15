@@ -64,7 +64,7 @@ func paint(canvas: CanvasItem, available: bool, hover: Vector2, headline: String
 		canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * power, track.size.y)), TEAL)
 		_text(canvas, Vector2(316,222), "Release to shoot", 11, IVORY)
 	elif available:
-		var hint := "Pull back behind the cue ball. Release to shoot." if locked else "Drag the crosshair to aim, then lock."
+		var hint := "Aim locked · Pull back and release" if locked else "Drag ahead to aim · Pull back to shoot"
 		_text(canvas, Vector2(119,222), hint, 12, IVORY)
 	else:
 		var status := headline if detail.is_empty() else headline + "  ·  " + detail

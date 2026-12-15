@@ -436,7 +436,7 @@ func match_checkpoint() -> Dictionary:
 			roll[i].x, roll[i].y, side_spin[i], q.x, q.y, q.z, q.w, int(pocketed[i])])
 	return {"version": 1, "balls": rows, "shots": shots, "moving": moving, "curve": cue_curve,
 		"scratch": scratched, "side": match_state.side, "groups": match_state.groups.duplicate(),
-		"break": match_state.on_break, "hand": match_state.ball_in_hand, "note": match_state.note}
+		"break": match_state.on_break, "hand": match_state.ball_in_hand, "note": match_state.note, "winner": match_state.winner}
 
 
 func restore_match(saved: Dictionary) -> void:
@@ -478,6 +478,7 @@ func restore_match(saved: Dictionary) -> void:
 	match_state.groups.assign([int(groups[0]), int(groups[1])])
 	match_state.on_break = bool(saved["break"])
 	match_state.ball_in_hand = bool(saved.hand)
+	match_state.winner = clampi(int(saved.get("winner", -1)), -1, Match.Side.HOUSE)
 	match_state.note = str(saved.note)
 	_shot_target = match_state.target_group(pocketed)
 
@@ -542,8 +543,21 @@ func _line_clear(start: Vector2, end: Vector2, ignored: int) -> bool:
 	return true
 
 
+static func ball_name(ball: int) -> String:
+	if ball == 0:
+		return "Cue ball"
+	if ball == 8:
+		return "8-ball"
+	return "%d · %s" % [ball, Match.group_name(Match.group_of(ball))]
+
+
 func aim_distance(direction: Vector2) -> float:
+	return aim_contact(direction).distance
+
+
+func aim_contact(direction: Vector2) -> Dictionary:
 	var edge := balls[0]
+	var first := -1
 	var limit := INF
 	for axis in range(2):
 		if is_zero_approx(direction[axis]):
@@ -556,7 +570,10 @@ func aim_distance(direction: Vector2) -> float:
 		var hit := Geometry2D.segment_intersects_circle(edge, edge + direction * limit, balls[ball], DIAMETER)
 		if hit >= 0.0:
 			limit *= hit
-	return maxf(0.0, limit)
+			first = ball
+	var distance := maxf(0.0, limit)
+	var normal := (edge + direction * distance).direction_to(balls[first]) if first >= 0 else Vector2.ZERO
+	return {"distance": distance, "ball": first, "normal": normal}
 
 
 static func ball_color(index: int) -> Color:

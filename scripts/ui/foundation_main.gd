@@ -20426,13 +20426,26 @@ func _on_bar_pool_round_requested(key: String, phase: String) -> void:
 			_queue_environment_runtime_autosave()
 
 
+func _on_bar_pool_bid_requested(key: String, action: String, quote: int) -> void:
+	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input():
+		return
+	if BarPoolNight.Wager.negotiate(run_state, key, action, quote):
+		environment_canvas.set_pool_night(BarPoolNight.table_view(run_state))
+		if action == "accept":
+			call_deferred("_refresh")
+		if not dev_game_test_mode:
+			_queue_environment_runtime_autosave()
+
+
 func _on_bar_pool_match_boundary(key: String, phase: String) -> void:
 	var table = environment_canvas.bar_interior.pool
-	if not BarPoolNight.record_table(run_state, key, phase, table):
+	var recorded := BarPoolNight.Wager.record_table(run_state, key, table) if phase == "cash_rack" else BarPoolNight.record_table(run_state, key, phase, table)
+	if not recorded:
 		return
 	if table.match_state.winner >= 0:
-		environment_canvas.set_pool_night(BarPoolNight.view(run_state))
-		if BarPoolNight.view(run_state).phase == "champion":
+		var state := BarPoolNight.table_view(run_state)
+		environment_canvas.set_pool_night(state)
+		if state.get("phase") == "champion":
 			_show_message("Pool Night champion! The Champ Trophy is yours.")
 		call_deferred("_refresh")
 	if not dev_game_test_mode:
@@ -20656,7 +20669,7 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	# keeps its defensive deep copy for shared/external dictionaries.
 	environment_canvas.render_owned_environment_snapshot(snapshot)
 	var bracket: Dictionary = snapshot.get("pool_night", {})
-	if not bracket.is_empty() and not bracket.invited:
+	if bracket.get("phase") == "open" and not bracket.get("invited", false):
 		call_deferred("_invite_to_pool_night", bracket.key)
 	if not environment_canvas.focused_game_object.is_empty() and environment_canvas.selected_object_id != environment_canvas.focused_game_object:
 		environment_canvas.set_selected_object(environment_canvas.focused_game_object, false)
@@ -20723,7 +20736,7 @@ func _environment_view_snapshot() -> Dictionary:
 	# Interaction projection runs while the snapshot is assembled, so attach the
 	# resulting audit after that atomic projection has completed.
 	snapshot["scenario_presentation"] = ScenarioEngine.active_presentation(run_state.current_environment)
-	snapshot["pool_night"] = BarPoolNight.view(run_state)
+	snapshot["pool_night"] = BarPoolNight.table_view(run_state)
 	snapshot["scenario_layout_audit"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_audit", {}))
 	snapshot["scenario_layout_authority_digest"] = str(run_state.current_environment.get("scenario_layout_authority_digest", ""))
 	if user_settings != null and bool(user_settings.developer_slot_placement_mode):

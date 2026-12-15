@@ -7,6 +7,7 @@ const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persi
 const INACTIVE_STORAGE_PROJECTION_BUDGET := 4 * 1024 * 1024
 const INACTIVE_CASINO_STORAGE_PREFIX := "casino-room::"
 const RunStateSchemaScript := preload("res://scripts/core/run_state_schema.gd")
+const BarPoolWager := preload("res://scripts/core/bar_pool_wager.gd")
 const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
 const ScratchTicketWallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
 const CrewRunFacadeScript := preload("res://scripts/core/crew_run_facade.gd")
@@ -2873,6 +2874,7 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	_initialize_grand_casino_staffing()
 	_initialize_grand_casino_living_floor()
 	_queue_grand_casino_entry_cue(previous_was_grand_casino)
+	BarPoolWager.depart(self)
 	_evaluate_immediate_terminal_state()
 	reconcile_current_environment_object_manifest(true)
 	if perf_timing_enabled:
@@ -18608,7 +18610,9 @@ func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
 # payouts. Intervening world events use the same evidence as game settlement
 # and Continue; a temporary zero balance must not strand a paid asset.
 func has_pending_paid_game_resolution() -> bool:
-	return _blackjack_authority_has_unsettled_wager() \
+	var pool_wager: Dictionary = narrative_flags.get(BarPoolWager.RECORD, {})
+	return pool_wager.get("phase") == "cash_rack" \
+		or _blackjack_authority_has_unsettled_wager() \
 		or _pull_tab_has_pending_resolution() \
 		or _scratch_ticket_has_pending_resolution() \
 		or has_working_craps_wagers() \

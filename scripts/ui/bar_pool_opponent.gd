@@ -1,0 +1,50 @@
+extends RefCounted
+## The same bar regular appears at the rail in the room and at the close-up table.
+
+const People := preload("res://scripts/games/table_game_visuals.gd")
+const STYLES := {
+	"Dot": {"skin": Color("#dfb28d"), "hair": Color("#551b42"), "jacket": Color("#26315a"), "accent": Color("#ff6eb4"), "tempo": 1.8, "phase": 1.0, "idle_primary": "adjust_cuff", "idle_secondary": "shoulder_roll"},
+	"Mae": {"skin": Color("#c59572"), "hair": Color("#332730"), "jacket": Color("#554353"), "accent": Color("#c18498"), "silhouette": "glasses"},
+	"Red": {"skin": Color("#dfad85"), "hair": Color("#894d37"), "jacket": Color("#454b45"), "accent": Color("#c27054"), "silhouette": "cap"},
+}
+const ROOM_FOOT := Vector2(1226, 390)
+const PARKED := Vector2(388, 81)
+
+
+static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit: float, clock: float, shooting := false, axis := Vector2.RIGHT) -> void:
+	if not STYLES.has(regular):
+		return
+	var style: Dictionary = STYLES[regular].duplicate()
+	style.show_shadow = false
+	style.cue_stance = shooting
+	style.sway_amount = 0.0 if shooting else 0.65
+	style.head_x = axis.x * 10.0 if shooting else 0.0
+	style.head_y = 7.0 if shooting else 0.0
+	People._draw_table_character(canvas, style, foot, unit, clock)
+
+
+static func cue(canvas: CanvasItem, tip: Vector2, butt: Vector2) -> void:
+	var axis := butt.direction_to(tip)
+	var grip := butt.lerp(tip, 0.42)
+	canvas.draw_line(butt + Vector2(1,2), tip + Vector2(1,2), Color("15232b8a"), 4)
+	canvas.draw_line(butt, grip, Color("754b49"), 4.8)
+	canvas.draw_line(butt, butt.lerp(grip, 0.53), Color("a47462"), 2.5)
+	canvas.draw_line(grip, tip, Color("dbb781"), 2.6)
+	canvas.draw_line(grip, tip-axis*3, Color("f4d6a0"), 1)
+	canvas.draw_line(tip-axis*2, tip, Color("72aaa5"), 2.8)
+
+
+static func draw_stroke(canvas: CanvasItem, regular: String, foot: Vector2, ball: Vector2, axis: Vector2, length: float, gap: float) -> void:
+	var style: Dictionary = STYLES[regular]
+	var tip := ball - axis * gap
+	var bridge := ball - axis * length * 0.25
+	var grip := tip - axis * length * 0.60
+	var near := Vector2(signf(axis.x) if absf(axis.x) > 0.2 else 1.0, 0)
+	var shoulder := foot + Vector2(0, -25)
+	var elbow := shoulder - near * 12.0 + Vector2(0, 7)
+	canvas.draw_line(shoulder, bridge, style.jacket, 5.5)
+	canvas.draw_line(shoulder - near*3, elbow, style.jacket, 6)
+	canvas.draw_line(elbow, grip, style.jacket, 5)
+	cue(canvas, tip, tip - axis * length)
+	canvas.draw_rect(Rect2(bridge - Vector2(2,1), Vector2(5,3)), style.skin)
+	canvas.draw_rect(Rect2(grip - Vector2(2,2), Vector2(5,4)), style.skin)

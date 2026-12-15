@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Focus the live Bar pool table, streamline shooting, show opponents and scores, and add negotiated cash games.
+
 - [x] Finish Bar 8-ball against the House and share the live rack and mouse swipes with the room.
 
 - [x] Reset the Bar bottles and pool rack on re-entry. Let players shoot a full rack in a mouse-controlled solo pool game.

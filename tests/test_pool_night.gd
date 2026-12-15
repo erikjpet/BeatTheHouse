@@ -124,7 +124,99 @@ func _run() -> void:
 	check(Night.record_table(restored, saved.key, "final", loser) and Night.view(restored).phase == "lost_final"
 			and not restored.carries_item(Night.TROPHY) and not Night.enter_round(restored, saved.key, "open"),
 			"An early 8-ball allowed re-entry or issued a prize")
+	await _check_cash_match(app)
 	app.free()
 	if not failed:
-		print("Pool Night: invitation, entry, two real rack finishes, save, elimination and trophy restocks passed.")
+		print("Pool Night bracket, cash offers, escrow, Continue, payout, rematch and forfeit passed.")
 	quit(1 if failed else 0)
+
+
+func _check_cash_match(app: Host) -> void:
+	check(Night.Wager.view(app.run_state).is_empty(), "A cash game appeared on tournament night")
+	var sampler := RunState.new()
+	sampler.seed_text = "BAR-VISITS"
+	sampler.current_environment = {"id": "bar", "archetype_id": "bar", "scenario_id": "bar_dead_tuesday"}
+	var present := 0
+	for i in range(200):
+		sampler.current_environment.environment_visit_id = "visit_%d" % i
+		if Night.table_view(sampler).has("quote"):
+			present += 1
+	check(present > 55 and present < 105, "Cash challengers did not appear on roughly two of five visits")
+	app.environment_canvas.bar_pool_view.close()
+	var state: Dictionary = {}
+	for i in range(15):
+		app.open_environment_test_menu()
+		if not check(app._select_environment_test_layout("bar::bar_dead_tuesday"), "Missing ordinary Bar layout"):
+			return
+		app.environment_test_seed_input.text = "CASH-RACK-%d" % i
+		if not check(app.start_environment_test_session().get("ok", false), "Ordinary Bar could not open"):
+			return
+		await process_frame
+		state = Night.table_view(app.run_state)
+		if state.has("quote"):
+			break
+	if not check(state.has("quote"), "No cash challenger found in the seeded Bar visits"):
+		return
+	var run := app.run_state
+	var canvas := app.environment_canvas
+	canvas.set_pool_night(state)
+	canvas._open_bar_pool()
+	var view = canvas.bar_pool_view
+	var table: Pool = view.pool
+	var bankroll := run.bankroll
+	var opening := int(state.quote)
+	view._opened_at = -1.0
+	for pair in [[view.Board.HIGHER, opening + 5], [view.Board.LOWER, opening]]:
+		var at: Vector2 = pair[0].get_center()
+		view._button(at, true, view.Pointer.MOUSE)
+		view._button(at, false, view.Pointer.MOUSE)
+		check(Night.table_view(run).quote == pair[1] and run.bankroll == bankroll, "Negotiating the stake failed or charged cash")
+	var before_buy_in := run.to_dict()
+	var key := str(state.key)
+	check(not Night.Wager.negotiate(run, key, "accept", opening + 5), "A stale quote was accepted")
+	var accept: Vector2 = view.Board.ACCEPT.get_center()
+	view._button(accept, true, view.Pointer.TOUCH)
+	view._button(accept, false, view.Pointer.TOUCH)
+	if not check(view.bracket.phase == "cash_rack" and run.bankroll == bankroll - opening and table.match_state.enabled,
+			"Accepting the offer did not fund one live rack"):
+		return
+	check(not Night.Wager.negotiate(run, key, "accept", opening), "A second buy-in was accepted")
+	_sink_eight(table, true)
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	var saved := Night.table_view(restored)
+	if not check(saved.get("key") == key and saved.get("phase") == "cash_rack" and saved.get("table", {}).get("moving", false),
+			"Cash Continue expected %s, got %s/%s. Receipt %s/%s, room %s/%s." % [
+				key, saved.get("key"), saved.get("phase"), restored.narrative_flags.get(Night.Wager.RECORD, {}).get("phase"),
+				restored.narrative_flags.get(Night.Wager.RECORD, {}).get("table", {}).get("moving"),
+				restored.current_environment.get("scenario_id"), restored.current_environment.get("environment_visit_id")]):
+		return
+	var replay := Pool.new()
+	replay.restore_match(saved.table)
+	_settle(replay)
+	check(Night.Wager.record_table(restored, key, replay) and restored.bankroll == bankroll + opening
+			and not Night.Wager.record_table(restored, key, replay), "The cash pot did not settle exactly once after Continue")
+	_settle(table)
+	check(view.bracket.phase == "cash_won" and run.bankroll == bankroll + opening, "The live table paid the wrong pot")
+	view._use_board()
+	check(not table.match_state.enabled and table.can_shoot(), "Free practice did not reopen")
+	var again: Vector2 = view.Board.REMATCH.get_center()
+	view._button(again, true, view.Pointer.MOUSE)
+	view._button(again, false, view.Pointer.MOUSE)
+	check(view.bracket.phase == "offer" and view.bracket.key != key and not Night.Wager.record_table(run, key, replay)
+			and run.bankroll == bankroll + opening, "A rematch reused the last wager or charged during negotiation")
+	var all_in := RunState.new()
+	all_in.from_dict(before_buy_in)
+	var next := Night.table_view(all_in)
+	all_in.bankroll = int(next.quote)
+	check(Night.Wager.negotiate(all_in, next.key, "accept", next.quote) and all_in.bankroll == 0 and not all_in.is_terminal()
+			and all_in.has_pending_paid_game_resolution(), "An all-in stake ended the run before the outcome")
+	var leaving := RunState.new()
+	leaving.from_dict(all_in.to_dict())
+	leaving.set_environment({"archetype_id": "back_alley", "id": "alley_after_pool", "display_name": "Back Alley"})
+	check(not leaving.has_pending_paid_game_resolution() and leaving.bankroll == 0, "Leaving the bar kept an all-in stake recoverable")
+	var losing_rack := Pool.new()
+	losing_rack.rack(true)
+	_sink_eight(losing_rack, false)
+	_settle(losing_rack)
+	check(Night.Wager.record_table(all_in, next.key, losing_rack) and all_in.bankroll == 0 and all_in.is_terminal(), "An all-in loss did not settle")
