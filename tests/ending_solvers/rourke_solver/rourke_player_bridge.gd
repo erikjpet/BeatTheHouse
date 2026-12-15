@@ -26,6 +26,9 @@ func observe() -> Dictionary:
 	var screen := _dict(observation.get("screen", {}))
 	var overlay := _dict(screen.get("overlay_state", {}))
 	var screen_id := str(screen.get("screen", ""))
+	var checkout := app.get("victory_checkout") as Control
+	if screen_id == "VICTORY" and _control_is_rendered(checkout):
+		observation["victory_checkout"] = checkout.accessibility_description
 	var room := app.get("environment_canvas") as Control
 	var game_canvas := app.get("game_surface_canvas") as Control
 	var popup := bool(_dict(observation.get("event_popup", {})).get("visible", false))

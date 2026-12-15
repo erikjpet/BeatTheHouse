@@ -100,12 +100,12 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
-	if surface.has("body_complete") and not bool(surface["body_complete"]):
-		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
 	var incidental := str(INCIDENTAL_CHOICES.get(event_id, ""))
 	if not incidental.is_empty() and _enabled_choice(choices, incidental):
 		return "click_choice " + incidental
+	if surface.has("body_complete") and not bool(surface["body_complete"]):
+		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
 		for choice in ["enter_back_room", "face_rourke", "take_the_edge"]:
 			if _enabled_choice(choices, choice):

@@ -620,7 +620,9 @@ func _check_rourke_showdown(app) -> String:
 	var previous_hands := int(run.grand_casino_duel_status().get("hand_index", 0))
 	var previous_balance := run.bankroll
 	var previous_chips := run.grand_casino_chips
-	app._on_game_surface_action("blackjack_deal", 0, true)
+	if not blackjack.surface_state(run, env).get("can_double", false):
+		return "The duel fixture did not leave an eligible two-card hand."
+	app._on_game_surface_action("blackjack_double", 0, true)
 	if app._rourke_resolution.is_empty() or int(run.grand_casino_duel_status().get("hand_index", 0)) != previous_hands:
 		return "Rourke's surface did not keep settlement private until replay."
 	for frame in range(24):
@@ -630,7 +632,11 @@ func _check_rourke_showdown(app) -> String:
 	if not app._rourke_resolution.is_empty() or not app.last_game_result.get("blackjack_boss_duel", false) \
 			or int(run.grand_casino_duel_status().get("hand_index", 0)) != previous_hands + 1 \
 			or run.bankroll != previous_balance or run.grand_casino_chips != previous_chips:
-		return "The sealed proposal did not settle one duel hand at the fixed internal wager."
+		return "Double did not settle exactly one duel hand without charging ordinary chips."
+	var doubled: Array = app.last_game_result.get("blackjack_player_hands", [])
+	if doubled.size() != 1 or not doubled[0].get("doubled", false) \
+			or int(doubled[0].get("wager_multiplier", 0)) != 2 or doubled[0].get("cards", []).size() != 3:
+		return "Double did not settle with exactly one extra card and twice the duel ante."
 	return ""
 
 

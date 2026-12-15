@@ -146,6 +146,8 @@ func observe() -> Dictionary:
 
 
 func _decide(view: Dictionary) -> String:
+	if view.has("victory_checkout"):
+		return "key Enter"
 	var skip_scene := OpeningPolicy.button(view, ["Skip scene"])
 	if not skip_scene.is_empty():
 		# The focused travel overlay accepts Enter during departure and arrival.
@@ -430,6 +432,8 @@ func _witness(view: Dictionary) -> Dictionary:
 		witness["rourke_stack"] = game.get("boss_rourke_stack", 0)
 	if view.has("gold_progress"):
 		witness["gold_progress"] = view["gold_progress"]
+	if view.has("victory_checkout"):
+		witness["victory_checkout"] = view["victory_checkout"]
 	if not str(view.get("objective_text", "")).is_empty():
 		witness["objective"] = view["objective_text"]
 	if str(game.get("game_id", "")) == "blackjack" and game.has("selected_stake"):
