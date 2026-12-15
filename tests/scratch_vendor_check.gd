@@ -30,7 +30,7 @@ func _run() -> void:
 		if rare_run.create_rng("punchline/binder").randi_range(0,9)!=0:continue
 		examples+=1
 		if examples!=1:continue
-		Stock.prepare(rare_run,module,definitions)
+		Stock.prepare(rare_run,definitions)
 		var lots: Array=rare_run.narrative_flags[Trade.BINDER].values()
 		var anomalies:=lots.filter(func(item):return item.get("misprint",false))
 		check(anomalies.size()==1,"Binder failed to issue exactly one misprint")

@@ -1,7 +1,7 @@
 # Beat the House
 
 Beat the House is a single-player pixel-art casino roguelike for Windows and
-Web. Play eleven simulated casino games, move through a town that changes
+Web. Play twelve simulated casino games, move through a town that changes
 with each run, and build your bankroll while the house keeps an eye on you.
 
 **No real money is wagered or paid out.** There are no cash prizes or purchases
@@ -59,8 +59,9 @@ godot --headless --path . --import
 godot --headless --path . --script res://tests/run_all.gd
 ```
 
-The same tests run on every push and pull request. They use disposable data
-outside the checkout. On Windows, if the system temporary directory is on
+CI runs the twelve core cases and a separate no-pointer animation check on
+every push and pull request. Focused checks in `tests/` can also run
+individually. The core runner uses disposable data outside the checkout. On Windows, if the system temporary directory is on
 C:, point `BTH_TEST_TMPDIR` to a scratch directory on another drive.
 
 The travel case uses the normal game actions to take one trip, settle one paid
@@ -88,8 +89,12 @@ gameplay.
 
 ## Content team
 
+The [Bar artist handoff](branding/artist-handoffs/Beat-the-House-Bar-Artist-Handoff-Final.zip) contains the editable art, preview, palette and checklist.
+
 Browse [content packages](branding/content-packages/) for promotional media,
 posting copy, production notes, and instructions for adding and bundling packages.
 
-Use [TODO.md](TODO.md) for the work list and
-[docs/design](docs/design/) for design references.
+Use [TODO.md](TODO.md) for active work. The [game design record](docs/design/game_design_record.md)
+documents the game’s rules and owner decisions. The [codebase audit plan](docs/design/codebase_audit_plan.md)
+records the audit baseline, implementation order, and verification criteria.
+See [docs/design](docs/design/) for detailed design references.

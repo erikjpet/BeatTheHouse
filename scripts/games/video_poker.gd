@@ -2938,13 +2938,6 @@ func _hold_expected_pay_generic(hand: Array, deck: Array, holds: Array, variant:
 	return total / float(maxi(1, samples))
 
 
-func _strategy_completion_pay(hand: Array, draw_slots: Array, cards: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool) -> int:
-	var completed := hand.duplicate(false)
-	for index in range(mini(draw_slots.size(), cards.size())):
-		completed[int(draw_slots[index])] = cards[index]
-	return _strategy_hand_pay(completed, variant, state, coin_count, coin_value, is_max_bet)
-
-
 func _strategy_hand_pay(hand: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool) -> int:
 	return _strategy_hand_pay_with_context(hand, variant, _strategy_pay_context(variant, state, coin_count, coin_value, is_max_bet))
 

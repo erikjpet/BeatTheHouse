@@ -9,7 +9,6 @@ signal launch_accepted(game_id: String)
 const DISPLAY_SIZE := Vector2(768, 576)
 const CURVATURE := 0.055
 const CORNER_RADIUS := 0.065
-const SCREEN_FILL := Color("#101024")
 const PANEL_FILL := Color("#201b39")
 const GLASS_SHADER := preload("res://scripts/ui/crt_practice_screen.gdshader")
 const SCAN_SWEEP_SECONDS := 3.4

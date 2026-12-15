@@ -2707,10 +2707,6 @@ func _palmed_swap_target(dice_value: Variant, ruleset: String) -> Dictionary:
 	return {"index": best_index, "face": best_face}
 
 
-func _score(dice: Array) -> Dictionary:
-	return _score_ship(dice)
-
-
 func _score_for_ruleset(dice: Array, _ruleset: String) -> Dictionary:
 	return _score_ship(dice)
 

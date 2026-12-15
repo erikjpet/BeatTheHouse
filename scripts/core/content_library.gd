@@ -3870,23 +3870,6 @@ static func _scenario_definition_content_by_id(definitions: Array) -> Dictionary
 	return by_id
 
 
-static func _scenario_uniqueness_audit_from_rollout_report(report: Dictionary) -> Dictionary:
-	# Preserve the exact key order and JSON shape returned by
-	# ScenarioSequenceSchema.catalog_uniqueness_report.
-	return {
-		"ok": bool(report.get("ok", false)),
-		"expected_count": int(report.get("expected_count", 0)),
-		"actual_count": int(report.get("actual_count", 0)),
-		"expected_comparison_count": int(report.get("expected_comparison_count", 0)),
-		"comparison_count": int(report.get("comparison_count", 0)),
-		"rows": _static_array(report.get("rows", [])),
-		"pairs": _static_array(report.get("pairs", [])),
-		"dossiers": _static_array(report.get("dossiers", [])),
-		"failures": _static_array(report.get("failures", [])),
-		"warnings": _static_array(report.get("warnings", [])),
-	}
-
-
 static func _scenario_rollout_report_from_uniqueness_audit(audit: Dictionary, definitions: Array, expected_ids: Array, required_ids: Array) -> Dictionary:
 	var report := audit.duplicate(true)
 	var expected := _sorted_static_strings(expected_ids)

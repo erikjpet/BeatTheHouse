@@ -530,10 +530,6 @@ func _show_home_section(section: String) -> void:
 		play_paper(false)
 
 
-func _toggle_album() -> void:
-	_select_home("Wall frame" if show_album else "Collection album")
-
-
 func _toggle_binders() -> void:
 	_select_home("Wall frame" if show_binders else "Master binders")
 
@@ -939,7 +935,7 @@ func _stock_table(run: RunState) -> void:
 		page = 0
 		wallet_page = 0
 	if not run.narrative_flags.get("scratch_vendor_series",false):
-		Stock.prepare(run, host._game_module_for_id("scratch_tickets"), host.library.scratch_ticket_types)
+		Stock.prepare(run, host.library.scratch_ticket_types)
 		host._autosave_foundation_run("Vince’s stock saved.")
 	if Stock.arrange_first_display(run): host._autosave_foundation_run("Vince’s display saved.")
 	receive_vendor_return(run,true)

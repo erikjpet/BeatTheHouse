@@ -29,7 +29,6 @@ const DOOR_REACH_SECONDS := 6.15
 const ENTER_SECONDS := 6.65
 const ENTRY_INSIDE_SECONDS := 7.25
 const DESTINATION_CLOSE_SECONDS := 7.90
-const ARRIVAL_SECONDS := DESTINATION_CLOSE_SECONDS
 const CAR_WIDTH_UV := 0.32
 const CAR_STOP_LEFT_UV := 0.37
 const CAR_DOOR_CENTER_UV := 0.48
@@ -37,7 +36,6 @@ const CAR_WHEEL_RADIUS_UV := 0.027
 const CAR_STEP_Y_UV := 0.90
 const CAR_PLAYER_CURB_UV := Vector2(0.56, 0.95)
 const WALK_START_UV := Vector2(0.06, 0.94)
-const WALK_APPROACH_OFFSET_UV := Vector2(0.088, 0.0)
 const MODES := ["bus", "walk", "taxi", "night_cab"]
 
 
