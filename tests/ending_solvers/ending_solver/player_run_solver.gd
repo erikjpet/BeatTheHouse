@@ -326,7 +326,7 @@ func _setup_command(view: Dictionary) -> String:
 				editable_seed = editable_seed or str(field.get("placeholder", "")) == "Enter run seed"
 			if not editable_seed:
 				needs_first_night = true
-				return OpeningPolicy.button(view, ["Done"])
+				return OpeningPolicy.button(view, ["Done", "Back to Bar"])
 			if bool(start.get("seed_field_visible", false)) and not bool(start.get("seed_text_committed", false)):
 				return "set_field seed " + requested_seed
 			if str(start.get("seed_text", "")) == requested_seed:
