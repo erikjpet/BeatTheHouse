@@ -79,8 +79,9 @@ func _run() -> void:
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
 			await _check_blackjack_cached_history()
-			await _check_first_gold_blackjack_deal()
 			await _check_blackjack_cufflinks()
+			await _check_first_gold_blackjack_deal()
+			app.return_to_main_menu()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
@@ -214,14 +215,25 @@ func _check_blackjack_cufflinks() -> void:
 		app.game_surface_canvas.set_process(false)
 		await _tick()
 		await _click("blackjack_deal")
+		var watched_peek_available := false
 		for _step in range(8):
-			if not bool(app.game_surface_canvas.state.get("peek_window_open", true)):
-				break
 			await _tick()
-		if not _incomplete() or bool(app.game_surface_canvas.state.get("peek_window_open", true)):
-			_fail(GAME, "could not reach a watched hole-card peek on a paid hand")
+			app._advance_game_surface_automation()
+			var surface: Dictionary = app.game_surface_canvas.state
+			watched_peek_available = bool(surface.get("can_stand", false)) \
+				and bool(surface.get("peek_available", false)) \
+				and not bool(surface.get("peek_window_open", true)) \
+				and not app._deferred_embedded_refresh_blocks_current_surface_input()
+			if watched_peek_available:
+				break
+		if not watched_peek_available:
+			var surface: Dictionary = app.game_surface_canvas.state
+			_fail(GAME, "watched Peek never became actionable (phase=%s stand=%s peek=%s window=%s deferred=%s): %s" % [
+				surface.get("phase", ""), surface.get("can_stand", false), surface.get("peek_available", false),
+				surface.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
 			return
 		var history_start := app.run_state.story_log.size()
+		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
 		app._on_game_surface_action("blackjack_peek", 0, true)
 		await _tick()
 		var run := app.run_state
@@ -229,7 +241,9 @@ func _check_blackjack_cufflinks() -> void:
 			return row.get("game_id") == GAME and row.get("action_id") == "peek_hole_card" and row.get("dealer_caught_cheat", false)
 		)
 		if caught.size() != 1 or not bool(caught[0].get("blackjack_table_barred", false)):
-			_fail(GAME, "the watched peek did not commit one table ban: %s" % _message())
+			_fail(GAME, "watched Peek did not commit one ban (clock=%d blocked=%d confirm=%s last=%s): %s" % [
+				app.test_time, app.deferred_embedded_refresh_blocked_surface_input_count - blocked_start,
+				app.pending_wager_confirm_action_id, app.last_game_result.get("action_id", ""), _message()])
 			return
 		var heat := int(caught[0].get("base_suspicion_delta", -1))
 		var confiscated := -int(caught[0].get("currency_delta", 0))
@@ -384,8 +398,12 @@ func _check_first_gold_blackjack_deal() -> void:
 	const DEAL := "blackjack_deal"
 	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
 	const CAGE := RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID
+	# Leaving a practice table returns to the selector. Close the selector as
+	# well, or leaving the Bronze table will park the real run as practice.
+	if app.current_game != null:
+		app.back_to_environment()
 	app.close_game_test_menu()
-	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+	if app._crt_practice_active() or not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		_fail(GAME, "could not start the Gold qualification fixture")
 		return
 	var run := app.run_state
@@ -394,11 +412,13 @@ func _check_first_gold_blackjack_deal() -> void:
 	run.bankroll = 1500
 	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
 	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
-	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false) \
-			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false):
-		_fail(GAME, "could not reach the Grand Casino floor with Bronze")
+	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false):
+		_fail(GAME, "could not reach the Grand Casino floor")
 		return
-	run.grand_casino_chips = 1500
+	if not bool(run.buy_grand_casino_chips(100).get("ok", false)) \
+			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false):
+		_fail(GAME, "could not fund the table and award the seeded Bronze tier")
+		return
 	app.user_settings.reduce_motion = false
 	if not await _open_gold_fixture_blackjack():
 		return
@@ -407,18 +427,36 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not await _finish(GAME, {}):
 		return
 	app.back_to_environment()
-	if app.current_game != null or not app.generator.enter_grand_casino_room_result(run, CAGE).get("ok", false):
+	if app.current_game != null or app.run_state != run or not app.generator.enter_grand_casino_room_result(run, CAGE).get("ok", false):
 		_fail(GAME, "could not leave the settled Bronze table for Linda's Cage")
 		return
+	app._refresh()
 	var silver := run.demo_objective_status()
-	run.narrative_flags["grand_casino_games_played"] += int(silver["players_card_next_remaining_games"])
-	run.change_bankroll(int(silver["players_card_next_remaining_net_winnings"]))
+	var required_games := int(silver.get("players_card_next_min_games", 0))
+	var required_net := int(silver.get("players_card_next_net_winnings", 0))
+	var started_games := int(run.narrative_flags.get("grand_casino_players_card_segment_start_games", 0))
+	var started_net := int(run.narrative_flags.get("grand_casino_players_card_segment_start_net_winnings", 0))
+	var current_net := int(silver.get("grand_casino_net_winnings", 0))
+	run.narrative_flags["grand_casino_games_played"] = maxi(
+		int(run.narrative_flags.get("grand_casino_games_played", 0)), started_games + required_games)
+	run.change_bankroll(maxi(0, started_net + required_net - current_net))
 	run.evaluate_environment_objective_state()
+	silver = run.demo_objective_status()
+	if silver.get("players_card_next_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER \
+			or not bool(silver.get("players_card_can_claim", false)):
+		_fail(GAME, "Silver cannot be claimed after the prior hand: %s (games %d/%d, net %d/%d, Heat %d/%d)" % [
+			silver.get("players_card_claim_block_reason", ""), silver.get("players_card_segment_games", -1), required_games,
+			silver.get("players_card_segment_net_winnings", -1), required_net,
+			silver.get("players_card_segment_max_heat", -1), silver.get("players_card_next_max_heat", -1),
+		])
+		return
 	app._complete_cage_players_card_review()
 	var gold := run.demo_objective_status()
 	if gold.get("players_card_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER \
 			or gold.get("players_card_next_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-		_fail(GAME, "Linda did not award Silver and start the Gold qualification segment")
+		_fail(GAME, "Linda did not award Silver and start the Gold segment (tier %s, next %s): %s" % [
+			gold.get("players_card_tier", ""), gold.get("players_card_next_tier", ""), _message(),
+		])
 		return
 	if not app.generator.enter_grand_casino_room_result(run, FLOOR).get("ok", false):
 		_fail(GAME, "could not return to the live casino floor after Silver")
