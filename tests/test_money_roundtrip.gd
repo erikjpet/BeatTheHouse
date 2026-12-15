@@ -59,6 +59,7 @@ func _run() -> void:
 	app.set_process(false)
 	app.user_settings.coach_tips_enabled = false
 	app._ensure_full_content_library_loaded()
+	_check_cage_chip_purchase()
 	for definition in app.library.games:
 		var game_id := str(definition["id"])
 		if not OS.get_cmdline_user_args().is_empty() and not game_id in OS.get_cmdline_user_args():
@@ -95,6 +96,32 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_cage_chip_purchase() -> void:
+	var run := RunState.new()
+	run.start_new(SEED + "-CAGE")
+	var starting_cash := run.bankroll
+	var changes: Array = []
+	run.money_delta_applied.connect(func(currency: String, delta: int) -> void:
+		changes.append([currency, delta])
+	)
+	if bool(run.buy_grand_casino_chips(5, 2).get("ok", false)):
+		_fail("cage", "chip purchase accepted outside the Grand Casino")
+	run.current_environment = {"archetype_id": RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID}
+	run.narrative_flags["grand_casino_showdown_active"] = true
+	if bool(run.buy_grand_casino_chips(5, 2).get("ok", false)):
+		_fail("cage", "chip purchase accepted during the showdown")
+	run.narrative_flags.erase("grand_casino_showdown_active")
+	if bool(run.buy_grand_casino_chips(0, 2).get("ok", false)) \
+			or bool(run.buy_grand_casino_chips(starting_cash + 1).get("ok", false)):
+		_fail("cage", "chip purchase accepted a zero amount or unaffordable buy-in")
+	if run.bankroll != starting_cash or run.grand_casino_chips != 0 or not changes.is_empty():
+		_fail("cage", "rejected chip purchases changed a wallet or emitted a money delta")
+	var accepted := run.buy_grand_casino_chips(5, 2)
+	if not bool(accepted.get("ok", false)) or run.bankroll != starting_cash - 10 \
+			or run.grand_casino_chips != 5 or changes != [["cash", -10], ["chips", 5]]:
+		_fail("cage", "accepted chip purchase did not publish one cash debit before one chip credit")
 
 
 func _play(game_id: String, reload: bool) -> Dictionary:

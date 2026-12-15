@@ -379,7 +379,6 @@ var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
 var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
-var script_prewarm_force_start_error_for_test := false
 var _pending_cabinet_open: Dictionary = {}
 var _blackjack_surface_opened := false
 var _abandoned_cabinet_art_paths: Array[String] = []
@@ -1476,12 +1475,10 @@ func _start_next_script_prewarm_worker() -> void:
 		return
 	script_prewarm_active_path = script_path
 	script_prewarm_thread = Thread.new()
-	var start_error: Error = ERR_CANT_CREATE
-	if not (not PersistencePathsScript.distribution_build() and script_prewarm_force_start_error_for_test):
-		start_error = script_prewarm_thread.start(
-			Callable(self, "_load_script_prewarm_path_on_worker").bind(script_path),
-			Thread.PRIORITY_LOW
-		)
+	var start_error := script_prewarm_thread.start(
+		Callable(self, "_load_script_prewarm_path_on_worker").bind(script_path),
+		Thread.PRIORITY_LOW
+	)
 	if start_error == OK:
 		return
 	script_prewarm_thread = null
@@ -5829,7 +5826,7 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var trigger: Dictionary = event_definition.get("trigger", {}) if typeof(event_definition.get("trigger", {})) == TYPE_DICTIONARY else {}
 		var chance := clampf(float(trigger.get("chance", 1.0)), 0.0, 1.0)
 		var roll := cadence_rng.randi_range(0, 9999)
-		var context := _event_context_with_environment({
+		var context := {
 			"trigger": "table_approach",
 			"type": "table_approach",
 			"source": source,
@@ -5837,7 +5834,7 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 			"hands_played": hands_played,
 			"roll": roll,
 			"chance": chance,
-		}, run_state.current_environment)
+		}
 		var event_module := _cached_triggered_event_module(event_definition)
 		if event_module == null:
 			continue
@@ -5849,6 +5846,9 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var patron: Dictionary = patrons[patron_index] if typeof(patrons[patron_index]) == TYPE_DICTIONARY else {}
 		if patron.is_empty():
 			continue
+		# Eligibility reads the live room. Only a surviving talk offer needs its
+		# own room snapshot for later resolution or Continue.
+		context = _event_context_with_environment(context, run_state.current_environment)
 		var overrides := _triggered_entry_overrides(event_definition, _talk_speaker_from_patron(patron, patron_index, event_definition))
 		if run_state.enqueue_triggered_event(str(event_definition.get("id", "")), "table_approach", context, overrides):
 			enqueued = true
@@ -10605,119 +10605,8 @@ func _tutorial_linda_exit_guardrail_node() -> String:
 
 func _travel_result(target_id: String, destination_name: String, route: Dictionary, previous_environment: Dictionary, destination_environment: Dictionary, travel_decay: Dictionary = {}, route_risk: Dictionary = {}, departure_route_status: Dictionary = {}) -> Dictionary:
 	var route_status := departure_route_status.duplicate(true) if not departure_route_status.is_empty() else run_state.travel_route_status(route)
-	var travel_method_kind := WorldMapScript.travel_method_kind(route, str(route_status.get("distance", route.get("distance", ""))))
-	var travel_method := WorldMapScript.travel_method_label(travel_method_kind)
-	var cost := int(route_status.get("cost", 0))
-	var suspicion_delta := int(route_status.get("suspicion_delta", 0))
-	var risk_bankroll_delta := int(route_risk.get("bankroll_delta", 0)) if bool(route_risk.get("triggered", false)) else 0
-	var risk_suspicion_delta := int(route_risk.get("suspicion_delta", 0)) if bool(route_risk.get("triggered", false)) else 0
-	var cooled := int(travel_decay.get("cooled", 0))
-	var risk_decay := int(travel_decay.get("risk_decay", route_status.get("risk_decay", 0)))
-	var message := "Traveled to %s." % destination_name
-	var detail_parts: Array = []
-	if cost > 0:
-		detail_parts.append("Route cost %d" % cost)
-	var travel_minutes := maxi(0, int(route.get("travel_minutes", 0)))
-	if travel_minutes > 0:
-		detail_parts.append("%d min" % travel_minutes)
-	if bool(route.get("force_walk_fallback", false)):
-		detail_parts.append("walked out")
-	if cooled > 0:
-		detail_parts.append("distance shakes most heat" if risk_decay >= 70 else "distance shakes some heat")
-	var drunk_delta := int(travel_decay.get("drunk_delta", 0))
-	if drunk_delta < 0:
-		detail_parts.append("travel sobers you %+d" % drunk_delta)
-	if suspicion_delta > 0:
-		detail_parts.append("risk +%d" % suspicion_delta)
-	if risk_bankroll_delta != 0 or risk_suspicion_delta != 0:
-		var risk_label := str(route_risk.get("label", "route risk"))
-		var risk_detail := "%s" % risk_label
-		if risk_bankroll_delta != 0:
-			risk_detail += " %+d" % risk_bankroll_delta
-		if risk_suspicion_delta > 0:
-			risk_detail += ", heat +%d" % risk_suspicion_delta
-		detail_parts.append(risk_detail)
-	if not detail_parts.is_empty():
-		message = "%s %s." % [message, ", ".join(detail_parts)]
-	# Fresh presentation fallbacks reveal the room automatically. Preserve the
-	# complete incident explanation in its persistent Result panel and journal,
-	# alongside the already-recorded cash/Heat consequences.
-	if bool(route_risk.get("triggered", false)):
-		var incident_message := str(route_risk.get("message", "")).strip_edges()
-		if not incident_message.is_empty():
-			message += " " + incident_message
-	var total_bankroll_delta := -cost + risk_bankroll_delta
-	var total_suspicion_delta := suspicion_delta + risk_suspicion_delta
-	var story_entry := {
-		"type": "travel",
-		"id": target_id,
-		"route_id": target_id,
-		"from_environment_id": str(previous_environment.get("id", "")),
-		"from_environment_name": str(previous_environment.get("display_name", "")),
-		"from_world_node_id": str(previous_environment.get("world_node_id", previous_environment.get("archetype_id", ""))),
-		"to_archetype_id": target_id,
-		"to_environment_id": str(destination_environment.get("id", "")),
-		"to_environment_name": destination_name,
-		"to_world_node_id": str(destination_environment.get("world_node_id", destination_environment.get("archetype_id", target_id))),
-		"departed_game_clock_minutes": maxi(0, int(route.get("departed_game_clock_minutes", run_state.game_clock_minutes - travel_minutes))),
-		"arrived_game_clock_minutes": maxi(0, int(route.get("arrived_game_clock_minutes", run_state.game_clock_minutes))),
-		"bankroll_delta": total_bankroll_delta,
-		"route_cost": cost,
-		"travel_minutes": travel_minutes,
-		"force_walk_fallback": bool(route.get("force_walk_fallback", false)),
-		"suspicion_delta": total_suspicion_delta,
-		"route_suspicion_delta": suspicion_delta,
-		"travel_distance": str(travel_decay.get("distance", route_status.get("distance", ""))),
-		"travel_method_kind": travel_method_kind,
-		"travel_method": travel_method,
-		"risk_decay": risk_decay,
-		"risk_cooled": cooled,
-		"route_risk": route_risk.duplicate(true),
-		"drunk_delta": drunk_delta,
-		"drunk_after": int(travel_decay.get("drunk_after", run_state.drunk_level)),
-		"message": message,
-	}
-	var story_entries: Array = [story_entry]
-	if bool(route_risk.get("triggered", false)):
-		var risk_message := str(route_risk.get("message", "The route risk catches you."))
-		story_entries.append({
-			"type": "travel_risk_event",
-			"id": str(route_risk.get("id", "travel_risk")),
-			"route_id": target_id,
-			"label": str(route_risk.get("label", "Route risk")),
-			"roll": int(route_risk.get("roll", 0)),
-			"chance_percent": int(route_risk.get("chance_percent", 0)),
-			"bankroll_delta": risk_bankroll_delta,
-			"suspicion_delta": risk_suspicion_delta,
-			"message": risk_message,
-		})
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = total_bankroll_delta
-	deltas["suspicion_delta"] = total_suspicion_delta
-	deltas["story_log"] = story_entries
-	deltas["messages"] = [message]
-	var built := GameModule.build_action_result({
-		"ok": true,
-		"type": "travel",
-		"source_id": target_id,
-		"action_id": "confirm_travel",
-		"action_kind": "travel",
-		"environment_id": str(destination_environment.get("id", "")),
-		"environment_archetype_id": target_id,
-		"bankroll_delta": total_bankroll_delta,
-		"suspicion_delta": total_suspicion_delta,
-		"route_cost": cost,
-		"travel_method_kind": travel_method_kind,
-		"travel_method": travel_method,
-		"route_risk": route_risk.duplicate(true),
-		"deltas": deltas,
-		"message": message,
-	})
-	# The shared builder intentionally normalizes to the canonical action-result
-	# keys. Restore the travel receipt's exact departure price so public observers
-	# can distinguish a real comp from a paid route without parsing display copy.
-	built["route_cost"] = cost
-	return built
+	return FoundationTravelViewModelScript.travel_result(target_id, destination_name, route, previous_environment,
+		destination_environment, travel_decay, route_risk, route_status, run_state.game_clock_minutes, run_state.drunk_level)
 
 
 func _show_travel_transition(target_id: String, target_label: String, detail: String = "") -> void:

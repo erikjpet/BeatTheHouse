@@ -72,6 +72,9 @@ func _run_source_case(project: String, test: String) -> bool:
 	])
 	if test == "boot":
 		arguments.append_array(["--", "--bth_perf=1"])
+	elif test == "sal_ticket_stock":
+		# Capture the leaked ObjectDB types if this case fails at engine shutdown.
+		arguments.append("--verbose")
 	var output: Array = []
 	var exit_code := OS.execute(executable, arguments, output, true)
 	var log_text := "".join(output)
