@@ -326,13 +326,9 @@ it into Now.
 
 ## Bugs
 
-- Deal or Stand can pause in a long Underground Blackjack session starting at 100% Drunk. A rendered follow-up is still due after the room-copy fix.
+- Deal or Stand can pause in a long Underground Blackjack session starting at 100% Drunk.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
-- Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
-- Wedding Ribbon Favor and Rent-Party Hat Pin omit their luck bonus on the scene grant. Review the other 11 souvenirs with them.
-- Equipping Creased Luck Card, Lucky Keychain, Rabbit's Foot or Golden Motel Token at Home omits their baseline luck adjustment.
-- Ordinary Cooler's Cufflinks shield a failed Blackjack peek. The Home collectible with the same name misses that protection.
 
 ## Decide (Erik)
 
