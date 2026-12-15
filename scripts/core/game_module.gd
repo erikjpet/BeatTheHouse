@@ -103,12 +103,6 @@ func gameplay_model() -> String:
 	return GAMEPLAY_MODEL_FULL_SIMULATION if model == GAMEPLAY_MODEL_FULL_SIMULATION else GAMEPLAY_MODEL_GENERIC_ODDS
 
 
-# Convenience predicate for hosts choosing between generic odds and a complete
-# module-owned surface/state lifecycle.
-func is_full_simulation() -> bool:
-	return gameplay_model() == GAMEPLAY_MODEL_FULL_SIMULATION
-
-
 # Optional closed authority provider for modules whose live actions require a
 # Foundation-owned sealed transaction host. Generic modules return no provider.
 func sealed_action_authority_script() -> Script:
@@ -962,13 +956,6 @@ static func presentation_currency_for_game(run_state: RunState, game_id: String,
 	if run_state != null and run_state.grand_casino_game_uses_chips(game_id, environment):
 		return "chips"
 	return "cash"
-
-
-# Compatibility entry point for callers that only own a transient result. New
-# action settlement uses finalize_routed_settlement() so the durable embedded
-# surface receives the same structured currency record.
-static func finalize_routed_player_message(result: Dictionary, deltas: Dictionary) -> void:
-	finalize_routed_settlement(null, result, deltas)
 
 
 # Establishes one post-routing settlement authority for transient and persisted

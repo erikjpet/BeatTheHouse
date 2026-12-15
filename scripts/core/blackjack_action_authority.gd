@@ -169,16 +169,8 @@ static func _valid_completed_history(table_binding: String, cache: Dictionary, o
 	return head == previous
 
 
-static func stage_session(ledger: Dictionary, session: Dictionary) -> Dictionary:
-	return _stage_session(ledger, session, true)
-
-
 static func stage_session_cow(ledger: Dictionary, session: Dictionary) -> Dictionary:
-	return _stage_session(ledger, session, false)
-
-
-static func _stage_session(ledger: Dictionary, session: Dictionary, isolate_nested_values: bool) -> Dictionary:
-	var next := ledger.duplicate(isolate_nested_values)
+	var next := ledger.duplicate(false)
 	next["session"] = session.duplicate(true)
 	return next
 
@@ -358,25 +350,18 @@ static func _valid_receipt(receipt: Variant, pending: Variant, table_binding: St
 		and str(provided.get("result_fingerprint", "")) == verified_result_fingerprint
 
 
-static func commit_response(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, active_replay_limit: int = ACTIVE_REPLAY_LIMIT) -> Dictionary:
-	return _commit_response(ledger, delivery, response, proposal_fingerprint, run_fingerprint, rng_fingerprint, checkpoint_fingerprint, true, active_replay_limit)
 static func commit_response_cow_with_result_fingerprint(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, verified_result_fingerprint: String, active_replay_limit: int = ACTIVE_REPLAY_LIMIT) -> Dictionary:
 	# The host calls this immediately after receipt_for() fingerprints the same
 	# response. Receipt metadata is excluded from that digest, so committing can
 	# reuse the verified binding without serializing the dense presentation again.
 	if not _fingerprint(verified_result_fingerprint):
 		return {}
-	return _commit_response(ledger, delivery, response, proposal_fingerprint, run_fingerprint, rng_fingerprint, checkpoint_fingerprint, false, active_replay_limit, verified_result_fingerprint)
-
-
-static func _commit_response(ledger: Dictionary, delivery: Dictionary, response: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, checkpoint_fingerprint: String, isolate_nested_values: bool, active_replay_limit: int, verified_result_fingerprint: String = "") -> Dictionary:
 	# Copy on write: prior cache entries and journal records are immutable. Clone
 	# only the containers changed by this commit and the new response payload.
-	var next := ledger.duplicate(isolate_nested_values)
+	var next := ledger.duplicate(false)
 	var request_key := str(delivery.get("request_key", ""))
-	var result_hash := verified_result_fingerprint if not verified_result_fingerprint.is_empty() else result_fingerprint(response)
-	var cache: Dictionary = next.get("request_cache", {}) if isolate_nested_values else (ledger.get("request_cache", {}) as Dictionary).duplicate(false)
-	var order: Array = next.get("request_order", []) if isolate_nested_values else (ledger.get("request_order", []) as Array).duplicate()
+	var cache: Dictionary = (ledger.get("request_cache", {}) as Dictionary).duplicate(false)
+	var order: Array = (ledger.get("request_order", []) as Array).duplicate()
 	var replay_limit := clampi(active_replay_limit, 1, ACTIVE_REPLAY_LIMIT)
 	cache[request_key] = {
 		"request_key": request_key,
@@ -389,7 +374,7 @@ static func _commit_response(ledger: Dictionary, delivery: Dictionary, response:
 		"proposal_fingerprint": proposal_fingerprint,
 		"run_fingerprint": run_fingerprint,
 		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": result_hash,
+		"result_fingerprint": verified_result_fingerprint,
 		"response": response.duplicate(true),
 	}
 	if not order.has(request_key):
@@ -409,11 +394,11 @@ static func _commit_response(ledger: Dictionary, delivery: Dictionary, response:
 		"proposal_fingerprint": proposal_fingerprint,
 		"run_fingerprint": run_fingerprint,
 		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": result_hash,
+		"result_fingerprint": verified_result_fingerprint,
 		"previous_fingerprint": previous,
 	}
 	journal_entry["entry_fingerprint"] = RuntimeScript.canonical_fingerprint(journal_entry)
-	var journal: Array = next.get("journal", []) if isolate_nested_values else (ledger.get("journal", []) as Array).duplicate()
+	var journal: Array = (ledger.get("journal", []) as Array).duplicate()
 	journal.append(journal_entry)
 	var journal_trimmed := false
 	while journal.size() > replay_limit:

@@ -8053,15 +8053,6 @@ func _enqueue_game_hook_followup_dialogue(result: Dictionary, game_id: String, h
 	return run_state.enqueue_dialogue(dialogue_id, event_id, speaker, start_node, "game_hook_followup", context)
 
 
-# Saves the current foundation run.
-func save_foundation_run() -> void:
-	_drain_rourke_resolution()
-	_autosave_foundation_run("Saved run.", true)
-	_refresh_run_menu()
-	_refresh_start_screen()
-	_refresh()
-
-
 func _autosave_foundation_run(status_text: String = "Autosaved.", force: bool = false) -> bool:
 	var readiness := _prepare_run_save_request(status_text, force)
 	if readiness != OK:
@@ -8289,31 +8280,6 @@ func _queue_pending_autosave(status_text: String, defer_frames: int, debounce_ov
 	# never disagree during the deferred capture window.
 	if save_status_label != null:
 		save_status_label.text = _save_status_text()
-
-
-func retry_failed_autosave() -> bool:
-	if not pending_autosave or run_state == null:
-		return false
-	_clear_autosave_failure_state(false)
-	pending_autosave_after_frame = Engine.get_process_frames() + 1
-	pending_autosave_not_before_msec = 0
-	save_status_message = "Autosave retry requested."
-	return true
-
-
-func autosave_recovery_snapshot() -> Dictionary:
-	return {
-		"dirty_generation": autosave_dirty_generation,
-		"completed_generation": autosave_completed_generation,
-		"failure_generation": autosave_failure_generation,
-		"failure_count": autosave_failure_count,
-		"last_error": autosave_last_error,
-		"last_error_code": autosave_last_error_code,
-		"retry_blocked": autosave_retry_blocked,
-		"retry_not_before_msec": pending_autosave_not_before_msec,
-		"pending": pending_autosave,
-		"status": save_status_message,
-	}
 
 
 func _mark_autosave_dirty() -> void:
@@ -10974,14 +10940,6 @@ func _prepare_destination_web_audio() -> void:
 		game_surface_canvas.call("prepare_travel_audio", JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", [])))
 
 
-func current_travel_destination_preparation_snapshot() -> Dictionary:
-	# Deliberately excludes the live RunState, environment and unpublished model.
-	var result := {}
-	for key in ["journey_id", "stage", "requested", "ready", "start_frame", "ready_frame", "ready_ms", "stages", "canvas_publications"]:
-		if travel_destination_preparation.has(key): result[key] = travel_destination_preparation[key]
-	return result.duplicate(true)
-
-
 func current_travel_presentation_snapshot() -> Dictionary:
 	return travel_cinematic_overlay.snapshot() if is_instance_valid(travel_cinematic_overlay) else {"active": false, "phase": "idle"}
 
@@ -11088,10 +11046,6 @@ func boot_telemetry_snapshot() -> Dictionary:
 		"content_library": library.load_timing_snapshot() if library != null else {},
 		"content_library_stats": library.debug_soak_snapshot() if library != null else {},
 	}
-
-
-func debug_surface_content_validation_errors(source_library: ContentLibrary, emit_console: bool = false) -> Dictionary:
-	return _surface_content_validation_errors(source_library, emit_console)
 
 
 func _surface_content_validation_errors(source_library: ContentLibrary, emit_console: bool) -> Dictionary:
@@ -17729,12 +17683,6 @@ func _clear_pending_wager_confirmation() -> void:
 	_sync_wager_confirmation_controller_to_host()
 
 
-func serialized_run_state() -> Dictionary:
-	if run_state == null:
-		return {}
-	return run_state.to_dict()
-
-
 func debug_soak_snapshot() -> Dictionary:
 	var environment_debug: Dictionary = {}
 	if environment_canvas != null and environment_canvas.has_method("debug_soak_snapshot"):
@@ -18061,112 +18009,12 @@ func current_run_inventory_snapshot() -> Dictionary:
 	return snapshot
 
 
-func current_meta_item_interaction_snapshot() -> Dictionary:
-	if meta_item_interaction_screen == null:
-		return {"visible": false, "mode": "", "selected_key": "", "item_count": 0}
-	var snapshot: Dictionary = meta_item_interaction_screen.layout_snapshot()
-	snapshot["mode"] = meta_item_interaction_mode
-	snapshot["selected_key"] = selected_meta_item_key
-	snapshot["trade_selected_instance_ids"] = meta_trade_selected_instance_ids.duplicate()
-	snapshot["bag_reel"] = current_bag_open_reel_snapshot()
-	return snapshot
-
-
-func current_bag_open_reel_snapshot() -> Dictionary:
-	return bag_open_reel.layout_snapshot() if bag_open_reel != null else {"visible": false}
-
-
-func current_run_journal_snapshot() -> Dictionary:
-	if RunJournalViewModelScript == null:
-		return {
-			"available": false,
-			"loading": run_ui_build_failure_reason.is_empty(),
-			"visible": false,
-			"entries": [],
-			"entry_count": 0,
-			"summary": "Run journal is loading.",
-			"chronological": true,
-		}
-	var entries := _run_journal_entry_view_list()
-	var snapshot := {
-		"available": true,
-		"loading": false,
-		"visible": _run_journal_popup_is_visible(),
-		"entries": entries,
-		"entry_count": entries.size(),
-		"summary": _run_journal_summary_text(entries),
-		"chronological": true,
-	}
-	if _run_journal_popup_is_visible():
-		_position_run_journal_popup()
-		snapshot["anchor"] = "screen_center"
-		snapshot["interaction_kind"] = "journal"
-		snapshot["read_only"] = true
-		if run_journal_panel != null:
-			snapshot["popup_rect"] = _rect_to_dict(run_journal_panel.get_global_rect())
-		if run_journal_overlay != null:
-			snapshot["screen_rect"] = _rect_to_dict(run_journal_overlay.get_global_rect())
-	return snapshot
-
-
-func current_objective_hud_snapshot() -> Dictionary:
-	if run_state == null:
-		return {}
-	if _is_meta_session():
-		var meta_hud := _meta_status_hud_model()
-		return {
-			"mode": "meta",
-			"text": str(meta_hud.get("objective_text", "")),
-			"status_text": str(meta_hud.get("status_text", "")),
-			"save_text": "",
-			"fields": JsonCoerceScript._copy_array(meta_hud.get("fields", [])),
-			"location_text": str(meta_hud.get("location_text", "")),
-			"gold": int(meta_hud.get("gold", 0)),
-			"gold_text": str(meta_hud.get("gold_text", "")),
-			"next_home_label": str(meta_hud.get("next_home_label", "")),
-			"next_home_price": int(meta_hud.get("next_home_price", 0)),
-			"next_home_remaining_gold": int(meta_hud.get("next_home_remaining_gold", 0)),
-			"next_goal_text": str(meta_hud.get("next_goal_text", "")),
-			"housing_tier": str(meta_hud.get("housing_tier", "")),
-			"status_hud": meta_hud,
-		}
-	var pressure := _run_pressure_view()
-	var demo_objective := _demo_objective_status()
-	var hud := _run_status_hud_model()
-	var guidance: Dictionary = hud.get("objective_guidance", {})
-	return {
-		"text": _objective_hud_text(),
-		"goal": _objective_goal_text(pressure, demo_objective),
-		"objective_state": str(guidance.get("state", _objective_presentation_state(pressure, demo_objective))),
-		"guidance": guidance,
-		"bankroll": _presented_bankroll(),
-		"economy": _economy_cue_text(),
-		"heat": run_state.security_pressure_label(),
-		"alcohol": run_state.alcohol_pressure_summary(),
-		"pressure": _pressure_status_text(pressure),
-		"next_hint": _next_opportunity_hint(),
-		"next_objective": hud.get("next_objective", {}),
-		"demo_objective": demo_objective,
-		"pit_boss_watch": _pit_boss_watch_status(),
-		"run_status": run_state.run_status,
-		"status_hud": hud,
-	}
-
-
 func current_run_status_hud_snapshot() -> Dictionary:
 	if run_state == null:
 		return {}
 	var snapshot := _run_status_hud_model()
 	snapshot["presentation"] = structured_hud.current_snapshot() if structured_hud != null else {}
 	return snapshot
-
-
-func current_environment_header_snapshot() -> Dictionary:
-	return environment_header.current_snapshot() if environment_header != null else {}
-
-
-func current_cheat_dock_snapshot() -> Dictionary:
-	return cheat_dock.current_snapshot() if cheat_dock != null else {}
 
 
 func current_spatial_interaction_snapshot() -> Dictionary:
@@ -23902,42 +23750,6 @@ func _refresh_menu_seed_text() -> void:
 		seed_input.text = generated_menu_seed_text
 
 
-func save_status_snapshot() -> Dictionary:
-	var consequence := _consequence_view_snapshot() if run_state != null else {}
-	var pressure: Dictionary = consequence.get("pressure", {})
-	return {
-		"slot_id": autosave_slot_id,
-		# Worker-side file installation may finish between two model reads. Expose
-		# availability only after the main-thread completion boundary so visible
-		# HUD text and semantic snapshots advance atomically.
-		"has_save": autosave_loadable_available,
-		"load_available": _has_foundation_save(),
-		"save_path": save_service.run_save_path(autosave_slot_id) if save_service != null else "",
-		"status_text": _save_status_text(),
-		"pending_autosave": pending_autosave,
-		"autosave_failure_count": autosave_failure_count,
-		"autosave_last_error": autosave_last_error,
-		"autosave_last_error_code": autosave_last_error_code,
-		"autosave_retry_blocked": autosave_retry_blocked,
-		"autosave_retry_not_before_msec": pending_autosave_not_before_msec,
-		"active_summary": _run_summary_text(run_state) if run_state != null else "",
-		"visible_objective": _objective_hud_text() if run_state != null else "",
-		"visible_bankroll": _presented_bankroll() if run_state != null else 0,
-		"visible_run_status": run_state.run_status if run_state != null else "",
-		"visible_pressure": _pressure_status_text(pressure) if run_state != null else "",
-		"visible_environment": str(run_state.current_environment.get("display_name", "")) if run_state != null else "",
-		"visible_suspicion": run_state.suspicion_level() if run_state != null else 0,
-		"visible_risk": _risk_cue_text() if run_state != null else "",
-		"visible_inventory": str(consequence.get("inventory_summary", "")),
-		"visible_debt": str(consequence.get("debt_summary", "")),
-		"visible_story": str(consequence.get("story_text", "")),
-		"visible_travel": str(consequence.get("travel_summary", "")),
-		"story_count": run_state.story_log_entry_count() if run_state != null else 0,
-		"flag_count": run_state.narrative_flags.size() if run_state != null else 0,
-		"travel_count": _travel_target_ids().size() if run_state != null else 0,
-	}
-
-
 func _has_foundation_save() -> bool:
 	return save_service != null and save_service.has_run(autosave_slot_id)
 
@@ -24216,10 +24028,6 @@ func _activate_delivery_popup_action(verb: String) -> void:
 	_activate_delivery_physical_action(verb)
 
 
-func _objective_goal_text(pressure: Dictionary, demo_objective: Dictionary = {}) -> String:
-	return FoundationHudViewModelScript.objective_goal_text(run_state, pressure, demo_objective)
-
-
 func _objective_presentation_state(pressure: Dictionary, demo_objective: Dictionary) -> String:
 	return FoundationHudViewModelScript.objective_presentation_state(pressure, demo_objective)
 
@@ -24240,10 +24048,6 @@ func _active_demo_objective_needs_play(objective: Dictionary = {}) -> bool:
 	if objective.is_empty():
 		objective = _demo_objective_status()
 	return bool(objective.get("active", false)) and not bool(objective.get("complete", false))
-
-
-func _next_opportunity_hint() -> String:
-	return str(_next_objective_option().get("hint", ""))
 
 
 func _next_objective_option(prebuilt_pressure: Dictionary = {}, prebuilt_demo_objective: Dictionary = {}) -> Dictionary:
@@ -25106,37 +24910,12 @@ func _run_failed_without_recovery() -> bool:
 	return bool(pressure.get("failed", false)) and not bool(pressure.get("recovery_available", false))
 
 
-func _risk_cue_text() -> String:
-	var pit_boss := _pit_boss_watch_status()
-	if bool(pit_boss.get("active", false)):
-		var summary := str(pit_boss.get("summary", ""))
-		var bonus := int(pit_boss.get("cheat_heat_bonus", 0))
-		if bonus > 0:
-			return "%s Cheating heat +%d." % [summary, bonus]
-		if not summary.is_empty():
-			return summary
-	var suspicion_cues := _suspicion_cue_view_list()
-	if not suspicion_cues.is_empty():
-		return str(suspicion_cues[0])
-	var security_cues := _security_cue_view_list()
-	if not security_cues.is_empty():
-		return str(security_cues[0])
-	if run_state.suspicion_level() > 0:
-		return run_state.security_pressure_summary()
-	return "Quiet"
-
-
 func _outcome_object_id(result: Dictionary) -> String:
 	return TerminalConsequenceViewModelScript.outcome_object_id(result)
 
 
 func _outcome_message(result: Dictionary) -> String:
 	return TerminalConsequenceViewModelScript.outcome_message(result, Callable(self, "_player_facing_text"))
-
-
-func _run_summary_text(state: RunState) -> String:
-	var pressure: Dictionary = _run_pressure_view() if state == run_state else state.recovery_pressure_status()
-	return TerminalConsequenceViewModelScript.run_summary_text(state, pressure)
 
 
 func _saved_scenario_action_feedback_from_story_log(entries: Array) -> Dictionary:
@@ -25576,35 +25355,6 @@ func _position_event_choice_popup() -> void:
 	event_choice_popup_panel.size = popup_size
 
 
-func current_selection_popup_anatomy_snapshot() -> Dictionary:
-	if event_choice_popup_panel == null:
-		return {}
-	var content_minimum := event_choice_popup_panel.get_combined_minimum_size()
-	return {
-		"visible": _event_choice_popup_is_visible(),
-		"title_zone": event_choice_popup_title_label != null and event_choice_popup_icon != null,
-		"content_zone": event_choice_popup_summary_label != null,
-		"action_zone": event_choice_popup_choices_list != null,
-		"icon_texture": event_choice_popup_icon.texture.resource_path if event_choice_popup_icon != null and event_choice_popup_icon.texture != null else "",
-		"panel_size": event_choice_popup_panel.size,
-		"content_minimum": content_minimum,
-		"action_zone_width": event_choice_popup_choices_list.size.x if event_choice_popup_choices_list != null else 0.0,
-		"action_zone_height": event_choice_popup_choices_list.size.y if event_choice_popup_choices_list != null else 0.0,
-		"choices_minimum_height": event_choice_popup_choices_list.get_combined_minimum_size().y if event_choice_popup_choices_list != null else 0.0,
-		"scroll_viewport_height": event_choice_popup_scroll.size.y if event_choice_popup_scroll != null else 0.0,
-		"scroll_required": event_choice_popup_scroll != null and event_choice_popup_scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED,
-		"uses_full_safe_height": event_choice_popup_overlay != null and is_equal_approx(
-			event_choice_popup_panel.size.y,
-			maxf(1.0, event_choice_popup_overlay.size.y - float(VisualStyle.SPACE_5 * 2))
-		),
-		"dead_space": Vector2(
-			maxf(0.0, event_choice_popup_panel.size.x - content_minimum.x),
-			maxf(0.0, event_choice_popup_panel.size.y - content_minimum.y)
-		),
-		"autosized": true,
-	}
-
-
 func _open_numbers_surface(source_id: String) -> bool:
 	if run_state == null or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
 		return false
@@ -25983,15 +25733,6 @@ func _render_run_inventory_popup_contents() -> void:
 		return
 	run_inventory_screen.update_model(_run_inventory_popup_model(run_inventory_popup_mode, run_inventory_context_container_id))
 	_sync_run_inventory_selection_from_screen()
-
-
-func select_run_inventory_item(item_id: String, source: String = "carried") -> void:
-	selected_run_inventory_item_id = item_id.strip_edges()
-	selected_run_inventory_item_source = source.strip_edges()
-	if selected_run_inventory_item_source.is_empty():
-		selected_run_inventory_item_source = "carried"
-	if run_inventory_screen != null:
-		run_inventory_screen.select_item(selected_run_inventory_item_id, selected_run_inventory_item_source, false)
 
 
 func _on_run_inventory_screen_item_selected(item_id: String, source: String) -> void:

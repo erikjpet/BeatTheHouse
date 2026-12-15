@@ -177,13 +177,6 @@ const TERMINAL_VICTORY_ROUTE_DEFINITIONS := [
 	{"runtime_id": CREW_HEIST_ROUTE, "profile_id": CREW_HEIST_ROUTE, "career_label": "Crew Heist", "report_outcome_prefix": "heist_"},
 ]
 const TERMINAL_REPORT_ROUTE_ALIASES := {"tutorial_bronze_card": "players_card"}
-const TERMINAL_FAILURE_REASONS := [
-	FAILURE_BANKROLL_ZERO,
-	FAILURE_STRANDED,
-	FAILURE_POLICE_CAPTURE,
-	FAILURE_CASINO_TAKEN_OUT_BACK,
-	FAILURE_ABANDONED,
-]
 const GRAND_CASINO_SHOWDOWN_STEP_WALK := "walk"
 const GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN := "pat_down"
 const GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION := "interrogation"
@@ -830,14 +823,6 @@ static func terminal_victory_route_definitions() -> Array:
 	return TERMINAL_VICTORY_ROUTE_DEFINITIONS.duplicate(true)
 
 
-static func terminal_failure_reasons() -> Array:
-	return TERMINAL_FAILURE_REASONS.duplicate()
-
-
-static func terminal_report_route_aliases() -> Dictionary:
-	return TERMINAL_REPORT_ROUTE_ALIASES.duplicate(true)
-
-
 static func terminal_crew_heist_outcomes() -> Array:
 	var result: Array = []
 	for outcome_value in CrewHeistModelScript.config().get("outcomes", []):
@@ -1105,17 +1090,6 @@ func spend_closing_time_grace_action() -> Dictionary:
 	if remaining <= 0:
 		state["phase"] = CLOSING_TIME_PHASE_FORCED_TRAVEL
 		state["message"] = "%s is closed. Choose a route out." % str(state.get("display_name", "This venue"))
-	closing_time_state = state
-	return state.duplicate(true)
-
-
-func force_closing_time_travel() -> Dictionary:
-	if closing_time_state.is_empty():
-		return {}
-	var state := _normalize_closing_time_state(closing_time_state)
-	state["grace_actions_remaining"] = 0
-	state["phase"] = CLOSING_TIME_PHASE_FORCED_TRAVEL
-	state["message"] = "%s is closed. Choose a route out." % str(state.get("display_name", "This venue"))
 	closing_time_state = state
 	return state.duplicate(true)
 
@@ -3133,10 +3107,6 @@ func _scenario_cached_definition_matches_source(cached: Dictionary, source: Dict
 	return not cached_signature.is_empty() and cached_signature == source_signature
 
 
-func scenario_definition_cache_snapshot() -> Dictionary:
-	return _scenario_sequence_definition_cache.duplicate(true)
-
-
 func cache_runtime_scenario_definition(definition: Dictionary) -> bool:
 	var definition_id := str(definition.get("id", definition.get("scenario_id", ""))).strip_edges()
 	if definition_id.is_empty():
@@ -3149,10 +3119,6 @@ func cache_runtime_scenario_definition(definition: Dictionary) -> bool:
 		return false
 	_scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
 	return true
-
-
-func restore_scenario_definition_cache(snapshot: Dictionary) -> void:
-	_scenario_sequence_definition_cache = snapshot.duplicate(true)
 
 
 # Registers an owner request for a future public node. This is boundary-driven:
@@ -3339,17 +3305,6 @@ func _cleanup_resolved_delivery_presentations() -> Dictionary:
 	return {"ok": true, "cleaned": cleaned, "errors": []}
 
 
-func world_sequence_snapshot(token: String) -> Dictionary:
-	if token == CrewWorldSequenceAdapterScript.RESERVED_ENVIRONMENT_OWNER_TOKEN:
-		return {
-			"owner_token": token,
-			"source": {"domain": "environment", "owner_id": "environment", "definition_id": str(scenario_sequence_definition().get("id", ""))},
-			"lifecycle": "active" if scenario_sequence_present() else "inactive",
-			"projection": scenario_sequence_projection(),
-		}
-	return CrewWorldSequenceAdapterScript.snapshot(current_environment, token, _world_sequence_definition(token))
-
-
 func world_sequence_projection(token: String) -> Dictionary:
 	if token == CrewWorldSequenceAdapterScript.RESERVED_ENVIRONMENT_OWNER_TOKEN: return scenario_sequence_projection()
 	return CrewWorldSequenceAdapterScript.projection(current_environment, token, _world_sequence_definition(token))
@@ -3428,14 +3383,6 @@ func world_sequence_composed_projection() -> Dictionary:
 	return CrewWorldSequenceAdapterScript.composed_projection(current_environment, _world_sequence_definition_cache, scenario_sequence_projection())
 
 
-func world_sequence_execute(token: String, command: Dictionary, public_context: Dictionary = {}) -> Dictionary:
-	var result := CrewWorldSequenceAdapterScript.execute(current_environment, token, _world_sequence_definition(token), command, public_context)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
 func world_sequence_command(options: FunctionOptions.WorldSequenceCommandOptions) -> Dictionary:
 	var token := str(options.values.get("token", ""))
 	var command_id := str(options.values.get("command_id", ""))
@@ -3485,50 +3432,6 @@ func world_sequence_command(options: FunctionOptions.WorldSequenceCommandOptions
 	result["cost"] = cost
 	result["bankroll_delta"] = -cost
 	result["bankroll_after"] = bankroll
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
-func world_sequence_enqueue_fact(token: String, fact: Dictionary) -> Dictionary:
-	var result := CrewWorldSequenceAdapterScript.enqueue_fact(current_environment, token, _world_sequence_definition(token), fact)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
-func world_sequence_flush_facts(token: String, boundary_serial: int) -> Dictionary:
-	var result := CrewWorldSequenceAdapterScript.flush_facts(current_environment, token, _world_sequence_definition(token), boundary_serial)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
-func world_sequence_record_visit(token: String, visit_id: String = "") -> Dictionary:
-	var exact_visit := visit_id.strip_edges()
-	if exact_visit.is_empty(): exact_visit = str(current_environment.get("environment_visit_id", ""))
-	var result := CrewWorldSequenceAdapterScript.record_visit(current_environment, token, _world_sequence_definition(token), exact_visit)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
-func world_sequence_apply_reentry(token: String, visit_id: String = "") -> Dictionary:
-	var exact_visit := visit_id.strip_edges()
-	if exact_visit.is_empty(): exact_visit = str(current_environment.get("environment_visit_id", ""))
-	var result := CrewWorldSequenceAdapterScript.apply_reentry(current_environment, token, _world_sequence_definition(token), exact_visit)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
-
-
-func world_sequence_apply_expiry(token: String, boundary: String, amount: int = 1) -> Dictionary:
-	var result := CrewWorldSequenceAdapterScript.apply_expiry_boundary(current_environment, token, _world_sequence_definition(token), boundary, amount)
-	if bool(result.get("ok", false)): _refresh_world_sequence_registration(token)
 	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
 		_room_presentation_publication = null
 	return result
@@ -4243,14 +4146,6 @@ func _scenario_terminal_authoritative_environment(definition: Dictionary) -> Dic
 	layout["object_rects"] = object_rects
 	result["layout"] = layout
 	return result
-
-
-func scenario_finalize_base_semantics(interactable_records: Array, library: ContentLibrary, layout_context: Dictionary = {}) -> Dictionary:
-	# Explicit host/test seam. Production generation and refresh call
-	# scenario_finalize_installed_environment(), whose records come only from the
-	# installed environment plus trusted ContentLibrary. Presentation callers do
-	# not route through this seam.
-	return _scenario_finalize_trusted_base_semantics.call(interactable_records, library, layout_context)
 
 
 func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: ContentLibrary, layout_context: Dictionary = {}, authenticated_baseline: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
@@ -5177,19 +5072,6 @@ func _scenario_semantic_finalization_failure(errors: Array, invalidate_if_ready:
 	return {"ok": false, "errors": failure_errors}
 
 
-func scenario_reject_layout_projection(errors_value: Array, layout_audit: Dictionary = {}) -> Dictionary:
-	var errors: Array = []
-	for value in errors_value:
-		var message := str(value).strip_edges()
-		if not message.is_empty() and not errors.has(message): errors.append(message)
-	if errors.is_empty(): errors.append("Scenario production layout projection failed closed.")
-	_invalidate_scenario_semantic_proof(str(errors[0]))
-	current_environment["scenario_sequence_lifecycle_errors"] = errors.duplicate(true)
-	current_environment["scenario_layout_audit"] = layout_audit.duplicate(true)
-	current_environment["scenario_layout_authority_digest"] = ""
-	return {"ok": false, "errors": errors}
-
-
 func _scenario_semantic_ready() -> bool:
 	if not _scratch_scalper_legacy_rejection_errors(current_environment).is_empty():
 		return false
@@ -5223,10 +5105,6 @@ func _scenario_semantic_ready() -> bool:
 		and str(inventory.get("digest", "")) == str(current_environment.get("scenario_semantic_digest", ""))
 
 
-func scenario_sequence_active() -> bool:
-	return _scenario_semantic_ready() and not ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly()).is_empty()
-
-
 func scenario_sequence_present() -> bool:
 	if not current_environment.has("scenario_sequence_state") and not current_environment.has("scenario_sequence_pending_visit_id"):
 		return false
@@ -5251,25 +5129,6 @@ func scenario_sequence_projection() -> Dictionary:
 	return ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly())
 
 
-func scenario_sequence_apply_reentry(visit_id: String = "") -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
-	if definition.is_empty(): return {"ok": false, "errors": ["No dynamic room sequence is active."]}
-	if not _scenario_semantic_ready(): return {"ok": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var environment_before := current_environment.duplicate(true)
-	_ensure_scenario_host_public_context()
-	var stable_visit_id := visit_id.strip_edges()
-	if stable_visit_id.is_empty(): stable_visit_id = str(current_environment.get("environment_visit_id", ""))
-	var candidate := current_environment.duplicate(false)
-	var result := ScenarioEngineScript.sequence_apply_reentry(candidate, definition, stable_visit_id)
-	if not bool(result.get("ok", false)):
-		current_environment = environment_before
-		return result
-	result = _publish_scenario_membership_candidate(candidate, result, "reentry")
-	if not bool(result.get("ok", false)):
-		current_environment = environment_before
-	return result
-
-
 func scenario_sequence_apply_expiry_boundary(boundary: String, amount: int = 1) -> Dictionary:
 	var definition := _scenario_sequence_definition_readonly()
 	if definition.is_empty(): return {"ok": true, "inactive": true, "errors": []}
@@ -5284,48 +5143,9 @@ func scenario_sequence_apply_expiry_boundary(boundary: String, amount: int = 1) 
 	return _publish_scenario_membership_candidate(candidate, result, "expiry")
 
 
-# Public cross-consumer table-game transaction context. The returned state is an
-# ephemeral CAS snapshot bound to canonical RunState fields; only the ledger is
-# persisted.
-func prepare_game_command_context(table_id: String, producer_id: String, requested_keys: Array = []) -> Dictionary:
-	_ensure_scenario_host_public_context()
-	return ScenarioHostTransactionScript.prepared_game_context(_scenario_host_bound_state(), _scenario_host_public_context(), table_id, producer_id, requested_keys)
-
-
-func reduce_game_command_transaction(command: Dictionary) -> Dictionary:
-	_ensure_scenario_host_public_context()
-	return ScenarioHostTransactionScript.reduce_game_command(_scenario_host_bound_state(), command)
-
-
 func commit_game_command(transaction: Dictionary) -> Dictionary:
 	var result := ScenarioHostTransactionScript.commit_game_command(_scenario_host_bound_state(), transaction)
 	return _apply_scenario_host_result(result)
-
-
-func game_command_cas_snapshot() -> Dictionary:
-	var state := _scenario_host_bound_state()
-	return {"revision": int(state.get("revision", 0)), "state_digest": ScenarioHostTransactionScript.state_digest(state)}
-
-
-func flush_game_facts_at_safe_boundary(boundary: int) -> Dictionary:
-	var result := ScenarioHostTransactionScript.flush_game_facts(_scenario_host_bound_state(), boundary)
-	return _apply_scenario_host_result(result)
-
-
-func respond_to_prepared_game_request(request_id: String, response: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	return _apply_scenario_host_result(ScenarioHostTransactionScript.respond_to_prepared_request(_scenario_host_bound_state(), request_id, response, receipt_id, expected_revision, expected_digest))
-
-
-func complete_prepared_game_request_economy(request_id: String, account_ops: Array, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	return _apply_scenario_host_result(ScenarioHostTransactionScript.complete_prepared_request_economy(_scenario_host_bound_state(), request_id, account_ops, receipt_id, expected_revision, expected_digest))
-
-
-func acknowledge_prepared_game_unwound(request_id: String, replacement_table_state: Dictionary, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	return _apply_scenario_host_result(ScenarioHostTransactionScript.acknowledge_prepared_request_unwound(_scenario_host_bound_state(), request_id, replacement_table_state, receipt_id, expected_revision, expected_digest))
-
-
-func apply_prepared_game_request_runtime(request_id: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	return _apply_scenario_host_result(ScenarioHostTransactionScript.apply_prepared_request_runtime(_scenario_host_bound_state(), request_id, receipt_id, expected_revision, expected_digest))
 
 
 func _scenario_host_bound_state() -> Dictionary:
@@ -5585,16 +5405,6 @@ func scenario_reenter_current(visit_id: String = "") -> Dictionary:
 	var candidate := current_environment.duplicate(false)
 	var result := ScenarioEngineScript.sequence_reentry(candidate, definition, stable_visit)
 	return _publish_scenario_membership_candidate(candidate, result, "reentry")
-
-
-func scenario_apply_expiry(boundary: String, boundary_serial: int = -1) -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
-	if definition.is_empty():
-		return {"ok": false, "inactive": true, "errors": []}
-	var serial := _crew_action_index() if boundary_serial < 0 else boundary_serial
-	var candidate := current_environment.duplicate(false)
-	var result := ScenarioEngineScript.sequence_expiry(candidate, definition, boundary, serial)
-	return _publish_scenario_membership_candidate(candidate, result, "expiry")
 
 
 func scenario_drain_transitions(reduced_motion: bool = false) -> Dictionary:
@@ -6279,10 +6089,6 @@ func grand_casino_room_access_status(target_archetype_id: String, high_limit_buy
 	return _grand_casino_run_facade.grand_casino_room_access_status(target_archetype_id, high_limit_buy_in)
 
 
-func enter_world_node(node_id: String, environment_data: Dictionary) -> void:
-	enter_world_node_in_steps.call(node_id, environment_data)
-
-
 func enter_world_node_in_steps(node_id: String, environment_data: Dictionary, frame_boundary: Signal = Signal()) -> void:
 	if world_map.is_empty() or node_id.strip_edges().is_empty():
 		return
@@ -6488,10 +6294,6 @@ func fund_grand_casino_wager(game_id: String, wager_amount: int, environment: Di
 		"cash_used": cash_cost,
 		"message": "Wagered %d chips first and covered the remaining %d with cash." % [existing_chips_used, required_chips],
 	}
-
-
-func fund_grand_casino_table_wager(game_id: String, wager_amount: int, environment: Dictionary = {}) -> Dictionary:
-	return fund_grand_casino_wager(game_id, wager_amount, environment)
 
 
 func grand_casino_total_money() -> int:
@@ -10514,79 +10316,6 @@ func apply_discounted_debt_settlement(preview: Dictionary) -> Dictionary:
 	}
 
 
-func complete_debt_favor(debt_id: String) -> Dictionary:
-	var index := _debt_index(debt_id)
-	if index < 0:
-		return {"ok": false, "message": "Favor debt is not active."}
-	var debt_data := (debt[index] as Dictionary).duplicate(true)
-	if str(debt_data.get("debt_kind", "")) != "favor":
-		return {"ok": false, "message": "This debt is not favor-based.", "debt_id": debt_id}
-	var favor_balance := maxi(0, int(debt_data.get("balance", 0)))
-	if favor_balance <= 0:
-		debt.remove_at(index)
-		_refresh_economy()
-		return {"ok": true, "message": "The marker is already clear.", "debt_id": debt_id}
-	favor_balance -= 1
-	debt_data["balance"] = favor_balance
-	debt_data["status"] = "active" if favor_balance > 0 else "paid"
-	debt_data["turns_remaining"] = maxi(0, int(debt_data.get("deadline_turns", 0)))
-	narrative_flags["crew_favor_pending"] = false
-	var message := "You do the Crew's favor and knock one marker off the slate."
-	if favor_balance <= 0:
-		debt.remove_at(index)
-		narrative_flags["crew_marker_clear"] = true
-		message = "You finish the Crew's last favor and clear the marker."
-	else:
-		debt[index] = debt_data
-	log_story({
-		"type": "debt_favor_completed",
-		"debt_id": str(debt_data.get("id", debt_id)),
-		"lender_id": str(debt_data.get("lender_id", "")),
-		"balance": favor_balance,
-		"message": message,
-	})
-	_refresh_economy()
-	return {"ok": true, "message": message, "debt_id": debt_id, "balance": favor_balance}
-
-
-func refuse_debt_favor(debt_id: String) -> Dictionary:
-	var index := _debt_index(debt_id)
-	if index < 0:
-		return {"ok": false, "message": "Favor debt is not active."}
-	var debt_data := (debt[index] as Dictionary).duplicate(true)
-	if str(debt_data.get("debt_kind", "")) != "favor":
-		return {"ok": false, "message": "This debt is not favor-based.", "debt_id": debt_id}
-	var favor_balance := maxi(1, int(debt_data.get("balance", 1)))
-	var cash_per_favor := maxi(1, int(debt_data.get("cash_conversion_balance_per_favor", 45)))
-	var cash_balance := favor_balance * cash_per_favor
-	debt_data["balance"] = cash_balance
-	debt_data["debt_kind"] = "cash"
-	debt_data["status"] = "active"
-	debt_data["interest_rate"] = maxf(0.0, float(debt_data.get("cash_conversion_interest_rate", 0.35)))
-	debt_data["default_consequence"] = "forced_repayment"
-	debt_data["deadline_turns"] = 3
-	debt_data["turns_remaining"] = 3
-	narrative_flags["crew_favor_pending"] = false
-	narrative_flags["crew_marker_converted_to_cash"] = true
-	debt[index] = debt_data
-	grievance_add({
-		"member_id": _crew_debt_lead_member(debt_data),
-		"kind": "favor_converted_unpaid",
-		"weight": maxi(1, favor_balance),
-		"source_ref": str(debt_data.get("id", debt_id)),
-	})
-	var message := "You refuse the Crew's favor; the marker becomes cash at brutal rates."
-	log_story({
-		"type": "debt_favor_refused",
-		"debt_id": str(debt_data.get("id", debt_id)),
-		"lender_id": str(debt_data.get("lender_id", "")),
-		"balance": cash_balance,
-		"message": message,
-	})
-	_refresh_economy()
-	return {"ok": true, "message": message, "debt_id": debt_id, "balance": cash_balance}
-
-
 # Returns one member's hidden within-run trust value.
 # Shared standing is distinct from member relationships and owns both public
 # access gates. Legacy runs retain their highest relationship standing, capped100;
@@ -12295,13 +12024,6 @@ func _migrate_legacy_streets_run(legacy_state: Dictionary) -> void:
 	print("RUN_SAVE_MIGRATION active_streets_run closed; synthetic geography is no longer supported.")
 
 
-func default_debt(debt_id: String) -> Dictionary:
-	var index := _debt_index(debt_id)
-	if index < 0:
-		return {"ok": false, "message": "Debt is not active."}
-	return _apply_debt_default(index, true)
-
-
 # Returns the current economy label.
 func economy() -> String:
 	return economic_state
@@ -12705,10 +12427,6 @@ func town_flag_active(id: String) -> bool:
 
 func town_snapshot() -> Dictionary:
 	return town_state.snapshot() if town_state != null else {}
-
-
-func town_public_snapshot() -> Dictionary:
-	return town_state.public_snapshot() if town_state != null else {}
 
 
 func crew_capability_active(capability_id: String) -> bool:
@@ -15533,10 +15251,6 @@ func complete_triggered_event_resolution(event_id: String = "") -> void:
 	if not expected_id.is_empty() and str(active_triggered_event.get("event_id", "")) != expected_id:
 		return
 	active_triggered_event = {}
-
-
-func triggered_event_resolution_active() -> bool:
-	return not active_triggered_event.is_empty()
 
 
 func add_pending_bag_marker(marker: Dictionary) -> Dictionary:
