@@ -26,6 +26,7 @@ func _run() -> void:
 	_check_web_game_script_bundle(library, failures)
 	_check_outcome_stinger_cache(failures)
 	_check_talk_countdown_snapshot(failures)
+	_check_talk_dock_refresh_preserves_owned_content(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
@@ -61,6 +62,26 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 	expired["context"]["room"]["cash"] = 0
 	if run.pending_talk_event("timed").get("context", {}).get("room", {}).get("cash") != 50:
 		failures.append("Mutating the expired talk snapshot changed the queued event.")
+
+
+func _check_talk_dock_refresh_preserves_owned_content(failures: Array[String]) -> void:
+	var dock := TalkDock.new()
+	root.add_child(dock)
+	var entry := {"event_id": "timed", "context": {"environment_snapshot": {"id": "underground"}}}
+	var option := {"id": "timed", "summary": "A patron approaches.", "choices": [{"id": "leave", "label": "Leave"}]}
+	dock.set_entry(entry, option, 1)
+	dock.expanded = false
+	dock.set_entry(entry.duplicate(true), option.duplicate(true), 1)
+	if dock.expanded:
+		failures.append("An equal talk refresh reopened the collapsed dock.")
+	option["choices"][0]["label"] = "Stay"
+	entry["context"]["environment_snapshot"]["id"] = "another_room"
+	if dock.option["choices"][0]["label"] != "Leave" or dock.entry["context"]["environment_snapshot"]["id"] != "underground":
+		failures.append("Mutating talk input changed the dock's existing snapshots.")
+	dock.set_entry(entry, option, 1)
+	if not dock.expanded or dock.option["choices"][0]["label"] != "Stay" or dock.entry["context"]["environment_snapshot"]["id"] != "another_room":
+		failures.append("A nested option and room change did not refresh the talk dock.")
+	dock.free()
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:

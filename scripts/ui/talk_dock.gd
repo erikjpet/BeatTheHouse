@@ -256,7 +256,6 @@ var conversation_active := false
 var full_body_text := ""
 var reveal_elapsed := 0.0
 var typewriter_active := false
-var rendered_entry_key := ""
 var last_occupied_rect := Rect2()
 var avoid_global_rect := Rect2()
 var protected_global_rects: Array[Rect2] = []
@@ -344,12 +343,8 @@ func _outside_pressed(event: InputEvent) -> void:
 
 
 func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count: int) -> void:
-	var next_key := JSON.stringify({
-		"entry": next_entry,
-		"option": next_option,
-		"queue_count": maxi(0, next_queue_count),
-	})
-	if visible and next_key == rendered_entry_key:
+	var normalized_queue_count := maxi(0, next_queue_count)
+	if visible and normalized_queue_count == queue_count and next_entry == entry and next_option == option:
 		return
 	var same_offer_page: bool = visible and next_option.get("id","")=="vince_swap_offer" and option.get("id","")=="vince_swap_offer" and _offer_page(next_entry)==_offer_page(entry)
 	var previous_sell_price := int(option.get("sell_price", 0))
@@ -364,20 +359,18 @@ func set_entry(next_entry: Dictionary, next_option: Dictionary, next_queue_count
 	entry = next_entry.duplicate(true)
 	option = next_option.duplicate(true)
 	if quote_only_refresh:
-		rendered_entry_key = next_key
 		_render_sell_quote()
 		_render_choices()
 		_position_panel()
 		return
 	outside_press.visible = not str(option.get("background_choice","")).is_empty()
-	queue_count = maxi(0, next_queue_count)
+	queue_count = normalized_queue_count
 	if entry.is_empty() or option.is_empty():
 		clear_entry()
 		return
 	expanded = true
 	armed_choice_id = ""
 	if not same_offer_page: entry_open_input_frame = Engine.get_process_frames()
-	rendered_entry_key = next_key
 	visible = true
 	conversation_active = true
 	# Pal controls tutorial clock suspension.
@@ -401,7 +394,6 @@ func clear_entry() -> void:
 	expanded = false
 	armed_choice_id = ""
 	entry_open_input_frame = -1
-	rendered_entry_key = ""
 	visible = false
 	if conversation_active:
 		conversation_active = false

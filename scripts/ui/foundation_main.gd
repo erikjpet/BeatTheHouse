@@ -8739,7 +8739,6 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 		"sell_quote_delta": talk_dock.sell_quote_delta,
 		"reveal_elapsed": talk_dock.reveal_elapsed,
 		"typewriter_active": talk_dock.typewriter_active,
-		"rendered_entry_key": talk_dock.rendered_entry_key,
 		"last_occupied_rect": talk_dock.last_occupied_rect,
 		"avoid_global_rect": talk_dock.avoid_global_rect,
 		"reserved_body_line_count": talk_dock.reserved_body_line_count,
@@ -8819,7 +8818,6 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	talk_dock.full_body_text = str(snapshot.get("full_body_text", ""))
 	talk_dock.reveal_elapsed = float(snapshot.get("reveal_elapsed", 0.0))
 	talk_dock.typewriter_active = bool(snapshot.get("typewriter_active", false))
-	talk_dock.rendered_entry_key = str(snapshot.get("rendered_entry_key", ""))
 	talk_dock.last_occupied_rect = snapshot.get("last_occupied_rect", Rect2()) as Rect2
 	talk_dock.avoid_global_rect = snapshot.get("avoid_global_rect", Rect2()) as Rect2
 	talk_dock.reserved_body_line_count = int(snapshot.get("reserved_body_line_count", 1))
