@@ -9972,9 +9972,21 @@ func _build_travel_cinematic_overlay() -> void:
 	travel_cinematic_overlay.name = "TravelCinematic"
 	travel_cinematic_overlay.focus_scope = modal_focus_scope
 	travel_cinematic_overlay.completion_ready = _travel_destination_preparation_ready_for_acknowledgement
+	travel_cinematic_overlay.street_playback_ready = _web_street_playback_ready
 	add_child(travel_cinematic_overlay)
 	travel_cinematic_overlay.visibility_changed.connect(_sync_travel_run_screen_cover)
 	travel_cinematic_overlay.completed.connect(_on_travel_presentation_completed)
+
+
+func _web_street_playback_ready() -> bool:
+	if not OS.has_feature("nothreads") or save_service == null:
+		return true
+	# The accepted trip owns an autosave. The Web worker stages its projection,
+	# validation and install on this same thread, so finish that work before
+	# playing the ride. Receipt acknowledgement and save recovery stay independent.
+	if save_service.async_save_in_flight():
+		return false
+	return not pending_autosave or autosave_retry_blocked or _room_publication_save_blocked()
 
 
 func _sync_travel_run_screen_cover() -> void:
