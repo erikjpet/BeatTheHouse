@@ -157,8 +157,7 @@ static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
 	var safer_score := maxi(clean, social)
 	if not scores.has(safer):
 		return "take_the_edge"
-	# A strong clean answer keeps the record clean. Once a watched answer
-	# has invited tells, another edge must justify the extra aggression.
+	# Raise the threshold after a watched answer.
 	if (edge_answers == 0 and clean > 0 and safer_score >= edge - 3) \
 			or (edge_answers > 0 and safer_score >= edge - 12):
 		return safer
@@ -235,9 +234,7 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 		return hit if total < 17 else stand
 	var soft := bool(hand.get("soft", game.get("blackjack_soft", false)))
 	var margin := int(game.get("boss_player_stack", 0)) - int(game.get("boss_rourke_stack", 0))
-	# With a chip lead, let weak dealer upcards play out on hard stiffs.
-	# The survival estimate can otherwise prefer extra bust exposure while
-	# expecting a later tell to repair it.
+	# Avoid extra bust risk when ahead against a weak upcard.
 	if policy == "risk_aware" and bool(game.get("boss_duel_active", false)) and margin >= 0 \
 			and not bool(game.get("dealer_hole_visible", false)) and not soft \
 			and ((total >= 13 and total <= 16 and up >= 2 and up <= 6) or (total == 12 and up >= 4 and up <= 6)):

@@ -118,6 +118,7 @@ static func resolve_exact_canvas_object(
 		"errors": [],
 	}
 
+
 static func visible_target_rects(canvas: Control, object_id: String) -> Array[Rect2]:
 	var targets: Array[Rect2] = []
 	if not canvas.has_method("global_rect_for_object"):
@@ -159,6 +160,7 @@ static func _fail(failures: Array, message: String, stage: String, travel: Dicti
 
 static func _object_id(object_data: Dictionary) -> String:
 	return str(object_data.get("id", object_data.get("object_id", ""))).strip_edges()
+
 
 static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
