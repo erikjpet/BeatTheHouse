@@ -1,18 +1,4 @@
-# Serves the local Web build with production-compatible isolation headers.
-#
-# The Web preset is single-threaded, but its GDExtension side module still
-# requires cross-origin isolation. These headers match the required itch.io
-# SharedArrayBuffer hosting mode:
-#   Cross-Origin-Opener-Policy: same-origin
-#   Cross-Origin-Embedder-Policy: require-corp
-# This script serves builds/web with those required headers.
-#
-# Examples:
-#   .\tools\serve_web.ps1               # serve at http://127.0.0.1:8060 and open a browser
-#   .\tools\serve_web.ps1 -Port 9000
-#   .\tools\serve_web.ps1 -NoBrowser
-#
-# Requires Python 3 on PATH. Press Ctrl+C to stop.
+# Cross-origin isolation is required for the single-threaded Web preset’s GDExtension.
 
 param(
     [int]$Port = 8060,

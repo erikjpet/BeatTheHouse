@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-# A repeat covers 16 survey units. All sheets use the same physical texel pitch.
+# Repeat each sheet every 16 survey units.
 REPEAT = 16
 KINDS = ('Asphalt', 'Concrete', 'Setts', 'Deck boards', 'Turf', 'Ballast', 'Sand', 'Bay water')
 WALK = {'loop':'Concrete', 'lantern':'Setts', 'malt':'Setts', 'quay':'Deck boards',
@@ -14,7 +14,7 @@ def tile(kind):
     rng = np.random.default_rng(918 + KINDS.index(kind))
     y, x = np.indices((side, side))
     grain = rng.normal(0, 5 if kind != 'Ballast' else 11, (side, side))
-    # Periodic broad weathering keeps the two ends of a tile continuous.
+    # Keep weathering periodic so tiles join seamlessly.
     weather = 4*np.sin((x+2*y)*np.pi/64) + 3*np.cos((2*x-y)*np.pi/64)
     image = Image.fromarray(np.uint8(np.clip(226 + grain + weather, 145, 253)))
     draw = ImageDraw.Draw(image)
@@ -23,7 +23,7 @@ def tile(kind):
         draw.line([(26,43),(28,39),(28,36)], fill=201)
         draw.line([(78,94),(78,86),(94,86)], fill=204)
     elif kind in ('Concrete', 'Setts', 'Deck boards'):
-        # Integral course sizes keep the running bonds and planks seamless.
+        # Use whole courses so bonds and planks tile seamlessly.
         w, h = {'Concrete':(32,32), 'Setts':(16,8), 'Deck boards':(64,4)}[kind]
         for row in range(side//h):
             offset = (row % 2)*w//2

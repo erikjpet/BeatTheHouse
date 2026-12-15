@@ -56,9 +56,7 @@ foreach ($changedFile in $changedTrackedFiles) {
     }
 }
 
-# Godot enables Web release assertions unconditionally. The shipped release
-# template disables those diagnostics explicitly; engine and extension ABI stay
-# pinned to the same 4.6-stable commit and Emscripten 4.0.20 toolchain.
+# Godot enables Web release assertions by default. Disable them without changing the pinned ABI.
 $detectPath = Join-Path $SourcePath "platform/web/detect.py"
 $detectText = [System.IO.File]::ReadAllText($detectPath)
 $forcedAssertions = "    else:`n        env[`"use_assertions`"] = True`n`n    if env[`"use_assertions`"]:"
@@ -124,9 +122,7 @@ try {
         "module_freetype_enabled=yes",
         "module_text_server_fb_enabled=yes",
         "module_webp_enabled=yes",
-        # Crew private-state capsules use Godot's reviewed AESContext and
-        # HMACContext implementations. Keep mbedTLS in the thin template even
-        # though all modules are disabled by default above.
+        # Keep mbedTLS for Crew save encryption and authentication.
         "module_mbedtls_enabled=yes",
         "disable_3d=no",
         "disable_navigation_2d=yes",

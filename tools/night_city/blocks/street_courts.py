@@ -18,8 +18,7 @@ WORKS={'North Freight Depot','Boiler Works','Union Bus Garage','Glassworks Court
 def crown_ledger(s,yard):
     usable=max(parts(yard.buffer(-1.5)),key=lambda p:p.area,default=None)
     if usable is None or usable.area<80:return
-    # The landlord built to the diagonal lot line. Retain the narrow nose
-    # through all three setbacks, leaving a public forecourt at street level.
+    # Preserve the diagonal lot line above a public forecourt.
     outline=scale(usable,.80,.82,origin='centroid').intersection(usable).simplify(.35)
     s.layer='Crown Ledger';s.footprints.append((outline,'Crown Ledger','core'))
     for floor,h,f,wall,roof,material in [(0,7,1,'#cb907a','#624959','Deco'),(7,6,.91,'#b99189','#564a60','Deco'),(13,4,.78,'#8cb8aa','#486873','Glass')]:
@@ -54,11 +53,9 @@ def fill_courts(s,data,net):
         center=parcel.centroid;ux,uz=math.cos(angle),math.sin(angle)
         def point(u,v):return (center.x+ux*u-uz*v,center.y+uz*u+ux*v)
         paper='#aaa794' if name in GREEN else '#918878'
-        # Through paths, raised promenades and apron markings follow each
-        # irregular boundary. Clip at buildings and keep their entrances free.
+        # Clip public paths at buildings and keep entrances free.
         if not name:
-            # Shared back gardens occupy gaps between surveyed house rows.
-            # Their entrances open onto one continuous mews through the block.
+            # Open shared gardens onto a continuous mews.
             house=use=='housing';spacing=8 if house else 12
             cap=min(7 if house else 4,max(1,round(parcel.area/(410 if house else 690))));count=0
             meadow=Lot(s,0,0,'#76a589','#dca783','Mews and pocket gardens')
@@ -95,7 +92,6 @@ def fill_courts(s,data,net):
         def bench(x,z):
             s.box(x,.42,z,3.2,.34,.68,'#ae8469',angle=angle)
             for side in [-1,1]:s.box(x+side*ux,.05,z+side*uz,.31,.4,.53,'#717882',angle=angle)
-        # The school shares its block with a fenced, lit half court.
         if name=='Lantern School':
             for c in [g.representative_point(),g.centroid]:
                 x,z=c.coords[0];court=rect(x,z,19,12,angle)

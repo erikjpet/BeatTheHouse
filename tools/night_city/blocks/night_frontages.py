@@ -11,7 +11,6 @@ def matchbook_passage(s,site):
     amber=COLORS['alley']
     flats=Lot(s,x,z,amber,IRON,'Matchbook walk-up')
     flats.shell(-9,5,10.5,12,17,'Tenement','#a98b90','#394354')
-    # Landings and alternating stairs face the lane, not the main street.
     for floor in range(3):
         h=3.4+4*floor
         flats.box(-3.4,h,4,1.65,.24,5.8,IRON)
@@ -39,8 +38,7 @@ def matchbook_passage(s,site):
     for v in (-9,-7,-5):
         loft.box(15,13,v,1,2,1,IRON)
 
-    # Only the recessed entrance belongs to the selectable stop. Its neighbors
-    # remain independent buildings when the map reveals or outlines the door.
+    # Keep neighboring buildings independent when selecting or outlining the entrance.
     entry=Lot(s,x,z,amber,BONE,'Lease alley')
     entry.shell(0,-8.8,6,6,4.3,'Brick','#805d69')
     entry.box(0,.15,-5.7,2.5,3.1,.25,INK)
@@ -68,8 +66,6 @@ def venue(s,site):
         return
     L=Lot(s,x,z,p,q,'Lease '+key);word=STORE_SIGNS[key]
     if key=='gas':
-        # A Streamline filling station: a long pump island, an analog gauge
-        # in the skyline and a pink blade sign visible from the next corner.
         L.box(0,.015,0,40,.11,23,'#62616c','Asphalt')
         for u in (-12,-4,4,12):
             L.box(u,.14,7,.16,.04,5.5,'#c1ae88')
@@ -109,7 +105,6 @@ def venue(s,site):
             for j in range(4):L.box(-6+j*4,.35,5.04,1.7,3,.16,p)
         L.sign(word,0,h,5.3,14)
     elif key=='grand':
-        # A terraced hotel with two blade towers flanking a sunburst crown.
         L.box(0,.02,1,48,.12,31,'#a29186','Concrete')
         for j in range(-5,6):
             L.tube((0,.16,15.7),(j*3.4,.16,10.1),.095,'#dcca9e')
@@ -133,8 +128,7 @@ def venue(s,site):
         for j in range(3):L.box(0,.12+j*.18,15-j*1.45,25-j*1.6,.22,1.75,'#bbac9c')
         L.sign('THE GRAND',0,9.4,9.7,26);h=54
     elif key=='jazz':
-        # Brass bandstand under a scalloped canopy. The three flared horns
-        # form the club's rooftop sign from the locked aerial camera.
+        # Shape the rooftop horns for the fixed aerial camera.
         L.box(0,.02,.7,34,.14,21,'#796674','Setts')
         for u in (-15,15):
             L.drum(u,.18,8,.42,3.3,'#b99970',n=8)
@@ -189,7 +183,6 @@ def waterfront(s,queen,beach,gangway):
             L.box(0,y+2.45,side*d*.52,w,.25,.27,L.p,'Neon')
     for u in [-4,4]:L.drum(u,9.5,0,.92,4.4,IRON);L.drum(u,13.5,0,1.1,.85,L.q,'Neon')
     L.sign('DELTA QUEEN',0,4.6,4.1,15)
-    # Paddle buckets revolve around a longitudinal shaft on the river side.
     L.move('paddle',(-11,3,3.9),(0,0,1),lambda t:((0,0,0),-TAU*t/6))
     for i in range(12):
         a=TAU*i/12;u=-11+3.6*math.cos(a);h=3+3.6*math.sin(a)
@@ -197,8 +190,7 @@ def waterfront(s,queen,beach,gangway):
     L.static()
     for u in [-18,18]:L.drum(u,0,8,.65,2,'#ac8368');L.drum(u,2,8,.7,.65,L.q,'Neon')
     L.box(0,.25,8,40,.65,2.5,'#9e7b65','Deck boards')
-    # Board from the shore end of the timber pier. Parasols sit on the
-    # surveyed beach to the west of the berth.
+    # Keep the boarding point on the shore end of the pier.
     s.layer='Queen boarding pier'
     shore,landing=gangway;length=math.dist(shore,landing);steps=math.ceil(length/.85)
     for i in range(steps):

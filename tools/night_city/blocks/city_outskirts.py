@@ -10,7 +10,7 @@ from shapely.ops import nearest_points, substring
 from city_mesh import parts, rect
 from outer_wards import populate_wards
 
-# Includes the ground footprint at the lowest camera pitch and a sideways view.
+# Cover the ground visible at minimum camera pitch.
 APRON = 1180
 
 
@@ -73,7 +73,7 @@ def vessel(scene, x, z, angle, cargo):
 
 
 def working_harbor(scene, sea, land, core):
-    # Keep quays tied to the real bank and reserve water around working vessels.
+    # Follow the real bank and clear working vessels.
     moorings = []
     for basin in parts(sea):
         rim=basin.exterior
@@ -100,7 +100,6 @@ def working_harbor(scene, sea, land, core):
                     px,pz=site(depth,along)
                     scene.pole(px,pz,-.1,2.2,.35,'#6b625b',sides=6)
                     scene.pole(px,pz,2.1,.28,.39,'#d5be90',sides=6)
-            # The T-head provides moorings parallel to the channel.
             px,pz=site(21)
             scene.box(px,.2,pz,29,.83,4.3,'#8e8077',angle=heading,mat='Deck boards')
             for along in (-12,12):
@@ -111,7 +110,7 @@ def working_harbor(scene, sea, land, core):
             if sea.covers(rect(px,pz,31,9,heading)):
                 vessel(scene,px,pz,heading,len(moorings)%3!=0)
             moorings.append(p)
-    # Ferries turn along oval courses clear of quays, the surveyed city and land.
+    # Keep ferry courses clear of the quays and land.
     index=0
     water=sea.buffer(-60)
     for area in sorted(parts(water),key=lambda part:part.distance(core)):
@@ -154,7 +153,7 @@ def build_outskirts(scene, net, data):
     shore = sea.boundary.buffer(1.3).intersection(land)
     scene.slab(shore,-.06,'#536a72','Ballast')
 
-    # Match the tangent at each street mouth before adding the outer service roads.
+    # Join outer roads at the street-mouth tangent.
     streets = []
     marked = []
     for edge in net['edges']:
@@ -184,7 +183,6 @@ def build_outskirts(scene, net, data):
     roads = unary_union(streets).intersection(land)
     scene.slab(roads.buffer(.9).intersection(land),-.045,'#85919b','Concrete')
     scene.slab(roads,-.022,'#435971','Asphalt')
-    # End lane paint at intersections; the curb and pavement follow the same polygons.
     from shapely.strtree import STRtree
     street_index=STRtree(streets)
     nearby=land.intersection(core.buffer(340))

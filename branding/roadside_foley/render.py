@@ -39,8 +39,7 @@ def level(audio, target):
 
 
 def join_loop(audio, overlap):
-    # The outgoing tail continues at sample zero. An equal-power overlap keeps
-    # the grain alive across the splice without making its period audible.
+    # Use an equal-power crossfade so repeated grains do not reveal the splice.
     angle = np.linspace(0, np.pi / 2, overlap)
     audio[:overlap] = audio[-overlap:] * np.cos(angle) + audio[:overlap] * np.sin(angle)
     return audio[:-overlap]
@@ -51,8 +50,7 @@ def loop(name, audio, overlap, rms):
 
 
 def blend_body(bright, body, amount):
-    # Tame the recorded contact peaks in the added band, then match the
-    # original take's RMS so a fuller wrapper doesn't mask the pull signal.
+    # Match the recorded RMS so the added paper layer does not mask the pull cue.
     target = np.sqrt(np.mean(bright**2))
     body = body / max(np.sqrt(np.mean(body**2)), 1e-9)
     body = 3 * np.tanh(body / 3)
@@ -72,7 +70,6 @@ def paper_sources():
         x = sosfilt(butter(3, [600, 6000], btype="bandpass", fs=RATE, output="sos"), x)
         energy = np.sqrt(np.maximum(uniform_filter1d(x*x, RATE//70), 0))
         active = np.flatnonzero(energy > .045*energy.max())
-        # Ease the very short peaks down into the surrounding paper texture.
         x *= np.minimum(1, (.4*energy.max()/np.maximum(energy, 1e-9))**.75)
         audible = slice(active[0], active[-1] + 1)
         sources[path.stem] = (x[audible], body[audible])
@@ -89,7 +86,7 @@ def grain(source, frames, phase):
 def materials(sources):
     t = time(3.6)
     overlap = round(.16 * RATE)
-    # Overlapping grains keep the contact continuous as the hand changes speed.
+    # Overlap grains to preserve contact as the sampling speed changes.
     for name, family, low, high, seconds, body_amount in [
         ("tear", "cards-pack-open", 950, 4700, .11, .52), ("scratch", "card-slide", 800, 2900, .09, .32),
         ("sleeve", "cards-pack-take-out", 680, 3200, .17, .43), ("adhesive", "cards-pack-open", 1100, 3400, .14, .40),
@@ -118,7 +115,6 @@ def materials(sources):
 
 
 def paper_contact(name, sources, keys, seconds, low, high, rms, body_amount):
-    # Every take has an eased arrival and a feathered release, including the lid.
     takes = []
     for i in range(3):
         t = time(seconds)
@@ -133,8 +129,6 @@ def paper_contact(name, sources, keys, seconds, low, high, rms, body_amount):
 
 
 def phrase(name, notes, seconds, rms, bank=False):
-    # Breath-like attacks, no struck resonator. A pull floats above the room;
-    # the shorter return phrases use a lower register and a clear contour.
     t = time(seconds)
     takes = []
     for take in range(3 if bank else 1):

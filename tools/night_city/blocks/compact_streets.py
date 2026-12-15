@@ -7,12 +7,10 @@ from shapely import STRtree
 from shapely.geometry import LineString
 from shapely.ops import nearest_points, polygonize, substring, unary_union
 
-# The design atlas owns the exact curves, shoreline and railway alignments.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streets as atlas
 
-# Limits are the cross streets at either end, in the authored direction.
-# An empty pair retains the complete surveyed alignment.
+# Limits name the end cross streets. An empty pair retains the full alignment.
 STREET_LIMITS = {
     'Crown Turnpike': (), 'Marquee Avenue': (),
     'Exchange Street': ('Alder Street', 'Palace Crescent'),
@@ -34,7 +32,7 @@ def alignments():
         if limits:
             distances = []
             for other in limits:
-                # Some terminals are surveyed to sub-millimetre precision.
+                # Snap terminals surveyed to sub-millimeter precision.
                 pt = nearest_points(road, atlas.streets[other][1])[0]
                 distances.append(road.project(pt))
             road = substring(road, *distances)
@@ -42,8 +40,7 @@ def alignments():
     return lines
 
 def street_edges(base, lines):
-    # Rejoin road geometry at retired intersections. The travel graph, rendered
-    # pavement and moving traffic all use these same surviving junctions.
+    # Use the same surviving junctions for routes, pavement and traffic.
     by_name = defaultdict(list)
     incident = defaultdict(set)
     for edge in base['edges']:
@@ -70,8 +67,7 @@ def street_edges(base, lines):
     return joined
 
 def parcels(data, lines, transform, width):
-    # Node the historic survey first so trimmed roads terminate on precisely
-    # the same vertex as the cross street used for route selection.
+    # Node the survey first so routes and trimmed roads share vertices.
     cuts = unary_union([atlas.land.boundary, atlas.rail.intersection(atlas.land),
                         *(atlas.streets[name][1].intersection(atlas.land) for name in lines)])
     retained = unary_union([atlas.land.boundary, atlas.rail.intersection(atlas.land), *lines.values()])
@@ -97,8 +93,7 @@ def parcels(data, lines, transform, width):
                 yield from polygons(part)
     for face in faces:
         yard = face.difference(setbacks)
-        # Preserve named schools, gardens and works inside a joined street
-        # block. Ordinary parcels gain the land vacated by the former streets.
+        # Preserve named parcels when folding retired street land into the adjacent blocks.
         for i in sorted(original.query(yard, predicate='intersects')):
             shape, use, name = old[i]
             if name:
@@ -111,8 +106,7 @@ def parcels(data, lines, transform, width):
                     areas[use] += g.intersection(shape).area
             lots.append((g,max(areas,key=areas.get) if areas else 'mixed',''))
     data['land_use'] = sorted(lots, key=lambda row: (round(row[0].centroid.y,3),round(row[0].centroid.x,3)))
-    # When two trimmed streets end against each other the road simply turns.
-    # Keep a signal only where traffic still has at least three approaches.
+    # Retain signals only at junctions with at least three approaches.
     def approaches(pt, road):
         if road.distance(pt) > .025:
             return 0

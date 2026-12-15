@@ -30,8 +30,7 @@ class Wrapper:
         return ART / "sets" / series / self.variant / "single.webp"
 
     def illustration(self, series, size):
-        # The lid is the flat package master. Take its illustration side,
-        # leaving the package wordmark behind so each ticket can typeset its own.
+        # Use the illustration side of the flat lid so each ticket can typeset its own title.
         with Image.open(self.lid_path(series)) as lid:
             x0, y0, x1, y1 = self.crop
             art = lid.convert("RGB").crop((round(lid.width*x0), round(lid.height*y0),
@@ -39,8 +38,7 @@ class Wrapper:
         return ImageOps.fit(art, size, Image.Resampling.LANCZOS, centering=(.70,self.focus))
 
 
-# The folder names identify the historical wrapper plates. Ticket edition,
-# collation, and rarity come from the game and are independent of these names.
+# Wrapper names identify the original plates. Game data owns rarity, edition and collation.
 WRAPPERS = {
     "two_fer": Wrapper("blue", "Vinyl and sax player", ("2-FER",),
                        "#8b3025", "#d84d32", "#edc38c", (.565,.04,1,1), .53, .376),

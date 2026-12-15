@@ -23,7 +23,6 @@ NEIGHBORS = {'loop':('lantern','stoop','iron'),'lantern':('stoop','loop','malt')
              'malt':('iron','stoop','lantern'),'iron':('malt','quay','loop')}
 
 
-# Narrow terraces, a double shop, a corner anchor and four small stalls.
 FRONTAGES = ((10,7,11),(13,15),(6,10,12),(9,12,7),
              (17,9),(7,18),(5.8,7.2,6.4,6.2),(12,5.8,8.2))
 USES = {'loop':('picture house','parking decks','court flats','covered market','sky inn'),
@@ -80,7 +79,6 @@ def public_court(kind):
     s = Scene()
     s.box(0,.015,0,31.5,.13,17.5,'#777f86',mat='Ballast' if kind=='machine hall' else 'Concrete')
     if kind=='glasshouse':
-        # Two lantern-like conservatories alongside a fruit-tree court.
         for x in (-10,-1):
             s.box(x,.2,0,7,2.5,10,'#5a8c84',mat='Glass')
             for side in (-1,1):
@@ -103,7 +101,6 @@ def public_court(kind):
             s.pole(x,-3,10.3,.85,.79,'#d4c4ab',sides=8)
         s.box(-1,1.4,6,18,.35,2.4,'#b89c76')
     else:
-        # Open passenger concourse with a folded copper roof and ticket kiosks.
         for x in (-12,-4,4,12):
             for z in (-3.8,3.8):
                 s.pole(x,z,.1,4,.25,'#c2ad86',sides=5)
@@ -117,7 +114,6 @@ def public_court(kind):
     return s
 
 
-# These sites occupy a single parcel each and can be recognized from the roofline.
 CIVIC_SITES = {
     'Night radio exchange':(421,91), 'Water tower printworks':(152,316),
     'Rooftop ball club':(652,714), 'Harbor pump house':(1049,421),
@@ -129,7 +125,6 @@ def civic_site(name):
     if name=='Night radio exchange':
         s.box(0,.12,0,28,8,14,'#b3c2c0','#545168',mat='Laneway')
         s.box(-5,8.12,0,16,5,11,'#d4d7cc','#49546a',mat='Broadcast glass')
-        # A braced transmission mast and illuminated rings identify the studio.
         for i in range(4):
             a=i*math.pi/2+math.pi/4
             b=a+math.pi/2
@@ -350,7 +345,6 @@ def populate_wards(scene, parcels, core, sea):
                     name = palette.choose(x,z,[rows[bay],rows[bay+4]],alternate)
                 sx,sz = w/32,d/18
                 height = 58
-            # Near buildings remain individually addressable by the venue reveal.
-            # At minimum tilt their cast silhouette can reach 3.82 plan units per unit of height.
+            # Keep near buildings individually addressable. At minimum tilt, cast silhouettes reach 3.82 plan units per unit of height.
             batchable = distance > height*3.85 + 55
             scene.instances[name].append((x,z,angle,sx,sz,batchable))

@@ -14,14 +14,13 @@ from compact_streets import alignments, parcels, street_edges
 from city_mesh import rect
 
 SCALE = .68
-# Mesh and navigation use a common world scale. Packing the source survey
-# here leaves the sizes of buildings, vehicles and public streets intact.
+# Apply a common world scale to mesh and navigation.
 PLAY_SCALE = .65 / .82
 X0, Z0 = round(600*(1-SCALE)), round(400*(1-SCALE))
 WIDTH = {'arterial':6.7,'collector':5.2,'east':5.5,'west':5.5,'local':3.7,'foot':1.9}
 GROUPS = [['house','home2'],['apartment','home1'],['store','shop1'],['pawn','shop2'],
           ['jazz','club1'],['lounge','club2'],['bar','punch'],['gas','station1']]
-# Every possible tenant of a site fits this envelope, including the forecourt.
+# The site envelope must fit every eligible tenant’s forecourt.
 def lease_extent(key):
     if key=='grand':return (26,17,26,18)
     if key=='alley':return (17,14,17,13)
@@ -30,7 +29,6 @@ def lease_extent(key):
     if key=='motel':return (24,9,14,10)
     return (15,9,15,10)
 
-# Follower, leading landmark, viewing street and spacing along its centerline.
 PROMENADES = {
     'arcade':('clock','Exchange Street',63),
     'diamond':('stacks','Canal Road',72),
@@ -38,7 +36,7 @@ PROMENADES = {
     'terrace':('tank','Reservoir Rise',55),
     'quay':('fish','Marquee Avenue',67),
 }
-# Survey target, architectural envelope (west, north, east, south), and palette.
+# Architectural envelopes use west, north, east and south offsets.
 PLACES = [
  ('clock','Civic Exchange','civic',(538,411),(-16,-10,16,22),'45f6dc','ffbd53'),
  ('bank_west','Mint Exchange Tower','commercial',(508,350),(-9,-13,9,13),'45f6dc','ffbd53'),
@@ -124,8 +122,7 @@ def plan(base):
     vehicle_streets={e['name'] for e in src if e['kind']!='foot'}
     public_roads=[affine_transform(lines[name],[SCALE,0,0,SCALE,X0,Z0]) for name in sorted(vehicle_streets)]
     public_tree=STRtree(public_roads)
-    # Number each surveyed interval between junctions. The same curb address
-    # belongs to the property on every seed, including when its tenant moves.
+    # Number bays between junctions so an address survives tenant changes.
     number_lines=dict(zip(sorted(vehicle_streets),public_roads))
     house_numbers={}
     for street,line in number_lines.items():
@@ -162,8 +159,7 @@ def plan(base):
         family = 'gas' if key in ('gas','station1') else 'jazz' if key in ('jazz','club1') else key
         left,back,right,front=lease_extent(key)
         target=Point(xy(target));options=[]
-        # Both seeded pump sites have an assigned block. Keep the complete
-        # forecourt inside it, including at the bend west of Palace Crescent.
+        # Fit the entire forecourt inside each pump site, including on the bend.
         forecourt_block=block_shapes[int(block_tree.nearest(target))] if family=='gas' else None
         setback=18 if key=='station1' else 3.6
         for i in road_tree.query(target.buffer(166)):
@@ -184,15 +180,13 @@ def plan(base):
             # Steam Room and the Marquee pumps face opposite streets of one block.
             if any(center.distance(at)<(60 if (key,neighbor)==('club2','gas') else 72)
                    for neighbor,at in addresses.items()):continue
-            # Reserve all alternate leases, too. Even an unlucky seed cannot line
-            # three destinations up on one street, or put two on the same block face.
+            # Reserve alternate leases so each block face gets at most one destination.
             street=src[i]['name']
             frontages=street_frontages[street]
             if len(frontages)>=2 or any(edge==i or center.distance(at)<150 for edge,at in frontages):continue
             if family in ('gas','jazz','grand'):
                 face=block_shapes[int(block_tree.nearest(center))]
-                # The alternate pump island faces the club across the turnpike.
-                # It still needs a separate block and the normal 72-unit gap.
+                # Keep the alternate pumps at least 72 units away on a separate block.
                 min_gap,min_crossings=(72,1) if key=='station1' else (103,2)
                 if any(other!=family and (center.distance(at)<min_gap or face.equals(block) or
                                          len(public_tree.query(LineString([center,at]),predicate='intersects'))<min_crossings)
@@ -216,8 +210,7 @@ def plan(base):
         else:raise ValueError('No curb for '+key)
     motel=venues['motel'];x,z=motel['ref'];door=[x-15,z+6.0]
     venues['room'].update(ref=[x-15,z],door=door,node=link([motel['door'],door],'Motel Mews','foot'),address=motel['address']+' · Room 7',ward=motel['ward'],height=5)
-    # Board the boat from the surveyed public boardwalk. The dock and the
-    # eastern beach gate are separate pedestrian destinations.
+    # The dock and eastern beach gate are separate pedestrian destinations.
     beach=next(g for g,_,kind in data['water_landscape'] if kind=='sand')
     navigable=water.difference(beach)
     quay_edges=[i for i,e in enumerate(src) if e['name']=='Quayside Walk']
@@ -248,12 +241,11 @@ def plan(base):
     for i,(e,line) in enumerate(zip(src,roads)):
         ds=[0,*sorted({d for d in cuts[i] if .01<d<line.length-.01}),line.length]
         for a,b in zip(ds,ds[1:]):link(substring(line,a,b).coords,e['name'],e['kind'],e['one'])
-    # Each signature building gets an actual buildable site near its historic
-    # district. Score the complete footprint so curves can pass beside it.
+    # Check the full footprint so curving streets can pass beside it.
     blocks=[];positions={};busy=unary_union(data['reservations'])
     view_streets={name:affine_transform(g,[SCALE,0,0,SCALE,X0,Z0]) for name,g in lines.items()}
     leads={v[0]:v[1] for v in PROMENADES.values()};net['sightlines']=[]
-    # Allocate each street's pair before smaller buildings can interrupt its view.
+    # Place each pair before smaller buildings can block the view.
     ordered={place[0]:place for place in PLACES}
     pairs=[key for follower,(lead,_,_) in PROMENADES.items() for key in (lead,follower)]
     for key in pairs+[k for k in ordered if k not in pairs]:
@@ -293,8 +285,7 @@ def plan(base):
         block=dict(name=name,style=style,use=use,at=[cx,cz],color='#'+primary,second='#'+second,shape=yards[i],parcel=i)
         blocks.append(block)
         if style in marks:marks[style].update(at=[cx,cz],site=name)
-    # Find room on the bus's right-hand pavement before placing infill. The
-    # recorded stop and its shelter share one cross-section of the circuit.
+    # Reserve both the right-hand shelter and its stop before filling parcels.
     transit=LineString(net['bus']);shelters=[];service=[]
     for geom,name,kind in data['bus_service']:
         if kind!='stop':
@@ -331,8 +322,7 @@ def plan(base):
 
 
 def compact_network(net):
-    # Keep the survey frame for authoring. Bake the same horizontal transform
-    # into the mesh, addresses, routes, walkers and circulation sheet at export.
+    # Apply the same survey transform to every exported map layer.
     from shapely.geometry import mapping, shape
     k=PLAY_SCALE;ox=600*(1-k);oz=400*(1-k)
     def point(p):return [round(ox+k*p[0],5),round(oz+k*p[1],5)]

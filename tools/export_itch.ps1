@@ -1,6 +1,4 @@
-# Produces manifest-bound development exports. Packaging always reads an
-# immutable commit/tree-keyed staging root; it never packages legacy loose
-# output and never deletes opaque artifacts under builds/.
+# Package only the immutable staging tree selected by the export manifest.
 
 param(
     [ValidateSet("all", "web", "windows")]
@@ -68,7 +66,7 @@ function Get-SourceIdentity([string]$ProjectVersion) {
     $dirtyDigest = Get-StringSha256 $dirtyCanonical
     $short = $commit.Substring(0, 12)
     $dirtyShort = $dirtyDigest.Substring(0, 12)
-    # Preserve the historical 0.5.1 packaging compatibility lane.
+    # Retain the 0.5.1 packaging path.
     $buildBaseVersion = if ($ProjectVersion -eq "0.5.1") { "0.6.0" } else { $ProjectVersion }
     $buildVersion = "$buildBaseVersion-dev+$short"
     return [ordered]@{
@@ -140,7 +138,7 @@ function Invoke-WebExportWithLockedTemplate([string]$GodotPath, [string]$ExportF
 function Invoke-WebExportWithTravelCompression([string]$GodotPath, [string]$ExportFlag, [string]$PresetName, [string]$OutputPath, $Manifest, [switch]$UseLockedTemplate) {
     $python = Get-Command python -ErrorAction Stop
     $helper = Join-Path $PSScriptRoot "stage_web_texture_import.py"
-    # Keep the independent import project short enough for Windows file and Godot paths.
+    # Use a short staging path for Windows and Godot path limits.
     $project = Join-Path $root ("builds/.web-import-" + [Guid]::NewGuid().ToString("N"))
     if (-not (Test-PathInside $project (Join-Path $root "builds"))) { throw "Web import project escapes its owned build root." }
     if (Test-Path -LiteralPath $project) { throw "Fresh Web import project destination is occupied." }
@@ -168,7 +166,7 @@ function Invoke-WebExportWithTravelCompression([string]$GodotPath, [string]$Expo
 function Assert-WebPayloadBudget([string]$Stage) {
     $pck = (Get-Item -LiteralPath (Join-Path $Stage "index.pck") -ErrorAction Stop).Length
     $total = (Get-ChildItem -LiteralPath $Stage -File -Recurse -Force | Measure-Object -Property Length -Sum).Sum
-    # NEXT and local development are not bound by the public upload policy.
+    # The public upload policy applies only to public exports.
     $pckLimit = if ($Push) { 150000000 } else { 300000000 }
     if ($pck -gt $pckLimit -or $total -gt 400000000) {
         throw "Web payload exceeds extracted size budget: PCK $pck / $pckLimit bytes; total $total / 400000000 bytes."

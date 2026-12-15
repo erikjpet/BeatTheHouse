@@ -296,10 +296,7 @@ struct Kernel {
     bind_call_context(c);
   }
   void release_call_context() {
-    // A cached kernel owns only the numeric solver state between calls. The
-    // call context can contain a RefCounted RngStream. Rebinding these local
-    // handles releases it without duplicating or mutating the caller's scratch
-    // Dictionary/Array on every 60 Hz Web tick.
+    // Release the per-call RNG handle without changing the caller’s scratch containers.
     call_input_trace = Array();
     call_rng = Variant();
   }
@@ -360,8 +357,7 @@ struct Kernel {
     return true;
   }
   int64_t body_energy(const Body &q) const {
-    // Compare the exact common fixed-point numerator. Per-axis/per-body
-    // truncation can otherwise manufacture a one-unit accounting gain.
+    // Use a common fixed-point numerator to avoid an energy gain from truncation.
     return q.m * (q.vx * q.vx + q.vy * q.vy + q.vz * q.vz);
   }
   int64_t deck_surface_z(int64_t y) const {
@@ -414,9 +410,7 @@ struct Kernel {
     body_index_scratch.reserve(b.size());
     for (int index = 0; index < int(b.size()); ++index)
       body_index_scratch[b[size_t(index)].id] = index;
-    // 0 = unknown, 1 = visiting, 2 = resolved. This makes the cached carry
-    // classification independent of body order and repairs restored stacks
-    // before the moving shelf is applied.
+    // States are unknown, visiting and resolved. Resolve restored stacks before applying shelf motion.
     std::vector<uint8_t> marks(b.size(), uint8_t(0));
     std::vector<uint8_t> rooted(b.size(), uint8_t(0));
     std::function<bool(int)> resolve_root = [&](int index) -> bool {
@@ -536,8 +530,7 @@ struct Kernel {
         int64_t d = std::max<int64_t>(1, isqrt(ds)), nx = divi(dx * FP, d),
                 nz = divi(dz * FP, d), pen = minimum - d,
                 corr = divi(std::max<int64_t>(0, pen - SLOP) * BETA, FP);
-        // A vertical crown already has the valid radial normal (0,+1). Never
-        // steer it from peg identity; only coincident centers are undefined.
+        // Use the actual vertical normal unless the centers coincide.
         if (ds == 0) {
           nx = FP;
           nz = 0;
@@ -546,8 +539,7 @@ struct Kernel {
           q.x += divi(nx * corr, FP);
           q.z += divi(nz * corr, FP);
         } else {
-          // Use exact radial components for positional separation. Rounding
-          // the normal first maps a one-unit offset to a false vertical pin.
+          // Separate using exact radial components to avoid rounding a shallow offset to vertical.
           auto radial_correction = [&](int64_t component) {
             if (component == 0 || corr <= 0)
               return int64_t(0);
@@ -559,9 +551,7 @@ struct Kernel {
         }
         int64_t rel = divi(q.vx * nx + q.vz * nz, FP);
         if (rel < 0) {
-          // Resting-contact stabilization prevents gravity and discrete
-          // correction from sustaining a perpetual micro-bounce on a peg.
-          // Insertion is provenance, not a permanent chatter exemption.
+          // Stabilize resting contacts even for freshly inserted coins.
           int64_t restitution = -rel < GRAVITY * 2 ? 0 : REST_PEG;
           int64_t impulse = -divi((FP + restitution) * rel, FP);
           int64_t x_num = impulse * nx, z_num = impulse * nz;
@@ -595,16 +585,12 @@ struct Kernel {
           int64_t friction_budget = divi(MU_BODY * impulse, FP);
           int64_t tx = -nz, tz = nx;
           int64_t tangent = divi(q.vx * tx + q.vz * tz, FP);
-          // Disk-on-pin rotational compliance contributes twice the inverse
-          // effective mass of translation. Without angular state, preserve
-          // that 1:2 split rather than cancelling the complete COM tangent.
+          // Preserve the 1:2 split between translational and rotational compliance.
           int64_t tangent_impulse = previous_peg_key != current_peg_key ? clampi(-divi(tangent, 3), -friction_budget, friction_budget) : 0;
           int64_t friction_vx = q.vx, friction_vz = q.vz;
           int64_t tangent_dx = divi(tangent_impulse * tx, FP);
           int64_t tangent_dz = divi(tangent_impulse * tz, FP);
-          // Approximate integer tangents can round a dissipative impulse into
-          // a one-unit gain. Refuse that rounded candidate; conservation is a
-          // solver invariant, not an assertion tolerance.
+          // Reject rounded tangents that create energy.
           if ((friction_vx + tangent_dx) * (friction_vx + tangent_dx) +
                   (friction_vz + tangent_dz) * (friction_vz + tangent_dz) >
               friction_vx * friction_vx + friction_vz * friction_vz) {
@@ -617,11 +603,7 @@ struct Kernel {
           int64_t remaining = std::max<int64_t>(0, friction_budget - std::abs(tangent_impulse));
           q.vy += clampi(-q.vy, -remaining, remaining);
         }
-        // A disk exactly balanced on a round peg is unstable in reality, but
-        // this 2-D model has no angular state to start the roll. Convert the
-        // smallest physical offset or integration remainder into a gentle
-        // gravity-driven crown acceleration so a coin bounces and rolls off
-        // instead of remaining pinned indefinitely.
+        // Use the physical offset or integration remainder to start crown roll without angular state.
         if (std::abs(dx) <= std::max<int64_t>(1, divi(minimum, 12)) && std::abs(q.vx) < GRAVITY) {
           int64_t before_crown_energy = body_energy(q);
           int64_t crown_sign = dx < 0 ? -1 : (dx > 0 ? 1 : 0);
@@ -642,8 +624,7 @@ struct Kernel {
           e["impact_speed"] = incoming_speed;
           e["peg_index"] = i;
           Dictionary peg;
-          // Event schema is public parity data. JSON-authored geometry may enter
-          // Godot as numeric Variants, so pin it to the integer solver contract.
+          // Keep event geometry integral for native and GDScript parity.
           peg["x"] = int64_t(p.get("x", 0));
           peg["z"] = int64_t(p.get("z", 0));
           peg["r"] = int64_t(p.get("r", 1200));
@@ -701,9 +682,7 @@ struct Kernel {
               continue;
             int lo = body_id_less(b[j], b[i]) ? j : i,
                 hi = lo == i ? j : i;
-            // Each body occupies exactly one grid cell and every neighbor cell
-            // is visited once. The only duplicate is the reverse i/j traversal,
-            // so canonical index order replaces the per-pass 65k-entry hash.
+            // Canonical pair order avoids the reverse traversal duplicate across grid cells.
             if (i < j && p.size() < HARD_CEILING * 32)
               p.emplace_back(lo, hi);
             if (!queued[j]) {
@@ -734,8 +713,7 @@ struct Kernel {
     bool lincoming = l.falling;
     bool rincoming = r.falling;
     bool unilateral_l = lincoming && !rincoming, unilateral_r = rincoming && !lincoming;
-    // A merely not-yet-asleep resting body must not perpetually wake an
-    // overlapping sleeper. Only meaningful motion propagates an awake island.
+    // Propagate wakefulness only from meaningful motion.
     if (lawake && lmoving && !rawake && !unilateral_l)
       wake(r);
     else if (rawake && rmoving && !lawake && !unilateral_r)
@@ -772,8 +750,7 @@ struct Kernel {
       l.vy -= divi(ltd * ty, FP);
       r.vx += divi(rtd * tx, FP);
       r.vy += divi(rtd * ty, FP);
-      // Refuse an integer-rounded collision candidate if it violates the
-      // dissipative contact law. Positional separation is still retained.
+      // Retain separation and reject a rounded impulse that creates energy.
       if (body_energy(l) + body_energy(r) > pair_energy_before) {
         l.vx = lvx_before;
         l.vy = lvy_before;
@@ -915,11 +892,7 @@ struct Kernel {
   }
   int64_t resolve_supports(int64_t f, Grid &grid) {
     int64_t nestle_work = 0;
-    // Support discovery runs twice per tick across the full machine. Keep the
-    // hot candidate list in native storage and only materialize a Godot Array
-    // for the final supported-body state. Constructing and sorting a Variant
-    // array for every awake body dominated the Web side-module boundary even
-    // though most candidates are discarded before publication.
+    // Publish only final support data as Godot variants.
     auto &support_indices = support_indices_scratch;
     if (support_indices.capacity() < 16)
       support_indices.reserve(16);
@@ -1127,10 +1100,7 @@ struct Kernel {
     }
     if (!has_supported_body)
       return;
-    // Support IDs are durable snapshot data, but resolving every ID by
-    // rescanning the full body list turns carried stacks into O(n^2) work.
-    // Build one immutable lookup for this tick; body erasure has already
-    // finished and advect_supported does not change vector membership.
+    // Index durable support IDs once after body removal.
     auto &body_index = body_index_scratch;
     body_index.clear();
     body_index.reserve(b.size());
@@ -1221,8 +1191,7 @@ struct Kernel {
       q.sleeping = false;
       q.sleep_ticks = 0;
       q.vz = std::min<int64_t>(0, q.vz);
-      // Preserve shelf-crossing momentum; gravity supplies the visible drop.
-      // Injecting forward speed here creates energy at the sensor boundary.
+      // Keep shelf-crossing momentum so gravity supplies the drop.
       q.vy = std::min<int64_t>(0, q.vy);
       q.pending_deposit = false;
       Dictionary ev;
@@ -1400,10 +1369,7 @@ struct Kernel {
     }
   }
   void write() {
-    // The bindings convert each literal dictionary key through String and
-    // Variant. Reuse STRING keys across this full export; keep every field
-    // write/erase and the existing body references unchanged. Local lifetime
-    // also avoids retaining Godot values across extension teardown.
+    // Reuse dictionary keys within each export without retaining Godot values across teardown.
     const Variant key_id("id");
     const Variant key_kind("kind");
     const Variant key_x("x");
@@ -1555,9 +1521,7 @@ struct Kernel {
         grid.rebuild(b);
         const auto &ps = pairs(grid);
         candidate_peak = std::max<int64_t>(candidate_peak, ps.size());
-        // pairs() starts from every awake body and breadth-first expands through
-        // every overlapping neighbor. Its retained queued mask is therefore
-        // exactly the active mask previously rebuilt from the same pairs here.
+        // Reuse the awake-island mask assembled by pairs().
         const auto &active = queued_scratch;
         const auto &statics = static_candidates(active, newf);
         for (auto p : ps)

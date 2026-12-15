@@ -506,9 +506,7 @@ function New-SelfTestZipArchive {
 
 function Invoke-NativeCommand {
     param([scriptblock]$Command, [string]$Failure)
-    # Windows PowerShell wraps a native process' stderr as non-terminating error
-    # records. With the bootstrap's Stop policy, informational compiler/SDK
-    # diagnostics can abort this helper before its authoritative exit-code check.
+    # Let compiler stderr through so the native exit code controls failure.
     $previousErrorActionPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"

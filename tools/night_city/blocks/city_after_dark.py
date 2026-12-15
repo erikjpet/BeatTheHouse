@@ -12,7 +12,6 @@ def night_landmarks(s,net):
     for i in range(12):
         a=i*math.pi/6
         s.beam((x+7*math.cos(a),.29,z+7*math.sin(a)),(x+8.2*math.cos(a),.29,z+8.2*math.sin(a)),.14,'#f9ce73','Neon')
-    # The Exchange projects a wireframe die from above the clock cupola.
     s.layer='Exchange die';h=39;r=5.9
     s.moving(s.layer,(x,h,z),(0,1,0),lambda t:((0,.46*math.sin(t*math.tau/6),0),t*math.tau/12))
     for i in [-r,r]:
@@ -58,7 +57,6 @@ def night_landmarks(s,net):
     for px,pz in [(x-18,z+7),(x,z+7),(x+18,z+7)]:
         for j in [-.7,.7]:
             q=px+6+j*7;s.pole(q,pz-3,1,2.3,.25,'#927e79');s.pole(q,pz-3,3.3,.7,.36,'#74f3d9','Neon')
-    # A crown of lights on the pilot house reads from either side of the bay.
     for i in range(8):
         a=i*math.pi/4;b=a+math.pi/8;c=a+math.pi/4
         A=(x+3.3*math.cos(a),15,z+3.3*math.sin(a));B=(x+4*math.cos(b),17.5,z+4*math.sin(b));C=(x+3.3*math.cos(c),15,z+3.3*math.sin(c))

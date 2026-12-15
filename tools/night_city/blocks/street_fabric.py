@@ -40,8 +40,7 @@ def ribbon(line,start,end,near,far):
     return shape if shape.is_valid else shape.buffer(0)
 
 def passage_plan(data,roads,keep):
-    # A passage must actually open on two public sidewalks. Clip its ends at
-    # the street centerlines and reserve the entire interior before placing shops.
+    # Reserve each passage clear to the two public street centerlines before placing shops.
     road_tree=STRtree([r[0] for r in roads]);result=[]
     for idx,(face,_) in enumerate(data['blocks']):
         estate=data['districts'][idx];best=None
@@ -78,7 +77,6 @@ class Plots:
         idx=len(self.geometry);self.geometry.append(g)
         for k in self.keys(g):self.cells[k].append(idx)
 
-# Different sidewalk materials, joints and curb markings are visible between shops.
 PAVING={'loop':('#888592','#b7a38c'),'lantern':('#675066','#a87672'),
         'malt':('#9a7865','#c8a27a'),'quay':('#89705d','#bb997b'),
         'iron':('#677481','#92a2a9'),'stoop':('#845e60','#b38777')}
@@ -106,8 +104,7 @@ def pavement_ink(data,poly,stroke):
             stroke([along(path,i,-width*.8),along(path,i,width*.8)],'#89918c',.24)
 
 def furnish_passages(s,data,roads):
-    # Mark both mouths of a real cut-through. All ground furniture sits beyond
-    # the clear walking strip. Neighbouring shops leave a recess for the jambs.
+    # Keep cut-through markers and jambs outside the walking strip.
     s.layer='Public passage fittings'
     for ln,width,estate in data['passages']:
         _,name,_=min(roads,key=lambda item:item[0].distance(Point(ln.coords[0])))
@@ -128,7 +125,7 @@ def furnish_passages(s,data,roads):
                     s.pole(x,z,.58,.12,.16,'#f0b568','Neon',sides=6)
 
 def street_event(f,style,estate,trade,seed):
-    # Each activity is a real mesh animation shared by Godot and WebGL.
+    # Godot and WebGL share these mesh animations.
     s=f.s;w=f.w;rng=random.Random(seed);phase=rng.uniform(0,math.tau)
     name=estate['name']+' '+style+' '+str(seed)
     q=STREETS[style][1];span=min(w*.25,2.55);z=1.35
@@ -137,15 +134,12 @@ def street_event(f,style,estate,trade,seed):
         f.box(x,.12,z,.48,.54,.36,'#394557');f.box(x,.62,z,.62,.63,.42,coat)
         f.post(x,1.26,z,.23,.37,'#d1a587',n=6)
     if trade in ('records','time'):
-        # An outsize vinyl record or watch face above the dealer's window.
-        # The tilted platter remains readable while travelling overhead.
         actor(-span,z,'#af6970');f.box(0,.2,z,2.12,.89,.78,'#805868')
         motion('shop display',0,2.17,z,(0,1,0),lambda t:((0,0,0),t*math.tau/12+phase))
         f.post(0,2.14,z,1.08,.12,'#344652',n=20)
         f.post(0,2.27,z,.42,.09,q,n=12,mat='Neon')
         f.beam((0,2.39,z),(.83,2.39,z),.07,'#ffe4a1')
     elif trade in ('press','tailor','nets'):
-        # Stock is hung out at the door: posters, swatches or repair nets.
         for a in (-span,span):f.post(a,.08,z,.12,2.58,'#938774')
         f.beam((-span,2.65,z),(span,2.65,z),.10,'#d8cfa9')
         actor(-span*.66,z+.55,'#88a5a8')
@@ -190,7 +184,6 @@ def street_event(f,style,estate,trade,seed):
         motion('chain hoist',0,1.25,z,(0,1,0),lambda t:((0,.5+.49*math.sin(t*math.tau/12+phase),0),0))
         f.box(0,.55,z,1,.72,.65,'#9e8064');f.beam((0,1.2,z),(0,2.15,z),.07,'#abb7ac')
     else:
-        # A porter on the Loop; a bicycle courier on the terrace sidewalk.
         motion('sidewalk delivery',0,.2,z,(0,1,0),lambda t:((f.u*span*math.sin(t*math.tau/12+phase),0,f.v*span*math.sin(t*math.tau/12+phase)),0))
         actor(0,z,q)
         if style=='stoop':
@@ -212,8 +205,7 @@ def build_shopping_streets(s,data,net):
     data['passages']=passage_plan(data,roads,keep)
     roadspace=unary_union([g.buffer(WIDTH[kind]+.18) for g,_,kind in roads]+
                           [LineString(e['p']).buffer(2.1) for e in net['edges'] if e['driveway']])
-    # Service alleys are open at the ground floor; the original public route
-    # graph and the addresses of both seeded and fixed venues stay intact.
+    # Keep service alleys open without changing public routes or addresses.
     road_index=STRtree([road for road,_,_ in roads])
     lanes=[]
     for line,width,_ in data['passages']:
@@ -232,8 +224,7 @@ def build_shopping_streets(s,data,net):
     largest_clear=unary_union([g for g,*_ in data['landmarks']])
     public=[(ln,name,kind,False) for ln,name,kind in roads]
     private=[(ln,estate['name'],'passage',True) for ln,_,estate in data['passages']]
-    # Give reachable rear lanes their own small workshops and dwellings. Keep
-    # the few isolated survey traces free of storefronts with no public way in.
+    # Place workshops only on rear lanes with public access.
     entry=unary_union([road.buffer(WIDTH[kind]+.25) for road,_,kind in roads]+lanes)
     rear=[g for g,*_ in data['rear_lanes'] if g.intersects(entry)]
     private.extend((g,'Rear access','court',True) for g in rear)
@@ -263,8 +254,7 @@ def build_shopping_streets(s,data,net):
                 lot=cell.intersection(legal)
                 overlaps=plots.neighbors(cell.buffer(.56))
                 if overlaps:lot=lot.difference(unary_union([g.buffer(.48,join_style='mitre') for g in overlaps]))
-                # Select only buildings that retain a substantial front door on
-                # this street; rear scraps belong to the interior infill pass.
+                # Use substantial street entrances. Leave rear fragments for interior infill.
                 lip=LineString([along(ln,t,near*side),along(ln,end,near*side)])
                 options=[]
                 for piece in parts(lot):
@@ -283,8 +273,7 @@ def build_shopping_streets(s,data,net):
                     _,shape,front=max(options,key=lambda o:o[0]);shape=shape.simplify(.06,preserve_topology=True)
                     f,trade=storefront(s,shape,front,style,estate,i,rng,shape.distance(largest_clear),alley)
                     plots.add(shape);rows+=1;programs[style]+=1
-                    # At least one working scene per built block; larger blocks
-                    # have a second shift on a frontage of a different trade.
+                    # Use a second trade on larger blocks.
                     same=[e for e in net['streetLife'] if e['block']==estate['name']]
                     if not alley and f.w>=6 and (not same or len(same)==1 and same[0]['style']!=style and i%3==0):
                         street_event(f,style,estate,trade,rows)

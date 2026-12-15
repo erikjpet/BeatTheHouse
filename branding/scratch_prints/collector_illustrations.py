@@ -226,8 +226,7 @@ def illustration(key, inks):
     """Return the set illustration as a separable, recolorable press drawing."""
     scenery = SETTINGS[key]
     body = scenery + DRAWS[key] + DETAIL[key]
-    # Light holds the same two tones as the ink separations. Metallic objects
-    # get a narrow reflected strip. Paper and backgrounds get a softer roll.
+    # Keep lighting in the same two tones as the print separations.
     paper, ink, spot, accent, metal = inks
     pigments = (
         ("metal", ((0,ink),(.17,metal),(.38,paper),(.51,metal),(.83,accent),(1,metal))),

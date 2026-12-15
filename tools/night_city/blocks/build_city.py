@@ -5,7 +5,7 @@ import json
 import math
 from pathlib import Path
 
-from shapely.geometry import LineString, mapping
+from shapely.geometry import mapping
 
 from city_after_dark import night_landmarks
 from city_details import model_landmarks, rail_structure
@@ -34,8 +34,7 @@ net,data,blocks=plan(base)
 for word in list(STORE_SIGNS.values())+['LAST INNING','HOME  3    GUEST  2','THREE SISTERS','ROUNDHOUSE 7','UNION TERMINAL','FISH EXCHANGE','GLASSWORKS','LANTERN SCHOOL','NIGHT EDITION','DYNAMO','BLUE COMET','SILVER RIBBON','PEACOCK','VELVET BOWL','NEON BATHS']:
     SIGNS.setdefault(word,('#18203a','#ffe6a1'))
 for kind in ['Brick','Tenement','Glass','Factory','Deco','Hotel']:s.image(kind,facade(kind))
-# Neutral pixel panels multiply the authored vertex colors. The same texel pitch
-# is used on the smallest shop awning and the largest tower panels.
+# Use a common texel pitch across building sizes.
 import numpy as np
 from PIL import Image
 rng=np.random.default_rng(47)
@@ -53,7 +52,7 @@ for i,material in enumerate(GLASS):s.image(material,glass_image(i))
 for style,(_,_,_,material,_) in STREETS.items():s.image(material,facade_art(style))
 model_landmarks(s,net['landmarks'])
 night_landmarks(s,net)
-# Orient both bridge towers and deck trusses along the surveyed rail tangent.
+# Match rail orientation at both bridges.
 bridge=next(m for m in net['landmarks'] if m['id']=='lift');bx,bz=bridge['at']
 angle=net['bridgeAngle']-math.atan2(-30,41);co,si=math.cos(angle),math.sin(angle)
 for (layer,_),batch in s.batches.items():
@@ -98,7 +97,7 @@ xmin,zmin,xmax,zmax=net['bounds']
 s.layer='Survey terrain'
 s.image('Ground',ground(data,net,data['footprints']))
 s.face([(xmin,-.10,zmin),(xmin,-.10,zmax),(xmax,-.10,zmax),(xmax,-.10,zmin)],'#ffffff','Ground',[(0,0),(0,1),(1,1),(1,0)],(0,1,0))
-# Connect visible shoreline furniture to the actual basin contour.
+# Place shoreline props along the surveyed basin.
 for water,name,kind in data['water_landscape']:
     if kind!='water':continue
     ring=water.exterior
@@ -117,8 +116,7 @@ network={k:net[k] for k in ('venues','leases','leaseGroups','nodes','edges','bus
 network['survey']={'bus_service':net['survey']['bus_service']}
 subprocess.run(['node',str(PLAN/'bake_routes.js'),str(OUTPUT/'data/city_streets.json')],input=json.dumps(network),text=True,check=True)
 
-# Survey annotations used by the HTML map. All geometry, doors and directions
-# are loaded separately from the exact files consumed by the game.
+# The HTML atlas reads geometry, entrances and directions directly from the game files.
 atlas_keys = ('camera', 'landmarks', 'civicSites', 'districts', 'skyline',
               'sightlines', 'streetLife', 'shopWalks', 'blockFrontages',
               'edges', 'bus', 'planScale')
@@ -126,5 +124,4 @@ atlas = {key: net[key] for key in atlas_keys}
 atlas['venueIds'] = [venue['id'] for venue in net['venues']]
 (PLAN/'atlas'/'districts.json').write_text(json.dumps(atlas, separators=(',', ':')), encoding='utf8')
 
-# Refresh the portable site page whenever the game city is baked.
 subprocess.run([sys.executable, str(PLAN/'export_atlas.py')], check=True)

@@ -50,8 +50,7 @@ ALTERNATE_TICKETS = {
     "sunday/copper": WRAPPERS["crossword_corner"],
 }
 
-# Print boundary on the original cutout. The silver clip and crimp teeth are
-# outside it. The original alpha is put back verbatim by dress_cutout().
+# The clip and crimp teeth sit outside the print area. Restore the source alpha after applying the plate.
 SURFACES = {
     "lid": ((704, 480), (0, 0, 704, 480)),
     "sleeve": ((640, 567), (6, 188, 634, 559)),
@@ -114,8 +113,6 @@ class PrintFace:
         left, top, width, height = box
         posed = drawing.copy()
         posed.thumbnail(self.point(width,height), RESAMPLE)
-        # The artwork hugs the fore-edge. Copy, seals and label space have
-        # separate registration on every package profile.
         x,y = self.point(left, top)
         room_w,room_h = self.point(width,height)
         self.printed.paste(posed, (x+room_w-posed.width, y+(room_h-posed.height)//2), posed)
@@ -154,8 +151,7 @@ class PrintFace:
         self.paste(figure,art_box)
 
     def through_print(self):
-        # Secondary ink and the long rules run behind the masthead and right
-        # across the foil. Their ends are trimmed by the actual pack die.
+        # Trim the long rules with the source package die.
         warm = ImageColor.getrgb(self.stock.accent)
         dark = ImageColor.getrgb(self.stock.ground)
         middle = tuple(round((a*2+b*3)/5) for a,b in zip(warm,dark))
@@ -177,8 +173,6 @@ class PrintFace:
                           self.stock.spot)
 
     def roadside_marks(self, wedge):
-        # Broken speed lines are printed into the plate behind its record,
-        # instrument or car. Leave their cut ends in the stock.
         w = self.stock
         self.shape(wedge,w.ink,w.metal,2)
         a,b,c,d = wedge[:4]
@@ -193,7 +187,6 @@ class PrintFace:
         self.line(((x+.022,y-.035),(min(.94,x+.163),y-.074)),self.stock.accent,3)
 
     def neon_marks(self, box):
-        # Loops of enamel sign tubing wrap the artwork on just one side.
         x,y,width,height = box
         w = self.stock
         self.shape(((x+.10,y+.05),(x+width+.04,y-.056),(1,y+height+.02),
@@ -209,8 +202,6 @@ class PrintFace:
                        (x+.174+offset,base-.010)),w.spot,2)
 
     def sunday_marks(self, box):
-        # An exposed press sheet sits diagonally on the dark stock. Crop its
-        # ruling irregularly so the plate still reads like a paper impression.
         x,y,width,height = box
         w = self.stock
         tip = y+.09+w.tilt
@@ -253,8 +244,7 @@ class PrintFace:
         sign_right = count_x + (.205 if wide else .429)
         stock_fill, lettering_ink = self.stock.ink, self.stock.paper
         if self.key in ALTERNATE_TICKETS:
-            # The ticket's claim strip becomes the wrapper's small print rule.
-            # Keep it on the left so it never intersects the subject or slip.
+            # Keep the claim strip left of the subject and slip.
             rule_y = count_y - .038
             if self.family == "sunday":
                 self.line(((.049,rule_y),(.436,rule_y)),self.stock.metal)

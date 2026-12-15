@@ -1,7 +1,6 @@
 """Setting and etched detail for each of the twelve pack illustrations."""
 
-# These pass behind the foreground drawing. The shapes are die-trimmed with
-# the same art as the main subject without a separate background rectangle.
+# Trim these backgrounds with the same die as the foreground.
 SETTINGS = {
     "roadside/blue": """
 <path d="M0 111 61 87l17-54 41 2 12-30 106 11-17 92L94 195 0 189z" fill="SPOT" opacity=".53"/>
