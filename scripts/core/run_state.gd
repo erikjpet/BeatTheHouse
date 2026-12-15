@@ -15,16 +15,6 @@ const GrandCasinoRunFacadeScript := preload("res://scripts/core/grand_casino_run
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
 const DeliveryRunFacadeScript := preload("res://scripts/core/delivery_run_facade.gd")
 
-# Source of truth for one active run: deterministic RNG/time, economy, Heat,
-# inventory, debt, world/environment persistence, story/scenario/Crew progress,
-# terminal status, and compact save payloads. UI code must mutate it only through
-# the public domain/action boundaries below.
-# Crew API (hidden, within-run state): crew_trust(member) reads trust;
-# crew_rank(member) derives rank; crew_add_trust(member, amount, reason) mutates it;
-# crew_standing() derives shared gates; grievance_add(entry) writes The Turn ledger;
-# crew_grievances(member) is the private crew06_9 reader. Crew job lifecycle is
-# host-only: player surfaces request work through crew_job_accept_definition(),
-# while only this RunState's non-serialized capability can advance or settle it.
 
 signal heat_changed(applied_amount: int, level: int, cue_id: String, context: Dictionary)
 signal money_changed(revision: int)
@@ -265,9 +255,6 @@ const AVAILABILITY_CATEGORICAL_UNAVAILABLE := "categorically_unavailable"
 const EVENT_CADENCE_GLOBAL_GAP_ACTIONS := 6
 const EVENT_CADENCE_BREATHER_ACTIONS := 1
 const EVENT_CADENCE_VISIT_EVENT_CHANCE_PERCENT := 45
-# Visit rows are deliberately tiny (identity plus entry/departure clocks). Keep
-# enough exact visits for long multi-day report timelines without retaining any
-# environment machine/runtime payloads.
 const MAX_ENVIRONMENT_HISTORY_ENTRIES := 256
 const MAX_STORY_LOG_ENTRIES := 240
 const MAX_HEAT_HISTORY_ENTRIES := 480
@@ -363,7 +350,6 @@ var active_item_id: String = ""
 var debt: Array = []
 var sals_forfeited_item_ids: Array = []
 var suspicion: Dictionary = {}
-# Persist only earned and challenge luck. Home gear contributes while carried.
 var _earned_baseline_luck: int = 0
 var baseline_luck: int:
 	get:
@@ -433,13 +419,10 @@ var music_tempo_state: Dictionary = {}
 var music_choreography_state: Dictionary = {}
 var environment_history: Array = []
 var environment_history_archive_count: int = 0
-# Frozen presentation receipt, never an authority for travel effects.
 var travel_journey_receipt: Dictionary = {}
 var unlocked_travel: Array = []
 var narrative_flags: Dictionary = {}
-# Derived from the seed and the saved public order tape. Never serialized.
 var ticket_exchange_cache: Dictionary = {}
-# Profile ledger reattached on checkout or Continue; shared across save slots.
 var broken_wrapper_seals: Dictionary = {}
 var story_flags: Dictionary = {}
 var story_log: Array = []
@@ -476,9 +459,6 @@ var _crew_heist_private_capsule:
 var _crew_heist_private_fingerprint:
 	get: return _crew_run_facade.heist_private_fingerprint
 	set(value): _crew_run_facade.heist_private_fingerprint = value
-# A RunState can be populated by small host/test fixtures before start_new().
-# Give every instance a valid authority; start_new() remints it for each run and
-# from_dict() replaces it with the authenticated saved or migrated authority.
 var _crew_private_authority_id:
 	get: return _crew_run_facade.private_authority_id
 	set(value): _crew_run_facade.private_authority_id = value
@@ -509,9 +489,7 @@ var _numbers_host_capability: RefCounted
 var heat_history: Array = []
 var town_state: TownState
 var simulation_msec: int = 0
-# Pause-safe UI clock epoch, separate from game-time/action progression. Old
-# saves have no checkpoint; their validated last Blackjack action is the only
-# known timing boundary and must never be compared with a new process clock.
+# Keep UI time separate from turn progression.
 var surface_clock_checkpoint_msec: int = -1
 var game_clock_minutes: int = GAME_CLOCK_START_MINUTE
 var grand_casino_atm_interest_boundary_index: int:
@@ -538,10 +516,7 @@ var _owned_item_lookup_cache: Dictionary = {}
 var _owned_item_lookup_cache_valid := false
 var _inventory_presentation_revision: int = 0
 var _scenario_sequence_definition_cache: Dictionary = {}
-# Fail-closed forced-rejection probe used by the retained-alias transaction contract.
-# It can only reject a turn; it cannot grant authority or alter a consequence.
 var _turn_transaction_test_failure_stage: String = ""
-# Runtime-only: an outer isolated transaction publishes one complete room proof.
 var _owned_turn_publication_depth := 0
 var _owned_turn_publication_pending := false
 
@@ -590,11 +565,6 @@ const TURN_TRANSACTION_SHALLOW_CACHE_FIELDS := [
 	"_item_effects_by_id", "_item_definitions_by_id", "_item_effect_total_cache",
 	"_item_effect_bundle_cache", "_owned_item_lookup_cache", "_scenario_sequence_definition_cache",
 ]
-# These histories are append-only during live play: writers append a newly owned
-# Dictionary, replace/downsample the outer Array, or clear that Array. Existing
-# records are never edited. A transaction therefore needs its own outer list but
-# can safely retain the immutable historical records instead of recursively
-# copying hundreds of entries before and after every action.
 const TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS := [
 	"environment_history", "story_log", "heat_history",
 	"grand_casino_atm_interest_notifications",
@@ -614,7 +584,6 @@ const ENVIRONMENT_TEST_PLAYER_STATE_FIELDS := [
 ]
 
 
-# Resets the run from a seed and optional challenge.
 func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dictionary = {}) -> void:
 	_room_event_membership_pending_context = {}
 	challenge_config = normalize_challenge(p_seed_text, p_challenge_config)
@@ -690,9 +659,6 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	_crew_heist_host_capability = RefCounted.new()
 	_crew_heist_private_capsule = ""
 	_crew_heist_private_fingerprint = ""
-	# Mint the opaque save authority as part of run construction. Save projection
-	# must be observational: lazily creating this id inside to_dict() made the
-	# first read mutate a live run and invalidated transaction fingerprints.
 	_crew_private_authority_id = CrewTurnModelScript.new_authority_id()
 	active_delivery_run = {}
 	crew_pattern_memory = CrewPokerModelScript.default_observations()
@@ -729,9 +695,6 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	_record_heat_history(false)
 
 
-# Captures only player-owned practice state. World, room, scenario, clock, RNG,
-# and progression histories are deliberately excluded so every requested room
-# can be regenerated from its own seed without carrying hidden generator state.
 func environment_test_player_state() -> Dictionary:
 	var snapshot: Dictionary = {"version": ENVIRONMENT_TEST_PLAYER_STATE_VERSION, "crew_reputation": crew_reputation()}
 	snapshot["baseline_luck"] = _earned_baseline_luck
@@ -756,7 +719,6 @@ func restore_environment_test_player_state(snapshot: Dictionary) -> bool:
 	return true
 
 
-# Creates an RNG stream from the saved run RNG state.
 func create_rng(stream_key: String = "") -> RngStream:
 	var rng := RngStream.new()
 	rng.configure(rng_seed, rng_state)
@@ -765,7 +727,6 @@ func create_rng(stream_key: String = "") -> RngStream:
 	return rng
 
 
-# Saves an RNG stream back into the run.
 func save_rng(rng: RngStream) -> void:
 	if rng == null:
 		return
@@ -773,8 +734,6 @@ func save_rng(rng: RngStream) -> void:
 	rng_state = rng.state_value
 
 
-# Records the active act entry point. Future act transition rules should call
-# this before re-homing the player; this release only starts Act 1 here.
 func begin_act(p_act_index: int) -> void:
 	act_index = maxi(1, p_act_index)
 	if home_state.is_empty():
@@ -1014,9 +973,6 @@ func advance_game_clock_minutes_in_steps(amount: int, frame_boundary: Signal = S
 	return {"ok": true, "applied": true, "delivery_resolved": delivery_resolved, "delivery_window_opened": delivery_window_opened, "errors": []}
 
 
-# True only during the discovered solo race between a published handle and the
-# last authored late-book close. This is an opt-in travel consumer; normal travel
-# never advances action boundaries.
 func _numbers_past_post_race_active() -> bool:
 	if numbers_state == null or not bool(numbers_state.knowledge.get("assembled", false)):
 		return false
@@ -1033,9 +989,6 @@ func _numbers_past_post_race_active() -> bool:
 	return false
 
 
-# Converts route duration into global boundary ticks only for the live Numbers
-# race. It deliberately leaves both origin and generated destination local state
-# untouched; local casino-room moves are never a physical street race.
 func advance_numbers_past_post_travel_actions(travel_minutes: int, local_casino_room_move: bool = false) -> int:
 	if travel_minutes <= 0 or local_casino_room_move or is_terminal() or not _numbers_past_post_race_active():
 		return 0
@@ -1496,7 +1449,6 @@ func lose_home(reason: String = "lost") -> Dictionary:
 	if clean_reason.is_empty():
 		clean_reason = "lost"
 	var home_node_id := str(home_state.get("home_node_id", "")).strip_edges()
-	# Capture membership while the active-home gate still describes the room.
 	var losing_current_home := is_current_home_environment()
 	home_state["active"] = false
 	home_state["lost"] = true
@@ -1552,11 +1504,6 @@ func _set_current_home_containers(containers: Array) -> void:
 	store_current_world_node_environment()
 
 
-# Single runtime seam for mutations that affect physical room membership but do
-# not otherwise rebuild layout. Selection arrays stay authoritative; the
-# manifest is a deterministic projection and consumes no RNG.
-# UI publication is deliberately not serialized. A cold restore must cross
-# its existing trusted finalization boundary before it can display a room.
 func room_presentation_revision() -> int:
 	return _room_presentation_publication.get_instance_id() if _room_presentation_publication != null else 0
 
@@ -1575,10 +1522,6 @@ func _publish_room_presentation_in_steps(frame_boundary: Signal = Signal()) -> D
 	if not bool(proof.get("ok", false)):
 		_room_presentation_publication = null
 		return proof
-	# Scenario geometry has its own sealed authority. The old UI base binder
-	# removed these duplicate base-plane occupants while constructing a view.
-	# Perform that exact ownership cleanup here, after authenticating the incoming
-	# envelope, so persistence no longer depends on whether a view was requested.
 	if staged:
 		await frame_boundary
 	var base_layout := _room_base_layout_without_projected_occupants()
@@ -1633,8 +1576,6 @@ func _room_base_layout_without_projected_occupants() -> Dictionary:
 
 
 func validate_room_action_authority(require_renderer_proofs: bool = true) -> Dictionary:
-	# Reuse the accepted proof only for its exact live inputs, including mutable
-	# machine hooks. Aliased changes take the original complete validation path.
 	if _room_presentation_publication != null:
 		var accepted: Dictionary = _room_presentation_publication.proof_for_live_environment(current_environment)
 		if not accepted.is_empty(): return accepted
@@ -1666,10 +1607,6 @@ func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: boo
 	return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
 
 
-# Rebuilds the complete physical-membership envelope for an owned environment.
-# Runtime removals/additions must cross this seam before a detached candidate is
-# published or a room snapshot is persisted; a manifest without the matching
-# slot bindings is not a complete room state.
 func reconcile_environment_object_membership(environment: Dictionary, publish_current: bool = true) -> Dictionary:
 	return _reconcile_environment_membership_in_steps.call(environment, publish_current)
 
@@ -1704,10 +1641,6 @@ func _reconcile_environment_membership_in_steps(environment: Dictionary, publish
 	}
 
 
-# ScenarioEngine atomically seals its causal state, renderer snapshot, and
-# materialized service/game/route arrays on a detached environment. Publish
-# that candidate only after its physical object manifest and generated slot
-# bindings have been rebuilt from the same state.
 func _publish_scenario_membership_candidate(candidate: Dictionary, result_value: Dictionary, operation_label: String) -> Dictionary:
 	var result := result_value.duplicate(false)
 	if not bool(result.get("ok", false)):
@@ -1715,10 +1648,6 @@ func _publish_scenario_membership_candidate(candidate: Dictionary, result_value:
 	var membership_errors: Array = []
 	var world_instances: Variant = candidate.get("world_sequence_instances", {})
 	if typeof(world_instances) == TYPE_DICTIONARY and not (world_instances as Dictionary).is_empty():
-		# Engine commits the primary room sequence. A mounted world owner shares
-		# that physical plane, so rebuild the same authenticated composition used
-		# on entry before publishing a later event/fact/command candidate. Otherwise
-		# its actor can disappear while its authoritative owner remains active.
 		var definition := _scenario_sequence_definition_readonly()
 		var primary_projection := ScenarioEngineScript.sequence_projection(candidate, definition)
 		var combined := CrewWorldSequenceAdapterScript.composed_projection(candidate, _world_sequence_definition_cache, primary_projection)
@@ -1726,8 +1655,6 @@ func _publish_scenario_membership_candidate(candidate: Dictionary, result_value:
 			membership_errors.append("Mounted world sequence composition failed closed.")
 			membership_errors.append_array(JsonCoerceScript._copy_array(combined.get("errors", [])))
 		elif not is_same(combined, primary_projection):
-			# No mounted contributor returns the exact primary Dictionary, keeping
-			# ordinary rooms and cleaned owner history on their existing path.
 			var composed_layout := _resolve_scenario_layout_candidate(candidate, JsonCoerceScript._copy_array(candidate.get("scenario_layout_base_records", [])), definition, JsonCoerceScript._copy_dict(candidate.get("scenario_layout_context", {})))
 			if not bool(composed_layout.get("ok", false)):
 				membership_errors.append("Mounted world sequence layout reconciliation failed closed.")
@@ -1736,9 +1663,6 @@ func _publish_scenario_membership_candidate(candidate: Dictionary, result_value:
 				for field in ["projection", "layout_authority", "layout_authority_digest", "layout_audit", "warnings"]:
 					result[field] = composed_layout.get(field)
 				result["renderer_snapshot"] = candidate.get("scenario_render_snapshot", {}).duplicate(true)
-	# Do not run the live runtime-owner projector on this detached candidate:
-	# contextual projectors intentionally distinguish the current environment by
-	# identity and would remove valid delivery/crew rows before publication.
 	if membership_errors.is_empty():
 		_resolve_terminal_scenario_action_aliases(candidate)
 		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate)
@@ -1763,14 +1687,8 @@ func _publish_scenario_membership_candidate(candidate: Dictionary, result_value:
 			if result.has(collection_key):
 				failure[collection_key] = []
 		return failure
-	# The River Queen's Engine Trouble ride lock belongs to this authored
-	# sequence. Its normal room actions do not advance environment turns, so a
-	# successful restart must release that lock at the same verified commit.
 	if str(candidate.get("scenario_id", "")) == "delta_queen_engine_trouble":
 		_release_completed_engine_trouble_travel_lock(candidate, JsonCoerceScript._copy_dict(result.get("state", {})), _scenario_sequence_definition_readonly())
-	# Grand Casino room storage deliberately retains this Dictionary by identity.
-	# Publish the complete detached candidate without leaving that durable alias
-	# pointed at the pre-operation room.
 	current_environment.clear()
 	current_environment.merge(candidate, true)
 	if _owned_turn_publication_depth > 0:
@@ -1782,8 +1700,6 @@ func _publish_scenario_membership_candidate(candidate: Dictionary, result_value:
 
 
 func _release_completed_engine_trouble_travel_lock(environment: Dictionary, verified_state: Dictionary, definition: Dictionary) -> void:
-	# Call only after ScenarioEngine has authenticated the command or rebuilt
-	# the saved causal journal. Never infer completion from a raw save flag.
 	var authored_lock := int(JsonCoerceScript._copy_dict(definition.get("mutations", {})).get("travel_lock_actions", 0))
 	if str(environment.get("archetype_id", "")) != "delta_queen" \
 			or str(environment.get("scenario_id", "")) != "delta_queen_engine_trouble" \
@@ -1798,18 +1714,12 @@ func _release_completed_engine_trouble_travel_lock(environment: Dictionary, veri
 		return
 	if str(environment.get(ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, "")) != ScenarioSequenceRuntimeScript.content_fingerprint(verified_state):
 		return
-	# Police sweeps (and any later independent lock) retain their own duration.
 	if not str(environment.get("travel_lock_source", "")).is_empty():
 		return
 	if int(environment.get("travel_lock_remaining", 0)) > 0:
 		environment["travel_lock_remaining"] = 0
 
 
-# Scenario catalog events can be actions attached to a tangible scenario prop
-# or actor rather than independent room objects. Once the sequence becomes
-# terminal, its temporary hosts disappear. Resolve those action aliases at the
-# same atomic publication boundary so they cannot survive as dangling menu
-# actions or be resurrected from another stored layer.
 func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
 	var sequence_state := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_state", {}))
 	if str(sequence_state.get("status", "")) not in ["aftermath", "cleaned"]:
@@ -1848,9 +1758,6 @@ func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
 		candidate["layer_states"] = layer_states
 
 
-# Seals the current room and every durable alias that can restore it. Call this
-# on detached action candidates after changing manifest-backed source state and
-# before publication. The live RunState remains untouched if validation fails.
 func prepare_current_environment_object_membership_for_publication(reuse_accepted_membership: bool = false) -> Dictionary:
 	return prepare_current_environment_membership_in_steps.call(reuse_accepted_membership)
 
@@ -1859,9 +1766,6 @@ func prepare_current_environment_membership_in_steps(reuse_accepted_membership: 
 	if reuse_accepted_membership and _room_presentation_publication != null \
 			and not is_layered_environment() and not _is_grand_casino_environment(current_environment) \
 			and not _room_presentation_publication.proof_for_live_environment(current_environment).is_empty():
-		# A machine-only checkpoint can change stock or a visit token without
-		# changing geometry. Retain the exact matching proof, but update its
-		# durable room aliases with the newly settled machine.
 		return await _store_current_published_environment_membership({
 			"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})),
 		}, frame_boundary)
@@ -1870,10 +1774,6 @@ func prepare_current_environment_membership_in_steps(reuse_accepted_membership: 
 		return reconciled
 	if not frame_boundary.is_null():
 		await frame_boundary
-	# Physical membership alone is not a published room. A completed loan or
-	# service must not commit its economy while the manifest/layout join rejects
-	# every control. Validate at this publication boundary, after any pending
-	# scenario rebuild, and propagate rejection before storing durable aliases.
 	var publication := await _publish_room_presentation_in_steps(frame_boundary)
 	if not bool(publication.get("ok", false)):
 		return publication
@@ -1909,9 +1809,6 @@ func _store_current_published_environment_membership(reconciled: Dictionary, fra
 	return reconciled
 
 
-# Room events appended by a committed owner can arrive after the initial
-# content-aware layout build. Materialize only missing catalog metadata at the
-# owner publication boundary; getters and the Canvas never create physical rows.
 func prepare_new_room_event_membership_for_publication(library: ContentLibrary) -> Dictionary:
 	if library == null or current_environment.is_empty():
 		return {"ok": false, "changed": false, "errors": ["Room event publication requires loaded content and a current environment."]}
@@ -1928,12 +1825,9 @@ func prepare_new_room_event_membership_for_publication(library: ContentLibrary) 
 			break
 	if not missing and not retry_pending:
 		return {"ok": true, "changed": false, "errors": []}
-	# Authenticate the existing envelope before deriving any new art/slot inputs.
-	# Missing metadata is not permission to repair an edited incoming authority.
 	var incoming := validate_room_action_authority()
 	if not bool(incoming.get("ok", false)):
 		return incoming
-	# Bind the retry to the same trusted visit identity the normal compiler uses.
 	_ensure_scenario_host_public_context()
 	context = _room_event_membership_context(current_environment)
 	if missing:
@@ -1942,16 +1836,11 @@ func prepare_new_room_event_membership_for_publication(library: ContentLibrary) 
 		var proof := RoomPresentationPublicationScript.validate(candidate)
 		if not bool(proof.get("ok", false)):
 			return proof
-		# Keep game/state aliases and every scenario owner unchanged. Only the
-		# validated physical envelope transfers from this detached content projection.
 		for field in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
 			current_environment[field] = candidate[field]
-		# Runtime-only intent survives a rejected alias store and a live catalog
-		# rebuild. Completed hints alone do not finish this owner transaction.
 		_room_event_membership_pending_context = context
 	var membership := prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
-		# Keep the attempt pending, but retire its rejected publication cache.
 		_room_presentation_publication = null
 		return membership
 	var published := publish_room_presentation()
@@ -1971,9 +1860,6 @@ static func _room_event_membership_context(environment: Dictionary) -> Dictionar
 	}
 
 
-# Consuming an ordinary event removes one already-bound room object. Preserve all
-# unaffected immutable bindings instead of repacking the entire room. Complex
-# aliasing and any mutation that adds physical membership retain the full seam.
 func prepare_resolved_event_membership_for_publication(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
 	var profile_started_usec := Time.get_ticks_usec()
 	var profile_stage_started_usec := profile_started_usec
@@ -2035,9 +1921,6 @@ func prepare_resolved_event_membership_for_publication(event_id: String, profile
 			live_physical_ids[instance_id] = true
 		if not presentation_id.is_empty():
 			live_physical_ids[presentation_id] = true
-	# A contact becoming ambient, a triggered event, or another runtime projector
-	# can add membership at the same boundary. Such additions require normal slot
-	# selection and therefore use the complete authoritative reconciliation.
 	for physical_id_value in live_physical_ids.keys():
 		if not prior_physical_ids.has(physical_id_value):
 			return prepare_current_environment_object_membership_for_publication()
@@ -2061,9 +1944,6 @@ func prepare_resolved_event_membership_for_publication(event_id: String, profile
 		layout["object_rects"] = object_rects
 		layout["slot_overflow_ids"] = overflow_ids
 		layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-		# The retained bindings are authoritative now; force the next explicit layout
-		# generation to refresh its optimization signature without doing that work on
-		# the player's pickup frame.
 		layout.erase("grounding_signature")
 		current_environment["layout"] = layout
 	if profile_stages:
@@ -2075,10 +1955,6 @@ func prepare_resolved_event_membership_for_publication(event_id: String, profile
 		"errors": [],
 		"manifest": JsonCoerceScript._copy_dict(manifest),
 	}
-	# The live current_environment is authoritative and is serialized directly.
-	# Its world-map node is a revisit cache that set_environment() always refreshes
-	# before departure, so cloning the whole room into that cache on the pickup
-	# frame is redundant and was the largest remaining part of this hitch.
 	reconciled["storage_deferred_until_departure"] = true
 	if profile_stages:
 		profile_timing["defer_storage"] = Time.get_ticks_usec() - profile_stage_started_usec
@@ -2088,28 +1964,16 @@ func prepare_resolved_event_membership_for_publication(event_id: String, profile
 	return reconciled
 
 
-# Rebuild every runtime-owned physical row from its authoritative live source.
-# Owner-specific projectors replace only their own rows so independent systems
-# can share one deterministic manifest input without erasing each other.
 func _sync_all_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
 	var staged_change := _sync_contextual_runtime_object_manifest_entries(environment)
 	staged_change = _sync_numbers_runtime_object_manifest_entries(environment) or staged_change
 	staged_change = _sync_crew_heist_runtime_object_manifest_entries(environment) or staged_change
 	staged_change = _sync_grand_casino_runtime_object_manifest_entries(environment) or staged_change
-	# Each owner replaces only its rows. Crew and Numbers can move their rows
-	# past one another transiently even when the completed projection is exact.
-	# Only a NET change requires geometry/publication reconstruction; all owners
-	# still execute, and real additions/removals/metadata/type changes remain dirty.
 	var changed := var_to_bytes(prior_entries) != var_to_bytes(JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", [])))
 	if not changed and staged_change:
-		# An old/stale/tampered envelope still takes the original repair path. Only
-		# the host's exact accepted publication authenticates this net no-op.
 		changed = not is_same(environment, current_environment) or _room_presentation_publication == null \
 				or not _room_presentation_publication.matches_environment(environment)
-	# Repair baselines captured by older builds while a runtime occupant was
-	# visible. Include both sides of the projection update so an actor that leaves
-	# on this boundary cannot reappear as immutable scenario geometry.
 	if environment.has("scenario_sequence_base_layout_object_rects"):
 		var baseline_rects := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
 		var repaired := false
@@ -2121,10 +1985,6 @@ func _sync_all_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 			var presentation_id := str(entry.get("presentation_object_id", entry.get("object_id", ""))).strip_edges()
 			if not presentation_id.is_empty() and baseline_rects.erase(presentation_id):
 				repaired = true
-		# The scratch machine directly projects its one visit-scoped person, so
-		# it need not have a row in the separate RunState owner array. Remove the
-		# known runtime hint even after departure, when no live row remains. An
-		# older immutable seal is reconstructed separately against its exact digest.
 		if _scratch_scalper_environment(environment) and baseline_rects.erase("dialogue:scratch_ticket_scalper"):
 			repaired = true
 		if repaired:
@@ -2155,9 +2015,6 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 		var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
 		var resolved_event_ids := JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
 		var contact_event_active := not contact_event_id.is_empty() and event_ids.has(contact_event_id) and not resolved_event_ids.has(contact_event_id)
-		# An active contact event already owns the same visible person through its
-		# event-family manifest row. Add only the ambient crew identity used by the
-		# UI when no playable contact event is present.
 		if member_id.is_empty() or line.is_empty() or contact_event_active:
 			continue
 		next_entries.append({
@@ -2181,9 +2038,6 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 		})
 		crew_index += 1
 
-	# Delivery state is global, but its physical prop belongs only to the exact
-	# currently installed room. Durable aliases receive this reconciled room after
-	# validation; unrelated stored nodes must not sprout the same package.
 	if is_same(environment, current_environment):
 		var delivery_index := 0
 		for interaction_value in delivery_physical_interactions():
@@ -2216,10 +2070,6 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 			})
 			delivery_index += 1
 
-		# A direct/legacy package handoff is a real scenario character, not a UI
-		# fallback. Give that contact one stable manifest identity and one sealed
-		# standing-person slot. Owner-scoped world sequences already project their
-		# own `crew::package_handoff` actor and must never receive this second row.
 		var handoff := JsonCoerceScript._copy_dict(delivery_arrival_interaction())
 		var handoff_node_id := str(handoff.get("node_id", "")).strip_edges()
 		if not handoff.is_empty() and not handoff_node_id.is_empty() \
@@ -2287,9 +2137,6 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 	return true
 
 
-# Numbers capacity is authored, but live model/town state is the sole presence
-# authority.  Project both conditional room objects without consuming RNG and
-# replace only this owner's rows so Crew, delivery, and living-floor rows remain.
 func _sync_numbers_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
 	var next_entries: Array = []
@@ -2359,11 +2206,6 @@ func _sync_numbers_runtime_object_manifest_entries(environment: Dictionary) -> b
 	return true
 
 
-# The Live Table is selected by Crew state after a Grand Casino room already
-# owns a sealed manifest.  Project that runtime mutation explicitly instead of
-# asking the rendererless saved-scenario retention path to trust a newly added
-# ordinary event row.  Event membership remains the gameplay authority; this
-# owner contributes only the concrete, deterministic physical presentation.
 func _sync_crew_heist_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	const RUNTIME_OWNER := "crew_heist_live_table"
 	const EVENT_ID := "heist_live_table"
@@ -2440,12 +2282,10 @@ func _home_container_index(containers: Array, container_id: String) -> int:
 	return -1
 
 
-# Returns the deterministic simulation clock used by gameplay systems.
 func simulation_time_msec() -> int:
 	return maxi(0, simulation_msec)
 
 
-# Creates the saved RNG stream reserved for world-event cadence decisions.
 func create_event_cadence_rng() -> RngStream:
 	event_cadence_rng_create_call_count += 1
 	_ensure_event_cadence()
@@ -2454,7 +2294,6 @@ func create_event_cadence_rng() -> RngStream:
 	return rng
 
 
-# Saves the cadence stream without advancing the general run RNG.
 func save_event_cadence_rng(rng: RngStream) -> void:
 	event_cadence_rng_save_call_count += 1
 	if rng == null:
@@ -2464,7 +2303,6 @@ func save_event_cadence_rng(rng: RngStream) -> void:
 	event_cadence["rng_state"] = rng.state_value
 
 
-# Starts a new visit budget and quiet/event roll for the current room.
 func event_cadence_begin_visit(environment_data: Dictionary) -> void:
 	_ensure_event_cadence()
 	var visit_key := _event_cadence_visit_key(environment_data)
@@ -2484,15 +2322,12 @@ func event_cadence_begin_visit(environment_data: Dictionary) -> void:
 	save_event_cadence_rng(rng)
 
 
-# Advances the cadence action clock alongside player-facing room actions.
 func event_cadence_advance_actions(amount: int = 1) -> void:
 	_ensure_event_cadence()
 	event_cadence["action_index"] = maxi(0, int(event_cadence.get("action_index", 0)) + maxi(0, amount))
 
 
-# Returns whether a world-initiated event can be queued under the room budget.
 func event_cadence_allows_world_event(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
-	# Crew's persisted six-hour/hourly policy replaces the action-based breather.
 	if event_id == "crew_favor_delivery": return crew_package_solicitation_available()
 	_ensure_event_cadence()
 	var cadence_value: Variant = event_definition.get("cadence", {})
@@ -2517,7 +2352,6 @@ func event_cadence_allows_world_event(event_id: String, trigger_type: String, so
 	return true
 
 
-# Debt collectors, showdown calls, and explicit chains can jump the quiet-visit budget.
 func event_cadence_event_bypasses_budget(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
 	var normalized_id := event_id.strip_edges()
 	var cadence_value: Variant = event_definition.get("cadence", {})
@@ -2535,7 +2369,6 @@ func event_cadence_event_bypasses_budget(event_id: String, trigger_type: String,
 	return trigger_type == "manual" and source == "event"
 
 
-# Returns lower weights for events already seen this run without forbidding them.
 func event_cadence_weight_for_event(event_id: String) -> int:
 	_ensure_event_cadence()
 	var seen_counts_value: Variant = event_cadence.get("seen_event_counts", {})
@@ -2543,7 +2376,6 @@ func event_cadence_weight_for_event(event_id: String) -> int:
 	return 25 if int(seen_counts.get(event_id, 0)) > 0 else 100
 
 
-# Records a queued triggered event for repeat suppression and, optionally, room budget.
 func event_cadence_note_event_enqueued(event_id: String, world_budgeted: bool = true) -> void:
 	var normalized_id := event_id.strip_edges()
 	if normalized_id.is_empty():
@@ -2563,7 +2395,6 @@ func event_cadence_note_event_enqueued(event_id: String, world_budgeted: bool = 
 	event_cadence["last_world_event_action"] = action_index
 
 
-# A closed modal must get at least one player action before another auto-popup opens.
 func event_cadence_can_open_modal() -> bool:
 	_ensure_event_cadence()
 	var action_index := int(event_cadence.get("action_index", 0))
@@ -2592,12 +2423,6 @@ func event_cadence_summary() -> Dictionary:
 func _ensure_event_cadence() -> void:
 	if event_cadence.is_empty():
 		_reset_event_cadence_state()
-	# Cadence is normalized at new-run/reset and deserialization boundaries, and
-	# every canonical mutator below preserves that shape. Re-normalizing here made
-	# each read recursively duplicate arrays/dictionaries; an action with several
-	# eligible event candidates paid that save-compatibility work dozens of times.
-	# Serialization still emits a normalized copy, so older-save compatibility and
-	# external snapshots retain the same defensive boundary.
 
 
 func _reset_event_cadence_state() -> void:
@@ -2634,10 +2459,6 @@ func _event_cadence_visit_key(environment_data: Dictionary) -> String:
 	return "%s#%d" % [environment_id, environment_travel_count()]
 
 
-# Leaving a room does not end its situation. Situation lifecycle is tied to the
-# venue's operating cycle and is replaced by RunGenerator only after a real
-# close/reopen boundary. The stable travel hook also keeps a Rourke summons
-# inside the casino while allowing its required internal room transitions.
 func scenario_preflight_environment_change(source_id: String = "", target_id: String = "", travel_kind: String = "") -> Dictionary:
 	if travel_kind == "world" and not GRAND_CASINO_ARCHETYPE_IDS.has(target_id) and grand_casino_outward_travel_locked():
 		return {"ok": false, "inactive": false, "errors": [GRAND_CASINO_ROURKE_TRAVEL_LOCK_MESSAGE]}
@@ -2649,8 +2470,6 @@ func reconcile_health_inspector_venue_scope() -> bool:
 		return false
 	var origin := str(narrative_flags.get("health_inspector_origin_environment_id", "")).strip_edges()
 	if origin.is_empty():
-		# Legacy saves retain the accepted event's venue in history. Never attach
-		# an unknown old allowance to whichever room happens to be loaded now.
 		for index in range(story_log.size() - 1, -1, -1):
 			var entry: Dictionary = story_log[index]
 			if str(entry.get("type", "")) != "event" or str(entry.get("event_id", "")) != "health_inspector":
@@ -2664,8 +2483,6 @@ func reconcile_health_inspector_venue_scope() -> bool:
 		return false
 	if str(current_environment.get("id", "")) == origin:
 		return true
-	# Internal layers share the venue's stored room family. An actual departure
-	# retires its allowance; later actions in another venue cannot spend it.
 	var layers := JsonCoerceScript._copy_dict(current_environment.get("layer_states", {}))
 	for layer_value in layers.values():
 		if typeof(layer_value) == TYPE_DICTIONARY and str((layer_value as Dictionary).get("id", "")) == origin:
@@ -2674,13 +2491,10 @@ func reconcile_health_inspector_venue_scope() -> bool:
 	return false
 
 
-# Sets the current environment and records the previous one.
 func set_environment(environment_data: Dictionary, debug_timing: Dictionary = {}) -> Dictionary:
 	return install_environment_in_steps.call(environment_data, debug_timing)
 
 
-# Only detached travel supplies a frame boundary. Synchronous callers run the
-# same steps inline and still receive the complete result before they return.
 func install_environment_in_steps(environment_data: Dictionary, debug_timing: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
 	var perf_timing_enabled := not debug_timing.is_empty()
 	var perf_stage_started_usec := Time.get_ticks_usec() if perf_timing_enabled else 0
@@ -2700,8 +2514,6 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	if not bool(departure_check.get("ok", false)):
 		return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(departure_check.get("errors", []))}
 	if not current_environment.is_empty():
-		# Situation progress is authoritative source-room state and remains live
-		# through same-cycle departures. Persist it before installing destination.
 		if is_layered_environment():
 			store_current_environment_layer_state()
 		if _is_grand_casino_environment(current_environment):
@@ -2710,19 +2522,12 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 			store_current_world_node_environment()
 		else:
 			await prepare_current_environment_membership_in_steps(false, frame_boundary)
-		# Travel advances the clock before installing the destination, but stamps
-		# the actual departure first. Preserve that boundary so the report can
-		# animate the journey instead of collapsing it to a zero-length teleport.
-		# Direct environment changes still close at the current clock.
 		var entered_minutes := maxi(0, int(current_environment.get("entered_game_clock_minutes", game_clock_minutes)))
 		var stamped_departure := int(current_environment.get("departed_game_clock_minutes", -1))
 		var departed_minutes := game_clock_minutes
 		if stamped_departure >= entered_minutes and stamped_departure <= game_clock_minutes:
 			departed_minutes = stamped_departure
 		current_environment["departed_game_clock_minutes"] = maxi(entered_minutes, departed_minutes)
-		# The portable registry is canonical once an action has written it. Travel
-		# may migrate a missing legacy machine pile, but must not overwrite a newer
-		# portable pile with stale environment state left by a read-only preview.
 		capture_portable_ticket_piles_from_environment(current_environment, true)
 		_store_current_local_suspicion()
 		environment_history.append(_environment_history_entry(current_environment))
@@ -2738,9 +2543,6 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	if perf_timing_enabled:
 		debug_timing["destination_normalize"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	# Fresh generated rooms have no trusted semantic inventory yet; finalization
-	# initializes their sequence atomically below. Running legacy migration here
-	# only reloaded and revalidated the same package before returning `pending`.
 	var destination_scenario_state := ScenarioEngineScript.normalize_state(current_environment.get("scenario_state", {}))
 	var destination_scenario_targets_layer := destination_scenario_state.is_empty() or ScenarioEngineScript.state_targets_environment(destination_scenario_state, current_environment)
 	if not destination_scenario_targets_layer:
@@ -2754,9 +2556,6 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	if perf_timing_enabled:
 		debug_timing["sequence_migration"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	# The world-map cursor advances only after this installation succeeds. Resolve
-	# the destination's seed from its explicit node id, not the still-current
-	# source cursor, so first entry reuses the accepted package receipt.
 	var destination_node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", ""))).strip_edges()
 	var destination_definition := _seeded_scenario_definition_for_node_readonly(destination_node_id)
 	if not destination_scenario_targets_layer:
@@ -2771,26 +2570,15 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 		if perf_timing_enabled:
 			debug_timing["sequence_definition_presence"] = Time.get_ticks_usec() - perf_stage_started_usec
 			perf_stage_started_usec = Time.get_ticks_usec()
-		# V2 initialization/reentry is intentionally deferred until the controller's
-		# final pre-overlay interaction record set and ContentLibrary are sealed.
 		current_environment.erase("scenario_semantic_ready")
-		# Persistent storage retains the immutable inventory and its source
-		# provenance. Keep a well-formed, exactly bound copy available to the
-		# mandatory rebuild; newly generated or malformed rooms still start empty.
 		var persisted_inventory_matches := _persisted_scenario_inventory_matches_environment(current_environment)
 		if not persisted_inventory_matches:
 			current_environment.erase("scenario_semantic_inventory")
 		current_environment.erase("scenario_base_interactions")
 		current_environment.erase("scenario_base_actors")
-		# This context is part of the immutable semantic seal. Reentry used to
-		# discard it while retaining the matching inventory, forcing refresh either
-		# to sample mutable live state or to fail a valid revisit. Preserve only the
-		# exact well-formed context that accompanies a matching persisted inventory.
 		if not persisted_inventory_matches or not _scenario_base_producer_context_valid(JsonCoerceScript._copy_dict(current_environment.get("scenario_base_producer_context", {}))):
 			current_environment.erase("scenario_base_producer_context")
 		current_environment.erase("scenario_semantic_action_digest")
-		# Finalization creates the public visit identity and falls back to it when
-		# this optional persisted migration hint is absent.
 		current_environment.erase("scenario_sequence_pending_visit_id")
 	if perf_timing_enabled:
 		debug_timing["sequence_definition_prepare"] = Time.get_ticks_usec() - perf_stage_started_usec
@@ -2801,24 +2589,16 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	if perf_timing_enabled:
 		debug_timing["character_chain"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	# Heist table presence is location-derived presentation, so synchronize it at
-	# installation time. Waiting for the next action boundary left the first frame
-	# at the designated table without its live event and made immediate selection
-	# fail even though the heist state was already in PLAY.
 	if not _crew_heist_sync_live_table_event(CrewHeistModelScript.normalize_state(crew_heist_state)):
 		return {
 			"ok": false,
 			"applied": false,
 			"errors": ["Crew heist live-table membership could not be reconciled in the destination."],
 		}
-	# The Punchline's posted board is a physical source. Arriving after the post
-	# reveals only the current published handle; it does not grant solo-route lore.
 	if numbers_state != null and str(current_environment.get("archetype_id", "")) == "small_underground_casino":
 		var posted_status := numbers_state.status()
 		if bool(posted_status.get("posted", false)):
 			numbers_state.reveal_number(int(posted_status.get("day", 0)), "punchline_post")
-	# Stored/revisited environments may contain the boundary from their prior
-	# visit. The destination is active now and must begin with an open visit.
 	current_environment.erase("departed_game_clock_minutes")
 	_reconcile_grand_casino_invitation_uniqueness()
 	restore_portable_ticket_piles_to_environment(current_environment)
@@ -2889,8 +2669,6 @@ func set_world_map(map_data: Dictionary) -> void:
 	world_map = WorldMap.normalize(map_data)
 
 
-# Returns the compact, saveable authored-music recipe cursor for this visit.
-# A different track/recipe starts a fresh cursor without consuming a phrase.
 func ensure_music_arrangement_state(track_id: String, recipe_id: String, first_section: String = "A") -> Dictionary:
 	var visit_id := _event_cadence_visit_key(current_environment)
 	if str(music_arrangement_state.get("visit_id", "")) != visit_id \
@@ -2913,8 +2691,7 @@ func ensure_music_arrangement_state(track_id: String, recipe_id: String, first_s
 	return music_arrangement_state.duplicate(true)
 
 
-# Consumes one ordered phrase event. Duplicate, stale, and skipped events are
-# deliberately idempotent so timing callbacks cannot move the form twice.
+# Consume each phrase in order.
 func advance_music_arrangement_phrase(track_id: String, recipe_id: String, sections: Array, phrase_event: Dictionary, role_policies: Dictionary = {}) -> Dictionary:
 	var normalized_sections: Array[String] = []
 	for section_value in sections:
@@ -2984,19 +2761,14 @@ func current_world_node_id() -> String:
 	return WorldMap.current_node_id(world_map)
 
 
-# Returns compact scenario identity for a node without selecting or regenerating.
 func scenario_for_node(node_id: String) -> Dictionary:
 	var wanted := node_id.strip_edges()
 	if wanted.is_empty():
 		return {}
 	var cycle := environment_situation_cycle(wanted)
 	if int(cycle.get("schedule_version", 0)) == 1 and game_clock_minutes >= int(cycle.get("closes_at", game_clock_minutes + 1)):
-		# An unvisited stored room may be rebuilt lazily, but its expired situation
-		# must not remain advertised by map/help reads after the venue boundary.
 		return {}
 	if int(cycle.get("schedule_version", 0)) == 1 and str(cycle.get("scenario_id", "")).is_empty():
-		# A legitimate empty selection must not expose the previous cycle's town
-		# seed through the informational fallback below.
 		return {}
 	var current_node := str(current_environment.get("world_node_id", "")).strip_edges()
 	if current_node.is_empty():
@@ -3023,19 +2795,11 @@ func scenario_for_node(node_id: String) -> Dictionary:
 	return seeded_scenario_for_node(wanted)
 
 
-# Immutable authored definition for the current node. TownState owns seeded
-# identity/definition; the environment fallback exists for headless fixtures.
 func scenario_sequence_definition() -> Dictionary:
 	return _scenario_sequence_definition_readonly().duplicate(true)
 
 
-# Trusted RunState paths consume the immutable definition without cloning the
-# full authored sequence on every projection, fact, phase, and travel boundary.
 func _scenario_sequence_definition_readonly() -> Dictionary:
-	# Atomic travel installs the destination environment before moving the world-map
-	# cursor. Resolve the definition from that installed environment's explicit node
-	# identity so the destination uses its already-seeded catalog receipt instead of
-	# reparsing the legacy catalog through the still-current source node.
 	var node_id := str(current_environment.get("world_node_id", "")).strip_edges()
 	if node_id.is_empty():
 		node_id = current_world_node_id()
@@ -3048,16 +2812,9 @@ func _scenario_sequence_definition_readonly() -> Dictionary:
 	var embedded_definition: Dictionary = embedded_value as Dictionary if typeof(embedded_value) == TYPE_DICTIONARY else {}
 	if scenario_id.is_empty() and ScenarioSequenceSchemaScript.is_sequence(embedded_definition):
 		scenario_id = str(embedded_definition.get("id", embedded_definition.get("scenario_id", ""))).strip_edges()
-	# A town node may retain a seeded definition for a future normal visit. That
-	# seed must not activate a Base / No Scenario room merely because both share a
-	# node id; the installed environment needs an explicit scenario identity (or a
-	# trusted embedded headless definition) before the seed can be resolved.
 	if scenario_id.is_empty():
 		return {}
 	var definition := _seeded_scenario_definition_for_node_readonly(node_id)
-	# Lazy retirement can authenticate an older saved room after the town has
-	# selected its next opening. A different scenario's seed cannot describe this
-	# installed room; only its own validated cache/embedded definition may do so.
 	if str(definition.get("id", "")).strip_edges() != scenario_id:
 		definition = {}
 	if definition.is_empty():
@@ -3077,10 +2834,6 @@ func _scenario_sequence_definition_readonly() -> Dictionary:
 		resolution_environment = current_environment.duplicate(true)
 		resolution_environment["scenario_id"] = scenario_id
 	var resolved := ScenarioEngineScript.sequence_definition_for_environment(resolution_environment, definition)
-	# Embedded/headless definitions cannot prove declared targets until the
-	# environment-owned semantic inventory has been produced. They remain a
-	# provisional, ingress-blocked candidate until finalization validates them
-	# against that exact inventory and stamps the runtime marker below.
 	if not ScenarioSequenceSchemaScript.is_sequence(resolved) and ScenarioSequenceSchemaScript.is_sequence(embedded_definition) and not bool(current_environment.get("scenario_semantic_ready", false)):
 		resolved = embedded_definition
 	if not scenario_id.is_empty() and (bool(resolved.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)) \
@@ -3121,13 +2874,6 @@ func cache_runtime_scenario_definition(definition: Dictionary) -> bool:
 	return true
 
 
-# Registers an owner request for a future public node. This is boundary-driven:
-# the definition is not mounted and no environment registration marker exists
-# until the exact target room has a sealed semantic inventory.
-
-# The caller names only a trusted package and compares the public delivery
-# instance/target it just received. Source, definition, channels, claims, mount
-# zone and seed authority are all resolved again from trusted live state here.
 func world_sequence_schedule_mount(package_id: String, public_instance_token: String, node_id_value: String) -> Dictionary:
 	var entry := WorldSequencePackageCatalogScript.entry(package_id)
 	if entry.is_empty():
@@ -3142,8 +2888,6 @@ func world_sequence_schedule_mount(package_id: String, public_instance_token: St
 	return _world_sequence_register_trusted_entry(entry, trusted_instance, trusted_node)
 
 
-# Heist presentation packages are selected only from the live private host
-# state. Callers cannot name a package, plan, phase, node or public instance.
 func world_sequence_schedule_heist_mount(action: String, host_capability: Variant = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_heist_host_capability:
 		return {"ok": false, "errors": ["heist sequence host capability rejected"]}
@@ -3224,18 +2968,12 @@ func _world_sequence_register_trusted_entry(entry: Dictionary, public_instance_t
 	return {"ok": true, "replayed": false, "owner_token": token, "lifecycle": "eligible", "errors": []}
 
 
-# Called after semantic finalization/arrival. Empty registration state returns
-# immediately, preserving the crew-ignoring no-scan contract.
 func world_sequence_activate_current_mounts() -> Dictionary:
 	if world_sequence_registrations.is_empty(): return {"ok": true, "inactive": true, "mounted": [], "errors": []}
 	if not bool(current_environment.get("scenario_semantic_ready", false)):
 		return {"ok": true, "pending": true, "mounted": [], "errors": []}
 	var cleanup := _cleanup_resolved_delivery_presentations()
 	if not bool(cleanup.get("ok", false)): return cleanup
-	# Environment installation is atomic: the destination plane becomes current
-	# before the world-map cursor is committed. Mount against that physical plane,
-	# not the briefly stale cursor, or a source-room sequence can be projected onto
-	# the destination and reject otherwise valid travel.
 	var node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", current_environment.get("id", "")))).strip_edges()
 	var mounted: Array = []
 	var errors: Array = []
@@ -3270,9 +3008,6 @@ func world_sequence_activate_current_mounts() -> Dictionary:
 
 
 func _cleanup_resolved_delivery_presentations() -> Dictionary:
-	# A clock deadline can settle a Crew job while its destination is offscreen.
-	# Its old presentation must not remount, even before another job replaces it.
-	# Keep unfinished outcome transactions under their existing recovery owner.
 	var node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", "")))
 	var retained_instance := str(active_delivery_run.get("job_id", ""))
 	if retained_instance.is_empty(): retained_instance = str(active_delivery_run.get("run_id", ""))
@@ -3285,9 +3020,6 @@ func _cleanup_resolved_delivery_presentations() -> Dictionary:
 		var instance := str(registration.get("public_instance_token", ""))
 		if instance == retained_instance:
 			if str(active_delivery_run.get("status", "")) != "resolved" or not bool(active_delivery_run.get("world_applied", false)): continue
-			# Mounted settlements retain their checkpoint/retry recovery owner.
-			# Offscreen settlements have no such transaction; the resolved job and
-			# empty pending queues below authorize retiring only its presentation.
 			if not DeliveryRunModelScript.closed_checkpoint(active_delivery_run).is_empty() or not JsonCoerceScript._copy_dict(active_delivery_run.get("world_sequence_lifecycle_retry", {})).is_empty(): continue
 		var job := _crew_job(instance)
 		if str(job.get("status", "")) != "resolved": continue
@@ -3296,8 +3028,6 @@ func _cleanup_resolved_delivery_presentations() -> Dictionary:
 		if not JsonCoerceScript._copy_dict(registration.get("owner_outcome_results", {})).is_empty(): continue
 		var result := world_sequence_sync_owner(token, false, "owner_ended")
 		if not bool(result.get("ok", false)): return result
-		# A restored base plane can legitimately omit the old room-local adapter.
-		# The resolved job still authorizes retiring its dormant registration.
 		if bool(result.get("inactive", false)):
 			registration["lifecycle"] = "cleaned"
 			world_sequence_registrations[token] = registration
@@ -3326,10 +3056,6 @@ func world_sequence_mounted_owner_for_channel(channel_id: String, node_id: Strin
 	return ""
 
 
-# Presentation reconciliation runs before an eligible owner has necessarily
-# mounted its adapter container. This query proves that the exact public owner is
-# scheduled for one node/channel/instance without granting mounted command or
-# completion authority. Multiple matches fail closed instead of selecting one.
 func world_sequence_scheduled_owner_for_channel(channel_id: String, node_id: String, public_instance_token: String) -> String:
 	if world_sequence_registrations.is_empty(): return ""
 	var exact_channel := channel_id.strip_edges()
@@ -3351,10 +3077,6 @@ func world_sequence_scheduled_owner_for_channel(channel_id: String, node_id: Str
 	return matched_token
 
 
-# The pre-mount UI/manifest seam may suppress a legacy direct handoff only when
-# the live delivery's exact public instance owns a matching scheduled sequence.
-# Callers must still use world_sequence_mounted_owner_for_channel() before any
-# command, outcome, or completion operation.
 func delivery_world_sequence_owner_for_presentation(node_id: String) -> String:
 	if not delivery_has_active_run(): return ""
 	var delivery := delivery_snapshot()
@@ -3418,8 +3140,6 @@ func world_sequence_command(options: FunctionOptions.WorldSequenceCommandOptions
 	var candidate := current_environment.duplicate(true)
 	var result := CrewWorldSequenceAdapterScript.execute(candidate, token, definition, command, {"available_funds": bankroll, "host_interaction_availability": host_interaction_availability})
 	if not bool(result.get("ok", false)): return result
-	# The public room sequence cannot retire its contact before the owning
-	# delivery accepts the appointment. Keep a rejected terminal candidate private.
 	var channels := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {})).get("outcome_channels", {}))
 	if not bool(result.get("replayed", false)) and JsonCoerceScript._copy_array(result.get("outcomes", [])).has("delivered") and str(channels.get("delivered", "")) == "delivery_handoff":
 		var handoff_errors := _world_sequence_delivery_handoff_errors(current_world_node_id())
@@ -3445,10 +3165,6 @@ func world_sequence_sync_owner(token: String, owner_active: bool, reason: String
 		registration["lifecycle"] = "cleaned"
 		world_sequence_registrations[token] = registration
 		return {"ok": true, "cancelled_pending": true, "errors": []}
-	# Retiring the last world owner also retires the causal renderer that owns
-	# its physical rows. Authenticate that live seal before cleanup, then publish
-	# the new composition in the same owner transaction rather than leaving stale
-	# rows for a later catalog getter to repair.
 	var room_node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", "")))
 	var cleanup_room_boundary := not owner_active and reason not in ["expired", "abandoned"] \
 			and bool(current_environment.get("scenario_semantic_ready", false)) \
@@ -3482,9 +3198,6 @@ func world_sequence_sync_owner(token: String, owner_active: bool, reason: String
 					primary_projection
 				)
 				if not bool(composed.get("ok", false)):
-					# Settlement and acknowledgement already belong to their durable
-					# checkpoint. Restore only the uncompleted cleanup boundary so a
-					# retry can finish publication without reissuing those consequences.
 					current_environment = previous_environment
 					world_sequence_registrations[token] = previous_registration
 					_room_presentation_publication = previous_publication
@@ -3518,16 +3231,10 @@ func world_sequence_pending_owner_tokens() -> Array:
 func world_sequence_ack_outcome(token: String, receipt_id: String, public_result: Dictionary) -> Dictionary:
 	var result := CrewWorldSequenceAdapterScript.acknowledge_outcome(current_environment, token, receipt_id, public_result)
 	if bool(result.get("ok", false)) and world_sequence_registrations.has(token):
-		# The durable work item remains pending until cleanup succeeds, even though
-		# the room-local adapter now reports the receipt as acknowledged.
 		_refresh_world_sequence_registration(token)
 	return result
 
 
-# Completes one neutral delivery outcome as a persisted three-stage transaction:
-# owner consequence, acknowledgement, then cleanup. Once the consequence has
-# produced its public result, retries reuse that result and never reissue either
-# the sequence command or the delivery mutation.
 func world_sequence_consume_delivery_outcome(token: String, receipt_id: String, node_id: String = "") -> Dictionary:
 	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
 	if registration.is_empty(): return {"ok": false, "errors": ["world sequence outcome registration is missing"]}
@@ -3591,8 +3298,6 @@ func _refresh_world_sequence_registration(token: String, preserve_pending: bool 
 	if snapshot.is_empty(): return
 	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
 	var adapter_lifecycle := str(snapshot.get("lifecycle", ""))
-	# The adapter's live `active` state corresponds to the registration's public
-	# `mounted` state; terminal lifecycle names are shared verbatim.
 	registration["lifecycle"] = "mounted" if adapter_lifecycle == "active" else adapter_lifecycle if not adapter_lifecycle.is_empty() else str(registration.get("lifecycle", "mounted"))
 	registration["outcome_acknowledgements"] = JsonCoerceScript._copy_dict(snapshot.get("outcome_acknowledgements", {}))
 	var live_pending := CrewWorldSequenceAdapterScript.pending_outcomes(current_environment, token)
@@ -3618,9 +3323,6 @@ static func _normalize_world_sequence_registrations(value: Variant) -> Dictionar
 		var source := JsonCoerceScript._copy_dict(registration.get("source", {}))
 		var definition := JsonCoerceScript._copy_dict(registration.get("definition", {}))
 		var public_instance_token := str(registration.get("public_instance_token", ""))
-		# This retired definition used a hidden semantic term in public identifiers.
-		# Drop only its persisted registrations so older saves can present the room
-		# again; a future observation mounts the renamed public-safe definition.
 		if str(source.get("definition_id", "")) == "heist_quiet_clue": continue
 		if CrewWorldSequenceAdapterScript.owner_token(source, public_instance_token) != token: continue
 		if not ScenarioSequenceSchemaScript.is_sequence(definition): continue
@@ -3653,9 +3355,6 @@ func scenario_prepare_semantic_finalization() -> Dictionary:
 
 func world_sequence_prepare_semantic_finalization() -> Dictionary:
 	if world_sequence_registrations.is_empty(): return {"ok": true, "inactive": true, "errors": []}
-	# Environment installation seals the destination before the world-map cursor
-	# commits. Resolve against the installed room, matching activation, so the
-	# first destination catalog cannot cache an eligible owner as inactive.
 	var node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", current_environment.get("id", "")))).strip_edges()
 	var world_instances: Variant = current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})
 	for registration_value in world_sequence_registrations.values():
@@ -3668,9 +3367,6 @@ func world_sequence_prepare_semantic_finalization() -> Dictionary:
 	return {"ok": true, "inactive": true, "errors": []}
 
 
-# Produces the same sealed host inventory for a crew/world-only room. This is
-# used only at the normal interaction-list boundary when a persisted matching
-# registration exists; an ignored run remains a constant-time empty check.
 func world_sequence_finalize_base_semantics(interactable_records: Array, library: ContentLibrary, layout_context: Dictionary = {}) -> Dictionary:
 	var preparation := world_sequence_prepare_semantic_finalization()
 	if bool(preparation.get("inactive", false)): return preparation
@@ -3679,9 +3375,6 @@ func world_sequence_finalize_base_semantics(interactable_records: Array, library
 	var stamped := EnvironmentBaseSemanticRecordsScript.stamp_interactable_records(interactable_records, current_environment, library, producer_context)
 	if not bool(stamped.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(stamped.get("errors", []))}
 	var stamped_records := JsonCoerceScript._copy_array(stamped.get("records", []))
-	# Non-interactive live room details deliberately remain outside semantic
-	# authority. Keep them out of the sealed world-sequence record set; the UI
-	# restores those exact live records after authenticated composition.
 	var sealed_records: Array = []
 	for record_value in stamped_records:
 		if typeof(record_value) == TYPE_DICTIONARY and bool((record_value as Dictionary).get("interactive", true)):
@@ -3726,61 +3419,34 @@ func scenario_finalize_installed_environment(library: ContentLibrary, layout_con
 	return finalize_installed_scenario_in_steps.call(library, layout_context)
 
 
-# Staged travel runs these steps on its detached RunState. Other callers keep
-# the synchronous finalization boundary, including rollback on invalid proofs.
 func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_context: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
 	var legacy_rejection := _scratch_scalper_legacy_rejection_errors(current_environment)
 	if not legacy_rejection.is_empty():
 		return {"ok": false, "inactive": false, "errors": legacy_rejection}
-	# A cold restore may rebuild renderer caches, but it must authenticate the
-	# durable room seal first. Never replace damaged geometry with a new seal.
 	if bool(current_environment.get("scenario_restore_pending_trusted_rebuild", false)):
 		var incoming_proof := RoomPresentationPublicationScript.validate(current_environment, false)
 		if not bool(incoming_proof.get("ok", false)):
 			return {"ok": false, "inactive": false, "errors": JsonCoerceScript._copy_array(incoming_proof.get("errors", []))}
-	# Environment practice is the authoring/repair surface. UI refreshes rebuild
-	# their own layout context, so derive this permission from the installed room
-	# marker on every pass instead of relying on one generator call to carry it.
 	var narrative_flags := JsonCoerceScript._copy_dict(current_environment.get("local_narrative_flags", {}))
 	if bool(narrative_flags.get("environment_test_session", false)):
 		layout_context = layout_context.duplicate(true)
 		layout_context["authoring_preview"] = true
 	var definition := _scenario_sequence_definition_readonly()
 	var scenario_active := ScenarioSequenceSchemaScript.is_sequence(definition)
-	# A scheduled Crew contact also needs a trusted base inventory when this
-	# destination has no authored room sequence. Catalog getters only project
-	# committed rooms, so they cannot perform the former UI-side mount later.
 	var world_only := not scenario_active and bool(world_sequence_prepare_semantic_finalization().get("active", false))
 	if not scenario_active and not world_only:
-		# An inactive sequence still needs valid physical room authority. Let the
-		# existing installation transaction roll back a rejected publication.
 		var publication := await _publish_room_presentation_in_steps(frame_boundary)
 		return {"ok": bool(publication.get("ok", false)), "inactive": true, "errors": JsonCoerceScript._copy_array(publication.get("errors", []))}
 	if world_only:
-		# Authenticate the incoming physical envelope before an owned runtime
-		# membership change. This boundary must not repair edited room authority.
 		var incoming_errors := EnvironmentInstance.object_manifest_errors(current_environment)
 		var incoming_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(current_environment)
 		incoming_errors.append_array(JsonCoerceScript._copy_array(incoming_authority.get("errors", [])))
 		if not incoming_errors.is_empty():
 			return {"ok": false, "errors": incoming_errors}
-		# Runtime owners such as the local Numbers book must join the physical
-		# envelope before the world host is sealed, not during its final manifest
-		# publication after the base inventory/bindings were already captured.
 		var membership := reconcile_environment_object_membership(current_environment)
 		if not bool(membership.get("ok", false)):
 			return {"ok": false, "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
-	# A world-only host seals the current live room, not an immutable primary
-	# scenario baseline. Restoring consumed events here would produce records
-	# whose slots no longer exist when the world finalizer authenticates them
-	# against current_environment. Keep historical reconstruction for authored
-	# room sequences only.
 	var authoritative_environment := current_environment.duplicate(false) if world_only else _scenario_authoritative_environment_for_finalization(definition)
-	# Runtime membership (for example the Crew heist Live Table) may change after
-	# the prior scenario seal. Rebuild the detached baseline's manifest and slot
-	# envelope before asking the semantic producer to authenticate it; otherwise
-	# the producer rejects an internally stale binding digest before the trusted
-	# finalizer gets its own reconciliation opportunity below.
 	var surface_map := EnvironmentPlacementScript.surface_map(authoritative_environment)
 	var placement_context := {
 		"surface_map": surface_map,
@@ -3801,16 +3467,7 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 		return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(authoritative.get("errors", [])), bool(current_environment.get("scenario_semantic_ready", false)))
 	var base_records := JsonCoerceScript._copy_array(authoritative.get("records", []))
 	if world_only:
-		# The Live Table is a Crew-owned runtime presentation, even when it was
-		# mounted before this room acquired its first world-only semantic seal.
-		# Immutable base geometry correctly excludes runtime rows; carrying its
-		# ordinary event record into that seal mismatched the two authorities and
-		# made a valid cold Count room unavailable. Keep the live event, rectangle,
-		# and owner untouched for the subsequent composed world publication.
 		base_records = _world_only_without_crew_live_table_base_record(base_records)
-	# Finalization must cross the same fixed-slot seam as the live production UI.
-	# In particular, slot overflow remains actionable authority even though it has
-	# no environment-board rectangle.
 	var finalization_occupancy := JsonCoerceScript._copy_dict(layout_context.get("slot_occupancy", {}))
 	var proof_occupancy := finalization_occupancy.duplicate(true)
 	var baseline_event_ids := JsonCoerceScript._copy_array(authoritative_environment.get("event_ids", []))
@@ -3832,11 +3489,8 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 			return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(bound.get("errors", [])), bool(current_environment.get("scenario_semantic_ready", false)))
 		base_records = JsonCoerceScript._copy_array(bound.get("records", []))
 	else:
-		# The producer has already bound the same full record set with no
-		# reservations. Retain the exact result and its matching occupancy.
 		proof_occupancy = JsonCoerceScript._copy_dict(authoritative.get("slot_occupancy", {}))
 	var finalization_context := layout_context.duplicate(true)
-	# Historical proof binding must not replace the live room's reservations.
 	finalization_context["slot_occupancy"] = finalization_occupancy if historical_event_slots else proof_occupancy
 	if not frame_boundary.is_null():
 		await frame_boundary
@@ -3855,14 +3509,8 @@ func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_contex
 
 func _scenario_event_choice_authority(definition: Dictionary, library: ContentLibrary, environment_override: Dictionary = {}) -> Dictionary:
 	var environment := environment_override if not environment_override.is_empty() else current_environment
-	# Once captured, only the immutable pre-sequence event set can seed choice
-	# authority. Live event_ids lose resolved events and may receive unrelated
-	# runtime additions; neither change may shrink or mint the sealed inventory.
 	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
 	var event_ids := JsonCoerceScript._copy_array(sealed_source.get("event_ids", environment.get("event_ids", [])))
-	# Sequence-authored event references are catalog-validated dependencies, even
-	# when the owning layered scenario is projected through another room layer.
-	# Include only those declared references; handler inputs cannot mint authority.
 	var authoring := JsonCoerceScript._copy_dict(definition.get("sequence_authoring", {}))
 	var references := JsonCoerceScript._copy_dict(authoring.get("references", {}))
 	for event_id_value in JsonCoerceScript._copy_array(references.get("events", [])):
@@ -3874,33 +3522,16 @@ func _scenario_event_choice_authority(definition: Dictionary, library: ContentLi
 
 func _scenario_authoritative_environment_for_finalization(definition: Dictionary) -> Dictionary:
 	var result := _scenario_terminal_authoritative_environment(definition)
-	# The pre-sequence host baseline is the only input to the immutable seal.
-	# Use it during the initial seal as well as restore so progressed scenario
-	# services, routes, games, and layout fixtures can never enter base authority.
-	# The existing inventory digest comparison below remains fail-closed.
-	# Every consumer below treats non-scenario room state as read-only, while each
-	# field we replace receives its own owned value. A shallow envelope preserves
-	# the atomic boundary without cloning unrelated machine simulations.
 	result = result.duplicate(false)
 	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
 	if not sealed_source.is_empty():
 		result["event_ids"] = JsonCoerceScript._copy_array(sealed_source.get("event_ids", result.get("event_ids", [])))
 		result["resolved_event_ids"] = []
 	else:
-		# Persistent EnvironmentInstance snapshots intentionally retain only the
-		# inventory version/digest, not the large derived inventory body. Prefer the
-		# exact baseline identities already bound into the durable sequence state.
-		# A triggered event may be added and resolved after the room was sealed; the
-		# resolved-event journal alone cannot distinguish it from an original room
-		# event and would incorrectly rewrite the immutable inventory on refresh.
 		var persisted_event_source := _scenario_persisted_base_event_ids(result)
 		var restored_event_ids := JsonCoerceScript._copy_array(persisted_event_source.get("event_ids", []))
 		if not bool(persisted_event_source.get("authenticated", false)):
 			restored_event_ids = JsonCoerceScript._copy_array(result.get("event_ids", []))
-			# Without an authenticated prior seal this is a fresh baseline, for
-			# either a room scenario or a world owner. Layer transitions share the
-			# resolved-event journal; it cannot create physical baseline members.
-			# Restore an absent event only if this room's manifest owns it.
 			var physical_event_ids: Dictionary = {}
 			for row_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(result.get("object_manifest", {})).get("rows", [])):
 				var row := JsonCoerceScript._copy_dict(row_value)
@@ -3913,12 +3544,6 @@ func _scenario_authoritative_environment_for_finalization(definition: Dictionary
 					restored_event_ids.append(resolved_event_id)
 		result["event_ids"] = restored_event_ids
 		result["resolved_event_ids"] = []
-	# Buying an offer consumes live room membership, not the immutable baseline
-	# that authenticated the scenario on entry. Reconstruct only the offer
-	# identities recorded by that seal on this detached proof envelope. In
-	# particular, the last purchase must not erase the baseline merchant row.
-	# These are never published as live stock, and the rebuilt inventory must
-	# still match the original version/digest below (including exact geometry).
 	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
 	var expected_version := int(current_environment.get("scenario_semantic_inventory_version", 0))
 	var expected_digest := str(current_environment.get("scenario_semantic_digest", ""))
@@ -3952,20 +3577,9 @@ func _scenario_authoritative_environment_for_finalization(definition: Dictionary
 		var target := str(baseline_fields.get(source, ""))
 		var value: Variant = current_environment.get(source)
 		result[target] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
-	# The Crew Live Table is projected from event membership after a Grand Casino
-	# room may already own an immutable scenario seal. Reproject only that owner
-	# after restoring baseline event ids so the post-seal table cannot leak into
-	# base semantics. Other runtime owners depend on live RunState authorities and
-	# must remain untouched on this detached semantic envelope.
 	_sync_crew_heist_runtime_object_manifest_entries(result)
 	if current_environment.has("scenario_sequence_base_layout_object_rects"):
 		var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-		# The captured rectangle keys are immutable baseline membership, but a
-		# later deterministic slot refresh may legitimately move one member to
-		# geometry-free overflow as live actors consume the room. Never combine
-		# those old rectangles with the refreshed binding envelope. Retain only
-		# baseline members that still own an authenticated live room rectangle;
-		# the unchanged strict binder below validates every surviving coordinate.
 		var baseline_rects := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_base_layout_object_rects", {}))
 		var live_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
 		var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
@@ -3980,11 +3594,6 @@ func _scenario_authoritative_environment_for_finalization(definition: Dictionary
 			if str(binding.get("presentation_mode", "")) == "room" and live_rects.has(object_id):
 				reconciled_rects[object_id] = JsonCoerceScript._copy_dict(live_rects.get(object_id, {}))
 		layout["object_rects"] = reconciled_rects
-		# Rebuilding the immutable entry inventory temporarily restores its event
-		# ids, including consumed events. Later live events must not reserve those
-		# historical slots on this detached proof envelope (for example Named
-		# replacing Noticed). The live room and its bindings remain untouched, and
-		# the rebuilt inventory must still match the original sealed digest.
 		var baseline_event_ids := JsonCoerceScript._copy_array(result.get("event_ids", []))
 		var removed_event_binding := false
 		var overflow_ids := JsonCoerceScript._copy_array(layout.get("slot_overflow_ids", []))
@@ -4001,19 +3610,11 @@ func _scenario_authoritative_environment_for_finalization(definition: Dictionary
 			layout.erase("grounding_signature")
 		result["layout"] = layout
 		if not sealed_crew_ids.is_empty():
-			# The semantic inventory reads this baseline hint as well as layout.
-			# Own the reconstructed proof copy; leave the saved hint untouched.
 			result["scenario_sequence_base_layout_object_rects"] = reconciled_rects.duplicate(true)
-	# A machine-owned scalper is live geometry. Reconstruct a historical seal
-	# separately below when its original digest requires that person's presence.
 	if _scratch_scalper_environment(result) and result.has("scenario_sequence_base_layout_object_rects"):
 		var scratch_baseline := JsonCoerceScript._copy_dict(result.get("scenario_sequence_base_layout_object_rects", {}))
 		scratch_baseline.erase("dialogue:scratch_ticket_scalper")
 		result["scenario_sequence_base_layout_object_rects"] = scratch_baseline
-	# Generated layouts originate in Vector2/Rect2 float32 components, while a
-	# JSON save restores scalar floats. Canonicalize through the actual persistent
-	# representation before deriving pixel hit bounds so a same-build rebuild is
-	# byte-identical instead of drifting at the final floating-point digit.
 	var canonical_layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
 	var canonical_rects_value: Variant = JSON.parse_string(JSON.stringify(JsonCoerceScript._copy_dict(canonical_layout.get("object_rects", {}))))
 	if typeof(canonical_rects_value) == TYPE_DICTIONARY:
@@ -4022,12 +3623,6 @@ func _scenario_authoritative_environment_for_finalization(definition: Dictionary
 	return result
 
 
-# Older Punchline baselines captured rectangle hints before deriving Crew
-# contacts, although the final immutable semantic inventory already sealed those
-# same contacts as scene objects. Recover only that known catalog-owned subset
-# from a matching persisted inventory reference. Coordinates still come from the
-# strict slot binder, and the existing final inventory digest must match exactly;
-# this does not add targets, change scenario state, or rewrite its proof.
 func _scenario_sealed_crew_baseline_layout_ids() -> Array[String]:
 	var result: Array[String] = []
 	if str(current_environment.get("archetype_id", "")) != TIER_TWO_UNDERGROUND_SOURCE_ID or str(current_environment.get("current_layer_id", "")) != "casino":
@@ -4080,9 +3675,6 @@ func _scenario_persisted_base_event_ids(environment: Dictionary) -> Dictionary:
 		var event_id := identity.trim_prefix("event::event:")
 		if available.has(event_id):
 			baseline[event_id] = true
-	# Source collection order is part of the sealed inventory digest. Preserve the
-	# authenticated members in their durable room order; sorting this set made a
-	# proof-invalidated save unable to reconstruct an otherwise unchanged seal.
 	var result: Array = []
 	for source in [JsonCoerceScript._copy_array(environment.get("event_ids", [])), JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))]:
 		for event_id_value in source:
@@ -4103,11 +3695,6 @@ func _scenario_refresh_authoritative_baseline_layout(environment: Dictionary, li
 			or int(semantic.get("inventory_schema_version", 0)) != expected_version \
 			or str(semantic.get("inventory_digest", "")) != expected_digest:
 		return layout
-	# Consumed events disappear from live geometry but remain in the immutable
-	# entry inventory. Its detached proof rebuild restores their exact bindings;
-	# keep the historical rectangle hint in that same coordinate envelope too.
-	# Only frozen physical event targets already restored into the baseline qualify.
-	# The original inventory digest is still checked by finalization below.
 	var baseline := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
 	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
 	var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
@@ -4169,14 +3756,8 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 		if not _scenario_base_producer_context_valid(sealed_producer_context):
 			return _invalidate_scenario_semantic_proof("scenario semantic producer context is missing or malformed; explicit migration is required")
 		producer_context = sealed_producer_context
-	# Trusted records are produced from the immutable pre-sequence baseline. A
-	# resolved ordinary event is intentionally absent from the live room, but it
-	# remains part of that baseline seal. Authenticate the records against the
-	# same authoritative environment that produced them; checking the consumed
-	# live event list instead made an otherwise valid departure fail closed.
 	var semantic_environment := authenticated_baseline.duplicate(false)
 	if semantic_environment.is_empty():
-		# The direct finalization entry has no previously validated envelope.
 		semantic_environment = _scenario_authoritative_environment_for_finalization(definition)
 		semantic_environment["layout"] = _scenario_refresh_authoritative_baseline_layout(semantic_environment, library)
 		var physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(semantic_environment))
@@ -4187,11 +3768,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 		if not physical_errors.is_empty():
 			return _scenario_semantic_finalization_failure(physical_errors, refresh_attempt)
 	semantic_environment["scenario_base_producer_context"] = producer_context.duplicate(true)
-	# `trusted_records` were produced from this detached pre-sequence baseline just
-	# above. Use that same authenticated slot envelope on the initial seal too: a
-	# layer-opening event can already be resolved before the destination layer gets
-	# its first semantic finalization, so the live room legitimately omits that
-	# event-family binding while the immutable baseline still contains it.
 	var stamping_environment := semantic_environment
 	var stamped := EnvironmentBaseSemanticRecordsScript.stamp_interactable_records(trusted_records, stamping_environment, library, producer_context)
 	if not bool(stamped.get("ok", false)): return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(stamped.get("errors", [])), refresh_attempt)
@@ -4215,11 +3791,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 	var valid_prior_identity := refresh_attempt and EnvironmentSemanticInventoryScript.validate(prior_sealed).is_empty() \
 			and str(prior_sealed.get("environment_id", "")) == str(sealed.get("environment_id", "")) \
 			and str(prior_sealed.get("layer_id", "")) == str(sealed.get("layer_id", ""))
-	# An authenticated terminal transition may consume or disable its declared
-	# interactions while flushing the departure fact. Those are consequences of
-	# the already-sealed sequence, not new semantic sources, so retain the prior
-	# immutable inventory. During non-terminal refreshes, require exact source
-	# provenance equality before doing the same.
 	var terminal_refresh := refresh_attempt and _scenario_terminal_semantic_refresh(definition)
 	var refresh_source_match := _scenario_refresh_source_matches_prior(JsonCoerceScript._copy_dict(prior_sealed.get("source_provenance", {})), JsonCoerceScript._copy_dict(sealed.get("source_provenance", {}))) if valid_prior_identity and EnvironmentSemanticInventoryScript.validate(sealed).is_empty() else false
 	var legacy_scratch_source_match := valid_prior_identity and _scenario_scratch_scalper_prior_source_matches(prior_sealed, sealed)
@@ -4253,14 +3824,8 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 	if has_expected_version and (expected_version != next_version or expected_digest != next_digest):
 		return _invalidate_scenario_semantic_proof("scenario semantic inventory version or digest changed; explicit migration is required")
 	if proof_ready:
-		# Identity/origin digest stability deliberately permits current presentation
-		# availability and action descriptors to change. Refresh all authorization
-		# inputs and the projection on a detached copy without replaying reentry.
 		if JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).is_empty():
 			return _invalidate_scenario_semantic_proof("Scenario semantic refresh requires an initialized sequence state.")
-		# ScenarioEngine transactions replace owned top-level values and already use
-		# shallow detached envelopes internally. Keep unrelated game/runtime payloads
-		# read-only instead of cloning them during semantic proof refresh.
 		var refresh_candidate := current_environment.duplicate(false)
 		if str(refresh_candidate.get("scenario_id", "")).strip_edges().is_empty(): refresh_candidate["scenario_id"] = definition_id
 		refresh_candidate["scenario_base_interactions"] = interactions
@@ -4285,9 +3850,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 		var refresh_layout := _resolve_scenario_layout_candidate(refresh_candidate, stamped_records, definition, layout_context)
 		if not bool(refresh_layout.get("ok", false)):
 			return refresh_layout
-		# Reconcile physical inventory on the detached candidate as part of the same
-		# transaction. A capacity/schema failure must not publish a new semantic
-		# snapshot beside the prior phase's manifest or generated slot authority.
 		refresh_candidate["layout"] = EnvironmentInstance.ensure_generated_layout(refresh_candidate)
 		var physical_inventory_errors := EnvironmentInstance.object_manifest_errors(refresh_candidate)
 		physical_inventory_errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(refresh_candidate.get("layout", {})).get("placement_errors", [])))
@@ -4306,9 +3868,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 		_release_completed_engine_trouble_travel_lock(current_environment, refreshed_state, definition)
 		if not definition_id.is_empty(): _scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
 		return _finalized_scenario_layout_result(true, next_digest, refreshed_state, stamped_records, refresh_layout)
-	# Build the proof and perform initialization/reentry against a detached
-	# environment. Readiness, authorization and runtime state become visible
-	# together only after the entire transition succeeds.
 	var candidate := current_environment.duplicate(false)
 	if str(candidate.get("scenario_id", "")).strip_edges().is_empty(): candidate["scenario_id"] = definition_id
 	candidate["scenario_base_interactions"] = interactions
@@ -4327,9 +3886,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 	candidate["scenario_layout_context"] = layout_context.duplicate(true)
 	if JsonCoerceScript._copy_dict(candidate.get("scenario_state", {})).is_empty():
 		candidate["scenario_state"] = ScenarioEngineScript.initial_state(definition)
-	# This atomic finalizer only consumes migration success and activity. Computing
-	# the public informational `changed` bit would serialize the complete scenario
-	# projection before and after migration, even though that evidence is discarded.
 	var scenario_seed := str(candidate.get("id", candidate.get("environment_visit_id", "")))
 	var venue_cycle := str(candidate.get("environment_situation_cycle_id", ""))
 	if venue_cycle.begins_with("venue:v1:"): scenario_seed = "venue_cycle_v1:%s:%s" % [scenario_seed, venue_cycle]
@@ -4341,10 +3897,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 	var initialized_state := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_state", {}))
 	if str(initialized_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED:
 		var initialization_errors := JsonCoerceScript._copy_array(initialized_state.get("errors", []))
-		# A cleaned state without errors is a valid persisted lifecycle result: the
-		# room expired on departure and its authored `expired` reentry policy must be
-		# allowed to receipt the return visit. Cleaned states produced by failed
-		# initialization still carry errors and remain fail-closed here.
 		if not initialization_errors.is_empty():
 			return _scenario_semantic_finalization_failure(initialization_errors, refresh_attempt)
 	var visit_id := str(candidate.get("scenario_sequence_pending_visit_id", candidate.get("environment_visit_id", "")))
@@ -4372,10 +3924,6 @@ func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: 
 	await _reconcile_current_environment_object_manifest_in_steps(true, frame_boundary)
 	return _finalized_scenario_layout_result(false, next_digest, JsonCoerceScript._copy_dict(reentry.get("state", {})), stamped_records, candidate_layout)
 
-
-# Add alongside the existing Environment*Script constants in run_state.gd.
-# const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
-# const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
 
 static func _scratch_scalper_legacy_rejection_errors(environment: Dictionary) -> Array:
 	return JsonCoerceScript._copy_array(environment.get("_scratch_scalper_legacy_rejection_errors", []))
@@ -4414,20 +3962,14 @@ static func _scratch_scalper_retagged_manifest(environment: Dictionary, entries:
 	manifest["revision"] = maxi(1, int(manifest.get("revision", 0)) + 1)
 	manifest["digest"] = EnvironmentObjectManifestScript.digest(manifest)
 	var canonical := EnvironmentObjectManifestScript.reconcile(environment, entries, surface_map, manifest)
-	# This seam can change only the one classified row and envelope hashes. All
-	# scenario rows and all other base rows must remain exact authenticated bytes.
 	if JsonCoerceScript._copy_array(canonical.get("rows", [])) != JsonCoerceScript._copy_array(manifest.get("rows", [])):
 		return {}
 	return canonical
 
 
-# Authenticate the old physical envelope before any generic layout normalizer
-# can replace it. A rejection must remain fail-closed through finalization.
 static func _migrate_legacy_scratch_scalper_manifest(environment: Dictionary) -> Dictionary:
 	if not _scratch_scalper_environment(environment):
 		return {"ok": true, "applied": false, "errors": []}
-	# Match the existing lossless JSON integer boundary without regenerating a
-	# digest, source row, slot, or rectangle before the raw proof is checked.
 	var manifest := EnvironmentObjectManifestScript.normalize_persisted(environment.get("object_manifest", {}))
 	var legacy_row_present := false
 	for row_value in JsonCoerceScript._copy_array(manifest.get("rows", [])):
@@ -4467,9 +4009,6 @@ static func _migrate_legacy_scratch_scalper_manifest(environment: Dictionary) ->
 	return {"ok": true, "applied": true, "errors": []}
 
 
-# Reconstruct historical immutable presence only on an owned proof envelope.
-# The sole acceptance criterion is the original complete inventory reference;
-# the live machine, payout state and causal journal are never changed here.
 func _scenario_reconstruct_legacy_scratch_scalper_inventory(semantic_environment: Dictionary, library: ContentLibrary, interactions: Array, actors: Array, expected_version: int, expected_digest: String) -> Dictionary:
 	if not _scratch_scalper_environment(semantic_environment) or expected_version <= 0 or not JsonCoerceScript._valid_sha256(expected_digest):
 		return {}
@@ -4546,8 +4085,6 @@ func _scenario_scratch_scalper_prior_source_matches(prior_inventory: Dictionary,
 		if str(JsonCoerceScript._copy_dict(row_value).get("presentation_object_id", "")) == "dialogue:scratch_ticket_scalper":
 			return false
 	prior_authority["rows"] = retained_rows
-	# Both containing inventories were fully validated above. Compare all closed
-	# authority fields after removing only the separately authenticated actor.
 	prior_authority.erase("digest")
 	next_authority.erase("digest")
 	prior_source["object_manifest_authority"] = prior_authority
@@ -4575,11 +4112,6 @@ func _scenario_prior_sealed_inventory_for_current_layer(newly_sealed: Dictionary
 	var legacy_scratch_inventory := _scenario_reconstruct_legacy_scratch_scalper_inventory(semantic_environment, library, interactions, actors, expected_version, expected_digest)
 	if not legacy_scratch_inventory.is_empty():
 		return legacy_scratch_inventory
-	# A save-shaped restore may coincide with an authorized delivery/Numbers
-	# producer becoming visible. Rebuild the prior immutable seal by excluding
-	# only those explicitly enumerated unconsumed producers and their paired hit
-	# geometry, then accept it solely when its cryptographic reference is exactly
-	# the persisted version/digest. No derived inventory bytes need to enter saves.
 	var prior_interactions: Array = []
 	var excluded_presentation_ids: Array[String] = []
 	var resolved_event_ids := JsonCoerceScript._copy_array(current_environment.get("resolved_event_ids", []))
@@ -4594,11 +4126,6 @@ func _scenario_prior_sealed_inventory_for_current_layer(newly_sealed: Dictionary
 		else:
 			prior_interactions.append(record)
 	var prior_environment := semantic_environment.duplicate(false)
-	# World-map progression can append trusted routes after the room's immutable
-	# scenario seal was created. Saves omit the large inventory body, but the
-	# durable sequence semantic state retains the exact sealed target identities.
-	# Reconstruct only that prior world-route union; the resulting inventory still
-	# has to match the persisted digest exactly before it is accepted.
 	var prior_semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
 	var prior_target_inventory := JsonCoerceScript._copy_dict(prior_semantic.get("target_inventory", {}))
 	var prior_world_routes: Array[String] = []
@@ -4637,27 +4164,17 @@ func _scenario_refresh_source_matches_prior(prior_source: Dictionary, next_sourc
 	var unconsumed_dynamic_presentation_ids: Array[String] = []
 	for record_value in JsonCoerceScript._copy_array(next_source.get("base_interaction_authority", [])):
 		var record := JsonCoerceScript._copy_dict(record_value)
-		# These records are accepted only after their closed producer has passed
-		# EnvironmentBaseSemanticRecords validation. A newly appearing record is
-		# unrelated runtime UI, so it cannot rewrite an existing scenario seal.
 		if SCENARIO_UNCONSUMED_DYNAMIC_INTERACTION_SOURCES.has(str(record.get("source_field", ""))) \
 				and not prior_authority.has(record):
 			unconsumed_dynamic_presentation_ids.append(str(record.get("presentation_object_id", "")))
 			continue
 		next_authority.append(record)
 	comparable_next["base_interaction_authority"] = next_authority
-	# The validated producer adds its hit rectangle at the same time as its
-	# interaction record. Excluding only the record left that paired geometry in
-	# source provenance, so a legitimate delivery handoff on a revisited layer
-	# looked like an attempt to rewrite the immutable room seal.
 	var comparable_rects := JsonCoerceScript._copy_dict(comparable_next.get("layout_object_rects", {}))
 	for presentation_id in unconsumed_dynamic_presentation_ids:
 		if not presentation_id.is_empty():
 			comparable_rects.erase(presentation_id)
 	comparable_next["layout_object_rects"] = comparable_rects
-	# Discovery can append catalog-validated world routes after the room seal.
-	# The prior-seal reconstruction above proves the exact original route union;
-	# ignore only additive live routes here, never a missing or rewritten member.
 	if prior_source.has("route_ids") or comparable_next.has("route_ids"):
 		var prior_route_ids := JsonCoerceScript._copy_array(prior_source.get("route_ids", []))
 		var next_route_ids := JsonCoerceScript._copy_array(comparable_next.get("route_ids", []))
@@ -4668,13 +4185,6 @@ func _scenario_refresh_source_matches_prior(prior_source: Dictionary, next_sourc
 				break
 		if additive_routes_only:
 			comparable_next["route_ids"] = prior_route_ids
-	# An old complete inventory has already passed its exact SHA-256 and room/
-	# layer binding above. Native and Web slot normalization can differ at the
-	# final double digit (division versus reciprocal multiplication). Compare
-	# only that representation at a fixed integer precision, then keep the old
-	# inventory and digest unchanged. This is 1000x finer than the existing
-	# 1e-9 interaction seal precision; no source identity or other authority is
-	# normalized, and material geometry changes still fail closed.
 	if _scenario_source_layout_geometry_matches(prior_source.get("layout_object_rects"), comparable_next.get("layout_object_rects")):
 		comparable_next["layout_object_rects"] = JsonCoerceScript._copy_dict(prior_source.get("layout_object_rects", {}))
 	return JSON.stringify(prior_source) == JSON.stringify(comparable_next)
@@ -4722,10 +4232,6 @@ func _persisted_scenario_inventory_matches_environment(environment: Dictionary) 
 
 
 func _scenario_canonical_base_interaction_geometry(records: Array) -> Array:
-	# Rect2-generated normalized coordinates and JSON-restored scalar coordinates
-	# can differ below a billionth of a pixel after board-size multiplication.
-	# Geometry remains validated at full precision before this point; snap only the
-	# sealed authority copy so equal room layouts have one persistent digest.
 	var result := records.duplicate(true)
 	for record_value in result:
 		if typeof(record_value) != TYPE_DICTIONARY: continue
@@ -4742,15 +4248,9 @@ func _scenario_canonical_base_interaction_geometry(records: Array) -> Array:
 
 func _resolve_scenario_layout_candidate(candidate: Dictionary, stamped_records: Array, definition: Dictionary, layout_context: Dictionary) -> Dictionary:
 	var projection := ScenarioEngineScript.sequence_projection(candidate, definition)
-	# A room scenario and a mounted Crew sequence occupy one authored environment
-	# plane. Compose both owner-scoped projections before layout sealing; otherwise
-	# the room scenario silently displaced a live delivery handoff even though the
-	# delivery owner still held the public channel.
 	projection = CrewWorldSequenceAdapterScript.composed_projection(candidate, _world_sequence_definition_cache, projection)
 	if not bool(projection.get("ok", true)):
 		return {"ok": false, "errors": JsonCoerceScript._copy_array(projection.get("errors", ["Room and Crew sequence projection composition failed closed."]))}
-	# ScenarioLayoutResolver deep-owns every nested value it consumes and never
-	# mutates the environment argument. Only the private context field differs.
 	var layout_environment := candidate.duplicate(false)
 	if not layout_context.is_empty():
 		layout_environment["_scenario_layout_context"] = layout_context.duplicate(true)
@@ -4769,9 +4269,6 @@ func _resolve_scenario_layout_candidate(candidate: Dictionary, stamped_records: 
 	if not bool(renderer_snapshot.get("ok", false)):
 		return {"ok": false, "errors": JsonCoerceScript._copy_array(renderer_snapshot.get("errors", ["Scenario sealed renderer snapshot failed closed."])), "layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))}
 	candidate["scenario_render_snapshot"] = renderer_snapshot.duplicate(true)
-	# This host boundary performed the same validated layout compilation as
-	# Engine's causal commit. Record its exact resolver inputs too; otherwise the
-	# first empty action flush discards this valid cold/restored compilation.
 	candidate[ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY] = ScenarioEngineScript._sequence_layout_input_digest(candidate, projection)
 	return layout_result
 
@@ -4791,9 +4288,6 @@ func _resolve_world_sequence_composed_layout(stamped_records: Array, layout_cont
 	current_environment["scenario_layout_audit"] = JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))
 	current_environment["scenario_layout_authority_digest"] = str(layout_result.get("layout_authority_digest", ""))
 	current_environment["scenario_render_snapshot"] = renderer_snapshot.duplicate(true)
-	# Replacing a composed projection can return a formerly scenario-owned
-	# catalog object to the base plane. Its manifest and bindings must change
-	# together, including bindings removed by the previous publication.
 	reconcile_current_environment_object_manifest(true)
 	var publication := publish_room_presentation()
 	if not bool(publication.get("ok", false)):
@@ -4830,10 +4324,6 @@ func _finalized_scenario_layout_result(replayed: bool, digest: String, state: Di
 		result["ok"] = false
 		result["errors"] = JsonCoerceScript._copy_array(world_activation.get("errors", []))
 	elif not JsonCoerceScript._copy_array(world_activation.get("mounted", [])).is_empty() or not JsonCoerceScript._copy_array(world_activation.get("cleaned", [])).is_empty():
-		# The primary scenario was just finalized above. Owner cleanup requests a
-		# trusted rebuild, which intentionally blocks ordinary projection readers.
-		# Compose its authenticated engine projection explicitly until the new room
-		# seal succeeds, so retiring a handoff cannot suppress the room's scenario.
 		var primary_projection := ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly())
 		var composed := _resolve_world_sequence_composed_layout(records, JsonCoerceScript._copy_dict(current_environment.get("scenario_layout_context", {})), primary_projection)
 		if not bool(composed.get("ok", false)):
@@ -4865,10 +4355,6 @@ func _scenario_declared_base_records(records: Array, definition: Dictionary, col
 	return result
 
 
-# A resolved base event legitimately leaves the live UI after it drives a
-# terminal sequence branch. Retain its already sealed producer identity as a
-# disabled semantic record so aftermath reconstruction keeps the immutable
-# inventory proof without resurrecting the interaction in the live record set.
 func _scenario_terminal_semantic_interactions(live_records: Array, definition: Dictionary) -> Array:
 	var state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
 	if not _scenario_terminal_semantic_refresh(definition):
@@ -4911,10 +4397,6 @@ func _scenario_terminal_semantic_interactions(live_records: Array, definition: D
 		record["scenario_sequence_actions"] = []
 		result.append(record)
 		present[identity] = true
-	# Render-time proof data is intentionally absent after save/load. Rebuild a
-	# resolved base-event tombstone from its durable producer and exact final
-	# layout so terminal reentry recreates the same immutable identity seal
-	# without persisting hidden semantic inventory state.
 	var layout_rects := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_base_layout_object_rects", JsonCoerceScript._copy_dict(current_environment.get("layout", {})).get("object_rects", {})))
 	var board := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
 	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
@@ -5031,9 +4513,6 @@ func _scenario_base_producer_context() -> Dictionary:
 	venue_ids.sort()
 	var handoff := delivery_arrival_interaction()
 	var handoff_node_id := str(handoff.get("node_id", "")).strip_edges()
-	# An owner-scoped world sequence supplies `crew::package_handoff` itself.
-	# Excluding the legacy producer here prevents a second direct-contact record
-	# from entering the semantic inventory for the same physical handoff.
 	if not handoff_node_id.is_empty() \
 			and not delivery_world_sequence_owner_for_presentation(handoff_node_id).is_empty():
 		handoff_node_id = ""
@@ -5045,16 +4524,8 @@ func _scenario_base_producer_context() -> Dictionary:
 
 
 func _invalidate_scenario_semantic_proof(message: String) -> Dictionary:
-	# The sealed producer context is durable authority, not part of the derived
-	# semantic proof. Retain it when a presentation/layout refresh fails so the
-	# next trusted rebuild can authenticate the same immutable baseline. Erasing it
-	# here left otherwise-valid rooms permanently unable to cross a game-action
-	# boundary after one transient refresh failure.
 	for key in ["scenario_semantic_ready", "scenario_semantic_inventory", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_semantic_action_digest", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot"]:
 		current_environment.erase(key)
-	# Proof invalidation is not a causal gameplay boundary. Preserve the durable
-	# journal exactly and block live ingress; cleanup may only be written by the
-	# runtime through an authenticated command/fact/expiry receipt.
 	current_environment["scenario_sequence_lifecycle_errors"] = [message]
 	current_environment["scenario_sequence_projection"] = {}
 	reconcile_current_environment_object_manifest()
@@ -5064,9 +4535,6 @@ func _invalidate_scenario_semantic_proof(message: String) -> Dictionary:
 func _scenario_semantic_finalization_failure(errors: Array, invalidate_if_ready: bool) -> Dictionary:
 	var failure_errors := errors.duplicate(true)
 	if failure_errors.is_empty(): failure_errors = ["Scenario semantic finalization failed closed."]
-	# A malformed trusted refresh means the live proof can no longer establish a
-	# unique authority record. Invalidate only ephemeral proof state while the
-	# durable causal journal remains byte-for-byte unchanged.
 	if invalidate_if_ready:
 		_invalidate_scenario_semantic_proof(str(failure_errors[0]))
 	return {"ok": false, "errors": failure_errors}
@@ -5115,8 +4583,6 @@ func scenario_sequence_present() -> bool:
 func _scenario_sequence_uses_expiry_boundary(boundary: String) -> bool:
 	if not scenario_sequence_present(): return false
 	var definition := _scenario_sequence_definition_readonly()
-	# Keep the authored action expiry for replay of older save journals.
-	# Live timed situations retire through the venue clock.
 	if boundary == "town_action" and ScenarioVenueCycle.window_minutes(definition) > 0:
 		return false
 	var sequence := ScenarioSequenceSchemaScript.sequence(definition)
@@ -5287,10 +4753,6 @@ func scenario_sequence_command(command_id: String, idempotency_key: String, payl
 			replay_record = record
 		if replay_record.is_empty():
 			return {"ok": false, "errors": ["scenario command replay receipt is missing or malformed"]}
-	# The ingress receipt above proves this prepared projection belongs to the
-	# finalized environment; ScenarioEngine authenticates the exact state digest
-	# before mutation. Re-projecting the complete semantic state merely to read
-	# its phase repeated the same normalization on every click.
 	var expected_phase := str(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_projection", {})).get("phase_id", ""))
 	if not replay_record.is_empty():
 		var stored_envelope := JsonCoerceScript._copy_dict(replay_record.get("envelope", {}))
@@ -5317,9 +4779,6 @@ func scenario_sequence_command(command_id: String, idempotency_key: String, payl
 		var cached_result := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(sequence_state.get("command_results", {})).get(idempotency_key, {}))
 		if not ScenarioSequenceRuntimeScript._valid_cached_command_result(cached_result, idempotency_key, authored_command):
 			return {"ok": false, "errors": ["scenario command replay result is missing, malformed, or conflicts with its exact command"]}
-		# An authenticated exact replay is a read. In particular, do not enter
-		# ensure_sequence_state(), whose trusted causal rebuild deliberately omits
-		# one-shot presentation effects and would consume a still-pending transition.
 		cached_result["replayed"] = true
 		cached_result["state"] = sequence_state.duplicate(true)
 		cached_result["cost"] = 0
@@ -5334,13 +4793,7 @@ func scenario_sequence_command(command_id: String, idempotency_key: String, payl
 			"replayed": true,
 		}
 		return cached_result
-	# ScenarioEngine replaces only independently allocated top-level fields and
-	# commits atomically. Keep a shallow transaction envelope so command latency
-	# does not scale with every immutable room/content record.
 	var candidate_environment := current_environment.duplicate(false)
-	# This map is an internal presentation-to-state boundary: FoundationMain
-	# derives it synchronously from the current composed interaction model. The
-	# default is empty/fail-closed, and extension handlers cannot rewrite it.
 	var result := ScenarioEngineScript.sequence_command(candidate_environment, definition, authored_command, {
 		"available_funds": bankroll,
 		"host_interaction_availability": host_interaction_availability.duplicate(true),
@@ -5348,9 +4801,6 @@ func scenario_sequence_command(command_id: String, idempotency_key: String, payl
 	if not bool(result.get("ok", false)):
 		var quarantine_state := _scenario_node_binding_quarantine_state(candidate_environment, definition)
 		if not quarantine_state.is_empty():
-			# Persist only the independently reproduced quarantine journal. Command
-			# payload, presentation, funds, and every other host field remain the
-			# exact pre-ingress values.
 			current_environment["scenario_sequence_state"] = quarantine_state
 			result["state"] = quarantine_state.duplicate(true)
 		return result
@@ -5433,9 +4883,6 @@ func scenario_drain_event_requests() -> Dictionary:
 	return result
 
 
-# Migrates every persisted environment graph without changing scenario identity
-# or touching snapshots that do not have a sequence overlay. SaveService restores
-# through from_dict(), so this is the single migration seam for old slots.
 func migrate_legacy_scenario_sequences() -> Dictionary:
 	return _migrate_legacy_scenario_sequences_steps.call()
 
@@ -5502,9 +4949,6 @@ func _migrate_legacy_scenario_sequences_steps(frame_boundary: Signal = Signal())
 func _migrate_scenario_environment_graph(environment: Dictionary, path: String, report: Dictionary, fallback_archetype_id: String = "") -> Dictionary:
 	if environment.is_empty():
 		return {"changed": false, "environment": environment}
-	# Migration replaces scenario fields on the working room and layer shells.
-	# The engine compares those fields. Clone the full graph only when a change
-	# is installed so reporting cannot serialize unrelated cabinet state.
 	var candidate := environment.duplicate(false)
 	var graph_archetype_id := str(candidate.get("archetype_id", "")).strip_edges()
 	if graph_archetype_id.is_empty():
@@ -5556,9 +5000,7 @@ func _migrate_scenario_snapshot_in_place(environment: Dictionary, path: String, 
 		or JSON.stringify(original_state) != JSON.stringify(environment.get("scenario_state", {}))))
 
 
-# Old saves predate the durable suppression marker, so every independently
-# persisted snapshot must re-derive it from the restored challenge before the
-# content catalog is allowed to resolve a newly installed sequence overlay.
+# Older saves lack the suppression marker.
 func _scenario_sequence_migration_definition(environment: Dictionary, fallback_archetype_id: String = "") -> Dictionary:
 	var scenario_state := ScenarioEngineScript.normalize_state(environment.get("scenario_state", {}))
 	var scenario_id := str(scenario_state.get("id", environment.get("scenario_id", ""))).strip_edges()
@@ -5585,10 +5027,6 @@ func scenario_enqueue_fact(fact_type: String, producer: String, payload: Diction
 	var definition := _scenario_sequence_definition_readonly()
 	if not ScenarioSequenceSchemaScript.is_sequence(definition):
 		return {"ok": false, "inactive": true, "errors": []}
-	# Public game/town/heat publishers broadcast at shared action boundaries. A
-	# room sequence owns only its authored subscriptions; retaining every unrelated
-	# broadcast exhausts the finite causal journal and can eventually reject normal
-	# play in a long-lived room without adding any replayable scenario cause.
 	if not _scenario_observes_fact_type(fact_type):
 		return {"ok": true, "inactive": false, "ignored": true, "errors": []}
 	if not _scenario_semantic_ready():
@@ -5659,10 +5097,6 @@ func scenario_flush_facts(boundary_serial: int = -1) -> Dictionary:
 		if not repeated.is_empty(): return repeated
 	var candidate := current_environment.duplicate(false)
 	var prepared := ScenarioEngineScript.prepare_sequence_fact_flush(candidate, definition, target)
-	# No public cache flag authorizes this shortcut. Causal authentication and
-	# Runtime's rejection/order checks have already run. The owned publication
-	# binds the complete live room (including aliased mutations) to its accepted
-	# physical proof; Engine separately proves its sealed compilation unchanged.
 	if _room_presentation_publication != null \
 			and bool(prepared.get("unchanged_state", false)) \
 			and _room_presentation_publication.matches_environment(current_environment):
@@ -5704,9 +5138,6 @@ func scenario_publish_event_result(result: Dictionary) -> void:
 	if resolution_id.is_empty():
 		resolution_id = _scenario_pending_resolution_for_event(event_id)
 	var choice_id := str(result.get("choice_id", result.get("action_id", ""))).strip_edges()
-	# event_bridge resolution ids are catalog-proven event choice ids. Hosts that
-	# report the authenticated pending resolution need not redundantly echo it as
-	# action_id/choice_id.
 	if choice_id.is_empty() and not resolution_id.is_empty():
 		choice_id = resolution_id
 	var payload := {
@@ -5716,10 +5147,6 @@ func scenario_publish_event_result(result: Dictionary) -> void:
 		"resolved": resolved,
 		"ok": bool(result.get("ok", false)),
 	}
-	# Public event results are broadcast by EventModule. Only route a result into
-	# this room sequence when an authored event-result subscription observes that
-	# event id (or intentionally declares a broad legacy observer). Direct runtime
-	# ingress remains fail-closed for mismatched/correlation-forged facts.
 	if not _scenario_observes_event_result(event_id):
 		return
 	scenario_enqueue_fact("event_result", "event", payload)
@@ -5897,8 +5324,6 @@ func environment_layer_access_status(target_layer_id: String) -> Dictionary:
 		return {"available": false, "hidden": true, "reason": "There is no door that way."}
 	var discovery := JsonCoerceScript._copy_dict(current_environment.get("layer_discovery", {}))
 	var already_discovered := bool(discovery.get(target_id, false))
-	# Discovery remembers a door, not a credential. Restricted private rooms
-	# recheck their access paths at the authoritative transition boundary.
 	if already_discovered and not bool(transition.get("requires_current_access", false)) or not bool(transition.get("requires_discovered", false)) and JsonCoerceScript._copy_array(transition.get("access_paths", [])).is_empty():
 		return {"available": true, "hidden": false, "access_method": "discovered" if already_discovered else "open", "discover_on_enter": false}
 	for path_value in JsonCoerceScript._copy_array(transition.get("access_paths", [])):
@@ -5999,9 +5424,7 @@ func install_environment_layer_state(layer_id: String, layer_state: Dictionary, 
 		ScenarioEngineScript.reconcile_environment(target, scenario_state)
 	current_environment = _normalize_environment(target)
 	if not scenario_state.is_empty() and not ScenarioEngineScript.state_targets_environment(scenario_state, current_environment):
-		# Old saves may contain a projection generated before layer scoping was
-		# enforced. Preserve the venue cursor, but restore the target floor's base
-		# arrays and discard those stale room-only visuals and semantic receipts.
+		# Refresh room projections from older saves.
 		ScenarioEngineScript.deactivate_environment_sequence_projection(current_environment)
 	else:
 		ScenarioEngineScript.migrate_environment_sequence(
@@ -6010,9 +5433,6 @@ func install_environment_layer_state(layer_id: String, layer_state: Dictionary, 
 			"%d:layer:%s:%s" % [seed_value, str(current_environment.get("world_node_id", current_environment.get("archetype_id", ""))), target_id]
 		)
 		if ScenarioSequenceSchemaScript.is_sequence(_scenario_sequence_definition_readonly()):
-			# A freshly generated interior layer may inherit no visit id from an old
-			# parent-room snapshot. Finalization gives the pending id precedence, so
-			# never publish an empty one that would make the side-door entry fail.
 			_ensure_scenario_host_public_context()
 			current_environment["scenario_sequence_pending_visit_id"] = str(current_environment.get("environment_visit_id", ""))
 	CharacterChainModelScript.apply_to_environment(self, current_environment, library)
@@ -6065,9 +5485,6 @@ func _store_grand_casino_room_environment_reconciled(environment: Dictionary) ->
 	var archetype_id := str(environment.get("archetype_id", GRAND_CASINO_ARCHETYPE_ID)).strip_edges()
 	if not GRAND_CASINO_ARCHETYPE_IDS.has(archetype_id):
 		return
-	# The active room is already an owned, normalized runtime dictionary. Keep
-	# that reference so game-state mutations remain live without a second deep
-	# copy on every environment refresh; room restoration still returns a copy.
 	grand_casino_room_states[archetype_id] = environment
 
 
@@ -6076,9 +5493,6 @@ func grand_casino_room_environment(archetype_id: String) -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_room_environment(archetype_id)
 
 
-# Internal runtime view for schedulers that only inspect or deliberately update
-# the stored room. Player-facing restoration continues to use the owned copy
-# above, while this avoids deep-copying every cabinet on every foreground frame.
 func peek_grand_casino_room_environment(archetype_id: String) -> Dictionary:
 	var room: Variant = grand_casino_room_states.get(archetype_id.strip_edges(), {})
 	return room as Dictionary if typeof(room) == TYPE_DICTIONARY else {}
@@ -6099,12 +5513,6 @@ func enter_world_node_in_steps(node_id: String, environment_data: Dictionary, fr
 	_check_police_sweep_boundary()
 
 
-# Tier-2 casino routes are intentionally hidden at spawn. Open their spawn gates
-# once the player has either found the Underground or visited two distinct
-# Tier-1 casinos. Because this reconciliation runs after arrival discovery (and
-# during legacy save repair), immediately replay bounded discovery from every
-# qualifying visited venue when the gates change. Otherwise the milestone can
-# be earned without exposing a connected Tier-2 route until an unrelated trip.
 func _reconcile_tier_two_casino_spawn_eligibility() -> void:
 	if world_map.is_empty():
 		return
@@ -6141,8 +5549,6 @@ func _reconcile_tier_two_casino_spawn_eligibility() -> void:
 	var qualifying_visited_ids := visited_tier_one_casino_ids.duplicate()
 	if underground_visited and not qualifying_visited_ids.has(TIER_TWO_UNDERGROUND_SOURCE_ID):
 		qualifying_visited_ids.append(TIER_TWO_UNDERGROUND_SOURCE_ID)
-	# Run even when the gates were already open: affected older saves can contain
-	# spawn-open but still hidden Tier-2 nodes from the pre-discovery ordering bug.
 	world_map = WorldMap.discover_spawn_open_neighbors(world_map, qualifying_visited_ids, tier_two_casino_ids)
 	narrative_flags[TIER_TWO_LOCATION_SPAWN_FLAG] = true
 	narrative_flags[TIER_TWO_LOCATION_SPAWN_REASON_FLAG] = "underground_visit" if underground_visited else "two_tier_one_casinos"
@@ -6153,8 +5559,6 @@ func environment_travel_count() -> int:
 	return maxi(0, environment_history_archive_count) + environment_history.size()
 
 
-# Receipt dismissal is presentation-only and must never replay travel. Matching
-# identity prevents a stale Continue button from acknowledging a newer journey.
 func acknowledge_travel_journey_receipt(journey_id: String) -> bool:
 	if travel_journey_receipt.is_empty() or journey_id.is_empty() \
 			or typeof(travel_journey_receipt.get("journey_id")) != TYPE_STRING \
@@ -6172,7 +5576,6 @@ func story_log_entry_count() -> int:
 	return maxi(0, story_log_archive_count) + story_log.size()
 
 
-# Changes bankroll and refreshes economy state.
 func change_bankroll(delta: int, defer_bankroll_zero: bool = false) -> void:
 	_begin_money_change_batch()
 	bankroll += delta
@@ -6223,9 +5626,6 @@ func wager_capacity_for_game(game_id: String, environment: Dictionary = {}) -> i
 
 
 func preview_grand_casino_wager_funding(game_id: String, wager_amount: int, environment: Dictionary = {}) -> Dictionary:
-	# Pure funding lease preview used by the Blackjack transaction authority.
-	# In particular, cash does not equal one chip when the venue exchange rate is
-	# greater than one, so wager_capacity_for_game() is not a sufficient check.
 	var amount := maxi(0, wager_amount)
 	if amount <= 0:
 		return {"ok": true, "wager": amount, "existing_chips_used": 0, "chips_bought": 0, "cash_used": 0}
@@ -6312,7 +5712,6 @@ func has_working_craps_wagers() -> bool:
 		return false
 	var current_room_id := str(current_environment.get("archetype_id", current_environment.get("id", "")))
 	for room_id in grand_casino_room_states:
-		# The live environment owns its current bets; its cached entry can be older.
 		if str(room_id) == current_room_id:
 			continue
 		var room_value: Variant = grand_casino_room_states.get(room_id)
@@ -6351,8 +5750,6 @@ func cash_out_grand_casino_chips(chip_amount: int = -1, cash_rate: int = 1) -> D
 	return _settle_grand_casino_chip_cashout(chip_amount, cash_rate)
 
 
-# Shared settlement after the caller establishes Cage access or the completed
-# clean-duel entitlement. The finale does not move the player to another room.
 func _settle_grand_casino_chip_cashout(chip_amount: int, cash_rate: int) -> Dictionary:
 	var amount := grand_casino_chips if chip_amount < 0 else chip_amount
 	var rate := maxi(1, cash_rate)
@@ -6599,16 +5996,9 @@ func consume_blackjack_authority_result_receipt(result: Dictionary, trusted_resu
 		return false
 	var receipt: Dictionary = result.get("blackjack_host_apply_receipt", {})
 	var game_states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	# Receipt validation used to serialize and hash the same dense Slot result once
-	# per cabinet. Six active machines therefore made one foreground spin pay six
-	# identical hashes. Verify the result once, then retain the exact per-table
-	# binding and pending-receipt checks below.
 	var verified_result_fingerprint := trusted_result_fingerprint
 	if verified_result_fingerprint.is_empty():
 		verified_result_fingerprint = BlackjackActionAuthorityScript.result_fingerprint(result)
-	# A room can contain several fixtures backed by one game module. Locate the
-	# exact pending receipt among that game's state keys instead of always reading
-	# the default table, and require a unique cryptographic match before mutation.
 	var matching_state_keys: Array = []
 	for state_key_value in game_states.keys():
 		var state_key := str(state_key_value)
@@ -6624,8 +6014,6 @@ func consume_blackjack_authority_result_receipt(result: Dictionary, trusted_resu
 			matching_state_keys.append(state_key)
 	if matching_state_keys.size() != 1:
 		return false
-	# Consume before applying any deltas. Foundation applies only to a detached
-	# candidate, so a later failure discards both this consumption and all effects.
 	var matched_state_key := str(matching_state_keys[0])
 	var table: Dictionary = game_states.get(matched_state_key, {})
 	table.erase("_blackjack_pending_apply_receipt")
@@ -6634,10 +6022,6 @@ func consume_blackjack_authority_result_receipt(result: Dictionary, trusted_resu
 	return true
 
 
-# Reports whether this room contains any blackjack table where the player is
-# actively counting and has recorded at least one count answer on the current
-# shoe. A numeric zero is a valid recorded count; provenance, not magnitude,
-# distinguishes it from an unstarted or stale count.
 func active_player_count_status() -> Dictionary:
 	var status := {
 		"active": false,
@@ -6679,9 +6063,6 @@ func active_player_count_status() -> Dictionary:
 
 
 func blackjack_authority_checkpoint_fingerprint() -> String:
-	# The durable authority ledger is reconciled against the canonical balances
-	# and RNG cursor on restore. Neither caller-authored UI nor ledger content is
-	# allowed to supply these values.
 	return GameRitualRuntimeScript.canonical_fingerprint({
 		"bankroll": bankroll,
 		"grand_casino_chips": grand_casino_chips,
@@ -6715,9 +6096,6 @@ func _rebind_blackjack_checkpoint_after_external_event(previous_checkpoint: Stri
 		if str(key) != "blackjack" and not str(key).begins_with("blackjack:"): continue
 		if typeof(states[key]) != TYPE_DICTIONARY: continue
 		var table: Dictionary = states[key]
-		# This live event owns the balance/RNG transition. Rebase only a ledger
-		# that validated against its actual pre-event checkpoint; never bless an
-		# already mismatched save, forged journal, or another fixture binding.
 		var ledger := BlackjackActionAuthorityScript.validate_persisted_ledger(table.get(BlackjackActionAuthorityScript.LEDGER_KEY), action_authority_table_binding(str(key), current_environment), previous_checkpoint)
 		if ledger.is_empty(): continue
 		ledger["checkpoint_fingerprint"] = checkpoint
@@ -6728,8 +6106,6 @@ func _rebind_blackjack_checkpoint_after_external_event(previous_checkpoint: Stri
 
 
 func _reconcile_blackjack_authority_restore() -> void:
-	# A not-yet-started room is represented by an empty dictionary. Preserve that
-	# byte-exact save state instead of materializing a synthetic game_states key.
 	if current_environment.is_empty():
 		return
 	var game_states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
@@ -6769,9 +6145,6 @@ func restored_surface_clock_msec() -> int:
 			blackjack_authority_checkpoint_fingerprint()
 		)
 		if not ledger.is_empty():
-			# A legacy save cannot recover time never recorded after its last action.
-			# Preserve that known boundary; a new checkpoint additionally records idle
-			# elapsed time. Neither can rewind a later accepted session timestamp.
 			checkpoint = maxi(checkpoint, int((ledger.get("session", {}) as Dictionary).get("surface_time_msec", -1)))
 	return checkpoint
 
@@ -6819,7 +6192,6 @@ static func meta_collection_enabled_for_state(config: Dictionary, status: String
 	var modifiers := JsonCoerceScript._copy_dict(config.get("modifiers", {}))
 	if bool(modifiers.get("meta_collection_enabled", false)):
 		return true
-	# Night Bus starts skip the Home loadout and join the collection at cashout.
 	return is_night_bus_victory(status, flags)
 
 
@@ -6907,7 +6279,6 @@ func record_bar_bottle_drops(count: int) -> int:
 	return applied
 
 
-# Changes suspicion and records a behavior cue.
 func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior", revealed_meter: bool = false, context: Dictionary = {}, defer_bankroll_zero: bool = false) -> int:
 	var location_id := _suspicion_location_id_from_context(context)
 	var current_location_id := current_suspicion_location_id()
@@ -7043,17 +6414,14 @@ func _consume_grand_casino_linda_look_away(adjusted_amount: int, context: Dictio
 	return true
 
 
-# Returns current suspicion as a bounded behavior pressure value.
 func suspicion_level() -> int:
 	return clampi(int(suspicion.get("level", 0)), 0, TUTORIAL_HEAT_CEILING if is_tutorial_run() else 100)
 
 
-# Returns the local heat key for a generated or explicit environment id.
 func suspicion_location_id_for_environment_id(environment_id: String) -> String:
 	return _suspicion_location_id_from_context({"environment_id": environment_id})
 
 
-# Returns remembered heat for a specific environment without changing focus.
 func suspicion_level_for_environment_id(environment_id: String) -> int:
 	var location_id := suspicion_location_id_for_environment_id(environment_id)
 	if location_id.is_empty():
@@ -7066,7 +6434,6 @@ func suspicion_level_for_environment_id(environment_id: String) -> int:
 	return 0
 
 
-# Names the room's security posture without making the raw meter the primary UI.
 func security_pressure_label() -> String:
 	var level := suspicion_level()
 	if level >= 85:
@@ -7084,7 +6451,6 @@ func security_pressure_label() -> String:
 	return "quiet"
 
 
-# Explains the current security posture in player-facing consequence language.
 func security_pressure_summary() -> String:
 	var label := security_pressure_label()
 	if label == "quiet":
@@ -7096,7 +6462,6 @@ func security_pressure_summary() -> String:
 	return "%s; risky moves draw more heat." % label.capitalize()
 
 
-# Raises both the temporary drunk meter and long-term alcohol need.
 func drink_alcohol(amount: int) -> void:
 	amount = maxi(0, amount)
 	if amount <= 0:
@@ -7105,7 +6470,6 @@ func drink_alcohol(amount: int) -> void:
 	change_alcoholic(amount)
 
 
-# Changes the temporary drunk meter.
 func change_drunk(delta: int) -> void:
 	if delta == 0:
 		return
@@ -7138,16 +6502,12 @@ func change_pending_drunk_absorption(delta: int) -> void:
 	pending_drunk_absorption = next_queue
 
 
-# Explicit recovery can lower both meters even while more alcohol is pending.
-# Natural Drunk decay retains its separate absorption guard in change_drunk.
 func recover_alcohol(drunk_amount: int, pending_amount: int) -> void:
 	change_pending_drunk_absorption(-maxi(0, pending_amount))
 	if drunk_amount > 0:
 		_set_drunk_level(drunk_level - drunk_amount)
 
 
-# Authored recovery is an exact bounded reduction, independent of intoxication's
-# risk multiplier. Keep local Heat, timeline and scenario consequences canonical.
 func recover_heat(amount: int, source: String = "recovery") -> Dictionary:
 	var previous := suspicion_level()
 	_decrease_current_suspicion(maxi(0, amount), false)
@@ -7165,7 +6525,6 @@ func drunk_distortion_suppressed() -> bool:
 	return drunk_distortion_suppression_turns > 0
 
 
-# Applies delayed drink absorption in small chunks after the immediate first sip.
 func update_drunk_absorption(now_msec: int = -1) -> Dictionary:
 	if pending_drunk_absorption.is_empty():
 		return {
@@ -7206,12 +6565,10 @@ func update_drunk_absorption(now_msec: int = -1) -> Dictionary:
 	}
 
 
-# Returns whether any drink effect is still ramping into the drunk meter.
 func has_pending_drunk_absorption() -> bool:
 	return pending_drunk_absorption_amount() > 0
 
 
-# Returns the remaining drunk-meter value queued from drinks.
 func pending_drunk_absorption_amount() -> int:
 	var total := 0
 	for entry_value in pending_drunk_absorption:
@@ -7250,9 +6607,6 @@ func _queue_drunk_absorption(amount: int) -> void:
 	})
 
 
-# Applies every live Drunk change through one threshold seam. Save restoration
-# assigns the persisted value directly, so loading above the threshold never
-# fabricates a new tutorial warning.
 func _set_drunk_level(next_level: int) -> void:
 	var previous_level := drunk_level
 	drunk_level = clampi(next_level, 0, ALCOHOL_MAX)
@@ -7301,14 +6655,12 @@ func consume_tutorial_drunk_coffee_intervention() -> Dictionary:
 	return {}
 
 
-# Changes the persistent alcohol need meter.
 func change_alcoholic(delta: int) -> void:
 	if delta == 0:
 		return
 	alcoholic_level = clampi(alcoholic_level + delta, 0, ALCOHOL_MAX)
 
 
-# Changes baseline luck before drunk/dependency modifiers are applied.
 func change_baseline_luck(delta: int) -> void:
 	if delta == 0:
 		return
@@ -7338,7 +6690,6 @@ func _carried_collection_baseline_luck() -> int:
 	return total
 
 
-# Returns the total luck modifier currently affecting game odds and small payouts.
 func effective_luck() -> int:
 	var gap := maxi(0, alcoholic_level - drunk_level)
 	return clampi(
@@ -7355,12 +6706,10 @@ func _scratch_temporary_luck_bonus() -> int:
 	return bonus if bonus != 0 and current_turn < expires_turn else 0
 
 
-# Returns the chance modifier games should apply to outcome rolls.
 func luck_win_chance_bonus() -> int:
 	return effective_luck()
 
 
-# Returns how quickly timing windows and surface motion should move while drunk.
 func drunk_time_scale() -> float:
 	var normalized := clampf(float(drunk_level) / float(ALCOHOL_MAX), 0.0, 1.0)
 	var scale := 1.0 - (1.0 - DRUNK_TIME_SCALE_MIN) * pow(normalized, DRUNK_TIME_SCALE_EXPONENT)
@@ -7371,7 +6720,6 @@ func drunk_time_scale_percent() -> int:
 	return clampi(int(round(drunk_time_scale() * 100.0)), int(round(DRUNK_TIME_SCALE_MIN * 100.0)), 100)
 
 
-# Returns a small payout adjustment from luck without letting luck dominate stakes.
 func luck_payout_bonus(stake: int, won: bool = true) -> int:
 	if not won or stake <= 0:
 		return 0
@@ -7381,7 +6729,6 @@ func luck_payout_bonus(stake: int, won: bool = true) -> int:
 	return int(round(float(stake) * float(luck) * 0.03))
 
 
-# Scales positive heat while drunk or in alcohol debt.
 func alcohol_adjusted_suspicion_delta(amount: int) -> int:
 	if amount == 0:
 		return 0
@@ -7392,7 +6739,6 @@ func alcohol_adjusted_suspicion_delta(amount: int) -> int:
 	return amount
 
 
-# Returns how much more noticeable risky behavior is under alcohol pressure.
 func alcohol_heat_multiplier() -> float:
 	var multiplier := 1.0
 	if drunk_level >= 85:
@@ -7413,7 +6759,6 @@ func alcohol_heat_multiplier() -> float:
 	return multiplier
 
 
-# Names the current alcohol condition without making the raw meter mandatory.
 func alcohol_condition_label() -> String:
 	if drunk_level <= 0 and alcoholic_level > 0:
 		return "dry"
@@ -7428,7 +6773,6 @@ func alcohol_condition_label() -> String:
 	return "sloppy"
 
 
-# Explains the current alcohol/luck tradeoff in compact player-facing language.
 func alcohol_pressure_summary() -> String:
 	var luck := effective_luck()
 	var luck_text := "luck %+d" % luck if luck != 0 else "luck steady"
@@ -7445,7 +6789,6 @@ func alcohol_pressure_summary() -> String:
 	return "Sober; %s." % luck_text
 
 
-# Adds pressure to risky/cheat choices when suspicion is already elevated.
 func security_risk_bonus(action_kind: String = "cheat") -> int:
 	if action_kind != "cheat" and action_kind != "risky" and action_kind != "advantage":
 		return 0
@@ -7468,7 +6811,6 @@ func security_risk_bonus(action_kind: String = "cheat") -> int:
 	return bonus
 
 
-# Returns the extra consequence applied when a risky action pushes heat high.
 func security_action_pressure(action_kind: String, stake: int, projected_level: int = -1) -> Dictionary:
 	if action_kind != "cheat" and action_kind != "risky" and action_kind != "advantage":
 		return {
@@ -7513,18 +6855,12 @@ func security_action_pressure(action_kind: String, stake: int, projected_level: 
 	}
 
 
-# Caps blackjack's projected heat at the backoff threshold for security copy.
-# add_suspicion owns the authoritative post-alcohol clamp, so even a scaled
-# one-point award at 89 Heat lands exactly on the guardrail.
 func blackjack_suspicion_delta_before_backoff(amount: int) -> int:
 	if amount <= 0 or suspicion_level() >= BLACKJACK_BACKOFF_HEAT:
 		return 0
 	return mini(amount, BLACKJACK_BACKOFF_HEAT - suspicion_level())
 
 
-# Returns whether the live run, venue, table, and canonical resolved action still
-# qualify for Pal's protected tutorial Peek. Both Blackjack result emission and
-# generic Heat backoff enforcement use this predicate so the policy cannot drift.
 func blackjack_tutorial_peek_reprieve_eligible(action_id: String, environment: Dictionary = {}) -> bool:
 	if action_id != "peek_hole_card" or not is_tutorial_run():
 		return false
@@ -7538,8 +6874,6 @@ func blackjack_tutorial_peek_reprieve_eligible(action_id: String, environment: D
 	return not bool((table_value as Dictionary).get("tutorial_count_completed", false))
 
 
-# Converts the first blackjack result at 90 Heat into a persistent location
-# backoff. The result seam calls this only after the canonical heat delta lands.
 func apply_blackjack_heat_backoff(result: Dictionary) -> Dictionary:
 	var game_id := str(result.get("game_id", result.get("source_id", "")))
 	if game_id != "blackjack" \
@@ -7574,8 +6908,6 @@ func apply_blackjack_heat_backoff(result: Dictionary) -> Dictionary:
 	var consequence_ids: Array = []
 	var crew_payback := str(current_environment.get("archetype_id", "")) == "small_underground_casino" or location_id == "small_underground_casino"
 	if crew_payback:
-		# Retain the established full standing loss, solely in shared reputation.
-		# Table backoff is the once-only receipt; no loan, package or obligation.
 		crew_change_reputation(-crew_reputation())
 		narrative_flags.erase("rook_escort_punchline_back_room")
 		narrative_flags["crew_blackjack_backoff_payback"] = true
@@ -7612,13 +6944,11 @@ func apply_blackjack_heat_backoff(result: Dictionary) -> Dictionary:
 	}
 
 
-# Returns whether Grand Casino heat is high enough to route away from police capture.
 func grand_casino_heat_reroute_available() -> bool:
 	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_heat_reroute_available()
 
 
-# Queues the Grand Casino back-room showdown when heat has crossed its route threshold.
 func handle_grand_casino_heat_reroute(trigger_context: String = "") -> bool:
 	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
 		return false
@@ -7642,13 +6972,11 @@ func handle_grand_casino_heat_reroute(trigger_context: String = "") -> bool:
 	return bool(next_status.get("showdown_pending", false)) or bool(next_status.get("showdown_active", false))
 
 
-# Returns the staff attention state that can route Grand Casino heat to Rourke.
 func grand_casino_staff_attention_status(environment: Dictionary = {}, forced_heat_threshold: int = 95) -> Dictionary:
 	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staff_attention_status(environment, forced_heat_threshold)
 
 
-# Returns the active environment objective without changing the run.
 func demo_objective_status(environment: Dictionary = {}) -> Dictionary:
 	var source := environment if not environment.is_empty() else current_environment
 	var value: Variant = source.get("demo_objective")
@@ -7689,7 +7017,6 @@ func demo_objective_status(environment: Dictionary = {}) -> Dictionary:
 	}
 
 
-# Completes a data-authored environment objective when its condition is met.
 func evaluate_environment_objective_state() -> Dictionary:
 	var status := demo_objective_status()
 	if not bool(status.get("active", false)):
@@ -7721,7 +7048,6 @@ func evaluate_environment_objective_state() -> Dictionary:
 	return demo_objective_status()
 
 
-# Records one settled Grand Casino game result for Players Card objective progress.
 func record_grand_casino_game_result(result: Dictionary) -> void:
 	if result.is_empty() or not bool(result.get("ok", false)):
 		return
@@ -7770,8 +7096,6 @@ func record_profile_game_result(result: Dictionary) -> void:
 	var bankroll_delta := int(deltas.get("bankroll_delta", result.get("bankroll_delta", 0)))
 	if str(result.get("currency", "")) == "chips":
 		bankroll_delta = int(deltas.get("chips_delta", result.get("chips_delta", 0)))
-		# A clamped watched-Peek instruction is nominal. Only an explicit measured
-		# witness can replace it; older aggregate/history entries are not rewritten.
 		var applied: Variant = result.get("applied_currency_settlement")
 		var valid_applied := typeof(applied) == TYPE_DICTIONARY
 		if valid_applied:
@@ -7794,9 +7118,6 @@ func record_profile_game_result(result: Dictionary) -> void:
 	_try_spawn_grand_casino_invitation_from_table_win(game_id, bankroll_delta, result)
 
 
-# Background game runtime is committed by the host, but its durable metrics
-# belong to RunState rather than the UI shell. Keep one bounded per-game tally
-# and reuse the same profile/objective recorders as foreground results.
 func record_background_game_result(result: Dictionary) -> void:
 	if result.is_empty() or not bool(result.get("ok", false)):
 		return
@@ -7862,8 +7183,6 @@ func _try_spawn_grand_casino_invitation_from_table_win(game_id: String, bankroll
 	return true
 
 
-# Keeps the table-win invitation at its earned location and strips generated
-# Tier-2 copies. Once accepted, no environment retains a second invitation.
 func reconcile_grand_casino_invitation_uniqueness() -> void:
 	_reconcile_grand_casino_invitation_uniqueness()
 
@@ -7904,8 +7223,6 @@ func _is_grand_casino_invitation_table_win_environment(environment: Dictionary) 
 	return not source_environment_id.is_empty() and str(environment.get("id", "")).strip_edges() == source_environment_id
 
 
-# The pending call belongs to the run. Restore its room object whenever the
-# player changes casino rooms or continues a save made away from the call.
 func _sync_grand_casino_showdown_event(environment: Dictionary) -> bool:
 	if not _is_grand_casino_environment(environment) or is_terminal() or tutorial_main_floor_only():
 		return false
@@ -7948,8 +7265,6 @@ func _evaluate_grand_casino_objective_state(status: Dictionary) -> void:
 		return
 	_initialize_grand_casino_objective_runtime()
 	_update_grand_casino_players_card_state(status)
-	# Segment readiness is an action-boundary mutation. Rebuild the read-only
-	# objective snapshot before deciding whether Gold or the showdown is ready.
 	status = demo_objective_status()
 	if tutorial_main_floor_only():
 		if bool(status.get("high_roller_ready", false)):
@@ -8241,7 +7556,6 @@ func _log_grand_casino_heat_reroute(showdown_event_id: String, trigger_reason: S
 	})
 
 
-# Returns the current serialized back-room phase and playable duel state.
 func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
 	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_showdown_status(config, _preview_choice_id)
@@ -8262,7 +7576,6 @@ func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Arr
 	return _grand_casino_run_facade.grand_casino_showdown_interrogation_choices(config)
 
 
-# Starts the saveable back-room beat without resolving the final check.
 func start_grand_casino_showdown(config: Dictionary = {}) -> Dictionary:
 	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
 		return {"ok": false, "message": "The run is already over."}
@@ -8336,9 +7649,6 @@ func start_grand_casino_showdown(config: Dictionary = {}) -> Dictionary:
 	}
 
 
-# Keep the presented choices and action owner on the same carried-item contract.
-# Ticket piles with live tickets cannot be removed, even though their marker is
-# present in inventory. Reserved instance gear remains under its existing owner.
 func grand_casino_showdown_walk_item_index(item_id: String) -> int:
 	if is_portable_ticket_pile_item(item_id) and int(portable_ticket_pile_summary(item_id).get("ticket_count", 0)) > 0:
 		return -1
@@ -8370,8 +7680,6 @@ func resolve_grand_casino_showdown_walk(method: String, item_id: String, config:
 	if clean_method == "crew":
 		var item_entry: Variant = inventory[item_index]
 		if typeof(item_entry) == TYPE_DICTIONARY:
-			# The canonical id selects the instance; its effects and permanent
-			# collection identity must survive escrow and Save/Continue intact.
 			narrative_flags["grand_casino_showdown_crew_handoff_item_entry"] = (item_entry as Dictionary).duplicate(true)
 		remove_available_carried_item(clean_item_id)
 		narrative_flags["grand_casino_showdown_crew_handoff_item_id"] = clean_item_id
@@ -8489,8 +7797,6 @@ func resolve_grand_casino_showdown_interrogation(choice_id: String, config: Dict
 	}
 
 
-# Migrates a slice-6 boundary save into the playable duel without rolling an
-# outcome. No current event path calls this compatibility entry point.
 func _begin_grand_casino_duel(terms: Dictionary) -> Dictionary:
 	var existing := JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_duel_state", {}))
 	if not existing.is_empty() and str(existing.get("status", "")) == "active":
@@ -8534,9 +7840,6 @@ func grand_casino_duel_session() -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_duel_session()
 
 
-# Read-only hot-path access for predicates that never retain or mutate the
-# authoritative duel session. State-changing callers continue to use the owned
-# copy returned by grand_casino_duel_session().
 func grand_casino_duel_session_readonly() -> Dictionary:
 	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_session_readonly()
@@ -8732,7 +8035,6 @@ func _signed_showdown_value(value: int) -> String:
 	return "+%d" % value if value > 0 else str(value)
 
 
-# Applies the finale branch emitted by the landmark event or future duel surface.
 func apply_demo_finale_result(finale_data: Dictionary) -> Dictionary:
 	if finale_data.is_empty():
 		return demo_objective_status()
@@ -8827,7 +8129,6 @@ func _return_grand_casino_crew_handoff() -> void:
 			inventory.append(item_entry.duplicate(true))
 			invalidate_inventory_effect_cache()
 	else:
-		# Legacy saves and ordinary items retain the existing String contract.
 		add_item(handoff_item_id)
 	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
 	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_entry")
@@ -8962,7 +8263,6 @@ func _log_demo_finale_result(event_id: String, branch: String, message: String, 
 	})
 
 
-# Returns current pit-boss surveillance state for boss-floor cheat pressure.
 func pit_boss_watch_status(environment: Dictionary = {}) -> Dictionary:
 	var source := environment if not environment.is_empty() else current_environment
 	var security := JsonCoerceScript._copy_dict(source.get("security_profile", {}))
@@ -9055,9 +8355,6 @@ func grand_casino_living_floor_snapshot(environment: Dictionary = {}) -> Diction
 	return _grand_casino_run_facade.grand_casino_living_floor_snapshot(environment)
 
 
-# Projects the already-selected living-floor state into stable physical rows.
-# This reads no RNG and makes no selection; it only translates Rourke, visible
-# rivals, and an active escort into the shared event-family placement contract.
 func _grand_casino_runtime_object_manifest_entries(environment: Dictionary) -> Array:
 	if not _is_grand_casino_environment(environment):
 		return []
@@ -9610,9 +8907,6 @@ func _initialize_grand_casino_objective_runtime() -> void:
 		var legacy_tier := str(narrative_flags.get("grand_casino_players_card_tier", GRAND_CASINO_PLAYERS_CARD_TIER_NONE)).strip_edges().to_lower()
 		if not GRAND_CASINO_PLAYERS_CARD_TIERS.has(legacy_tier):
 			legacy_tier = GRAND_CASINO_PLAYERS_CARD_TIER_NONE
-		# The old cumulative system marked Gold before Linda's review. Preserve an
-		# open review as Silver + a frozen Gold claim; otherwise retain a genuinely
-		# awarded legacy tier without deriving anything from excess totals.
 		if bool(narrative_flags.get("high_roller_cashout_pending", false)) and legacy_tier == GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
 			narrative_flags["grand_casino_players_card_awarded_tier"] = GRAND_CASINO_PLAYERS_CARD_TIER_SILVER
 			narrative_flags["grand_casino_players_card_ready_to_claim"] = true
@@ -9620,9 +8914,6 @@ func _initialize_grand_casino_objective_runtime() -> void:
 		else:
 			narrative_flags["grand_casino_players_card_awarded_tier"] = legacy_tier
 			narrative_flags["grand_casino_players_card_ready_to_claim"] = false
-	# A carried meta Gold card keeps its prestige recognition modifiers, but a
-	# new run's card program begins Unranked. This is deliberate: prestige makes
-	# the standards tighter/safer; it never skips a run-local Linda award.
 	var awarded_tier := _grand_casino_players_card_awarded_tier()
 	narrative_flags["grand_casino_players_card_tier"] = awarded_tier
 	if not narrative_flags.has("grand_casino_players_card_highest_tier"):
@@ -9782,9 +9073,6 @@ func current_demo_victory_message() -> String:
 	return str(demo_objective_status().get("victory_message", "Demo Victory: you beat the house for now."))
 
 
-# Returns the stable purchase-location identity used by portable tickets.
-# World nodes take priority so two instances of the same archetype never share
-# tickets, while fixtures and legacy saves without a map still have a fallback.
 static func portable_ticket_origin_key(environment: Dictionary) -> String:
 	var world_node_id := str(environment.get("world_node_id", "")).strip_edges()
 	if not world_node_id.is_empty():
@@ -9814,9 +9102,6 @@ static func is_portable_ticket_pile_item(item_id: String) -> bool:
 	return not portable_ticket_kind_for_item(item_id).is_empty()
 
 
-# Returns the live per-origin ticket record. Callers must not replace fields
-# without following with remember_portable_ticket_state(). Ticket cell/window
-# dictionaries intentionally remain shared so pointer scratching stays O(1).
 func portable_ticket_state(kind: String, environment: Dictionary) -> Dictionary:
 	var clean_kind := kind.strip_edges()
 	var origin_key := portable_ticket_origin_key(environment)
@@ -9829,17 +9114,11 @@ func portable_ticket_state(kind: String, environment: Dictionary) -> Dictionary:
 	return state_value as Dictionary if typeof(state_value) == TYPE_DICTIONARY else {}
 
 
-# Stores the player-owned portion of a ticket machine without copying its
-# location-owned stock/deals. This is called at action boundaries, never per
-# frame, and adds/removes the inventory marker as appropriate.
 func remember_portable_ticket_state(kind: String, environment: Dictionary, state: Dictionary) -> void:
 	var clean_kind := kind.strip_edges()
 	var origin_key := portable_ticket_origin_key(environment)
 	if not PORTABLE_TICKET_KINDS.has(clean_kind) or origin_key.is_empty():
 		return
-	# Machine modules hand over their owned arrays at an action boundary. Keep
-	# those live references here; save serialization is the deep-copy boundary.
-	# Re-copying an accumulated ticket pile after every purchase is quadratic.
 	var stored := _portable_ticket_state_for_live_storage(clean_kind, state)
 	stored["origin_key"] = origin_key
 	stored["origin_name"] = portable_ticket_origin_name(environment)
@@ -9949,9 +9228,6 @@ func portable_ticket_pile_summary(item_id: String) -> Dictionary:
 	}
 
 
-# Removes only completed, verified winners. Unknown outcomes and partially
-# opened tickets remain playable, preventing Sal's fallback from becoming an
-# outcome-inspection exploit.
 func surrender_portable_ticket_winners_to_sal(item_id: String) -> Dictionary:
 	var summary := portable_ticket_pile_summary(item_id)
 	var kind := str(summary.get("kind", ""))
@@ -9982,7 +9258,6 @@ func surrender_portable_ticket_winners_to_sal(item_id: String) -> Dictionary:
 	}
 
 
-# Returns the authored, immediate luck gain for a souvenir newly granted in a scene.
 func scene_item_acquisition_luck(item_id: String) -> int:
 	if carries_item(item_id):
 		return 0
@@ -9993,7 +9268,6 @@ func scene_item_acquisition_luck(item_id: String) -> int:
 	return int(effect.get("baseline_luck_delta", 0))
 
 
-# Adds a run item if it is not already owned.
 func add_item(item_id: String) -> void:
 	if item_id.is_empty():
 		return
@@ -10002,7 +9276,6 @@ func add_item(item_id: String) -> void:
 		invalidate_inventory_effect_cache()
 
 
-# Removes a run item and clears the active slot if that item was equipped.
 func remove_item(item_id: String) -> void:
 	if item_id.is_empty():
 		return
@@ -10014,8 +9287,6 @@ func remove_item(item_id: String) -> void:
 		active_item_id = ""
 
 
-# Inspect only carried inventory; home containers and collateral remain under
-# their existing owners. Instance entries can explicitly reserve or lock gear.
 func carries_item(item_id: String) -> bool:
 	if item_id.is_empty():
 		return false
@@ -10055,8 +9326,6 @@ func remove_available_carried_item(item_id: String) -> bool:
 	return true
 
 
-# Sets the selected active item id. Validation belongs to the action service
-# because it owns item definitions.
 func set_active_item(item_id: String) -> void:
 	var next_active_item_id := item_id if inventory.has(item_id) else ""
 	if active_item_id != next_active_item_id:
@@ -10068,7 +9337,6 @@ func inventory_presentation_revision() -> int:
 	return _inventory_presentation_revision
 
 
-# Sums passive numeric item effects for owned run inventory.
 func item_effect_total(key: String, game_family: String = "", action_kind: String = "") -> int:
 	var effect_key := key.strip_edges()
 	if effect_key.is_empty():
@@ -10103,10 +9371,6 @@ func item_effect_total(key: String, game_family: String = "", action_kind: Strin
 	return total
 
 
-# Returns a stable batch of passive item totals. Game resolvers and sealed replay
-# evidence often consume the same modifier set several times at one action
-# boundary; caching the bundle avoids rebuilding dozens of cache keys and result
-# dictionaries after the inventory-specific totals are already known.
 func item_effect_totals(keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
 	var normalized_keys: Array[String] = []
 	for key_value in keys:
@@ -10190,7 +9454,6 @@ static func _synergy_requirements_met(synergy: Dictionary, owned_lookup: Diction
 	return false
 
 
-# Removes an item offer from the current environment.
 func remove_item_offer(item_id: String) -> void:
 	var offers: Array = current_environment.get("item_offers", [])
 	var removed_forfeited := false
@@ -10205,7 +9468,6 @@ func remove_item_offer(item_id: String) -> void:
 	reconcile_environment_object_membership(current_environment)
 
 
-# Adds a debt entry and refreshes economy state.
 func add_debt(debt_data: Dictionary) -> void:
 	var normalized := _normalize_debt_entries([debt_data])
 	if normalized.is_empty():
@@ -10260,8 +9522,6 @@ func repay_debt(debt_id: String, amount: int = -1) -> Dictionary:
 	}
 
 
-# Returns the first Collector-eligible cash marker and its discounted payoff.
-# The ledger order is authoritative so the same save always receives the same offer.
 func discounted_debt_settlement_preview(discount_percent: int) -> Dictionary:
 	var discount := clampi(discount_percent, 0, 90)
 	for debt_value in debt:
@@ -10290,8 +9550,6 @@ func discounted_debt_settlement_preview(discount_percent: int) -> Dictionary:
 	return {"ok": false, "reason": "No active marker reaches the Collector."}
 
 
-# Clears a previously previewed marker before the event action advances clocks.
-# The event's shared bankroll delta applies the quoted payment immediately after.
 func apply_discounted_debt_settlement(preview: Dictionary) -> Dictionary:
 	var debt_id := str(preview.get("debt_id", "")).strip_edges()
 	var index := _debt_index(debt_id)
@@ -10316,10 +9574,6 @@ func apply_discounted_debt_settlement(preview: Dictionary) -> Dictionary:
 	}
 
 
-# Returns one member's hidden within-run trust value.
-# Shared standing is distinct from member relationships and owns both public
-# access gates. Legacy runs retain their highest relationship standing, capped100;
-# individual member relationships are not rescaled.
 func crew_reputation() -> int:
 	if narrative_flags.has("crew_reputation"): return clampi(int(narrative_flags["crew_reputation"]), 0, CREW_REPUTATION_MAX)
 	var highest := 0
@@ -10346,21 +9600,16 @@ func crew_trust(member_id: String) -> int:
 	return _crew_run_facade.crew_trust(member_id)
 
 
-# Returns one member's data-tuned trust rank.
 func crew_rank(member_id: String) -> String:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rank(member_id)
 
 
-# Changes hidden trust without emitting story, UI, or log copy.
 func crew_add_trust(member_id: String, amount: int, _reason: String = "", reputation_reward: int = -1) -> int:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_add_trust(member_id, amount, _reason, reputation_reward)
 
 
-# Legacy lifecycle names remain fail-closed for compatibility with callers that
-# only inspect their result. Production recruitment commits through the exact
-# resolved EventModule result in crew_record_recruitment_event_result().
 func crew_recruit_member(member_id: String, host_capability: RefCounted = null) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_recruit_member(member_id, host_capability)
@@ -10371,9 +9620,6 @@ func crew_meet_member(member_id: String, host_capability: RefCounted = null) -> 
 	return _crew_run_facade.crew_meet_member(member_id, host_capability)
 
 
-# Commits only a choice already resolved by the production event host. The
-# event id must still be mounted at the exact live placement; caller-authored
-# member, path, outcome, trust, or aftermath fields are never accepted.
 func crew_record_recruitment_event_result(result: Dictionary) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_recruitment_event_result(result)
@@ -10394,7 +9640,6 @@ func crew_member_job_available(member_id: String) -> bool:
 	return _crew_run_facade.crew_member_job_available(member_id)
 
 
-# Read-only physical-presence seam shared by Layer 3 jobs and coordinated plays.
 func crew_present_member_ids(environment: Dictionary = {}) -> Array:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_present_member_ids(environment)
@@ -10405,9 +9650,6 @@ func crew_member_present(member_id: String, environment: Dictionary = {}) -> boo
 	return _crew_run_facade.crew_member_present(member_id, environment)
 
 
-# Shared progress grant used by both Street Craps lessons and Mags' Practice
-# Rig. Callers may request a delta-only projection when GameModule will apply
-# the returned flags at the canonical action boundary.
 func grant_shared_training_progress(progress_flag: String, trained_flag: String, required: int, amount: int = 1, apply_now: bool = true) -> Dictionary:
 	var clean_progress := progress_flag.strip_edges()
 	var clean_trained := trained_flag.strip_edges()
@@ -10540,8 +9782,6 @@ func crew_switch_reveal_candidates() -> Array:
 	return _crew_run_facade.crew_switch_reveal_candidates()
 
 
-# Switch upgrades a true seeded scenario fact through the existing heard/scouted
-# pipeline. The use counter lives in the node snapshot and resets on a new room.
 func crew_switch_reveal_node(node_id: String) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_switch_reveal_node(node_id)
@@ -10567,8 +9807,6 @@ func crew_knuckles_retrieve_candidates() -> Array:
 	return _crew_run_facade.crew_knuckles_retrieve_candidates()
 
 
-# Moves carried contraband out of sweep-visible inventory. Stashed entries keep
-# their exact inventory shape and therefore survive confiscation encounters.
 func crew_knuckles_stash_item(item_id: String) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_stash_item(item_id)
@@ -10601,14 +9839,11 @@ func _reconcile_crew_recruitment_perks() -> void:
 		narrative_flags["rook_escort_punchline_back_room"] = true
 
 
-# Derives crew-wide standing and the registered shared/heist gates.
 func crew_standing() -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_standing()
 
 
-# Public planning-table projection. It reports truthful missing stars without
-# exposing hidden seed mechanics or The Turn's private state.
 func crew_heist_planning_status() -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_planning_status()
@@ -10644,7 +9879,6 @@ func crew_heist_lock(plan_id: String, host_capability: Variant = null) -> Dictio
 	return _crew_run_facade.crew_heist_lock(plan_id, host_capability)
 
 
-# Only diegetic options leave this method. Hidden member ids and progress never do.
 func _crew_heist_private_choices() -> Array:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_private_choices()
@@ -10729,9 +9963,6 @@ func crew_heist_play_round(round_data: Dictionary, host_capability: Variant = nu
 	return _crew_run_facade.crew_heist_play_round(round_data, host_capability)
 
 
-# Plan B breaks at the felt, before interview/getaway. The exposed rig costs the
-# live pot and raises concrete house attention; a changed seat saves only a
-# deterministic partial haul and closes Out Hot at the same mid-game boundary.
 func _crew_heist_finish_whale_exposure(state_value: Dictionary, round_index: int, hidden: Dictionary) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_finish_whale_exposure(state_value, round_index, hidden)
@@ -10836,7 +10067,6 @@ func _crew_heist_apply_delivery_resolution(run_id: String, succeeded: bool, reso
 	return _crew_run_facade._crew_heist_apply_delivery_resolution(run_id, succeeded, resolution)
 
 
-# Adds one typed hidden grievance and returns its normalized stored shape.
 func grievance_add(entry: Dictionary) -> Dictionary:
 	var member_id := str(entry.get("member_id", "")).strip_edges()
 	var kind := str(entry.get("kind", "")).strip_edges()
@@ -10869,32 +10099,25 @@ func grievance_add(entry: Dictionary) -> Dictionary:
 	return normalized.duplicate(true)
 
 
-# Returns a private ledger projection for crew06_9; presentation must not call it.
 func crew_grievances(member_id: String = "") -> Array:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_grievances(member_id)
 
 
-# Private reader used by The Turn. Presentation and journal code must not call it.
 func tell_learned(member_id: String) -> bool:
 	return CrewPokerModelScript.learned(crew_pattern_memory, member_id)
 
 
-# Records one condition-verified showdown exposure under neutral persisted ids.
 func crew_record_pattern(member_id: String, state_key: String) -> bool:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_pattern(member_id, state_key)
 
 
-# Settles one friendly poker session. This is deliberately trust-only: poker
-# has no path to the grievance ledger, regardless of win/loss or hustle streak.
 func crew_record_poker_session(member_ids: Array, session_swing: int) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_poker_session(member_ids, session_swing)
 
 
-# Host-only lifecycle seam. The capability is an in-memory object identity owned
-# by this RunState; it is never serialized, projected, or accepted from content.
 func job_offer(job_definition: Dictionary, host_capability: RefCounted = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_job_host_capability:
 		return {}
@@ -10915,7 +10138,6 @@ func job_offer(job_definition: Dictionary, host_capability: RefCounted = null) -
 	return _crew_job_public_projection(job)
 
 
-# Accepts one offered job without consuming an action boundary.
 func job_accept(job_id: String, host_capability: RefCounted = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_job_host_capability:
 		return {}
@@ -10929,7 +10151,6 @@ func job_accept(job_id: String, host_capability: RefCounted = null) -> Dictionar
 	return _crew_job_public_projection(job)
 
 
-# Activates one accepted job; later gameplay slices own their active surface.
 func job_activate(job_id: String, host_capability: RefCounted = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_job_host_capability:
 		return {}
@@ -10943,7 +10164,6 @@ func job_activate(job_id: String, host_capability: RefCounted = null) -> Diction
 	return _crew_job_public_projection(job)
 
 
-# Resolves one accepted/active job and applies configured success or failure effects.
 func job_resolve(job_id: String, outcome: String, host_capability: RefCounted = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_job_host_capability:
 		return {}
@@ -10960,7 +10180,6 @@ func job_resolve(job_id: String, outcome: String, host_capability: RefCounted = 
 		var cash_reward := maxi(0, int(payment.get("paid", posted_cash)))
 		if cash_reward > 0:
 			change_bankroll(cash_reward, true)
-		# Package standing is shared; individual relationships keep their authored reward.
 		var reputation_reward := CREW_PACKAGE_SUCCESS_REPUTATION if CrewDeliveryScheduleScript.is_package_kind(str(job.get("kind", ""))) else -1
 		crew_add_trust(member_id, int(rewards.get("trust", 0)), "job:%s" % str(job.get("definition_id", "")), reputation_reward)
 		if cash_reward != posted_cash:
@@ -10991,8 +10210,6 @@ func _crew_heist_job_payment(member_id: String, posted_cash: int, job_id: String
 	return _crew_run_facade._crew_heist_job_payment(member_id, posted_cash, job_id)
 
 
-# Player-safe Layer 3 board projection. Only jobs owned by crew physically in
-# the room appear; the authored catalog remains broader than any one residency.
 func crew_job_board_offers() -> Array:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_job_board_offers()
@@ -11008,8 +10225,6 @@ func crew_job_accept_definition(definition_id: String, offered_clock: int = -1) 
 	return _crew_run_facade.crew_job_accept_definition(definition_id, offered_clock)
 
 
-# Central game-result seam: a stake horse advances only at its authored venue
-# and game, using the canonical applied bankroll delta.
 func crew_record_game_result(result: Dictionary, deltas: Dictionary) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_game_result(result, deltas)
@@ -11040,10 +10255,6 @@ func _crew_heist_whale_result_facts(game_id: String, result: Dictionary) -> Dict
 	return _crew_run_facade._crew_heist_whale_result_facts(game_id, result)
 
 
-# GameModule's shared ActionResult deliberately carries no generic "settled"
-# bit.  Completion is owned by each shipped game and exposed by the payload it
-# adds after build_action_result.  Heist progress therefore consumes those
-# production facts instead of treating an arbitrary legal input as a session.
 func _crew_heist_game_result_is_settled(game_id: String, result: Dictionary) -> bool:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_game_result_is_settled(game_id, result)
@@ -11084,11 +10295,7 @@ func _crew_add_room_event(event_id: String) -> void:
 	_crew_run_facade._crew_add_room_event(event_id)
 
 
-# Starts or declines the Crew favor without changing ordinary travel. The
-# shipped event rewards are applied only after the real in-venue handoff.
 func resolve_crew_favor_delivery_job(choice_id: String, authored_consequences: Dictionary = {}, offered_clock: int = -1) -> Dictionary:
-	# Guard before creating a job: a repeated click must not create and fail a
-	# second job, charge trust, or replace the original route.
 	if delivery_has_active_run():
 		return {"ok": false, "message": "Finish your current delivery before taking another package."}
 	if not crew_delivery_request_context_valid(): return {"ok": false, "message": "A package request requires outstanding deliveries and Crew present here."}
@@ -11124,9 +10331,6 @@ func resolve_crew_favor_delivery_job(choice_id: String, authored_consequences: D
 	if not bool(started.get("ok", false)):
 		job_resolve(job_id, "failed", _crew_job_host_capability)
 	else:
-		# Acceptance closes the offer immediately. Delivery resolution owns the
-		# eventual completed/failed flag, but the Crew must not keep re-offering the
-		# same choice while the package is already in the player's inventory.
 		narrative_flags["crew_favor_pending"] = false
 	return started
 
@@ -11140,8 +10344,6 @@ func crew_package_scene_allows_offer(environment: Dictionary = {}) -> bool:
 	var scene := current_environment if environment.is_empty() else environment
 	if is_terminal() or is_tutorial_run() or bool(scene.get("environment_test", false)): return false
 	if str(active_delivery_run.get("status", "")) == "resolved" and not bool(active_delivery_run.get("world_applied", true)): return false
-	# Use the encounter owners' existing state, including pre-duel walk/pat-down
-	# and interrogation, rather than only hiding the final duel's popup.
 	if bool(narrative_flags.get("grand_casino_showdown_active", false)) or bool(narrative_flags.get("grand_casino_showdown_pending", false)) or grand_casino_duel_active(scene): return false
 	if closing_time_active(): return false
 	if str(crew_heist_state.get("status", "")) in ["setup", "play", "interview", "getaway"]: return false
@@ -11176,8 +10378,6 @@ func crew_delivery_obligation_count() -> int:
 func crew_delivery_request_context_valid(environment: Dictionary = {}) -> bool:
 	if crew_delivery_obligation_count() <= 0: return false
 	var scene := current_environment if environment.is_empty() else environment
-	# Residents, authored lender groups and live first meetings are physical Crew
-	# presence. A member need not be recruited before their visible actor counts.
 	var present := not crew_present_member_ids(scene).is_empty() or JsonCoerceScript._copy_array(scene.get("lender_hooks", [])).has(CREW_LENDER_ID)
 	if not present:
 		var events := JsonCoerceScript._copy_array(scene.get("event_ids", []))
@@ -11204,8 +10404,6 @@ func _migrate_crew_delivery_obligations() -> void:
 		if str(entry.get("lender_id", "")) != CREW_LENDER_ID:
 			retained_debt.append(value)
 			continue
-		# The old blackjack standing loss already happened. Remove its non-loan
-		# marker without imposing another penalty or creating delivery duties.
 		if str(entry.get("id", "")).begins_with("crew_blackjack_backoff:"):
 			legacy_blackjack_marker = true
 			continue
@@ -11214,12 +10412,8 @@ func _migrate_crew_delivery_obligations() -> void:
 		known_borrows += recorded_loans
 		if str(entry.get("debt_kind", "")) == "favor":
 			var remaining := maxi(0, int(entry.get("balance", 0)))
-			# Shipped markers owed one favor per borrow. Credit the completed
-			# portion of an open marker; do not reopen already-cleared markers.
 			obligations += mini(recorded_loans * 2, recorded_loans + remaining) if recorded_loans > 0 else remaining
 		else:
-			# Converted cash cannot identify partial favor completion reliably.
-			# Use recorded borrows, or retain one known unfinished legacy duty.
 			obligations += recorded_loans * 2 if recorded_loans > 0 else 1
 			unknown_completion_credit = true
 		unknown_borrow_count = unknown_borrow_count or recorded_loans == 0
@@ -11230,8 +10424,6 @@ func _migrate_crew_delivery_obligations() -> void:
 	var pending_route := favor_route and (delivery_has_active_run() or not bool(active_delivery_run.get("world_applied", true)))
 	if pending_route and obligations == 0:
 		if legacy_blackjack_marker:
-			# Keep the already accepted route, but do not turn a removed penalty
-			# into a new queued obligation. Its eventual receipt remains once-only.
 			narrative_flags["crew_delivery_legacy_nonloan_job"] = str(active_delivery_run.get("job_id", ""))
 		else:
 			obligations = 1
@@ -11245,8 +10437,6 @@ func _migrate_crew_delivery_obligations() -> void:
 	narrative_flags["crew_delivery_migration"] = {"recorded_open_borrows": known_borrows, "historical_count_scope": "Open markers only; cleared borrowing history is not reconstructed.", "unknown_historical_borrow_count": unknown_borrow_count, "unknown_prior_completion_credit": unknown_completion_credit, "outstanding_deliveries": obligations}
 	narrative_flags["crew_favor_pending"] = false
 	narrative_flags["crew_marker_converted_to_cash"] = false
-	# Cancel unaccepted pre-rule prompts, preserving their existing clock anchor.
-	# No package/job is removed or recreated by this migration.
 	for index in range(pending_triggered_events.size() - 1, -1, -1):
 		if str(JsonCoerceScript._copy_dict(pending_triggered_events[index]).get("event_id", "")) == "crew_favor_delivery": pending_triggered_events.remove_at(index)
 	if str(active_triggered_event.get("event_id", "")) == "crew_favor_delivery": active_triggered_event = {}
@@ -11269,8 +10459,6 @@ func _delivery_event_consumer_payload(consequences: Dictionary) -> Dictionary:
 	return _delivery_run_facade._delivery_event_consumer_payload(consequences)
 
 
-# Creates the sole live Numbers owner binding. The object identity never enters
-# a proposal, snapshot, serialized key, or caller-supplied context.
 func _new_numbers_model() -> NumbersModel:
 	if _numbers_host_capability == null:
 		_numbers_host_capability = RefCounted.new()
@@ -11279,20 +10467,16 @@ func _new_numbers_model() -> NumbersModel:
 	return model
 
 
-# Returns the player-safe Numbers projection used by venue surfaces.
 func numbers_status() -> Dictionary:
 	if numbers_state == null:
 		return {}
 	return numbers_state.status()
 
 
-# Read-only receipts for the player's own recent wagers.
 func numbers_recent_slips() -> Array:
 	return numbers_state.recent_slips_public() if numbers_state != null else []
 
 
-# Player-safe crew desk projection. Hidden solo knowledge, future handles, raw
-# leak state, and detection rolls never cross this presentation seam.
 func numbers_desk_status() -> Dictionary:
 	if numbers_state == null:
 		return {}
@@ -11328,9 +10512,6 @@ func numbers_desk_status() -> Dictionary:
 	}
 
 
-# Narrow Silas presentation seam. The surface learns only whether the optional
-# handle exchange belongs in the current encounter; it never receives the
-# discovery counters, assembled flag, or unpublished number.
 func numbers_silas_status() -> Dictionary:
 	if numbers_state == null:
 		return {"handle_available": false}
@@ -11352,8 +10533,6 @@ func numbers_silas_status() -> Dictionary:
 	}
 
 
-# Silas is physically present in the rendered room. The environment is the
-# authority during room restore/installation; the map cursor is its fallback.
 func numbers_silas_is_here() -> bool:
 	return _numbers_silas_is_here_in_environment(current_environment)
 
@@ -11369,8 +10548,6 @@ func _numbers_silas_is_here_in_environment(environment: Dictionary) -> bool:
 	return town_state.traveler_node("silas_snitch") == physical_node_id
 
 
-# Buys one physical slip at the current Numbers venue. The model owns the slip;
-# inventory carries one contraband stack marker so sweep handling stays canonical.
 func numbers_buy_slip(digits: String, stake: int, play_type: String) -> Dictionary:
 	if numbers_state == null:
 		return {"ok": false, "message": "The book is not running."}
@@ -11386,8 +10563,6 @@ func numbers_buy_slip(digits: String, stake: int, play_type: String) -> Dictiona
 	result["bankroll_delta"] = -stake
 	result["deltas"] = {"bankroll_delta": -stake}
 	_sync_numbers_inventory_marker()
-	# Record only the accepted purchase's public terms, not hidden slip state or
-	# a resolved game result. Readers and Continue must never reissue the wager.
 	var slip := JsonCoerceScript._copy_dict(result.get("slip", {}))
 	var draw := maxi(0, int(slip.get("day", 0))) + 1
 	var venue := numbers_state.venue_definition(venue_id)
@@ -11410,7 +10585,6 @@ func numbers_buy_slip(digits: String, stake: int, play_type: String) -> Dictiona
 	return result
 
 
-# Silas is an encounter, not a menu. This call succeeds only at his current node.
 func numbers_buy_silas_tip(today_number: bool = false) -> Dictionary:
 	if numbers_state == null or town_state == null:
 		return {"ok": false, "message": "Silas is not here."}
@@ -11433,7 +10607,6 @@ func numbers_buy_silas_tip(today_number: bool = false) -> Dictionary:
 	return result
 
 
-# Lucky's associate route consumes the real-map delivery multi-stop entry point.
 func numbers_begin_collection_route() -> Dictionary:
 	if numbers_state == null or CrewStateModelScript.RANK_IDS.find(crew_rank("crew_lucky")) < CrewStateModelScript.RANK_IDS.find("associate"):
 		return {"ok": false, "message": "Lucky does not hand that bag to strangers."}
@@ -11504,7 +10677,6 @@ func numbers_begin_collection_route() -> Dictionary:
 	return started
 
 
-# Starts the high-trust fix through a real-map package run.
 func numbers_begin_fix_bribe() -> Dictionary:
 	if numbers_state == null:
 		return {"ok": false, "message": "The desk is dark."}
@@ -11526,13 +10698,11 @@ func numbers_begin_fix_bribe() -> Dictionary:
 	return started
 
 
-# Desk allocation surface: venue ids map to integer stakes.
 func numbers_fix_allocate(allocations: Dictionary) -> Dictionary:
 	if numbers_state == null:
 		return {"ok": false, "message": "The desk is dark."}
 	var quote := numbers_state.fix_allocation_quote(allocations)
 	if not bool(quote.get("ok", false)):
-		# Preserve the model's authored late-abort transition.
 		return numbers_state.fix_allocate(allocations) if bool(quote.get("late", false)) else quote
 	var total := maxi(0, int(quote.get("total", 0)))
 	if bankroll < total:
@@ -11662,7 +10832,6 @@ func _sync_numbers_inventory_marker() -> void:
 		remove_item("numbers_slips")
 
 
-# Delivery jobs carry state across the real map. They never own movement.
 func delivery_begin_package(spec: Dictionary) -> Dictionary:
 	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_begin_package(spec)
@@ -11748,7 +10917,6 @@ func delivery_abandon(_reason: String = "abandoned") -> Dictionary:
 	return _delivery_run_facade.delivery_abandon(_reason)
 
 
-# Called by the canonical travel pipeline after the destination room exists.
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
 	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_resolve_travel_arrival(route, route_risk)
@@ -11892,8 +11060,6 @@ func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_a
 			world_map = rollback_world_map
 			grand_casino_room_states = rollback_room_states
 			return {"ok": false, "errors": ["successful Crew delivery has no outstanding obligation"]}
-		# Every Crew package outcome owns this context, including voluntary work
-		# at zero owed. It affects a later eligible request, never creates a duty.
 		narrative_flags["crew_delivery_post_miss"] = not succeeded
 		if succeeded and crew_delivery_obligation_count() > 0:
 			narrative_flags["crew_delivery_obligations"] = crew_delivery_obligation_count() - 1
@@ -11901,8 +11067,6 @@ func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_a
 				narrative_flags["crew_delivery_loan_locations"] = []
 				narrative_flags["crew_marker_clear"] = true
 		narrative_flags["crew_favor_pending"] = false
-	# The shared package slot also covers unrelated delivery jobs. Whichever
-	# package just ended, the Crew must give the player six hours before asking.
 	if str(active_delivery_run.get("mode", "")) in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
 		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
 	if not succeeded and reason == "deadline" and str(active_delivery_run.get("mode", "")) in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
@@ -11913,8 +11077,6 @@ func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_a
 		if heat > 0: failure_text += " Heat +%d." % heat
 		active_delivery_run["receipt"] = {"failure_message": failure_text}
 		log_story({"type": "delivery_missed_window", "message": failure_text})
-	# Reporting-only counters share this existing, idempotent resolution boundary.
-	# Lookout holds and heist getaways are not package-delivery ledger entries.
 	var reporting_mode := str(active_delivery_run.get("mode", ""))
 	if reporting_mode in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
 		var reporting_key := "profile_delivery_runs_completed" if succeeded else "profile_delivery_packages_lost"
@@ -11934,24 +11096,15 @@ func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_a
 		if materialize_adapter:
 			var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(current_environment, owner_token, _world_sequence_definition(owner_token), receipt, owner_cause)
 			if not bool(confirmed.get("ok", false)):
-				# The owner checkpoint is already the durable authority. Adapter
-				# materialization is a separate retryable step and may never roll back or
-				# reissue the committed economy/model consequence.
 				return confirmed
 			_refresh_world_sequence_registration(owner_token, false)
 	else:
-		# Separate legacy/unmounted delivery path: it retains its established
-		# exactly-once world bit and never manufactures an adapter checkpoint.
 		active_delivery_run["world_applied"] = true
 	var lifecycle_reason := "expired" if reason == "deadline" else ("abandoned" if reason == "abandoned" else "")
 	if not lifecycle_reason.is_empty() and mounted:
 		active_delivery_run["world_sequence_lifecycle_retry"] = {"owner_token": owner_token, "outcome": lifecycle_reason}
 		var lifecycle := _retry_delivery_world_sequence_lifecycle()
 		if not bool(lifecycle.get("ok", false)): return lifecycle
-	# Chained Count setup is evaluated only after the closed delivery checkpoint
-	# replaces the active route. The earlier model callback records the completed
-	# setup fact, but cannot safely open the next route while the old one still
-	# owns delivery authority.
 	var count_setup_tuning := JsonCoerceScript._copy_dict(CrewHeistModelScript.plan(CrewHeistModelScript.PLAN_COUNT).get("setup", {}))
 	if succeeded and bool(count_setup_tuning.get("chain_setup", false)):
 		var chained_result := {}
@@ -12024,12 +11177,10 @@ func _migrate_legacy_streets_run(legacy_state: Dictionary) -> void:
 	print("RUN_SAVE_MIGRATION active_streets_run closed; synthetic geography is no longer supported.")
 
 
-# Returns the current economy label.
 func economy() -> String:
 	return economic_state
 
 
-# Returns whether a route can currently be traveled without mutating state.
 func travel_route_status(route_data: Dictionary) -> Dictionary:
 	var cost := _travel_route_cost(route_data)
 	var status := {
@@ -12104,7 +11255,6 @@ func _travel_route_cost(route_data: Dictionary) -> int:
 	if tutorial_override >= 0:
 		return tutorial_override
 	var base_cost := maxi(0, int(route_data.get("cost", 0)))
-	# Interior admission charges retain their authored price across travel modifiers.
 	if bool(route_data.get("local_casino_room", false)):
 		return base_cost
 	if _travel_route_is_walk(route_data):
@@ -12133,8 +11283,6 @@ func _travel_route_cost(route_data: Dictionary) -> int:
 
 
 func _tutorial_travel_route_cost_override(route_data: Dictionary) -> int:
-	# Tutorial fares price trips between venues, not doors inside the Grand.
-	# Interior routes retain their authored admission price, including free exits.
 	if not is_tutorial_run() or bool(route_data.get("local_casino_room", false)):
 		return -1
 	var modifiers := challenge_modifiers()
@@ -12170,21 +11318,16 @@ func _apply_locked_route_hint(status: Dictionary) -> void:
 	status["locked"] = true
 
 
-# Returns whether the run has enough scouting help to see exact route previews.
 func travel_scouting_level() -> int:
 	var item_level := maxi(0, item_effect_total("travel_scouting_level", "travel"))
 	var service_level := 1 if bool(narrative_flags.get("route_scouting_active", false)) else 0
 	return maxi(item_level, service_level)
 
 
-# Returns the number of extra destinations passive travel items add to each
-# route-choice list. This stays separate from scouting: temporary route intel
-# can reveal details without granting the Roadside Map's additional choice.
 func travel_option_bonus() -> int:
 	return maxi(0, item_effect_total("travel_option_bonus", "travel"))
 
 
-# Builds player-facing preview metadata for a route destination.
 func travel_route_preview(route_data: Dictionary, destination_archetype: Dictionary, destination_environment: Dictionary = {}, full_preview: bool = false) -> Dictionary:
 	var archetype_id := str(destination_archetype.get("id", route_data.get("destination_archetype", ""))).strip_edges()
 	var tier := int(destination_archetype.get("tier", destination_environment.get("tier", 1)))
@@ -12217,8 +11360,6 @@ func travel_route_preview(route_data: Dictionary, destination_archetype: Diction
 	preview["item_count_max"] = int(item_range[1])
 	preview["service_count"] = service_ids.size()
 	preview["lender_count"] = lender_ids.size()
-	# A full scout has the exact generated situation, whose travel lock may
-	# override the archetype baseline. Partial previews retain the baseline only.
 	preview["travel_locked_actions"] = maxi(0, int(
 		destination_environment.get("travel_locked_actions", destination_archetype.get("travel_locked_actions", 0))
 		if full_preview else destination_archetype.get("travel_locked_actions", 0)
@@ -12251,7 +11392,6 @@ func travel_route_preview(route_data: Dictionary, destination_archetype: Diction
 	return preview
 
 
-# Returns non-mutating risk-event metadata for a route.
 func travel_route_risk_preview(route_data: Dictionary) -> Dictionary:
 	var risk_event := JsonCoerceScript._copy_dict(route_data.get("risk_event", {}))
 	if risk_event.is_empty():
@@ -12273,7 +11413,6 @@ func travel_route_risk_preview(route_data: Dictionary) -> Dictionary:
 	}
 
 
-# Resolves a route risk event without mutating the run.
 func travel_route_risk(route_data: Dictionary, route_id: String = "") -> Dictionary:
 	var risk := travel_route_risk_preview(route_data)
 	if risk.is_empty():
@@ -12300,7 +11439,6 @@ func travel_route_risk(route_data: Dictionary, route_id: String = "") -> Diction
 	return risk
 
 
-# Returns the number of action beats before this room allows travel again.
 func current_travel_lock_remaining() -> int:
 	if current_environment.is_empty():
 		return 0
@@ -12487,8 +11625,6 @@ func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 	return town_state != null and town_state.seed_scenario_for_node(node_id, scenario)
 
 
-# The catalog already proved the destination sequence. Replace this seed's
-# outer record so other runtime transactions can safely retain the old value.
 func remember_seeded_scenario_validation(node_id: String) -> void:
 	var definition := _seeded_scenario_definition_for_node_readonly(node_id)
 	if definition.is_empty() or bool(definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
@@ -12833,9 +11969,6 @@ func _apply_town_rumor_generation_context(environment_data: Dictionary, rng: Rng
 	var rumors := JsonCoerceScript._copy_array(environment_data.get("town_rumors", []))
 	if rumors.is_empty():
 		var speaker_side := _town_speaker_side(str(environment_data.get("archetype_id", node_id)))
-		# Word from Across Town is a destination lead. Prefer a live scenario fact
-		# so the named place always comes with its current situation, while retaining
-		# the broader rumor fallback for worlds with no eligible scenario lead.
 		rumors = rumors_for_venue(node_id, speaker_side, 1, rng, "scenario")
 		if rumors.is_empty():
 			rumors = rumors_for_venue(node_id, speaker_side, 1, rng)
@@ -12986,7 +12119,6 @@ func _int_text_array(values: Array) -> Array:
 	return result
 
 
-# Returns how much local heat a route sheds before arrival.
 func travel_risk_decay(route_data: Dictionary) -> int:
 	var base_decay := 0
 	if route_data.has("risk_decay"):
@@ -12998,7 +12130,6 @@ func travel_risk_decay(route_data: Dictionary) -> int:
 	return clampi(base_decay + modifier, 0, 100)
 
 
-# Stores source heat and calculates carried heat before the new environment is generated.
 func begin_travel_suspicion_decay(route_data: Dictionary, destination_archetype_id: String = "") -> Dictionary:
 	_store_current_local_suspicion()
 	var source_location_id := current_suspicion_location_id()
@@ -13039,8 +12170,6 @@ func begin_travel_suspicion_decay(route_data: Dictionary, destination_archetype_
 			and str(narrative_flags.get("grand_casino_entry_environment_id", "")) != GRAND_CASINO_ARCHETYPE_ID \
 			and bool(prestige.get("active", false)) and not bool(prestige.get("recognition_applied", false)) \
 			and int(prestige.get("recognition_heat_delta", 0)) < 0:
-		# First-entry recognition and its Heat baselines must see the arrival Heat.
-		# Full-travel rollback is owned by the caller before begin mutates Heat.
 		var destination_before := clampi(int(levels.get(destination_location_id, 0)), 0, 100)
 		levels[destination_location_id] = maxi(destination_before, carried_heat)
 		suspicion["local_levels"] = levels
@@ -13049,7 +12178,6 @@ func begin_travel_suspicion_decay(route_data: Dictionary, destination_archetype_
 	return result
 
 
-# Activates destination heat after RunGenerator has assigned the new environment.
 func finish_travel_suspicion_decay(travel_heat: Dictionary) -> Dictionary:
 	var source_location_id := str(travel_heat.get("source_location_id", "")).strip_edges()
 	var destination_location_id := current_suspicion_location_id()
@@ -13065,8 +12193,6 @@ func finish_travel_suspicion_decay(travel_heat: Dictionary) -> Dictionary:
 		and not same_location and destination_location_id == GRAND_CASINO_ARCHETYPE_ID \
 		and expected_destination_id == destination_location_id \
 		and not source_location_id.is_empty() and source_location_id != destination_location_id
-	# Preserve recognition and any intervening destination effects; carried Heat
-	# was already merged before installation for this matched first arrival.
 	var destination_after: int = remembered_destination if prestige_heat_preinstalled else (carried_heat if same_location else maxi(remembered_destination, carried_heat))
 	destination_after = clampi(destination_after, 0, 100)
 	if not destination_location_id.is_empty():
@@ -13092,7 +12218,6 @@ func finish_travel_suspicion_decay(travel_heat: Dictionary) -> Dictionary:
 	return result
 
 
-# Returns whether a service hook can currently be used without mutating state.
 func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int = 0) -> Dictionary:
 	var cost := maxi(0, int(round(float(service_data.get("cost", 0)) * challenge_service_cost_multiplier(service_data))))
 	var status := {
@@ -13131,9 +12256,7 @@ func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int
 			status["disabled_reason"] = str(availability.get("blocked_text", "This service is not available now."))
 			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
 			return status
-	# Transaction callers reserve an already-approved quote before advancing the
-	# fallible action boundary. Credit only that exact escrow during the second
-	# availability check so the price is not counted twice.
+	# Reserve the approved quote before advancing time.
 	if cost > bankroll + maxi(0, reserved_bankroll_credit):
 		status["available"] = false
 		status["disabled_reason"] = "Not enough bankroll for this service."
@@ -13147,7 +12270,6 @@ func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int
 	return status
 
 
-# Returns whether a lender hook can currently be used without mutating state.
 func lender_hook_status(lender_data: Dictionary) -> Dictionary:
 	var lender_id := str(lender_data.get("id", ""))
 	var lender_type := str(lender_data.get("lender_type", ""))
@@ -13221,7 +12343,6 @@ func lender_hook_status(lender_data: Dictionary) -> Dictionary:
 	return status
 
 
-# Returns whether a visible lender can accept a cash repayment now.
 func lender_repayment_status(lender_id: String) -> Dictionary:
 	var status := {
 		"available": false,
@@ -13257,9 +12378,6 @@ func lender_repayment_status(lender_id: String) -> Dictionary:
 	return status
 
 
-# Resolves a narrative favor attached to one lender without inventing a second
-# debt system. Honoring clears the soft note; refusing converts it into a short,
-# ordinary repayment clock so no favor_owed state can dangle forever.
 func resolve_lender_favor(lender_id: String, resolution: String) -> Dictionary:
 	var clean_lender := lender_id.strip_edges()
 	var clean_resolution := resolution.strip_edges().to_lower()
@@ -13341,7 +12459,6 @@ func _crew_lender_repeat_status(current_location_id: String) -> Dictionary:
 	return _crew_run_facade._crew_lender_repeat_status(current_location_id)
 
 
-# Returns the max stake allowed after current economy pressure is considered.
 func economy_stake_ceiling(base_ceiling: int = -1) -> int:
 	var available := bankroll if base_ceiling < 0 else mini(base_ceiling, bankroll)
 	available = maxi(0, available)
@@ -13356,15 +12473,12 @@ func economy_stake_ceiling(base_ceiling: int = -1) -> int:
 			return available
 
 
-# Returns the hard wager ceiling. Economy pressure may recommend smaller bets,
-# but wager actions can still risk any cash the player actually has.
 func wager_stake_ceiling(base_ceiling: int = -1) -> int:
 	var liquid_balance := bankroll + grand_casino_chips if _is_grand_casino_environment(current_environment) else bankroll
 	var available := liquid_balance if base_ceiling < 0 else mini(base_ceiling, liquid_balance)
 	return maxi(0, available)
 
 
-# Explains economy pressure in player-facing terms.
 func economy_pressure_summary() -> String:
 	match economic_state:
 		"insolvent":
@@ -13379,7 +12493,6 @@ func economy_pressure_summary() -> String:
 			return "Stable: normal stake range."
 
 
-# Describes run loss/recovery pressure without mutating the run.
 func recovery_pressure_status(recovery_available: bool = false, bankroll_zero_deferred: bool = false) -> Dictionary:
 	if run_status == RUN_STATUS_ENDED:
 		if bool(narrative_flags.get("demo_victory", false)):
@@ -13460,7 +12573,6 @@ func recovery_pressure_status(recovery_available: bool = false, bankroll_zero_de
 	}
 
 
-# Adds a story entry to the run log.
 func log_story(event_data: Dictionary) -> void:
 	var story_entry := event_data.duplicate(true)
 	story_log.append(story_entry)
@@ -13506,10 +12618,6 @@ func _remember_story_seen_flags(story_entry: Dictionary) -> void:
 		narrative_flags["%s%s:%s" % [STORY_SEEN_OBJECTIVE_FLAG_PREFIX, entry_type, objective_id]] = true
 
 
-# Read-only production turn preflight. It executes the authored expiry and
-# world-boundary fact against a detached environment so deterministic capacity
-# or handler rejection is reported before any clock, RNG, town, or room state
-# can move.
 func _scenario_preflight_environment_turn(amount: int) -> Dictionary:
 	var present := scenario_sequence_present()
 	if amount <= 0 or not present:
@@ -13529,23 +12637,13 @@ func _scenario_preflight_environment_turn(amount: int) -> Dictionary:
 		required_causes += 1
 	if ScenarioSequenceRuntimeScript._next_cause_ordinal(state) + JsonCoerceScript._copy_array(state.get("fact_queue", [])).size() + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
 		return {"ok": false, "inactive": false, "errors": ["scenario causal journal lifetime limit reached"]}
-	# The complete turn already executes on a detached RunState. Runtime state,
-	# handler, and layout validation still occur during the real operations and
-	# discard that candidate on rejection; preflight only reserves capacity.
 	return {"ok": true, "inactive": false, "errors": []}
 
 
-# Advances the current environment clock.
 func advance_environment_turns(amount: int = 1, profile_stages: bool = false) -> Dictionary:
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
-	# A room without a scenario sequence has no rejecting operation after the
-	# read-only preflight: every fact ingress below returns the documented
-	# inactive result. Advance that common path in place, preserving every live
-	# alias and avoiding a full RunState transaction for ordinary game inputs.
-	# The forced-rejection seam deliberately keeps the detached path so the exact
-	# rollback contract remains exercised in debug qualification.
 	if _turn_transaction_test_failure_stage.is_empty() and not scenario_sequence_present():
 		var direct_result := _advance_environment_turns_candidate(amount)
 		if profile_stages:
@@ -13568,9 +12666,6 @@ func advance_environment_turns(amount: int = 1, profile_stages: bool = false) ->
 	return result
 
 
-# A higher lifecycle transaction can own rollback for the whole player action.
-# In that case, do not create and publish a second detached RunState merely for
-# the scenario turn nested inside it; a rejection is restored by that owner.
 func advance_environment_turns_with_external_rollback(amount: int = 1, profile_stages: bool = false) -> Dictionary:
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
@@ -13594,13 +12689,8 @@ func advance_environment_turns_with_external_rollback(amount: int = 1, profile_s
 	return result
 
 
-# Executes the complete turn against a graph that shares no mutable roots with
-# the live RunState. The caller either discards this object or publishes it as a
-# single graph-consistent tuple through _publish_environment_turn_candidate().
 func _advance_environment_turns_candidate(amount: int) -> Dictionary:
 	var safe_amount := maxi(0, amount)
-	# A completed/cleaned sequence may remain installed as durable room history.
-	# It must not keep authoring new town or sweep facts on later ordinary turns.
 	var scenario_facts_active := scenario_sequence_present() and str(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
 	var uses_v2_expiry := safe_amount > 0 and _scenario_sequence_uses_expiry_boundary("town_action")
 	var turn_preflight := _scenario_preflight_environment_turn(safe_amount)
@@ -13612,16 +12702,10 @@ func _advance_environment_turns_candidate(amount: int) -> Dictionary:
 		var expiry_result := scenario_sequence_apply_expiry_boundary("town_action", safe_amount)
 		if not bool(expiry_result.get("ok", false)):
 			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(expiry_result.get("errors", []))}
-		# Cleanup expiry is a valid terminal transition. Do not enqueue the later
-		# town/world facts into a sequence that this same boundary just cleaned.
-		# The pre-expiry value is retained only when the sequence remains active.
 		var post_expiry_state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
 		scenario_facts_active = str(post_expiry_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
 	forced_failure = _environment_turn_test_failure("expiry")
 	if not forced_failure.is_empty(): return forced_failure
-	# Town/sweep snapshots exist only to author scenario facts. Ordinary rooms have
-	# no sequence consumer, so avoid constructing and comparing both nested public
-	# views on every game action while retaining every transaction failure seam.
 	var town_before := town_state.public_snapshot() if town_state != null and scenario_facts_active else {}
 	var sweep_before := town_state.sweep_internal_status() if town_state != null and scenario_facts_active else {}
 	_advance_global_boundary_start(safe_amount)
@@ -13694,14 +12778,8 @@ func _advance_environment_turns_candidate(amount: int) -> Dictionary:
 				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(flushed.get("errors", []))}
 		forced_failure = _environment_turn_test_failure("fact_flush")
 		if not forced_failure.is_empty(): return forced_failure
-	# A v2 town_action expiry was applied above. When it is absent, the authored
-	# sequence explicitly names another boundary (or none), so invoking the legacy
-	# expiry facade here can only perform an expensive no-op reconstruction.
 	forced_failure = _environment_turn_test_failure("legacy_expiry")
 	if not forced_failure.is_empty(): return forced_failure
-	# Town movement, Crew residency, delivery state, and casino floor simulation
-	# can all change physical membership during the boundary. Rebind only when an
-	# owner projection changed so ordinary turns keep the cheap no-op path.
 	if _sync_all_runtime_object_manifest_entries(current_environment):
 		reconcile_current_environment_object_manifest(true)
 	return {"ok": true, "applied": safe_amount > 0, "errors": []}
@@ -13728,9 +12806,6 @@ func _environment_turn_test_failure(stage: String) -> Dictionary:
 
 func _detached_environment_turn_candidate() -> RunState:
 	var candidate := get_script().new() as RunState
-	# These opaque capabilities identify the owner of a transaction. They carry
-	# no mutable state. Restore the detached models with the same owner so a
-	# settled trip or game action keeps the live sweep and Numbers bindings.
 	candidate._world1_host_capability = _world1_host_capability
 	candidate._numbers_host_capability = _numbers_host_capability
 	candidate._crew_job_host_capability = _crew_job_host_capability
@@ -13740,15 +12815,12 @@ func _detached_environment_turn_candidate() -> RunState:
 	return candidate
 
 
-# Capture trusted runtime authority without persistent room projection or
-# running save migrations on a rejected operation.
 func capture_runtime_rollback() -> Dictionary:
 	var fields := {}
 	for property: Dictionary in get_property_list():
 		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var field := str(property.get("name", ""))
-		# The stored luck and inventory already capture the derived value.
 		if field.is_empty() or field == "script" or field == "baseline_luck":
 			continue
 		fields[field] = _copy_runtime_rollback_field(field, get(field))
@@ -13769,8 +12841,6 @@ func restore_runtime_rollback(snapshot: Dictionary) -> void:
 	if snapshot.is_empty():
 		return
 	var fields: Dictionary = snapshot["fields"]
-	# Install facade owners and the backing cash field before their accessors.
-	# No temporary cash debit or award should escape the rollback.
 	for field in ["_crew_run_facade", "_grand_casino_run_facade", "_delivery_run_facade", "_bankroll"]:
 		set(field, fields[field])
 	_grand_casino_run_facade.chips = int(fields["grand_casino_chips"])
@@ -13787,7 +12857,6 @@ func restore_runtime_rollback(snapshot: Dictionary) -> void:
 				grand_casino_room_states = rooms
 			_:
 				set(field, _copy_runtime_rollback_field(field, fields[field]))
-	# Environment assignment invalidates the previous publication.
 	_room_presentation_publication = fields.get("_room_presentation_publication")
 	if numbers_state != null:
 		numbers_state.restore(snapshot["numbers"].duplicate(true), seed_value, snapshot["numbers_config"].duplicate(true))
@@ -13803,8 +12872,6 @@ static func _copy_runtime_rollback_field(field: String, value: Variant) -> Varia
 
 
 func detached_world_travel_candidate() -> RunState:
-	# The queued clock boundary can change the source before it is stored.
-	# Detach its opaque machines in addition to the normal room transaction.
 	var candidate := _detached_environment_turn_candidate()
 	var source_states: Variant = current_environment.get("game_states")
 	if source_states is Dictionary:
@@ -13815,8 +12882,6 @@ func detached_world_travel_candidate() -> RunState:
 
 
 func publish_world_travel_candidate(candidate: RunState) -> void:
-	# Travel installs a new room, including any aliases the destination owns.
-	# Keep the host's RunState and the bound town and numbers models in place.
 	_apply_environment_turn_snapshot(candidate._environment_turn_publish_snapshot(), true, true)
 	_room_event_membership_pending_context = candidate._room_event_membership_pending_context
 	_inventory_presentation_revision = candidate._inventory_presentation_revision
@@ -13829,11 +12894,6 @@ func publish_world_travel_candidate(candidate: RunState) -> void:
 			_inactive_storage_projection_bytes = retained + int(prepared.retained_bytes)
 
 
-# Sealed game actions begin from trusted live state, not hostile save bytes. Reuse
-# the environment-turn transaction graph so a late run does not spend seconds
-# re-running every migration and reconciliation step before each button press.
-# The turn clone deliberately shares opaque game_states; game actions do mutate
-# that subtree, so detach it once here while preserving the current-room alias.
 func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunState:
 	var candidate := _detached_environment_turn_candidate()
 	var game_states_value: Variant = current_environment.get("game_states", {})
@@ -13841,11 +12901,6 @@ func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunS
 		var source_states := game_states_value as Dictionary
 		var state_key := mutable_game_state_key.strip_edges()
 		if not state_key.is_empty() and typeof(source_states.get(state_key, null)) == TYPE_DICTIONARY:
-			# A sealed action can mutate only its host-bound machine. Detach that
-			# table and the game-state index while retaining every unrelated machine
-			# as an opaque read-only value; environment turns never inspect or mutate
-			# game_states. This keeps large Coin Pusher/slot simulations out of other
-			# games' replay clones without weakening proposal isolation.
 			var detached_states := source_states.duplicate(false)
 			detached_states[state_key] = (source_states.get(state_key, {}) as Dictionary).duplicate(true)
 			candidate.current_environment["game_states"] = detached_states
@@ -13853,18 +12908,12 @@ func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunS
 			candidate.current_environment["game_states"] = source_states.duplicate(true)
 	else:
 		candidate.current_environment["game_states"] = {}
-	# A generated/loaded room already carries the save-normalized shell. Small
-	# hand-authored hosts may omit that shell entirely; normalize them once so
-	# retry/control receipts retain the historical save-boundary identity.
 	if not candidate.current_environment.has("world_node_id") \
 			or not candidate.current_environment.has("visual_context") \
 			or not candidate.current_environment.has("travel_lock_remaining"):
 		var trusted_environment := candidate.current_environment
 		candidate.current_environment = _normalize_environment(candidate.current_environment)
 		candidate.restore_trusted_scenario_semantics(trusted_environment)
-	# Hand-authored/test rooms can enter the live host before their first save
-	# normalization. Preserve the old sealed boundary's two context-relevant
-	# defaults without replaying the full migration pipeline on every real click.
 	candidate.current_environment["economic_profile"] = _normalize_economic_profile(
 		JsonCoerceScript._copy_dict(candidate.current_environment.get("economic_profile", {}))
 	)
@@ -13872,13 +12921,7 @@ func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunS
 	return candidate
 
 
-# Creates a proposal-only view for providers whose contract guarantees that
-# resolution mutates no RunState collection except one bound game-state table.
-# The host never publishes this candidate and never applies a result to it. All
-# broad run/world roots are therefore safe read-only aliases; only the room
-# shell, game-state index, requested machine, and mutable lookup-cache shells
-# are detached. This is the cheap second execution used to prove deterministic
-# Slot outcomes without cloning a late run's entire story/world graph again.
+# Only the bound table can change during resolution.
 func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_machine_detach: bool = false) -> RunState:
 	var candidate := get_script().new() as RunState
 	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
@@ -13894,25 +12937,14 @@ func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_
 	var detached_states := source_states.duplicate(false)
 	var state_key := mutable_game_state_key.strip_edges()
 	if not state_key.is_empty() and typeof(source_states.get(state_key, null)) == TYPE_DICTIONARY:
-		# Providers may opt into a shallow machine fork only when their resolver
-		# replaces top-level fields and copy-on-writes every nested value it changes.
-		# The host still gives both executions distinct machine dictionaries; opaque
-		# retained presentation/feature graphs remain shared and read-only.
 		detached_states[state_key] = (source_states.get(state_key, {}) as Dictionary).duplicate(not shallow_machine_detach)
 	environment["game_states"] = detached_states
 	candidate.current_environment = environment
-	# Slot resolution never mutates these models, but its generic RunState helpers
-	# may inspect them. Retain the same read-only identities for proposal parity.
 	candidate.town_state = town_state
 	candidate.numbers_state = numbers_state
 	return candidate
 
 
-# Builds the read-mostly RunState view used to generate an exact destination
-# card. Unlike save restoration, this preserves already-normalized live values
-# and only detaches the collections that preview selection can write. Home-room
-# generation has broader initialization side effects and deliberately retains
-# the conservative snapshot path in RunGenerator.
 func detached_travel_preview_candidate() -> RunState:
 	var candidate := get_script().new() as RunState
 	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
@@ -13923,9 +12955,6 @@ func detached_travel_preview_candidate() -> RunState:
 			candidate.set(field_name, value.duplicate(false))
 		else:
 			candidate.set(field_name, value)
-	# Scenario selection records recent ids. Character-chain projection can seed
-	# anchors in these two flag tables. All three candidates therefore own their
-	# outer maps while retaining immutable values.
 	candidate.scenario_recent_by_archetype = scenario_recent_by_archetype.duplicate(false)
 	candidate.environment_situation_cycles_by_node = environment_situation_cycles_by_node.duplicate(true)
 	candidate.narrative_flags = narrative_flags.duplicate(false)
@@ -13935,11 +12964,6 @@ func detached_travel_preview_candidate() -> RunState:
 	return candidate
 
 
-# The ordinary no-scenario turn path has a read-only preflight and no rejecting
-# operation. A sealed provider may use this predicate to publish its already
-# replay-validated result directly, avoiding two whole-run clone/publish passes.
-# Debug rejection fixtures and every authored scenario retain the conservative
-# detached transaction path.
 func host_action_in_place_commit_safe() -> bool:
 	return not current_environment.is_empty() \
 		and not is_terminal() \
@@ -13947,9 +12971,6 @@ func host_action_in_place_commit_safe() -> bool:
 		and not scenario_sequence_present()
 
 
-# Publishes an already isolated, validated game-action candidate through the
-# same graph-consistent in-place boundary used by environment turns. External
-# references to RunState, the room, TownState, and NumbersModel stay valid.
 func publish_host_action_candidate(candidate: RunState) -> bool:
 	if candidate == null or candidate == self:
 		return false
@@ -13958,10 +12979,6 @@ func publish_host_action_candidate(candidate: RunState) -> bool:
 
 
 func _publish_environment_turn_candidate(candidate: RunState) -> void:
-	# Build the complete publish tuple before touching a live root. This method is
-	# synchronous and contains the only accepted-turn rebind boundary. The
-	# candidate already owns a completely detached collection graph, so publishing
-	# its exact roots does not require deep-copying that graph a second time.
 	var publish_snapshot := candidate._environment_turn_publish_snapshot()
 	_apply_environment_turn_snapshot(publish_snapshot, true)
 
@@ -13987,20 +13004,12 @@ func _environment_turn_snapshot() -> Dictionary:
 	var snapshot: Dictionary = {}
 	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
 		snapshot[field_name] = get(field_name)
-	# Duplicate the mutable transaction roots as one graph. Grand Casino room
-	# storage can intentionally alias the live current environment; duplicating
-	# each field independently loses that relationship and lets a stale room copy
-	# overwrite the newly advanced environment while the candidate is published.
 	var active_room_alias_ids: Array = []
 	for room_id_value in grand_casino_room_states.keys():
 		var room_value: Variant = grand_casino_room_states.get(room_id_value)
 		if typeof(room_value) == TYPE_DICTIONARY and is_same(room_value, current_environment):
 			active_room_alias_ids.append(room_id_value)
-	# Game modules own game_states; an environment turn neither reads nor mutates
-	# those opaque machine records. Detach the mutable environment shell while
-	# retaining that exact immutable subtree. This prevents a 300-piece pusher
-	# checkpoint from being copied into the candidate and then walked again during
-	# publication for every quarter, without relaxing transaction atomicity.
+	# Room turns leave game states untouched.
 	var transaction_environment: Dictionary = {}
 	for environment_key in current_environment.keys():
 		if str(environment_key) != "game_states":
@@ -14058,20 +13067,12 @@ func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliase
 	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
 		var incoming: Variant = snapshot.get(field_name)
 		if not preserve_live_aliases or (replace_travel_roots and field_name in ["current_environment", "world_map", "grand_casino_room_states"]):
-			# The snapshot already owns a detached graph. Installing its roots
-			# directly retains cross-field aliases inside the transaction candidate.
 			set(field_name, incoming)
 			continue
 		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			# These private caches own detached outer containers but immutable
-			# definition/scalar values. An accepted candidate can transfer that
-			# outer cache directly; no external gameplay identity retains it.
 			set(field_name, incoming)
 			continue
 		if field_name in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
-			# The candidate owns this Array and only shares immutable old records.
-			# Transfer it directly; recursively reconciling every prior record would
-			# reintroduce a history-sized pause on the accepted action boundary.
 			set(field_name, incoming)
 			continue
 		var current: Variant = get(field_name)
@@ -14081,8 +13082,6 @@ func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliase
 		if preserve_live_aliases and _publish_mutable_variant_in_place(current, incoming):
 			continue
 		set(field_name, incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming)
-	# These records are read-only wrappers around the already detached snapshot.
-	# Copying a record recursively copied its complete model again before restore.
 	var town_record: Dictionary = snapshot.get("town_state_object", {}) if typeof(snapshot.get("town_state_object", {})) == TYPE_DICTIONARY else {}
 	if bool(town_record.get("present", false)):
 		if town_state == null:
@@ -14094,8 +13093,6 @@ func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliase
 		else:
 			var state_data: Dictionary = town_record.get("state", {}) if typeof(town_record.get("state", {})) == TYPE_DICTIONARY else {}
 			var conditions_data: Dictionary = town_record.get("conditions", {}) if typeof(town_record.get("conditions", {})) == TYPE_DICTIONARY else {}
-			# False transfers the owned snapshot graph, just like the collection
-			# roots above. Retain defensive copies for legacy publication fallback.
 			town_state.restore(state_data, seed_value, conditions_data.duplicate(true) if preserve_live_aliases else conditions_data, true)
 	else:
 		town_state = null
@@ -14112,17 +13109,10 @@ func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliase
 			numbers_state.restore(state_data.duplicate(true) if preserve_live_aliases else state_data, seed_value, config_data.duplicate(true) if preserve_live_aliases else config_data)
 	else:
 		numbers_state = null
-	# Restore this immutable pointer last: installing current_environment above
-	# invalidates the previous room publication. Rejected actions keep the prior
-	# snapshot; accepted candidates transfer the already owned publication.
 	_room_presentation_publication = snapshot.get("_room_presentation_publication", null)
 
 
 static func _publish_refcounted_script_state(live_object: Object, candidate_object: Object) -> void:
-	# The accepted candidate is already detached and will not execute again. Move
-	# its complete stored model fields into the retained authoritative object rather
-	# than serializing and reconstructing both models during the synchronous input
-	# boundary. This retains the externally held TownState/NumbersModel identities.
 	for property_record in candidate_object.get_property_list():
 		if typeof(property_record) != TYPE_DICTIONARY:
 			continue
@@ -14137,11 +13127,6 @@ static func _publish_refcounted_script_state(live_object: Object, candidate_obje
 
 
 static func _publish_environment_dictionary_in_place(live_environment: Dictionary, candidate_environment: Dictionary) -> void:
-	# External systems retain the environment root (and, when unchanged, its
-	# nested authored roots). Changed environment fields are already detached and
-	# complete in the accepted candidate, so publish them field-wise instead of
-	# recursively interpreting every generated layout/presentation dictionary in
-	# GDScript. Equality retains exact unchanged nested identities.
 	for key in live_environment.keys():
 		if not candidate_environment.has(key):
 			live_environment.erase(key)
@@ -14158,9 +13143,6 @@ static func _publish_mutable_variant_in_place(live_value: Variant, candidate_val
 	if typeof(live_value) == TYPE_DICTIONARY and typeof(candidate_value) == TYPE_DICTIONARY:
 		if is_same(live_value, candidate_value):
 			return true
-		# Variant equality is implemented natively and proves an unchanged detached
-		# subtree exactly. Avoid walking that subtree key-by-key in GDScript merely
-		# to reassign the same values during an accepted transaction publish.
 		if live_value == candidate_value:
 			return true
 		var live_dictionary := live_value as Dictionary
@@ -14688,8 +13670,6 @@ func _tick_recurring_debt_pressure(index: int, debt_data: Dictionary, amount: in
 			})
 		"crew_favor_due":
 			if delivery_has_active_run():
-				# The debt remains open until delivery resolves, but its recurring
-				# pressure must not reopen the accepted offer over the live route.
 				narrative_flags["crew_favor_pending"] = false
 			elif crew_package_solicitation_available():
 				narrative_flags["crew_favor_pending"] = true
@@ -14948,7 +13928,6 @@ func _debt_story_entry(entry_type: String, debt_data: Dictionary, message: Strin
 	}
 
 
-# Marks an environment event as resolved.
 func resolve_event(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
 	if current_environment.is_empty() or event_id.is_empty():
 		return {}
@@ -14956,10 +13935,6 @@ func resolve_event(event_id: String, profile_stages: bool = false, next_archetyp
 	if not resolved.has(event_id):
 		resolved.append(event_id)
 	current_environment["resolved_event_ids"] = resolved
-	# Interior layers are durable views of one venue, not independent event
-	# instances. Copy the consumed identity into every stored layer so entering a
-	# destination layer (including one opened by this choice) cannot resurrect the
-	# same event from that layer's original generated snapshot.
 	if is_layered_environment():
 		var layer_states := JsonCoerceScript._copy_dict(current_environment.get("layer_states", {}))
 		for layer_id_value in layer_states.keys():
@@ -14970,11 +13945,6 @@ func resolve_event(event_id: String, profile_stages: bool = false, next_archetyp
 			layer_state["resolved_event_ids"] = layer_resolved
 			layer_states[layer_id_value] = layer_state
 		current_environment["layer_states"] = layer_states
-	# event_ids is durable generated history, so resolution changes physical
-	# membership through the resolved journal rather than deleting selection data.
-	# Seal the matching layout and durable room aliases at this same boundary. A
-	# consumed event-family object releases its rectangle; an event-shaped fixed
-	# fixture keeps its guaranteed room presence while losing only its live action.
 	return prepare_resolved_event_membership_for_publication(event_id, profile_stages, next_archetype_additions)
 
 
@@ -14986,15 +13956,11 @@ func set_story_flag(flag_id: String, value: Variant = true) -> void:
 	narrative_flags[clean_id] = value
 
 
-# Enqueues a world-acting event for modal resolution.
 func enqueue_triggered_event(event_id: String, source: String = "", context: Dictionary = {}, entry_overrides: Dictionary = {}) -> bool:
 	var normalized_id := event_id.strip_edges()
 	if normalized_id == "crew_favor_delivery" and not crew_package_solicitation_available(): return false
 	if normalized_id.is_empty():
 		return false
-	# Conversations belong to the live run. Event producers can finish their
-	# action after a terminal result has already been committed, so reject a late
-	# talk enqueue at the source instead of letting it leak onto the run report.
 	if is_terminal() and str(entry_overrides.get("presentation", "modal")) == "talk":
 		return false
 	if str(active_triggered_event.get("event_id", "")) == normalized_id:
@@ -15064,7 +14030,6 @@ func update_pending_talk_dialogue_node(event_id: String, node_id: String) -> boo
 	return false
 
 
-# Returns the first queued modal triggered event without consuming it.
 func next_pending_triggered_event() -> Dictionary:
 	return next_pending_modal_triggered_event()
 
@@ -15081,11 +14046,6 @@ func next_pending_modal_triggered_event() -> Dictionary:
 
 
 func next_pending_talk_event() -> Dictionary:
-	# During the guided run, Pal's currently active instruction must resume ahead
-	# of unrelated ambient conversations that happened to enqueue on the same
-	# action boundary. The queue itself is left intact: once the guide beat is
-	# resolved, the natural conversation is still available and proceeds next.
-	# Normal runs retain strict insertion order.
 	if is_tutorial_run():
 		for entry_value in pending_triggered_events:
 			var intervention_entry := _normalize_triggered_event_entry(entry_value)
@@ -15093,9 +14053,6 @@ func next_pending_talk_event() -> Dictionary:
 			var intervention_source := str(intervention_entry.get("source", intervention_context.get("source", "")))
 			if str(intervention_entry.get("presentation", "modal")) == "talk" and intervention_source == "tutorial_intervention":
 				return intervention_entry
-		# Applying the family loan creates debt before the shared dialogue queue is
-		# refreshed. If an older save already queued Pal's debt explanation at that
-		# boundary, keep the actual phone offer in front of the explanation.
 		var family_loan_entry: Dictionary = {}
 		var family_debt_guide_pending := false
 		for entry_value in pending_triggered_events:
@@ -15173,9 +14130,6 @@ func neutral_talk_dismissed_at_current_boundary(event_id: String) -> bool:
 
 
 func dismiss_talk_event_without_effect(event_id: String) -> bool:
-	# Closing is UI/request ownership, never an event outcome. Keep all authored
-	# flags, rewards, jobs and clocks untouched so a later valid response remains
-	# possible. The same automatic prompt cannot reopen on its current boundary.
 	var entry := pending_talk_event(event_id)
 	if entry.is_empty():
 		return false
@@ -15186,9 +14140,6 @@ func dismiss_talk_event_without_effect(event_id: String) -> bool:
 	return true
 
 
-# Retires every unresolved conversation without applying its choices. Terminal
-# runs no longer have a gameplay context in which those choices can be made;
-# non-talk triggered events remain intact for save/report history compatibility.
 func retire_pending_talk_events() -> int:
 	var retired_count := 0
 	for index in range(pending_triggered_events.size() - 1, -1, -1):
@@ -15208,7 +14159,7 @@ func advance_focused_talk_event_actions(amount: int = 1) -> Dictionary:
 		var entry_value: Variant = pending_triggered_events[index]
 		if not _is_pending_triggered_talk(entry_value):
 			continue
-		# The queue owns this context. Countdown updates timing only, and expiry returns a deep copy.
+		# The queue owns the context. Copy only on expiry.
 		var entry := _normalize_triggered_event_entry(entry_value, false)
 		var timing: Dictionary = entry.get("timing", {})
 		if not bool(timing.get("expires", false)):
@@ -15227,7 +14178,6 @@ func advance_focused_talk_event_actions(amount: int = 1) -> Dictionary:
 	return {}
 
 
-# Moves a queued triggered event into active modal resolution.
 func begin_triggered_event_resolution(entry: Dictionary) -> Dictionary:
 	var normalized := _normalize_triggered_event_entry(entry)
 	if normalized.is_empty():
@@ -15243,7 +14193,6 @@ func begin_triggered_event_resolution(entry: Dictionary) -> Dictionary:
 	return active_triggered_event.duplicate(true)
 
 
-# Clears the active triggered event after its choice is resolved.
 func complete_triggered_event_resolution(event_id: String = "") -> void:
 	if active_triggered_event.is_empty():
 		return
@@ -15278,7 +14227,6 @@ func clear_pending_bag_markers() -> void:
 	pending_bags = []
 
 
-# Adds travel targets to the current environment.
 func add_next_archetypes(archetype_ids: Array) -> void:
 	if current_environment.is_empty():
 		return
@@ -15290,14 +14238,9 @@ func add_next_archetypes(archetype_ids: Array) -> void:
 	current_environment["next_archetypes"] = next_ids
 	unlocked_travel = _unique_strings(unlocked_travel + clean_ids)
 	if has_world_map():
-		# The live map is already normalized. Reveal only the requested nodes and
-		# retain stored environments at every unrelated node instead of cloning the
-		# complete world twice. Travel availability does not alter room geometry, so
-		# the current layout remains valid and must not be regenerated here.
 		world_map = WorldMap.unlock_runtime_nodes(world_map, clean_ids, WorldMap.DISCOVERY_SOURCE_EVENT, true)
 
 
-# Replaces current environment travel targets.
 func set_next_archetypes(archetype_ids: Array) -> void:
 	if current_environment.is_empty():
 		return
@@ -15308,12 +14251,10 @@ func set_next_archetypes(archetype_ids: Array) -> void:
 		world_map = WorldMap.unlock_runtime_nodes(world_map, clean_ids, WorldMap.DISCOVERY_SOURCE_EVENT, true)
 
 
-# Returns whether the current run is over.
 func is_terminal() -> bool:
 	return run_status == RUN_STATUS_FAILED or run_status == RUN_STATUS_ENDED
 
 
-# Records player score input from money spent on travel and item purchases.
 func record_score_spending(amount: int, _source_type: String = "") -> void:
 	var spend := maxi(0, amount)
 	if spend <= 0:
@@ -15321,7 +14262,6 @@ func record_score_spending(amount: int, _source_type: String = "") -> void:
 	run_spending_score = maxi(0, run_spending_score + spend)
 
 
-# Extracts scoreable spending from a shared result shape after it is accepted.
 func record_score_spending_from_result(result: Dictionary, deltas: Dictionary) -> void:
 	var result_type := str(result.get("type", ""))
 	var action_id := str(result.get("action_id", ""))
@@ -15389,7 +14329,6 @@ func _first_story_price(deltas: Dictionary, story_type: String) -> int:
 	return 0
 
 
-# Marks the run as failed in the RunState source of truth.
 func fail_run(reason: String, message: String = "") -> void:
 	if run_status == RUN_STATUS_ENDED and bool(narrative_flags.get("demo_victory", false)):
 		return
@@ -15404,13 +14343,11 @@ func fail_run(reason: String, message: String = "") -> void:
 		economic_state = "insolvent"
 
 
-# Re-checks terminal failures that depend only on local RunState values.
 func evaluate_immediate_terminal_state(defer_bankroll_zero: bool = false) -> Dictionary:
 	_evaluate_immediate_terminal_state(defer_bankroll_zero)
 	return recovery_pressure_status(false, defer_bankroll_zero)
 
 
-# Returns the venue identity used for local heat memory.
 func current_suspicion_location_id() -> String:
 	return _suspicion_location_id_for_environment(current_environment)
 
@@ -15696,7 +14633,6 @@ func _failure_message_for_reason(reason: String) -> String:
 			return "The run is over."
 
 
-# Converts the run to saveable data.
 func to_dict() -> Dictionary:
 	return RunStateSchemaScript.serialize(self)
 
@@ -15723,8 +14659,6 @@ func _run_state_schema_values() -> Dictionary:
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(true),
 		"drunk_distortion_suppression_turns": drunk_distortion_suppression_turns,
-		# Player-owned ticket state is serialized once in portable_ticket_piles.
-		# The current/world-node machine copies retain only location-owned stock.
 		"current_environment": _environment_for_persistent_storage(current_environment, true, true),
 		"world_map": _compact_world_map_ticket_storage(WorldMap.normalize(world_map)),
 		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
@@ -15759,8 +14693,6 @@ func _run_state_schema_values() -> Dictionary:
 		"story_log": _normalize_story_log(story_log),
 		"story_log_archive_count": story_log_archive_count,
 		"story_money_archive": story_money_archive.duplicate(true),
-		# Every serialized projection is observer-safe. Hidden Turn authority and
-		# grievances live only in the authenticated fixed-size private capsule.
 		"crew_state": _crew_state_for_save(true, false),
 		"scenario_host_transaction_ledger": scenario_host_transaction_ledger.duplicate(true),
 		"world_sequence_registrations": world_sequence_registrations.duplicate(true),
@@ -15851,9 +14783,6 @@ func world_sequence_materialize_delivery_checkpoint(token: String) -> Dictionary
 func world_sequence_resume_delivery_checkpoint() -> Dictionary:
 	var checkpoint := DeliveryRunModelScript.closed_checkpoint(active_delivery_run)
 	if checkpoint.is_empty():
-		# Older hosts could persist a delivered room command before the owner
-		# rejected an early appointment. Resume that authenticated command only at
-		# its actual target/window; the existing owner checkpoint controls payment.
 		if not delivery_has_active_run():
 			return {"ok": true, "inactive": true, "errors": []}
 		var instance := str(active_delivery_run.get("job_id", ""))
@@ -15876,26 +14805,14 @@ func world_sequence_resume_delivery_checkpoint() -> Dictionary:
 	return world_sequence_materialize_delivery_checkpoint(token)
 
 
-# Captures a worker-safe save generation without first deep-copying duplicated
-# current/map/room environment graphs. Slot/environment writers replace their
-# top-level maps, while this snapshot owns each mutable root container. The v2
-# codec is non-mutating and performs the final compact deep projection on the
-# worker.
 func to_save_snapshot(deep_copy_seeded_scenario_definitions: bool = true) -> Dictionary:
 	return _save_snapshot(deep_copy_seeded_scenario_definitions, false)
 
 
-# Evidence projection for trusted providers that bind required world inputs
-# separately, without serializing unrelated room/scenario storage.
-# This is not a save or a transaction candidate: callers still isolate the full
-# run before execution, including world and room storage. The current room and
-# every non-world run root remain present, including terminal/accounting state.
 func to_action_snapshot_without_world(use_live_room: bool = false) -> Dictionary:
 	return _save_snapshot(false, false, false, false, use_live_room)
 
 
-# Private immutable room compilations may be carried only to RunSaveCodec,
-# never through the ordinary save-shaped dictionary/transaction APIs.
 func to_save_snapshot_for_encoding(detach_for_worker: bool = false) -> Dictionary:
 	var snapshot := _save_snapshot(false, false, true)
 	if not detach_for_worker:
@@ -15904,8 +14821,7 @@ func to_save_snapshot_for_encoding(detach_for_worker: bool = false) -> Dictionar
 
 
 func capture_autosave_projection() -> Dictionary:
-	# Capture mutable gameplay once. Resolve authored maps on the main thread
-	# so projection can run on the worker without accessing placement caches.
+	# Resolve authored maps before starting the save worker.
 	var snapshot := _detach_save_snapshot(_save_snapshot(false, false, true, true, true, true))
 	var rooms: Array[Dictionary] = []
 	_queue_autosave_room(rooms, snapshot, "current_environment", true)
@@ -15950,25 +14866,17 @@ static func advance_autosave_projection(job: Dictionary, budget_usec: int = 0) -
 
 
 func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
-	# Own mutable descendants before a writer traverses them after capture.
-	# Town snapshots already own the index of immutable seeded definitions.
 	var town: Dictionary = snapshot["town_state"]
 	var living_world: Dictionary = town.get("living_world", {})
 	const DEFINITIONS := "seeded_scenario_definitions_by_node"
 	var definitions: Variant = living_world.get(DEFINITIONS)
 	living_world.erase(DEFINITIONS)
-	# Godot deep-copies the containers and gives packed values copy-on-write
-	# storage. Cached room projections remain shared immutable objects.
 	var detached := snapshot.duplicate(true)
 	if definitions != null:
 		detached["town_state"]["living_world"][DEFINITIONS] = definitions
 	return detached
 
 
-# Produces the same logical input that RunGenerator historically obtained by
-# building a complete save snapshot and then replacing non-generation payloads.
-# Skipping those payloads at the source keeps an exact scout independent of
-# accumulated machine state, visited-room bodies, receipts, and history logs.
 func to_travel_preview_snapshot() -> Dictionary:
 	return _save_snapshot(false, true)
 
@@ -16068,19 +14976,14 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 	return result
 
 
-# Restores the run from saved data.
 func from_dict(data: Dictionary) -> void:
 	_room_event_membership_pending_context = {}
 	RunStateSchemaScript.restore(self, data)
 	_restore_missing_comped_suite_credit()
-	# Cold restore already owns the complete migration boundary. Compile stored
-	# rooms here once; ordinary autosaves must not regenerate their layouts on
-	# every player action. Later alias mutations invalidate by complete equality.
 	_prime_inactive_storage_projections()
 
 
 func restore_save_in_steps(data: Dictionary, frame_boundary: Signal) -> void:
-	# SaveService owns this instance until restore and its durable projections finish.
 	_room_event_membership_pending_context = {}
 	await RunStateSchemaScript.restore_in_steps(self, data, frame_boundary)
 	_restore_missing_comped_suite_credit()
@@ -16089,8 +14992,6 @@ func restore_save_in_steps(data: Dictionary, frame_boundary: Signal) -> void:
 	_grand_casino_room_states_for_save(false, true)
 
 
-# A suite offer and Players Card awards share Linda's existing rest counter.
-# Project into the accepted event's normal deltas; reading this never grants it.
 func comped_suite_offer_grant_flags() -> Dictionary:
 	return {
 		"grand_casino_comp_suite_rests": maxi(0, int(narrative_flags.get("grand_casino_comp_suite_rests", 0))) + 1,
@@ -16099,9 +15000,6 @@ func comped_suite_offer_grant_flags() -> Dictionary:
 
 
 func _restore_missing_comped_suite_credit() -> void:
-	# Old offers recorded acceptance but never credited a rest. Preserve other
-	# credits and repair one known acceptance once, without replaying its money,
-	# alcohol, Heat or RNG. The saved grant count also protects a spent credit.
 	if not bool(narrative_flags.get("grand_casino_event_comped_suite_offer_take_comp", false)) \
 			or int(narrative_flags.get("grand_casino_comp_suite_offer_grants", 0)) > 0:
 		return
@@ -16159,8 +15057,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_reconcile_blackjack_authority_restore()
 	_mark_scenario_restore_pending_trusted_rebuild(current_environment)
 	scenario_host_transaction_ledger = JsonCoerceScript._copy_dict(data.get("scenario_host_transaction_ledger", {}))
-	# Import current-room machine ownership from pre-portable saves, then make
-	# the portable record authoritative for the restored surface.
 	capture_portable_ticket_piles_from_environment(current_environment, true)
 	restore_portable_ticket_piles_to_environment(current_environment)
 	_sync_portable_ticket_inventory_markers()
@@ -16170,8 +15066,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	var saved_world_map: Variant = data.get("world_map", {})
 	var normalized_map := WorldMap.normalize(saved_world_map as Dictionary if saved_world_map is Dictionary else {})
 	world_map = await _normalize_world_map_environment_snapshots(normalized_map, frame_boundary)
-	# Restored town state is authoritative. Discovery facts are registered on
-	# fresh world generation, never injected during a byte-identical restore.
 	configure_town_world(world_map, false)
 	scenario_recent_by_archetype = _normalize_scenario_recent(JsonCoerceScript._copy_dict(data.get("scenario_recent_by_archetype", {})))
 	environment_situation_cycles_by_node = _normalize_environment_situation_cycles(JsonCoerceScript._copy_dict(data.get("environment_situation_cycles_by_node", {})))
@@ -16235,16 +15129,12 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	if ScratchTicketWallet.restore(narrative_flags, portable_ticket_piles.get("scratch_tickets", {}), str(narrative_flags.get("scratch_run_token", seed_text))):
 		restore_portable_ticket_piles_to_environment(current_environment)
 		_sync_portable_ticket_inventory_markers()
-	# Old or interrupted saves can contain both a live Crew route and the offer
-	# flag. The route is authoritative; suppress the obsolete popup on restore.
 	if delivery_has_active_run():
 		narrative_flags["crew_favor_pending"] = false
 		for index in range(pending_triggered_events.size() - 1, -1, -1):
 			if str(JsonCoerceScript._copy_dict(pending_triggered_events[index]).get("event_id", "")) == "crew_favor_delivery":
 				pending_triggered_events.remove_at(index)
 		if str(active_triggered_event.get("event_id", "")) == "crew_favor_delivery": active_triggered_event = {}
-	# Repair saves made before Tier-2 casino spawning had an explicit progression
-	# milestone. The visited-node state is already authoritative.
 	_reconcile_tier_two_casino_spawn_eligibility()
 	_reconcile_grand_casino_invitation_uniqueness()
 	story_log_archive_count = maxi(0, int(data.get("story_log_archive_count", 0)))
@@ -16257,14 +15147,11 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	reconcile_health_inspector_venue_scope()
 	if active_delivery_run.is_empty() and not legacy_streets_migration.is_empty():
 		_migrate_legacy_streets_run(legacy_streets_migration)
-	# Restore the authoritative clock before synthesizing any missing timeline
-	# sample. Older saves without heat history must not receive a fake Day-1 row.
 	game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", GAME_CLOCK_START_MINUTE)))
 	ticket_exchange_cache = {}
 	broken_wrapper_seals = {}
 	var market_age := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
 	var next_auction := (market_age / 15 + 1) * 15
-	# New pricing rules begin at neutral after the saved quote and its history.
 	if not narrative_flags.has("scratch_premium_market_start"):
 		narrative_flags["scratch_premium_market_start"] = next_auction
 	if not narrative_flags.has("scratch_appreciation_start"):
@@ -16278,11 +15165,9 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_delivery_run_facade.bind(self)
 	_delivery_run_facade.delivery_migrate_crew_window()
 	_migrate_crew_delivery_obligations()
-	# Also retire old non-loan penalties in already-migrated draft saves.
 	for index in range(debt.size() - 1, -1, -1):
 		if str(JsonCoerceScript._copy_dict(debt[index]).get("id", "")).begins_with("crew_blackjack_backoff:"): debt.remove_at(index)
 	crew_change_reputation(0)
-	# A queued old call starts a persistent cooldown without issuing another call.
 	if not narrative_flags.has("crew_package_next_offer_clock") and triggered_event_pending("crew_favor_delivery"):
 		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
 	heat_history = normalize_heat_history(JsonCoerceScript._copy_array(data.get("heat_history", [])))
@@ -16317,8 +15202,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_initialize_grand_casino_objective_runtime()
 	_initialize_grand_casino_staffing()
 	_initialize_grand_casino_living_floor()
-	# Runtime physical rows are derived from the restored living-floor state,
-	# never trusted from serialized placement output.
 	if not frame_boundary.is_null():
 		await frame_boundary
 	await _reconcile_current_environment_object_manifest_in_steps(true, frame_boundary)
@@ -16336,7 +15219,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 		retire_pending_talk_events()
 
 
-# Converts text into a deterministic positive seed.
 static func text_to_seed(text: String) -> int:
 	var hash_value := 2166136261
 	for index in range(text.length()):
@@ -16345,13 +15227,11 @@ static func text_to_seed(text: String) -> int:
 	return max(1, hash_value)
 
 
-# Builds the default challenge config.
 static func standard_challenge(p_seed_text: String = "FOUNDATION-SEED") -> Dictionary:
 	var resolved_seed := p_seed_text if not p_seed_text.is_empty() else "FOUNDATION-SEED"
 	return _challenge_config("standard", "standard", resolved_seed)
 
 
-# Builds a daily challenge config.
 static func daily_challenge(daily_id: String, p_seed_text: String = "", hidden_seed: bool = false) -> Dictionary:
 	var resolved_daily_id := daily_id if not daily_id.is_empty() else "UNSET-DAILY"
 	var resolved_seed := p_seed_text if not p_seed_text.is_empty() else "DAILY:%s" % resolved_daily_id
@@ -16367,14 +15247,12 @@ static func daily_challenge(daily_id: String, p_seed_text: String = "", hidden_s
 	return config
 
 
-# Builds a custom challenge config.
 static func custom_challenge(challenge_id: String, p_seed_text: String, modifiers: Dictionary = {}) -> Dictionary:
 	var resolved_id := challenge_id if not challenge_id.is_empty() else "custom"
 	var resolved_seed := p_seed_text if not p_seed_text.is_empty() else resolved_id
 	return _challenge_config("custom", resolved_id, resolved_seed, "", modifiers)
 
 
-# Builds a normalized challenge dictionary without repeating the field shape.
 static func _challenge_config(mode: String, challenge_id: String, p_seed_text: String, daily_id: String = "", modifiers: Dictionary = {}) -> Dictionary:
 	return {
 		"mode": mode,
@@ -16386,7 +15264,6 @@ static func _challenge_config(mode: String, challenge_id: String, p_seed_text: S
 	}
 
 
-# Fills missing challenge fields with safe defaults.
 static func normalize_challenge(p_seed_text: String, config: Dictionary = {}) -> Dictionary:
 	if config.is_empty():
 		return standard_challenge(p_seed_text)
@@ -16405,7 +15282,6 @@ static func normalize_challenge(p_seed_text: String, config: Dictionary = {}) ->
 	return normalized
 
 
-# Builds the text that determines the run seed.
 static func challenge_key(config: Dictionary) -> String:
 	return "%s|%s|%s|%s" % [
 		config.get("mode", "standard"),
@@ -16415,7 +15291,6 @@ static func challenge_key(config: Dictionary) -> String:
 	]
 
 
-# Serializes modifiers in stable key order.
 static func _mods_text(modifiers: Dictionary) -> String:
 	var keys: Array = modifiers.keys()
 	keys.sort()
@@ -16425,8 +15300,6 @@ static func _mods_text(modifiers: Dictionary) -> String:
 	return ";".join(parts)
 
 
-# Safely duplicates array content.
-# Safely duplicates dictionary content.
 func _item_effect_index() -> Dictionary:
 	if _item_effects_loaded:
 		return _item_effects_by_id
@@ -16555,8 +15428,6 @@ func _sync_portable_ticket_inventory_markers() -> void:
 			inventory.erase(item_id)
 			if active_item_id == item_id:
 				active_item_id = ""
-	# Ticket counts and winner values are part of the inventory card even when
-	# the marker item itself remains present.
 	invalidate_inventory_effect_cache()
 
 
@@ -16601,7 +15472,6 @@ static func _environment_for_persistent_storage_in_steps(environment: Dictionary
 static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary, frame_boundary: Signal) -> void:
 	if not frame_boundary.is_null():
 		await frame_boundary
-	# Take ownership once so each persistence pass can work on the same layers.
 	var layers_value: Variant = environment.get("layer_states", {})
 	var layers: Dictionary = layers_value if layers_value is Dictionary else {}
 	if not owns_layers:
@@ -16632,10 +15502,6 @@ static func _finalize_environment_storage_projection(environment: Dictionary, ow
 			await _remove_inactive_runtime_projection(layer, layer_authority.get(layer_id, {}), frame_boundary)
 
 
-# Scenario renderer snapshots are intentionally omitted from persistent storage,
-# but they are the trusted source for the current phase's scenario manifest rows.
-# Refresh the copied manifest while that snapshot is still present so rendererless
-# restore can retain the exact validated rows under its unchanged source digest.
 static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary, placement_context: Dictionary = {}) -> bool:
 	var snapshot_value: Variant = environment.get("scenario_render_snapshot", {})
 	if typeof(snapshot_value) == TYPE_DICTIONARY:
@@ -16646,12 +15512,6 @@ static func _refresh_scenario_object_manifest_for_storage(environment: Dictionar
 	return false
 
 
-# Runtime-owned physical rows (Crew presence, delivery props/contacts, Numbers
-# travelers, and Grand Casino living-floor actors) are projections of RunState,
-# not durable room facts. Preserve the active room exactly for current-save
-# round trips, but remove those rows from every inactive room/layer so a later
-# restore cannot resurrect stale occupants. The manifest source digest excludes
-# runtime entries, allowing trusted scenario rows to survive this rebuild.
 static func _remove_inactive_runtime_projection(environment: Dictionary, placement_context: Dictionary, frame_boundary: Signal) -> void:
 	environment.erase("runtime_object_manifest_entries")
 	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, placement_context, frame_boundary)
@@ -16671,9 +15531,6 @@ static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
 
 
 static func _strip_scenario_room_ephemera(environment: Dictionary) -> void:
-	# ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1 persists every causal and
-	# authority-bearing field exactly. Only named presentation projections and
-	# caches are rebuilt from those trusted bytes after restore.
 	for key in SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS:
 		environment.erase(key)
 	environment.erase(ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
@@ -16743,11 +15600,6 @@ static func scenario_restore_equivalent(before: Dictionary, after: Dictionary) -
 	return JSON.stringify(scenario_restore_equivalence_snapshot(before)) == JSON.stringify(scenario_restore_equivalence_snapshot(after))
 
 
-# Same-process host transactions may carry a trusted, already-verified
-# non-causal scenario projection across a save-shaped detached snapshot. The
-# causal equivalence check prevents the projection from being attached to a
-# different room, phase, visit, or authority state; persistent save/load still
-# performs the ordinary trusted rebuild.
 func restore_trusted_scenario_semantics(trusted_environment: Dictionary) -> bool:
 	if trusted_environment.is_empty() or not bool(trusted_environment.get("scenario_semantic_ready", false)):
 		return false
@@ -16788,7 +15640,6 @@ func _inactive_storage_projection(key: String, environment: Dictionary, declined
 		return _environment_for_persistent_storage(body, false)
 	var compiled := PersistentEnvironmentProjectionScript.compile(environment, projector, available, declined_projection)
 	if compiled != null:
-		# Core projection/encoding caches take priority over optional match receipts.
 		for cached in _inactive_storage_projections.values():
 			if _inactive_storage_projection_bytes + compiled.retained_bytes <= INACTIVE_STORAGE_PROJECTION_BUDGET:
 				break
@@ -16935,8 +15786,6 @@ func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
 	if crew_recruitment_encounters.is_empty():
 		crew_recruitment_encounters = CrewRecruitmentModelScript.new_encounter_state()
 	else:
-		# Migrate legacy persisted `aggrieved` contact classifiers immediately so
-		# they cannot reappear through encounter_public_state before the next save.
 		crew_recruitment_encounters = _crew_recruitment_encounters_for_save()
 	if _crew_job_host_capability == null:
 		_crew_job_host_capability = RefCounted.new()
@@ -16956,8 +15805,6 @@ func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
 	if not saved.has("z") and not saved.has("private_authority_error") and not partial_private_authority:
 		crew_grievance_ledger = _crew_unpack_ledger(saved.get("g", saved.get("grievances", [])))
 		crew_grievance_sequence = maxi(int(saved.get("q", saved.get("grievance_sequence", crew_grievance_ledger.size()))), crew_grievance_ledger.size())
-		# Historical saves predate the opaque envelope. Give the migrated run a
-		# fresh authority during restore so subsequent save reads remain pure.
 		_crew_private_authority_id = CrewTurnModelScript.new_authority_id()
 	if saved.has("private_authority_error") or partial_private_authority:
 		saved_heist = _crew_private_restore_failed(saved_heist)
@@ -16980,7 +15827,6 @@ func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
 			_crew_heist_private_capsule = capsule
 			_crew_heist_private_fingerprint = CrewTurnModelScript.private_save_fingerprint(restored_payload, CrewStateModelScript.MEMBER_IDS, CrewStateModelScript.GRIEVANCE_KINDS, binding)
 	elif saved_heist.has("z") and not saved_heist.has("x"):
-		# Migration reader for the shipped 512-byte heist-local x-only capsule.
 		var capsule := str(saved_heist.get("z", ""))
 		saved_heist.erase("z")
 		var binding := CrewTurnModelScript.legacy_private_save_binding(
@@ -16994,9 +15840,6 @@ func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
 	crew_heist_state = CrewHeistModelScript.restore_state(saved_heist)
 	var saved_marks: Dictionary = saved.get("m", {}) if typeof(saved.get("m", {})) == TYPE_DICTIONARY else {}
 	for member_id in CrewStateModelScript.MEMBER_IDS:
-		# Keep an empty/sparse save projection sparse. Session recording already
-		# treats a missing mark as zero, so materializing neutral keys only breaks
-		# byte-identical save/load without improving runtime behavior.
 		if saved_marks.has(member_id):
 			crew_match_marks[member_id] = maxi(0, int(saved_marks.get(member_id, 0)))
 	_reconcile_crew_recruitment_perks()
@@ -17027,10 +15870,6 @@ func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
 
 
 static func environment_context_snapshot(environment: Dictionary) -> Dictionary:
-	# Dialogue/event predicates consume the room identity, offers, hooks, layout,
-	# and routing fieldsâ€”not live machine internals. Keeping game_states here
-	# made every focus/refresh copy high-resolution ticket masks and other game
-	# runtime buffers into presentation and queued-event records.
 	var snapshot: Dictionary = {}
 	for key_value in environment.keys():
 		if str(key_value) == "game_states":
@@ -17062,8 +15901,6 @@ static func _compact_world_map_ticket_storage(map_data: Dictionary) -> Dictionar
 static func _normalize_world_map_environment_snapshots(map_data: Dictionary, frame_boundary: Signal) -> Dictionary:
 	if map_data.is_empty():
 		return {}
-	# WorldMap.normalize already owns these room snapshots. Compact and normalize
-	# each room at the same boundary, reusing its detached nested records.
 	for node in map_data.get("nodes", []):
 		if node is not Dictionary:
 			continue
@@ -17138,10 +15975,6 @@ static func _bounded_loser_receipts(receipts: Array, existing_archive_count: int
 	return {"receipts": retained, "archive_count": archive_count}
 
 
-# Produces the bounded player-owned ticket state used by both game machines and
-# persistence. Settled losers have no remaining gameplay value, so only the
-# visible tail is retained; the exact historical count remains available for
-# pile labels, inventory, and pull-tab cashout scrutiny.
 static func compact_portable_ticket_state(kind: String, state: Dictionary, deep_copy: bool = false) -> Dictionary:
 	var stored := state.duplicate(true) if deep_copy else state.duplicate(false)
 	if kind == "pull_tabs":
@@ -17186,8 +16019,6 @@ static func _apply_portable_ticket_state_to_machine(kind: String, portable: Dict
 	for field_value in JsonCoerceScript._copy_array(PORTABLE_TICKET_PLAYER_FIELDS.get(kind, [])):
 		var field := str(field_value)
 		if portable.has(field):
-			# Keep live array/dictionary references. Scratch pointer moves mutate
-			# only the active ticket's masks and must not copy the whole pile.
 			machine[field] = portable[field]
 
 
@@ -17244,9 +16075,6 @@ static func _inventory_item_id(entry: Variant) -> String:
 	return str(entry).strip_edges()
 
 
-# Runtime item grants are unique by id, while meta-collection instances are
-# unique by their permanent instance id. Normalize impossible duplicate string
-# entries from legacy or edited saves without collapsing legitimate instances.
 static func _normalize_inventory_entries(value: Variant) -> Array:
 	if typeof(value) != TYPE_ARRAY:
 		return []
@@ -17283,8 +16111,6 @@ static func _numeric_effect_value(effect: Dictionary, key: String) -> int:
 	return 0
 
 
-# Normalizes a list of ids into strings.
-# Keeps suspicion state in the README behavior-first shape.
 static func _normalize_suspicion(data: Dictionary) -> Dictionary:
 	var local_levels := {}
 	var source_levels := JsonCoerceScript._copy_dict(data.get("local_levels", {}))
@@ -17299,7 +16125,6 @@ static func _normalize_suspicion(data: Dictionary) -> Dictionary:
 	}
 
 
-# Normalizes debt entries after JSON save/load.
 static func _normalize_debt_entries(entries: Array) -> Array:
 	var result: Array = []
 	for entry in entries:
@@ -17363,7 +16188,6 @@ static func _normalize_debt_entries(entries: Array) -> Array:
 	return result
 
 
-# Normalizes saved environment history entries.
 static func _normalize_environment_history(entries: Array) -> Array:
 	var result: Array = []
 	for entry in entries:
@@ -17372,9 +16196,6 @@ static func _normalize_environment_history(entries: Array) -> Array:
 	return result
 
 
-# History only feeds visited-location summaries and route progression. Keeping a
-# full environment instance here duplicated every machine's runtime state on
-# each trip, making autosaves grow throughout a run and eventually stall play.
 static func _environment_history_entry(environment: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for key in ["id", "archetype_id", "world_node_id", "display_name", "kind", "current_layer_id", "entered_game_clock_minutes", "departed_game_clock_minutes"]:
@@ -17494,7 +16315,6 @@ func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bo
 	return _grand_casino_run_facade._grand_casino_room_states_for_save(deep_copy, for_encoding, defer_projection)
 
 
-# Normalizes story entries after JSON save/load.
 static func _normalize_story_log(entries: Array) -> Array:
 	var result: Array = []
 	for entry in entries:
@@ -17707,7 +16527,6 @@ static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
 	return normalized
 
 
-
 func _drunk_luck_bonus() -> int:
 	if drunk_level >= 85:
 		return 5
@@ -17736,7 +16555,6 @@ func _alcohol_dependency_penalty(gap: int) -> int:
 	return 0
 
 
-# Normalizes the saveable parts of the current environment owned by RunState.
 static func _normalize_environment(data: Dictionary) -> Dictionary:
 	if data.is_empty():
 		return {}
@@ -17744,8 +16562,6 @@ static func _normalize_environment(data: Dictionary) -> Dictionary:
 
 
 static func _normalize_owned_environment(environment: Dictionary) -> Dictionary:
-	# This marker is a fresh process-local rejection, never a saved authority or
-	# a policy switch. Authenticate original legacy bytes before any rebuild.
 	environment.erase("_scratch_scalper_legacy_rejection_errors")
 	var legacy_scratch_migration := _migrate_legacy_scratch_scalper_manifest(environment)
 	if not bool(legacy_scratch_migration.get("ok", false)):
@@ -17795,7 +16611,6 @@ static func _normalize_owned_environment(environment: Dictionary) -> Dictionary:
 	environment["game_states"] = game_states
 	for game_id in game_states:
 		var blackjack_table: Dictionary = game_states[game_id]
-		# Apply receipts are transaction-local and can never survive a save boundary.
 		blackjack_table.erase("_blackjack_pending_apply_receipt")
 		if blackjack_table.has(BlackjackActionAuthorityScript.LEDGER_KEY):
 			var binding := action_authority_table_binding(game_id, environment)
@@ -17847,8 +16662,6 @@ static func _normalize_owned_environment(environment: Dictionary) -> Dictionary:
 			environment["scenario_sequence_migration_error"] = "Persisted dynamic room sequence state is malformed, unsupported, or overbound; explicit migration is required."
 		else:
 			environment["scenario_sequence_state"] = normalized_sequence_state
-			# Projection and render data are derived from authoritative sequence state.
-			# Never trust a stale or tampered saved copy across schema/content versions.
 			environment.erase("scenario_sequence_projection")
 			environment.erase("scenario_render_snapshot")
 			var baseline_sources := {
@@ -17867,12 +16680,7 @@ static func _normalize_owned_environment(environment: Dictionary) -> Dictionary:
 		if world_instances.is_empty(): environment.erase(CrewWorldSequenceAdapterScript.CONTAINER_KEY)
 		else: environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = world_instances
 	_normalize_environment_layers(environment)
-	# Scenario normalization may replace or reject its durable state after the
-	# first layout pass. Seal the completed current-version payload once more so
-	# its manifest digest always matches the normalized source collections.
 	EnvironmentInstance.reconcile_object_manifest(environment)
-	# Semantic authorization is a render-time proof. Saved or layer-stored copies
-	# can retain only the expected schema/digest and must be rebuilt before ingress.
 	_strip_scenario_semantic_ephemera(environment)
 	return environment
 
@@ -17944,8 +16752,6 @@ static func _normalize_environment_layers(environment: Dictionary) -> void:
 	environment["layer_ambient_line"] = str(environment.get("layer_ambient_line", "")).strip_edges()
 
 
-# Upgrade saved Punchline doors as well as newly authored doors. Existing
-# discovery and room snapshots survive; neither grants restricted-room access.
 static func _normalize_private_layer_access(environment: Dictionary) -> void:
 	if str(environment.get("archetype_id", "")) != TIER_TWO_UNDERGROUND_SOURCE_ID:
 		return
@@ -18019,7 +16825,6 @@ static func _normalize_closing_time_state(data: Dictionary) -> Dictionary:
 	}
 
 
-# Normalizes saved cadence state after load or older saves.
 func _normalize_event_cadence(data: Dictionary) -> Dictionary:
 	if data.is_empty():
 		return _new_event_cadence_state()
@@ -18123,7 +16928,6 @@ static func _normalize_music_role_epochs(value: Variant) -> Dictionary:
 	return result
 
 
-# Normalizes generated item offers after JSON save/load.
 static func _normalize_item_offers(offers: Array) -> Array:
 	var result: Array = []
 	for offer in offers:
@@ -18223,8 +17027,6 @@ static func _normalize_home_state(data: Dictionary) -> Dictionary:
 	return normalized
 
 
-# Returns the durable authority identity for either a game's default state or
-# one of its independently generated fixture states (for example slot:2).
 static func action_authority_table_binding(state_key: String, environment: Dictionary) -> String:
 	var clean_state_key := state_key.strip_edges()
 	var game_id := clean_state_key.get_slice(":", 0)
@@ -18236,7 +17038,6 @@ static func action_authority_table_binding(state_key: String, environment: Dicti
 	return binding
 
 
-# Normalizes per-environment gameplay state owned by GameModule instances.
 static func _normalize_owned_game_states(value: Variant) -> Dictionary:
 	if value is not Dictionary:
 		return {}
@@ -18252,7 +17053,6 @@ static func _normalize_owned_game_states(value: Variant) -> Dictionary:
 	return result
 
 
-# Normalizes economy fields after JSON save/load.
 static func _normalize_economic_profile(profile: Dictionary) -> Dictionary:
 	var result := profile.duplicate(true)
 	for key in ["stake_floor", "stake_ceiling"]:
@@ -18279,17 +17079,13 @@ static func _normalize_economic_profile(profile: Dictionary) -> Dictionary:
 	return result
 
 
-# Returns a positive fraction of the current bankroll for pressure limits.
 func _fractional_bankroll_limit(divisor: int) -> int:
 	if bankroll <= 0:
 		return 0
 	return maxi(1, bankroll / maxi(1, divisor))
 
 
-# Updates economy and failure labels from bankroll and debt.
 func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
-	# Debt entries are intentionally mutated in place throughout RunState, so this
-	# shared economy boundary also invalidates the financial HUD for debt changes.
 	_mark_money_changed()
 	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
 		return
@@ -18317,9 +17113,6 @@ func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
 		run_failure_message = ""
 
 
-# One authoritative zero-funds deferral for accepted purchases and outstanding
-# payouts. Intervening world events use the same evidence as game settlement
-# and Continue; a temporary zero balance must not strand a paid asset.
 func has_pending_paid_game_resolution() -> bool:
 	var pool_wager: Dictionary = narrative_flags.get(BarPoolWager.RECORD, {})
 	return pool_wager.get("phase") == "cash_rack" \
@@ -18335,9 +17128,6 @@ func has_pending_coin_pusher_resolution() -> bool:
 	var machine: Dictionary = states.get("coin_pusher", {}) if typeof(states.get("coin_pusher", {})) == TYPE_DICTIONARY else {}
 	if str(machine.get("schema", "")) != "coin_pusher_discrete_pile":
 		return false
-	# The machine owns this receipt from accepted payment until its existing
-	# all-steady or exit-settle boundary. Save readiness still requires that
-	# boundary; this is not permission to save an unfinished live simulation.
 	return typeof(machine.get("paid_drop_pending")) == TYPE_BOOL and bool(machine.get("paid_drop_pending", false)) and int(machine.get("total_cost", 0)) > 0 \
 		or int(machine.get("tray_value", 0)) > 0
 
@@ -18351,8 +17141,6 @@ static func pull_tab_ticket_resolution_pending(ticket_state: Dictionary) -> bool
 
 
 static func scratch_ticket_resolution_pending(ticket_state: Dictionary) -> bool:
-	# Only issued player tickets can keep a broke run open. Venue stock, filed
-	# losers and display receipts do not own an unsettled purchase or payout.
 	var active: Variant = ticket_state.get("active_ticket", {})
 	if typeof(active) == TYPE_DICTIONARY and _scratch_ticket_is_unresolved(active):
 		return true
@@ -18376,16 +17164,12 @@ static func _scratch_ticket_is_unresolved(ticket: Dictionary) -> bool:
 
 
 func _scratch_ticket_has_pending_resolution() -> bool:
-	# Vince delivers to the wallet and cargo before debiting the last dollar.
-	# Opening a wrapper replaces it with child packs or unresolved tickets.
 	for ticket: Dictionary in narrative_flags.get(ScratchTicketWallet.POCKET, {}).values():
 		if not str(ticket.get("id", "")).is_empty() and not ScratchTicketWallet.spent(ticket):
 			return true
 	for wrapper: Dictionary in narrative_flags.get("sealed_container_cargo", {}).values():
 		if wrapper.get("product", "") in ["pack", "bundle", "booster"]:
 			return true
-	# Portable player state supersedes stale venue fields, including an
-	# explicitly empty player tray. Older saves retain the machine fallback.
 	var player_state := portable_ticket_state("scratch_tickets", current_environment)
 	if not player_state.is_empty():
 		return scratch_ticket_resolution_pending(player_state)
@@ -18395,7 +17179,6 @@ func _scratch_ticket_has_pending_resolution() -> bool:
 
 
 func _pull_tab_has_pending_resolution() -> bool:
-	# Player-owned piles supersede location stock, matching the live cabinet.
 	var player_state := portable_ticket_state("pull_tabs", current_environment)
 	if not player_state.is_empty():
 		return pull_tab_ticket_resolution_pending(player_state)
@@ -18407,8 +17190,6 @@ func _pull_tab_has_pending_resolution() -> bool:
 func _blackjack_authority_has_unsettled_wager() -> bool:
 	var game_states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var table: Dictionary = game_states.get("blackjack", {}) if typeof(game_states.get("blackjack", {})) == TYPE_DICTIONARY else {}
-	# A caught Peek retains the paid session for its closed-table display. The
-	# confiscated hand is no longer an actionable stake or a collectible asset.
 	if bool(table.get("barred", false)):
 		return false
 	var ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}

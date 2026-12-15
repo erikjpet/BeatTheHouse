@@ -22,10 +22,6 @@ const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
 const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
 
-# Top-level application orchestrator. It owns screen/modal lifecycle, run and
-# profile session wiring, action routing, game/environment entry, save/recovery,
-# travel, tutorials, terminal presentation, and stable test snapshots. Domain
-# rules remain in core models/services and concrete GameModules.
 
 const DEFAULT_SEED := "FOUNDATION-UI-SEED"
 const GENERATED_RUN_START_ATTEMPTS := 8
@@ -121,8 +117,6 @@ const ENVIRONMENT_RUNTIME_AUTOSAVE_MAX_DEFER_MSEC := 6000
 const AUTOSAVE_RETRY_BASE_MSEC := 1000
 const AUTOSAVE_RETRY_MAX_MSEC := 30000
 const AUTOSAVE_TRANSIENT_RETRY_LIMIT := 5
-# Environment time is continuous: one in-game hour passes every 40 real
-# seconds while the player is on an active, unpaused run surface.
 const GAME_CLOCK_REAL_SECONDS_PER_GAME_HOUR := RunState.REAL_SECONDS_PER_GAME_HOUR
 const GAME_CLOCK_MINUTES_PER_REAL_SECOND := 60.0 / GAME_CLOCK_REAL_SECONDS_PER_GAME_HOUR
 const WEB_STORED_GRAND_CASINO_RUNTIME_INTERVAL_MSEC := 1500
@@ -210,9 +204,6 @@ const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
 const EnvironmentRuntimeSchedulerScript := preload("res://scripts/core/environment_runtime_scheduler.gd")
 
-# Web reaches an interactive start menu before the run shell is needed. Keep
-# these dynamic property names stable for FoundationScreenBuilder, but load each
-# complete stage atomically so a missing script cannot leave a partial run UI.
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
@@ -343,8 +334,6 @@ var selected_service_hook_id: String = ""
 var selected_service_hook_label: String = ""
 var service_hook_resolution_locked: bool = false
 var event_choice_resolution_pending := false
-# One accepted room response, never a queue. Presentation stays on its old
-# detached snapshot until completion; model/selection/save owners cannot interleave.
 var _event_response_transaction: Dictionary = {}
 var _event_response_dispatch_active := false
 var _event_response_generation := 0
@@ -372,9 +361,6 @@ var game_module_script_cache: Dictionary = {}
 var _web_game_script_bundle: Script
 var game_module_script_prewarm_requests: Dictionary = {}
 var run_ui_script_prewarm_results: Dictionary = {}
-# Bounded by the finite run-UI/game catalogs. A Script lets an owner discovered
-# after light-menu boot reuse the exact successful load; a null value makes a
-# failed path terminal for this host instead of requeueing it before gameplay.
 var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
 var script_prewarm_active_path := ""
@@ -455,8 +441,6 @@ var presented_money_feedback: Dictionary = {}
 var presented_money_push_currency := ""
 var financial_hud_dirty := false
 var financial_hud_refresh_callable: Callable
-# Per-frame work is routed through _timed(); binding each step once keeps the
-# idle frame free of Callable allocations when telemetry is disabled.
 var _process_frame_delta := 0.0
 var _apply_run_screen_layout_callable: Callable
 var ticket_desk
@@ -474,7 +458,6 @@ var _inventory_inspection_room_stamp := PackedInt64Array()
 var run_inventory_context_container_id: String = ""
 var selected_run_inventory_item_id: String = ""
 var selected_run_inventory_item_source: String = ""
-# Post-commit presentation does not extend the synchronous transaction flag.
 var travel_presentation_active := false
 var travel_presentation_journey_id := ""
 var travel_cinematic_overlay: Control
@@ -487,8 +470,6 @@ var _native_travel_publish_frame := -1
 var _player_map_travel_staged := false
 var _exit_after_staged_map_travel := false
 var _player_map_travel_completion: Callable
-# Presentation-only work is advanced one stage per frame, after the overlay has
-# had a draw opportunity. No stage resolves travel or consumes gameplay requests.
 var travel_destination_preparation: Dictionary = {}
 var travel_destination_reuse_on_refresh := false
 var travel_transition_active := false
@@ -556,9 +537,6 @@ var autosave_last_error_code := ""
 var autosave_retry_blocked := false
 var autosave_warning_active := false
 var autosave_blocked_notice_shown := false
-# A room is inspected once after its normal canvas publication, never on an
-# animation frame. Until that inspection succeeds, no deferred save may replace
-# the previously loadable generation with an unplayable projection.
 var room_publication_generation := 0
 var room_publication_checked_generation := 0
 var room_recovery_generation := 0
@@ -883,25 +861,6 @@ var web_audio_unlock_refresh_count := 0
 const WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS := 4
 const WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS := 0.20
 
-# UI overlay state machine contract:
-# - Start-menu configuration panels are start-only and never coexist with run overlays.
-# - In-run base screens are ENVIRONMENT, GAME, RESULT, EVENT, ITEMS, TRAVEL,
-#   FAILURE, and VICTORY. These are screens, not modal overlays.
-# - Blocking decision popups use event_choice_popup_overlay for triggered events,
-#   unavoidable events, all-in wager confirmation, and active-item confirmation.
-#   While visible, they are exclusive: no travel, map, inventory, journal, run menu,
-#   background room activation, or game resolve may run. Their own confirm/cancel
-#   handlers are the only mutating exits.
-# - Interactable-event popups also use event_choice_popup_overlay. They are
-#   dismissible but still exclusive until a response or dismissal closes them.
-# - world_map_overlay, run_inventory_overlay, and run_journal_overlay are mutually
-#   exclusive with decision popups and with each other. The run menu may remain
-#   behind the read-only journal because it owns that button, but gameplay input
-#   is still blocked while the journal is open.
-# - travel_transition_overlay is transient and exclusive. It blocks all player
-#   input until _hide_travel_transition clears travel_transition_active.
-# - settings_overlay may stack over the run menu only; it must not stack over
-#   travel, world map, inventory, journal, or decision popups.
 
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
@@ -917,7 +876,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# Animated room and table labels regularly exceed the default shaped-text cache.
 	var shared_font := ThemeDB.fallback_font
 	if shared_font != null:
 		shared_font.set_cache_capacity(2048, 128)
@@ -936,8 +894,6 @@ func _ready() -> void:
 	_initialize_foundation()
 	_mark_boot_event("foundation_ready")
 	if _uses_web_startup_bundle():
-		# Keep strong ownership for the lifetime of the game. Building the title
-		# afterward leaves the browser's existing startup screen in charge.
 		_web_game_script_bundle = load(WEB_GAME_SCRIPT_BUNDLE_PATH) as Script
 		_mark_boot_event("web_game_scripts_ready")
 	_build_ui()
@@ -986,8 +942,7 @@ func _process(delta: float) -> void:
 	if _crt_entry_wait_run != null:
 		_advance_crt_entry_save()
 		return
-	# Canvas nodes retain their own autonomous processing/redraw. Only the host
-	# clock, HUD and persistence owners wait for this accepted transaction.
+	# Canvases schedule their own idle redraws.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return
 	_advance_travel_destination_preparation()
@@ -1090,7 +1045,6 @@ func _advance_run_game_clock(delta: float) -> void:
 		var stored: Dictionary = node.get("environment", {})
 		if node.get("id") == ScratchVendorTermsScript.GAS and scratch_env.get("archetype_id") != ScratchVendorTermsScript.GAS \
 				and not stored.get("game_states", {}).has("scratch_tickets"):
-			# Leave the renderer and cabinet module unloaded until the vendor has work.
 			if ScratchVendorTermsScript.needs_unvisited_gas_tick(run_state):
 				var gas_game := _game_module_for_id("scratch_tickets")
 				if gas_game != null:
@@ -1118,15 +1072,11 @@ func _advance_run_game_clock(delta: float) -> void:
 		_autosave_foundation_run("Venue situation changed.")
 		_refresh_run_boundary()
 		room_refresh_needed = true
-	# Poll the current eligible hour only. Sleeping/travel time jumps do not loop
-	# over missed hours, and the persisted attempt prevents click/re-entry rolls.
 	if _crew_hourly_room_boundary_ready() and run_state.crew_package_solicitation_available():
 		var before_attempt := int(run_state.narrative_flags.get("crew_package_last_attempt_hour", -1))
 		var queued := run_state.enqueue_triggered_event("crew_favor_delivery", "crew_hourly", {}, _triggered_entry_overrides(library.event("crew_favor_delivery")))
 		if before_attempt != int(run_state.narrative_flags.get("crew_package_last_attempt_hour", -1)):
 			_autosave_foundation_run("Crew request timing saved.")
-		# Crew requests use TalkDock. The ordinary action path refreshes it after
-		# enqueue; a clock boundary must publish that same presentation itself.
 		if queued:
 			_refresh_run_boundary()
 			room_refresh_needed = true
@@ -1141,8 +1091,6 @@ func _advance_run_game_clock(delta: float) -> void:
 	var boundary_changed := _apply_closing_time_clock_boundary()
 	if structured_hud != null:
 		structured_hud.render_clock(FoundationHudViewModelScript.clock_model(run_state))
-	# Midnight can publish a new room while a player is browsing the Swap Table.
-	# The action catalog belongs to that exact revision, even if the art is identical.
 	if boundary_changed or (previous_room_revision != run_state.room_presentation_revision() \
 			and _room_catalog_owner != _current_room_catalog_owner()):
 		_refresh()
@@ -1151,9 +1099,6 @@ func _advance_run_game_clock(delta: float) -> void:
 		_finish_foundation_refresh()
 	else:
 		_refresh_character_offer_visibility()
-		# Interest changes the live account while Linda's existing page remains
-		# open. Rebuild only that conversation's display, not room/game reveals or
-		# the clock/financial transaction, and never reopen a dismissed dialogue.
 		if previous_cage_marker != run_state.grand_casino_atm_debt() \
 				and current_screen == SCREEN_ENVIRONMENT \
 				and str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID \
@@ -1164,7 +1109,6 @@ func _advance_run_game_clock(delta: float) -> void:
 
 
 func _crew_hourly_room_boundary_ready() -> bool:
-	# Keep table reveals, owned settlements, navigation and existing talks intact.
 	return library != null and current_screen == SCREEN_ENVIRONMENT \
 		and _event_response_transaction.is_empty() and _rourke_resolution.is_empty() \
 		and _blocking_modal_message().is_empty() \
@@ -1174,8 +1118,6 @@ func _crew_hourly_room_boundary_ready() -> bool:
 func _refresh_character_offer_visibility() -> void:
 	if environment_canvas == null or run_state == null:
 		return
-	# This is a real clock/background-state boundary. Bind the saved offer
-	# decision here; the subsequent presence and catalog reads stay read-only.
 	EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(self)
 	if _character_offer_visible_cache_stamp() != rendered_character_offer_presence_stamp:
 		_render_environment_canvas_snapshot()
@@ -1216,13 +1158,10 @@ func _input(event: InputEvent) -> void:
 		if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 			get_viewport().set_input_as_handled()
 		return
-	# The departure stays modal while its focused Skip control receives input.
 	if _player_map_travel_thread != null:
 		if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 			get_viewport().set_input_as_handled()
 		return
-	# The embedded confirmation Window owns navigation in its own viewport.
-	# Root handling would move focus a second time for the same gesture.
 	if (new_run_confirmation != null and new_run_confirmation.visible) or (first_lesson_choice != null and first_lesson_choice.visible):
 		return
 	if _crt_entry_wait_run != null:
@@ -1238,8 +1177,6 @@ func _input(event: InputEvent) -> void:
 			_cancel_web_manual_save_wait()
 			get_viewport().set_input_as_handled()
 			return
-		# Keep the room blocked, but let the one visible Cancel Waiting button
-		# receive ordinary pointer and controller activation in the Run Menu.
 		if run_menu_save_button != null and run_menu_save_button.visible \
 				and not run_menu_save_button.disabled:
 			var cancel_pointer := false
@@ -1253,8 +1190,6 @@ func _input(event: InputEvent) -> void:
 				return
 		get_viewport().set_input_as_handled()
 		return
-	# The HUD disclosure owns its own focused controls. Do not let a response
-	# hotkey or another modal's scope act on the room behind it.
 	if _hud_details_is_visible():
 		return
 	_cancel_portrait_start_pointer(event)
@@ -1268,13 +1203,9 @@ func _input(event: InputEvent) -> void:
 		_schedule_web_audio_unlock_refresh()
 	if _crt_practice_active() and current_screen == SCREEN_CRT:
 		if event.is_action_pressed("ui_cancel"):
-			# Back first leaves the console's setup sheet. A second Back exits
-			# the television and restores its parked room/title lifecycle.
 			if game_test_menu == null or not game_test_menu.has_method("consume_back") or not bool(game_test_menu.call("consume_back")):
 				close_game_test_menu()
 			get_viewport().set_input_as_handled()
-		# The console forwards navigation to its displayed viewport, preserving
-		# native caret/SpinBox editing without the room's modal focus scope.
 		return
 	if environment_test_menu != null and environment_test_menu.visible:
 		if environment_test_menu.departing:
@@ -1352,13 +1283,10 @@ func _notification(what: int) -> void:
 func _flush_pending_autosave_for_lifecycle() -> bool:
 	if _lifecycle_save_flush_active or save_service == null or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0:
 		return false
-	# A manual Save that reached browser storage owns its own physical sync.
-	# A Save still writing can use the lifecycle barrier before the tab pauses.
 	if _desktop_manual_save_generation > 0 or (_web_manual_save_pending and not _web_manual_save_writing) or _web_manual_save_reconciling:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
-	# Match the ordinary autosave owner: never capture a partial accepted action.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
@@ -1409,9 +1337,6 @@ func _exit_tree() -> void:
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):
 		modal_focus_scope.call("clear")
 	_drain_script_prewarm_requests_for_shutdown()
-	# A queued-for-deletion scene can process once more after an earlier save
-	# wait, starting its coalesced generation. Reclaim that owned worker before
-	# its bound snapshot can outlive the GDScript runtime during engine cleanup.
 	if save_service != null and save_service.async_save_in_flight():
 		var save_error := save_service.wait_for_async_save()
 		if save_error != OK:
@@ -1419,9 +1344,7 @@ func _exit_tree() -> void:
 
 
 func _drain_script_prewarm_requests_for_shutdown() -> void:
-	# Godot requires every started Thread to be joined before its last reference
-	# is released. Discard work that has not started, then join the one immutable
-	# path already owned by the worker without publishing into a tearing-down UI.
+	# Join active workers before teardown.
 	script_prewarm_stopping = true
 	_pending_player_start = Callable()
 	_player_continue_staged = false
@@ -1457,9 +1380,6 @@ func _queue_script_prewarm_request(requests: Dictionary, script_path: String) ->
 
 
 func _next_script_prewarm_path() -> String:
-	# Dictionary insertion order preserves the canonical UI order requested by
-	# _request_run_ui_script_prewarm(). UI always wins over game-only work, with
-	# Coin Pusher deliberately last among the run-interface scripts.
 	if not run_ui_script_prewarm_requests.is_empty():
 		return str(run_ui_script_prewarm_requests.keys()[0])
 	if not game_module_script_prewarm_requests.is_empty():
@@ -1487,8 +1407,7 @@ func _start_next_script_prewarm_worker() -> void:
 
 
 func _load_script_prewarm_path_on_worker(script_path: String) -> Variant:
-	# The worker receives one immutable value, touches no SceneTree or shared
-	# container, and returns its strong resource reference to the main thread.
+	# Workers receive paths only.
 	return ResourceLoader.load(script_path)
 
 
@@ -1530,8 +1449,6 @@ func _publish_script_prewarm_result(script_path: String, loaded_resource: Varian
 	var publish_game_module := game_module_script_prewarm_requests.has(script_path)
 	var loaded_script := loaded_resource as Script
 	script_prewarm_terminal_results[script_path] = loaded_script
-	# One completed load satisfies every owner of a shared path before either
-	# request record is erased.
 	run_ui_script_prewarm_requests.erase(script_path)
 	game_module_script_prewarm_requests.erase(script_path)
 	if publish_run_ui:
@@ -1547,9 +1464,7 @@ func _load_and_publish_script_prewarm_path(
 ) -> Script:
 	var publish_run_ui := require_run_ui_result or run_ui_script_prewarm_requests.has(script_path)
 	var publish_game_module := require_game_module_result or game_module_script_prewarm_requests.has(script_path)
-	# Join the one active load before any main-thread fallback. This guarantees
-	# the exact path is never duplicated and also avoids dependency overlap when
-	# the active worker owns a different script from the same resource graph.
+	# Join the worker before synchronous loading.
 	if script_prewarm_thread != null:
 		_join_active_script_prewarm_worker()
 	var loaded_script: Script = run_ui_script_prewarm_results.get(script_path) as Script
@@ -1566,8 +1481,6 @@ func _load_and_publish_script_prewarm_path(
 	if loaded_script == null:
 		loaded_script = ResourceLoader.load(script_path) as Script
 	script_prewarm_terminal_results[script_path] = loaded_script
-	# One load satisfies every owner of a shared path. Erase both pending entries
-	# atomically so an immediate UI or runtime-game path cannot load it again.
 	run_ui_script_prewarm_requests.erase(script_path)
 	game_module_script_prewarm_requests.erase(script_path)
 	if publish_run_ui:
@@ -1578,7 +1491,6 @@ func _load_and_publish_script_prewarm_path(
 
 
 func _run_ui_script_path(field_name: String) -> String:
-	# Some export templates omit the 3D classes. Choose before script prewarming.
 	if field_name == "WorldMapCanvasScript" and not ClassDB.class_exists(&"Camera3D"):
 		return "res://scripts/ui/world_map_canvas.gd"
 	return str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
@@ -1596,17 +1508,12 @@ func _installed_run_ui_script_for_path(script_path: String) -> Script:
 
 
 func _settle_script_prewarm_before_runtime() -> void:
-	# UI construction is complete before every runtime entry. Join the one game
-	# script that may already be compiling, then discard unstarted speculative
-	# work. Runtime module creation stays synchronous and centralized, so no
-	# generator/travel lookup can overlap a menu-owned loader Thread.
 	if script_prewarm_thread != null:
 		_join_active_script_prewarm_worker()
 	game_module_script_prewarm_requests.clear()
 
 
 func _publish_cached_game_module_scripts_to_generator(target: RunGenerator = null) -> void:
-	# This handoff deliberately cannot queue or load a resource.
 	if target == null:
 		target = generator
 	if target == null:
@@ -1638,9 +1545,6 @@ func _initialize_perf_telemetry() -> void:
 	_foundation_perf_sink = perf_telemetry_overlay
 
 
-# Every telemetry switch is a bth_perf* command-line token or web query key.
-# Normal boots skip compiling the diagnostics overlay; the overlay's own
-# runtime_enabled() still makes the exact decision once it is requested.
 func _perf_telemetry_requested() -> bool:
 	for arg_value in OS.get_cmdline_user_args():
 		if str(arg_value).find("bth_perf") != -1:
@@ -1648,7 +1552,6 @@ func _perf_telemetry_requested() -> bool:
 	return OS.has_feature("web") and str(JavaScriptBridge.eval("window.location.search", true)).find("bth_perf") != -1
 
 
-# Starts a deterministic foundation run. Direct callers receive a finished room.
 func start_foundation_run(seed_text: String = DEFAULT_SEED, challenge_config: Dictionary = {}, include_meta_home_modifiers: bool = true) -> bool:
 	return _begin_foundation_run(seed_text, challenge_config, include_meta_home_modifiers, false)
 
@@ -1680,9 +1583,6 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
 	var staged := player_request and current_screen == SCREEN_START
 	if staged and not OS.has_feature("web"):
-		# The worker owns the unpublished run and its generator. The rendered
-		# menu stays live. Host gameplay, input and script prewarm wait for the
-		# model handoff so they cannot enter generation's shared data caches.
 		if _start_player_room_worker(
 			generate,
 			_accept_generated_foundation_run.bind(starting_run, starting_generator, true, finished, include_meta_home_modifiers, real_run_preset)
@@ -1821,8 +1721,6 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	_clear_selected_item_offer()
 	_clear_selected_service_hook()
 	_clear_selected_lender_hook()
-	# The first canvas snapshot must use the new room's completed publication.
-	# Rendering here would seed arrival tracking with an empty/previous catalog.
 	clear_interaction_focus(false, false)
 	if environment_canvas != null:
 		environment_canvas.settle_person_transits()
@@ -1875,8 +1773,6 @@ func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> v
 			if finalize_scenario:
 				var restoring_run := run_state
 				var layout_context := JsonCoerceScript._copy_dict(restoring_run.current_environment.get("scenario_layout_context", {}))
-				# Keep the loaded room private during reconstruction. Focus,
-				# resize and audio notifications only see the loading menu.
 				if not OS.has_feature("web"):
 					run_state = null
 					if _start_player_room_worker(
@@ -1887,8 +1783,6 @@ func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> v
 					run_state = restoring_run
 			_prepare_room_presentation_at_boundary()
 		2:
-			# A restored room can rebuild scenario authority on the worker.
-			# Attach presentation listeners only after that work has joined.
 			if money_feedback_run_id != run_state.get_instance_id():
 				_bind_run_state_presentation_signals()
 				_sync_presented_bankroll_to_actual()
@@ -1900,8 +1794,6 @@ func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> v
 			_render_prepared_environment_overlays()
 			_prewarm_world_map_overlay_for_run()
 		5:
-			# Compatibility builds compile their city materials during the loading
-			# menu. Finish those draws before handing control to the first room.
 			if wait_for_city_shaders and world_map_nodes_layer.has_method("preparing_city_shaders") \
 					and world_map_nodes_layer.preparing_city_shaders():
 				_player_start_presentation_stage = stage
@@ -1963,7 +1855,6 @@ func _daily_challenge_id_for_datetime(datetime: Dictionary) -> String:
 	return "%04d-%02d-%02d" % [year, month, day]
 
 
-# Enters the first generated game option.
 func enter_first_available_game() -> void:
 	if run_state == null:
 		return
@@ -1974,7 +1865,6 @@ func enter_first_available_game() -> void:
 	enter_game(game_ids[0])
 
 
-# Enters a game through its data-routed GameModule.
 func enter_game(game_id: String, state_key: String = "", from_room_input: bool = false) -> bool:
 	if run_state != null and run_state.grand_casino_duel_active(run_state.current_environment):
 		return _enter_grand_casino_duel_surface()
@@ -1988,12 +1878,6 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 	return _enter_game_after_input_guard(clean_game_id, clean_state_key, object_id, from_room_input)
 
 
-# Opens a game after its originating click has already passed the modal,
-# closing-time, and tutorial-action gate. Environment activation used to run
-# that gate once in activate_interactable_object() and then a second time in
-# enter_game(). A slot click can complete an anchored lesson or refresh a modal
-# at that boundary; the duplicate pass then consumed the click without opening
-# the machine even though the same room's other games remained available.
 func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: String, object_id: String, from_room_input: bool = false, prepared_room_revision: int = 0, stage_cabinet_presentation: bool = false) -> bool:
 	var definition := library.game(clean_game_id)
 	if definition.is_empty():
@@ -2040,8 +1924,6 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	_sync_presented_bankroll_to_actual()
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_set_current_screen(SCREEN_GAME)
-	# Entry publishes the game and room together after the model has settled.
-	# Record focus now so the departing room is not rendered again beforehand.
 	focus_interactable_object(object_id, false)
 	_clear_selected_game_action()
 	var result := current_game.enter(run_state, run_state.current_environment)
@@ -2049,8 +1931,6 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 	_queue_settled_push_feedback(result)
 	_reset_selected_stake()
 	_store_current_game_surface_ui_state(current_game.restored_surface_ui_state(run_state, run_state.current_environment))
-	# A validated pending Blackjack wager must replace the entry default before
-	# host UI projection supplies that selector to the table and its next DEAL.
 	var restored_surface_wager := current_game.restored_surface_stake(game_surface_ui_state)
 	if restored_surface_wager > 0:
 		selected_stake = restored_surface_wager
@@ -2117,8 +1997,6 @@ func _advance_cabinet_open() -> void:
 		return
 	if Engine.get_process_frames() < int(opening["first_frame"]):
 		return
-	# Retain each script in the shared cache, separating cold loads and the
-	# eventual cabinet refresh so the room can draw between them.
 	var step := int(opening["step"])
 	var load_paths: Array = opening["load_paths"]
 	if step < load_paths.size() and not _should_stage_cabinet_open():
@@ -2154,8 +2032,6 @@ func _advance_cabinet_open() -> void:
 			opening["art_ready"] = true
 		return
 	if game_id in ["pull_tabs", "scratch_tickets", "video_poker"] and not opening.has("prepared_room_revision"):
-		# These cabinet entry hooks only read the room. Prepare its catalog on
-		# its own frame, then reuse it if the entry boundary retains the room.
 		_prepare_room_presentation_at_boundary()
 		opening["prepared_room_revision"] = run_state.room_presentation_revision()
 		return
@@ -2280,9 +2156,6 @@ func _clear_cabinet_open() -> void:
 func _recover_stranded_slot_wager_on_entry() -> Dictionary:
 	if run_state == null or current_game == null or current_game.get_id() != "slot":
 		return {}
-	# Recover only an intact, uncommitted spin at the legacy bankroll boundary.
-	# Read without creating/rebasing: foreign, changed-checkpoint or malformed
-	# evidence must never become fresh authority merely because the cabinet opens.
 	var ledger := _sealed_action_host_ledger(run_state, false, true)
 	if ledger.is_empty():
 		return {}
@@ -2299,8 +2172,6 @@ func _recover_stranded_slot_wager_on_entry() -> Dictionary:
 	for entry_value in ledger.get("journal", []):
 		if typeof(entry_value) == TYPE_DICTIONARY and str((entry_value as Dictionary).get("request_key", "")) == request_key:
 			return {}
-	# Use the existing explicit cancellation protocol, including delivery and
-	# recovery-session identity validation. Never resolve/replay the saved spin.
 	var canceled := _sealed_action_host_surface_intent("slot_cancel_pending", 0, false, _current_game_surface_input_time_msec())
 	if not bool(canceled.get("handled", false)):
 		return {}
@@ -2353,8 +2224,6 @@ func _prepare_grand_casino_duel_surface() -> Dictionary:
 
 
 func _enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> void:
-	# Preparation resolves the real table before event success is published. Keep
-	# that module through the synchronous commit rather than looking it up again.
 	var duel_game_id: String = prepared_surface["game_id"]
 	var game_module: GameModule = prepared_surface["module"]
 	_reset_game_surface_runtime_state()
@@ -2399,9 +2268,6 @@ func back_to_environment() -> void:
 		_refresh()
 		return
 	if current_game != null and run_state != null and current_game.requires_chunked_exit_settle(run_state, run_state.current_environment):
-		# Leaving is already authoritative even though this machine preserves a
-		# few rendered settle frames. A queued action refresh must not execute
-		# into that exit-only presentation window.
 		_invalidate_deferred_embedded_action_refresh()
 		_set_game_exit_settle_active(true)
 		_show_message("Leaving...")
@@ -2432,8 +2298,6 @@ func _finish_chunked_game_exit() -> void:
 		if not patch.is_empty() and game_surface_canvas != null:
 			game_surface_canvas.apply_surface_state_patch(patch)
 		if bool(result.get("done", false)):
-			# Give the final settled projection one rendered frame before the
-			# environment replaces the live machine surface.
 			await get_tree().process_frame
 			var rendered: Dictionary = game_surface_canvas.realtime_surface_state() if game_surface_canvas != null else {}
 			last_game_exit_final_projection_rendered = not patch.is_empty() \
@@ -2441,9 +2305,6 @@ func _finish_chunked_game_exit() -> void:
 			await get_tree().process_frame
 			break
 		await get_tree().process_frame
-	# A lifecycle transition can clear the active game while this coroutine is
-	# yielding (main menu, a new run, or scene teardown). Do not finalize or
-	# navigate through a replacement/cleared session.
 	if not game_exit_settle_active or current_game != settling_game or run_state != settling_run_state:
 		_set_game_exit_settle_active(false)
 		return
@@ -2495,9 +2356,6 @@ func _environment_is_playable(candidate: RunState) -> bool:
 	return not current_node_id.is_empty() and not WorldMapScript.neighbor_ids(candidate.world_map, current_node_id).is_empty()
 
 
-# This is armed only when a normal room is installed or restored. The ordinary
-# refresh publishes the actual canvas objects before the check runs; no frame,
-# hover, or animation callback attempts repair.
 func _queue_room_publication_check() -> void:
 	room_publication_generation += 1
 	room_recovery_generation = 0
@@ -2525,8 +2383,6 @@ func _room_recovery_active_for_current_room() -> bool:
 
 
 func _room_publication_save_blocked() -> bool:
-	# A concluded run or non-play session has no room to publish. Its terminal
-	# persistence must not wait for an environment screen that will never appear.
 	if run_state == null or run_state.is_terminal() or _is_meta_session() \
 			or dev_game_test_mode or dev_environment_test_mode or _is_environment_test_session():
 		return false
@@ -2535,7 +2391,6 @@ func _room_publication_save_blocked() -> bool:
 
 
 func _check_published_room_once() -> void:
-	# Never validate the departure canvas as the newly installed destination.
 	if _travel_destination_preparation_is_current() and not bool(travel_destination_preparation.get("ready", false)):
 		return
 	if room_publication_generation <= room_publication_checked_generation:
@@ -2564,9 +2419,6 @@ func _check_published_room_once() -> void:
 			continue
 		active_count += 1
 	room_publication_checked_generation = room_publication_generation
-	# An interruption may temporarily lock Leave while still presenting real
-	# actions. Only a room with no enabled published interaction is an emergency;
-	# never change normal travel costs, lock rules, or sealed scenario authority.
 	if active_count > 0:
 		return
 	room_recovery_generation = room_publication_generation
@@ -2639,10 +2491,6 @@ func _recover_unplayable_environment() -> bool:
 		return true
 	if run_state == null:
 		return false
-	# A normal run can legitimately use Back Alley as its starter housing. Some
-	# scenario overlays have stricter route geometry than that generated room.
-	# Keep the seed, map, base room, and all simulation state deterministic while
-	# suppressing only the overlay that the installer already proved invalid.
 	var failure: Dictionary = generator.environment_install_failure_snapshot() if generator != null and generator.has_method("environment_install_failure_snapshot") else {}
 	var failed_scenario_id := str(failure.get("scenario_id", "")).strip_edges()
 	var failed_target_id := str(failure.get("target_id", "")).strip_edges()
@@ -2689,7 +2537,6 @@ func _clear_recent_result_feedback() -> void:
 	immediate_environment_acknowledgement = ""
 
 
-# Selects a GameModule action without mutating simulation state.
 func select_game_action(action_id: String, action_kind: String, input_route_guarded: bool = false, refresh_presentation: bool = true) -> void:
 	if current_game == null:
 		_show_message("Enter a game before choosing an action.")
@@ -2722,8 +2569,6 @@ func _on_game_surface_action(action: String, index: int, confirm_requested: bool
 		_show_message("Choose a game first.")
 		_refresh()
 		return
-	# Back remains available, but a pending same-surface presentation owns every
-	# other input before coach/modal routing can create an early refresh boundary.
 	if action != "surface_back" and _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
 		return
@@ -2780,9 +2625,6 @@ func _surface_action_uses_game_binding(action: String) -> bool:
 func _current_game_bound_surface_action(action: String, index: int) -> Dictionary:
 	if current_game == null or run_state == null:
 		return {"action": action, "index": index}
-	# The canvas already resolved this binding for ordinary pointer input. Reuse
-	# its current presentation state for keyboard/direct callers too; rebuilding a
-	# whole table just to read one binding delays the real action work.
 	var surface_state: Dictionary = {}
 	if game_surface_canvas != null:
 		var rendered_state: Dictionary = game_surface_canvas.realtime_surface_state()
@@ -2813,9 +2655,6 @@ func _on_game_surface_action_blocked(_action: String, reason: String) -> void:
 
 
 func _on_game_surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2) -> void:
-	# Coalesced pointer movement is visual state, not an authored action boundary.
-	# It must still obey modal and closing-time locks, while begin/end retain the
-	# exact tutorial notification contract.
 	var notify_coach := phase != "move"
 	if _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
@@ -2865,8 +2704,6 @@ func _handle_module_surface_action(action: String, index: int, confirm_requested
 	ui_state["selected_action_kind"] = selected_action_kind
 	ui_state["selected_stake"] = _current_selected_stake()
 	debug_outer_stage_started_usec = Time.get_ticks_usec() if debug_coin_pusher_outer else 0
-	# Reject known unfunded player requests before the sealed host publishes an
-	# uncommitted delivery. The authoritative funding checks still run at resolve.
 	var preflight_actions_value: Variant = action_authority_contract.get("player_wager_preflight_actions", {})
 	if typeof(preflight_actions_value) == TYPE_DICTIONARY:
 		var preflight_action_id := str((preflight_actions_value as Dictionary).get(action, ""))
@@ -2916,9 +2753,6 @@ func _current_game_uses_action_authority() -> bool:
 
 
 func _current_game_surface_input_time_msec() -> int:
-	# Timing skills are graded against the exact simulation frame the player can
-	# see. A slow draw can advance the wall clock without advancing the cabinet;
-	# using that hidden time would turn a visually perfect input into a miss.
 	if game_surface_canvas != null and current_game != null and game_surface_canvas.is_visible_in_tree():
 		var rendered_surface: Dictionary = game_surface_canvas.realtime_surface_state()
 		if str(rendered_surface.get("game_id", "")) == current_game.get_id():
@@ -3160,8 +2994,6 @@ func _sealed_action_host_normalize_environment_turn(result: Dictionary, action_i
 	return _sealed_action_host._sealed_action_host_normalize_environment_turn(result, action_id)
 
 
-# `input_route_guarded` is trusted call-stack context only. It is never read
-# from a module-authored command Dictionary, so content cannot bypass locks.
 func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_requested: bool = false, notify_coach: bool = true, input_route_guarded: bool = false) -> bool:
 	if command.is_empty() or not bool(command.get("handled", false)):
 		return false
@@ -3174,18 +3006,12 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 		_begin_rourke_resolution(command, index, confirm_requested, notify_coach)
 		return true
 	var preference_patch_value: Variant = command.get("surface_ui_preference_patch", {})
-	# Patch presence is authoritative even when no durable selection differs from
-	# the module's defaults. Falling through on an empty patch would persist the
-	# command's transient phase/debug context and replace unrelated host prefs.
 	if command.has("surface_ui_preference_patch") and typeof(preference_patch_value) == TYPE_DICTIONARY:
 		var merged_preferences := game_surface_ui_state.duplicate(false)
 		for preference_key in (preference_patch_value as Dictionary).keys():
 			merged_preferences[preference_key] = (preference_patch_value as Dictionary)[preference_key]
 		_store_current_game_surface_ui_state(merged_preferences, false)
 	elif command.has("ui_state") and typeof(command.get("ui_state")) == TYPE_DICTIONARY:
-		# `surface_command()` normalizes commands with an empty ui_state. That
-		# compatibility default is not an instruction to erase unrelated host
-		# preferences; explicit preference patches own intentional clears.
 		var command_ui_state: Dictionary = command.get("ui_state", {})
 		if not command_ui_state.is_empty():
 			_store_current_game_surface_ui_state(command_ui_state, not bool(command.get("surface_transient", false)))
@@ -3209,7 +3035,6 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 		var confirmation_cost := _wager_cost_for_action(confirmation_action_id, confirmation_stake)
 		if environment_changed:
 			_autosave_foundation_run("Autosaved.")
-		# Publish the paused cabinet before the popup takes input ownership.
 		_refresh()
 		if _wager_needs_final_bankroll_confirmation(current_game, confirmation_action_id, confirmation_stake, confirmation_cost):
 			_show_wager_confirmation_popup(confirmation_action_id, confirmation_stake, confirmation_cost, false, false)
@@ -3234,8 +3059,6 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 		if not already_selected:
 			var selection_patch: Variant = command.get("surface_state_patch", {})
 			var has_selection_patch := typeof(selection_patch) == TYPE_DICTIONARY and not (selection_patch as Dictionary).is_empty()
-			# A prepared settlement has a fixed stake and no wager prompt. Its
-			# resolution publishes the selection and result together.
 			var prepared_settlement := resolves_now and skip_stake_validation \
 				and action_id != "deal_baccarat" and not authority_prepared.is_empty() and not authority_delivery.is_empty() \
 				and run_state != null and not run_state.is_tutorial_run()
@@ -3248,12 +3071,6 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	var surface_patch_value: Variant = command.get("surface_state_patch", {})
 	if typeof(surface_patch_value) == TYPE_DICTIONARY and not (surface_patch_value as Dictionary).is_empty() and game_surface_canvas != null:
 		game_surface_canvas.apply_surface_state_patch(surface_patch_value as Dictionary)
-		# Lightweight table interactions (count markers, peek controls, scratch
-		# cells, and similar gestures) update the live surface without taking the
-		# full game-resolution path. Tutorial lessons may complete from that local
-		# state, so give them the same post-action boundary check instead of leaving
-		# the player trapped behind a guide that still expects an already-finished
-		# gesture.
 		if run_state != null and run_state.is_tutorial_run():
 			_defer_coach_boundary_refresh()
 		return true
@@ -3318,8 +3135,6 @@ func _advance_rourke_resolution(schedule_next: bool = true, generation: int = -1
 		4:
 			var command: Dictionary = transaction["command"]
 			var delivery: Dictionary = command.get("_sealed_action_host_delivery", {})
-			# Both speculative executions remained private. Validate the complete live
-			# authority immediately before the unchanged atomic receipt/apply/publish.
 			var context: Dictionary = _sealed_action_host._sealed_action_host_trusted_context(run_state, int(delivery.get("stake", 0)), str(command.get("action_id", "")))
 			if GameRitualRuntimeScript.canonical_fingerprint(context) != str(delivery.get("trusted_context_fingerprint", "")):
 				transaction["result"] = _sealed_action_host_rejection("stale_boundary", "Rourke state changed while the hand was pending.")
@@ -3366,8 +3181,6 @@ func _clear_pending_rourke_terminal_surface() -> void:
 func _drain_rourke_resolution() -> void:
 	if _rourke_resolution_dispatch_active:
 		return
-	# The existing event-response exit rule also finishes its one accepted action
-	# before the normal synchronous Save/navigation durability boundary.
 	for _step in range(9):
 		if _rourke_resolution.is_empty():
 			return
@@ -3401,9 +3214,6 @@ func _surface_command_resolution_ui_state(command: Dictionary) -> Dictionary:
 		return resolved_state
 	if resolved_state.is_empty():
 		return command_state
-	# The module command is the authoritative post-click state. Keep the
-	# pre-click snapshot as context for partial commands, but overlay selections
-	# such as scratch vending row/quantity before resolving the action.
 	var merged_state := resolved_state.duplicate(false)
 	for key in command_state:
 		merged_state[key] = command_state[key]
@@ -3489,8 +3299,6 @@ func _advance_game_surface_automation() -> void:
 	if _simulation_progression_paused():
 		return
 	if _current_game_uses_action_authority():
-		# The module-provided host predicate is the per-frame fast path. Build a
-		# surface snapshot only after it reports a due action boundary.
 		var surface_time_msec := _environment_simulation_time_msec()
 		if not _sealed_action_host_needs_auto_tick(surface_time_msec):
 			return
@@ -3517,9 +3325,6 @@ func _advance_game_surface_automation() -> void:
 func _apply_game_surface_automation_command(command: Dictionary, ui_state: Dictionary) -> void:
 	if command.is_empty() or not bool(command.get("handled", false)):
 		return
-	# Reuse the action-boundary snapshot already built above. Rebuilding it in
-	# _resolve_game_action duplicated nested slot/runtime data on every autoplay
-	# spin and occasionally joined that work to an already expensive draw frame.
 	command["_resolved_surface_ui_state"] = ui_state
 	game_surface_auto_resolving = true
 	_apply_game_surface_command(command, -1, false)
@@ -3536,13 +3341,9 @@ func _advance_game_surface_realtime_state() -> void:
 	if not game_surface_canvas.surface_realtime_state_refresh_enabled():
 		return
 	var now_msec := _environment_simulation_time_msec()
-	# Scaling milliseconds by the target frequency makes each interval exactly 1000 units.
 	var now_units := now_msec * GAME_SURFACE_REALTIME_REFRESH_HZ
-	# The clock truncates to milliseconds, so a due frame can read slightly early.
 	if now_units + GAME_SURFACE_REALTIME_REFRESH_HZ < next_game_surface_realtime_refresh_units:
 		return
-	# Keep the original 60 Hz schedule when a frame arrives between deadlines.
-	# A late frame publishes once, then continues at the next scheduled deadline.
 	if next_game_surface_realtime_refresh_units > 0:
 		var overdue_units := maxi(0, now_units - next_game_surface_realtime_refresh_units)
 		next_game_surface_realtime_refresh_units += overdue_units - (overdue_units % 1000) + 1000
@@ -3570,10 +3371,6 @@ func _advance_presented_bankroll() -> void:
 		_refresh_runtime_environment_views()
 		return
 	if not _game_surface_presentation_active():
-		# Coin Pusher's accepted-action handoff already owns an identity-guarded
-		# staged HUD refresh. Releasing its one-quarter bankroll hold used to run a
-		# second complete environment/UI refresh in this same frame, even though the
-		# pending handoff would replace that output one frame later.
 		var deferred_coin_pusher_hud_owns_release := deferred_embedded_refresh_pending \
 			and current_game == deferred_embedded_refresh_game \
 			and current_game.surface_realtime_patch_preserves_host_state() \
@@ -3582,9 +3379,6 @@ func _advance_presented_bankroll() -> void:
 		_sync_presented_bankroll_to_actual()
 		if deferred_coin_pusher_hud_owns_release:
 			return
-		# The accepted action already published the ordinary Blackjack table.
-		# When its cards finish, release the wallet without rebuilding the room
-		# catalog and all the surrounding views on the autosave's first frame.
 		if _can_reuse_blackjack_room_presentation():
 			_refresh_financial_hud_if_dirty()
 			return
@@ -3628,8 +3422,6 @@ func _visible_recent_bankroll_delta(bankroll_delta: int) -> int:
 
 
 func _begin_presented_bankroll_hold(result: Dictionary, _before_bankroll: int, wager_cost: int) -> void:
-	# Settlement/RNG stay synchronous and durable. Opted-in surfaces own only the
-	# reveal: stake leaves the visible wallet now, returns and outcome cues wait.
 	if not bool(result.get("hold_money_for_presentation", false)) and not presented_bankroll_hold_active:
 		return
 	var starting := not presented_bankroll_hold_active
@@ -3688,10 +3480,6 @@ func _game_surface_presentation_active() -> bool:
 
 
 func _advance_environment_game_runtime() -> void:
-	# Never stack an offscreen cabinet settlement onto a frame that has just
-	# resolved a watched action. Input callbacks can run immediately before this
-	# process pass, while foreground autoplay resolves inside it, so consume the
-	# marker here rather than resetting it at frame start.
 	if foreground_game_action_runtime_quiet_pending:
 		foreground_game_action_runtime_quiet_pending = false
 		return
@@ -3710,8 +3498,6 @@ func _advance_environment_game_runtime() -> void:
 	var scanned := _advance_environment_game_runtime_for_environment(run_state.current_environment, now_msec)
 	if run_state.is_terminal() or _simulation_progression_paused():
 		return
-	# At most one due fixture resolves per process pass. A stored main-floor
-	# cabinet can wait one frame when the active room already performed work.
 	if not scanned:
 		scanned = _advance_grand_casino_stored_main_floor_slot_runtime(now_msec)
 	if scanned:
@@ -3751,10 +3537,6 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		return false
 	var previous_state_key_context := game.transient_state_key_context()
 	game.set_transient_state_key_context(state_key)
-	# Slot resolves against an owned machine and applies bankroll/RNG only after a
-	# successful turn. Its compact token is therefore sufficient to undo the sole
-	# pre-turn mutation, avoiding two ~100 KB late-run copies for every background
-	# cabinet spin. Other games retain the conservative whole-run rollback.
 	var compact_action_rollback := game.host_action_rollback_snapshot("spin", run_state, environment_data) if same_environment else {}
 	var uses_compact_action_rollback := bool(compact_action_rollback.get("supported", false))
 	var boundary_rollback_run := run_state.capture_runtime_rollback() if same_environment and not uses_compact_action_rollback else {}
@@ -3830,17 +3612,10 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		elif bool(command.get("attention", false)) or bool(result.get("slot_pending_feature", false)):
 			_show_message(str(result.get("message", command.get("message", ""))))
 		_patch_environment_game_runtime_presentation(game, state_key)
-		# The background fixture is no longer the active presentation context once
-		# its result has been consumed. Restore the foreground selection before
-		# save preparation checkpoints the visible surface animation.
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 		game.set_transient_state_key_context(previous_state_key_context)
 		_advance_alcohol_absorption()
 		var autosave_started_usec := Time.get_ticks_usec()
-		# A running world cabinet can settle several spins while the player is
-		# watching this room or a different game's surface. Keep the foreground
-		# game's checkpoint current, but coalesce the expensive detached save
-		# generations in both cases.
 		if current_game != null:
 			if not current_game.foundation_save_ready(run_state, run_state.current_environment):
 				_autosave_foundation_run("Autosaved.")
@@ -3883,7 +3658,6 @@ func _patch_environment_game_runtime_presentation(game: GameModule, state_key: S
 			var object_value: Variant = interactable_object_catalog_cache[index]
 			if typeof(object_value) != TYPE_DICTIONARY or str(object_value.get("object_id", "")) != object_id:
 				continue
-			# A lifecycle rollback can retain the prior published catalog.
 			var object_record := (object_value as Dictionary).duplicate(false)
 			object_record["status_summary"] = str(object_state.get("status_summary", ""))
 			object_record["state_badge"] = str(object_state.get("state_badge", ""))
@@ -3894,8 +3668,6 @@ func _patch_environment_game_runtime_presentation(game: GameModule, state_key: S
 			interactable_object_view_cache_valid = false
 			break
 	environment_canvas.apply_interactable_object_state_patch(object_id, object_state)
-	# Background play changes the wallet and clock, but neither requires rebuilding
-	# the room or the rest of the HUD projection.
 	if structured_hud != null:
 		var deltas: Dictionary = last_environment_runtime_result.get("deltas", {}) if typeof(last_environment_runtime_result.get("deltas", {})) == TYPE_DICTIONARY else {}
 		var bankroll_delta := int(last_environment_runtime_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))
@@ -3987,8 +3759,6 @@ func _environment_runtime_result_receipt(result: Dictionary) -> Dictionary:
 
 func _advance_grand_casino_stored_main_floor_slot_runtime(now_msec: int) -> bool:
 	var current_archetype_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges()
-	# The main-floor cabinets remain physically active while the player uses the
-	# Cage or High Limit Room. Every other destination pauses their autoplay.
 	if not [
 		RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID,
 		RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID,
@@ -4016,12 +3786,8 @@ func _commit_offscreen_environment_runtime_command(_environment_data: Dictionary
 	if bool(result.get("ok", false)):
 		_apply_background_game_result(result, rng)
 		_evaluate_run_terminal_state()
-	# Routine remote spins must not invalidate or rebuild the player's current
-	# environment snapshot. Only a feature that needs attention crosses rooms.
 	if bool(command.get("attention", false)) or bool(result.get("slot_pending_feature", false)):
 		last_environment_runtime_result = _environment_runtime_result_receipt(result)
-	# Offscreen spins have no surface state to checkpoint. Queueing directly
-	# coalesces all three cabinets into one async save without touching the frame.
 	_queue_environment_runtime_autosave()
 	environment_runtime_last_timing_usec = {
 		"schedule": schedule_finished_usec - frame_started_usec,
@@ -4139,15 +3905,8 @@ func _restore_environment_active_game_state_keys(environment_data: Dictionary, a
 func _foreground_game_blocks_environment_runtime() -> bool:
 	if current_game == null:
 		return false
-	# A watched Slot spin is the most draw-heavy finite presentation in the room.
-	# Offscreen cabinets remain due in the scheduler, so holding them until the
-	# visible reels finish changes neither their order nor their RNG outcomes; it
-	# only prevents two extra settlement/turn spikes from landing inside one spin.
 	if current_game.foreground_blocks_environment_runtime_during_surface_presentation() and _game_surface_presentation_active():
 		return true
-	# The old generic cards gate built a full render/session snapshot every frame
-	# merely to inspect Blackjack's hand-complete bit. Let each module read its
-	# authoritative retained state; all games default to an allocation-free false.
 	return current_game.foreground_blocks_environment_runtime(run_state, run_state.current_environment, game_surface_ui_state)
 
 
@@ -4189,14 +3948,8 @@ func _current_game_surface_auto_tick_state() -> Dictionary:
 		"selected_action_id": selected_action_id,
 		"selected_action_kind": selected_action_kind,
 	}
-	# Read-only live references avoid the per-frame deep copy; action paths still
-	# rebuild the canonical ui_state before mutating or resolving anything.
+	# Per-frame presentation borrows live state read-only.
 	var auto_tick_keys: Array = current_game.surface_auto_tick_state_keys() if current_game != null else []
-	# Resolving the generic stake range rebuilds action availability. Automatic
-	# predicates should pay that cost only when a module declares that its compact
-	# tick state consumes the selected stake. Due action boundaries still rebuild
-	# the complete canonical UI state for modules that did not opt into lightweight
-	# command handling.
 	if auto_tick_keys.has("selected_stake"):
 		ui_state["selected_stake"] = _current_selected_stake()
 	for key_value in auto_tick_keys:
@@ -4216,15 +3969,8 @@ func _current_game_surface_realtime_ui_state(now_msec: int) -> Dictionary:
 			var key := str(key_value)
 			if not key.is_empty() and game_surface_ui_state.has(key):
 				ui_state[key] = game_surface_ui_state[key]
-		# Lightweight state still observes the same live host values as the complete
-		# path. In particular, never reuse a retained drunk-scaled timestamp: doing
-		# so can visually pin a realtime table animation to one frame.
 		ui_state["selected_action_id"] = selected_action_id
 		ui_state["selected_action_kind"] = selected_action_kind
-		# Resolving the generic stake range can rebuild action availability and is
-		# one of the most expensive host projections. Lightweight modules explicitly
-		# request it when their realtime patch consumes it; the current modules keep
-		# stake in their sealed session and do not need that work on every tick.
 		if requested_keys.has("selected_stake"):
 			ui_state["selected_stake"] = _current_selected_stake()
 		if requested_keys.has("surface_runtime_status"):
@@ -4245,9 +3991,6 @@ func _current_game_surface_realtime_ui_state(now_msec: int) -> Dictionary:
 func _game_surface_realtime_state_patch(now_msec: int, current_surface_state_override: Dictionary = {}) -> Dictionary:
 	if current_game == null or run_state == null or game_surface_canvas == null:
 		return {}
-	# The chunked exit loop is the sole simulation owner once dismissal starts.
-	# A normal realtime refresh after its final chunk would otherwise reopen the
-	# just-frozen transient machine during the one-frame visual handoff.
 	if game_exit_settle_active:
 		return {}
 	var realtime_ui_started_usec := Time.get_ticks_usec()
@@ -4288,8 +4031,6 @@ func _game_surface_realtime_entry_anchor_patch(now_msec: int, current_surface_st
 		var module_patch: Variant = current_game.surface_realtime_entry_anchor_patch(run_state, run_state.current_environment, ui_state, current_surface_state)
 		if typeof(module_patch) == TYPE_DICTIONARY and not (module_patch as Dictionary).is_empty():
 			var anchor_patch: Dictionary = module_patch
-			# Entry owns one authoritative timestamp. All dense presentation fields
-			# remain the already-built game snapshot and are rendered exactly once.
 			anchor_patch["surface_time_msec"] = now_msec
 			return anchor_patch
 	return _game_surface_realtime_state_patch(now_msec, current_surface_state)
@@ -4297,9 +4038,6 @@ func _game_surface_realtime_entry_anchor_patch(now_msec: int, current_surface_st
 
 func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionary) -> void:
 	_sync_surface_feature_music_state(patch)
-	# The host clock is part of every realtime boundary even when a module emits
-	# only its changed machine fields. Without this stamp the canvas can repeatedly
-	# present an old/absent time while the live session has already advanced.
 	patch["surface_time_msec"] = int(ui_state["surface_time_msec"]) if ui_state.has("surface_time_msec") else _environment_simulation_time_msec()
 	if current_game != null and current_game.surface_realtime_patch_preserves_host_state():
 		return
@@ -4325,9 +4063,6 @@ func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionar
 
 func _checkpoint_current_game_surface_ui_state() -> void:
 	if current_game != null and run_state != null and not run_state.current_environment.is_empty() and not game_surface_ui_state.is_empty():
-		# Checkpoints must observe the live animation clock, not the UI preferences
-		# captured when the surface was opened. This is what makes a save taken in
-		# the middle of a finite presentation resume from the same rendered frame.
 		current_game.checkpoint_surface_ui_state(_current_game_surface_ui_state(), run_state, run_state.current_environment)
 
 
@@ -4340,9 +4075,6 @@ func _reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_
 	_invalidate_deferred_embedded_action_refresh()
 	if checkpoint_source:
 		_checkpoint_current_game_surface_ui_state()
-	# A broader lifecycle transition owns this reset. Cancel a partially rendered
-	# chunked exit synchronously, before current_game/run_state can be replaced and
-	# before another session can enter the cached module on the same frame.
 	if game_exit_settle_active:
 		if current_game != null:
 			current_game.cancel_chunked_exit_settle()
@@ -4407,7 +4139,6 @@ func _drunk_scaled_surface_time_msec(real_time_msec: int = -1, scale_value: floa
 	return drunk_time_anchor_scaled_msec + int(round(float(maxi(0, now_msec - drunk_time_anchor_real_msec)) * time_scale))
 
 
-# Resolves the currently selected GameModule action.
 func resolve_selected_game_action() -> void:
 	if selected_action_id.is_empty():
 		_show_message("Select a game action first.")
@@ -4417,7 +4148,6 @@ func resolve_selected_game_action() -> void:
 	_resolve_game_action(selected_action_id, false, false, false, {}, true)
 
 
-# Selects a stake as UI-local input without mutating simulation state.
 func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
 	if not input_route_guarded and _guard_player_input_route():
 		return false
@@ -4435,7 +4165,6 @@ func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
 	return true
 
 
-# Selects a travel destination/hook without mutating simulation state.
 func select_travel_option(target_id: String) -> bool:
 	if _guard_player_input_route():
 		return false
@@ -4461,7 +4190,6 @@ func select_travel_option(target_id: String) -> bool:
 	return true
 
 
-# Confirms the selected travel destination through RunGenerator.
 func confirm_selected_travel(require_immediate_result: bool = false, prepared_lifecycle_rollback: Dictionary = {}) -> bool:
 	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(caller_rollback)
@@ -4494,11 +4222,8 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 		_show_message(str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")))
 		_refresh()
 		return {"ok": false}
-	# Only an explicit travel-menu confirmation opts into the world cinematic.
-	# Keep this on the submitted choice, never a cached route or screen state.
 	choice = choice.duplicate(true)
 	choice["presentation_from_travel_menu"] = true
-	# Player travel can show preparation before the detached result is ready.
 	var prepare_for_player := not require_immediate_result and is_inside_tree()
 	return _travel_to_with_lifecycle_snapshot(str(choice.get("id", "")),
 		str(choice.get("label", choice.get("id", ""))), choice, require_immediate_result, caller_rollback, prepare_for_player)
@@ -4526,9 +4251,6 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	if _is_environment_test_session():
 		open_environment_test_menu()
 		return true
-	# This path is reached only after a failed published-room check. The ordinary
-	# input guard can itself be blocked by closing time or coach state, so do not
-	# let it prevent the sole safe exit from an unrendered room.
 	if emergency_room_recovery:
 		if not _room_recovery_active_for_current_room() or not _blocking_modal_message().is_empty():
 			return false
@@ -4536,9 +4258,6 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 		return false
 	var previous_room := _read_only_room_stamp(current_screen)
 	world_map_previous_focus_owner = get_viewport().gui_get_focus_owner() if modal_focus_scope == null else null
-	# The map becomes the sole interaction surface. Leaving the room selection
-	# alive kept its info/action card visible beneath the modal map and made the
-	# travel screen look like two competing layers.
 	clear_interaction_focus(false, false)
 	if environment_canvas != null:
 		environment_canvas.set_selected_object("")
@@ -4717,8 +4436,6 @@ func _queue_player_map_travel() -> void:
 	if OS.has_feature("web") and not departure.is_empty():
 		_build_travel_cinematic_overlay()
 		travel_cinematic_overlay.queue_departure_art(departure)
-	# An already running compiler can finish in the background. The accepted
-	# destination worker can load any remaining modules as it generates the room.
 	if not _should_use_atomic_web_travel_transition():
 		game_module_script_prewarm_requests.clear()
 	world_map_confirm_button.text = "Preparing..."
@@ -4739,7 +4456,6 @@ func _advance_player_map_travel() -> void:
 		_pending_player_map_travel["departure_started"] = true
 		if _pending_player_map_travel["run"] == run_state:
 			_begin_quoted_map_departure(departure)
-		# Display the approach before starting even a warm synchronous fallback.
 		return
 	if script_prewarm_thread != null or not game_module_script_prewarm_requests.is_empty():
 		return
@@ -4839,12 +4555,7 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	if coach_overlay != null:
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action(coach_travel_action) and not completed_lesson_id.is_empty():
-			# Travel changes the environment immediately. Finish the guide's
-			# one-button acknowledgement first so the shared TalkDock queue cannot
-			# misclassify the requested action as abandoning Pal and add Heat.
 			_advance_completed_tutorial_action_dialogue(completed_lesson_id)
-	# The complete source is restored by the travel wrapper before this caller
-	# publishes its one terminal acknowledgement. Direct travel keeps its default.
 	var travel_choice := JsonCoerceScript._copy_dict(result.get("choice", {}))
 	travel_choice["_caller_presents_travel_failure"] = true
 	travel_choice["presentation_from_travel_menu"] = true
@@ -4858,9 +4569,6 @@ func _settle_world_map_travel_confirmation(travel_result: Dictionary, caller_rol
 	if bool(travel_result.get("ok", false)):
 		_commit_foundation_coach_attention(caller_rollback)
 	else:
-		# The transaction has already restored its source. Publish its rejection
-		# as the immediate acknowledgement so an older game receipt cannot hide
-		# the reason an enabled trip did not commit.
 		var travel_errors := JsonCoerceScript._copy_array(travel_result.get("errors", []))
 		var rejection := str(travel_errors[0]) if not travel_errors.is_empty() else "The trip could not be completed safely."
 		_show_environment_action_acknowledgement(rejection)
@@ -4906,7 +4614,6 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 	return meta_result
 
 
-# Selects an event choice without mutating simulation state.
 func select_event_choice(event_id: String, choice_id: String, refresh_presentation: bool = true) -> bool:
 	var visible_popup_choice := _event_choice_popup_is_visible() and _event_choice_popup_allows_event_resolution(event_id)
 	if not visible_popup_choice and _guard_player_input_route():
@@ -4933,10 +4640,6 @@ func select_event_choice(event_id: String, choice_id: String, refresh_presentati
 			and not str(run_state.current_environment.get("id", "")).is_empty() \
 			and str(environment_canvas.foundation_snapshot.get("id", "")) == str(run_state.current_environment.get("id", "")) \
 			and str(environment_canvas.foundation_snapshot.get("current_layer_id", "")) == str(run_state.current_environment.get("current_layer_id", "")):
-		# Immediate resolution already owns this room object's focus. Selecting a
-		# response changes the catalog key; looking up the same object here builds
-		# a transient catalog that the model commit immediately invalidates again.
-		# Retain focus acknowledgement while the committed result owns presentation.
 		_acknowledge_interactable_object_focus(event_object_id)
 	else:
 		focus_interactable_object(event_object_id)
@@ -4946,7 +4649,6 @@ func select_event_choice(event_id: String, choice_id: String, refresh_presentati
 	return true
 
 
-# Resolves the selected event choice through EventModule.
 func confirm_selected_event_choice(lifecycle_rollback: Dictionary = {}) -> Dictionary:
 	if selected_event_id.is_empty() or selected_event_choice_id.is_empty():
 		_show_message("Select an event choice first.")
@@ -4954,8 +4656,6 @@ func confirm_selected_event_choice(lifecycle_rollback: Dictionary = {}) -> Dicti
 	return resolve_event_choice(selected_event_id, selected_event_choice_id, lifecycle_rollback)
 
 
-# Owns the full public event-card interaction, including the selection UI and
-# any tutorial acknowledgement that occurs before EventModule resolves.
 func activate_event_choice_action(event_id: String, choice_id: String) -> bool:
 	if not _event_response_transaction.is_empty():
 		return false
@@ -4966,8 +4666,6 @@ func activate_event_choice_action(event_id: String, choice_id: String) -> bool:
 
 
 func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
-	# Canvas activation already owns this complete image. Preserve that owner
-	# across the deferred response instead of cloning the whole run a second time.
 	var caller_rollback := lifecycle_rollback if not lifecycle_rollback.is_empty() and lifecycle_rollback.get("run_state_ref") == run_state else _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(caller_rollback)
 	_record_tutorial_action_if_authored("event:%s" % event_id)
@@ -4975,12 +4673,7 @@ func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_r
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action("event:%s" % event_id) and not completed_lesson_id.is_empty():
 			_consume_recorded_tutorial_action("event:%s" % event_id)
-			# Event cards resolve directly. Complete the parent-event tutorial
-			# acknowledgement before selecting and confirming the response.
 			_advance_completed_tutorial_action_dialogue(completed_lesson_id)
-	# This path selects and resolves as one transaction. Publishing the temporary
-	# selection before resolution only redraws presentation that the result redraws
-	# again a few lines later, which was especially visible on room event objects.
 	if not select_event_choice(event_id, choice_id, false):
 		_restore_foundation_lifecycle_snapshot(caller_rollback)
 		return {}
@@ -4988,9 +4681,6 @@ func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_r
 
 
 func _finish_event_choice_action(caller_rollback: Dictionary, event_result: Dictionary) -> bool:
-	# Reuse the transaction's rollback image. resolve_event_choice() used to clone
-	# the complete RunState a second time here, including every generated room and
-	# live game buffer, before a Counter Phone response could begin.
 	if not bool(event_result.get("ok", false)):
 		_restore_foundation_lifecycle_snapshot(caller_rollback)
 		_present_event_resolution_failure(event_result)
@@ -5004,15 +4694,11 @@ func _present_event_resolution_failure(result: Dictionary) -> void:
 	var errors := JsonCoerceScript._copy_array(result.get("errors", []))
 	var message := str(result.get("message", errors[0] if not errors.is_empty() else "The event could not be resolved safely."))
 	if bool(result.get("crew_offer_requote", false)):
-		# Discard only the rejected quote. The pending request and its hourly roll,
-		# cooldown and obligations remain untouched. TalkDock's changed-option
-		# signature requires a new confirmation of the newly displayed route.
 		crew_delivery_event_modules.erase("crew_favor_delivery")
 		message += " Review the new route and confirm again."
 	_show_environment_action_acknowledgement(message)
 
 
-# Resolves one selected event choice through EventModule.
 func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
 	if not _event_response_transaction.is_empty():
 		return {"ok": false, "errors": ["An event response is already completing."]}
@@ -5070,9 +4756,6 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var event_environment := _event_environment_for_context(event_context)
 	if not event_module.can_trigger(run_state, event_environment, event_context):
 		_show_message("Event cannot trigger right now.")
-		# Person conversations stay present until a choice actually resolves. This
-		# also protects a restored TalkDock entry from being retired by a transient
-		# eligibility change before the player can respond.
 		if resolving_talk and run_state != null and not _event_is_person_conversation(event_id):
 			run_state.complete_talk_event_resolution(event_id)
 			_refresh_talk_dock()
@@ -5081,15 +4764,10 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var had_event_popup := bool(pending_event_choice_popup_snapshot.get("visible", false))
 	var popup_type := str(pending_event_choice_popup_snapshot.get("popup_type", ""))
 	var was_triggered_popup := popup_type == "triggered_event"
-	# A conversation can originate from debt or another world boundary while a
-	# table is active. Its trigger source does not transfer that table's ownership.
 	var return_to_game_after_event := current_game != null
 	var inventory_before := _run_inventory_id_set()
 	var caller_owns_event_rollback := not lifecycle_rollback.is_empty()
 	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else _foundation_lifecycle_snapshot()
-	# This method always owns a complete lifecycle rollback, either supplied by
-	# the deferred room response or captured above. Let EventModule reuse that
-	# owner instead of cloning the entire run and every stored map room again.
 	return {
 		"event_id": event_id, "choice_id": choice_id, "module": event_module,
 		"environment": event_environment, "context": event_context,
@@ -5101,7 +4779,6 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 
 
 func _resolve_prepared_event_choice(prepared: Dictionary) -> Dictionary:
-	# All authoritative trigger/choice/mutation validation remains inside resolve.
 	return prepared["module"].resolve(run_state, prepared["environment"], str(prepared["choice_id"]), true)
 
 
@@ -5169,9 +4846,6 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		and bool(run_state.narrative_flags.get("grand_casino_showdown_active", false))
 		and not run_state.is_terminal()
 	)
-	# The room is not published while a live game or chained showdown event owns
-	# the surface. Arm its check only when this resolution will return to a room;
-	# game exit independently arms the next visible-room publication.
 	if entered_layer and not bool(result.get("duel_ready", false)) \
 			and not showdown_continues and not return_to_game_after_event:
 		_queue_room_publication_check()
@@ -5183,9 +4857,6 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		run_state.complete_triggered_event_resolution(event_id)
 	if resolving_talk and run_state != null and bool(result.get("ok", false)):
 		run_state.complete_talk_event_resolution(event_id)
-	# Pal may explain debt only after the player has seen and resolved the actual
-	# family offer. Debt itself is applied slightly earlier inside EventModule,
-	# so this explicit boundary prevents the guide from jumping ahead of the call.
 	var resolved_event_deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
 	var resolved_event_flags: Dictionary = resolved_event_deltas.get("flags_set", {}) if typeof(resolved_event_deltas.get("flags_set", {})) == TYPE_DICTIONARY else {}
 	if run_state != null and run_state.is_tutorial_run() and bool(result.get("ok", false)) and bool(resolved_event_flags.get("brother_in_law_loan_used", false)):
@@ -5207,21 +4878,14 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		if not _show_interactable_event_popup(event_id):
 			_show_message("Rourke's next showdown beat could not open.")
 		return result
-	# Selection temporarily uses EVENT. Restore the existing game before checking
-	# further interrupts so navigation or a chained prompt can own its next screen.
 	if return_to_game_after_event and current_game != null and not run_state.is_terminal() and not entered_layer:
 		_set_current_screen(SCREEN_GAME)
 	if bool(result.get("delivery_started", false)):
-		# Some packages require a pickup in the origin room. Keep the current table
-		# intact until its normal Leave action; outside a game, keep that room
-		# available. Acceptance must not advance closing or forced travel first.
 		_hide_run_inventory_popup()
 		_hide_run_journal_popup()
 		_set_current_screen(SCREEN_GAME if current_game != null and not run_state.is_terminal() and not entered_layer else SCREEN_ENVIRONMENT)
 		_refresh()
 		return result
-	# Grant the inspector's last move before counting the next action. This
-	# response arms the allowance; it must not spend that allowance itself.
 	var forced_travel_just_armed := int(resolved_event_flags.get("health_inspector_closing_actions", 0)) > 0
 	if bool(result.get("ok", false)) and _apply_post_action_environment_interrupt("event", forced_travel_just_armed):
 		_refresh()
@@ -5297,9 +4961,6 @@ func _close_talk_without_effect(event_id: String) -> bool:
 func _apply_post_action_environment_interrupt(source: String, forced_travel_just_armed: bool = false) -> bool:
 	if run_state == null or library == null or run_state.is_terminal():
 		return false
-	# The Web game-library launcher is an isolated practice room. It has no
-	# world-story, closing-time, talk, or forced-travel ownership, so avoid
-	# traversing those boundaries after every cabinet input.
 	var practice_flags_value: Variant = run_state.current_environment.get("local_narrative_flags", {})
 	var practice_flags: Dictionary = practice_flags_value if typeof(practice_flags_value) == TYPE_DICTIONARY else {}
 	if OS.has_feature("web") and dev_game_test_mode \
@@ -5483,9 +5144,6 @@ func _acknowledge_closing_time_talk(choice_id: String) -> void:
 		return
 	if run_state.pending_talk_event(CLOSING_TIME_TALK_EVENT_ID).is_empty():
 		return
-	# Closing disables the ordinary actions that would finish the boat ride.
-	# Serve its remaining beats through the normal checked turn transaction;
-	# never clear the lock or charge for another service just to reach the dock.
 	if _closing_time_blocks_environment_actions() \
 			and str(run_state.current_environment.get("archetype_id", "")) == "delta_queen" \
 			and str(run_state.current_environment.get("travel_lock_source", "")).is_empty():
@@ -5502,11 +5160,6 @@ func _acknowledge_closing_time_talk(choice_id: String) -> void:
 func _advance_talk_event_action_boundary(_source: String) -> bool:
 	if run_state == null:
 		return false
-	# Most queued conversations do not expire. Their dock projection is unchanged
-	# by a game action, so rebuilding dialogue eligibility, character presentation,
-	# and controls after every autoplay spin only creates an input hitch. Keep the
-	# action-boundary visit itself synchronous; expiring conversations retain the
-	# exact decrement, redraw, and timeout behavior.
 	var focused_entry := run_state.next_pending_talk_event()
 	var focused_timing: Dictionary = focused_entry.get("timing", {}) if typeof(focused_entry.get("timing", {})) == TYPE_DICTIONARY else {}
 	var expired := run_state.advance_focused_talk_event_actions(1)
@@ -5528,12 +5181,6 @@ func _advance_talk_event_action_boundary(_source: String) -> bool:
 func _enqueue_talk_events_for_action_boundary(source: String) -> bool:
 	if run_state == null or library == null:
 		return false
-	# The guided run has its own authored dialogue cadence. Random patrons,
-	# debt collectors, and heat-threshold callers can otherwise queue behind Pal
-	# without ever becoming visible, then get charged as "abandoned" when the
-	# requested tutorial action changes rooms. Manual tutorial events (the family
-	# phone, invitation, comp, Host, Rourke, and Linda) enter through their explicit
-	# interaction paths and are unaffected. Normal runs retain the full cadence.
 	if run_state.is_tutorial_run():
 		return false
 	var enqueued := false
@@ -5602,24 +5249,13 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 		return false
 	var local_flags_value: Variant = environment.get("local_narrative_flags", {})
 	var local_flags: Dictionary = local_flags_value if typeof(local_flags_value) == TYPE_DICTIONARY else {}
-	# The released game-library launcher is an isolated practice room: it has no
-	# world node, travel path, or story ownership. Do not let ordinary world
-	# cadence interrupt that practice session after a table input.
 	if dev_game_test_mode and str(environment.get("id", "")).begins_with("practice_") and bool(local_flags.get("practice_session", false)):
 		return false
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
-	# Automatic world cadence is intentionally paused during the authored guided
-	# run. These events are not tutorial beats and sharing the TalkDock queue with
-	# Pal made invisible conversations accrue abandonment Heat on travel.
 	if run_state.is_tutorial_run():
 		return false
-	# Content generation preindexes immutable trigger/scope facts. An empty
-	# shortlist is a deterministic proof that this boundary cannot fire an event,
-	# so avoid constructing every EventModule on the overwhelmingly common no-op
-	# path. Non-empty shortlists retain the exact authored order and the unchanged
-	# synchronous can-trigger/cadence/RNG authority below.
 	var ordered_candidates := library.action_trigger_event_candidates_for_context_readonly(source, context, environment)
 	if debug_enabled:
 		debug_timing["interrupt_event_shortlist"] = Time.get_ticks_usec() - debug_stage_started_usec
@@ -5640,9 +5276,6 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 		var event_id := str(event_definition.get("id", ""))
 		var trigger: Dictionary = event_definition.get("trigger", {}) if typeof(event_definition.get("trigger", {})) == TYPE_DICTIONARY else {}
 		var trigger_type := str(trigger.get("type", "manual"))
-		# Cadence and can_trigger are both read-only. Check the substantially
-		# cheaper room budget first so quiet visits, cooldowns, and full visit
-		# budgets do not walk every candidate's live run-state conditions.
 		if not run_state.event_cadence_allows_world_event(event_id, trigger_type, source, event_definition):
 			continue
 		var event_module := _cached_triggered_event_module(event_definition)
@@ -5651,8 +5284,6 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 		if not event_module.can_trigger(run_state, environment, context):
 			continue
 		if event_id == "crew_favor_delivery":
-			# This event owns one persisted hourly roll, independent of click count,
-			# weighted world selection and the visit's ordinary random-event budget.
 			if run_state.enqueue_triggered_event(event_id, source, _event_context_with_environment(context, environment), _triggered_entry_overrides(event_definition)):
 				enqueued = true
 				break
@@ -5697,12 +5328,6 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 	return enqueued
 
 
-# Triggered definitions are immutable between ContentLibrary index generations,
-# and EventModule.can_trigger is read-only. Build their deep-owned module views
-# once with the content indexes instead of cloning every complete event payload
-# on every player action. Fixture/tool edits retain their supported invalidation
-# seam: a trigger-index rebuild changes the generation and refreshes this cache
-# before the next candidate is evaluated.
 func _rebuild_triggered_event_module_cache() -> void:
 	triggered_event_module_cache = {}
 	if library == null:
@@ -5743,8 +5368,6 @@ func _cached_triggered_event_module(event_definition: Dictionary) -> EventModule
 	var cached_value: Variant = triggered_event_module_cache.get(event_id)
 	if cached_value is EventModule:
 		return cached_value as EventModule
-	# Conservative support for a fixture that supplies a definition outside the
-	# indexed views. It pays setup once, then follows the same immutable contract.
 	var event_module := EventModule.new()
 	event_module.setup(event_definition, library)
 	if not event_id.is_empty():
@@ -5800,8 +5423,6 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 	var game_id := current_game.get_id()
 	if game_id.is_empty():
 		return false
-	# Games with no authored table-approach talk cannot enqueue here. Reject them
-	# before asking a dense game surface (notably Coin Pusher) to rebuild itself.
 	if not library.has_table_approach_talk_event_for_game(game_id):
 		return false
 	var surface_state: Variant
@@ -5846,8 +5467,6 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 		var patron: Dictionary = patrons[patron_index] if typeof(patrons[patron_index]) == TYPE_DICTIONARY else {}
 		if patron.is_empty():
 			continue
-		# Eligibility reads the live room. Only a surviving talk offer needs its
-		# own room snapshot for later resolution or Continue.
 		context = _event_context_with_environment(context, run_state.current_environment)
 		var overrides := _triggered_entry_overrides(event_definition, _talk_speaker_from_patron(patron, patron_index, event_definition))
 		if run_state.enqueue_triggered_event(str(event_definition.get("id", "")), "table_approach", context, overrides):
@@ -6069,18 +5688,12 @@ func _refresh_talk_dock() -> void:
 		talk_dock.clear_entry()
 		item_found_talk_dock_suspended = false
 		return
-	# A triggered/unavoidable event owns the response surface. Keeping a queued
-	# conversation visible behind it made the TalkDock look actionable while its
-	# choices were input-blocked, and confirmation clicks could loop forever.
-	# Preserve the queued entry in RunState and reveal it on the refresh after the
-	# blocking event resolves.
 	if travel_presentation_active or _blocking_decision_popup_is_visible() or _tutorial_talk_suspended_by_modal():
 		talk_dock.visible = false
 		return
 	if not suppress_completed_tutorial_acknowledgement_clear:
 		_clear_completed_tutorial_action_acknowledgements()
 	var entry := run_state.next_pending_talk_event()
-	# Older saves could stop on Vince’s receipt after the item had already transferred.
 	if entry.get("event_id", "") == "vince_swap_offer" and entry.context.get("page", "") == "receipt" \
 			and ticket_desk != null and ticket_desk.purchase_delivered(run_state, entry.context):
 		run_state.complete_talk_event_resolution("vince_swap_offer")
@@ -6114,24 +5727,12 @@ func _refresh_talk_dock() -> void:
 	var summary_override := str(entry_context.get("summary_override", "")).strip_edges()
 	var summary_tracks_live_conditions := bool(entry_context.get("summary_tracks_live_conditions", false)) \
 		or _event_summary_tracks_live_conditions(event_id)
-	# Snapshot summaries preserve live rumor wording across save/reload. A
-	# condition-dependent line (Cass's missing-count response) must instead
-	# follow the current choice state while the same conversation stays queued.
-	# Inferring from content keeps pre-fix queued saves compatible.
 	if not summary_override.is_empty() and not summary_tracks_live_conditions:
 		option = option.duplicate(true)
 		option["summary"] = summary_override
 	var voice_line := str(entry_speaker.get("voice_line", "")).strip_edges()
-	# Linda's service pages are live account ledgers: their summaries expose the
-	# current cash, chips, card progress, and comps. A randomized greeting must
-	# never replace those exact values, including after save/continue.
 	var authored_guide_dialogue := bool(option.get("authored_guide_dialogue", false)) or dialogue_id == "linda_cage_services"
-	# Dynamic dialogue summaries can contain exact run-state information such as
-	# Vince's next scratch-machine restock. Never replace that information with
-	# a generic randomized character bark.
 	var pushy_crew_request := event_id == "crew_favor_delivery" and bool(run_state.narrative_flags.get("crew_delivery_post_miss", false))
-	# A dialogue node is the authored answer to the selected question. Character
-	# barks are a fallback, never a replacement for that answer (or its greeting).
 	var authored_dialogue_summary: bool = (not dialogue_id.is_empty() or entry_context.get("type") == "ticket_haggle") and not str(option.get("summary", "")).strip_edges().is_empty()
 	if not voice_line.is_empty() and not authored_guide_dialogue and not authored_dialogue_summary and not pushy_crew_request and summary_override.is_empty():
 		option = option.duplicate(true)
@@ -6169,9 +5770,6 @@ func _refresh_talk_dock() -> void:
 		item_found_talk_dock_suspended = true
 		talk_dock.visible = false
 	elif _world_map_overlay_is_visible():
-		# The map is a full-screen STOP control and moves itself to the front when
-		# opened. Keep the visible conversation last in GUI input order as well as
-		# above it visually so its buttons remain selectable.
 		talk_dock.move_to_front()
 
 
@@ -6193,14 +5791,6 @@ func _tutorial_talk_suspended_by_modal() -> bool:
 		or _run_inventory_popup_is_visible()
 
 
-# Player actions can open their own natural modal in the same input frame that
-# completes Pal's instruction. The coach completion signal is deferred so the
-# modal can take ownership safely; on Web that used to leave the already-met
-# Pal entry at the head of the talk queue, concealing the natural conversation
-# until the player redundantly clicked the old instruction. Treat a completed,
-# effect-free tutorial guide page as an acknowledgement and retire it before
-# choosing the next talk entry. This is tutorial-scoped and does not alter the
-# natural event or its outcome.
 func _clear_completed_tutorial_action_acknowledgements() -> void:
 	if run_state == null or library == null or not run_state.is_tutorial_run():
 		return
@@ -6272,8 +5862,6 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 		speaker[override_key] = speaker_override[override_key]
 	speaker = _resolve_character_speaker(_normalized_talk_speaker(speaker), clean_id, str(speaker.get("voice_line_key", "")))
 	var start_node := str(source_data.get("start_node", dialogue.get("start", ""))).strip_edges()
-	# Only deliberate room input bypasses same-boundary automatic-prompt
-	# suppression. Keep the dismissal journal and original context source intact.
 	var queue_source := "event_object" if manual_room_request else "dialogue"
 	if not run_state.enqueue_dialogue(clean_id, event_id, speaker, start_node, queue_source, context):
 		_show_message("Conversation is already queued.")
@@ -7040,7 +6628,6 @@ func _talk_entries_abandoned_on_travel(entries: Array, target_id: String) -> Arr
 			var lesson_id := str(context.get("tutorial_lesson_id", "")).strip_edges()
 			if not lesson_id.is_empty() and str(entry.get("event_id", "")) == "tutorial_guide:%s" % lesson_id:
 				var lesson := library.tutorial_lesson(lesson_id)
-				# Following the exact route the guide named is an answer, not abandonment.
 				if not lesson.is_empty() and str(lesson.get("scope", "")) == "tutorial_run" \
 						and CoachViewModelScript.completion_matches(lesson, "travel:%s" % target_id):
 					continue
@@ -7185,7 +6772,6 @@ func _pending_event_trigger_context(event_id: String) -> Dictionary:
 	return {}
 
 
-# Selects an item offer without mutating simulation state.
 func select_item_offer(item_id: String) -> bool:
 	if _guard_player_input_route():
 		return false
@@ -7208,7 +6794,6 @@ func _select_item_offer_after_input_guard(item_id: String) -> bool:
 	return true
 
 
-# Confirms the selected item purchase and immediate run item application.
 func confirm_selected_item_offer() -> bool:
 	if selected_item_offer_id.is_empty():
 		_show_message("Select an item offer first.")
@@ -7216,7 +6801,6 @@ func confirm_selected_item_offer() -> bool:
 	return apply_item_offer(selected_item_offer_id)
 
 
-# Buys one item offer and applies it through ItemEffect.
 func apply_item_offer(item_id: String) -> bool:
 	if not _room_action_authority_available():
 		return false
@@ -7248,9 +6832,6 @@ func _present_item_purchase_result(result: Dictionary) -> void:
 	last_game_result = {}
 	last_hook_result = {}
 	_clear_selected_item_offer()
-	# A room double-click selects the offer before it resolves. Once the offer is
-	# sold, that focus must not keep projecting an actionable card for an object
-	# that no longer exists in the room catalog.
 	clear_interaction_focus(false, false)
 	pending_post_purchase_affinity_result = result.duplicate(false)
 	_set_current_screen(SCREEN_RESULT)
@@ -7691,7 +7272,6 @@ func _present_merchant_item_result(result: Dictionary) -> bool:
 	return true
 
 
-# Selects a service hook without mutating simulation state.
 func select_service_hook(service_id: String) -> bool:
 	if _guard_player_input_route():
 		return false
@@ -7711,7 +7291,6 @@ func select_service_hook(service_id: String) -> bool:
 	return true
 
 
-# Confirms a selected service hook only when it has result-delta data.
 func confirm_selected_service_hook() -> bool:
 	if selected_service_hook_id.is_empty():
 		_show_message("Select a service first.")
@@ -7719,7 +7298,6 @@ func confirm_selected_service_hook() -> bool:
 	return use_service_hook(selected_service_hook_id)
 
 
-# Applies a supported service hook through the shared result-delta path.
 func use_service_hook(service_id: String) -> bool:
 	if not _room_action_authority_available():
 		return false
@@ -7769,7 +7347,6 @@ func _clear_service_hook_resolution_lock() -> void:
 	service_hook_resolution_locked = false
 
 
-# Selects a lender hook without mutating simulation state.
 func select_lender_hook(lender_id: String) -> bool:
 	if _guard_player_input_route():
 		return false
@@ -7777,9 +7354,6 @@ func select_lender_hook(lender_id: String) -> bool:
 	if option.is_empty():
 		_show_message("That lender is not available.")
 		return false
-	# Resolve the already-rendered room object before changing screen/category.
-	# Otherwise the screen change invalidates the interaction cache and rebuilds
-	# the entire scenario layout merely to focus a known lender.
 	var focus_object := _interactable_object("lender:%s" % lender_id)
 	selected_lender_hook_id = lender_id
 	selected_lender_hook_label = str(option.get("display_name", lender_id))
@@ -7794,7 +7368,6 @@ func select_lender_hook(lender_id: String) -> bool:
 	return true
 
 
-# Confirms a selected lender hook only when it has result-delta data.
 func confirm_selected_lender_hook() -> bool:
 	if selected_lender_hook_id.is_empty():
 		_show_message("Select a lender first.")
@@ -7806,7 +7379,6 @@ func confirm_selected_lender_hook() -> bool:
 	)
 
 
-# Applies a supported lender hook through the shared result-delta path.
 func use_lender_hook(lender_id: String) -> bool:
 	if _guard_player_input_route():
 		return false
@@ -7826,11 +7398,6 @@ func _use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_
 		_show_message(str(option.get("disabled_reason", "Lender cannot be used right now.")))
 		_refresh()
 		return false
-	# A lender can remain visibly selectable while an earlier game/result refresh
-	# has left renderer-owned scenario proof pending its trusted rebuild. Repair
-	# that non-causal presentation seal at the actual deal boundary. Without this,
-	# the following turn transaction rejects and a recovery loan appears to do
-	# nothing even though its authored cash/debt payload is valid.
 	if run_state.scenario_sequence_present():
 		var finalized := run_state.scenario_finalize_installed_environment(
 			library,
@@ -7848,8 +7415,6 @@ func _use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_
 		_refresh()
 		return false
 	var result: Dictionary = resolved.get("result", {})
-	# The response belongs to the transaction: leave it open on every rejection,
-	# and retire it only after RunState contains both the cash and the obligation.
 	var talk_event_id := completed_talk_event_id.strip_edges()
 	if not talk_event_id.is_empty():
 		run_state.complete_talk_event_resolution(talk_event_id)
@@ -7937,9 +7502,6 @@ func _pawn_counter_pawn_item(lender_id: String, item_id: String) -> void:
 		_open_pawn_counter_after_input_guard(lender_id)
 		return
 	var result: Dictionary = resolved.get("result", {}) if typeof(resolved.get("result", {})) == TYPE_DICTIONARY else {}
-	# Pawn transactions happen outside a game result surface. Clear any stale
-	# game-presentation hold before rebuilding Sal's popup so the credited cash
-	# is visible and available immediately, without waiting for travel.
 	_sync_presented_bankroll_to_actual()
 	last_hook_result = result.duplicate(true)
 	_start_conclusion_animation(result, _conclusion_animation_source_rect("lender:%s" % lender_id))
@@ -7971,8 +7533,6 @@ func _pawn_counter_redeem_ticket(lender_id: String, debt_id: String) -> void:
 func use_game_environment_hook(game_id: String, hook_id: String, action_id: String = "", keep_game_open: bool = false) -> bool:
 	if run_state == null or library == null:
 		return false
-	# Cashing already-issued tickets is recovery, not another wager. Closing
-	# hours may stop new play but must not strand winners at their counter.
 	var recovery_game := _game_module_for_id(game_id)
 	var ticket_redemption := recovery_game != null and recovery_game.environment_hook_is_recovery(hook_id, action_id)
 	if _guard_player_input_route(ticket_redemption, "game_hook:%s:%s" % [game_id, hook_id]):
@@ -8057,7 +7617,6 @@ func _autosave_foundation_run(status_text: String = "Autosaved.", force: bool = 
 	var readiness := _prepare_run_save_request(status_text, force)
 	if readiness != OK:
 		return readiness == ERR_BUSY and not force
-	# Queue automatic writes beyond the action's first draw boundary.
 	if not force:
 		_queue_pending_autosave(status_text, 1)
 		return true
@@ -8081,9 +7640,6 @@ func _prepare_run_save_request(status_text: String, force: bool) -> Error:
 		_mark_autosave_dirty()
 		save_status_message = PlayerTextScript.support_message("Save waits for the live machine to settle.") if force else status_text
 		return ERR_BUSY
-	# Capture the completed action while it is still the active context. This is
-	# deliberately separate from JSON serialization/disk I/O: a later deferred
-	# flush must not mutate RunState during an unrelated hover/focus frame.
 	_prepare_foundation_run_save()
 	if run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
 		return ERR_UNAVAILABLE
@@ -8097,8 +7653,6 @@ func _prepare_foundation_run_save() -> void:
 			checkpoint_ui_state = _current_game_surface_ui_state()
 		current_game.checkpoint_surface_ui_state_for_save(checkpoint_ui_state, run_state, run_state.current_environment)
 	if run_state != null:
-		# Save the pause-safe frame used to grade inputs, not wall time spent in
-		# menus or a prior action's sealed session. This is timing metadata only.
 		run_state.surface_clock_checkpoint_msec = maxi(run_state.surface_clock_checkpoint_msec, _current_game_surface_input_time_msec())
 	_evaluate_run_terminal_state()
 	if procedural_music_player != null:
@@ -8125,7 +7679,6 @@ func _write_foundation_run_save(status_text: String = "Autosaved.", synchronous:
 			save_service.last_async_failure_outcome["drained_for"] = "foundation_explicit_save"
 			_record_autosave_failure(pending_error, "async_wait_failed", autosave_inflight_generation)
 			autosave_inflight_generation = 0
-		# Always attempt this explicit generation after the previous task drains.
 	var requested_generation := autosave_dirty_generation
 	var error := save_service.save_run(run_state, autosave_slot_id) if synchronous else save_service.begin_save_run(run_state, autosave_slot_id)
 	if error == OK:
@@ -8148,10 +7701,6 @@ func _write_foundation_run_save(status_text: String = "Autosaved.", synchronous:
 			save_status_label.text = _save_status_text()
 		if warning_cleared:
 			_publish_autosave_warning_hud()
-		# The start menu is hidden during an active run. Re-reading both save
-		# generations here contends with the worker's file installation and can
-		# turn the first post-action frame into a visible hitch. The completion
-		# boundary owns availability; only refresh the menu while it is visible.
 		if current_screen == SCREEN_START:
 			_refresh_start_screen()
 		return true
@@ -8195,9 +7744,6 @@ func _note_web_blackjack_presentation_work() -> void:
 
 
 func _defer_web_blackjack_autosave_for_presentation(frame: int) -> bool:
-	# Browser input may arrive just before the next engine process frame. Keep
-	# an automatic save slice away from that Deal/settlement and its table
-	# publication. Bound the wait even when actions keep the table busy.
 	if _web_blackjack_presentation_work_frame < 0 \
 			or frame > _web_blackjack_presentation_work_frame + 1 \
 			or _web_blackjack_autosave_waited_frames >= WEB_BLACKJACK_AUTOSAVE_PRESENTATION_WAIT_FRAMES:
@@ -8266,18 +7812,11 @@ func _queue_pending_autosave(status_text: String, defer_frames: int, debounce_ov
 	pending_autosave = true
 	pending_autosave_status_text = status_text
 	pending_autosave_after_frame = maxi(pending_autosave_after_frame, Engine.get_process_frames() + maxi(0, defer_frames))
-	# A late-run generation can require tens of milliseconds of worker CPU even
-	# though capture itself is asynchronous. Giving rapid table actions a short
-	# quiet window coalesces them instead of making serialization contend with
-	# input, animation, and audio after every click.
 	var debounce_msec := debounce_override_msec if debounce_override_msec >= 0 else AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC if current_screen == SCREEN_GAME else AUTOSAVE_INTERACTION_DEBOUNCE_MSEC
 	var max_defer_msec := max_defer_override_msec if max_defer_override_msec >= 0 else AUTOSAVE_MAX_DEFER_MSEC
 	var max_deadline_msec := pending_autosave_first_queued_msec + max_defer_msec
 	pending_autosave_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
 	save_status_message = "Autosave pending."
-	# Async generation state is player-visible HUD state. Keep the rendered label
-	# synchronized at the mutation boundary so snapshots and the actual frame can
-	# never disagree during the deferred capture window.
 	if save_status_label != null:
 		save_status_label.text = _save_status_text()
 
@@ -8291,9 +7830,6 @@ func _mark_autosave_dirty() -> void:
 func _record_autosave_failure(error: Error, error_code: String, failed_generation: int) -> void:
 	var warning_was_active := autosave_warning_active
 	autosave_warning_active = true
-	# Attribute the error to the generation that was actually written. A newer
-	# action may become dirty while that request is in flight; assigning the old
-	# I/O failure to the newest generation would latch it without one attempt.
 	var generation := maxi(0, failed_generation)
 	if generation <= 0:
 		generation = autosave_dirty_generation
@@ -8313,9 +7849,6 @@ func _record_autosave_failure(error: Error, error_code: String, failed_generatio
 		pending_autosave_not_before_msec = Time.get_ticks_msec() + delay_msec
 		save_status_message = "Autosave retry scheduled in %.1f seconds." % (float(delay_msec) / 1000.0)
 	elif newer_dirty_generation:
-		# Permanent failure still latches the generation that failed, but a newer
-		# already-dirty snapshot receives its own single attempt. Preserve any
-		# debounce deadline established when that generation was queued.
 		autosave_retry_blocked = false
 		pending_autosave_after_frame = Engine.get_process_frames() + 1
 		save_status_message = "Earlier autosave failed. Newer changes remain queued."
@@ -8379,14 +7912,9 @@ func _game_surface_autosave_blocked() -> bool:
 		return false
 	if game_surface_canvas == null:
 		return false
-	# Autosave needs only the finite transition bit. Building the diagnostic
-	# runtime-status projection here copied geometry, effect state, every channel,
-	# and the drunk-overlay snapshot on every animated frame while a save was
-	# pending-the exact sustained Slot-autoplay path where it hurts most.
 	return game_surface_canvas.surface_transition_animation_active()
 
 
-# Loads the current foundation run.
 func load_foundation_run() -> bool:
 	return _load_foundation_run_from_slot(true)
 
@@ -8456,8 +7984,6 @@ func _stage_continue_room_catalog(restoring_run: RunState, finalize_scenario: bo
 		var layout_context := JsonCoerceScript._copy_dict(restoring_run.current_environment.get("scenario_layout_context", {}))
 		finalized = await restoring_run.finalize_installed_scenario_in_steps(library, layout_context, frame_boundary)
 		await frame_boundary
-	# Builders use the host's run during each synchronous step. Between draws
-	# keep it detached so input, resize and close still see the loading screen.
 	var sources_ready := false
 	if _player_continue_staged and not _exit_after_staged_continue:
 		run_state = restoring_run
@@ -8592,9 +8118,6 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		else:
 			_route_failed_run_if_needed({}, true)
 		return true
-	# Saved placement hints describe the old catalog projection. Rebuild the
-	# derived physical envelope with the trusted current catalog before publishing
-	# the restored room, including Crew contacts added by restore.
 	run_state.reconcile_current_environment_object_manifest()
 	run_state.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run_state.current_environment, library)
 	if not broken_environment_requires_map:
@@ -8631,8 +8154,6 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 
 
 func _complete_loaded_foundation_presentation(_accepted: bool, saved_line: String = "") -> bool:
-	# Room verification/rebuilding can take longer than a short timing window.
-	# Resume its saved epoch only once Continue has published the playable room.
 	_restore_loaded_surface_clock_epoch()
 	_queue_current_room_game_scripts()
 	var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
@@ -8670,9 +8191,6 @@ func open_run_menu() -> void:
 	run_menu_overlay.visible = true
 	run_menu_overlay.move_to_front()
 	_layout_run_menu_panel()
-	# ScrollContainer minimums settle after the first visible layout pass. Reapply
-	# the authoritative viewport clamp so a first-ever open cannot retain the
-	# unbounded content minimum for one or more frames.
 	call_deferred("_settle_run_menu_panel_layout")
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", run_menu_overlay, run_menu_resume_button)
@@ -8847,8 +8365,6 @@ func _advance_explicit_save_write(generation: int) -> Error:
 		return OK
 	if autosave_failure_generation >= generation:
 		return FAILED
-	# An older autosave keeps the writer until it finishes. The explicit
-	# request then installs its own generation with the existing backup checks.
 	if save_service != null and save_service.async_save_in_flight():
 		return ERR_BUSY
 	if _room_publication_save_blocked():
@@ -8872,7 +8388,6 @@ func _finish_desktop_manual_save(saved: bool) -> void:
 
 
 func _show_manual_save_failure() -> void:
-	# The status message outside the menu is hidden until it closes.
 	_manual_save_error = "Not saved. " + save_status_message
 	if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
 		_manual_save_error = "Not saved. Resume, then Leave the machine and save from the floor."
@@ -8951,8 +8466,6 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	]:
 		var value: Variant = get(field_name)
 		fields[field_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
-	# Each of these projections is replaced when it changes. Retain an exact
-	# reference for rollback instead of cloning all three during a departure.
 	fields["_room_catalog_publication"] = _room_catalog_publication
 	fields["interactable_object_catalog_cache"] = interactable_object_catalog_cache
 	fields["interactable_object_view_cache"] = interactable_object_view_cache
@@ -8997,7 +8510,6 @@ func _restore_foundation_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		var field_name := str(field_name_value)
 		var value: Variant = fields.get(field_name)
 		set(field_name, value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value)
-	# Pending presentation is derived from the restored host authority.
 	_set_game_exit_settle_active(game_exit_settle_active)
 	var visibility := JsonCoerceScript._copy_dict(snapshot.get("visibility", {}))
 	for control_name_value in visibility.keys():
@@ -9161,9 +8673,6 @@ func _protect_foundation_coach_attention(snapshot: Dictionary) -> void:
 	var restored_coach: Variant = coach_snapshot.get("ref", null)
 	if restored_coach is Control and coach_overlay == restored_coach:
 		var attention_snapshot := JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {}))
-		# A caller-owned lifecycle boundary can pass the same snapshot through
-		# several nested helpers. One checkpoint protects it for the full boundary;
-		# replacing its token would strand the earlier checkpoint and retain a tween.
 		if int(attention_snapshot.get("checkpoint_token", 0)) <= 0:
 			attention_snapshot = coach_overlay.protect_attention_tween_lifecycle_snapshot(attention_snapshot)
 		coach_snapshot["attention"] = attention_snapshot
@@ -9174,10 +8683,6 @@ func _protect_foundation_coach_attention(snapshot: Dictionary) -> void:
 func _foundation_coach_attention_boundary_snapshot() -> Dictionary:
 	if coach_overlay == null:
 		return {}
-	# Opening an event card does not mutate simulation state, but it still crosses
-	# the same input boundary as other room actions and must preserve the current
-	# Coach attention tween. Capture only that ownership token instead of cloning
-	# the complete RunState and every presentation model.
 	return {
 		"coach": {
 			"ref": coach_overlay,
@@ -9196,9 +8701,6 @@ func _commit_foundation_coach_attention(snapshot: Dictionary) -> void:
 
 
 func _refresh_after_foundation_lifecycle_rollback(snapshot: Dictionary) -> void:
-	# A production refresh may immediately admit the next eligible Coach tip. Keep
-	# the restored attention animation protected through that refresh, then restore
-	# the exact Coach model and controls one final time without rerender side effects.
 	_protect_foundation_coach_attention(snapshot)
 	_refresh()
 	_restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
@@ -9327,9 +8829,6 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	talk_dock.layout_side_change_count = int(snapshot.get("layout_side_change_count", 0))
 	talk_dock.layout_position_change_count = int(snapshot.get("layout_position_change_count", 0))
 	talk_dock.entry_open_input_frame = int(snapshot.get("entry_open_input_frame", -1))
-	# Recreate the selected option controls from the restored presentation data.
-	# Removing the failed hierarchy synchronously prevents queue_free children from
-	# appearing alongside the authoritative buttons until the next frame.
 	if talk_dock.choice_list != null:
 		for child in talk_dock.choice_list.get_children():
 			talk_dock.choice_list.remove_child(child)
@@ -9409,8 +8908,6 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 					focus_control = response.get_child(child_index)
 				if focus_control is Control:
 					(focus_control as Control).grab_focus()
-	# Choice/package rendering may start a body reveal while reconstructing its
-	# controls. Restore the captured reveal after those presentation side effects.
 	talk_dock.full_body_text = str(snapshot.get("full_body_text", ""))
 	talk_dock.reveal_elapsed = float(snapshot.get("reveal_elapsed", 0.0))
 	talk_dock.typewriter_active = bool(snapshot.get("typewriter_active", false))
@@ -9473,8 +8970,6 @@ func _restore_talk_dock_control_lifecycle_snapshot(control: Control, snapshot: D
 		snapshot.get("size", control.size) as Vector2
 	)
 	var parent := control.get_parent()
-	# Containers own their children's derived rect. Record each owner now and let
-	# it lay out every child together only after all content has been restored.
 	if parent is Container:
 		var already_recorded := false
 		for restoration_value in container_layout_restorations:
@@ -9516,9 +9011,6 @@ func _restore_talk_dock_control_lifecycle_snapshot(control: Control, snapshot: D
 
 
 func _apply_talk_dock_container_layout_restorations(container_layout_restorations: Array) -> void:
-	# A Container does not sort hidden children, so seed each hidden cached rect
-	# through its owner and then restore the authoritative layout parameters that
-	# fit_child_in_rect rewrites. The visible sibling sort below skips these nodes.
 	for restoration_value in container_layout_restorations:
 		if not restoration_value is Dictionary:
 			continue
@@ -9538,8 +9030,6 @@ func _apply_talk_dock_container_layout_restorations(container_layout_restoration
 		(control as Control).offset_top = float(restoration.get("offset_top", (control as Control).offset_top))
 		(control as Control).offset_right = float(restoration.get("offset_right", (control as Control).offset_right))
 		(control as Control).offset_bottom = float(restoration.get("offset_bottom", (control as Control).offset_bottom))
-	# Parent containers must establish nested container rects before those nested
-	# owners lay out their own children. Preserve discovery order at equal depth.
 	var ordered_containers: Array = []
 	for container_value in container_layout_restorations:
 		if not container_value is Container or not is_instance_valid(container_value):
@@ -9666,10 +9156,6 @@ func _talk_dock_canvas_lifecycle_snapshot() -> Dictionary:
 func _restore_talk_dock_canvas_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	var restored_environment_canvas: Variant = snapshot.get("environment_ref", null)
 	if restored_environment_canvas != null and environment_canvas == restored_environment_canvas:
-		# A failed lifecycle boundary can refresh the room before the outer caller
-		# observes the rejection. Restore the exact canvas-local presentation model,
-		# not only its selection/camera scalars, so the rejected transition cannot
-		# expose a newly derived room layout or interaction set.
 		environment_canvas.uses_foundation_snapshot = bool(snapshot.get("environment_uses_foundation_snapshot", false))
 		environment_canvas.foundation_snapshot = JsonCoerceScript._copy_dict(snapshot.get("environment_foundation_snapshot", {}))
 		environment_canvas.foundation_scene_objects = JsonCoerceScript._copy_array(snapshot.get("environment_foundation_scene_objects", []))
@@ -9690,9 +9176,6 @@ func _restore_talk_dock_canvas_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		environment_canvas.overlay_repositioned_object_ids.assign(JsonCoerceScript._copy_array(snapshot.get("environment_overlay_repositioned_object_ids", [])))
 		environment_canvas.call("_cache_scenario_presentation")
 		environment_canvas.call("_rebuild_scene_object_cache")
-		# Every selection, hover, camera target, and redraw authority is captured.
-		# Restore it directly: set_selected_object() can clear a live hover and emit
-		# object_hovered while the failed presentation is still installed.
 		environment_canvas.selected_object_id = str(snapshot.get("environment_selected_object_id", ""))
 		environment_canvas.hovered_object_id = str(snapshot.get("environment_hovered_object_id", ""))
 		environment_canvas.mouse_default_cursor_shape = int(snapshot.get("environment_cursor_shape", Control.CURSOR_ARROW))
@@ -9742,8 +9225,6 @@ func _travel_to_with_lifecycle_snapshot(target_id: String, target_label: String,
 
 
 func _travel_to(target_id: String, target_label: String, choice_data: Dictionary = {}, require_immediate_result: bool = false, prepare_for_player: bool = false) -> Dictionary:
-	# Map confirmation owns its terminal acknowledgement after rollback. This
-	# private request flag is never copied into the route or a run receipt.
 	var present_failure := not bool(choice_data.get("_caller_presents_travel_failure", false))
 	if run_state == null:
 		return {"ok": false, "errors": ["Travel requires an active run."]}
@@ -9752,11 +9233,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 			_show_message("Travel is already in progress.")
 			_refresh_modal_contract_owner()
 		return {"ok": false, "errors": ["Travel is already in progress."]}
-	# Direct hosts can bypass the player button's readiness wait. Make their
-	# synchronous generator the sole resource loader at that boundary too.
 	_settle_script_prewarm_before_runtime()
-	# This stage clock exists only for an explicitly enabled performance probe.
-	# Normal travel skips timestamp reads and publishes no diagnostics.
 	var perf_corner_store_timing: bool = perf_telemetry_overlay != null \
 		and perf_telemetry_overlay.travel_stage_timing_enabled(target_id)
 	var perf_corner_store_total_started_usec := Time.get_ticks_usec() if perf_corner_store_timing else 0
@@ -9799,8 +9276,6 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		_commit_foundation_coach_attention(lifecycle_rollback)
 		return meta_result
 	var local_casino_room_move := bool(choice_data.get("local_casino_room", false))
-	# Freeze presentation eligibility before canonical mode normalization can turn
-	# a Door/Inside local action into a distance-derived walking journey.
 	var raw_presentation_method := str(route.get("travel_method", route.get("method", ""))).strip_edges().to_lower()
 	route["presentation_world_travel"] = not local_casino_room_move and not bool(choice_data.get("local_door", false)) and raw_presentation_method not in ["door", "inside", "begin"]
 	if local_casino_room_move and (not run_state.is_grand_casino_environment() or _environment_archetype(target_id).is_empty()):
@@ -9831,15 +9306,11 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered ride route is no longer available."]}
 	_clear_input_guard_modal_state(prepare_for_player)
-	# Preserve the source surface before generation/storage without clearing the
-	# live UI until every authoritative travel mutation has committed.
 	_checkpoint_current_game_surface_ui_state()
 	var previous_environment := RunState.environment_context_snapshot(run_state.current_environment)
 	ignored_talk_entries = _talk_entries_abandoned_on_travel(_pending_talk_entries(), target_id)
 	if world_map_overlay != null:
 		world_map_overlay.visible = false
-	# A detached trip already keeps the departing canvas visible. Settle the
-	# source boundary without rebuilding that canvas immediately before leaving.
 	var detached_install := prepare_for_player and (local_casino_room_move or run_state.has_world_map())
 	var web_atomic_travel := require_immediate_result or _should_use_atomic_web_travel_transition()
 	if web_atomic_travel or detached_install:
@@ -9859,8 +9330,6 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	if perf_corner_store_timing:
 		perf_corner_store_stages["route_preflight_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
-	# The result-returning lifecycle boundary must remain synchronous so callers
-	# can atomically commit or roll back the complete travel transaction.
 	var route_risk := {} if local_casino_room_move else run_state.travel_route_risk(route, target_id)
 	var travel_run := run_state.detached_world_travel_candidate() if detached_install else run_state
 	var travel_heat := travel_run.begin_travel_suspicion_decay(route, target_id)
@@ -9870,10 +9339,6 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	route["travel_method"] = WorldMapScript.travel_method_label(travel_method_kind)
 	if str(route.get("method", "")).strip_edges().is_empty() or force_walk:
 		route["method"] = str(route.get("travel_method", ""))
-	# Contextual fares belong to the departure boundary. In particular,
-	# free_from_archetypes must be resolved before destination installation
-	# replaces current_environment, or a route shown as comped can be charged at
-	# its authored fare after arrival.
 	var departure_route_status := run_state.travel_route_status(route)
 	if not expected_offer_target_id.is_empty():
 		departure_route_status = _character_offer_destination_route_status(run_state, route, target_id, offer_route_fare)
@@ -9885,10 +9350,6 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	previous_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
 	travel_run.current_environment["departed_game_clock_minutes"] = departed_game_clock_minutes
 	var expected_home_node_id := str(choice_data.get("expected_active_home_node_id", "")).strip_edges()
-	# Midnight rebuilds the departing room's membership. Run that boundary on
-	# the detached candidate before building the destination, using the worker
-	# on native and the staged membership rebuild on Web. Offered rides still
-	# validate arrival time before submitting their transaction.
 	var defer_midnight_clock := detached_install \
 		and expected_home_node_id.is_empty() and expected_offer_target_id.is_empty() \
 		and travel_run.game_minute_of_day() + travel_minutes >= EnvironmentHours.MINUTES_PER_DAY
@@ -9982,8 +9443,7 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	var travel_generator := generator
 	var frame_boundary := get_tree().process_frame
 	await frame_boundary
-	# On single-threaded Web, texture decoding and room construction share
-	# this thread. Give each pending image a draw before construction begins.
+	# Web shares one thread for decoding and room setup.
 	while _player_map_travel_staged and is_inside_tree() and is_instance_valid(travel_cinematic_overlay) \
 			and not travel_cinematic_overlay.poll_departure_art():
 		await frame_boundary
@@ -9999,7 +9459,6 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 			result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
-	# Give the last preparation step its own draw before publishing the trip.
 	await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
@@ -10070,8 +9529,6 @@ func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: S
 func _finish_player_map_travel(wait: bool = false) -> void:
 	if _player_map_travel_thread == null:
 		return
-	# Warm destinations can finish before the click's first draw. Publish
-	# after the departure has had a frame, even when the worker is ready.
 	if not wait and Engine.get_process_frames() < _native_travel_publish_frame:
 		return
 	if is_instance_valid(travel_cinematic_overlay) and not travel_cinematic_overlay.poll_departure_art(wait):
@@ -10101,7 +9558,6 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 		for path: String in scripts:
 			_cache_game_module_script(path, scripts[path])
 		run_state.publish_world_travel_candidate(candidate)
-	# A clock rejection never reached destination installation or its retry path.
 	var result: Dictionary = install_result if bool(install_result.get("clock_failed", false)) else finish.call(install_result)
 	if not bool(result.get("ok", false)):
 		_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
@@ -10147,9 +9603,6 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 				_show_message(install_error)
 				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 			return {"ok": false, "errors": [install_error]}
-	# Production RunGenerator seals scenario semantics as part of its atomic
-	# install. Retain the fallback for injected/custom generators that do not
-	# advertise that contract, but never rebuild the same immutable proof twice.
 	var destination_finalization := {"ok": true, "inactive": true, "errors": []}
 	if not bool(install_result.get("scenario_finalized", false)):
 		destination_finalization = run_state.scenario_finalize_installed_environment(
@@ -10187,13 +9640,9 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		if not caller_owns_lifecycle_rollback:
 			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["The offered destination could not be installed safely."]}
-	# Modal contents are destructively rebuilt when hidden, so keep them intact
-	# until every authoritative travel boundary (including delivery arrival) commits.
 	_hide_event_choice_popup()
 	_hide_run_inventory_popup()
 	_hide_run_journal_popup()
-	# Tutorial and UI-local acknowledgements are committed only after the
-	# authoritative clock, departure journal, map cursor, and destination commit.
 	if coach_overlay != null:
 		var completed_travel_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action("travel:%s" % target_id) and not completed_travel_lesson_id.is_empty():
@@ -10206,9 +9655,6 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			route["numbers_past_post_travel_actions"] = numbers_travel_actions
 	run_state.clear_closing_time_state()
 	var travel_decay := run_state.finish_travel_suspicion_decay(travel_heat)
-	# Web callers need the authoritative travel result in this stack frame, but
-	# rebuilding the destination music mix is presentation-only. Queue it before
-	# the room refresh so both become visible together on the next idle turn.
 	if _should_use_atomic_web_travel_transition():
 		call_deferred("_update_procedural_music")
 	else:
@@ -10224,14 +9670,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	_clear_selected_item_offer()
 	_clear_selected_service_hook()
 	_clear_selected_lender_hook()
-	# The destination is still behind the travel/result handoff. Rendering it here
-	# was invisible and the normal refresh below rebuilt the same canvas again.
 	clear_interaction_focus(false, false)
-	# The canvas keeps its own presentation-only focus so it can animate without
-	# rebuilding the host model. `travel:leave` exists in both rooms; leaving that
-	# id selected here made the destination inherit the source room's zoom and
-	# info card even though host focus was already clear. Snap the existing canvas
-	# back to the whole-room view without rendering the destination early.
 	if environment_canvas != null:
 		environment_canvas.set_selected_object("", true)
 	var destination_name := str(run_state.current_environment.get("display_name", target_label))
@@ -10243,8 +9682,6 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		delivery_resolution_deltas["messages"] = [str(travel_result.get("message", ""))]
 		travel_result["deltas"] = delivery_resolution_deltas
 	if not local_casino_room_move:
-		# Rook's service discounts exactly one successful ordinary route. Interior
-		# room doors do not consume the promised ride.
 		run_state.crew_rook_finish_ride()
 	if bool(delivery_arrival.get("handoff_ready", false)):
 		var delivery_message := " " + str(delivery_arrival.get("message", "The marked hand is waiting inside."))
@@ -10269,10 +9706,6 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if perf_corner_store_timing:
 		perf_corner_store_stages["destination_postprocess_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
-	# Publish the complete accepted trip, including its risk history, before a
-	# zero-cash ending. Otherwise apply_result stops after charging the fare/risk
-	# and the terminal save loses both travel rows. This is the same settlement
-	# boundary used for an offered ride; terminal evaluation still precedes save.
 	travel_result["defer_bankroll_zero_failure"] = true
 	var applied_travel_result := GameModule.apply_result(run_state, travel_result)
 	if bool(applied_travel_result.get("ok", false)):
@@ -10296,12 +9729,9 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		perf_corner_store_stage_started_usec = Time.get_ticks_usec()
 	var menu_confirmed: bool = typeof(choice_data.get("presentation_from_travel_menu")) == TYPE_BOOL and choice_data.get("presentation_from_travel_menu") == true
 	if menu_confirmed:
-		# The receipt builder still excludes local doors, Grand rooms and meta.
 		if not _begin_travel_presentation(run_state.travel_journey_receipt):
 			_cancel_quoted_map_departure()
 	elif not run_state.travel_journey_receipt.is_empty():
-		# Offered/forced/direct moves retain their ordinary result flow. Their
-		# committed evidence must not reopen as a surprise receipt after reload.
 		run_state.acknowledge_travel_journey_receipt(str(run_state.travel_journey_receipt.get("journey_id", "")))
 	last_hook_result = travel_result.duplicate(true)
 	_queue_room_publication_check()
@@ -10336,15 +9766,10 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		if not _show_next_pending_triggered_event():
 			_refresh_talk_dock()
 	if not web_atomic_travel:
-		# Run the post-event boundary when it changed, then publish one view.
 		if queued_events:
 			_refresh_run_boundary()
 		_finish_foundation_refresh()
 	else:
-		# State, save, receipts, and triggered-event decisions are complete above.
-		# Rendering the newly committed room does not belong inside the synchronous
-		# web transaction and otherwise duplicates the next frame's presentation
-		# work while making a normal route appear to hang.
 		if defer_arrival_render:
 			call_deferred("_refresh_after_atomic_travel", run_state, str(run_state.travel_journey_receipt.get("journey_id", "")), travel_presentation_active, run_state.current_environment)
 		else:
@@ -10361,12 +9786,8 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 
 
 func _retry_travel_without_invalid_scenario(target_id: String, target_label: String, choice_data: Dictionary, require_immediate_result: bool, lifecycle_rollback: Dictionary) -> Dictionary:
-	# The caller-owned snapshot predates scenario suppression. Keep the attempt
-	# outside that restored state so an invalid base room cannot recurse forever.
 	if bool(choice_data.get("scenario_install_retry", false)):
 		return {}
-	# An offered ride owns claim and optional waiting before this travel call.
-	# Replaying only travel from its earlier rollback would lose those effects.
 	if not str(choice_data.get("expected_offer_target_node_id", "")).strip_edges().is_empty() \
 			or not str(choice_data.get("expected_active_home_node_id", "")).strip_edges().is_empty():
 		return {}
@@ -10375,9 +9796,6 @@ func _retry_travel_without_invalid_scenario(target_id: String, target_label: Str
 	var failure: Dictionary = generator.environment_install_failure_snapshot()
 	if str(failure.get("target_id", "")).strip_edges() != target_id or str(failure.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
-	# The failed caller-owned install can have advanced route/scenario state. Put
-	# the complete run and presentation back at the departure boundary, then run
-	# the ordinary transaction once more with only the rejected overlay muted.
 	_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 	if not _suppress_failed_standard_scenario(failure, target_id):
 		return {}
@@ -10397,8 +9815,6 @@ func _queue_normal_grand_host_greeting(previous_environment: Dictionary) -> void
 		return
 	if bool(run_state.narrative_flags.get("grand_host_greeting_seen", false)):
 		return
-	# Travel has already committed its public Result receipt. Opening the one-time
-	# welcome must not erase that receipt before observers can read the fare.
 	if _enqueue_normal_grand_host_greeting_without_refresh(true):
 		run_state.narrative_flags["grand_host_greeting_seen"] = true
 
@@ -10427,9 +9843,6 @@ func _enqueue_normal_grand_host_greeting_without_refresh(preserve_recent_result_
 	var speaker: Dictionary = dialogue.get("speaker", {}) if typeof(dialogue.get("speaker", {})) == TYPE_DICTIONARY else {}
 	speaker = _resolve_character_speaker(_normalized_talk_speaker(speaker), NORMAL_GRAND_HOST_DIALOGUE_ID, str(speaker.get("voice_line_key", "")))
 	var start_node := str(dialogue.get("start", "")).strip_edges()
-	# Atomic web travel defers the room refresh. Deliver presentation transitions
-	# before freezing the greeting context, just as the desktop refresh does.
-	# This does not render the room or consume gameplay event requests.
 	var scenario_transition_message := _consume_scenario_transitions()
 	if not scenario_transition_message.is_empty():
 		_show_message(scenario_transition_message)
@@ -10492,9 +9905,6 @@ func _resolve_linda_cage_service_choice(entry: Dictionary, choice_id: String) ->
 	match choice_id:
 		"cage_buy_25":
 			if _buy_cage_chips(25) and run_state.is_tutorial_run():
-				# Buying chips is the tutorial's requested Linda action. Close the
-				# service conversation so moving to the gift case cannot be treated as
-				# walking away from Linda mid-sentence.
 				run_state.complete_talk_event_resolution(str(entry.get("event_id", "")))
 		"cage_buy_50":
 			_buy_cage_chips(50)
@@ -10625,8 +10035,6 @@ func _sync_travel_run_screen_cover() -> void:
 	_travel_run_screen_covered = covered
 	_sync_room_paint_cover()
 	if covered:
-		# The full-screen cinematic is opaque. Let the renderer cull the covered
-		# room while its canvases keep processing and scheduling their redraws.
 		_travel_run_screen_modulate = run_screen.modulate
 		var transparent := _travel_run_screen_modulate
 		transparent.a = 0.0
@@ -10666,8 +10074,6 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 		and str(receipt.get("effective_destination_node_id", "")) == run_state.current_world_node_id() \
 		and int(receipt.get("travel_count", -1)) == run_state.environment_travel_count()
 	if not matches_arrival:
-		# Recovery/local movement can leave a historical pending summary. Retain
-		# its evidence, but never depict it as a new or current arrival.
 		presentation_receipt["presentation_key"] = "static_receipt"
 		presentation_receipt["arrival_context_current"] = false
 	if receipt_only or not matches_arrival or not travel_cinematic_overlay.confirm_departure(presentation_receipt):
@@ -10680,8 +10086,6 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 func _on_travel_presentation_completed(journey_id: String) -> void:
 	if not travel_presentation_active or journey_id != travel_presentation_journey_id:
 		return
-	# Natural finish, Skip and static Continue drain only unfinished stages once.
-	# The ordinary path has completed these behind the cinematic many frames ago.
 	if not bool(travel_destination_preparation.get("requested", false)):
 		_refresh()
 	for _stage in range(16 + library.games.size()):
@@ -10690,8 +10094,6 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 		_advance_travel_destination_preparation(true)
 	travel_destination_reuse_on_refresh = _travel_destination_preparation_is_current() \
 		and bool(travel_destination_preparation.get("ready", false))
-	# This callback only acknowledges the already-settled receipt. It never calls
-	# travel, applies a result, advances time or rolls an incident.
 	if run_state != null and run_state.acknowledge_travel_journey_receipt(journey_id):
 		_autosave_foundation_run("Journey receipt saved.")
 	travel_presentation_active = false
@@ -10716,8 +10118,6 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 func _cancel_travel_presentation() -> void:
 	travel_destination_preparation = {}
 	travel_destination_reuse_on_refresh = false
-	# Teardown is not acknowledgment. A durable pending receipt reopens as a
-	# static summary on load, without replaying any gameplay effects.
 	travel_presentation_active = false
 	travel_presentation_journey_id = ""
 	travel_presentation_return_focus = null
@@ -10730,8 +10130,6 @@ func _cancel_travel_presentation() -> void:
 
 
 func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, presentation_was_active: bool, expected_environment: Dictionary) -> void:
-	# A queued Web refresh must not touch a replaced run or repeat an early
-	# Continue's completed work. Non-cinematic local moves retain normal refresh.
 	await get_tree().process_frame
 	if run_state != expected_run or not is_same(run_state.current_environment, expected_environment) \
 			or str(run_state.travel_journey_receipt.get("journey_id", "")) != journey_id:
@@ -10757,7 +10155,6 @@ func _queue_arrival_preparation(journey_id: String, local_transition: bool = fal
 
 
 func _release_arrival_preparation_inputs() -> void:
-	# Retain timing samples for diagnostics without retaining a detached model.
 	for key in ["run", "environment", "snapshot", "signature", "catalog_inputs", "catalog_records", "game_source_preparation", "room_art_paths", "room_art"]:
 		travel_destination_preparation.erase(key)
 
@@ -10804,8 +10201,6 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			if not OS.has_feature("web"):
 				next_stage = 2
 		1:
-			# Web audio initialization may start synthesis in this frame.
-			# Give the room authority work its own frame before preparing audio.
 			label = "room_web_audio"
 			_prepare_destination_web_audio()
 		2:
@@ -10863,7 +10258,6 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 				label = "room_art"
 				next_stage = stage
 			else:
-				# Do not publish a model replaced by a same-room presentation change.
 				if travel_destination_preparation["signature"] != _environment_snapshot_signature():
 					travel_destination_preparation["stage"] = 0
 					travel_destination_preparation["snapshot"] = {}
@@ -10919,8 +10313,6 @@ func _preload_arrival_room_texture() -> bool:
 	while not paths.is_empty():
 		var path: String = paths.pop_front()
 		var cached := ResourceLoader.has_cached(path)
-		# Keep the texture alive through the canvas's first draw. Warm entries
-		# already in the resource cache require no exclusive frame.
 		travel_destination_preparation["room_art"].append(ResourceLoader.load(path, "Texture2D"))
 		if not cached:
 			return true
@@ -10952,7 +10344,6 @@ func _initialize_foundation() -> void:
 		library.load(false)
 		ScenarioSequenceCatalog.retain_default_content(library.environment_scenarios, library.scenario_sequence_catalog)
 	else:
-		# Validate run content lazily at its runtime boundary so the title can open.
 		library.load_start_menu()
 	_rebuild_triggered_event_module_cache()
 	_surface_content_validation_errors(library, true)
@@ -11114,15 +10505,9 @@ func _select_main_menu_background_environment() -> Dictionary:
 		var asset_path := str(JsonCoerceScript._copy_dict(data.get("visual_context", {})).get("asset_path", "")).strip_edges()
 		if archetype_id.is_empty() or asset_path.is_empty():
 			continue
-		# Several room variants deliberately share one fallback image. Only include
-		# the authored owner once so a menu roll always names and animates the room
-		# that actually appears in the texture.
 		if included_asset_paths.has(asset_path):
 			continue
 		included_asset_paths[asset_path] = true
-		# Content-library records are immutable. Retain candidate references and
-		# duplicate only the one selected room instead of cloning every authored
-		# environment during the cold start-menu build.
 		candidates.append(data)
 	if candidates.is_empty():
 		return {}
@@ -11135,9 +10520,6 @@ func _reroll_main_menu_background() -> void:
 	main_menu_background_environment = _select_main_menu_background_environment()
 	if main_menu_background == null or main_menu_background_environment.is_empty():
 		return
-	# render_environment_snapshot() takes its own deep canvas-local copy. This
-	# shell only adds top-level presentation fields, so a shallow working copy is
-	# sufficient and avoids cloning the selected room twice during startup.
 	var background_snapshot := main_menu_background_environment.duplicate(false)
 	background_snapshot["archetype_id"] = str(background_snapshot.get("id", ""))
 	background_snapshot["display_name"] = str(background_snapshot.get("display_name", background_snapshot.get("name", background_snapshot.get("id", ""))))
@@ -11154,8 +10536,6 @@ func _reroll_main_menu_background() -> void:
 func _fit_main_menu_background_to_viewport() -> void:
 	if main_menu_background == null or main_menu_background.size.x <= 0.0 or main_menu_background.size.y <= 0.0:
 		return
-	# Match the in-run room camera exactly. Cover-scaling cropped and magnified
-	# the production PNGs, making the menu look like a different, busier scene.
 	main_menu_background.set("camera_zoom", 1.0)
 	main_menu_background.set("target_camera_zoom", 1.0)
 	main_menu_background.set("camera_offset", Vector2.ZERO)
@@ -11181,9 +10561,6 @@ func _initialize_mobile_viewport_policy() -> void:
 		return
 	var callback := Callable(self, "_apply_mobile_viewport_policy")
 	if not window.size_changed.is_connected(callback):
-		# Window emits this while its old viewport update is still on the stack.
-		# Re-entering content_scale_size there lets that outer update overwrite
-		# the new screen attachment after our logical size has already changed.
 		window.size_changed.connect(callback, CONNECT_DEFERRED)
 	_apply_mobile_viewport_policy()
 
@@ -11239,9 +10616,6 @@ func _portrait_menu_callback(callback: Callable) -> Callable:
 
 
 func _on_portrait_menu_button_pressed(callback: Callable) -> void:
-	# Release mode alone does not reject OS canceled releases. Suppress only
-	# this canceled portrait-menu gesture, without changing enabled states or
-	# disconnecting the authoritative action. The next fresh input resets it.
 	if portrait_menu_pointer_cancelled and _portrait_start_pointer_guard_active():
 		return
 	callback.call()
@@ -11258,8 +10632,6 @@ func _on_run_hud_content_minimum_changed() -> void:
 
 func _settle_run_hud_layout() -> void:
 	run_hud_layout_settle_queued = false
-	# A size signal may arrive inside the previous layout pass, before that pass
-	# clears its dirty bit. Re-read the settled minimum instead of losing it.
 	_invalidate_run_screen_layout()
 	_apply_run_screen_layout()
 
@@ -11489,10 +10861,6 @@ func _build_ui() -> void:
 	screen_stack_root.add_child(start_screen)
 	_build_start_screen()
 
-	# Player-facing launches only need the start screen for their first interactive
-	# frame. Build the much larger run shell one bounded stage per frame behind
-	# the menu. Player start requests wait for those stages to finish.
-	# Native builds prewarm queued scripts on one background thread.
 	if not OS.has_feature("web"):
 		_request_run_ui_script_prewarm()
 	call_deferred("_prewarm_run_ui_after_web_start")
@@ -11520,9 +10888,6 @@ func _prewarm_run_ui_after_web_start() -> void:
 	run_ui_build_in_progress = true
 	await get_tree().process_frame
 	while not run_ui_built:
-		# Script compilation is the expensive part of the run shell. The native
-		# serial worker resolves one queued script at a time; this coroutine adds a
-		# bounded node-build stage only after that stage's results are ready.
 		if not _run_ui_stage_scripts_ready(run_ui_build_stage):
 			await get_tree().process_frame
 			continue
@@ -11539,9 +10904,6 @@ func _prewarm_run_ui_after_web_start() -> void:
 func _request_run_ui_script_prewarm() -> void:
 	if OS.has_feature("web"):
 		return
-	# Dictionary insertion order is the queue order. Prioritize scripts needed by
-	# the first playable room; optional overlays and game modules may continue
-	# warming after an immediate Play click instead of blocking it.
 	var ordered_fields: Array = []
 	for stage_index in range(15):
 		for field_name_value in RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, []):
@@ -11638,15 +11000,11 @@ func _ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 		if script_path.is_empty():
 			_fail_run_ui_build(field_name, "an unregistered script path")
 			return false
-		# This is a cheap result lookup after idle-menu prewarm, or the one
-		# centralized synchronous load/cancel path after an immediate Play click.
 		var loaded_script: Variant = _consume_run_ui_script_prewarm_result(script_path)
 		if not (loaded_script is Script):
 			_fail_run_ui_build(field_name, script_path)
 			return false
 		staged_scripts[field_name] = loaded_script
-	# Publish the stage only after every required script has loaded. The instance
-	# fields keep strong references so later stages never repeat resource lookup.
 	for field_name_value in staged_scripts.keys():
 		set(str(field_name_value), staged_scripts.get(field_name_value))
 	return true
@@ -11728,12 +11086,8 @@ func _ensure_main_menu_background_built() -> void:
 	main_menu_background = PixelSceneCanvasScript.new()
 	main_menu_background.call("set_object_labels_and_borders_enabled", bool(user_settings.object_labels_and_borders_enabled) if user_settings != null else true)
 	main_menu_background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# _reroll_main_menu_background() both selects and publishes the environment.
-	# Avoid the former select-then-discard pass that cloned every candidate twice.
 	_reroll_main_menu_background()
 	start_screen.add_child(main_menu_background)
-	# PixelSceneCanvas initializes itself as an interactive room. The decorative
-	# menu preview must remain click-through after that ready hook has run.
 	main_menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_screen.move_child(main_menu_background, 0)
 
@@ -12010,9 +11364,6 @@ func _rebuild_content_group_toggles() -> void:
 	if library == null:
 		return
 	var options := library.content_group_options(selected_content_group_ids)
-	# Keep the drawer at five visible rows or fewer as data packs are added.
-	# The full-width run configuration has room for four accessible columns;
-	# deriving this here avoids a fixed-grid overflow without per-frame layout.
 	content_group_list.columns = clampi(ceili(float(options.size()) / 5.0), 2, 4)
 	for option_value in options:
 		if typeof(option_value) != TYPE_DICTIONARY:
@@ -12069,7 +11420,6 @@ func _refresh_content_group_controls() -> void:
 		var should_press := bool(selected.get(str(group_id), false))
 		if check.button_pressed != should_press:
 			check.set_pressed_no_signal(should_press)
-		# The locked Web theme omits checkbox icons; keep state visible in text.
 		var label := str(check.get_meta("content_group_label", str(group_id).capitalize()))
 		check.text = "%s %s" % ["[X]" if should_press else "[ ]", label]
 	if content_group_status_label != null:
@@ -12284,10 +11634,6 @@ func _content_group_challenge_for_seed(seed_text: String) -> Dictionary:
 
 
 func _new_run_challenge_for_seed(seed_text: String) -> Dictionary:
-	# The first menu frame intentionally owns only the light catalog. Resolve the
-	# complete catalog before deriving defaults, otherwise an immediate Play can
-	# mistake the not-yet-loaded group list for an explicit empty custom run and
-	# silently skip standard-run meta loadout modifiers.
 	_ensure_full_content_library_loaded()
 	_ensure_menu_content_groups_initialized()
 	var config: Dictionary
@@ -12405,9 +11751,6 @@ func _build_event_choice_popup_overlay() -> void:
 	event_choice_popup_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	event_choice_popup_summary_label.max_lines_visible = EVENT_CHOICE_SUMMARY_MAX_LINES
 	event_choice_popup_summary_label.clip_text = true
-	# Wrapped Labels report no useful vertical minimum before their width settles.
-	# Reserve their authored line budget so the adaptive popup measures visible
-	# copy instead of collapsing it out of the card.
 	event_choice_popup_summary_label.custom_minimum_size.y = EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	event_choice_popup_content_stack.add_child(event_choice_popup_summary_label)
 
@@ -12441,15 +11784,10 @@ func _sync_coach_panel_for_talk_dock() -> void:
 	var natural_conversation_active: bool = talk_dock != null \
 		and talk_dock.conversation_active \
 		and not _talk_entry_is_pal_tutorial_dialogue(talk_dock.entry)
-	# Existing modals temporarily own their controls. Preserve the active lesson
-	# so closing a modal restores its card without Skip tip or lesson progress.
 	coach_overlay.set_panel_suppressed(natural_conversation_active \
 		or _tutorial_talk_suspended_by_modal() \
 		or _run_journal_popup_is_visible() \
 		or _blocking_decision_popup_is_visible())
-	# Pal's dock remains drawn above the simultaneous coach. Coach refreshes
-	# raise its STOP panel in GUI tree order, which is separate from z_index.
-	# Keep the visible dialogue controls ahead in picking order too.
 	if talk_dock != null and talk_dock.visible and talk_dock.conversation_active \
 			and _talk_entry_is_pal_tutorial_dialogue(talk_dock.entry) \
 			and not _tutorial_talk_suspended_by_modal() \
@@ -12472,8 +11810,6 @@ func _environment_simulation_time_msec() -> int:
 
 
 func _restore_loaded_surface_clock_epoch() -> void:
-	# Saved absolute deadlines remain in their existing epoch. Move only the
-	# host's clock origin; never rewrite sealed sessions, durations or receipts.
 	environment_clock_epoch_offset_msec = 0
 	var checkpoint := run_state.restored_surface_clock_msec() if run_state != null else -1
 	if checkpoint >= 0:
@@ -13044,7 +12380,6 @@ func _build_career_stats_screen(parent: Node) -> void:
 
 
 func _build_game_test_menu(_parent: Node) -> void:
-	# A dedicated screen, independent of the title menu column.
 	crt_practice_overlay = MarginContainer.new()
 	crt_practice_overlay.name = "PracticeConsoleScreen"
 	crt_practice_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -13174,8 +12509,6 @@ func _board_environment_test_bus() -> void:
 		environment_test_status_label.show()
 
 
-# The practice launcher and placement shortcuts share these catalog selections.
-# The station operates these through the ticket punch and wall timetable.
 func _environment_test_model() -> OptionButton:
 	var option := OptionButton.new()
 	environment_test_menu.models.add_child(option)
@@ -13552,11 +12885,6 @@ func _ensure_game_test_menu_built() -> void:
 		return
 	if start_menu_stack == null:
 		return
-	# Cold startup intentionally owns only the lightweight menu catalog. Games is
-	# the first screen that needs the complete game pack, so cross that boundary
-	# before constructing its cached launcher list. Building first would cache an
-	# empty page for the rest of the process even though starting a run later loads
-	# all eleven definitions.
 	_ensure_full_content_library_loaded()
 	_build_game_test_menu(start_menu_stack)
 	_apply_accessibility_settings()
@@ -13581,7 +12909,6 @@ func open_environment_test_menu() -> void:
 	_ensure_environment_test_menu_built()
 	if environment_test_menu == null:
 		return
-	# Keep the inherited seed visible and leave typed practice overrides intact.
 	var menu_seed := seed_input.text.strip_edges() if seed_input != null else ""
 	environment_test_seed_input.placeholder_text = menu_seed if not menu_seed.is_empty() else _generate_menu_seed_text()
 	close_content_group_config()
@@ -13667,9 +12994,6 @@ func _environment_test_condition_overrides(candidate: RunState, generation_key: 
 	return result
 
 
-# F5 is a practice-room authoring convenience, never a run command. Reusing the
-# retained Environment Library selectors preserves the chosen scenario, layer,
-# weather, calendar, and town-event modes while a new seed rebuilds the room.
 func _handle_environment_test_refresh_hotkey(event: InputEvent) -> bool:
 	if not _environment_test_hotkey_pressed(event, KEY_F5):
 		return false
@@ -13679,15 +13003,9 @@ func _handle_environment_test_refresh_hotkey(event: InputEvent) -> bool:
 	if not bool(result.get("ok", false)):
 		var errors := JsonCoerceScript._copy_array(result.get("errors", []))
 		_show_message(str(errors[0]) if not errors.is_empty() else "The environment could not be refreshed.")
-	# Consume an eligible F5 even when generation reports an error. Allowing the
-	# same key event to continue made a failed refresh look like no input at all.
 	return true
 
 
-# F9 advances Environment Library users to a different environment and one of
-# that environment's exact scenarios. It remains unavailable in normal runs,
-# but it must not depend on the canvas' transient placement toggle: authors may
-# temporarily use F1 while reviewing a room and still expect F9 to reroll it.
 func _handle_environment_test_random_scenario_hotkey(event: InputEvent) -> bool:
 	if not _environment_test_hotkey_pressed(event, KEY_F9):
 		return false
@@ -13700,8 +13018,6 @@ func _handle_environment_test_random_scenario_hotkey(event: InputEvent) -> bool:
 	return true
 
 
-# Function keys may arrive as a logical keycode or only as a physical keycode,
-# depending on the keyboard layout and Windows input path.
 func _environment_test_hotkey_pressed(event: InputEvent, expected_keycode: Key) -> bool:
 	var key_event := event as InputEventKey
 	return key_event != null \
@@ -13723,9 +13039,6 @@ func _can_load_random_environment_test_scenario() -> bool:
 	return _can_refresh_environment_test_session()
 
 
-# Chooses environments uniformly, then chooses one compatible exact scenario
-# within the selected environment. Environments without authored scenarios are
-# omitted because F9 promises both a random environment and a random scenario.
 func _load_random_environment_test_scenario() -> Dictionary:
 	if not _can_load_random_environment_test_scenario():
 		return {"ok": false, "errors": ["F9 random loading is available only inside an Environment Library room."]}
@@ -13892,7 +13205,6 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	last_environment_runtime_result = {}
 	last_item_result = {}
 	last_hook_result = {}
-	# A fresh Practice room must not present the previous room's receipt.
 	immediate_environment_acknowledgement = ""
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_hide_event_choice_popup()
@@ -13981,8 +13293,6 @@ func _bind_run_state_presentation_signals() -> void:
 		money_feedback_push_currency = ""
 		if structured_hud != null:
 			structured_hud.reset_wallet_delta()
-	# Continue can resume partway to the next pulse. The saved cues already
-	# record applied gains, including gains clipped by the Heat ceiling.
 	queue_heat_remainder = 0
 	for cue in run_state.suspicion.get("cues", []):
 		if cue is Dictionary and cue.get("id") == "scratch_wait":
@@ -14031,8 +13341,6 @@ func _on_run_state_money_changed(_revision: int) -> void:
 	financial_hud_dirty = true
 
 
-# Mutator events are authoritative. Coalesce within the action/frame so a Cage
-# transfer or a rejected action's rollback cannot masquerade as fresh income.
 func _on_run_money_delta_applied(currency: String, amount: int, source_id: int) -> void:
 	if run_state == null or source_id != run_state.get_instance_id() or current_screen == SCREEN_START or meta_session_active:
 		return
@@ -14068,7 +13376,7 @@ func _flush_money_feedback() -> void:
 		var entry: Dictionary = entry_value
 		var next_sign := signi(int(entry.get("delta", 0)))
 		if audio_sign != 0 and next_sign != 0 and next_sign != audio_sign:
-			return # Different monetary units cannot be summed to choose a sound.
+			return  # Keep cash and chip cues separate.
 		if next_sign != 0:
 			audio_sign = next_sign
 	if audio_sign != 0:
@@ -14192,8 +13500,6 @@ func _build_run_menu_overlay() -> void:
 	run_menu_skip_tutorial_button = _button("Skip Lessons", Callable(self, "request_skip_tutorial"))
 	run_menu_skip_tutorial_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
 	button_grid.add_child(run_menu_skip_tutorial_button)
-	# Phone lenders have no independent physical room slot. Keep their existing
-	# repayment conversation reachable without reviving a consumed call event.
 	run_menu_family_repay_button = _button("Repay Family Loan", Callable(self, "repay_family_loan_from_menu"))
 	run_menu_family_repay_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
 	button_grid.add_child(run_menu_family_repay_button)
@@ -14211,7 +13517,6 @@ func _build_run_menu_overlay() -> void:
 	for action_control in run_menu_action_controls:
 		if action_control != null:
 			action_control.focus_entered.connect(Callable(self, "_on_run_menu_action_focus_entered").bind(action_control))
-	# Keep navigation visible before reference content in the bounded menu.
 	scroll_stack.add_child(slot_note)
 	scroll_stack.add_child(_attribute_glyph_legend_panel())
 
@@ -14338,8 +13643,6 @@ func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) 
 
 
 func _room_presentation_requires_scenario_finalization() -> bool:
-	# Restore can publish a valid base envelope before its non-causal scenario
-	# projection is rebuilt. That publication is not yet a reusable room catalog.
 	var delivery_node_id := str(run_state.current_environment.get("world_node_id", run_state.current_environment.get("archetype_id", "")))
 	var delivery_mount_pending := (not bool(run_state.current_environment.get("scenario_semantic_ready", false)) \
 			or bool(run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false))) \
@@ -14388,9 +13691,6 @@ func _prepare_room_presentation_game_sources() -> bool:
 
 
 func _prepare_room_presentation_game_source(game_id: String) -> bool:
-	# A read-only game hook may project a visit/restock-driven person. Its owner
-	# must commit that state and the complete physical envelope before the shared
-	# catalog joins it to sealed records; getters cannot mint room membership.
 	var game := _room_game_source_for_id(game_id)
 	return game == null or _accept_room_game_source_preparation(game.prepare_environment_presentation_boundary(run_state, run_state.current_environment))
 
@@ -14399,8 +13699,6 @@ func _advance_arrival_game_source(game_id: String) -> Dictionary:
 	var game := _room_game_source_for_id(game_id)
 	if game == null:
 		return {"ok": true}
-	# Clock and cabinet simulation wait for arrival publication. Keep the
-	# Scratch candidate private across its projection, reconciliation and proof.
 	if not game.has_method("begin_room_presentation_boundary"):
 		return game.prepare_environment_presentation_boundary(run_state, run_state.current_environment)
 	if travel_destination_preparation.has("game_source_preparation"):
@@ -14457,12 +13755,6 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		return
 	if scratch_queue_update.is_empty():
 		_invalidate_run_screen_layout()
-	# Travel view caches carry a complete dependency key. Clearing them on every
-	# broad UI refresh forced scouted destinations to rebuild cloned RunStates,
-	# once per route, after unrelated game/item/dialogue actions. In a mature run
-	# that turned an ordinary click into hundreds of milliseconds of main-thread
-	# work. True route topology/closing-time changes invalidate explicitly; other
-	# dependencies naturally change the cache key.
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
 		_clear_run_guidance_for_start_screen()
@@ -14486,8 +13778,6 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		_refresh_after_embedded_game_action(true)
 		_finish_run_refresh_controls()
 		return
-	# CRT practice and read-only cabinet entry can preserve a prepared room.
-	# Pending outcomes or a changed room still require ordinary preparation.
 	var use_parked_catalog := parked_room_revision != 0 and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT, SCREEN_GAME] \
 		and room_unchanged \
 		and run_state.room_presentation_revision() == parked_room_revision \
@@ -14535,8 +13825,6 @@ func _refresh_run_boundary() -> bool:
 
 func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 	if _travel_destination_preparation_is_current():
-		# A later refresh can deliver a new presentation revision while retaining
-		# the same room object. Discard its old model instead of publishing it.
 		var prepared_signature: PackedByteArray = travel_destination_preparation.get("signature", PackedByteArray())
 		if not prepared_signature.is_empty() and prepared_signature != _environment_snapshot_signature():
 			travel_destination_preparation["stage"] = 0
@@ -14548,8 +13836,6 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 	if travel_destination_reuse_on_refresh and _travel_destination_preparation_matches_room() \
 			and bool(travel_destination_preparation.get("ready", false)) \
 			and travel_destination_preparation.get("signature", PackedByteArray()) == _environment_snapshot_signature():
-		# Receipt acknowledgment/event modal ownership does not replace the room.
-		# Retain its published canvas and refresh only the newly unblocked chrome.
 		_refresh_financial_hud_if_dirty()
 		_refresh_talk_dock()
 		_refresh_room_recovery_map_control()
@@ -14559,8 +13845,6 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 	if run_state == null or current_screen == SCREEN_START:
 		_render_start_screen()
 		return
-	# The report model is published in phase 7. Keep its visibility/layout at
-	# that same boundary instead of exposing default labels during settlement.
 	if not _rourke_resolution.is_empty() and int(_rourke_resolution.get("step", -1)) <= 6 and run_state.is_terminal():
 		_rourke_resolution["terminal_presentation_pending"] = true
 		return
@@ -14582,9 +13866,6 @@ func _finish_run_refresh_controls() -> void:
 		_schedule_game_coach_refresh_after_draw()
 
 
-# This control lives outside rejected room geometry. It appears only when the
-# identified private room loses its authored usable door, and uses a bounded,
-# destination-validated recovery instead of moving hitboxes or resetting a save.
 func _crew_room_needs_recovery(records: Array) -> bool:
 	if run_state == null or current_screen != SCREEN_ENVIRONMENT or str(run_state.current_environment.get("archetype_id", "")) != "small_underground_casino" or str(run_state.current_environment.get("current_layer_id", "")) != "back_room":
 		return false
@@ -14627,20 +13908,11 @@ func _recover_crew_room_exit() -> bool:
 
 
 func _refresh_after_environment_selection() -> void:
-	# Focus/category changes do not mutate the room. Rebuilding its complete
-	# interactable snapshot here made every inspection click hitch in populated
-	# late-run rooms. The focus path already moves the camera and schedules the
-	# exact action card, so only refresh the lightweight chrome/guide surfaces.
 	if run_state == null or current_screen == SCREEN_START or current_game != null:
 		_refresh()
 		return
-	# focus_interactable_object() already updates the header and schedules the
-	# exact focused action card with the object data it just resolved. Do not
-	# resolve that object list a second time here.
 	_apply_hud_mode_visibility()
 	if run_state.is_tutorial_run():
-		# Tutorial coach context is intentionally evaluated after the click returns;
-		# it can inspect the full authored target matrix without taxing normal play.
 		_defer_coach_boundary_refresh()
 
 
@@ -14658,11 +13930,6 @@ func _refresh_after_game_selection() -> void:
 
 
 func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, action_boundary_preflight_complete: bool = false) -> void:
-	# A native game surface remains in the same layout after an embedded result.
-	# Rebuilding the environment, run report, result panel, map, and focus layout
-	# here made repeating slot actions hitch despite none of those views changing.
-	# Keep all player-visible action consequences live while limiting this hot
-	# path to the HUD, rendered game, dialogue/coach, and adaptive music.
 	if run_state == null or current_screen != SCREEN_GAME or current_game == null:
 		_refresh()
 		return
@@ -14671,8 +13938,6 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
 	_invalidate_run_screen_layout()
-	# The game title/description is stable across a same-screen action. Refresh it
-	# only if terminal routing changed the exact screen/game/run-status context.
 	var world_header_context_key := _embedded_world_header_context_key()
 	if not action_boundary_preflight_complete:
 		_evaluate_run_terminal_state()
@@ -14689,9 +13954,6 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 	if debug_enabled:
 		debug_timing["refresh_hud"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
-	# This hot path is entered with the embedding contract captured before action
-	# resolution. An embedding surface owns the visible result and this panel must
-	# remain hidden; direct/debug callers retain the conservative refresh default.
 	if embeds_result_feedback:
 		if environment_result_panel != null:
 			environment_result_panel.visible = false
@@ -14711,9 +13973,6 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 		debug_timing["refresh_snapshot_full_fallback"] = 0 if incremental_snapshot_used else snapshot_refresh_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
 	if action_boundary_preflight_complete:
-		# The compact action patch is complete on this deferred frame. Publish the
-		# primary status line before clearing the input guard; lower-priority HUD
-		# sections remain staggered across quiet frames below.
 		if status_label != null:
 			status_label.text = _hud_status_text()
 		_schedule_deferred_embedded_secondary_refresh()
@@ -14769,9 +14028,6 @@ func _await_deferred_embedded_quiet_frame(max_wait_frames: int = 3) -> void:
 	var tree := get_tree()
 	if tree == null:
 		return
-	# A realtime physical surface has intermittent frames where its authoritative
-	# interval is not due. Prefer those frames for secondary labels/layout, while
-	# retaining a hard bound so a continuously due surface cannot delay feedback.
 	for _frame_index in range(maxi(1, max_wait_frames)):
 		await tree.process_frame
 		if last_game_surface_realtime_work_frame != Engine.get_process_frames():
@@ -14783,9 +14039,6 @@ func _refresh_deferred_embedded_hud_after_frame(generation: int, expected_run: R
 	if not _deferred_embedded_secondary_identity_is_current(generation, expected_run, expected_game, expected_environment, expected_result, expected_canvas, expected_session_generation):
 		return
 	var started_usec := Time.get_ticks_usec()
-	# Model preparation walks objectives, pressure, debt, and inventory. Applying
-	# the resulting labels/meters can also invalidate layout. Keep those two
-	# bounded pieces on separate frames so neither joins a live solver projection.
 	var hud_model := _run_status_hud_model()
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	if not debug_timing.is_empty():
@@ -14910,8 +14163,6 @@ func _schedule_game_coach_refresh_after_draw() -> void:
 func _advance_game_coach_refresh_after_draw() -> void:
 	if not game_coach_refresh_scheduled:
 		return
-	# Count process frames instead of keeping an async member coroutine alive.
-	# The latter could resume after the host was freed during a scene/test exit.
 	if game_coach_refresh_delay_frames > 0:
 		game_coach_refresh_delay_frames -= 1
 		return
@@ -14920,9 +14171,6 @@ func _advance_game_coach_refresh_after_draw() -> void:
 		return
 	if game_coach_refresh_phase == 0:
 		var transition_active: bool = game_surface_canvas != null and game_surface_canvas.surface_transition_animation_active()
-		# A settled surface can present its next instruction immediately (entering a
-		# game and Buy are common examples). After a finite table animation, wait for
-		# the visible result to finish before Pal starts the next voiced beat.
 		if not transition_active:
 			_refresh_coach_at_boundary()
 			_refresh_talk_dock()
@@ -14930,8 +14178,6 @@ func _advance_game_coach_refresh_after_draw() -> void:
 			game_coach_refresh_phase = 1
 			return
 	elif game_coach_refresh_phase == 1:
-		# Wait for a finite presentation, not for idle renderer liveness, with the
-		# same hard bound as the former coroutine.
 		if game_surface_canvas != null \
 				and game_surface_canvas.surface_transition_animation_active() \
 				and game_coach_transition_wait_frames < 180:
@@ -14943,14 +14189,6 @@ func _advance_game_coach_refresh_after_draw() -> void:
 	_reset_game_coach_refresh_after_draw()
 	if current_screen != SCREEN_GAME or current_game == null:
 		return
-	# GameSurfaceCanvas builds its exact pointer hit regions during drawing. The
-	# first synchronous refresh therefore cannot anchor a newly-entered game's
-	# lesson. Re-evaluate once after that draw so dialogue and highlight share the
-	# real rendered action rectangle.
-	# The bounded transition wait above is the animation gate. Do not re-enter the
-	# same gate here: long-lived interactive channels such as tutorial count
-	# bubbles would otherwise reschedule this coroutine forever and leave the
-	# completed Deal lesson's outline stranded over an in-hand control layout.
 	_refresh_coach_at_boundary(true)
 	_refresh_talk_dock()
 
@@ -15162,8 +14400,6 @@ func _play_main_menu_music() -> void:
 		procedural_music_player.play_main_menu_theme()
 
 
-# Music ownership follows the visible presentation, not the parked RunState.
-# The practice context stays active during gameplay, when the game owns music.
 func _crt_menu_audio_active() -> bool:
 	return _crt_practice_active() and current_screen == SCREEN_CRT
 
@@ -15183,7 +14419,6 @@ func _release_crt_menu_music() -> void:
 		return
 	crt_music_owner_active = false
 	if procedural_music_player != null:
-		# Also cancels pending old-generation work and all native/Web Music stems.
 		procedural_music_player.stop()
 
 
@@ -15617,9 +14852,6 @@ func _apply_focus_layout() -> void:
 	var failure_mode := _is_failure_screen()
 	var victory_mode := _is_victory_screen()
 	var terminal_report := failure_mode or victory_mode
-	# The report is a terminal screen, not another panel in the room/game stack.
-	# Hide every piece of live play so death discovered by a background runtime or
-	# save checkpoint cannot split the viewport with the previously active surface.
 	if environment_header != null:
 		environment_header.visible = not terminal_report
 	var room_focus := game_mode and current_game.uses_room_focus() and not terminal_report
@@ -15662,8 +14894,6 @@ func _apply_run_screen_layout() -> void:
 	FoundationScreenBuilderScript.apply_portrait_run_layout(self, portrait, screen_size.x)
 	var terminal_report := _is_failure_screen() or _is_victory_screen()
 	run_hud_panel.visible = not terminal_report
-	# The 1280x720 run viewport has one 72px information row. Transient
-	# content must never resize the room or move an action onto another row.
 	var info_height := 0.0 if terminal_report else RUN_INFO_MIN_HEIGHT
 	run_hud_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	run_hud_panel.offset_left = 0.0
@@ -15735,7 +14965,6 @@ func _render_run_report() -> void:
 		var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
 		var prize_only := victory_prize_intro_run_id == run_state.get_instance_id()
 		var reward: Dictionary = run_report_model.meta_reward
-		# Keep the recorded payout on the table when the Home award is commemorative.
 		if RunState.is_night_bus_victory(run_state.run_status, run_state.narrative_flags) or (prize_only and not reward.has("prize")):
 			reward = _victory_prize_from_run(route)
 		victory_checkout.present(run_state.get_instance_id(), route,
@@ -15808,7 +15037,6 @@ func _render_focused_context_panel(focused_object_override: Dictionary = {}) -> 
 	if object_data.is_empty() or str(object_data.get("object_id", "")) != selected_object_id:
 		object_data = _interactable_object(selected_object_id)
 	if current_game != null and (object_data.is_empty() or str(object_data.get("object_type", "")) == CONTEXT_MODE_GAME):
-		# Active games own their controls on the native surface and CheatDock.
 		return
 	if object_data.is_empty():
 		_render_empty_context_panel()
@@ -16105,9 +15333,6 @@ func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, in
 			continue
 		var label := str(action_data.get("label", choice_id))
 		var selected := bool(action_data.get("selected", false))
-		# Inline event rows share the sealed response token used by the room canvas.
-		# Dispatch through that handler so dismissal rows close the event surface
-		# instead of entering EventModule as a consequence-bearing choice.
 		var button := _add_card_button(card, label, Callable(self, "_activate_event_response_action").bind(emit_id), false, selected)
 		button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 		_set_control_font_size(button, 16)
@@ -16146,8 +15371,6 @@ func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, cho
 
 func _event_choice_action_detail(choice_data: Dictionary) -> String:
 	var choice_text := str(choice_data.get("text", "")).strip_edges()
-	# Selection details use the authored outcome; generated effect summaries
-	# remain in the choice model without being prepended to the narrative.
 	return choice_text if not choice_text.is_empty() else "Resolve this response."
 
 
@@ -16368,9 +15591,6 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 			_show_message(mismatch_message)
 			_refresh()
 			return
-		# A synchronous prepared handoff already owns the fully validated candidate,
-		# ledger, and delivery. The resolver verifies that exact trio before mutation,
-		# so walking the live ledger here is only needed for standalone replay claims.
 		if authority_prepared.is_empty():
 			var early_replay := _sealed_action_host_cached_replay(authority_delivery)
 			if not early_replay.is_empty():
@@ -16384,12 +15604,6 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	var debug_host_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
 	var debug_host_stage_started_usec := debug_host_started_usec
 	var debug_host_timing: Dictionary = {}
-	# A prior wager can leave the raw selection above the player's new capacity.
-	# The table and stake control already present the clamped value, so make that
-	# affordable value authoritative before validation and all-in confirmation.
-	# A native surface may publish the exact current stake inputs alongside its
-	# rendered catalog. Reuse that read-only authority instead of re-entering the
-	# complete game actions()/machine reconciliation path before every resolve.
 	var rendered_stake_view: Dictionary = {}
 	var rendered_action_state: Dictionary = {}
 	if game_surface_canvas != null:
@@ -16402,10 +15616,6 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	var has_sealed_delivery_stake := current_action_uses_authority \
 			and not authority_delivery.is_empty() \
 			and authority_delivery.has("stake")
-	# Once the intent host has issued a delivery, its stake is part of the sealed
-	# action identity. Re-reading the mutable UI selection here can substitute a
-	# different value (for example Baccarat's locked table wager) and reject an
-	# otherwise valid synchronous click at the settlement boundary.
 	var stake := maxi(0, int(authority_delivery.get("stake", 0))) if has_sealed_delivery_stake else (stake_override if stake_override > 0 else (_selected_stake_for_range(current_stake_range) if bool(current_stake_range.get("has_valid", false)) else selected_stake))
 	if stake <= 0 and not has_sealed_delivery_stake:
 		stake = _default_stake()
@@ -16417,15 +15627,10 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		return
 	if bool(current_stake_range.get("has_valid", false)):
 		selected_stake = stake
-	# Build the action context once. Slot autoplay reaches this path repeatedly, and
-	# each UI-state snapshot contains nested machine/runtime data. Rebuilding it for
-	# confirmation, resolution, and result presentation caused visible Web hitches.
 	var action_surface_ui_state := resolved_surface_ui_state if not resolved_surface_ui_state.is_empty() else _current_game_surface_ui_state()
 	if not rendered_action_state.is_empty() and rendered_action_state.has("surface_action_bindings"):
 		action_surface_ui_state = action_surface_ui_state.duplicate(false)
 		action_surface_ui_state["surface_action_bindings"] = rendered_action_state.get("surface_action_bindings", {})
-	# Sealed settlement actions skip the extra wager preview. Baccarat Deal also
-	# skips stake validation because the bet is a chip total, but it is a new wager.
 	var sealed_skip_preview := current_action_uses_authority and skip_stake_validation \
 			and not authority_delivery.is_empty() and action_id != "deal_baccarat"
 	var wager_cost := 0 if sealed_skip_preview else _wager_cost_for_action(action_id, stake, action_surface_ui_state)
@@ -16436,14 +15641,8 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	var debug_rollback_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
 	var compact_action_rollback := current_game.host_action_rollback_snapshot(action_id, run_state, run_state.current_environment)
 	var uses_compact_action_rollback := bool(compact_action_rollback.get("supported", false))
-	# Sealed actions resolve and publish on an isolated RunState candidate. A
-	# rejection cannot touch live state, so taking a second whole-run rollback here
-	# only blocks the input thread on accumulated saves.
+	# Publish only validated action candidates.
 	var authority_owns_action_rollback := current_action_uses_authority
-	# Compact rollback is the fast path, but it must never be the only recovery
-	# path. Keep a complete pre-resolution fallback for the exceptional cache
-	# generation/token failure so an accepted module action cannot leak through a
-	# rejected environment-turn boundary.
 	var boundary_rollback_run := {} if authority_owns_action_rollback else run_state.capture_runtime_rollback()
 	if debug_coin_pusher_host:
 		debug_host_timing["host_rollback_snapshot"] = Time.get_ticks_usec() - debug_rollback_started_usec
@@ -16573,9 +15772,6 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 			last_game_result["music_outcome_schedule"] = outcome_schedule
 	_play_result_surface_audio_cue(result)
 	_play_result_drink_audio_cue(result)
-	# A later zero-cost Hit/Stand can still belong to the confirmed all-in hand.
-	# Keep its protection until that hand has actually settled, including any
-	# automatic reveal/settlement action after the final player decision.
 	if _current_game_has_table_result_presentation() and bool(result.get("ok", false)):
 		pending_all_in_result_terminal_check = (confirmed_all_in_wager or pending_all_in_result_terminal_check) and run_state != null and not run_state.has_liquid_run_funds() and not bool(result.get("won", false))
 	elif not _current_game_has_table_result_presentation():
@@ -16610,13 +15806,8 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		return
 	if embeds_result_feedback and current_screen == SCREEN_GAME and current_game != null:
 		if game_surface_auto_resolving:
-			# Preserve the established autoplay handoff exactly. Manual solver-heavy
-			# actions use the stronger identity-guarded frame scheduler below.
 			call_deferred("_refresh_after_embedded_autoplay_action", true)
 		elif current_game.defers_embedded_action_presentation_refresh(run_state, run_state.current_environment):
-			# Terminal routing and tutorial queue cleanup are authoritative action
-			# mutations, so they remain synchronous. Only the complete same-screen
-			# presentation is eligible for the guarded next-frame handoff.
 			var preflight_run_state := run_state
 			var preflight_game := current_game
 			var preflight_environment := run_state.current_environment
@@ -16648,8 +15839,6 @@ func _handle_game_action_interruption() -> bool:
 		return false
 	if current_screen != SCREEN_GAME:
 		_sync_presented_bankroll_to_actual()
-	# Table talk and ordinary event popups can interrupt the visible table.
-	# Refresh that table and its overlays while the room remains parked.
 	if run_state == interrupted_run \
 			and is_same(run_state.current_environment, interrupted_room) \
 			and str(interrupted_room.get("object_manifest_digest", "")) == room_manifest \
@@ -16689,8 +15878,6 @@ func _refresh_after_deferred_embedded_action_frame(generation: int, embeds_resul
 		if generation == deferred_embedded_refresh_generation:
 			_clear_deferred_embedded_action_refresh()
 		return
-	# call_deferred alone can run in the current idle cycle. This barrier ensures
-	# the solver result frame has returned before its complete presentation begins.
 	await _await_deferred_embedded_quiet_frame()
 	if generation != deferred_embedded_refresh_generation or not deferred_embedded_refresh_pending:
 		deferred_embedded_refresh_stale_count += 1
@@ -16836,8 +16023,6 @@ func cancel_pending_wager_confirmation() -> void:
 		return
 	_hide_event_choice_popup()
 	if bool(sealed_cancel_command.get("handled", false)):
-		# The sealed host has already restored and published the recovery candidate.
-		# Apply its presentation command only after the modal releases input ownership.
 		_apply_game_surface_command(sealed_cancel_command, -1, false, false, true)
 	else:
 		_show_message("All-in wager canceled. Choose a smaller stake or another action.")
@@ -16979,9 +16164,7 @@ func _simulation_progression_paused() -> bool:
 func _simulation_paused_outside_rourke_resolution() -> bool:
 	if not _event_response_transaction.is_empty():
 		return true
-	# Conversations remain modal to player input, but only Pal owns the tutorial
-	# time-freeze contract. Natural dealer, patron, and event conversations keep
-	# normal-run clocks and autonomous systems moving behind the dialogue.
+	# Only Pal pauses the tutorial simulation.
 	return not application_pause_owners.is_empty() \
 		or (environment_test_menu != null and environment_test_menu.visible) \
 		or travel_transition_active \
@@ -17048,16 +16231,12 @@ func _pal_tutorial_time_freeze_active() -> bool:
 
 
 func _talk_dock_input_is_blocked() -> bool:
-	# A map can intentionally host a tutorial conversation. It remains modal to
-	# the room behind it, but must not make its own TalkDock unresponsive.
 	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _run_menu_is_visible()
 
 
 func _clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
 	if structured_hud != null:
 		structured_hud.close_details()
-	# Each close helper is idempotent, so this also repairs a partially torn-down
-	# modal stack at lifecycle boundaries.
 	_hide_event_choice_popup()
 	_hide_run_menu()
 	_hide_world_map_overlay()
@@ -17103,8 +16282,6 @@ func _maybe_present_rourke_call() -> bool:
 		return false
 	if current_screen != SCREEN_ENVIRONMENT and current_screen != SCREEN_GAME and current_screen != SCREEN_RESULT:
 		return false
-	# Respect the current wager, settlement and modal owners. The frame loop
-	# retries after their existing presentation has finished.
 	if _modal_contract_blocks_player_input() or _simulation_progression_paused() \
 			or (settings_overlay != null and settings_overlay.visible) \
 			or _player_continue_staged or _player_map_travel_staged or _player_map_travel_thread != null \
@@ -17131,8 +16308,6 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 		return true
 	if not _rourke_resolution.is_empty() and not _rourke_resolution_dispatch_active:
 		return true
-	# A step is synchronous and never yields while dispatching its existing
-	# internal host calls. Between steps, every other public input stays blocked.
 	if not _event_response_transaction.is_empty() and not _event_response_dispatch_active:
 		return true
 	if _rourke_call_captures_room_input():
@@ -17349,7 +16524,6 @@ func _play_environment_audio_cue(cue_id: String, volume_db: float = -1.0, profil
 func _ensure_environment_sfx_player() -> void:
 	if environment_sfx_player != null:
 		return
-	# CRT can navigate before staged run UI has published its SFX dependency.
 	if SfxPlayerScript == null:
 		SfxPlayerScript = _consume_run_ui_script_prewarm_result(str(RUN_UI_SCRIPT_PATHS["SfxPlayerScript"])) as Script
 	if SfxPlayerScript == null:
@@ -17489,8 +16663,6 @@ func _add_wager_confirmation_card(label: String, text: String, _impact: String, 
 
 
 func _activate_event_choice_popup_callback(callback: Callable) -> void:
-	# The ordinary Button path won the press. Advance the serial before invoking
-	# the callback because it may synchronously hide and rebuild this popup.
 	event_choice_popup_activation_serial += 1
 	_clear_event_choice_popup_button_press()
 	if callback.is_valid():
@@ -17637,8 +16809,6 @@ func _route_topmost_modal_cancel() -> bool:
 func _on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
 	if _rourke_call_notice_visible() and event.is_pressed():
 		_focus_first_event_choice()
-	# A settling popup can move the pressed Button before release. The stationary
-	# overlay still receives that release, just as the world-map holder does.
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT and not mouse_event.pressed:
@@ -17660,8 +16830,6 @@ func _finish_event_choice_popup_button_press() -> bool:
 	if not _event_choice_popup_is_visible() or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
 		return false
 	var release_position := get_viewport().get_mouse_position() if get_viewport() != null else press_position
-	# Preserve ScrollContainer gestures. Only recover a click whose pointer stayed
-	# within ordinary click jitter while layout moved underneath it.
 	if press_position.distance_to(release_position) > 10.0:
 		return false
 	event_choice_popup_activation_serial += 1
@@ -17835,9 +17003,6 @@ func current_start_menu_snapshot() -> Dictionary:
 		"logo_loaded": main_menu_logo != null and main_menu_logo.texture != null,
 		"release_version_text": release_version_label.text if release_version_label != null else "",
 		"career_stats": career_stats_screen.current_snapshot() if career_stats_screen != null else {"visible": false},
-		# The redesigned menu is a full-viewport composition and intentionally has
-		# no card-style custom minimum. Report its laid-out size, which is the
-		# meaningful geometry for first-frame and responsive-layout checks.
 		"menu_panel_size": main_menu_panel.size if main_menu_panel != null else Vector2.ZERO,
 	}
 	if main_menu_panel != null:
@@ -18091,10 +17256,6 @@ func _focus_interactable_object_with_data(object_id: String, object_data: Dictio
 	camera_focus_rect = _rect_from_dict(object_data.get("focus_rect", {}))
 	camera_focus_point = _vector2_from_dict(object_data.get("focus_point", {}), Vector2(0.5, 0.5))
 	if environment_canvas != null:
-		# View-originated focus already carries the current rendered object and
-		# stays on the cheap path. Programmatic selection can follow a context
-		# change (notably EVENT) before the canvas has consumed its new snapshot;
-		# refresh only that stale boundary before selecting the object.
 		if refresh_stale_canvas and _environment_canvas_snapshot_is_stale():
 			_render_environment_canvas_snapshot()
 		environment_canvas.set_selected_object(object_id)
@@ -18111,9 +17272,6 @@ func _acknowledge_interactable_object_focus(object_id: String) -> void:
 	_record_tutorial_action_if_authored(coach_action_id)
 	if coach_overlay != null and coach_overlay.notify_action(coach_action_id):
 		_consume_recorded_tutorial_action(coach_action_id)
-	# Focus changes the public encounter context used by optional lessons. Evaluate
-	# only after the input callback returns so ambient advice cannot consume or
-	# cover the interaction that revealed it.
 	if coach_overlay != null and run_state != null and not run_state.is_tutorial_run():
 		_defer_coach_boundary_refresh()
 	_sync_talk_dock_coach_avoid_rect()
@@ -18122,13 +17280,8 @@ func _acknowledge_interactable_object_focus(object_id: String) -> void:
 func activate_interactable_object(object_id: String, from_room_input: bool = false) -> bool:
 	if not _room_action_authority_available():
 		return false
-	# Event responses reserve their exact choice before deferring the expensive
-	# transactional world boundary. The deferred resolver owns its own rollback
-	# snapshot, so cloning the entire Foundation lifecycle here is redundant.
 	if object_id.begins_with("event_response:"):
 		return _activate_event_response_action(object_id)
-	# Opening an event card or a cabinet never uses the caller's run rollback.
-	# The event response and paid game actions own their own checkpoints.
 	var presentation_only := object_id.begins_with("event:") or (from_room_input and object_id.begins_with("game:"))
 	var caller_rollback := _foundation_coach_attention_boundary_snapshot() if presentation_only else _foundation_lifecycle_snapshot()
 	_protect_foundation_coach_attention(caller_rollback)
@@ -18158,8 +17311,6 @@ func _character_offer_is_ride(offer: Dictionary) -> bool:
 	return bool(offer.get("free_home_ride", false)) or not str(offer.get("ride_target_node_id", "")).strip_edges().is_empty()
 
 
-# An offered fare replaces the ordinary fare only. Every progression, visibility
-# and lock condition is still evaluated by the canonical route status API.
 func _character_offer_destination_route_status(state: RunState, route: Dictionary, target_id: String, fare: int) -> Dictionary:
 	if state == null or route.is_empty():
 		return {"available": false}
@@ -18224,8 +17375,6 @@ func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
 	return character_offer_ride_preview_cache.duplicate(true)
 
 
-# The eligibility projection and the confirmation surface use this same route
-# forecast. It never falls back to a generic home or advances the live clock.
 func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	if not str(offer.get("ride_target_node_id", "")).strip_edges().is_empty():
 		return _character_offer_destination_preview(offer)
@@ -18257,8 +17406,6 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	var route_status := run_state.travel_route_status(route)
 	if not bool(route_status.get("available", false)) or bool(route_status.get("hidden", false)):
 		return {}
-	# Clock advancement can resolve deliveries, charge interest and remove an
-	# expired home. A complete detached state preserves those canonical rules.
 	var candidate := run_state.detached_world_travel_candidate()
 	var wait_result := candidate.advance_game_clock_minutes(wait_minutes)
 	if not bool(wait_result.get("ok", false)) or candidate.is_terminal() or not _character_offer_home_matches(candidate, home_node_id):
@@ -18355,7 +17502,6 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 	if offer.is_empty() or JsonCoerceScript._copy_dict(offer.get("token", {})) != token:
 		return _character_offer_response_error("That offer has changed. Review the current offer before choosing.")
 	if accept and _character_offer_is_ride(offer):
-		# Recompute at acceptance even when a prior projection has a matching key.
 		character_offer_ride_preview_cache_key = ""
 		var preview := _character_offer_route_preview(offer)
 		if preview.is_empty():
@@ -18481,9 +17627,6 @@ func _activate_attached_room_action(target_object_id: String, action_key: String
 
 
 func _attached_pawn_lender_id(object_data: Dictionary) -> String:
-	# The authored pawn-shop layout intentionally folds the merchant and lender
-	# aliases into one physical Sal character. Treat that host as the pawn counter
-	# on primary activation while retaining both explicit attached actions.
 	if str(object_data.get("object_id", "")).strip_edges() != "staff:pawn_counter_sal":
 		return ""
 	for descriptor_value in JsonCoerceScript._copy_array(object_data.get("attached_room_actions", [])):
@@ -18495,9 +17638,6 @@ func _attached_pawn_lender_id(object_data: Dictionary) -> String:
 		var lender_id := str(action.get("source_id", action.get("hook_id", record.get("source_id", "")))).strip_edges()
 		if not lender_id.is_empty() and _lender_is_pawn_counter(lender_id):
 			return lender_id
-	# Manifest identities are the durable contract for a consolidated fixed host.
-	# Keep primary activation working even if a transient live action projection
-	# is being rebuilt while the player's inventory changes.
 	for action_id_value in JsonCoerceScript._copy_array(object_data.get("action_ids", object_data.get("manifest_action_ids", []))):
 		var action_id := str(action_id_value).strip_edges()
 		if not action_id.begins_with("lender:"):
@@ -18509,9 +17649,6 @@ func _attached_pawn_lender_id(object_data: Dictionary) -> String:
 
 
 func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, caller_rollback: Dictionary, from_room_input: bool = false) -> bool:
-	# A visible event popup is itself the modal contract owner. Its sealed
-	# response tokens must reach the event resolver while every unrelated room
-	# interaction remains blocked by the ordinary input guard.
 	var visible_event_response := object_id.begins_with("event_response:") and _event_choice_popup_is_visible()
 	if not visible_event_response and _guard_player_input_route(false, object_id):
 		return false
@@ -18605,9 +17742,6 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 		CONTEXT_MODE_EVENT:
 			return _activate_event_object(source_id)
 		CONTEXT_MODE_ITEM:
-			# The originating room activation already passed the modal/tutorial
-			# gate above. Re-entering it for selection and purchase can consume the
-			# same double-click before the affordable item reaches RunState.
 			if _select_item_offer_after_input_guard(source_id):
 				return _apply_item_offer_after_input_guard(source_id)
 			return false
@@ -18747,9 +17881,6 @@ func _activate_scenario_action(owner_namespace: String, stable_object_id: String
 	if cost > 0:
 		message = "%s Paid $%d." % [message, cost]
 	clear_interaction_focus()
-	# A room action supersedes any prior travel/game result. Without clearing it,
-	# the visible result panel keeps rendering that stale result while the new
-	# acknowledgement is written only to the intentionally hidden legacy label.
 	_clear_recent_result_feedback()
 	_show_environment_action_acknowledgement(message)
 	_record_scenario_action_feedback(result, message)
@@ -18813,25 +17944,13 @@ func _execute_scenario_sequence_action(object_data: Dictionary, action: Dictiona
 	var next_sequence_state: Dictionary = run_state.current_environment.get("scenario_sequence_state", {})
 	if str(next_sequence_state.get("phase_id", "")) != str(sequence_state.get("phase_id", "")) \
 			or str(next_sequence_state.get("status", "")) != str(sequence_state.get("status", "")):
-		# A consumed phase card must not turn a queued press into a different
-		# choice, including Web presses whose delayed callback is not multi-click.
 		clear_interaction_focus(false, false)
 		if environment_canvas != null:
 			environment_canvas.set_selected_object("")
-	# Confirm the accepted click at its point of interaction before the deferred
-	# room rebuild. This covers set_local and other presentation-light handlers
-	# without exposing the private value they changed or changing simulation.
 	var accepted_acknowledgement: String = EnvironmentInteractionViewModelScript.accepted_scenario_action_acknowledgement(object_data, action)
 	_clear_recent_result_feedback()
 	_show_environment_action_acknowledgement(accepted_acknowledgement)
 	_record_scenario_action_feedback(result, accepted_acknowledgement)
-	# State, causal receipts, layout authority, and renderer snapshot are already
-	# committed synchronously. Drain presentation envelopes and consume the
-	# prepared snapshot at the next UI boundary so the input callback does not
-	# rebuild every room surface before acknowledging the click.
-	# set_local intentionally has no simulation feedback. Passing the sequence's
-	# last_feedback here would replay a prior action's stale message, so retain
-	# this action-local public acknowledgement as the exact fallback.
 	call_deferred("_finish_scenario_sequence_action", accepted_acknowledgement)
 	return true
 
@@ -18860,9 +17979,6 @@ func _record_scenario_action_feedback(command_result: Dictionary, message: Strin
 	for value in run_state.story_log:
 		if typeof(value) == TYPE_DICTIONARY and str(value.get("type", "")) == "scenario_action_feedback" and str(value.get("feedback_id", "")) == feedback_id:
 			return false
-	# Core has already accepted this exact command. Record only the public text
-	# already shown at its UI boundary; never apply or recount money/Heat here.
-	# Later consequence records keep their natural position after this stamp.
 	run_state.log_story({
 		"type": "scenario_action_feedback",
 		"feedback_schema": "bth.scenario_action_feedback/v1",
@@ -18957,13 +18073,9 @@ func _record_world_sequence_outcome_feedback(owner_token: String, receipt_id: St
 	if run_state == null or owner_token.is_empty() or receipt_id.is_empty() or message.strip_edges().is_empty():
 		return false
 	var feedback_id := "%s|%s" % [owner_token, receipt_id]
-	# Core consumption owns exactly-once settlement. This retained-row guard
-	# prevents a duplicate presentation stamp without replacing that authority.
 	for value in run_state.story_log:
 		if typeof(value) == TYPE_DICTIONARY and str(value.get("type", "")) == "world_sequence_feedback" and str(value.get("feedback_id", "")) == feedback_id:
 			return false
-	# The outcome has already committed. Persist only its existing public text;
-	# no reward is applied or counted again in the money-history aggregate.
 	run_state.log_story({
 		"type": "world_sequence_feedback",
 		"feedback_schema": "bth.world_sequence_feedback/v1",
@@ -18992,9 +18104,6 @@ func _resume_pending_world_sequence_outcomes() -> Dictionary:
 
 func _scenario_host_interaction_availability() -> Dictionary:
 	var availability: Dictionary = {}
-	# Scenario actions originate from the exact cached record list. Recomputing
-	# its dependency key here re-serialized every room collection immediately
-	# before a command that cannot have changed any of them yet.
 	var records := interactable_object_view_cache if interactable_object_view_cache_valid else _interactable_object_view_list()
 	for record_value in records:
 		var record := JsonCoerceScript._copy_dict(record_value)
@@ -19079,8 +18188,6 @@ func _complete_delivery_handoff(node_id: String) -> bool:
 			var actions := JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", []))
 			if actions.is_empty() or typeof(actions[0]) != TYPE_DICTIONARY: continue
 			return _activate_world_sequence_action(owner_token, object_data, actions[0] as Dictionary)
-		# A cleaned sequence leaves an audited owner tombstone. If no live owned
-		# action remains, the canonical delivery object must still complete.
 	var result := run_state.delivery_complete_handoff(node_id, library)
 	if not bool(result.get("ok", false)):
 		_show_message(str(result.get("message", "This is not the marked handoff.")))
@@ -19134,14 +18241,9 @@ func _inspect_casino_fixture(object_data: Dictionary) -> bool:
 	var fixture_id := str(object_data.get("source_id", "")).strip_edges()
 	if fixture_id == "cage":
 		var caller_rollback := _foundation_lifecycle_snapshot()
-		# Compatibility alias for old tutorial/save anchors. It routes to the new
-		# room and never constructs the retired modal.
 		if run_state != null and str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID:
 			var cage_choice := _travel_choice(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 			if not cage_choice.is_empty() and select_travel_option(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID):
-				# Preserve the exact sealed choice selected on the main floor. The
-				# selection refresh may rebuild the generic travel view, but this local
-				# door must not re-query a different screen-scoped route contract.
 				var cage_travel := _travel_to_with_lifecycle_snapshot(
 					str(cage_choice.get("id", RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)),
 					str(cage_choice.get("label", RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)),
@@ -19208,8 +18310,6 @@ func _start_lender_conversation(lender_id: String, mode: String, manual_request:
 		"lender_mode": clean_mode,
 		"source_object_id": "lender:%s" % clean_id,
 	}
-	# Only deliberate lender controls carry manual intent. Keep the lender
-	# source and neutral-dismissal journal; duplicate/automatic guards stay live.
 	if manual_request:
 		context["source"] = "event_object"
 	var lender_line_key := "loan_offer" if clean_mode == "borrow" else "loan_repayment" if clean_mode == "repay" else "pawn_offer"
@@ -19223,11 +18323,6 @@ func _start_lender_conversation(lender_id: String, mode: String, manual_request:
 		return false
 	_refresh_talk_dock()
 	_show_message("Talking to %s." % str(speaker.get("name", definition.get("display_name", "Unknown"))))
-	# Opening a conversation mutates only the pending talk queue. Running the
-	# full action checkpoint here re-evaluated terminal state in the middle of a
-	# recovery offer and charged the click for unrelated game/music capture.
-	# Persist the queue after the mandatory draw boundary; the writer captures
-	# the latest RunState when it begins.
 	_queue_pending_autosave("Autosaved.", 1)
 	_refresh_after_environment_selection()
 	return true
@@ -19338,15 +18433,10 @@ func _resolve_lender_conversation_choice(entry: Dictionary, choice_id: String) -
 			run_state.complete_talk_event_resolution(event_id)
 			_refresh_talk_dock()
 	elif mode == "pawn":
-		# Pawn inventory owns the next modal and must take input ownership only
-		# after its conversation is retired.
 		run_state.complete_talk_event_resolution(event_id)
 		_refresh_talk_dock()
 		open_pawn_counter(lender_id)
 	else:
-		# The confirmed talk response is the lender action. Do not run the room
-		# input/closing gate again after retiring its modal entry: that can discard
-		# a valid recovery loan exactly when closing pressure is active.
 		_use_lender_hook_after_input_guard(lender_id, event_id)
 
 
@@ -19394,7 +18484,7 @@ func _start_linda_cage_services(object_data: Dictionary) -> bool:
 	return start_dialogue("linda_cage_services", {
 		"source": "casino_cage_counter",
 		"source_object_id": str(object_data.get("object_id", "casino_fixture:cage_counter")),
-	}, true) # Inspect is deliberate room input; retain automatic-close suppression.
+	}, true)  # Inspection counts as deliberate room input.
 
 
 func _buy_cage_chips(amount: int) -> bool:
@@ -19540,8 +18630,6 @@ func _activate_event_response_action(action_object_id: String, lifecycle_rollbac
 		return _start_person_event_conversation(event_id)
 	event_choice_resolution_pending = true
 	if _can_stage_room_event_response(event_id):
-		# Acquire input/clock/save ownership when the actual input is accepted,
-		# before the deferred preparation can run on a later host iteration.
 		_event_response_generation += 1
 		_event_response_transaction = {"step": 0, "generation": _event_response_generation, "event_id": event_id, "choice_id": choice_id, "caller_rollback": lifecycle_rollback}
 		call_deferred("_advance_event_response_transaction", true, _event_response_generation)
@@ -19561,8 +18649,6 @@ func _finish_deferred_event_response_action(event_id: String, choice_id: String,
 
 
 func _can_stage_room_event_response(event_id: String) -> bool:
-	# Game-owned, tutorial and dialogue responses keep their established synchronous
-	# owners. Only a focused ordinary room card or its existing popup can stage.
 	if run_state == null or run_state.is_tutorial_run() or current_game != null \
 			or (talk_dock != null and talk_dock.conversation_active):
 		return false
@@ -19570,8 +18656,6 @@ func _can_stage_room_event_response(event_id: String) -> bool:
 		return current_screen in [SCREEN_ENVIRONMENT, SCREEN_EVENT, SCREEN_RESULT] \
 			and _event_choice_popup_allows_event_resolution(event_id) \
 			and str(pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event"
-	# Canvas cards are the ordinary room response surface too. The focused event
-	# owns this token; an unrelated/stale selection cannot acquire this boundary.
 	return current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] \
 		and current_context_mode == CONTEXT_MODE_EVENT \
 		and selected_object_id == "event:%s" % event_id
@@ -19583,9 +18667,6 @@ func _advance_event_response_transaction(schedule_next: bool = true, expected_ge
 	if expected_generation >= 0 and expected_generation != int(_event_response_transaction.get("generation", -1)):
 		return
 	var transaction := _event_response_transaction
-	# Deferred input preparation can run before process_frame in that same
-	# iteration. A signal alone does not guarantee that the browser drew between
-	# steps. Never combine two scheduled phases in one engine frame.
 	if schedule_next and int(transaction.get("last_step_frame", -1)) == Engine.get_process_frames():
 		get_tree().process_frame.connect(Callable(self, "_advance_event_response_transaction").bind(true, int(transaction["generation"])), CONNECT_ONE_SHOT)
 		return
@@ -19609,8 +18690,6 @@ func _advance_event_response_transaction(schedule_next: bool = true, expected_ge
 			var prepared: Dictionary = transaction["prepared"]
 			var module: EventModule = prepared["module"]
 			if module.can_resolve_ordinary_atomically(run_state, str(prepared["choice_id"])):
-				# No partial model escapes this call. The existing rollback owner and
-				# all synchronous authority/RNG/event ordering remain intact.
 				transaction["result"] = module.resolve(run_state, prepared["environment"], str(prepared["choice_id"]), true)
 				transaction["atomic_model"] = true
 				transaction["step"] = 3
@@ -19629,8 +18708,6 @@ func _advance_event_response_transaction(schedule_next: bool = true, expected_ge
 			if not bool(result.get("ok", false)):
 				_finish_event_choice_action(transaction["rollback"], result)
 				_end_event_response_transaction()
-				# A resize/other view request queued during rejection must consume the
-				# restored generation, never the rejected partial model.
 				if bool(transaction.get("refresh_requested", false)): _finish_foundation_refresh()
 				return
 			transaction["completed_result"] = result
@@ -19642,16 +18719,12 @@ func _advance_event_response_transaction(schedule_next: bool = true, expected_ge
 			if bool(transaction.get("refresh_requested", false)):
 				_finish_foundation_refresh(bool(transaction.get("room_prepared", false)))
 			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
-			# Hold the host owner through this frame's actual draw. Its unrelated
-			# clock/runtime/save work resumes in the following iteration.
 			transaction["step"] = 5
 		5:
 			_end_event_response_transaction()
 			return
 	_event_response_dispatch_active = false
 	if schedule_next:
-		# Each authority/application/catalog/presentation phase gets one MainLoop
-		# iteration. This is one finite action, never a work or persistence queue.
 		get_tree().process_frame.connect(Callable(self, "_advance_event_response_transaction").bind(true, int(transaction.get("generation", -1))), CONNECT_ONE_SHOT)
 
 
@@ -19663,8 +18736,6 @@ func _end_event_response_transaction() -> void:
 
 
 func _drain_event_response_before_exit() -> void:
-	# A close request commits the one already-accepted action before the existing
-	# synchronous exit-save boundary. Scheduled callbacks see an empty owner later.
 	for _step in range(6):
 		if _event_response_transaction.is_empty():
 			return
@@ -19806,9 +18877,6 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 			continue
 		var choice: Dictionary = choice_value
 		has_explicit_dismissal = has_explicit_dismissal or bool(choice.get("dismissal", false))
-		# Route popup buttons through the same deferred transaction as inline room
-		# responses. This acknowledges the click before the event boundary, shares
-		# one rollback owner, and keeps tutorial action completion consistent.
 		var choice_callback := Callable(self, "_dismiss_interactable_event_popup") if bool(choice.get("dismissal", false)) else Callable(self, "_activate_event_response_action").bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
 		if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK and not confirming_walk and str(choice.get("showdown_method", "")) in ["crew", "trash"]:
 			choice_callback = Callable(self, "_show_interactable_event_popup").bind(event_id, str(choice.get("id", "")))
@@ -19985,9 +19053,6 @@ func _on_environment_object_hovered(object_id: String) -> void:
 func _on_environment_object_focused(object_id: String) -> void:
 	if _rourke_call_captures_room_input():
 		return
-	# A completed purchase owns the result beat until the player deliberately
-	# chooses another room object. Tutorial/programmatic focus uses
-	# focus_interactable_object() directly and therefore cannot erase the result.
 	if not pending_post_purchase_affinity_result.is_empty():
 		pending_post_purchase_affinity_result = {}
 		if current_screen == SCREEN_RESULT:
@@ -20082,7 +19147,6 @@ func _on_bar_bottles_dropped(count: int) -> void:
 		return
 	if not dev_game_test_mode:
 		_queue_environment_runtime_autosave()
-	# The signal arrives during a canvas update. Resolve Heat consequences after it.
 	call_deferred("_refresh")
 
 
@@ -20117,9 +19181,6 @@ func _coach_live_game_surface_anchor_rect(anchor_id: String) -> Rect2:
 	var rendered_rect: Rect2 = game_surface_canvas.global_rect_for_surface_action(anchor_id)
 	if rendered_rect.has_area() or current_game == null or run_state == null:
 		return rendered_rect
-	# Some lessons name a semantic target (for example DRINK PASS) that is
-	# rendered by an indexed physical control. Resolve the same public aliases as
-	# the boundary model before moving the live highlight after a redraw.
 	var game_coach_state: Dictionary = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state())
 	for alias_value in game_coach_state.get("surface_action_anchors", []):
 		if typeof(alias_value) != TYPE_DICTIONARY:
@@ -20143,11 +19204,6 @@ func _sync_coach_environment_anchor_geometry() -> void:
 	var anchor_id: String = coach_overlay.active_anchor_id()
 	if anchor_id.is_empty():
 		return
-	# Before focus, point at the room object itself. Once the player selects it,
-	# the next real click is the action in its information card, so move both the
-	# highlight and TalkDock avoidance to that live hit region. This keeps the
-	# camera, visible instruction, and actual pointer target in one coordinate
-	# model instead of allowing Pal to cover the button the lesson requested.
 	var rendered_rect := environment_canvas.global_rect_for_selected_object_action(anchor_id)
 	if not rendered_rect.has_area():
 		rendered_rect = environment_canvas.global_rect_for_object(anchor_id)
@@ -20158,8 +19214,6 @@ func _sync_coach_environment_anchor_geometry() -> void:
 
 func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
 	var terminal_report := _is_failure_screen() or _is_victory_screen()
-	# Match _apply_focus_layout(): event/detail overlays retain the active table.
-	# Releasing its renderer while that canvas is visible exposed obsolete controls.
 	var game_visible := _is_game_focus_mode() and not terminal_report
 	var environment_visible := not terminal_report and (not game_visible or current_game.uses_room_focus())
 	var game_snapshot: Dictionary = {}
@@ -20174,17 +19228,11 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 			_render_environment_canvas_snapshot()
 		else:
 			_apply_environment_canvas_snapshot(prepared_environment_snapshot)
-	# Ordinary refreshes, Continue and staged map travel all publish room fixtures here.
 	if ticket_desk != null:
 		ticket_desk.sync_entry()
 	if game_surface_canvas != null:
-		# The visible canvas and its renderer share the same ownership predicate,
-		# including while a conversation temporarily selects the EVENT screen.
 		game_surface_canvas.set_game_module(current_game if game_visible else null)
 		if game_visible:
-			# A realtime module's first boundary is an entry anchor, not a gameplay
-			# tick. Apply it before the initial render so the module clock, host
-			# throttle, and canvas timestamp all begin from the same authored instant.
 			if next_game_surface_realtime_refresh_units <= 0 \
 					and bool(game_snapshot.get("surface_realtime_state_refresh", false)):
 				var entry_msec := int(game_snapshot.get("surface_time_msec", _environment_simulation_time_msec()))
@@ -20212,17 +19260,10 @@ func _render_embedded_action_snapshot_patch() -> bool:
 	if debug_enabled:
 		debug_timing["refresh_snapshot_model"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
-	# The realtime module must observe the just-authored action state (especially
-	# its new replay snapshot), but the live canvas remains immutable until the
-	# complete boundary is ready. A shallow prospective view is sufficient because
-	# every nested value in the action patch is already complete/read-only.
 	var prospective_state: Dictionary = current_state.duplicate(false)
 	for patch_key in patch.keys():
 		prospective_state[patch_key] = patch[patch_key]
 	var now_msec := _environment_simulation_time_msec()
-	# Continuously refreshing physical surfaces may explicitly defer their dense
-	# projection to the normal live tick. Their action patch still lands atomically
-	# here; deterministic elapsed-time catch-up prevents any simulation loss.
 	var realtime_refresh_required := bool(patch.get("surface_action_realtime_refresh_required", true))
 	var realtime_patch := _game_surface_realtime_state_patch(now_msec, prospective_state) if realtime_refresh_required else {}
 	var combined_patch := patch.duplicate(false)
@@ -20233,8 +19274,6 @@ func _render_embedded_action_snapshot_patch() -> bool:
 		debug_timing["refresh_snapshot_realtime"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
 	game_surface_canvas.set_game_module(current_game)
-	# One atomic canvas patch means one key walk, animation-channel sync, distortion
-	# update, and redraw request for the complete action+clock boundary.
 	game_surface_canvas.apply_surface_state_patch(combined_patch)
 	if environment_canvas != null and combined_patch.has("room_observer"):
 		environment_canvas.room_observer = combined_patch.room_observer
@@ -20258,9 +19297,6 @@ func _render_embedded_action_snapshot_patch() -> bool:
 func _cheat_dock_model_key(game_state: Dictionary) -> String:
 	if game_state.is_empty():
 		return ""
-	# CheatDock consumes only the transformed risky catalog and its risk text.
-	# Coin's catalog key already includes lock/busy/variation/X-ray dependencies;
-	# selected ids cover the compatibility adapter's selection snapshot.
 	return JSON.stringify([
 		str(game_state.get("surface_action_catalog_key", "")),
 		str(game_state.get("selected_action_id", "")),
@@ -20270,8 +19306,6 @@ func _cheat_dock_model_key(game_state: Dictionary) -> String:
 
 
 func _render_environment_canvas_snapshot() -> void:
-	# Focus and offer changes can request a redraw between installing the room
-	# and publishing its catalog. The publication boundary renders the complete pair.
 	if environment_canvas != null and _room_catalog_owner == _current_room_catalog_owner():
 		_apply_environment_canvas_snapshot(_with_presentation_reads(_environment_view_snapshot))
 
@@ -20280,9 +19314,6 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	if environment_canvas == null:
 		return
 	environment_canvas.set_reserved_overlay_rect(_current_talk_dock_environment_reserved_rect())
-	# _environment_view_snapshot() returns a new presentation root which no host
-	# code retains or mutates. Transfer it directly; the public canvas entry point
-	# keeps its defensive deep copy for shared/external dictionaries.
 	environment_canvas.render_owned_environment_snapshot(snapshot)
 	var bracket: Dictionary = snapshot.get("pool_night", {})
 	if bracket.get("phase") == "open" and not bracket.get("invited", false):
@@ -20349,8 +19380,6 @@ func _environment_view_snapshot() -> Dictionary:
 		"outcome_object_id": _outcome_object_id(recent_result),
 		"outcome_message": _outcome_message(recent_result),
 	})
-	# Interaction projection runs while the snapshot is assembled, so attach the
-	# resulting audit after that atomic projection has completed.
 	snapshot["scenario_presentation"] = ScenarioEngine.active_presentation(run_state.current_environment)
 	snapshot["pool_night"] = BarPoolNight.table_view(run_state)
 	snapshot["scenario_layout_audit"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_audit", {}))
@@ -20414,11 +19443,6 @@ func _build_interactable_object_view_list() -> Array:
 func _interactable_object_cache_key() -> String:
 	if run_state == null:
 		return "no-run"
-	# Screen routing is presentation state. None of the catalog projection paths
-	# consume current_screen, and including it here made an ordinary category
-	# click rebuild and recommit sealed room-layout authority. Event/item selection
-	# still invalidates inline catalog presentation; the selected travel target is
-	# consumed only by the travel/map view and must not rebuild room authority.
 	return "%d|%s|%s|%s|%s|%s" % [
 		run_state.get_instance_id(),
 		str(run_state.room_presentation_revision()),
@@ -20549,8 +19573,6 @@ func _environment_layout_view() -> Dictionary:
 	var archetype_id := str(room.get("archetype_id", ""))
 	var serialized: Variant = room.get("layout", {})
 	if serialized is Dictionary and not serialized.is_empty():
-		# Geometry readers only look up a rectangle in this layout. Reuse the
-		# current authority; callers that need to edit it take a detached copy.
 		if archetype_id != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 			return serialized
 		var saved_item_spots: Variant = serialized.get("item_spots", [])
@@ -20560,7 +19582,6 @@ func _environment_layout_view() -> Dictionary:
 	var archetype_layout: Variant = _environment_archetype(archetype_id).get("layout", {})
 	if serialized is Dictionary and not serialized.is_empty():
 		if archetype_layout is Dictionary:
-			# Legacy Cage saves need only the newly authored shelf coordinates.
 			var compatible: Dictionary = serialized.duplicate(false)
 			compatible["item_spots"] = JsonCoerceScript._copy_array(archetype_layout.get("item_spots", []))
 			return compatible
@@ -20771,17 +19792,11 @@ func _environment_result_feedback_view() -> Dictionary:
 	var currency_lead := _environment_result_currency_lead(result, suspicion_delta)
 	var round_net_lead := _round_net_feedback_lead(result)
 	if _recorded_result_game(result) != null and _recorded_result_game(result).uses_round_net_feedback() and round_net_lead.is_empty() and str(result.get("currency", "")) not in ["cash", "chips"]:
-		# Preserve the legacy fallback when the recorded units are unknown; new
-		# net metadata alone cannot establish a cash-denominated outcome.
 		bankroll_delta = int(result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))
 	if not currency_lead.is_empty():
-		# The bounded HUD must show the financial outcome before a long dealer
-		# narrative can consume its visible lines. Keep the full message below.
 		bankroll_delta = 0
 		message = "%s\n%s" % [currency_lead, message]
 	if not round_net_lead.is_empty():
-		# The wager debit and settlement credit are separate journal movements.
-		# Lead with the recorded whole-hand net, including a genuine zero push.
 		bankroll_delta = 0
 		message = "%s\n%s" % [round_net_lead, message]
 	if message.is_empty() and message_label != null:
@@ -20902,9 +19917,6 @@ func _recent_result_snapshot() -> Dictionary:
 	return _result_from_story_log(run_state.story_log)
 
 
-# Selects the same recent-result source as `_recent_result_snapshot()` without
-# cloning dense presentation data. This is private to scalar-only interrupt
-# readers; callers must never mutate the returned Dictionary.
 func _recent_result_readonly() -> Dictionary:
 	if not last_hook_result.is_empty():
 		return last_hook_result
@@ -20955,9 +19967,6 @@ func _result_from_story_log(entries: Array) -> Dictionary:
 				var value: Variant = story_entry[key]
 				restored[key] = value.duplicate(true) if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY] else value
 		if _recorded_game_uses_chips(story_entry):
-			# Older game rows retain the actual movement under the cash-named alias.
-			# Recover denomination from the recorded venue, never today's room.
-			# A surrender return stays +5; its earlier debit/round net is separate.
 			restored["currency"] = "chips"
 			if not restored.has("currency_delta"):
 				var recorded_settlement := JsonCoerceScript._copy_dict(restored.get("settlement", {}))
@@ -20972,8 +19981,6 @@ func _result_from_story_log(entries: Array) -> Dictionary:
 			restored["deltas"]["bankroll_delta"] = int(applied.cash_delta)
 			restored["deltas"]["chips_delta"] = int(applied.chips_delta)
 		elif _story_is_unmeasured_game_penalty(story_entry):
-			# The old instruction cannot establish what a clamped account lost.
-			# Report its recorded nominal amount without inventing a measured zero.
 			restored["currency"] = "chips"
 			restored["applied_currency_unknown"] = true
 			restored["nominal_bankroll_delta"] = int(story_entry.get("nominal_bankroll_delta", story_entry.get("bankroll_delta", 0)))
@@ -20986,15 +19993,12 @@ func _result_from_story_log(entries: Array) -> Dictionary:
 			restored["messages"] = [restored.message]
 			restored["deltas"]["messages"] = [restored.message]
 		elif str(restored.get("currency", "")) == "chips":
-			# Structured older chip receipts still keep their original units.
 			var chip_delta := int(restored.get("currency_delta", story_entry.get("bankroll_delta", 0)))
 			restored["chips_delta"] = chip_delta
 			restored["bankroll_delta"] = 0
 			restored["deltas"]["bankroll_delta"] = 0
 			restored["deltas"]["chips_delta"] = chip_delta
 		if not restored.has("currency") and _round_net_feedback_delta(restored) != null:
-			# Only a known recorded non-Grand venue establishes old cash units.
-			# An unknown source must not borrow today's room or wallet.
 			var recorded_archetype := str(story_entry.get("environment_archetype_id", ""))
 			if not recorded_archetype.is_empty() and not RunState.GRAND_CASINO_ARCHETYPE_IDS.has(recorded_archetype) and not _environment_archetype(recorded_archetype).is_empty():
 				restored["currency"] = "cash"
@@ -21002,7 +20006,6 @@ func _result_from_story_log(entries: Array) -> Dictionary:
 		if round_net != null:
 			restored["outcome_bankroll_delta"] = int(round_net)
 			if str(story_entry.get("message", "")).is_empty():
-				# Do not reuse the journal's credit-leg label as the hand outcome.
 				restored["message"] = recorded_game.settled_round_message()
 				restored["messages"] = [restored.message]
 				restored["deltas"]["messages"] = [restored.message]
@@ -21023,14 +20026,12 @@ func _recorded_game_uses_chips(entry: Dictionary) -> bool:
 	var recorded_id := str(entry.get("environment_id", "")).strip_edges()
 	var recorded_environment := {}
 	if not recorded_archetype.is_empty():
-		# Explicit recorded archetype wins over a conflicting generated ID.
 		recorded_environment["archetype_id"] = recorded_archetype
 	elif RunState.GRAND_CASINO_ARCHETYPE_IDS.has(recorded_id):
 		recorded_environment["archetype_id"] = recorded_id
 	elif not recorded_id.is_empty():
 		recorded_environment["id"] = recorded_id
 	else:
-		# Never fall back to the current room or wallet for an unknown source.
 		return false
 	return GameModule.presentation_currency_for_game(run_state, game_id, recorded_environment) == "chips"
 
@@ -21228,9 +20229,6 @@ func _player_facing_text(text: String) -> String:
 func _style_hud_for_recent_consequence() -> void:
 	if status_label == null:
 		return
-	# HUD styling consumes scalar consequence fields only. Keep the owned result
-	# read-only so a Coin Pusher action does not clone its 14 dense replay frames
-	# once for color and again for text during the same embedded refresh.
 	var result := _recent_result_readonly()
 	var deltas: Dictionary = result.get("deltas", {})
 	var bankroll_delta := int(result.get("outcome_bankroll_delta", result.get("bankroll_delta", deltas.get("bankroll_delta", 0))))
@@ -21281,7 +20279,6 @@ func _open_first_lesson_choice() -> bool:
 func _on_first_lesson_choice_input(event: InputEvent) -> void:
 	if first_lesson_choice == null or not first_lesson_choice.visible:
 		return
-	# The embedded dialog owns Tab, as the existing New Run confirmation does.
 	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
 		return
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
@@ -21330,8 +20327,6 @@ func _confirm_first_lesson_skip() -> void:
 	if first_lesson_choice == null or not first_lesson_choice.visible:
 		return
 	_close_first_lesson_choice()
-	# Persist the explicit onboarding decision before entering an ordinary run.
-	# The mid-lesson Skip path also clears a Resume Slot; it is not used here.
 	if not _complete_tutorial_profile("Could not save the tutorial choice."):
 		return
 	_start_generated_foundation_run_confirmed(true)
@@ -21361,8 +20356,6 @@ func _request_new_run_start(action: Callable, replace_live_run: bool = false) ->
 func _on_new_run_confirmation_input(event: InputEvent) -> void:
 	if new_run_confirmation == null or not new_run_confirmation.visible:
 		return
-	# ConfirmationDialog already traverses its button row on Tab.
-	# Let the native Window own that gesture, as the delete-save dialog does.
 	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
 		return
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
@@ -21401,8 +20394,6 @@ func _confirm_new_run_start() -> void:
 
 
 func start_or_continue_primary(player_request: bool = false) -> bool:
-	# The title already validated the displayed Resume Slot. Continue itself
-	# reads and validates both generations as needed, across draw boundaries.
 	if player_request and current_screen == SCREEN_START and _should_stage_player_continue() and autosave_loadable_available:
 		return _load_foundation_run_from_slot(true, true)
 	if _has_foundation_save():
@@ -21427,7 +20418,6 @@ func _settle_replaced_ticket_loans(previous: RunState) -> bool:
 	var shelf: Dictionary = meta_collection_service.ticket_shelf()
 	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
 		return true
-	# Home has its own temporary RunState. Use the actual resume slot in that case.
 	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
 		previous = save_service.load_run(autosave_slot_id)
 	if previous == null:
@@ -21477,9 +20467,6 @@ func start_tutorial_run(player_request: bool = false) -> bool:
 func _complete_started_tutorial(accepted: bool) -> bool:
 	if not accepted:
 		return false
-	# Beginning the automatic lesson is the one-time profile boundary. Replay
-	# Lessons calls this same entry point, but remains available regardless of the
-	# persisted flag because only automatic selection consults should_auto_start().
 	_complete_tutorial_profile()
 	return true
 
@@ -21657,9 +20644,7 @@ func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
 		if item_id.is_empty():
 			continue
 		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
-			# Catalog gear uses its normal inventory key for interactions and consumption.
 			if item_id == "creased_luck_card" and not target.carries_item(item_id):
-				# This version's luck is an acquisition effect rather than a rolled Home modifier.
 				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
 			target.add_item(item_id)
 		elif not target.inventory.has(item):
@@ -21677,23 +20662,17 @@ func _save_foundation_run_before_leaving(status_text: String) -> bool:
 	if run_state == null or _is_meta_session() or dev_game_test_mode:
 		return true
 	if _room_recovery_active_for_current_room():
-		# Keep the last loadable generation instead of saving the rejected room.
 		pending_autosave = false
 		pending_autosave_after_frame = -1
 		return true
-	# Main Menu/quit preserve unfinished lessons just like an ordinary run.
-	# Skip Lessons owns explicit abandonment; terminal lessons still retire.
 	if run_state.is_tutorial_run() and run_state.is_terminal():
 		return _complete_tutorial_profile() and _clear_tutorial_resume_slot()
-	# Keep the active state key until the machine has published its settled
-	# authority. A failed write must leave that state available for retry.
 	_invalidate_deferred_embedded_action_refresh()
 	var settling_game := current_game
 	var was_settling := game_exit_settle_active
 	_set_game_exit_settle_active(false)
 	_checkpoint_current_game_surface_ui_state()
 	if current_game != null and not current_game.foundation_save_ready(run_state, run_state.current_environment):
-		# A live machine may exist before a retained UI projection is installed.
 		current_game.checkpoint_surface_ui_state({}, run_state, run_state.current_environment)
 	if was_settling and settling_game != null:
 		settling_game.cancel_chunked_exit_settle()
@@ -21706,7 +20685,6 @@ func _save_foundation_run_before_leaving(status_text: String) -> bool:
 
 func return_to_main_menu() -> bool:
 	if _desktop_manual_save_generation > 0 or _player_map_travel_staged:
-		# The travel overlay owns player input until its transaction settles.
 		return false
 	if _crt_practice_active():
 		if current_screen == SCREEN_CRT:
@@ -21783,9 +20761,6 @@ func _clear_run_audio_caches() -> void:
 
 
 func _restore_main_menu_surface_visibility() -> void:
-	# Several menu-adjacent panels hide different branches of the start-screen
-	# tree. Restore the complete surface in one place so returning for a second
-	# (or later) visit cannot inherit a hidden action row from the prior panel.
 	if start_screen != null:
 		start_screen.visible = true
 	if main_menu_panel != null:
@@ -21797,11 +20772,6 @@ func _restore_main_menu_surface_visibility() -> void:
 	if start_menu_controls != null:
 		start_menu_controls.visible = true
 	_set_start_menu_action_controls_visible(true)
-	# The redesigned menu keeps its persistent utility actions in the top bar,
-	# outside start_menu_action_controls. Treat the return-to-menu transition as
-	# the normalization boundary for those controls too; otherwise an interrupted
-	# or deferred surface transition can strand an individually hidden/disabled
-	# button even though the containing main-menu tree has been restored.
 	for utility_button in [game_library_button, inventory_button, career_button, settings_button, exit_game_button]:
 		if utility_button is Button and is_instance_valid(utility_button):
 			utility_button.visible = true
@@ -21813,8 +20783,6 @@ func exit_game() -> void:
 		_exit_after_desktop_manual_save = true
 		return
 	if _player_map_travel_staged:
-		# An explicit window close can arrive outside the input guard. Finish
-		# the detached trip before using the existing durable exit path.
 		_exit_after_staged_map_travel = true
 		return
 	if _player_continue_staged:
@@ -21871,8 +20839,6 @@ func _show_leave_without_saving_confirmation(action: String) -> void:
 		if saved_at > 0:
 			dialog.dialog_text += "\nLast successful save: %s UTC." % Time.get_datetime_string_from_unix_time(saved_at).replace("T", " ")
 	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
-	# ConfirmationDialog is a Window; its button row is the Control root that
-	# the shared focus scope owns. Explicit controls keep both choices reachable.
 	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
@@ -21893,8 +20859,6 @@ func _close_leave_without_saving_confirmation() -> void:
 	if leave_without_saving_confirmation != null:
 		if modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", leave_without_saving_confirmation.get_cancel_button().get_parent())
-			# The dialog owns a separate viewport. Rebind the surviving scope to
-			# its own viewport so Run Menu/event navigation resumes after cancel.
 			var previous_root: Control = modal_focus_scope.call("active_root")
 			if previous_root != null:
 				modal_focus_scope.call("push_scope", previous_root)
@@ -21954,9 +20918,6 @@ func open_settings_menu() -> void:
 	if _web_manual_save_pending:
 		return
 	if settings_menu == null or settings_overlay == null:
-		# Native and web startup intentionally defer the run shell. Settings owns
-		# Environment Library placement controls, so a cold-start click must cross
-		# that deferred boundary instead of being silently ignored.
 		if not _ensure_run_ui_built():
 			return
 	if settings_menu == null or settings_overlay == null:
@@ -22023,8 +20984,6 @@ func _on_settings_applied() -> void:
 			_render_run_inventory_popup_contents()
 
 
-# Persists the F1 slot-mode toggle and mirrors it into Settings while the
-# canvas has already applied the visual/editor state for immediate feedback.
 func _on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
 	if user_settings == null:
 		return
@@ -22069,8 +21028,6 @@ func _is_environment_test_session() -> bool:
 
 
 func _on_developer_placement_lock_requested(request: Dictionary) -> void:
-	# Signals are synchronous. Report persistence back through the request so the
-	# canvas does not paint or promote a coordinate after a failed durable write.
 	request["_placement_lock_handled"] = true
 	request["_placement_lock_persisted"] = false
 	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
@@ -22210,9 +21167,6 @@ func _on_developer_placement_promote_requested() -> void:
 	var result := DeveloperPlacementStoreScript.promote_user_overrides()
 	if not bool(result.get("ok", false)):
 		var promote_error := str(result.get("error", "Could not save placements to the project."))
-		# A pending coordinate was already saved to the writable override store.
-		# Refresh that authoritative state even when copying it into the project
-		# fails, so the run catalog and placement canvas cannot diverge.
 		var recovery_refresh := _refresh_developer_authored_environment()
 		if not bool(recovery_refresh.get("ok", false)):
 			promote_error = "%s %s" % [promote_error, str(recovery_refresh.get("error", "The room could not refresh the retained placement."))]
@@ -22354,9 +21308,6 @@ func _on_developer_placement_export_requested(pending_request: Dictionary) -> vo
 
 
 func _refresh_developer_authored_environment() -> Dictionary:
-	# Placement is interaction geometry. Discard the projection cached for the
-	# pre-save layout before rebuilding or the canvas receives its old rect until
-	# an unrelated run-state change invalidates the cache.
 	interactable_object_catalog_cache_valid = false
 	interactable_object_catalog_cache_key = ""
 	interactable_object_view_cache_valid = false
@@ -22416,8 +21367,6 @@ func _on_coach_lesson_completed(lesson_id: String) -> void:
 	completed[lesson_id] = true
 	run_state.narrative_flags["tutorial_lessons_completed"] = completed
 	if lesson_id == "tutorial_buy_remaining_store_item":
-		# Its completion is inventory state (both items owned), so the second
-		# purchase does not flow through notify_action's normal consume path.
 		for action_id_value in TutorialFlowScript.lesson_allowed_action_ids(lesson_id, library.tutorial_lessons):
 			var action_id := str(action_id_value)
 			if action_id.begins_with("item:"):
@@ -22435,9 +21384,6 @@ func _resume_after_completed_tutorial_action(lesson_id: String, expected_generat
 	if lesson_id == TUTORIAL_META_HOME_CARD_LESSON_ID and _is_meta_session():
 		run_state.narrative_flags["tutorial_meta_home_handoff_completed"] = true
 		run_state.challenge_config["tutorial"] = false
-	# Dialogue completion can refresh re-entrantly while CoachOverlay is still
-	# unwinding the prior lesson. Evaluate once more at the settled boundary so
-	# consecutive focus/action lessons never leave a blank guidance gap.
 	_refresh_coach_at_boundary()
 	if expected_generation != tutorial_action_resume_active_generation:
 		return
@@ -22462,9 +21408,6 @@ func _reconcile_focus_after_dependent_tutorial_target(selected_before_boundary: 
 		if not selected_before_boundary.is_empty() and selected_object_id == selected_before_boundary:
 			clear_interaction_focus(false)
 		return
-	# The dependency walker may complete several lessons that were satisfied out
-	# of order. If the final active lesson still asks for an action on the object
-	# the player selected, keep the action card and coach geometry on that object.
 	var gating: Dictionary = lesson.get("gating", {}) if typeof(lesson.get("gating", {})) == TYPE_DICTIONARY else {}
 	var allowed_actions := JsonCoerceScript._raw_string_array(gating.get("allowed_action_ids", []))
 	if selected_object_id != target_object_id \
@@ -22499,11 +21442,6 @@ func _advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
 	var option_choice := _event_choice(_dialogue_option_for_entry(entry), choice_id)
 	if option_choice.is_empty() or not bool(option_choice.get("enabled", true)):
 		return
-	# This is an internal acknowledgement of an action the player already
-	# performed, not a second player event choice. Resolve it even when that
-	# action opened its own natural popup (the family phone is the canonical
-	# case), otherwise the completed guide entry can strand the real dialogue
-	# behind it in the shared TalkDock queue.
 	_resolve_dialogue_choice(entry, choice_id)
 
 
@@ -22514,9 +21452,6 @@ func _on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialog
 	var anchor: Dictionary = CoachViewModelScript.resolved_anchor(lesson, _coach_context_snapshot())
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if str(anchor.get("kind", "")) == "interactable_object" and not selected_object_id.is_empty() and selected_object_id != target_object_id:
-		# A prior inspection card can cover the next authored object. Clear that
-		# visual focus before Pal names the new target; the camera returns to the
-		# room and the live highlight is recomputed by the canvas geometry signal.
 		clear_interaction_focus(false)
 	var event_id := "tutorial_guide:%s" % lesson_id
 	if not run_state.pending_talk_event(event_id).is_empty():
@@ -22593,8 +21528,6 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	if library == null:
 		_initialize_foundation()
 	if clean_location == pawn_location:
-		# Sal's counter and pending buyback use authored dialogue, which is absent
-		# from the lightweight start-menu catalog on a cold meta-shop visit.
 		_ensure_full_content_library_loaded()
 	if meta_collection_service == null:
 		_initialize_meta_collection()
@@ -22670,9 +21603,6 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	_show_message("Home is ready." if clean_location == META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	_refresh()
 	if tutorial_handoff:
-		# The Meta Home room and its first container geometry are built during this
-		# refresh. Evaluate once more after the scene has settled so the forced
-		# handoff can anchor to the real Bag instead of disappearing at the seam.
 		_defer_coach_boundary_refresh()
 	if clean_location == pawn_location and _sal_starter_offer_is_pending():
 		_resume_sal_starter_offer()
@@ -23242,8 +22172,6 @@ func _refresh_career_stats_screen() -> void:
 	career_stats_screen.set_profile(profile_inventory)
 
 
-# One parked origin survives the entire selector/game/selector loop. Practice
-# never receives that RunState, and its clock and pending saves stay suspended.
 func _crt_practice_active() -> bool:
 	return not crt_practice_origin.is_empty()
 
@@ -23284,7 +22212,6 @@ func _advance_crt_entry_save() -> void:
 	if save_service != null and save_service.async_save_in_flight():
 		_ensure_game_test_menu_built()
 		return
-	# A failure for an older generation does not decide the newer queued save.
 	if saving_generation == autosave_dirty_generation and saving_generation > autosave_completed_generation:
 		_finish_crt_entry_wait()
 		_show_message("Finish saving your run before opening the console.")
@@ -23311,8 +22238,6 @@ func open_game_test_menu() -> void:
 		return
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty() or travel_presentation_active:
 		return
-	# Native workers capture the original run here and install it while the
-	# room keeps drawing. Practice may take ownership only after confirmation.
 	var ordinary_origin: bool = run_state != null and not _is_meta_session() and not dev_game_test_mode
 	var ordinary_save_waiting: bool = pending_autosave or (save_service != null and save_service.async_save_in_flight())
 	var park_run_state := ordinary_origin and current_game == null and not travel_transition_active \
@@ -23323,8 +22248,6 @@ func open_game_test_menu() -> void:
 	_ensure_game_test_menu_built()
 	if game_test_menu == null:
 		return
-	# Web phased saves retain their source until completion. Drain an already
-	# accepted save before capturing the original run's autosave counters.
 	_poll_async_foundation_save()
 	if save_service != null and save_service.async_save_in_flight():
 		var saving_generation := autosave_inflight_generation
@@ -23340,10 +22263,6 @@ func open_game_test_menu() -> void:
 			pending_autosave = autosave_dirty_generation > autosave_completed_generation
 		else:
 			_record_autosave_failure(save_error, "console_entry_save_failed", saving_generation)
-	# The deferred writer normally owns a completed ordinary action. Commit its
-	# queued generation while that RunState is still current, before practice
-	# takes ownership. Otherwise closing/backgrounding a Web tab inside the TV
-	# could discard legitimate progress parked behind the practice write guard.
 	if ordinary_origin and pending_autosave:
 		if not _write_foundation_run_save(pending_autosave_status_text, true):
 			_show_message("Finish saving your run before opening the console.")
@@ -23351,14 +22270,10 @@ func open_game_test_menu() -> void:
 	if ordinary_origin and ordinary_save_waiting and OS.has_feature("web"):
 		if _web_save_durability_bridge == null:
 			_web_save_durability_bridge = WebSaveDurabilityBridgeScript.new()
-		# Queue the existing engine-owned lifecycle sync now: pagehide may stop
-		# animation frames before the next automatic filesystem sync can start.
 		if not _web_save_durability_bridge.request_lifecycle_sync():
 			_record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", autosave_dirty_generation)
 			_show_message("Finish saving your run before opening the console.")
 			return
-	# When entered from the room, practice owns a separate run. Park the
-	# original before selector teardown, so its world and room can stay intact.
 	var origin_lifecycle := _foundation_lifecycle_snapshot(park_run_state)
 	_protect_foundation_coach_attention(origin_lifecycle)
 	var origin_attention: Dictionary = JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(origin_lifecycle.get("coach", {})).get("attention", {}))
@@ -23452,14 +22367,13 @@ func close_game_test_menu() -> void:
 	_restore_foundation_lifecycle_snapshot(origin.get("lifecycle", {}))
 	_restore_crt_origin_music_state(JsonCoerceScript._copy_dict(origin.get("music", {})))
 	environment_clock_fractional_minutes = float(origin.get("clock_fraction", 0.0))
-	# Keep absolute autonomous deadlines in the parked room's original epoch.
+	# Preserve parked room deadlines.
 	environment_clock_epoch_offset_msec += int(origin.get("simulation_msec", 0)) - _environment_simulation_time_msec()
 	_invalidate_environment_runtime_schedule()
 	_refresh_run_action_service()
 	_bind_run_state_presentation_signals()
 	if environment_canvas != null:
 		environment_canvas.set_process_unhandled_key_input(bool(origin.get("environment_key_input", true)))
-	# A fresh attention checkpoint protects the restored fade through refresh.
 	var restored_coach := {"coach": _coach_lifecycle_snapshot()}
 	_protect_foundation_coach_attention(restored_coach)
 	var parked_room_revision := int(origin.get("room_revision", 0))
@@ -23493,8 +22407,6 @@ func game_test_variants(game_id: String) -> Dictionary:
 	return source.practice_variants() if source != null else {}
 
 
-# The menu leaves the main thread available to the resource loader. Synchronous
-# callers still enter through the existing practice-session transaction.
 func await_crt_game_launch() -> bool:
 	if not _crt_practice_active() or _crt_launch_waiting_for_prewarm:
 		return false
@@ -23623,8 +22535,6 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 	var members := JsonCoerceScript._raw_string_array(table.get("members", []))
 	if members.is_empty():
 		return
-	# The launcher is a playable practice room, not a progression preview. Give
-	# its generated table one legitimate associate so the buy-in can be acted on.
 	var member_id := str(members[0])
 	run_state.crew_add_trust(member_id, 999, "practice_table_access")
 
@@ -23705,8 +22615,6 @@ func _refresh_start_screen() -> void:
 		new_run_button.disabled = false
 		new_run_button.text = "CONTINUE" if has_save else "PLAY"
 		new_run_button.tooltip_text = "Resume the current saved run." if has_save else "Begin a new run."
-		# The main-menu marquee owns its selected treatment. Reapplying the generic
-		# focus style here replaced the image plate with a plain rectangle.
 		_apply_main_menu_button_styles(new_run_button)
 	if delete_saved_run_button != null:
 		delete_saved_run_button.disabled = not bool(save_slot_status.get("primary_exists", false)) and not bool(save_slot_status.get("backup_exists", false))
@@ -23847,9 +22755,6 @@ func _refresh_run_menu() -> void:
 func _configure_coach_for_run() -> void:
 	if coach_overlay == null:
 		return
-	# Session boundaries restore the authored lesson catalog. Tests and focused
-	# preview tools may temporarily stage a subset, but that subset must never
-	# leak into the forced tutorial-to-Home handoff or a newly loaded run.
 	coach_overlay.set_lessons(library.tutorial_lessons if library != null else [])
 	coach_overlay.restore_seen(profile_inventory.tips_seen if profile_inventory != null else {})
 	coach_overlay.set_tips_enabled(user_settings == null or user_settings.coach_tips_enabled)
@@ -23880,9 +22785,6 @@ func _save_status_text() -> String:
 	if _is_meta_session():
 		return ""
 	if run_state != null:
-		# Save-generation transitions are hot (background cabinets can queue one
-		# every result). Build only the save fragment instead of the full objective,
-		# inventory, pressure, world, and consequence HUD model.
 		return FoundationHudViewModelScript.hud_save_text(
 			autosave_loadable_available,
 			save_status_message,
@@ -23915,9 +22817,6 @@ func _run_status_hud_model() -> Dictionary:
 		return {}
 	var pressure := _run_pressure_view()
 	var objective := _demo_objective_status()
-	# FoundationHudViewModel reads only scalar result/delta fields and never
-	# mutates this dictionary. The public snapshot API remains deep-safe; this
-	# private render path keeps the dense Coin Pusher trace under single ownership.
 	var recent_result := {} if presented_bankroll_hold_active else _recent_result_readonly()
 	var deltas: Dictionary = recent_result.get("deltas", {})
 	var state: String = FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
@@ -23932,8 +22831,7 @@ func _run_status_hud_model() -> Dictionary:
 		"inventory_items": _inventory_view_list(),
 		"presented_bankroll": _presented_bankroll(),
 		"presented_chips": _presented_chips(),
-		# File installation completes on the worker; publish availability to HUD
-		# consumers only when the main thread accepts that generation.
+		# Publish saves after the worker installs them.
 		"has_save": autosave_loadable_available,
 		"save_status_message": save_status_message,
 		"save_failed": _autosave_save_failed(),
@@ -24013,7 +22911,6 @@ func _show_delivery_actions_popup() -> void:
 			continue
 		_add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(self, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
 	_add_meta_close_card()
-	# Let the existing ScrollContainer own drags that start on an action or its card.
 	for node in event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:
 			(node as Control).mouse_filter = Control.MOUSE_FILTER_PASS
@@ -24186,8 +23083,6 @@ func _economy_cue_text() -> String:
 func _run_pressure_view() -> Dictionary:
 	if run_state == null:
 		return {}
-	# RunState's pressure model does not consume the recovery-availability input.
-	# Avoid rebuilding lender and game-hook interactables for every HUD read.
 	return run_state.recovery_pressure_status(false, _has_deferred_bankroll_zero_failure())
 
 
@@ -24243,14 +23138,9 @@ func _defer_terminal_game_result_presentation(result: Dictionary) -> bool:
 			or not bool(last_game_result.get("ok", false)) or str(last_game_result.get("type", "")) != "game_action":
 		return false
 	if terminal_game_result_presentation.is_empty():
-		# Accounting and terminal classification are already final. Publish the
-		# accepted hand before querying its channels: the pre-action canvas can
-		# still contain an idle table when autosave first evaluates this boundary.
 		terminal_game_result_presentation = {"result": result.duplicate(true)}
 		terminal_game_result_ready_msec = -1
 		if _rourke_resolution_dispatch_active and int(_rourke_resolution.get("step", -1)) == 5:
-			# Keep Rourke's existing profile phase, then let its action owner release
-			# before the shared result wait publishes the terminal report.
 			_rourke_resolution["terminal_profile_result"] = result.duplicate(true)
 		_render_foundation_snapshots()
 	return true
@@ -24269,8 +23159,6 @@ func _advance_terminal_game_result_presentation() -> void:
 		return
 	var now_msec := _environment_simulation_time_msec()
 	if terminal_game_result_ready_msec < 0:
-		# Includes reduced motion: even without transitions the final cards/dice
-		# and loss copy need time on screen before the report replaces them.
 		terminal_game_result_ready_msec = now_msec + TERMINAL_GAME_RESULT_READ_MSEC
 		return
 	if now_msec < terminal_game_result_ready_msec:
@@ -24375,8 +23263,6 @@ func _clear_terminal_interaction_state() -> void:
 	if talk_dock != null:
 		talk_dock.clear_entry()
 	item_found_talk_dock_suspended = false
-	# Input/session ownership ends now; the last table image remains until the
-	# populated terminal report replaces it at the existing phase-7 boundary.
 	var preserve_surface := not _rourke_resolution.is_empty() and int(_rourke_resolution.get("step", -1)) <= 6
 	_reset_game_surface_runtime_state(true, preserve_surface)
 	_set_active_game_binding()
@@ -24404,7 +23290,6 @@ func _clear_terminal_interaction_state() -> void:
 func _route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if run_state == null or run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return false
-	# Keep the live prize reveal for endings that lead directly to the recap.
 	var route := str(run_state.narrative_flags.get("demo_victory_route", ""))
 	if not restoring and current_screen != SCREEN_VICTORY and not _crt_practice_active() and not dev_game_test_mode \
 			and not run_state.meta_collection_enabled_for_run() \
@@ -24466,7 +23351,6 @@ func _enter_tutorial_meta_home_handoff() -> void:
 func _route_failed_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if run_state == null or run_state.run_status != RunState.RUN_STATUS_FAILED:
 		return false
-	# A completed save opens its record directly. A live failure keeps its last presented frame.
 	if loss_closeout != null:
 		if restoring:
 			loss_closeout.reset()
@@ -24499,24 +23383,17 @@ func _save_terminal_resume_checkpoint() -> bool:
 		return false
 	if collection_drop_service != null and collection_drop_service.terminal_special_outcome_pending(run_state):
 		return false
-	# Tutorials intentionally clear their Resume Slot after awarding the starter
-	# profile state. Practice and meta sessions follow their existing no-save rule.
 	if run_state.is_tutorial_run() or dev_game_test_mode or _is_meta_session():
 		return true
 	if bool(run_state.narrative_flags.get(TERMINAL_RESUME_CHECKPOINT_FLAG, false)):
 		return true
 	run_state.narrative_flags[TERMINAL_RESUME_CHECKPOINT_FLAG] = true
 	if _terminal_checkpoint_uses_web_phases():
-		# The report can render while the existing no-thread Web save job encodes,
-		# packs and installs on separate frames. Navigation still waits and saves
-		# synchronously through _save_foundation_run_before_leaving.
 		_queue_pending_autosave("Completed run saved.", 1, 0, 0)
 		return true
 	_mark_autosave_dirty()
 	if _write_foundation_run_save("Completed run saved.", true):
 		return true
-	# Leave a failed checkpoint eligible for retry if another terminal refresh or
-	# the main-menu transition gets a later chance to write it.
 	run_state.narrative_flags.erase(TERMINAL_RESUME_CHECKPOINT_FLAG)
 	return false
 
@@ -24535,9 +23412,6 @@ func _present_terminal_run_screen() -> void:
 	if not _rourke_resolution.is_empty() and int(_rourke_resolution.get("step", -1)) <= 6 and run_state != null and run_state.is_terminal():
 		_rourke_resolution["terminal_presentation_pending"] = true
 		return
-	# Terminal state can be discovered outside the broad refresh path (for
-	# example by an offscreen cabinet tick or autosave preparation). Apply the
-	# exclusive report immediately instead of depending on the caller to refresh.
 	if run_state == null or not run_state.is_terminal():
 		return
 	start_screen.visible = false
@@ -24549,9 +23423,6 @@ func _present_terminal_run_screen() -> void:
 	_render_run_report()
 
 
-# Pending special-outcome intent is saved before its collection effects. The collection then
-# saves the effects and receipt atomically; the last run save acknowledges it.
-# A failed acknowledgement can replay that receipt without repeating effects.
 func _settle_terminal_meta_outcome(target: RunState) -> bool:
 	if _crt_practice_active() or dev_game_test_mode:
 		return true
@@ -24570,8 +23441,6 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 				return false
 			else:
 				MetaCollectionService.TicketCollection.remove_returned_copies(meta_collection_service.ticket_shelf(), target)
-	# Stock keeps its original position before card/chip allocation on every
-	# entry, including direct Save and cold-menu replacement of a terminal run.
 	var sal_stock: Dictionary = collection_drop_service.stock_sal_after_success(target, meta_collection_service)
 	if bool(sal_stock.get("stocked", false)) or bool(sal_stock.get("recovered", false)):
 		run_report_model_key = ""
@@ -24592,8 +23461,6 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 		save_status_message = str(prepared.get("message", "Collection changes remain pending."))
 		return false
 	if not bool(target.narrative_flags.get(CollectionDropServiceScript.SPECIAL_OUTCOME_PROCESSED_FLAG, false)):
-		# Always write this boundary, including retries of a preparation whose
-		# preceding run write failed. No in-memory flag proves that write durable.
 		var prepare_error := save_service.save_run(target, autosave_slot_id)
 		if prepare_error != OK:
 			save_status_message = "Could not save the pending collection outcome. Choose Save to retry."
@@ -24603,8 +23470,6 @@ func _settle_terminal_meta_outcome(target: RunState) -> bool:
 		save_status_message = str(result.get("message", "Collection changes could not be saved. Choose Save to retry."))
 		return false
 	target.narrative_flags[CollectionDropServiceScript.SPECIAL_OUTCOME_ACK_FLAG] = true
-	# The preparation checkpoint is not the outcome acknowledgement. Force its
-	# write even if a previous report refresh set the normal checkpoint flag.
 	target.narrative_flags[TERMINAL_RESUME_CHECKPOINT_FLAG] = true
 	var ack_error := save_service.save_run(target, autosave_slot_id)
 	if ack_error != OK:
@@ -24626,8 +23491,6 @@ func _settle_terminal_meta_before_replacement(replacing_run: bool = false) -> bo
 			return true
 		_show_message(save_status_message)
 		return false
-	# Home, New Run and Delete can be chosen directly from a cold menu. Settle
-	# only terminal pending saves; ordinary active Resume Slots remain untouched.
 	if save_service != null:
 		var saved: Variant = save_service.load_run(autosave_slot_id)
 		if replacing_run and saved is RunState and _victory_keepsake_unclaimed(saved):
@@ -24694,9 +23557,7 @@ func _persist_victory_bag_claim(marker_id: String, recover_only: bool = false) -
 		else collection_drop_service.flush_selected_pending_bag(run_state, meta_collection_service, marker_id)
 	if not bool(result.get("ok", false)) or not bool(result.get("resolved", false)):
 		return result
-	# The meta bag and receipt are durable first. Do not unlock the report until
-	# the run acknowledges that same choice durably. On failure retain the meta
-	# receipt, but restore pending UI state so a retry cannot allocate twice.
+	# Persist the reward before unlocking the report.
 	var save_error := save_service.save_run(run_state, autosave_slot_id)
 	if save_error != OK:
 		run_state.narrative_flags = before_flags
@@ -24726,7 +23587,6 @@ func _persist_victory_container_claim(item_id: String, recover_only: bool = fals
 		return {"ok": true, "message": "Your item was already brought home."}
 	if RunReportViewModelScript.has_kept_sealed_reward(flags):
 		return {"ok": true, "message": "Your sealed reward is already stored."}
-	# New claims in either category use the same durable run receipt.
 	var receipt := str(flags.get(CollectionDropService.SAL_STOCK_RECEIPT_FLAG, ""))
 	var legacy_receipt := str(flags.get(TERMINAL_PERSISTENCE_RECEIPT_FLAG, ""))
 	if receipt.is_empty():
@@ -24818,8 +23678,6 @@ func _record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:
 	if receipt.is_empty():
 		return
 	if not profile_inventory.has_recorded_run_receipt(receipt):
-		# A cold Continue must be able to recover the receipt before the
-		# profile records this result, including after an interrupted exit.
 		if save_service == null or save_service.save_run(run_state, autosave_slot_id) != OK:
 			save_status_message = "Career result pending. The completed run could not be saved."
 			return
@@ -24919,8 +23777,6 @@ func _outcome_message(result: Dictionary) -> String:
 
 
 func _saved_scenario_action_feedback_from_story_log(entries: Array) -> Dictionary:
-	# A final recorded UI acknowledgement supplies order, never the scenario's
-	# current phase or its old accepted-command count. Do not scan past any tail.
 	if entries.is_empty() or typeof(entries.back()) != TYPE_DICTIONARY:
 		return {}
 	var entry: Dictionary = entries.back()
@@ -24948,8 +23804,6 @@ func _saved_scenario_action_feedback_from_story_log(entries: Array) -> Dictionar
 
 
 func _saved_world_sequence_feedback_from_story_log(entries: Array) -> Dictionary:
-	# Log position is the ordering witness. Never revive an older acknowledgement
-	# over any later record, or infer recency from a resolved job/action index.
 	if entries.is_empty() or typeof(entries.back()) != TYPE_DICTIONARY:
 		return {}
 	var entry: Dictionary = entries.back()
@@ -24971,8 +23825,6 @@ func _saved_world_sequence_feedback_from_story_log(entries: Array) -> Dictionary
 
 
 func _saved_players_card_comp_feedback_from_story_log(entries: Array) -> Dictionary:
-	# Only a new, final comp acknowledgement supplies order. Unstamped legacy
-	# rows and acknowledgements behind any later action keep existing fallback.
 	if entries.is_empty() or typeof(entries.back()) != TYPE_DICTIONARY:
 		return {}
 	var entry: Dictionary = entries.back()
@@ -25042,8 +23894,6 @@ func _create_game_module(definition: Dictionary) -> GameModule:
 	var module_path := str(definition.get("module_path", ""))
 	if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
 		return null
-	# Runtime-first creation uses the same atomic load/cancel path as idle-menu
-	# prewarming, so a pending shared owner cannot load this script again later.
 	var module_script := _load_and_publish_script_prewarm_path(module_path, false, true)
 	if module_script == null:
 		return null
@@ -25327,9 +24177,6 @@ func _position_event_choice_popup() -> void:
 			preferred_width - float(VisualStyle.SPACE_6 * 2)
 		)
 
-	# Let ordinary offers claim the height of every choice before deciding that a
-	# scrollbar is necessary. The old fixed-height action zone made even the two
-	# all-in choices scroll inside a needlessly short window.
 	var popup_content_minimum_height := event_choice_popup_content_stack.get_combined_minimum_size().y
 	event_choice_popup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	event_choice_popup_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -25338,8 +24185,6 @@ func _position_event_choice_popup() -> void:
 	var scroll_required := expanded_content_minimum.y > available_height
 	var popup_height := expanded_content_minimum.y
 	if scroll_required:
-		# Oversized offers use the complete safe screen height, with one scrollbar
-		# spanning the whole modal instead of a cramped nested action area.
 		event_choice_popup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		event_choice_popup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		event_choice_popup_scroll.custom_minimum_size = Vector2.ZERO
@@ -25685,8 +24530,6 @@ func _restore_event_choice_popup_focus() -> void:
 func _clear_event_choice_popup_choices() -> void:
 	_clear_event_choice_popup_button_press()
 	if event_choice_popup_choices_list != null:
-		# Detach immediately so a newly-built offer is never measured together
-		# with cards that are merely queued for deletion from the previous one.
 		for child in event_choice_popup_choices_list.get_children():
 			event_choice_popup_choices_list.remove_child(child)
 			child.queue_free()
@@ -26272,8 +25115,6 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
 	_ensure_world_map_overlay_controller()
-	# Camera motion changes positions, while the normal overlay refresh owns the
-	# destination list, route quotes and room-dependent details.
 	world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
 	_position_world_map_detail_popup(world_map_layout_snapshot)
 	_sync_coach_world_map_anchor_geometry()
@@ -26288,10 +25129,6 @@ func _sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
 	if not anchor_id.begins_with("travel:"):
 		return
 	var node_id: String = anchor_id.trim_prefix("travel:")
-	# A lesson may recommend one route while explicitly allowing another. Once
-	# the player selects any authored destination, follow that selection to the
-	# shared Travel confirmation so the highlight and TalkDock avoidance stay
-	# aligned with the action they actually chose.
 	var selected_node_id := selected_world_map_node_id.strip_edges()
 	if not selected_node_id.is_empty():
 		var coach_snapshot: Dictionary = coach_overlay.current_snapshot()
@@ -26329,8 +25166,6 @@ func _position_world_map_detail_popup(snapshot: Dictionary) -> void:
 		reserved_rect = talk_dock.environment_reserved_global_rect()
 	world_map_overlay_controller.set_reserved_overlay_global_rect(reserved_rect)
 	world_map_overlay_controller.position_detail_popup(snapshot)
-	# Detail visibility changes whether Travel belongs to the focus ring. Rebuild
-	# both directions only after the popup has taken its final visible state.
 	if world_map_overlay_controller.has_method("refresh_focus_neighbors"):
 		world_map_overlay_controller.call("refresh_focus_neighbors")
 	_refresh_world_map_focus_scope()
@@ -26380,8 +25215,6 @@ func _refresh_world_map_detail() -> void:
 		description = "A stop on the city map."
 	var risk_summary: String = FoundationTravelViewModelScript.travel_risk_event_summary(choice)
 	if not risk_summary.is_empty():
-		# The map uses a compact description instead of the classic route-risk
-		# field. Keep the actual chance and cash consequence in that visible quote.
 		description = "%s. %s" % [risk_summary, description]
 	var travel_line := "You are here"
 	if not choice.is_empty():
@@ -26573,7 +25406,6 @@ func _travel_choice(target_id: String, known_target_ids: Array = []) -> Dictiona
 	if choice.is_empty():
 		return choice
 	var method_kind := _world_map_travel_method_kind(choice)
-	# FoundationTravelViewModel already gives this choice its own route duplicate.
 	var route_value: Variant = choice.get("route")
 	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
 	var method_label := WorldMapScript.travel_method_label(method_kind)
@@ -26767,15 +25599,8 @@ func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false)
 	if TutorialFlowScript.repair_legacy_tutorial_save(run_state):
 		var repaired_completed: Dictionary = run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
 		coach_overlay.begin_tutorial_run(repaired_completed)
-	# Opening Inventory can satisfy a tutorial action. Do not evaluate the next
-	# lesson until the inventory's close refresh, so Pal never talks over the
-	# item surface the player was just asked to inspect.
 	if _run_inventory_popup_is_visible():
 		return
-	# Completing a gated table action emits the lesson-completed signal before the
-	# resulting cards/reels have finished presenting. Keep the next tutorial voice
-	# beat at that finite visual boundary; ordinary runs, idle table animation, and
-	# simulation all remain unaffected.
 	if not surface_transition_wait_satisfied \
 			and run_state.is_tutorial_run() \
 			and current_screen == SCREEN_GAME \
@@ -26790,11 +25615,6 @@ func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false)
 	_focus_tutorial_meta_home_card_lesson()
 	_complete_preperformed_tutorial_actions()
 	_focus_tutorial_corner_store_purchase_lesson()
-	# A newly activated room lesson can share the exact same rendered snapshot as
-	# the lesson before it. In that case the canvas has no geometry-change signal
-	# to emit, while an older host projection may not yet contain the new target.
-	# Reconcile against the live room after every tutorial boundary so the input
-	# shield never turns a visible, highlighted object into an unclickable prop.
 	_sync_coach_environment_anchor_geometry()
 	_sync_coach_game_surface_anchor_geometry()
 	_sync_coach_focus_visibility()
@@ -26825,9 +25645,6 @@ func _focus_grand_casino_tutorial_table_lesson() -> void:
 			or _coach_visible_surface_screen() != SCREEN_ENVIRONMENT \
 			or selected_object_id == TUTORIAL_GRAND_TABLE_OBJECT_ID:
 		return
-	# This one lesson promises a highlighted table after an interior-room move.
-	# Focus the authored object so the camera and the coach ring share the same
-	# visible target; focus:game:blackjack does not complete the enter-game action.
 	focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
 
 
@@ -26859,9 +25676,6 @@ func _focus_tutorial_corner_store_purchase_lesson() -> void:
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if target_object_id.is_empty() or target_object_id == selected_object_id or _interactable_object(target_object_id).is_empty():
 		return
-	# Inspection remains a deliberate player click. Once both item cards have
-	# been inspected, select the purchase target automatically so the camera,
-	# action card, tutorial ring, and Pal avoidance all transition together.
 	focus_interactable_object(target_object_id)
 
 
@@ -26939,10 +25753,6 @@ func _complete_preperformed_tutorial_actions() -> void:
 			return
 		var lesson := library.tutorial_lesson(lesson_id)
 		var trigger: Dictionary = lesson.get("trigger", {}) if typeof(lesson.get("trigger", {})) == TYPE_DICTIONARY else {}
-		# Recovery exists for actions that land on the same UI boundary as a newly
-		# eligible lesson. It must never erase a voiced game lesson before the player
-		# can hear it; table gating will consume the action when it is performed under
-		# that active instruction.
 		if str(lesson.get("delivery", "coach")) == "dialogue" and not str(trigger.get("game_id", "")).strip_edges().is_empty():
 			return
 		var completion: Dictionary = lesson.get("completion", {}) if typeof(lesson.get("completion", {})) == TYPE_DICTIONARY else {}
@@ -26972,10 +25782,6 @@ func _complete_preperformed_tutorial_actions() -> void:
 
 
 func _recorded_tutorial_action_matches_lesson(action_id: String, lesson: Dictionary, contexts: Dictionary) -> bool:
-	# Machine/table ids are intentionally reused across venues. A Blackjack entry
-	# in the underground casino must not silently complete the later instruction
-	# to enter Blackjack on the Grand Casino floor. Other authored ids remain
-	# globally unique and retain the legacy pre-performance behavior.
 	if not action_id.begins_with("game:"):
 		return true
 	var trigger: Dictionary = lesson.get("trigger", {}) if typeof(lesson.get("trigger", {})) == TYPE_DICTIONARY else {}
@@ -27016,9 +25822,6 @@ func _clear_run_guidance_for_start_screen() -> void:
 func _sync_talk_dock_coach_avoid_rect() -> void:
 	if talk_dock == null or talk_dock_avoid_sync_active:
 		return
-	# Ordinary room focus has no dialogue footprint to place. Keep the reserve
-	# cleared, but do not rebuild every scenario clearance rectangle until the
-	# dock is actually visible.
 	if not talk_dock.visible:
 		_apply_talk_dock_environment_reserve()
 		return
@@ -27043,9 +25846,6 @@ func _sync_talk_dock_coach_avoid_rect() -> void:
 		focus_x_hint = anchor_rect.get_center().x
 	elif coach_lesson_active:
 		anchor_rect = coach_overlay.active_anchor_rect()
-		# Multi-object instructions reserve every highlighted shelf/object target,
-		# not just the primary ring. Otherwise Pal can move to the nominally clear
-		# side while still covering the second action named in the same lesson.
 		var coach_snapshot: Dictionary = coach_overlay.current_snapshot()
 		for additional_rect_value in coach_snapshot.get("additional_anchor_rects", []):
 			var additional_rect := _rect_from_dict(additional_rect_value)
@@ -27082,11 +25882,6 @@ func _sync_talk_dock_coach_avoid_rect() -> void:
 		anchor_rect = game_surface_canvas.call("global_rect_for_design_rect", craps_seat_rects[craps_seat_index])
 		focus_x_hint = anchor_rect.get_center().x
 		focus_boundary_id = "craps_seat:%d" % craps_seat_index
-	# The player is free to open the map before Pal asks for travel. In that
-	# case the authored room/surface anchor is behind the modal and cannot keep
-	# selectable map nodes clear. Prefer any live map node currently covered by
-	# the dialogue so off-script exploration remains usable instead of becoming
-	# a soft lock.
 	if _world_map_overlay_is_visible() and world_map_overlay_controller != null:
 		var map_focus_id := selected_world_map_node_id.strip_edges()
 		if map_focus_id.is_empty():
@@ -27195,7 +25990,6 @@ func _coach_context_snapshot() -> Dictionary:
 	if current_game != null and run_state != null:
 		game_coach_state = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state())
 	elif run_state != null and run_state.is_tutorial_run() and _coach_visible_surface_screen() == SCREEN_ENVIRONMENT:
-		# Read retained game-owned receipts without entering or generating a game.
 		for game_id in environment.get("game_ids", []):
 			var receipt_game := _game_module_for_id(str(game_id))
 			if receipt_game != null:
@@ -27256,9 +26050,6 @@ func _tutorial_inventory_predicate(predicate_name: String) -> bool:
 
 
 func _coach_visible_surface_screen() -> String:
-	# RESULT is a presentation/status state layered over the room or active game,
-	# not a distinct surface with tutorial anchors. Match lessons against what the
-	# player can still see so post-action guidance is eligible on the same beat.
 	if current_screen == SCREEN_RESULT:
 		return SCREEN_GAME if current_game != null else SCREEN_ENVIRONMENT
 	return current_screen
@@ -27309,10 +26100,6 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 			if not rendered_rect.has_area():
 				rendered_rect = environment_canvas.global_rect_for_object(object_id)
 			if not rendered_rect.has_area():
-				# Meta Home can schedule its first coach frame in the same refresh
-				# that installs the custom object catalog. The sealed focus rect is
-				# already the final click geometry, so it is a safe anchor while the
-				# canvas object cache catches up.
 				rendered_rect = environment_canvas.global_rect_for_normalized_board_rect(
 					object_data.get("focus_rect", object_data.get("normalized_rect", {}))
 				)
@@ -27441,8 +26228,6 @@ func _apply_accessibility_settings() -> void:
 	if career_stats_screen != null:
 		career_stats_screen.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
 		career_stats_screen.set_small_screen_mode(small_screen_enabled)
-	# The Web start menu applies accessibility before staged run-UI loading begins.
-	# Do not force the stage-10 controller root through a null Script field here.
 	if WorldMapOverlayControllerScript != null:
 		_ensure_world_map_overlay_controller()
 		if world_map_overlay_controller != null:
@@ -27450,10 +26235,6 @@ func _apply_accessibility_settings() -> void:
 	var transform_active := (user_settings != null and user_settings.high_contrast) \
 			or not is_equal_approx(font_scale, 1.0) \
 			or not is_equal_approx(control_scale, 1.0)
-	# Widgets are authored at the default scale and palette. A fresh default Web
-	# profile therefore needs no recursive stylebox duplication during cold boot.
-	# If a transform was previously active, run once more to restore authored
-	# values when the player returns to defaults.
 	if transform_active or accessibility_tree_transform_active:
 		_apply_accessibility_to_node(self, font_scale, control_scale)
 	accessibility_tree_transform_active = transform_active
@@ -27662,7 +26443,6 @@ func _fit_confirmation_frame(dialog: ConfirmationDialog, frame: StyleBoxTexture)
 	var frame_width := maxf(contents.x, minimum_frame_height * aspect)
 	var side_extension := (frame_width - contents.x) / 2.0
 	var vertical_extension := (frame_width / aspect - minimum_frame_height) / 2.0
-	# Grow the artwork around the controls at the same scale on both axes.
 	frame.expand_margin_left = side_extension
 	frame.expand_margin_right = side_extension
 	frame.expand_margin_top = CONFIRMATION_FRAME_HEADER + vertical_extension
@@ -27845,8 +26625,6 @@ func _snapshot_copy_value(value: Variant) -> Variant:
 
 func _recorded_result_game(result: Dictionary) -> GameModule:
 	var game_id := str(result.get("game_id", result.get("source_id", "")))
-	# The authored Slot uses GameModule's empty story feedback defaults. A
-	# restored paid spin can use those defaults without opening the cabinet.
 	if game_id == "slot" and not game_module_cache.has(game_id) and library != null \
 			and str(library.game(game_id).get("module_path", "")) == "res://scripts/games/slot.gd":
 		return null

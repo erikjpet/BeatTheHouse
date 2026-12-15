@@ -1,9 +1,6 @@
 class_name SealedActionHost
 extends RefCounted
 
-# UI-side adapter that binds a trusted action authority and emits closed surface
-# intents; it cannot create settlement authority from presentation data.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const GameRitualRuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
@@ -28,9 +25,6 @@ func surface_intent(surface_action: String, index: int, confirm_requested: bool 
 
 func _sealed_action_host_table_binding(environment: Dictionary = {}) -> String:
 	var source = environment if not environment.is_empty() else (_foundation.run_state.current_environment if _foundation.run_state != null else {})
-	# A venue can contain several independently generated cabinets for one game.
-	# Their sealed receipts must not share an identity: otherwise cabinet 2 can
-	# collide with cabinet 1's already-consumed request key and fail as stale.
 	var state_key := _sealed_action_host_state_key()
 	return RunState.action_authority_table_binding(state_key, source)
 
@@ -58,13 +52,6 @@ func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconc
 	var validated: Dictionary = _foundation.ActionAuthorityScript.validate_persisted_ledger_cow(persisted_ledger, binding, expected_checkpoint)
 	if not validated.is_empty() or not create:
 		return validated
-	# A trusted live account/RNG change invalidates replay evidence, but it must not
-	# erase the table session the player can still see (for example, Blackjack side
-	# bets while a background wager changes available funds). Rebase only a fully
-	# valid, delivery-free ledger: old responses/journal are discarded, pending
-	# authority is never carried across a checkpoint, and request identity remains
-	# monotonic. Hostile save restoration strips mismatched ledgers before this live
-	# boundary, so this path reconciles only state already owned by the active run.
 	if reconcile_checkpoint:
 		var prior: Dictionary = _foundation.ActionAuthorityScript.validate_persisted_ledger_cow(persisted_ledger, binding)
 		if not prior.is_empty() and (prior.get("pending_delivery", {}) as Dictionary).is_empty():
@@ -79,9 +66,6 @@ func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconc
 func _sealed_action_host_store_ledger(candidate: RunState, ledger: Dictionary) -> void:
 	var environment := candidate.current_environment
 	var table: Dictionary = _foundation.current_game.call("_table_state", candidate, environment)
-	# Authority helpers are copy-on-write and cached response/journal values are
-	# immutable. Isolate the top-level ledger binding without recursively cloning
-	# the full replay window on every internal host stage.
 	table[_foundation.ActionAuthorityScript.LEDGER_KEY] = ledger.duplicate(false)
 	table.erase(_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	_foundation.current_game.call("_update_environment_table", environment, table)
@@ -114,12 +98,9 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	var canonical_run_fingerprint := ""
 	var compact_evidence: Dictionary = {}
 	if action_id.begins_with("crew_play:"):
-		# Crew's proposal already binds every play/account input. Using that same
-		# evidence at delivery keeps cold, unrelated rooms out of the click.
 		if not legacy_crew_context:
 			compact_evidence = _sealed_action_host_compact_evidence(candidate, action_id, stake, {})
 	elif _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
-		# Ordinary table deliveries retain the historical action-neutral context.
 		var evidence_method := _sealed_action_host_compact_evidence_method()
 		var evidence_value: Variant = _foundation.current_game.call(evidence_method, candidate, "", stake, {})
 		if typeof(evidence_value) == TYPE_DICTIONARY:
@@ -127,24 +108,14 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	if not compact_evidence.is_empty():
 		canonical_run_fingerprint = _sealed_action_host_evidence_fingerprint(compact_evidence, candidate)
 	else:
-		# Fingerprinting finishes synchronously. The seeded definitions are
-		# immutable, so borrowing them here produces the same receipt bytes.
 		var snapshot := candidate.to_save_snapshot(false)
-		# These are host presentation caches, not simulation authority. The UI can
-		# materialize their defaults between a sealed surface intent and synchronous
-		# settlement, and authority-ledger writes intentionally bump the room render
-		# revision. Binding either to a wager receipt makes a valid click fail closed
-		# even though game state, funds, and RNG are unchanged.
 		snapshot.erase("music_tempo_state")
 		snapshot.erase("music_choreography_state")
-		# Crew's per-run save authority is intentionally random and private. It is not
-		# Blackjack action authority, so exclude only that opaque id/capsule from the
-		# trusted-context fingerprint while retaining every public Crew state field.
+		# Keep per-run Crew authority private.
 		var crew_state: Dictionary = (snapshot.get("crew_state", {}) as Dictionary).duplicate(false) if typeof(snapshot.get("crew_state", {})) == TYPE_DICTIONARY else {}
 		crew_state.erase("a")
 		crew_state.erase("z")
 		snapshot["crew_state"] = crew_state
-		# Remove only host presentation/replay metadata from the canonical table.
 		var snapshot_environment: Dictionary = (snapshot.get("current_environment", {}) as Dictionary).duplicate(false)
 		snapshot_environment.erase("environment_runtime_revision")
 		var game_states: Dictionary = (snapshot_environment.get("game_states", {}) as Dictionary).duplicate(false)
@@ -190,10 +161,6 @@ func _sealed_action_host_detached() -> RunState:
 	var candidate = _foundation.run_state.detached_host_action_candidate(_sealed_action_host_state_key())
 	if candidate == null or not candidate.scenario_sequence_present() or candidate._scenario_semantic_ready():
 		return candidate
-	# A loaded save intentionally marks renderer-derived scenario authority for
-	# trusted reconstruction. Game actions can arrive before a full room redraw,
-	# so repair the detached transaction itself instead of letting its environment
-	# turn fail and strand a durable pending delivery.
 	var finalized = candidate.scenario_finalize_installed_environment(
 		_foundation.library,
 		JsonCoerceScript._copy_dict(candidate.current_environment.get("scenario_layout_context", {}))
@@ -206,9 +173,6 @@ func _sealed_action_host_can_commit_in_place(action_id: String = "") -> bool:
 			or not bool(_foundation.action_authority_contract.get("in_place_nonrejecting_commit", false)) \
 			or not _foundation.run_state.host_action_in_place_commit_safe():
 		return false
-	# A derived host may override the environment-turn publication seam to reject
-	# or audit commits. Preserve its detached rollback boundary; the production
-	# Foundation host is the only host whose no-scenario turn is non-rejecting.
 	var host_script: Script = _foundation.get_script()
 	if host_script == null or host_script.resource_path != "res://scripts/ui/foundation_main.gd":
 		return false
@@ -233,8 +197,7 @@ func _sealed_action_host_delivery_stake(command: Dictionary, session: Dictionary
 		var selected_stake := maxi(0, int(session.get("selected_stake", 0)))
 		if selected_stake > 0:
 			return selected_stake
-	# An undealt normalized session carries locked_stake=0. Fall back to the same
-	# capacity-clamped value shown by the UI, never the stale raw host selection.
+	# Before dealing, use the selected stake.
 	return maxi(0, int(_foundation._current_selected_stake()))
 
 
@@ -287,10 +250,6 @@ func _sealed_action_host_in_place_session_intent(surface_action: String, index: 
 		return _sealed_action_host_rejection("invalid_intent", "Session-only Blackjack input has no sealed handler.")
 	var ledger := _sealed_action_host_in_place_ledger()
 	if ledger.is_empty():
-		# First entry has no persisted authority session yet. Initializing the small
-		# deterministic ledger on the live table is non-economic and lets the first
-		# chip/card interaction avoid cloning the complete run. Any resolving command
-		# still restarts below on the isolated transaction path.
 		ledger = _sealed_action_host_ledger(_foundation.run_state, true)
 		if ledger.is_empty():
 			return _sealed_action_host_rejection("internal_fail_closed", "The live table session could not be initialized.")
@@ -307,9 +266,6 @@ func _sealed_action_host_in_place_session_intent(surface_action: String, index: 
 		return _sealed_action_host_rejection("invalid_intent", "Session-only Blackjack input returned an invalid command.")
 	var command := command_value as Dictionary
 	if bool(command.get("direct_resolve", false)) or bool(command.get("resolve", false)):
-		# Some hand controls are session-only until the selected card completes the
-		# round. Let those terminal variants restart on the isolated transaction
-		# path instead of either mutating live economics or rejecting a valid click.
 		return {"_sealed_action_host_requires_transaction": true}
 	if bool(command.get("handled", false)):
 		var next_session: Dictionary = command.get("ui_state", session) if typeof(command.get("ui_state", session)) == TYPE_DICTIONARY else session
@@ -322,9 +278,7 @@ func _sealed_action_host_in_place_session_intent(surface_action: String, index: 
 				var patch_value: Variant = _foundation.current_game.call(patch_method, next_session, _foundation.run_state, _foundation.run_state.current_environment)
 				if typeof(patch_value) == TYPE_DICTIONARY and not (patch_value as Dictionary).is_empty():
 					command["surface_state_patch"] = patch_value
-		# The authority ledger now owns a deep, durable copy of this session. The
-		# retained presentation state can share the command's nested values instead
-		# of recursively cloning the same cards or bet history again.
+		# The ledger owns a detached session.
 		command["surface_transient"] = true
 	return command
 
@@ -336,10 +290,6 @@ func _sealed_action_host_restored_candidate(snapshot: Dictionary, layout_context
 		if _foundation.current_game != null:
 			candidate.current_environment["active_game_id"] = _foundation.current_game.get_id()
 		return candidate
-	# Save snapshots deliberately omit renderer-derived scenario semantics and
-	# mark dynamic rooms for a trusted rebuild. Sealed game transactions operate
-	# on detached save snapshots, so rebuild that non-causal authority before an
-	# environment-turn boundary is allowed to run on the candidate.
 	var finalized := candidate.scenario_finalize_installed_environment(_foundation.library, layout_context)
 	if not bool(finalized.get("ok", false)):
 		return null
@@ -384,9 +334,6 @@ func _sealed_action_host_rollback_pending_candidate(candidate: RunState, ledger:
 	}
 
 
-# Restores the table snapshot that preceded a failed delivery without exposing
-# the authority protocol as a player choice. The original error still reaches
-# the normal result message; only the internal pending state is cleared here.
 func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
 	if not _sealed_action_host_automatic_pending_recovery_enabled() or _foundation.run_state == null:
 		return {"ok": true, "handled": false}
@@ -440,9 +387,6 @@ func _sealed_action_host_surface_intent(surface_action: String, index: int, conf
 func _sealed_action_host_surface_intent_impl(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
 	if not _foundation._current_game_uses_action_authority() or _foundation.run_state == null or surface_action.is_empty():
 		return _sealed_action_host_rejection("invalid_intent", "Blackjack action intent is unavailable.")
-	# A count-pulse mouse-over only stages the already sealed table session. It has
-	# no wager, RNG, environment-turn, or result authority, so cloning a late run's
-	# world/scenario graph here is both unnecessary and visibly expensive.
 	if _sealed_action_host_in_place_session_intent_allowed(surface_action):
 		var in_place_command := _sealed_action_host_in_place_session_intent(surface_action, index, confirm_requested, surface_time_msec)
 		if not bool(in_place_command.get("_sealed_action_host_requires_transaction", false)):
@@ -451,12 +395,6 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.")
 	var ledger := _sealed_action_host_ledger(candidate, true)
-	# First entry can materialize and normalize the Blackjack table while the
-	# authority ledger is being created. Persist that deterministic, non-economic
-	# table shape on the detached candidate before sealing a delivery. The ledger
-	# was fully validated above and store_ledger writes that exact COW value
-	# synchronously, so walking every retained response a second time here adds no
-	# authority at this boundary (the auto-intent path follows the same rule).
 	_sealed_action_host_store_ledger(candidate, ledger)
 	var pending: Dictionary = ledger.get("pending_delivery", {})
 	if not pending.is_empty():
@@ -504,23 +442,11 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 	var session: Dictionary = (ledger.get("session", {}) as Dictionary).duplicate(true)
 	var recovery_session := session.duplicate(true)
 	if surface_time_msec >= 0:
-		# Sealed sessions retain UI state between actions. Refresh the complete
-		# surface clock tuple together so games cannot observe a new raw timestamp
-		# alongside an older slowed/presentation timestamp.
 		session = _foundation._apply_game_surface_time_fields(session, surface_time_msec)
 	if _foundation.current_game.has_method("_has_dealt_hand") and not _foundation.current_game.call("_has_dealt_hand", session):
-		# The visible stake control already clamps a stale prior selection to the
-		# player's current capacity. Seal that same affordable value into the
-		# detached session; copying the raw host field here used to let Blackjack
-		# reject a valid all-in before the shared resolver could normalize it.
 		var selected_stake: int = int(_foundation._current_selected_stake())
 		if selected_stake > 0:
 			session["selected_stake"] = selected_stake
-	# Once a provider ledger is initialized, Blackjack deliberately ignores durable
-	# wager fields supplied only through caller UI state. Stage this host-owned,
-	# capacity-clamped session on the detached candidate first so the provider sees
-	# the exact trusted stake that will be presented and sealed. Nothing reaches the
-	# live run until the complete command below has succeeded and is published.
 	ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, session)
 	_sealed_action_host_store_ledger(candidate, ledger)
 	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, session, candidate, candidate.current_environment)
@@ -529,9 +455,6 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 		var next_session: Dictionary = command.get("ui_state", session) if typeof(command.get("ui_state", session)) == TYPE_DICTIONARY else session
 		ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, next_session)
 		if bool(command.get("direct_resolve", false)) or bool(command.get("resolve", false)):
-			# Persist the detached staged session before sealing so any canonical
-			# non-ledger defaults materialized by the table update are present in the
-			# trusted context. The COW ledger itself is already host-validated.
 			_sealed_action_host_store_ledger(candidate, ledger)
 			var action_id := str(command.get("action_id", ""))
 			var delivery_stake := _sealed_action_host_delivery_stake(command, next_session)
@@ -554,8 +477,6 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 			"delivery": command.get("_sealed_action_host_delivery", {}),
 		}
 		_sealed_action_host_prepare_direct_resolution(command, candidate)
-	# Publication staged an isolated copy in the ledger. Avoid another recursive
-	# copy when Foundation retains this command session for presentation.
 	command["surface_transient"] = true
 	return command
 
@@ -610,9 +531,6 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 		ledger = recovery.get("ledger", ledger)
 	var session: Dictionary = (ledger.get("session", {}) as Dictionary).duplicate(true)
 	var recovery_session := session.duplicate(true)
-	# Automatic actions are a new presentation boundary, not a continuation of
-	# the retained session's prior frame. Rebase raw and slowed clocks atomically;
-	# Slot uses the latter to schedule both base and Buffalo feature reels.
 	session = _foundation._apply_game_surface_time_fields(session, surface_time_msec)
 	var command = _foundation.current_game.surface_auto_action_command(session, candidate, candidate.current_environment, {})
 	if bool(command.get("handled", false)):
@@ -620,14 +538,6 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 		ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, next_session)
 		if bool(command.get("direct_resolve", false)) or bool(command.get("resolve", false)):
 			_sealed_action_host_store_ledger(candidate, ledger)
-			# The ledger was fully validated before staging and store_ledger writes
-			# that exact COW value synchronously. Revalidating its cached responses
-			# and journal here walked the complete replay window a second time on
-			# every Slot autoplay spin without crossing an external boundary.
-			# Automatic sit-out hands publish a normalized session stake of one even
-			# though the host still resolves the prepared command with its selected
-			# table stake. Seal the same value the synchronous resolver will receive;
-			# machine commands that author an explicit set_stake keep that override.
 			var delivery_stake := int(command.get("set_stake", _foundation._current_selected_stake()))
 			var auto_action_id := str(command.get("action_id", ""))
 			var issued: Dictionary = _foundation.ActionAuthorityScript.issue_delivery_cow(ledger, auto_action_id, _sealed_action_host_trusted_context(candidate, delivery_stake, auto_action_id), delivery_stake, recovery_session)
@@ -641,10 +551,6 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 	if not _sealed_action_host_publish(candidate):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not publish the auto action.")
 	if command.has("_sealed_action_host_delivery"):
-		# The automatic action is resolved synchronously by
-		# _apply_game_surface_automation_command. Carry the exact candidate that
-		# crossed the publish boundary just as the manual surface path does; cloning
-		# the whole run again adds no authority or isolation.
 		command["_sealed_action_host_prepared"] = {
 			"candidate": candidate,
 			"ledger": ledger,
@@ -660,10 +566,6 @@ func _sealed_action_host_prepare_direct_resolution(command: Dictionary, candidat
 		return
 	if not bool(_foundation.current_game.call(predicate, candidate, str(command.get("action_id", "")))):
 		return
-	# This exact published candidate already has a sealed action and wager. The
-	# generic selection route refreshes the table and recomputes its stake before
-	# handing it straight back to the same resolver. Keep the normal receipt and
-	# replay checks while using the existing direct-command handoff instead.
 	var delivery: Dictionary = command.get("_sealed_action_host_delivery", {})
 	command["direct_resolve"] = true
 	command["set_stake"] = int(delivery.get("stake", 0))
@@ -682,8 +584,6 @@ func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> in
 		var trusted_session: Dictionary = ledger.get("session", {}) if typeof(ledger.get("session", {})) == TYPE_DICTIONARY else {}
 		return maxi(0, int(_foundation.current_game.call(trusted_wager_method, action_id, stake, candidate, trusted_session)))
 	var snapshot := _sealed_action_host_transient_run_snapshot(candidate)
-	# The wager proposal is read-only and the canonical module binds this exact
-	# session into its input fingerprint; no mutable staging happens on this path.
 	var session: Dictionary = ledger.get("session", {}) if typeof(ledger.get("session", {})) == TYPE_DICTIONARY else {}
 	var wager_method := StringName(_foundation.action_authority_contract.get("wager_cost_proposal_method", &""))
 	if wager_method.is_empty() or not _foundation.current_game.has_method(wager_method):
@@ -707,10 +607,6 @@ func _sealed_action_host_replay_request(delivery_claim: Dictionary) -> Dictionar
 	var candidate := _sealed_action_host_detached()
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.", request_key)
-	# _sealed_action_host_detached restored through RunState.from_dict, whose
-	# save boundary already fully validated and isolated this ledger. Carry that
-	# exact local value through this synchronous transaction instead of re-reading
-	# and revalidating the growing history at every internal stage.
 	var candidate_states: Dictionary = candidate.current_environment.get("game_states", {}) if typeof(candidate.current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var state_key := _sealed_action_host_state_key()
 	var candidate_table: Dictionary = candidate_states.get(state_key, {}) if typeof(candidate_states.get(state_key, {})) == TYPE_DICTIONARY else {}
@@ -725,9 +621,6 @@ func _sealed_action_host_replay_request(delivery_claim: Dictionary) -> Dictionar
 
 func _sealed_action_host_prepare_delivery(action_id: String, stake: int, delivery_claim: Dictionary = {}) -> Dictionary:
 	var requested_key := str(delivery_claim.get("request_key", ""))
-	# Direct/retry callers do not carry the synchronous surface preflight that
-	# proves a production no-scenario boundary. Keep those paths detached for
-	# failure atomicity; the live surface path supplies its prepared candidate.
 	var candidate := _sealed_action_host_detached()
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not create a detached delivery.", requested_key)
@@ -750,8 +643,7 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 		if not bool(matched.get("ok", false)) and action_id.begins_with("crew_play:") \
 				and pending.get("action_id") == action_id and int(pending.get("stake", -1)) == stake \
 				and _sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, {}):
-			# Older saves issued Crew deliveries with the complete persistent
-			# snapshot. Keep those receipts bound to their original evidence.
+			# Accept the earlier Crew delivery format.
 			var legacy_context := _sealed_action_host_trusted_context(candidate, stake, action_id, true)
 			matched = _foundation.ActionAuthorityScript.delivery_matches(ledger, pending_key, action_id, legacy_context, stake)
 		if not bool(matched.get("ok", false)):
@@ -769,14 +661,8 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 		return _sealed_action_host_rejection(str(issued.get("error_code", "receipt_content_conflict")), "Blackjack delivery could not be issued.")
 	ledger = issued.get("ledger", ledger)
 	_sealed_action_host_store_ledger(candidate, ledger)
-	# Delivery identity is durable before any RNG, funding, or game proposal work.
 	if not _sealed_action_host_publish(candidate, action_id):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery could not be persisted.")
-	# Publishing the durable pending delivery transfers candidate collection roots
-	# into the live RunState. Reusing that candidate would let apply_result append
-	# story/profile/crew histories through those aliases before the still-fallible
-	# environment-turn boundary. Fork once more so every apply-time collection is
-	# transaction-owned until the final publish succeeds.
 	candidate = _sealed_action_host_detached()
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery could not isolate its transaction histories.")
@@ -819,9 +705,7 @@ func _sealed_action_host_present_cached_replay(result: Dictionary) -> bool:
 		_foundation.FoundationActionViewModelScript = load(str(_foundation.RUN_UI_SCRIPT_PATHS.get("FoundationActionViewModelScript", ""))) as Script
 	if _foundation.FoundationActionViewModelScript == null:
 		return false
-	# Cache hits may refresh presentation, but they are not a second action
-	# boundary and must never repeat tutorials, audio, absorption, autosave,
-	# interrupts, outcome scheduling, or any other one-shot consumer.
+	# Retries cannot settle twice.
 	_foundation.last_game_result = _foundation.FoundationActionViewModelScript.stored_game_result_snapshot(result)
 	if _foundation.game_surface_canvas != null and _foundation.current_screen == _foundation.SCREEN_GAME:
 		_foundation.game_surface_canvas.render_game_snapshot(_foundation._game_view_snapshot(true))
@@ -844,20 +728,11 @@ func _sealed_action_host_proposal_valid(proposal: Dictionary, proposal_input: Di
 		return false
 	if str(proposal.get("input_fingerprint", "")) != GameRitualRuntimeScript.canonical_fingerprint(proposal_input):
 		return false
-	# Validation erases only one top-level field. The proposal's nested result and
-	# snapshots remain immutable here, so cloning the entire saved run would add
-	# a second full-state allocation to every accepted action.
 	var output := proposal.duplicate(false)
 	var provided_output_fingerprint := str(output.get("output_fingerprint", ""))
 	output.erase("output_fingerprint")
 	if provided_output_fingerprint != GameRitualRuntimeScript.canonical_fingerprint(output):
 		return false
-	# The host replays the canonical module from the sealed serialized input. Both
-	# outputs are independently bound to their complete canonical content by the
-	# same SHA-256 contract, so comparing those verified bindings is equivalent to
-	# serializing both full proposals a second time and comparing the strings.
-	# This keeps the hostile-input boundary fail-closed while avoiding one large,
-	# short-lived allocation on every accepted action.
 	var resolve_method := StringName(_foundation.action_authority_contract.get("resolve_proposal_method", &""))
 	if resolve_method.is_empty() or not _foundation.current_game.has_method(resolve_method):
 		return false
@@ -900,23 +775,13 @@ func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_i
 	var proposal := {
 		"ok": bool(result.get("ok", false)),
 		"input_fingerprint": proposal_input_fingerprint,
-		# Trusted compact providers return a fresh, proposal-owned result. The host
-		# keeps that graph read-only through replay matching/fingerprinting and forks
-		# only its top level before adding receipt metadata. Legacy serialized
-		# providers retain the defensive deep copy at their hostile-data boundary.
+		# Compact providers transfer a fresh result.
 		"result": result if compact_evidence else result.duplicate(true),
-		# Compact providers retain the actual detached candidate in this private
-		# bundle. A serialized whole-run snapshot adds no validation after the host
-		# has independently replayed and matched exact evidence.
 		"run_snapshot": {} if compact_evidence else proposal_candidate.to_save_snapshot(),
 		"rng_snapshot": proposal_rng.snapshot(),
 	}
 	var compact_component_fingerprints: Dictionary = {}
 	if compact_evidence and fingerprint_output:
-		# Bind the authoritative output machine and RNG once, then seal their hashes
-		# together. Exact structural replay already compares the full result, and the
-		# apply/commit receipts bind that result separately; hashing the same dense
-		# presentation here a third time added no independent validation.
 		compact_component_fingerprints = {
 			"authority_fingerprint": _sealed_action_host_evidence_fingerprint(authority_evidence, proposal_candidate),
 			"rng_fingerprint": GameRitualRuntimeScript.canonical_fingerprint(proposal.get("rng_snapshot", {})),
@@ -930,9 +795,6 @@ func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_i
 	elif not compact_evidence:
 		proposal["output_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint(proposal)
 	else:
-		# The accepted execution owns the receipt fingerprint. A provider that opts
-		# into exact structural replay can leave the second digest empty after the
-		# host compares every replay output and authority-evidence field below.
 		proposal["output_fingerprint"] = ""
 	return {"proposal": proposal, "candidate": proposal_candidate, "authority_evidence": authority_evidence, "component_fingerprints": compact_component_fingerprints}
 
@@ -978,8 +840,6 @@ func _sealed_action_host_snapshot_ledger(snapshot: Dictionary) -> Dictionary:
 
 
 func _sealed_action_host_snapshot_with_ledger(snapshot: Dictionary, ledger: Dictionary) -> Dictionary:
-	# Copy only the four containers on the authority path. All other snapshot
-	# values remain immutable during proposal hashing/restoration.
 	var result := snapshot.duplicate(false)
 	var environment: Dictionary = (result.get("current_environment", {}) as Dictionary).duplicate(false) if typeof(result.get("current_environment", {})) == TYPE_DICTIONARY else {}
 	var game_states: Dictionary = (environment.get("game_states", {}) as Dictionary).duplicate(false) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
@@ -1002,9 +862,6 @@ func _sealed_action_host_compact_proposal_ledger(ledger: Dictionary) -> Dictiona
 
 
 func _sealed_action_host_expand_proposal_ledger(full_input: Dictionary, compact_input: Dictionary, compact_output: Dictionary) -> Dictionary:
-	# The module may rebind only the account/RNG checkpoint (Crew plays do this
-	# after their visible fee). It cannot change delivery/session identity or
-	# smuggle history through the compact proposal channel.
 	if compact_output.is_empty() \
 			or not (compact_output.get("request_cache", {}) as Dictionary).is_empty() \
 			or not (compact_output.get("request_order", []) as Array).is_empty() \
@@ -1019,9 +876,6 @@ func _sealed_action_host_expand_proposal_ledger(full_input: Dictionary, compact_
 		if typeof(output_value) != typeof(input_value):
 			return {}
 		if typeof(output_value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-			# Both ledgers are trusted in-memory products and structural proposal replay
-			# already matched the complete output. Exact recursive comparison preserves
-			# the closed boundary without serializing the card session twice more.
 			if not output_value.recursive_equal(input_value, 64):
 				return {}
 		elif output_value != input_value:
@@ -1033,8 +887,6 @@ func _sealed_action_host_expand_proposal_ledger(full_input: Dictionary, compact_
 
 func _sealed_action_host_public_run_snapshot(value: Variant) -> Dictionary:
 	var snapshot: Dictionary = (value as Dictionary).duplicate(false) if typeof(value) == TYPE_DICTIONARY else {}
-	# This projection erases top-level private authority only; nested public Crew
-	# state is immutable and can be shared by the temporary fingerprint view.
 	var crew_state: Dictionary = (snapshot.get("crew_state", {}) as Dictionary).duplicate(false) if typeof(snapshot.get("crew_state", {})) == TYPE_DICTIONARY else {}
 	crew_state.erase("a")
 	crew_state.erase("z")
@@ -1057,9 +909,6 @@ func _sealed_action_host_proposal_fingerprints(proposal: Dictionary, proposal_in
 		}
 	var content := proposal.duplicate(false)
 	content.erase("output_fingerprint")
-	# The full opaque proposal was already replayed and validated above. Receipts
-	# persist a public gameplay identity, so Crew's random private save authority
-	# must not make otherwise identical Blackjack transactions hash differently.
 	var public_input := proposal_input.duplicate(false)
 	public_input["run_snapshot"] = _sealed_action_host_public_run_snapshot(public_input.get("run_snapshot", {}))
 	content["input_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint(public_input)
@@ -1072,10 +921,6 @@ func _sealed_action_host_proposal_fingerprints(proposal: Dictionary, proposal_in
 
 
 func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictionary:
-	# A detached sealed action already owns rollback for result + environment
-	# turn. Re-cloning and republishing that entire graph inside this transaction
-	# duplicates the expensive scenario boundary on short live table controls.
-	# A rejected turn is discarded by the outer host before any live publication.
 	if candidate != _foundation.run_state:
 		return candidate.advance_environment_turns_with_external_rollback(1)
 	return candidate.advance_environment_turns(1)
@@ -1130,29 +975,17 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 				and _foundation.current_game.has_method(runtime_checkpoint_method) \
 				and _foundation.current_game.has_method(runtime_restore_method)
 		runtime_checkpoint = _foundation.current_game.call(runtime_checkpoint_method, candidate) if has_runtime_checkpoint else {}
-		# Compact providers execute the accepted proposal directly on the already
-		# isolated full candidate. Build the cheap replay candidate before that first
-		# mutation so both executions begin at the exact same machine boundary.
 		var shallow_machine_detach := bool(provider_contract.get("trusted_candidate_shallow_machine_detach", false))
 		var first_source: RunState = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if commits_in_place else candidate
-		# A detached transaction candidate is already private host-owned state. A
-		# provider may consume it as the accepted first execution when the replay
-		# clone is built before that mutation. This retains two independent full
-		# proposals while avoiding a third deep copy of the bound table.
+		# Only detached candidates can be mutated in place.
 		var direct_full_candidate = uses_compact_authority_evidence or first_proposal_owns_transaction
 		var structural_replay_match = uses_compact_authority_evidence \
 				and bool(provider_contract.get("trusted_candidate_structural_replay_match", false))
 		var lightweight_resolution_candidate := bool(provider_contract.get("lightweight_resolution_candidate", false))
 		var replay_source: RunState
 		if full_compact_replay:
-			# A compact proof can omit a read-only world while still covering broad
-			# run mutations. Such providers require an independent full run clone;
-			# the ordinary machine-only candidate aliases those broader collections.
 			replay_source = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		elif first_proposal_owns_transaction:
-			# Providers that only mutate their bound table do not need a second copy
-			# of the complete run graph. The machine remains deeply detached for the
-			# independent replay; unrelated collections are read-only aliases.
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), false) if lightweight_resolution_candidate else candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		else:
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if uses_compact_authority_evidence else candidate
@@ -1221,7 +1054,6 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 			if evidence.is_empty(): return _sealed_action_host_rejection("invalid_proposal", "Rourke authority evidence is unavailable.")
 			context["input_fingerprint"] = _sealed_action_host_evidence_fingerprint({"action_id": action_id, "stake": stake,
 				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session}, candidate)
-			# Clone before either proposal mutates its independent full run.
 			context["replay_source"] = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		1:
 			context["first_bundle"] = _sealed_action_host_candidate_proposal(resolve_method, action_id, stake, candidate,
@@ -1282,16 +1114,10 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.", request_key)
 	var commits_in_place = candidate == _foundation.run_state and _sealed_action_host_can_commit_in_place(action_id)
-	# prepare_delivery validated this ledger and either observed an already durable
-	# pending delivery or published the newly issued one. Keep a top-level local
-	# copy for the remaining copy-on-write stages.
 	var prepared_ledger_value: Variant = prepared.get("_sealed_ledger", {})
 	var ledger: Dictionary = (prepared_ledger_value as Dictionary).duplicate(false) if typeof(prepared_ledger_value) == TYPE_DICTIONARY else {}
 	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
 		return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery was not present on the canonical candidate.", request_key)
-	# Resolution proposals copy the session at their own mutation boundary. Keep
-	# the validated ledger value read-only here instead of cloning it once in the
-	# host and a second time in the provider.
 	var session: Dictionary = ledger.get("session", {}) if typeof(ledger.get("session", {})) == TYPE_DICTIONARY else {}
 	var provider_contract: Dictionary = _foundation.action_authority_contract
 	var wager_method := StringName(provider_contract.get("wager_cost_proposal_method", &""))
@@ -1309,9 +1135,6 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 			and _foundation.current_game.has_method(full_replay_predicate) \
 			and bool(_foundation.current_game.call(full_replay_predicate, candidate, action_id))
 	if full_compact_replay:
-		# A prepared surface handoff published its candidate into the live roots.
-		# Direct prepare_delivery already returned a detached candidate after the
-		# pending delivery was published, so only surface handoffs need this fork.
 		if not prepared_claim.is_empty():
 			candidate = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		commits_in_place = false
@@ -1327,9 +1150,6 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 			"cost": maxi(0, int(_foundation.current_game.call(candidate_wager_method, action_id, stake, candidate, session))),
 		}
 	else:
-		# Trusted candidate providers above read the already isolated RunState and
-		# never consume a serialized wager input. Materialize this snapshot only for
-		# legacy proposal providers that actually bind it into their fingerprint.
 		var wager_snapshot := _sealed_action_host_transient_run_snapshot(candidate)
 		var wager_input_fingerprint := GameRitualRuntimeScript.canonical_fingerprint({
 			"action_id": action_id,
@@ -1352,9 +1172,6 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	var funding := candidate.fund_grand_casino_wager(_foundation.current_game.get_id(), wager_cost, candidate.current_environment)
 	if not bool(funding.get("ok", false)):
 		return _sealed_action_host_rejection("insufficient_funds", str(funding.get("message", "You do not have enough cash or chips for that wager.")), request_key)
-	# Detached proposal restores still reconcile their serialized account/RNG.
-	# Refresh only the detached checkpoint after funding; the live pending
-	# delivery remains bound to its original canonical context until commit.
 	var funded_ledger := ledger.duplicate(false)
 	if funded_ledger.is_empty():
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack authority disappeared during wager funding.", request_key)
@@ -1368,17 +1185,10 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 		"rng_snapshot": rng.snapshot(),
 		"ui_state": session,
 	}
-	# Historical responses are irrelevant to deterministic game resolution. Send
-	# the canonical module an internally consistent empty-history ledger, replay
-	# and validate that compact proposal in full, then restore the exact
-	# host-validated history before receipt hashing, apply, and publication.
+	# Exclude historical responses from resolution.
 	var compact_input_ledger := _sealed_action_host_compact_proposal_ledger(funded_ledger)
 	var compact_proposal_input := proposal_input.duplicate(false)
 	if uses_compact_authority_evidence:
-		# The detached candidate remains the source of truth; compact evidence below
-		# binds its exact Slot/account inputs without embedding unrelated run history.
-		# An in-place transaction keeps the durable live retry history intact while
-		# both narrow proposal candidates receive their own compact ledger below.
 		if not commits_in_place:
 			_sealed_action_host_store_ledger(candidate, compact_input_ledger)
 	else:
@@ -1429,8 +1239,6 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	var expanded_ledger := _sealed_action_host_expand_proposal_ledger(funded_ledger, compact_input_ledger, compact_output_ledger)
 	if expanded_ledger.is_empty():
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack proposal changed sealed authority history or delivery state.", request_key)
-	# Both replacements below are top-level. The compact proposal has already
-	# passed exact replay validation, and its nested values remain read-only.
 	var proposal := compact_proposal.duplicate(false)
 	if not uses_compact_authority_evidence:
 		proposal["run_snapshot"] = _sealed_action_host_snapshot_with_ledger(
@@ -1438,9 +1246,6 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 			expanded_ledger
 		)
 	var proposal_fingerprints := _sealed_action_host_proposal_fingerprints(proposal, proposal_input, compact_authority_evidence, compact_component_fingerprints)
-	# Proposal fingerprints are sealed above and the local proposal is never read
-	# again. Isolate the result's top-level host metadata without cloning nested
-	# game presentation/delta payloads that apply_result already owns defensively.
 	var result: Dictionary = (proposal.get("result", {}) as Dictionary).duplicate(false)
 	if not bool(proposal.get("ok", false)) or not bool(result.get("ok", false)):
 		result["ok"] = false
@@ -1453,16 +1258,10 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack result identity did not match the sealed delivery.", request_key)
 	var proposed_candidate := trusted_proposed_candidate
 	if commits_in_place and trusted_proposed_candidate != null:
-		# Both detached executions matched before this first live gameplay mutation.
-		# Transfer the accepted machine as one owned value; the pending delivery was
-		# already durable and all account/result consequences remain host-owned below.
-		# Compact proof already projected this same, still-private table.
+		# Compare both executions before publishing.
 		var accepted_table := trusted_output_table
 		if not uses_compact_authority_evidence:
 			accepted_table = _foundation.current_game.call("_table_state_preview", trusted_proposed_candidate, trusted_proposed_candidate.current_environment)
-		# trusted_proposed_candidate is the isolated first execution and is never
-		# read again after this transfer. Its table can move into the live run without
-		# recursively cloning the reel, animation, and feature payload a fourth time.
 		accepted_table[_foundation.ActionAuthorityScript.LEDGER_KEY] = expanded_ledger.duplicate(false)
 		_foundation.current_game.call("_update_environment_table", _foundation.run_state.current_environment, accepted_table)
 		proposed_candidate = _foundation.run_state
@@ -1503,9 +1302,7 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 		str(proposal_fingerprints.get("run_fingerprint", "")),
 		str(proposal_fingerprints.get("rng_fingerprint", ""))
 	)
-	# receipt_for has just fingerprinted the same result content and excludes both
-	# host receipt fields by contract. Reuse that verified binding instead of
-	# serializing the result a second time before apply.
+	# Reuse the verified result fingerprint.
 	result[_foundation.ActionAuthorityScript.HOST_CONTENT_FINGERPRINT_KEY] = str(receipt.get("result_fingerprint", ""))
 	result[_foundation.ActionAuthorityScript.HOST_APPLY_RECEIPT_KEY] = receipt.duplicate(true)
 	var environment_id := str(proposed_candidate.current_environment.get("id", ""))
@@ -1519,15 +1316,11 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 		var applied_table: Dictionary = _foundation.current_game.call("_table_state_preview", proposed_candidate, proposed_candidate.current_environment)
 		if applied_table.has(_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY):
 			return _sealed_action_host_rejection("apply_receipt_rejected", "Blackjack result apply did not consume its exact pending receipt.", request_key)
-	# Main's environment turn is itself a snapshot transaction. Reconcile the
-	# detached ledger to the post-apply account/RNG before entering that boundary.
 	if proposed_ledger.is_empty():
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack authority disappeared after result apply.", request_key)
 	proposed_ledger["checkpoint_fingerprint"] = proposed_candidate.action_authority_checkpoint_fingerprint()
 	_sealed_action_host_store_ledger(proposed_candidate, proposed_ledger)
 	if not bool(result.get("defer_bankroll_zero_failure", false)) and not skip_environment_turn:
-		# Route through the Foundation compatibility seam so retained subclasses can
-		# still reject or audit the environment-turn publish boundary.
 		var turn_result := _foundation.call("_sealed_action_host_advance_environment_turn", proposed_candidate) as Dictionary
 		if not bool(turn_result.get("ok", false)):
 			return _sealed_action_host_rejection(str(turn_result.get("error_code", "environment_turn_failed")), "Blackjack transaction could not cross the environment boundary.", request_key)
@@ -1590,8 +1383,6 @@ func _sealed_action_host_normalize_result_authority(result: Dictionary, provider
 		result.erase(proposal_requires_apply_key)
 	var authoritative_result_marker := str(provider_contract.get("authoritative_result_marker", ""))
 	if not authoritative_result_marker.is_empty():
-		# The host owns capability minting even when a canonical provider authored
-		# the proposal. Strip every inbound claim before observing host policy.
 		result.erase(authoritative_result_marker)
 		if requires_apply:
 			result[authoritative_result_marker] = true
@@ -1599,16 +1390,10 @@ func _sealed_action_host_normalize_result_authority(result: Dictionary, provider
 
 
 func _sealed_action_host_normalize_environment_turn(result: Dictionary, action_id: String, session: Dictionary = {}) -> bool:
-	# A proposal may describe an internal preference, but it cannot grant itself
-	# authority over the host's environment clock. Erase the inbound marker and
-	# derive the exception only from this host-owned, exact game/action allowlist.
 	result.erase(_foundation.ActionAuthorityScript.SKIP_ENVIRONMENT_TURN_KEY)
 	if _foundation.current_game == null:
 		return false
 	var game_id = _foundation.current_game.get_id()
-	# The original paid Deal still advances one turn. Funding a split/double is
-	# internal to that same hand, as those surface decisions were before funding
-	# moved here. Require both the authenticated prior session and accepted result.
 	if game_id == "blackjack" and action_id == "blackjack_place_bet" \
 		and bool(session.get("incremental_hand_wager", false)) \
 		and int(session.get("wager_debited", 0)) > 0 \
