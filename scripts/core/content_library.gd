@@ -1202,19 +1202,6 @@ func music_track(track_id: String) -> Dictionary:
 	return _lookup("music_tracks", music_tracks, track_id)
 
 
-func music_delivery_index(track_id: String) -> Dictionary:
-	var track := music_track(track_id)
-	if track.is_empty():
-		return {"track_id": track_id, "valid": false, "entries": [], "errors": ["unknown music track %s" % track_id]}
-	var delivery := track.get("delivery", {}) as Dictionary if typeof(track.get("delivery", {})) == TYPE_DICTIONARY else {}
-	return MusicDeliveryIndexScript.scan_track_folder(
-		track_id,
-		str(delivery.get("environment", "")).strip_edges(),
-		MUSIC_ASSET_ROOT,
-		delivery.get("classification_aliases", {}) as Dictionary if typeof(delivery.get("classification_aliases", {})) == TYPE_DICTIONARY else {}
-	)
-
-
 static func synchronized_wav_mismatches(reference: Dictionary, candidate: Dictionary) -> Array[String]:
 	var mismatches: Array[String] = []
 	for property_name in ["sample_rate", "channels", "bits_per_sample", "frames"]:

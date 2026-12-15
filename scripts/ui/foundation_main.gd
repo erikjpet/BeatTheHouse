@@ -3620,9 +3620,7 @@ func _patch_environment_game_runtime_presentation(game: GameModule, state_key: S
 			break
 	environment_canvas.apply_interactable_object_state_patch(object_id, object_state)
 	if structured_hud != null:
-		var deltas: Dictionary = last_environment_runtime_result.get("deltas", {}) if typeof(last_environment_runtime_result.get("deltas", {})) == TYPE_DICTIONARY else {}
-		var bankroll_delta := int(last_environment_runtime_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))
-		structured_hud.render_bankroll(_presented_bankroll(), bankroll_delta)
+		structured_hud.render_bankroll(_presented_bankroll())
 		structured_hud.render_clock(FoundationHudViewModelScript.clock_model(run_state))
 	_refresh_character_offer_visibility()
 
@@ -14013,7 +14011,7 @@ func _apply_deferred_embedded_structured_hud_after_frame(generation: int, expect
 	if structured_hud != null:
 		structured_hud.set_reduce_motion(_reduce_motion_enabled())
 		structured_hud.set_compact_mode(_compact_run_hud_enabled())
-		structured_hud.render_bankroll(int(hud_model.get("bankroll", 0)), int(hud_model.get("bankroll_delta", 0)))
+		structured_hud.render_bankroll(int(hud_model.get("bankroll", 0)))
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	if not debug_timing.is_empty():
 		debug_timing["refresh_deferred_hud_bankroll"] = Time.get_ticks_usec() - started_usec

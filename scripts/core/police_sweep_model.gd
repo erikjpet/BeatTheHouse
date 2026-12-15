@@ -342,21 +342,6 @@ static func encounter_public_state(state_value: Variant) -> Dictionary:
 	}
 
 
-static func aftermath_proposal(state_value: Variant, outcome: String, cost_kind: String, cost_amount: int) -> Dictionary:
-	var state := normalize_encounter_proposal(state_value)
-	var clean_outcome := outcome.strip_edges().to_lower()
-	var clean_cost := cost_kind.strip_edges().to_lower()
-	if state.is_empty() or not _cost_matches_rung(state.get("costed_rungs", []), clean_outcome, clean_cost, cost_amount): return {}
-	var cargo: Dictionary = state.get("cargo_context", {})
-	return {
-		"phase": "aftermath_proposal",
-		"outcome": clean_outcome, "cost_kind": clean_cost, "cost_amount": cost_amount, "run_continues": true,
-		"cargo_consequence": "host_may_confiscate_delivery" if clean_cost == "contraband" and bool(cargo.get("active", false)) else "none",
-		"officer_presence": "departing", "wake_expected": true,
-		"authoritative": false, "can_mutate": false, "authority_gap": ENCOUNTER_AUTHORITY_GAP,
-	}
-
-
 func record_encounter_resolution(host_capability: Variant, claim: Dictionary, outcome: String, cost_kind: String, cost_amount: int) -> Dictionary:
 	var rungs := encounter_costed_rungs(_dictionary(config.get("encounter", {})))
 	var validation_kind := "cash" if cost_kind == "street_debt" else cost_kind

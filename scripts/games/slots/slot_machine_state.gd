@@ -214,14 +214,6 @@ static func canonical_geometry(definition: Dictionary, family_id: String, format
 	return {"reel_count": 3, "row_count": 1, "pay_model": "single_line"}
 
 
-static func behavior_combo_count(definition: Dictionary) -> int:
-	return JsonCoerceScript._dictionary_array(definition.get("slot_formats", [])).size() * JsonCoerceScript._dictionary_array(definition.get("slot_types", [])).size() * JsonCoerceScript._dictionary_array(definition.get("slot_math_variants", [])).size() * JsonCoerceScript._dictionary_array(definition.get("slot_bonus_variants", [])).size()
-
-
-static func visual_machine_count(definition: Dictionary) -> int:
-	return behavior_combo_count(definition) * JsonCoerceScript._dictionary_array(definition.get("slot_cabinet_variants", [])).size()
-
-
 static func _normalize_bet_ladder(value: Variant) -> Dictionary:
 	var ladder: Dictionary = JsonCoerceScript._copy_dict(value)
 	var selected_id := str(ladder.get("selected_id", "bet_2"))

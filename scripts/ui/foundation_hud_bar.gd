@@ -159,10 +159,10 @@ func render(model: Dictionary) -> void:
 	_refresh_open_details()
 
 
-func render_money(bankroll: int, chips: int, show_chips: bool, bankroll_delta: int = 0) -> void:
+func render_money(bankroll: int, chips: int, show_chips: bool) -> void:
 	if wallet_value == null:
 		return
-	render_bankroll(bankroll, bankroll_delta)
+	render_bankroll(bankroll)
 	if chips_chip.visible != show_chips:
 		chips_chip.visible = show_chips
 	var chips_text := "%d" % chips
@@ -172,7 +172,7 @@ func render_money(bankroll: int, chips: int, show_chips: bool, bankroll_delta: i
 	_refresh_open_details()
 
 
-func render_bankroll(bankroll: int, _bankroll_delta: int = 0) -> void:
+func render_bankroll(bankroll: int) -> void:
 	if wallet_value == null:
 		return
 	var wallet_text := "$%d" % bankroll

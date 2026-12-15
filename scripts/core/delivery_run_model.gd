@@ -651,13 +651,6 @@ static func confiscate(state_value: Variant, reason: String = "swept") -> Dictio
 	return _resolve(state, "failed", reason.strip_edges() if not reason.strip_edges().is_empty() else "swept", false)
 
 
-static func abandon(state_value: Variant, reason: String = "abandoned") -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty() or str(state.get("status", "")) != "active":
-		return state
-	return _resolve(state, "failed", reason.strip_edges() if not reason.strip_edges().is_empty() else "abandoned", false)
-
-
 static func _resolve(state_value: Dictionary, outcome: String, reason: String, clean: bool) -> Dictionary:
 	var state := state_value.duplicate(true)
 	state["status"] = "resolved"
