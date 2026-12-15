@@ -106,6 +106,7 @@ var silhouette_camera := Camera3D.new()
 var silhouette := TextureRect.new()
 var silhouette_material := StandardMaterial3D.new()
 var silhouette_parts := {}
+var silhouette_venue := ""
 var camera := Camera3D.new()
 var key_light := DirectionalLight3D.new()
 var night_mix := -1.0
@@ -157,6 +158,8 @@ var inspecting_venue := false
 var callout_height := 180.0
 const ROOF_PIN_OFFSET := 38.0
 const MASK_SIZE_STEP := Vector2(32, 32)
+# Both the core terrain and its apron are opaque above this plane.
+const GROUND_DEPTH_FLOOR := -1.0
 var stops: Array = []
 var reveal_angle := Vector2(INF,INF)
 var browse_center := Vector3.ZERO
@@ -197,6 +200,7 @@ func _ready() -> void:
 	# The mask needs only the selected meshes. Its camera can avoid traversing
 	# the lit city a second time, and its shader only writes opaque coverage.
 	silhouette_view.world_3d = World3D.new()
+	silhouette_view.size = Vector2i(2, 2)
 	silhouette_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	silhouette_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	silhouette_view.transparent_bg = true
@@ -222,6 +226,7 @@ func _ready() -> void:
 	city_view.add_child(street)
 	city_view.add_child(rider)
 	rider.hide()
+	RenderingServer.frame_pre_draw.connect(_update_silhouette_poses)
 	resized.connect(_on_city_resize)
 	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		var paint := StandardMaterial3D.new()
@@ -288,8 +293,6 @@ func _process(delta: float) -> void:
 			_advance_camera(delta)
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
-		if silhouette.visible:
-			_update_silhouette_poses()
 		queue_redraw()
 
 
@@ -816,7 +819,7 @@ func _update_camera() -> void:
 	# Keep the render projection valid before its browse camera has been framed.
 	rendered_span = maxf(1.0, rendered_span)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
-	camera.far = maxf(2500.0,distance*2.0+300.0)
+	var original_far := maxf(2500.0, distance * 2.0 + 300.0)
 	# Anchor the orthographic sample lattice to the city. Keep the logical camera
 	# continuous so slow drags accumulate and rotation/zoom never discard input.
 	var pixel := rendered_span / maxf(1.0,city_view.size.y)
@@ -825,6 +828,10 @@ func _update_camera() -> void:
 	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
 	camera.transform = Transform3D(axes, rendered + axes.z * distance)
 	camera.size = rendered_span
+	var far := _visible_depth_limit(rendered, axes, distance, rendered_span, original_far)
+	if camera.far != far:
+		camera.far = far
+	street.occluded.set_shader_parameter("route_depth_bias", 0.000012 * (original_far - camera.near) / (far - camera.near))
 	selection_rect_dirty = true
 	_sync_silhouette()
 	if trip_elapsed < 0 and not last_selection.is_empty():
@@ -837,12 +844,30 @@ func _update_camera() -> void:
 		layout_changed.emit()
 	queue_redraw()
 
+func _visible_depth_limit(view_center: Vector3, axes: Basis, distance: float,
+		view_span: float, original_far: float) -> float:
+	var floor_center := _ground_at(view_center - Vector3.UP * GROUND_DEPTH_FLOOR, axes)
+	var half_footprint := _footprint_per_unit(axes) * view_span
+	var footprint := Rect2(Vector2(floor_center.x, floor_center.z) - half_footprint, half_footprint * 2.0)
+	if not _survey_rect(true).encloses(footprint):
+		return original_far
+	# Every view ray now meets opaque land or water. The ray at the top edge
+	# travels furthest before reaching it, so anything beyond this plane is
+	# already hidden by the survey, including at the most tilted angle.
+	var top := view_center.y + absf(axes.y.y) * view_span * 0.5
+	return minf(original_far, distance + (top - GROUND_DEPTH_FLOOR) / axes.z.y)
+
+
 func _sync_silhouette() -> void:
 	if trip_elapsed >= 0 or not has_venue_callout():
 		buildings.set_cutaway_rect(Rect2())
 		silhouette.hide()
 		return
-	_sync_silhouette_parts()
+	var venue: String = survey.venue(last_selection)
+	var new_venue := venue != silhouette_venue
+	if new_venue:
+		silhouette_venue = venue
+		_sync_silhouette_parts()
 	var view := Vector2(city_view.size)
 	var projected := _selected_building_rect().grow(4.0)
 	var start := projected.position.floor().clamp(Vector2.ZERO, view)
@@ -855,7 +880,8 @@ func _sync_silhouette() -> void:
 	# Retain the largest allocation while browsing so orbiting and zooming do
 	# not rebuild the framebuffer. Its camera still maps pixels at 1:1.
 	var needed := (covered / MASK_SIZE_STEP).ceil() * MASK_SIZE_STEP
-	var mask_size := needed.max(Vector2(silhouette_view.size)).min(view)
+	var reserved := Vector2.ZERO if new_venue else Vector2(silhouette_view.size)
+	var mask_size := needed.max(reserved).min(view)
 	var region := Rect2(start.min(view - mask_size), mask_size)
 	var offset := region.get_center() - view * 0.5
 	var units_per_pixel := camera.size / view.y
@@ -892,8 +918,13 @@ func _sync_silhouette_parts() -> void:
 
 
 func _update_silhouette_poses() -> void:
+	if not silhouette.is_visible_in_tree():
+		return
 	for part: MeshInstance3D in silhouette_parts:
 		var projection: MeshInstance3D = silhouette_parts[part]
+		var shown := part.is_visible_in_tree()
+		if projection.visible != shown:
+			projection.visible = shown
 		if projection.transform != part.global_transform:
 			projection.transform = part.global_transform
 

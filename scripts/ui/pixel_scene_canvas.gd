@@ -305,6 +305,7 @@ var reduce_motion := false
 var small_screen_mode := false
 var scene_idle_animation_redraw_accumulator := 0.0
 var opaque_cover_active := false
+var city_map_backing_only := false
 var scene_idle_animation_redraw_count := 0
 var last_touch_press_msec: int = -100000
 var last_touch_press_position: Vector2 = Vector2(-100000.0, -100000.0)
@@ -4033,10 +4034,11 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
-func set_opaque_cover_active(value: bool) -> void:
-	if value == opaque_cover_active:
+func set_room_paint_cover(opaque: bool, city_map_open: bool) -> void:
+	if opaque == opaque_cover_active and city_map_open == city_map_backing_only:
 		return
-	opaque_cover_active = value
+	opaque_cover_active = opaque
+	city_map_backing_only = city_map_open
 	queue_redraw()
 
 
@@ -4096,6 +4098,10 @@ func _draw() -> void:
 				_draw_grand_casino_cage()
 			_:
 				_draw_corner_store()
+	# The city map covers the room stage. Keep the room backdrop in its dim
+	# margins, without rebuilding fixtures, actors and labels underneath.
+	if city_map_backing_only and not developer_placement_mode and not developer_slot_placement_mode:
+		return
 	# These closed, authored fixture faces are part of the room art. The exact
 	# same routine is replayed after live behind-counter bodies, so occlusion
 	# cannot recolor or approximate the original counter.

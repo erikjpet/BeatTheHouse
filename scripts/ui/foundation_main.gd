@@ -10765,8 +10765,7 @@ func _sync_travel_run_screen_cover() -> void:
 	if covered == _travel_run_screen_covered:
 		return
 	_travel_run_screen_covered = covered
-	if is_instance_valid(environment_canvas):
-		environment_canvas.set_opaque_cover_active(covered)
+	_sync_room_paint_cover()
 	if covered:
 		# The full-screen cinematic is opaque. Let the renderer cull the covered
 		# room while its canvases keep processing and scheduling their redraws.
@@ -10776,6 +10775,13 @@ func _sync_travel_run_screen_cover() -> void:
 		run_screen.modulate = transparent
 	else:
 		run_screen.modulate = _travel_run_screen_modulate
+
+
+func _sync_room_paint_cover() -> void:
+	if not is_instance_valid(environment_canvas):
+		return
+	var city_map_open := _world_map_overlay_is_visible() and run_state != null and run_state.has_world_map()
+	environment_canvas.set_room_paint_cover(_travel_run_screen_covered, city_map_open)
 
 
 func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false) -> bool:
@@ -12844,6 +12850,7 @@ func _build_world_map_overlay() -> void:
 	world_map_overlay.visible = false
 	world_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	world_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_map_overlay.visibility_changed.connect(_sync_room_paint_cover)
 	add_child(world_map_overlay)
 
 	var dim := ColorRect.new()
