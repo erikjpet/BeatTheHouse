@@ -1,6 +1,7 @@
 extends SceneTree
 
 const BlackjackPolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_blackjack_policy.gd")
+const RouteProgression := preload("res://tests/ending_solvers/ending_solver/route_progression.gd")
 const OpeningPolicy := preload("res://tests/ending_solvers/rourke_solver/rourke_opening_policy.gd")
 
 
@@ -24,6 +25,14 @@ func _initialize() -> void:
 		push_error("Borrowed chips should not increase the Gold recovery stake.")
 		quit(1)
 		return
+	if not _check_gold_switches_at_drawdown():
+		push_error("The default Gold route must keep the reserve policy through a Gold-tier drawdown.")
+		quit(1)
+		return
+	if not _check_panorama_exit():
+		push_error("The opening must look across a panoramic room for its exit.")
+		quit(1)
+		return
 	if not _check_river_queen_lock():
 		push_error("The solver must finish the quoted River Queen action lock and reconsider travel.")
 		quit(1)
@@ -33,6 +42,33 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit(0)
+
+
+func _check_gold_switches_at_drawdown() -> bool:
+	var progression := RouteProgression.new()
+	progression.configure("gold_card", "target_stakes")
+	var progress := {"tier": "gold", "segment_net": -27, "consecutive_losses": 2,
+		"net_remaining": 57, "hands_remaining": 0}
+	var view := {"game": {"game_id": "blackjack", "phase": "betting"}, "gold_progress": progress}
+	progression.decide_gold(view, "")
+	if not progression.gold_recovery_active:
+		return false
+	progress["consecutive_losses"] = 0
+	progression.decide_gold(view, "")
+	if not progression.gold_recovery_active:
+		return false
+	progress["segment_net"] = 0
+	progression.decide_gold(view, "")
+	return not progression.gold_recovery_active
+
+
+func _check_panorama_exit() -> bool:
+	var opening := OpeningPolicy.new()
+	var view := {"clickable": {"room_pan": {"value": 0.0}, "canvas_objects": []}}
+	if opening.room_object(view, "travel:leave", ["Open Map"], ["Open Map"]) != "pan_room right":
+		return false
+	view["clickable"]["canvas_objects"] = [{"semantic_id": "travel:leave", "enabled": true, "rendered": true}]
+	return opening.room_object(view, "travel:leave", ["Open Map"], ["Open Map"]) == "click_object travel:leave"
 
 
 func _check_river_queen_lock() -> bool:

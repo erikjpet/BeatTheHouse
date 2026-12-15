@@ -127,7 +127,7 @@ func _modal(view: Dictionary, cash: int) -> String:
 	var finance := funding_choice(view, cash, maxi(CASH_BUFFER, funding_target))
 	if not finance.is_empty():
 		return finance
-	var ids := ["accept_invite", "ignore", "leave_it", "walk_away", "decline", "continue"]
+	var ids := ["slip_out", "accept_invite", "ignore", "leave_it", "walk_away", "decline", "continue"]
 	if bool(talk.get("visible", false)):
 		if cash < 25 or chips_prepared:
 			ids = ["leave_counter", "back_main"] + ids
@@ -369,6 +369,17 @@ func room_object(view: Dictionary, id: String, labels: Array, overflow_labels: A
 	if not _rendered_object(view, id).is_empty():
 		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
 		return "click_object " + id + (" double" if selected == id and matching.is_empty() else "")
+	if id == "travel:leave":
+		var room_pan: Dictionary = view.get("clickable", {}).get("room_pan", {})
+		if room_pan.has("value"):
+			var tried_pan: Dictionary = refocus_attempts.get(refocus_key, {})
+			var position := float(room_pan["value"])
+			for edge in ["right", "left", "center"]:
+				if edge in tried_pan or (edge == "right" and position > 0.9) or (edge == "left" and position < 0.1):
+					continue
+				tried_pan[edge] = true
+				refocus_attempts[refocus_key] = tried_pan
+				return "pan_room " + edge
 	if overflow_labels.is_empty():
 		return ""
 	for surface in view.get("clickable", {}).get("scroll_surfaces", []):

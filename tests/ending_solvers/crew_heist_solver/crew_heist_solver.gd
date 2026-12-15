@@ -9,6 +9,7 @@ const COOLING_RESPONSES := {
 	"rival_counter": "tip_off",
 	"whale_sighting": "fade",
 	"dave_bus_warning": "acknowledge",
+	"heat_at_exit": "slip_out",
 	"machine_jam": "wait",
 	"the_collector": "promise",
 }
@@ -17,6 +18,7 @@ const LIVE_STAKE := 8
 const MAX_AUDIT_DAYS := 7
 const CAMERA_WINDOW_REWARD := 30
 const CAMERA_WINDOW_STANDING := 6
+const CAMERA_HOLD_ATTEMPT_LIMIT := 3
 const CAMERA_WINDOWS_FOR_PLANNING := 5
 const MAX_CAMERA_WINDOWS := 12
 const ASSOCIATE_STANDING := 30
@@ -31,8 +33,10 @@ const RECRUITMENT_RESPONSES := {
 const CAMERA_TRAVEL_RESERVE := 25
 const CAMERA_TRAVEL_CUSHION := 10
 const CAMERA_DETOUR_REMAINING_CASH := 20
+const CAMERA_DETOUR_MAX_VISITS := 2
 const CAMERA_MARKER_DRAW := 50
 const FIRST_CAMERA_RESERVE := 100
+const FUNDING_STOPS := ["motel", "back_alley", "home", "grand_casino"]
 const RECRUITMENT_STOPS := ["back_alley", "bar", "gas_station_casino", "kitty_cat_lounge", "motel", "corner_store", "beach"]
 
 enum Stage { AUDIT, ACCESS, CAMERA_WINDOW, PLAN, SCHEDULE, CART, LIVE, GETAWAY }
@@ -59,6 +63,14 @@ var camera_departure_fare := 0
 var reserve_checked_window := -1
 var expected_cash_after_draw := -1
 var last_hold_cash := -1
+var camera_hold_attempts := 0
+var camera_hold_popup_attempted := false
+var camera_abandoning := false
+var camera_abandon_popup_attempted := false
+var failed_camera_windows := 0
+var grand_door_signature := ""
+var grand_door_attempts := 0
+var rejected_recruitment: Dictionary = {}
 var camera_target := ""
 var live_round := 0
 var live_choice_made := false
@@ -106,6 +118,10 @@ func send(command: String) -> Dictionary:
 	if (command.begins_with("click_object delivery:") and not bool(input.get("ok", false))
 			and str(input.get("reason", "")).contains("not hittable")):
 		obscured_delivery_object = command.trim_prefix("click_object ").trim_suffix(" double")
+	if command.begins_with("click_object event:recruitment_") and not bool(input.get("ok", false)) \
+			and str(input.get("reason", "")).contains("not hittable"):
+		var contact := command.trim_prefix("click_object ").trim_suffix(" double")
+		rejected_recruitment[contact] = 0
 	if command.begins_with("choose_destination ") and not bool(input.get("ok", false)):
 		destination_rejections[command.trim_prefix("choose_destination ")] = input.get("reason", "")
 	return input
@@ -136,8 +152,15 @@ func _ending_command(view: Dictionary) -> String:
 		if marker.get("id") != selected or fare <= 0:
 			continue
 		var reserve := 1
-		if stage == Stage.CAMERA_WINDOW and not bool(marker.get("delivery_target", false)):
-			reserve = clampi(floori(float(hud.get("bankroll", 0)) / 3.0), 1, CAMERA_DETOUR_REMAINING_CASH)
+		if stage == Stage.CAMERA_WINDOW:
+			var marked := bool(marker.get("delivery_target", false))
+			var funded_return := maxi(1, camera_return_cost - CAMERA_WINDOW_REWARD + CAMERA_TRAVEL_CUSHION)
+			reserve = funded_return if marked else maxi(funded_return, CAMERA_DETOUR_REMAINING_CASH)
+			if not marked and selected in FUNDING_STOPS:
+				reserve = CAMERA_DETOUR_REMAINING_CASH
+			elif not marked and fare > CAMERA_WINDOW_REWARD and not reachable_from.get(selected, {}).has(camera_target):
+				destination_rejections[selected] = "No onward job route was observed for this expensive detour."
+				return OpeningPolicy.map_close(view)
 		if int(hud.get("bankroll", 0)) - fare < reserve:
 			destination_rejections[selected] = "The fare would leave too little cash to continue."
 			opening.map_rejections[selected] = true
@@ -152,17 +175,18 @@ func _choose_heist_command(view: Dictionary) -> String:
 		var planning_button := OpeningPolicy.button(view, ["Lock The Count", "Watch the schedule"])
 		if not planning_button.is_empty():
 			return planning_button
-	if bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)):
-		return "wait 16"
 	var modal := _modal_command(view)
 	if not modal.is_empty():
 		return modal
+	if bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)):
+		return "wait 16"
 	if screen.get("screen") == "GAME":
 		return _live_game(view)
 	var room: Dictionary = view.get("environment", {})
 	var world_node := str(room.get("world_node_id", ""))
 	if not world_node.is_empty() and world_node != previous_world_node:
 		previous_world_node = world_node
+		rejected_recruitment.clear()
 		if stage == Stage.CAMERA_WINDOW:
 			camera_visits[world_node] = int(camera_visits.get(world_node, 0)) + 1
 		destination_rejections.clear()
@@ -255,13 +279,15 @@ func _search_audit(view: Dictionary, archetype: String) -> String:
 
 
 func _earn_access(view: Dictionary, archetype: String) -> String:
-	if _ready_to_plan():
+	var visiting_punchline_with_contacts := archetype == "small_underground_casino" and _earned_standing() >= 60 \
+		and next_planning_window == CAMERA_WINDOWS_FOR_PLANNING
+	if _ready_to_plan() or visiting_punchline_with_contacts:
 		stage = Stage.PLAN
 		return _plan_command(view, archetype)
 	if archetype not in ["grand_casino", "grand_casino_cage"]:
 		# Meet contacts at the outlying stops while they're available. The
 		# Punchline's existing recruitment sequence starts during planning.
-		if camera_windows > 0 and archetype != "small_underground_casino":
+		if bishop_recruited and archetype != "small_underground_casino":
 			var recruit := _visible_recruitment(view)
 			if not recruit.is_empty():
 				return recruit
@@ -291,7 +317,7 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 
 func _earned_standing() -> int:
 	var contacts := recruited_members.size() + int(bishop_recruited)
-	return contacts * ASSOCIATE_STANDING + camera_windows * CAMERA_WINDOW_STANDING
+	return contacts * ASSOCIATE_STANDING + (camera_windows - failed_camera_windows) * CAMERA_WINDOW_STANDING
 
 
 func _ready_to_plan() -> bool:
@@ -347,19 +373,32 @@ func _atm_draw(view: Dictionary) -> String:
 func _camera_window(view: Dictionary, world_node: String) -> String:
 	if last_hold_cash >= 0:
 		var hud: Dictionary = view.get("status_hud", {})
-		if int(hud.get("bankroll", 0)) == last_hold_cash + CAMERA_WINDOW_REWARD:
+		if bool(hud.get("bankroll_rendered", false)) and int(hud.get("bankroll", 0)) >= last_hold_cash + CAMERA_WINDOW_REWARD:
 			camera_windows += 1
 			camera_window_reward_cash = int(hud.get("bankroll", 0))
 			stage = Stage.PLAN if _ready_to_plan() else Stage.ACCESS
 			bishop_refresh_needed = world_node == "grand_casino"
 			last_hold_cash = -1
 			return "wait 16"
+	if camera_abandoning:
+		return _cancel_camera_window(view)
 	if bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
 		return _travel(view, "", true)
+	if camera_hold_attempts >= CAMERA_HOLD_ATTEMPT_LIMIT:
+		var package := OpeningPolicy.button(view, ["Package"])
+		if not camera_hold_popup_attempted and not package.is_empty():
+			camera_hold_popup_attempted = true
+			return package
+		camera_abandoning = true
+		return _cancel_camera_window(view)
 	var hold := _hold_sightline(view, world_node)
-	if (world_node == camera_target or _room_object_visible(view, "delivery:hold:" + world_node)
-			or not OpeningPolicy.button(view, ["Hold Sightline"]).is_empty()):
+	if _room_object_visible(view, "delivery:hold:" + world_node) \
+			or not OpeningPolicy.button(view, ["Hold Sightline"]).is_empty():
 		return hold
+	if world_node == camera_target and OpeningPolicy.button(view, ["Package"]).is_empty():
+		stage = Stage.ACCESS
+		last_hold_cash = -1
+		return "wait 16"
 	return _travel(view, "", true)
 
 
@@ -451,7 +490,13 @@ func _visible_recruitment(view: Dictionary) -> String:
 	for member: String in RECRUITMENT_RESPONSES:
 		var event := "event:recruitment_" + member
 		if member not in recruited_members and _room_object_visible(view, event):
-			return opening.room_object(view, event, ["Talk"], [member.capitalize() + ": Talk"])
+			var talk := opening.room_object(view, event, ["Talk"], [member.capitalize() + ": Talk"])
+			if not rejected_recruitment.has(event) or not talk.begins_with("click_object "):
+				return talk
+			var focus_steps := int(rejected_recruitment[event])
+			if focus_steps < view.get("clickable", {}).get("canvas_objects", []).size():
+				rejected_recruitment[event] = focus_steps + 1
+				return "key Right"
 	return ""
 
 
@@ -508,6 +553,11 @@ func _modal_command(view: Dictionary) -> String:
 	var choices: Array = popup.get("choices", []) if bool(popup.get("visible", false)) else view.get("clickable", {}).get("talk_choices", [])
 	var event := str(popup.get("event_id", "")) if bool(popup.get("visible", false)) else str(talk.get("event_id", ""))
 	var hud: Dictionary = view.get("status_hud", {})
+	if stage == Stage.CAMERA_WINDOW and str(view.get("screen", {}).get("overlay_state", {}).get("event_choice_popup_type", "")) == "delivery_actions":
+		var label := "Break Hold" if camera_abandoning else "Hold Sightline"
+		var delivery := OpeningPolicy.button(view, [label])
+		if not delivery.is_empty():
+			return delivery
 	var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
 	var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE)
 	if not finance.is_empty():
@@ -675,7 +725,10 @@ func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String
 		if bool(marker.get("current", false)) or destination_rejections.has(id) \
 				or (menu_open and not bool(marker.get("listed", false))):
 			continue
-		var score := -100 * int(camera_visits.get(id, 0))
+		var visits := int(camera_visits.get(id, 0))
+		if visits >= CAMERA_DETOUR_MAX_VISITS:
+			continue
+		var score := -100 * visits
 		if reachable_from.get(id, {}).has(camera_target):
 			score += 80
 		elif id == "back_alley" and camera_target == "bar":
@@ -695,8 +748,22 @@ func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String
 	if not overview.is_empty() and opening.map_overview_rejections != destination_rejections.size():
 		opening.map_overview_rejections = destination_rejections.size()
 		return overview
-	route_stop = "No affordable map route remained for the marked Camera Window."
-	return ""
+	var close := OpeningPolicy.map_close(view)
+	if close.is_empty():
+		return "wait 16"
+	camera_abandoning = true
+	return close
+
+
+func _cancel_camera_window(view: Dictionary) -> String:
+	var package := OpeningPolicy.button(view, ["Package"])
+	if not camera_abandon_popup_attempted and not package.is_empty():
+		camera_abandon_popup_attempted = true
+		return package
+	camera_abandoning = false
+	last_hold_cash = -1
+	stage = Stage.ACCESS
+	return "wait 16"
 
 
 func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:
@@ -709,7 +776,17 @@ func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:
 
 
 func _grand_room(view: Dictionary, room: String, label: String) -> String:
-	return opening.room_object(view, "travel:" + room, ["Enter Room", "Enter"], [label + ": Enter Room"])
+	var command := opening.room_object(view, "travel:" + room, ["Enter Room", "Enter"], [label + ": Enter Room"])
+	var signature := str(view.get("environment", {}).get("archetype_id", "")) + ":" + room
+	if signature != grand_door_signature:
+		grand_door_signature = signature
+		grand_door_attempts = 0
+	if command.begins_with("click_action room ") and grand_door_attempts in [2, 3, 5]:
+		grand_door_attempts += 1
+		return "click_blank_room" if grand_door_attempts == 4 else "key Enter"
+	if command.begins_with("click_action room "):
+		grand_door_attempts += 1
+	return command
 
 
 func _room_object_visible(view: Dictionary, id: String) -> bool:
@@ -723,6 +800,11 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 			choice = "lock_the_count"
 		elif command == OpeningPolicy.button(view, ["Watch the schedule"]):
 			choice = "count_schedule"
+	if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
+		failed_camera_windows += 1
+		camera_abandoning = false
+		last_hold_cash = -1
+		stage = Stage.ACCESS
 	var held_sightline := command == OpeningPolicy.button(view, ["Hold Sightline"])
 	if command.begins_with("click_action room "):
 		var object := Marshalls.base64_to_raw(command.get_slice(" ", 3)).get_string_from_utf8()
@@ -745,6 +827,10 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 			camera_visits[previous_world_node] = 1
 			camera_window_start_cash = int(view.get("status_hud", {}).get("bankroll", -1))
 			last_hold_cash = -1
+			camera_hold_attempts = 0
+			camera_hold_popup_attempted = false
+			camera_abandoning = false
+			camera_abandon_popup_attempted = false
 			camera_target = ""
 			bishop_room_rechecks = 0
 		"count_schedule":
@@ -759,6 +845,7 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 		if stage == Stage.SCHEDULE:
 			stage = Stage.CART
 		elif stage == Stage.CAMERA_WINDOW:
+			camera_hold_attempts += 1
 			last_hold_cash = int(view.get("status_hud", {}).get("bankroll", -1))
 	if stage == Stage.CART and command == OpeningPolicy.button(view, ["The Floor Contact: Hand Over The Package"]):
 		stage = Stage.LIVE

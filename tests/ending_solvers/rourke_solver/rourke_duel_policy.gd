@@ -27,6 +27,8 @@ const INCIDENTAL_CHOICES := {
 	"machine_jam": "wait",
 }
 const VICTORY_MARGIN := -60
+const DETECTION_PENALTY := 18
+const CONSERVATIVE_DETECTION_CHANCE := 0.95
 
 
 static func decide(observation: Dictionary, policy: String = "balanced") -> String:
@@ -95,7 +97,8 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 		return stand if not stand.is_empty() else WAIT
 	if stand.is_empty():
 		return hit
-	return _choose_hand(game, policy, hit, stand, double)
+	var peek := _action(actions, "blackjack_peek") if duel and not bool(game.get("dealer_hole_visible", false)) else ""
+	return _choose_hand(game, policy, hit, stand, double, peek)
 
 
 static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int) -> String:
@@ -186,7 +189,7 @@ static func _action(actions: Array, name: String, index: int = -2) -> String:
 	return ""
 
 
-static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: String, double: String) -> String:
+static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: String, double: String, peek: String) -> String:
 	var hands: Array = game.get("player_hands", [])
 	var hand_index := int(game.get("active_hand_index", 0))
 	var hand: Dictionary = hands[hand_index] if hand_index >= 0 and hand_index < hands.size() else {}
@@ -197,6 +200,14 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	if policy == "baseline" or up == 0:
 		return hit if total < 17 else stand
 	var soft := bool(hand.get("soft", game.get("blackjack_soft", false)))
+	var margin := int(game.get("boss_player_stack", 0)) - int(game.get("boss_rourke_stack", 0))
+	# With a chip lead, let weak dealer upcards play out on hard stiffs.
+	# The survival estimate can otherwise prefer extra bust exposure while
+	# expecting a later tell to repair it.
+	if policy == "risk_aware" and bool(game.get("boss_duel_active", false)) and margin >= 0 \
+			and not bool(game.get("dealer_hole_visible", false)) and not soft \
+			and ((total >= 13 and total <= 16 and up >= 2 and up <= 6) or (total == 12 and up >= 4 and up <= 6)):
+		return stand
 	var shown: Array = game.get("dealer_cards", []) if bool(game.get("dealer_hole_visible", false)) else []
 	var hole := _card_value(shown[1]) if shown.size() > 1 else 0
 	if up + hole == 11 and mini(up, hole) == 1:
@@ -204,7 +215,34 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var rules := str(game.get("table_rules_text", "")).to_lower()
 	var hits_soft_17 := "hits soft 17" in rules or "h17" in rules
 	var distribution := _dealer_distribution(up, hole, hits_soft_17)
-	var utilities := _transfer_utilities(game, policy)
+	var peeked := bool(game.get("duel_peeked", false))
+	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
+	var scores := _hand_scores(total, soft, distribution, utilities, not double.is_empty())
+	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
+	if not peek.is_empty() and not peeked and policy == "risk_aware" and rounds <= 1:
+		var exposed := _peek_value(game, total, soft, up, hits_soft_17, not double.is_empty())
+		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.01:
+			return peek
+	if scores.z > maxf(scores.y, scores.x) + 0.000001:
+		return double
+	return hit if scores.y > scores.x + 0.000001 else stand
+
+
+static func _peek_value(game: Dictionary, total: int, soft: bool, up: int, h17: bool, can_double: bool) -> float:
+	var utilities := _transfer_utilities(game, "risk_aware", CONSERVATIVE_DETECTION_CHANCE)
+	var value := 0.0
+	var probability := 0.0
+	for hole in range(1, 11):
+		if mini(up, hole) == 1 and up + hole == 11:
+			continue
+		var weight := _card_weight(hole)
+		var scores := _hand_scores(total, soft, _dealer_distribution(up, hole, h17), utilities, can_double)
+		value += weight * maxf(maxf(scores.x, scores.y), scores.z)
+		probability += weight
+	return value / probability
+
+
+static func _hand_scores(total: int, soft: bool, distribution: PackedFloat64Array, utilities: Dictionary, can_double: bool) -> Vector3:
 	var memo := {}
 	var stand_value := _stand_value(total, distribution, utilities, 1)
 	var hit_value := 0.0
@@ -213,11 +251,9 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 		var next := _add_card(total, soft, value)
 		var weight := _card_weight(value)
 		hit_value += weight * _hand_value(next.x, next.y == 1, distribution, utilities, memo)
-		if not double.is_empty():
+		if can_double:
 			double_value += weight * _stand_value(next.x, distribution, utilities, 2)
-	if not double.is_empty() and double_value > maxf(hit_value, stand_value) + 0.000001:
-		return double
-	return hit if hit_value > stand_value + 0.000001 else stand
+	return Vector3(stand_value, hit_value, double_value if can_double else -INF)
 
 
 static func _card_value(card: Dictionary) -> int:
@@ -309,24 +345,29 @@ static func _hand_value(total: int, soft: bool, distribution: PackedFloat64Array
 	return result
 
 
-static func _transfer_utilities(game: Dictionary, policy: String) -> Dictionary:
+static func _transfer_utilities(game: Dictionary, policy: String, detection_chance: float = 0.0) -> Dictionary:
 	if policy != "risk_aware" or not bool(game.get("boss_duel_active", false)):
 		return {-2: -2.0, -1: -1.0, 0: 0.0, 1: 1.0, 2: 2.0}
 	var player := int(game.get("boss_player_stack", 0))
 	var rourke := int(game.get("boss_rourke_stack", 0))
-	var ante := maxi(1, int(game.get("selected_stake", 20)))
+	var ante := maxi(1, int(game.get("main_wager_cost", game.get("selected_stake", 20))))
 	var rounds := clampi(int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1)), 0, 4)
 	var memo := {}
 	var result := {}
+	var tell_chance := (1.4 + float(game.get("duel_seen_tells", 0))) / (2.0 + float(game.get("duel_seen_hands", 0)))
 	for units in range(-2, 3):
 		var transfer := clampi(units * ante, -player, rourke)
-		var victory := _future_victory(player + transfer, rourke - transfer, rounds, ante, memo)
+		var victory := _future_victory(player + transfer, rourke - transfer, rounds, ante, tell_chance, memo)
+		if detection_chance > 0.0:
+			var caught := clampi(units * ante - DETECTION_PENALTY, -player, rourke)
+			var caught_victory := _future_victory(player + caught, rourke - caught, rounds, ante, tell_chance, memo)
+			victory = lerpf(victory, caught_victory, detection_chance)
 		# Prefer the better chip result by a small amount when survival is tied.
 		result[units] = victory + 0.0001 * transfer
 	return result
 
 
-static func _future_victory(player: int, rourke: int, rounds: int, ante: int, memo: Dictionary) -> float:
+static func _future_victory(player: int, rourke: int, rounds: int, ante: int, tell_chance: float, memo: Dictionary) -> float:
 	if player <= 0:
 		return 0.0
 	if rourke <= 0:
@@ -341,14 +382,14 @@ static func _future_victory(player: int, rourke: int, rounds: int, ante: int, me
 	var result := 0.0
 	for call_index in range(2):
 		var call := 0 if call_index == 0 else mini(18, rourke)
-		var call_weight := 0.30 if call_index == 0 else 0.70
+		var call_weight := 1.0 - tell_chance if call_index == 0 else tell_chance
 		if call == rourke:
 			result += call_weight
 			continue
 		for outcome in [[-ante, 0.47], [0, 0.085], [ante, 0.40], [floori(1.5 * ante), 0.045]]:
 			var transfer := clampi(int(outcome[0]), -player - call, rourke - call)
 			result += call_weight * float(outcome[1]) * _future_victory(
-				player + call + transfer, rourke - call - transfer, rounds - 1, ante, memo
+				player + call + transfer, rourke - call - transfer, rounds - 1, ante, tell_chance, memo
 			)
 	memo[key] = result
 	return result

@@ -9124,6 +9124,10 @@ func global_rect_for_object(object_id: String) -> Rect2:
 	return _local_rect_to_global_rect(_board_rect_to_local_rect(_interaction_rect_for_object(object_data)))
 
 
+func global_rect_for_object_caption(object_id: String) -> Rect2:
+	return _local_rect_to_global_rect(_board_rect_to_local_rect(_room_caption_rect(object_id)))
+
+
 # Converts sealed scenario authority geometry without depending on the current
 # presentation object cache. This lets TalkDock choose a safe corner before its
 # own reserve causes the room projection to be revalidated.

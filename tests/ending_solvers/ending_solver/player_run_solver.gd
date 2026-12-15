@@ -4,6 +4,7 @@ const OpeningPolicy := preload("res://tests/ending_solvers/rourke_solver/rourke_
 const RouteProfiles := preload("res://tests/ending_solvers/ending_solver/route_profiles.gd")
 const POLICIES := ["baseline", "balanced", "risk_aware"]
 const MAX_IDENTICAL_DECISIONS := 28
+const PRESENTATION_STALL_MSEC := 15000
 const STARTUP_POLL_FRAMES := 96
 const STARTUP_GRACE_FRAMES := 2304
 const SHUTDOWN_DRAIN_FRAMES := 12
@@ -73,6 +74,7 @@ func _boot() -> void:
 	await start_game()
 	var identical_decisions := 0
 	var previous_decision := ""
+	var previous_decision_started := Time.get_ticks_msec()
 	var action_limit := action_budget_override if action_budget_override > 0 else _max_actions()
 	var decision_limit := maxi(_max_iterations(), action_budget_override * 8)
 	for _iteration in range(decision_limit):
@@ -107,9 +109,16 @@ func _boot() -> void:
 			command = "wait 16"
 		var witness := _witness(view)
 		var decision := JSON.stringify([command, witness])
-		identical_decisions = identical_decisions + 1 if decision == previous_decision else 0
-		previous_decision = decision
-		if identical_decisions >= MAX_IDENTICAL_DECISIONS:
+		if decision != previous_decision:
+			identical_decisions = 0
+			previous_decision = decision
+			previous_decision_started = Time.get_ticks_msec()
+		else:
+			identical_decisions += 1
+		var waiting_for_travel := command.begins_with("wait ") and (screen_name == "TRAVEL" \
+			or bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)))
+		var presentation_stalled := Time.get_ticks_msec() - previous_decision_started >= PRESENTATION_STALL_MSEC
+		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not waiting_for_travel or presentation_stalled):
 			await _finish("no visible progress", view)
 			return
 		var input := await send(command)

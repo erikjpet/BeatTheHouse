@@ -1173,6 +1173,9 @@ func _canvas_objects(canvas: Control) -> Array:
 		var clipped_rect := rendered_rect.intersection(canvas.get_global_rect())
 		var rendered := not semantic_id.is_empty() and rendered_rect.has_area() \
 			and _rect_encloses_with_tolerance(clipped_rect, rendered_rect)
+		if not rendered and not semantic_id.is_empty() and canvas.has_method("global_rect_for_object_caption"):
+			var caption: Rect2 = canvas.call("global_rect_for_object_caption", semantic_id)
+			rendered = caption.has_area() and caption.intersection(canvas.get_global_rect()).has_area()
 		result.append({
 			"semantic_id": semantic_id,
 			"label": str(data.get("label", "")),

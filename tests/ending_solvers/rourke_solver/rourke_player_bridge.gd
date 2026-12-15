@@ -67,7 +67,9 @@ func observe() -> Dictionary:
 		_visible_menu_seed(screen, _dict(observation.get("environment", {})))
 	var coach := app.get("coach_overlay") as Control
 	observation["coach"] = _visible_coach(coach)
+	var pan := room.get("bar_pan_control") as HSlider if room_visible and not (popup or talk_visible) else null
 	observation["clickable"] = {
+		"room_pan": {"value": pan.value} if _control_is_fully_rendered(pan) else {},
 		"buttons": buttons,
 		"scroll_surfaces": _public_scroll_surfaces(),
 		"text_fields": _visible_text_fields(),
@@ -77,6 +79,20 @@ func observe() -> Dictionary:
 		"game_surface_actions": game_actions,
 	}
 	return _json_safe(observation)
+
+
+func _pan_room(direction: String) -> Dictionary:
+	var positions := {"left": 0.02, "center": 0.5, "right": 0.98}
+	if not positions.has(direction) or observe().get("clickable", {}).get("room_pan", {}).is_empty():
+		return {"ok": false, "reason": "No rendered room pan control is available."}
+	var room := app.get("environment_canvas") as Control
+	var slider := room.get("bar_pan_control") as HSlider
+	var rect := _clipped_control_rect(slider)
+	var before := slider.value
+	await _push_mouse_click(Vector2(lerpf(rect.position.x, rect.end.x, float(positions[direction])), rect.get_center().y), false)
+	await _wait_frames(36)
+	var changed := not is_equal_approx(before, slider.value)
+	return {"ok": changed, "reason": "" if changed else "The room pan position did not change."}
 
 
 func _visible_menu_seed(screen: Dictionary, environment: Dictionary) -> void:
@@ -230,6 +246,8 @@ func send(command: String) -> Dictionary:
 			result = await _set_field(argument)
 		"scroll_surface":
 			result = await _scroll_surface(argument)
+		"pan_room":
+			result = await _pan_room(argument)
 		"key":
 			result = await _push_key(argument)
 		_:

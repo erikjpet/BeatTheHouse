@@ -1,8 +1,5 @@
 extends RefCounted
 
-const ArtContracts := preload("res://scripts/core/art_contracts.gd")
-const BOARD_SIZE := Vector2(ArtContracts.ENVIRONMENT_BOARD_SIZE)
-
 # Read rendered views and dispatch mouse input through the actual viewport.
 static func push_exact_canvas_mouse_click(
 	viewport: Viewport,
@@ -107,7 +104,7 @@ static func resolve_exact_canvas_object(
 		return _fail(failures, "%s selected %s (%s), but it is not visible." % [context, exact_id, label], "visibility")
 	if bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true)):
 		return _fail(failures, "%s selected %s (%s), but it is not enabled and interactive." % [context, exact_id, label], "availability")
-	var hit_position := _local_hit_position(canvas, snapshot, exact_object)
+	var hit_position := _local_hit_position(canvas, exact_id)
 	if hit_position.x < 0.0:
 		return _fail(failures, "%s selected %s (%s), but its exact rendered hit authority is not hittable." % [context, exact_id, label], "hit_test")
 	return {
@@ -118,31 +115,33 @@ static func resolve_exact_canvas_object(
 		"errors": [],
 	}
 
-static func _local_hit_position(canvas: Variant, snapshot: Dictionary, object_data: Dictionary) -> Vector2:
-	var object_id := _object_id(object_data)
-	if object_id.is_empty() or not canvas.has_method("object_id_at_local_position"):
-		return Vector2(-1.0, -1.0)
-	var board_rect := _rect(snapshot.get("board_rect", {}))
-	if not board_rect.has_area():
-		return Vector2(-1.0, -1.0)
-	var position: Vector2 = object_data.get("position", Vector2(0.5, 0.5))
-	var object_size: Vector2 = object_data.get("size", Vector2(128.0, 68.0))
-	var center := Vector2(position.x * BOARD_SIZE.x, position.y * BOARD_SIZE.y)
-	var half := object_size * 0.5
-	var inset := Vector2(minf(10.0, half.x * 0.45), minf(10.0, half.y * 0.45))
-	for board_point in [
-		center,
-		center + Vector2(-half.x + inset.x, 0.0),
-		center + Vector2(half.x - inset.x, 0.0),
-		center + Vector2(0.0, -half.y + inset.y),
-		center + Vector2(0.0, half.y - inset.y),
-	]:
-		var local_position := board_rect.position + (board_point as Vector2) * (board_rect.size.x / BOARD_SIZE.x)
-		if local_position.x < 0.0 or local_position.y < 0.0 or local_position.x > float(canvas.size.x) or local_position.y > float(canvas.size.y):
+static func visible_target_rects(canvas: Control, object_id: String) -> Array[Rect2]:
+	var targets: Array[Rect2] = []
+	if not canvas.has_method("global_rect_for_object"):
+		return targets
+	var clip := canvas.get_global_rect().intersection(canvas.get_viewport_rect())
+	for method in ["global_rect_for_object", "global_rect_for_object_caption"]:
+		if not canvas.has_method(method):
 			continue
-		if str(canvas.call("object_id_at_local_position", local_position)) == object_id:
-			return local_position
+		var rect: Rect2 = canvas.call(method, object_id)
+		rect = rect.intersection(clip)
+		if rect.has_area():
+			targets.append(rect)
+	return targets
+
+
+static func _local_hit_position(canvas: Variant, object_id: String) -> Vector2:
+	if not canvas is Control or not canvas.has_method("object_id_at_local_position"):
+		return Vector2(-1.0, -1.0)
+	var local := (canvas as Control).get_global_transform().affine_inverse()
+	for rect in visible_target_rects(canvas, object_id):
+		for x in [0.5, 0.2, 0.8]:
+			for y in [0.5, 0.2, 0.8]:
+				var point: Vector2 = local * (rect.position + rect.size * Vector2(x, y))
+				if str(canvas.call("object_id_at_local_position", point)) == object_id:
+					return point
 	return Vector2(-1.0, -1.0)
+
 
 static func _fail(failures: Array, message: String, stage: String, travel: Dictionary = {}, finalization: Dictionary = {}) -> Dictionary:
 	failures.append(message)
@@ -156,17 +155,6 @@ static func _fail(failures: Array, message: String, stage: String, travel: Dicti
 
 static func _object_id(object_data: Dictionary) -> String:
 	return str(object_data.get("id", object_data.get("object_id", ""))).strip_edges()
-
-static func _rect(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value
-	var data := _dict(value)
-	return Rect2(
-		float(data.get("x", 0.0)),
-		float(data.get("y", 0.0)),
-		float(data.get("w", data.get("width", 0.0))),
-		float(data.get("h", data.get("height", 0.0)))
-	)
 
 static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}

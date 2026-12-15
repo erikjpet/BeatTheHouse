@@ -24,6 +24,7 @@ var high_limit_minimum := 0
 var high_limit_entry_pending := false
 var high_limit_entry_polls := 0
 var cooling_result_normalized := false
+var gold_recovery_active := false
 
 
 func configure(_target: String, selected_route: String) -> void:
@@ -40,6 +41,15 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 	var game: Dictionary = view.get("game", {})
 	if not _is_ordinary_blackjack(game):
 		return fallback_command
+	if route_id == "target_stakes":
+		var gold: Dictionary = view.get("gold_progress", {})
+		var net := int(gold.get("segment_net", 0))
+		if gold.get("tier") != "gold" or net >= 0:
+			gold_recovery_active = false
+		elif net <= -25 and int(gold.get("consecutive_losses", 0)) >= 2:
+			gold_recovery_active = true
+		if gold_recovery_active:
+			return GoldBlackjack.decide(view, "reserve_recovery")
 	if route_id == "minimum_stakes":
 		var conservative := view.duplicate()
 		var progress: Dictionary = view.get("gold_progress", {}).duplicate()
