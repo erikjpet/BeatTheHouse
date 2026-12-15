@@ -117,8 +117,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 	if not restored.remove_available_carried_item(packed_keychains[0]) or restored.baseline_luck != 4 \
 			or not restored.carries_item(packed_keychains[1]):
 		return "Removing the stronger copy failed to remove only its own luck."
-	# The ordinary card's acquisition luck is mutable run state, not a second
-	# collectible contribution while the catalog item is carried.
+	# Carrying the ordinary card must not replay its one-time luck gain.
 	restored.add_item("creased_luck_card")
 	restored.change_baseline_luck(1)
 	if restored.baseline_luck != 5:
@@ -286,8 +285,7 @@ func _check_autosave_generation() -> String:
 
 
 func _check_frame_staged_autosave() -> String:
-	# Drive the same frame-staged save code on Windows and in CI. Put a signed
-	# zero beyond the first batch of the most recently inserted value.
+	# Exercise a negative zero beyond the first scan batch.
 	var run := RunState.new()
 	run.start_new("CORE-STAGED-AUTOSAVE")
 	var library := ContentLibrary.new()

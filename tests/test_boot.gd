@@ -15,8 +15,7 @@ func _run() -> void:
 	root.add_child(app)
 	await process_frame
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
-	# Disable periodic autosaves, not startup logic. The runner isolates all
-	# storage regardless, so no existing run or profile is used.
+	# Keep startup active while disabling its periodic autosaves.
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
 	app.seed_input.text = "CORE-BOOT"

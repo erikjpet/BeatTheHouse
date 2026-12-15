@@ -74,8 +74,7 @@ func decide(view: Dictionary) -> String:
 		return ""
 	if cash >= 0:
 		last_visible_cash = cash
-	# Ordinary Blackjack settles in chips. Remember cash seen before the hand
-	# when its label is obscured by a table warning or a result overlay.
+	# Keep the last visible cash balance while the table hides its label.
 	var total := _observed_total(view)
 	if segment_baseline < 0 and total >= 0:
 		segment_baseline = total

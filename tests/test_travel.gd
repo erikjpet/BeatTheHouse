@@ -38,8 +38,7 @@ class ContinueHost extends CabinetEntryHost:
 		return true
 
 
-# A longer destination description must not change the travel scale when
-# there is already clearance above its roof along the itinerary.
+# Longer descriptions keep the travel scale when the route clears the roof.
 func _check_route_switch_scale() -> String:
 	var framing := preload("res://scripts/ui/city/route_framing.gd")
 	var roof := Vector3(-150, -65, 0)
@@ -455,8 +454,7 @@ func _check_grand_casino_door_travel(app) -> String:
 			return "The casino door failed its room, fare, or clock settlement for %s." % destination
 		app.back_to_environment()
 
-	# A destination that fails its saved-room identity must leave the live trip
-	# uncommitted even after the detached candidate advanced its own clock.
+	# Reject the trip even if the invalid candidate has advanced its own clock.
 	var original_floor: Dictionary = run.grand_casino_room_states.get(floor_id, {})
 	run.grand_casino_room_states[floor_id] = {"archetype_id": RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID}
 	var source_id := str(run.current_environment.get("id", ""))
@@ -562,8 +560,7 @@ func _check_rourke_showdown(app) -> String:
 	var duel := run.grand_casino_duel_status()
 	var schedule: Array = duel.get("edge_schedule", [])
 	var catalog: Array = terms.get("edge_catalog", [])
-	# Use the authored tell as deterministic fixture input. Ordinary edge rolls
-	# remain under the encounter model and are outside the public controls.
+	# Read the authored tell to make this fixture deterministic.
 	schedule[0] = (catalog[0] as Dictionary).merged({"active": true})
 	run.narrative_flags["grand_casino_duel_state"] = duel
 	var before: Dictionary = blackjack.surface_state(run, env)
@@ -679,8 +676,7 @@ func _check_environment_real_run_starts(app) -> String:
 	if run.meta_collection_enabled_for_run():
 		return "The Rourke bookmark gained active-run Home perks."
 
-	# Feed settled winning hands into the live run's duel ledger. This fixture
-	# exercises the terminal handoff independently of how the cards were dealt.
+	# Seed settled hands to isolate the duel's terminal handoff.
 	run.add_item("creased_luck_card")
 	for _hand in int(duel.get("hand_limit", 0)):
 		if run.is_terminal():
@@ -844,8 +840,7 @@ func _check_roadside_map_scout(app) -> String:
 		await process_frame
 	if not city._active_city():
 		return "The motel scout requires the playable city."
-	# A camera adjustment made in the angle menu survives a route change
-	# even before the camera has reached the requested angle.
+	# Switch routes before the camera reaches its requested angle.
 	var angles: PopupMenu = app.city_view_menu.get_popup()
 	angles.id_pressed.emit(5)
 	angles.id_pressed.emit(3)
@@ -910,8 +905,7 @@ func _check_roadside_map_scout(app) -> String:
 	city._settle_camera()
 	if city.night_mix != 1.0:
 		return "Zooming out changed the night palette."
-	# At the widest view the player can still pan to a stop. Another outward
-	# wheel notch must leave their inspection there.
+	# Further outward zoom must preserve the stop being inspected.
 	var controller = app.world_map_overlay_controller
 	var layout_size: Vector2 = controller.button_layout_size
 	var menu_items: int = app.city_destinations_menu.get_popup().item_count

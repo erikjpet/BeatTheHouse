@@ -247,8 +247,7 @@ func _check_world_selection_cues(canvas: Control) -> bool:
 		push_error("Reduce Motion did not bypass the item entrance.")
 	return snapped
 
-# The same physical room should read differently as carried gear and real
-# actions change. No hover, selection, or simulated recommendation acceptance.
+# Check room recommendations without pointer input or accepting an offer.
 func _check_contextual_room_caption(canvas: Control) -> bool:
 	var run := RunState.new()
 	run.start_new("ROOM-OPPORTUNITIES")
@@ -357,8 +356,7 @@ func _check_bar_furniture_picking(canvas: Control) -> bool:
 		push_error("Drink service on the tap counter is hidden behind its own surface.")
 		return false
 	canvas.set_object_labels_and_borders_enabled(false)
-	# A partially hidden prop can be inspected from its exposed part, at either
-	# end of the panorama. Clicks on the furniture should leave the hidden body alone.
+	# At both panorama ends, only the exposed part of the prop accepts inspection.
 	for point: Vector2 in [Vector2(450,356), Vector2(1100,368), Vector2(1170,508)]:
 		var anchor := (point + Art.ART_ORIGIN) / Art.ART_SIZE
 		var record := {"object_id": "item:token", "object_type": "item", "label": "Token",

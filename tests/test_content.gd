@@ -249,7 +249,7 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 		failures.append("The pending call gave the player regular High-Limit access.")
 		return
 
-	# Model a pre-fix save made after leaving the room with the pending call.
+	# Restore an older save missing the pending call from the room.
 	var saved := run.to_dict()
 	saved["current_environment"]["event_ids"].erase(call_id)
 	var restored := RunState.new()
@@ -308,7 +308,7 @@ func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]
 		if not restored.carries_item(gain[4]) or restored.scene_item_acquisition_luck(gain[4]) != 0:
 			failures.append("Restoring a carried souvenir made it eligible for another acquisition bonus.")
 
-	# A save written before the fix already contains its authoritative luck total.
+	# Preserve earned luck when loading older inventory.
 	saved["baseline_luck"] = initial_luck
 	restored.from_dict(saved)
 	if restored.baseline_luck != initial_luck:

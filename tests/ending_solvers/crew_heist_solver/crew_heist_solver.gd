@@ -644,8 +644,7 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 			return _close_blocked_travel(view, marker)
 	if stage == Stage.CAMERA_WINDOW:
 		return _camera_detour(view, markers, bool(map.get("destination_menu_visible", false)))
-	# The Queen and Lounge are ordinary approaches to the Grand. Prefer a
-	# visible approach when a return leg quotes an unaffordable through fare.
+	# Use the Queen or Lounge when the through fare is unaffordable.
 	if destination == "grand_casino":
 		for approach in ["delta_queen", "kitty_cat_lounge"]:
 			for marker: Dictionary in markers:
@@ -657,8 +656,7 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 
 
 func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String:
-	# The Destinations list supplies the reachable neighbors for this stop.
-	# Remember those connections so a later package can use a known approach.
+	# Remember visible connections for a later package route.
 	if not pending_map_destination.is_empty() and pending_map_destination != camera_target \
 			and not destination_rejections.has(pending_map_destination):
 		for marker: Dictionary in markers:

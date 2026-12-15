@@ -575,8 +575,7 @@ func _run() -> void:
 			mat._select(mat.ids.find(brush_id))
 			await process_frame
 			await RenderingServer.frame_post_draw
-			# Use ordinary brush strokes across the physical print, including the
-			# pointer release that arrives after the final patch has auto-filed.
+			# Release the pointer after the final stroke auto-files the ticket.
 			var y := paper.position.y+2.0
 			while y<paper.end.y and not mat.browsing_hand and not mat.filing:
 				var left := Vector2(paper.position.x+1,y)
@@ -587,8 +586,7 @@ func _run() -> void:
 			if mat.filing: await mat.filing.finished
 			check(mat.browsing_hand and not mat.ids.has(brush_id) and mat.mat.game_states.scratch_tickets.last_settled_ticket.copy_id==brush_id,"Finishing the foil with the brush did not file that copy and reopen the hand")
 	await process_frame
-	# Deliver the close click via the main window, as the window manager does for
-	# embedded dialogs. Both transforms include the event viewport's content scale.
+	# Route the close click through the scaled main viewport for embedded dialogs.
 	click_popup_control(mat.put_away)
 	await process_frame
 	check(not mat.visible,"Put away did not close the mat")
@@ -1204,8 +1202,7 @@ func brush_stroke(mat, start: Vector2, finish: Vector2) -> void:
 	mat.push_input(button,true)
 
 
-# Route physical events through Input so Godot also delivers the project's
-# emulated mouse/touch partner. Viewport.push_input alone bypasses that path.
+# Use Input to exercise Godot's mouse and touch emulation.
 func table_gesture(point: Vector2, touch: bool, cancel := false) -> void:
 	var screen := root.get_final_transform()*point
 	for down in [true,false]:

@@ -80,7 +80,6 @@ func _run() -> void:
 	view._process(1.0)
 	check(pool.moving and pool.shots == 2, "The opponent did not place the cue and shoot")
 	_settle(pool)
-	# Start the seeded endgame with the player at the table.
 	pool.rack(true)
 	# A legal shot saved in motion must settle identically after Continue.
 	_sink_eight(pool, true)

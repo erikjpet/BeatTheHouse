@@ -1,10 +1,9 @@
 extends "res://scripts/ui/bar_interior_art.gd"
-## Source geometry for the Bar atlas, used by bake_bar_art.gd.
+# Source geometry for the Bar atlas.
 
 
 func draw_backdrop() -> void:
 	rect(-325,0,1935,720,"11172b")
-	# Wall panels and ceiling
 	rect(-325,0,1935,65,"171827")
 	# Subtle ceiling boards, converging toward the same room center.
 	for y in [8,26,42,55]:
@@ -36,7 +35,6 @@ func draw_backdrop() -> void:
 	var text_width := ThemeDB.fallback_font.get_string_size(restroom_text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
 	label_at(restroom_text,Vector2(1355-text_width*0.5,229),10,"40343e")
 	_art_transform(art_offset,0,Vector2.ONE)
-	# Back bar cabinetry
 	rect(65,95,735,235,"111827")
 	rect(78,106,709,210,"493641")
 	rect(86,114,693,194,"171e34")
@@ -47,8 +45,7 @@ func draw_backdrop() -> void:
 	road_sign()
 
 
-# Authoring entry point used by bake_bar_art.gd. Only fixed artwork is
-# rasterized. The same Godot paths still define the shapes and their poses.
+# Bake only fixed artwork.
 func draw_atlas(target: CanvasItem) -> void:
 	paint = target
 	paint_transform = Transform2D.IDENTITY
@@ -411,8 +408,7 @@ func card_table() -> void:
 		rect(x,572,5,3,"9c795e")
 
 
-# Shared stylized perspective: horizontal convergence is deliberately mild
-# to preserve the existing nearly straight-on composition.
+# Keep horizontal convergence shallow for a nearly straight-on view.
 func depth_point(p: Vector2, amount: float) -> Vector2:
 	return Vector2(430.0+(p.x-430.0)*(1.0-amount*0.25),240.0+(p.y-240.0)*(1.0-amount))
 

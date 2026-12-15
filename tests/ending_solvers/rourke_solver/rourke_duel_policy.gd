@@ -239,8 +239,7 @@ static func _add_card(total: int, soft: bool, value: int) -> Vector2i:
 
 
 static func _dealer_distribution(up: int, hole: int, hits_soft_17: bool) -> PackedFloat64Array:
-	# The six entries represent dealer 17 through 21, then bust. The rank
-	# weights approximate a shoe without using any undealt cards or seed data.
+	# Approximate dealer totals 17 through 21 and bust using rank frequencies.
 	var result := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	var opening := _add_card(0, false, up)
 	var memo := {}
@@ -336,8 +335,7 @@ static func _future_victory(player: int, rourke: int, rounds: int, ante: int, me
 	var key := Vector2i(player, rounds)
 	if memo.has(key):
 		return float(memo[key])
-	# Approximate unseen future hands from aggregate blackjack frequencies.
-	# The future callout chance is a planning prior, never the actual schedule.
+	# Estimate future callouts from aggregate frequencies.
 	var result := 0.0
 	for call_index in range(2):
 		var call := 0 if call_index == 0 else mini(18, rourke)

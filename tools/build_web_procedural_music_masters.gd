@@ -13,10 +13,7 @@ func _init() -> void:
 		quit(1)
 		return
 	var player = ProceduralMusicPlayerScript.new()
-	# Web cannot generate the menu tour at runtime, and unlike venue themes it is
-	# not present in archetypes.json. Treat the synthetic menu environment as a
-	# first-class prebuilt target so the Web export always ships the same theme
-	# that desktop generates on the main menu.
+	# Bake the menu theme for Web because it has no venue archetype.
 	var environments: Array = (parsed as Array).duplicate(true)
 	environments.append(player.main_menu_theme_environment())
 	var rendered: Array = []

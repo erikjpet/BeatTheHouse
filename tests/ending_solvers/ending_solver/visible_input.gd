@@ -1,6 +1,5 @@
 extends SceneTree
 
-# Player-visible observations and normal viewport input shared by ending solvers.
 const MainScene := preload("res://scenes/main.tscn")
 const Fidelity := preload("res://tests/ending_solvers/ending_solver/visible_host.gd")
 const PublicObservation := preload("res://tests/ending_solvers/ending_solver/public_observation.gd")
@@ -1268,8 +1267,7 @@ func _game_surface_actions(canvas: Control, public_game: Dictionary = {}) -> Arr
 	if canvas == null or not canvas.visible or not canvas.has_method("current_view_snapshot"):
 		return []
 	var snapshot: Dictionary = canvas.call("current_view_snapshot")
-	# State patches and the draw that rebuilds their hit geometry are separate
-	# presentation boundaries. Never combine fresh state with prior-frame targets.
+	# Wait for hit geometry to catch up with the published surface state.
 	if not bool(snapshot.get("surface_hit_regions_current", false)):
 		return []
 	var result: Array = []
@@ -1278,11 +1276,7 @@ func _game_surface_actions(canvas: Control, public_game: Dictionary = {}) -> Arr
 		if action.is_empty():
 			continue
 		var action_id := str(action.get("action", ""))
-		# Blackjack keeps an intentionally invisible Deal hit region while a hand
-		# is active so keyboard/controller focus can retain its stable binding.
-		# That compatibility region is not a rendered player control and must never
-		# become an agent action. Its explicit visibility metadata stays coherent with
-		# the hit-region generation even when surface state advances before redraw.
+		# Skip the hidden Deal hit region retained for keyboard and controller focus.
 		if str(public_game.get("game_id", "")) == "blackjack" \
 				and action_id == "blackjack_deal" \
 				and (not bool(public_game.get("can_deal", false)) or bool(action.get("invisible", false))):
