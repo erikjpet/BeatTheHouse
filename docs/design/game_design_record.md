@@ -36,7 +36,7 @@ Each row has a registered full simulation. Ordinary rooms create fixtures throug
 | Back-Room Hold’em | Enter the invitation/trust-gated game. Six-handed no-limit Hold’em uses blinds, four betting streets, side pots, autonomous opponents and fallible tells across five night setups. | The internal ID `crew_draw_poker` and an older turn engine have compatibility consumers. Keep hidden cards private and conserve the pots. |
 | Video Poker | Three cabinets offer single-hand Jacks or Better, two-hand Double Deuces and three-hand Triple Double Bonus. Set coins, deal, hold and draw, with recommendation support, bounded double-up and a timed holdout. | Preserve max-coin paytables, funding and the ordering of replacement cards and payout. |
 | Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. Rock and Hold can draw an observer’s attention. | Seeded rooms and explicit practice cabinets both exist. Claw accounts for the twelfth game omitted by the older eleven-game reference. |
-| Coin Pusher | Quarter Falls, Jackpot Ridge and The Vault Drop use persistent beds, physical drops, nozzles, cups, heavy prizes and distinct goals. The tray establishes what can be collected. | The native implementation and GDScript support share a solver contract. A parity scene exercises that contract. Keep it available to packaging and verification. |
+| Coin Pusher | Quarter Falls, Jackpot Ridge and The Vault Drop use persistent beds, physical drops, nozzles, cups, heavy prizes and distinct goals. The tray establishes what can be collected. | The native implementation and GDScript support share a solver contract. A parity scene exercises that contract. The standalone parity replay lives under `tests/coin_pusher/`. Distribution exports exclude the replay and fixture. |
 
 Numbers betting belongs to the bookmaker event. Mags’ rig is a no-stakes practice interaction. Rourke’s duel, Street Craps and the slot bonus games reuse existing game families. Each can deserve separate playtesting while retaining its current identity. [Numbers settlement](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/scripts/core/numbers_model.gd) · [Room and practice entry points](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/scripts/ui/foundation_main.gd)
 
@@ -46,11 +46,25 @@ Numbers betting belongs to the bookmaker event. Mags’ rig is a no-stakes pract
 | --- | --- |
 | Gas Station Casino, Bar, Jazz Club | Gas requires Scratch Tickets and Pull Tabs. When both optional cabinets occupy the floor, the Scratch Tickets rack stays visible and Nell sells Pull Tabs at her counter. The Bar and Jazz Club also require Pull Tabs. Other Bar slots draw from its pool, which includes Bar Dice, Slots and Coin Pusher. |
 | Kitty Cat Lounge, Delta Queen | The Lounge requires Roulette and Bar Dice. The Queen requires Blackjack and Roulette. Extra cabinets can vary by seed. |
-| Grand Main Floor, High-Limit Room | The Main Floor requires Slots, Video Poker, Coin Pusher, Blackjack and Craps. High-Limit requires Blackjack, Baccarat, Roulette, Craps and Coin Pusher. Unlocking the room is part of the route. |
+| Grand Main Floor, High-Limit Room | The Main Floor requires Slots, Video Poker, Coin Pusher, Blackjack and Craps. High-Limit requires Blackjack, Baccarat, Roulette, Craps and Coin Pusher. The door accepts Silver access or the default $60 cash buy-in. During Rourke’s active summoning, the encounter controls the doors. |
 | Corner Store, Beach, Sal’s Pawn Shop | Each has one seeded cabinet slot that can draw Slots, Video Poker, Coin Pusher or Claw. A QA visit to one seed cannot establish all four cabinets. |
-| The Punchline, Back Alley | The Underground poker layer requires Back-Room Hold’em once accessible. Street Craps belongs to an alley scenario. The default alley game pool is empty. |
+| The Punchline, Back Alley | The Crew Back Room requires Back-Room Hold’em. The hidden casino door requires current Made standing or a Rook escort. Street Craps belongs to an alley scenario. The default alley game pool is empty. |
 
 The venue catalog distinguishes required games from candidates for a seeded slot. Use the venue, seed, challenge and unlock state when recording a normal-play observation. [Room and layer definitions](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/data/environments/archetypes.json)
+
+### What the game checks establish
+
+The twelve-game room check uses real fixture activation, including Nell’s attached Pull Tabs action when both optional Gas Station cabinets fill the floor. It commits the Gas Station journey from Back Alley through the normal travel controls. It installs authored room or layer fixtures elsewhere and seeds starting funds. That isolates fixture publication and input from route economics, Crew trust and High-Limit entry. The [room check](../../tests/test_room_games.gd) and [travel check](../../tests/test_travel.gd) cover these different boundaries.
+
+| Cases | Entry and continuity evidence |
+| --- | --- |
+| Scratch Tickets and Pull Tabs | The normal Gas Station room opens both modules. Settlement checks cover counter cash-in while another copy is unfinished. The scratch binder and wallet checks follow owned copies, partial scratches, redeemed winners and repeat claims. These focused checks include controlled stock and inventory, so they do not measure a natural queue or a player’s understanding of it. |
+| Slots, Video Poker and Coin Pusher | The Main Floor supplies all three fixtures. The travel test saves a paid Slot spin after a real journey and verifies the checkpoint in a fresh process. The money suite compares uninterrupted play and restored settlement and waits for a durable Coin Pusher bed checkpoint. A solver replay exercises the native/fallback contract independently of floor access. |
+| Bar Dice and Roulette | The Lounge offers both at normal fixtures. The money suite checks their restored settlement. A seeded Lounge fixture does not establish a full city route or the reachability of optional Roulette house rules. |
+| Blackjack, Craps and Baccarat | Blackjack and Craps open from Main Floor fixtures. The Baccarat fixture uses the High-Limit Room. Separate checks exercise the High-Limit door after a Cage visit and a restored paid Craps roll. The Grand routes Blackjack, Baccarat, Roulette, Craps, Video Poker, Pull Tabs and Bar Dice through chips when used there. |
+| Back-Room Hold’em and Claw | Hold’em opens from the Crew Back Room fixture. This test supplies the room rather than earning the door. The real Crew solver provides a different witness through public inputs. A seeded ordinary Corner Store fixture opens Claw. The room check pays for an attempt, continues the saved room and activates the same cabinet again to compare variant, attempt, phase and bankroll. |
+
+[Room entry and paid Claw check](../../tests/test_room_games.gd) · [Money and custody cases](../../tests/test_money_roundtrip.gd) · [Paid Craps fixture](../../tests/test_craps_live_table.gd) · [Scratch binder](../../tests/test_scratch_master_binder.gd)
 
 ## The town, the Crew and the Grand
 
@@ -70,11 +84,26 @@ The venue catalog distinguishes required games from candidates for a seeded slot
 
 The pinned production catalogs contain 18 environment archetypes, 12 games, 89 items, 17 content groups, 159 events, 18 services, five lenders, 12 route templates, eight challenge definitions, 32 dialogue definitions, 45 character identities, three character pools and 66 lessons. The scenario catalog contains 55 entries across 12 venue keys. A venue can have multiple rooms or placement contexts. An authored row establishes the inventory to review. Normal-play reachability, complete dialogue, effective item modifiers and platform behavior each need their own evidence. [Production data](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/data)
 
+### Room briefs and human review
+
+The archived artist package contains 20 individual briefs. The branch that created it includes a room-specific silhouette, a support or fixture guide, exclusions and moving pieces. Reviewed against current runtime paths, the pack still makes a useful art brief. Reference racks, tables, counters, doors and props should reserve space for the game’s live objects, and the room guides need fresh captures after layout or scene changes. [Twenty artist briefs](https://github.com/erikjpet/BeatTheHouse/tree/a81d8897a/docs/art/artist_package/rooms)
+
+| Rooms reviewed | Revision check before approving the art |
+| --- | --- |
+| Gas Station Casino, Corner Store, Back Alley, Motel Lobby | Keep Nell’s counter interaction and the Scratch Tickets rack available under cabinet variation. The Corner Store needs space for the new cabinet pool. Preserve the alley scenario lane and the Motel counter’s planted floor contact. |
+| Bar, Sal’s Pawn Shop, Jazz Club | Keep the pool and card silhouettes separate from interactive fixtures. Sal now needs readable gallery and vending fixtures. The Jazz Club stage leaves room for runtime performers and counter actions. |
+| Punchline Comedy Club, Hidden Casino, Crew Back Room | Keep the public side door inconspicuous, leave distinct hidden-casino approaches, and give the planning table, Hold’em, number slips and no-stakes rig their own usable positions. |
+| Kitty Cat Lounge, Delta Queen, Beach | Protect Roulette and Bar Dice access around the champagne bar. Add the Queen’s moved ceremony rope to the placement review and leave its gangway open. Keep the Beach cabinet/stall readable without filling the shoreline with casino scenery. |
+| Grand Main, High-Limit, Back Room, Cage | Keep the Main Floor’s fixed machines and delegation carts including their cleared lane. High-Limit needs table positions for its five games. The Back Room needs clear interrogation and duel staging. Leave the Cage gift case, ATM, card review and return door readable in the same room. |
+| Private Motel Room, Apartment, House | Ground furniture, keep storage and ticket surfaces usable, and make the House exit identifiable while a close-up is open. |
+
+The current TODO records 16 awaiting review without naming them individually. The accessible Luke reference is one Dive Bar example plus a reusable template. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
+
 ## Decisions still open
 
 | Decision owner | Question or existing disposition | Effect on the game |
 | --- | --- | --- |
-| Erik · items and balance | Resolve the nine advertised effects in the Bugs section, decide the effects for Lucky Penny and Ledger Pencil and the fate of Bumper Battery’s unused boost. | A change can alter odds, luck, observation, home loadouts and the economics of a whole run. Verify the selected behavior and its description together. |
+| Erik · items and balance | Resolve the advertised item discrepancies in the Bugs section, decide the effects for Lucky Penny and Ledger Pencil and the fate of Bumper Battery’s unused boost. Decide how a Home collectible pair of Cooler’s Cufflinks breaks and whether that same instance can be repaired. | A change can alter odds, luck, observation, home loadouts and the economics of a whole run. Verify the selected behavior and its description together. |
 | Erik · Crew | Decide whether to restore The Whale Game and the full trust climb, and whether to shorten The Count. The tracked example took 389 actions against a 150–350 design target. | Determines which heist phases should be reachable and the amount of preparation a player must undertake. |
 | Erik and art lead · rooms | Set the scenario polish scope and decide when layered art enters the main game. Track the 20-room art pass, 12 doorway assets and placement review against the delivered art. | Changes silhouette, routes through the room, visible blockers, actor movement and available object positions. |
 | Erik · future content | The Jackpot Job, Lights Out, High-Limit Invitational, an in-game Daily leaderboard and Act 2 are deferred. Steam Inventory, online scores/achievements, signed mobile builds, rebinding, translations, additional save slots and collection sorting are outside the current refinement pass. | Keep the visible promise of each menu, ending, inventory screen and release description consistent with playable scope. |
