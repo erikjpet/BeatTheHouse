@@ -479,8 +479,3 @@ static func _exact_keys(value: Dictionary, expected: Array) -> bool:
 
 
 # WORLD06_6_PUBLIC_SURFACE_BEGIN
-# These projections contain authored presentation only. The model cannot verify
-# a live host observation or apply any resulting consequence at this boundary.
-const PUBLIC_SURFACE_VERSION := 1
-const PUBLIC_AUTHORITY_GAP := "host_observation_authority_unavailable"
-const PUBLIC_PLAN_IDS := ["the_count", "the_whale_game"]

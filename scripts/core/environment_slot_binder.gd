@@ -946,7 +946,6 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	var exit_slots := _family_slots(surface_map, "exit")
 	var all_slots := scenario_slots + event_slots + exit_slots
 	var slots_by_id := _slots_by_id(all_slots)
-	var preferences := _dict(surface_map.get("scenario_slot_ids", {}))
 	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
 	var position_routes := _dict(surface_map.get("scenario_position_route_ids", {}))
 	var routes_by_id := _routes_by_id(_array(surface_map.get("actor_routes", [])))

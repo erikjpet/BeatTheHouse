@@ -1153,7 +1153,6 @@ static func _validate_interactions(interactions: Dictionary, authority: Dictiona
 			if base_identity == target_identity or interactions.has(base_identity) or not bool(base_record.get("interactive", true)) or not bool(base_record.get("visible", true)) or str(base_record.get("presentation_mode", "room")) == "overflow":
 				continue
 			var base_rect := _record_pixel_rect(base_record)
-			var base_small := _record_small_rect(base_record)
 			for pair in [[target.get("rect", Rect2()), base_rect, "normal"]]:
 				var target_rect: Rect2 = (pair as Array)[0]
 				var other_rect: Rect2 = (pair as Array)[1]
@@ -2016,9 +2015,6 @@ static func _record_pixel_rect(record: Dictionary) -> Rect2:
 	return _normalized_or_pixel_rect(record.get("focus_rect", record.get("normalized_rect", {})))
 
 
-static func _record_small_rect(record: Dictionary) -> Rect2:
-	var authored := _normalized_or_pixel_rect(record.get("small_screen_rect", {}))
-	return authored if authored.has_area() else _expanded_rect(_record_pixel_rect(record), SMALL_SCREEN_TARGET)
 static func _normalized_or_pixel_rect(value: Variant) -> Rect2:
 	var rect := _rect(value)
 	if not _finite_point(rect.position) or not _finite_point(rect.size) or rect.size.x <= 0.0 or rect.size.y <= 0.0:

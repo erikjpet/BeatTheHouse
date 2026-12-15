@@ -1363,7 +1363,6 @@ func _advance_ordered_turn(state: Dictionary, rng: RngStream, run_state: RunStat
 		var message := "%s gathers the pot. Your folded cards stay hidden." % _winner_names(winners)
 		_finish_hand(state, run_state, {"winners": winners, "awards": {str(winners[0]): int(state.get("pot", 0))} if not winners.is_empty() else {}, "payout": 0, "message": message})
 		return {"payout": 0, "message": message}
-	var phase := str(state.get("phase", ""))
 	if _ordered_round_closed(state):
 		return _advance_holdem_street(state, rng, run_state)
 	_advance_cursor(state)
@@ -2273,7 +2272,6 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 		var shown: Dictionary = queue[queue_index]
 		var shown_member := str(shown.get("m", ""))
 		var shown_patterns := CrewPokerModelScript.patterns(shown_member)
-		var shown_index := int(shown.get("i", -1))
 		var verification_receipt := "tell-verify:%s" % str(shown.get("id", ""))
 		if not bool(state.get("player_folded_hidden", false)) and _observation_provenance_valid(state, seats, shown, shown_patterns, run_state) and not verified_receipts.has(verification_receipt):
 			# The host transaction already applied the exactly-once tell delta. This model only

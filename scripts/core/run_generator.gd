@@ -539,11 +539,7 @@ func _travel_preview_environment_projection(environment: Dictionary) -> Dictiona
 
 # Swaps casino sub-environments without moving the world-map cursor.
 func enter_grand_casino_room(run_state: RunState, target_archetype_id: String) -> bool:
-	return _enter_grand_casino_room(run_state, target_archetype_id)
-
-
-func _enter_grand_casino_room(run_state: RunState, target_archetype_id: String, prepared_rollback: Dictionary = {}, source_preflight_complete: bool = false, restore_on_failure: bool = true) -> bool:
-	return _enter_grand_casino_room_steps.call(run_state, target_archetype_id, prepared_rollback, source_preflight_complete, restore_on_failure)
+	return _enter_grand_casino_room_steps.call(run_state, target_archetype_id, {}, false, true)
 
 
 func _enter_grand_casino_room_steps(run_state: RunState, target_archetype_id: String, prepared_rollback: Dictionary, source_preflight_complete: bool, restore_on_failure: bool, frame_boundary: Signal = Signal()) -> bool:

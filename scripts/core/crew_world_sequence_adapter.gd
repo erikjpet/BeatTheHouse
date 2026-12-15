@@ -21,28 +21,6 @@ const HIDDEN_IDENTIFIER_TERMS := [
 	"betrayal", "clue", "grievance", "mole", "rat", "snitch", "theturn", "traitor", "turncoat",
 ]
 const HASH_IDENTIFIER_LENGTHS := [32, 40, 64]
-# Wraps unchanged shared-validator messages when they are safe. A path-bearing or hidden-bearing
-# message is replaced rather than echoed into public reports.
-static func wrap_validation_errors(source_kind: String, source_id: String, definition_id: String, instance_id: String, errors: Array) -> Array:
-	var safe_source := _safe_diagnostic_identifier(source_id)
-	var safe_definition := _safe_diagnostic_identifier(definition_id)
-	var safe_instance := _safe_diagnostic_identifier(instance_id)
-	var result: Array = []
-	for error_value in errors:
-		var shared_error := str(error_value)
-		var safe_error := shared_error if _safe_diagnostic_message(shared_error) else "Shared validator rejected authored content."
-		var identity := "%s\n%s\n%s\n%s\n%s" % [source_kind, safe_source, safe_definition, safe_instance, safe_error]
-		result.append({
-			"error_id": "world_sequence_validation_%s" % identity.sha256_text().substr(0, 16),
-			"source_kind": source_kind,
-			"source_id": safe_source,
-			"definition_id": safe_definition,
-			"instance_id": safe_instance,
-			"error": safe_error,
-		})
-	return _sorted_diagnostics(result)
-
-
 static func validate_public_identifiers(value: Variant) -> Array:
 	var failures: Array = []
 	_collect_hidden_identifier_failures(value, "", failures)
@@ -177,37 +155,6 @@ static func execute(environment: Dictionary, token: String, definition: Dictiona
 	)
 
 
-static func enqueue_fact(environment: Dictionary, token: String, definition: Dictionary, fact: Dictionary) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.enqueue_fact(state, definition, fact)
-	)
-
-
-static func flush_facts(environment: Dictionary, token: String, definition: Dictionary, boundary_serial: int) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.flush_facts(state, definition, boundary_serial)
-	)
-
-
-static func record_visit(environment: Dictionary, token: String, definition: Dictionary, visit_id: String) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.record_visit(state, definition, visit_id)
-	)
-
-
-static func apply_reentry(environment: Dictionary, token: String, definition: Dictionary, visit_id: String) -> Dictionary:
-	var host := ScenarioEngineScript.sequence_host_semantics(environment)
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.apply_reentry(state, definition, visit_id, host)
-	)
-
-
-static func apply_expiry_boundary(environment: Dictionary, token: String, definition: Dictionary, boundary: String, amount: int = 1) -> Dictionary:
-	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
-		return SequenceRuntimeScript.apply_expiry_boundary(state, definition, boundary, amount)
-	)
-
-
 # The caller must provide the owning model's public active bit; the adapter never inspects model
 # internals or polls when no persisted registration marker exists.
 static func sync_owner(environment: Dictionary, token: String, definition: Dictionary, owner_active: bool, reason: String = "owner_ended") -> Dictionary:
@@ -223,10 +170,6 @@ static func sync_owner(environment: Dictionary, token: String, definition: Dicti
 	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
 		return SequenceRuntimeScript._apply_cleanup(state, definition, reason)
 	, LIFECYCLE_CLEANED)
-
-
-static func unmount(environment: Dictionary, token: String, definition: Dictionary, reason: String = "abandoned") -> Dictionary:
-	return sync_owner(environment, token, definition, false, reason)
 
 
 static func pending_outcomes(environment: Dictionary, token: String) -> Array:
@@ -678,40 +621,6 @@ static func _definition_creation_owner_namespaces(definition: Dictionary) -> Arr
 			if creates and not owner.is_empty() and not result.has(owner): result.append(owner)
 	result.sort()
 	return result
-
-
-static func _is_event_module_surface_id(value: String) -> bool:
-	return value == "heist_live_table" or value.begins_with("crew_") or value.begins_with("recruitment_") \
-		or value.begins_with("numbers_") or value.begins_with("police_sweep_")
-
-
-static func _sorted_diagnostics(value: Array) -> Array:
-	var result := value.duplicate(true)
-	result.sort_custom(func(a: Variant, b: Variant) -> bool:
-		return _diagnostic_sort_key(_dict(a)) < _diagnostic_sort_key(_dict(b))
-	)
-	return result
-
-
-static func _diagnostic_sort_key(value: Dictionary) -> String:
-	return "%s\u001f%s\u001f%s\u001f%s\u001f%s" % [
-		str(value.get("instance_id", "")), str(value.get("source_kind", "")),
-		str(value.get("source_id", "")), str(value.get("definition_id", "")),
-		str(value.get("error_id", "")),
-	]
-
-
-static func _safe_diagnostic_identifier(value: String) -> String:
-	return "redacted" if _identifier_hidden_reason(value) != "" else value
-
-
-static func _safe_diagnostic_message(value: String) -> bool:
-	var lower := value.to_lower()
-	if lower.contains("res://") or lower.contains("user://") or lower.contains(":\\") or lower.contains(":/"):
-		return false
-	for term in HIDDEN_IDENTIFIER_TERMS:
-		if lower.contains(term) or term == "theturn" and lower.contains("the_turn"): return false
-	return _identifier_hidden_reason(value) == ""
 
 
 static func _collect_hidden_identifier_failures(value: Variant, field_name: String, failures: Array) -> void:

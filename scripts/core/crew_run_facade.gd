@@ -680,7 +680,6 @@ func crew_heist_table_choices() -> Array:
 		var phase := str(crew_heist_state.get("status", "setup"))
 		var plan_id := str(crew_heist_state.get("plan_id", ""))
 		var setup := JsonCoerceScript._copy_dict(crew_heist_state.get("setup", {}))
-		var play := JsonCoerceScript._copy_dict(crew_heist_state.get("play", {}))
 		active_choices.append({"id": "inspect", "label": "Read the live score", "text": "The locked plan is in %s." % phase.replace("_", " "), "consequences": {}})
 		if phase == _run.CrewHeistModelScript.STATUS_SETUP:
 			active_choices.append({"id": "table_talk", "label": "Let the room talk", "text": "Nobody has stood up yet.", "consequences": {"event_hooks": [{"type": "crew_heist", "action": "observe_table"}]}})
@@ -2370,7 +2369,6 @@ func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dicti
 		result["crew_heist"] = normalized_heist.duplicate(deep_copy)
 	# All runs save an equal-size private envelope so its presence and length reveal no grievance
 	# count.
-	var _legacy_projection_ignored := _opaque_hidden
 	var packed_ledger := _crew_pack_ledger()
 	if packed_ledger.size() != crew_grievance_ledger.size() or crew_grievance_sequence < packed_ledger.size() \
 			or crew_grievance_sequence > CrewTurnModelScript.PRIVATE_SEQUENCE_LIMIT:

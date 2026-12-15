@@ -1257,16 +1257,14 @@ func _pinball_live_positions(active: Dictionary) -> Array:
 	return result
 
 
-func _pinball_positions_at_time(trajectory: Array, time_msec: int, clamp_to_duration: bool = false) -> Array:
+func _pinball_positions_at_time(trajectory: Array, time_msec: int) -> Array:
 	var result: Array = []
 	if trajectory.is_empty():
 		return result
 	var playback_sec: float = _pinball_playback_time(time_msec)
 	var duration_sec: float = _pinball_trajectory_time_span(trajectory)
 	if duration_sec > 0.035 and playback_sec > duration_sec:
-		if not clamp_to_duration:
-			return result
-		playback_sec = duration_sec
+		return result
 	var previous_by_ball: Dictionary = {}
 	var next_by_ball: Dictionary = {}
 	for point_value in trajectory:

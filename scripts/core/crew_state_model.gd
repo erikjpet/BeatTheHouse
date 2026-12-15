@@ -8,7 +8,6 @@ const CREW_CONFIG_PATH := "res://data/crew/crew.json"
 const CREW_JOBS_PATH := "res://data/crew/jobs.json"
 const CrewPokerModelScript := preload("res://scripts/core/crew_poker_model.gd")
 const STATE_SCHEMA_VERSION := 1
-const JOB_EXECUTION_SCHEMA_VERSION := 1
 const MEMBER_IDS := [
 	"crew_rook",
 	"crew_velvet",
@@ -183,87 +182,6 @@ static func normalize_job_definition(value: Dictionary) -> Dictionary:
 			"grievance_weight": maxi(1, int(failure.get("grievance_weight", 1))),
 		},
 	}
-
-
-static func member_public_state(member_id: String, trust: int, grievances_value: Variant, jobs_value: Variant, resident: bool = false) -> Dictionary:
-	if not MEMBER_IDS.has(member_id): return {}
-	# Room/actor state must not expose its presence, kind, source, count, or a behavior classifier
-	# derived from it.
-	var _private_grievances_ignored: Variant = grievances_value
-	var active_job_ids: Array = []
-	for job_value in normalize_jobs(jobs_value).values():
-		var job: Dictionary = job_value
-		if str(job.get("member_id", "")) == member_id and str(job.get("status", "")) in ["accepted", "active"]: active_job_ids.append(str(job.get("id", "")))
-	active_job_ids.sort()
-	var rank := rank_for_trust(trust)
-	return {
-		"member_id": member_id,
-		"resident": resident,
-		"rank": rank,
-		"pose": "working" if not active_job_ids.is_empty() else "at_ease",
-		"behavior_state": "job_out" if not active_job_ids.is_empty() else "available",
-		"active_job_ids": active_job_ids,
-	}
-
-
-static func layer3_service_states(trust_value: Variant, resident_member_ids: Array, jobs_value: Variant = {}) -> Array:
-	var trust := normalize_trust(trust_value)
-	var jobs := normalize_jobs(jobs_value)
-	var services := config().get("member_services", {}) as Dictionary
-	var active_members := {}
-	for job_value in jobs.values():
-		var job: Dictionary = job_value
-		if str(job.get("status", "")) in ["accepted", "active"]: active_members[str(job.get("member_id", ""))] = true
-	var result: Array = [
-		_service("job_board", "crew_job_board", "open", "", true),
-		_service("numbers_desk", "numbers_desk", "available", "crew_lucky", resident_member_ids.has("crew_lucky")),
-		_service("planning_table", "crew_planning_table", "waiting", "", true),
-		_service("mags_bench", "crew_mags_bench", "in_use" if active_members.has("crew_mags") else "ready", "crew_mags", resident_member_ids.has("crew_mags")),
-		_service("rook_ride", "crew_rook_ride", "in_use" if active_members.has("crew_rook") else "ready", "crew_rook", resident_member_ids.has("crew_rook")),
-		_service("practice_rig", "crew_practice_rig", "ready", "", true),
-	]
-	for row in result:
-		match str(row.get("id", "")):
-			"practice_rig": row["successes_required"] = int(services.get("practice_rig_successes_required", 2))
-			"rook_ride":
-				var rank := rank_for_trust(int(trust.get("crew_rook", 0)))
-				row["uses"] = int((services.get("rook_ride_uses_by_rank", {}) as Dictionary).get(rank, 0))
-				row["discount_percent"] = int((services.get("rook_ride_discount_percent_by_rank", {}) as Dictionary).get(rank, 0))
-			"mags_bench": row["catalog_ready"] = true
-	return result
-
-
-static func normalize_job_execution(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY: return {}
-	var state: Dictionary = (value as Dictionary).duplicate(true)
-	var exact := ["authoritative", "authority_gap", "definition_fingerprint", "definition_id", "evidence_claims", "expires_at_action", "instance_id", "kind", "member_id", "offered_action", "outcome_proposal", "payload", "phase", "proposal_chain", "proposal_sequence", "schema_version", "step_index", "verbs"]
-	var keys := state.keys(); keys.sort()
-	if keys != exact or int(state.get("schema_version", 0)) != JOB_EXECUTION_SCHEMA_VERSION or bool(state.get("authoritative", true)): return {}
-	var definition := job_definition(str(state.get("definition_id", "")))
-	if definition.is_empty() or str(state.get("instance_id", "")).strip_edges().is_empty() or int(state.get("offered_action", -1)) < 0 or str(state.get("definition_fingerprint", "")) != _job_fingerprint(definition) or str(state.get("member_id", "")) != str(definition.get("member_id", "")) or str(state.get("kind", "")) != str(definition.get("kind", "")) or state.get("payload", {}) != definition.get("payload", {}): return {}
-	if state.get("verbs", []) != job_proposal_verbs(str(state.get("kind", ""))) or typeof(state.get("evidence_claims", [])) != TYPE_ARRAY: return {}
-	if str(state.get("phase", "")) != "offered_proposal" or int(state.get("step_index", -1)) != 0 or not (state.get("evidence_claims", []) as Array).is_empty() or not str(state.get("outcome_proposal", "")).is_empty(): return {}
-	if int(state.get("expires_at_action", -1)) != int(state.get("offered_action", 0)) + int(definition.get("expiry_in_actions", 0)): return {}
-	if bool(state.get("authoritative", true)) or str(state.get("authority_gap", "")) != "host_commitment_not_verifiable_in_model": return {}
-	if typeof(state.get("proposal_chain", [])) != TYPE_ARRAY or not (state.get("proposal_chain", []) as Array).is_empty() or int(state.get("proposal_sequence", -1)) != 0: return {}
-	return state
-
-
-static func _service(id: String, object_id: String, state: String, operator_id: String, occupied: bool) -> Dictionary:
-	return {"id": id, "object_id": object_id, "state": state, "operator_id": operator_id, "occupied": occupied, "reachable": true}
-
-
-static func job_proposal_verbs(kind: String) -> Array:
-	for definition in job_definitions():
-		if str(definition.get("kind", "")) != kind:
-			continue
-		var semantics: Dictionary = definition.get("semantics", {}) if typeof(definition.get("semantics", {})) == TYPE_DICTIONARY else {}
-		return JsonCoerceScript._string_array(semantics.get("public_verbs", []))
-	return []
-
-
-static func _job_fingerprint(value: Variant) -> String:
-	return JSON.stringify(_canonical_job_value(value)).sha256_text()
 
 
 static func _canonical_job_value(value: Variant) -> Variant:

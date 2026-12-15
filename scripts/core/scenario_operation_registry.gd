@@ -335,7 +335,6 @@ static func apply_operations(state_value: Dictionary, family: String, operations
 		return {"ok": false, "state": original, "applied": [], "errors": errors}
 	for pending_value in pending:
 		var item := pending_value as Dictionary
-		var operation := _dict(item.get("operation", {}))
 		var receipt_id := str(item.get("receipt_id", ""))
 		if existing_receipts.has(receipt_id):
 			continue

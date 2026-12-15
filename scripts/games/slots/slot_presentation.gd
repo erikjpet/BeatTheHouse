@@ -42,7 +42,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	var animation_duration := maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	var active_bonus: Dictionary = _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
 	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
-	var spin_motion_active := not animation_id.is_empty() and animation_duration > 0
 	var spin_channel := GameModule.surface_animation_channel(
 		"slot_spin",
 		animation_id,

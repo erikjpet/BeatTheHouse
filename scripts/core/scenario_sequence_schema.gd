@@ -404,8 +404,6 @@ static func _catalog_uniqueness_report(definitions: Array, expected_count: int, 
 			comparison_count += 1
 			var left_row := _dict(rows[left_index])
 			var right_row := _dict(rows[right_index])
-			var left_signature := _dict(left_row.get("signature", {}))
-			var right_signature := _dict(right_row.get("signature", {}))
 			var similarity := _signature_similarity_from_tokens(_dict(signature_tokens[left_index]), _dict(signature_tokens[right_index]))
 			if similarity > float(left_row.get("nearest_similarity", 0.0)):
 				left_row["nearest_similarity"] = similarity

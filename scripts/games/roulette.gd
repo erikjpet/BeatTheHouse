@@ -3449,7 +3449,6 @@ func _split_rect(a: int, b: int) -> Rect2:
 	var rb := _number_cell(b)
 	var min_x := minf(ra.position.x, rb.position.x)
 	var min_y := minf(ra.position.y, rb.position.y)
-	var max_x := maxf(ra.position.x + ra.size.x, rb.position.x + rb.size.x)
 	var max_y := maxf(ra.position.y + ra.size.y, rb.position.y + rb.size.y)
 	if abs(a - b) == 1:
 		return Rect2(min_x + 3, (ra.get_center().y + rb.get_center().y) * 0.5 - 5, ra.size.x - 6, 10)

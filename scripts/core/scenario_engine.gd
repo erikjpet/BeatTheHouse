@@ -860,16 +860,6 @@ static func sequence_reentry(environment: Dictionary, definition: Dictionary, vi
 	return _commit_sequence_candidate(environment, candidate, definition, result)
 
 
-static func sequence_expiry(environment: Dictionary, definition: Dictionary, boundary: String, boundary_serial: int) -> Dictionary:
-	definition = sequence_definition_for_environment(environment, definition)
-	var candidate := environment.duplicate(false)
-	var state := ensure_sequence_state(candidate, definition)
-	if state.is_empty():
-		return {"ok": false, "inactive": true, "errors": []}
-	var result := SequenceRuntimeScript.apply_expiry(state, definition, boundary, boundary_serial, true)
-	return _commit_sequence_candidate(environment, candidate, definition, result)
-
-
 static func drain_sequence_transitions(environment: Dictionary, definition: Dictionary, reduced_motion: bool = false) -> Dictionary:
 	if _sequence_is_suppressed(environment, definition):
 		_clear_environment_sequence(environment)

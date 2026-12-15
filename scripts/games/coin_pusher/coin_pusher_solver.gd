@@ -148,7 +148,6 @@ static func create_machine(seed_rng: RngStream, machine_definition: Dictionary, 
 			seed_rng.restore(cached.get("post_rng", {}))
 			return (cached.get("state", {}) as Dictionary).duplicate(true)
 	var definition := machine_definition.duplicate(true)
-	var geometry := _geometry(definition)
 	var stroke := _stroke(definition)
 	var period := maxi(1, int(stroke.get("period_ticks", STROKE_PERIOD)))
 	var phase := period / 2

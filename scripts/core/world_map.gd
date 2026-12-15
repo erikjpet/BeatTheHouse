@@ -341,9 +341,8 @@ static func is_node_visible(map_data: Dictionary, node_id: String) -> bool:
 	return _node_is_visible(node)
 
 
-static func neighbor_ids(map_data: Dictionary, node_id: String, visible_only: bool = false) -> Array:
-	var visible_lookup := _visible_node_lookup(map_data) if visible_only else {}
-	return _neighbor_ids_with_visible_lookup(map_data, node_id, visible_only, visible_lookup)
+static func neighbor_ids(map_data: Dictionary, node_id: String) -> Array:
+	return _neighbor_ids_with_visible_lookup(map_data, node_id, false, {})
 
 
 static func _neighbor_ids_with_visible_lookup(map_data: Dictionary, node_id: String, visible_only: bool, visible_lookup: Dictionary) -> Array:

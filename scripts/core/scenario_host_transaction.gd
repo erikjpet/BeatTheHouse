@@ -11,9 +11,6 @@ const ACCOUNT_DOMAINS := ["bankroll", "chips"]
 const POKER_CREW_MEMBER_IDS := ["crew_rook", "crew_velvet", "crew_knuckles", "crew_switch", "crew_mags", "crew_bishop", "crew_lucky"]
 const POKER_POLICY_OWNER_IDS := ["poker_policy_crew_rook", "poker_policy_crew_velvet", "poker_policy_crew_knuckles", "poker_policy_crew_switch", "poker_policy_crew_mags", "poker_policy_crew_bishop", "poker_policy_crew_lucky"]
 const REQUEST_KINDS := ["interruption", "travel"]
-const REQUEST_RESPONSES := ["defer", "accept"]
-const PREPARED_CONTEXT_ALLOWLIST := ["node_id", "environment_visit_id", "night_instance_id", "context_instance_id", "table_id", "table_state_digest", "accounts", "prepared_account", "rng_leases"]
-const MAX_FACT_LOG := 128
 const MAX_QUEUE := 256
 const MAX_RECEIPTS := 2048
 const MAX_TEXT := 512
@@ -102,53 +99,6 @@ static func public_context(node_id: String, environment_visit_id: String, night_
 	}
 
 
-static func prepared_game_context(state_value: Dictionary, context: Dictionary, table_id: String, producer_id: String, requested_keys: Array = []) -> Dictionary:
-	var state := normalize_state(state_value)
-	var errors := _validate_context(context)
-	if not _valid_id(producer_id): errors.append("prepared context requires a producer_id.")
-	if not _valid_id(table_id) or not _dict(state.get("table_states", {})).has(table_id):
-		errors.append("prepared context references an unknown table_id.")
-	elif str(_dict(_dict(state.get("table_states", {})).get(table_id, {})).get("producer_id", "")) != producer_id:
-		errors.append("prepared context producer does not own this table.")
-	var keys := PREPARED_CONTEXT_ALLOWLIST.duplicate() if requested_keys.is_empty() else requested_keys.duplicate()
-	for key_value in keys:
-		if not PREPARED_CONTEXT_ALLOWLIST.has(str(key_value)):
-			errors.append("prepared context key is not game-facing: %s." % str(key_value))
-	if not errors.is_empty():
-		return {"ok": false, "context": {}, "errors": errors}
-	var available := context.duplicate(true)
-	available["table_id"] = table_id
-	available["table_state_digest"] = state_digest(_dict(_dict(state.get("table_states", {})).get(table_id, {})))
-	var prepared_account_id := _prepared_account_id(state, producer_id, table_id)
-	var prepared_accounts: Dictionary = {}
-	if not prepared_account_id.is_empty(): prepared_accounts[prepared_account_id] = _dict(_dict(state.get("accounts", {})).get(prepared_account_id, {}))
-	if producer_id in ["craps", "poker"] and (prepared_account_id.is_empty() or _dict(prepared_accounts.get(prepared_account_id, {})).is_empty()):
-		return {"ok": false, "context": {}, "errors": ["prepared context has no authorized canonical account."]}
-	available["accounts"] = prepared_accounts
-	available["prepared_account"] = {"account_id": prepared_account_id, "fund_domain": str(_dict(prepared_accounts.get(prepared_account_id, {})).get("fund_domain", ""))} if not prepared_account_id.is_empty() else {}
-	available["rng_leases"] = _owned_rng_lease_projection(state, producer_id)
-	var result: Dictionary = {}
-	for key_value in keys:
-		result[str(key_value)] = _copy_variant(available.get(str(key_value)))
-	return {"ok": true, "context": result, "errors": []}
-
-
-static func game_fact(fact_type: String, producer_id: String, game_id: String, table_id: String, context: Dictionary, producer_receipt: String, scenario_receipt: String, target_boundary: int, payload: Dictionary) -> Dictionary:
-	return {
-		"schema_version": FACT_SCHEMA_VERSION,
-		"fact_type": fact_type.strip_edges(),
-		"producer_id": producer_id.strip_edges(),
-		"game_id": game_id.strip_edges(),
-		"table_id": table_id.strip_edges(),
-		"context": _public_context_projection(context),
-		"producer_receipt": producer_receipt.strip_edges(),
-		"scenario_receipt": scenario_receipt.strip_edges(),
-		"target_boundary": target_boundary,
-		"payload": payload.duplicate(true),
-		"commit_order": 0,
-	}
-
-
 static func prepared_request(request_id: String, kind: String, table_id: String, context: Dictionary, table_digest: String, target_boundary: int, delivery_serial: int, expires_at_boundary: int, payload: Dictionary) -> Dictionary:
 	return {
 		"schema_version": REQUEST_SCHEMA_VERSION,
@@ -184,38 +134,6 @@ static func game_command(producer_id: String, game_id: String, table_id: String,
 		"rng_updates": JsonCoerceScript._dictionary_array(deltas.get("rng_updates", [])),
 		"prepared_request": _dict(deltas.get("prepared_request", {})),
 	}
-
-
-# Validates and reduces a game command without mutating the caller's state.
-static func reduce_game_command(state_value: Dictionary, command_value: Dictionary) -> Dictionary:
-	var state := normalize_state(state_value)
-	var command := command_value.duplicate(true)
-	var errors := _validate_game_command(state, command)
-	if not errors.is_empty():
-		return {"ok": false, "errors": errors}
-	var transaction := {
-		"ok": true,
-		"schema_version": SCHEMA_VERSION,
-		"expected_revision": int(state.get("revision", 0)),
-		"expected_state_digest": state_digest(state),
-		"receipt_id": str(command.get("receipt_id", "")),
-		"fingerprint": "",
-		"producer_id": str(command.get("producer_id", "")),
-		"game_id": str(command.get("game_id", "")),
-		"table_id": str(command.get("table_id", "")),
-		"context": _dict(command.get("context", {})),
-		"replacement_table_state": _dict(command.get("replacement_table_state", {})),
-		"account_ops": JsonCoerceScript._dictionary_array(command.get("account_ops", [])),
-		"trust_ops": JsonCoerceScript._dictionary_array(command.get("trust_ops", [])),
-		"tell_ops": JsonCoerceScript._dictionary_array(command.get("tell_ops", [])),
-		"facts": JsonCoerceScript._dictionary_array(command.get("facts", [])),
-		"prepared_acknowledgements": JsonCoerceScript._dictionary_array(command.get("prepared_acknowledgements", [])),
-		"external_warnings": JsonCoerceScript._unique_string_array(command.get("external_warnings", [])),
-		"rng_updates": JsonCoerceScript._dictionary_array(command.get("rng_updates", [])),
-		"prepared_request": _dict(command.get("prepared_request", {})),
-	}
-	transaction["fingerprint"] = _transaction_fingerprint(transaction)
-	return transaction
 
 
 # Commits a previously reduced transaction when its CAS bindings still match.
@@ -264,204 +182,8 @@ static func commit_game_command(state_value: Dictionary, transaction_value: Dict
 	return {"ok": true, "state": next, "replayed": false, "receipt_id": receipt_id, "errors": []}
 
 
-static func flush_game_facts(state_value: Dictionary, safe_boundary: int) -> Dictionary:
-	var state := normalize_state(state_value)
-	if safe_boundary < int(state.get("safe_boundary", 0)):
-		return {"ok": false, "state": state, "processed": [], "errors": ["safe boundary cannot move backward."]}
-	var order_errors := _validate_fact_order(state)
-	if not order_errors.is_empty():
-		return {"ok": false, "state": state, "processed": [], "errors": order_errors}
-	var next := state.duplicate(true)
-	var queue := JsonCoerceScript._dictionary_array(next.get("fact_queue", []))
-	queue.sort_custom(func(a: Variant, b: Variant) -> bool: return int((a as Dictionary).get("commit_order", 0)) < int((b as Dictionary).get("commit_order", 0)))
-	var remaining: Array = []
-	var log := JsonCoerceScript._dictionary_array(next.get("fact_log", []))
-	var processed: Array = []
-	for fact_value in queue:
-		var fact := fact_value as Dictionary
-		if int(fact.get("target_boundary", 0)) <= safe_boundary:
-			log.append(fact.duplicate(true))
-			processed.append(_fact_id(fact))
-		else:
-			remaining.append(fact.duplicate(true))
-	if log.size() > MAX_FACT_LOG:
-		var remove_count := log.size() - MAX_FACT_LOG
-		for _index in range(remove_count):
-			var removed := log.pop_front() as Dictionary
-			next["fact_compaction_floor"] = maxi(int(next.get("fact_compaction_floor", 0)), int(removed.get("commit_order", 0)))
-	next["fact_log"] = log
-	next["fact_queue"] = remaining
-	next["safe_boundary"] = safe_boundary
-	if not processed.is_empty() or safe_boundary != int(state.get("safe_boundary", 0)):
-		_bump_revision(next)
-	return {"ok": true, "state": next, "processed": processed, "errors": []}
-
-
-static func respond_to_prepared_request(state_value: Dictionary, request_id: String, response: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var fingerprint := state_digest({"kind": "request_response", "request_id": request_id, "response": response})
-	var replay := _receipt_replay(state, receipt_id, fingerprint)
-	if not replay.is_empty(): return replay
-	var errors := _validate_protocol_cas(state, receipt_id, expected_revision, expected_digest)
-	var requests := _dict(state.get("prepared_requests", {}))
-	var request := _dict(requests.get(request_id, {}))
-	if request.is_empty(): errors.append("prepared request is unknown.")
-	else: errors.append_array(_validate_stored_request_binding(state, request_id, request))
-	if not REQUEST_RESPONSES.has(response): errors.append("prepared request response must be defer or accept.")
-	if not ["prepared", "deferred"].has(str(request.get("status", ""))): errors.append("prepared request cannot receive this response in its current state.")
-	if response == "accept" and state_digest(_dict(_dict(state.get("table_states", {})).get(str(request.get("table_id", "")), {}))) != str(request.get("table_digest", "")):
-		errors.append("prepared request table digest changed before acceptance.")
-	if not errors.is_empty(): return {"ok": false, "state": state, "errors": errors}
-	var next := state.duplicate(true)
-	requests = _dict(next.get("prepared_requests", {}))
-	request = _dict(requests.get(request_id, {}))
-	request["status"] = "deferred" if response == "defer" else "accepted"
-	request["response_receipt"] = receipt_id
-	requests[request_id] = request
-	next["prepared_requests"] = requests
-	_append_acknowledgement(next, {"ack_id": "%s_%s" % [request_id, response], "kind": "game_%s" % response, "request_id": request_id, "phase": "prepared", "receipt_id": receipt_id})
-	_record_receipt(next, receipt_id, fingerprint, {"kind": "request_response", "request_id": request_id})
-	_bump_revision(next)
-	return {"ok": true, "state": next, "replayed": false, "errors": []}
-
-
-static func complete_prepared_request_economy(state_value: Dictionary, request_id: String, account_ops: Array, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var fingerprint := state_digest({"kind": "economic_complete", "request_id": request_id, "account_ops": account_ops})
-	var replay := _receipt_replay(state, receipt_id, fingerprint)
-	if not replay.is_empty(): return replay
-	var errors := _validate_protocol_cas(state, receipt_id, expected_revision, expected_digest)
-	errors.append_array(_validate_account_ops(state, account_ops))
-	var request := _dict(_dict(state.get("prepared_requests", {})).get(request_id, {}))
-	if not request.is_empty(): errors.append_array(_validate_stored_request_binding(state, request_id, request))
-	if str(request.get("status", "")) != "accepted": errors.append("prepared request must be accepted before economic completion.")
-	if not request.is_empty() and state_digest(_dict(_dict(state.get("table_states", {})).get(str(request.get("table_id", "")), {}))) != str(request.get("table_digest", "")):
-		errors.append("prepared request table changed before economic completion.")
-	for operation_value in account_ops:
-		var operation := _dict(operation_value)
-		if str(operation.get("account_id", "")) != str(request.get("prepared_account_id", "")) or str(operation.get("fund_domain", "")) != str(request.get("prepared_fund_domain", "")):
-			errors.append("prepared request economics attempted a different account or fund domain.")
-	if not errors.is_empty(): return {"ok": false, "state": state, "errors": errors}
-	var next := state.duplicate(true)
-	_apply_account_ops(next, account_ops)
-	next["canonical_snapshot_digest"] = _canonical_snapshot_digest(next)
-	_set_request_status(next, request_id, "economic_complete", "economic_receipt", receipt_id)
-	_append_acknowledgement(next, {"ack_id": "%s_economic" % request_id, "kind": "economic_complete", "request_id": request_id, "phase": "economic", "receipt_id": receipt_id})
-	_record_receipt(next, receipt_id, fingerprint, {"kind": "economic_complete", "request_id": request_id})
-	_bump_revision(next)
-	return {"ok": true, "state": next, "replayed": false, "errors": []}
-
-
-static func acknowledge_prepared_request_unwound(state_value: Dictionary, request_id: String, replacement_table_state: Dictionary, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var fingerprint := state_digest({"kind": "game_unwound", "request_id": request_id, "table": replacement_table_state})
-	var replay := _receipt_replay(state, receipt_id, fingerprint)
-	if not replay.is_empty(): return replay
-	var errors := _validate_protocol_cas(state, receipt_id, expected_revision, expected_digest)
-	var request := _dict(_dict(state.get("prepared_requests", {})).get(request_id, {}))
-	if not request.is_empty(): errors.append_array(_validate_stored_request_binding(state, request_id, request))
-	if str(request.get("status", "")) != "economic_complete": errors.append("prepared request must complete economics before game unwind.")
-	if not request.is_empty() and state_digest(_dict(_dict(state.get("table_states", {})).get(str(request.get("table_id", "")), {}))) != str(request.get("table_digest", "")):
-		errors.append("prepared request table changed before game unwind.")
-	if replacement_table_state.is_empty() or bool(replacement_table_state.get("active", true)):
-		errors.append("game unwind must publish an inactive retained table state.")
-	if str(replacement_table_state.get("producer_id", "")) != str(request.get("producer_id", "")) or str(replacement_table_state.get("game_id", "")) != str(request.get("game_id", "")):
-		errors.append("game unwind cannot switch table producer/game ownership.")
-	if str(request.get("producer_id", "")) == "craps" and str(replacement_table_state.get("prepared_account_id", "player_bankroll")) != str(request.get("prepared_account_id", "")):
-		errors.append("game unwind cannot switch its prepared account identity.")
-	errors.append_array(_validate_bounded("game unwind table state", replacement_table_state))
-	if not errors.is_empty(): return {"ok": false, "state": state, "errors": errors}
-	var next := state.duplicate(true)
-	var tables := _dict(next.get("table_states", {}))
-	tables[str(request.get("table_id", ""))] = replacement_table_state.duplicate(true)
-	next["table_states"] = tables
-	next["canonical_snapshot_digest"] = _canonical_snapshot_digest(next)
-	_set_request_status(next, request_id, "game_unwound", "unwind_receipt", receipt_id)
-	var requests := _dict(next.get("prepared_requests", {}))
-	var stored_request := _dict(requests.get(request_id, {}))
-	stored_request["unwound_table_digest"] = state_digest(replacement_table_state)
-	requests[request_id] = stored_request
-	next["prepared_requests"] = requests
-	_append_acknowledgement(next, {"ack_id": "%s_unwound" % request_id, "kind": "game_unwound", "request_id": request_id, "phase": "runtime", "receipt_id": receipt_id})
-	_record_receipt(next, receipt_id, fingerprint, {"kind": "game_unwound", "request_id": request_id})
-	_bump_revision(next)
-	return {"ok": true, "state": next, "replayed": false, "errors": []}
-
-
-static func apply_prepared_request_runtime(state_value: Dictionary, request_id: String, receipt_id: String, expected_revision: int, expected_digest: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var fingerprint := state_digest({"kind": "runtime_applied", "request_id": request_id})
-	var replay := _receipt_replay(state, receipt_id, fingerprint)
-	if not replay.is_empty(): return replay
-	var errors := _validate_protocol_cas(state, receipt_id, expected_revision, expected_digest)
-	var request := _dict(_dict(state.get("prepared_requests", {})).get(request_id, {}))
-	if not request.is_empty(): errors.append_array(_validate_stored_request_binding(state, request_id, request))
-	if str(request.get("status", "")) != "game_unwound": errors.append("prepared request requires economic completion and game unwind before runtime apply.")
-	if not request.is_empty() and state_digest(_dict(_dict(state.get("table_states", {})).get(str(request.get("table_id", "")), {}))) != str(request.get("unwound_table_digest", "")):
-		errors.append("prepared request unwound table changed before runtime apply.")
-	if int(request.get("target_boundary", 0)) > int(state.get("safe_boundary", 0)): errors.append("prepared request target safe boundary has not been reached.")
-	if int(request.get("expires_at_boundary", 0)) < int(state.get("safe_boundary", 0)): errors.append("prepared request expired before runtime apply.")
-	if not errors.is_empty(): return {"ok": false, "state": state, "errors": errors}
-	var next := state.duplicate(true)
-	_set_request_status(next, request_id, "applied", "runtime_receipt", receipt_id)
-	_append_acknowledgement(next, {"ack_id": "%s_applied" % request_id, "kind": "runtime_applied", "request_id": request_id, "phase": "runtime", "receipt_id": receipt_id})
-	_record_receipt(next, receipt_id, fingerprint, {"kind": "runtime_applied", "request_id": request_id})
-	_bump_revision(next)
-	return {"ok": true, "state": next, "replayed": false, "errors": []}
-
-
 static func state_digest(value: Variant) -> String:
 	return JSON.stringify(_canonical_variant(value)).sha256_text()
-
-
-static func _validate_game_command(state: Dictionary, command: Dictionary) -> Array:
-	var errors: Array = []
-	errors.append_array(_validate_canonical_snapshot(state))
-	errors.append_array(_validate_rng_registry(state))
-	if _dict(state.get("authoritative_receipts", {})).size() >= MAX_RECEIPTS: errors.append("host transaction lifetime receipt limit reached.")
-	_append_unknown_keys("game command", command, ["schema_version", "producer_id", "game_id", "table_id", "receipt_id", "context", "expected_table_digest", "replacement_table_state", "account_ops", "trust_ops", "tell_ops", "facts", "prepared_acknowledgements", "external_warnings", "rng_updates", "prepared_request"], errors)
-	if int(command.get("schema_version", 0)) != SCHEMA_VERSION: errors.append("game command schema_version is invalid.")
-	for key in ["producer_id", "game_id", "table_id"]:
-		if not _valid_id(str(command.get(key, ""))): errors.append("game command requires valid %s." % key)
-	if not _valid_scoped_receipt(str(command.get("receipt_id", ""))): errors.append("game command requires a stable scoped receipt_id.")
-	errors.append_array(_validate_context(_dict(command.get("context", {}))))
-	var table_id := str(command.get("table_id", ""))
-	var tables := _dict(state.get("table_states", {}))
-	if not tables.has(table_id): errors.append("game command references an unknown table.")
-	errors.append_array(_validate_table_ownership(state, str(command.get("producer_id", "")), str(command.get("game_id", "")), table_id, _dict(command.get("replacement_table_state", {}))))
-	if str(command.get("expected_table_digest", "")) != state_digest(_dict(tables.get(table_id, {}))): errors.append("game command table digest is stale.")
-	if typeof(command.get("replacement_table_state")) != TYPE_DICTIONARY: errors.append("game command requires a replacement table state.")
-	errors.append_array(_validate_bounded("replacement table state", command.get("replacement_table_state", {})))
-	errors.append_array(_validate_bounded("game command effects", {
-		"account_ops": command.get("account_ops", []), "trust_ops": command.get("trust_ops", []), "tell_ops": command.get("tell_ops", []),
-		"facts": command.get("facts", []), "prepared_acknowledgements": command.get("prepared_acknowledgements", []),
-		"external_warnings": command.get("external_warnings", []), "rng_updates": command.get("rng_updates", []), "prepared_request": command.get("prepared_request", {}),
-	}))
-	errors.append_array(_validate_producer_effects(state, command, table_id))
-	errors.append_array(_validate_account_ops(state, _array(command.get("account_ops", []))))
-	errors.append_array(_validate_named_delta_ops(state, "trust", _array(command.get("trust_ops", [])), "subject_id"))
-	errors.append_array(_validate_named_delta_ops(state, "tell", _array(command.get("tell_ops", [])), "pattern_id"))
-	if _array(state.get("fact_queue", [])).size() + _array(command.get("facts", [])).size() > MAX_QUEUE: errors.append("GameFact queue capacity reached.")
-	var batch_facts: Dictionary = {}
-	for fact_value in _array(command.get("facts", [])):
-		var fact := _dict(fact_value)
-		errors.append_array(_validate_fact(state, fact, str(command.get("producer_id", "")), str(command.get("game_id", "")), table_id, _dict(command.get("context", {}))))
-		var fact_id := _fact_id(fact)
-		var fact_fingerprint := state_digest(fact)
-		if batch_facts.has(fact_id) and str(batch_facts.get(fact_id, "")) != fact_fingerprint: errors.append("GameFact batch reuses one receipt for conflicting content.")
-		elif batch_facts.has(fact_id): errors.append("GameFact batch contains a duplicate receipt.")
-		batch_facts[fact_id] = fact_fingerprint
-	for ack_value in _array(command.get("prepared_acknowledgements", [])):
-		var acknowledgement := _dict(ack_value)
-		_append_unknown_keys("prepared acknowledgement", acknowledgement, ["ack_id", "kind", "message"], errors)
-		if not _valid_id(str(acknowledgement.get("ack_id", ""))) or not _valid_id(str(acknowledgement.get("kind", ""))): errors.append("prepared acknowledgement requires ack_id and kind.")
-	for warning_value in _array(command.get("external_warnings", [])):
-		if typeof(warning_value) != TYPE_STRING or str(warning_value).strip_edges().is_empty() or str(warning_value).length() > MAX_TEXT: errors.append("external warning must be bounded public text.")
-	for update_value in _array(command.get("rng_updates", [])):
-		errors.append_array(_validate_rng_update(state, str(command.get("producer_id", "")), str(command.get("receipt_id", "")), _dict(update_value)))
-	var request := _dict(command.get("prepared_request", {}))
-	if not request.is_empty(): errors.append_array(_validate_prepared_request(state, request, table_id, _dict(command.get("context", {})), _dict(command.get("replacement_table_state", {}))))
-	return errors
 
 
 static func _validate_transaction(state: Dictionary, transaction: Dictionary) -> Array:
@@ -610,22 +332,6 @@ static func _validate_prepared_request(state: Dictionary, request: Dictionary, t
 	return errors
 
 
-static func _validate_stored_request_binding(state: Dictionary, request_id: String, request: Dictionary) -> Array:
-	var errors: Array = []
-	var table_id := str(request.get("table_id", ""))
-	var producer_id := str(request.get("producer_id", ""))
-	var game_id := str(request.get("game_id", ""))
-	var table := _dict(_dict(state.get("table_states", {})).get(table_id, {}))
-	if str(request.get("request_id", "")) != request_id or table.is_empty(): errors.append("stored prepared request identity/table binding is invalid.")
-	if str(table.get("producer_id", "")) != producer_id or str(table.get("game_id", "")) != game_id: errors.append("stored prepared request producer/game binding is invalid.")
-	var prepared_account_id := str(request.get("prepared_account_id", ""))
-	var prepared_account := _dict(_dict(state.get("accounts", {})).get(prepared_account_id, {}))
-	if prepared_account_id != _prepared_account_id(state, producer_id, table_id) or str(prepared_account.get("fund_domain", "")) != str(request.get("prepared_fund_domain", "")):
-		errors.append("stored prepared request account/fund binding is invalid.")
-	errors.append_array(_validate_context(_dict(request.get("context", {}))))
-	return errors
-
-
 static func _validate_context(context: Dictionary) -> Array:
 	var errors: Array = []
 	_append_unknown_keys("public game context", context, ["node_id", "environment_visit_id", "night_instance_id", "context_instance_id"], errors)
@@ -641,31 +347,6 @@ static func _public_context_projection(context: Dictionary) -> Dictionary:
 		str(context.get("night_instance_id", "")),
 		str(context.get("context_instance_id", ""))
 	)
-
-
-static func _validate_protocol_cas(state: Dictionary, receipt_id: String, expected_revision: int, expected_digest: String) -> Array:
-	var errors: Array = []
-	errors.append_array(_validate_canonical_snapshot(state))
-	if not _valid_scoped_receipt(receipt_id): errors.append("protocol mutation requires a stable scoped receipt.")
-	if _dict(state.get("authoritative_receipts", {})).size() >= MAX_RECEIPTS: errors.append("host transaction lifetime receipt limit reached.")
-	if expected_revision != int(state.get("revision", 0)): errors.append("protocol mutation revision is stale.")
-	if expected_digest != state_digest(state): errors.append("protocol mutation state digest is stale.")
-	return errors
-
-
-static func _validate_fact_order(state: Dictionary) -> Array:
-	var errors: Array = []
-	var floor := int(state.get("fact_compaction_floor", 0))
-	var seen: Dictionary = {}
-	var previous := floor
-	var combined := JsonCoerceScript._dictionary_array(state.get("fact_log", [])) + JsonCoerceScript._dictionary_array(state.get("fact_queue", []))
-	combined.sort_custom(func(a: Variant, b: Variant) -> bool: return int((a as Dictionary).get("commit_order", 0)) < int((b as Dictionary).get("commit_order", 0)))
-	for fact_value in combined:
-		var order := int((fact_value as Dictionary).get("commit_order", 0))
-		if order <= floor or seen.has(order) or order <= previous: errors.append("GameFact commit order is invalid or out of order.")
-		seen[order] = true
-		previous = order
-	return errors
 
 
 static func _commit_facts(state: Dictionary, facts: Array) -> void:
@@ -787,31 +468,6 @@ static func _validate_producer_effects(state: Dictionary, command: Dictionary, t
 			var parts := str(_dict(operation_value).get("pattern_id", "")).split(":", false)
 			if parts.size() != 2 or not POKER_CREW_MEMBER_IDS.has(str(parts[0])): errors.append("Poker tell effects require a member-scoped Crew pattern.")
 	return errors
-
-
-static func _owned_rng_lease_projection(state: Dictionary, producer_id: String) -> Array:
-	var result: Array = []
-	for lease_id_value in _dict(state.get("rng_leases", {})).keys():
-		var lease_id := str(lease_id_value)
-		var lease := _dict(_dict(state.get("rng_leases", {})).get(lease_id_value, {}))
-		if not _producer_owns_lease(producer_id, str(lease.get("owner_id", ""))): continue
-		result.append({
-			"lease_id": lease_id,
-			"owner_id": str(lease.get("owner_id", "")),
-			"stream_id": str(lease.get("stream_id", "")),
-			"current_state": _copy_variant(lease.get("current_state")),
-		})
-	result.sort_custom(func(a: Variant, b: Variant) -> bool: return str((a as Dictionary).get("lease_id", "")) < str((b as Dictionary).get("lease_id", "")))
-	return result
-
-
-static func _set_request_status(state: Dictionary, request_id: String, status: String, receipt_key: String, receipt_id: String) -> void:
-	var requests := _dict(state.get("prepared_requests", {}))
-	var request := _dict(requests.get(request_id, {}))
-	request["status"] = status
-	request[receipt_key] = receipt_id
-	requests[request_id] = request
-	state["prepared_requests"] = requests
 
 
 static func _append_acknowledgement(state: Dictionary, acknowledgement: Dictionary) -> void:

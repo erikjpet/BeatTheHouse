@@ -13,15 +13,6 @@ const OUTCOME_NONE := "nothing-loadable"
 const OUTCOME_SAVED := "saved-primary"
 
 static var debug_force_write_failure := false
-static var debug_force_rename_failure := false
-static var debug_fail_transition := ""
-
-const TRANSITION_STAGE_BACKUP := "stage_backup"
-const TRANSITION_ROTATE_PRIMARY := "rotate_primary"
-const TRANSITION_INSTALL_PRIMARY := "install_primary"
-const TRANSITION_VALIDATE_PRIMARY := "validate_primary"
-
-
 static func write_json(path: String, payload: Dictionary, validator: Callable = Callable(), reuse_validated_image: bool = false, validated_primary_sha256: String = "") -> Dictionary:
 	var clean_path := path.strip_edges()
 	if clean_path.is_empty():
@@ -76,21 +67,11 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	var staged_invalid_primary := false
 	if bool(primary.get("loadable", false)):
 		if FileAccess.file_exists(backup_absolute):
-			if _debug_transition_fails(TRANSITION_STAGE_BACKUP):
-				_remove_if_exists(temp_absolute)
-				return _result(false, ERR_CANT_CREATE, "debug_forced_backup_stage_failure", OUTCOME_NONE)
 			var stage_backup_error := DirAccess.rename_absolute(backup_absolute, backup_rollback_absolute)
 			if stage_backup_error != OK:
 				_remove_if_exists(temp_absolute)
 				return _result(false, stage_backup_error, "backup_stage_failed", OUTCOME_NONE)
 			staged_backup = true
-		if _debug_transition_fails(TRANSITION_ROTATE_PRIMARY):
-			_remove_if_exists(temp_absolute)
-			var restore_staged_error := _restore_install_generations(
-				absolute_path, backup_absolute, backup_rollback_absolute,
-				invalid_primary_rollback_absolute, false, staged_backup, false, false
-			)
-			return _result(false, ERR_CANT_CREATE if restore_staged_error == OK else restore_staged_error, "debug_forced_primary_rotation_failure", OUTCOME_NONE)
 		var rotate_error := DirAccess.rename_absolute(absolute_path, backup_absolute)
 		if rotate_error != OK:
 			_remove_if_exists(temp_absolute)
@@ -101,23 +82,11 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 			return _result(false, rotate_error if restore_staged_error == OK else restore_staged_error, "backup_rotation_failed", OUTCOME_NONE)
 		rotated_primary = true
 	elif bool(primary.get("exists", false)):
-		if _debug_transition_fails(TRANSITION_ROTATE_PRIMARY):
-			_remove_if_exists(temp_absolute)
-			return _result(false, ERR_CANT_CREATE, "debug_forced_invalid_primary_stage_failure", OUTCOME_NONE)
 		var stage_invalid_error := DirAccess.rename_absolute(absolute_path, invalid_primary_rollback_absolute)
 		if stage_invalid_error != OK:
 			_remove_if_exists(temp_absolute)
 			return _result(false, stage_invalid_error, "invalid_primary_stage_failed", OUTCOME_NONE)
 		staged_invalid_primary = true
-
-	if (not PersistencePathsScript.distribution_build() and debug_force_rename_failure) or _debug_transition_fails(TRANSITION_INSTALL_PRIMARY):
-		_remove_if_exists(temp_absolute)
-		var restore_error := _restore_install_generations(
-			absolute_path, backup_absolute, backup_rollback_absolute,
-			invalid_primary_rollback_absolute, rotated_primary, staged_backup,
-			staged_invalid_primary, false
-		)
-		return _result(false, ERR_CANT_CREATE if restore_error == OK else restore_error, "debug_forced_rename_failure", OUTCOME_NONE)
 
 	var install_error := DirAccess.rename_absolute(temp_absolute, absolute_path)
 	if install_error != OK:
@@ -142,7 +111,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 		installed = {"exists": true, "loadable": true, "data": temporary.get("data", {}), "error": OK, "validated_sha256": validated_digest}
 	else:
 		installed = _read_generation(clean_path, validator, reuse_validated_image)
-	if _debug_transition_fails(TRANSITION_VALIDATE_PRIMARY) or not bool(installed.get("loadable", false)):
+	if not bool(installed.get("loadable", false)):
 		var restore_error := _restore_install_generations(
 			absolute_path, backup_absolute, backup_rollback_absolute,
 			invalid_primary_rollback_absolute, rotated_primary, staged_backup,
@@ -201,20 +170,10 @@ static func status(path: String, validator: Callable = Callable()) -> Dictionary
 
 static func reset_debug_faults() -> void:
 	debug_force_write_failure = false
-	debug_force_rename_failure = false
-	debug_fail_transition = ""
 
 
 static func set_debug_force_write_failure(enabled: bool) -> void:
 	debug_force_write_failure = enabled
-
-
-static func set_debug_force_rename_failure(enabled: bool) -> void:
-	debug_force_rename_failure = enabled
-
-
-static func set_debug_fail_transition(transition: String) -> void:
-	debug_fail_transition = transition.strip_edges()
 
 
 static func _read_generation(path: String, validator: Callable, capture_validated_sha256: bool = false) -> Dictionary:
@@ -239,10 +198,6 @@ static func _read_generation(path: String, validator: Callable, capture_validate
 	if capture_validated_sha256:
 		result["validated_sha256"] = text.sha256_text()
 	return result
-
-
-static func _debug_transition_fails(transition: String) -> bool:
-	return not PersistencePathsScript.distribution_build() and not transition.is_empty() and debug_fail_transition == transition
 
 
 static func _restore_install_generations(

@@ -19,20 +19,6 @@ const PUBLIC_AUTHORITY_FIELDS := [
 ]
 
 
-static func initial_state(authority: Dictionary) -> Dictionary:
-	return {
-		"schema_version": STATE_VERSION,
-		"ritual_id": RITUAL_ID,
-		"phase_id": "agree_wager",
-		"phase_entry_receipts": ["receipt:phase_entry:agree_wager"],
-		"transition_receipts": {},
-		"one_shot_receipts": {},
-		"authority_ref": _public_authority(authority),
-		"authoritative_result_ref": "",
-		"settlement_receipt": "",
-	}
-
-
 static func normalize_state(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
@@ -49,55 +35,6 @@ static func normalize_state(value: Variant) -> Dictionary:
 		"authoritative_result_ref": str(source.get("authoritative_result_ref", "")),
 		"settlement_receipt": str(source.get("settlement_receipt", "")),
 	}
-
-
-static func apply_transition(state_value: Dictionary, next_phase: String, receipt_key: String, authority: Dictionary) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty(): return {"ok":false,"state":state_value,"error_code":"invalid_state"}
-	var receipt := receipt_key.strip_edges()
-	if receipt.is_empty() or receipt.length() > 128: return {"ok":false,"state":state,"error_code":"invalid_receipt"}
-	var phase_before := str(state.get("phase_id", ""))
-	var public_authority := _public_authority(authority)
-	var result_ref := str(public_authority.get("authoritative_result_ref", ""))
-	# The replay identity excludes the caller's current phase: after a successful transition the same
-	# receipt is necessarily observed from phase_after.
-	var content := {"phase_after":next_phase,"authority":public_authority}
-	var fingerprint := _fingerprint(content)
-	var receipts := _dict(state.get("transition_receipts", {}))
-	if receipts.has(receipt):
-		if str(_dict(receipts.get(receipt, {})).get("content_fingerprint", "")) == fingerprint: return {"ok":true,"state":state,"replayed":true}
-		return {"ok":false,"state":state,"error_code":"receipt_content_conflict"}
-	if not _allowed_transition(phase_before, next_phase, public_authority): return {"ok":false,"state":state,"error_code":"phase_transition_rejected"}
-	if next_phase in ["reveal", "call", "settle"] and result_ref.is_empty() and not _terminal_without_throw(public_authority):
-		return {"ok":false,"state":state,"error_code":"authoritative_result_missing"}
-	var next := state.duplicate(true)
-	next["phase_id"] = next_phase
-	next["authority_ref"] = public_authority
-	next["authoritative_result_ref"] = result_ref
-	if next_phase == "settle": next["settlement_receipt"] = receipt
-	receipts = _dict(next.get("transition_receipts", {}))
-	receipts[receipt] = {"phase_before":phase_before,"phase_after":next_phase,"content_fingerprint":fingerprint}
-	next["transition_receipts"] = receipts
-	var entries := _array(next.get("phase_entry_receipts", []))
-	entries.append("receipt:phase_entry:%s:%d" % [next_phase, entries.size() + 1])
-	next["phase_entry_receipts"] = entries
-	return {"ok":true,"state":next,"replayed":false}
-
-
-static func record_one_shot(state_value: Dictionary, effect_id: String, receipt_key: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty(): return {"ok":false,"state":state_value,"error_code":"invalid_state","emit":false}
-	var content := {"effect_id":effect_id,"phase_id":str(state.get("phase_id", ""))}
-	var fingerprint := _fingerprint(content)
-	var receipts := _dict(state.get("one_shot_receipts", {}))
-	if receipts.has(receipt_key):
-		if str(_dict(receipts.get(receipt_key, {})).get("content_fingerprint", "")) == fingerprint: return {"ok":true,"state":state,"replayed":true,"emit":false}
-		return {"ok":false,"state":state,"error_code":"receipt_content_conflict","emit":false}
-	var next := state.duplicate(true)
-	receipts = _dict(next.get("one_shot_receipts", {}))
-	receipts[receipt_key] = {"effect_id":effect_id,"phase_id":str(state.get("phase_id", "")),"content_fingerprint":fingerprint}
-	next["one_shot_receipts"] = receipts
-	return {"ok":true,"state":next,"replayed":false,"emit":true}
 
 
 static func public_projection(ritual_state_value: Dictionary, authority: Dictionary) -> Dictionary:
@@ -137,16 +74,6 @@ static func public_projection(ritual_state_value: Dictionary, authority: Diction
 		"reduced_motion_equivalent": true,
 		"colorblind_state_labels": [cover_status, _energy_tier(public), outcome if not outcome.is_empty() else "unresolved"],
 	}
-
-
-static func _allowed_transition(current: String, next_phase: String, authority: Dictionary) -> bool:
-	if next_phase == "settle" and current != "settle" and _terminal_without_throw(authority): return true
-	var allowed := {"agree_wager":["cover"],"cover":["shake"],"shake":["throw"],"throw":["reveal"],"reveal":["call"],"call":["settle"],"settle":[]}
-	return _array(allowed.get(current, [])).has(next_phase)
-
-
-static func _terminal_without_throw(authority: Dictionary) -> bool:
-	return bool(authority.get("interrupted", false)) or str(authority.get("cover_status", "")) == "refused"
 
 
 static func _cup_state(phase_id: String) -> String:
@@ -204,25 +131,6 @@ static func _public_authority(value: Dictionary) -> Dictionary:
 	for key in PUBLIC_AUTHORITY_FIELDS:
 		if value.has(key): result[key] = value.get(key)
 	return result
-
-
-static func _fingerprint(value: Variant) -> String:
-	return JSON.stringify(_canonical(value)).sha256_text()
-
-
-static func _canonical(value: Variant) -> Variant:
-	if typeof(value) == TYPE_DICTIONARY:
-		var source := value as Dictionary
-		var keys: Array = source.keys()
-		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-		var result: Dictionary = {}
-		for key in keys: result[str(key)] = _canonical(source.get(key))
-		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for item in value as Array: result.append(_canonical(item))
-		return result
-	return value
 
 
 static func _bounded_strings(value: Variant, limit: int) -> Array:

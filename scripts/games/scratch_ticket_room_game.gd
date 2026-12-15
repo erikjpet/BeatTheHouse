@@ -151,7 +151,6 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 
 class MembershipPublication extends RefCounted:
 	signal advance
-	var result: Dictionary = {}
 
 
 func prepare_environment_presentation_boundary(run_state: RunState, environment: Dictionary) -> Dictionary:

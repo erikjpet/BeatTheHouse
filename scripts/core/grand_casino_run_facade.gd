@@ -409,7 +409,6 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 	if required_net <= 0 and target_bankroll > 0:
 		money_target_met = total_money >= target_bankroll
 	var game_target_met := games_played >= min_games
-	var heat_clean := max_visit_heat <= max_heat
 	var high_roller_ready = next_tier_id == _run.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD and ready_to_claim and card_debt <= 0 and claim_block_reason.is_empty()
 	var high_roller_pending := bool(_run.narrative_flags.get("high_roller_cashout_pending", false))
 	var showdown_event_id := str(config.get("showdown_event_id", _run.GRAND_CASINO_SHOWDOWN_EVENT_ID))

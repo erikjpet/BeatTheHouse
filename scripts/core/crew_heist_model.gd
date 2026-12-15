@@ -10,8 +10,6 @@ const SCHEMA_VERSION := 1
 const STATE_SCHEMA_VERSION := 2
 const LEGACY_STATE_SCHEMA_VERSION := 1
 const TOMBSTONE_LIMIT := 16
-const SURFACE_SCHEMA_VERSION := 1
-const SURFACE_AUTHORITY_GAP := "host_heist_evidence_not_verifiable_in_model"
 const PLAN_COUNT := "the_count"
 const PLAN_WHALE := "the_whale_game"
 const PLAN_IDS := [PLAN_COUNT, PLAN_WHALE]
@@ -192,69 +190,8 @@ static func ending_line(plan_id: String, outcome: String) -> String:
 	return str(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(config().get("ending_copy", {})).get(plan_id, {})).get(outcome, "The crew leaves before the room can name what happened."))
 
 
-static func plan_surface(plan_id: String) -> Dictionary:
-	if not PLAN_IDS.has(plan_id): return {}
-	var definition := plan(plan_id)
-	if definition.is_empty(): return {}
-	if plan_id == PLAN_COUNT:
-		var decision_rounds := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("play", {})).get("decision_rounds", {}))
-		return {
-			"plan_id": PLAN_COUNT, "label": "The Count", "phases": [
-				_phase("plan", "planning_table", ["review_plan"]),
-				_phase("setup", "grand_casino_floor", ["identity", "schedule", "swap_cart"]),
-				_phase("play", "count_table", ["hold_boring_blackjack_session"]),
-				_phase("getaway", "street_exit", ["move_count_cart"]),
-				_phase("aftermath", "exit", ["leave_the_count"]),
-			],
-			"decisions": [
-				_decision("go", "play", int(decision_rounds.get("go", -1)), "count_table", ["call_early", "hold"]),
-				_decision("distraction", "play", int(decision_rounds.get("distraction", -1)), "count_table", ["cause_incident", "stay_quiet"]),
-				_decision("exit", "play", int(decision_rounds.get("exit", -1)), "count_cart", ["dock", "corridor"]),
-			],
-			"exits": [
-				dependency_proposal(PLAN_COUNT, "dock"), dependency_proposal(PLAN_COUNT, "corridor"),
-			],
-		}
-	return {
-		"plan_id": PLAN_WHALE, "label": "The Whale Game", "phases": [
-			_phase("plan", "planning_table", ["review_plan"]),
-			_phase("setup", "private_invitational", ["vouch", "rig", "name", "drunk"]),
-			_phase("play", "private_invitational", ["complete_mixed_invitational"]),
-			_phase("interview", "casino_cage", ["cash_out", "answer_cage_interview"]),
-			_phase("getaway", "front_door", ["leave_with_receipt"]),
-			_phase("aftermath", "exit", ["leave_the_whale_game"]),
-		],
-		"decisions": [
-			_decision("show_receipt", "interview", -1, "grand_casino_cage", ["show_receipt"]),
-			_decision("cut_short", "interview", -1, "grand_casino_cage", ["cut_short"]),
-		],
-		"exits": [
-			dependency_proposal(PLAN_WHALE, "clean_walk"), dependency_proposal(PLAN_WHALE, "hot_chase"),
-		],
-	}
-
-
-static func dependency_proposal(plan_id: String, dependency_id: String) -> Dictionary:
-	var proposals := {
-		"the_count:dock": {"id": "dock", "place": "loading_dock", "requires": ["host_route_open", "host_shared_chase"], "public_verbs": ["arrive", "load", "board", "leave"]},
-		"the_count:corridor": {"id": "corridor", "place": "service_corridor", "requires": ["host_window_heat_record", "host_guard_marker_record", "host_shared_chase"], "public_verbs": ["arrive", "guide", "carry", "leave"]},
-		"the_whale_game:cage": {"id": "cage", "place": "casino_cage", "requires": ["host_chip_flow", "host_cage_receipt"], "public_verbs": ["arrive", "cash_out", "present_receipt"]},
-		"the_whale_game:interview": {"id": "interview", "place": "interview_room", "requires": ["host_cage_receipt", "host_interview_result"], "public_verbs": ["arrive", "listen", "answer", "leave"]},
-		"the_whale_game:clean_walk": {"id": "clean_walk", "place": "front_door", "requires": ["host_cage_receipt", "host_clean_score", "host_zero_pursuit"], "public_verbs": ["arrive", "present_receipt", "walk", "leave"]},
-		"the_whale_game:hot_chase": {"id": "hot_chase", "place": "street_exit", "requires": ["host_interview_result", "host_shared_chase"], "public_verbs": ["arrive", "run", "board", "escape"]},
-	}
-	var proposal := JsonCoerceScript._copy_dict(proposals.get("%s:%s" % [plan_id, dependency_id], {}))
-	if proposal.is_empty(): return {}
-	proposal.merge({"authoritative": false, "can_mutate": false, "authority_gap": SURFACE_AUTHORITY_GAP})
-	return proposal
-
-
 static func _phase(id: String, place: String, objectives: Array) -> Dictionary:
 	return {"id": id, "place": place, "objectives": objectives.duplicate()}
-
-
-static func _decision(id: String, phase: String, round: int, place: String, choices: Array) -> Dictionary:
-	return {"id": id, "phase": phase, "round": round, "place": place, "choices": choices.duplicate()}
 
 
 static func _exact_keys(value: Dictionary, expected: Array) -> bool:

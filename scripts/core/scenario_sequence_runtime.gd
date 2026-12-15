@@ -658,59 +658,6 @@ static func apply_reentry(state_value: Dictionary, definition: Dictionary, visit
 	return {"ok": true, "state": next, "replayed": false, "policy": policy}
 
 
-static func apply_expiry(state_value: Dictionary, definition: Dictionary, boundary: String, boundary_serial: int, prevalidated_state: bool = false) -> Dictionary:
-	var state := state_value if prevalidated_state else normalize_state(state_value, definition)
-	var expiry := _dict(SequenceSchemaScript.sequence(definition).get("expiry", {}))
-	var clean_boundary := boundary.strip_edges()
-	if state.is_empty() or clean_boundary.is_empty():
-		return {"ok": false, "state": state, "errors": ["scenario expiry requires state and boundary"]}
-	if str(state.get("status", "")) != STATUS_ACTIVE:
-		return {"ok": true, "state": state, "applied": false, "expired": true, "errors": []}
-	if str(expiry.get("boundary", "none")) == "none" or str(expiry.get("boundary", "none")) != clean_boundary:
-		return {"ok": true, "state": state, "applied": false, "expired": false, "errors": []}
-	var receipt_id := "expiry:%s:%d" % [clean_boundary, maxi(0, boundary_serial)]
-	var receipts := JsonCoerceScript._unique_string_array(state.get("expiry_receipts", []))
-	if receipts.has(receipt_id):
-		return {"ok": true, "state": state, "applied": false, "expired": str(state.get("status", "")) != STATUS_ACTIVE, "replayed": true, "errors": []}
-	var next := state.duplicate(false)
-	var counts := _normalize_expiry_counts(next.get("expiry_counts", {}))
-	counts[clean_boundary] = int(counts.get(clean_boundary, 0)) + 1
-	next["expiry_counts"] = counts
-	receipts.append(receipt_id)
-	next["expiry_receipts"] = _bounded_strings(receipts, MAX_RECEIPTS)
-	var threshold := maxi(0, int(expiry.get("after", 0)))
-	if threshold > 0 and int(counts.get(clean_boundary, 0)) < threshold:
-		return {"ok": true, "state": next, "applied": true, "expired": false, "errors": []}
-	var policy := str(expiry.get("policy", "resume"))
-	if policy == "resume":
-		return {"ok": true, "state": next, "applied": true, "expired": false, "policy": policy, "errors": []}
-	if policy in ["fail", "ignore", "cancel"]:
-		var objective_outcome := "failure" if policy == "fail" else policy
-		for objective_id_value in JsonCoerceScript._unique_string_array(SequenceSchemaScript.phase(definition, str(next.get("phase_id", ""))).get("objective_ids", [])):
-			next = _resolve_objective(next, definition, str(objective_id_value), objective_outcome)
-		var outcome := _lifecycle_outcome(definition, policy)
-		if not outcome.is_empty():
-			var outcome_result := _resolve_outcome(next, definition, outcome, receipt_id)
-			if not bool(outcome_result.get("ok", false)):
-				return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(outcome_result.get("errors", []))}
-			next = _dict(outcome_result.get("state", next))
-		else:
-			var cleanup_result := _apply_cleanup(next, definition, receipt_id)
-			if not bool(cleanup_result.get("ok", false)):
-				return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(cleanup_result.get("errors", []))}
-			next = _dict(cleanup_result.get("state", next))
-			next["status"] = STATUS_CLEANED
-	elif policy == "cleanup":
-		var cleanup_result := _apply_cleanup(next, definition, receipt_id)
-		if not bool(cleanup_result.get("ok", false)):
-			return {"ok": false, "state": state, "applied": false, "expired": false, "policy": policy, "errors": _array(cleanup_result.get("errors", []))}
-		next = _dict(cleanup_result.get("state", next))
-		next["status"] = STATUS_CLEANED
-	else:
-		return {"ok": false, "state": state, "errors": ["scenario expiry policy is invalid: %s" % policy]}
-	return {"ok": true, "state": next, "applied": true, "expired": true, "policy": policy, "errors": []}
-
-
 static func drain_transitions(state_value: Dictionary, definition: Dictionary, reduced_motion: bool = false, prevalidated_state: bool = false) -> Dictionary:
 	var state := state_value.duplicate(true) if prevalidated_state else normalize_state(state_value, definition)
 	if state.is_empty():
@@ -2083,17 +2030,6 @@ static func _aftermath_feedback(state: Dictionary, definition: Dictionary) -> St
 	return str(aftermath.get("revisit_feedback", state.get("last_feedback", "")))
 
 
-static func _lifecycle_outcome(definition: Dictionary, policy: String) -> String:
-	var aftermath := _dict(SequenceSchemaScript.sequence(definition).get("aftermath", {}))
-	var candidates: Array = []
-	match policy:
-		"fail": candidates = ["failure", "failed", "fail"]
-		"ignore": candidates = ["ignore", "ignored"]
-		"cancel": candidates = ["cancel", "cancelled", "canceled"]
-	for candidate_value in candidates:
-		if aftermath.has(str(candidate_value)):
-			return str(candidate_value)
-	return ""
 static func _normalize_expiry_counts(value: Variant) -> Dictionary:
 	var source := _dict(value)
 	var result: Dictionary = {}
