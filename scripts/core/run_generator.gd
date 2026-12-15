@@ -118,10 +118,6 @@ func _prepare_gold_review_start(run: RunState) -> Dictionary:
 	return run.prepare_grand_casino_gold_review_start()
 
 
-func _install_environment(run_state: RunState, environment_data: Dictionary) -> Dictionary:
-	return _install_environment_with_rollback(run_state, environment_data, _travel_rollback_snapshot(run_state))
-
-
 # Generates an environment-practice room through the production world-room
 # pipeline. The caller owns the practice RunState, allowing UI code to replace
 # sessions without touching a real run, save slot, or world map.

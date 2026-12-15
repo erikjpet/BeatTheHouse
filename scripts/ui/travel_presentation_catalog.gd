@@ -6,8 +6,6 @@ extends RefCounted
 const LEGACY_KEY := "back_alley_bar_typical_v1"
 const STANDARD_KEY := "standard_travel_typical_v1"
 const MODES := ["walk", "bus", "taxi", "night_cab"]
-const STREET_PATH := "res://assets/art/travel/back_alley_bar/street_strip.png"
-const FOREGROUND_PATH := "res://assets/art/travel/back_alley_bar/foreground_strip.png"
 const BUS_CONTRACT := "res://data/art/travel_back_alley_bar.json"
 const VEHICLE_CONTRACT := "res://data/art/travel_standard_vehicles.json"
 const STAGE_SIZE := Vector2(1152.0, 500.0)
@@ -17,9 +15,6 @@ const BACKDROP_CAMERA_RATE := 0.35
 const EXTERIOR_CONTRACTS := ["res://data/art/travel_exteriors_urban.json",
 	"res://data/art/travel_exteriors_residential_music.json",
 	"res://data/art/travel_exteriors_landmark_outdoor.json"]
-const EXTERIOR_IDS := ["corner_store", "back_alley", "motel", "bar", "gas_station_casino",
-	"small_underground_casino", "jazz_club", "kitty_cat_lounge", "delta_queen",
-	"beach", "pawn_shop", "grand_casino", "motel_room", "apartment", "house"]
 const CAPTIONS := {
 	"walk": {"walk": "Walking to {destination}"},
 	"bus": {"approach": "Bus from {origin}", "stop": "The bus stops near {destination}",

@@ -7,7 +7,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const ContentLibraryScript := preload("res://scripts/core/content_library.gd")
 const CoinPusherSolverScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
-const INPUT_PATH := "res://scripts/games/coin_pusher/coin_pusher_export_parity_input.json"
+const INPUT_PATH := "res://tests/coin_pusher/coin_pusher_export_parity_input.json"
 const RESULT_MARKER := "COIN_PUSHER_EXPORT_PARITY_RESULT="
 const OPENING_BODY_COUNT := 40
 const REPLAY_TICKS := 260

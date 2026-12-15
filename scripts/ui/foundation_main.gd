@@ -922,11 +922,7 @@ func _ready() -> void:
 	_initialize_user_settings()
 	_initialize_mobile_viewport_policy()
 	_mark_boot_event("user_settings_ready")
-	if _defer_start_menu_secondary_panels():
-		_mark_boot_event("music_deferred")
-	else:
-		_initialize_procedural_music()
-		_mark_boot_event("music_ready")
+	_mark_boot_event("music_deferred")
 	_initialize_profile_inventory()
 	_mark_boot_event("profile_inventory_ready")
 	collection_drop_service = CollectionDropServiceScript.new()
@@ -1593,24 +1589,6 @@ func _installed_run_ui_script_for_path(script_path: String) -> Script:
 		if installed_script != null:
 			return installed_script
 	return null
-
-
-func _finish_all_script_prewarm_work() -> void:
-	# Generation and save reconstruction can ask GameModuleRegistry for any
-	# authored module. Finish the finite menu queue before those broad consumers
-	# run so no gameplay-time lookup can race the worker's exact path.
-	while script_prewarm_thread != null \
-			or not run_ui_script_prewarm_requests.is_empty() \
-			or not game_module_script_prewarm_requests.is_empty():
-		if script_prewarm_thread == null:
-			var pending_before := run_ui_script_prewarm_requests.size() + game_module_script_prewarm_requests.size()
-			_start_next_script_prewarm_worker()
-			if script_prewarm_thread == null:
-				var pending_after := run_ui_script_prewarm_requests.size() + game_module_script_prewarm_requests.size()
-				if pending_after >= pending_before:
-					break
-				continue
-		_join_active_script_prewarm_worker()
 
 
 func _settle_script_prewarm_before_runtime() -> void:
@@ -7696,18 +7674,7 @@ func sell_inventory_item(item_id: String) -> bool:
 		_show_message(str(resolved.get("message", "You need a merchant to sell items.")))
 		_refresh()
 		return false
-	var result: Dictionary = resolved.get("result", {})
-	last_item_result = result.duplicate(true)
-	last_game_result = {}
-	last_hook_result = {}
-	_set_current_screen(SCREEN_RESULT)
-	_show_message(str(result.get("message", "")))
-	_advance_alcohol_absorption()
-	_autosave_foundation_run("Autosaved.")
-	_refresh()
-	if _run_inventory_popup_is_visible():
-		_open_run_inventory_popup("merchant_sale")
-	return true
+	return _present_merchant_item_result(resolved.get("result", {}))
 
 
 func repair_inventory_item(item_id: String) -> bool:
@@ -7719,7 +7686,10 @@ func repair_inventory_item(item_id: String) -> bool:
 		_show_message(str(resolved.get("message", "That item cannot be repaired.")))
 		_refresh()
 		return false
-	var result: Dictionary = resolved.get("result", {})
+	return _present_merchant_item_result(resolved.get("result", {}))
+
+
+func _present_merchant_item_result(result: Dictionary) -> bool:
 	last_item_result = result.duplicate(true)
 	last_game_result = {}
 	last_hook_result = {}
@@ -11109,25 +11079,16 @@ func _initialize_foundation() -> void:
 	_mark_boot_event("foundation_init_start")
 	library = ContentLibrary.new()
 	_mark_boot_event("content_library_load_start")
-	var defer_content_validation := _defer_start_menu_secondary_panels()
-	var defer_run_content_load := defer_content_validation or OS.has_feature("web")
 	if _uses_web_startup_bundle():
 		library.load(false)
 		ScenarioSequenceCatalog.retain_default_content(library.environment_scenarios, library.scenario_sequence_catalog)
-	elif defer_run_content_load:
-		library.load_start_menu()
 	else:
-		library.load(true)
+		# Validate run content lazily at its runtime boundary so the title can open.
+		library.load_start_menu()
 	_rebuild_triggered_event_module_cache()
 	_surface_content_validation_errors(library, true)
-	if defer_run_content_load:
-		_mark_boot_event("content_validation_deferred")
-	if defer_content_validation:
-		_mark_boot_event("attribute_glyph_warm_deferred")
-	else:
-		AttributeBadgeRowScript.warm_all_glyphs(12)
-		AttributeBadgeRowScript.warm_all_glyphs(14)
-		AttributeBadgeRowScript.warm_all_glyphs(16)
+	_mark_boot_event("content_validation_deferred")
+	_mark_boot_event("attribute_glyph_warm_deferred")
 	_mark_boot_event("content_library_load_complete", library.load_timing_snapshot())
 	game_module_cache.clear()
 	room_game_source_cache.clear()
@@ -11666,15 +11627,10 @@ func _build_ui() -> void:
 	# Player-facing launches only need the start screen for their first interactive
 	# frame. Build the much larger run shell one bounded stage per frame behind
 	# the menu. Player start requests wait for those stages to finish.
-	if OS.has_feature("web") or _defer_start_menu_secondary_panels():
-		# Web retains its bounded stage-per-frame loader. Native builds additionally
-		# compile one queued script at a time on one owned background Thread before
-		# each bounded node stage, keeping first paint independent from the run shell.
-		if not OS.has_feature("web"):
-			_request_run_ui_script_prewarm()
-		call_deferred("_prewarm_run_ui_after_web_start")
-	else:
-		_ensure_run_ui_built()
+	# Native builds prewarm queued scripts on one background thread.
+	if not OS.has_feature("web"):
+		_request_run_ui_script_prewarm()
+	call_deferred("_prewarm_run_ui_after_web_start")
 	_apply_accessibility_settings()
 
 
@@ -11915,15 +11871,6 @@ func _ensure_main_menu_background_built() -> void:
 	# menu preview must remain click-through after that ready hook has run.
 	main_menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_screen.move_child(main_menu_background, 0)
-
-
-func _defer_start_menu_secondary_panels() -> bool:
-	# Content validation alone crossed 17 seconds on the 0.6 production catalog.
-	# Every runtime launch uses the start-menu-only load and validates scenario
-	# definitions lazily at their trusted boundary. Standalone project validation
-	# remains the eager authoring/preflight gate; a DEBUG playtest must not make the
-	# player wait on that gate before the menu either.
-	return true
 
 
 func _ensure_start_menu_config_panels_built() -> void:

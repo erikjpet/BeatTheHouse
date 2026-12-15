@@ -3328,10 +3328,6 @@ func _roulette_notice_lines(text: String, max_chars: int = 46, max_lines: int = 
 	return visible
 
 
-func _roulette_table_notice_rect() -> Rect2:
-	return TABLE_NOTICE_RECT
-
-
 func _draw_round_timer(surface, surface_state: Dictionary) -> void:
 	TableVisualsScript.draw_round_timer_panel(surface, surface_state.get("table_round_timer", {}), Rect2(666, 314, 112, 24), C_CYAN)
 
@@ -3453,18 +3449,6 @@ func _roulette_bet_coverage_summary(target: Dictionary) -> String:
 	if numbers.size() <= 6:
 		return "COVERS %s" % ", ".join(numbers)
 	return "COVERS %d NUMBERS" % numbers.size()
-
-
-func _roulette_information_panel_rect() -> Rect2:
-	return BET_INFORMATION_RECT
-
-
-func _roulette_recent_panel_rect() -> Rect2:
-	return RECENT_NUMBERS_RECT
-
-
-func _roulette_dealer_panel_rect() -> Rect2:
-	return DEALER_STATION_RECT
 
 
 func _draw_payout_animation(surface, surface_state: Dictionary) -> void:

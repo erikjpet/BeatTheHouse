@@ -26,4 +26,4 @@ In the delivery run on ECON-4, the player watched the cabinet for 171 seconds wi
 
 The campaigns recorded nine terminal reports across the baseline and tuned builds. Local evidence is under `D:\CodexQA\BTH\runs` in `scratch-full-baseline-r04`, `scratch-tuned-full-r01` and `scratch-delivery-full-r01`.
 
-[Repeatable balance check](../../scripts/tests/scratch_ticket_balance_check.gd) · [Collection and transfer audit](collectible-economy-audit.md)
+[Repeatable balance check](../../tests/scratch_ticket_balance_check.gd) · [Collection and transfer audit](collectible-economy-audit.md)

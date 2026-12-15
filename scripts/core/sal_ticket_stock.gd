@@ -1,5 +1,6 @@
 extends RefCounted
 
+const TicketRoll := preload("res://scripts/core/scratch_ticket_roll.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Cabinet := preload("res://scripts/core/scratch_cabinet_stock.gd")
 const TABLE := "sal_trade_table"
@@ -97,8 +98,7 @@ static func tradeable(shelf: Dictionary, id: String, face_price: int) -> bool:
 static func mint(offer: Dictionary, shop: String) -> Dictionary:
 	var rng := RngStream.new()
 	rng.configure(draw(offer.id, "prize"))
-	var machine: Variant = load("res://scripts/games/scratch_tickets.gd").new()
-	var ticket: Dictionary = machine._roll_ticket(Paper.Series.definition(offer.type_id), rng, 0, offer.id, false)
+	var ticket := TicketRoll.roll(Paper.Series.definition(offer.type_id), rng, 0, offer.id, false)
 	for field in ["edition", "serial", "series", "foil"]: ticket[field] = offer[field]
 	ticket.merge({"copy_id": offer.id, "source": LABELS[shop], "collection": Paper.Series.name_of(offer.series)})
 	Paper.Trade.Market.apply_foil_prize(ticket)

@@ -645,10 +645,6 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 	return result
 
 
-static func _object_manifest_join_errors(environment: Dictionary) -> Array:
-	return _array(_object_manifest_join_proof(environment).get("errors", []))
-
-
 static func _object_manifest_join_proof(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:
 	return RoomPresentationPublicationScript.validate(environment, require_renderer_proofs)
 
