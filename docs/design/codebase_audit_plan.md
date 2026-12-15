@@ -12,8 +12,8 @@ The implementation started from main at `7c5bb566b` in the clean `BTH-second-aud
 
 | Disposition at the implementation baseline | Tracked paths | Scope and consumer |
 | --- | ---: | --- |
-| Game and platform resources | 1,104 | The Godot project, scenes, icon and audio bus, core/game/UI code, live catalogs, game assets, font and notice. Includes the supported developer tools exposed by this version and compatibility readers used by old saves. |
-| Build and authoring | 105 | Release, CI, native, tools and repository configuration. Also includes 12 art guides under assets, the UI provenance index and the art contract manifest. The latter two were present in both prior player packages. |
+| Game and platform resources | 1,103 | The Godot project, scenes, icon and audio bus, core/game/UI code, live catalogs, game assets, font and notice. Includes the supported developer tools exposed by this version and compatibility readers used by old saves. |
+| Build and authoring | 106 | Release, CI, native, tools and repository configuration. Also includes the old empty-directory marker, 12 art guides under assets, the UI provenance index and the art contract manifest. The latter two were present in both prior player packages. |
 | Active verification | 50 | All of `tests/` plus the independently invoked no-pointer entry under `scripts/tests/` and its import marker. The runner launches 15 cases and a second process for the saved travel case. |
 | Design and maintenance | 30 | The 26 files under `docs/` and the root README, TODO, CHANGELOG and agent instructions. Includes historical design references and the offline Steam draft. |
 | Production media | 350 | All of `branding/`. The content-package workflow, channel posts, music and foley sources, original ticket art, artist handoffs and legacy trailer have continuing production owners. |
@@ -34,6 +34,19 @@ The implementation started from main at `7c5bb566b` in the clean `BTH-second-aud
 | Music and sound | The `build_*music_masters`, `build_*sfx_masters` and `build_web_audio_masters` entry points produce platform-specific banks. `compress_web_sfx_masters.py` encodes the Web bank. `main_menu_theme_export.gd` exports the main menu preview. The CRT reference renderer is `python -B tools/render_crt_title_v3.py` inside the admitted worker. The Jazz delivery-fixture tracks are selected by the music manifest. |
 | Media and art | `tools/generate_*.py` generate their named icon, logo, UI, ticket, social, trailer-card and itch assets. `tools/render_trailer.ps1` and its capture script produce trailer material. The inventory and itch screenshot scripts are Godot entry points. The art and UI source manifests preserve authoring provenance. Room coordinates in `developer_placement_overrides.json` are consumed by the shipped placement store. |
 | Player-path tests and developer controls | The root [test instructions](../../README.md#tests) cover the isolated runner. Standalone ticket and Craps checks run with Godot’s `--script res://tests/<name>.gd`. The `bth_*_solver.py` drivers under `tests/ending_solvers/tools/` exercise the ending routes. The Coin Pusher parity scene takes its input from `tests/coin_pusher/`. Settings calls support diagnostics, and the performance overlay calls its fixture helper in development. |
+
+### Performance and blocker results
+
+The map comparison used the same seeded trip, engine settings and hardware for each half. It compared `8cbb05d0b` with `403be9537`, where camera movement began reusing controls and cutaway targets. Those changes were already on main at the start of this pass. The values below are observed 95th-percentile frame times in milliseconds, with 100 samples per camera gesture. [Map change](https://github.com/erikjpet/BeatTheHouse/commit/403be9537)
+
+| Player gesture | Windows before | Windows after | Throttled Web before | Throttled Web after |
+| --- | ---: | ---: | ---: | ---: |
+| Pan | 16.14 | 10.63 | 103.05 | 71.45 |
+| Pan with a venue selected | 17.35 | 10.77 | 108.39 | 72.86 |
+
+On the `7c5bb566b` Windows baseline, Godot 4.6 Compatibility at 1280 × 720 on an RTX 4070 Ti took 4.15 seconds from cold map entry to interaction. The journey’s 95th-percentile frame was 11.82 ms, but the worst was 596.26 ms. A separate served Chromium sample at its ordinary CPU setting measured 18.10 ms at the 95th percentile for pan/orbit. Four-times CPU throttling produced 59.90 ms. Lower-end physical GPU qualification remains open. City profiling belongs with the native and browser work on the root backlog.
+
+On native Windows at `edc07d8db`, the public-input Gold solver completed seed `MOON-TALLY-169` in 199 actions. Action 142 accepted Linda’s Silver card. The first Gold Deal took 30 chips from 86, then Double took a further 30, and settlement left 146. The first Deal showed Wagering. A later accepted Deal showed Settlement. The route ended in Players Card victory. The two older stackless access violations still lack a first-hand reproduction with the reported HUD state. Blackjack’s state machine stays intact while that report is open. This replay used a 1 GiB reservation and wrote 417,028,657 bytes. The guard retained the 20 GiB drive reserve and recorded zero active processes at exit.
 
 ## Evidence and revision
 
