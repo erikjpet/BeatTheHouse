@@ -1,9 +1,6 @@
 class_name DeliveryRunFacade
 extends RefCounted
 
-# RunState-bound service that owns delivery lifecycle commands while delegating deterministic state
-# transitions and validation to DeliveryRunModel.
-
 const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
@@ -194,9 +191,7 @@ func delivery_physical_interactions() -> Array:
 	var hold_verbs: Array = []
 	for verb_value in JsonCoerceScript._copy_array(physical.get("available_verbs", [])):
 		var verb := str(verb_value)
-		# Give their authenticated verbs a room-surface fallback only after the player is inside the
-		# exact authored target room; this keeps Count's Cage sightline operable if the secondary HUD
-		# row is clipped without reopening the package handoff collision this filter prevents.
+		# Offer the room fallback only at the exact destination.
 		var target_hold_action := str(delivery_snapshot().get("mode", "")) == DeliveryRunModelScript.MODE_HOLD \
 			and not _delivery_target_room_blocked() \
 			and _delivery_pending_target_at(node_id).size() > 0 \
@@ -402,8 +397,6 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 		_run.from_dict(rollback_run)
 		var apply_errors := JsonCoerceScript._copy_array(applied.get("errors", []))
 		return {"ok": false, "message": str(apply_errors[0]) if not apply_errors.is_empty() else "The delivery consequence could not be committed.", "errors": apply_errors}
-	# Existing hints cannot describe that new event's physical art, so rebuild from the host's loaded
-	# content before committing the manifest, slots and durable aliases.
 	if library != null:
 		_run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(_run.current_environment, library)
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
@@ -469,8 +462,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	var physical_before := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
 	var source_node_id := str(physical_before.get("position_node_id", ""))
 	var current_archetype_id := str(_run.current_environment.get("archetype_id", "")).strip_edges()
-	# Require the exact authored local-door envelope so an empty or stale arrival call at Grand cannot
-	# masquerade as a room transition.
+	# Authenticate Grand Casino arrivals with the exact local door.
 	if not source_node_id.is_empty() and source_node_id == node_id \
 			and node_id == _run.GRAND_CASINO_ARCHETYPE_ID \
 			and current_archetype_id in _run.GRAND_CASINO_ARCHETYPE_IDS \
@@ -526,8 +518,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 		_run.grand_casino_room_states = rollback_room_states
 		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(advance_result.get("errors", []))}
 	if not delivery_has_active_run():
-		# Expiry and capture commit successful gameplay outcomes. A failed transaction would revive
-		# the delivery on rollback.
+		# Expiry and capture must commit to survive rollback.
 		var resolution := JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {}))
 		var reason := str(resolution.get("reason", "failed"))
 		var resolved_membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()

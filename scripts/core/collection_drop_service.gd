@@ -297,8 +297,7 @@ func flush_selected_pending_bag(run_state: RunState, meta_collection_service: Va
 	return _apply_terminal_bag_claim(run_state, JsonCoerceScript._copy_dict(committed.get("bag", {})))
 
 
-# Called once at Continue, or by an explicit retry. It never chooses/grants a new reward: only a
-# durable per-run receipt or a proven legacy grant qualifies.
+# Recovery needs a durable reward receipt or proven legacy grant.
 func reconcile_terminal_bag_claim(run_state: RunState, meta_collection_service: Variant) -> Dictionary:
 	if run_state == null or meta_collection_service == null or run_state.run_status != RunState.RUN_STATUS_ENDED \
 			or not run_state.meta_collection_enabled_for_run() or bool(run_state.narrative_flags.get(FLUSHED_FLAG, false)):

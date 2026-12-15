@@ -1,9 +1,6 @@
 class_name MusicDeliveryIndex
 extends RefCounted
 
-# Runtime playback consumes manifest entries produced from this index; it never scans music folders in
-# a frame callback.
-
 const DEFAULT_CLASSIFICATION_ALIASES := {
 	"Chords": "pad",
 	"Bass": "bass",

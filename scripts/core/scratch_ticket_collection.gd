@@ -385,8 +385,7 @@ static func reconcile_loans(shelf: Dictionary, run: RunState) -> bool:
 			if not run.is_terminal():
 				Trade.take(run, id)
 			continue
-		# While the profile half is missing, the player can unpack the ticket, redeem it, and even
-		# pack the paid keepsake again.
+		# Keep the ticket usable until the profile records the grant.
 		var newer_payment: bool = shelf.copies[id].get("paid", false) and not filed.get(id, {}).get("paid", false)
 		if shelf.packed.has(id) and not newer_payment and not marked(shelf.copies[id]):
 			shelf.leases[id] = token

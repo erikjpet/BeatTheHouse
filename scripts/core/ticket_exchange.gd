@@ -1,6 +1,6 @@
 extends RefCounted
 
-# The derived book can be replayed from the run seed without changing the run's gameplay RNG.
+# Replay the exchange book without consuming gameplay RNG.
 const BAR := 15
 const INDICATION := 5
 const TAPE := "scratch_exchange_orders"

@@ -5,9 +5,6 @@ const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slo
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 
-# Builds and installs deterministic starting/travel environments from content, WorldMap state,
-# challenges, scenarios, game fixtures, and placement authority.
-
 const GrandCasinoShowdownModelScript := preload("res://scripts/core/grand_casino_showdown_model.gd")
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
@@ -41,8 +38,7 @@ func world_environment_timing_snapshot() -> Dictionary:
 	return _last_world_environment_timing_usec.duplicate(true)
 
 
-# The failed environment itself can contain large machine state and must not be retained after
-# rollback.
+# Do not retain the failed environment in results.
 func environment_install_failure_snapshot() -> Dictionary:
 	return _last_environment_install_failure.duplicate(true)
 
@@ -106,8 +102,6 @@ func _prepare_gold_review_start(run: RunState) -> Dictionary:
 	return run.prepare_grand_casino_gold_review_start()
 
 
-# The caller owns the practice RunState, allowing UI code to replace sessions without touching a real
-# run, save slot, or world map.
 func environment_test_result(run_state: RunState, request: Dictionary) -> Dictionary:
 	if run_state == null or library == null:
 		return {"ok": false, "errors": ["Environment practice requires a run state and content library."]}
@@ -254,8 +248,7 @@ func _trusted_scenario_install_data(run_state: RunState, environment_data: Dicti
 	if environment_data.is_empty() or str(environment_data.get("id", "")).strip_edges().is_empty() or str(environment_data.get("archetype_id", "")).strip_edges().is_empty():
 		return {"ok": false, "environment": {}, "errors": ["Travel destination has no valid room identity."]}
 	var install_data := environment_data.duplicate(true)
-	# Never trust a caller-carried definition. Production reconstructs it from the selected
-	# destination authority immediately before the environment is sealed.
+	# Rebuild the selected definition from trusted content.
 	install_data.erase("scenario_sequence_definition")
 	var scenario_id := str(install_data.get("scenario_id", "")).strip_edges()
 	if scenario_id.is_empty():
@@ -275,8 +268,7 @@ func _trusted_scenario_install_data(run_state: RunState, environment_data: Dicti
 		var seeded := run_state._seeded_scenario_definition_for_node_readonly(destination_id)
 		if seeded.is_empty() or str(seeded.get("id", "")).strip_edges() != scenario_id or str(seeded.get("archetype_id", "")).strip_edges() != archetype_id:
 			return {"ok": false, "environment": {}, "errors": ["Selected scenario %s does not match the destination node's seeded definition." % scenario_id]}
-		# Use the library's exact accepted overlay so its runtime package receipt survives
-		# installation; the primed seed intentionally carries no receipt before the room is selected.
+		# Use the accepted overlay to retain its package receipt.
 		definition = seeded if bool(seeded.get("sequence_suppressed", false)) else catalog_definition
 		map_seeded_definition = seeded
 		if not bool(definition.get("sequence_suppressed", false)) and bool(catalog_definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
@@ -289,8 +281,6 @@ func _trusted_scenario_install_data(run_state: RunState, environment_data: Dicti
 	return {"ok": true, "environment": install_data, "scenario_definition": definition, "errors": []}
 
 
-# Legacy generation still returns EnvironmentInstance, while this closed result lets callers
-# distinguish a rejected departure from an arrival at the unchanged source room.
 func prepare_player_world_travel(run_state: RunState, target_id: String) -> Dictionary:
 	var source_id := run_state.current_world_node_id()
 	var result := travel_environment_result_with_caller_rollback(run_state, target_id, true)
@@ -307,8 +297,6 @@ func travel_environment_result_with_caller_rollback(run_state: RunState, target_
 	return result
 
 
-# The browser runs the native candidate's generator transaction on the render thread, handing a frame
-# back between costly pieces of the detached install.
 func prepare_staged_player_world_travel(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
 	var source_id := run_state.current_world_node_id()
 	var result := await _travel_environment_result_steps(run_state, target_id, true, true, frame_boundary)
@@ -335,8 +323,6 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 		return {"ok": false, "errors": JsonCoerceScript._copy_array(preflight.get("errors", [])), "environment": run_state.current_environment.duplicate(true)}
 	var rollback := {} if caller_owns_rollback else _travel_rollback_snapshot(run_state)
 	_last_environment_install_errors = []
-	# The facade already owns the exact rollback snapshot and has accepted this source/destination
-	# scenario boundary.
 	if run_state.has_world_map() or run_state.current_environment.is_empty():
 		await _next_world_environment_steps(run_state, target_id, run_state.create_rng(), target_prevalidated, rollback, true, false, frame_boundary)
 	else:
@@ -351,8 +337,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 		if errors.is_empty():
 			errors = ["Travel destination was not installed."]
 		return {"ok": false, "errors": errors, "environment": run_state.current_environment.duplicate(true)}
-	# Leaving it queued lets zero-turn room commands advance the sequence before the next event/game
-	# flush, which then mistakes this trip for later pressure.
+	# Settle before zero-turn commands can advance the sequence.
 	var arrival := run_state.scenario_flush_facts()
 	if not bool(arrival.get("ok", false)) and not bool(arrival.get("inactive", false)):
 		if not caller_owns_rollback:
@@ -402,8 +387,6 @@ func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: S
 
 
 func _commit_travel_departure(_run_state: RunState, _source_id: String, _target_id: String, _travel_kind: String) -> Dictionary:
-	# The source snapshot is retained until its venue closes and a later opening creates a new
-	# operating cycle.
 	return {"ok": true, "inactive": true, "errors": []}
 
 
@@ -415,12 +398,9 @@ func _restore_travel_snapshot(run_state: RunState, rollback: Dictionary) -> void
 	run_state.restore_runtime_rollback(rollback)
 
 
-# Builds and assigns the next environment for a run. A prevalidated target is reserved for the travel
-# UI after it validates arrival hours, then advances the clock.
 func next_environment(run_state: RunState, target_archetype_id: String = "", target_prevalidated: bool = false) -> EnvironmentInstance:
 	_last_environment_install_failure = {}
-	# Reserve departure plus expiry before RNG creation or room generation so a capacity rejection
-	# leaves even a save-loaded RunState byte-identical.
+	# Reserve departure and expiry before consuming RNG.
 	if not run_state.has_world_map() and not run_state.current_environment.is_empty() and not target_archetype_id.strip_edges().is_empty():
 		var legacy_preflight := run_state.scenario_preflight_environment_change(run_state.current_world_node_id(), target_archetype_id.strip_edges(), "legacy")
 		if not bool(legacy_preflight.get("ok", false)):
@@ -591,8 +571,7 @@ func _enter_grand_casino_room_steps(run_state: RunState, target_archetype_id: St
 	environment_data["world_node_id"] = RunState.GRAND_CASINO_ARCHETYPE_ID
 	environment_data["world_map_travel"] = true
 	_apply_world_travel_targets(environment_data, run_state, run_state.world_map, RunState.GRAND_CASINO_ARCHETYPE_ID)
-	# Apply seeded Crew placement only after that identity is present, and reapply it for restored
-	# rooms so itinerary rotation happens at the same revisit boundary as town.
+	# Bind Crew placement after room identity is available.
 	CrewRecruitmentModelScript.apply_to_environment(run_state, environment_data)
 	environment_data["layout"] = EnvironmentInstance.ensure_generated_layout(environment_data, library)
 	_align_world_map_scenario_layout_baseline(environment_data)
@@ -604,8 +583,7 @@ func _enter_grand_casino_room_steps(run_state: RunState, target_archetype_id: St
 		if restore_on_failure:
 			_restore_travel_snapshot(run_state, rollback)
 		return false
-	# In particular, a late Crew encounter must not turn a successful Cage arrival into a blank room
-	# when the renderer first authenticates its slots.
+	# Keep late Crew encounters from invalidating Cage arrival.
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var room_errors := _grand_casino_room_install_errors(run_state.current_environment, target_id)
@@ -696,8 +674,6 @@ func enter_environment_layer(run_state: RunState, target_layer_id: String, advan
 	if not run_state.install_environment_layer_state(target_id, layer_state, library):
 		_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "message": "The room could not be entered."}
-	# The post-reconciliation application below remains necessary because scenario projection can
-	# replace the flat event arrays.
 	var crew_membership := _prepare_layer_crew_membership(run_state)
 	if not bool(crew_membership.get("ok", false)):
 		_restore_travel_snapshot(run_state, rollback)
@@ -724,9 +700,7 @@ func enter_environment_layer(run_state: RunState, target_layer_id: String, advan
 		return {"ok": false, "message": "The private room could not provide a safe exit.", "errors": exit_errors}
 	if source_layer_id != target_id:
 		run_state.scenario_publish_travel("travel_arrived", source_layer_id, target_id, "layer")
-		# Settle arrival in the installed destination phase before the player can accept a zero-turn
-		# task. A later room action must not replay this return as pressure against that newly
-		# accepted task.
+		# Settle arrival before accepting zero-turn commands.
 		var arrival := run_state.scenario_flush_facts()
 		if not bool(arrival.get("ok", false)) and not bool(arrival.get("inactive", false)):
 			_restore_travel_snapshot(run_state, rollback)
@@ -743,8 +717,6 @@ func enter_environment_layer(run_state: RunState, target_layer_id: String, advan
 
 
 func _prepare_layer_crew_membership(run_state: RunState) -> Dictionary:
-	# Reconciliation below authorizes that mutation, never a repair of arbitrary stale or edited
-	# incoming room authority.
 	var errors := EnvironmentInstance.object_manifest_errors(run_state.current_environment)
 	var authority := EnvironmentSlotBinderScript.validate_base_layout_authority(run_state.current_environment)
 	errors.append_array(JsonCoerceScript._copy_array(authority.get("errors", [])))
@@ -773,8 +745,7 @@ func recover_punchline_back_room_exit(run_state: RunState) -> Dictionary:
 		_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "message": "The saved casino could not be restored; your run has been kept intact."}
 	CrewRecruitmentModelScript.apply_to_environment(run_state, run_state.current_environment)
-	# Restore trusted catalog contact bindings before reconstructing the immutable parent baseline;
-	# saved presentation hints may predate those contacts.
+	# Restore catalog bindings before rebuilding parent authority.
 	run_state.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run_state.current_environment, library)
 	var finalized := run_state.scenario_finalize_installed_environment(library)
 	run_state.reconcile_current_environment_object_manifest(true)
@@ -983,8 +954,6 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 		run_state.scenario_publish_travel("travel_arrived", current_node_id, target_id, "world")
 	_apply_tutorial_authored_travel_targets(run_state, target_id)
 	if initialized_tutorial_map:
-		# Reapply the authored first reveal after entering the apartment so Gas Casino cannot leak
-		# onto the first tutorial map before the Corner Store route beat.
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)
 	var result := EnvironmentInstance.from_dict(run_state.current_environment)
@@ -1090,9 +1059,7 @@ func _legacy_next_environment(run_state: RunState, target_archetype_id: String, 
 	if destination_id.is_empty():
 		destination_id = str(environment_data.get("archetype_id", "")).strip_edges()
 	if had_source:
-		# Legacy travel learns its destination through generation, so reserve both the departure fact
-		# and leave/visit-end expiry only after that identity is known, but before any generated-room
-		# mutation is committed to the run.
+		# Reserve both outcomes before legacy generation.
 		var preflight := run_state.scenario_preflight_environment_change(source_id, destination_id, "legacy")
 		if destination_id.is_empty() or not bool(preflight.get("ok", false)):
 			_last_environment_install_errors = ["Generated travel destination identity is empty."] if destination_id.is_empty() else JsonCoerceScript._copy_array(preflight.get("errors", []))
@@ -1218,10 +1185,6 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	else:
 		_apply_world_travel_targets(environment_data, run_state, map_data, node_id)
 	_apply_scenario_sequence_travel_targets(environment_data, scenario)
-	# From_archetype seals a provisional manifest before town modifiers, generated machine state, and
-	# world routes are installed. This branch owns a freshly generated candidate, so that preliminary
-	# source digest is not persistence authority: rebuild it once from the complete trusted
-	# destination.
 	environment_data.erase("object_manifest")
 	environment_data.erase("object_manifest_digest")
 	environment_data.erase("object_manifest_revision")
@@ -1286,8 +1249,7 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 	cycle = ScenarioVenueCycleScript.with_scenario_deadline(cycle, record, now)
 	old_cycle = ScenarioVenueCycleScript.with_scenario_deadline(old_cycle, record, now)
 	var phase := "active" if bool(cycle.active) else "closed"
-	# The opening stamp stays the same at close, so the global phase alone cannot prove that every
-	# retained room body has retired its scenario.
+	# The opening stamp alone cannot prove a venue is open.
 	if stamp == str(cycle.cycle_id) and int(record.get("schedule_version", 0)) == 1 and str(record.get("phase", "")) == phase \
 			and (bool(cycle.active) or not _venue_cycle_room_has_retained_scenario(source)):
 		return {"ok": true, "changed": false}
@@ -1298,9 +1260,7 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 			"phase": phase, "opened_at": cycle.opened_at, "closes_at": cycle.closes_at}, true)
 		run_state.environment_situation_cycles_by_node[archetype_id] = record
 		return {"ok": true, "changed": true, "adopted_legacy": true}
-	# A lazy destination is temporarily current, but failed installation must restore the actual
-	# source context (including its room-scoped Heat), not normalize the player's economy against an
-	# unaccepted destination.
+	# Restore the prior room if lazy installation fails.
 	if not rollback_source_environment.is_empty(): run_state.current_environment = rollback_source_environment
 	var rollback := _travel_rollback_snapshot(run_state)
 	run_state.current_environment = source
@@ -1321,8 +1281,6 @@ func _venue_cycle_room_has_retained_scenario(environment: Dictionary) -> bool:
 	var current_layer := str(environment.get("current_layer_id", "room"))
 	var layers := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
 	for layer_value in layers.keys():
-		# The exposed body is authoritative for its current layer, just as in the retirement
-		# transaction below; its stored mirror may predate that body.
 		if str(layer_value) != current_layer:
 			rooms.append(JsonCoerceScript._copy_dict(layers[layer_value]))
 	for room_value in rooms:
@@ -1349,8 +1307,6 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 	for layer_value in layer_keys:
 		var layer := str(layer_value)
 		var room := JsonCoerceScript._copy_dict(rooms[layer])
-		# Keep the existing missing-key legacy fallback, but never clear retained authority when
-		# neither the explicit identity nor that fallback resolves.
 		var legacy_state := JsonCoerceScript._copy_dict(room.get("scenario_state", {}))
 		var definition_id := str(room.get("scenario_id", legacy_state.get("id", ""))).strip_edges()
 		if definition_id.is_empty() and (not legacy_state.is_empty() or not JsonCoerceScript._copy_dict(room.get("scenario_sequence_state", {})).is_empty()):
@@ -1358,8 +1314,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 		var definition := library._runtime_validated_scenario_definition(library._scenario_readonly(definition_id)) if not definition_id.is_empty() else {}
 		run_state.current_environment = room
 		if not definition_id.is_empty():
-			# Retirement must authenticate the saved room against its own exact old catalog
-			# definition, without reseeding the town or replaying its selector.
+			# Authenticate retirement against the saved catalog definition.
 			if definition.is_empty() or not run_state.cache_runtime_scenario_definition(definition):
 				return {"ok": false, "errors": ["Retiring scenario %s has no validated catalog definition." % definition_id]}
 			var before := run_state.scenario_finalize_installed_environment(library)
@@ -1379,8 +1334,6 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 		profiles[layer] = ScenarioVenueCycleScript.base_profiles(base)
 		base[ENVIRONMENT_SITUATION_CYCLE_KEY] = cycle.cycle_id
 		base_rooms[layer] = base
-	# A nonempty prior record prevents the legacy-seed compatibility branch from reusing an expired
-	# selection.
 	record.merge({"history": history, "base_profiles": profiles}, true)
 	if str(record.get("cycle_id", "")) != str(cycle.cycle_id):
 		record.erase("scenario_closes_at")
@@ -1455,8 +1408,7 @@ func _stored_environment_matches_situation_cycle(run_state: RunState, archetype_
 		return true
 	var stored_cycle := str(environment.get(ENVIRONMENT_SITUATION_CYCLE_KEY, "")).strip_edges()
 	if stored_cycle.is_empty():
-		# Recover only an unambiguous stamp from this exact venue; never rebind scenario identity or
-		# edit saved progress.
+		# Recover a stamp only when this venue proves it unambiguously.
 		var layers_value: Variant = environment.get("layer_states", {})
 		if typeof(layers_value) == TYPE_DICTIONARY:
 			for layer_value in (layers_value as Dictionary).values():
@@ -1487,9 +1439,6 @@ func _apply_world_travel_targets(environment_data: Dictionary, run_state: RunSta
 	environment_data["world_map_travel"] = true
 
 
-# World-map generation replaces an archetype's static route list with its current graph neighbors, so
-# retain every exact base route that the selected sequence declares before sealing semantic inventory
-# and layout.
 func _apply_scenario_sequence_travel_targets(environment_data: Dictionary, definition: Dictionary) -> void:
 	if not ScenarioSequenceSchemaScript.is_sequence(definition):
 		return
@@ -1519,8 +1468,7 @@ func _grand_casino_local_target_ids(environment_data: Dictionary) -> Array:
 	return result
 
 
-# Keep that immutable baseline for games/services/events, but reconcile its travel subset to the final
-# world-room layout so stale route hotspots cannot reject arrival.
+# Reconcile travel against the immutable room baseline.
 func _align_world_map_scenario_layout_baseline(environment_data: Dictionary) -> void:
 	if not bool(environment_data.get("world_map_travel", false)) or not environment_data.has("scenario_sequence_base_layout_object_rects"):
 		return
@@ -1829,8 +1777,7 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 	if candidates.is_empty():
 		_remember_scenario_situation(run_state, archetype_id, cycle_id, "")
 		return {}
-	# Situation identity belongs to the venue cycle, not to whichever unrelated RNG-consuming UI
-	# preview or travel-risk check happened immediately before it.
+	# Situation identity follows the venue cycle.
 	var situation_rng := RngStream.new()
 	situation_rng.configure(run_state.seed_value, run_state.seed_value)
 	situation_rng = situation_rng.fork("environment_situation:%s:%s" % [archetype_id, cycle_id])
@@ -1913,8 +1860,6 @@ func _apply_scenario_pin_suppression(run_state: RunState, archetype_id: String, 
 		return result
 	if result.is_empty():
 		result = {"id": scenario_id, "archetype_id": archetype_id}
-	# Challenge authors may pin the name of tonight without letting its legacy mutations, phases, or
-	# dynamic sequence disturb a controlled environment.
 	result["mutations"] = {}
 	result["phases"] = []
 	return ScenarioEngineScript.suppress_sequence_definition(result)

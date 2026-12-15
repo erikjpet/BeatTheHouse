@@ -3,8 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# The model never advances run RNG and only mutates rooms at generation or revisit boundaries through
-# apply_to_environment().
+# Recruitment preserves the run RNG.
 
 const CONFIG_PATH := "res://data/crew/recruitment.json"
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
@@ -422,8 +421,6 @@ static func rook_signpost_choices(run_state: RunState, resolve_event: bool = tru
 
 static func presence_for_environment(run_state: RunState, environment: Dictionary) -> Array:
 	var result: Array = []
-	# Recruitment can still surface as an event beat there, but ambient Crew presence never weakens
-	# that shipped environment rule.
 	if str(environment.get("kind", "")) == "recovery":
 		return result
 	var canonical_node := str(environment.get("world_node_id", environment.get("archetype_id", ""))).strip_edges()
@@ -564,8 +561,7 @@ static func _meeting_environment_eligible(run_state: Variant, environment: Dicti
 	if not (run_state is RunState) or environment.is_empty() or not MEMBER_IDS.has(member_id) or path_kind not in MEETING_PATHS \
 			or JSON.stringify(environment) != JSON.stringify(run_state.current_environment):
 		return false
-	# Rook's loan/legacy-marker authority is owned by the shipped debt encounter, not by an
-	# environment placement this model can authenticate.
+	# Only the debt encounter can authorize Rook's loan.
 	if member_id == "crew_rook":
 		return false
 	var definition := member_definition(member_id)

@@ -92,8 +92,7 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	var projection := run_state.capture_autosave_projection()
 	var path := run_save_path(clean_slot)
 	var backup_path := backup_save_path(clean_slot)
-	# A prior installed generation can be reused only if the worker finds those exact validated bytes
-	# again. A changed or unknown primary is fully checked.
+	# Reuse proof only for the exact installed generation.
 	var primary_digest := _trusted_primary_digest(clean_slot, path)
 	if save_in_frames:
 		return _begin_web_save(projection, clean_slot, path, primary_digest)
@@ -320,8 +319,7 @@ static func _payload_with_verified_storage_loadable(payload: Dictionary, verifie
 	var storage_value: Variant = payload.get("run_state", {})
 	if payload.get("schema", "") == SAVE_SCHEMA and typeof(storage_value) == TYPE_DICTIONARY:
 		var storage: Dictionary = storage_value
-		# Parsed JSON numbers may be floats; all content bytes and the content hash must still be
-		# exactly those checked on the prior frames.
+		# Normalize parsed numbers without changing content hashes.
 		if storage.size() == 5 and str(storage.get(RunSaveCodecScript.STORAGE_MARKER_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_MARKER_KEY, "")) \
 				and str(storage.get(RunSaveCodecScript.STORAGE_DATA_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_DATA_KEY, "")) \
 				and str(storage.get(RunSaveCodecScript.STORAGE_HASH_KEY, "")) == str(verified.get(RunSaveCodecScript.STORAGE_HASH_KEY, "")) \
@@ -346,8 +344,7 @@ static func _payload_dictionary_loadable(payload: Dictionary) -> bool:
 		var run_data: Variant = payload.get("run_state", {})
 		if typeof(run_data) != TYPE_DICTIONARY or not RunSaveCodecScript.storage_envelope_valid(run_data as Dictionary):
 			return false
-		# Slot discovery must reject damaged compressed data, not merely an envelope whose field names
-		# and lengths look plausible.
+		# Reject damaged compressed saves during discovery.
 		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary)
 	return payload.has("seed_text") and payload.has("rng_state") and payload.has("current_environment")
 
@@ -402,8 +399,7 @@ func clear_run(slot_id: String = "autosave") -> Error:
 	return OK
 
 
-# Keep the exact installed Resume Slot bytes stable until their own Web sync callback, including after
-# the UI stops waiting.
+# Hold installed bytes through the Web sync callback.
 func begin_web_manual_durability_fence(slot_id: String) -> String:
 	if not OS.has_feature("web") or not _web_manual_durability_fence.is_empty():
 		return ""
@@ -445,7 +441,6 @@ func slot_status(slot_id: String = "autosave") -> Dictionary:
 
 
 func _slot_status_unlocked(clean_slot: String) -> Dictionary:
-	# Menu/status polling only needs to know whether each atomic generation has a valid save envelope.
 	var primary := _slot_generation_status(run_save_path(clean_slot))
 	var backup := _slot_generation_status(backup_save_path(clean_slot))
 	var primary_loadable := bool(primary.get("loadable", false))
@@ -556,8 +551,6 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal) -> Dictiona
 		await frame_boundary
 		await run_state.restore_save_in_steps(run_data, frame_boundary)
 	var result := {"exists": true, "loadable": true, "run_state": run_state}
-	# A ledger rewrite, raw/unknown envelope, failed unpack, or absent required field keeps the
-	# existing full-validation path on the following save.
 	if load_text == text and bool(validation_proof.get("loadable", false)):
 		result["validated_sha256"] = text.sha256_text()
 	return result

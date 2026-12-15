@@ -155,8 +155,7 @@ func mint_players_card(instance_data: Dictionary) -> Dictionary:
 		"instance_data": instance_data.duplicate(true),
 	}
 	var granted := grant_instance(instance)
-	# Keep that exact instance in the home loadout so upgraded/legacy homes cannot leave it silently
-	# in storage after the first run.
+	# Keep the exact collection instance in upgraded home loadouts.
 	if starter_card:
 		ensure_players_card_carried(int(granted.get("instance_id", 0)))
 		_store["starter_card_home_grant_applied"] = true
@@ -271,8 +270,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	_store["terminal_bag_claims"] = claims
 	var save_error := save()
 	if save_error != OK:
-		# Only discard this uncommitted staging; never reload an older generation over other in-memory
-		# profile work or acknowledge an unsaved allocation.
+		# Discard uncommitted staging without restoring older state.
 		_store = before
 		_rebuild_owned_instance_index()
 		_state_revision += 1
@@ -280,7 +278,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	return {"ok": true, "bag": bag, "reused": not existing_bag.is_empty()}
 
 
-# Recover only the unique matching last grant, proved by the preceding durable meta generation.
+	# Require the prior generation to prove one matching grant.
 func legacy_terminal_bag_claim(run_receipt: String, markers: Array) -> Dictionary:
 	var marker_ids := {}
 	var marker_seeds := {}
@@ -1799,8 +1797,7 @@ func add_gold(amount: int) -> int:
 	return int(_store.get("gold_balance", 0))
 
 
-# Emits only real profile-currency mutations; loading and normalization are silent, and no
-# presentation event becomes part of the persisted store.
+# Emit currency changes only for actual mutations.
 func _set_gold_balance(value: int) -> void:
 	var amount := maxi(0, value) - int(_store.get("gold_balance", 0))
 	_store["gold_balance"] = maxi(0, value)
@@ -1813,8 +1810,6 @@ func snapshot() -> Dictionary:
 	return _store.duplicate(true)
 
 
-# The returned root is detached so callers cannot add/remove store fields, while its potentially large
-# instance arrays remain borrowed.
 func presentation_snapshot() -> Dictionary:
 	_ensure_store_ready()
 	return _store.duplicate(false)

@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Additive room-native fixture authority.
 const OBJECT_ID := "home_console:tv"
 const OBJECT_TYPE := "home_console"
 const SLOT_ID := "fixed.home_console"

@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Only pure operations with owned result containers may use this cache.
 const MAX_INPUT_BYTES := 128 * 1024
 const MAX_ENTRIES_PER_OPERATION := 16
 

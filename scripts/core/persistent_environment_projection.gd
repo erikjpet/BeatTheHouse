@@ -1,6 +1,5 @@
 extends RefCounted
 
-# Runtime-only compilation of an inactive room's durable projection.
 var _source: Dictionary
 var _projection: Dictionary
 var _encoded_projection: Dictionary = {}
@@ -72,13 +71,10 @@ static func _contains_opaque_value(value: Variant) -> bool:
 
 
 func matches(environment: Dictionary) -> bool:
-	# All fields participate, including game buffers, layers, source digests and mutable aliases. A
-	# mismatch takes the original complete projection path.
 	if not (environment == _source):
 		return false
 	var offered := var_to_bytes(environment)
-	# After the optional receipt has been evicted, regenerating it in native code is cheaper than
-	# visiting every stored field in the numeric walk.
+	# Rebuild evicted projection receipts without changing authority.
 	var receipt := _source_receipt if not _source_receipt.is_empty() else var_to_bytes(_source)
 	if not offered.is_empty() and offered == receipt:
 		return true
@@ -97,8 +93,7 @@ func snapshot() -> Dictionary:
 	return _projection.duplicate(true)
 
 func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
-	# Never return it or lend it to a caller-supplied callback. The codec owns every resulting
-	# container/packed leaf before a generation can outlive this frame.
+	# Never lend the cached projection to caller callbacks.
 	var codec: Script = load("res://scripts/core/run_save_codec.gd")
 	if not _encoded_projection.is_empty():
 		return codec._register_encoded_environment_reference(_encoded_projection.duplicate(true), registry, fingerprints, str(_projection.get("id", "environment")))

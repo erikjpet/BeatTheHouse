@@ -20,8 +20,7 @@ static func initial(definitions: Array, machine_rng: RngStream, stream_key: Stri
 		var count_range := ticket_type.get("stock_count", [0, 5]) as Array
 		var maximum := 100 if practice_session else clampi(int(count_range[1]) if count_range.size() > 1 else 5, 1, 5)
 		var stock_roll := machine_rng.randi_range(0, 19)
-		# Consume one stable roll per family so stock remains deterministic when ticket families are
-		# added or migrated.
+		# Consume one stable stock roll per family.
 		var remaining := 100 if practice_session else (0 if stock_roll < 15 else mini(maximum, stock_roll - 14))
 		stock.append({
 			"type_id": str(ticket_type.get("id", "")),

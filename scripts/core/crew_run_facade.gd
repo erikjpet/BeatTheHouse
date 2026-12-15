@@ -30,8 +30,6 @@ var _run:
 	get: return _run_ref.get_ref() if _run_ref != null else null
 	set(value): _run_ref = weakref(value) if value != null else null
 
-# Compatibility names keep the mechanically moved facade bodies unchanged while the shorter backing
-# names make ownership explicit in this file.
 var crew_trust_by_member: Dictionary:
 	get: return trust_by_member
 	set(value): trust_by_member = value
@@ -353,8 +351,6 @@ func crew_play_actions(game_id: String, environment: Dictionary = _run.current_e
 func crew_play_activate(play_id: String, game_id: String, environment: Dictionary = _run.current_environment, external_rollback: bool = false) -> Dictionary:
 	if not crew_play_host_authorizes(_run._world1_host_capability, environment, game_id):
 		return GameModule.build_action_result({"ok": false, "type": "game_action", "source_id": "crew_plays", "game_id": game_id, "action_id": "crew_play:%s" % play_id, "action_kind": "unknown", "message": "That crew play is not bound to the live table."})
-	# Both sealed replays own disposable candidates. Their host can discard any rejected candidate
-	# without keeping a second copy of the accumulated run.
 	var rollback: Dictionary = {} if external_rollback else _run._environment_turn_snapshot()
 	var before_state = _run.CrewPlayModelScript.normalize_state(crew_play_state)
 	var before_bankroll = _run.bankroll
@@ -899,9 +895,7 @@ func crew_heist_event_action(hook: Dictionary, host_capability: Variant = null) 
 		crew_heist_state = _crew_heist_reopen_folded_plan(crew_heist_state)
 		result["relockable"] = true
 	result["world_sequence_scheduled"] = not bool(sequence_result.get("inactive", false))
-	# Quiet-table actions schedule their scene internally, but the package/owner token names the
-	# private observation channel. It is never needed as a player command receipt, so do not echo it
-	# through the public action result.
+	# Keep the quiet-table owner token private.
 	if action not in ["observe_table", "confront", "hedge"]:
 		result["world_sequence_owner_token"] = str(sequence_result.get("owner_token", ""))
 	return result
@@ -1089,7 +1083,6 @@ func crew_heist_abort(reason: String = "retreated", host_capability: Variant = n
 	return {"ok": true, "cost": paid, "run_ended": false, "message": "The crew folds the map. Preparation costs $%d; the run stays yours." % paid}
 
 
-# Folding clears only the live delivery route for this plan. Other jobs and completed receipts remain.
 func _crew_heist_clear_setup_delivery(plan_id: String) -> void:
 	var run_id := str(_run.active_delivery_run.get("run_id", "")).strip_edges()
 	if run_id not in ["heist:%s:schedule" % plan_id, "heist:%s:swap_cart" % plan_id]:
@@ -1574,8 +1567,7 @@ func _crew_heist_sync_count_window(state: Dictionary) -> Dictionary:
 		play["left_table"] = true
 		play["corridor_blown"] = true
 		play["score"] = maxi(0, int(play.get("score", 100)) - 15)
-	# Three minimum blackjack hands consume the Count's authored nine actions exactly; lateness begins
-	# only after that inclusive budget, matching delivery-window settlement.
+	# The Count's nine-action window is inclusive.
 	if action_index > int(play.get("window_deadline_action", action_index + 1)) and not bool(play.get("late", false)):
 		play["late"] = true
 		play["heat_degraded"] = true
@@ -1676,8 +1668,6 @@ func _crew_heist_world_has_hook(hook_id: String) -> bool:
 		return false
 	var hooks_value: Variant = _run.current_environment.get("scenario_hook_flags", {})
 	var current_hooks: Dictionary = hooks_value if hooks_value is Dictionary else {}
-	# The Count may use the Audit only while it is literally the current public situation, or after
-	# the player has read its visible roster.
 	if hook_id == "audit_night":
 		var current_hook_value: Variant = current_hooks.get(hook_id, false)
 		var learned_audit_value = _run.story_flags.get(COUNT_AUDIT_KNOWLEDGE_FLAG, false)
@@ -1706,8 +1696,7 @@ func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
 	var setup := JsonCoerceScript._copy_dict(state.get("setup", {}))
 	if bool(setup.get(step, false)):
 		return {"ok": false, "message": "That setup is already complete."}
-	# Keep the route on that canonical node and carry the exact room as an opt-in delivery constraint;
-	# map-hidden Cage/Main room ids must never masquerade as world destinations.
+	# Keep interior room IDs out of world routing.
 	var target_room_archetype_id := str(_run.GRAND_CASINO_CAGE_ARCHETYPE_ID if hold else _run.GRAND_CASINO_ARCHETYPE_ID)
 	var target_id := _crew_heist_node_for_archetype(_run.GRAND_CASINO_ARCHETYPE_ID)
 	if target_id.is_empty():
@@ -1726,9 +1715,6 @@ func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
 		},
 	}
 	if not hold:
-		# The cart moves between authenticated rooms inside the current Grand Casino world node. This
-		# opt-in keeps ordinary package jobs from ever selecting their origin while allowing that
-		# exact interior handoff.
 		spec["initial_cargo_state"] = str(tuning.get("initial_cargo_state", "pickup_pending"))
 	if hold:
 		spec["hold_required_actions"] = int(tuning.get("hold_required_actions", 2))
@@ -2308,8 +2294,6 @@ func _crew_jobs_from_save(value: Variant) -> Dictionary:
 	for job_id in result.keys():
 		var job := JsonCoerceScript._copy_dict(result.get(job_id, {}))
 		var failure := JsonCoerceScript._copy_dict(job.get("failure", {}))
-		# Legacy packed failure readers remain supported, but new public saves do not duplicate
-		# grievance authority outside the private capsule.
 		var packed := JsonCoerceScript._copy_array(failure.get("g", []))
 		if packed.size() >= 2:
 			var kind_index := int(packed[0])
@@ -2367,8 +2351,7 @@ func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dicti
 		normalized_heist.erase("x")
 		result["crew_heist_schema_version"] = _run.CrewHeistModelScript.SCHEMA_VERSION
 		result["crew_heist"] = normalized_heist.duplicate(deep_copy)
-	# All runs save an equal-size private envelope so its presence and length reveal no grievance
-	# count.
+	# Fixed envelope size conceals grievance counts.
 	var packed_ledger := _crew_pack_ledger()
 	if packed_ledger.size() != crew_grievance_ledger.size() or crew_grievance_sequence < packed_ledger.size() \
 			or crew_grievance_sequence > CrewTurnModelScript.PRIVATE_SEQUENCE_LIMIT:
@@ -2408,8 +2391,7 @@ func _crew_plays_for_save(normalized_plays: Dictionary, deep_copy: bool) -> Dict
 	var result := normalized_plays.duplicate(deep_copy)
 	var liability := JsonCoerceScript._copy_dict(result.get("distraction_liability", {}))
 	if not liability.is_empty():
-		# The source is a hidden-ledger join key. It is reconstructed from the already-public play
-		# sequence after authentication, never serialized.
+		# Reconstruct the hidden join key after authentication.
 		liability["source_ref"] = ""
 		result["distraction_liability"] = liability
 	return result
@@ -2455,8 +2437,7 @@ func _crew_private_restore_failed(saved_heist: Dictionary) -> Dictionary:
 	_crew_heist_private_capsule = ""
 	_crew_heist_private_fingerprint = ""
 	_run.narrative_flags["crew_private_authority_error"] = "private_authority_unavailable"
-	# Preserve an active heist as an explicit terminal result. A missing capsule must never become a
-	# fresh attempt with erased hidden consequences.
+	# A missing capsule terminates an active heist.
 	if not saved_heist.is_empty():
 		saved_heist["x"] = CrewTurnModelScript.empty_state()
 		saved_heist["status"] = _run.CrewHeistModelScript.STATUS_ABORTED

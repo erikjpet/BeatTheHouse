@@ -82,9 +82,7 @@ func generate(p_seed_value: int, source_conditions: Dictionary = {}) -> void:
 	_refresh_current_profiles()
 
 
-# Environment practice uses this after the ordinary seeded schedule has been generated, so "default"
-# remains byte-for-byte normal generation while exact selections use the same authored condition
-# definitions and modifier pipeline.
+# Apply practice overrides after seeded scheduling.
 func apply_generation_overrides(overrides: Dictionary) -> Dictionary:
 	var errors: Array = []
 	var weather_id := str(overrides.get("weather", "")).strip_edges()
@@ -473,8 +471,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 	}
 
 
-# Scouting reuses schedules and profile indexes and copies only the scenario and rumor tables it may
-# change.
+# Scouting borrows immutable schedules and profiles.
 func detached_travel_preview_candidate() -> TownState:
 	var candidate := get_script().new() as TownState
 	candidate.seed_value = seed_value

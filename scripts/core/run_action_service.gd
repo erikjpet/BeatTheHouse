@@ -5,10 +5,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
 
-# The service never reads UI controls and never draws; it builds shared result deltas and applies them
-# through RunState/GameModule so the same path can support a large catalog of environments, items,
-# services, and lenders.
-
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
@@ -464,8 +460,6 @@ func inventory_item_view_list() -> Array:
 	return _inventory_item_view_cache.duplicate(false)
 
 
-# Returns the equipped active item id, falling back to the only held active item for display without
-# mutating save state.
 func selected_active_item_id() -> String:
 	if not is_ready():
 		return ""
@@ -1141,8 +1135,7 @@ func _hook_present_in_current_environment(kind: String, hook_id: String) -> bool
 	return false
 
 
-# The item effect is rebuilt from candidate state after the boundary so no live-state proposal can
-# become stale.
+# Rebuild the effect on the detached candidate.
 func _commit_money_transaction(price: int, transaction_kind: String, source_id: String) -> Dictionary:
 	var eligibility := runtime_item_purchase_eligibility(source_id)
 	if transaction_kind == "item" and not bool(eligibility.get("enabled", false)):
@@ -1218,7 +1211,7 @@ func _commit_hook_transaction(price: int, transaction_kind: String, source_id: S
 	var boundary_result := _advance_transaction_hook_clock(candidate, transaction_kind, definition)
 	if not bool(boundary_result.get("ok", false)):
 		return _money_transaction_cancelled(boundary_result, "The transaction boundary could not advance safely.")
-	# Ignore only the already-reserved cash while deciding whether the boundary itself was terminal.
+	# Exclude reserved cash from the boundary check.
 	candidate.evaluate_immediate_terminal_state(quoted_price > 0)
 	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
 		return _service_error("The transaction was cancelled because the action boundary ended the run.")
@@ -1238,8 +1231,7 @@ func _commit_hook_transaction(price: int, transaction_kind: String, source_id: S
 		applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
 		applied_result["deltas"] = applied_deltas
 		applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
-		# Preserve the exact-price success contract while the reserved quote and authored deltas
-		# settle as one unit.
+		# Honor the exact reserved price.
 		applied_result["defer_bankroll_zero_failure"] = true
 	var applied := GameModule.apply_result(candidate, applied_result)
 	if not bool(applied.get("ok", false)):
@@ -1810,8 +1802,7 @@ func _crew_lender_deltas(definition: Dictionary, profile: Dictionary) -> Diction
 	var location_id := _current_lender_location_id()
 	var locations := JsonCoerceScript._copy_array(run_state.narrative_flags.get("crew_delivery_loan_locations", []))
 	if not location_id.is_empty() and not locations.has(location_id): locations.append(location_id)
-	# Absolute values belong to the same detached, exactly-once hook transaction as the cash. A stale
-	# confirmation cannot apply either half independently.
+	# Commit absolute values inside the exactly-once transaction.
 	return _dynamic_lender_delta_payload(definition, loan_amount, [], {
 		"crew_delivery_rules_version": 1,
 		"crew_delivery_obligations": run_state.crew_delivery_obligation_count() + 2,

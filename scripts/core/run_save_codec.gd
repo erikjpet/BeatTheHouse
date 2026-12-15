@@ -113,8 +113,7 @@ static func _encoding_container(source: Variant, target: Variant, split: bool = 
 	}
 
 
-# Keep native codec ordering when a Web frame stops halfway through a world map or a set of seeded
-# definitions.
+# Preserve native codec ordering across Web yields.
 static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> Dictionary:
 	var pending: Array = job["pending"]
 	var registry: Dictionary = job["registry"]
@@ -280,8 +279,7 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 
 # The save envelope remains JSON and the codec schema remains unchanged.
 static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
-	# Persist enough float digits to recover gameplay/physics values exactly. This is storage text
-	# only; authority canonicalization keeps its own format.
+	# Preserve exact physics floats and signed zero.
 	var storage_limit := _storage_write_limit()
 	var source := StorageNumericJsonScript.stringify(encoded_state, storage_limit).to_utf8_buffer()
 	return _pack_storage_bytes(source, storage_limit)
@@ -291,7 +289,7 @@ static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
 	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
 
 
-# The signed-zero traversal can yield within a stage and uses the same deadline as the save encoder.
+# Signed-zero recovery shares the codec deadline.
 static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictionary:
 	while true:
 		match str(job["phase"]):
@@ -451,8 +449,7 @@ static func _storage_source_hash_matches(source: PackedByteArray, stored_state: 
 	return _sha256(source) == str(stored_state.get(STORAGE_HASH_KEY, ""))
 
 
-# Godot parses every JSON number as a float, invalidating the ledger's type-sensitive hashes even when
-# the saved bytes are intact.
+# Restore integer types before validating the ledger.
 static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> String:
 	var marker := '"%s"' % BLACKJACK_LEDGER_KEY
 	var ranges: Array[Dictionary] = []
@@ -818,8 +815,6 @@ static func _catalog_scenario_definition(scenario_id: String) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
-# A selected scenario generally differs from its immutable catalog definition only by small trusted
-# validation markers.
 static func _dictionary_patch(source: Variant, base: Variant) -> Variant:
 	if source == base and _storage_numeric_refinement(source, base):
 		return null

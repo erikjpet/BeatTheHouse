@@ -1,8 +1,6 @@
 class_name RunStateSchema
 extends RefCounted
 
-# The transform labels document the deliberately non-generic persistence boundaries; RunState supplies
-# their values because those transforms depend on private authority.
 const FIELDS := [
 	{"key": "seed_text"},
 	{"key": "seed_value", "transform": "exact_integer"},

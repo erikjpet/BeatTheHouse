@@ -66,8 +66,7 @@ static var _surface_maps_loaded := false
 
 static func classify(object_data: Dictionary, object_type: String = "", object_id: String = "", visual_prop: String = "") -> String:
 	var clean_type := object_type.strip_edges().to_lower()
-	# Merchandise owns a closed placement class so props and scenario visuals can never consume its
-	# authored shelf row.
+	# Merchandise has its own sealed slot class.
 	if clean_type == "item" or object_id.begins_with("cage_gift_item:"):
 		return "shop_item"
 	var explicit := str(object_data.get("placement_class", "")).strip_edges()
@@ -107,8 +106,7 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		str(object_data.get("icon_key", object_data.get("appearance", ""))),
 	]
 	text = text.to_lower()
-	# Scenario escape controls keep doorway authority after their live-object payload is reduced to a
-	# task-zone visual during composition.
+	# Escape controls retain doorway authority after payload edits.
 	if object_id.to_lower().ends_with("_safe_exit"):
 		return "doorway"
 	if role == "exit" and _has_token(text, ["marked_lane", "clear exit", "public aisle"]):
@@ -285,7 +283,6 @@ static func _shipping_surface_map(environment: Dictionary) -> Dictionary:
 
 
 static func active_scenario_id(environment: Dictionary) -> String:
-	# Placement composition and persistence must agree on both layer targeting and selector sentinels.
 	return DeveloperPlacementStoreScript.active_scenario_id(environment)
 
 
@@ -325,15 +322,12 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 	result["scenario_instance_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {})).duplicate(true)
 	var scenario_object_class_ids := _dict(layout.get("scenario_instance_object_class_ids", {})).duplicate(true)
 	result["scenario_instance_object_class_ids"] = scenario_object_class_ids
-	# Exact scenario objects seal their footprint as well as their slot. This supersedes legacy
-	# map/scenario heuristics (for example, a saved party table that used to be classified as a wall
-	# marker) without weakening validation for any object that is not part of the exact layout.
+	# Exact scenario slots also seal the footprint.
 	var class_overrides := _dict(result.get("class_overrides", {})).duplicate(true)
 	class_overrides.merge(scenario_object_class_ids, true)
 	result["class_overrides"] = class_overrides
 	var scenario_instance_art_keys := _dict(layout.get("scenario_instance_art_keys", {})).duplicate(true)
-	# Position keys remain separate because one stable object can present different tangible states in
-	# different phases.
+	# Keep independent positions for distinct scenario phases.
 	result["scenario_instance_art_keys"] = scenario_instance_art_keys
 	result["scenario_instance_action_host_ids"] = _dict(layout.get("scenario_instance_action_host_ids", {})).duplicate(true)
 	var scenario_family_ids := _dict(layout.get("scenario_instance_object_family_ids", {}))
@@ -453,9 +447,6 @@ static func _with_runtime_slot_geometry(environment: Dictionary, surface_data: D
 	return result
 
 
-# Applies position, draw-layer and visual-scale overrides in one pass over the slot collections. A
-# slot move is a rigid translation: its stable id, class, size, support and priority remain authored
-# authority while its contact point, hit rectangle and label anchor move together.
 static func _with_slot_overrides(surface_data: Dictionary, positions: Dictionary, layers: Dictionary, scales: Dictionary) -> Dictionary:
 	# Surface maps are immutable runtime authority.
 	var result := surface_data.duplicate(false)
@@ -505,8 +496,6 @@ static func _translate_slot(slot: Dictionary, target: Vector2) -> bool:
 	return true
 
 
-# Reusing it avoids re-merging developer/project placement layers for each authored slot while
-# checking its physical support.
 static func support_for_rect_on_surfaces(surfaces: Dictionary, placement_class: String, rect: Rect2) -> Dictionary:
 	var board := Rect2(0.0, 0.0, 900.0, 430.0)
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or not board.encloses(rect):

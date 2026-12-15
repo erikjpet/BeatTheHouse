@@ -55,8 +55,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	var backup_absolute := ProjectSettings.globalize_path(backup_path(clean_path))
 	var backup_rollback_absolute := "%s.rollback" % backup_absolute
 	var invalid_primary_rollback_absolute := "%s.rollback" % absolute_path
-	# Clear abandoned transaction names so one interrupted cleanup cannot permanently prevent every
-	# future write.
+	# Clear abandoned transaction names before retrying.
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		var cleanup_error := _remove_if_exists(rollback_path)
 		if cleanup_error != OK:
@@ -100,9 +99,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 			return _result(false, restore_error, "primary_restore_failed", OUTCOME_NONE)
 		return _result(false, install_error, "primary_install_failed", OUTCOME_NONE)
 
-	# Reuse that proof only when the installed bytes still have the digest of the exact text that was
-	# validated; otherwise take the normal full-validation path so an external write cannot bypass the
-	# validator.
+	# Reuse validation only for identical bytes.
 	var validated_digest := str(temporary.get("validated_sha256", "")) if reuse_validated_image else ""
 	var installed_digest := FileAccess.get_sha256(absolute_path) if not validated_digest.is_empty() else ""
 	var installed_reused := not installed_digest.is_empty() and installed_digest == validated_digest
@@ -123,8 +120,6 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	# Discard the prior backup only after validation and backup rotation succeed.
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		if _remove_if_exists(rollback_path) != OK:
-			# Retry once; a remaining stale name is handled explicitly at the next write without
-			# denying this save.
 			_remove_if_exists(rollback_path)
 	var saved_result := _result(true, OK, "", OUTCOME_SAVED, installed.get("data", {}))
 	if reuse_validated_image:
@@ -222,8 +217,7 @@ static func _restore_install_generations(
 		var restore_invalid_error := DirAccess.rename_absolute(invalid_primary_rollback_absolute, primary_absolute)
 		if first_error == OK and restore_invalid_error != OK:
 			first_error = restore_invalid_error
-	# Do not displace the rotated primary if restoring it failed: both prior generations remain
-	# recoverable under the backup and rollback names.
+	# Keep both recoverable generations if restoration fails.
 	if staged_backup and FileAccess.file_exists(primary_absolute):
 		if FileAccess.file_exists(backup_absolute):
 			var remove_backup_error := _remove_if_exists(backup_absolute)

@@ -9,9 +9,6 @@ const EnvironmentPlacementScript := preload("res://scripts/core/environment_plac
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const EnvironmentEventResolverScript := preload("res://scripts/core/environment_event_resolver.gd")
 
-# Immutable proof of semantic identities that genuinely exist in authored archetypes or a finalized
-# EnvironmentInstance.
-
 const SCHEMA_VERSION := 2
 const COLLECTION_KEYS := ["scene_objects", "interactions", "actors", "services", "games", "routes", "anchors", "zones"]
 const RECORD_KEYS := ["collection", "owner_namespace", "stable_object_id", "owned_identity", "presentation_object_id", "availability", "source_kind", "source_field", "source_record_id", "record"]
@@ -258,8 +255,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 	var errors: Array = []
 	var layout := _dict(environment.get("layout", {}))
 	var exact_action_host_ids := _exact_action_host_ids(environment)
-	# Exact base inventory must never reinterpret an already-owned `scenario::...` id as a base id or
-	# seal a scenario-family event into immutable room authority.
+	# Do not reclassify an owned scenario record as base inventory.
 	var layout_rects := _base_layout_object_rects(environment)
 	var manifest_presentations: Dictionary = {}
 	for row_value in _array(_dict(environment.get("object_manifest", {})).get("rows", [])):
@@ -308,9 +304,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 		var scene_identity := _add_presentation_identity(exact, presentation_ids, "scene_objects", presentation_id)
 		if scene_identity.is_empty(): errors.append("environment layout object %s cannot form a canonical owned identity." % str(object_id_value))
 		elif not manifest_row.is_empty():
-			# Per-target provenance only identifies that exact row; nested payloads are intentionally
-			# reserved for zones, anchors, and actors and would otherwise broaden the semantic record
-			# contract.
+			# Provenance applies only to the exact target row.
 			_set_provenance(provenance, "scene_objects", scene_identity, "environment_instance", "object_manifest.rows", str(manifest_row.get("instance_object_id", "")))
 		else:
 			_set_provenance(provenance, "scene_objects", scene_identity, "environment_instance", "layout.slot_overflow_ids" if authenticated_overflow_ids.has(object_id_value) else "layout.object_rects", presentation_id)
@@ -603,8 +597,6 @@ static func validate(inventory: Dictionary) -> Array:
 	if seen_records.size() != expected_records.size(): errors.append("semantic inventory records do not cover every target exactly once.")
 	if provenance.size() != expected_records.size(): errors.append("semantic inventory provenance does not cover every target exactly once.")
 	if kind == "instance": _validate_source_provenance(inventory.get("source_provenance"), errors)
-	# Only after every normal envelope, identity and source check passes may an exact historical hash
-	# be recognized.
 	if not current_digest_matches and (not errors.is_empty() or not _legacy_layout_digest_matches(inventory)):
 		errors.insert(digest_error_index, "semantic inventory digest does not match immutable content.")
 	return errors
@@ -676,8 +668,7 @@ static func _validate_fixed_declaration_interaction_authority(manifest_value: Va
 		var source_field := str(authority.get("source_field", ""))
 		var declaration := _dict(declarations_by_presentation.get(presentation_id, {}))
 		var claims_declaration := source_kind == "environment_declaration" or source_field == "fixed_objects"
-		# Catalog-owned interactions (for example the pull-tab game) may share a declared presentation
-		# while keeping their game/event/service ownership.
+		# Catalog actions can share an existing physical host.
 		var declared_base_host := not declaration.is_empty() \
 				and str(authority.get("owner_namespace", "")) == "base" \
 				and str(authority.get("stable_object_id", "")) == presentation_id
@@ -1405,8 +1396,7 @@ static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
 	var rows: Array = []
 	for row_value in _array(manifest.get("rows", [])):
 		var row := _dict(row_value)
-		# Sealing them into the immutable room-scenario baseline made an ordinary movement look like
-		# semantic tampering on the next action boundary.
+		# Live occupants belong outside the immutable scenario baseline.
 		if not bool(row.get("active", false)) or not bool(row.get("physical", false)) \
 				or str(row.get("family", "")) == "scenario" \
 				or str(row.get("source_kind", "")) == "scenario_projection" \
@@ -1480,8 +1470,6 @@ static func _base_layout_object_rects(environment: Dictionary) -> Dictionary:
 				or str(row.get("spot_field", "")) == "runtime_object_manifest_entries":
 			if not presentation_id.is_empty():
 				transient_presentations[presentation_id] = true
-	# Consult the trusted runtime projection input as well so an actor present on sequence entry
-	# cannot become immutable room geometry after it walks away.
 	for entry_value in _array(environment.get("runtime_object_manifest_entries", [])):
 		var entry := _dict(entry_value)
 		if str(entry.get("runtime_owner", "")).strip_edges().is_empty() \
@@ -1523,8 +1511,7 @@ static func _base_interaction_authority(value: Variant) -> Array:
 			"source_field": str(record.get("source_field", "")),
 			"source_record_id": str(record.get("source_record_id", "")),
 		}
-		# Backward-compatible optional extension: legacy room proofs retain their schema/digest shape,
-		# while new geometry-free overflow proves its mode.
+		# Keep legacy proofs compatible when the extension is absent.
 		if str(record.get("presentation_mode", "")) == "overflow":
 			authority["presentation_mode"] = "overflow"
 		result.append(authority)

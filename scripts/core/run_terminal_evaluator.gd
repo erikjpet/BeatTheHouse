@@ -10,8 +10,6 @@ static func evaluate(run_state: RunState, library: ContentLibrary = null) -> Dic
 	return _evaluate(run_state, library, true)
 
 
-# Keep the public diagnostic evaluator above byte-compatible, while avoiding recovery
-# inventory/event/hook scans once a valid wager already proves the run cannot be stranded.
 static func evaluate_terminal(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
 	return _evaluate(run_state, library, false)
 
@@ -29,8 +27,7 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		result["reason"] = run_state.run_failure_reason
 		result["message"] = run_state.run_failure_message
 		return result
-	# Treat the stamped practice room as recoverable before evaluating bankroll, heat, or wager
-	# availability; a placement/debug session must never become a terminal career run.
+	# Practice rooms bypass terminal bankroll and heat checks.
 	if _is_environment_test_session(run_state):
 		result["travel_available"] = true
 		result["recovery_available"] = true

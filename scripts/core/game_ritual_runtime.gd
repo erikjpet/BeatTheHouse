@@ -8,7 +8,7 @@ static func canonical_json(value: Variant) -> String:
 	return JSON.stringify(_canonical_json_value(value))
 
 
-# Use the native encoder for JSON-shaped inputs. Other inputs retain the saved canonical coercion.
+# Preserve saved encoding for non-JSON values.
 static func canonical_json_native(value: Variant) -> String:
 	return PureValueMemo.get_value(&"canonical_json_native", value, canonical_json_native_uncached.bind(value))
 

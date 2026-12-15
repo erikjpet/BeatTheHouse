@@ -1,8 +1,5 @@
 extends RefCounted
 
-# Report-only, versioned summary of rows already removed from story_log. N tracks the entire removed
-# prefix; K tracks rows actually observed here. A legacy unknown prefix stays unknown as later, known
-# rows are appended.
 const SCHEMA := "bth.story_money_archive/v1"
 
 

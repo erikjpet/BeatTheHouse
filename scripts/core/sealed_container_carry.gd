@@ -174,8 +174,7 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 			if handover > start:
 				base = _wrapper_spot(run,bag,handover,collectible)
 				opening = _box_mark(opening,base)
-			# A sealed box follows one quarter of its basket's moves while the full daily premium
-			# accrues to its whole opening value.
+			# Sealed boxes track one quarter of basket movement.
 			spot = opening * lerpf(1.0, spot / base, 0.25)
 		else:
 			spot = _box_mark(opening,spot)
@@ -183,9 +182,7 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 
 
 static func _box_mark(opening: float, spot: float) -> float:
-	# Compare ratios so a doubling and a halving count as equally severe shocks. A sealed box passes
-	# through little ordinary volatility, but a severe dislocation in its contents and packaging can
-	# overwhelm its daily gain.
+	# Use ratios to measure equal inverse shocks.
 	var skew := 1.0 - minf(opening,spot) / maxf(opening,spot)
 	var exposure := lerpf(0.025,0.45,smoothstep(0.60,0.95,skew))
 	return lerpf(opening,spot,exposure)

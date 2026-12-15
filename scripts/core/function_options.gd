@@ -1,8 +1,6 @@
 class_name FunctionOptions
 extends RefCounted
 
-# Typed wrappers carry optional arguments without sentinel values.
-
 
 class SlotSpinResultOptions extends RefCounted:
 	var values: Dictionary

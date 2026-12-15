@@ -1,9 +1,6 @@
 class_name NumbersModel
 extends RefCounted
 
-# Deterministic Numbers-game world model with host-capability-gated mutation, schedule advancement,
-# public status, and compact persistence.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CONFIG_PATH := "res://data/crew/numbers.json"
@@ -84,8 +81,7 @@ func reset(p_seed_value: int, source_config: Dictionary = {}) -> void:
 	config = source_config.duplicate(true) if not source_config.is_empty() else tuning().duplicate(true)
 
 
-# RunState binds one unforgeable live object and never serializes it. Public proposal dictionaries
-# cannot substitute for this identity.
+# The host capability exists only in memory.
 func bind_host_capability(capability: RefCounted) -> bool:
 	if capability == null or _host_capability != null:
 		return false
@@ -434,8 +430,6 @@ func fix_begin_bribe() -> Dictionary:
 	if str(fix_state.get("status", "")) != "ready":
 		return {"ok": false, "message": "Lucky has no fix ready."}
 	var current_day := day_at(action_index)
-	# The bribe and camouflage are a real operation, so they always prepare the next handle instead of
-	# rewriting a draw whose clock is already in motion.
 	var target_day := current_day + 1
 	fix_state = {"status": "bribe_running", "target_day": target_day, "started_action": action_index}
 	return {"ok": true, "fix": fix_state.duplicate(true)}
@@ -694,8 +688,7 @@ func _settle_day(day: int) -> Array:
 	var winning_number := str(draw.get("number", "000"))
 	var authored_pool_cap := maxi(0, int(_dictionary(config.get("slips", {})).get("declared_pool_payout_cap", 9000)))
 	var pile_on_multiplier := maxi(100, int(active_leak.get("declared_pool_multiplier_percent", 100)))
-	# The player's available pool remains capped and therefore shrinks as leaked action crowds the
-	# books.
+	# Leaked action credits reduce the player's capped pool.
 	var pool_cap := int(floor(float(authored_pool_cap) * 100.0 / float(pile_on_multiplier)))
 	var paid_from_pool := 0
 	for index in range(slips.size()):

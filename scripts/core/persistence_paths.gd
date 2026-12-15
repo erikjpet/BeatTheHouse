@@ -1,11 +1,10 @@
 class_name PersistencePaths
 extends RefCounted
 
-# Exported distributions must never share the editor/development save namespace.
+# Distribution saves have a separate namespace.
 const DISTRIBUTION_FEATURE := "distribution_build"
 const DISTRIBUTION_ROOT := "user://distribution"
-# Keep the current public web line in its own epoch: the first launch is clean, while data created by
-# this line still persists across ordinary reloads and compatible updates.
+# The public Web save epoch starts empty.
 const WEB_DISTRIBUTION_ROOT := "user://distribution/web_0_6_1"
 const DISTRIBUTION_ROOT_ENV := "BTH_DISTRIBUTION_DATA_ROOT"
 const DISTRIBUTION_FEATURE_ENV := "BTH_DISTRIBUTION_BUILD"

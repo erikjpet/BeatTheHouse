@@ -112,8 +112,7 @@ func build(run_state: RunState, rng: RngStream) -> Dictionary:
 
 
 func route_for_target(map_data: Dictionary, current_id: String, target_id: String) -> Dictionary:
-	# Route evaluation copies topology only. Generated room and machine states stay out of path
-	# searches.
+	# Route evaluation borrows topology without machine state.
 	return route_for_target_prepared(map_data, current_id, target_id, prepare_path_query(map_data, current_id, true))
 
 
@@ -206,8 +205,7 @@ static func _apply_directional_route_overrides(route: Dictionary, source_id: Str
 	result["method"] = travel_method_label(TRAVEL_METHOD_WALK)
 	result["beach_connector_walk"] = true
 	if source_id == BEACH_ID:
-		# The return still respects the River Queen environment's authored hours, but never inherits
-		# its destination fare or progression schedule.
+		# Return travel still follows River Queen hours.
 		result["requires_travel_count_min"] = 0
 		result.erase("availability_window")
 		result.erase("hide_until_travel_count_met")
@@ -241,8 +239,6 @@ static func normalize(map_data: Dictionary) -> Dictionary:
 	return _enforce_beach_gateway_access(normalized)
 
 
-# Read-only path/map presentation needs node identity and topology, not the potentially large
-# generated environment payload retained at every node.
 static func normalize_topology(map_data: Dictionary) -> Dictionary:
 	if map_data.is_empty():
 		return {}
@@ -256,8 +252,7 @@ static func normalize_topology(map_data: Dictionary) -> Dictionary:
 		"start_node_id": str(map_data.get("start_node_id", "")),
 		"current_node_id": str(map_data.get("current_node_id", map_data.get("start_node_id", ""))),
 		"revision": maxi(0, int(map_data.get("revision", 0))),
-		# Passing the source arrays avoids copying every node's environment before the topology-only
-		# projection has a chance to omit it.
+		# Avoid copying room payloads for topology queries.
 		"nodes": _normalize_nodes(nodes, false),
 		"edges": _normalize_edges(edges),
 		"visited_path": JsonCoerceScript._string_array(map_data.get("visited_path", [])),
@@ -285,7 +280,7 @@ static func node_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
 	return {}
 
 
-# Use a borrowed topology view for route checks. Use the owning node API to mutate or restore a room.
+# Use the owning node API to mutate room state.
 static func node_metadata_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
 	var wanted_id := node_id.strip_edges()
 	if wanted_id.is_empty():
@@ -442,8 +437,6 @@ static func path_between(map_data: Dictionary, a: String, b: String, visible_onl
 	return _path_between_normalized(normalized, a, b, visible_only)
 
 
-# The query owns topology-only dictionaries and never retains environment payloads from the source
-# map.
 static func prepare_path_query(map_data: Dictionary, source_node_id: String, visible_only: bool = true) -> Dictionary:
 	var source_id := source_node_id.strip_edges()
 	var normalized := _enforce_beach_gateway_access(normalize_topology(map_data), source_id)
@@ -596,8 +589,7 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var source_id := node_id.strip_edges()
 	if source_id.is_empty():
 		source_id = current_node_id(normalized)
-	# Apply the same physical dock invariant to that source rather than relying only on the persisted
-	# current_node_id migration.
+	# Apply physical dock rules to source nodes too.
 	normalized = _enforce_beach_gateway_access(normalized, source_id)
 	var result: Array = []
 	var visible_data := _visible_ids_and_lookup(normalized)
@@ -653,12 +645,8 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var all_priority_candidates := enabled_priority_candidates + fallback_new_candidates + fallback_old_candidates
 	if source_id == BEACH_ID:
 		result = _ensure_visible_neighbor_target(result, source_id, BEACH_GATEWAY_ID, total_limit, visible_lookup, edge_lookup, node_lookup)
-	# Once a Tier-2 casino has been revealed and passes its route gates, it must survive the small
-	# travel-card cap.
+	# Keep reachable revealed Tier 2 casinos after route capping.
 	var tier_two_priority_id := _first_priority_node_id(enabled_priority_candidates, node_lookup, TIER_TWO_CASINO_IDS)
-	# In particular, Parking Lot Tip unlocks The Punchline from across town; if ordinary nearby stops
-	# and a newly revealed Tier-2 casino consume all three cards, the player is forced through hours
-	# of incidental travel and can reach the venue only after it closes.
 	var event_priority_id := _first_event_unlocked_priority_node_id(all_priority_candidates, node_lookup)
 	var promised_disabled_priority_ids: Array = [event_priority_id]
 	var grand_priority_node: Dictionary = node_lookup.get(GRAND_CASINO_ID, {})
@@ -666,12 +654,8 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 			and str(grand_priority_node.get("discovery_source", "")) == DISCOVERY_SOURCE_EVENT \
 			and not promised_disabled_priority_ids.has(GRAND_CASINO_ID):
 		promised_disabled_priority_ids.append(GRAND_CASINO_ID)
-	# Grand remains an explicit highest-priority promise even when another event-unlocked route scores
-	# first; only actually event-unlocked nodes may bypass a temporary route blocker such as
-	# insufficient fare.
 	result = _ensure_priority_targets(result, all_priority_candidates, [GRAND_CASINO_ID, event_priority_id, tier_two_priority_id], total_limit, promised_disabled_priority_ids)
-	# Apply it after generic priority promotion so a later replacement cannot evict it; when full, the
-	# last (lowest-ranked) ordinary card yields to the local connector.
+	# Promote Grand after other priority routes.
 	if source_id == BEACH_GATEWAY_ID and total_limit > 0:
 		result = _ensure_visible_neighbor_target(result, source_id, BEACH_ID, total_limit, visible_lookup, edge_lookup, node_lookup)
 	return result
@@ -695,8 +679,7 @@ static func store_runtime_environment(map_data: Dictionary, node_id: String, env
 		return map_data
 	var stored_map := map_data.duplicate(false)
 	var target_node := (nodes[target_index] as Dictionary).duplicate(false)
-	# Retaining it avoids a second full room clone while keeping live environment mutations isolated
-	# from the stored node.
+	# Avoid a second clone while isolating live mutations.
 	target_node["environment"] = environment_data
 	nodes[target_index] = target_node
 	stored_map["nodes"] = nodes
@@ -889,9 +872,6 @@ static func unlock_runtime_nodes(
 	return _bump_revision(result)
 
 
-# Makes hidden nodes eligible for the normal neighbor-discovery pass without revealing or directly
-# unlocking them. This is distinct from event unlocks: the player must still reach a connected
-# location before the node appears.
 static func enable_node_spawns(map_data: Dictionary, node_ids: Array) -> Dictionary:
 	if node_ids.is_empty():
 		return normalize(map_data)
@@ -914,7 +894,7 @@ static func enable_node_spawns(map_data: Dictionary, node_ids: Array) -> Diction
 	return _bump_revision(normalized)
 
 
-# Replay discovery only from visited sources. Do not change position, visit history, or stored rooms.
+# Replay discovery without changing player state.
 static func discover_spawn_open_neighbors(map_data: Dictionary, source_node_ids: Array, target_node_ids: Array) -> Dictionary:
 	var normalized := normalize(map_data)
 	var source_ids := JsonCoerceScript._string_array(source_node_ids)
@@ -1189,8 +1169,7 @@ func _build_edges(ids: Array, archetypes_by_id: Dictionary, positions: Dictionar
 		_add_edge(edges_by_id, "beach", "delta_queen", positions)
 	if archetypes_by_id.has(UNDERGROUND_SHORTCUT_ID) and archetypes_by_id.has(GRAND_CASINO_ID):
 		_add_edge(edges_by_id, UNDERGROUND_SHORTCUT_ID, GRAND_CASINO_ID, positions)
-	# Punchline is the alternate Tier-2 progression milestone, so its authored casino routes cannot be
-	# left to the degree-limited heuristic.
+	# Punchline needs authored milestone routes.
 	if archetypes_by_id.has(UNDERGROUND_SHORTCUT_ID):
 		for tier_two_id in TIER_TWO_CASINO_IDS:
 			if archetypes_by_id.has(tier_two_id):
@@ -1224,8 +1203,6 @@ func _guarantee_start_edges(edges_by_id: Dictionary, ids: Array, archetypes_by_i
 				open_targets.append(target_id)
 		elif _route_is_spawn_open(target_id) and not fallback_targets.has(target_id):
 			fallback_targets.append(target_id)
-	# Starting offers are selected later, but every member of this pool needs a direct usable route so
-	# the seed can produce genuinely different first pairs.
 	for initial_target_id_value in INITIAL_DESTINATION_POOL_IDS:
 		var initial_target_id := str(initial_target_id_value)
 		if initial_target_id != start_id and ids.has(initial_target_id) and _route_is_spawn_open(initial_target_id):
@@ -1540,8 +1517,7 @@ func _archetype_game_capacity(archetype: Dictionary) -> int:
 			game_ids.append(str(required_id))
 	if game_ids.is_empty():
 		return 0
-	# An optional [0, N] machine must not turn a non-gambling stop into a guaranteed game destination
-	# or perturb shipped early-map reachability.
+	# Optional cabinets cannot guarantee a gambling stop.
 	if required_ids.is_empty() and _count_floor(archetype.get("game_count", 0)) <= 0:
 		return 0
 	return mini(game_ids.size(), maxi(_count_ceiling(archetype.get("game_count", 0)), required_ids.size()))
@@ -1703,8 +1679,6 @@ static func _enforce_beach_gateway_access(map_data: Dictionary, source_id: Strin
 			has_gateway = true
 	if beach_index < 0 or not has_gateway:
 		return map_data
-	# Repair that old discovery record at the shared normalization seam used by both save restoration
-	# and the live read-only UI projection.
 	var effective_source_id := source_id.strip_edges()
 	if effective_source_id.is_empty():
 		effective_source_id = current_node_id(map_data)
@@ -1835,9 +1809,7 @@ static func _ensure_priority_targets(result: Array, candidates: Array, target_id
 				if existing_priority_index > priority_index:
 					replacement_index = index
 					break
-		# If every capped slot is a revisit, one lowest-ranked ordinary revisit yields only when no
-		# stronger promise is already represented; lower promises cannot drain the familiar-route
-		# surface.
+		# Only displace an ordinary revisit when every slot is a revisit.
 		var promised_priority_visible := false
 		for promised_id_value in allowed_disabled_target_ids:
 			var promised_id := str(promised_id_value)
@@ -1959,8 +1931,7 @@ static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: 
 			score += 100.0
 		var initial_variance_rank := absi(hash("%s|%s|%s" % [str(map_data.get("seed_text", "")), source_id, target_id]))
 		if target_id == JAZZ_CLUB_ID:
-			# Give the club its evening start opportunity before considering the Pawn Shop, which also
-			# opens at dusk.
+			# Give the club its evening opportunity before Pawn Shop.
 			initial_variance_rank = int(float(initial_variance_rank) * 0.6)
 		entries.append({
 			"id": target_id,

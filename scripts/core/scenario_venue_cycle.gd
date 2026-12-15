@@ -22,8 +22,7 @@ static func cycle_for_existing_room(environment: Dictionary, archetype: Dictiona
 	if stamp.begins_with("venue:v1:"):
 		var opened := int(stamp.trim_prefix("venue:v1:"))
 		return EnvironmentHours.scenario_cycle_status(archetype, maxi(0, opened)) if opened >= 0 else EnvironmentHours.scenario_cycle_status(archetype, 0)
-	# Legacy saves retain their accepted room when no close has elapsed since its recorded entry.
-	# Unknown entry history is adopted once, never fabricated.
+	# Keep legacy rooms when no close has elapsed.
 	return EnvironmentHours.scenario_cycle_status(archetype, int(environment.get("entered_game_clock_minutes", now)))
 
 
@@ -55,8 +54,7 @@ static func base_profiles(environment: Dictionary) -> Dictionary:
 	return result
 
 
-# Retire scenario-owned material without resetting paid machines, event resolutions, or spent merchant
-# stock.
+# Retirement preserves paid machines and existing resolutions.
 static func clear_scenario(environment: Dictionary, archetype: Dictionary, prior_profiles: Dictionary = {}) -> Dictionary:
 	var result := environment.duplicate(true)
 	var old := ScenarioEngineScript.normalize_state(result.get("scenario_state", {}))
@@ -77,8 +75,7 @@ static func clear_scenario(environment: Dictionary, archetype: Dictionary, prior
 				if ordinary.has(id): continue
 				ids.erase(id)
 				if mapping[1] == "event_ids":
-					# The new immutable host must not resurrect a retired event from the previous
-					# cycle's resolved-event fallback.
+					# Do not restore retired events from the prior cycle.
 					var resolved := JsonCoerceScript._raw_string_array(result.get("resolved_event_ids", []))
 					resolved.erase(id); result["resolved_event_ids"] = resolved
 			result[mapping[1]] = ids

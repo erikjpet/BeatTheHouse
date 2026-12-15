@@ -94,8 +94,7 @@ static func proposed_price(run: RunState, side: String, listed: int, bold: bool)
 	var buying := side in ["Ask", "Box"]
 	var change := maxi(1, roundi(listed * (0.15 if bold else 0.08)))
 	if Exchange.slow_at(run, run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE):
-		# Round the recovered bid down so negotiating both sides at the same market value cannot yield
-		# a profit.
+		# Round bids down to prevent a negotiation loop.
 		var midpoint := listed * 100 / (100 - DEALER_PERCENT)
 		if buying: midpoint = roundi(listed * 100.0 / (100 + DEALER_PERCENT))
 		var concession := absi(midpoint - listed)

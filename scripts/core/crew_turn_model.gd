@@ -276,8 +276,7 @@ static func _canonical(value: Variant) -> Variant:
 			result.append(_canonical(entry))
 		return result
 	if typeof(value) == TYPE_FLOAT:
-		# Treat exact JSON-safe integers identically before and after disk round-trip so the
-		# authenticated public binding does not reject its own valid save.
+		# Canonicalize exact integers before checking the save binding.
 		var number := float(value)
 		if absf(number) <= 9007199254740991.0 and number == floor(number):
 			return int(number)

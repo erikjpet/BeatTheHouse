@@ -3,8 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Selection uses the run seed plus a stable crew/encounter identity, so UI refreshes and unrelated RNG
-# consumption cannot reshuffle a known group.
+# Roster selection uses a stable encounter seed.
 
 
 static func resolve_speaker(

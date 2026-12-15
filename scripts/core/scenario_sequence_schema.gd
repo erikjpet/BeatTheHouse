@@ -4,8 +4,6 @@ extends RefCounted
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Runtime state is normalized by ScenarioSequenceRuntime; this class validates immutable definitions.
-
 const DefaultOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 
 const SCHEMA_VERSION := 2
@@ -245,7 +243,7 @@ static func phase(definition: Dictionary, phase_id: String) -> Dictionary:
 	return {}
 
 
-# Exclude author labels and IDs from the sequence signature so renaming cannot hide duplicate content.
+# Exclude author labels and IDs from sequence signatures.
 static func normalized_signature(definition: Dictionary) -> Dictionary:
 	return PureValueMemo.get_value(&"normalized_signature", definition, normalized_signature_uncached.bind(definition))
 
@@ -861,8 +859,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 		errors.append("%s aftermath keys must exactly match reachable outcomes (expected %s, got %s)." % [label, JSON.stringify(expected), JSON.stringify(keys)])
 	var material_axes: Dictionary = {}
 	var effect_signatures: Dictionary = {}
-	# Targets created during active phases are real runtime objects; external room fixtures must be
-	# named explicitly in declared_targets.
+	# Active targets remain valid external references.
 	var terminal_target_paths := _material_target_paths_by_outcome(authored, target_inventory, errors)
 	for outcome_value in _sorted_keys(aftermaths):
 		var outcome_id := str(outcome_value)

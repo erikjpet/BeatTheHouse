@@ -1,8 +1,6 @@
 class_name TravelJourneyReceipt
 extends RefCounted
 
-# Presentation-only evidence of a travel transaction that has already committed. This model never
-# resolves risk, spends fare, advances time, or consumes RNG.
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const LEGACY_SCHEMA_VERSION := 1
 const SCHEMA_VERSION := 2
@@ -59,8 +57,7 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 		"distance": _text(route.get("distance", departure_route_status.get("distance")), 32),
 		"distance_blocks": _integer(route.get("distance_blocks"), 0),
 		"world_path": _path_snapshot(route.get("world_path")),
-		# Never re-quote after destination installation: origin-specific discounts and offered rides
-		# have already been settled by the host transaction.
+		# Keep the quoted fare from before destination installation.
 		"quoted_departure_fare": _integer(departure_route_status.get("cost"), 0),
 		"route_risk": risk,
 		"outcome_label": _outcome_label(risk),
@@ -131,7 +128,7 @@ static func normalize(value: Variant) -> Dictionary:
 	return result
 
 
-# Build receipts after travel commits. Match local route labels before canonicalizing travel methods.
+# Match local route labels first.
 static func _is_world_journey(origin: Dictionary, destination: Dictionary, route: Dictionary) -> bool:
 	if route.has("presentation_world_travel") and (typeof(route.get("presentation_world_travel")) != TYPE_BOOL or not route.get("presentation_world_travel")):
 		return false

@@ -109,8 +109,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 		"rumor_registry": rumor_registry.duplicate(true),
 		"heard_by_node": heard_by_node.duplicate(true),
 		"seeded_scenarios_by_node": seeded_scenarios_by_node.duplicate(true),
-		# Travel rollback can own the outer map without recursively copying every authored sequence on
-		# its success path; restore still deep-copies before installing the snapshot.
+		# Rollback may borrow immutable authored sequences.
 		"seeded_scenario_definitions_by_node": seeded_scenario_definitions_by_node.duplicate(deep_copy_seeded_definitions),
 		"reputation_incidents": reputation_incidents.duplicate(true),
 		"reputation_type_registry": reputation_type_registry.duplicate(true),
@@ -118,8 +117,7 @@ func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
 	}
 
 
-# Scouting borrows immutable schedules and profiles. Only its scenario and rumor additions use
-# detached tables.
+# Scouting owns only scenario and rumor additions.
 func detached_travel_preview_candidate() -> TownNetwork:
 	var candidate := get_script().new() as TownNetwork
 	candidate.seed_value = seed_value
@@ -149,8 +147,7 @@ func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 		"tags": JsonCoerceScript._string_array(scenario.get("tags", [])),
 	}
 	seeded_scenarios_by_node[clean_node] = public_scenario
-	# Runtime scenario preparation can normalize nested authored records, so each town node must own
-	# its selected definition even though the library is cached.
+	# Own nested authored records before runtime normalization.
 	var persistent_definition := scenario.duplicate(true)
 	# Do not persist process-local catalog receipts with living-world data.
 	persistent_definition.erase("__scenario_sequence_catalog_resolved")

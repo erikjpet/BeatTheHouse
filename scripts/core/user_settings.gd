@@ -319,8 +319,7 @@ func set_drunk_effect(index: int) -> void:
 
 func _apply_window() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
-	# Keep the demo framed to the selected 16:9 size so the UI can be authored against a known canvas
-	# instead of spilling outside a resized window.
+	# Keep the demo framed to the selected 16:9 size.
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
 
 	match window_mode:

@@ -3,9 +3,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# Catalog analysis and EnvironmentInstance generation both consume this code so interaction modes,
-# scopes, required ids, count ranges, and unique-class priority/order cannot drift between
-# authorization and runtime materialization.
+# Share event selection rules with catalog validation.
 
 
 static func candidate_ids(archetype: Dictionary, event_definitions: Array) -> Array:

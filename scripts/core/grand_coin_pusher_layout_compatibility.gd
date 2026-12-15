@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Resolve the authored pre-pusher map for those rooms rather than replacing a paid ticket machine or
-# rewriting a saved manifest/semantic proof.
 const MAIN := "grand_main_before_coin_pusher"
 const HIGH_LIMIT := "grand_high_limit_before_coin_pusher"
 

@@ -136,8 +136,6 @@ func load(run_validation: bool = true) -> Dictionary:
 	else:
 		validation_errors = _load_errors.duplicate(true)
 		validation_warnings = []
-		# Authenticate authored overlays once against the accepted package catalog. A room visit uses
-		# the resulting exact library-owned definition.
 		var overlays: Dictionary = scenario_sequence_catalog.get("overlays", {})
 		for pool in environment_scenarios.values():
 			if not pool is Array:
@@ -179,8 +177,7 @@ func load(run_validation: bool = true) -> Dictionary:
 	}
 
 
-# Load room art, pack choices, and challenge metadata at boot. Defer the complete catalog until New
-# Run or Continue.
+# Defer the full catalog until New Run or Continue.
 func load_start_menu() -> Dictionary:
 	if _fully_loaded:
 		return {"environment_archetypes": environment_archetypes, "content_groups": content_groups, "challenges": challenges}
@@ -307,8 +304,6 @@ func validate() -> Array:
 	validation_complete = true
 	events = _normalize_event_definitions(events)
 	dialogues = _normalize_dialogue_definitions(dialogues)
-	# Publish that mutation through the supported index boundary before any validator or fixture reads
-	# content.
 	rebuild_content_indexes()
 	validation_errors = _load_errors.duplicate(true)
 	validation_warnings = []
@@ -757,8 +752,7 @@ func _scenarios_for_archetype_readonly(archetype_id: String) -> Array:
 			if validation_complete and validation_errors.is_empty():
 				result.append(_canonical_runtime_scenario_definition(definition_value as Dictionary))
 			else:
-				# The legacy fields retained here also carry the node-scoped hook/security facts
-				# queried before a room is visited.
+				# Preserve pre-visit security and hook metadata.
 				result.append(definition_value as Dictionary)
 	return result
 
@@ -811,13 +805,10 @@ func _canonical_runtime_scenario_definition(definition: Dictionary) -> Dictionar
 	if not validation_complete and not scenario_id.is_empty() and _runtime_validated_scenario_definition_cache.has(scenario_id):
 		return _runtime_validated_scenario_definition_cache.get(scenario_id, {})
 	var result := ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
-	# Preserve that receipt for legacy scenarios with no sequence overlay too, so RunState does not
-	# lazily load and validate a second global copy of every sequence package merely to prove an empty
-	# lookup.
+	# Cache authenticated misses for legacy scenarios.
 	if bool(scenario_sequence_catalog.get("ok", false)):
 		result[ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER] = true
-	# Only the content gate runs exhaustive layout validation. Runtime still rejects malformed,
-	# duplicate, and unregistered packs.
+	# Exhaustive layout validation belongs to the content gate.
 	if ScenarioSequenceSchemaScript.is_sequence(result) and not validation_complete:
 		var runtime_errors := _runtime_scenario_sequence_authorization_errors(result)
 		if runtime_errors.is_empty():
@@ -972,8 +963,6 @@ func filter_item_ids_for_challenge(ids: Variant, challenge_config: Dictionary = 
 	return result
 
 
-# Authored archetype pools stay as the front of the list, then enabled buyable content-group items
-# fill in so new modular item packs are reachable without hand-editing every shop archetype.
 func shop_item_pool_for_challenge(archetype_item_pool: Variant, challenge_config: Dictionary = {}) -> Array:
 	var result := filter_item_ids_for_challenge(archetype_item_pool, challenge_config)
 	if bool(_as_dict(challenge_config.get("modifiers", {})).get("tutorial_shop_item_pool_strict", false)):
@@ -1018,9 +1007,7 @@ func action_trigger_event_candidates_readonly() -> Array:
 	return _action_trigger_event_candidates
 
 
-# An empty result proves that EventModule cannot accept any action-trigger definition for these
-# immutable context/environment facts. A non-empty result is intentionally only a shortlist: live run
-# conditions, cadence, and RNG stay owned by the existing synchronous EventModule path.
+# The shortlist leaves live conditions and RNG to EventModule.
 func action_trigger_event_candidates_for_context_readonly(source: String, context: Dictionary, environment: Dictionary) -> Array:
 	_ensure_trigger_event_indexes()
 	var trigger_signal := str(context.get("trigger", context.get("type", "")))
@@ -1383,8 +1370,6 @@ func rebuild_content_indexes() -> void:
 	_rebuild_indexes()
 
 
-# Test/diagnostic seam for proving that immutable runtime reads do not rebuild or rescan the authored
-# event pack.
 func trigger_event_index_full_pack_scan_count() -> int:
 	return _trigger_event_index_full_pack_scan_count
 
@@ -1412,8 +1397,6 @@ func _rebuild_indexes() -> void:
 
 
 func _ensure_trigger_event_indexes() -> void:
-	# Production content is immutable after load. This identity check keeps the long-standing
-	# direct-array replacement seam honest without rescanning on play.
 	if not is_same(_trigger_event_indexed_events, events):
 		_rebuild_trigger_event_indexes()
 
@@ -1522,8 +1505,7 @@ func _event_definition_has_universal_scope(event_definition: Dictionary) -> bool
 	return (scopes_value as Array).has("any")
 
 
-# Every condition not represented here deliberately falls through so this index cannot hide an
-# eligible or firing event.
+# Unindexed conditions must remain eligible.
 func _action_trigger_candidate_matches_boundary(event_definition: Dictionary, source: String, context: Dictionary, environment: Dictionary) -> bool:
 	var event_id := str(event_definition.get("id", ""))
 	var resolved_value: Variant = environment.get("resolved_event_ids", [])
@@ -1597,8 +1579,7 @@ func _readonly_string_constraint_allows(value: Variant, actual: String, empty_al
 		return empty_allows
 	var found_authored_value := false
 	for entry_value in value:
-		# EventModule._string_array stringifies authored entries without trimming, then its condition
-		# checks compare that value to the exact environment string.
+		# EventModule compares exact, untrimmed strings.
 		var entry := str(entry_value)
 		if entry.is_empty():
 			continue
@@ -3176,8 +3157,6 @@ func _validate_music_loop_asset(label: String, track_id: String, filename: Strin
 			validation_errors.append("%s Web delivery must be %d Hz, got %d Hz." % [label, MUSIC_WEB_SAMPLE_RATE, int(web_info.get("sample_rate", 0))])
 		if int(web_info.get("frames", 0)) != expected_web_frames:
 			validation_errors.append("%s Web delivery frame count must be %d, got %d." % [label, expected_web_frames, int(web_info.get("frames", 0))])
-		# Native validation remains the authority for source-master synchronization and manifest
-		# metadata.
 		return {}
 	var info := _wav_info(path)
 	if not bool(info.get("valid", false)):
@@ -3612,9 +3591,6 @@ func _validate_scenario_definitions() -> void:
 	for overlay_id_value in overlay_ids:
 		if not seen_ids.has(str(overlay_id_value)):
 			validation_errors.append("scenario sequence overlay references unknown legacy scenario: %s" % str(overlay_id_value))
-	# The strict env06_7 completion gate calls the same report with expected_count 55 (and therefore
-	# exactly 1,485 comparisons); env06_6's production proof intentionally runs with expected_count 1
-	# without pretending rollout is done.
 	for definition_value in rollout_definitions:
 		if typeof(definition_value) != TYPE_DICTIONARY: continue
 		var definition := definition_value as Dictionary
@@ -3650,8 +3626,7 @@ func _validate_scenario_definitions() -> void:
 		if not validation_errors.has(rollout_error_value):
 			validation_errors.append(rollout_error_value)
 static func scenario_uniqueness_validation_channels(report: Dictionary) -> Dictionary:
-	# Foundation boot rejects only product/P1 failures; receipt-bound P2 review work stays visible as
-	# warnings without being misrepresented as a broken content load.
+	# P2 receipts produce warnings; only product/P1 failures block boot.
 	var review_findings: Array = []
 	for pair_value in _static_array(report.get("pairs", [])):
 		if typeof(pair_value) != TYPE_DICTIONARY:

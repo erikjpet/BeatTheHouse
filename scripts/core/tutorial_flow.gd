@@ -1,9 +1,6 @@
 class_name TutorialFlow
 extends RefCounted
 
-# Pure tutorial policy and recovery helpers: challenge recognition, lesson gates, environment timing,
-# completion checks, and shipped-save repair.
-
 const CHALLENGE_ID := "tutorial_first_card"
 const LESSON_SCOPE := "tutorial_run"
 const INVITATION_FLAG := "grand_casino_invite"
@@ -62,8 +59,7 @@ static func repair_legacy_tutorial_save(run_state: RunState) -> bool:
 		run_state.narrative_flags.erase("tutorial_caught_continue")
 		return false
 
-	# The lost hand cannot be reconstructed safely, so resume at the next honest boundary and require
-	# hand three's real count challenge before Leave can ever become eligible.
+	# Recover at the next valid boundary after a lost hand.
 	table["barred"] = false
 	for barred_key in ["barred_reason", "barred_at_hand", "barred_confiscated_bet", "barred_scope", "barred_heat_delta"]:
 		table.erase(barred_key)
@@ -94,8 +90,7 @@ static func challenge_config(library: ContentLibrary) -> Dictionary:
 	var config := library.challenge_config_for(CHALLENGE_ID, "")
 	if config.is_empty():
 		return {}
-	# Enforce the authored identity at the boundary so profile home/loadout modifiers can never leak
-	# into either New Run or Replay Lessons.
+	# Protect tutorial identity from profile modifiers.
 	var modifiers: Dictionary = config.get("modifiers", {}) if typeof(config.get("modifiers", {})) == TYPE_DICTIONARY else {}
 	modifiers = modifiers.duplicate(true)
 	modifiers["home_archetype_id"] = APARTMENT_ID

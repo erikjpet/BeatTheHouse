@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Compile cabinet and room scripts before Web title input so travel and cabinet entry can reuse them.
+# Compile cabinet scripts before Web title input.
 const SCRIPTS := [
 	preload("res://scripts/games/scratch_ticket_room_game.gd"),
 	preload("res://scripts/games/pull_tab_room_game.gd"),

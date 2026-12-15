@@ -3,8 +3,7 @@ extends RefCounted
 
 const ScenarioExtensionDispatchScript := preload("res://scripts/core/scenario_extension_dispatch.gd")
 
-# Load scenario overlays in lexical order. They may add a sequence but cannot change its identity,
-# weight, presentation, or event pool.
+# Load overlays in lexical order.
 
 const PACKAGE_SCHEMA_VERSION := 1
 const DEFAULT_ROOT := "res://data/environments/scenario_sequences"
@@ -155,7 +154,6 @@ static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> D
 	return result
 
 
-# Borrow only the overlay source. The selected definition and installed overlay fields must be owned.
 static func apply_overlay_readonly(definition: Dictionary, catalog: Dictionary = {}) -> Dictionary:
 	if definition.is_empty():
 		return {}

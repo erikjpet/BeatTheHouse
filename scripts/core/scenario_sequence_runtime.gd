@@ -1,9 +1,6 @@
 class_name ScenarioSequenceRuntime
 extends RefCounted
 
-# Authoritative data-driven scenario state machine: normalization, command preparation/application,
-# fact queues, phase transitions, and terminal cleanup.
-
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -164,7 +161,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 	var source_version := int(source.get("schema_version", 0))
 	if source_version <= 0 or source_version > STATE_SCHEMA_VERSION or str(source.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
-	# Persisted causal authority must never become valid by normalization dropping its oldest entries.
+	# Reject malformed causal authority before normalization.
 	if not _persisted_collections_within_limits(source):
 		return {}
 	var semantic_source := _dict(source.get("semantic_state", {})).duplicate(true)
@@ -490,10 +487,7 @@ static func validate_fact(state: Dictionary, fact_value: Dictionary) -> Array:
 		if fact_type == "town_transition" and JsonCoerceScript._unique_string_array(payload.get("happening_ids", [])).size() != _array(payload.get("happening_ids", [])).size():
 			errors.append("scenario town_transition fact payload.happening_ids must contain unique stable strings")
 		if fact_type == "heat_band_changed" and (str(payload.get("previous_band", "")) not in ["quiet", "caution", "hot", "critical"] or str(payload.get("current_band", "")) not in ["quiet", "caution", "hot", "critical"]): errors.append("scenario heat_band_changed fact requires registered heat bands")
-		# Event-result authority is definition- and delivery-bound in _event_fact_is_authorized().  A
-		# broad legacy observer is intentionally allowed to see an uncorrelated authored result even
-		# when its choice is not part of the room's event-launch catalog; correlated results still
-		# require the exact delivered resolution and authored closed payload predicate.
+		# Event facts bind to the definition and delivery.
 		if fact_type == "town_transition" and int(payload.get("action_index", -1)) < 0: errors.append("scenario town_transition fact action_index must be non-negative")
 		if fact_type == "sweep_changed" and (int(payload.get("action_index", -1)) < 0 or int(payload.get("segment_index", -1)) < 0 or str(payload.get("node_id", "")).is_empty()): errors.append("scenario sweep_changed fact indexes/node must be valid")
 		if fact_type == "world_boundary" and (int(payload.get("amount", 0)) < 1 or int(payload.get("action_index", -1)) < 0): errors.append("scenario world_boundary fact amount/action_index must be positive/non-negative")
@@ -553,8 +547,7 @@ static func flush_facts(state_value: Dictionary, definition: Dictionary, boundar
 			var response := _apply_fact(state, definition, typed_fact, fingerprint)
 			if not bool(response.get("ok", false)):
 				errors.append_array(_array(response.get("errors", [])))
-				# A failed batch is fully retryable: keep the durable ingress envelope, its order, and
-				# every pre-batch receipt byte-exact.
+				# Keep ingress intact for failed-batch retries.
 				return {"ok": false, "state": original, "processed": [], "errors": errors}
 			state = _dict(response.get("state", state))
 		state["last_flushed_fact_serial"] = maxi(int(state.get("last_flushed_fact_serial", 0)), int(typed_fact.get("ingress_serial", 0)))
@@ -579,8 +572,6 @@ static func flush_facts(state_value: Dictionary, definition: Dictionary, boundar
 	state["fact_queue"] = pending
 	var counters := _normalize_counters(state.get("performance_counters", {}))
 	counters["facts_flushed"] = _saturating_nonnegative_add(int(counters.get("facts_flushed", 0)), processed.size())
-	# Preserve identity only after every rejection/order/capacity check above. Normalizing a
-	# queue/counter still counts as a change and must cross the usual commit.
 	if ready.is_empty() and pending == original.get("fact_queue", []) \
 			and counters == original.get("performance_counters", {}):
 		return {"ok": true, "state": original, "processed": [], "errors": []}
@@ -798,8 +789,7 @@ static func apply_owner_lifecycle_outcome(state_value: Dictionary, definition: D
 	return resolved
 
 
-# Keep the original causal journal for history; cleanup is separately receipted by the venue cycle,
-# never reintroduced as a playable scenario or reward cause.
+# Receipt cleanup separately from the causal journal.
 static func prepare_venue_cycle_retirement(state_value: Dictionary, definition: Dictionary, cycle_id: String) -> Dictionary:
 	var state := normalize_state(state_value, definition)
 	if state.is_empty() or not _array(state.get("errors", [])).is_empty():
@@ -823,8 +813,6 @@ static func public_projection(state_value: Dictionary, definition: Dictionary = 
 	if state.is_empty():
 		return {}
 	var public_semantics := OperationRegistryScript.public_semantic_state(_dict(state.get("semantic_state", {})))
-	# Authored aftermath props and witnesses remain visible and inspectable so a returning player can
-	# read what happened from the room itself.
 	if str(state.get("status", "")) == STATUS_AFTERMATH:
 		public_semantics["interactions"] = {}
 	elif str(state.get("status", "")) == STATUS_CLEANED:
@@ -859,8 +847,7 @@ static func public_projection(state_value: Dictionary, definition: Dictionary = 
 	return _json_projection_variant(projection)
 
 
-# Only public requirements can hide actions. Private requirements are enforced by authenticated
-# command handling.
+# Only public requirements can hide actions.
 static func _action_preconditions_publicly_available(state: Dictionary, definition: Dictionary, action: Dictionary) -> bool:
 	for requirement_value in _array(action.get("requires_objective_steps", [])):
 		var requirement := _dict(requirement_value)
@@ -929,9 +916,7 @@ static func _validate_command(state: Dictionary, definition: Dictionary, command
 			errors.append("scenario command cannot spoof another owner namespace")
 		else:
 			var addressed_identity := OperationRegistryScript.identity(owner_namespace, stable_object_id)
-			# Presentation availability is a one-way proposal. It may suppress a sealed host
-			# interaction, but caller true can never create or broaden authority beyond the base
-			# records captured in this sequence state.
+			# Presentation may suppress sealed actions.
 			descriptor["interaction_enabled"] = _sealed_host_interaction_enabled(state, owner_namespace, stable_object_id) \
 				and _availability_proposal_allows(context, addressed_identity)
 	if not bool(descriptor.get("identity_present", false)):
@@ -1572,8 +1557,6 @@ static func _set_objective_outcomes(state: Dictionary, definition: Dictionary, f
 		var completed := JsonCoerceScript._unique_string_array(objective_state.get("completed_steps", []))
 		var desired := forced_outcome
 		if desired.is_empty():
-			# Finalizing the aftermath must preserve that exact authored result instead of replacing
-			# ignore/cancel with completion-derived state.
 			desired = str(objective_state.get("outcome", ""))
 			if desired.is_empty():
 				desired = "success" if completed.size() == _array(objective.get("steps", [])).size() else "failure"
@@ -1911,8 +1894,7 @@ static func _authored_event_resolution_pair(definition: Dictionary, event_id: St
 
 
 static func _event_payload_predicate_matches(predicate: Dictionary, payload: Dictionary, require_correlation_fields: bool) -> bool:
-	# Once an event request supplies correlation authority, a separate discriminating predicate must
-	# bind the exact supported choice and result semantics.
+	# Use the event request's correlation authority.
 	if require_correlation_fields:
 		for key in ["event_id", "choice_id", "resolution_id", "resolved", "ok"]:
 			if not predicate.has(key):
@@ -2293,8 +2275,7 @@ static func _normalized_event_correlations(value: Variant, event_choices: Dictio
 		var trigger_id := str(source.get("trigger_id", ""))
 		if event_id != event_id.strip_edges() or resolution_id != resolution_id.strip_edges() or not _valid_id(event_id) or not _valid_id(resolution_id) or trigger_kind not in ["command", "fact"] or not _valid_persisted_text(trigger_id):
 			continue
-		# Event_choices proves the authored event exists. resolution_id is the sequence's correlation
-		# identity, not an event choice id.
+		# The selected resolution must match an authored choice.
 		if event_choices.is_empty() or _array(event_choices.get(event_id, [])).is_empty():
 			continue
 		var correlation_key := _structural_receipt("event_correlation", [event_id, resolution_id, trigger_kind, trigger_id])
@@ -2334,8 +2315,7 @@ static func _canonical_variant(value: Variant) -> Variant:
 	return _canonical_variant_inner(value, 0, [])
 
 
-# Normalize public integers at the producer boundary. Preserve typed canonical fingerprints for saved
-# authority.
+# Canonicalize public integers before sealing facts.
 static func _json_projection_variant(value: Variant) -> Variant:
 	return _json_projection_variant_inner(value, 0, [])
 

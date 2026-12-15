@@ -1,10 +1,6 @@
 class_name BarDiceRitualProjection
 extends RefCounted
 
-# Contract-only presentation projection. This type cannot roll or score dice, grade a skill input,
-# accept/refund a wager, move cash, add heat, disperse a street game, grant teaching progress, or
-# settle an outcome.
-
 const RITUAL_ID := "street.bar_dice"
 const STATE_VERSION := 1
 const PHASES := ["agree_wager", "cover", "shake", "throw", "reveal", "call", "settle"]

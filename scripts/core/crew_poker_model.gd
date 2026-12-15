@@ -1,7 +1,7 @@
 class_name CrewPokerModel
 extends RefCounted
 
-# Runtime presentation never receives an opponent's hole cards or hidden observation counters.
+# Keep hidden cards and counters out of presentation.
 
 const POKER_PATH := "res://data/crew/poker.json"
 const PATTERNS_PATH := "res://data/crew/tells.json"
@@ -17,33 +17,7 @@ const PROFILE_ATTRIBUTES: Array[String] = [
 	"short_stack_gamble", "adapt_to_player", "signal_belief", "multiway_caution",
 	"tell_leak", "draw_caution",
 ]
-# Personality schema (all values are integer 0..100).
-# looseness: width of the starting-hand range that voluntarily enters a pot.
-# preflop_raise: preference for opening with a raise instead of a call.
-# reraise: willingness to three-bet after another player has raised.
-# limp: preference for calling the blind with speculative starting hands.
-# position_awareness: how strongly late position widens and early position tightens.
-# aggression: preference for betting or raising over checking or calling postflop.
-# continuation_bet: likelihood of betting the flop after raising preflop.
-# bluff: frequency of betting without made-hand or draw equity.
-# semi_bluff: frequency of betting or raising a live draw.
-# stickiness: willingness to call with marginal showdown value.
-# fold_to_pressure: sensitivity to bets large relative to the pot or stack.
-# draw_chasing: willingness to continue with draws beyond direct pot odds.
-# trap: likelihood of slow-playing a very strong hand before striking later.
-# check_raise: likelihood of raising after checking earlier on the same street.
-# river_bluff: bluff frequency on the river, independent of earlier streets.
-# bet_size: typical bet or raise increment as a share of the pot.
-# size_variance: deterministic per-decision variation around the typical size.
-# overbet_shove: willingness to overbet or commit the whole remaining stack.
-# tilt: strength of the temporary looseness/aggression response to a large loss.
-# momentum: strength of the aggression response to a current win streak.
-# short_stack_gamble: willingness to widen and shove as stack depth falls.
-# adapt_to_player: weight given to observed player folds, raises, and shown bluffs.
-# signal_belief: weight given to player fake tells and their public credibility.
-# multiway_caution: tightening applied for each additional live opponent.
-# tell_leak: tell frequency and the strategic cost assigned to bluffing while leaky.
-# draw_caution: legacy five-card-draw preference for retaining a high card.
+# Personality scores are integers from 0 to 100.
 const PREFLOP_STRENGTH := [
 	[100, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64],
 	[82, 98, 82, 80, 78, 75, 72, 69, 66, 63, 60, 57, 54],
@@ -121,8 +95,7 @@ static func normalize_observations(value: Variant) -> Dictionary:
 	return result
 
 
-# Save projection packs both neutral counters into one masked integer per member; raw saves contain
-# neither authored ids nor a readable progress counter.
+# Pack private counters by member without exposing authored IDs.
 static func pack_observations(value: Dictionary) -> Dictionary:
 	# An empty projection is meaningful for saves that have not observed poker yet.
 	if value.is_empty():
@@ -145,7 +118,6 @@ static func pack_observations(value: Dictionary) -> Dictionary:
 
 static func unpack_observations(value: Variant) -> Dictionary:
 	var source: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
-	# Loads preserve an explicitly empty legacy/minimal projection until gameplay records a pattern.
 	if source.is_empty():
 		return {}
 	var result := default_observations()

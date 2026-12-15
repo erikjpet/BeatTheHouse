@@ -58,8 +58,7 @@ static func display_version() -> String:
 static func telemetry_identity(runtime_options: Dictionary = {}) -> Dictionary:
 	var value := manifest()
 	if manifest_is_valid(value):
-		# The complete export-tree hash is non-circular evidence computed only after the export
-		# exists, so it cannot be embedded in the tree it hashes.
+		# Compute the export hash after packaging.
 		var export_sha256 := str(value.get("export_identity_sha256", "")).strip_edges()
 		if export_sha256.is_empty():
 			var runtime_export_sha256 := str(runtime_options.get("bth_perf_export_sha256", "")).strip_edges()
@@ -75,8 +74,6 @@ static func telemetry_identity(runtime_options: Dictionary = {}) -> Dictionary:
 			"manifest_schema": str(value.get("schema", "")),
 			"identity_source": "embedded_manifest",
 		}
-	# Source-tree telemetry may still accept an explicit harness identity. A distribution export never
-	# does: a missing manifest stays visibly unbound.
 	if not _distribution_build():
 		return {
 			"source_commit": str(runtime_options.get("bth_perf_source_commit", "")),

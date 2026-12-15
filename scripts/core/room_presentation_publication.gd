@@ -1,7 +1,5 @@
 extends RefCounted
 
-# Never retains a mutable input/output alias. At action boundaries its accepted proof can be reused
-# only for exactly equal authority inputs; getters never validate.
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const EnvironmentInstanceScript := preload("res://scripts/core/environment_instance.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
@@ -24,8 +22,6 @@ var _empty_flush_result: Dictionary = {}
 
 
 func retain_verified_empty_flush(definition: Dictionary, boundary: int, result: Dictionary) -> void:
-	# Called only after RunState's real Runtime/Engine flush and physical commit. A physical
-	# publication or a saved readiness flag alone cannot mint this.
 	_empty_flush_result = {}
 	if not _proof_reuse_safe or not bool(result.get("ok", false)): return
 	var state := _dict(_environment.get("scenario_sequence_state", {}))
@@ -74,8 +70,7 @@ static func _empty_flush_inputs(environment: Dictionary) -> PackedByteArray:
 
 
 func _init(environment: Dictionary, proof: Dictionary, defer_reuse_proof: bool = false) -> void:
-	# Game modules own opaque, often large machine buffers. They are live view inputs, never room
-	# geometry/semantic authority; do not include them here.
+	# Borrow live machine buffers without granting write access.
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
 	_environment = shell.duplicate(true)
@@ -143,16 +138,13 @@ func matches_environment(environment: Dictionary) -> bool:
 
 
 func proof_for_live_environment(environment: Dictionary) -> Dictionary:
-	# Every live authority input must equal the graph accepted at publication; callers receive an
-	# owned proof.
 	if not bool(_proof.get("ok", false)) or not matches_environment(environment):
 		return {}
 	return _proof.duplicate(true)
 
 
 func advanced_turn_counter(environment: Dictionary, previous: int, next: int) -> RefCounted:
-	# Match EVERY other field against the owned accepted publication; this cannot excuse a
-	# simultaneous mutable alias or authority change.
+	# Match every unrelated field against the accepted publication.
 	if previous < 0 or next <= previous \
 			or typeof(_environment.get("turns")) != TYPE_INT \
 			or typeof(environment.get("turns")) != TYPE_INT \
@@ -178,8 +170,6 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 func with_drained_transitions(environment: Dictionary, state_fingerprint_key: String) -> RefCounted:
 	if not _proof_reuse_safe or not bool(_proof.get("ok", false)):
 		return null
-	# Rebuild that exact delta on the detached proof, so changes to any other physical or scenario
-	# input still require validation.
 	var adopted_state := _dict(environment.get("scenario_sequence_state"))
 	var adopted_projection := _dict(environment.get("scenario_sequence_projection"))
 	var adopted_renderer := _dict(environment.get("scenario_render_snapshot"))
@@ -239,8 +229,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	var resolved := _array(_environment.get("resolved_event_ids", [])).duplicate(true)
 	if not resolved.has(event_id): resolved.append(event_id)
 	input["resolved_event_ids"] = resolved
-	# Reconstruct the exact same bounded append from PRIVATE prior input; never accept an arbitrary
-	# replacement copied from the changed live environment.
+	# Reconstruct the bounded append from owned prior input.
 	if not next_archetype_additions.is_empty():
 		if next_archetype_additions.size() > 16 or typeof(input.get("next_archetypes", [])) != TYPE_ARRAY: return null
 		var next := _array(input.get("next_archetypes", [])).duplicate(true)
@@ -258,8 +247,6 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	if var_to_bytes(surface) != _surface_input_bytes: return null
 	var game_inputs := _authority_game_inputs
 	var candidate := input.duplicate(false)
-	# These are the complete game-state inputs consumed by physical compilation; opaque simulations
-	# never enter this owned geometry/semantic transaction.
 	var machines: Dictionary = {}
 	for id in game_inputs:
 		var game := _dict(game_inputs[id])
@@ -316,8 +303,6 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	var released_surface := EnvironmentPlacementScript.surface_map(candidate)
 	var released_entries := EnvironmentInstanceScript._physical_manifest_layout_entries(candidate, released_surface)
 	if released_surface != surface or released_entries != entries: return null
-	# This canonical envelope was just built from owned input, so retain its schema/digest validation
-	# and the ticket-host boundary.
 	var manifest_errors := EnvironmentObjectManifestScript.validate(canonical)
 	manifest_errors.append_array(EnvironmentInstanceScript.ticket_redemption_manifest_errors(candidate))
 	if not manifest_errors.is_empty() or _array(canonical.get("rows", [])).is_empty(): return null
@@ -363,8 +348,6 @@ func _authenticated_event_removal_proof(input: Dictionary, candidate: Dictionary
 		if not old_by_id.has(id): return {}
 		retained_ids[id] = true
 		var old := _dict(old_by_id[id])
-		# Canonical ordering/selection metadata may change when an event leaves; each retained row
-		# must keep exactly its validated spatial identity.
 		for key in ["instance_object_id", "presentation_object_id", "object_id", "source_kind", "family", "physical", "active", "placement_class", "exact_slot_id", "required", "object_type", "spot_field"]:
 			if var_to_bytes(old.get(key)) != var_to_bytes(row.get(key)): return {}
 		if str(row.get("source_kind", "")) == "scenario_projection": scenario_rows.append(row)
@@ -414,8 +397,7 @@ static func _game_authority_input_view(environment: Dictionary) -> Dictionary:
 
 
 static func _has_opaque_reference(value: Variant) -> bool:
-	# A value-only encoding cannot recreate an Object, a bound Callable, or a connected Signal. Native
-	# equality checks the entire authority graph without visiting scalar fields from GDScript.
+	# Value encoding cannot recover object or callable identity.
 	var bytes := var_to_bytes(value)
 	return bytes.is_empty() or bytes_to_var(bytes) != value
 

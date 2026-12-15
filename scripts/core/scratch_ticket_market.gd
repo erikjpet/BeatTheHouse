@@ -2,8 +2,7 @@ extends RefCounted
 
 const Edition := preload("res://scripts/core/scratch_print_edition.gd")
 
-# Quote from seeded demand and public redemptions. Inspecting a quote must not reveal an unscratched
-# prize.
+# Inspecting a quote preserves gameplay RNG.
 const Exchange := preload("res://scripts/core/ticket_exchange.gd")
 const Factors := preload("res://scripts/core/ticket_market_factors.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")

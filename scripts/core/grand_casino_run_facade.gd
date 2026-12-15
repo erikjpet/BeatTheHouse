@@ -233,8 +233,6 @@ func grand_casino_players_card_comp_result(comp_id: String) -> Dictionary:
 		"drunk_delta": int(deltas.get("drunk_delta", 0)),
 		"duration_minutes": duration_minutes,
 		"message": message,
-		# Presentation evidence on the existing consequence row. It is committed or rolled back with
-		# that same service, never applied by a report reader.
 		"feedback_schema": PLAYERS_CARD_COMP_FEEDBACK_SCHEMA,
 		"comp_uses_before": comp_uses_before,
 		"comp_uses_after": comp_uses_before - 1,
@@ -1278,8 +1276,7 @@ func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: 
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
-	# The wager-placement receipt is not a completed hand and must never advance Players Card
-	# progress.
+	# Only completed hands advance the duel.
 	if str(result.get("game_id", "")) == "blackjack":
 		return str(result.get("action_id", "")) == "play_basic" and int(result.get("stake", 0)) > 0
 	if int(result.get("stake", 0)) > 0 or int(result.get("stake_cost", 0)) > 0:

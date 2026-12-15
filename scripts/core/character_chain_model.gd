@@ -3,8 +3,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-# RunState owns chain progress. This model selects seeded anchors and projects eligible fixtures.
-
 const DATA_PATH := "res://data/story/character_chains.json"
 const EnvironmentInstanceScript := preload("res://scripts/core/environment_instance.gd")
 const INJECTED_EVENT_IDS_KEY := "character_chain_event_ids"
@@ -71,8 +69,7 @@ static func apply_to_environment(
 	if str(environment.get(INJECTED_AMBIENT_LINE_KEY, "")) != prior_ambient_line:
 		layout_reconcile_required = true
 	if layout_reconcile_required:
-		# Seal both mutations together so the manifest cannot describe the incoming beat while the
-		# layout still reflects the outgoing presentation.
+		# Publish the manifest and layout atomically.
 		environment["layout"] = EnvironmentInstanceScript.ensure_generated_layout(environment, library)
 
 

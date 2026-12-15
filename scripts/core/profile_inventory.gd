@@ -263,8 +263,6 @@ func commit_run_result(receipt: String, snapshot: Dictionary, seam: Dictionary =
 
 
 func record_run_result(snapshot: Dictionary) -> Dictionary:
-	# Retaining that same nested Crew/world ledger in every recent-run row made profile load/save
-	# scale with redundant historical payload that no screen reads.
 	var entry := _normalize_run_history_entry(snapshot, true)
 	if entry.is_empty():
 		return {"ok": false, "message": "Run result snapshot was not terminal."}
@@ -343,8 +341,7 @@ func _record_lifetime_stats(entry: Dictionary) -> void:
 		if CrewStateModelScript.MEMBER_IDS.has(member_id) and not member_ids_met.has(member_id):
 			member_ids_met.append(member_id)
 	member_ids_met = _normalize_crew_member_ids(member_ids_met)
-	# Retain the cumulative contact counter for schema compatibility, but expose the exact unique
-	# roster count as "Members met" on the career surface.
+	# Retain cumulative contacts for schema compatibility.
 	release["crew_members_met"] = int(release.get("crew_members_met", 0)) + run_members.size()
 	release["crew_member_ids_met"] = member_ids_met
 	release["crew_members_met_unique"] = maxi(int(release.get("crew_members_met_unique", 0)), member_ids_met.size())
@@ -476,8 +473,6 @@ func _normalize_run_history_entry(value: Dictionary, include_reporting: bool = f
 
 
 func _run_history_summary(entry: Dictionary) -> Dictionary:
-	# Re-normalizing the already canonical scalar row is cheap and guarantees the retained history
-	# never inherits reporting-only or caller-owned containers.
 	return _normalize_run_history_entry(entry, false)
 
 
@@ -581,9 +576,7 @@ static func _normalize_reporting_count(value: Variant) -> int:
 
 
 static func _normalize_whole_number_values(value: Dictionary) -> void:
-	# Lifetime dictionaries are forward-compatible, so canonicalize unknown whole-number counters
-	# (including nested counters) too instead of losing them or allowing an otherwise identical
-	# save/load round trip to change their type.
+	# Preserve forward-compatible lifetime counters.
 	for key in value.keys():
 		value[key] = _normalize_whole_number_value(value.get(key))
 

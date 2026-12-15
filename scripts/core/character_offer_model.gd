@@ -1,7 +1,7 @@
 class_name CharacterOfferModel
 extends RefCounted
 
-# Browsing offers consumes no RNG or action boundary. RunState owns claims, time, money, and items.
+# Browsing preserves RNG and action time.
 const EnvironmentHoursScript := preload("res://scripts/core/environment_hours.gd")
 const RngStreamScript := preload("res://scripts/core/rng_stream.gd")
 const STATE_KEY := "character_offer_cycles"
@@ -16,7 +16,7 @@ static func definitions() -> Array:
 	return _definitions_readonly().duplicate(true)
 
 
-# Bind the lightweight decorated-view cache, while retaining the expensive sealed room catalog.
+	# Share the sealed room catalog across offer views.
 static func interaction_cache_stamp(run_state: RunState) -> int:
 	if run_state == null:
 		return 0
@@ -52,8 +52,6 @@ static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, of
 	var visible: Array = []
 	var visited_hosts := {}
 	var eligibility_results := {}
-	# A newly selected alternative and its visible projection share one route check, even though
-	# binding the decision updates the saved cycle record.
 	var cached_eligibility := func(offer: Dictionary) -> bool:
 		var offer_id := str(offer.get("id", ""))
 		if not eligibility_results.has(offer_id):
@@ -192,8 +190,7 @@ static func expire_departure(run_state: RunState) -> void:
 		run_state.narrative_flags[STATE_KEY] = cycles
 
 
-# Host-candidate publication preserves live aliases in narrative_flags. A worker save must own these
-# small nested records even when publication updates aliases.
+# Save workers need detached narrative flags.
 static func snapshot_flags(flags: Dictionary) -> Dictionary:
 	var result := flags.duplicate(false)
 	if flags.has(STATE_KEY):
@@ -206,8 +203,7 @@ static func _can_view(run_state: RunState, library: ContentLibrary) -> bool:
 			and not bool(run_state.current_environment.get("environment_test", false))
 
 
-# Alternate offers share one roll and claim. Travel offers consume it only after an authoritative
-# route preview.
+# Alternate offers share a single roll and claim.
 static func _select_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> void:
 	var alternatives: Array = []
 	for offer in _definitions_readonly():

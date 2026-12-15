@@ -8,8 +8,6 @@ const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slo
 const DYNAMIC_SOURCE_FIELDS := ["active_delivery_run.handoff_pending_node_id", "numbers_state.venue_status", "numbers_state.silas_presence", "crew_presence", "game_ids.environment_interactable_objects", "game_ids.environment_interactable_objects.dialogue_id"]
 
 
-# Produces the deterministic, environment-owned presentation subset needed to seal sequence
-# authorization before any UI exists.
 static func authoritative_interactable_records(environment: Dictionary, library: Variant, placement_context: Dictionary = {}) -> Dictionary:
 	if library == null:
 		return {"ok": false, "records": [], "errors": ["authoritative base semantic production requires ContentLibrary."]}
@@ -31,8 +29,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, placement_context)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": [], "errors": _array(slot_authority.get("errors", []))}
-	# Never resurrect a room binding whose rendered rectangle is absent; add only authenticated
-	# overflow ids.
+	# Only authenticated overflow can lack a rendered rectangle.
 	var object_ids: Array = object_rects.keys()
 	for object_id_value in _array(slot_authority.get("overflow_ids", [])):
 		if _base_identity_is_live(environment, str(object_id_value)) and not object_ids.has(object_id_value):
@@ -41,8 +38,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 	for object_id_value in object_ids:
 		var object_id := str(object_id_value).strip_edges()
 		var parts := object_id.split(":", false)
-		# Repeated fixtures retain one catalog source id and a unique presentation suffix (for example
-		# game:slot:2).
+		# Repeated fixtures share a source ID and use unique suffixes.
 		if parts.size() < 2:
 			continue
 		var domain := str(parts[0])
@@ -138,8 +134,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 				"y": float(rect.get("y", 0.0)) + float(rect.get("h", 0.0)) * 0.5,
 			}
 		records.append(record)
-	# Exact scenario layouts may attach a catalog action to a tangible scenario object instead of
-	# giving that action a second physical marker.
+	# Scenario actions can attach to an existing object.
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var hosted_action_ids := _dict(surface_map.get("scenario_instance_action_host_ids", {}))
 	var ordered_hosted_ids := hosted_action_ids.keys()
@@ -159,9 +154,6 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		records.append(hosted_record)
 	if not errors.is_empty():
 		return {"ok": false, "records": [], "errors": errors}
-	# Use the same immutable slot projection as the production interaction UI. This derives exact
-	# room/label rectangles and deliberately clears all room geometry for overflow records while
-	# preserving their actions and identity.
 	var room_slot_occupancy: Dictionary = {}
 	var bound := EnvironmentSlotBinderScript.bind_base_records(environment, records, slot_bindings, room_slot_occupancy)
 	if not bool(bound.get("ok", false)):
@@ -197,8 +189,6 @@ static func stamp_interactable_records(records_value: Array, environment: Dictio
 				continue
 			for geometry_key in geometry.keys(): record[geometry_key] = geometry.get(geometry_key)
 		else:
-			# Legacy geometry-free records are accepted only while old saves are migrated; the live
-			# composer attaches their actions to room objects.
 			if not _authorized_overflow_binding(record, slot_authority) \
 					and not _authorized_hosted_action_binding(record, environment, slot_authority):
 				errors.append("base presentation record %d has no exact generated overflow or action-host authority." % index)
@@ -218,8 +208,6 @@ static func stamp_interactable_records(records_value: Array, environment: Dictio
 		record["source_field"] = str(identity.get("source_field", ""))
 		record["source_record_id"] = str(identity.get("source_record_id", ""))
 		records.append(record)
-	# Callers must still honor ok=false, and callers that do not will receive untrusted records that
-	# fail from_interactable_records instead of an ambiguous successful empty set.
 	return {"ok": errors.is_empty(), "records": records if errors.is_empty() else records_value.duplicate(true), "errors": errors}
 
 
@@ -327,8 +315,7 @@ static func is_dynamic_interaction_record(record: Dictionary) -> bool:
 	return str(record.get("source_field", "")) in DYNAMIC_SOURCE_FIELDS
 
 
-# Producer-only records have no final layout entry to independently prove them, so exact inventory
-# admission replays their closed producer authority here.
+# Replay producer authority for records without layout entries.
 static func validate_dynamic_interaction_record(record: Dictionary, environment: Dictionary, library: Variant, authenticated_overflow: bool = false) -> Array:
 	var errors: Array = []
 	var source_field := str(record.get("source_field", ""))
@@ -376,7 +363,6 @@ static func validate_dynamic_interaction_record(record: Dictionary, environment:
 	return errors
 
 
-# Trusted dynamic producers may publish actors only through explicit closed ContentLibrary metadata.
 static func authorized_dynamic_actor_records(environment: Dictionary, library: Variant) -> Dictionary:
 	var records: Array = []
 	var errors: Array = []
@@ -435,8 +421,6 @@ static func _identity_for_record(source: Dictionary, environment: Dictionary, li
 	var domain := str(parts[0]) if not parts.is_empty() else ""
 	var source_id := str(source.get("source_id", "")).strip_edges()
 	if source_id.is_empty() and parts.size() > 1: source_id = str(parts[1])
-	# Named guaranteed hosts/fixtures may exist only as exact fixed declarations, rather than as a
-	# catalog game/event/service.
 	var fixed_declaration_identity := _fixed_declaration_identity(source, environment, presentation_id, source_id)
 	if not fixed_declaration_identity.is_empty(): return fixed_declaration_identity
 	var owner := str({"game": "game", "game_hook": "game", "dialogue": "game", "service": "service", "lender": "service", "event": "event", "crew_presence": "crew", "delivery": "traveler"}.get(domain, "base"))
@@ -515,8 +499,7 @@ static func _identity_for_record(source: Dictionary, environment: Dictionary, li
 			if str(source.get("object_type", "")) != "dialogue" or not _exact_id(environment.get("game_ids", []), dialogue_parent_game) or not _library_has(library, "dialogue", source_id): return {}
 			var authored_dialogue := _authored_game_interactable(library, dialogue_parent_game, presentation_id, "", source_id)
 			if authored_dialogue.is_empty(): return {}
-			# The authored hook row owns the stable presentation identity. A producer may select one
-			# of that row's authorized dialogue variants without changing it.
+			# Dialogue variants share the authored hook identity.
 			source_record_id = "%s:%s" % [dialogue_parent_game, str(authored_dialogue.get("id", ""))]
 		"home_console":
 			source_field = "home_profile"

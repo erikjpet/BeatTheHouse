@@ -1,9 +1,6 @@
 class_name DeliveryRunModel
 extends RefCounted
 
-# Pure state model for multi-stage delivery jobs: construction, normalization, physical projection,
-# checkpoints, cargo, timing, and terminal validation.
-
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
 
@@ -466,8 +463,7 @@ static func complete_handoff(state_value: Variant, node_id: String, current_arch
 	return state
 
 
-# UI callers can request a verb, but cannot supply location, route, cover, attention, target, or
-# consequence authority.
+# The host owns delivery authority beyond the requested verb.
 static func apply_host_action(state_value: Variant, verb: String, receipt_key: String, host_context_value: Dictionary, current_archetype_id: String = "") -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():
