@@ -487,7 +487,7 @@ static func catalog_rollout_report(definitions: Array, expected_ids: Array, oper
 	var status_rows: Array = []
 	for scenario_id_value in expected:
 		var scenario_id := str(scenario_id_value)
-		status_rows.append({"id": scenario_id, "status": "sequence_required" if required.has(scenario_id) else "legacy_pending_env06_7"})
+		status_rows.append({"id": scenario_id, "status": "sequence_required" if required.has(scenario_id) else ("fixture_driven" if scenario_id in ScenarioSequenceRolloutManifest.FIXTURE_IDS else "legacy_pending_env06_7")})
 	report["expected_ids"] = expected
 	report["actual_ids"] = actual
 	report["catalog_expected_count"] = expected.size()

@@ -9,10 +9,8 @@ const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 static var resolver := CollectionItemResolver.new()
 
 
-static func delivery_count(roll: int) -> int:
-	var percentile := posmod(roll, 100)
-	if percentile < Terms.DRY_PERCENT: return 0
-	return 1 if percentile < Terms.DRY_PERCENT + 40 else 2
+static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> int:
+	return Terms.delivery_count(roll, run, boundary)
 
 
 static func initial(definitions: Array, machine_rng: RngStream, stream_key: String, practice_session := false, run: RunState = null) -> Array:

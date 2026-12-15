@@ -1,6 +1,8 @@
 class_name RunInventoryScreen
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Responsive in-run inventory overlay that owns focus and item selection while
 # FoundationMain authorizes and applies all item actions.
 
@@ -1108,7 +1110,7 @@ func _add_storage_destination_buttons(item: Dictionary, from_container_id: Strin
 func _texture_for_item(item: Dictionary) -> Texture2D:
 	if not _texture_provider.is_valid():
 		return null
-	return _texture_provider.call(str(item.get("asset_path", ""))) as Texture2D
+	return _texture_provider.call(ItemIconArt.path(str(item.get("asset_path", "")), str(item.get("id", "")))) as Texture2D
 
 
 func _selection_key_for_item(item_id: String, source: String) -> String:

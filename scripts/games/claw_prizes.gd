@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Stock entries store the index into this table in paid rounds and saves. Append new prizes.
 # Ink bounds exclude transparent padding in the original 32 px inventory sprites.
 const ALL := [
@@ -110,6 +112,7 @@ const ALL := [
 # Legacy parcels keep their numeric keys. New themed stock stores the inventory ID
 # so changing the order of the item database cannot change a saved prize.
 static var special := {}
+static var alternate_entries := {}
 
 static func key_for(id: String) -> Variant:
 	for i in ALL.size():
@@ -126,4 +129,21 @@ static func prepare(stock: Array, library: ContentLibrary) -> void:
 			"texture":load(item.asset_path)}
 
 static func entry(key: Variant) -> Dictionary:
-	return special[key] if key is String else ALL[int(key)]
+	var original: Dictionary = special[key] if key is String else ALL[int(key)]
+	if not ItemIconArt.enabled:
+		return original
+	if not alternate_entries.has(key):
+		var normal: Texture2D = original.texture
+		var path := ItemIconArt.path(normal.resource_path, str(original.id))
+		var prize := original
+		if path != normal.resource_path:
+			prize = original.duplicate()
+			var texture := load(path) as Texture2D
+			prize.texture = texture
+			var image := texture.get_image()
+			if image != null and not image.is_empty():
+				var bounds := image.get_used_rect()
+				if bounds.has_area():
+					prize.draw_ink = Rect2(bounds)
+		alternate_entries[key] = prize
+	return alternate_entries[key]

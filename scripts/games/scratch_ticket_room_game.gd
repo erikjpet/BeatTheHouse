@@ -371,8 +371,8 @@ func _stock_view(machine: Dictionary) -> Array:
 	return result
 
 
-static func restock_count_for_roll(roll: int) -> int:
-	return CabinetStock.delivery_count(roll)
+static func restock_count_for_roll(roll: int, run: RunState = null, boundary := -1) -> int:
+	return CabinetStock.delivery_count(roll, run, boundary)
 
 
 func restock_notice(run: RunState, environment: Dictionary) -> String:
@@ -421,7 +421,7 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 	var changed := false
 	while next_boundary <= now:
 		var rng := run_state.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), next_boundary])
-		var scheduled_count := restock_count_for_roll(rng.randi_range(0, 99))
+		var scheduled_count := restock_count_for_roll(rng.randi_range(0, 99), run_state, next_boundary)
 		var before := []
 		for slot: Dictionary in machine.stock:
 			before.append(int(slot.remaining))

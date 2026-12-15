@@ -1,6 +1,8 @@
 class_name RunReportScreen
 extends "res://scripts/ui/run_report_counter_art.gd"
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 signal new_run_requested
 signal home_requested
 signal main_menu_requested
@@ -111,6 +113,7 @@ func _button(caption: String, material: String, color: Color, action: Callable) 
 
 
 func _texture(path: String) -> Texture2D:
+	path = ItemIconArt.path(path)
 	return load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 
 
@@ -118,11 +121,11 @@ func _art() -> void:
 	if not sound:
 		sound = Foley.new()
 		add_child(sound)
-		for i in NOTE_NAMES.size():
-			pictures[NOTE_NAMES[i]] = _texture("res://assets/art/"+str(NOTE_ART[i]))
 		for key in ["wallet","debt"]: pictures[key] = _texture("res://assets/art/ui/icons/"+key+".png")
-		pictures.bag = _texture("res://assets/art/items/backpack.png")
 		pictures.stamp = _texture("res://assets/art/victory/stamp.webp")
+	for i in NOTE_NAMES.size():
+		pictures[NOTE_NAMES[i]] = _texture("res://assets/art/"+str(NOTE_ART[i]))
+	pictures.bag = _texture("res://assets/art/items/backpack.png")
 	var outcome: Dictionary = report_model.get("outcome",{})
 	var venue := TravelArt.exterior_contract(str(outcome.get("venue_id","")))
 	pictures.venue = _texture(str(venue.get("texture","")))

@@ -1,6 +1,8 @@
 class_name MetaItemInteractionScreen
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Modal collection-item detail/action screen. It owns selection and responsive
 # layout while all profile mutations remain in the calling service.
 
@@ -233,7 +235,7 @@ func _render_detail() -> void:
 	header.add_theme_constant_override("separation", 8)
 	_detail_box.add_child(header)
 	var icon := TextureRect.new()
-	icon.texture = _texture(str(item.get("asset_path", "")))
+	icon.texture = _texture(ItemIconArt.path(str(item.get("asset_path", "")), str(item.get("id", item.get("icon_key", "")))))
 	icon.custom_minimum_size = Vector2(58, 58)
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	header.add_child(icon)

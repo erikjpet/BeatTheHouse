@@ -1,5 +1,7 @@
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 signal opened
 signal selected(key: String)
 signal pack_gripped(key: String, pointer: int, window_point: Vector2, uv: Vector2)
@@ -92,7 +94,7 @@ func present(bag: Dictionary, result: Dictionary, home: bool, reduce_motion: boo
 	var gear: Dictionary = result.get("run_item",{})
 	if not gear.is_empty():
 		var meta: Dictionary = gear.meta_collection
-		var path := "res://assets/art/items/%s.png" % gear.icon_key
+		var path := ItemIconArt.path("res://assets/art/items/%s.png" % gear.icon_key, str(gear.get("id", "")))
 		var texture := load(path) as Texture2D if ResourceLoader.exists(path) else null
 		_add_reward({"key":"","title":result.definition.display_name,"tier":meta.tier,"icon":texture,
 			"detail":"%s · %s" % [str(meta.tier).capitalize(),str(meta.condition_band).capitalize()]})

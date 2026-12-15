@@ -63,6 +63,7 @@ var booster_collection: OptionButton
 var add_booster_box: Button
 var developer_placement_mode: CheckBox
 var developer_slot_placement_mode: CheckBox
+var alternate_item_icons: CheckBox
 var body_scroll: ScrollContainer
 var back_button: Button
 var defaults_button: Button
@@ -183,6 +184,8 @@ func _build() -> void:
 	box.add_child(open_save_folder)
 
 	_section(box, "Developer")
+	alternate_item_icons = _check(box, "Alternate item icons")
+	alternate_item_icons.toggled.connect(func(enabled: bool) -> void: draft.alternate_item_icons = enabled)
 	developer_placement_mode = _check(box, "Environment placement mode")
 	developer_placement_mode.tooltip_text = "Select and move particular spawned room objects."
 	developer_placement_mode.toggled.connect(_on_developer_placement_mode)
@@ -461,9 +464,10 @@ func _sync() -> void:
 	high_contrast.button_pressed = draft.high_contrast
 	drunk_effect.select(draft.drunk_effect_index())
 	reduce_motion.button_pressed = draft.reduce_motion
+	alternate_item_icons.button_pressed = draft.alternate_item_icons
 	developer_placement_mode.button_pressed = draft.developer_placement_mode
 	developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
-	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, developer_placement_mode, developer_slot_placement_mode]:
+	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, alternate_item_icons, developer_placement_mode, developer_slot_placement_mode]:
 		_update_check_label(check, check.button_pressed)
 	_labels()
 	_apply_accessibility_settings()
@@ -650,6 +654,7 @@ func current_settings_snapshot() -> Dictionary:
 		"object_labels_and_borders_enabled": bool(active_settings.object_labels_and_borders_enabled),
 		"developer_placement_mode": bool(active_settings.developer_placement_mode),
 		"developer_slot_placement_mode": bool(active_settings.developer_slot_placement_mode),
+		"alternate_item_icons": bool(active_settings.alternate_item_icons),
 		"reset_tips_available": reset_tips != null and not reset_tips.disabled,
 		"haptics_supported": false,
 		"haptics_cut_reason": UserSettingsScript.HAPTICS_CUT_REASON,

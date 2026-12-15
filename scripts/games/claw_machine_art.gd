@@ -344,6 +344,18 @@ static func ink_rect(id: Variant, at: Vector2, size_scale: float) -> Rect2:
 	return Rect2(sprite.position + ink.position * scale, ink.size * scale)
 
 
+# Fit replacement art inside the original grip target so a cosmetic choice cannot change a win.
+static func prize_draw_rect(id: Variant, at: Vector2, size_scale: float) -> Rect2:
+	var prize := Prizes.entry(id)
+	if not prize.has("draw_ink"):
+		return item_rect(id, at, size_scale)
+	var target := ink_rect(id, at, size_scale)
+	var ink: Rect2 = prize.draw_ink
+	var scale := minf(target.size.x / ink.size.x, target.size.y / ink.size.y)
+	var texture: Texture2D = prize.texture
+	return Rect2(target.get_center() - ink.get_center() * scale, texture.get_size() * scale)
+
+
 static func prize_under_hook(stock: Array, gantry: Vector2) -> int:
 	var point := bed(gantry.x, gantry.y)
 	var target := -1
@@ -439,7 +451,7 @@ static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, prog
 	var rim_y := floor_point(mouth_for(home).end).y
 	var bottom := rim_y + item_rect(id, Vector2.ZERO, scale).size.y
 	var at := Vector2(lerpf(release.x, mouth.x, smoothstep(0, 0.8, fall)), lerpf(release.y, bottom, fall*fall))
-	var sprite := item_rect(id, at, scale)
+	var sprite := prize_draw_rect(id, at, scale)
 	var visible_height := clampf(rim_y - sprite.position.y, 0, sprite.size.y)
 	if visible_height <= 0: return
 	var texture: Texture2D = Prizes.entry(id).texture
@@ -483,7 +495,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		var scale := Cabinet.depth_scale(depth_at_floor(pos))
 		var sprite := item_rect(p.item,pos,scale)
 		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
-		s.draw_texture_rect(Prizes.entry(p.item).texture,sprite,false)
+		s.draw_texture_rect(Prizes.entry(p.item).texture,prize_draw_rect(p.item,pos,scale),false)
 		if m.prompt=="claw_rock" and i==int(state.rock_target):
 			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
 			var cell := (Vector2(p.x,p.y).round()+Vector2(direction)).clamp(Vector2.ONE,Vector2(10,5))
@@ -545,7 +557,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			else:
 				at = falling_prize(release_point, landing_ground, fall)
 		if not entering_chute:
-			s.draw_texture_rect(Prizes.entry(id).texture,item_rect(id,at,prize_scale),false)
+			s.draw_texture_rect(Prizes.entry(id).texture,prize_draw_rect(id,at,prize_scale),false)
 			if show_grip_markers: grip_marker(s,at,not attached)
 	crane(s,head,depth,grip_closure(m.phase, flight),pivot_ground.x)
 	for x in [42,379]:

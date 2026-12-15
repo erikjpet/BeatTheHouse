@@ -1432,7 +1432,7 @@ func _update_feeder_ready(run: RunState, environment: Dictionary, machine: Dicti
 		# Preview the same seeded stock check without advancing the shelf RNG.
 		if int(machine.get("feeder_checked_boundary", -1)) != boundary:
 			var delivery := run.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), boundary])
-			machine["feeder_has_stock"] = restock_count_for_roll(delivery.randi_range(0, 99)) > 0
+			machine["feeder_has_stock"] = restock_count_for_roll(delivery.randi_range(0, 99), run, boundary) > 0
 			machine["feeder_checked_boundary"] = boundary
 		if machine.get("feeder_has_stock", false):
 			for slot: Dictionary in machine.stock:
