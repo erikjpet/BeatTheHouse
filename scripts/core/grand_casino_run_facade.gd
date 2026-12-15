@@ -598,6 +598,16 @@ func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Arr
 	return choices
 
 
+func grand_casino_outward_travel_locked() -> bool:
+	if _run.is_terminal() or not _run._is_grand_casino_environment(_run.current_environment):
+		return false
+	var value: Variant = _run.narrative_flags.get("grand_casino_duel_state", {})
+	var duel: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
+	return bool(_run.narrative_flags.get("grand_casino_showdown_pending", false)) \
+		or bool(_run.narrative_flags.get("grand_casino_showdown_active", false)) \
+		or str(duel.get("status", "")) == "active"
+
+
 func grand_casino_duel_active(environment: Dictionary = {}) -> bool:
 	var source = _run.current_environment if environment.is_empty() else environment
 	var duel_state_value: Variant = _run.narrative_flags.get("grand_casino_duel_state", {})

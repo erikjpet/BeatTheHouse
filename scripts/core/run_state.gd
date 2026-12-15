@@ -8682,13 +8682,8 @@ func _begin_grand_casino_duel(terms: Dictionary) -> Dictionary:
 
 
 func grand_casino_outward_travel_locked() -> bool:
-	if is_terminal() or not _is_grand_casino_environment(current_environment):
-		return false
-	var value: Variant = narrative_flags.get("grand_casino_duel_state", {})
-	var duel: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
-	return bool(narrative_flags.get("grand_casino_showdown_pending", false)) \
-		or bool(narrative_flags.get("grand_casino_showdown_active", false)) \
-		or str(duel.get("status", "")) == "active"
+	_grand_casino_run_facade.bind(self)
+	return _grand_casino_run_facade.grand_casino_outward_travel_locked()
 
 
 func grand_casino_duel_active(environment: Dictionary = {}) -> bool:
