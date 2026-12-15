@@ -43,6 +43,16 @@ class TestHost extends MAIN:
 		return SEED + "-" + game_id
 
 
+class PausedGoldAutosave extends SaveService:
+	var encoding_started := Semaphore.new()
+	var resume_encoding := Semaphore.new()
+
+	func _async_save_worker(snapshot: Dictionary, slot: String, path: String, backup: String, digest: String, result: Dictionary) -> void:
+		encoding_started.post()
+		resume_encoding.wait()
+		super._async_save_worker(snapshot, slot, path, backup, digest, result)
+
+
 var app: TestHost
 var failures: Array[String] = []
 
@@ -506,7 +516,8 @@ func _check_first_gold_blackjack_deal() -> void:
 	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "first Gold Deal did not reopen after Settlement")
 		return
-	canvas._activate_surface_at_position(deal_position, false)
+	if not await _deal_with_gold_autosave_in_flight(canvas, deal_position):
+		return
 	await _tick()
 	if run.grand_casino_chips != before.chips - 30 or run.bankroll != before.cash:
 		_fail(GAME, "first Gold-stage Deal did not debit exactly 30 chips: " + _message())
@@ -526,6 +537,52 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account(restored) != settled or restored.story_log.slice(first_event) != run.story_log.slice(first_event) \
 			or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
 		_fail(GAME, "restoring the settled Gold-stage hand changed money, the journal, or qualification")
+
+
+func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> bool:
+	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		canvas._activate_surface_at_position(position, false)
+		return true
+	const CONTROL := "gold_deal_before_control"
+	const OVERLAP := "gold_deal_before_overlap"
+	var run := app.run_state
+	var before := _account()
+	var machine_key := app.current_game_state_key
+	var reference_save := SaveService.new()
+	if reference_save.begin_save_run(run, CONTROL) != OK or reference_save.wait_for_async_save() != OK:
+		_fail("blackjack", "could not write the unchanged pre-Deal save")
+		return false
+	var reference := reference_save.load_run(CONTROL) as RunState
+	var overlap_save := PausedGoldAutosave.new()
+	if reference == null or overlap_save.begin_save_run(run, OVERLAP) != OK:
+		_fail("blackjack", "could not start a background save at the first Gold Deal")
+		return false
+	var worker_started := false
+	for _frame in range(120):
+		if overlap_save.encoding_started.try_wait():
+			worker_started = true
+			break
+		await process_frame
+	if worker_started:
+		canvas._activate_surface_at_position(position, false)
+	var debited_during_save: bool = worker_started and run.grand_casino_chips == before.chips - 30 \
+		and not WorkerThreadPool.is_task_completed(overlap_save.async_task_id)
+	overlap_save.resume_encoding.post()
+	var save_error := overlap_save.wait_for_async_save()
+	var restored := overlap_save.load_run(OVERLAP) as RunState
+	if not debited_during_save or save_error != OK or restored == null:
+		_fail("blackjack", "the first Gold Deal did not debit 30 chips during a recoverable background save")
+		return false
+	var reference_table: Dictionary = reference.current_environment.get("game_states", {}).get(machine_key, {})
+	var restored_table: Dictionary = restored.current_environment.get("game_states", {}).get(machine_key, {})
+	var previous_result: Dictionary = reference_table.get("last_result", {})
+	if reference_table.is_empty() or restored_table.is_empty() or previous_result.is_empty() \
+			or restored_table.get("last_result") != previous_result \
+			or _account(restored) != before or restored.story_log != reference.story_log or restored.rng_state != reference.rng_state \
+			or restored_table.get(BlackjackActionAuthority.LEDGER_KEY) != reference_table.get(BlackjackActionAuthority.LEDGER_KEY):
+		_fail("blackjack", "the in-flight save changed the pre-Deal payout, wallet, journal, RNG, or authority ledger")
+		return false
+	return true
 
 
 func _open_gold_fixture_blackjack() -> bool:
