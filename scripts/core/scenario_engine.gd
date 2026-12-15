@@ -1613,21 +1613,21 @@ static func _apply_mutations(target: Dictionary, mutations: Dictionary, generati
 	_apply_id_delta(target, "service_pool" if generation else "service_ids", mutations.get("service_add", []), mutations.get("service_remove", []))
 	_apply_item_offer_delta(target, "scenario_item_offers" if generation else "item_offers", mutations.get("item_offer_add", []), mutations.get("item_offer_remove", []))
 	if mutations.has("economic_profile_overrides"):
-		target["economic_profile"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("economic_profile", {})), JsonCoerceScript._copy_dict(mutations.get("economic_profile_overrides", {})))
+		target["economic_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("economic_profile", {})), JsonCoerceScript._copy_dict(mutations.get("economic_profile_overrides", {})))
 	if mutations.has("game_modifier_hooks"):
-		target["scenario_game_modifiers"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("scenario_game_modifiers", {})), JsonCoerceScript._copy_dict(mutations.get("game_modifier_hooks", {})))
+		target["scenario_game_modifiers"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_game_modifiers", {})), JsonCoerceScript._copy_dict(mutations.get("game_modifier_hooks", {})))
 	if mutations.has("music_profile_override"):
-		target["music_profile"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("music_profile", {})), JsonCoerceScript._copy_dict(mutations.get("music_profile_override", {})))
+		target["music_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("music_profile", {})), JsonCoerceScript._copy_dict(mutations.get("music_profile_override", {})))
 	if mutations.has("presentation"):
-		var presentation := _deep_merge(JsonCoerceScript._copy_dict(target.get("scenario_presentation", {})), JsonCoerceScript._copy_dict(mutations.get("presentation", {})))
+		var presentation := JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_presentation", {})), JsonCoerceScript._copy_dict(mutations.get("presentation", {})))
 		target["scenario_presentation"] = presentation
-		target["visual_context"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("visual_context", {})), presentation)
+		target["visual_context"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("visual_context", {})), presentation)
 	if mutations.has("exclusive_opportunity"):
 		target["scenario_exclusive_opportunity"] = JsonCoerceScript._copy_dict(mutations.get("exclusive_opportunity", {}))
 	if mutations.has("security_overrides"):
-		target["security_profile"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("security_profile", {})), JsonCoerceScript._copy_dict(mutations.get("security_overrides", {})))
+		target["security_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("security_profile", {})), JsonCoerceScript._copy_dict(mutations.get("security_overrides", {})))
 	if mutations.has("hook_flags"):
-		target["scenario_hook_flags"] = _deep_merge(JsonCoerceScript._copy_dict(target.get("scenario_hook_flags", {})), JsonCoerceScript._copy_dict(mutations.get("hook_flags", {})))
+		target["scenario_hook_flags"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_hook_flags", {})), JsonCoerceScript._copy_dict(mutations.get("hook_flags", {})))
 	if mutations.has("travel_lock_actions"):
 		var lock_actions := maxi(0, int(mutations.get("travel_lock_actions", 0)))
 		target["travel_locked_actions"] = lock_actions
@@ -1674,18 +1674,3 @@ static func _apply_item_offer_delta(target: Dictionary, key: String, additions_v
 				offers.remove_at(index)
 		offers.append(offer)
 	target[key] = offers
-
-
-static func _deep_merge(base: Dictionary, overlay: Dictionary) -> Dictionary:
-	var result := base.duplicate(true)
-	for key_value in overlay.keys():
-		var value: Variant = overlay.get(key_value)
-		if typeof(value) == TYPE_DICTIONARY and typeof(result.get(key_value)) == TYPE_DICTIONARY:
-			result[key_value] = _deep_merge(result.get(key_value, {}) as Dictionary, value as Dictionary)
-		elif typeof(value) == TYPE_DICTIONARY:
-			result[key_value] = (value as Dictionary).duplicate(true)
-		elif typeof(value) == TYPE_ARRAY:
-			result[key_value] = (value as Array).duplicate(true)
-		else:
-			result[key_value] = value
-	return result

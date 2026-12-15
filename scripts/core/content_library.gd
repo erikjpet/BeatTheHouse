@@ -937,6 +937,14 @@ func item(item_id: String) -> Dictionary:
 	return _lookup("items", items, item_id)
 
 
+static func item_sale_price(item_definition: Dictionary) -> int:
+	if item_definition.has("sale_price"):
+		return maxi(0, int(item_definition.get("sale_price", 0)))
+	var price_min := int(item_definition.get("price_min", 0))
+	var price_max := int(item_definition.get("price_max", price_min))
+	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
+
+
 # Finds a run content group definition by id.
 func content_group(group_id: String) -> Dictionary:
 	return _lookup("content_groups", content_groups, group_id)
@@ -1197,7 +1205,7 @@ func environment_archetype_for_challenge(archetype: Dictionary, challenge_config
 		override = override.duplicate(true)
 		for key in ["game_pool", "required_game_ids", "game_count"]:
 			override.erase(key)
-	return _deep_merge_dict(archetype, override)
+	return JsonCoerceScript.merge_dicts(archetype, override)
 
 
 # Finds a lender definition by id.
@@ -4225,18 +4233,6 @@ static func _as_dict(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	return (value as Dictionary).duplicate(true)
-
-
-# Recursively combines dictionaries without mutating either authored source.
-static func _deep_merge_dict(base: Dictionary, override: Dictionary) -> Dictionary:
-	var merged := base.duplicate(true)
-	for key in override.keys():
-		var override_value: Variant = override.get(key)
-		if typeof(override_value) == TYPE_DICTIONARY and typeof(merged.get(key)) == TYPE_DICTIONARY:
-			merged[key] = _deep_merge_dict(merged.get(key, {}), override_value)
-		else:
-			merged[key] = override_value.duplicate(true) if typeof(override_value) in [TYPE_ARRAY, TYPE_DICTIONARY] else override_value
-	return merged
 
 
 # Returns a dictionary by id through the cached lookup table.

@@ -197,43 +197,6 @@ static func legacy_private_save_binding(seed_text: String, plan_id: String, lock
 	return "%d\n%s\n%s\n%d" % [LEGACY_PRIVATE_SAVE_FORMAT, seed_text, plan_id, maxi(0, locked_action)]
 
 
-# Retained only to prove and support migration from the shipped 512-byte
-# heist-local capsule. New saves must use pack_private_save().
-static func pack_legacy_private_save(state_value: Variant, member_ids: Array, binding: String) -> String:
-	var state := normalize_state(state_value, member_ids)
-	if not can_restore_state(state, member_ids):
-		return ""
-	var master_key := _private_install_key()
-	if master_key.size() != 32:
-		return ""
-	var body := canonical_json(state).to_utf8_buffer()
-	if body.size() + 4 > LEGACY_PRIVATE_SAVE_PLAIN_BYTES:
-		return ""
-	var plain := Crypto.new().generate_random_bytes(LEGACY_PRIVATE_SAVE_PLAIN_BYTES)
-	plain[0] = (body.size() >> 24) & 0xff
-	plain[1] = (body.size() >> 16) & 0xff
-	plain[2] = (body.size() >> 8) & 0xff
-	plain[3] = body.size() & 0xff
-	for index in range(body.size()):
-		plain[index + 4] = body[index]
-	var iv := Crypto.new().generate_random_bytes(16)
-	var aes := AESContext.new()
-	if aes.start(AESContext.MODE_CBC_ENCRYPT, _private_subkey(master_key, "aes-cbc"), iv) != OK:
-		return ""
-	var encrypted := aes.update(plain)
-	aes.finish()
-	if encrypted.size() != LEGACY_PRIVATE_SAVE_PLAIN_BYTES:
-		return ""
-	var authenticated := PackedByteArray()
-	authenticated.append_array(iv)
-	authenticated.append_array(encrypted)
-	var mac := _private_save_mac(_private_subkey(master_key, "hmac-sha256"), binding, authenticated)
-	if mac.size() != 32:
-		return ""
-	authenticated.append_array(mac)
-	return Marshalls.raw_to_base64(authenticated) if authenticated.size() == LEGACY_PRIVATE_SAVE_BYTES else ""
-
-
 static func new_authority_id() -> String:
 	var value := Crypto.new().generate_random_bytes(32).hex_encode()
 	return value if valid_authority_id(value) else ""
