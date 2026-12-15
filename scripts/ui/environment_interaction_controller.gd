@@ -180,56 +180,13 @@ static func _gather_live_records(host: Variant) -> Array:
 	for event_value in all_event_options:
 		if typeof(event_value) != TYPE_DICTIONARY:
 			continue
-		var event_option := _event_option_with_exact_host(
-			event_value as Dictionary,
-			scenario_action_hosts
-		)
+		var event_option: Dictionary = event_value
 		var event_id := str(event_option.get("id", ""))
 		if event_id != "numbers_desk" and not contact_event_ids.has(event_id):
-			event_options.append(event_option)
+			event_options.append(_event_option_with_exact_host(event_option, scenario_action_hosts))
 	var travel_choices = host._travel_choice_view_list()
-	var delivery_occupied := before_travel_objects + after_travel_objects
-	var layout: Dictionary = host._current_environment_layout()
-	var game_fixture_counts := _dict(layout.get("game_fixture_counts", {}))
-	var game_layout_index := 0
-	for game_source_value in game_sources:
-		var game_source: Dictionary = game_source_value
-		var game_id := str(game_source.get("id", ""))
-		var fixture_count := maxi(1, int(game_fixture_counts.get(game_id, 1)))
-		for fixture_index in range(fixture_count):
-			var game_object_id := "game:%s" % game_id if fixture_index == 0 else "game:%s:%d" % [game_id, fixture_index + 1]
-			delivery_occupied.append({"focus_rect": host._interaction_rect_for_object(game_object_id, host.CONTEXT_MODE_GAME, game_layout_index)})
-			game_layout_index += 1
-	var event_layout_index := 0
-	for event_value in event_options:
-		if typeof(event_value) != TYPE_DICTIONARY:
-			continue
-		var event_id := str((event_value as Dictionary).get("id", ""))
-		if event_id.is_empty():
-			continue
-		delivery_occupied.append({"focus_rect": host._interaction_rect_for_object("event:%s" % event_id, host.CONTEXT_MODE_EVENT, event_layout_index)})
-		event_layout_index += 1
 	var item_offers: Array = host._item_offer_view_list()
-	var item_layout_index := 0
-	for offer_value in item_offers:
-		if typeof(offer_value) != TYPE_DICTIONARY:
-			continue
-		var offer: Dictionary = offer_value
-		var item_id := str(offer.get("id", ""))
-		if item_id.is_empty():
-			continue
-		var item_object_id := str(offer.get("object_id", "item:%s" % item_id))
-		var resolved_item_index := int(offer.get("layout_index", item_layout_index))
-		delivery_occupied.append({"focus_rect": host._interaction_rect_for_object(item_object_id, host.CONTEXT_MODE_ITEM, resolved_item_index)})
-		item_layout_index += 1
-	if host._shopkeeper_should_draw():
-		delivery_occupied.append({"focus_rect": host._interaction_rect_for_object("shopkeeper:merchant", host.CONTEXT_MODE_SHOPKEEPER, 0)})
-	for travel_index in range(travel_choices.size()):
-		var travel_choice: Dictionary = travel_choices[travel_index] if typeof(travel_choices[travel_index]) == TYPE_DICTIONARY else {}
-		delivery_occupied.append({
-			"focus_rect": host._interaction_rect_for_object("travel:%s" % str(travel_choice.get("id", "")), host.CONTEXT_MODE_TRAVEL, travel_index),
-		})
-	before_travel_objects.append_array(delivery_interactable_objects(host, delivery_occupied))
+	before_travel_objects.append_array(delivery_interactable_objects(host))
 	var street_choices: Array = []
 	if _room_has_authorized_exit(host.run_state.current_environment):
 		if host._is_environment_test_session():
@@ -569,16 +526,8 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			result.append(host)
 			host_index = result.size() - 1
 			record_indices[presentation_id] = host_index
-	if not synthesize_missing_hosts:
-		# A finalized scenario projection may introduce the matching presentation
-		# record after the first manifest pass. Refresh the index before annotating.
-		record_indices.clear()
-		for index in range(result.size()):
-			var record := _dict(result[index])
-			var record_id := str(record.get("object_id", "")).strip_edges()
-			if not record_id.is_empty() and not record_indices.has(record_id):
-				record_indices[record_id] = index
 	var action_host_candidates_by_index: Dictionary = {}
+	var action_identities_by_index: Dictionary = {}
 	for row_value in manifest_rows:
 		var row := _dict(row_value)
 		if row.is_empty() or not bool(row.get("active", true)) or not bool(row.get("physical", true)):
@@ -623,7 +572,11 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 			var source_object_id := str(source.get("object_id", "")).strip_edges()
 			if physical_manifest_ids.has(source_object_id):
 				continue
-			if not _record_matches_manifest_action(source, action_ids):
+			# Manifest annotation leaves the live action identities unchanged. Build
+			# each alias's lookup once, even when several hosts share a command.
+			if not action_identities_by_index.has(index):
+				action_identities_by_index[index] = _manifest_action_identities(source)
+			if not _record_matches_manifest_action(action_identities_by_index[index], action_ids):
 				continue
 			var candidates := _dict(action_host_candidates_by_index.get(index, {}))
 			candidates[presentation_id] = manifest_object_id
@@ -801,18 +754,22 @@ static func _manifest_annotated_record(record: Dictionary, row: Dictionary, mani
 	return result
 
 
-static func _record_matches_manifest_action(record: Dictionary, action_ids: Array) -> bool:
+static func _manifest_action_identities(record: Dictionary) -> Dictionary:
 	var identities: Dictionary = {}
 	for value in [record.get("object_id", ""), record.get("source_id", ""), record.get("confirm_action_id", "")]:
 		var identity := str(value).strip_edges()
 		if not identity.is_empty():
 			identities[identity] = true
-	for action_value in action_entries_for_record(record):
+	for action_value in action_entries_for_record(record, false):
 		var action := _dict(action_value)
 		for value in [action.get("id", ""), action.get("emit_object_id", ""), action.get("source_id", "")]:
 			var identity := str(value).strip_edges()
 			if not identity.is_empty():
 				identities[identity] = true
+	return identities
+
+
+static func _record_matches_manifest_action(identities: Dictionary, action_ids: Array) -> bool:
 	for action_id_value in action_ids:
 		if identities.has(str(action_id_value).strip_edges()):
 			return true
@@ -1008,7 +965,7 @@ static func _identity_tokens(record: Dictionary) -> Array:
 	return seen.keys()
 
 
-static func action_entries_for_record(record: Dictionary) -> Array:
+static func action_entries_for_record(record: Dictionary, include_attachment_metadata: bool = true) -> Array:
 	var entries: Array = []
 	var seen: Dictionary = {}
 	for source_value in ["inline_actions", "scenario_sequence_actions", "available_actions"]:
@@ -1023,21 +980,22 @@ static func action_entries_for_record(record: Dictionary) -> Array:
 			var action_id := str(action.get("emit_object_id", action.get("id", ""))).strip_edges()
 			if action_id.is_empty():
 				continue
-			var dispatch_identity := "%s:%s:%s:%s" % [
-				str(record.get("object_id", "")),
-				str(record.get("owner_namespace", record.get("scenario_owner_namespace", ""))),
-				str(record.get("stable_object_id", record.get("scenario_stable_object_id", ""))),
-				action_id,
-			]
-			if seen.has(dispatch_identity):
+			if seen.has(action_id):
 				continue
-			seen[dispatch_identity] = true
-			action = action.duplicate(true)
-			action["_attached_source"] = source
-			action["_attached_action_key"] = "%s:%s:%d:%s" % [
-				str(record.get("object_id", "")), source, index,
-				JSON.stringify([dispatch_identity, action]).sha256_text(),
-			]
+			seen[action_id] = true
+			if include_attachment_metadata:
+				var dispatch_identity := "%s:%s:%s:%s" % [
+					str(record.get("object_id", "")),
+					str(record.get("owner_namespace", record.get("scenario_owner_namespace", ""))),
+					str(record.get("stable_object_id", record.get("scenario_stable_object_id", ""))),
+					action_id,
+				]
+				action = action.duplicate(true)
+				action["_attached_source"] = source
+				action["_attached_action_key"] = "%s:%s:%d:%s" % [
+					str(record.get("object_id", "")), source, index,
+					JSON.stringify([dispatch_identity, action]).sha256_text(),
+				]
 			entries.append(action)
 	return entries
 
@@ -2109,7 +2067,7 @@ static func _crew_contact_has_physical_manifest_row(environment: Dictionary, obj
 			return true
 	return false
 
-static func delivery_interactable_objects(host: Variant, _occupied_objects: Array = []) -> Array:
+static func delivery_interactable_objects(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
 	var result: Array = []

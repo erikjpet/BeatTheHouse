@@ -1147,6 +1147,7 @@ func _travel(app) -> String:
 		return "The route does not meet the entrance of each seeded tenant."
 	# Keep the queued write pending until the simulated lifecycle flush.
 	app._queue_pending_autosave("Autosaved.", 0, 60000, 60000)
+	var room_modulate: Color = app.run_screen.modulate
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:
@@ -1154,6 +1155,7 @@ func _travel(app) -> String:
 	var deadline := Time.get_ticks_msec() + 20000
 	var skipped_departure := false
 	var staged_departure := false
+	var covered_room_animation_time := -1.0
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
 		if app._player_map_travel_staged:
@@ -1172,6 +1174,13 @@ func _travel(app) -> String:
 			if (run.bankroll != cash_before or run.game_clock_minutes != clock_before
 					or run.environment_travel_count() != count_before or not run.travel_journey_receipt.is_empty()):
 				return "The departure choreography published travel before settlement."
+			if app.run_screen.modulate.a != 0.0 or not app.environment_canvas.is_visible_in_tree():
+				return "The departure cinematic must cull the covered room without hiding its canvas."
+			if covered_room_animation_time < 0.0:
+				covered_room_animation_time = app.environment_canvas.actor_route_time
+				continue
+			if app.environment_canvas.actor_route_time <= covered_room_animation_time:
+				return "The covered room stopped animating during departure."
 			app.travel_cinematic_overlay.skip_to_receipt()
 			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
 				return "Skipping a pending departure displayed a receipt before settlement."
@@ -1195,6 +1204,8 @@ func _travel(app) -> String:
 	if journey.is_empty() or receipt.get("journey_id") != journey or receipt.get("receipt_pending", true) \
 			or app.travel_presentation_active or app.travel_transition_active:
 		return "Arrival did not acknowledge the committed journey."
+	if app.run_screen.modulate != room_modulate or not app.environment_canvas.is_visible_in_tree():
+		return "Arrival must restore rendering of the destination room after the cinematic."
 	if run.current_world_node_id() != DESTINATION or run.environment_travel_count() != count_before + 1 \
 			or receipt.get("effective_destination_environment_id") != run.current_environment.get("id") \
 			or receipt.get("route_risk", {}).get("triggered", false):
