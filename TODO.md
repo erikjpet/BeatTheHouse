@@ -318,7 +318,7 @@ it into Now.
 
 ## Bugs
 
-- Check the remaining visible Underground Blackjack hitch after a long session starting at 100% Drunk. Delaying the room copy reduced the slowest measured talk check from 40.7 to 9.3 ms in the matched headless replay. The rendered session still needs an after measurement.
+- Deal or Stand can pause in a long Underground Blackjack session starting at 100% Drunk. A rendered follow-up is still due after the room-copy fix.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
 - Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
@@ -346,6 +346,7 @@ it into Now.
 ## Later
 
 - Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
+- Resolve the intermittent unreleased mesh at shutdown after the Sal stock check completes its purchases and redemptions.
 - Have five first-time players try the House exit, inspect-only object and bag placement with the default room guides.
 - Recover the original Ticket Shelf capture revision, takes and final audio renders before making a new cut of that post.
 - Bring the Web game pack under the public upload limit of 150 MB before the next itch release.
