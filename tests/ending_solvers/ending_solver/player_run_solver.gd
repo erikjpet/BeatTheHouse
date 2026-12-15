@@ -23,6 +23,7 @@ var previous_venue := ""
 var actions := 0
 var action_budget_override := 0
 var started_seeded_run := false
+var started_seeded_run_msec := -1
 var seed_start_requested := false
 var needs_first_night := false
 var startup_grace_frames := 0
@@ -79,8 +80,9 @@ func _boot() -> void:
 		var screen: Dictionary = view.get("screen", {})
 		var screen_name := str(screen.get("screen", ""))
 		var report: Dictionary = screen.get("run_report", {})
-		if seed_start_requested and screen_name != "START" and bool(screen.get("has_run", false)):
+		if not started_seeded_run and seed_start_requested and screen_name != "START" and bool(screen.get("has_run", false)):
 			started_seeded_run = true
+			started_seeded_run_msec = Time.get_ticks_msec()
 		if started_seeded_run and not requested_route.is_empty():
 			_observe_route(view)
 		if bool(screen.get("run_report_visible", false)) and not report.is_empty():
@@ -146,7 +148,7 @@ func observe() -> Dictionary:
 
 
 func _decide(view: Dictionary) -> String:
-	if view.has("victory_checkout"):
+	if view.has("terminal_overlay"):
 		return "key Enter"
 	var skip_scene := OpeningPolicy.button(view, ["Skip scene"])
 	if not skip_scene.is_empty():
@@ -398,6 +400,8 @@ func _finish(reason: String, view: Dictionary, exit_code: int = 0) -> void:
 		"ending_target": _target_ending(), "policy": policy, "actions": actions, "reason": reason,
 		"last_view": _witness(view),
 	}
+	if started_seeded_run_msec >= 0:
+		result["playtime_msec"] = Time.get_ticks_msec() - started_seeded_run_msec
 	if not requested_route.is_empty():
 		result["route"] = requested_route
 		result["selected_route"] = selected_route
@@ -432,8 +436,8 @@ func _witness(view: Dictionary) -> Dictionary:
 		witness["rourke_stack"] = game.get("boss_rourke_stack", 0)
 	if view.has("gold_progress"):
 		witness["gold_progress"] = view["gold_progress"]
-	if view.has("victory_checkout"):
-		witness["victory_checkout"] = view["victory_checkout"]
+	if view.has("terminal_overlay"):
+		witness["terminal_overlay"] = view["terminal_overlay"]
 	if not str(view.get("objective_text", "")).is_empty():
 		witness["objective"] = view["objective_text"]
 	if str(game.get("game_id", "")) == "blackjack" and game.has("selected_stake"):
@@ -455,6 +459,10 @@ func _witness(view: Dictionary) -> Dictionary:
 		var map: Dictionary = screen.get("world_map", {})
 		witness["map_selection"] = map.get("selected_node_id", "")
 		witness["map_detail"] = screen.get("world_map_detail_text", "")
+		if bool(map.get("destination_menu_visible", false)):
+			witness["map_destinations"] = map.get("nodes", []).filter(
+				func(node: Dictionary) -> bool: return bool(node.get("listed", false)),
+			).map(func(node: Dictionary) -> String: return str(node.get("id", "")))
 	return witness
 
 

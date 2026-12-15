@@ -16,7 +16,11 @@ const LIVE_CHOICES := ["go_hold", "distraction_sit", "exit_dock", "begin_getaway
 const LIVE_STAKE := 8
 const MAX_AUDIT_DAYS := 7
 const CAMERA_WINDOW_REWARD := 30
+const CAMERA_WINDOW_STANDING := 6
 const CAMERA_WINDOWS_FOR_PLANNING := 5
+const MAX_CAMERA_WINDOWS := 12
+const ASSOCIATE_STANDING := 30
+const INNER_CIRCLE_STANDING := 90
 const RECRUITMENT_RESPONSES := {
 	"switch": "work_with_switch",
 	"mags": "work_with_mags",
@@ -28,6 +32,8 @@ const CAMERA_TRAVEL_RESERVE := 25
 const CAMERA_TRAVEL_CUSHION := 10
 const CAMERA_DETOUR_REMAINING_CASH := 20
 const CAMERA_MARKER_DRAW := 50
+const FIRST_CAMERA_RESERVE := 100
+const RECRUITMENT_STOPS := ["back_alley", "bar", "gas_station_casino", "kitty_cat_lounge", "motel", "corner_store", "beach"]
 
 enum Stage { AUDIT, ACCESS, CAMERA_WINDOW, PLAN, SCHEDULE, CART, LIVE, GETAWAY }
 
@@ -60,6 +66,14 @@ var live_deal_sent := false
 var live_repeat_attempted := false
 var reopen_planning_table := false
 var awaiting_schedule_presentation := false
+var recruiting_for_plan := false
+var contacts_at_last_plan := 0
+var checked_recruitment_stops: Dictionary = {}
+var next_planning_window := CAMERA_WINDOWS_FOR_PLANNING
+var planning_fare := 0
+var plan_last_draw_at := -1
+var reachable_from: Dictionary = {}
+var camera_visits: Dictionary = {}
 
 
 func observe() -> Dictionary:
@@ -92,6 +106,8 @@ func send(command: String) -> Dictionary:
 	if (command.begins_with("click_object delivery:") and not bool(input.get("ok", false))
 			and str(input.get("reason", "")).contains("not hittable")):
 		obscured_delivery_object = command.trim_prefix("click_object ").trim_suffix(" double")
+	if command.begins_with("choose_destination ") and not bool(input.get("ok", false)):
+		destination_rejections[command.trim_prefix("choose_destination ")] = input.get("reason", "")
 	return input
 
 
@@ -121,7 +137,7 @@ func _ending_command(view: Dictionary) -> String:
 			continue
 		var reserve := 1
 		if stage == Stage.CAMERA_WINDOW and not bool(marker.get("delivery_target", false)):
-			reserve = CAMERA_DETOUR_REMAINING_CASH
+			reserve = clampi(floori(float(hud.get("bankroll", 0)) / 3.0), 1, CAMERA_DETOUR_REMAINING_CASH)
 		if int(hud.get("bankroll", 0)) - fare < reserve:
 			destination_rejections[selected] = "The fare would leave too little cash to continue."
 			opening.map_rejections[selected] = true
@@ -147,11 +163,16 @@ func _choose_heist_command(view: Dictionary) -> String:
 	var world_node := str(room.get("world_node_id", ""))
 	if not world_node.is_empty() and world_node != previous_world_node:
 		previous_world_node = world_node
+		if stage == Stage.CAMERA_WINDOW:
+			camera_visits[world_node] = int(camera_visits.get(world_node, 0)) + 1
 		destination_rejections.clear()
 		pending_map_destination = ""
+		opening.destinations_checked = false
+		opening.map_overview_rejections = -1
 	var archetype := str(room.get("archetype_id", ""))
-	if archetype == "delta_queen" and opening.river_queen_walk_pending:
-		return opening.room_object(view, "service:riverboat_deck_walk", ["Use"], ["Walk the Deck: Use"])
+	var walk := opening.river_queen_walk(view)
+	if not walk.is_empty():
+		return walk
 	match stage:
 		Stage.AUDIT:
 			return _search_audit(view, archetype)
@@ -227,10 +248,16 @@ func _search_audit(view: Dictionary, archetype: String) -> String:
 		return _travel(view, "home")
 	if not last_checked_day.is_empty():
 		return _travel(view, "grand_casino")
+	var recruit := _visible_recruitment(view)
+	if not recruit.is_empty():
+		return recruit
 	return opening.decide(view)
 
 
 func _earn_access(view: Dictionary, archetype: String) -> String:
+	if _ready_to_plan():
+		stage = Stage.PLAN
+		return _plan_command(view, archetype)
 	if archetype not in ["grand_casino", "grand_casino_cage"]:
 		# Meet contacts at the outlying stops while they're available. The
 		# Punchline's existing recruitment sequence starts during planning.
@@ -238,6 +265,10 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 			var recruit := _visible_recruitment(view)
 			if not recruit.is_empty():
 				return recruit
+		if not bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
+			var funding := opening.recover_cash(view, FIRST_CAMERA_RESERVE)
+			if not funding.is_empty():
+				return funding
 		return _travel(view, "grand_casino")
 	if not bishop_recruited:
 		return opening.room_object(view, "event:recruitment_bishop", ["Talk"], ["Bishop: Talk"])
@@ -258,6 +289,16 @@ func _earn_access(view: Dictionary, archetype: String) -> String:
 	return _grand_room(view, "grand_casino_cage", "Grand Casino Cage")
 
 
+func _earned_standing() -> int:
+	var contacts := recruited_members.size() + int(bishop_recruited)
+	return contacts * ASSOCIATE_STANDING + camera_windows * CAMERA_WINDOW_STANDING
+
+
+func _ready_to_plan() -> bool:
+	return camera_windows >= next_planning_window \
+		or (next_planning_window == CAMERA_WINDOWS_FOR_PLANNING and _earned_standing() >= INNER_CIRCLE_STANDING)
+
+
 func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 	var hud: Dictionary = view.get("status_hud", {})
 	if not bool(hud.get("bankroll_rendered", false)):
@@ -273,8 +314,9 @@ func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 		camera_window_start_cash = -1
 	var return_reserve := maxi(0, camera_return_cost - CAMERA_WINDOW_REWARD)
 	var departure_reserve := camera_departure_fare + return_reserve + CAMERA_TRAVEL_CUSHION if camera_departure_fare > 0 else 0
+	var reserve := FIRST_CAMERA_RESERVE if camera_windows == 0 else maxi(camera_travel_reserve, departure_reserve)
 	var already_checked := reserve_checked_window == camera_windows
-	if camera_windows == 0 or cash >= maxi(camera_travel_reserve, departure_reserve) \
+	if cash >= reserve \
 			or (already_checked and cash != expected_cash_after_draw):
 		return ""
 	if archetype == "grand_casino":
@@ -287,9 +329,14 @@ func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 	# confirms the previous draw, and only for a fare we've actually seen.
 	expected_cash_after_draw = -1
 	var projected_cash := cash + CAMERA_MARKER_DRAW
-	if projected_cash < departure_reserve \
+	if (camera_windows == 0 and projected_cash < reserve) or projected_cash < departure_reserve \
 			or (not already_checked and cash < CAMERA_TRAVEL_RESERVE and projected_cash < camera_return_cost):
 		expected_cash_after_draw = projected_cash
+	return _atm_draw(view)
+
+
+func _atm_draw(view: Dictionary) -> String:
+	var atm := "casino_fixture:cage_atm"
 	var loan := "Borrow $50"
 	for action: Dictionary in view.get("clickable", {}).get("room_actions", []):
 		if action.get("selected_object_id") == atm and action.get("label") == loan and bool(action.get("enabled", false)):
@@ -303,7 +350,7 @@ func _camera_window(view: Dictionary, world_node: String) -> String:
 		if int(hud.get("bankroll", 0)) == last_hold_cash + CAMERA_WINDOW_REWARD:
 			camera_windows += 1
 			camera_window_reward_cash = int(hud.get("bankroll", 0))
-			stage = Stage.PLAN if camera_windows >= CAMERA_WINDOWS_FOR_PLANNING else Stage.ACCESS
+			stage = Stage.PLAN if _ready_to_plan() else Stage.ACCESS
 			bishop_refresh_needed = world_node == "grand_casino"
 			last_hold_cash = -1
 			return "wait 16"
@@ -328,11 +375,22 @@ func _hold_sightline(view: Dictionary, world_node: String) -> String:
 
 
 func _plan_command(view: Dictionary, archetype: String) -> String:
-	if archetype != "small_underground_casino":
-		return _travel(view, "small_underground_casino")
 	var recruit := _visible_recruitment(view)
 	if not recruit.is_empty():
 		return recruit
+	if recruiting_for_plan:
+		if recruited_members.size() > contacts_at_last_plan:
+			recruiting_for_plan = false
+		else:
+			return _find_plan_contact(view)
+	if not bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
+		var funding := _fund_planning_trip(view, archetype)
+		if not funding.is_empty():
+			return funding
+	if archetype != "small_underground_casino":
+		if archetype == "grand_casino_cage":
+			return _grand_room(view, "grand_casino", "Main Floor")
+		return _travel(view, "small_underground_casino")
 	if str(view.get("environment", {}).get("kind", "")) == "crew" or _room_object_visible(view, "event:crew_planning_table"):
 		if reopen_planning_table:
 			reopen_planning_table = false
@@ -346,6 +404,45 @@ func _plan_command(view: Dictionary, archetype: String) -> String:
 	if _room_object_visible(view, "environment_layer:back_room") or back_room.begins_with("click"):
 		return back_room
 	return opening.room_object(view, "environment_layer:casino", ["Enter Casino", "Enter Room"], ["Enter Casino: Enter Room", "Casino: Enter Room"])
+
+
+func _fund_planning_trip(view: Dictionary, archetype: String) -> String:
+	var hud: Dictionary = view.get("status_hud", {})
+	if not bool(hud.get("bankroll_rendered", false)) or archetype == "small_underground_casino":
+		return ""
+	var cash := int(hud.get("bankroll", 0))
+	var reserve := maxi(FIRST_CAMERA_RESERVE, planning_fare + LIVE_STAKE * LIVE_CHOICES.size())
+	if cash >= reserve:
+		return ""
+	if archetype == "grand_casino":
+		return _grand_room(view, "grand_casino_cage", "Grand Casino Cage") if cash != plan_last_draw_at else ""
+	if archetype == "grand_casino_cage" and cash != plan_last_draw_at:
+		var atm := "casino_fixture:cage_atm"
+		if view.get("spatial", {}).get("selected_object_id") != atm and _room_object_visible(view, atm):
+			return "click_object " + atm
+		var draw := _atm_draw(view)
+		plan_last_draw_at = cash
+		return draw
+	return opening.recover_cash(view, CAMERA_TRAVEL_RESERVE)
+
+
+func _find_plan_contact(view: Dictionary) -> String:
+	var room: Dictionary = view.get("environment", {})
+	var node := str(room.get("world_node_id", ""))
+	if room.get("kind") == "crew":
+		return opening.room_object(view, "environment_layer:casino", ["Enter Room"], ["Casino: Enter Room", "Hidden Casino: Enter Room"])
+	checked_recruitment_stops[node] = true
+	for destination: String in RECRUITMENT_STOPS:
+		if not checked_recruitment_stops.has(destination) and not destination_rejections.has(destination):
+			return _travel(view, destination)
+	if camera_windows >= MAX_CAMERA_WINDOWS:
+		route_stop = "The Planning Table still needs more standing after scouting contacts and working Camera Windows."
+		return ""
+	var needed := maxi(1, ceili(float(INNER_CIRCLE_STANDING - _earned_standing()) / CAMERA_WINDOW_STANDING))
+	next_planning_window = mini(MAX_CAMERA_WINDOWS, camera_windows + needed)
+	recruiting_for_plan = false
+	stage = Stage.ACCESS
+	return _earn_access(view, str(room.get("archetype_id", "")))
 
 
 func _visible_recruitment(view: Dictionary) -> String:
@@ -410,6 +507,16 @@ func _modal_command(view: Dictionary) -> String:
 		return ""
 	var choices: Array = popup.get("choices", []) if bool(popup.get("visible", false)) else view.get("clickable", {}).get("talk_choices", [])
 	var event := str(popup.get("event_id", "")) if bool(popup.get("visible", false)) else str(talk.get("event_id", ""))
+	var hud: Dictionary = view.get("status_hud", {})
+	var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
+	var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE)
+	if not finance.is_empty():
+		return finance
+	if stage == Stage.PLAN and event == "crew_planning_table" and choices.size() == 1 \
+			and choices[0].get("id") == "leave" and bool(choices[0].get("enabled", false)):
+		recruiting_for_plan = true
+		contacts_at_last_plan = recruited_members.size()
+		return "click_choice leave"
 	var preferred := ["read_the_shift", "punchline_password", "lock_the_count", "count_schedule",
 		"wait_for_bishop", "work_with_bishop", "job_bishop_camera_window", "follow_tip",
 		"accept_invite", "continue", "dismiss", "leave_it", "ignore", "decline"]
@@ -435,6 +542,13 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 		return opening.room_object(view, "travel:leave", ["Open Map"], ["Open Map", "Leave: Open Map"])
 	var map: Dictionary = screen.get("world_map", {})
 	var selected := str(map.get("selected_node_id", ""))
+	var menu_open := bool(map.get("destination_menu_visible", false))
+	if menu_open:
+		var reachable := {}
+		for node: Dictionary in map.get("nodes", []):
+			if bool(node.get("listed", false)):
+				reachable[node.get("id")] = true
+		reachable_from[previous_world_node] = reachable
 	var candidate: Dictionary = {}
 	for node: Dictionary in map.get("nodes", []):
 		if marked and not bool(node.get("delivery_target", false)):
@@ -446,11 +560,20 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 			if marked and destination.is_empty():
 				return OpeningPolicy.map_close(view)
 			continue
+		if menu_open and not bool(node.get("listed", false)):
+			continue
 		if (not destination_rejections.has(id)
 				and (destination.is_empty() or id == destination or node.get("archetype_id") == destination or node.get("kind") == destination)):
 			candidate = node
 			break
 	if candidate.is_empty():
+		if marked and destination.is_empty() and not camera_target.is_empty():
+			return _travel_detour(view, camera_target)
+		if menu_open:
+			return "key Escape" if marked else _travel_detour(view, destination)
+		var menu := opening.open_destinations(view)
+		if not menu.is_empty():
+			return menu
 		if marked and not destination.is_empty():
 			return "wait 16"
 		# The map may frame nearby stops and clip the Grand's marker until zoomed out.
@@ -462,6 +585,10 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 				return "zoom_map_out"
 		return _travel_detour(view, destination)
 	var target := str(candidate.get("id", ""))
+	if menu_open:
+		pending_map_destination = target
+		map_destination_retries = 2
+		return "choose_destination " + target
 	if selected != target:
 		if pending_map_destination != target:
 			pending_map_destination = target
@@ -474,6 +601,9 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 		if map_destination_retries < 2:
 			map_destination_retries = 2
 			return "click_map " + target
+		var menu := opening.open_destinations(view)
+		if not menu.is_empty():
+			return menu
 		destination_rejections[target] = "The destination marker did not open its route."
 		pending_map_destination = ""
 		return "wait 8"
@@ -483,6 +613,9 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 	if (stage == Stage.CAMERA_WINDOW and marked and destination.is_empty()
 			and view.get("environment", {}).get("archetype_id") == "grand_casino"):
 		camera_departure_fare = maxi(camera_departure_fare, int(candidate.get("cost", 0)))
+	if (stage == Stage.PLAN and destination == "small_underground_casino"
+			and view.get("environment", {}).get("archetype_id") == "grand_casino"):
+		planning_fare = maxi(planning_fare, int(candidate.get("cost", 0)))
 	if not bool(candidate.get("travel_enabled", false)):
 		if (not marked and destination != "home") or (marked and destination.is_empty()):
 			return _close_blocked_travel(view, candidate)
@@ -507,28 +640,70 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 		opening.map_rejections[rejected] = true
 	for marker: Dictionary in markers:
 		if (marker.get("id") == map.get("selected_node_id") and marker.has("travel_enabled")
-				and not bool(marker.get("travel_enabled", false))):
+				and not bool(map.get("destination_menu_visible", false)) and not bool(marker.get("travel_enabled", false))):
 			return _close_blocked_travel(view, marker)
-	# A marked Bar job can be reached by a free walk from the Alley.
-	if stage == Stage.CAMERA_WINDOW and node == "grand_casino" and camera_target == "bar":
-		for marker: Dictionary in markers:
-			if marker.get("id") == "back_alley" and not destination_rejections.has("back_alley"):
-				return _travel(view, "back_alley")
+	if stage == Stage.CAMERA_WINDOW:
+		return _camera_detour(view, markers, bool(map.get("destination_menu_visible", false)))
 	# The Queen and Lounge are ordinary approaches to the Grand. Prefer a
 	# visible approach when a return leg quotes an unaffordable through fare.
 	if destination == "grand_casino":
 		for approach in ["delta_queen", "kitty_cat_lounge"]:
 			for marker: Dictionary in markers:
+				if bool(map.get("destination_menu_visible", false)) and not bool(marker.get("listed", false)):
+					continue
 				if marker.get("id") == approach and not marker.get("current", false) and not opening.map_rejections.has(approach):
 					return _travel(view, approach)
 	return opening.decide(view)
 
 
+func _camera_detour(view: Dictionary, markers: Array, menu_open: bool) -> String:
+	# The Destinations list supplies the reachable neighbors for this stop.
+	# Remember those connections so a later package can use a known approach.
+	if not pending_map_destination.is_empty() and pending_map_destination != camera_target \
+			and not destination_rejections.has(pending_map_destination):
+		for marker: Dictionary in markers:
+			if marker.get("id") == pending_map_destination and (not menu_open or bool(marker.get("listed", false))):
+				return _travel(view, pending_map_destination)
+	if not menu_open:
+		var menu := opening.open_destinations(view)
+		if not menu.is_empty():
+			return menu
+	var best := ""
+	var best_score := -100000
+	for marker: Dictionary in markers:
+		var id := str(marker.get("id", ""))
+		if bool(marker.get("current", false)) or destination_rejections.has(id) \
+				or (menu_open and not bool(marker.get("listed", false))):
+			continue
+		var score := -100 * int(camera_visits.get(id, 0))
+		if reachable_from.get(id, {}).has(camera_target):
+			score += 80
+		elif id == "back_alley" and camera_target == "bar":
+			score += 60
+		if str(marker.get("listed_label", "")).contains("Walk"):
+			score += 20
+		if id == "grand_casino" and id != camera_target:
+			score -= 25
+		if score > best_score:
+			best = id
+			best_score = score
+	if not best.is_empty():
+		return _travel(view, best)
+	if menu_open:
+		return "key Escape"
+	var overview := OpeningPolicy.button(view, ["All stops"])
+	if not overview.is_empty() and opening.map_overview_rejections != destination_rejections.size():
+		opening.map_overview_rejections = destination_rejections.size()
+		return overview
+	route_stop = "No affordable map route remained for the marked Camera Window."
+	return ""
+
+
 func _close_blocked_travel(view: Dictionary, marker: Dictionary) -> String:
 	var reason := str(marker.get("travel_disabled_reason", ""))
-	if reason.begins_with("The River Queen is out on the river"):
-		opening.river_queen_walk_pending = true
-	else:
+	var hud: Dictionary = view.get("status_hud", {})
+	var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
+	if not opening.plan_river_queen_walks(reason, cash, int(marker.get("cost", 0)) + 1):
 		destination_rejections[marker.get("id")] = reason
 	return OpeningPolicy.map_close(view)
 
@@ -566,6 +741,8 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 		"lock_the_count": reopen_planning_table = true
 		"job_bishop_camera_window":
 			stage = Stage.CAMERA_WINDOW
+			camera_visits.clear()
+			camera_visits[previous_world_node] = 1
 			camera_window_start_cash = int(view.get("status_hud", {}).get("bankroll", -1))
 			last_hold_cash = -1
 			camera_target = ""

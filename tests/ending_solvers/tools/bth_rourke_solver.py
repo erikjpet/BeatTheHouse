@@ -433,7 +433,7 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--route", choices=(*target.routes, "auto"), help="Force a specific route or use a learned model")
     parser.add_argument("--route-model", type=Path, help="Read an admitted route model and select a route from visible play")
     parser.add_argument("--fallback-route", choices=target.routes, action="append", default=[],
-                        help="For solve with a route model, retry this arm on a fresh profile after an unsuccessful attempt")
+                        help="For solve, try this route on a fresh profile after the previous attempt stops without victory")
     parser.add_argument("--action-budget", type=int, help="Override the solver's accepted input budget, 1–3000")
     parser.add_argument("--timeout", type=int, default=180, help="Seconds per trial, maximum 1200")
     parser.add_argument("--cpu-rate", type=int, default=1200, help="Hundredths of a percent, maximum 1500")
@@ -457,10 +457,12 @@ def main(argv=None, *, target=ROURKE):
         elif args.route == "auto":
             raise ValueError("Automatic route selection requires --route-model")
         if args.fallback_route:
-            if args.action not in ("solve", "check") or args.route_model is None:
-                raise ValueError("Use --fallback-route with solve or check and --route-model")
+            if args.action not in ("solve", "check") or args.route is None:
+                raise ValueError("Use --fallback-route with solve or check and a starting --route or --route-model")
             if len(set(args.fallback_route)) != len(args.fallback_route):
                 raise ValueError("Specify each fallback route only once")
+            if args.route in args.fallback_route:
+                raise ValueError("The starting route must differ from its fallback routes")
         training = None
         previous = None
         policies = args.policy or list(POLICIES if args.action in ("train", "solve") else POLICIES[:1])
@@ -493,7 +495,7 @@ def main(argv=None, *, target=ROURKE):
         if len(set(policies)) != len(policies) or (args.action == "run" and len(policies) != 1):
             raise ValueError("Use a single policy for run or distinct policies for train and solve")
         if args.fallback_route and len(policies) != 1:
-            raise ValueError("Route fallback requires exactly one automatic trial per seed")
+            raise ValueError("Route fallback requires exactly one starting trial per seed")
 
         def plan(run_id):
             return plan_layout(args.root, args.workspace, run_id, args.expected_write_gib * GIB, args.reserve_gib * GIB)

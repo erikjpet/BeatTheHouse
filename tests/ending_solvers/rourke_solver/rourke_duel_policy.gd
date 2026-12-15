@@ -40,13 +40,14 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 	var blackjack := str(screen.get("screen", "")) == "GAME" and str(game.get("game_id", "")) == "blackjack"
 	var popup: Dictionary = public.get("event_popup", {})
 	var talk: Dictionary = public.get("talk", {})
+	var heat := int(public.get("status_hud", {}).get("heat_level", -1))
 	if bool(popup.get("visible", false)):
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
 			return _confirm_wager(clickable)
-		return _visible_choice(popup, popup.get("choices", []), grand or blackjack)
+		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat)
 	if bool(talk.get("visible", false)) and bool(talk.get("expanded", false)):
-		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack)
+		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat)
 	if not blackjack or not (grand or duel):
 		return ""
 	var actions: Array = clickable.get("game_surface_actions", [])
@@ -97,7 +98,7 @@ static func decide(observation: Dictionary, policy: String = "balanced") -> Stri
 	return _choose_hand(game, policy, hit, stand, double)
 
 
-static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool) -> String:
+static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
@@ -118,6 +119,10 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 						return "click_choice %s" % choice
 			return "click_choice keep_everything"
 	var warning := str(WARNING_CHOICES.get(event_id, ""))
+	if heat >= 80 and event_id == "floor_staff_heat_warning" and _enabled_choice(choices, "play_cool"):
+		warning = "play_cool"
+	if heat >= 80 and event_id == "eye_in_the_sky" and _enabled_choice(choices, "change_table"):
+		warning = "change_table"
 	if route_context and not warning.is_empty() and _enabled_choice(choices, warning):
 		return "click_choice %s" % warning
 	return ""

@@ -21,6 +21,10 @@ func _boot() -> void:
 		push_error("The Bar Camera Window should approach from the Alley when direct travel is blocked.")
 		quit(1)
 		return
+	if not _check_observed_camera_route():
+		push_error("A Camera Window detour should use a reachable stop with a known onward route.")
+		quit(1)
+		return
 	var reserve_failure := _check_camera_reserve()
 	if not reserve_failure.is_empty():
 		push_error(reserve_failure)
@@ -35,7 +39,36 @@ func _boot() -> void:
 		push_error(fare_failure)
 		quit(1)
 		return
+	if not _check_planning_reserve():
+		push_error("Fund the visible Planning Table fare and preserve cash for the live rounds.")
+		quit(1)
+		return
+	if not _check_return_with_funded_bankroll():
+		push_error("A funded Crew return should open the map without reopening a loan it would decline.")
+		quit(1)
+		return
 	quit(0)
+
+
+func _check_observed_camera_route() -> bool:
+	previous_world_node = "grand_casino"
+	reachable_from = {"motel": {"gas_station_casino": true}, "back_alley": {"gas_station_casino": true}}
+	var map := {"destination_menu_visible": true, "nodes": [
+		{"id": "motel", "listed": true}, {"id": "back_alley"},
+		{"id": "gas_station_casino", "delivery_target": true},
+		{"id": "bar", "listed": true, "listed_label": "Roadside Bar · Walk"},
+	]}
+	var view := {"screen": {"world_map_overlay_visible": true, "world_map": map}}
+	var action := _travel(view, "", true)
+	if action != "choose_destination motel" or not reachable_from["grand_casino"].has("bar") \
+			or reachable_from["grand_casino"].has("back_alley"):
+		return false
+	destination_rejections["gas_station_casino"] = "Not on the route list from here right now."
+	map["destination_menu_visible"] = false
+	map["selected_node_id"] = "motel"
+	map["nodes"][0]["travel_enabled"] = true
+	view["clickable"] = {"buttons": [{"text": "Travel", "id": "travel", "enabled": true, "fully_visible": true}]}
+	return _travel(view, "", true) == "click_button travel"
 
 
 func _check_camera_reserve() -> String:
@@ -100,3 +133,28 @@ func _check_marked_fare() -> String:
 	if not _camera_reserve_command(view, "grand_casino_cage").is_empty():
 		return "The solver must stop borrowing once the round trip is funded."
 	return ""
+
+
+func _check_planning_reserve() -> bool:
+	planning_fare = 115
+	var hud := {"bankroll_rendered": true, "bankroll": 110}
+	var view := {"status_hud": hud, "clickable": {"buttons": [
+		{"text": "Casino ATM: Borrow $50", "id": "borrow", "enabled": true, "fully_visible": true},
+	]}}
+	if _fund_planning_trip(view, "grand_casino_cage") != "click_button borrow" \
+			or not _fund_planning_trip(view, "grand_casino_cage").is_empty():
+		return false
+	hud["bankroll"] = 160
+	return _fund_planning_trip(view, "grand_casino_cage").is_empty()
+
+
+func _check_return_with_funded_bankroll() -> bool:
+	camera_return_cost = 125
+	var view := {
+		"status_hud": {"bankroll_rendered": true, "bankroll": 104},
+		"clickable": {"canvas_objects": [
+			{"semantic_id": "lender:motel_friend", "enabled": true, "rendered": true},
+			{"semantic_id": "travel:leave", "enabled": true, "rendered": true},
+		]},
+	}
+	return _earn_access(view, "motel") == "click_object travel:leave"

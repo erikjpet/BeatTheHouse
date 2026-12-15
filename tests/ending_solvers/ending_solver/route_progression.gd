@@ -57,6 +57,10 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 		var liquidity := _liquidity(view)
 		var minimum := int(game.get("stake_min", 0))
 		var desired := maxi(minimum, int(progress.get("net_remaining", minimum)))
+		if int(progress.get("consecutive_losses", 0)) >= 2 and int(progress.get("segment_net", 0)) < 0:
+			var own_funds := liquidity - int(progress.get("marker_balance", 0))
+			var recovery_limit := maxi(minimum, floori(float(own_funds) / 8.0))
+			desired = GoldBlackjack._wager_target(minimum, recovery_limit, liquidity, progress, "reserve_recovery")
 		var exposure_limit := maxi(minimum, floori(float(liquidity) / 3.0))
 		return _stage_wager(view, mini(desired, exposure_limit))
 	return fallback_command
