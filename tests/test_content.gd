@@ -319,6 +319,17 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 	if not response.get("ok", false) or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK \
 			or restored.bankroll != run.bankroll:
 		failures.append("Continuing a stranded save did not restore Rourke's call: %s" % response.get("messages", []))
+		return
+
+	# The separate duel stack has yet to be dealt. Floor wagering is unaffordable.
+	restored.bankroll = 18
+	restored.grand_casino_chips = 4
+	for choice in ["keep_everything", "face_rourke", "hold_steady"]:
+		var action := event.resolve(restored, restored.current_environment, choice)
+		var terminal := RunTerminalEvaluator.evaluate_terminal_and_apply(restored, library)
+		if not action.get("ok", false) or terminal.get("terminal", false):
+			failures.append("A thin bankroll blocked Rourke's funded showdown on %s." % choice)
+			return
 
 
 func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]) -> void:

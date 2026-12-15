@@ -61,6 +61,13 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 	if library == null or run_state.current_environment.is_empty():
 		return result
 
+	# Rourke's interrogation leads directly to a duel with its own starting chips.
+	if run_state.current_environment.get("archetype_id") == RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID \
+			and bool(run_state.narrative_flags.get("grand_casino_showdown_active", false)):
+		result["event_recovery_available"] = true
+		result["recovery_available"] = true
+		return result
+
 	result["wager_available"] = _has_valid_wager(run_state, library)
 	if not include_recovery_diagnostics and bool(result.get("wager_available", false)):
 		return result

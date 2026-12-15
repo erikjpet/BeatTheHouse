@@ -48,6 +48,7 @@ var destination_rejections: Dictionary = {}
 var pending_map_destination := ""
 var map_detour_goal := ""
 var map_detour_target := ""
+var map_zoom_exhausted := false
 var map_destination_retries := 0
 var obscured_delivery_object := ""
 var previous_world_node := ""
@@ -116,7 +117,8 @@ func send(command: String) -> Dictionary:
 		var position := bounds.position + bounds.size * Vector2(0.25, 0.75)
 		await _push_mouse_wheel(position, MOUSE_BUTTON_WHEEL_DOWN)
 		var after := float(_map_view().get("target_map_bounds", {}).get("width", 0.0))
-		return {"ok": after > before, "reason": "" if after > before else "world map did not zoom out"}
+		map_zoom_exhausted = after <= before
+		return {"ok": not map_zoom_exhausted, "reason": "world map did not zoom out" if map_zoom_exhausted else ""}
 	var input := await super.send(command)
 	if (command.begins_with("click_object delivery:") and not bool(input.get("ok", false))
 			and str(input.get("reason", "")).contains("not hittable")):
@@ -252,6 +254,7 @@ func _reset_route_search() -> void:
 	pending_map_destination = ""
 	map_detour_goal = ""
 	map_detour_target = ""
+	map_zoom_exhausted = false
 	opening.map_rejections.clear()
 	opening.destinations_checked = false
 	opening.map_overview_rejections = -1
@@ -650,7 +653,8 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 		if marked and not destination.is_empty():
 			return "wait 16"
 		# The map may frame nearby stops and clip the Grand's marker until zoomed out.
-		if stage == Stage.ACCESS and destination == "grand_casino" and not destination_rejections.has(destination):
+		if stage == Stage.ACCESS and destination == "grand_casino" and not map_zoom_exhausted \
+				and not destination_rejections.has(destination):
 			var canvas_view := _map_view()
 			if bool(canvas_view.get("selected_focus_zoom_animating", false)):
 				return "wait 16"
@@ -728,6 +732,11 @@ func _travel_detour(view: Dictionary, destination: String) -> String:
 					map_detour_target = approach
 					return _travel(view, approach)
 	var command := opening.decide(view)
+	if command.is_empty() and not bool(map.get("destination_menu_visible", false)):
+		# Refresh the reachable routes after exhausting the currently drawn markers.
+		var destinations := OpeningPolicy.button(view, ["Destinations ("], true)
+		if not destinations.is_empty():
+			return destinations
 	if (command.begins_with("choose_destination ") or command.begins_with("click_map ")) \
 			and command.get_slice(" ", 1) != destination:
 		map_detour_goal = destination
