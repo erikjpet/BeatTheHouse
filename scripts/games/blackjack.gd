@@ -1804,29 +1804,6 @@ func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
 	return false
 
 
-func blackjack_ritual_equivalent_command(input_kind: String, gesture_id: String, target_selection: String, target_id: String, target_index: int, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if not input_kind in ["keyboard", "controller", "reduced_motion"]:
-		return _message_command(ui_state.duplicate(true), "Unsupported ritual input; nothing changed.")
-	var state := surface_state(run_state, environment, ui_state)
-	var bindings: Dictionary = state.get("ritual_equivalent_bindings", {}) if typeof(state.get("ritual_equivalent_bindings", {})) == TYPE_DICTIONARY else {}
-	var binding: Dictionary = bindings.get(gesture_id, {}) if typeof(bindings.get(gesture_id, {})) == TYPE_DICTIONARY else {}
-	if binding.is_empty() or not (binding.get("target_selection", []) as Array).has(target_selection):
-		return _message_command(ui_state.duplicate(true), "That ritual target selection is unavailable; nothing changed.")
-	if str(binding.get("target_id", "")) != target_id:
-		return _message_command(ui_state.duplicate(true), "That ritual target belongs to another object; nothing changed.")
-	if target_index < 0:
-		return _message_command(ui_state.duplicate(true), "No ritual target is selected; nothing changed.")
-	var action_id := str(binding.get("action", ""))
-	if action_id.is_empty():
-		return _message_command(ui_state.duplicate(true), "That ritual input has no authoritative action; nothing changed.")
-	var command := _blackjack_surface_action_command(action_id, target_index, false, ui_state, run_state, environment)
-	command["ritual_input_kind"] = input_kind
-	command["ritual_target_selection"] = target_selection
-	command["ritual_target_id"] = target_id
-	command["ritual_reduced_motion"] = input_kind == "reduced_motion"
-	return command
-
-
 func surface_pointer_command(surface_action: String, index: int, pointer_phase: String, board_position: Vector2, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if not surface_action in BLACKJACK_GESTURE_ACTIONS or _is_rourke_duel(run_state, environment):
 		return {"handled": false}

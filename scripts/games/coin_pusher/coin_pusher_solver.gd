@@ -579,14 +579,6 @@ static func reset_native_backend_for_test() -> void:
 	_native_required_error_reported = false
 
 
-static func force_native_backend_missing_for_test() -> void:
-	_native_backend = null
-	_native_backend_checked = true
-	# The returned fail-closed payload remains testable without deliberately
-	# polluting a passing regression's stderr with the production one-shot error.
-	_native_required_error_reported = true
-
-
 static func _native_solver_backend() -> Object:
 	if _native_backend_checked:
 		return _native_backend

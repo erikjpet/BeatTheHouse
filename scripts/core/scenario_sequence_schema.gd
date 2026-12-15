@@ -89,10 +89,7 @@ const SUCCESSFUL_VALIDATION_MEMO_MAX_BYTES := 2 * 1024 * 1024
 
 static var _successful_validation_memo: Dictionary = {}
 static var _successful_validation_memo_order: Array[PackedByteArray] = []
-static var _successful_validation_memo_hits := 0
 static var _successful_validation_memo_bytes := 0
-static var _successful_validation_full_runs := 0
-static var _successful_validation_memo_evictions := 0
 const MAX_LOCAL_FIELDS := 32
 const MAX_FACT_SUBSCRIPTIONS := 32
 const MAX_AFTERMATHS := 8
@@ -128,9 +125,7 @@ static func validate_definition(definition: Dictionary, operation_registry: Vari
 		if memo_key.size() > PureValueMemo.MAX_INPUT_BYTES:
 			memo_key = PackedByteArray()
 		if not memo_key.is_empty() and _successful_validation_memo.get(memo_key) == memo_input:
-			_successful_validation_memo_hits += 1
 			return []
-		_successful_validation_full_runs += 1
 	var errors: Array = []
 	var scenario_id := str(definition.get("id", "")).strip_edges()
 	var authored := sequence(definition)
@@ -178,30 +173,9 @@ static func _remember_successful_validation(memo_key: PackedByteArray, input: Ar
 		var oldest: PackedByteArray = _successful_validation_memo_order.pop_front()
 		_successful_validation_memo_bytes -= oldest.size()
 		_successful_validation_memo.erase(oldest)
-		_successful_validation_memo_evictions += 1
 	_successful_validation_memo_bytes += memo_key.size()
 	_successful_validation_memo[memo_key] = detached
 	_successful_validation_memo_order.append(memo_key)
-
-
-static func _clear_successful_validation_memo_for_tests() -> void:
-	_successful_validation_memo.clear()
-	_successful_validation_memo_order.clear()
-	_successful_validation_memo_bytes = 0
-	_successful_validation_memo_hits = 0
-	_successful_validation_full_runs = 0
-	_successful_validation_memo_evictions = 0
-
-
-static func _successful_validation_memo_stats_for_tests() -> Dictionary:
-	return {
-		"entries": _successful_validation_memo.size(),
-		"order_entries": _successful_validation_memo_order.size(),
-		"hits": _successful_validation_memo_hits,
-		"full_runs": _successful_validation_full_runs,
-		"evictions": _successful_validation_memo_evictions,
-		"max_entries": SUCCESSFUL_VALIDATION_MEMO_MAX_ENTRIES,
-	}
 
 
 static func default_local_state(definition: Dictionary) -> Dictionary:

@@ -1646,11 +1646,6 @@ func _perf_telemetry_requested() -> bool:
 	return OS.has_feature("web") and str(JavaScriptBridge.eval("window.location.search", true)).find("bth_perf") != -1
 
 
-# Compile checks use this to verify the active scene is on the foundation path.
-func uses_foundation_runtime() -> bool:
-	return library != null and generator != null and save_service != null and platform_services != null
-
-
 # Starts a deterministic foundation run. Direct callers receive a finished room.
 func start_foundation_run(seed_text: String = DEFAULT_SEED, challenge_config: Dictionary = {}, include_meta_home_modifiers: bool = true) -> bool:
 	return _begin_foundation_run(seed_text, challenge_config, include_meta_home_modifiers, false)
@@ -1964,20 +1959,6 @@ func _daily_challenge_id_for_datetime(datetime: Dictionary) -> String:
 	if year <= 0:
 		return "daily-%02d-%02d" % [month, day]
 	return "%04d-%02d-%02d" % [year, month, day]
-
-
-# Selects which player-facing action category is expanded without changing simulation state.
-func select_action_category(category_id: String) -> bool:
-	if _guard_player_input_route():
-		return false
-	var category := _action_category(category_id)
-	if category.is_empty():
-		return false
-	selected_action_category = category_id
-	_set_current_screen(_screen_for_action_category(category_id))
-	_focus_first_interactable_for_category(category_id)
-	_refresh_after_environment_selection()
-	return true
 
 
 # Enters the first generated game option.
@@ -15934,18 +15915,6 @@ func _checkout_victory_keepsake(kind: String, id: String) -> void:
 	run_report_model_key = ""
 
 
-func _screen_for_action_category(category_id: String) -> String:
-	match category_id:
-		ACTION_CATEGORY_EVENTS:
-			return SCREEN_EVENT
-		ACTION_CATEGORY_ITEMS:
-			return SCREEN_ITEMS
-		ACTION_CATEGORY_TRAVEL:
-			return SCREEN_TRAVEL
-		_:
-			return SCREEN_GAME if current_game != null else SCREEN_ENVIRONMENT
-
-
 func _rebuild_actions(focused_object_override: Dictionary = {}) -> void:
 	_clear(actions_list)
 	_render_focused_context_panel(focused_object_override)
@@ -16495,89 +16464,6 @@ func _context_border_color(object_type: String, enabled: bool) -> Color:
 
 func _context_type_label(object_type: String) -> String:
 	return EnvironmentInteractionViewModelScript.context_type_label(object_type)
-
-
-func _action_category_view_list() -> Array:
-	var environment := run_state.current_environment
-	var game_count := JsonCoerceScript._raw_string_array(environment.get("game_ids", [])).size()
-	var event_count := _eligible_event_option_view_list().size()
-	var item_count := _item_offer_view_list().size()
-	var inventory_count := _inventory_item_view_list().size()
-	var shopkeeper_count := 1 if _shopkeeper_available() else 0
-	var game_hook_count := _game_hook_interactable_objects().size()
-	var service_count := _service_hook_view_list().size()
-	var lender_count := _lender_hook_view_list().size()
-	var travel_count := _travel_choice_view_list().size()
-	if run_state != null and bool(run_state.sweep_wait_action_status().get("visible", false)):
-		travel_count += 1
-	return [
-		{
-			"id": ACTION_CATEGORY_GAMES,
-			"title": "Games",
-			"description": "Click a machine to inspect it. Double-click to enter.",
-			"count": game_count,
-			"enabled": game_count > 0 or current_game != null,
-			"empty_text": "No games are open here. Try an event, item, or travel option.",
-		},
-		{
-			"id": ACTION_CATEGORY_EVENTS,
-			"title": "Events",
-			"description": "Respond to anything currently happening in this place.",
-			"count": event_count,
-			"enabled": event_count > 0,
-			"empty_text": "Nothing unusual is happening here right now.",
-		},
-		{
-			"id": ACTION_CATEGORY_ITEMS,
-			"title": "Items",
-			"description": "Inspect gear, talk to merchants, buy useful items, or review nearby help.",
-			"count": item_count + inventory_count + shopkeeper_count + game_hook_count + service_count + lender_count,
-			"enabled": item_count + inventory_count + shopkeeper_count + game_hook_count + service_count + lender_count > 0,
-			"empty_text": "Nothing useful is being offered here and your pockets are empty.",
-		},
-		{
-			"id": ACTION_CATEGORY_TRAVEL,
-			"title": "Travel",
-			"description": "Choose where to go next when a route is available.",
-			"count": travel_count,
-			"enabled": travel_count > 0,
-			"empty_text": "No open route leaves from here yet. Check the map, wait out the clock, or use a room exit.",
-		},
-	]
-
-
-func _action_category(category_id: String) -> Dictionary:
-	for category in _action_category_view_list():
-		if typeof(category) == TYPE_DICTIONARY and str((category as Dictionary).get("id", "")) == category_id:
-			return (category as Dictionary).duplicate(true)
-	return {}
-
-
-func _focus_first_interactable_for_category(category_id: String) -> void:
-	if current_game != null and category_id == ACTION_CATEGORY_GAMES:
-		return
-	var wanted_type := ""
-	match category_id:
-		ACTION_CATEGORY_GAMES:
-			wanted_type = CONTEXT_MODE_GAME
-		ACTION_CATEGORY_EVENTS:
-			wanted_type = CONTEXT_MODE_EVENT
-		ACTION_CATEGORY_TRAVEL:
-			wanted_type = CONTEXT_MODE_TRAVEL
-		ACTION_CATEGORY_ITEMS:
-			for item_type in [CONTEXT_MODE_ITEM, CONTEXT_MODE_SHOPKEEPER, CONTEXT_MODE_GAME_HOOK, CONTEXT_MODE_DIALOGUE, CONTEXT_MODE_SERVICE, CONTEXT_MODE_LENDER]:
-				for object_data in _interactable_object_view_list():
-					if typeof(object_data) == TYPE_DICTIONARY and str((object_data as Dictionary).get("object_type", "")) == item_type:
-						focus_interactable_object(str((object_data as Dictionary).get("object_id", "")))
-						return
-	if wanted_type.is_empty():
-		clear_interaction_focus()
-		return
-	for object_data in _interactable_object_view_list():
-		if typeof(object_data) == TYPE_DICTIONARY and str((object_data as Dictionary).get("object_type", "")) == wanted_type:
-			focus_interactable_object(str((object_data as Dictionary).get("object_id", "")))
-			return
-	clear_interaction_focus()
 
 
 func _resolve_game_action(action_id: String, skip_stake_validation: bool = false, preserve_surface_ui_state: bool = false, wager_confirmed: bool = false, resolved_surface_ui_state: Dictionary = {}, input_route_guarded: bool = false, stake_override: int = 0, authority_delivery: Dictionary = {}, authority_prepared: Dictionary = {}) -> void:
@@ -18002,15 +17888,6 @@ func current_run_report_snapshot() -> Dictionary:
 		return {}
 	_render_run_report()
 	return run_report_model
-
-
-func current_action_category_snapshot() -> Dictionary:
-	if run_state == null:
-		return {}
-	return {
-		"selected_id": selected_action_category,
-		"categories": _action_category_view_list(),
-	}
 
 
 func current_screen_snapshot() -> Dictionary:
@@ -20427,11 +20304,6 @@ func _sync_coach_environment_anchor_geometry() -> void:
 	coach_overlay.update_active_anchor_rect(anchor_kind, anchor_id, rendered_rect)
 	_sync_coach_focus_visibility()
 	_sync_talk_dock_coach_avoid_rect()
-
-
-func select_environment_view_object(index: int = 0) -> void:
-	if environment_canvas != null:
-		environment_canvas.select_object_at(index)
 
 
 func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
@@ -23448,11 +23320,6 @@ func _add_meta_action_card(title: String, text: String, impact: String, callback
 
 func _add_meta_close_card() -> void:
 	_add_meta_action_card("Back", "Return to the room.", "No change.", Callable(self, "_hide_event_choice_popup"), "Back", false)
-
-
-func _meta_sale_rows() -> Array:
-	_ensure_meta_session_controller()
-	return meta_session_controller.sale_rows()
 
 
 func close_inventory_page() -> void:

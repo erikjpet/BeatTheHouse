@@ -937,11 +937,7 @@ func _auto_select_active_item_after_gain(item_id: String) -> void:
 
 # Returns the sale price for an item definition.
 func item_sale_price(item_definition: Dictionary) -> int:
-	if item_definition.has("sale_price"):
-		return maxi(0, int(item_definition.get("sale_price", 0)))
-	var price_min := int(item_definition.get("price_min", 0))
-	var price_max := int(item_definition.get("price_max", price_min))
-	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
+	return ContentLibrary.item_sale_price(item_definition)
 
 
 # Explains the authoritative sale quote without changing its arithmetic.

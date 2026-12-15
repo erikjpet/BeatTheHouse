@@ -242,7 +242,6 @@ const GRAND_CASINO_MEMORY_DEFAULT_LINES := {
 	"high_heat": "The staff remember how hot your last visit became.",
 	"returning": "A floor attendant recognizes you before you reach the felt.",
 }
-const GRAND_CASINO_SHOWDOWN_DEFAULT_SUCCESS_MESSAGE := "Rourke cannot prove enough to keep you. The elevator closes; the house keeps your face."
 const GRAND_CASINO_HIGH_ROLLER_DEFAULT_SUCCESS_MESSAGE := "Linda issues the Gold Players Card and lets you leave with your winnings."
 const GRAND_CASINO_ACT_TWO_SEAM_MESSAGE := "The Gold card opens doors beyond this city."
 const ROURKE_MOVE_EVALUATION_ACTIONS := 3

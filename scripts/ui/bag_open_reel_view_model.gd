@@ -63,21 +63,6 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		"product_summary": str(bag.get("contents", "")),
 		"rarity_colors": _rarity_color_map(),
 	}
-static func landing_card(model: Dictionary) -> Dictionary:
-	var sequence := JsonCoerceScript._dictionary_array(model.get("sequence", []))
-	var index := int(model.get("landing_index", LANDING_INDEX))
-	if index >= 0 and index < sequence.size():
-		return JsonCoerceScript._copy_dict(sequence[index])
-	return {}
-
-
-static func showcase_itemdef_ids(model: Dictionary) -> Array:
-	var result: Array = []
-	for card_value in JsonCoerceScript._dictionary_array(model.get("contents", [])):
-		result.append(int((card_value as Dictionary).get("itemdef_id", -1)))
-	return result
-
-
 static func _reel_sequence(possible_definitions: Array, winning_card: Dictionary, item: Dictionary, bag: Dictionary, seed_key: String) -> Array:
 	var options := JsonCoerceScript._dictionary_array(possible_definitions)
 	if options.is_empty():

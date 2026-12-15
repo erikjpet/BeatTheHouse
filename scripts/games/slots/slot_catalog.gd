@@ -56,21 +56,6 @@ func skin_for_machine(machine: Dictionary, definition: Dictionary) -> Dictionary
 	}
 
 
-func all_skins(definition: Dictionary) -> Array:
-	var result: Array = []
-	for family_value in JsonCoerceScript._dictionary_array(definition.get("slot_types", [])):
-		var family: Dictionary = family_value
-		for format_value in JsonCoerceScript._dictionary_array(definition.get("slot_formats", [])):
-			var format: Dictionary = format_value
-			var ids := {
-				"type_id": str(family.get("id", "pinball")),
-				"format_id": str(format.get("id", "classic_3_reel")),
-				"cabinet_variant_id": "neon_magenta",
-			}
-			result.append(skin_for_machine(ids, definition))
-	return result
-
-
 func symbol_metadata(definition: Dictionary, family_id: String, symbol_id: String) -> Dictionary:
 	var config_key := "slot_%s_config" % family_id
 	var config: Dictionary = JsonCoerceScript._copy_dict(definition.get(config_key, {}))

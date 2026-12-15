@@ -620,7 +620,7 @@ static func _archetype_for_layer(archetype: Dictionary, layer_id: String) -> Dic
 	var overlay := JsonCoerceScript._copy_dict(layers.get(layer_id, {}))
 	for key_value in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]:
 		result.erase(key_value)
-	result = _deep_merge(result, overlay)
+	result = JsonCoerceScript.merge_dicts(result, overlay)
 	result["current_layer_id"] = layer_id
 	return result
 
@@ -1066,7 +1066,7 @@ static func _build_offers(archetype: Dictionary, rng: RngStream, library: Conten
 		if not is_equal_approx(price_multiplier, 1.0):
 			price = maxi(1, int(floor(float(price) * price_multiplier)))
 		if sale_price_multiplier > 0.0:
-			var sale_price := _item_sale_price(item)
+			var sale_price := ContentLibrary.item_sale_price(item)
 			price = maxi(1, int(ceil(float(sale_price) * sale_price_multiplier)))
 		offers.append({
 			"id": item_id,
@@ -1076,14 +1076,6 @@ static func _build_offers(archetype: Dictionary, rng: RngStream, library: Conten
 			"price_max": max_price,
 		})
 	return offers
-
-
-static func _item_sale_price(item: Dictionary) -> int:
-	if item.has("sale_price"):
-		return maxi(0, int(item.get("sale_price", 0)))
-	var price_min := int(item.get("price_min", 0))
-	var price_max := int(item.get("price_max", price_min))
-	return maxi(0, int(round(float(price_min + price_max) * 0.25)))
 
 
 static func _pick_room_games(archetype: Dictionary, library: ContentLibrary, challenge: Dictionary, rng: RngStream) -> Array:
@@ -1707,21 +1699,6 @@ static func _object_fixture_declared(environment_data: Dictionary, object_id: St
 		if fixture_id == object_id:
 			return true
 	return false
-
-
-static func _deep_merge(base: Dictionary, overlay: Dictionary) -> Dictionary:
-	var result := base.duplicate(true)
-	for key_value in overlay.keys():
-		var value: Variant = overlay.get(key_value)
-		if typeof(value) == TYPE_DICTIONARY and typeof(result.get(key_value)) == TYPE_DICTIONARY:
-			result[key_value] = _deep_merge(result.get(key_value, {}) as Dictionary, value as Dictionary)
-		elif typeof(value) == TYPE_DICTIONARY:
-			result[key_value] = (value as Dictionary).duplicate(true)
-		elif typeof(value) == TYPE_ARRAY:
-			result[key_value] = (value as Array).duplicate(true)
-		else:
-			result[key_value] = value
-	return result
 
 
 # Safely duplicates array content.

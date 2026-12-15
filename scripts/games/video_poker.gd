@@ -566,22 +566,6 @@ func _video_poker_surface_action_bindings(phase: String) -> Dictionary:
 	return bindings
 
 
-func video_poker_ritual_input_command(input_kind: String, semantic_action: String, target_index: int, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if not input_kind in ["pointer", "keyboard", "controller", "reduced_motion"]:
-		return {"handled": false, "error_code": "invalid_parameters"}
-	if semantic_action == "video_poker_hold" and (target_index < 0 or target_index >= HAND_SIZE):
-		return {"handled": false, "error_code": "unavailable_target"}
-	if not semantic_action in ["video_poker_hold", "video_poker_deal", "video_poker_draw"]:
-		return {"handled": false, "error_code": "action_not_permitted"}
-	var routed_ui := ui_state.duplicate(true)
-	if input_kind == "reduced_motion":
-		routed_ui["reduce_motion"] = true
-	var command := surface_action_command(semantic_action, target_index, false, routed_ui, run_state, environment)
-	command["ritual_input_kind"] = input_kind
-	command["ritual_target_index"] = target_index
-	return command
-
-
 # The bet is the module-owned ladder wager (2/5/10/15/20 credits), not a host stake.
 func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, _environment: Dictionary, ui_state: Dictionary = {}) -> int:
 	if action_id == "double_up":
@@ -2936,10 +2920,6 @@ func _hold_expected_pay_generic(hand: Array, deck: Array, holds: Array, variant:
 			total += _strategy_hand_pay_with_context(completed, variant, pay_context)
 			samples += 1
 	return total / float(maxi(1, samples))
-
-
-func _strategy_hand_pay(hand: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool) -> int:
-	return _strategy_hand_pay_with_context(hand, variant, _strategy_pay_context(variant, state, coin_count, coin_value, is_max_bet))
 
 
 func _strategy_pay_context(variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool) -> Dictionary:

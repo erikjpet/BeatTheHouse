@@ -37,10 +37,6 @@ func pose_snapshot() -> Dictionary:
 	return {"pose": _pose, "clock": _clock, "locomotion": _locomotion.duplicate(true)}
 
 
-func foot_position() -> Vector2:
-	return Vector2(size.x * 0.5, size.y)
-
-
 func _draw() -> void:
 	draw_avatar(self, _appearance, size, _pose, _clock, _locomotion)
 
