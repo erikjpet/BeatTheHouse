@@ -1348,10 +1348,6 @@ func _notification(what: int) -> void:
 
 
 func _flush_pending_autosave_for_lifecycle() -> bool:
-	if _player_map_travel_thread != null or _player_map_travel_staged:
-		# The clock and destination are still owned by the detached trip.
-		# Its completion queues the authoritative save.
-		return true
 	if _lifecycle_save_flush_active or save_service == null or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0:
 		return false
 	# A manual Save that reached browser storage owns its own physical sync.

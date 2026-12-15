@@ -1115,6 +1115,8 @@ func _travel(app) -> String:
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
 	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
 		return "The route does not meet the entrance of each seeded tenant."
+	# Keep the queued write pending until the simulated lifecycle flush.
+	app._queue_pending_autosave("Autosaved.", 0, 60000, 60000)
 	app.world_map_confirm_button.pressed.emit()
 	if app._pending_player_map_travel.is_empty() or run.bankroll != cash_before \
 			or run.environment_travel_count() != count_before:
@@ -1125,8 +1127,13 @@ func _travel(app) -> String:
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
 		if app._player_map_travel_staged:
-			if not staged_departure and (app.return_to_main_menu() or app.leave_without_saving_confirmation.visible):
-				return "Leaving during browser travel bypassed the active trip or showed a save failure."
+			if not staged_departure:
+				var completed_generation: int = app.autosave_completed_generation
+				if not app.pending_autosave or not app._flush_pending_autosave_for_lifecycle() \
+						or app.pending_autosave or app.autosave_completed_generation <= completed_generation:
+					return "Backgrounding during browser travel did not save the departing run."
+				if app.return_to_main_menu() or app.leave_without_saving_confirmation.visible:
+					return "Leaving during browser travel bypassed the active trip or showed a save failure."
 			staged_departure = true
 			if run.game_clock_minutes != clock_before or run.bankroll != cash_before or not run.travel_journey_receipt.is_empty():
 				return "Browser room preparation changed the departing run."
