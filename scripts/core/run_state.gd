@@ -2620,10 +2620,14 @@ func _ensure_event_cadence() -> void:
 
 
 func _reset_event_cadence_state() -> void:
+	event_cadence = _new_event_cadence_state()
+
+
+func _new_event_cadence_state() -> Dictionary:
 	var base_rng := RngStream.new()
 	base_rng.configure(seed_value, seed_value)
 	var cadence_rng := base_rng.fork("event_cadence")
-	event_cadence = {
+	return {
 		"rng_seed": cadence_rng.seed_value,
 		"rng_state": cadence_rng.state_value,
 		"action_index": 0,
@@ -17014,27 +17018,6 @@ func restore_trusted_scenario_semantics(trusted_environment: Dictionary) -> bool
 	return _scenario_semantic_ready()
 
 
-static func _world_map_for_save_snapshot(map_data: Dictionary) -> Dictionary:
-	if map_data.is_empty():
-		return {}
-	var snapshot := map_data.duplicate(false)
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return snapshot
-	var nodes: Array = []
-	for node_value in nodes_value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			nodes.append(node_value)
-			continue
-		var node := (node_value as Dictionary).duplicate(false)
-		var environment_value: Variant = node.get("environment", {})
-		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			node["environment"] = _environment_for_persistent_storage(environment_value as Dictionary, false)
-		nodes.append(node)
-	snapshot["nodes"] = nodes
-	return snapshot
-
-
 func _matching_inactive_storage_projection(key: String, environment: Dictionary) -> RefCounted:
 	var cached: RefCounted = _inactive_storage_projections.get(key)
 	return cached if cached != null and cached.matches(environment) else null
@@ -18283,24 +18266,7 @@ static func _normalize_closing_time_state(data: Dictionary) -> Dictionary:
 # Normalizes saved cadence state after load or older saves.
 func _normalize_event_cadence(data: Dictionary) -> Dictionary:
 	if data.is_empty():
-		var base_rng := RngStream.new()
-		base_rng.configure(seed_value, seed_value)
-		var cadence_rng := base_rng.fork("event_cadence")
-		return {
-			"rng_seed": cadence_rng.seed_value,
-			"rng_state": cadence_rng.state_value,
-			"action_index": 0,
-			"last_world_event_action": -9999,
-			"last_modal_closed_action": -9999,
-			"visit_key": "",
-			"visit_should_fire": false,
-			"visit_min_action": 0,
-			"visit_event_count": 0,
-			"visit_event_ids": [],
-			"seen_event_counts": {},
-			"visit_count": 0,
-			"quiet_visit_count": 0,
-		}
+		return _new_event_cadence_state()
 	var normalized := data.duplicate(true)
 	normalized["rng_seed"] = maxi(1, int(normalized.get("rng_seed", seed_value)))
 	normalized["rng_state"] = maxi(1, int(normalized.get("rng_state", normalized.get("rng_seed", seed_value))))

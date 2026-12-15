@@ -517,18 +517,6 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 	return true
 
 
-func _clear_machine_stock(machine: Dictionary) -> int:
-	var stock := _dictionary_array(machine.get("stock", []))
-	var cleared := 0
-	for index in range(stock.size()):
-		var slot: Dictionary = stock[index]
-		cleared += maxi(0, int(slot.get("remaining", 0)))
-		slot["remaining"] = 0
-		stock[index] = slot
-	machine["stock"] = stock
-	return cleared
-
-
 func _stock_total(machine: Dictionary, loose_only := false) -> int:
 	return _stock_total_from_rows(_dictionary_array(machine.get("stock", [])), loose_only)
 

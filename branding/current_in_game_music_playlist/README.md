@@ -10,8 +10,7 @@ This folder contains a listening export of every current in-game music source:
 Open `playlist.m3u8` in a playlist-capable audio player to hear all 20 tracks in
 order. The numbered WAV files can also be played individually.
 
-Extended 2:30 versions of every track are available in `extended_2m30s/`. Open
-`extended_2m30s/extended_playlist.m3u8` to play the extended set in order.
+The [archived 2:30 listening mixes](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/branding/current_in_game_music_playlist/extended_2m30s) repeat these same masters and include the extended playlist.
 
 ## Export format
 

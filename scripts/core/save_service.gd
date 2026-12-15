@@ -521,12 +521,6 @@ func backup_save_path(slot_id: String = "autosave") -> String:
 	return "%s.bak" % run_save_path(slot_id)
 
 
-# Builds a versioned foundation run payload.
-func _save_payload(run_state: RunState, slot_id: String) -> Dictionary:
-	var result := _save_payload_result(run_state.to_save_snapshot(), slot_id)
-	return result.get("payload", {}) if bool(result.get("ok", false)) else {}
-
-
 static func _save_payload_result(runtime_snapshot: Dictionary, slot_id: String) -> Dictionary:
 	var packed_result := RunSaveCodecScript.pack_for_storage(RunSaveCodecScript.encode(runtime_snapshot))
 	return _payload_from_storage_pack(packed_result, maxi(1, int(runtime_snapshot.get("act", 1))), slot_id)

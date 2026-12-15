@@ -10,7 +10,12 @@ BACKDROPS = (
     "jazz_club", "kitty_cat_lounge", "motel", "motel_room", "pawn_shop",
     "small_underground_casino",
 )
-SKIP_ROOTS = {"builds", ".godot", ".tmp", ".tools", ".git"}
+# The exporter reads its tools and native build inputs from the source checkout.
+# The temporary Godot project needs only resources used by the player build.
+SKIP_ROOTS = {
+    ".codex", ".git", ".github", ".godot", ".tmp", ".tools", "branding", "builds",
+    "docs", "native", "release", "reports", "review_artifacts", "tests", "tools",
+}
 
 
 def stage(source: Path, destination: Path) -> None:
@@ -22,8 +27,10 @@ def stage(source: Path, destination: Path) -> None:
     ]).decode("utf-8").split("\0")
     for name in sorted(set(rows).difference({""})):
         relative = Path(name)
-        if relative.parts[0] in SKIP_ROOTS or relative.parts[:2] == ("addons", "coin_pusher_native"):
-            continue  # Copy the built extension separately, including ignored binaries.
+        if relative.parts[0] in SKIP_ROOTS or relative.parts[:2] in {
+            ("scripts", "tests"), ("addons", "coin_pusher_native"),
+        }:
+            continue
         origin = source / relative
         if origin.is_file():
             if origin.is_symlink() or not origin.resolve().is_relative_to(source):

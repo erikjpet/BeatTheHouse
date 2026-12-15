@@ -2,7 +2,7 @@
 
 This is the reference for the playable game roster and the scripts under `scripts/games/`.
 
-The production catalog contains exactly 11 games, all marked
+The production catalog contains 12 games, all marked
 `full_simulation` in `data/games/games.json`. Every game extends the shared
 `GameModule` host contract, owns deterministic state, and exposes a real game
 surface rather than a result-only placeholder. No gameplay outcome depends on
@@ -23,6 +23,7 @@ animations continue on their scheduled presentation ticks.
 | `roulette` | Roulette | `scripts/games/roulette.gd` | Deterministic wheel/ball resolution, inside and outside chip placement, recent history, payout choreography, wheel-bias reading, and timed past posting. |
 | `crew_draw_poker` | Back-Room Hold'em | `scripts/games/crew_draw_poker.gd` | Six-handed no-limit Texas Hold'em with blinds, four betting streets, shared community cards, side-pot conservation, dealer/card/chip choreography, five poker nights, and seven persistent Crew opponents. Opponents act automatically at readable, irregular intervals. Confidence, worry, scared, neutral, and pushy tells reflect both hand pressure and personality but can be masked or false; the player can also project a tell. Folded player cards leave only through the dealer/muck animation and are then hidden. |
 | `video_poker` | Video Poker | `scripts/games/video_poker.gd` | Three authored cabinets: 9/6 Jacks or Better (one hand), Double Deuces/Deuces Wild (two hands), and Triple Double Bonus/Double Double Bonus (three hands). Supports 1-5 coins, cabinet denominations/paytables, hold/draw, max-coin royal treatment, bounded double-up, recommendations, and the mark-holds/holdout action. |
+| `claw_machine` | Claw Machine | `scripts/games/claw_machine.gd` | Last Stop Claw, Lucky Orbit, and The Count Room use seeded prize stock, manual aiming and drops, physical prize carry, and persistent cabinet state. Rock and hold interactions can draw the cashier’s attention. |
 | `coin_pusher` | Quarter Falls | `scripts/games/coin_pusher.gd` | Three deterministic cabinets-Quarter Falls, Jackpot Ridge, and The Vault Drop-with live shelves/trays, carriage and nozzle controls, cups, heavy prizes, cabinet-specific goals/actions, persisted bodies and rewards, advantage nudges, alarms/Heat, conservation checks, and native/Web solver parity. |
 
 `crew_draw_poker` is an internal compatibility ID, not the current ruleset name.
@@ -47,13 +48,14 @@ buttons expand them into the detailed actions described above.
 | Roulette | `spin_roulette` | `read_wheel_bias`, `past_post` |
 | Back-Room Hold'em | `deal` | No catalog cheat; reading opponents and projecting tells happen on the surface |
 | Video Poker | `draw` | `mark_holds` |
+| Claw Machine | `claw_play`, `claw_drop`, `claw_carry`, `claw_settle`, `claw_forfeit` | `claw_rock`, `claw_hold` |
 | Coin Pusher | `drop_quarter` | `nudge_machine` (tap, shove, or slam toward left, right, or front) |
 
 ## Complete game-script inventory
 
-This inventory accounts for all 47 GDScript files under `scripts/games/`: 11
-production modules and 36 supporting simulation, presentation, and verification
-files.
+The roster above lists the 12 catalog modules. The tables below cover the 56
+supporting GDScript files under `scripts/games/`. The Coin Pusher section also
+links to its separate export verification scene.
 
 ### Shared presentation and Scratch Ticket support
 
@@ -67,12 +69,28 @@ files.
 | `scripts/games/scratch_ticket_mask.gd` | Scratch-mask mutation, interpolation, completion, and data coercion. |
 | `scripts/games/scratch_ticket_region_model.gd` | Authored ticket-region normalization and geometry. |
 | `scripts/games/scratch_ticket_machine_renderer.gd` | Detailed lottery/trading-card-style cabinet, lift shelf, stock glass, console, tray, waste basket, lights, and 1.5-second dispense animation. |
+| `scripts/games/scratch_ticket_mask_schema.gd` | Persisted scratch-mask format and normalization. |
+| `scripts/games/scratch_ticket_room_game.gd` | Room-only scratch cabinet state and readouts without the interactive game. |
+| `scripts/games/scratch_vending_layout.gd` | Shared slot addresses and layout for the cabinet and its touchscreen. |
+| `scripts/games/scratch_mat_renderer.gd` | Scratch mat, ticket sleeves, slips, pockets, and discard presentation. |
+
+### Pull Tab and Video Poker cabinet support
+
+| Path | Responsibility |
+| --- | --- |
+| `scripts/games/pull_tab_machine_spec.gd` | Cabinet timings, action IDs, and stock dimensions shared with presentation. |
+| `scripts/games/pull_tab_renderer.gd` | Pull Tab cabinet, controls, and ticket presentation. |
+| `scripts/games/pull_tab_room_game.gd` | Room-only Pull Tab cabinet state and readouts. |
+| `scripts/games/video_poker_room_source.gd` | Room-only Video Poker cabinet state and readouts without loading playable poker. |
 | `scripts/games/video_poker_renderer.gd` | Three-cabinet video-poker glass, paytable, cards, holds, controls, ritual state, and result presentation. |
 
 ### Slot support
 
 | Path | Responsibility |
 | --- | --- |
+| `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
+| `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
+| `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |
 | `scripts/games/slots/slot_definition_cache.gd` | Immutable content-derived definitions shared by matching cabinets. |
 | `scripts/games/slots/slot_machine_generator.gd` | Deterministic cabinet generation from run and environment RNG. |
@@ -96,6 +114,21 @@ files.
 | --- | --- |
 | `scripts/games/craps/craps_rules.gd` | Table rules, wager validation, roll resolution, odds, payoffs, and refund behavior. |
 | `scripts/games/craps/craps_surface_view_model.gd` | Player-safe table and wager presentation model. |
+| `scripts/games/craps/craps_felt_layout.gd` | Table wager placement and drag/drop geometry. |
+| `scripts/games/craps/craps_practice_table.gd` | First-play casino table presentation. |
+| `scripts/games/craps/craps_shooter_motion.gd` | Animated paired dice throws using the host’s settled faces. |
+| `scripts/games/craps/craps_table_guide.gd` | Contextual wager explanations for the current phase and settlement. |
+
+### Claw Machine support
+
+| Path | Responsibility |
+| --- | --- |
+| `scripts/games/claw_variants.gd` | Cabinet variants, seeded prize placement, rotating stock, and variant layouts. |
+| `scripts/games/claw_prizes.gd` | Stable saved prize IDs and inventory artwork preparation. |
+| `scripts/games/claw_motion.gd` | Suspended claw and prize movement. |
+| `scripts/games/claw_cabinet_geometry.gd` | Cabinet projection and depth geometry. |
+| `scripts/games/claw_cabinet_skin.gd` | Materials, lighting, trim, and physical control appearance. |
+| `scripts/games/claw_machine_art.gd` | Cabinet, playfield, and control drawing and hit regions. |
 
 ### Coin Pusher support
 
@@ -109,13 +142,27 @@ files.
 | `scripts/games/coin_pusher/coin_pusher_hardware_cache_canvas.gd` | Retained hardware/apparatus layer. |
 | `scripts/games/coin_pusher/jackpot_ridge.gd` | Jackpot Ridge goals, apparatus, and variation behavior. |
 | `scripts/games/coin_pusher/vault_drop.gd` | The Vault Drop goals, door/vault actions, and variation behavior. |
-| `scripts/games/coin_pusher/coin_pusher_export_parity_runner.gd` | Native/Web parity-runner entry point; it is verification support, not a playable module. |
+| `tests/coin_pusher/coin_pusher_export_parity_runner.tscn` | Standalone Native/Web solver parity replay. |
+
+Run the parity scene directly from a development project:
+
+```powershell
+godot --headless --path . res://tests/coin_pusher/coin_pusher_export_parity_runner.tscn
+```
+
+To test an exported runtime, use a disposable project under the guarded QA workflow.
+Set `run/main_scene` to the parity scene and duplicate the Windows or Web preset.
+In the diagnostic preset, remove the `tests/*` and `tests/**` export exclusions
+and add `tests/coin_pusher/coin_pusher_export_parity_input.json` to the include filter.
+Export that preset directly with Godot. The release packager enforces the test
+exclusion. Compare the `COIN_PUSHER_EXPORT_PARITY_RESULT=` console records across
+targets. The Web page also exposes the result as `window.BTHCoinPusherParity`.
 
 ## Game data inventory
 
 | Path | Responsibility |
 | --- | --- |
-| `data/games/games.json` | Eleven production definitions, module paths, catalog actions, game tuning, and machine variations. |
+| `data/games/games.json` | Twelve production definitions, module paths, catalog actions, game tuning, and machine variations. |
 | `data/games/scratch_tickets.json` | The seven ticket identities, mechanics, weighted prizes, art tuning, and RTP bands. |
 | `data/games/scratch_ticket_regions.json` | Ticket scratch/print region geometry. |
 | `data/games/bar_dice_game_ritual_v1.json` | Bar Dice phase and surface ritual contract. |
@@ -123,13 +170,10 @@ files.
 | `data/games/showdown_duel_ritual_v1.json` | Rourke walk, pat-down, interrogation, and duel sequence. |
 | `data/games/rituals/craps06_3_environment_bindings.json` | Casino/street/interruption Craps environment bindings. |
 | `data/games/rituals/craps06_3_sequences.json` | Craps table and dice ritual sequences. |
-| `data/games/rituals/crew06_10_poker_nights.json` | Five Crew poker-night contexts and their table framing. |
+| `data/games/scratch_print_catalog.json` | Collectible scratch print definitions and set membership. |
 
 ## Release boundary
 
-The 0.6 feature set above is complete in source. The remaining release-authoring
-task is the manual 75-context environment slot-placement pass, its exported
-schema-3 report, promotion of the approved coordinates, and focused
-post-promotion validation. That placement task can move where game objects
-appear in rooms; it does not change this game roster or the mechanics documented
-here. Final packaging and publication remain explicit owner actions.
+See [TODO.md](../../TODO.md) for placement and release work. Room placement
+governs where the catalog games appear. Final packaging and publication remain
+explicit owner actions.

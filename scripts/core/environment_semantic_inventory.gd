@@ -1745,20 +1745,6 @@ static func _same_normalized_rect(left_value: Variant, right_value: Variant) -> 
 	return true
 
 
-static func _semantic_actor(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY: return {}
-	var source := value as Dictionary
-	var actor_id := str(source.get("id", ""))
-	var stable_id := str(source.get("stable_object_id", "actor:%s" % actor_id))
-	var owner := str(source.get("owner_namespace", "base"))
-	var anchor_id := str(source.get("anchor_id", ""))
-	var zone_id := str(source.get("zone_id", ""))
-	if actor_id != actor_id.strip_edges() or actor_id.is_empty() or anchor_id != anchor_id.strip_edges() or zone_id != zone_id.strip_edges() or (anchor_id.is_empty() and zone_id.is_empty()): return {}
-	var identity := OperationRegistryScript.identity(owner, stable_id)
-	if not OperationRegistryScript.validate_owned_identity(identity).is_empty(): return {}
-	return {"identity": identity, "anchor_id": anchor_id, "zone_id": zone_id, "source_record_id": actor_id}
-
-
 static func _rect(value: Variant) -> Dictionary:
 	if typeof(value) == TYPE_RECT2:
 		var rect := value as Rect2

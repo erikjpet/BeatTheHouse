@@ -273,9 +273,9 @@ and guarantees before opening. Punchline trades use run cash.
 - [x] **The home Ticket Shelf.** Choose copies on victory, frame six and pack individual tickets into normal carry slots. A bust returns surviving borrowed copies. The starter shelf holds 12 tickets and grows with housing storage.
 - [x] **Sealed rewards.** Victory rewards and Sal’s stock share the Bag Shelf. Foil packs tear, bundle bands peel away, and booster lids lift. The contents stay on the felt until the player chooses a print, inspects a sealed pack, or returns to their hand. Packs contain two different tickets, bundles add two packs and a rolled item, and booster boxes add four packs and a rolled item with a guaranteed foil among the tickets.
 
-[Full ticket journey check](scripts/tests/scratch_ticket_depth_check.gd) · [Seven-monitor check](scripts/tests/ticket_market_monitors_check.gd)
+[Full ticket journey check](tests/scratch_ticket_depth_check.gd) · [Seven-monitor check](tests/ticket_market_monitors_check.gd)
 
-- [x] Audited the original price and custody rules. Home Start Run carries the actual loadout. Sealed containers can travel to the Punchline, and the discovery album survives sales and retirement. The offline catalog has 162 draft definitions. [Economy audit and Steam handoff](docs/reports/collectible-economy-audit.md) · [Cross-run and pricing checks](scripts/tests/collectible_economy_check.gd)
+- [x] Audited the original price and custody rules. Home Start Run carries the actual loadout. Sealed containers can travel to the Punchline, and the discovery album survives sales and retirement. The offline catalog has 162 draft definitions. [Economy audit and Steam handoff](docs/reports/collectible-economy-audit.md) · [Cross-run and pricing checks](tests/collectible_economy_check.gd)
 - [x] Balanced queue timing, scratching, Punchline bids and next-run carry across nine complete runs. [Playtest results](docs/reports/scratch-ticket-balance-playtest.md)
 - [ ] Before enabling Steam inventory, validate the private App ID catalog, authoritative grant and exchange operations, listing eligibility, and ownership reconciliation across devices. The audit defines acceptance cases.
 
@@ -337,6 +337,7 @@ it into Now.
 
 ## Later
 
+- Continue the [codebase audit](docs/design/codebase_audit_plan.md). Trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.

@@ -1634,10 +1634,6 @@ func _hand_total(cards: Array) -> int:
 	return total % 10
 
 
-func _is_natural(player_total: int, banker_total: int) -> bool:
-	return player_total >= 8 or banker_total >= 8
-
-
 func _player_should_draw(player_total: int) -> bool:
 	return player_total <= 5
 
