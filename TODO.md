@@ -312,11 +312,10 @@ it into Now.
   that starts at 100% Drunk.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
-- 9 items promise an effect that never applies: Foil Sleeve and Mags' Lined
-  Sleeve (Slot odds), Wedding Ribbon Favor and Rent-Party Hat Pin (luck when a
-  scene grants them; check the other 11 souvenirs), Creased Luck Card, Lucky
-  Keychain, Rabbit's Foot, Golden Motel Token (luck when equipped from home),
-  Cooler's Cufflinks (peek shield). Waits on the item review below.
+- Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
+- Wedding Ribbon Favor and Rent-Party Hat Pin omit their luck bonus on the scene grant. Review the other 11 souvenirs with them.
+- Equipping Creased Luck Card, Lucky Keychain, Rabbit's Foot or Golden Motel Token at Home omits their baseline luck adjustment.
+- Cooler's Cufflinks can shield a failed peek when found during a run. The Home-equipped copy is missed by that check.
 
 ## Decide (Erik)
 
