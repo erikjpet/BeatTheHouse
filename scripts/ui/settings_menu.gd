@@ -66,7 +66,6 @@ var defaults_button: Button
 var apply_button: Button
 var focus_controls: Array[Control] = []
 var previous_focus_owner: Control
-var draft_committed := false
 var recovery_banner_message := ""
 var responsive_rows: Array[BoxContainer] = []
 var responsive_labels: Array[Label] = []
@@ -83,7 +82,6 @@ func open() -> void:
 	var viewport := get_viewport()
 	previous_focus_owner = viewport.gui_get_focus_owner() if viewport != null else null
 	draft.from_dict(settings.to_dict())
-	draft_committed = false
 	status.text = recovery_banner_message
 	_sync()
 	visible = true
@@ -306,7 +304,6 @@ func discard_draft() -> void:
 	if settings == null or draft == null:
 		return
 	draft.from_dict(settings.to_dict())
-	draft_committed = false
 	_apply_accessibility_settings()
 
 
@@ -479,7 +476,6 @@ func _save(message: String) -> void:
 	settings.from_dict(draft.to_dict())
 	settings.apply()
 	VisualStyleScript.set_high_contrast_enabled(settings.high_contrast)
-	draft_committed = true
 	var error: Error = settings.save()
 	settings_applied.emit()
 	recovery_banner_message = ""

@@ -70,7 +70,6 @@ var _wanted_departure_art: Array[String] = []
 var _departure_art: Dictionary = {}
 var _departure_art_staged := false
 var _departure_art_loaded_frame := -1
-var synchronous_art_decodes := 0
 const ART_CACHE_LIMIT := 8
 var _art_cache: Dictionary = {}
 
@@ -350,8 +349,6 @@ func _load_art(path: String) -> Texture2D:
 		return cached
 	if not ResourceLoader.exists(path, "Texture2D"):
 		return null
-	if not ResourceLoader.has_cached(path):
-		synchronous_art_decodes += 1
 	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D
 	_remember_art(path, texture)
 	return texture

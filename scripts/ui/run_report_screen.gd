@@ -24,7 +24,6 @@ var reduce_motion := false
 var small_screen_mode := false
 var replay_progress := 0.0
 var replay_playing := false
-var timeline_install_count := 0
 var map_canvas: Map
 var timeline_canvas: RunReportTimelineCanvas
 var itinerary: Itinerary
@@ -155,7 +154,6 @@ func set_report(model: Dictionary) -> void:
 	itinerary.install(timeline)
 	map_canvas.set_map_snapshot(model.get("map_snapshot",{}))
 	map_canvas.set_run_report_replay(timeline.get("travel_keyframes",[]),reduce_motion,timeline.get("replay_segments",[]))
-	timeline_install_count += 1
 	peak_heat = timeline_canvas.peak_value
 	stop_count = timeline.get("travel_keyframes",[]).size()
 	legs = 0

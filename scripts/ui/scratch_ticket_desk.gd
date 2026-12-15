@@ -941,7 +941,7 @@ func _stock_table(run: RunState) -> void:
 
 func _vendor_display(run: RunState) -> void:
 	if table_view==null:return
-	var desk:=Trade.set_for(run)
+	Trade.set_for(run)
 	quote_step=Trade.Market.elapsed_minutes(run)/Trade.Market.Exchange.INDICATION
 	market_revision=int(run.narrative_flags.get("scratch_market_revision",0))
 	away=Trade.Terms.trip(run)>=0

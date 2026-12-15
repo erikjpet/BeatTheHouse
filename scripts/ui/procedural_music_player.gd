@@ -2123,7 +2123,6 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var chorus_depth := clampf(float(vector.get("chorus_depth", 0.0)), 0.0, 1.0)
 	var distortion_drive := clampf(float(vector.get("distortion_drive", 0.0)), 0.0, 1.0)
 	var reverb_wet := clampf(float(vector.get("reverb_wet", 0.0)), 0.0, 1.0)
-	var watch_tinge := clampf(float(vector.get("watch_tinge", 0.0)), 0.0, 1.0)
 	var compressor_pump := clampf(float(vector.get("compressor_pump", 0.0)), 0.0, 1.0)
 	var lowpass_cutoff_hz := snappedf(lerpf(18000.0, 4200.0, lowpass_amount), 0.01)
 	var lowpass_resonance := 0.18

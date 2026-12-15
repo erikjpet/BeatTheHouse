@@ -73,7 +73,6 @@ var reduce_motion := false
 var small_screen := false
 var focus_visual_enabled := true
 var panel_suppressed := false
-var object_property_list_scan_count := 0
 var _object_property_names_by_instance: Dictionary = {}
 
 var focus_layer: FocusLayer
@@ -343,7 +342,6 @@ func _object_property(source: Variant, property_name: String) -> Variant:
 				property_names[str((property_value as Dictionary).get("name", ""))] = true
 		cache_entry = {"object_ref": weakref(object_value), "property_names": property_names}
 		_object_property_names_by_instance[instance_id] = cache_entry
-		object_property_list_scan_count += 1
 	var cached_names: Dictionary = cache_entry.get("property_names", {}) if typeof(cache_entry.get("property_names", {})) == TYPE_DICTIONARY else {}
 	if bool(cached_names.get(property_name, false)):
 		return object_value.get(property_name)
