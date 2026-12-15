@@ -35,6 +35,12 @@ func _boot() -> void:
 		push_error("The Crew solver must choose the cooling exit when both travel responses are available.")
 		quit(1)
 		return
+	stage = Stage.CAMERA_WINDOW
+	camera_target = "delta_queen"
+	if _camera_window({}, "delta_queen") != "wait 24" or stage != Stage.CAMERA_WINDOW:
+		push_error("Wait for the target's job controls after the marked arrival.")
+		quit(1)
+		return
 	if not _check_return_recruitment():
 		push_error("The return from a Camera Window should use only an available, unrecruited contact.")
 		quit(1)

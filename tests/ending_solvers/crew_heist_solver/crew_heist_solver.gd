@@ -72,6 +72,7 @@ var grand_door_signature := ""
 var grand_door_attempts := 0
 var rejected_recruitment: Dictionary = {}
 var camera_target := ""
+var camera_target_polls := 0
 var live_round := 0
 var live_choice_made := false
 var live_deal_sent := false
@@ -189,10 +190,7 @@ func _choose_heist_command(view: Dictionary) -> String:
 		rejected_recruitment.clear()
 		if stage == Stage.CAMERA_WINDOW:
 			camera_visits[world_node] = int(camera_visits.get(world_node, 0)) + 1
-		destination_rejections.clear()
-		pending_map_destination = ""
-		opening.destinations_checked = false
-		opening.map_overview_rejections = -1
+		_reset_route_search()
 	var archetype := str(room.get("archetype_id", ""))
 	var walk := opening.river_queen_walk(view)
 	if not walk.is_empty():
@@ -245,6 +243,14 @@ func _choose_heist_command(view: Dictionary) -> String:
 		Stage.GETAWAY:
 			return _travel(view, "delta_queen", true)
 	return ""
+
+
+func _reset_route_search() -> void:
+	destination_rejections.clear()
+	pending_map_destination = ""
+	opening.map_rejections.clear()
+	opening.destinations_checked = false
+	opening.map_overview_rejections = -1
 
 
 func _search_audit(view: Dictionary, archetype: String) -> String:
@@ -392,14 +398,22 @@ func _camera_window(view: Dictionary, world_node: String) -> String:
 			return package
 		camera_abandoning = true
 		return _cancel_camera_window(view)
-	var hold := _hold_sightline(view, world_node)
 	if _room_object_visible(view, "delivery:hold:" + world_node) \
 			or not OpeningPolicy.button(view, ["Hold Sightline"]).is_empty():
-		return hold
-	if world_node == camera_target and OpeningPolicy.button(view, ["Package"]).is_empty():
-		stage = Stage.ACCESS
-		last_hold_cash = -1
-		return "wait 16"
+		camera_target_polls = 0
+		return _hold_sightline(view, world_node)
+	if not camera_target.is_empty() and world_node == camera_target:
+		# The arrival can publish the venue one frame before its job controls.
+		# Keep ownership of the current contract while that view settles.
+		if camera_target_polls < 6:
+			camera_target_polls += 1
+			return "wait 24"
+		var package := OpeningPolicy.button(view, ["Package"])
+		if not camera_hold_popup_attempted and not package.is_empty():
+			camera_hold_popup_attempted = true
+			return package
+		camera_abandoning = true
+		return _cancel_camera_window(view)
 	return _travel(view, "", true)
 
 
@@ -765,6 +779,7 @@ func _cancel_camera_window(view: Dictionary) -> String:
 	camera_window_start_cash = -1
 	last_hold_cash = -1
 	stage = Stage.ACCESS
+	_reset_route_search()
 	return "wait 16"
 
 
@@ -810,6 +825,7 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 		camera_window_start_cash = -1
 		last_hold_cash = -1
 		stage = Stage.ACCESS
+		_reset_route_search()
 	var held_sightline := command == OpeningPolicy.button(view, ["Hold Sightline"])
 	if command.begins_with("click_action room "):
 		var object := Marshalls.base64_to_raw(command.get_slice(" ", 3)).get_string_from_utf8()
@@ -837,6 +853,7 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 			camera_abandoning = false
 			camera_abandon_popup_attempted = false
 			camera_target = ""
+			camera_target_polls = 0
 			bishop_room_rechecks = 0
 		"count_schedule":
 			stage = Stage.SCHEDULE
