@@ -489,8 +489,8 @@ static func table_round_timer_status(table: Dictionary, now_msec: int, label: St
 
 
 # Read the timer without advancing it.
-static func table_round_timer_status_peek(table: Dictionary, now_msec: int, label: String = "Next round", duration_msec: int = TABLE_ROUND_START_DELAY_MSEC, auto_start: bool = true) -> Dictionary:
-	return _table_round_timer_status_impl(table, now_msec, label, duration_msec, auto_start, false)
+static func table_round_timer_status_peek(table: Dictionary, now_msec: int, label: String = "Next round", duration_msec: int = TABLE_ROUND_START_DELAY_MSEC) -> Dictionary:
+	return _table_round_timer_status_impl(table, now_msec, label, duration_msec, true, false)
 
 
 static func _table_round_timer_status_impl(table: Dictionary, now_msec: int, label: String, duration_msec: int, auto_start: bool, mutate_start: bool) -> Dictionary:

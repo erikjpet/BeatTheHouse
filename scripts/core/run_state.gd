@@ -989,8 +989,8 @@ func _numbers_past_post_race_active() -> bool:
 	return false
 
 
-func advance_numbers_past_post_travel_actions(travel_minutes: int, local_casino_room_move: bool = false) -> int:
-	if travel_minutes <= 0 or local_casino_room_move or is_terminal() or not _numbers_past_post_race_active():
+func advance_numbers_past_post_travel_actions(travel_minutes: int) -> int:
+	if travel_minutes <= 0 or is_terminal() or not _numbers_past_post_race_active():
 		return 0
 	var actions := maxi(1, int(ceil(float(travel_minutes) / float(ACTION_CLOCK_MINUTES))))
 	var rollback_run := to_dict()
@@ -1607,8 +1607,8 @@ func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: boo
 	return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
 
 
-func reconcile_environment_object_membership(environment: Dictionary, publish_current: bool = true) -> Dictionary:
-	return _reconcile_environment_membership_in_steps.call(environment, publish_current)
+func reconcile_environment_object_membership(environment: Dictionary) -> Dictionary:
+	return _reconcile_environment_membership_in_steps.call(environment, true)
 
 
 func _reconcile_environment_membership_in_steps(environment: Dictionary, publish_current: bool, frame_boundary: Signal = Signal()) -> Dictionary:
@@ -1758,8 +1758,8 @@ func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
 		candidate["layer_states"] = layer_states
 
 
-func prepare_current_environment_object_membership_for_publication(reuse_accepted_membership: bool = false) -> Dictionary:
-	return prepare_current_environment_membership_in_steps.call(reuse_accepted_membership)
+func prepare_current_environment_object_membership_for_publication() -> Dictionary:
+	return prepare_current_environment_membership_in_steps.call(false)
 
 
 func prepare_current_environment_membership_in_steps(reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
@@ -12666,10 +12666,9 @@ func advance_environment_turns(amount: int = 1, profile_stages: bool = false) ->
 	return result
 
 
-func advance_environment_turns_with_external_rollback(amount: int = 1, profile_stages: bool = false) -> Dictionary:
+func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictionary:
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
-	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	_owned_turn_publication_depth += 1
 	var result := _advance_environment_turns_candidate(amount)
 	_owned_turn_publication_depth -= 1
@@ -12679,13 +12678,6 @@ func advance_environment_turns_with_external_rollback(amount: int = 1, profile_s
 			var proof := publish_room_presentation()
 			if not bool(proof.get("ok", false)):
 				return {"ok": false, "applied": false, "errors": proof.get("errors", []), "physical_membership_rejected": true}
-	if profile_stages:
-		result["debug_turn_transaction_usec"] = {
-			"candidate_create": 0,
-			"candidate_advance": Time.get_ticks_usec() - profile_started_usec,
-			"publish": 0,
-			"total": Time.get_ticks_usec() - profile_started_usec,
-		}
 	return result
 
 
@@ -14813,11 +14805,8 @@ func to_action_snapshot_without_world(use_live_room: bool = false) -> Dictionary
 	return _save_snapshot(false, false, false, false, use_live_room)
 
 
-func to_save_snapshot_for_encoding(detach_for_worker: bool = false) -> Dictionary:
-	var snapshot := _save_snapshot(false, false, true)
-	if not detach_for_worker:
-		return snapshot
-	return _detach_save_snapshot(snapshot)
+func to_save_snapshot_for_encoding() -> Dictionary:
+	return _save_snapshot(false, false, true)
 
 
 func capture_autosave_projection() -> Dictionary:

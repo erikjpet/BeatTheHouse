@@ -3595,7 +3595,7 @@ func _draw_patron_move_badge(surface, pos: Vector2, patron: Dictionary, active_e
 		surface.surface_label(reason.left(17), rect.position + Vector2(4, -4), 7, C_SOFT)
 
 
-func _draw_player_station(surface, surface_state: Dictionary, include_betting_chrome: bool = true) -> void:
+func _draw_player_station(surface, surface_state: Dictionary) -> void:
 	var hands: Array = _draw_array_view(surface_state.get("player_hands", []))
 	var result: Dictionary = _draw_dict_view(surface_state.get("last_result", {}))
 	var showdown_hands: Array = _draw_array_view(result.get("player_hands", []))
@@ -3621,13 +3621,12 @@ func _draw_player_station(surface, surface_state: Dictionary, include_betting_ch
 			_draw_hand_result_badge(surface, pos + Vector2(6, 54), result_hands[i])
 	if showing_showdown:
 		surface.surface_label_centered("SHOWDOWN HELD ON FELT", Rect2(342, 226, 216, 16), 10, C_YELLOW)
-	if include_betting_chrome and display_hands.is_empty():
+	if display_hands.is_empty():
 		TableVisualsScript._draw_neon_panel(surface, Rect2(346, 236, 208, 36), C_CYAN, 0.12)
 		var hint := "Minimum $%d" % int(surface_state.get("minimum_wager", 1)) if bool(surface_state.get("wager_blocked", false)) else "slide chips, then deal"
 		surface.surface_label_centered(hint, Rect2(358, 246, 184, 16), 13, C_SOFT)
-	if include_betting_chrome:
-		_draw_player_wager_chips(surface, surface_state)
-		_draw_side_bet_felt(surface, surface_state)
+	_draw_player_wager_chips(surface, surface_state)
+	_draw_side_bet_felt(surface, surface_state)
 
 
 func _draw_player_wager_chips(surface, surface_state: Dictionary) -> void:
