@@ -35,6 +35,8 @@ var stage := Stage.AUDIT
 var last_checked_day := ""
 var audit_days: Array[String] = []
 var destination_rejections: Dictionary = {}
+var pending_map_destination := ""
+var map_destination_retries := 0
 var obscured_delivery_object := ""
 var previous_world_node := ""
 var route_stop := ""
@@ -47,8 +49,9 @@ var camera_window_start_cash := -1
 var camera_window_reward_cash := -1
 var camera_travel_reserve := CAMERA_TRAVEL_RESERVE
 var camera_return_cost := 0
+var camera_departure_fare := 0
 var reserve_checked_window := -1
-var expected_cash_after_first_draw := -1
+var expected_cash_after_draw := -1
 var last_hold_cash := -1
 var camera_target := ""
 var live_round := 0
@@ -145,6 +148,7 @@ func _choose_heist_command(view: Dictionary) -> String:
 	if not world_node.is_empty() and world_node != previous_world_node:
 		previous_world_node = world_node
 		destination_rejections.clear()
+		pending_map_destination = ""
 	var archetype := str(room.get("archetype_id", ""))
 	if archetype == "delta_queen" and opening.river_queen_walk_pending:
 		return opening.room_object(view, "service:riverboat_deck_walk", ["Use"], ["Walk the Deck: Use"])
@@ -267,22 +271,26 @@ func _camera_reserve_command(view: Dictionary, archetype: String) -> String:
 		)
 		camera_return_cost = maxi(0, camera_window_reward_cash - cash)
 		camera_window_start_cash = -1
+	var return_reserve := maxi(0, camera_return_cost - CAMERA_WINDOW_REWARD)
+	var departure_reserve := camera_departure_fare + return_reserve + CAMERA_TRAVEL_CUSHION if camera_departure_fare > 0 else 0
 	var already_checked := reserve_checked_window == camera_windows
-	if camera_windows == 0 or cash >= camera_travel_reserve \
-			or (already_checked and cash != expected_cash_after_first_draw):
+	if camera_windows == 0 or cash >= maxi(camera_travel_reserve, departure_reserve) \
+			or (already_checked and cash != expected_cash_after_draw):
 		return ""
 	if archetype == "grand_casino":
 		return _grand_room(view, "grand_casino_cage", "Grand Casino Cage")
 	var atm := "casino_fixture:cage_atm"
-	var loan := "Borrow $50"
 	if view.get("spatial", {}).get("selected_object_id") != atm and _room_object_visible(view, atm):
 		return "click_object " + atm
 	reserve_checked_window = camera_windows
-	# A second draw is useful only when one successful draw still falls short
-	# of the last observed return. Never repeat a rejected ATM action.
-	expected_cash_after_first_draw = -1
-	if not already_checked and cash < CAMERA_TRAVEL_RESERVE and cash + CAMERA_MARKER_DRAW < camera_return_cost:
-		expected_cash_after_first_draw = cash + CAMERA_MARKER_DRAW
+	# Fund the trip before accepting the package. Repeat only after the HUD
+	# confirms the previous draw, and only for a fare we've actually seen.
+	expected_cash_after_draw = -1
+	var projected_cash := cash + CAMERA_MARKER_DRAW
+	if projected_cash < departure_reserve \
+			or (not already_checked and cash < CAMERA_TRAVEL_RESERVE and projected_cash < camera_return_cost):
+		expected_cash_after_draw = projected_cash
+	var loan := "Borrow $50"
 	for action: Dictionary in view.get("clickable", {}).get("room_actions", []):
 		if action.get("selected_object_id") == atm and action.get("label") == loan and bool(action.get("enabled", false)):
 			return OpeningPolicy._room_action(action, atm)
@@ -455,9 +463,26 @@ func _travel(view: Dictionary, destination: String, marked: bool = false) -> Str
 		return _travel_detour(view, destination)
 	var target := str(candidate.get("id", ""))
 	if selected != target:
-		return "click_map " + target
+		if pending_map_destination != target:
+			pending_map_destination = target
+			map_destination_retries = 0
+			return "click_map " + target
+		var overview := OpeningPolicy.button(view, ["All stops"])
+		if map_destination_retries == 0 and not overview.is_empty():
+			map_destination_retries += 1
+			return overview
+		if map_destination_retries < 2:
+			map_destination_retries = 2
+			return "click_map " + target
+		destination_rejections[target] = "The destination marker did not open its route."
+		pending_map_destination = ""
+		return "wait 8"
 	if not candidate.has("travel_enabled"):
 		return "wait 16"
+	pending_map_destination = ""
+	if (stage == Stage.CAMERA_WINDOW and marked and destination.is_empty()
+			and view.get("environment", {}).get("archetype_id") == "grand_casino"):
+		camera_departure_fare = maxi(camera_departure_fare, int(candidate.get("cost", 0)))
 	if not bool(candidate.get("travel_enabled", false)):
 		if (not marked and destination != "home") or (marked and destination.is_empty()):
 			return _close_blocked_travel(view, candidate)

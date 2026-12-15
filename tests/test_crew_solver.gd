@@ -30,6 +30,11 @@ func _boot() -> void:
 		push_error("The return from a Camera Window should use only an available, unrecruited contact.")
 		quit(1)
 		return
+	var fare_failure := _check_marked_fare()
+	if not fare_failure.is_empty():
+		push_error(fare_failure)
+		quit(1)
+		return
 	quit(0)
 
 
@@ -64,3 +69,34 @@ func _check_return_recruitment() -> bool:
 		return false
 	recruited_members.append("lucky")
 	return _visible_recruitment(view).is_empty()
+
+
+func _check_marked_fare() -> String:
+	var hud := {"bankroll_rendered": true, "bankroll": 109}
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"status_hud": hud,
+		"screen": {"world_map_overlay_visible": true, "world_map": {
+			"selected_node_id": "delta_queen",
+			"nodes": [{"id": "delta_queen", "delivery_target": true, "travel_enabled": false,
+				"cost": 129, "travel_disabled_reason": "Not enough bankroll for this route."}],
+		}},
+		"clickable": {"buttons": [{"text": "Close", "id": "map_close", "enabled": true, "fully_visible": true}]},
+	}
+	if _travel(view, "", true) != "click_button map_close" or camera_departure_fare != 129:
+		return "Keep the visible marked fare for the next pre-contract reserve check."
+	view["environment"]["archetype_id"] = "grand_casino_cage"
+	reserve_checked_window = -1
+	view["clickable"]["buttons"].append(
+		{"text": "Casino ATM: Borrow $50", "id": "borrow", "enabled": true, "fully_visible": true}
+	)
+	if _camera_reserve_command(view, "grand_casino_cage") != "click_button borrow" \
+			or _camera_reserve_command(view, "grand_casino_cage") == "click_button borrow":
+		return "The solver must see a cash increase before repeating an ATM draw."
+	hud["bankroll"] = 159
+	if _camera_reserve_command(view, "grand_casino_cage") != "click_button borrow":
+		return "The reserve must include the observed return fare after allowing for the reward."
+	hud["bankroll"] = 209
+	if not _camera_reserve_command(view, "grand_casino_cage").is_empty():
+		return "The solver must stop borrowing once the round trip is funded."
+	return ""
