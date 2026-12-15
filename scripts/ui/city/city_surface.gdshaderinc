@@ -69,24 +69,33 @@ void fragment() {
 		EMISSION = max(sign_color, vec3(0.0)) * (1.0 + 0.26 * city_night_mix);
 	} else {
 		float value = dot(ink, luma);
-		float peak = max(max(ink.r, ink.g), max(ink.b, 0.001));
-		float warmth = (ink.r - ink.b) / peak;
-		float green = (ink.g - ink.r) / peak;
-		vec3 tint = mix(navy.rgb, violet.rgb, smoothstep(-0.28, 0.52, warmth));
-		tint = mix(tint, harbor.rgb, 0.80 * smoothstep(0.10, 0.52, green));
-		// Blue skylight lifts dark materials while sunlit brick keeps its warmth.
-		float shade = OUTPUT_IS_SRGB ? 1.0 - smoothstep(0.18, 0.68, value) : 1.0 - smoothstep(0.025, 0.42, value);
-		vec3 day = mix(ink, value * sky_fill.rgb, 0.18 + 0.32 * shade);
-		if (glass) {
-			day = mix(day, value * sky_fill.rgb, 0.28);
+		vec3 day = vec3(0.0);
+		vec3 night = vec3(0.0);
+		// The night blend is uniform across the viewport. At either extreme,
+		// each pixel only needs the palette that contributes to its color.
+		if (city_night_mix < 1.0) {
+			float shade = OUTPUT_IS_SRGB ? 1.0 - smoothstep(0.18, 0.68, value) : 1.0 - smoothstep(0.025, 0.42, value);
+			day = mix(ink, value * sky_fill.rgb, 0.18 + 0.32 * shade);
+			if (glass) {
+				day = mix(day, value * sky_fill.rgb, 0.28);
+			}
 		}
-		vec3 night = mix(ink, value * tint, 0.91);
-		ALBEDO = mix(day, night, city_night_mix);
+		if (city_night_mix > 0.0) {
+			float peak = max(max(ink.r, ink.g), max(ink.b, 0.001));
+			float warmth = (ink.r - ink.b) / peak;
+			float green = (ink.g - ink.r) / peak;
+			vec3 tint = mix(navy.rgb, violet.rgb, smoothstep(-0.28, 0.52, warmth));
+			tint = mix(tint, harbor.rgb, 0.80 * smoothstep(0.10, 0.52, green));
+			night = mix(ink, value * tint, 0.91);
 
-		// Only the lit panes on the three glass atlases catch this extra light.
-		float pane = OUTPUT_IS_SRGB ? smoothstep(0.37, 0.82, value) : smoothstep(0.11, 0.64, value);
-		vec3 window_color = mix(ice.rgb, orchid.rgb, smoothstep(-0.12, 0.48, warmth));
-		EMISSION = glass ? window_color * pane * city_night_mix * 0.36 : vec3(0.0);
+			// Only the lit panes on the three glass atlases catch this extra light.
+			if (glass) {
+				float pane = OUTPUT_IS_SRGB ? smoothstep(0.37, 0.82, value) : smoothstep(0.11, 0.64, value);
+				vec3 window_color = mix(ice.rgb, orchid.rgb, smoothstep(-0.12, 0.48, warmth));
+				EMISSION = window_color * pane * city_night_mix * 0.36;
+			}
+		}
+		ALBEDO = mix(day, night, city_night_mix);
 	}
 #ifdef CITY_FADED
 	ALPHA = 0.10;

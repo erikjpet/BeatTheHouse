@@ -4,6 +4,8 @@
 
 - [x] Audit map navigation and reuse destination controls and cutaway render targets during camera motion.
 
+- [ ] Reduce city draw submission, offscreen work, and browser travel stalls while preserving geometry, lighting, antialiasing, and every map effect.
+
 - [ ] Qualify city map frame pacing on a physical integrated-GPU machine. Check sustained 30 fps in Web and compare against the 60 fps desktop budget.
 
 - [x] Restrict the city cutaway to the visible silhouette of the selected venue.

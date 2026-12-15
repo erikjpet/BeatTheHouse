@@ -134,6 +134,9 @@ var current_street := ""
 var last_selection := ""
 var selection_points := PackedVector3Array()
 var selection_anchor := Vector3.ZERO
+var roof_faces := {}
+var selection_rect_dirty := true
+var selection_screen_rect := Rect2()
 var route_screen_points := PackedVector2Array()
 var view_key := ""
 var route_options := {}
@@ -446,7 +449,10 @@ func _apply_snapshot() -> void:
 		overview_height = 0.0
 		for point in overview_points:
 			overview_height = maxf(overview_height,point.y)
-	selection_points = _stop_points(last_selection)
+	var points := _stop_points(last_selection)
+	if selection_changed or points != selection_points:
+		selection_points = points
+		selection_rect_dirty = true
 	var legs := []
 	var previews := []
 	var from := _archetype(origin)
@@ -489,15 +495,18 @@ func _stop_points(archetype: String) -> PackedVector3Array:
 # vertical line through the model with its projected triangles so the pin's
 # leader meets the rendered roof. Recompute only on selection or rotation.
 func _roof_anchor(axes: Basis) -> Vector3:
-	var bounds := AABB(axes.inverse() * selection_points[0], Vector3.ZERO)
+	var to_camera := axes.inverse()
+	var bounds := AABB(to_camera * selection_points[0], Vector3.ZERO)
 	for p in selection_points:
-		bounds = bounds.expand(axes.inverse() * p)
+		bounds = bounds.expand(to_camera * p)
 	var middle := bounds.get_center().x
 	var best := -INF
 	var anchor := selection_points[0]
 	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection), []):
-		var faces := part.mesh.get_faces()
-		var to_view := Transform3D(axes.inverse(), Vector3.ZERO) * part.global_transform
+		if not roof_faces.has(part.mesh):
+			roof_faces[part.mesh] = part.mesh.get_faces()
+		var faces: PackedVector3Array = roof_faces[part.mesh]
+		var to_view := Transform3D(to_camera, Vector3.ZERO) * part.global_transform
 		for i in range(0, faces.size(), 3):
 			var a := to_view * faces[i+2]
 			for j in 3:
@@ -514,10 +523,12 @@ func _roof_anchor(axes: Basis) -> Vector3:
 func _selected_building_rect() -> Rect2:
 	if selection_points.is_empty():
 		return Rect2()
-	var rect := Rect2(camera.unproject_position(selection_points[0]),Vector2.ZERO)
-	for i in range(1,selection_points.size()):
-		rect = rect.expand(camera.unproject_position(selection_points[i]))
-	return rect
+	if selection_rect_dirty:
+		selection_screen_rect = Rect2(camera.unproject_position(selection_points[0]), Vector2.ZERO)
+		for i in range(1, selection_points.size()):
+			selection_screen_rect = selection_screen_rect.expand(camera.unproject_position(selection_points[i]))
+		selection_rect_dirty = false
+	return selection_screen_rect
 
 func local_visual_rect_for_node(node_id: String) -> Rect2:
 	var marker := super(node_id)
@@ -793,8 +804,9 @@ func _update_camera() -> void:
 	var u := center.dot(axes.x)
 	var v := center.dot(axes.y)
 	var rendered := center + axes.x*(snappedf(u,pixel)-u) + axes.y*(snappedf(v,pixel)-v)
-	camera.transform = Transform3D(axes,rendered+axes.z*distance)
+	camera.transform = Transform3D(axes, rendered + axes.z * distance)
 	camera.size = rendered_span
+	selection_rect_dirty = true
 	_sync_silhouette()
 	if trip_elapsed < 0 and not last_selection.is_empty():
 		var turn := rad_to_deg(angle_difference(deg_to_rad(reveal_angle.y), deg_to_rad(bearing))) if reveal_angle.is_finite() else INF

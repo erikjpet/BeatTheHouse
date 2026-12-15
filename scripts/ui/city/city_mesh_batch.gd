@@ -4,6 +4,7 @@ extends RefCounted
 const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const SLOTS := [&"facade", &"facade_b", &"facade_c", &"facade_d"]
 var materials := {}
+var source_parts := {}
 
 # Keep the original triangles, vertex colors, normals, and repeating UVs.
 # UV2 carries a texture slot and lighting mode for each triangle.
@@ -39,6 +40,12 @@ func combine_sector(sources: Array, origin: Vector3) -> ArrayMesh:
 
 
 func _parts(source: ArrayMesh) -> Array:
+	if not source_parts.has(source):
+		source_parts[source] = _read_parts(source)
+	return source_parts[source]
+
+
+func _read_parts(source: ArrayMesh) -> Array:
 	if source.get_blend_shape_count() > 0:
 		return []
 	var parts := []
@@ -83,6 +90,8 @@ func _join(parts: Array) -> ArrayMesh:
 			var source_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var source_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 			if pose != Transform3D.IDENTITY:
+				source_vertices = source_vertices.duplicate()
+				source_normals = source_normals.duplicate()
 				var normal_basis := pose.basis.inverse().transposed()
 				for j in source_vertices.size():
 					source_vertices[j] = pose * source_vertices[j]
@@ -103,6 +112,7 @@ func _join(parts: Array) -> ArrayMesh:
 			tags.append_array(part_tags)
 			var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			if offset != 0:
+				triangles = triangles.duplicate()
 				for j in triangles.size():
 					triangles[j] += offset
 			indices.append_array(triangles)
