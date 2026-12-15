@@ -377,7 +377,6 @@ var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
 var triggered_event_module_cache_library: ContentLibrary = null
 var triggered_event_module_cache_generation := -1
-var triggered_event_module_cache_rebuild_count := 0
 var current_game_state_key: String = ""
 var pending_event_choice_popup_event_id: String = ""
 var pending_event_choice_popup_focus_choice_id: String = ""
@@ -395,18 +394,10 @@ var pending_all_in_result_terminal_check := false
 const TERMINAL_GAME_RESULT_READ_MSEC := 1200
 var terminal_game_result_presentation: Dictionary = {}
 var terminal_game_result_ready_msec := -1
-var terminal_evaluator_call_count := 0
-var recent_result_deep_snapshot_call_count := 0
-var action_trigger_candidate_visit_count := 0
-var heat_talk_candidate_visit_count := 0
-var table_talk_candidate_visit_count := 0
-var input_route_guard_visit_count := 0
-var input_route_coach_notification_visit_count := 0
 var deferred_coach_refresh_generation_counter := 0
 var deferred_coach_refresh_active_generation := 0
 var tutorial_action_resume_generation_counter := 0
 var tutorial_action_resume_active_generation := 0
-var embedded_incremental_snapshot_count := 0
 var embedded_full_snapshot_fallback_count := 0
 var deferred_embedded_refresh_generation := 0
 var deferred_embedded_refresh_pending := false
@@ -418,23 +409,12 @@ var deferred_embedded_refresh_canvas: Control
 var deferred_embedded_refresh_game_state_key := ""
 var deferred_embedded_refresh_surface_session_generation := 0
 var game_surface_session_generation := 0
-var deferred_embedded_refresh_schedule_count := 0
-var deferred_embedded_refresh_execution_count := 0
-var deferred_embedded_refresh_stale_count := 0
 var deferred_embedded_refresh_blocked_surface_input_count := 0
 var suppress_completed_tutorial_acknowledgement_clear := false
-var direct_surface_stake_override_count := 0
 var rendered_cheat_dock_model_key := ""
-var post_interrupt_talk_boundary_visit_count := 0
-var post_interrupt_closing_visit_count := 0
-var post_interrupt_forced_travel_visit_count := 0
-var post_interrupt_talk_enqueue_visit_count := 0
-var post_interrupt_unavoidable_visit_count := 0
 var presented_bankroll_hold_active := false
-var presented_bankroll_value := 0
 var presented_bankroll_game_id := ""
 var presented_bankroll_action_id := ""
-var presented_bankroll_started_msec := 0
 var presented_money_withheld: Dictionary = {}
 var presented_money_feedback: Dictionary = {}
 var presented_money_push_currency := ""
@@ -477,7 +457,6 @@ var travel_transition_target_label: String = ""
 var prepared_travel_lifecycle_rollback: Dictionary = {}
 var travel_transition_force_web_runtime_for_test := false
 var game_surface_auto_resolving := false
-var environment_game_runtime_scan_count := 0
 var foreground_game_action_runtime_quiet_pending := false
 var _web_blackjack_presentation_work_frame := -1
 var _web_blackjack_autosave_waited_frames := 0
@@ -485,7 +464,6 @@ var environment_runtime_quiet_frames := 0
 var environment_runtime_state_key_cache: Dictionary = {}
 var environment_runtime_active_keys_scratch: Dictionary = {}
 var environment_runtime_scheduler = EnvironmentRuntimeSchedulerScript.new()
-var environment_runtime_last_timing_usec: Dictionary = {}
 var next_game_surface_realtime_refresh_units := 0
 var last_game_surface_realtime_work_frame := -1
 var game_surface_realtime_ui_state_scratch: Dictionary = {}
@@ -3019,8 +2997,6 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	var direct_resolve := bool(command.get("direct_resolve", false))
 	var skip_stake_validation := bool(command.get("skip_stake_validation", false))
 	var direct_stake_override := int(command.get("set_stake", 0)) if direct_resolve and command.has("set_stake") else 0
-	if direct_stake_override > 0:
-		direct_surface_stake_override_count += 1
 	if command.has("stake_multiplier"):
 		var multiplied_stake := _current_selected_stake() * int(command.get("stake_multiplier", 1))
 		set_selected_stake(multiplied_stake, true)
@@ -3439,8 +3415,6 @@ func _begin_presented_bankroll_hold(result: Dictionary, _before_bankroll: int, w
 
 
 func _sync_presented_bankroll_to_actual() -> void:
-	if run_state != null:
-		presented_bankroll_value = run_state.bankroll
 	var reveal_outcome := presented_bankroll_hold_active
 	var reveal_surface_audio := reveal_outcome and current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == presented_bankroll_game_id and bool(last_game_result.get("hold_surface_audio_for_presentation", false))
 	for unit in presented_money_feedback:
@@ -3464,7 +3438,6 @@ func _clear_presented_bankroll_hold() -> void:
 	presented_money_push_currency = ""
 	presented_bankroll_game_id = ""
 	presented_bankroll_action_id = ""
-	presented_bankroll_started_msec = 0
 
 
 func _game_surface_presentation_active() -> bool:
@@ -3500,12 +3473,10 @@ func _advance_environment_game_runtime() -> void:
 	if not scanned:
 		scanned = _advance_grand_casino_stored_main_floor_slot_runtime(now_msec)
 	if scanned:
-		environment_game_runtime_scan_count += 1
 		environment_runtime_quiet_frames = 1
 
 
 func _advance_environment_game_runtime_for_environment(environment_data: Dictionary, now_msec: int, game_ids_override: Array = []) -> bool:
-	var frame_started_usec := Time.get_ticks_usec()
 	var game_ids_value: Variant = game_ids_override if not game_ids_override.is_empty() else environment_data.get("game_ids", [])
 	if typeof(game_ids_value) != TYPE_ARRAY or (game_ids_value as Array).is_empty():
 		return false
@@ -3518,15 +3489,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		_rebuild_environment_runtime_schedule(environment_data, game_ids_value as Array, now_msec, same_environment)
 	var due := environment_runtime_scheduler.take_due(environment_id, now_msec)
 	if due.is_empty():
-		environment_runtime_last_timing_usec = {
-			"schedule": Time.get_ticks_usec() - frame_started_usec,
-			"resolve": 0,
-			"commit": 0,
-			"autosave_prepare": 0,
-			"total": Time.get_ticks_usec() - frame_started_usec,
-		}
 		return false
-	var schedule_finished_usec := Time.get_ticks_usec()
 	var game_id := str(due.get("game_id", ""))
 	var state_key := str(due.get("state_key", ""))
 	var game := _game_module_for_id(game_id)
@@ -3562,9 +3525,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		_refresh_runtime_environment_views()
 		return true
 	var rng := run_state.create_rng()
-	var resolve_started_usec := Time.get_ticks_usec()
 	var command := game.environment_runtime_tick(run_state, environment_data, rng, now_msec)
-	var resolve_finished_usec := Time.get_ticks_usec()
 	_reschedule_environment_runtime_fixture(environment_data, game, game_id, state_key, now_msec)
 	if command.is_empty() or not bool(command.get("handled", false)):
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
@@ -3573,13 +3534,12 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	if not same_environment:
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 		game.set_transient_state_key_context(previous_state_key_context)
-		_commit_offscreen_environment_runtime_command(environment_data, command, rng, frame_started_usec, schedule_finished_usec, resolve_started_usec, resolve_finished_usec)
+		_commit_offscreen_environment_runtime_command(command, rng)
 		return true
 	var audio_cue := str(command.get("audio_cue", ""))
 	if not audio_cue.is_empty():
 		_play_environment_audio_cue(audio_cue, float(command.get("audio_cue_volume_db", -1.0)))
 	var result: Dictionary = command.get("result", {})
-	var commit_started_usec := Time.get_ticks_usec()
 	if not result.is_empty():
 		if bool(result.get("ok", false)):
 			if not _advance_environment_turns_checked(1):
@@ -3614,7 +3574,6 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 		game.set_transient_state_key_context(previous_state_key_context)
 		_advance_alcohol_absorption()
-		var autosave_started_usec := Time.get_ticks_usec()
 		if current_game != null:
 			if not current_game.foundation_save_ready(run_state, run_state.current_environment):
 				_autosave_foundation_run("Autosaved.")
@@ -3623,13 +3582,6 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 				_queue_environment_runtime_autosave()
 		else:
 			_queue_environment_runtime_autosave()
-		environment_runtime_last_timing_usec = {
-			"schedule": schedule_finished_usec - frame_started_usec,
-			"resolve": resolve_finished_usec - resolve_started_usec,
-			"commit": autosave_started_usec - commit_started_usec,
-			"autosave_prepare": Time.get_ticks_usec() - autosave_started_usec,
-			"total": Time.get_ticks_usec() - frame_started_usec,
-		}
 	elif command.has("message"):
 		_show_message(str(command.get("message", "")))
 		_refresh_runtime_environment_views()
@@ -3776,25 +3728,17 @@ func _advance_grand_casino_stored_main_floor_slot_runtime(now_msec: int) -> bool
 	return scanned
 
 
-func _commit_offscreen_environment_runtime_command(_environment_data: Dictionary, command: Dictionary, rng: RngStream, frame_started_usec: int, schedule_finished_usec: int, resolve_started_usec: int, resolve_finished_usec: int) -> void:
+func _commit_offscreen_environment_runtime_command(command: Dictionary, rng: RngStream) -> void:
 	var result_value: Variant = command.get("result", {})
 	var result: Dictionary = result_value as Dictionary if typeof(result_value) == TYPE_DICTIONARY else {}
 	if result.is_empty():
 		return
-	var commit_started_usec := Time.get_ticks_usec()
 	if bool(result.get("ok", false)):
 		_apply_background_game_result(result, rng)
 		_evaluate_run_terminal_state()
 	if bool(command.get("attention", false)) or bool(result.get("slot_pending_feature", false)):
 		last_environment_runtime_result = _environment_runtime_result_receipt(result)
 	_queue_environment_runtime_autosave()
-	environment_runtime_last_timing_usec = {
-		"schedule": schedule_finished_usec - frame_started_usec,
-		"resolve": resolve_finished_usec - resolve_started_usec,
-		"commit": Time.get_ticks_usec() - commit_started_usec,
-		"autosave_prepare": 0,
-		"total": Time.get_ticks_usec() - frame_started_usec,
-	}
 
 
 func _apply_background_game_result(result: Dictionary, rng: RngStream) -> void:
@@ -4969,21 +4913,18 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	var debug_enabled := not debug_timing.is_empty() and current_game != null
 	var debug_stage_started_usec := 0
-	post_interrupt_talk_boundary_visit_count += 1
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
 	var talk_advanced := _advance_talk_event_action_boundary(source)
 	if debug_enabled:
 		debug_timing["interrupt_advance_talk"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if talk_advanced:
 		return true
-	post_interrupt_closing_visit_count += 1
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
 	var closing_applied := _apply_closing_time_action_boundary(source)
 	if debug_enabled:
 		debug_timing["interrupt_closing_time"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if closing_applied:
 		return true
-	post_interrupt_forced_travel_visit_count += 1
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
 	var forced_travel := {"ok": true, "applied": false}
 	if not forced_travel_just_armed:
@@ -4993,7 +4934,6 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 		debug_timing["interrupt_forced_travel"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if not bool(forced_travel.get("ok", false)) or travel_applied:
 		return true
-	post_interrupt_talk_enqueue_visit_count += 1
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
 	var talk_enqueued := _enqueue_talk_events_for_action_boundary(source)
 	if debug_enabled:
@@ -5002,7 +4942,6 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 		_autosave_foundation_run("Autosaved.")
 		_refresh_talk_dock()
 		return true
-	post_interrupt_unavoidable_visit_count += 1
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
 	var unavoidable_triggered := _maybe_trigger_unavoidable_event(source)
 	if debug_enabled:
@@ -5268,7 +5207,6 @@ func _enqueue_triggered_events_for_context(source: String, context: Dictionary, 
 		debug_timing["interrupt_event_rng_create"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
 	for event_definition_value in ordered_candidates:
-		action_trigger_candidate_visit_count += 1
 		if typeof(event_definition_value) != TYPE_DICTIONARY:
 			continue
 		var event_definition: Dictionary = event_definition_value
@@ -5353,7 +5291,6 @@ func _rebuild_triggered_event_module_cache() -> void:
 			triggered_event_module_cache[event_id] = event_module
 	triggered_event_module_cache_library = library
 	triggered_event_module_cache_generation = library.trigger_event_index_full_pack_scan_count()
-	triggered_event_module_cache_rebuild_count += 1
 
 
 func _cached_triggered_event_module(event_definition: Dictionary) -> EventModule:
@@ -5385,7 +5322,6 @@ func _enqueue_heat_threshold_talk_events(source: String) -> bool:
 	var previous_level := clampi(current_level - applied_delta, 0, 100)
 	var enqueued := false
 	for event_definition_value in library.heat_threshold_talk_event_candidates_readonly():
-		heat_talk_candidate_visit_count += 1
 		if typeof(event_definition_value) != TYPE_DICTIONARY:
 			continue
 		var event_definition: Dictionary = event_definition_value
@@ -5439,7 +5375,6 @@ func _enqueue_table_approach_talk_events(source: String) -> bool:
 	var cadence_rng := run_state.create_event_cadence_rng()
 	var enqueued := false
 	for event_definition_value in library.table_approach_talk_event_candidates_readonly():
-		table_talk_candidate_visit_count += 1
 		if typeof(event_definition_value) != TYPE_DICTIONARY:
 			continue
 		var event_definition: Dictionary = event_definition_value
@@ -15862,7 +15797,6 @@ func _schedule_deferred_embedded_action_refresh(embeds_result_feedback: bool) ->
 	deferred_embedded_refresh_canvas = game_surface_canvas
 	deferred_embedded_refresh_game_state_key = current_game_state_key
 	deferred_embedded_refresh_surface_session_generation = game_surface_session_generation
-	deferred_embedded_refresh_schedule_count += 1
 	call_deferred("_refresh_after_deferred_embedded_action_frame", generation, embeds_result_feedback)
 
 
@@ -15874,15 +15808,12 @@ func _refresh_after_deferred_embedded_action_frame(generation: int, embeds_resul
 		return
 	await _await_deferred_embedded_quiet_frame()
 	if generation != deferred_embedded_refresh_generation or not deferred_embedded_refresh_pending:
-		deferred_embedded_refresh_stale_count += 1
 		return
 	if not _deferred_embedded_action_refresh_identity_is_current():
-		deferred_embedded_refresh_stale_count += 1
 		_clear_deferred_embedded_action_refresh()
 		return
 	var deferred_refresh_started_usec := Time.get_ticks_usec()
 	_clear_deferred_embedded_action_refresh()
-	deferred_embedded_refresh_execution_count += 1
 	_refresh_after_embedded_game_action(embeds_result_feedback, true)
 	var debug_timing_value: Variant = last_game_result.get("coin_pusher_debug_host_timing_usec", {})
 	if typeof(debug_timing_value) == TYPE_DICTIONARY and not (debug_timing_value as Dictionary).is_empty():
@@ -16297,7 +16228,6 @@ func _rourke_call_captures_room_input() -> bool:
 
 
 func _guard_player_input_route(force_closing_allowed: bool = false, coach_action_id: String = "ui:any", notify_coach: bool = true) -> bool:
-	input_route_guard_visit_count += 1
 	if not _pending_cabinet_open.is_empty() or not terminal_game_result_presentation.is_empty():
 		return true
 	if not _rourke_resolution.is_empty() and not _rourke_resolution_dispatch_active:
@@ -16317,7 +16247,6 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 				_show_message(_closing_time_disabled_reason())
 			return true
 		if notify_coach:
-			input_route_coach_notification_visit_count += 1
 			_record_tutorial_action_if_authored(coach_action_id)
 			if coach_overlay != null:
 				if coach_overlay.notify_action(coach_action_id):
@@ -19284,7 +19213,6 @@ func _render_embedded_action_snapshot_patch() -> bool:
 			rendered_cheat_dock_model_key = cheat_dock_key
 	if debug_enabled:
 		debug_timing["refresh_snapshot_cheat_dock"] = Time.get_ticks_usec() - debug_stage_started_usec
-	embedded_incremental_snapshot_count += 1
 	return true
 
 
@@ -19895,7 +19823,6 @@ func _travel_id_list_label(items: Array) -> String:
 
 
 func _recent_result_snapshot() -> Dictionary:
-	recent_result_deep_snapshot_call_count += 1
 	if not last_hook_result.is_empty():
 		return last_hook_result.duplicate(true)
 	if not last_item_result.is_empty():
@@ -23223,7 +23150,6 @@ func _tutorial_coffee_item_ids() -> Array:
 
 
 func _run_terminal_evaluator_evaluate_and_apply() -> Dictionary:
-	terminal_evaluator_call_count += 1
 	return RunTerminalEvaluatorScript.evaluate_terminal_and_apply(run_state, library)
 
 
