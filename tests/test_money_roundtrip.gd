@@ -7,9 +7,7 @@ const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const PINBALL := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const SEED := "CORE-MONEY"
 
-# Play on the actual Foundation host; direct module simulation cannot commit
-# a sealed table action. We advance its presentation clock rather than wait
-# for cosmetic sequences, so action legality and settlement stay production.
+# Use the production host to commit sealed table actions while advancing presentation on the test clock.
 class TestHost extends MAIN:
 	var test_time := 100000
 	var test_game := ""
@@ -36,7 +34,7 @@ class TestHost extends MAIN:
 
 	func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 		super._prepare_game_test_prerequisites(game_id, environment)
-		# Fund the two real wallets before the game binds its authority.
+		# Fund both wallets before the table binds its authority.
 		run_state.grand_casino_chips = 100
 		run_state.inventory.append_array(test_loadout.duplicate(true))
 		run_state.invalidate_inventory_effect_cache()
@@ -155,8 +153,7 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	if not reload and game_id in ["scratch_tickets", "pull_tabs"]:
 		_check_ticket_room_source(game_id, run, game)
 	var saved_account := _account()
-	# The host's ordinary save boundary checkpoints the module's UI-local
-	# session into RunState. The package never needs a player save or disk.
+	# Checkpoint transient table state through the host's normal save path.
 	app._prepare_foundation_run_save()
 	var snapshot := app.run_state.to_dict().duplicate(true)
 	if _account() != saved_account:
@@ -173,7 +170,7 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 		return {}
 	if not _accounted(game_id, before, initial_history, settled):
 		return {}
-	# A second restore after settlement must not debit/credit the hand again.
+	# Restore again to check settlement idempotence.
 	app._prepare_foundation_run_save()
 	var settled_save := app.run_state.to_dict().duplicate(true)
 	var check := RunState.new()
@@ -398,8 +395,7 @@ func _check_first_gold_blackjack_deal() -> void:
 	const DEAL := "blackjack_deal"
 	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
 	const CAGE := RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID
-	# Leaving a practice table returns to the selector. Close the selector as
-	# well, or leaving the Bronze table will park the real run as practice.
+	# Close the practice selector before starting the real run.
 	if app.current_game != null:
 		app.back_to_environment()
 	app.close_game_test_menu()
@@ -407,8 +403,7 @@ func _check_first_gold_blackjack_deal() -> void:
 		_fail(GAME, "could not start the Gold qualification fixture")
 		return
 	var run := app.run_state
-	# Seed the Casino invitation and earlier Bronze/Silver qualification.
-	# Play a real Bronze hand first so the first Gold Deal encounters its retained payout.
+	# Play a Bronze hand so its payout can overlap the first Gold Deal.
 	run.bankroll = 1500
 	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
 	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
@@ -477,8 +472,7 @@ func _check_first_gold_blackjack_deal() -> void:
 	if deal_position.x < 0 or payout_started <= 0 or payout_duration <= 0:
 		_fail(GAME, "the Gold table did not retain the previous hand's payout and Deal target")
 		return
-	# Use the previous hand's real payout timestamps with the test host's clock.
-	# Visiting the Cage takes no wall-clock time in this fixture.
+	# The test clock keeps the payout active while visiting the Cage.
 	app.test_time = payout_started + 1
 	canvas.surface_simulation_clock_msec = app.test_time
 	canvas.surface_presentation_clock_msec = app.test_time
@@ -634,7 +628,7 @@ func _check_home_ticket_gold() -> void:
 	Paper.check_out(shelf, next, 1)
 	if shelf.packed.has(id) or Paper.Trade.owned(next).has(id) or Paper.gold_claims(shelf) != offer:
 		_fail(GAME, "a scratched home winner entered the next run or lost its gold claim")
-	# A run saved by an earlier version may already hold this winner on loan.
+	# Restore an older save with this winner on loan.
 	var pending_checkout := shelf.duplicate(true)
 	pending_checkout.leases[id] = "gold-carry"
 	next.narrative_flags.scratch_loans = [id]
@@ -764,7 +758,7 @@ func _check_scratched_wallet() -> void:
 		return
 	game.surface_action_command(game.SCRATCH_ALL_ACTION, 0, false, {}, run, mat)
 	var old := run.to_dict()
-	# A stale pocket entry can also predate the same copy’s final counter receipt.
+	# Restore a stale pocket entry alongside its final counter receipt.
 	old.narrative_flags.erase(Trade.Wallet.FILED)
 	var stale: Dictionary = fresh.duplicate(true)
 	stale.merge({"id": blank.id, "copy_id": blank.copy_id}, true)
@@ -802,7 +796,7 @@ func _check_scratched_wallet() -> void:
 	if spent_in_wallet or shown.size() != 2 or not shown.has(partial.copy_id) or not shown.has(fresh.copy_id) or run.bankroll != balance + 20 - Trade.VINCE_REDEMPTION_FEE:
 		_fail(GAME, "the paid winner remained in the wallet or Vince paid the wrong amount after Continue")
 
-	# The same interrupted reveal must preserve a winning prize exactly once.
+	# Repeat the interrupted reveal with a winning ticket.
 	var interrupted := old.duplicate(true)
 	var pile: Dictionary = interrupted.portable_ticket_piles[GAME][RunState.portable_ticket_origin_key(mat)]
 	pile.active_ticket.payout = 35
@@ -905,7 +899,7 @@ func _check_queue_heat_feedback() -> void:
 		_fail(GAME, "the fifth queue Heat after Continue should light the cabinet and meter")
 		return
 	hud.cancel_heat_feedback()
-	# Slow Web frames may rebase the surface clock while little queue time passes.
+	# Model a Web frame that rebases the surface clock ahead of the queue.
 	app.current_game.call("advance_line", run, run.current_environment, 0.4, true, 25000)
 	if app.current_game.call("queue_heat_glow", false) <= 0.0 or app.current_game.call("queue_heat_glow", true) <= 0.0:
 		_fail(GAME, "a surface clock jump hid the cabinet glow while in line")
@@ -1112,7 +1106,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 		await _click("video_poker_deal")
 		return {"paid_on_finish": true}
 	if game_id == "crew_draw_poker":
-		# Ordered Hold'em may not post a blind from the player's first seat.
+		# The player's starting seat may owe no blind.
 		app._resolve_game_action("deal", true, true)
 		await _tick()
 		for _step in range(8):
@@ -1135,7 +1129,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 		_fail(game_id, "could not reach live Hold’em decisions: " + str(_legal_ids()))
 		return {}
 	if game_id == "craps":
-		# The generated venue's actual pass-line minimum can exceed the test room floor.
+		# Use the generated venue's Pass Line minimum.
 		var view: Dictionary = app.game_surface_canvas.state
 		var stake := int(view.get("table_minimum", 5))
 		var ui := app._current_game_surface_ui_state()
@@ -1171,7 +1165,6 @@ func _finish(game_id: String, _boundary: Dictionary) -> bool:
 		"claw_machine":
 			await _click("claw_drop")
 		"blackjack":
-			# Let the dealt cards finish before attempting the live decision.
 			for _step in range(8):
 				if not _incomplete():
 					break
@@ -1242,8 +1235,7 @@ func _legal_ids() -> Array:
 
 
 func _settle_pusher() -> bool:
-	# Production Save is unavailable until the paid drop has reached a durable
-	# physics checkpoint. Never serialize or invent an unsupported live state.
+	# Save only after the paid drop reaches a durable checkpoint.
 	var game := app.current_game
 	var run := app.run_state
 	var room := run.current_environment
@@ -1264,15 +1256,13 @@ func _target_index(game_id: String, target: String) -> int:
 	for index in range(rows.size()):
 		if str(rows[index].get("id", "")) == target or str(rows[index].get("type", "")) == target:
 			return index
-	# Baccarat's felt exposes a fixed list of player/banker/tie regions.
 	if game_id == "baccarat" and target == "banker":
 		return 4
 	return -1
 
 
 func _accounted(game_id: String, before: Dictionary, start: int, after: Dictionary) -> bool:
-	# Hold'em settles the table's session swing rather than writing game_action
-	# rows for individual betting decisions.
+	# Hold'em records the session swing at settlement.
 	if game_id == "crew_draw_poker":
 		var table: Dictionary = app.run_state.current_environment.get("game_states", {}).get(game_id, {})
 		if not bool(table.get("session_settled", false)) or int(table.get("hand_number", 0)) != 1 				or after.cash != before.cash + int(table.get("session_swing", 0)) or after.chips != before.chips:
@@ -1320,8 +1310,7 @@ func _check_pinball_sealed_controls() -> void:
 	app._refresh()
 	await _tick()
 
-	# The two isolated proposals must apply controls to the same visible frame.
-	# Only realtime progression may advance the ball after the control is sealed.
+	# Compare proposals on the same frame before realtime physics advances the ball.
 	var bankroll := run.bankroll
 	for action in ["slot_bonus_launch", "slot_bonus_left", "slot_bonus_right", "slot_bonus_power_64"]:
 		var tick_before := int(PINBALL.live_status(active).get("tick", -1))
