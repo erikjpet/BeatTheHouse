@@ -24,6 +24,8 @@ var duel_hands_seen: Dictionary = {}
 var duel_double_attempted := 0
 var duel_peeked := 0
 var duel_edge_answers := 0
+var duel_deal_wait_started := -1
+var duel_reopened_for_hand := 0
 
 
 func observe() -> Dictionary:
@@ -57,6 +59,9 @@ func _ending_command(view: Dictionary) -> String:
 		game["duel_seen_tells"] = duel_hands_seen.values().count(true)
 		if int(game.get("boss_hand_number", 0)) == duel_double_attempted:
 			game["can_double"] = false
+		var recovery := _wait_for_duel_deal(view, game)
+		if not recovery.is_empty():
+			return recovery
 	elif played_showdown and view.get("screen", {}).get("screen") == "GAME" \
 			and view.get("environment", {}).get("archetype_id") == "grand_casino_back_room" \
 			and not bool(view.get("event_popup", {}).get("visible", false)) \
@@ -64,6 +69,12 @@ func _ending_command(view: Dictionary) -> String:
 		# The cabinet stays visible while the final hand and payout finish.
 		var exit_action := OpeningPolicy.surface_action(view, ["ending.ack", "showdown_exit"])
 		return exit_action if not exit_action.is_empty() else "wait 32"
+	elif played_showdown and duel_reopened_for_hand > 0 \
+			and view.get("environment", {}).get("archetype_id") == "grand_casino_back_room" \
+			and view.get("screen", {}).get("screen") in ["ENVIRONMENT", "RESULT"]:
+		var entry := opening.room_object(view, "game:blackjack", ["Enter", "Play"], ["Blackjack: Enter", "Blackjack: Play"])
+		if not entry.is_empty():
+			return entry
 	var alternate := progression.decide_rourke(view)
 	if not alternate.is_empty():
 		return alternate
@@ -75,6 +86,25 @@ func _ending_command(view: Dictionary) -> String:
 	if recovery.is_empty():
 		recovery = _pull_tab_recovery_command(view)
 	return recovery if not recovery.is_empty() else opening.decide(view)
+
+
+func _wait_for_duel_deal(view: Dictionary, game: Dictionary) -> String:
+	if game.get("phase") != "betting" or not OpeningPolicy.surface_action(view, ["blackjack_deal", "ending.ack", "showdown_exit"]).is_empty():
+		duel_deal_wait_started = -1
+		return ""
+	var now := Time.get_ticks_msec()
+	if duel_deal_wait_started < 0:
+		duel_deal_wait_started = now
+	if now - duel_deal_wait_started < 6000:
+		return "wait 24"
+	var hand := int(game.get("boss_hand_number", 0))
+	if hand != duel_reopened_for_hand:
+		var back := OpeningPolicy.surface_action(view, ["surface_back", "leave_game"])
+		if not back.is_empty():
+			duel_reopened_for_hand = hand
+			duel_deal_wait_started = -1
+			return back
+	return "wait 24"
 
 
 func _record_ending_input(command: String, view: Dictionary) -> void:

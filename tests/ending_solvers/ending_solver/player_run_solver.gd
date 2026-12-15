@@ -118,8 +118,10 @@ func _boot() -> void:
 			identical_decisions += 1
 		var waiting_for_travel := command.begins_with("wait ") and (screen_name == "TRAVEL" \
 			or bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)))
+		var waiting_for_duel := command.begins_with("wait ") and bool(game.get("boss_duel_active", false)) \
+			and str(game.get("phase", "")) in ["betting", "settling"]
 		var presentation_stalled := Time.get_ticks_msec() - previous_decision_started >= PRESENTATION_STALL_MSEC
-		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not waiting_for_travel or presentation_stalled):
+		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_duel) or presentation_stalled):
 			await _finish("no visible progress", view)
 			return
 		var input := await send(command)
