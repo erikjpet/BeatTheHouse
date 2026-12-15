@@ -4,6 +4,9 @@ const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd"
 const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.gd")
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
+const Pool := preload("res://scripts/ui/bar_pool.gd")
+const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const PoolMatch := preload("res://scripts/ui/bar_pool_match.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 
@@ -40,7 +43,24 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not _check_world_selection_cues(environment_canvas) or not _check_contextual_room_caption(environment_canvas):
+	if not _check_world_selection_cues(environment_canvas) or not _check_contextual_room_caption(environment_canvas) or not _check_bar_furniture_picking(environment_canvas):
+		quit(1)
+		return
+
+	# The static texture and the live illustration must coexist in placement mode.
+	var bar = environment_canvas.bar_interior
+	var initial_clock: float = bar.clock
+	var initial_moth: Vector2 = bar.moth_position
+	for frame in range(24):
+		await process_frame
+	if bar.atlas == null or bar.clock <= initial_clock or bar.moth_position == initial_moth:
+		push_error("Bar ambient motion stopped while its cached furniture was visible.")
+		quit(1)
+		return
+
+	environment_canvas.set_developer_slot_placement_mode(false)
+	if not _check_bar_door_exit(environment_canvas) or not _check_bar_edge_pan() \
+			or not _check_bar_bottle_heat(environment_canvas) or not _check_bar_pool_visit(environment_canvas):
 		quit(1)
 		return
 
@@ -329,3 +349,549 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 		push_error("A depleted fixture continued offering an unaffordable play.")
 		return false
 	return true
+
+
+func _check_bar_furniture_picking(canvas: Control) -> bool:
+	const Art := preload("res://scripts/ui/bar_interior_art.gd")
+	if Art.object_plane(377.0, 0, "bar_tap_counter") != Art.FurnitureDepth.COUNTER:
+		push_error("Drink service on the tap counter is hidden behind its own surface.")
+		return false
+	canvas.set_object_labels_and_borders_enabled(false)
+	# A partially hidden prop can be inspected from its exposed part, at either
+	# end of the panorama. Clicks on the furniture should leave the hidden body alone.
+	for point: Vector2 in [Vector2(450,356), Vector2(1100,368), Vector2(1170,508)]:
+		var anchor := (point + Art.ART_ORIGIN) / Art.ART_SIZE
+		var record := {"object_id": "item:token", "object_type": "item", "label": "Token",
+			"confirm_action_id": "use", "focus_point": {"x": anchor.x, "y": anchor.y}}
+		canvas.render_environment_snapshot({"id": "bar", "interactable_objects": [record]})
+		var unit: float = canvas.BOARD_SIZE.y / Art.ART_SIZE.y
+		canvas._set_bar_pan(0.0 if point.x < 600 else 1.0)
+		canvas._update_camera_target_if_needed()
+		canvas.camera_offset = canvas.target_camera_offset
+		var lip := (point + Art.ART_ORIGIN) * unit
+		var exposed: Vector2 = canvas._board_to_local_position(lip - Vector2(0, 4))
+		var covered: Vector2 = canvas._board_to_local_position(lip + Vector2(0, 4))
+		if not canvas._object_ids_at_local_position(exposed).has("item:token") or canvas._object_ids_at_local_position(covered).has("item:token"):
+			push_error("Bar furniture did not separate exposed and covered interactions at " + str(point))
+			return false
+	return true
+
+
+func _check_bar_door_exit(canvas: Control) -> bool:
+	const Art := preload("res://scripts/ui/bar_interior_art.gd")
+	var leave := {"object_id": "travel:leave", "object_type": "travel", "label": "Leave",
+		"confirm_action_id": "open_map", "available_actions": [{"id": "open_map", "label": "Open Map"}],
+		"focus_point": {"x": 0.97, "y": 0.91}}
+	canvas.render_environment_snapshot({"id": "bar", "interactable_objects": [leave]})
+	canvas._set_bar_pan(0.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var door := Art.exit_door_bounds().get_center() + Art.ART_ORIGIN
+	var doorway: Vector2 = door * canvas.room_board_size / Art.ART_SIZE
+	var former_exit: Vector2 = Vector2(0.97, 0.91) * canvas.room_board_size
+	if not canvas._object_ids_at_local_position(canvas._board_to_local_position(doorway)).has("travel:leave") \
+			or canvas._object_ids_at_local_position(canvas._board_to_local_position(former_exit)).has("travel:leave"):
+		push_error("The Leave action was not attached to the Bar's illustrated doorway.")
+		return false
+	canvas.set_object_labels_and_borders_enabled(true)
+	canvas._set_bar_pan(1.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var caption: Rect2 = canvas._room_caption_rect("travel:leave")
+	var target: Vector2 = canvas._board_to_local_position(caption.get_center())
+	if not caption.has_area() or not Rect2(Vector2.ZERO, canvas.size).has_point(target) \
+			or not canvas._object_ids_at_local_position(target).has("travel:leave"):
+		push_error("The exit label stopped offering Leave at the other end of the Bar.")
+		return false
+	return true
+
+
+func _check_bar_edge_pan() -> bool:
+	var inner := PixelSceneCanvasScript._bar_edge_pan_speed(0.04)
+	var middle := PixelSceneCanvasScript._bar_edge_pan_speed(0.02)
+	var outer := PixelSceneCanvasScript._bar_edge_pan_speed(0.0)
+	if not is_zero_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.051)) \
+			or inner >= 0.0 or middle >= inner or outer >= middle \
+			or absf(outer - middle) <= absf(middle - inner) \
+			or not is_equal_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.98), -middle):
+		push_error("Bar edge panning did not start in the outer 5% or accelerate toward both edges.")
+		return false
+	return true
+
+
+func _check_bar_bottle_heat(canvas: Control) -> bool:
+	var run := RunState.new()
+	run.start_new("BAR-BOTTLE-HEAT")
+	run.current_environment = {"id": "bar", "archetype_id": "bar"}
+	run.drunk_level = 80
+	var art = canvas.bar_interior
+	canvas.bar_bottles_dropped.connect(run.record_bar_bottle_drops)
+	var before := run.suspicion_level()
+	# Bottle 1 can fall. A slow nudge does not tip it past the shelf edge.
+	art.bottle_speeds[1] = 0.1
+	art.update_bottles(0.02)
+	if run.suspicion_level() != before:
+		push_error("A bottle wobble added Heat.")
+		return false
+	for index in [1, 5]:
+		art.bottle_angles[index] = 0.45
+		art.bottle_speeds[index] = 2.0
+	art.update_bottles(0.02)
+	# Advancing through the fall, bounce and reset cannot charge the same drop again.
+	for frame in range(100):
+		art.update_bottles(0.03)
+	if run.suspicion_level() != before + 6:
+		push_error("Two falling bottles did not add exactly 3 Heat apiece.")
+		return false
+	return true
+
+
+func _check_bar_pool_visit(canvas: Control) -> bool:
+	var visit := {"id": "bar", "environment_visit_id": "pool-visit-1", "interactable_objects": []}
+	canvas.render_environment_snapshot(visit)
+	var art = canvas.bar_interior
+	var pool: Pool = art.pool
+	art.bottle_angles[2] = 0.48
+	art.bottle_lean[2] = 0.48
+	pool.balls[1] = Vector2(120, 36)
+	canvas.render_environment_snapshot(visit)
+	if art.bottle_angles[2] == 0.0 or pool.balls[1] == Pool.RACK_TIP:
+		push_error("Refreshing the same room interrupted its ongoing table or shelf state.")
+		return false
+	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "pool-away"})
+	visit.environment_visit_id = "pool-visit-2"
+	canvas.render_environment_snapshot(visit)
+	if art.bottle_angles[2] != 0.0 or art.bottle_lean[2] != 0.0 or pool.balls.size() != 16 or pool.balls[1] != Pool.RACK_TIP:
+		push_error("Returning to the Bar did not restore the shelf and the full rack.")
+		return false
+	canvas._set_bar_pan(1.0)
+	canvas._update_camera_target_if_needed()
+	canvas.camera_offset = canvas.target_camera_offset
+	var felt: Vector2 = (art.pool_to_art(Vector2(148, 90)) + art.ART_ORIGIN) * canvas.room_board_size / art.ART_SIZE
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = canvas._board_to_local_position(felt)
+	canvas._gui_input(tap)
+	if not canvas.bar_pool_focused or canvas.target_camera_zoom <= 1.0 or (canvas.bar_pool_view != null and canvas.bar_pool_view.visible):
+		push_error("The first table tap should focus the room and leave the balls reachable.")
+		return false
+	canvas.camera_zoom = canvas.target_camera_zoom
+	canvas.camera_offset = canvas.target_camera_offset
+	pool.rack(true)
+	var cue: Vector2 = art.pool_to_art(pool.balls[0]) + art.ART_ORIGIN
+	for offset in [-20.0, 18.0]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = canvas._board_to_local_position((cue + Vector2(offset, 0)) * canvas.room_board_size / art.ART_SIZE)
+		canvas._gui_input(motion)
+	var start_pose := pool.orientations[0]
+	art.advance_pool(0.06)
+	var after_swipe := pool.balls[0]
+	var brushed_pose := pool.orientations[0]
+	if after_swipe.x <= Pool.CUE_SPOT.x or pool.match_state.enabled or brushed_pose.is_equal_approx(start_pose):
+		push_error("A room swipe did not move the live ball and switch to free play.")
+		return false
+
+	tap.position = canvas._board_to_local_position(felt)
+	canvas._gui_input(tap)
+	if canvas.bar_pool_view == null or canvas.bar_pool_view.pool != pool or pool.balls[0] != after_swipe \
+			or canvas.bar_pool_view.ball_art != art.ball_art or pool.orientations[0] != brushed_pose:
+		push_error("The second table tap did not open the live room rack.")
+		return false
+	var view = canvas.bar_pool_view
+	view._opened_at = -1.0  # The opening tap is complete.
+	var leave: Vector2 = view.Art.LEAVE_PLATE.get_center()
+	view._button(leave, true, view.Pointer.MOUSE)
+	view._button(leave, true, view.Pointer.TOUCH)
+	if not view.visible:
+		push_error("The Leave press exposed room objects to a synthesized second press.")
+		return false
+	view._button(leave, false, view.Pointer.MOUSE)
+	if view.visible or pool.orientations[0] != brushed_pose:
+		push_error("Leaving the table did not return its live pose to the Bar.")
+		return false
+	pool.rack()
+	return _check_shot_controls(canvas) and _check_pool_shots(pool) and _check_pool_match(pool) and _check_quick_pool() and _check_pool_roll()
+
+
+func _pool_pointer(view: PoolView, kind: String, at: Vector2, touch: bool, emulated := false) -> void:
+	var position := view.fixture.position + at * view.fixture.scale
+	var event: InputEvent
+	if touch and kind == "drag":
+		var drag := InputEventScreenDrag.new()
+		drag.position = position
+		drag.index = 3
+		event = drag
+	elif touch:
+		var tap := InputEventScreenTouch.new()
+		tap.position = position
+		tap.index = 3
+		tap.pressed = kind == "press"
+		tap.canceled = kind == "cancel"
+		event = tap
+	elif kind == "drag":
+		var move := InputEventMouseMotion.new()
+		move.position = position
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		event = move
+	else:
+		var button := InputEventMouseButton.new()
+		button.position = position
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.pressed = kind == "press"
+		button.canceled = kind == "cancel"
+		event = button
+	if emulated:
+		event.device = InputEvent.DEVICE_ID_EMULATION
+	view._gui_input(event)
+
+
+func _pool_click(view: PoolView, at: Vector2, touch: bool) -> void:
+	_pool_pointer(view, "press", at, touch)
+	_pool_pointer(view, "release", at, touch)
+
+
+func _check_shot_controls(canvas: Control) -> bool:
+	const Panel := PoolView.ShotPanel
+	var pool: Pool = canvas.bar_interior.pool
+	for touch: bool in [false, true]:
+		pool.rack()
+		canvas._open_bar_pool()
+		var view: PoolView = canvas.bar_pool_view
+		view._opened_at = -1.0
+		var cue := view.Art.project(pool.balls[0])
+		var handle := view._crosshair()
+		var line := Vector2(80, -20).normalized()
+		var target := view.Art.project(pool.balls[0] + line * 48.0)
+		_pool_pointer(view, "press", handle, touch)
+		_pool_pointer(view, "drag", target, touch)
+		_pool_pointer(view, "release", target, touch)
+		view._motion(cue, view.Pointer.MOUSE)
+		var axis := view._cue_direction()
+		var rear := cue - axis * 24.0
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - axis * 15.0, touch)
+		_pool_pointer(view, "release", rear, touch)
+		if view.shot.locked or pool.shots != 0 or not view.shot.aim.is_equal_approx(line):
+			push_error("Returning an unlocked cue to rest fired or changed the aim.")
+			return false
+
+		var tip := Panel.BALL + Vector2(11, -9)
+		_pool_click(view, tip, touch)
+		var lock := Panel.ACTION.get_center()
+		_pool_click(view, lock, touch)
+		_pool_click(view, lock, touch)
+		if view.shot.locked or view.shot.contact.x <= 0 or view.shot.contact.y >= 0:
+			push_error("Unlocking aim lost the spin setting.")
+			return false
+		_pool_click(view, lock, touch)
+		_pool_pointer(view, "press", Panel.LIFT_AREA.get_center(), touch)
+		_pool_pointer(view, "release", Vector2(Panel.LIFT_END, 263), touch)
+		_pool_click(view, view.Art.project(pool.balls[0] + Vector2(24, 28)), touch)
+		_pool_click(view, rear, touch)
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - axis * 40.0, touch)
+		_pool_pointer(view, "release", rear, touch)
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - axis * 28.0, touch)
+		_pool_pointer(view, "cancel", rear, touch)
+		if pool.shots != 0 or not view.shot.locked or not view.shot.aim.is_equal_approx(line) or view.shot.power != 0.0 or view.shot.elevation != 1.0:
+			push_error("A front tap, returned cue or canceled stroke fired, unlocked aim or lost the cue angle.")
+			return false
+
+		var pull := axis * view.FULL_DRAW
+		_pool_pointer(view, "press", rear, touch)
+		_pool_pointer(view, "drag", rear - pull, touch)
+		_pool_pointer(view, "press", rear, not touch, true)
+		_pool_pointer(view, "release", rear, not touch, true)
+		if not is_equal_approx(view.shot.power, 1.0):
+			push_error("Full draw did not reach full power or an emulated event interrupted the stroke.")
+			return false
+		_pool_pointer(view, "drag", rear - pull * 0.5, touch)
+		if not is_equal_approx(view.shot.power, 0.5):
+			push_error("Bringing the cue partway forward did not reduce its power.")
+			return false
+		_pool_pointer(view, "release", rear - pull * 0.5, touch)
+		if pool.shots != 1 or not pool.velocities[0].is_equal_approx(line * Pool.shot_speed(0.5) * 0.88) or pool.side_spin[0] <= 0 or pool.cue_curve <= 0 or pool.roll[0].dot(line) <= 0:
+			push_error("Releasing the drawn cue did not strike once with the chosen line, speed, spin and elevation.")
+			return false
+		pool.rack()
+		view.refresh()
+		var contact := pool.aim_contact(Vector2.RIGHT)
+		if contact.ball != 1 or not contact.normal.is_equal_approx(Vector2.RIGHT):
+			push_error("The break guide did not identify the apex ball and its outgoing direction.")
+			return false
+		_pool_pointer(view, "press", cue, touch)
+		_pool_pointer(view, "release", cue - Vector2(0.5, 0), touch)
+		if pool.shots != 1 or pool.velocities[0].x <= 0.0:
+			push_error("A short unlocked draw was discarded.")
+			return false
+		view.close()
+	pool.rack()
+	return true
+
+
+func _check_quick_pool() -> bool:
+	var draw := _cue_after_contact(1.0)
+	var follow := _cue_after_contact(-1.0)
+	if draw >= 0.0 or follow <= 0.0:
+		push_error("Low and high contact did not draw back and follow through the same head-on shot.")
+		return false
+	var left := _bank_result(-1.0)
+	var right := _bank_result(1.0)
+	if left >= 0.0 or right <= 0.0:
+		push_error("Opposite side spin did not change the rebound in opposite directions.")
+		return false
+	var level := _curve_result(0.0)
+	var raised := _curve_result(0.75)
+	if absf(level) > 0.05 or raised <= level + 1.0:
+		push_error("An elevated side-spin shot did not curve away from the level shot.")
+		return false
+	var pool := Pool.new()
+	for i in range(1, Pool.BALL_COUNT):
+		pool.pocketed[i] = 1
+	pool.sunk = Pool.BALL_COUNT - 1
+	pool.advance(0.02)
+	if pool.sunk != 0 or not pool.can_shoot() or pool.balls[1] != Pool.RACK_TIP:
+		push_error("Clearing the casual table did not deal a fresh rack.")
+		return false
+	return true
+
+
+func _check_pool_roll() -> bool:
+	var pool := Pool.new()
+	var stripe := 9
+	var start := Vector2(22, 106)
+	var direction := Vector2(0.6, -0.8)
+	var axis := Vector3(direction.y, direction.x, 0.0)
+	var initial := pool.orientations[stripe]
+	pool.balls[stripe] = start
+	pool.velocities[stripe] = direction * 135.0
+	pool.roll[stripe] = pool.velocities[stripe]
+	pool.moving = true
+	for tick in range(120):
+		pool.advance(Pool.STEP)
+		var radians := (pool.balls[stripe] - start).dot(direction) / Pool.BALL_RADIUS
+		var expected := Quaternion(axis, radians) * initial
+		if absf(expected.dot(pool.orientations[stripe])) < 0.99999:
+			push_error("The stripe slipped or jumped during a free roll at step %d." % tick)
+			return false
+
+	pool.rack()
+	pool.balls[stripe] = Vector2(280, 97)
+	pool.velocities[stripe] = Vector2(110, 0)
+	pool.roll[stripe] = pool.velocities[stripe]
+	pool.moving = true
+	while pool.velocities[stripe].x > 0.0:
+		var before := pool.orientations[stripe]
+		pool.advance(Pool.STEP)
+		if absf(before.dot(pool.orientations[stripe])) < 0.995:
+			push_error("A bank snapped the stripe around to the outgoing heading.")
+			return false
+	if pool.roll[stripe].x <= 0.0:
+		push_error("The cushion reversed natural roll before cloth friction could act.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = Vector2(82, 36)
+	pool.balls[stripe] = Vector2(94, 36)
+	initial = pool.orientations[stripe]
+	pool.strike(Vector2.RIGHT, 180.0, Vector2(0.7, 0), 0.0)
+	for tick in range(8):
+		pool.advance(Pool.STEP)
+		if pool.velocities[stripe].x > 0.0:
+			break
+	if pool.velocities[stripe].x <= 0.0 or pool.side_spin[stripe] >= 0.0 or pool.orientations[stripe] != initial:
+		push_error("Ball contact must transfer English without turning the stripe instantly.")
+		return false
+	pool.advance(Pool.STEP * 3.0)
+	if pool.orientations[stripe].is_equal_approx(initial):
+		push_error("The struck stripe did not rotate after contact.")
+		return false
+
+	pool.rack()
+	pool.moving = true
+	pool.side_spin[0] = 40.0
+	pool.advance(Pool.STEP)
+	initial = pool.orientations[0]
+	if not pool.can_shoot() or not pool.advance(0.05) or pool.balls[0] != Pool.CUE_SPOT \
+			or pool.orientations[0].is_equal_approx(initial):
+		push_error("A ball spinning in place must keep turning while the next shot is available.")
+		return false
+	for tick in range(90):
+		pool.advance(0.04)
+	if pool.side_spin[0] != 0.0 or pool.advance(Pool.STEP):
+		push_error("Residual side spin never settled.")
+		return false
+	return true
+
+
+func _cue_after_contact(height: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(68,30)
+	pool.balls[1] = Vector2(90,30)
+	pool.strike(Vector2.RIGHT, 205.0, Vector2(0,height), 0.0)
+	for i in range(36):
+		pool.advance(Pool.STEP)
+	return pool.velocities[0].x
+
+
+func _bank_result(side: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(263,38)
+	pool.strike(Vector2.RIGHT, 230.0, Vector2(side,0), 0.0)
+	for i in range(30):
+		pool.advance(Pool.STEP)
+	return pool.velocities[0].y
+
+
+func _curve_result(lift: float) -> float:
+	var pool := Pool.new()
+	pool.balls[0] = Vector2(72,32)
+	pool.strike(Vector2.RIGHT, 215.0, Vector2(0.8,0), lift)
+	for i in range(35):
+		pool.advance(Pool.STEP)
+	return pool.balls[0].y - 32.0
+
+
+func _check_pool_shots(pool: Pool) -> bool:
+	# A free rolling ball stops at v²/(2 μr g), in metres.
+	pool.balls[0] = Vector2(28, 33)
+	var start := pool.balls[0]
+	pool.velocities[0] = Vector2.RIGHT * (0.4 * Pool.UNITS_PER_METRE)
+	pool.roll[0] = pool.velocities[0]
+	pool.moving = true
+	_settle_pool(pool)
+	var metres := pool.balls[0].distance_to(start) / Pool.UNITS_PER_METRE
+	if pool.moving or absf(metres - 0.4 * 0.4 / (2.0 * 0.01 * 9.81)) > 0.01:
+		push_error("Free roll stopped at %.3f metres." % metres)
+		return false
+
+	pool.rack()
+	pool.balls[0] = start
+	pool.strike(Vector2.RIGHT, 0.9 * Pool.UNITS_PER_METRE, Vector2.ZERO, 0.0)
+	for tick in range(50):
+		pool.advance(Pool.STEP)
+		if pool.roll[0].is_equal_approx(pool.velocities[0]):
+			break
+	if not pool.roll[0].is_equal_approx(pool.velocities[0]) or absf(pool.velocities[0].x / Pool.UNITS_PER_METRE - 0.9 * 5.0 / 7.0) > 0.002:
+		push_error("A sliding center-ball shot did not enter natural roll at five sevenths of launch speed.")
+		return false
+
+	for draw: float in [0.5, 1.0]:
+		pool.rack()
+		pool.balls[0] = start
+		pool.shoot(Vector2.LEFT * Pool.MAX_PULL * draw)
+		var mph := pool.velocities[0].length() / (Pool.UNITS_PER_METRE * 0.44704)
+		var target_mph := 3.0 if draw == 0.5 else 20.0
+		if absf(mph - target_mph) > 0.05:
+			push_error("Expected %.1f mph at %d%% draw, got %.2f." % [target_mph, roundi(draw * 100), mph])
+			return false
+		var banks := 0
+		var heading := 1.0
+		var travel := 0.0
+		for tick in range(3600):
+			var before := pool.balls[0]
+			pool.advance(Pool.STEP)
+			travel += before.distance_to(pool.balls[0])
+			if not pool.moving:
+				break
+			if pool.velocities[0].x * heading < 0.0:
+				banks += 1
+				heading = -heading
+		if pool.moving or (draw == 1.0 and banks < 3):
+			push_error("Unexpected bank shot at %d%% draw (%d end rails)." % [roundi(draw * 100), banks])
+			return false
+		print("Pool %d%% draw: %.2f mph, %d end rails, %.2f m travelled." % [roundi(draw * 100), mph, banks, travel / Pool.UNITS_PER_METRE])
+
+	pool.rack()
+	if not pool.shoot(Vector2(-55, 0)) or pool.shoot(Vector2(-55, 0)):
+		push_error("The pool table did not accept exactly one break shot.")
+		return false
+	var rack_tip: Vector2 = pool.RACK_TIP
+	_settle_pool(pool)
+	if pool.moving or pool.balls[1].distance_to(rack_tip) < 8.0:
+		push_error("The break did not transfer momentum to the rack and settle.")
+		return false
+
+	pool.rack()
+	_play_side_pocket_shot(pool, 1)
+	for step in range(220):
+		pool.advance(0.02)
+	if not pool.pocketed[1] or pool.sunk != 1:
+		push_error("A lined-up shot did not pocket its object ball.")
+		return false
+
+	pool.rack()
+	pool.balls[0] = Vector2(144, 25)
+	pool.shoot(Vector2(0, 27))
+	for step in range(220):
+		pool.advance(0.02)
+	if not pool.scratched or not pool.can_shoot() or pool.sunk != 0 or pool.balls[0] != pool.CUE_SPOT:
+		push_error("A scratched cue ball did not return for the next shot.")
+		return false
+	return true
+
+
+func _check_pool_match(pool: Pool) -> bool:
+	pool.rack(true)
+	var match_state := pool.match_state
+	pool.shoot(Vector2(-12, 0))
+	_settle_pool(pool)
+	if match_state.side != PoolMatch.Side.HOUSE or not match_state.ball_in_hand:
+		push_error("A soft break did not give the House ball in hand.")
+		return false
+	pool.place_cpu_cue()
+	if pool.shoot(Vector2(-22, 0)) or not pool.shoot(pool.cpu_pull(), PoolMatch.Side.HOUSE):
+		push_error("The House did not place the cue and take its own turn.")
+		return false
+	_settle_pool(pool)
+
+	pool.rack(true)
+	match_state.on_break = false
+	_play_side_pocket_shot(pool, 1)
+	_settle_pool(pool)
+	if match_state.groups != [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES] or match_state.side != PoolMatch.Side.PLAYER:
+		push_error("A legal open-table pot did not assign both groups and continue the turn.")
+		return false
+
+	pool.balls[0] = Vector2(144, 25)
+	pool.shoot(Vector2(0, 27))
+	_settle_pool(pool)
+	if not match_state.ball_in_hand or match_state.side != PoolMatch.Side.HOUSE \
+			or pool.place_cue(pool.balls[8]) or not pool.place_cue(Pool.CUE_SPOT):
+		push_error("A scratch did not switch sides and require valid cue ball placement.")
+		return false
+
+	pool.rack(true)
+	match_state.on_break = false
+	_play_side_pocket_shot(pool, 8)
+	_settle_pool(pool)
+	if match_state.winner != PoolMatch.Side.HOUSE or pool.can_shoot():
+		push_error("The early 8-ball did not end the match.")
+		return false
+
+	pool.rack(true)
+	match_state.on_break = false
+	match_state.groups = [PoolMatch.Group.SOLIDS, PoolMatch.Group.STRIPES]
+	for ball in range(1, 8):
+		pool.pocketed[ball] = 1
+	_play_side_pocket_shot(pool, 8)
+	_settle_pool(pool)
+	if match_state.winner != PoolMatch.Side.PLAYER or pool.can_shoot():
+		push_error("Clearing a group and pocketing the 8-ball did not win the match.")
+		return false
+	return true
+
+
+func _play_side_pocket_shot(pool: Pool, ball: int) -> void:
+	pool.balls[0] = Vector2(144, 61)
+	pool.balls[ball] = Vector2(144, 24)
+	# Keep the cue ball sliding at contact so it stays out of the pocket.
+	pool.strike(Vector2.UP, 2.2 * Pool.UNITS_PER_METRE, Vector2.ZERO, 0.0)
+
+
+func _settle_pool(pool: Pool) -> void:
+	for step in range(1200):
+		pool.advance(0.02)
+		if not pool.moving and pool.sink_time.count(0.0) == Pool.BALL_COUNT:
+			break

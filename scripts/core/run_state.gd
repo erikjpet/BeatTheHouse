@@ -7,6 +7,7 @@ const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persi
 const INACTIVE_STORAGE_PROJECTION_BUDGET := 4 * 1024 * 1024
 const INACTIVE_CASINO_STORAGE_PREFIX := "casino-room::"
 const RunStateSchemaScript := preload("res://scripts/core/run_state_schema.gd")
+const BarPoolWager := preload("res://scripts/core/bar_pool_wager.gd")
 const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
 const ScratchTicketWallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
 const CrewRunFacadeScript := preload("res://scripts/core/crew_run_facade.gd")
@@ -95,6 +96,7 @@ const LOCAL_RISK_DECAY_BY_DISTANCE := {
 	"remote": 95,
 }
 const LOCAL_HEAT_RETURN_DECAY_PERCENT := 10
+const BAR_BOTTLE_DROP_CUE := "bar_bottle_drop"
 const LOCAL_RISK_TURN_DECAY_INTERVAL := 2
 const ALCOHOL_MAX := 100
 const DRUNK_TIME_SCALE_MIN := 0.33
@@ -2875,6 +2877,7 @@ func install_environment_in_steps(environment_data: Dictionary, debug_timing: Di
 	_initialize_grand_casino_staffing()
 	_initialize_grand_casino_living_floor()
 	_queue_grand_casino_entry_cue(previous_was_grand_casino)
+	BarPoolWager.depart(self)
 	_evaluate_immediate_terminal_state()
 	reconcile_current_environment_object_manifest(true)
 	if perf_timing_enabled:
@@ -7090,6 +7093,13 @@ func clear_deferred_bankroll_zero_resolution() -> void:
 	defer_next_bankroll_zero_failure = false
 
 
+func record_bar_bottle_drops(count: int) -> int:
+	var applied := 0
+	for _bottle in range(count):
+		applied += add_suspicion(BAR_BOTTLE_DROP_CUE, 3)
+	return applied
+
+
 # Changes suspicion and records a behavior cue.
 func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior", revealed_meter: bool = false, context: Dictionary = {}, defer_bankroll_zero: bool = false) -> int:
 	var location_id := _suspicion_location_id_from_context(context)
@@ -7098,7 +7108,8 @@ func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior",
 	var base_level := suspicion_level()
 	if not location_id.is_empty():
 		base_level = int(levels.get(location_id, base_level if location_id == current_location_id or current_location_id.is_empty() else 0))
-	var adjusted_amount := amount if cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
+	var fixed_heat := cue_id == BAR_BOTTLE_DROP_CUE
+	var adjusted_amount := amount if fixed_heat or cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
 	if _consume_grand_casino_linda_look_away(adjusted_amount, context):
 		adjusted_amount = 0
 	var active_location := location_id.is_empty() or location_id == current_location_id or current_location_id.is_empty()
@@ -7128,7 +7139,7 @@ func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior",
 		"id": cue_id,
 		"amount": applied_amount,
 		"base_amount": amount,
-		"alcohol_heat_multiplier": alcohol_heat_multiplier() if amount > 0 else 1.0,
+		"alcohol_heat_multiplier": alcohol_heat_multiplier() if amount > 0 and not fixed_heat else 1.0,
 		"visibility": visibility,
 		"revealed_meter": revealed_meter,
 		"context": context.duplicate(true),
@@ -18546,7 +18557,9 @@ func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
 # payouts. Intervening world events use the same evidence as game settlement
 # and Continue; a temporary zero balance must not strand a paid asset.
 func has_pending_paid_game_resolution() -> bool:
-	return _blackjack_authority_has_unsettled_wager() \
+	var pool_wager: Dictionary = narrative_flags.get(BarPoolWager.RECORD, {})
+	return pool_wager.get("phase") == "cash_rack" \
+		or _blackjack_authority_has_unsettled_wager() \
 		or _pull_tab_has_pending_resolution() \
 		or _scratch_ticket_has_pending_resolution() \
 		or has_working_craps_wagers() \

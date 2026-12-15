@@ -1,6 +1,8 @@
 class_name UserSettings
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # User preferences plus the engine calls that apply them.
 
 const SETTINGS_PATH := "user://settings.json"
@@ -30,7 +32,7 @@ const STORAGE_KEYS := [
 	"music_volume", "sfx_volume", "audio_calm", "ui_scale", "text_size",
 	"reduce_motion", "drunk_effect_mode", "high_contrast",
 	"play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "selected_home_type_id",
-	"developer_placement_mode", "developer_slot_placement_mode",
+	"developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons",
 ]
 
 var resolution: Vector2i = Vector2i(1280, 720)
@@ -51,6 +53,7 @@ var object_labels_and_borders_enabled: bool = true
 var selected_home_type_id: String = "random"
 var developer_placement_mode: bool = false
 var developer_slot_placement_mode: bool = false
+var alternate_item_icons: bool = false
 var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.OUTCOME_NONE}
 
 
@@ -74,6 +77,7 @@ func reset() -> void:
 	selected_home_type_id = "random"
 	developer_placement_mode = false
 	developer_slot_placement_mode = false
+	alternate_item_icons = false
 
 
 # Loads preferences from disk or defaults and reports recoverable failures.
@@ -169,6 +173,7 @@ func to_dict() -> Dictionary:
 		"selected_home_type_id": selected_home_type_id,
 		"developer_placement_mode": developer_placement_mode,
 		"developer_slot_placement_mode": developer_slot_placement_mode,
+		"alternate_item_icons": alternate_item_icons,
 	}
 
 
@@ -210,7 +215,7 @@ func _settings_value_shape_valid(key: String, value: Variant) -> bool:
 			return _settings_number(size.get("width", null)) and _settings_number(size.get("height", null))
 		"master_volume", "music_volume", "sfx_volume", "ui_scale":
 			return _settings_number(value)
-		"vsync_enabled", "audio_calm", "reduce_motion", "high_contrast", "play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "developer_placement_mode", "developer_slot_placement_mode":
+		"vsync_enabled", "audio_calm", "reduce_motion", "high_contrast", "play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons":
 			return typeof(value) == TYPE_BOOL
 		"window_mode", "text_size", "drunk_effect_mode", "selected_home_type_id":
 			return typeof(value) == TYPE_STRING
@@ -248,6 +253,7 @@ func from_dict(data: Dictionary) -> void:
 	selected_home_type_id = str(data.get("selected_home_type_id", selected_home_type_id)).strip_edges()
 	developer_placement_mode = bool(data.get("developer_placement_mode", developer_placement_mode))
 	developer_slot_placement_mode = bool(data.get("developer_slot_placement_mode", developer_slot_placement_mode))
+	alternate_item_icons = bool(data.get("alternate_item_icons", false))
 	if developer_slot_placement_mode:
 		developer_placement_mode = false
 	if selected_home_type_id.is_empty():
@@ -262,6 +268,7 @@ static func storage_keys() -> Array:
 
 # Applies preferences to Godot services.
 func apply() -> void:
+	ItemIconArt.enabled = alternate_item_icons
 	_bus(MUSIC_BUS)
 	_bus(SFX_BUS)
 	_apply_window()

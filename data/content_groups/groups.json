@@ -190,7 +190,7 @@
 		"default_enabled": true,
 		"random_shop_stock": false,
 		"game_ids": [],
-		"item_ids": ["wedding_ribbon_favor", "wake_matchbook", "fight_night_betting_slip", "festival_brass_token", "estate_map_clasp", "convoy_cb_tag", "tour_bus_luggage_tag", "lock_in_door_chit", "delivery_twine", "lotto_queue_number", "boarded_window_nail", "rent_party_hat_pin", "recording_room_tape"]
+		"item_ids": ["champ_trophy", "wedding_ribbon_favor", "wake_matchbook", "fight_night_betting_slip", "festival_brass_token", "estate_map_clasp", "convoy_cb_tag", "tour_bus_luggage_tag", "lock_in_door_chit", "delivery_twine", "lotto_queue_number", "boarded_window_nail", "rent_party_hat_pin", "recording_room_tape"]
 	},
 	{
 		"id": "crew_gear",

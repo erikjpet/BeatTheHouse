@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 const Art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Style := preload("res://scripts/ui/scratch_collection_style.gd")
 const HEIGHT := 126.0
@@ -10,6 +12,7 @@ const BUNDLE_SPINE := 0.23
 const BUNDLE_SIDE := 0.46
 const BOX := preload("res://assets/art/scratch_tickets/ticket_file_box.webp")
 const ENVELOPE := preload("res://assets/art/items/cashout_envelope.png")
+const ALTERNATE_ENVELOPE := preload("res://assets/art/items/alternate/cashout_envelope.png")
 const SECTION_NAMES := {"booster":"Boxes", "bundle":"Bundles", "pack":"Packs", "other":"Bags"}
 
 var items: Array
@@ -110,7 +113,7 @@ func draw(canvas: CanvasItem, area: Rect2, zoom: float, selected := -1, hover :=
 			"booster": _carton(canvas,rect,bag,zoom,top)
 			"bundle": _bundle(canvas,rect,bag,zoom,top)
 			"pack": _pack(canvas,rect,bag,zoom,top)
-			_: _region(canvas,ENVELOPE,rect,Rect2(0.12,0.12,0.76,0.76))
+			_: _region(canvas,ALTERNATE_ENVELOPE if ItemIconArt.enabled else ENVELOPE,rect,Rect2(0.12,0.12,0.76,0.76))
 	for slot: int in [selected,hover]:
 		if slot >= 0 and slot < frames.size():
 			var ink := Color("#f9d579") if slot == selected else Color("#fff0d1")

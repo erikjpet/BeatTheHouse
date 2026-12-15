@@ -5,7 +5,7 @@ extends RefCounted
 # exact package/sequence identities release validation expects.
 
 const EXPECTED_COUNT := 55
-const CATALOG_IDS := [
+const SEQUENCE_REQUIRED_IDS := [
 	"back_alley_cruiser_parked", "back_alley_fence_night", "back_alley_nothing_moving", "back_alley_street_craps",
 	"bar_darts_league_night", "bar_dead_tuesday", "bar_fight_night", "bar_live_band", "bar_lock_in", "bar_payday_rush", "bar_wake",
 	"beach_bonfire_night", "beach_festival_weekend", "beach_storm_coming",
@@ -19,11 +19,14 @@ const CATALOG_IDS := [
 	"pawn_shop_estate_lot_day", "pawn_shop_sals_mood", "pawn_shop_serial_check_day",
 	"punchline_bringer_show", "punchline_debt_court", "punchline_greased_week", "punchline_headliner_night", "punchline_high_stakes_night", "punchline_new_muscle", "punchline_open_mic_night", "punchline_raid_jitters",
 ]
-const SEQUENCE_REQUIRED_IDS := CATALOG_IDS
+# The tournament is settled by the live 8-ball fixture.
+const FIXTURE_IDS := ["bar_pool_night"]
 
 
 static func expected_ids() -> Array:
-	return CATALOG_IDS.duplicate()
+	var ids := SEQUENCE_REQUIRED_IDS + FIXTURE_IDS
+	ids.sort()
+	return ids
 
 
 static func required_sequence_ids() -> Array:

@@ -1,6 +1,8 @@
 class_name CoinPusherRenderer
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Prepares and draws player-safe Coin Pusher cabinet projections, splitting
 # retained static/hardware layers from bounded live platform and body batches.
 
@@ -682,7 +684,7 @@ func _draw_feature_marker(surface, state: Dictionary, feature: Dictionary, label
 	var item_value: Variant = item_views.get(body_id, null)
 	if typeof(item_value) == TYPE_DICTIONARY:
 		var item_view: Dictionary = item_value
-		var texture := _feature_item_texture(str(item_view.get("asset_path", "")))
+		var texture := _feature_item_texture(ItemIconArt.path(str(item_view.get("asset_path", "")), str(item_view.get("item_id", item_view.get("id", "")))))
 		if texture != null:
 			surface.draw_circle(point, 12.0, Color("#111722"))
 			surface.draw_texture_rect(texture, Rect2(point - Vector2(10, 10), Vector2(20, 20)), false)

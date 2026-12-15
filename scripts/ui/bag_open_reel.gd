@@ -1,6 +1,8 @@
 class_name BagOpenReel
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Animated collection-bag opening surface. It owns reel timing and responsive
 # rendering while reward creation remains outside the UI.
 
@@ -221,7 +223,7 @@ func _draw_item_card(card: Dictionary, rect: Rect2, selected: bool, name_font_si
 		fill = Color(outline.r, outline.g, outline.b, 0.22)
 	draw_rect(rect, fill, true)
 	draw_rect(rect, outline, false, 3.0 if selected else 2.0)
-	var texture := _texture(str(card.get("asset_path", "")))
+	var texture := _texture(_card_icon_path(card))
 	var icon_rect := Rect2(rect.position + Vector2(rect.size.x * 0.22, 9.0), Vector2(rect.size.x * 0.56, rect.size.y * 0.42))
 	if texture != null:
 		draw_texture_rect(texture, icon_rect, false)
@@ -277,14 +279,18 @@ func _update_button() -> void:
 		_button.text = "Continue" if _spin_complete else "Skip"
 
 
+func _card_icon_path(card: Dictionary) -> String:
+	return ItemIconArt.path(str(card.get("asset_path", "")))
+
+
 func _warm_texture_cache() -> void:
 	_texture_cache.clear()
 	for card_value in _sequence:
-		var path := str((card_value as Dictionary).get("asset_path", ""))
+		var path := _card_icon_path(card_value)
 		if not path.is_empty() and not _texture_cache.has(path):
 			_texture_cache[path] = _texture(path)
 	for card_value in _contents:
-		var path := str((card_value as Dictionary).get("asset_path", ""))
+		var path := _card_icon_path(card_value)
 		if not path.is_empty() and not _texture_cache.has(path):
 			_texture_cache[path] = _texture(path)
 

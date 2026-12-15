@@ -1,6 +1,8 @@
 class_name FoundationMain
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -66,6 +68,7 @@ const WEB_CABINET_LOAD_ORDER := {
 }
 const SCREEN_START := "START"
 const SCREEN_CRT := "CRT"
+const BarPoolNight := preload("res://scripts/core/bar_pool_night.gd")
 const SCREEN_ENVIRONMENT := "ENVIRONMENT"
 const SCREEN_GAME := "GAME"
 const SCREEN_RESULT := "RESULT"
@@ -16994,8 +16997,11 @@ func _blocking_decision_popup_is_visible() -> bool:
 	return bool(pending_event_choice_popup_snapshot.get("blocking", true))
 
 
-func _modal_contract_blocks_player_input() -> bool:
-	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or (talk_dock != null and talk_dock.conversation_active) or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
+func _modal_contract_blocks_player_input(answered_event_id := "") -> bool:
+	var talking: bool = talk_dock != null and talk_dock.conversation_active
+	if talking and not answered_event_id.is_empty() and talk_dock.entry.get("event_id") == answered_event_id:
+		talking = false
+	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or talking or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
 
 
 func _hud_details_is_visible() -> bool:
@@ -17649,6 +17655,8 @@ func _route_topmost_modal_cancel() -> bool:
 		return true
 	if _run_menu_is_visible():
 		close_run_menu()
+		return true
+	if environment_canvas != null and environment_canvas.close_bar_pool():
 		return true
 	if ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
 		ticket_desk.sal_machine.close_counter()
@@ -20152,6 +20160,72 @@ func _on_environment_object_activated(object_id: String) -> void:
 	activate_interactable_object(object_id, true)
 
 
+func _invite_to_pool_night(key: String) -> void:
+	var state := BarPoolNight.view(run_state)
+	if state.get("key") != key or state.invited or state.phase != "open" or current_screen != SCREEN_ENVIRONMENT:
+		return
+	var dialogue := library.dialogue("bar_pool_night_invite")
+	var context := {"trigger": "pool_night", "type": "dialogue", "dialogue_id": "bar_pool_night_invite",
+		"source": "pool_night", "environment_snapshot": RunState.environment_context_snapshot(run_state.current_environment)}
+	if run_state.enqueue_dialogue("bar_pool_night_invite", BarPoolNight.invite_event_id(key),
+			_normalized_talk_speaker(dialogue.speaker), dialogue.start, "pool_night", context):
+		BarPoolNight.mark_invited(run_state, key)
+		_refresh_talk_dock()
+		if not dev_game_test_mode:
+			_queue_environment_runtime_autosave()
+
+
+func _on_bar_pool_round_requested(key: String, phase: String) -> void:
+	var invite_id := BarPoolNight.invite_event_id(key) if phase == "open" else ""
+	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input(invite_id):
+		return
+	if BarPoolNight.enter_round(run_state, key, phase):
+		if not invite_id.is_empty() and run_state.dismiss_talk_event_without_effect(invite_id):
+			_refresh_talk_dock()
+		environment_canvas.set_pool_night(BarPoolNight.view(run_state))
+		if not dev_game_test_mode:
+			_queue_environment_runtime_autosave()
+
+
+func _on_bar_pool_bid_requested(key: String, action: String, quote: int) -> void:
+	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input():
+		return
+	if BarPoolNight.Wager.negotiate(run_state, key, action, quote):
+		environment_canvas.set_pool_night(BarPoolNight.table_view(run_state))
+		if action == "accept":
+			call_deferred("_refresh")
+		if not dev_game_test_mode:
+			_queue_environment_runtime_autosave()
+
+
+func _on_bar_pool_match_boundary(key: String, phase: String) -> void:
+	var table = environment_canvas.bar_interior.pool
+	var recorded := BarPoolNight.Wager.record_table(run_state, key, table) if phase == "cash_rack" else BarPoolNight.record_table(run_state, key, phase, table)
+	if not recorded:
+		return
+	if table.match_state.winner >= 0:
+		var state := BarPoolNight.table_view(run_state)
+		environment_canvas.set_pool_night(state)
+		if state.get("phase") == "champion":
+			_show_message("Pool Night champion! The Champ Trophy is yours.")
+		call_deferred("_refresh")
+	if not dev_game_test_mode:
+		_queue_environment_runtime_autosave()
+
+
+func _on_bar_bottles_dropped(count: int) -> void:
+	if run_state == null or _is_meta_session() or run_state.is_terminal():
+		return
+	if run_state.current_environment.get("archetype_id") != "bar" or _modal_contract_blocks_player_input():
+		return
+	if run_state.record_bar_bottle_drops(count) <= 0:
+		return
+	if not dev_game_test_mode:
+		_queue_environment_runtime_autosave()
+	# The signal arrives during a canvas update. Resolve Heat consequences after it.
+	call_deferred("_refresh")
+
+
 func _on_environment_view_geometry_changed() -> void:
 	_sync_coach_environment_anchor_geometry()
 
@@ -20350,6 +20424,9 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	# code retains or mutates. Transfer it directly; the public canvas entry point
 	# keeps its defensive deep copy for shared/external dictionaries.
 	environment_canvas.render_owned_environment_snapshot(snapshot)
+	var bracket: Dictionary = snapshot.get("pool_night", {})
+	if bracket.get("phase") == "open" and not bracket.get("invited", false):
+		call_deferred("_invite_to_pool_night", bracket.key)
 	if not environment_canvas.focused_game_object.is_empty() and environment_canvas.selected_object_id != environment_canvas.focused_game_object:
 		environment_canvas.set_selected_object(environment_canvas.focused_game_object, false)
 	if _travel_destination_preparation_matches_room():
@@ -20415,6 +20492,7 @@ func _environment_view_snapshot() -> Dictionary:
 	# Interaction projection runs while the snapshot is assembled, so attach the
 	# resulting audit after that atomic projection has completed.
 	snapshot["scenario_presentation"] = ScenarioEngine.active_presentation(run_state.current_environment)
+	snapshot["pool_night"] = BarPoolNight.table_view(run_state)
 	snapshot["scenario_layout_audit"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_audit", {}))
 	snapshot["scenario_layout_authority_digest"] = str(run_state.current_environment.get("scenario_layout_authority_digest", ""))
 	if user_settings != null and bool(user_settings.developer_slot_placement_mode):
@@ -22069,6 +22147,9 @@ func _on_settings_applied() -> void:
 	if run_state != null:
 		_render_foundation_snapshots()
 		_refresh_world_header()
+		_refresh_active_item_slot()
+		if _run_inventory_popup_is_visible():
+			_render_run_inventory_popup_contents()
 
 
 # Persists the F1 slot-mode toggle and mirrors it into Settings while the
@@ -26120,7 +26201,7 @@ func _show_item_found_popups(result: Dictionary, inventory_before: Dictionary) -
 				"display_name": item_id.replace("_", " ").capitalize(),
 			}
 		var asset_path := str(definition.get("asset_path", "")).strip_edges()
-		item_found_popup.show_item(definition, _texture_for_image_asset_path(asset_path))
+		item_found_popup.show_item(definition, _run_item_texture_for_asset_path(asset_path, item_id))
 
 
 func _run_inventory_id_set() -> Dictionary:
@@ -26235,7 +26316,7 @@ func _refresh_active_item_slot() -> void:
 	var compact_name := display_name if display_name.length() <= 12 else "%s..." % display_name.left(9)
 	active_item_button.text = "Use: %s" % compact_name
 	active_item_button.tooltip_text = "%s\n%s\nClick to use this active item." % [display_name, str(item.get("description", "Use active item."))]
-	active_item_button.icon = _run_item_texture_for_asset_path(str(item.get("asset_path", "")))
+	active_item_button.icon = _run_item_texture_for_asset_path(str(item.get("asset_path", "")), str(item.get("id", "")))
 
 
 func _shopkeeper_available() -> bool:
@@ -27949,8 +28030,8 @@ func _profile_chip_texture() -> Texture2D:
 	return profile_chip_texture
 
 
-func _run_item_texture_for_asset_path(asset_path: String) -> Texture2D:
-	return _texture_for_image_asset_path(asset_path)
+func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:
+	return _texture_for_image_asset_path(ItemIconArt.path(asset_path, item_id))
 
 
 func _texture_for_image_asset_path(asset_path: String) -> Texture2D:

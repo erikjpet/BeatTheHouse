@@ -1,6 +1,8 @@
 class_name InventoryContainerSurface
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 # Interactive bag/container grid surface that owns focus, hit regions, and
 # responsive animation while consuming an immutable prepared model.
 
@@ -403,7 +405,7 @@ func _render_active_container() -> void:
 		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 		button.disabled = not occupied
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
-		(_slot_icons[index] as TextureRect).texture = _texture(str(item.get("asset_path", item.get("icon_path", "")))) if occupied else null
+		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
 		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
 		button.tooltip_text = _slot_tooltip(slot)
 	var current_page_count := _page_count(_active_container()) if paged_active_container else 1
@@ -460,7 +462,7 @@ func _render_grouped_card_container() -> void:
 		var card := ItemCardViewModelScript.build(item)
 		button.disabled = not occupied
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
-		(_slot_icons[index] as TextureRect).texture = _texture(str(item.get("asset_path", item.get("icon_path", "")))) if occupied else null
+		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
 		(_slot_name_labels[index] as Label).text = str(card.get("display_name", "Item")).left(28) if occupied else ""
 		(_slot_count_labels[index] as Label).text = str(card.get("stack_text", "+1")) if occupied else ""
 		(_slot_group_labels[index] as Label).text = str(card.get("class_label", "Item")).left(18) if occupied else ""
