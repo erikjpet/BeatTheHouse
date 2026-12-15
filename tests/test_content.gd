@@ -25,11 +25,42 @@ func _run() -> void:
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_web_game_script_bundle(library, failures)
 	_check_outcome_stinger_cache(failures)
+	_check_talk_countdown_snapshot(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.pending_triggered_events = [
+		null,
+		{"event_id": " ", "id": "invalid", "presentation": "talk"},
+		{"id": "modal", "presentation": "custom"},
+		{
+			"id": " timed ",
+			"presentation": " TALK ",
+			"context": {"room": {"cash": 50}},
+			"timing": {"expires": true, "duration_actions": 2, "timeout_choice_id": "leave"},
+		},
+		{"id": "timed", "presentation": "talk"},
+	]
+	if run.pending_talk_event_count() != 2 or not run.advance_focused_talk_event_actions().is_empty():
+		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
+	var snapshot := run.pending_talk_event("timed")
+	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
+		failures.append("Talk countdown lost the first event's context or remaining action.")
+		return
+	snapshot["context"]["room"]["cash"] = 0
+	var expired := run.advance_focused_talk_event_actions()
+	if expired.get("context", {}).get("room", {}).get("cash") != 50 or expired.get("timing", {}).get("remaining_actions") != 0:
+		failures.append("Talk expiry should return the original context and the elapsed countdown.")
+		return
+	expired["context"]["room"]["cash"] = 0
+	if run.pending_talk_event("timed").get("context", {}).get("room", {}).get("cash") != 50:
+		failures.append("Mutating the expired talk snapshot changed the queued event.")
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:

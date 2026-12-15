@@ -15410,8 +15410,7 @@ func next_pending_talk_event() -> Dictionary:
 func pending_talk_event_count() -> int:
 	var count := 0
 	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value)
-		if str(entry.get("presentation", "modal")) == "talk":
+		if _is_pending_triggered_talk(entry_value):
 			count += 1
 	return count
 
@@ -15488,9 +15487,11 @@ func advance_focused_talk_event_actions(amount: int = 1) -> Dictionary:
 	if step_count <= 0:
 		return {}
 	for index in range(pending_triggered_events.size()):
-		var entry := _normalize_triggered_event_entry(pending_triggered_events[index])
-		if str(entry.get("presentation", "modal")) != "talk":
+		var entry_value: Variant = pending_triggered_events[index]
+		if not _is_pending_triggered_talk(entry_value):
 			continue
+		# The queue owns this context. Countdown updates timing only, and expiry returns a deep copy.
+		var entry := _normalize_triggered_event_entry(entry_value, false)
 		var timing: Dictionary = entry.get("timing", {})
 		if not bool(timing.get("expires", false)):
 			return {}
@@ -17838,14 +17839,23 @@ static func _normalize_triggered_event_queue(entries: Array) -> Array:
 	return result
 
 
-static func _normalize_triggered_event_entry(value: Variant) -> Dictionary:
+static func _is_pending_triggered_talk(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var source: Dictionary = value as Dictionary
+	var event_id := str(source.get("event_id", source.get("id", ""))).strip_edges()
+	return not event_id.is_empty() and str(source.get("presentation", "modal")).strip_edges().to_lower() == "talk"
+
+
+static func _normalize_triggered_event_entry(value: Variant, copy_context: bool = true) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	var source: Dictionary = value as Dictionary
 	var event_id := str(source.get("event_id", source.get("id", ""))).strip_edges()
 	if event_id.is_empty():
 		return {}
-	var context := JsonCoerceScript._copy_dict(source.get("context", {}))
+	var context_value: Variant = source.get("context", {})
+	var context: Dictionary = context_value as Dictionary if not copy_context and typeof(context_value) == TYPE_DICTIONARY else JsonCoerceScript._copy_dict(context_value)
 	var presentation := str(source.get("presentation", "modal")).strip_edges().to_lower()
 	if not ["talk", "modal"].has(presentation):
 		presentation = "modal"
