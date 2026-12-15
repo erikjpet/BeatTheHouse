@@ -6,18 +6,23 @@ const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
 const DECK_WALK_COST := 10
 const DECK_WALK_ID := "service:riverboat_deck_walk"
+const CASH_OFFER := "event:back_alley_offer"
+const CASH_BUFFER := 45
 
 var opening_profile := "standard"
 var visits: Dictionary = {}
 var last_node := ""
 var map_rejections: Dictionary = {}
 var map_overview_rejections := -1
+var destinations_checked := false
 var pending_map_marker := ""
 var retried_map_marker := false
 var funding_scanned: Dictionary = {}
+var funded_by_lender: Dictionary = {}
 var chips_prepared := false
 var funding_target := 0
 var funding_spins := 0
+var accepted_grand_invitation := false
 var river_queen_walks_remaining := 0
 var room_scroll_direction := "down"
 var room_scroll_reversed := false
@@ -37,6 +42,7 @@ func decide(view: Dictionary) -> String:
 		last_node = node
 		map_rejections.clear()
 		map_overview_rejections = -1
+		destinations_checked = false
 	if bool(hud.get("chips_rendered", false)) and int(hud.get("chips", 0)) >= CHIP_RESERVE:
 		chips_prepared = true
 	var cash := int(hud.get("bankroll", 0)) if bool(hud.get("bankroll_rendered", false)) else -1
@@ -98,10 +104,10 @@ func decide(view: Dictionary) -> String:
 		invite = button(view, ["High Roller Invitation: Take the invite", "High Roller Invitation: Talk"])
 	if not invite.is_empty():
 		return invite
+	var cash_offer := recover_cash(view, maxi(CASH_BUFFER, funding_target))
+	if not cash_offer.is_empty():
+		return cash_offer
 	if cash >= 0 and cash < funding_target and funding_spins < 6:
-		var cash_offer := room_object(view, "event:back_alley_offer", ["Take the cash"])
-		if not cash_offer.is_empty():
-			return cash_offer
 		var slots := room_object(view, "game:slot", ["Enter", "Play"])
 		if not slots.is_empty():
 			return slots
@@ -118,9 +124,10 @@ func _modal(view: Dictionary, cash: int) -> String:
 		choices = view.get("clickable", {}).get("talk_choices", [])
 	else:
 		return ""
+	var finance := funding_choice(view, cash, maxi(CASH_BUFFER, funding_target))
+	if not finance.is_empty():
+		return finance
 	var ids := ["accept_invite", "ignore", "leave_it", "walk_away", "decline", "continue"]
-	if funding_target > cash and str(popup.get("event_id", talk.get("event_id", ""))) == "back_alley_offer":
-		ids.push_front("take_cash")
 	if bool(talk.get("visible", false)):
 		if cash < 25 or chips_prepared:
 			ids = ["leave_counter", "back_main"] + ids
@@ -140,15 +147,74 @@ func _modal(view: Dictionary, cash: int) -> String:
 	return "wait 16"
 
 
+static func funding_choice(view: Dictionary, cash: int, reserve: int) -> String:
+	if cash < 0:
+		return ""
+	var popup: Dictionary = view.get("event_popup", {})
+	var talk: Dictionary = view.get("talk", {})
+	var in_popup := bool(popup.get("visible", false))
+	var event := str(popup.get("event_id", "")) if in_popup else str(talk.get("event_id", ""))
+	var response := ""
+	match event:
+		"back_alley_offer": response = "take_cash" if cash < reserve else "walk"
+		"motel_knock": response = "borrow" if cash < reserve else "refuse"
+		"family_loan": response = "accept" if cash < reserve else "deny"
+		"lender_conversation:borrow:motel_friend", "lender_conversation:borrow:brother_in_law":
+			response = "accept" if cash < reserve else "decline"
+	if response.is_empty():
+		return ""
+	var choices: Array = popup.get("choices", []) if in_popup else view.get("clickable", {}).get("talk_choices", [])
+	for choice: Dictionary in choices:
+		if choice.get("id") == response and bool(choice.get("enabled", false)):
+			return "click_choice " + response
+	return ""
+
+
+func recover_cash(view: Dictionary, reserve: int) -> String:
+	var hud: Dictionary = view.get("status_hud", {})
+	if not bool(hud.get("bankroll_rendered", false)) or int(hud.get("bankroll", 0)) >= reserve:
+		return ""
+	var cash_offer := room_object(view, CASH_OFFER, ["Take the cash"])
+	if not cash_offer.is_empty():
+		return cash_offer
+	for id: String in ["lender:motel_friend", "lender:brother_in_law"]:
+		if funded_by_lender.has(id) or _rendered_object(view, id).is_empty():
+			continue
+		var loan := room_object(view, id, ["Talk", "Borrow", "Ask for help", "Use Motel Friend", "Use Brother-in-Law"])
+		if not loan.is_empty():
+			return loan
+	return ""
+
+
+func open_destinations(view: Dictionary) -> String:
+	if destinations_checked:
+		return ""
+	var menu := button(view, ["Destinations ("], true)
+	if not menu.is_empty():
+		destinations_checked = true
+	return menu
+
+
 func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 	var screen: Dictionary = view.get("screen", {})
 	var map: Dictionary = screen.get("world_map", {})
 	var selected := str(map.get("selected_node_id", ""))
+	var menu_open := bool(map.get("destination_menu_visible", false))
+	if accepted_grand_invitation and not menu_open and selected.is_empty():
+		var grand_visible: bool = map.get("nodes", []).any(func(node: Dictionary) -> bool:
+			return node.get("id") == "grand_casino" and not map_rejections.has("grand_casino")
+		)
+		if not grand_visible:
+			var menu := open_destinations(view)
+			if not menu.is_empty():
+				return menu
 	var best: Dictionary = {}
 	var best_score := -100000
 	for node in map.get("nodes", []):
 		var id := str(node.get("id", ""))
 		var destination := str(node.get("archetype_id", ""))
+		if menu_open and not bool(node.get("listed", false)):
+			continue
 		if bool(node.get("current", false)) or id == last_node or map_rejections.has(id):
 			continue
 		var score := -200 * int(visits.get(id, 0))
@@ -163,10 +229,14 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			score += RouteProfiles.destination_bonus(opening_profile, node)
 		if destination == "grand_casino":
 			score += 1000
+		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
+			score += 100
 		if score > best_score:
 			best = node
 			best_score = score
 	if best.is_empty():
+		if menu_open:
+			return "key Escape"
 		# A rejected route can leave the camera tight on an unreachable stop.
 		# Fit the city once per new set of rejected routes to find other markers.
 		if map_overview_rejections != map_rejections.size():
@@ -174,12 +244,19 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			if not overview.is_empty():
 				map_overview_rejections = map_rejections.size()
 				return overview
-		return ""
+		return open_destinations(view)
 	var target := str(best.get("id", ""))
+	if menu_open:
+		pending_map_marker = target
+		retried_map_marker = true
+		return "choose_destination " + target
 	if target != selected:
 		# A visible marker can share a hit area with a nearby stop. Accept the
 		# click only once the next public observation shows the intended stop.
 		if pending_map_marker == target and retried_map_marker:
+			var menu := open_destinations(view)
+			if not menu.is_empty():
+				return menu
 			map_rejections[target] = true
 			pending_map_marker = ""
 			return "wait 8"
@@ -243,6 +320,16 @@ func river_queen_walk(view: Dictionary) -> String:
 
 
 func record_input(command: String, view: Dictionary) -> void:
+	if command == "click_choice accept":
+		var event := str(view.get("talk", {}).get("event_id", ""))
+		if event.begins_with("lender_conversation:borrow:"):
+			funded_by_lender["lender:" + event.get_slice(":", 2)] = true
+	if command == "click_choice accept_invite":
+		accepted_grand_invitation = true
+	elif command.begins_with("click_action room ") and view.get("spatial", {}).get("selected_object_id") == "event:grand_casino_invite":
+		var response := Marshalls.base64_to_raw(command.get_slice(" ", 5)).get_string_from_utf8()
+		if response == "event_response:grand_casino_invite:accept_invite":
+			accepted_grand_invitation = true
 	if command.begins_with("click_action slot_spin"):
 		funding_spins += 1
 	if river_queen_walks_remaining <= 0:
@@ -255,6 +342,7 @@ func record_input(command: String, view: Dictionary) -> void:
 		if river_queen_walks_remaining == 0:
 			map_rejections.clear()
 			map_overview_rejections = -1
+			destinations_checked = false
 
 
 func room_object(view: Dictionary, id: String, labels: Array, overflow_labels: Array = []) -> String:

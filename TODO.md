@@ -346,8 +346,6 @@ it into Now.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Smooth out the remaining Windows pauses when the Craps dice are thrown and the payout appears.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
-- Let ending solvers use the Destinations list when the city map has no usable markers.
-- Let the Crew solver earn more standing when the Planning Table only offers to leave.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
   and debug library links from player builds.
 - Voice and copy pass on all 0.6 text (Erik, by hand).

@@ -135,9 +135,11 @@ func decide(view: Dictionary) -> String:
 		var map := room.room_object(view, "travel:leave", ["Open Map"], ["Open Map", "Leave: Open Map"])
 		if not map.is_empty():
 			return map
-	if screen_id not in ["ENVIRONMENT", "RESULT"] or chips < 0 or cash < 0:
+	if screen_id not in ["ENVIRONMENT", "RESULT"] or chips < 0:
 		return WAIT
 	if room_id == "grand_casino_cage":
+		if cash < 0:
+			return WAIT
 		if claim and marker_balance > 0 and cash >= marker_balance:
 			return _atm(view, ["Pay in Full"])
 		if fund and not claim and cash < 25 and chips < table_minimum:
