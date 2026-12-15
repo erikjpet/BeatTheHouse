@@ -20,19 +20,20 @@ All notable public release changes for Beat the House are recorded here.
 - Keep Windows background saves isolated from live table updates.
 - Enable the next Blackjack Deal once the previous payout finishes.
 - Preserve the table's last result when answering Eye in the Sky during play.
-- Prepare Web cabinets and game content before the title appears, and pace
-  travel artwork, first cabinet entry, and save decoding across frames.
-- Load idle Slot room data separately from the cabinet when continuing a Web
-  save, spread room setup across frames, and reduce copying during save
-  restoration and cabinet entry.
+- Web travel and Continue spread room setup across frames and reuse room snapshots.
+- Web cabinets start more smoothly, and Scratch Tickets loads artwork as needed.
 - Name release ZIPs and the Windows executable with the release version.
-- Prepare Web cabinets and saved rooms across frames, and reuse stored room
-  snapshots during travel.
-- Reduced cold travel pauses by loading room game data separately from the
-  playable cabinets and spreading Web room validation across frames.
 - Fixed Scratch Tickets failing to load its foil renderer on Web.
-- Show Scratch previews from room data, prepare the Web cabinet across
-  frames, and load ticket artwork when the ticket is displayed.
+- Career totals count each finished run once.
+- Your chosen victory container is kept once after an interrupted save.
+- Roulette no longer sticks on SEALED ACTION after Confirm and reload.
+- Rook's escort opens the Crew Back Room door.
+- Scenario souvenirs and Mags' Bench Gear come from their rewards and stay out of ordinary shops.
+- Baccarat asks before you bet your last chips.
+- The first Video Poker hint appears faster.
+- Finished scenarios no longer show their signs.
+- You can travel back to rooms whose scenario has finished.
+- Map details show the full scout report when you have one.
 - Reduced opening work for Scratch Tickets by skipping empty rows and
   building foil masks faster.
 - Restored 60 FPS idle animation for dialogue portraits.
