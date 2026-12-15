@@ -6526,21 +6526,8 @@ func grand_casino_chip_exchange_rate() -> int:
 
 
 func buy_grand_casino_chips(chip_amount: int, cash_rate: int = 1) -> Dictionary:
-	if not _is_grand_casino_environment(current_environment):
-		return {"ok": false, "message": "Casino chips are only sold inside the Grand Casino."}
-	if bool(narrative_flags.get("grand_casino_showdown_active", false)):
-		return {"ok": false, "message": "The Cage goes quiet while Rourke deals."}
-	var amount := maxi(0, chip_amount)
-	var rate := maxi(1, cash_rate)
-	var cash_cost := amount * rate
-	if amount <= 0:
-		return {"ok": false, "message": "Choose a positive chip amount."}
-	if cash_cost > bankroll:
-		return {"ok": false, "message": "You need $%d cash for that buy-in." % cash_cost}
-	bankroll -= cash_cost
-	grand_casino_chips += amount
-	_refresh_economy()
-	return {"ok": true, "cash_delta": -cash_cost, "chips_delta": amount, "message": "Bought %d chips for $%d." % [amount, cash_cost]}
+	_grand_casino_run_facade.bind(self)
+	return _grand_casino_run_facade.buy_grand_casino_chips(chip_amount, cash_rate)
 
 
 func cash_out_grand_casino_chips(chip_amount: int = -1, cash_rate: int = 1) -> Dictionary:
