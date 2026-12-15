@@ -8803,6 +8803,24 @@ func global_rect_for_object(object_id: String) -> Rect2:
 	return _local_rect_to_global_rect(_board_rect_to_local_rect(_interaction_rect_for_object(object_data)))
 
 
+func append_scenario_talk_protected_rects(protected: Array) -> void:
+	_update_camera_target_if_needed()
+	for object_value in _active_scene_objects():
+		if object_value is not Dictionary:
+			continue
+		var object_data := object_value as Dictionary
+		var object_id := str(object_data.get("object_id", object_data.get("id", ""))).strip_edges()
+		var scenario_owned := object_id.begins_with("scenario::") or str(object_data.get("scenario_owner_namespace", "")) == "scenario"
+		var requires_clearance := bool(object_data.get("interactive", false)) \
+			or not str(object_data.get("actor_id", "")).strip_edges().is_empty() \
+			or str(object_data.get("interaction_type", "")) == "actor"
+		if not scenario_owned or not requires_clearance or not bool(object_data.get("visible", true)):
+			continue
+		var rect := global_rect_for_object(object_id)
+		if rect.has_area() and not protected.has(rect):
+			protected.append(rect)
+
+
 func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
 	var normalized := _rect_from_dict(value)
 	if not normalized.has_area():

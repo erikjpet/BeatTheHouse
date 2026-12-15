@@ -25909,39 +25909,22 @@ func _sync_talk_dock_coach_avoid_rect() -> void:
 
 func _scenario_talk_dock_protected_rects() -> Array:
 	var protected: Array = []
-	if environment_canvas == null or not environment_canvas.has_method("current_view_snapshot"):
+	if environment_canvas == null:
 		return protected
-	if run_state != null and environment_canvas.has_method("global_rect_for_normalized_board_rect"):
-		var authority := JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_authority", {}))
-		for identity_value in authority.keys():
-			var identity := str(identity_value)
-			var record := JsonCoerceScript._copy_dict(authority.get(identity_value, {}))
-			var scenario_owned := identity.begins_with("scenario::") \
-				or bool(record.get("semantic_actor_member", false)) \
-				or bool(record.get("semantic_interaction_member", false))
+	var authority: Variant = run_state.current_environment.get("scenario_layout_authority", {}) if run_state != null else {}
+	if authority is Dictionary:
+		for record_value in authority.values():
+			if record_value is not Dictionary:
+				continue
+			var record := record_value as Dictionary
 			var requires_clearance := bool(record.get("semantic_actor_member", false)) \
 				or bool(record.get("semantic_interaction_member", false))
-			if not scenario_owned or not requires_clearance or not bool(record.get("presentation_visible", true)):
+			if not requires_clearance or not bool(record.get("presentation_visible", true)):
 				continue
-			var sealed_rect: Rect2 = environment_canvas.call("global_rect_for_normalized_board_rect", record.get("normalized_hit_rect", {}))
+			var sealed_rect := environment_canvas.global_rect_for_normalized_board_rect(record.get("normalized_hit_rect", {}))
 			if sealed_rect.has_area():
 				protected.append(sealed_rect)
-	var snapshot: Dictionary = environment_canvas.call("current_view_snapshot")
-	for object_value in JsonCoerceScript._copy_array(snapshot.get("objects", [])):
-		if typeof(object_value) != TYPE_DICTIONARY:
-			continue
-		var object_data: Dictionary = object_value
-		var object_id := str(object_data.get("object_id", object_data.get("id", ""))).strip_edges()
-		var scenario_owned := object_id.begins_with("scenario::") \
-			or str(object_data.get("scenario_owner_namespace", "")) == "scenario"
-		var requires_clearance := bool(object_data.get("interactive", false)) \
-			or not str(object_data.get("actor_id", "")).strip_edges().is_empty() \
-			or str(object_data.get("interaction_type", "")) == "actor"
-		if not scenario_owned or not requires_clearance or not bool(object_data.get("visible", true)):
-			continue
-		var rect: Rect2 = environment_canvas.call("global_rect_for_object", object_id)
-		if rect.has_area() and not protected.has(rect):
-			protected.append(rect)
+	environment_canvas.append_scenario_talk_protected_rects(protected)
 	return protected
 
 

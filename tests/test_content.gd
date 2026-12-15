@@ -27,6 +27,7 @@ func _run() -> void:
 	_check_outcome_stinger_cache(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
+	_check_talk_dock_scenario_clearance(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
 	for failure in failures:
@@ -82,6 +83,27 @@ func _check_talk_dock_refresh_preserves_owned_content(failures: Array[String]) -
 	if not dock.expanded or dock.option["choices"][0]["label"] != "Stay" or dock.entry["context"]["environment_snapshot"]["id"] != "another_room":
 		failures.append("A nested option and room change did not refresh the talk dock.")
 	dock.free()
+
+
+func _check_talk_dock_scenario_clearance(failures: Array[String]) -> void:
+	var canvas := PixelSceneCanvas.new()
+	canvas.size = Vector2(1280, 720)
+	root.add_child(canvas)
+	canvas.scene_objects = [
+		{"id": "scenario::choice", "type": "event", "position": Vector2(0.2, 0.4), "size": Vector2(100, 80), "interactive": true},
+		{"id": "actor", "type": "event", "position": Vector2(0.4, 0.4), "size": Vector2(100, 80), "actor_id": "contact", "scenario_owner_namespace": "scenario"},
+		{"id": "scenario::hidden", "type": "event", "position": Vector2(0.6, 0.4), "size": Vector2(100, 80), "interactive": true, "visible": false},
+		{"id": "scenario::scenery", "type": "event", "position": Vector2(0.8, 0.4), "size": Vector2(100, 80)},
+		{"id": "room::choice", "type": "event", "position": Vector2(0.2, 0.7), "size": Vector2(100, 80), "interactive": true},
+	]
+	canvas._rebuild_scene_object_cache()
+	var choice_rect := canvas.global_rect_for_object("scenario::choice")
+	var actor_rect := canvas.global_rect_for_object("actor")
+	var protected: Array = [choice_rect]
+	canvas.append_scenario_talk_protected_rects(protected)
+	if not choice_rect.has_area() or not actor_rect.has_area() or protected != [choice_rect, actor_rect]:
+		failures.append("Talk clearance changed the visible scenario choice and actor geometry.")
+	canvas.free()
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
