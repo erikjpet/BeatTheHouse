@@ -132,6 +132,7 @@ var _game_order: Array[String] = []
 var _variant_selectors: HBoxContainer
 var _variant_pages: VBoxContainer
 var _variant_choices := {}
+var _launch_waiting := false
 var _generation_panel: PanelContainer
 var _seed_input: LineEdit
 var _security: OptionButton
@@ -704,6 +705,9 @@ func is_generation_open() -> bool:
 
 
 func _toggle_generation() -> void:
+	if _launch_waiting:
+		generation_button.set_pressed_no_signal(false)
+		return
 	if generation_button.button_pressed:
 		if _variant_pages.get_child_count() == 0:
 			_build_variant_tabs()
@@ -817,10 +821,16 @@ func _on_game_hovered(game_id: String) -> void:
 
 func _launch_game(game_id: String) -> void:
 	var button: Button = _game_buttons.get(game_id)
-	if button == null or button.disabled or _generation_panel.visible:
+	if button == null or button.disabled or _generation_panel.visible or _launch_waiting:
+		return
+	var variant_id := str(_variant_choices.get(game_id, ""))
+	_launch_waiting = true
+	var ready: bool = await _host.await_crt_game_launch()
+	_launch_waiting = false
+	if not ready or not is_visible_in_tree():
 		return
 	_remember_selection(game_id)
-	var result: Dictionary = _host.start_game_test_session(game_id, str(_variant_choices.get(game_id, "")))
+	var result: Dictionary = _host.start_game_test_session(game_id, variant_id)
 	if result.get("ok", false):
 		launch_accepted.emit(game_id)
 

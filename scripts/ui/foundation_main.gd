@@ -519,6 +519,7 @@ var environment_clock_fractional_minutes := 0.0
 var stored_grand_casino_runtime_last_msec := -100000
 var dev_game_test_mode := false
 var crt_practice_origin: Dictionary = {}
+var _crt_launch_waiting_for_prewarm := false
 var crt_practice_overlay: MarginContainer
 var _crt_entry_wait_run: RunState
 var _crt_entry_wait_simulation_msec := 0
@@ -1462,7 +1463,7 @@ func _next_script_prewarm_path() -> String:
 
 
 func _start_next_script_prewarm_worker() -> void:
-	if script_prewarm_stopping or script_prewarm_thread != null:
+	if script_prewarm_stopping or _crt_launch_waiting_for_prewarm or script_prewarm_thread != null:
 		return
 	var script_path := _next_script_prewarm_path()
 	if script_path.is_empty():
@@ -23754,6 +23755,26 @@ func game_test_variants(game_id: String) -> Dictionary:
 	_settle_script_prewarm_before_runtime()
 	var source := _room_game_source_for_id(game_id)
 	return source.practice_variants() if source != null else {}
+
+
+# The menu leaves the main thread available to the resource loader. Synchronous
+# callers still enter through the existing practice-session transaction.
+func await_crt_game_launch() -> bool:
+	if not _crt_practice_active() or _crt_launch_waiting_for_prewarm:
+		return false
+	if script_prewarm_thread == null or not script_prewarm_thread.is_alive():
+		return true
+	var origin := crt_practice_origin
+	_crt_launch_waiting_for_prewarm = true
+	const LOADING := "Preparing the game…"
+	if game_test_status_label != null:
+		game_test_status_label.text = LOADING
+	while script_prewarm_thread != null and script_prewarm_thread.is_alive() and is_same(crt_practice_origin, origin):
+		await get_tree().process_frame
+	_crt_launch_waiting_for_prewarm = false
+	if game_test_status_label != null and game_test_status_label.text == LOADING:
+		game_test_status_label.text = ""
+	return is_same(crt_practice_origin, origin)
 
 
 func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
