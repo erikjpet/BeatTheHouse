@@ -141,7 +141,8 @@ static func _wager_edit(game: Dictionary, actions: Array, selected: int, target:
 		var maximum := int(game.get("stake_max", 0))
 		if target == maximum and not max_bet.is_empty():
 			return max_bet
-		if game.get("blackjack_presentation") == "wagering" and not bool(game.get("wager_rail_tap_disabled", false)):
+		if (game.get("blackjack_presentation") == "wagering" or bool(game.get("can_deal", false))) \
+				and not bool(game.get("wager_rail_tap_disabled", false)):
 			var add := _chip_edit_plan(actions, denominations, target - selected, "blackjack_wager_place_gesture")
 			if not add.is_empty():
 				var trim := _chip_edit_plan(actions, denominations, maximum - target, "blackjack_remove_chip")

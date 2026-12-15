@@ -8829,6 +8829,11 @@ func append_scenario_talk_protected_rects(protected: Array) -> void:
 			protected.append(rect)
 
 
+func global_rect_for_object_caption(object_id: String) -> Rect2:
+	return _local_rect_to_global_rect(_board_rect_to_local_rect(_room_caption_rect(object_id)))
+
+
+# Use sealed geometry before room revalidation.
 func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
 	var normalized := _rect_from_dict(value)
 	if not normalized.has_area():

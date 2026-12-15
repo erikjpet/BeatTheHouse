@@ -30,6 +30,11 @@ func _boot() -> void:
 		push_error(reserve_failure)
 		quit(1)
 		return
+	if _modal_command({"event_popup": {"event_id": "heat_at_exit", "visible": true,
+			"choices": [{"id": "rush", "enabled": true}, {"id": "slip_out", "enabled": true}]}}) != "click_choice slip_out":
+		push_error("The Crew solver must choose the cooling exit when both travel responses are available.")
+		quit(1)
+		return
 	if not _check_return_recruitment():
 		push_error("The return from a Camera Window should use only an available, unrecruited contact.")
 		quit(1)
@@ -94,6 +99,7 @@ func _check_camera_reserve() -> String:
 
 
 func _check_return_recruitment() -> bool:
+	bishop_recruited = true
 	var lucky := "event:recruitment_lucky"
 	var view := {"clickable": {"canvas_objects": [{"semantic_id": lucky, "enabled": true, "rendered": true}]}}
 	if _earn_access(view, "motel") != "click_object " + lucky:

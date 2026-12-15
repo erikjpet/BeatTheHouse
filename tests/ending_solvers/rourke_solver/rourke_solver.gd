@@ -19,6 +19,10 @@ var pull_tab_back_sent := false
 var pull_tab_checked_floor := false
 var pull_tab_recovery_done := false
 var played_showdown := false
+var duel_hands_seen: Dictionary = {}
+var duel_double_attempted := 0
+var duel_peeked := 0
+var duel_edge_answers := 0
 
 
 func observe() -> Dictionary:
@@ -47,6 +51,11 @@ func _ending_command(view: Dictionary) -> String:
 	var game: Dictionary = view.get("game", {})
 	if bool(game.get("boss_duel_active", false)):
 		played_showdown = true
+		game["duel_peeked"] = int(game.get("boss_hand_number", 0)) == duel_peeked
+		game["duel_seen_hands"] = duel_hands_seen.size()
+		game["duel_seen_tells"] = duel_hands_seen.values().count(true)
+		if int(game.get("boss_hand_number", 0)) == duel_double_attempted:
+			game["can_double"] = false
 	elif played_showdown and view.get("screen", {}).get("screen") == "GAME" \
 			and view.get("environment", {}).get("archetype_id") == "grand_casino_back_room" \
 			and not bool(view.get("event_popup", {}).get("visible", false)) \
@@ -57,6 +66,7 @@ func _ending_command(view: Dictionary) -> String:
 	var alternate := progression.decide_rourke(view)
 	if not alternate.is_empty():
 		return alternate
+	view["duel_edge_answers"] = duel_edge_answers
 	var duel := DuelPolicy.decide(view, active_policy)
 	if not duel.is_empty():
 		return duel
@@ -66,6 +76,19 @@ func _ending_command(view: Dictionary) -> String:
 
 func _record_ending_input(command: String, view: Dictionary) -> void:
 	progression.record_input(command, view)
+	if command == "click_choice take_the_edge":
+		duel_edge_answers += 1
+	var game: Dictionary = view.get("game", {})
+	if bool(game.get("boss_duel_active", false)):
+		var hand := int(game.get("boss_hand_number", 0))
+		if command.begins_with("click_action blackjack_double "):
+			duel_double_attempted = hand
+		if command.begins_with("click_action blackjack_peek "):
+			duel_peeked = hand
+		if command.begins_with("click_action blackjack_boss_callout "):
+			duel_hands_seen[hand] = true
+		elif game.get("phase") == "decision" and not duel_hands_seen.has(hand):
+			duel_hands_seen[hand] = not str(game.get("boss_tell", "")).is_empty()
 	if _at_main_floor_blackjack(view) and view.get("game", {}).get("phase") == "barred" \
 			and command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]):
 		barred_table_check = BarredTableCheck.BACK_SENT
@@ -162,6 +185,14 @@ func _pull_tab_step(command: String) -> String:
 
 func _witness(view: Dictionary) -> Dictionary:
 	var witness := super._witness(view)
+	var game: Dictionary = view.get("game", {})
+	if bool(game.get("boss_duel_active", false)):
+		witness["duel_player_stack"] = int(game.get("boss_player_stack", 0))
+		witness["duel_rourke_stack"] = int(game.get("boss_rourke_stack", 0))
+		witness["duel_cards"] = {
+			"total": game.get("blackjack_total", 0), "soft": game.get("blackjack_soft", false),
+			"dealer": game.get("dealer_cards", []), "up": game.get("dealer_up_card", {}),
+		}
 	var label := str(view.get("game", {}).get("pull_tab_scan_label", ""))
 	if not label.is_empty():
 		witness["pull_tab_scan_label"] = label
