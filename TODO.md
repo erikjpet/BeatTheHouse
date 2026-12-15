@@ -337,6 +337,7 @@ it into Now.
 
 ## Later
 
+- Separate retired tests and production media from the playable game using the [codebase audit plan](docs/design/codebase_audit_plan.md).
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
