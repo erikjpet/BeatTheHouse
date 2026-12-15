@@ -318,8 +318,7 @@ it into Now.
 
 ## Bugs
 
-- Blackjack at the Underground Casino can still hitch after a long session
-  that starts at 100% Drunk.
+- Check the remaining visible Underground Blackjack hitch after a long session starting at 100% Drunk. Delaying the room copy reduced the slowest measured talk check from 40.7 to 9.3 ms in the matched headless replay. The rendered session still needs an after measurement.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
 - Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
