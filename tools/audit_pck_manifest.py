@@ -18,11 +18,13 @@ FORBIDDEN_PATHS = {
 }
 FORBIDDEN_PREFIXES = (
     ".tmp/",
+    "branding/",
     "builds/",
     "docs/",
     "native/",
     "reports/",
     "review_artifacts/",
+    "scripts/tests/",
     "tests/",
     "tools/",
 )
@@ -115,9 +117,11 @@ def find_directory(data: bytes) -> dict:
 
 def audit(entries: list[dict]) -> list[str]:
     failures: list[str] = []
+    paths: set[str] = set()
     for entry in entries:
         path = str(entry["path"]).replace("\\", "/").lstrip("/")
         lowered = path.lower()
+        paths.add(lowered)
         if lowered in FORBIDDEN_PATHS:
             failures.append(f"development-only resource: {path}")
             continue
@@ -132,6 +136,9 @@ def audit(entries: list[dict]) -> list[str]:
             continue
         if not lowered.endswith(ALLOWED_SUFFIXES) and path not in RUNTIME_SHADER_INCLUDES:
             failures.append(f"unexpected file type: {path}")
+    font = "assets/fonts/young_serif/youngserif-regular.ttf"
+    if (font in paths or font + ".import" in paths) and "assets/fonts/young_serif/ofl.txt" not in paths:
+        failures.append("Young Serif font is missing its OFL.txt notice")
     return failures
 
 
