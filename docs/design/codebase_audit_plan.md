@@ -23,6 +23,10 @@ The roster gained Claw. The surveyed 3D city is integrated into live travel. The
 
 ## Repository inventory and disposition
 
+The first cleanup removed 50 net tracked files and 267.1 MiB of tracked file contents. The six focused ticket checks live under `tests/`. Coin Pusher keeps one diagnostic replay scene there, and the standalone animation check keeps its CI entry point. The Web staging tool skips the production-media tree before copying inputs. The content team's four package directories still support direct file previews, channel-specific handoffs and downloadable bundles. Their filenames are part of that workflow. [Cleanup commit](https://github.com/erikjpet/BeatTheHouse/commit/2cfd348bb983086f6a38aeba7b316cad6684ff73)
+
+Scratch cabinets, Sal, the vendor and the collection now use the same seeded ticket generator. Existing ticket saves keep their representation. The Bar artist handoff lives in one editable ZIP under `branding/artist-handoffs/`. The runtime Bar still loads its authored game assets. Local Windows and Web exports both exclude the retired art, handoff files and Coin Pusher diagnostic. The Web pack went from 178,973,904 bytes to 173,771,380 bytes. The comparison uses the served baseline and a local export that also omits the release-generated build manifest.
+
 Counts include all 1,688 tracked files, obtained with `git ls-tree -r -l 25096717e`. Sizes are rounded sums of blob lengths by path in MiB. They measure source contents, independent of Git compression, installed copies or exported size.
 
 | Area | Files | MiB | Target ownership and first check |

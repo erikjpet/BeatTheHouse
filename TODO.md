@@ -337,7 +337,7 @@ it into Now.
 
 ## Later
 
-- Continue the [codebase audit](docs/design/codebase_audit_plan.md). Compare the Windows and Web package manifests with the baseline, trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
+- Continue the [codebase audit](docs/design/codebase_audit_plan.md). Trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
