@@ -326,6 +326,8 @@ var selected_info_badge_hover_local_position := Vector2.ZERO
 var reduce_motion := false
 var small_screen_mode := false
 var scene_idle_animation_redraw_accumulator := 0.0
+var opaque_cover_active := false
+var city_map_backing_only := false
 var scene_idle_animation_redraw_count := 0
 var last_touch_press_msec: int = -100000
 var last_touch_press_position: Vector2 = Vector2(-100000.0, -100000.0)
@@ -4123,6 +4125,22 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
+func set_room_paint_cover(opaque: bool, city_map_open: bool) -> void:
+	if opaque == opaque_cover_active and city_map_open == city_map_backing_only:
+		return
+	opaque_cover_active = opaque
+	city_map_backing_only = city_map_open
+	_sync_bar_paint_cover()
+	queue_redraw()
+
+
+func _sync_bar_paint_cover() -> void:
+	if bar_interior == null:
+		return
+	var map_cover := city_map_backing_only and not _developer_placement_mode_active()
+	bar_interior.modulate.a = 0.0 if opaque_cover_active or map_cover else 1.0
+
+
 func _sync_bar_interior(visit_changed: bool) -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
@@ -4134,6 +4152,7 @@ func _sync_bar_interior(visit_changed: bool) -> void:
 		)
 		bar_interior.hide()
 		add_child(bar_interior)
+		_sync_bar_paint_cover()
 	if bar_interior != null and (bar_interior.visible != use_bar_art or (use_bar_art and visit_changed)):
 		_clear_bar_pool_focus()
 		if bar_pool_view != null and bar_pool_view.visible:
@@ -4304,6 +4323,15 @@ func _draw_room_margins(room_rect: Rect2) -> void:
 # Selects the active venue drawing routine.
 func _draw() -> void:
 	selected_info_badge_hit_entries = []
+	if opaque_cover_active or (city_map_backing_only and not _developer_placement_mode_active()):
+		# The scheduled room redraw and its clocks stay live. Only the stage
+		# backdrop can contribute pixels through the edges of the city modal.
+		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+		if not opaque_cover_active and use_external_background and background_texture != null:
+			_scale_canvas()
+			draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	var artist_bar := bar_interior != null and bar_interior.visible
 	if artist_bar:
 		var room_rect := _board_screen_rect(camera_offset, camera_zoom)

@@ -47,7 +47,7 @@ func draw_backdrop() -> void:
 	road_sign()
 
 
-# Authoring entry point used by tools/bake_bar_art.gd. Only fixed artwork is
+# Authoring entry point used by bake_bar_art.gd. Only fixed artwork is
 # rasterized. The same Godot paths still define the shapes and their poses.
 func draw_atlas(target: CanvasItem) -> void:
 	paint = target

@@ -131,9 +131,11 @@ static func finish_room_catalog_at_boundary(host: Variant, inputs: Dictionary) -
 
 static func _gather_live_records(host: Variant) -> Array:
 	var failed = host._run_failed_without_recovery()
-	var failed_reason = host._pressure_status_text(host._run_pressure_view())
-	if failed_reason.strip_edges().is_empty():
-		failed_reason = "Run failed."
+	var failed_reason := "Run failed."
+	if failed:
+		var status: String = host._pressure_status_text(host._run_pressure_view())
+		if not status.strip_edges().is_empty():
+			failed_reason = status
 	var game_sources: Array = []
 	var game_ids = JsonCoerceScript._raw_string_array(host.run_state.current_environment.get("game_ids", []))
 	for index in range(game_ids.size()):

@@ -964,9 +964,19 @@ func _check_roadside_map_scout(app) -> String:
 		return "Could not reopen the map for a read-only visit."
 	if canvas.environment_snapshot_render_generation != generation:
 		return "Opening an unchanged map rebuilt the room."
+	if not canvas.city_map_backing_only or not canvas.is_visible_in_tree():
+		return "The open city should retain the room canvas as its backdrop."
+	if not canvas.reduce_motion:
+		var actor_time := canvas.actor_route_time
+		await process_frame
+		await process_frame
+		if canvas.actor_route_time <= actor_time:
+			return "The room's animation stopped while the city map was open."
 	app.close_world_map()
 	if canvas.environment_snapshot_render_generation != generation or canvas.foundation_snapshot.get("world_map_overlay_visible", true):
 		return "Closing an unchanged map rebuilt the room or left the map published."
+	if canvas.city_map_backing_only:
+		return "Closing the city map did not restore the room's foreground."
 	app.open_run_inventory()
 	if not app._run_inventory_popup_is_visible():
 		return "Could not open the run inventory for inspection."

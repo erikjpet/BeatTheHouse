@@ -1,5 +1,8 @@
 // UV.x selects the bank. UV2 stores the incoming and outgoing street bearings.
 uniform float half_width_px = 12.0;
+#ifdef CITY_ROUTE_OCCLUDED
+uniform float route_depth_bias = 0.000012;
+#endif
 
 vec2 projected_normal(float bearing, mat4 world_to_clip, vec2 viewport) {
 	vec4 direction = world_to_clip * vec4(cos(bearing), 0.0, sin(bearing), 0.0);
@@ -19,7 +22,7 @@ void vertex() {
 #ifdef CITY_ROUTE_OCCLUDED
 	// Keep the reverse-Z tolerance of the occluded glow in window-depth
 	// units. The inverted hardware test can use the live depth attachment.
-	clip.z += 0.000012 * (1.0 - CLIP_SPACE_FAR) * clip.w;
+	clip.z += route_depth_bias * (1.0 - CLIP_SPACE_FAR) * clip.w;
 #endif
 	POSITION = clip;
 }

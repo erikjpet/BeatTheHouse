@@ -313,6 +313,8 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 		# The first city draw can allocate the ride-sized multisample target.
 		# Prepare it on a frame separate from the travel lifecycle handoff.
 		_city_ride_start_frame = Engine.get_process_frames() + 1
+		if OS.has_feature("web") and _departure_pending:
+			_details.text = _journey_detail_text + "  ·  Preparing trip…"
 	_layout()
 
 	if _static:
@@ -335,7 +337,11 @@ func confirm_departure(receipt: Dictionary) -> bool:
 		return false
 	_receipt = receipt.duplicate(true)
 	_departure_pending = false
+	if OS.has_feature("web") and _city_ride_start_frame >= 0:
+		_city_ride_start_frame = Engine.get_process_frames() + 1
 	_set_journey_details(receipt)
+	if OS.has_feature("web") and _city_ride_start_frame >= 0:
+		_details.text = _journey_detail_text + "  ·  Preparing trip…"
 	_summary.text = str(receipt.get("receipt_text", "Journey complete."))
 	if _departure_skip_requested:
 		skip_to_receipt()
@@ -402,6 +408,11 @@ func advance_presentation(delta: float) -> void:
 	if not active or phase == "receipt":
 		return
 	if _city_ride_start_frame >= 0:
+		# Single-threaded Web shares the render loop with destination generation.
+		# Start the ride after generation and room publication are ready.
+		if OS.has_feature("web") and (_departure_pending \
+				or (completion_ready.is_valid() and not bool(completion_ready.call()))):
+			return
 		if Engine.get_process_frames() < _city_ride_start_frame:
 			return
 		_city_ride_start_frame = -1

@@ -10657,6 +10657,7 @@ func _sync_travel_run_screen_cover() -> void:
 	if covered == _travel_run_screen_covered:
 		return
 	_travel_run_screen_covered = covered
+	_sync_room_paint_cover()
 	if covered:
 		# The full-screen cinematic is opaque. Let the renderer cull the covered
 		# room while its canvases keep processing and scheduling their redraws.
@@ -10666,6 +10667,13 @@ func _sync_travel_run_screen_cover() -> void:
 		run_screen.modulate = transparent
 	else:
 		run_screen.modulate = _travel_run_screen_modulate
+
+
+func _sync_room_paint_cover() -> void:
+	if not is_instance_valid(environment_canvas):
+		return
+	var city_map_open := _world_map_overlay_is_visible() and run_state != null and run_state.has_world_map()
+	environment_canvas.set_room_paint_cover(_travel_run_screen_covered, city_map_open)
 
 
 func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false) -> bool:
@@ -10856,7 +10864,8 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 		3:
 			label = "room_catalog_sources"
 			if bool(travel_destination_preparation.get("catalog_sources_ready", false)):
-				travel_destination_preparation["catalog_inputs"] = EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary(self)
+				travel_destination_preparation["catalog_inputs"] = _with_presentation_reads(
+					EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary.bind(self))
 		4:
 			label = "room_catalog_projection"
 			if travel_destination_preparation.has("catalog_inputs"):
@@ -10878,7 +10887,7 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 			_render_prepared_environment_details()
 		8:
 			label = "environment_model"
-			travel_destination_preparation["snapshot"] = _environment_view_snapshot()
+			travel_destination_preparation["snapshot"] = _with_presentation_reads(_environment_view_snapshot)
 			travel_destination_preparation["signature"] = _environment_snapshot_signature()
 			if _should_use_atomic_web_travel_transition() and not drain:
 				travel_destination_preparation["room_art_paths"] = _arrival_room_art_paths(travel_destination_preparation["snapshot"])
@@ -12733,6 +12742,7 @@ func _build_world_map_overlay() -> void:
 	world_map_overlay.visible = false
 	world_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	world_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_map_overlay.visibility_changed.connect(_sync_room_paint_cover)
 	add_child(world_map_overlay)
 
 	var dim := ColorRect.new()
@@ -20669,35 +20679,43 @@ func _make_interactable_object(source: Dictionary) -> Dictionary:
 
 
 func _interaction_rect_for_object(object_id: String, object_type: String, index: int) -> Rect2:
-	return EnvironmentInteractionViewModelScript.interaction_rect_for_object(object_id, object_type, index, _current_environment_layout())
+	return EnvironmentInteractionViewModelScript.interaction_rect_for_object(object_id, object_type, index, _environment_layout_view())
 
 
 func _generated_object_interaction_rect(object_id: String) -> Rect2:
-	var layout := _current_environment_layout()
+	var layout := _environment_layout_view()
 	var object_rects: Variant = layout.get("object_rects", {})
 	return EnvironmentInteractionViewModelScript.rect_from_dict((object_rects as Dictionary).get(object_id, {})) if typeof(object_rects) == TYPE_DICTIONARY and (object_rects as Dictionary).has(object_id) else Rect2()
 
 
 func _current_environment_layout() -> Dictionary:
+	return _environment_layout_view().duplicate(true)
+
+
+func _environment_layout_view() -> Dictionary:
 	if run_state == null:
 		return {}
-	var archetype_id := str(run_state.current_environment.get("archetype_id", ""))
-	var archetype := _environment_archetype(archetype_id)
-	var archetype_layout: Variant = archetype.get("layout", {})
-	var serialized_layout: Variant = run_state.current_environment.get("layout", {})
-	if typeof(serialized_layout) == TYPE_DICTIONARY and not (serialized_layout as Dictionary).is_empty():
-		var resolved_layout := (serialized_layout as Dictionary).duplicate(true)
-		# A continued run may own a Cage layout saved before the shelf-item shop
-		# existed. Merge only the new authored shelf coordinates; all generated
-		# positions from that run remain stable.
-		if archetype_id == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID and typeof(archetype_layout) == TYPE_DICTIONARY:
-			var saved_item_spots: Variant = resolved_layout.get("item_spots", [])
-			if typeof(saved_item_spots) != TYPE_ARRAY or (saved_item_spots as Array).is_empty():
-				resolved_layout["item_spots"] = JsonCoerceScript._copy_array((archetype_layout as Dictionary).get("item_spots", []))
-		return resolved_layout
-	if typeof(archetype_layout) != TYPE_DICTIONARY:
-		return {}
-	return (archetype_layout as Dictionary).duplicate(true)
+	var room := run_state.current_environment
+	var archetype_id := str(room.get("archetype_id", ""))
+	var serialized: Variant = room.get("layout", {})
+	if serialized is Dictionary and not serialized.is_empty():
+		# Geometry readers only look up a rectangle in this layout. Reuse the
+		# current authority; callers that need to edit it take a detached copy.
+		if archetype_id != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
+			return serialized
+		var saved_item_spots: Variant = serialized.get("item_spots", [])
+		if saved_item_spots is Array and not saved_item_spots.is_empty():
+			return serialized
+
+	var archetype_layout: Variant = _environment_archetype(archetype_id).get("layout", {})
+	if serialized is Dictionary and not serialized.is_empty():
+		if archetype_layout is Dictionary:
+			# Legacy Cage saves need only the newly authored shelf coordinates.
+			var compatible: Dictionary = serialized.duplicate(false)
+			compatible["item_spots"] = JsonCoerceScript._copy_array(archetype_layout.get("item_spots", []))
+			return compatible
+		return serialized
+	return archetype_layout if archetype_layout is Dictionary else {}
 
 
 func _rect_to_dict(rect: Rect2) -> Dictionary:
