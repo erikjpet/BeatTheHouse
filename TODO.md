@@ -318,8 +318,7 @@ it into Now.
 
 ## Bugs
 
-- Blackjack at the Underground Casino can still hitch after a long session
-  that starts at 100% Drunk.
+- Deal or Stand can pause in a long Underground Blackjack session starting at 100% Drunk. A rendered follow-up is still due after the room-copy fix.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
 - Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
@@ -347,7 +346,9 @@ it into Now.
 ## Later
 
 - Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
-- Continue the [codebase audit](docs/design/codebase_audit_plan.md). Trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
+- Resolve the intermittent unreleased mesh at shutdown after the Sal stock check completes its purchases and redemptions.
+- Have five first-time players try the House exit, inspect-only object and bag placement with the default room guides.
+- Recover the original Ticket Shelf capture revision, takes and final audio renders before making a new cut of that post.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Smooth out the remaining Windows pauses when the Craps dice are thrown and the payout appears.

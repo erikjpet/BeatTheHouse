@@ -120,6 +120,24 @@ func grand_casino_chip_exchange_rate() -> int:
 	return chip_exchange_rate(_run.current_environment)
 
 
+func buy_grand_casino_chips(chip_amount: int, cash_rate: int = 1) -> Dictionary:
+	if not _run._is_grand_casino_environment(_run.current_environment):
+		return {"ok": false, "message": "Casino chips are only sold inside the Grand Casino."}
+	if bool(_run.narrative_flags.get("grand_casino_showdown_active", false)):
+		return {"ok": false, "message": "The Cage goes quiet while Rourke deals."}
+	var amount := maxi(0, chip_amount)
+	var rate := maxi(1, cash_rate)
+	var cash_cost := amount * rate
+	if amount <= 0:
+		return {"ok": false, "message": "Choose a positive chip amount."}
+	if cash_cost > _run.bankroll:
+		return {"ok": false, "message": "You need $%d cash for that buy-in." % cash_cost}
+	_run.bankroll -= cash_cost
+	_run.grand_casino_chips += amount
+	_run._refresh_economy()
+	return {"ok": true, "cash_delta": -cash_cost, "chips_delta": amount, "message": "Bought %d chips for $%d." % [amount, cash_cost]}
+
+
 func grand_casino_atm_debt() -> int:
 	var index = _run._debt_index(_run.CageEconomyModelScript.ATM_DEBT_ID)
 	if index < 0 or typeof(_run.debt[index]) != TYPE_DICTIONARY:
@@ -596,6 +614,16 @@ func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Arr
 		choice["consequence_summary"] = str(choice.get("consequence_summary", "")).replace("{strength}", _run._signed_showdown_value(int(choice["strength"])))
 		choices.append(choice)
 	return choices
+
+
+func grand_casino_outward_travel_locked() -> bool:
+	if _run.is_terminal() or not _run._is_grand_casino_environment(_run.current_environment):
+		return false
+	var value: Variant = _run.narrative_flags.get("grand_casino_duel_state", {})
+	var duel: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
+	return bool(_run.narrative_flags.get("grand_casino_showdown_pending", false)) \
+		or bool(_run.narrative_flags.get("grand_casino_showdown_active", false)) \
+		or str(duel.get("status", "")) == "active"
 
 
 func grand_casino_duel_active(environment: Dictionary = {}) -> bool:

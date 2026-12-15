@@ -21,6 +21,7 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	app.user_settings.coach_tips_enabled = false
 	app.user_settings.reduce_motion = true
+	app.autosave_slot_id = "test_room_games"
 	await process_frame
 	var opened := {}
 	var failures: Array[String] = []
@@ -114,9 +115,38 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 		return "The room did not open its normal game module."
 	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
 		return "The opened game offered no actions."
+	if game_id == "claw_machine":
+		var failure := _check_paid_claw_continue(app)
+		if not failure.is_empty():
+			return failure
 	app.back_to_environment()
+	if game_id == "claw_machine" and app.current_game != null:
+		app._on_game_surface_action("claw_confirm", -1)
 	for frame in range(60):
 		if app.current_game == null:
 			return ""
 		await process_frame
 	return "The player could not return to the room."
+
+
+func _check_paid_claw_continue(app: FoundationMain) -> String:
+	var before := app.run_state.bankroll
+	app._on_game_surface_action("claw_play", -1)
+	var paid: Dictionary = app.run_state.current_environment.game_states.get("claw_machine", {})
+	if app.run_state.bankroll != before - 5 or paid.get("phase") != "aim":
+		return "The normal cabinet did not charge exactly one paid attempt."
+	var attempt := int(paid.get("attempt", 0))
+	var variant := str(paid.get("variant", ""))
+	app._prepare_foundation_run_save()
+	app.save_service.wait_for_async_save()
+	if app.save_service.save_run(app.run_state, app.autosave_slot_id) != OK or not app.load_foundation_run():
+		return "Could not save and continue the paid cabinet."
+	if not app.activate_interactable_object("game:claw_machine") \
+			or app.current_game == null or app.current_game.get_id() != "claw_machine":
+		return "Could not reopen the paid cabinet from the continued room."
+	var restored: Dictionary = app.run_state.current_environment.game_states.get("claw_machine", {})
+	if app.run_state.bankroll != before - 5 or restored.get("phase") != "aim" \
+			or int(restored.get("attempt", 0)) != attempt or str(restored.get("variant", "")) != variant:
+		return "Continue changed the cabinet, phase, or paid attempt."
+	print("ROOM SAVE claw_machine / paid attempt restored")
+	return ""

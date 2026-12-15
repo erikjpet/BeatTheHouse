@@ -14,6 +14,7 @@ passes (locally or in GitHub Actions). If you change behavior on purpose,
 update the affected test in the same commit.
 
 ## Tests
+- Use headless checks, CLI tools or CI for automated verification. Never use Computer Use.
 - Test game rules and money: settlement, saves, travel, progression.
 - Never test pixels, layout, image hashes, exact text or timings.
 - No saved fixture files; build state in code from a seed.

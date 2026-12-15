@@ -25,52 +25,6 @@ const CONTROL_ICONS := {
 	"cash_transfer": preload("res://assets/art/ui/icons/controls/cash_transfer.svg"),
 }
 
-const ICON_IDS := [
-	"wallet",
-	"casino_chips",
-	"heat",
-	"drink",
-	"alert",
-	"debt",
-	"home",
-	"save",
-	"time",
-	"ticket_clock",
-	"luck",
-	"cheat",
-	"danger",
-]
-
-const PORTRAIT_IDS := [
-	"motel_clerk",
-	"pit_boss",
-	"bartender",
-	"pawn_broker",
-	"riverboat_dealer",
-	"faceless_lender",
-]
-
-const ENVIRONMENT_TITLE_IDS := [
-	"corner_store",
-	"back_alley",
-	"motel",
-	"bar",
-	"gas_station_casino",
-	"small_underground_casino",
-	"jazz_club",
-	"kitty_cat_lounge",
-	"delta_queen",
-	"beach",
-	"pawn_shop",
-	"grand_casino",
-	"grand_casino_high_limit",
-	"grand_casino_back_room",
-	"grand_casino_cage",
-	"motel_room",
-	"apartment",
-	"house",
-]
-
 static var _cache: Dictionary = {}
 
 
@@ -109,32 +63,6 @@ static func portrait(portrait_id: String) -> Texture2D:
 		"%s/%s.png" % [PORTRAIT_ROOT, portrait_id],
 		"portrait:%s" % portrait_id,
 		Vector2i(192, 224)
-	)
-
-
-static func expected_runtime_paths() -> Array[String]:
-	var paths: Array[String] = []
-	for texture in CONTROL_ICONS.values():
-		paths.append(texture.resource_path)
-	for icon_id in ICON_IDS:
-		paths.append("%s/%s.png" % [ICON_ROOT, icon_id])
-	for title_id in ENVIRONMENT_TITLE_IDS:
-		paths.append("%s/%s.png" % [TITLE_ROOT, title_id])
-	for portrait_id in PORTRAIT_IDS:
-		paths.append("%s/%s.png" % [PORTRAIT_ROOT, portrait_id])
-	return paths
-
-
-static func fallback_for_test(kind: String, key: String) -> Texture2D:
-	var size := Vector2i(64, 64)
-	if kind == "title":
-		size = Vector2i(384, 64)
-	elif kind == "portrait":
-		size = Vector2i(192, 224)
-	return _texture_or_fallback(
-		"res://.tmp/ui05_missing/%s/%s.png" % [kind, key],
-		"%s:%s" % [kind, key],
-		size
 	)
 
 

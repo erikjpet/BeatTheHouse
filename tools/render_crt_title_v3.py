@@ -3,8 +3,11 @@ import sys,os
 sys.dont_write_bytecode=True
 from pathlib import Path
 import numpy as np, json, wave, hashlib
-P=Path(os.environ['BTH_QA_EVIDENCE_DIR']); SR=44100; BPM=112; beat=60/BPM; N=round(64*beat*SR)
-assert str(P).lower().startswith('e:\\codexqa\\bth\\runs\\') and P.is_dir()
+run_dir = Path(os.environ['BTH_QA_RUN_DIR']).resolve(strict=True)
+evidence_dir = Path(os.environ['BTH_QA_EVIDENCE_DIR']).resolve(strict=True)
+if run_dir.parent != Path(r'D:\CodexQA\BTH\runs') or evidence_dir != run_dir / 'evidence' or not evidence_dir.is_dir():
+    raise SystemExit('Run the CRT render with the guarded runner and its admitted evidence directory.')
+SR=44100; BPM=112; beat=60/BPM; N=round(64*beat*SR)
 rng=np.random.default_rng(74416)
 tracks={k:np.zeros((N,2)) for k in ['lead','bass','chords','drums']}; events=[]
 hook=[57,60,64,66,64,60,59,57,62,66,67,66,62,60,59,57]
@@ -64,12 +67,12 @@ mix=sum(tracks.values()); gain=min(10**(-16/20)/np.sqrt(np.mean(mix*mix)),10**(-
 for a in tracks.values():a*=gain
 def write(name,a):
  pcm=np.round(a*32767).astype('<i2')
- with wave.open(str(P/(name+'.wav')),'wb') as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes(pcm.tobytes())
+ with wave.open(str(evidence_dir/(name+'.wav')),'wb') as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes(pcm.tobytes())
  return {'frames':len(a),'seconds':len(a)/SR,'peak_dbfs':float(20*np.log10(np.max(abs(a)))),'rms_dbfs':float(20*np.log10(np.sqrt(np.mean(a*a)))),'seam_pcm_units':int(np.max(abs(pcm[0].astype(int)-pcm[-1].astype(int))))}
 checks={'mix':write('bth_title_crt_v3',mix),'stems':{k:write(k,a) for k,a in tracks.items()},'hook_midi':hook,'bridge_midi':source_bridge(),'loop_frames':N,'bpm':BPM,'form':['A','A_prime','B','A'],'render_gain':gain}
-(P/'score_events.json').write_text(json.dumps({'bpm':BPM,'sample_rate':SR,'loop_beats':64,'events':events},indent=2))
-(P/'checks.json').write_text(json.dumps(checks,indent=2))
+(evidence_dir/'score_events.json').write_text(json.dumps({'bpm':BPM,'sample_rate':SR,'loop_beats':64,'events':events},indent=2))
+(evidence_dir/'checks.json').write_text(json.dumps(checks,indent=2))
 expected='2412bb82073f500b68cd9a1f95988da970af141282f1dbe15cb077c67ff30028'
-actual=hashlib.sha256((P/'bth_title_crt_v3.wav').read_bytes()).hexdigest()
+actual=hashlib.sha256((evidence_dir/'bth_title_crt_v3.wav').read_bytes()).hexdigest()
 print('Master SHA256:',actual)
 assert actual==expected,'Master mismatch; inspect before integration'
