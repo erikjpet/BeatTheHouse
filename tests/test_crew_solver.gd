@@ -63,6 +63,7 @@ func _check_observed_camera_route() -> bool:
 	if action != "choose_destination motel" or not reachable_from["grand_casino"].has("bar") \
 			or reachable_from["grand_casino"].has("back_alley"):
 		return false
+	destination_rejections["gas_station_casino"] = "Not on the route list from here right now."
 	map["destination_menu_visible"] = false
 	map["selected_node_id"] = "motel"
 	map["nodes"][0]["travel_enabled"] = true
