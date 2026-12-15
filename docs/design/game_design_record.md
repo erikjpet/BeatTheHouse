@@ -1,6 +1,6 @@
 # Beat the House · Game design record
 
-**Edition 1 · December 15, 2026 · Product owner: Erik**
+**December 15, 2026 · Product owner: Erik**
 
 This record describes the game a player can reach in the Windows and Web source for version 0.6.2. It began with [the original audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f) and includes subsequent changes to room entry and live Craps. The [feature assessment](feature_completeness.md) records which player paths have been exercised and which still need work. Update the affected rule here when it changes.
 
@@ -109,7 +109,7 @@ The current TODO records 16 awaiting review without naming them individually. Th
 | Erik · future content | The Jackpot Job, Lights Out, High-Limit Invitational, an in-game Daily leaderboard and Act 2 are deferred. Steam Inventory, online scores/achievements, signed mobile builds, rebinding, translations, additional save slots and collection sorting are outside the current refinement pass. | Keep the visible promise of each menu, ending, inventory screen and release description consistent with playable scope. |
 | Design and playtest · player comprehension | Observe a first-time player in Rourke’s encounter on narrow touch with reduced motion and muted audio. Repeat the existing House room-reading exercise with humans. | Five prior agent players moved the bag and left the room, but none confidently identified an inspect-only object or predicted the Night Bus exit. Their findings identify where to observe people. |
 
-The [root TODO at the audit revision](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/TODO.md) owns active work and owner choices. The [audit plan](codebase_audit_plan.md) defines how to check these decisions and carry out the restructure.
+Erik deferred the five-player House study, first-time Rourke touch session and landscape-phone playtest until after this audit. Their observations remain open in the [root backlog](../../TODO.md). The [audit plan](codebase_audit_plan.md) records the automated checks separately.
 
 ## Where the detailed decisions live
 
