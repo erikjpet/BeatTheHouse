@@ -15,6 +15,7 @@ class TestHost extends MAIN:
 	var test_game := ""
 	var simulate_table_interrupt := false
 	var room_preparation_count := 0
+	var test_loadout: Array = []
 
 	func _apply_post_action_environment_interrupt(source: String, forced_travel_just_armed: bool = false) -> bool:
 		if simulate_table_interrupt and source == "game_action":
@@ -37,6 +38,8 @@ class TestHost extends MAIN:
 		super._prepare_game_test_prerequisites(game_id, environment)
 		# Fund the two real wallets before the game binds its authority.
 		run_state.grand_casino_chips = 100
+		run_state.inventory.append_array(test_loadout.duplicate(true))
+		run_state.invalidate_inventory_effect_cache()
 
 	func _game_test_seed(game_id: String) -> String:
 		return SEED + "-" + game_id
@@ -77,6 +80,7 @@ func _run() -> void:
 			await _check_blackjack_redeal_after_payout()
 			await _check_blackjack_cached_history()
 			await _check_first_gold_blackjack_deal()
+			await _check_blackjack_cufflinks()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
@@ -182,6 +186,73 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 			_fail(game_id, "runtime rollback changed the serialized run after a settled round")
 			return {}
 	return settled
+
+
+func _check_blackjack_cufflinks() -> void:
+	const GAME := "blackjack"
+	const ORDINARY := "coolers_cufflinks"
+	const BROKEN := "broken_cufflinks"
+	const EFFECT := "blackjack_failed_peek_heat_absorb"
+	var resolver := CollectionItemResolver.new()
+	var copy := resolver.resolve_run_item({"itemdef_id": 2012, "instance_id": 1234567,
+		"potency": 1.0, "condition": 1.0, "usage": 1.0})
+	var absorption := int(copy.get("effect", {}).get(EFFECT, 0))
+	if absorption <= 0:
+		_fail(GAME, "the Home collectible fixture has no authored peek absorption")
+		return
+	var baseline_heat := 0
+	var baseline_stake := 0
+	for loadout in [[], [copy], [copy, ORDINARY]]:
+		app.close_game_test_menu()
+		app.test_game = GAME
+		app.test_loadout = loadout
+		var opened := app.start_game_test_session(GAME)
+		app.test_loadout = []
+		if not bool(opened.get("ok", false)):
+			_fail(GAME, "could not enter the seeded cufflinks table")
+			return
+		app.game_surface_canvas.set_process(false)
+		await _tick()
+		await _click("blackjack_deal")
+		for _step in range(8):
+			if not bool(app.game_surface_canvas.state.get("peek_window_open", true)):
+				break
+			await _tick()
+		if not _incomplete() or bool(app.game_surface_canvas.state.get("peek_window_open", true)):
+			_fail(GAME, "could not reach a watched hole-card peek on a paid hand")
+			return
+		app._on_game_surface_action("blackjack_peek", 0, true)
+		await _tick()
+		var run := app.run_state
+		var result := app.last_game_result
+		if not bool(result.get("blackjack_watched_peek", false)) or not bool(result.get("blackjack_table_barred", false)):
+			_fail(GAME, "the caught peek did not retain its table ban")
+			return
+		var heat := int(result.get("base_suspicion_delta", -1))
+		var confiscated := int(result.get("blackjack_confiscated_bet", 0))
+		var ordinary_broke: bool = loadout.has(ORDINARY)
+		if loadout.is_empty():
+			baseline_heat = heat
+			baseline_stake = confiscated
+			if baseline_heat <= absorption or baseline_stake <= 0:
+				_fail(GAME, "unprotected peek did not charge Heat and confiscate the bet")
+		elif confiscated != baseline_stake or heat != (0 if ordinary_broke else baseline_heat - absorption):
+			_fail(GAME, "a pair did not grant its expected peek shielding or changed the confiscated stake")
+		if run.inventory.has(BROKEN) != ordinary_broke or run.inventory.has(ORDINARY):
+			_fail(GAME, "the caught peek converted the wrong kind of cufflinks")
+		if not loadout.is_empty() and not run.inventory.has(copy):
+			_fail(GAME, "the caught peek changed the physical Home copy")
+		var settled := _account(run)
+		var settled_heat := run.suspicion_level()
+		app._on_game_surface_action("blackjack_peek", 0, true)
+		await _tick()
+		if _account(run) != settled or run.suspicion_level() != settled_heat:
+			_fail(GAME, "retrying the barred peek applied its consequences again")
+		app._prepare_foundation_run_save()
+		var restored := RunState.new()
+		restored.from_dict(run.to_dict())
+		if _account(restored) != settled or restored.suspicion_level() != settled_heat:
+			_fail(GAME, "restoring the caught peek changed Heat, money or cufflinks custody")
 
 
 func _check_eye_in_the_sky() -> void:
