@@ -1,26 +1,17 @@
 extends RefCounted
 
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
-const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 
 
 static func build_start_screen(host: Variant) -> void:
-	_build_redesigned_start_screen(host)
-
-
-static func _build_redesigned_start_screen(host: Variant) -> void:
 	host._ensure_main_menu_background_built()
-	var shade := ColorRect.new()
-	shade.color = Color("#05050c", 0.18)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	host.start_screen.add_child(shade)
+	_build_room_actions(host)
 
 	var menu_panel := PanelContainer.new()
 	host.main_menu_panel = menu_panel
 	menu_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu_panel.clip_contents = true
-	menu_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	host.start_screen.add_child(menu_panel)
 
@@ -29,125 +20,40 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	menu_margin.add_theme_constant_override("margin_top", 24)
 	menu_margin.add_theme_constant_override("margin_right", 38)
 	menu_margin.add_theme_constant_override("margin_bottom", 20)
+	menu_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	menu_panel.add_child(menu_margin)
 
 	var stack := VBoxContainer.new()
 	host.start_menu_stack = stack
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_theme_constant_override("separation", 8)
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	menu_margin.add_child(stack)
 
-	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 10)
-	top_bar.custom_minimum_size = Vector2(0, 48)
-	stack.add_child(top_bar)
-	var top_spacer := Control.new()
-	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(top_spacer)
-	if host.show_game_library_launcher:
-		host.environment_library_button = host._main_menu_button("ENVIRONMENTS", "Test any room and situation", Callable(host, "open_environment_test_menu"))
-		host.environment_library_button.custom_minimum_size = Vector2(174, 48)
-		host._set_control_font_size(host.environment_library_button, 14)
-		top_bar.add_child(host.environment_library_button)
-		host.game_library_button = host._main_menu_button("GAMES", "Practice any available table", Callable(host, "open_game_test_menu"))
-		host.game_library_button.custom_minimum_size = Vector2(132, 48)
-		host._set_control_font_size(host.game_library_button, 15)
-		top_bar.add_child(host.game_library_button)
-	host.inventory_button = host._main_menu_button("INVENTORY", "Open the profile inventory", Callable(host, "open_inventory_page"))
-	host.inventory_button.custom_minimum_size = Vector2(148, 48)
-	host._set_control_font_size(host.inventory_button, 15)
-	top_bar.add_child(host.inventory_button)
-	host.career_button = host._main_menu_button("CAREER", "View career statistics", Callable(host, "open_career_stats_screen"))
-	host.career_button.custom_minimum_size = Vector2(124, 48)
-	host._set_control_font_size(host.career_button, 15)
-	top_bar.add_child(host.career_button)
-	host.settings_button = host._main_menu_icon_button("settings", "Settings", Callable(host, "open_settings_menu"), VisualStyle.CYAN)
-	top_bar.add_child(host.settings_button)
-	host.exit_game_button = host._main_menu_icon_button("close", "Exit Game", Callable(host, "exit_game"), VisualStyle.PINK)
-	top_bar.add_child(host.exit_game_button)
-
-	host.start_menu_intro = VBoxContainer.new()
-	host.start_menu_intro.add_theme_constant_override("separation", 1)
-	host.start_menu_intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.start_menu_intro.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	stack.add_child(host.start_menu_intro)
-	var logo_center := CenterContainer.new()
-	logo_center.custom_minimum_size = Vector2(0, 174)
-	logo_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.start_menu_intro.add_child(logo_center)
-	host.main_menu_logo = TextureRect.new()
-	host.main_menu_logo.texture = load("res://assets/art/ui/beat_the_house_logo.png") as Texture2D
-	host.main_menu_logo.custom_minimum_size = Vector2(520, 168)
-	host.main_menu_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	host.main_menu_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	host.main_menu_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo_center.add_child(host.main_menu_logo)
-
 	host.start_menu_controls = VBoxContainer.new()
-	host.start_menu_controls.add_theme_constant_override("separation", 8)
+	host.start_menu_controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	host.start_menu_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.start_menu_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.start_menu_controls.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(host.start_menu_controls)
+	var portrait_actions := VBoxContainer.new()
+	portrait_actions.add_theme_constant_override("separation", 10)
+	portrait_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	portrait_actions.visible = false
+	host.portrait_start_actions = portrait_actions
+	host.start_menu_controls.add_child(portrait_actions)
 
-	host.main_menu_action_row = HBoxContainer.new()
-	host.main_menu_action_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.main_menu_action_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	host.start_menu_controls.add_child(host.main_menu_action_row)
-	host.start_menu_action_controls.append(host.main_menu_action_row)
-	var grid_left_spacer := Control.new()
-	grid_left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.main_menu_action_row.add_child(grid_left_spacer)
-	var action_grid := VBoxContainer.new()
-	action_grid.add_theme_constant_override("separation", 12)
-	action_grid.custom_minimum_size = Vector2(916, 224)
-	action_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	action_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	host.main_menu_action_row.add_child(action_grid)
-
-	var primary_row := HBoxContainer.new()
-	primary_row.add_theme_constant_override("separation", 12)
-	primary_row.custom_minimum_size = Vector2(916, 106)
-	action_grid.add_child(primary_row)
-	host.new_run_button = host._main_menu_button("PLAY", "Begin a new run", Callable(host, "_queue_player_start").bind(Callable(host, "start_or_continue_primary").bind(true)))
-	host.new_run_button.custom_minimum_size = Vector2(608, 106)
-	host.new_run_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	host._set_control_font_size(host.new_run_button, 28)
-	primary_row.add_child(host.new_run_button)
-	host.continue_button = host.new_run_button
-	host.daily_run_button = host._main_menu_button("DAILY CHALLENGE", "Start today's hidden-seed challenge", Callable(host, "_queue_player_start").bind(Callable(host, "start_daily_challenge_run").bind(true)))
-	host.daily_run_button.custom_minimum_size = Vector2(296, 106)
-	primary_row.add_child(host.daily_run_button)
-
-	var secondary_row := HBoxContainer.new()
-	secondary_row.add_theme_constant_override("separation", 12)
-	secondary_row.custom_minimum_size = Vector2(916, 106)
-	action_grid.add_child(secondary_row)
-	host.run_config_button = host._main_menu_button("RUN SETUP", "Seed, challenges, content, and saved run", Callable(host, "toggle_run_configuration"))
-	UIArtScript.apply_control_icon(host.run_config_button, "run_setup", "Run setup", 28)
-	host.run_config_button.custom_minimum_size = Vector2(296, 106)
-	secondary_row.add_child(host.run_config_button)
-	host.replay_tutorial_button = host._main_menu_button("REPLAY LESSONS", "Replay the guided First Night", Callable(host, "_queue_player_start").bind(Callable(host, "request_tutorial_replay").bind(true)))
-	host.replay_tutorial_button.custom_minimum_size = Vector2(296, 106)
-	secondary_row.add_child(host.replay_tutorial_button)
-	host.collections_button = host._main_menu_button("TRAVEL HOME", "Enter your persistent home", Callable(host, "open_collection_browser"))
-	host.collections_button.custom_minimum_size = Vector2(296, 106)
-	host.collections_button.icon = load("res://assets/art/ui/travel.png") as Texture2D
-	host.collections_button.expand_icon = true
-	host.collections_button.add_theme_constant_override("icon_max_width", 34)
-	secondary_row.add_child(host.collections_button)
-	var grid_right_spacer := Control.new()
-	grid_right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.main_menu_action_row.add_child(grid_right_spacer)
-
-	host.run_config_panel = host._panel_container(Color("#060713", 0.96), VisualStyle.CYAN)
+	host.run_config_panel = host._panel_container(Color("#20212b", 0.98), Color("#ad7e62"))
 	host.run_config_panel.visible = false
 	host.run_config_panel.custom_minimum_size = Vector2(760, 292)
-	host.run_config_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.run_config_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	host.run_config_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	host.run_config_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	host.start_menu_controls.add_child(host.run_config_panel)
+	host.start_menu_controls.visibility_changed.connect(host._sync_main_menu_actions)
+	host.run_config_panel.visibility_changed.connect(host._sync_main_menu_actions)
 	var config_margin := MarginContainer.new()
 	config_margin.add_theme_constant_override("margin_left", 18)
 	config_margin.add_theme_constant_override("margin_top", 14)
@@ -161,12 +67,13 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	config_margin.add_child(host.run_config_content_stack)
 	var config_header := HBoxContainer.new()
 	host.run_config_content_stack.add_child(config_header)
-	var config_title: Label = host._label("RUN CONFIGURATION", VisualStyle.TYPE_HEADING)
+	var config_title: Label = host._label("Run Setup", VisualStyle.TYPE_HEADING)
 	config_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host._set_control_font_color(config_title, VisualStyle.YELLOW)
+	host._set_control_font_color(config_title, Color("#f1d9ac"))
 	config_header.add_child(config_title)
-	var config_done: Button = host._button("Done", host._portrait_menu_callback(Callable(host, "close_run_configuration")))
-	config_done.custom_minimum_size = Vector2(100, 42)
+	var config_done: Button = host._button("Back to Bar", host._portrait_menu_callback(Callable(host, "close_run_configuration")))
+	config_done.custom_minimum_size = Vector2(128, 44)
+	config_done.size_flags_horizontal = Control.SIZE_SHRINK_END
 	config_header.add_child(config_done)
 	var seed_row := HBoxContainer.new()
 	seed_row.add_theme_constant_override("separation", 10)
@@ -182,8 +89,8 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host.seed_input.custom_minimum_size = Vector2(0, 44)
 	host.seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host._set_control_font_color(host.seed_input, VisualStyle.WHITE)
-	host.seed_input.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#090b1b", 0.98), VisualStyle.CYAN_2, 2))
-	host.seed_input.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color("#15102a", 0.98), VisualStyle.YELLOW, 2))
+	host.seed_input.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#181a24"), Color("#786266"), 1))
+	host.seed_input.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color("#211d25"), Color("#efd8ab"), 2))
 	seed_row.add_child(host.seed_input)
 	host.seed_status_label = host._label("", VisualStyle.TYPE_SMALL)
 	host.seed_status_label.visible = false
@@ -204,37 +111,33 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	host.delete_saved_run_button = host._button("DELETE SAVED RUN", host._portrait_menu_callback(Callable(host, "request_delete_saved_run")))
 	host.delete_saved_run_button.tooltip_text = "Permanently remove the current resume slot"
 	host.delete_saved_run_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.delete_saved_run_button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#1b0914", 0.96), VisualStyle.PINK_2, 2))
 	config_actions.add_child(host.delete_saved_run_button)
 	host.run_config_start_button = host._button("START NEW RUN", host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "_on_start_pressed").bind(true))))
 	host.run_config_start_button.tooltip_text = "Start a new run with this seed, content, and challenge configuration"
 	host.run_config_start_button.custom_minimum_size = Vector2(0, 48)
 	host.run_config_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.run_config_start_button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#10172b", 0.98), VisualStyle.CYAN, 2))
+	for button: Button in [config_done, host.content_group_config_button, host.challenge_select_button, host.delete_saved_run_button, host.run_config_start_button]:
+		var fill := Color("#253d35") if button == host.run_config_start_button else Color("#292936")
+		if button == host.delete_saved_run_button:
+			fill = Color("#382630")
+		_style_run_setup_button(button, fill)
 	host.run_config_content_stack.add_child(host.run_config_start_button)
 
 	host.start_status_label = host._label("", VisualStyle.TYPE_SMALL)
 	host.start_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	host.start_status_label.max_lines_visible = 1
+	host.start_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	host.start_status_label.custom_minimum_size.y = 18
 	host.start_status_label.clip_text = true
 	host._set_control_font_color(host.start_status_label, VisualStyle.YELLOW)
 	stack.add_child(host.start_status_label)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 12)
-	stack.add_child(footer)
-	host.release_framing_label = host._label(host.RELEASE_MENU_FRAMING, 10)
-	host.release_framing_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.release_framing_label.max_lines_visible = 1
-	host.release_framing_label.clip_text = true
-	host._set_control_font_color(host.release_framing_label, VisualStyle.CYAN_2)
-	footer.add_child(host.release_framing_label)
 	host.release_version_label = host._label(host._release_version_text(), 10)
 	host.release_version_label.custom_minimum_size = Vector2(220, 18)
 	host.release_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	host.release_version_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	host.release_version_label.clip_text = true
-	host._set_control_font_color(host.release_version_label, VisualStyle.CYAN_2)
-	footer.add_child(host.release_version_label)
+	host._set_control_font_color(host.release_version_label, Color("#c3b2a4"))
+	stack.add_child(host.release_version_label)
 
 	host.new_run_confirmation = ConfirmationDialog.new()
 	host.new_run_confirmation.title = "Start a new run?"
@@ -284,36 +187,58 @@ static func _build_redesigned_start_screen(host: Variant) -> void:
 	portrait_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	portrait_scroll.visible = false
 	menu_margin.add_child(portrait_scroll)
-	var portrait_actions := VBoxContainer.new()
-	portrait_actions.add_theme_constant_override("separation", 12)
-	portrait_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	portrait_actions.visible = false
-	action_grid.add_child(portrait_actions)
-	var action_nodes: Array = []
-	for row in [primary_row, secondary_row]:
-		for child in row.get_children():
-			var control := child as Control
-			action_nodes.append({"control": control, "parent": row, "minimum_width": control.custom_minimum_size.x, "flags": control.size_flags_horizontal})
+	portrait_scroll.follow_focus = true
 	var gesture_buttons: Array = [config_done, host.run_config_start_button]
-	for row in [top_bar, primary_row, secondary_row, config_actions]:
-		for child in row.get_children():
-			if child is BaseButton:
-				child.set_meta("bth31_action_mode", child.action_mode)
-				child.set_meta("bth31_mouse_filter", child.mouse_filter)
-				gesture_buttons.append(child)
-	for button in [config_done, host.run_config_start_button]:
+	gesture_buttons.append_array(host.main_menu_background.navigation.get_children())
+	gesture_buttons.append_array(config_actions.get_children())
+	for button: BaseButton in gesture_buttons:
 		button.set_meta("bth31_action_mode", button.action_mode)
 		button.set_meta("bth31_mouse_filter", button.mouse_filter)
 	host.portrait_start_layout = {
 		"active": false, "margin": menu_margin, "stack": stack, "scroll": portrait_scroll,
-		"actions": portrait_actions, "action_grid": action_grid, "action_nodes": action_nodes,
-		"primary": primary_row, "secondary": secondary_row,
-		"left_spacer": grid_left_spacer, "right_spacer": grid_right_spacer,
-		"logo": host.main_menu_logo, "config": host.run_config_panel,
-		"gesture_buttons": gesture_buttons,
-		"rows": [_mobile_row_pair(top_bar, false, true), _mobile_row_pair(config_header), _mobile_row_pair(config_actions)],
+		"config": host.run_config_panel, "gesture_buttons": gesture_buttons,
+		"rows": [_mobile_row_pair(config_header), _mobile_row_pair(config_actions)],
 	}
 	host._apply_mobile_start_layout()
+	host._sync_main_menu_actions()
+
+
+static func _build_room_actions(host: Variant) -> void:
+	var room = host.main_menu_background
+	host.new_run_button = room.add_action("play", "Play", "Begin a new run",
+		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_or_continue_primary").bind(true))))
+	host.continue_button = host.new_run_button
+	host.daily_run_button = room.add_action("daily", "Daily Challenge", "Today's hidden-seed run",
+		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_daily_challenge_run").bind(true))))
+	host.run_config_button = room.add_action("setup", "Run Setup", "Seed, rules & content",
+		host._portrait_menu_callback(Callable(host, "toggle_run_configuration")))
+	host.replay_tutorial_button = room.add_action("lessons", "Replay Lessons", "Revisit First Night",
+		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "request_tutorial_replay").bind(true))))
+	room.add_action("pool", "Play Pool", "Shoot a solo practice rack",
+		host._portrait_menu_callback(Callable(room, "open_pool_practice")))
+	host.collections_button = room.add_action("home", "Travel Home", "Visit your home",
+		host._portrait_menu_callback(Callable(host, "open_collection_browser")))
+	host.inventory_button = room.add_action("inventory", "Inventory", "Browse your items",
+		host._portrait_menu_callback(Callable(host, "open_inventory_page")))
+	host.career_button = room.add_action("career", "Career", "View your run records",
+		host._portrait_menu_callback(Callable(host, "open_career_stats_screen")))
+	host.settings_button = room.add_action("settings", "Settings", "Audio, video & controls",
+		host._portrait_menu_callback(Callable(host, "open_settings_menu")))
+	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game",
+		host._portrait_menu_callback(Callable(host, "exit_game")))
+	if host.show_game_library_launcher:
+		host.environment_library_button = room.add_action("environments", "Environments", "Open the test room library",
+			host._portrait_menu_callback(Callable(host, "open_environment_test_menu")))
+		host.game_library_button = room.add_action("games", "Games", "Open the practice game library",
+			host._portrait_menu_callback(Callable(host, "open_game_test_menu")))
+
+
+static func _style_run_setup_button(button: Button, fill: Color) -> void:
+	button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(fill, Color("#9c7971"), 1))
+	button.add_theme_stylebox_override("hover", VisualStyle.pixel_box(fill.lightened(0.12), Color("#e0b685"), 1))
+	button.add_theme_stylebox_override("pressed", VisualStyle.pixel_box(fill.darkened(0.15), Color("#e0b685"), 1))
+	button.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color.TRANSPARENT, Color("#f1d9ac"), 2))
+	button.add_theme_stylebox_override("disabled", VisualStyle.pixel_box(Color("#24232a"), Color("#5f5255"), 1))
 
 
 static func _mobile_row_pair(row: HBoxContainer, vertical: bool = false, buttons_only: bool = false) -> Dictionary:
@@ -370,8 +295,7 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 	var margin := layout["margin"] as MarginContainer
 	var scroll := layout["scroll"] as ScrollContainer
 	var stack := layout["stack"] as VBoxContainer
-	var grid := layout["action_grid"] as VBoxContainer
-	var actions := layout["actions"] as VBoxContainer
+	var previous_focus := host.get_viewport().gui_get_focus_owner() as Control
 	if enabled != was_enabled:
 		for side in ["left", "right"]:
 			margin.add_theme_constant_override("margin_" + side, 16 if enabled else 38)
@@ -379,25 +303,29 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 			margin.add_theme_constant_override("margin_" + side, 16 if enabled else (24 if side == "top" else 20))
 		stack.reparent(scroll if enabled else margin, false)
 		scroll.visible = enabled
-		grid.custom_minimum_size.x = 0.0 if enabled else 916.0
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_CENTER
-		for value in layout["action_nodes"]:
-			var row: Dictionary = value
-			var control := row["control"] as Control
-			control.reparent(actions if enabled else row["parent"], false)
-			_set_mobile_minimum_width(host, control, 0.0 if enabled else float(row["minimum_width"]))
-			control.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else int(row["flags"])
-		actions.visible = enabled
-		for name in ["primary", "secondary", "left_spacer", "right_spacer"]:
-			(layout[name] as Control).visible = not enabled
-		_set_mobile_minimum_width(host, layout["config"] as Control, 0.0 if enabled else 760.0)
+		var intro: Control = host.start_menu_intro
+		intro.reparent(stack if enabled else host.main_menu_background.stage, false)
+		if enabled:
+			stack.move_child(intro, 0)
+		else:
+			intro.position = Vector2(36, 5)
+			host.main_menu_background.stage.move_child(intro, host.main_menu_background.navigation.get_index())
+		host.main_menu_background.set_portrait(enabled, host.portrait_start_actions)
+		var config := layout["config"] as Control
+		_set_mobile_minimum_width(host, config, 0.0 if enabled else 760.0)
+		config.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_CENTER
 		for pair in layout["rows"]:
 			_switch_mobile_row(pair, enabled)
 		for value in layout["gesture_buttons"]:
 			var button := value as BaseButton
+			if button.get_parent() in [host.portrait_start_actions, host.main_menu_background.navigation]:
+				button.set_meta(host.ACCESSIBILITY_BASE_MIN_SIZE_META, button.custom_minimum_size)
 			button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE if enabled else int(button.get_meta("bth31_action_mode"))
 			button.mouse_filter = Control.MOUSE_FILTER_PASS if enabled else int(button.get_meta("bth31_mouse_filter"))
 		layout["active"] = enabled
+		host._sync_main_menu_actions()
+		if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree() and host.get_viewport().gui_get_focus_owner() == null:
+			previous_focus.grab_focus()
 	for value in layout["gesture_buttons"]:
 		var button := value as BaseButton
 		if button == null:
@@ -407,7 +335,8 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 			var height: float = ceilf(button.custom_minimum_size.y)
 			if not is_equal_approx(button.custom_minimum_size.y, height):
 				button.custom_minimum_size.y = height
-	_set_mobile_minimum_width(host, layout["logo"] as Control, minf(520.0, maxf(160.0, canvas_width - 48.0)) if enabled else 520.0)
+	var logo_width: float = host.MainMenuRoomScript.LOGO_SIZE.x
+	_set_mobile_minimum_width(host, host.main_menu_logo, minf(logo_width, maxf(132.0, canvas_width - 48.0)) if enabled else logo_width)
 
 
 static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width: float) -> void:

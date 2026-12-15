@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const PoolArt := preload("res://scripts/ui/bar_pool_table_art.gd")
 
 
 func _initialize() -> void:
@@ -15,11 +16,13 @@ func _run() -> void:
 	root.add_child(app)
 	await process_frame
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
-	# Keep startup active while disabling its periodic autosaves.
+	var menu_passed := await _check_live_bar_menu(app)
+	# Disable periodic autosaves, not startup logic. The runner isolates all
+	# storage regardless, so no existing run or profile is used.
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
 	app.seed_input.text = "CORE-BOOT"
-	app.new_run_button.pressed.emit()
+	_click_fixture(app.new_run_button)
 	var queued: bool = app.run_state == null and app._pending_player_start.is_valid()
 	await _wait_for_room(app)
 	var run: RunState = app.run_state
@@ -33,7 +36,7 @@ func _run() -> void:
 		var bankroll := run.bankroll
 		var rng_state := run.rng_state
 		if app.return_to_main_menu():
-			app.new_run_button.pressed.emit()
+			_click_fixture(app.new_run_button)
 			await _wait_for_room(app)
 			var resumed: RunState = app.run_state
 			passed = resumed != null and resumed != run and resumed.seed_text == run.seed_text \
@@ -58,7 +61,78 @@ func _run() -> void:
 			passed = false
 		qa_app.queue_free()
 		await process_frame
-	quit(0 if passed else 1)
+	quit(0 if passed and menu_passed else 1)
+
+
+func _check_live_bar_menu(app: Node) -> bool:
+	var menu_room = app.main_menu_background
+	if menu_room == null or menu_room.room.atlas == null:
+		push_error("The main menu did not stage the Bar illustration.")
+		return false
+	_click_fixture(app.run_config_button)
+	var opening_clock: float = menu_room.room.clock
+	for frame in range(12):
+		await process_frame
+	var setup_passed: bool = app.run_config_panel.is_visible_in_tree() \
+		and not app.daily_run_button.is_visible_in_tree() and menu_room.room.clock > opening_clock
+	app.close_run_configuration()
+	await process_frame
+	var passed: bool = setup_passed and app.daily_run_button.is_visible_in_tree()
+	if not passed:
+		push_error("Run Setup blocked the live Bar or did not restore its menu actions.")
+		return false
+	return await _check_lobby_pool(app, menu_room)
+
+
+func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
+	var pool_edge: Button = menu_room._edge_actions["pool"]
+	var pool_table: Button = menu_room._actions["pool"]
+	if not pool_edge.is_visible_in_tree() or pool_table.is_visible_in_tree():
+		push_error("The off-screen pool table did not have a side preview.")
+		return false
+	_click_fixture(pool_edge)
+	if menu_room._pan_tween != null and menu_room._pan_tween.is_running():
+		await menu_room._pan_tween.finished
+	if not pool_table.is_visible_in_tree() or pool_edge.is_visible_in_tree() or app.run_state != null:
+		push_error("The side preview did not reveal the table in the lobby.")
+		return false
+	_click_fixture(pool_table)
+	await create_timer(0.14).timeout
+	var view = menu_room._pool_view
+	if view == null or not view.is_visible_in_tree() or app.run_state != null:
+		push_error("The pool table did not open solo practice.")
+		return false
+	var transform: Transform2D = view.fixture.get_global_transform()
+	var aim: Vector2 = view._cue_direction()
+	var cue: Vector2 = PoolArt.project(view.pool.balls[0])
+	var shots: int = view.pool.shots
+	_push_mouse_button(transform * cue, true)
+	_push_mouse_button(transform * (cue - aim * 38.0), false)
+	await process_frame
+	var struck: bool = view.pool.shots == shots + 1 and view.pool.moving
+	app._route_topmost_modal_cancel()
+	menu_room.return_to_entrance()
+	if not struck or view.is_visible_in_tree() or app.run_state != null:
+		push_error("Pool practice did not accept the cue stroke or return to the lobby.")
+		return false
+	return true
+
+
+func _click_fixture(button: Button) -> void:
+	var point := button.get_global_transform() * (button.size * 0.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	root.push_input(motion, true)
+	_push_mouse_button(point, true)
+	_push_mouse_button(point, false)
+
+
+func _push_mouse_button(point: Vector2, pressed: bool) -> void:
+	var pointer := InputEventMouseButton.new()
+	pointer.button_index = MOUSE_BUTTON_LEFT
+	pointer.position = point
+	pointer.pressed = pressed
+	root.push_input(pointer, true)
 
 
 func _wait_for_room(app: Node) -> void:

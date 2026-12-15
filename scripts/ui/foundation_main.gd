@@ -28,7 +28,6 @@ const GENERATED_RUN_START_ATTEMPTS := 8
 const AUTOSAVE_SLOT := "foundation_ui_autosave"
 const TERMINAL_RESUME_CHECKPOINT_FLAG := "terminal_resume_checkpoint_saved"
 const TERMINAL_PERSISTENCE_RECEIPT_FLAG := "_terminal_persistence_receipt"
-const RELEASE_MENU_FRAMING := "Fictional casino roguelike. Simulated gambling only; no real-money wagering or cash prizes."
 const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_EVENTS := "events"
 const ACTION_CATEGORY_ITEMS := "items"
@@ -190,6 +189,7 @@ const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.g
 const MobileViewportPolicyScript := preload("res://scripts/ui/mobile_viewport_policy.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const CareerStatsScreenScript := preload("res://scripts/ui/career_stats_screen.gd")
+const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
 const MetaSessionControllerScript := preload("res://scripts/ui/meta_session_controller.gd")
 const ProceduralMusicPlayerScript := preload("res://scripts/ui/procedural_music_player.gd")
@@ -533,7 +533,7 @@ var main_menu_logo: TextureRect
 var start_menu_controls: VBoxContainer
 var start_menu_intro: VBoxContainer
 var start_menu_stack: VBoxContainer
-var main_menu_action_row: HBoxContainer
+var portrait_start_actions: VBoxContainer
 var portrait_start_layout: Dictionary = {}
 var portrait_run_layout: Dictionary = {}
 var mobile_viewport_policy_applying := false
@@ -562,10 +562,8 @@ var _player_start_request_frame := 0
 var save_delete_confirmation: ConfirmationDialog
 var leave_without_saving_confirmation: ConfirmationDialog
 var leave_without_saving_action := ""
-var main_menu_background_environment: Dictionary = {}
-var release_framing_label: Label
 var release_version_label: Label
-var main_menu_background: Control
+var main_menu_background: MainMenuRoomScript
 var inventory_page: VBoxContainer
 var career_stats_screen: CareerStatsScreen
 var inventory_status_label: Label
@@ -618,7 +616,6 @@ var challenge_status_label: Label
 var challenge_list: VBoxContainer
 var challenge_buttons: Dictionary = {}
 var selected_challenge_id: String = ""
-var start_menu_action_controls: Array[Control] = []
 var start_status_label: Label
 var seed_status_label: Label
 var content_validation_status_message: String = ""
@@ -10419,57 +10416,6 @@ func _refresh_run_action_service() -> void:
 	run_action_service.setup(library, run_state)
 
 
-func _select_main_menu_background_environment() -> Dictionary:
-	if library == null:
-		return {}
-	var candidates: Array = []
-	var included_asset_paths: Dictionary = {}
-	for archetype in library.environment_archetypes:
-		if typeof(archetype) != TYPE_DICTIONARY:
-			continue
-		var data: Dictionary = archetype
-		var archetype_id := str(data.get("id", "")).strip_edges()
-		var asset_path := str(JsonCoerceScript._copy_dict(data.get("visual_context", {})).get("asset_path", "")).strip_edges()
-		if archetype_id.is_empty() or asset_path.is_empty():
-			continue
-		if included_asset_paths.has(asset_path):
-			continue
-		included_asset_paths[asset_path] = true
-		candidates.append(data)
-	if candidates.is_empty():
-		return {}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(Time.get_unix_time_from_system() * 1000.0) ^ Time.get_ticks_usec()
-	return (candidates[rng.randi_range(0, candidates.size() - 1)] as Dictionary).duplicate(true)
-
-
-func _reroll_main_menu_background() -> void:
-	main_menu_background_environment = _select_main_menu_background_environment()
-	if main_menu_background == null or main_menu_background_environment.is_empty():
-		return
-	var background_snapshot := main_menu_background_environment.duplicate(false)
-	background_snapshot["archetype_id"] = str(background_snapshot.get("id", ""))
-	background_snapshot["display_name"] = str(background_snapshot.get("display_name", background_snapshot.get("name", background_snapshot.get("id", ""))))
-	background_snapshot["reduce_motion"] = _reduce_motion_enabled()
-	var asset_path := str(JsonCoerceScript._copy_dict(background_snapshot.get("visual_context", {})).get("asset_path", "")).strip_edges()
-	var background_asset := load(asset_path) as Texture2D if not asset_path.is_empty() else null
-	main_menu_background.set("background_texture", background_asset)
-	main_menu_background.set("use_external_background", background_asset != null)
-	main_menu_background.render_environment_snapshot(background_snapshot)
-	main_menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	call_deferred("_fit_main_menu_background_to_viewport")
-
-
-func _fit_main_menu_background_to_viewport() -> void:
-	if main_menu_background == null or main_menu_background.size.x <= 0.0 or main_menu_background.size.y <= 0.0:
-		return
-	main_menu_background.set("camera_zoom", 1.0)
-	main_menu_background.set("target_camera_zoom", 1.0)
-	main_menu_background.set("camera_offset", Vector2.ZERO)
-	main_menu_background.set("target_camera_offset", Vector2.ZERO)
-	main_menu_background.queue_redraw()
-
-
 func _initialize_user_settings() -> void:
 	user_settings = UserSettingsScript.new()
 	user_settings_load_outcome = user_settings.load()
@@ -11010,13 +10956,25 @@ func _build_start_screen() -> void:
 func _ensure_main_menu_background_built() -> void:
 	if main_menu_background != null or start_screen == null:
 		return
-	main_menu_background = PixelSceneCanvasScript.new()
-	main_menu_background.call("set_object_labels_and_borders_enabled", bool(user_settings.object_labels_and_borders_enabled) if user_settings != null else true)
-	main_menu_background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_reroll_main_menu_background()
+	main_menu_background = MainMenuRoomScript.new()
+	main_menu_background.name = "MainMenuRoom"
+	main_menu_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	start_screen.add_child(main_menu_background)
-	main_menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_screen.move_child(main_menu_background, 0)
+	main_menu_background.pool_practice_visibility_changed.connect(_sync_main_menu_actions)
+	start_menu_intro = main_menu_background.logo_mount
+	main_menu_logo = main_menu_background.logo
+
+
+func _sync_main_menu_actions() -> void:
+	if main_menu_background == null or run_config_panel == null:
+		return
+	var in_lobby := start_menu_controls.is_visible_in_tree() and not run_config_panel.visible and not main_menu_background.pool_practice_open()
+	var portrait := bool(portrait_start_layout.get("active", false))
+	main_menu_background.navigation.visible = in_lobby and not portrait
+	portrait_start_actions.visible = in_lobby and portrait
+	if in_lobby:
+		main_menu_background.restore_focus.call_deferred()
 
 
 func _ensure_start_menu_config_panels_built() -> void:
@@ -11250,9 +11208,12 @@ func open_run_configuration() -> void:
 		return
 	if start_menu_intro != null:
 		start_menu_intro.visible = false
-	_set_start_menu_action_controls_visible(false)
 	run_config_panel.visible = true
 	_set_run_config_base_controls_visible(true)
+	if seed_input.editable:
+		seed_input.grab_focus()
+	else:
+		content_group_config_button.grab_focus()
 
 
 func close_run_configuration() -> void:
@@ -11264,7 +11225,6 @@ func close_run_configuration() -> void:
 		run_config_panel.visible = false
 	if start_menu_intro != null:
 		start_menu_intro.visible = true
-	_set_start_menu_action_controls_visible(true)
 
 
 func _set_run_config_base_controls_visible(is_visible: bool) -> void:
@@ -11274,12 +11234,6 @@ func _set_run_config_base_controls_visible(is_visible: bool) -> void:
 		if child == content_group_panel or child == challenge_panel:
 			continue
 		child.visible = is_visible
-
-
-func _set_start_menu_action_controls_visible(is_visible: bool) -> void:
-	for control in start_menu_action_controls:
-		if is_instance_valid(control):
-			control.visible = is_visible
 
 
 func _rebuild_content_group_toggles() -> void:
@@ -14296,7 +14250,6 @@ func _set_current_screen(screen_id: String) -> void:
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
 		_refresh_menu_seed_text()
-		_reroll_main_menu_background()
 		_play_main_menu_music()
 
 
@@ -16698,6 +16651,8 @@ func _route_topmost_modal_cancel() -> bool:
 	if settings_overlay != null and settings_overlay.visible:
 		close_settings_menu()
 		return true
+	if current_screen == SCREEN_START and main_menu_background != null and main_menu_background.close_pool_practice():
+		return true
 	if _meta_item_interaction_is_visible():
 		close_meta_item_interaction()
 		return true
@@ -16723,6 +16678,16 @@ func _route_topmost_modal_cancel() -> bool:
 		if offer.is_empty(): ticket_desk.step_back()
 		elif talk_dock.visible and talk_dock.option.get("id","")=="vince_swap_offer": ticket_desk.resolve_haggle(offer,"leave")
 		else: return false
+		return true
+	if current_screen == SCREEN_START and run_config_panel != null and run_config_panel.is_visible_in_tree():
+		if content_group_panel != null and content_group_panel.visible:
+			close_content_group_config()
+			content_group_config_button.grab_focus()
+		elif challenge_panel != null and challenge_panel.visible:
+			close_challenge_selection()
+			challenge_select_button.grab_focus()
+		else:
+			close_run_configuration()
 		return true
 	return false
 
@@ -16919,7 +16884,7 @@ func current_start_menu_snapshot() -> Dictionary:
 		"challenge_status": challenge_status_label.text if challenge_status_label != null else "",
 		"challenge_config_visible": challenge_panel.visible if challenge_panel != null else false,
 		"run_config_visible": run_config_panel.visible if run_config_panel != null else false,
-		"background_environment_id": str(main_menu_background_environment.get("id", "")),
+		"background_environment_id": MainMenuRoomScript.ENVIRONMENT_ID if main_menu_background != null else "",
 		"primary_action_text": new_run_button.text if new_run_button != null else "",
 		"logo_loaded": main_menu_logo != null and main_menu_logo.texture != null,
 		"release_version_text": release_version_label.text if release_version_label != null else "",
@@ -20686,8 +20651,10 @@ func _restore_main_menu_surface_visibility() -> void:
 		start_menu_intro.visible = true
 	if start_menu_controls != null:
 		start_menu_controls.visible = true
-	_set_start_menu_action_controls_visible(true)
-	for utility_button in [game_library_button, inventory_button, career_button, settings_button, exit_game_button]:
+	if main_menu_background != null:
+		main_menu_background.return_to_entrance()
+	_sync_main_menu_actions()
+	for utility_button in [environment_library_button, game_library_button, inventory_button, career_button, settings_button, exit_game_button]:
 		if utility_button is Button and is_instance_valid(utility_button):
 			utility_button.visible = true
 			utility_button.disabled = false
@@ -22521,19 +22488,19 @@ func _refresh_start_screen() -> void:
 			if bool(save_slot_status.get("primary_corrupt", false)) and bool(save_slot_status.get("backup_loadable", false)):
 				start_status_label.text = "Backup save available. Continue will recover the last good run."
 			else:
-				start_status_label.text = "Saved run ready. Run Setup can delete it or configure the next run."
+				start_status_label.text = "Saved run ready"
 		elif bool(save_slot_status.get("primary_corrupt", false)) or bool(save_slot_status.get("backup_corrupt", false)):
 			start_status_label.text = "Saved run is corrupt and no backup can be loaded."
-		elif start_status_label.text.is_empty() or start_status_label.text.begins_with("Saved run") or start_status_label.text.begins_with("No saved"):
-			start_status_label.text = "Choose Play, or open Run Setup for a custom seed."
+		elif start_status_label.text.begins_with("Saved run") or start_status_label.text.begins_with("Backup save"):
+			start_status_label.text = ""
 	if new_run_button != null:
 		new_run_button.disabled = false
-		new_run_button.text = "CONTINUE" if has_save else "PLAY"
-		new_run_button.tooltip_text = "Resume the current saved run." if has_save else "Begin a new run."
-		_apply_main_menu_button_styles(new_run_button)
 	if delete_saved_run_button != null:
 		delete_saved_run_button.disabled = not bool(save_slot_status.get("primary_exists", false)) and not bool(save_slot_status.get("backup_exists", false))
 	var tutorial_seed_locked := _mandatory_tutorial_seed_locked()
+	if main_menu_background != null:
+		var destination := "Resume your saved run" if has_save else ("Choose lesson or new run" if tutorial_seed_locked else "Begin a new run")
+		main_menu_background.set_primary_destination("Continue" if has_save else "Play", destination)
 	if seed_input != null:
 		seed_input.editable = not tutorial_seed_locked
 		seed_input.tooltip_text = "Start Lesson uses a fixed teaching seed; Skip Tutorial starts an ordinary generated run." if tutorial_seed_locked else "Set a deterministic seed for the next new run."
@@ -26107,7 +26074,7 @@ func _apply_accessibility_settings() -> void:
 		environment_canvas.set_developer_placement_mode(bool(user_settings.developer_placement_mode) if user_settings != null else false)
 		environment_canvas.set_developer_slot_placement_mode(bool(user_settings.developer_slot_placement_mode) if user_settings != null else false)
 	if main_menu_background != null:
-		main_menu_background.call("set_object_labels_and_borders_enabled", bool(user_settings.object_labels_and_borders_enabled) if user_settings != null else true)
+		main_menu_background.set_accessibility(_reduce_motion_enabled(), user_settings != null and user_settings.high_contrast, font_scale)
 	if game_surface_canvas != null:
 		game_surface_canvas.set_small_screen_mode(small_screen_enabled)
 	if run_inventory_screen != null:
@@ -26269,17 +26236,6 @@ func _hud_nav_button(text: String, callback: Callable) -> Button:
 	return button
 
 
-func _main_menu_button(title: String, subtitle: String, callback: Callable) -> Button:
-	var button := _button(title, _portrait_menu_callback(callback))
-	button.tooltip_text = subtitle
-	button.custom_minimum_size = Vector2(148, 46)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_set_control_font_size(button, 14)
-	_set_control_font_color(button, VisualStyle.WHITE)
-	_apply_main_menu_button_styles(button)
-	return button
-
-
 func _style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
 	const TITLE_HEIGHT := 56
 	var dialog_theme := Theme.new()
@@ -26402,44 +26358,6 @@ func _apply_confirmation_dialog_text_scale(message: Label, button_row: Control) 
 	for child in button_row.get_children():
 		if child is Button:
 			_apply_accessibility_font(child, font_scale)
-
-
-func _apply_main_menu_button_styles(button: Button) -> void:
-	button.add_theme_stylebox_override("normal", _main_menu_button_plate_style(Color.WHITE))
-	button.add_theme_stylebox_override("hover", _main_menu_button_plate_style(Color("#d8ffff")))
-	button.add_theme_stylebox_override("focus", _main_menu_button_plate_style(Color.WHITE))
-	button.add_theme_stylebox_override("pressed", _main_menu_button_plate_style(Color("#fff0a8")))
-	button.add_theme_stylebox_override("disabled", _main_menu_button_plate_style(Color("#55566b")))
-
-
-func _main_menu_button_plate_style(tint: Color) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = load("res://assets/art/ui/main_menu_button_plate.png") as Texture2D
-	style.texture_margin_left = 44.0
-	style.texture_margin_top = 36.0
-	style.texture_margin_right = 44.0
-	style.texture_margin_bottom = 36.0
-	style.content_margin_left = 24.0
-	style.content_margin_top = 14.0
-	style.content_margin_right = 24.0
-	style.content_margin_bottom = 14.0
-	style.modulate_color = tint
-	return style
-
-
-func _main_menu_icon_button(icon_id: String, tooltip: String, callback: Callable, accent: Color) -> Button:
-	var button := _button("", _portrait_menu_callback(callback))
-	UIArtScript.apply_control_icon(button, icon_id, tooltip, 24, true)
-	button.tooltip_text = tooltip
-	button.accessibility_name = tooltip
-	button.custom_minimum_size = Vector2(48, 48)
-	button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_set_control_font_size(button, 21)
-	_set_control_font_color(button, VisualStyle.WHITE)
-	button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#070916", 0.90), accent, 2))
-	button.add_theme_stylebox_override("hover", VisualStyle.pixel_box(Color("#17132b", 0.98), VisualStyle.YELLOW, 2))
-	button.add_theme_stylebox_override("pressed", VisualStyle.pixel_box(Color("#251132", 1.0), VisualStyle.WHITE, 2))
-	return button
 
 
 func _profile_chip_texture() -> Texture2D:
