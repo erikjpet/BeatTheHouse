@@ -1,5 +1,8 @@
 extends SceneTree
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const Prizes := preload("res://scripts/games/claw_prizes.gd")
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -12,6 +15,7 @@ func _run() -> void:
 	library.load()
 	for failure in library.validation_errors:
 		failures.append(str(failure))
+	_check_alternate_item_icons(library, failures)
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
@@ -25,6 +29,52 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
+	var settings := UserSettings.new()
+	settings.from_dict({"resolution": {"width": 1280, "height": 720}})
+	var jar := library.item("pickled_olive_jar")
+	var flask := library.item("flask_of_courage")
+	var slips := library.item("numbers_slips")
+	var pile := library.item("pile_of_pull_tabs")
+	var key: Variant = Prizes.key_for("pickled_olive_jar")
+	var original_prize := Prizes.entry(key)
+	var menu := SettingsMenu.new()
+	root.add_child(menu)
+	menu.setup(settings)
+	menu.open()
+	if menu.alternate_item_icons.button_pressed or ItemIconArt.path(jar.asset_path, jar.id) != flask.asset_path:
+		failures.append("Existing profiles must open with main's original icons.")
+	menu.alternate_item_icons.button_pressed = true
+	menu.discard_draft()
+	if settings.alternate_item_icons or ItemIconArt.enabled:
+		failures.append("Cancel applied a draft icon change.")
+	menu.open()
+	menu.alternate_item_icons.button_pressed = true
+	menu.apply_draft()
+	var restored := UserSettings.new()
+	restored.load()
+	var art := ItemIconArt.ALTERNATE_DIR
+	if not restored.alternate_item_icons or ItemIconArt.path(jar.asset_path, jar.id) != art + "pickled_olive_jar.png" \
+			or ItemIconArt.path(flask.asset_path, flask.id) != art + "flask_of_courage.png" \
+			or ItemIconArt.path(slips.asset_path, slips.id) != art + "numbers_slips.png" \
+			or ItemIconArt.path(pile.asset_path, pile.id) != art + "pile_of_pull_tabs.png" \
+			or ItemIconArt.path(pile.asset_path) != pile.asset_path:
+		failures.append("Alternate icons must persist and distinguish shared art, SVG items and cabinets.")
+	var trophy := library.item("champ_trophy")
+	if trophy.is_empty() or ItemIconArt.path(trophy.asset_path, trophy.id) != trophy.asset_path:
+		failures.append("Items without alternate art must keep their original icon.")
+	var alternative := Prizes.entry(key)
+	if alternative.texture.resource_path != art + "pickled_olive_jar.png" or alternative.ink != original_prize.ink:
+		failures.append("Switching the claw prize icon must preserve the grip target.")
+	menu.alternate_item_icons.button_pressed = false
+	menu.apply_draft()
+	restored.load()
+	if restored.alternate_item_icons or Prizes.entry(key).texture != original_prize.texture \
+			or ItemIconArt.path(jar.asset_path, jar.id) != flask.asset_path:
+		failures.append("Switching icons off must immediately restore the original images.")
+	menu.free()
 
 
 func _check_outcome_stinger_cache(failures: Array[String]) -> void:

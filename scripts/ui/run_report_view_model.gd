@@ -1,6 +1,8 @@
 class_name RunReportViewModel
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const OUTCOME_REGISTRY_PATH := "res://data/art/run_outcome_icons.json"
@@ -472,6 +474,7 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 	var modifiers := JsonCoerceScript._copy_dict(challenge.get("modifiers", {}))
 	var meta_enabled := RunState.meta_collection_enabled_for_state(challenge, str(run_data.get("run_status", "")), flags)
 	var choices := carried_keepsake_choices(run_data.get("inventory", []), item_catalog, modifiers.get("meta_collection_loadout", []))
+	var selected_id := str(flags.get(TAKE_HOME_ITEM_ID_FLAG, ""))
 	var extracted := bool(flags.get(TAKE_HOME_ITEM_EXTRACTED_FLAG, false))
 	if not extracted and has_kept_sealed_reward(flags):
 		return {"visible": false, "pending": false, "choices": []}
@@ -479,8 +482,8 @@ static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dict
 		"visible": won and meta_enabled and (not choices.is_empty() or extracted),
 		"pending": won and meta_enabled and not extracted and not choices.is_empty(),
 		"choices": choices,
-		"selected_item_id": str(flags.get(TAKE_HOME_ITEM_ID_FLAG, "")),
-		"selected_icon": str(item_catalog.get(str(flags.get(TAKE_HOME_ITEM_ID_FLAG,"")),{}).get("asset_path","")),
+		"selected_item_id": selected_id,
+		"selected_icon": ItemIconArt.path(str(item_catalog.get(selected_id, {}).get("asset_path", "")), selected_id),
 		"summary_line": str(flags.get(TAKE_HOME_ITEM_LINE_FLAG, "")),
 	}
 
@@ -498,7 +501,7 @@ static func carried_keepsake_choices(inventory: Array, item_catalog: Dictionary,
 		if seen.has(id) or not CollectionItemResolver.can_keep_run_item(item):
 			continue
 		seen[id] = true
-		choices.append({"id": id, "display_name": str(item.display_name), "icon_path": str(item.get("asset_path", "")),
+		choices.append({"id": id, "display_name": str(item.display_name), "icon_path": ItemIconArt.path(str(item.get("asset_path", "")), id),
 			"detail": str(item.get("description", "")), "capacity": int(item.get("container_capacity", 0))})
 	return choices
 
@@ -1312,7 +1315,7 @@ static func _source_label(entry: Dictionary, source: Dictionary, catalogs: Dicti
 
 static func _item_row(item_id: String, count: int, fate: String, price: int, item_catalog: Dictionary) -> Dictionary:
 	var definition := JsonCoerceScript._copy_dict(item_catalog.get(item_id, {}))
-	return {"item_id": item_id, "label": str(definition.get("display_name", item_id.replace("_", " ").capitalize())), "count": maxi(1, count), "fate": fate, "price": price, "icon_path": str(definition.get("asset_path", "res://assets/art/items/%s.png" % str(definition.get("icon_key", item_id))))}
+	return {"item_id": item_id, "label": str(definition.get("display_name", item_id.replace("_", " ").capitalize())), "count": maxi(1, count), "fate": fate, "price": price, "icon_path": ItemIconArt.path(str(definition.get("asset_path", "res://assets/art/items/%s.png" % str(definition.get("icon_key", item_id)))), item_id)}
 
 
 static func _pawn_row(debt_entry: Dictionary, fate: String, item_catalog: Dictionary) -> Dictionary:

@@ -1,6 +1,8 @@
 class_name PixelSceneCanvas
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 const ROOM_UNLOCK_SECONDS := 4.0
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -10511,7 +10513,7 @@ func _draw_character_actor(rect: Rect2, object_data: Dictionary) -> void:
 	# Talk events keep their person in the room while the authored event badge
 	# identifies why that person is selectable (rumor, offer, warning, and so on).
 	var show_badge := object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
-	var event_icon := _texture_for_asset_path(str(object_data.get("asset_path", ""))) if show_badge else null
+	var event_icon := _object_icon_texture(object_data) if show_badge else null
 	if event_icon != null:
 		var icon_size := clampf(minf(rect.size.x, rect.size.y) * 0.30, 22.0, 32.0)
 		var icon_rect := Rect2(rect.end - Vector2(icon_size + 3.0, icon_size + 3.0), Vector2(icon_size, icon_size))
@@ -10638,7 +10640,7 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 
 
 func _generic_prop_has_art(object_data: Dictionary) -> bool:
-	if _texture_for_asset_path(str(object_data.get("asset_path", ""))) != null:
+	if _object_icon_texture(object_data) != null:
 		return true
 	var sprite: Dictionary = object_data.get("icon_sprite", {})
 	return not (sprite.get("shapes", []) as Array).is_empty()
@@ -10680,6 +10682,16 @@ func _draw_sand_pile_prop(rect: Rect2, selected: bool) -> void:
 		draw_line(base + Vector2(-rect.size.x * 0.34, -rect.size.y * 0.02), base + Vector2(rect.size.x * 0.34, -rect.size.y * 0.09), accent, 2)
 
 
+func _object_icon_texture(object_data: Dictionary) -> Texture2D:
+	var path := str(object_data.get("asset_path", ""))
+	if ItemIconArt.enabled:
+		var item_id := str(object_data.get("source_id", ""))
+		if item_id.is_empty():
+			item_id = str(object_data.get("id", "")).trim_prefix("item:")
+		path = ItemIconArt.path(path, item_id)
+	return _texture_for_asset_path(path)
+
+
 func _texture_for_asset_path(asset_path: String) -> Texture2D:
 	var path := asset_path.strip_edges()
 	if path.is_empty():
@@ -10711,7 +10723,7 @@ func _remember_item_icon_texture(path: String, texture: Texture2D) -> void:
 
 
 func _draw_game_object_icon(object_data: Dictionary, icon_rect: Rect2, accent: Color, selected: bool, disabled: bool = false) -> void:
-	var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
+	var icon_texture := _object_icon_texture(object_data)
 	var icon_sprite: Dictionary = object_data.get("icon_sprite", {})
 	if selected:
 		if icon_texture != null:
@@ -11140,7 +11152,7 @@ func _draw_event_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> v
 		_:
 			_draw_event_patron_prop(rect, accent)
 	if selected:
-		var icon_texture := _texture_for_asset_path(str(object_data.get("asset_path", "")))
+		var icon_texture := _object_icon_texture(object_data)
 		if icon_texture != null:
 			_draw_live_texture_icon(icon_texture, _event_icon_rect(rect, prop), object_data, accent, true, bool(object_data.get("disabled", false)))
 

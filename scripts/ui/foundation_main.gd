@@ -1,6 +1,8 @@
 class_name FoundationMain
 extends Control
 
+const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -26307,7 +26309,7 @@ func _show_item_found_popups(result: Dictionary, inventory_before: Dictionary) -
 				"display_name": item_id.replace("_", " ").capitalize(),
 			}
 		var asset_path := str(definition.get("asset_path", "")).strip_edges()
-		item_found_popup.show_item(definition, _texture_for_image_asset_path(asset_path))
+		item_found_popup.show_item(definition, _run_item_texture_for_asset_path(asset_path, item_id))
 
 
 func _run_inventory_id_set() -> Dictionary:
@@ -26422,7 +26424,7 @@ func _refresh_active_item_slot() -> void:
 	var compact_name := display_name if display_name.length() <= 12 else "%s..." % display_name.left(9)
 	active_item_button.text = "Use: %s" % compact_name
 	active_item_button.tooltip_text = "%s\n%s\nClick to use this active item." % [display_name, str(item.get("description", "Use active item."))]
-	active_item_button.icon = _run_item_texture_for_asset_path(str(item.get("asset_path", "")))
+	active_item_button.icon = _run_item_texture_for_asset_path(str(item.get("asset_path", "")), str(item.get("id", "")))
 
 
 func _shopkeeper_available() -> bool:
@@ -28136,8 +28138,8 @@ func _profile_chip_texture() -> Texture2D:
 	return profile_chip_texture
 
 
-func _run_item_texture_for_asset_path(asset_path: String) -> Texture2D:
-	return _texture_for_image_asset_path(asset_path)
+func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:
+	return _texture_for_image_asset_path(ItemIconArt.path(asset_path, item_id))
 
 
 func _texture_for_image_asset_path(asset_path: String) -> Texture2D:
