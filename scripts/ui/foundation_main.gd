@@ -21810,6 +21810,9 @@ func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
 			continue
 		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
 			# Catalog gear uses its normal inventory key for interactions and consumption.
+			if item_id == "creased_luck_card" and not target.carries_item(item_id):
+				# This version's luck is an acquisition effect rather than a rolled Home modifier.
+				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
 			target.add_item(item_id)
 		elif not target.inventory.has(item):
 			target.inventory.append(item.duplicate(true))

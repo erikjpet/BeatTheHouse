@@ -36,7 +36,9 @@ func _initialize() -> void:
 func _run() -> void:
 	var app := MAIN.new()
 	app.RunReportViewModelScript = REPORT
-	var failure := _check_container_recovery(app)
+	var failure := _check_home_collection_baseline_luck(app)
+	if failure.is_empty():
+		failure = _check_container_recovery(app)
 	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
@@ -59,6 +61,70 @@ func _run() -> void:
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
+	var home := MetaCollectionService.new()
+	home.add_gold(60)
+	if not home.purchase_housing_upgrade().get("ok", false) or home.grant_container("backpack").is_empty():
+		return "Could not set up Home and carry space for the collection luck test."
+	# Card +1, two distinct rolled Keychains +3 and +1, Foot +1,
+	# resonant Golden Token +4, resonant Watch +1. Leave a third Keychain stored.
+	var packed_keychains: Array[String] = []
+	var resolver := CollectionItemResolver.new()
+	for spec: Array in [[1000, 0.0, 0.0], [1008, 1.0, 0.0], [1008, 0.0, 0.0],
+			[1009, 0.0, 0.0], [1013, 0.0, 1.0], [1011, 0.0, 1.0]]:
+		var instance := home.grant_instance({"itemdef_id": spec[0], "potency": spec[1],
+			"resonance": spec[2], "condition": 1.0, "usage": 1.0})
+		if not home.pack_instance(int(instance.instance_id)).get("ok", false):
+			return "The test collection item could not be packed at Home."
+		if int(spec[0]) == 1008:
+			packed_keychains.append(str(resolver.resolve_run_item(instance).id))
+	var stored := home.grant_instance({"itemdef_id": 1008, "potency": 1.0, "condition": 1.0, "usage": 1.0})
+	var stored_id := str(resolver.resolve_run_item(stored).id)
+	var modifiers := home.normal_run_start_modifiers()
+	modifiers["baseline_luck_delta"] = -5
+	var run := RunState.new()
+	run.start_new("HOME-COLLECTION-LUCK", {"mode": "standard", "modifiers": modifiers})
+	app._apply_meta_collection_loadout_to_run(run)
+	app._apply_meta_collection_loadout_to_run(run)
+	if run.baseline_luck != 6 or run.effective_luck() != 6 or run.carries_item(stored_id):
+		return "Home did not apply each packed copy's resolved luck once and leave the stored copy inactive."
+	var rolled_copy: Dictionary = run.inventory[run.available_carried_item_index(packed_keychains[0])]
+	run.inventory.append(rolled_copy.duplicate(true))
+	if run.baseline_luck != 6:
+		return "A duplicate record for the same Home instance stacked its baseline luck."
+	run.inventory.pop_back()
+	run.change_baseline_luck(2)
+	if run.baseline_luck != 8 or int(run.to_dict().baseline_luck) != -3:
+		return "Changing baseline luck banked the Home contribution into the saved earned value."
+
+	# Older saves store only earned baseline luck, alongside the resolved loadout.
+	var old_shape := run.to_dict()
+	old_shape["baseline_luck"] = -4
+	var restored := RunState.new()
+	restored.from_dict(old_shape)
+	if restored.baseline_luck != 7 or restored.effective_luck() != 7:
+		return "Restoring a pre-fix save did not derive its carried luck exactly once."
+	if not restored.remove_available_carried_item(packed_keychains[0]) or restored.baseline_luck != 4 \
+			or not restored.carries_item(packed_keychains[1]):
+		return "Removing the stronger copy failed to remove only its own luck."
+	# The ordinary card's acquisition luck is mutable run state, not a second
+	# collectible contribution while the catalog item is carried.
+	restored.add_item("creased_luck_card")
+	restored.change_baseline_luck(1)
+	if restored.baseline_luck != 5:
+		return "Ordinary acquisition luck was counted twice with a Home copy present."
+
+	var service := SaveService.new()
+	const SLOT := "home-collection-luck"
+	if service.save_run(restored, SLOT) != OK:
+		return "Could not save the Home baseline luck regression state."
+	var continued := SaveService.new().load_run(SLOT) as RunState
+	if continued == null or continued.baseline_luck != 5 or continued.effective_luck() != 5 \
+			or continued.carries_item(packed_keychains[0]) or not continued.carries_item(packed_keychains[1]):
+		return "Continuing did not preserve earned luck and the exact remaining packed copies."
+	return ""
 
 
 func _check_run_statement() -> String:
@@ -358,6 +424,12 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			var offers := REPORT.carried_keepsake_choices(next_run.inventory, REPORT.catalog_by_id(app.library.items), next_run.challenge_modifiers().meta_collection_loadout)
 			if not next_run.inventory.has("creased_luck_card") or offers.any(func(entry): return entry.id == "creased_luck_card"):
 				return "Packed keepsakes must work as ordinary gear and cannot be extracted twice."
+			app._apply_meta_collection_loadout_to_run(next_run)
+			if next_run.baseline_luck != 1:
+				return "The packed ordinary Creased Luck Card should grant its acquisition luck once."
+			next_run.remove_item("creased_luck_card")
+			if next_run.baseline_luck != 1:
+				return "Removing the ordinary card should preserve its acquisition luck."
 		var after := meta.snapshot()
 		app.run_state = app.save_service.load_run(app.autosave_slot_id) as RunState
 		if hand_first:

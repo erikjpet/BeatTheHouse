@@ -370,7 +370,11 @@ var active_item_id: String = ""
 var debt: Array = []
 var sals_forfeited_item_ids: Array = []
 var suspicion: Dictionary = {}
-var baseline_luck: int = 0
+# Persist only earned and challenge luck. Home gear contributes while carried.
+var _earned_baseline_luck: int = 0
+var baseline_luck: int:
+	get:
+		return clampi(_earned_baseline_luck + _carried_collection_baseline_luck(), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 var drunk_level: int = 0
 var alcoholic_level: int = 0
 var pending_drunk_absorption: Array = []
@@ -639,7 +643,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 		"cues": [],
 		"local_levels": {},
 	}
-	baseline_luck = 0
+	_earned_baseline_luck = 0
 	drunk_level = 0
 	alcoholic_level = 0
 	pending_drunk_absorption = []
@@ -7062,8 +7066,7 @@ func _apply_starting_challenge_modifiers() -> void:
 		bankroll = maxi(1, int(modifiers.get("starting_bankroll", DEFAULT_BANKROLL)))
 	if modifiers.has("starting_bankroll_delta"):
 		bankroll = maxi(1, bankroll + int(modifiers.get("starting_bankroll_delta", 0)))
-	if modifiers.has("baseline_luck_delta"):
-		baseline_luck = clampi(baseline_luck + int(modifiers.get("baseline_luck_delta", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	change_baseline_luck(int(modifiers.get("baseline_luck_delta", 0)))
 	var starting_heat := clampi(int(modifiers.get("starting_heat", 0)), 0, 100)
 	if starting_heat > 0:
 		suspicion["level"] = starting_heat
@@ -7505,7 +7508,24 @@ func change_alcoholic(delta: int) -> void:
 func change_baseline_luck(delta: int) -> void:
 	if delta == 0:
 		return
-	baseline_luck = clampi(baseline_luck + delta, BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	_earned_baseline_luck = clampi(_earned_baseline_luck + delta, BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+
+
+func _carried_collection_baseline_luck() -> int:
+	var total := 0
+	var seen_instances := {}
+	for entry in inventory:
+		if not entry is Dictionary:
+			continue
+		var meta: Variant = entry.get("meta_collection")
+		if not meta is Dictionary or meta.get("item_class") != CollectionItemResolver.ITEM_CLASS_COLLECTION:
+			continue
+		var instance_id := int(meta.get("instance_id", 0))
+		if instance_id <= 0 or seen_instances.has(instance_id):
+			continue
+		seen_instances[instance_id] = true
+		total += _numeric_effect_value(_inventory_entry_effect(entry), "baseline_luck_delta")
+	return total
 
 
 # Returns the total luck modifier currently affecting game odds and small payouts.
@@ -15974,7 +15994,7 @@ func _run_state_schema_values() -> Dictionary:
 		"debt": debt.duplicate(true),
 		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(true),
 		"suspicion": suspicion.duplicate(true),
-		"baseline_luck": baseline_luck,
+		"baseline_luck": _earned_baseline_luck,
 		"drunk_level": drunk_level,
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(true),
@@ -16259,7 +16279,7 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 		"debt": debt.duplicate(false),
 		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(false),
 		"suspicion": suspicion.duplicate(false),
-		"baseline_luck": baseline_luck,
+		"baseline_luck": _earned_baseline_luck,
 		"drunk_level": drunk_level,
 		"alcoholic_level": alcoholic_level,
 		"pending_drunk_absorption": pending_drunk_absorption.duplicate(false),
@@ -16403,7 +16423,7 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 		_set_grand_casino_atm_debt(int(data.get("grand_casino_atm_debt", 0)))
 	sals_forfeited_item_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(data.get("sals_forfeited_item_ids", [])))
 	suspicion = _normalize_suspicion(JsonCoerceScript._copy_dict(data.get("suspicion", {"level": 0, "cues": []})))
-	baseline_luck = clampi(int(data.get("baseline_luck", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
+	_earned_baseline_luck = clampi(int(data.get("baseline_luck", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 	drunk_level = clampi(int(data.get("drunk_level", 0)), 0, ALCOHOL_MAX)
 	alcoholic_level = clampi(int(data.get("alcoholic_level", 0)), 0, ALCOHOL_MAX)
 	pending_drunk_absorption = _normalize_pending_drunk_absorption(JsonCoerceScript._copy_array(data.get("pending_drunk_absorption", [])))
