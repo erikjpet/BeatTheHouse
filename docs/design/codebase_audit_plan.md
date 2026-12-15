@@ -46,6 +46,10 @@ Both candidate packages were built from `77694ee33490408d72737786fe69dc31568e19a
 
 Both packs contain the 4,397-byte Young Serif notice and live travel data. Both omit the UI provenance file, authoring art manifest and development folders. The Windows Coin Pusher diagnostic ran the native v3 backend for 260 ticks and repeated the result exactly. The retained native donors were checked against their build sources. The CRT renderer reproduced the checked-in audio master byte for byte. The Web pack passes the local 300 MB limit. Public upload requires a further 21,918,272-byte reduction to meet the packager’s 150 MB ceiling. [Package budget](../../tools/export_itch.ps1) · [Manifest rules](../../tools/audit_pck_manifest.py)
 
+The packaged Web run used the ordinary menu and a fresh Chromium profile. It started in Back Alley with $100, took a 24-minute, $3 bus to Low Tide Bar and bought a $1 Cherry Bells pull tab there. An explicit Save, same-tab refresh and Continue restored the Bar, $96 cash and the same unopened ticket, #010, serial `001-S3253`. The persisted state matched byte for byte across the refresh. This exercises travel, a separate purchase and physical-copy custody. The suite covers redemption separately.
+
+The unmodified Windows package started a fresh run with $100. Its persisted run, checked against the stored SHA-256, showed $97, a completed trip to `corner_store_002` and no pending trip. A second package process launched on the same profile. The visible test stopped before Continue could be observed. The separate Windows source replay below covers cold Continue after a paid Blackjack settlement.
+
 ### Performance and blocker results
 
 The map comparison used the same seeded trip, engine settings and hardware for each half. It compared `8cbb05d0b` with `403be9537`, where camera movement began reusing controls and cutaway targets. Those changes were already on main at the start of this pass. The values below are observed 95th-percentile frame times in milliseconds, with 100 samples per camera gesture. [Map change](https://github.com/erikjpet/BeatTheHouse/commit/403be9537)
