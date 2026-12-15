@@ -349,7 +349,6 @@ it into Now.
 - Resolve the intermittent unreleased mesh at shutdown after the Sal stock check completes its purchases and redemptions.
 - Have five first-time players try the House exit, inspect-only object and bag placement with the default room guides.
 - Recover the original Ticket Shelf capture revision, takes and final audio renders before making a new cut of that post.
-- Bring the Web game pack under the public upload limit of 150 MB before the next itch release.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Smooth out the remaining Windows pauses when the Craps dice are thrown and the payout appears.
