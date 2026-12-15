@@ -8,9 +8,9 @@
 
 - [x] Reduce city rendering and travel preparation work while preserving geometry, lighting, antialiasing, and the map effects.
 
-- [ ] Reduce remaining Web city frame times under CPU stress while retaining full-quality rendering and travel effects.
+- [x] Restore sustained city-map pacing under 4× Chromium CPU stress by batching the original geometry, skipping the covered room foreground, reusing venue masks, and preparing travel before playback.
 
-- [ ] Qualify city map frame pacing on a physical integrated-GPU machine. Check sustained 30 fps in Web and compare against the 60 fps desktop budget. The 4× Chromium CPU stress run still misses 30 fps.
+- [ ] Qualify city map frame pacing on a physical integrated-GPU machine. The 4× Chromium CPU stress trace sustained 35–48 fps across browsing phases and reached 30.7 ms p95 during the 3D ride. Check the occasional slow pan and inspection frames against the 30 fps Web budget.
 
 - [x] Restrict the city cutaway to the visible silhouette of the selected venue.
 
