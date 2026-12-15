@@ -22,7 +22,7 @@ function section(path,a,b){
  return [at(path,a).slice(0,2),...path.points.filter((_,i)=>path.lengths[i]>a+.001&&path.lengths[i]<b-.001),at(path,b).slice(0,2)];
 }
 // Split every mode at shared centerline points so nearby stop access stays direct.
-const roads = model.edges.map((edge, i) => ({edge, i, path:arc(edge.p), cuts:[]}));
+const roads = model.edges.map(edge => ({edge, path:arc(edge.p), cuts:[]}));
 const nodes = model.nodes.slice();
 const foot = nodes.map(() => []);
 const cars = nodes.map(() => []);
@@ -83,7 +83,7 @@ const stops = model.survey.bus_service.filter(([,fields])=>fields[1]==='stop').m
   return {name:cross?name+' at '+cross.edge.name:name, node:insertCut(hit.road,hit.at), p:point, s:locateOn(bus,point).at};
 }).sort((a,b)=>a.s-b.s);
 // Keep the driveway and gangway as walking legs.
-const stopNodes = new Map(stops.map(stop => [stop.node, stop]));
+const stopNodes = new Set(stops.map(stop => stop.node));
 const frontageNodes = new Set(model.edges.filter(e => e.driveway).flatMap(e => [e.a,e.b]));
 for (const [node, touching] of incidents.entries()) {
   if (stopNodes.has(node) || !(frontageNodes.has(node) || passengerAccess.has(node))) continue;
@@ -91,7 +91,7 @@ for (const [node, touching] of incidents.entries()) {
   if (!street) continue;
   const stop = {name:street.edge.name+' request stop', node, p:nodes[node]};
   stops.push(stop);
-  stopNodes.set(node, stop);
+  stopNodes.add(node);
 }
 for (const {edge,path,cuts} of roads) {
   const splits=[{s:0,node:edge.a},...cuts.sort((a,b)=>a.s-b.s),{s:path.length,node:edge.b}];

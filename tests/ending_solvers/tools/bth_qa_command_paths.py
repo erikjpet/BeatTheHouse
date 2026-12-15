@@ -1,8 +1,4 @@
-"""Admit known writable CLI paths without reading or executing the command.
-
-Unknown flags, positional inputs and hardcoded paths inside scripts are outside
-this adapter's scope; workers must still follow their admitted storage manifest.
-"""
+"""Validate known CLI write paths. Workers still own any writes hidden inside scripts."""
 import ntpath
 import os
 from pathlib import Path
