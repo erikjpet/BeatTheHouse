@@ -620,10 +620,6 @@ static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_
 	return report_story
 
 
-static func build_money_rows(story_log: Array, catalogs: Dictionary = {}, raw_archive: Variant = {}, archive_count: int = 0) -> Array:
-	return build_money_flow(story_log, catalogs, raw_archive, archive_count).rows
-
-
 static func build_money_flow(story_log: Array, catalogs: Dictionary = {}, raw_archive: Variant = {}, archive_count: int = 0) -> Dictionary:
 	var summary := MoneyFlowArchiveScript.summarize(raw_archive, archive_count, story_log, {
 		"chip_game_ids": RunState.GRAND_CASINO_CHIP_GAME_IDS,

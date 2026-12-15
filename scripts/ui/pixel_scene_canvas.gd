@@ -2169,19 +2169,6 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		view_geometry_changed.emit()
 
 
-# Selects one rendered view object by index for smoke tests and keyboard/controller affordances.
-func select_object_at(index: int) -> void:
-	var objects := _active_scene_objects()
-	if index < 0 or index >= objects.size():
-		set_selected_object("")
-		object_focused.emit("")
-		return
-	var object_data: Dictionary = objects[index]
-	var object_id := str(object_data.get("id", ""))
-	set_selected_object(object_id)
-	object_focused.emit(object_id)
-
-
 # Returns the rendered object id under a local canvas coordinate.
 func object_id_at_local_position(local_position: Vector2) -> String:
 	var object_ids := _object_ids_at_local_position(local_position, false)

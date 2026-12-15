@@ -133,21 +133,6 @@ static func icon_label_row(icon: Texture2D, text_value: String, muted: bool = fa
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	return row
-static func autosize_popup(panel_node: Control, viewport_size: Vector2, content_minimum: Vector2) -> Vector2:
-	var width := clampf(
-		content_minimum.x + float(VisualStyle.SPACE_6 * 2),
-		VisualStyle.POPUP_MIN_WIDTH,
-		minf(VisualStyle.POPUP_MAX_WIDTH, viewport_size.x - float(VisualStyle.SPACE_6 * 2))
-	)
-	var height := minf(
-		content_minimum.y + float(VisualStyle.SPACE_6 * 2),
-		viewport_size.y * VisualStyle.POPUP_MAX_HEIGHT_RATIO
-	)
-	panel_node.custom_minimum_size = Vector2(width, 0)
-	panel_node.size = Vector2(width, height)
-	return panel_node.size
-
-
 static func clear(container: Node) -> void:
 	for child in container.get_children():
 		child.queue_free()
