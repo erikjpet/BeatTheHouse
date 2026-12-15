@@ -416,41 +416,6 @@ func _delivery_pending_target_at(node_id: String) -> Dictionary:
 	return {}
 
 
-func delivery_use_getaway_assist(assist_id: String) -> Dictionary:
-	if not delivery_has_active_run():
-		return {"ok": false, "message": "No getaway is active."}
-	var before := JSON.stringify(delivery_snapshot())
-	active_delivery_run = DeliveryRunModelScript.use_assist(active_delivery_run, assist_id)
-	if JSON.stringify(delivery_snapshot()) == before:
-		return {"ok": false, "message": "That assist is not available."}
-	return {"ok": true, "snapshot": delivery_snapshot(), "message": "One favor burns. The pressure drops."}
-
-
-func delivery_abandon(_reason: String = "abandoned") -> Dictionary:
-	if not delivery_has_active_run():
-		return {"ok": false, "message": "No delivery is active."}
-	var rollback_run = _run.to_dict()
-	var receipt_key := "abandon:%s:%d" % [str(active_delivery_run.get("run_id", "delivery")), maxi(0, _run._crew_action_index())]
-	var before := JSON.stringify(active_delivery_run)
-	active_delivery_run = DeliveryRunModelScript.apply_host_action(
-		active_delivery_run,
-		"abandon",
-		receipt_key,
-		_delivery_host_context(_run.current_world_node_id(), "", "", "", "", "", "abandoned")
-	)
-	if JSON.stringify(active_delivery_run) == before:
-		return {"ok": false, "message": "The route could not be closed safely."}
-	var applied = _run._apply_delivery_resolution()
-	if not bool(applied.get("ok", false)):
-		_run.from_dict(rollback_run)
-		return {"ok": false, "message": "The route could not be closed safely.", "errors": JsonCoerceScript._copy_array(applied.get("errors", []))}
-	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
-	if not bool(membership.get("ok", false)):
-		_run.from_dict(rollback_run)
-		return {"ok": false, "message": _membership_error(membership, "The route could not clear its room objects safely."), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
-	return {"ok": true, "resolved": true, "snapshot": delivery_snapshot(), "message": "The route closes without you."}
-
-
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
 	if not delivery_has_active_run():
 		return {}

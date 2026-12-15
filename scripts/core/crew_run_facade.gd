@@ -550,14 +550,6 @@ func crew_knuckles_retrieve_candidates() -> Array:
 	return result
 
 
-func crew_knuckles_stash_item(item_id: String) -> Dictionary:
-	var clean_id := item_id.strip_edges()
-	for candidate_value in crew_knuckles_stash_candidates():
-		if typeof(candidate_value) == TYPE_DICTIONARY and str((candidate_value as Dictionary).get("item_id", "")) == clean_id:
-			return crew_knuckles_stash_inventory_entry(int((candidate_value as Dictionary).get("inventory_index", -1)), clean_id)
-	return {"ok": false, "item_id": clean_id, "status": crew_knuckles_stash_status()}
-
-
 func crew_knuckles_stash_inventory_entry(inventory_index: int, expected_item_id: String) -> Dictionary:
 	var status := crew_knuckles_stash_status()
 	var clean_id := expected_item_id.strip_edges()
@@ -1062,10 +1054,6 @@ func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
 	return {"checkable": true, "actual_node_id": str(actual.get("id", "")), "actual_name": str(actual.get("name", "")), "claimed_node_id": str(claimed.get("id", "")), "claimed_name": str(claimed.get("name", "")), "period_start": int(actual.get("period_start", 0)), "period_end": int(actual.get("period_end", 0))}
 
 
-static func _crew_clock_label(total_minutes: int) -> String:
-	return PlayerTextScript.format_time_of_day(total_minutes)
-
-
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
 	if host_capability == null or host_capability != _crew_heist_host_capability: return {"ok": false}
 	var state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
@@ -1490,12 +1478,6 @@ func crew_heist_begin_getaway(host_capability: Variant = null) -> Dictionary:
 		_run.from_dict(rollback_run)
 		return {"ok": false, "message": "The getaway could not remove The Live Table safely.", "errors": ["crew heist live-table membership reconciliation failed"]}
 	return started
-
-
-func crew_heist_snapshot() -> Dictionary:
-	var public_state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
-	public_state.erase("x")
-	return public_state
 
 
 func _crew_heist_whale_attention_active() -> bool:
@@ -2179,13 +2161,6 @@ func _crew_add_room_event(event_id: String) -> void:
 	_run.store_current_world_node_environment()
 
 
-func _crew_favor_delivery_is_active() -> bool:
-	return _run.delivery_has_active_run() and (
-		str(_run.active_delivery_run.get("run_id", "")) == "crew_favor_delivery"
-		or str(_run.active_delivery_run.get("source_event_id", "")) == "crew_favor_delivery"
-	)
-
-
 func crew_capability_active(capability_id: String) -> bool:
 	var clean_id := capability_id.strip_edges().to_lower()
 	if clean_id == "sweep_intel" and crew_rank_perks("crew_switch").has("sweep_intel"):
@@ -2218,14 +2193,6 @@ func _crew_lender_repeat_status(current_location_id: String) -> Dictionary:
 		status["disabled_reason"] = "The Crew already helped at three locations. Complete the outstanding deliveries first."
 		status["availability_class"] = _run.AVAILABILITY_TRANSIENT_BLOCKED
 	return status
-
-
-func _crew_debt_lead_member(debt_data: Dictionary) -> String:
-	for member_value in JsonCoerceScript._copy_array(debt_data.get("crew_member_ids", [])):
-		var member_id := str(member_value)
-		if CrewStateModelScript.MEMBER_IDS.has(member_id):
-			return member_id
-	return "crew_rook"
 
 
 func _crew_job(job_id: String) -> Dictionary:

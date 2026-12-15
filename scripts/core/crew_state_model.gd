@@ -6,7 +6,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CREW_CONFIG_PATH := "res://data/crew/crew.json"
 const CREW_JOBS_PATH := "res://data/crew/jobs.json"
-const CrewPokerModelScript := preload("res://scripts/core/crew_poker_model.gd")
 const STATE_SCHEMA_VERSION := 1
 const MEMBER_IDS := [
 	"crew_rook",
@@ -27,7 +26,6 @@ const GRIEVANCE_KINDS := [
 	"numbers_past_posting_in_colors",
 ]
 const JOB_OUTCOMES := ["success", "failed", "abandoned"]
-const JOB_KINDS := ["package_run", "numbers_route", "lookout_hold", "stake_horse", "collection", "package_delivery", "numbers_collection"]
 
 static var _config_cache: Dictionary = {}
 static var _job_cache: Dictionary = {}
@@ -182,93 +180,6 @@ static func normalize_job_definition(value: Dictionary) -> Dictionary:
 			"grievance_weight": maxi(1, int(failure.get("grievance_weight", 1))),
 		},
 	}
-
-
-static func _canonical_job_value(value: Variant) -> Variant:
-	if typeof(value) == TYPE_DICTIONARY:
-		var result := {}; var keys := (value as Dictionary).keys(); keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-		for key in keys: result[str(key)] = _canonical_job_value((value as Dictionary).get(key))
-		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for entry in value as Array: result.append(_canonical_job_value(entry))
-		return result
-	return value
-
-
-static func validate_content() -> Array:
-	var failures: Array = []
-	var config_rows := _load_array(CREW_CONFIG_PATH)
-	if config_rows.size() != 1 or typeof(config_rows[0]) != TYPE_DICTIONARY:
-		failures.append("crew.json must contain exactly one configuration object.")
-		return failures
-	var source: Dictionary = config_rows[0]
-	if int(source.get("schema_version", 0)) != STATE_SCHEMA_VERSION:
-		failures.append("crew.json schema_version must match CrewStateModel.")
-	if JsonCoerceScript._string_array(source.get("member_ids", [])) != MEMBER_IDS:
-		failures.append("crew.json member_ids must contain the seven authored crew ids in contract order.")
-	var thresholds: Array = source.get("rank_thresholds", []) if typeof(source.get("rank_thresholds", [])) == TYPE_ARRAY else []
-	var previous := -1
-	var rank_ids: Array = []
-	for threshold_value in thresholds:
-		if typeof(threshold_value) != TYPE_DICTIONARY:
-			continue
-		var threshold: Dictionary = threshold_value
-		rank_ids.append(str(threshold.get("id", "")))
-		var amount := int(threshold.get("trust", -1))
-		if amount <= previous:
-			failures.append("crew.json rank thresholds must increase strictly.")
-		previous = amount
-	if rank_ids != RANK_IDS:
-		failures.append("crew.json rank ladder does not match the binding five ranks.")
-	if JsonCoerceScript._string_array(source.get("grievance_kinds", [])) != GRIEVANCE_KINDS:
-		failures.append("crew.json grievance taxonomy does not match the binding ledger kinds.")
-	var member_rank_perks: Dictionary = source.get("member_rank_perks", {}) if typeof(source.get("member_rank_perks", {})) == TYPE_DICTIONARY else {}
-	for member_id in MEMBER_IDS:
-		var gates: Dictionary = member_rank_perks.get(member_id, {}) if typeof(member_rank_perks.get(member_id, {})) == TYPE_DICTIONARY else {}
-		if not JsonCoerceScript._string_array(gates.get("associate", [])).has("member_jobs"):
-			failures.append("crew.json %s must open member jobs at Associate." % member_id)
-		for rank_id_value in gates.keys():
-			var rank_id := str(rank_id_value)
-			if not RANK_IDS.has(rank_id) or JsonCoerceScript._string_array(gates.get(rank_id_value, [])).is_empty():
-				failures.append("crew.json %s has an invalid or empty %s perk gate." % [member_id, rank_id])
-	var member_services: Dictionary = source.get("member_services", {}) if typeof(source.get("member_services", {})) == TYPE_DICTIONARY else {}
-	if int(member_services.get("switch_intel_uses_per_visit", 0)) <= 0 or int(member_services.get("knuckles_stash_cap", 0)) <= 0:
-		failures.append("crew.json member service caps must be positive.")
-	var ride_caps: Dictionary = member_services.get("rook_ride_uses_by_rank", {}) if typeof(member_services.get("rook_ride_uses_by_rank", {})) == TYPE_DICTIONARY else {}
-	var ride_discounts: Dictionary = member_services.get("rook_ride_discount_percent_by_rank", {}) if typeof(member_services.get("rook_ride_discount_percent_by_rank", {})) == TYPE_DICTIONARY else {}
-	for rank_id in ["associate", "made", "inner_circle"]:
-		if int(ride_caps.get(rank_id, 0)) <= 0 or not range(0, 101).has(int(ride_discounts.get(rank_id, -1))):
-			failures.append("crew.json Rook ride tuning is invalid for %s." % rank_id)
-	if int(member_services.get("practice_rig_successes_required", 0)) <= 0:
-		failures.append("crew.json Practice Rig threshold must be positive.")
-	var heist_requirements: Dictionary = source.get("heist_requirements", {}) if typeof(source.get("heist_requirements", {})) == TYPE_DICTIONARY else {}
-	for plan_id in heist_requirements.keys():
-		for member_id in JsonCoerceScript._string_array(heist_requirements.get(plan_id, [])):
-			if not MEMBER_IDS.has(member_id):
-				failures.append("crew.json heist requirement %s references unknown member %s." % [plan_id, member_id])
-	var job_ids := {}
-	var job_rows := _load_array(CREW_JOBS_PATH)
-	if job_rows.is_empty():
-		failures.append("jobs.json must contain at least the Crew favor proof job.")
-	for job_value in job_rows:
-		if typeof(job_value) != TYPE_DICTIONARY:
-			failures.append("jobs.json entries must be objects.")
-			continue
-		var job: Dictionary = job_value
-		var normalized := normalize_job_definition(job)
-		var job_id := str(job.get("id", "")).strip_edges()
-		if normalized.is_empty() or not JOB_KINDS.has(str(normalized.get("kind", ""))):
-			failures.append("jobs.json job %s has an invalid member, kind, reward, or failure contract." % job_id)
-		elif not RANK_IDS.has(str(normalized.get("min_rank", ""))):
-			failures.append("jobs.json job %s has an invalid rank gate." % job_id)
-		elif job_ids.has(job_id):
-			failures.append("jobs.json contains duplicate id %s." % job_id)
-		job_ids[job_id] = true
-	if not job_ids.has("crew_favor_delivery"):
-		failures.append("jobs.json is missing the Crew favor proof job.")
-	failures.append_array(CrewPokerModelScript.validate_content(MEMBER_IDS))
-	return failures
 
 
 static func _normalize_job_instance(value: Dictionary, instance_id: String) -> Dictionary:

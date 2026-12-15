@@ -200,53 +200,6 @@ static func _exact_keys(value: Dictionary, expected: Array) -> bool:
 	return keys == exact
 
 
-static func validate_content() -> Array:
-	var failures: Array = []
-	var source := config()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION or int(source.get("state_schema_version", 0)) != STATE_SCHEMA_VERSION:
-		failures.append("heist.json schema versions must match CrewHeistModel.")
-	if release_plan_ids() != [PLAN_COUNT]:
-		failures.append("The 0.6.0 release must expose only The Count heist plan.")
-	var ids: Array = []
-	for value in source.get("plans", []):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var row: Dictionary = value
-		ids.append(str(row.get("id", "")))
-		if JsonCoerceScript._copy_array(row.get("world_criteria", [])).is_empty() or JsonCoerceScript._copy_array(row.get("crew_criteria", [])).is_empty() or JsonCoerceScript._copy_dict(row.get("setup", {})).is_empty() or JsonCoerceScript._copy_dict(row.get("play", {})).is_empty() or JsonCoerceScript._copy_dict(row.get("getaway", {})).is_empty():
-			failures.append("Heist plan %s is missing criteria or phase tuning." % str(row.get("id", "")))
-		var expected_architects := ["crew_bishop"] if str(row.get("id", "")) == PLAN_COUNT else ["crew_velvet", "crew_mags"]
-		if JsonCoerceScript._copy_array(row.get("architects", [])) != expected_architects:
-			failures.append("Heist plan %s must expose its exact crew06_9 loyal-architect set." % str(row.get("id", "")))
-		var setup := JsonCoerceScript._copy_dict(row.get("setup", {}))
-		var play := JsonCoerceScript._copy_dict(row.get("play", {}))
-		if str(row.get("id", "")) == PLAN_COUNT:
-			var decision_rounds := JsonCoerceScript._copy_dict(play.get("decision_rounds", {}))
-			if int(play.get("window_actions", 0)) <= 0 or int(decision_rounds.get("go", -1)) != 0 or int(decision_rounds.get("distraction", -1)) != 1 or int(decision_rounds.get("exit", -1)) != 2:
-				failures.append("The Count must author its action window and three interleaved decision rounds.")
-			var routes := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(row.get("getaway", {})).get("routes", {}))
-			if not routes.has("dock") or not routes.has("corridor"):
-				failures.append("The Count must author distinct dock and corridor getaway routes.")
-		else:
-			if JsonCoerceScript._copy_array(play.get("game_sequence", [])) != ["craps", "blackjack", "craps", "baccarat", "blackjack"]:
-				failures.append("The Whale Game must author its mixed craps/card invitational sequence.")
-			var rig := JsonCoerceScript._copy_dict(setup.get("rig", {}))
-			if str(rig.get("component_item", "")) != "false_bottom_cup" or str(rig.get("training_flag", "")) != "craps_setting_trained":
-				failures.append("The Whale Game rig schema must match its reachable item and training producers.")
-			if JsonCoerceScript._copy_dict(row.get("interview", {})).is_empty():
-				failures.append("The Whale Game must author its cage interview beat.")
-	if ids != PLAN_IDS:
-		failures.append("heist.json must ship Plans A and B only, in contract order.")
-	failures.append_array(CrewTurnModelScript.validate_tuning(JsonCoerceScript._copy_dict(source.get("hidden_resolution", {}))))
-	var outcomes := JsonCoerceScript._copy_array(source.get("outcomes", []))
-	if outcomes.size() != 4 or str(JsonCoerceScript._copy_dict(outcomes[3]).get("id", "")) != "closed":
-		failures.append("heist.json must fill the outcome ladder's fourth slot with the hidden failure beat.")
-	for forbidden in ["the_jackpot_job", "lights_out"]:
-		if JSON.stringify(source).to_lower().find(forbidden) != -1:
-			failures.append("heist.json contains a forbidden future-plan coupling: %s." % forbidden)
-	return failures
-
-
 static func _tombstones(value: Variant) -> Array:
 	var result: Array = []
 	for row_value in JsonCoerceScript._copy_array(value):

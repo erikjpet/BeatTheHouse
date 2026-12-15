@@ -612,21 +612,6 @@ static func apply_host_action(state_value: Variant, verb: String, receipt_key: S
 	return state
 
 
-static func use_assist(state_value: Variant, assist_id: String) -> Dictionary:
-	var state := normalize_state(state_value)
-	var clean_id := assist_id.strip_edges()
-	if state.is_empty() or str(state.get("status", "")) != "active" or str(state.get("mode", "")) != MODE_GETAWAY:
-		return state
-	var available := JsonCoerceScript._string_array(state.get("assists_available", []))
-	var used := JsonCoerceScript._string_array(state.get("assists_used", []))
-	if clean_id.is_empty() or not available.has(clean_id) or used.has(clean_id):
-		return state
-	used.append(clean_id)
-	state["assists_used"] = used
-	state["pursuit_pressure"] = maxi(0, int(state.get("pursuit_pressure", 0)) - int(state.get("assists_effect", 4)))
-	return state
-
-
 static func add_heat(state_value: Variant, amount: int) -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():

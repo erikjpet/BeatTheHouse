@@ -502,38 +502,6 @@ static func stash_cap() -> int:
 	return maxi(0, int(_dict(CrewStateModelScript.config().get("member_services", {})).get("knuckles_stash_cap", 0)))
 
 
-static func validate_content() -> Array:
-	var failures: Array = []
-	var source := config()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("recruitment.json schema_version must match CrewRecruitmentModel.")
-	if int(source.get("associate_trust", -1)) != CrewStateModelScript.rank_threshold("associate"):
-		failures.append("recruitment.json associate_trust must match crew.json's Associate threshold.")
-	var seen: Array = []
-	for value in _array(source.get("members", [])):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = value
-		var member_id := str(definition.get("member_id", ""))
-		if not MEMBER_IDS.has(member_id) or seen.has(member_id):
-			failures.append("Crew recruitment has an unknown or duplicate member %s." % member_id)
-			continue
-		seen.append(member_id)
-		if _dict(definition.get("primary", {})).is_empty() or _dict(definition.get("fallback", {})).is_empty():
-			failures.append("Crew recruitment %s needs primary and fallback placement data." % member_id)
-		if str(definition.get("contact_event_id", "")).strip_edges().is_empty():
-			failures.append("Crew recruitment %s needs a contact event id." % member_id)
-		if JsonCoerceScript._string_array(definition.get("presence", [])).is_empty():
-			failures.append("Crew recruitment %s needs a seeded presence itinerary." % member_id)
-		var lines := _dict(definition.get("presence_lines", {}))
-		for rank in ["marker", "associate", "made", "inner_circle"]:
-			if str(lines.get(rank, "")).strip_edges().is_empty():
-				failures.append("Crew recruitment %s is missing its %s presence line." % [member_id, rank])
-	if seen != MEMBER_IDS:
-		failures.append("Crew recruitment must define all seven members in contract order.")
-	return failures
-
-
 static func _fallback_system_live(run_state: RunState, fallback: Dictionary) -> bool:
 	var system_id := str(fallback.get("requires_system", "")).strip_edges()
 	if system_id.is_empty():

@@ -7,7 +7,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 
 const CONFIG_PATH := "res://data/crew/plays.json"
-const SCHEMA_VERSION := 1
 const STATE_SCHEMA_VERSION := 2
 const LEGACY_STATE_SCHEMA_VERSION := 1
 const TOMBSTONE_LIMIT := 16
@@ -379,32 +378,6 @@ static func mark_distraction_grievance_recorded(state_value: Variant) -> Diction
 	var state := normalize_state(state_value)
 	state["distraction_liability"] = {}
 	return state
-
-
-static func validate_content(member_ids: Array) -> Array:
-	var failures: Array = []
-	var source := _config_ref()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("plays.json schema_version must match CrewPlayModel.")
-	var seen: Array = []
-	for value in _array(source.get("plays", [])):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var play: Dictionary = value
-		var play_id := str(play.get("id", ""))
-		if not PLAY_IDS.has(play_id) or seen.has(play_id):
-			failures.append("plays.json contains unknown or duplicate play %s." % play_id)
-		seen.append(play_id)
-		if not RANK_IDS.has(str(play.get("minimum_rank", ""))) or JsonCoerceScript._string_array(play.get("game_ids", [])).is_empty():
-			failures.append("Play %s has an invalid rank/context." % play_id)
-		for member_id in JsonCoerceScript._string_array(play.get("member_ids", [])):
-			if member_id != "*" and not member_ids.has(member_id):
-				failures.append("Play %s references unknown member %s." % [play_id, member_id])
-		if int(play.get("uses_per_run", 0)) <= 0 or int(play.get("cooldown_boundaries", 0)) <= 0:
-			failures.append("Play %s needs positive uses and cooldown tuning." % play_id)
-	if seen != PLAY_IDS:
-		failures.append("plays.json must define the five coordinated plays in contract order.")
-	return failures
 
 
 static func environment_key(environment: Dictionary) -> String:

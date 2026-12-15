@@ -603,25 +603,6 @@ func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> in
 	return maxi(0, int(proposal.get("cost", 0)))
 
 
-func _sealed_action_host_replay_request(delivery_claim: Dictionary) -> Dictionary:
-	var request_key := str(delivery_claim.get("request_key", ""))
-	if request_key.is_empty() or not _foundation._current_game_uses_action_authority() or _foundation.run_state == null:
-		return _sealed_action_host_rejection("unknown_receipt", "Blackjack request receipt is unavailable.", request_key)
-	var candidate := _sealed_action_host_detached()
-	if candidate == null:
-		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.", request_key)
-	var candidate_states: Dictionary = candidate.current_environment.get("game_states", {}) if typeof(candidate.current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var state_key := _sealed_action_host_state_key()
-	var candidate_table: Dictionary = candidate_states.get(state_key, {}) if typeof(candidate_states.get(state_key, {})) == TYPE_DICTIONARY else {}
-	var ledger: Dictionary = (candidate_table.get(_foundation.ActionAuthorityScript.LEDGER_KEY, {}) as Dictionary).duplicate(false) if typeof(candidate_table.get(_foundation.ActionAuthorityScript.LEDGER_KEY, {})) == TYPE_DICTIONARY else {}
-	var replay: Dictionary = _foundation.ActionAuthorityScript.cached_response(ledger, request_key, delivery_claim)
-	if replay.is_empty():
-		return _sealed_action_host_rejection("unknown_receipt", "Blackjack request receipt is unavailable.", request_key)
-	if not bool(replay.get("ok", false)) and replay.has("error_code"):
-		return _sealed_action_host_rejection(str(replay.get("error_code", "receipt_content_conflict")), "Blackjack replay envelope did not match its committed boundary.", request_key)
-	return replay
-
-
 func _sealed_action_host_prepare_delivery(action_id: String, stake: int, delivery_claim: Dictionary = {}) -> Dictionary:
 	var requested_key := str(delivery_claim.get("request_key", ""))
 	var candidate := _sealed_action_host_detached()

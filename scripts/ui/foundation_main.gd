@@ -2869,11 +2869,6 @@ func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> in
 	return _sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 
 
-func _sealed_action_host_replay_request(delivery_claim: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_replay_request(delivery_claim)
-
-
 func _sealed_action_host_prepare_delivery(action_id: String, stake: int, delivery_claim: Dictionary = {}) -> Dictionary:
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_prepare_delivery(action_id, stake, delivery_claim)

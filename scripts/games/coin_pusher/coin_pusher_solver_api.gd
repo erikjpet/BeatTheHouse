@@ -32,14 +32,6 @@ static func create_machine(seed_rng: RngStream, machine_definition: Dictionary, 
 	return CoinPusherSolverScript.create_machine(seed_rng, machine_definition, opening_bodies, capture_opening_report)
 
 
-static func clear_opening_template_cache_for_test() -> void:
-	CoinPusherSolverScript.clear_opening_template_cache_for_test()
-
-
-static func opening_template_cache_snapshot_for_test() -> Dictionary:
-	return CoinPusherSolverScript.opening_template_cache_snapshot_for_test()
-
-
 static func add_coin(state: Dictionary, rng: RngStream, x: int, density: int = 1, provenance: Dictionary = {}, bonus_origin: bool = false) -> Dictionary:
 	return CoinPusherSolverScript.add_coin(state, rng, x, density, provenance, bonus_origin)
 
@@ -54,10 +46,6 @@ static func return_gutter_body(state: Dictionary, return_data: Dictionary) -> Di
 
 static func step_ticks(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
 	return CoinPusherSolverScript.step_ticks(state, config, tick_count)
-
-
-static func step_ticks_reference_for_test(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
-	return CoinPusherSolverScript.step_ticks_reference_for_test(state, config, tick_count)
 
 
 static func native_live_batch_supported() -> bool:
@@ -120,10 +108,6 @@ static func canonical_digest(state: Dictionary) -> Dictionary:
 	return CoinPusherSolverScript.canonical_digest(state)
 
 
-static func implementation_contract() -> Dictionary:
-	return CoinPusherSolverScript.implementation_contract()
-
-
 static func coin_count(state: Dictionary) -> int:
 	return CoinPusherSolverScript.coin_count(state)
 
@@ -132,29 +116,9 @@ static func awake_count(state: Dictionary) -> int:
 	return CoinPusherSolverScript.awake_count(state)
 
 
-static func contacting_coin_count(state: Dictionary, tolerance: int = 120) -> int:
-	return CoinPusherSolverScript.contacting_coin_count(state, tolerance)
-
-
 static func edge_hanger_count(state: Dictionary) -> int:
 	return CoinPusherSolverScript.edge_hanger_count(state)
 
 
-static func payout_ramp_height_for_y(machine_definition: Dictionary, y: int) -> int:
-	return CoinPusherSolverScript.payout_ramp_height_for_y(machine_definition, y)
-
-
-static func payout_ramp_downhill_acceleration(machine_definition: Dictionary) -> int:
-	return CoinPusherSolverScript.payout_ramp_downhill_acceleration(machine_definition)
-
-
-static func native_backend_available_for_test() -> bool:
-	return CoinPusherSolverScript.native_backend_available_for_test()
-
-
 static func last_step_backend_for_test() -> String:
 	return CoinPusherSolverScript.last_step_backend_for_test()
-
-
-static func reset_native_backend_for_test() -> void:
-	CoinPusherSolverScript.reset_native_backend_for_test()

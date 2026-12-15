@@ -396,10 +396,6 @@ func suspend() -> void:
 	_stop_attention_motion()
 
 
-func input_allowed(action_id: String) -> bool:
-	return CoachViewModelScript.input_allowed(prepared_snapshot, action_id)
-
-
 func set_tutorial_input_owner(owner: Control) -> void:
 	tutorial_input_owner = owner
 

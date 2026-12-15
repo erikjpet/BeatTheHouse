@@ -302,10 +302,6 @@ func heard_rumor_for_node(node_id: String) -> Dictionary:
 	return _dictionary(heard_by_node.get(node_id.strip_edges(), {})).duplicate(true)
 
 
-func rumor_trace_is_live(rumor: Dictionary) -> bool:
-	return _rumor_trace_is_live(rumor)
-
-
 func traveler_node(character_id: String) -> String:
 	return str(traveler_state(character_id).get("node_id", ""))
 
@@ -387,14 +383,6 @@ func departed_traveler_modifier(node_id: String, character_id: String) -> Dictio
 	return result
 
 
-func register_reputation_incident_type(incident_type: String, definition: Dictionary) -> bool:
-	var clean_type := incident_type.strip_edges().to_lower()
-	if clean_type.is_empty() or definition.is_empty():
-		return false
-	reputation_type_registry[clean_type] = definition.duplicate(true)
-	return true
-
-
 func record_reputation_incident(incident_type: String, node_id: String, magnitude: float = 1.0, context: Dictionary = {}) -> Dictionary:
 	var clean_type := incident_type.strip_edges().to_lower()
 	var clean_node := node_id.strip_edges()
@@ -418,14 +406,6 @@ func record_reputation_incident(incident_type: String, node_id: String, magnitud
 	if reputation_incidents.size() > max_incidents:
 		reputation_incidents = reputation_incidents.slice(reputation_incidents.size() - max_incidents, reputation_incidents.size())
 	return incident.duplicate(true)
-
-
-func reputation_value(node_id: String, incident_type: String = "") -> float:
-	var local := local_reputation(node_id)
-	var clean_type := incident_type.strip_edges().to_lower()
-	if clean_type.is_empty():
-		return float(local.get("attention", 0.0))
-	return float(_dictionary(local.get("values_by_type", {})).get(clean_type, 0.0))
 
 
 func local_reputation(node_id: String) -> Dictionary:

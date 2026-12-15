@@ -5,19 +5,8 @@ extends RefCounted
 
 const POKER_PATH := "res://data/crew/poker.json"
 const PATTERNS_PATH := "res://data/crew/tells.json"
-const SCHEMA_VERSION := 2
-const PROFILE_VERSION := 1
 const DECISION_RNG_DRAWS := 5
 const PATTERN_CACHE_MAX_ENTRIES := 64
-const PROFILE_ATTRIBUTES: Array[String] = [
-	"looseness", "preflop_raise", "reraise", "limp", "position_awareness",
-	"aggression", "continuation_bet", "bluff", "semi_bluff", "stickiness",
-	"fold_to_pressure", "draw_chasing", "trap", "check_raise", "river_bluff",
-	"bet_size", "size_variance", "overbet_shove", "tilt", "momentum",
-	"short_stack_gamble", "adapt_to_player", "signal_belief", "multiway_caution",
-	"tell_leak", "draw_caution",
-]
-# Personality scores are integers from 0 to 100.
 const PREFLOP_STRENGTH := [
 	[100, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64],
 	[82, 98, 82, 80, 78, 75, 72, 69, 66, 63, 60, 57, 54],
@@ -621,48 +610,6 @@ static func surface_pattern(member_id: String, cards: Array, action: String, dra
 		if rng.randi_range(1, 100) <= scaled_frequency:
 			return authored
 	return {}
-
-
-static func validate_content(member_ids: Array) -> Array:
-	var failures: Array = []
-	var source := config()
-	if int(source.get("schema_version", 0)) != SCHEMA_VERSION:
-		failures.append("poker.json schema_version must match CrewPokerModel.")
-	for key in ["ante", "bet_unit", "raise_unit", "session_hand_cap", "session_swing_cap", "session_trust", "hustle_threshold", "hustle_sessions_required", "learned_exposures", "table_talk_heads_up_pot", "table_talk_multiway_pot", "table_talk_cooldown_actions", "table_talk_max_per_hand"]:
-		if int(source.get(key, 0)) <= 0:
-			failures.append("poker.json %s must be positive." % key)
-	var seen_keys := {}
-	for member_id_value in member_ids:
-		var member_id := str(member_id_value)
-		var member_policy := policy(member_id)
-		if member_policy.is_empty():
-			failures.append("poker.json is missing policy profile %s." % member_id)
-		elif int(member_policy.get("profile_version", 0)) != PROFILE_VERSION:
-			failures.append("poker.json policy %s profile_version must match CrewPokerModel." % member_id)
-		else:
-			if str(member_policy.get("style_summary", "")).is_empty():
-				failures.append("poker.json policy %s needs a style_summary." % member_id)
-			for attribute in PROFILE_ATTRIBUTES:
-				if not member_policy.has(attribute):
-					failures.append("poker.json policy %s is missing %s." % [member_id, attribute])
-				elif int(member_policy.get(attribute, -1)) < 0 or int(member_policy.get(attribute, -1)) > 100:
-					failures.append("poker.json policy %s %s must be 0..100." % [member_id, attribute])
-		var member_patterns := patterns(member_id)
-		if member_patterns.size() < 1 or member_patterns.size() > 2:
-			failures.append("tells.json member %s must author one or two patterns." % member_id)
-		for pattern_value in member_patterns:
-			var authored: Dictionary = pattern_value
-			var state_key := str(authored.get("state_key", ""))
-			if state_key.is_empty() or seen_keys.has(state_key):
-				failures.append("tells.json pattern keys must be unique neutral ids.")
-			seen_keys[state_key] = true
-			if not ["strong", "weak_aggression", "one_pair", "made_straight"].has(str(authored.get("condition", ""))):
-				failures.append("tells.json %s has an unsupported condition." % state_key)
-			if int(authored.get("frequency_percent", 0)) <= 0 or int(authored.get("frequency_percent", 0)) > 100:
-				failures.append("tells.json %s frequency must be 1..100." % state_key)
-			if str(authored.get("line", "")).to_lower().contains("tell") or str(authored.get("quirk", "")).to_lower().contains("tell"):
-				failures.append("tells.json %s labels the observation in presentation copy." % state_key)
-	return failures
 
 
 static func _ensure_patterns() -> void:

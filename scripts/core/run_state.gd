@@ -43,7 +43,6 @@ const EnvironmentPlacementScript := preload("res://scripts/core/environment_plac
 const EnvironmentSemanticInventoryScript := preload("res://scripts/core/environment_semantic_inventory.gd")
 const ScenarioLayoutResolverScript := preload("res://scripts/core/scenario_layout_resolver.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
-const ScenarioHostTransactionScript := preload("res://scripts/core/scenario_host_transaction.gd")
 const TownStateScript := preload("res://scripts/core/town_state.gd")
 const PoliceSweepModelScript := preload("res://scripts/core/police_sweep_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
@@ -4608,72 +4607,6 @@ func scenario_sequence_apply_expiry_boundary(boundary: String, amount: int = 1) 
 	return _publish_scenario_membership_candidate(candidate, result, "expiry")
 
 
-func commit_game_command(transaction: Dictionary) -> Dictionary:
-	var result := ScenarioHostTransactionScript.commit_game_command(_scenario_host_bound_state(), transaction)
-	return _apply_scenario_host_result(result)
-
-
-func _scenario_host_bound_state() -> Dictionary:
-	_ensure_scenario_host_ledger()
-	return ScenarioHostTransactionScript.bind_canonical_snapshot(scenario_host_transaction_ledger, {
-		"accounts": {
-			"player_bankroll": {"fund_domain": "bankroll", "balance": bankroll},
-			"grand_casino_chips": {"fund_domain": "chips", "balance": grand_casino_chips},
-		},
-		"table_states": JsonCoerceScript._copy_dict(current_environment.get("game_states", {})),
-		"trust": crew_trust_by_member.duplicate(true),
-		"tells": _scenario_host_tell_snapshot(),
-	})
-
-
-func _apply_scenario_host_result(result_value: Dictionary) -> Dictionary:
-	var result := result_value.duplicate(true)
-	if not bool(result.get("ok", false)):
-		return result
-	var state := JsonCoerceScript._copy_dict(result.get("state", {}))
-	if state.is_empty():
-		return result
-	if not bool(result.get("replayed", false)):
-		var accounts := JsonCoerceScript._copy_dict(state.get("accounts", {}))
-		bankroll = int(JsonCoerceScript._copy_dict(accounts.get("player_bankroll", {})).get("balance", bankroll))
-		grand_casino_chips = maxi(0, int(JsonCoerceScript._copy_dict(accounts.get("grand_casino_chips", {})).get("balance", grand_casino_chips)))
-		current_environment["game_states"] = JsonCoerceScript._copy_dict(state.get("table_states", {}))
-		var next_trust := JsonCoerceScript._copy_dict(state.get("trust", {}))
-		var reputation_delta := 0
-		for member_id in CrewStateModelScript.MEMBER_IDS:
-			reputation_delta += int(next_trust.get(member_id, 0)) - crew_trust(member_id)
-		crew_change_reputation(reputation_delta)
-		crew_trust_by_member = next_trust
-		_apply_scenario_host_tell_snapshot(JsonCoerceScript._copy_dict(state.get("tells", {})))
-	scenario_host_transaction_ledger = ScenarioHostTransactionScript.persisted_ledger(state)
-	return result
-
-
-func _ensure_scenario_host_ledger() -> void:
-	if not scenario_host_transaction_ledger.is_empty():
-		return
-	var scenario_state := text_to_seed("%s|%d|scenario" % [seed_text, rng_state])
-	var craps_throw_state := text_to_seed("%s|%d|craps_throw" % [seed_text, rng_state])
-	var craps_recovery_state := text_to_seed("%s|%d|craps_recovery" % [seed_text, rng_state])
-	var poker_cards_state := text_to_seed("%s|%d|poker_cards" % [seed_text, rng_state])
-	var rng_leases := {
-		"scenario_main": {"owner_id": "scenario", "stream_id": "scenario", "current_state": scenario_state, "receipts": []},
-		"craps_throw_main": {"owner_id": "craps_throw", "stream_id": "craps_throw", "current_state": craps_throw_state, "receipts": []},
-		"craps_recovery_main": {"owner_id": "craps_recovery", "stream_id": "craps_recovery", "current_state": craps_recovery_state, "receipts": []},
-		"poker_cards_main": {"owner_id": "poker_cards", "stream_id": "poker_cards", "current_state": poker_cards_state, "receipts": []},
-	}
-	for member_id in ["crew_rook", "crew_velvet", "crew_knuckles", "crew_switch", "crew_mags", "crew_bishop", "crew_lucky"]:
-		var owner_id := "poker_policy_%s" % member_id
-		rng_leases[owner_id] = {
-			"owner_id": owner_id,
-			"stream_id": owner_id,
-			"current_state": text_to_seed("%s|%d|%s" % [seed_text, rng_state, owner_id]),
-			"receipts": [],
-		}
-	var state := ScenarioHostTransactionScript.initial_state({}, {}, rng_leases)
-	scenario_host_transaction_ledger = ScenarioHostTransactionScript.persisted_ledger(state)
-
-
 func _ensure_scenario_host_public_context() -> void:
 	if current_environment.is_empty():
 		return
@@ -4693,33 +4626,12 @@ func _ensure_scenario_host_public_context() -> void:
 
 
 func _scenario_host_public_context() -> Dictionary:
-	return ScenarioHostTransactionScript.public_context(
-		str(current_environment.get("world_node_id", "")),
-		str(current_environment.get("environment_visit_id", "")),
-		str(current_environment.get("night_instance_id", "")),
-		str(current_environment.get("context_instance_id", ""))
-	)
-
-
-func _scenario_host_tell_snapshot() -> Dictionary:
-	var result: Dictionary = {}
-	for member_id_value in crew_pattern_memory.keys():
-		var member_id := str(member_id_value)
-		for pattern_id_value in JsonCoerceScript._copy_dict(crew_pattern_memory.get(member_id_value, {})).keys():
-			var pattern_id := str(pattern_id_value)
-			result["%s:%s" % [member_id, pattern_id]] = int(JsonCoerceScript._copy_dict(crew_pattern_memory.get(member_id_value, {})).get(pattern_id_value, 0))
-	return result
-
-
-func _apply_scenario_host_tell_snapshot(snapshot: Dictionary) -> void:
-	var next := crew_pattern_memory.duplicate(true)
-	for key_value in snapshot.keys():
-		var parts := str(key_value).split(":", false, 1)
-		if parts.size() != 2: continue
-		var member := JsonCoerceScript._copy_dict(next.get(str(parts[0]), {}))
-		member[str(parts[1])] = maxi(0, int(snapshot.get(key_value, 0)))
-		next[str(parts[0])] = member
-	crew_pattern_memory = next
+	return {
+		"node_id": str(current_environment.get("world_node_id", "")).strip_edges(),
+		"environment_visit_id": str(current_environment.get("environment_visit_id", "")).strip_edges(),
+		"night_instance_id": str(current_environment.get("night_instance_id", "")).strip_edges(),
+		"context_instance_id": str(current_environment.get("context_instance_id", "")).strip_edges(),
+	}
 
 
 func _scenario_host_safe_id(value: String) -> String:
@@ -9806,11 +9718,6 @@ func crew_knuckles_retrieve_candidates() -> Array:
 	return _crew_run_facade.crew_knuckles_retrieve_candidates()
 
 
-func crew_knuckles_stash_item(item_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
-	return _crew_run_facade.crew_knuckles_stash_item(item_id)
-
-
 func crew_knuckles_stash_inventory_entry(inventory_index: int, expected_item_id: String) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_stash_inventory_entry(inventory_index, expected_item_id)
@@ -9908,10 +9815,6 @@ func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
 	return _crew_run_facade._crew_heist_route_contradiction(member_id)
 
 
-static func _crew_clock_label(total_minutes: int) -> String:
-	return CrewRunFacadeScript._crew_clock_label(total_minutes)
-
-
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_abort(reason, host_capability)
@@ -9985,11 +9888,6 @@ func crew_heist_resolve_interview(choice: String, host_capability: Variant = nul
 func crew_heist_begin_getaway(host_capability: Variant = null) -> Dictionary:
 	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_getaway(host_capability)
-
-
-func crew_heist_snapshot() -> Dictionary:
-	_crew_run_facade.bind(self)
-	return _crew_run_facade.crew_heist_snapshot()
 
 
 func _crew_heist_whale_attention_active() -> bool:
@@ -10332,11 +10230,6 @@ func resolve_crew_favor_delivery_job(choice_id: String, authored_consequences: D
 	else:
 		narrative_flags["crew_favor_pending"] = false
 	return started
-
-
-func _crew_favor_delivery_is_active() -> bool:
-	_crew_run_facade.bind(self)
-	return _crew_run_facade._crew_favor_delivery_is_active()
 
 
 func crew_package_scene_allows_offer(environment: Dictionary = {}) -> bool:
@@ -10904,16 +10797,6 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 func _delivery_pending_target_at(node_id: String) -> Dictionary:
 	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_pending_target_at(node_id)
-
-
-func delivery_use_getaway_assist(assist_id: String) -> Dictionary:
-	_delivery_run_facade.bind(self)
-	return _delivery_run_facade.delivery_use_getaway_assist(assist_id)
-
-
-func delivery_abandon(_reason: String = "abandoned") -> Dictionary:
-	_delivery_run_facade.bind(self)
-	return _delivery_run_facade.delivery_abandon(_reason)
 
 
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
@@ -11554,14 +11437,6 @@ func active_happenings() -> Array:
 	return town_state.active_happenings() if town_state != null else []
 
 
-func happening_active(id: String) -> bool:
-	return town_state != null and town_state.happening_active(id)
-
-
-func town_flag_active(id: String) -> bool:
-	return town_state != null and town_state.town_flag_active(id)
-
-
 func town_snapshot() -> Dictionary:
 	return town_state.snapshot() if town_state != null else {}
 
@@ -11742,10 +11617,6 @@ func traveler_state(character_id: String) -> Dictionary:
 	return town_state.traveler_state(character_id) if town_state != null else {}
 
 
-func register_reputation_incident_type(incident_type: String, definition: Dictionary) -> bool:
-	return town_state != null and town_state.register_reputation_incident_type(incident_type, definition)
-
-
 func record_reputation_incident(incident_type: String, node_id: String = "", magnitude: float = 1.0, context: Dictionary = {}) -> Dictionary:
 	if town_state == null:
 		return {}
@@ -11757,10 +11628,6 @@ func record_reputation_incident(incident_type: String, node_id: String = "", mag
 
 func local_reputation(node_id: String) -> Dictionary:
 	return town_state.local_reputation(node_id) if town_state != null else {}
-
-
-func reputation_value(node_id: String, incident_type: String = "") -> float:
-	return town_state.reputation_value(node_id, incident_type) if town_state != null else 0.0
 
 
 func record_reputation_from_result(result: Dictionary, deltas: Dictionary) -> void:
@@ -13819,11 +13686,6 @@ func _merge_stackable_debt(debt_entry: Dictionary) -> bool:
 		debt[index] = existing
 		return true
 	return false
-
-
-func _crew_debt_lead_member(debt_data: Dictionary) -> String:
-	_crew_run_facade.bind(self)
-	return _crew_run_facade._crew_debt_lead_member(debt_data)
 
 
 func _crew_job(job_id: String) -> Dictionary:

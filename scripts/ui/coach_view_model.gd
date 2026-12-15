@@ -176,10 +176,6 @@ static func resolved_anchor(lesson: Dictionary, context: Dictionary) -> Dictiona
 	return fallback
 
 
-static func input_allowed(_snapshot: Dictionary, _action_id: String) -> bool:
-	return true
-
-
 static func completion_matches(lesson: Dictionary, action_id: String) -> bool:
 	if action_id == "coach:skip":
 		return true

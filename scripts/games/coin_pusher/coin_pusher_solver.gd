@@ -238,41 +238,6 @@ static func _store_opening_template(cache_key: String, state: Dictionary, post_r
 	_opening_template_cache_order.append(cache_key)
 
 
-static func clear_opening_template_cache_for_test() -> void:
-	_opening_template_cache = {}
-	_opening_template_cache_order = []
-
-
-static func opening_template_cache_snapshot_for_test() -> Dictionary:
-	return {
-		"capacity": OPENING_TEMPLATE_CACHE_CAPACITY,
-		"size": _opening_template_cache.size(),
-		"keys": _opening_template_cache_order.duplicate(),
-	}
-
-
-static func public_contract() -> Dictionary:
-	return {
-		"schema": SCHEMA,
-		"version": VERSION,
-		"fixed_hz": FIXED_HZ,
-		"fixed_point_scale": FP,
-		"hard_body_ceiling": HARD_BODY_CEILING,
-		"broadphase_cell": BROADPHASE_CELL,
-		"candidate_pool_capacity": CANDIDATE_POOL_CAPACITY,
-		"solver_passes": SOLVER_PASSES,
-		"contact_normal": "radial_euclidean",
-		"support_rule": "multi_contact_bracket_nestle",
-		"transport_rule": "platform_carry_plus_back_plate",
-	}
-
-
-static func implementation_contract() -> Dictionary:
-	var contract := public_contract()
-	contract["geometry_amendment"] = "6.3"
-	return contract
-
-
 static func add_coin(state: Dictionary, rng: RngStream, x: int, density: int = 1, provenance: Dictionary = {}, bonus_origin: bool = false) -> Dictionary:
 	var definition := _definition(state)
 	var bodies: Array = state.get("bodies", [])
@@ -478,10 +443,6 @@ static func _native_extension_required() -> bool:
 	return OS.has_feature("distribution_build") or ["1", "true", "yes", "on"].has(override)
 
 
-static func step_ticks_reference_for_test(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
-	return _step_ticks_gdscript(state, config, tick_count)
-
-
 static func _step_ticks_gdscript(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	var events: Array = []
@@ -529,10 +490,6 @@ static func _step_ticks_gdscript(state: Dictionary, config: Dictionary, tick_cou
 	return result
 
 
-static func native_backend_available_for_test() -> bool:
-	return _native_solver_backend() != null
-
-
 static func native_live_batch_supported() -> bool:
 	var native := _native_solver_backend()
 	return native != null and native.has_method("supports_live_batch_capture") and bool(native.call("supports_live_batch_capture"))
@@ -556,12 +513,6 @@ static func native_live_render_batch_packed(config: Dictionary, current: PackedI
 
 static func last_step_backend_for_test() -> String:
 	return _last_step_backend
-
-
-static func reset_native_backend_for_test() -> void:
-	_native_backend = null
-	_native_backend_checked = false
-	_native_required_error_reported = false
 
 
 static func _native_solver_backend() -> Object:
@@ -734,34 +685,6 @@ static func awake_count(state: Dictionary) -> int:
 	return count
 
 
-static func contacting_coin_count(state: Dictionary, tolerance: int = 120) -> int:
-	var bodies: Array = state.get("bodies", [])
-	var contacting := {}
-	for left_index in range(bodies.size()):
-		var left: Dictionary = bodies[left_index]
-		if str(left.get("kind", "")) != "coin" or _is_terminal_body(left):
-			continue
-		for right_index in range(left_index + 1, bodies.size()):
-			var right: Dictionary = bodies[right_index]
-			if str(right.get("kind", "")) != "coin" or _is_terminal_body(right):
-				continue
-			var left_bottom := int(left.get("z", 0))
-			var left_top := left_bottom + int(left.get("height", COIN_HEIGHT))
-			var right_bottom := int(right.get("z", 0))
-			var right_top := right_bottom + int(right.get("height", COIN_HEIGHT))
-			var vertical_gap := maxi(0, maxi(left_bottom - right_top, right_bottom - left_top))
-			if vertical_gap > SUPPORT_VERTICAL_TOLERANCE:
-				continue
-			var dx := int(left.get("x", 0)) - int(right.get("x", 0))
-			var dy := int(left.get("y", 0)) - int(right.get("y", 0))
-			var reach := int(left.get("radius", COIN_RADIUS)) + int(right.get("radius", COIN_RADIUS)) + maxi(0, tolerance)
-			if dx * dx + dy * dy > reach * reach:
-				continue
-			contacting[str(left.get("id", left_index))] = true
-			contacting[str(right.get("id", right_index))] = true
-	return contacting.size()
-
-
 static func edge_hanger_count(state: Dictionary) -> int:
 	var geometry := _geometry(_definition(state))
 	var lip := int(geometry.get("tray_lip_y", TRAY_LIP_Y))
@@ -774,18 +697,6 @@ static func edge_hanger_count(state: Dictionary) -> int:
 		if int(body.get("y", 0)) - int(body.get("radius", COIN_RADIUS)) <= lip + ramp_run:
 			count += 1
 	return count
-
-
-static func payout_ramp_height_for_y(definition: Dictionary, y: int) -> int:
-	var geometry := _geometry(definition)
-	return _deck_surface_z(geometry, y) - int(geometry.get("deck_z", DECK_Z))
-
-
-static func payout_ramp_downhill_acceleration(definition: Dictionary) -> int:
-	var geometry := _geometry(definition)
-	var run := maxi(1, int(geometry.get("payout_ramp_run", PAYOUT_RAMP_RUN)))
-	var rise := maxi(0, int(geometry.get("payout_ramp_rise", PAYOUT_RAMP_RISE)))
-	return _divi(GRAVITY * rise, maxi(1, _isqrt(run * run + rise * rise)))
 
 
 static func _step_one_tick(state: Dictionary, config: Dictionary) -> Dictionary:

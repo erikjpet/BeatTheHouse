@@ -431,17 +431,6 @@ static func mark_emitted(state_value: Variant, signal_id: String, witnessed: boo
 	return state
 
 
-static func validate_tuning(tuning: Dictionary) -> Array:
-	var failures: Array = []
-	for key in ["chance_percent_per_weight", "chance_percent_cap", "wrong_choice_chance_percent", "crew_trust_cost", "hedge_trust_cost", "payment_shortfall_percent"]:
-		if int(tuning.get(key, 0)) <= 0:
-			failures.append("Hidden heist tuning %s must be positive." % key)
-	var partial := JsonCoerceScript._int_array(tuning.get("partial_haul_percent_band", []))
-	if partial.size() != 2 or partial[0] <= 0 or partial[1] < partial[0] or partial[1] >= 100:
-		failures.append("Hidden heist partial-haul band must contain two ascending percentages below 100.")
-	return failures
-
-
 static func _signal_array(value: Variant) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:
