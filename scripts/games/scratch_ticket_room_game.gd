@@ -92,8 +92,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
-	# Project visit/restock state on a detached machine; gameplay action boundaries persist the same
-	# projection.
+	# Project on a detached machine. Actions own persistence.
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var payout := _pending_payout(machine)
 	var winners := _dictionary_array(machine.get("winner_pile", [])).size()
@@ -170,8 +169,7 @@ func begin_room_presentation_boundary(run_state: RunState, environment: Dictiona
 	var projected := _ensure_machine_state(run_state, environment, false)
 	if projected == prior:
 		return {"ok": true, "changed": false, "errors": []}
-	# Commit it before the room manifest and hook list are paired, including a negative visit roll so
-	# later reads cannot reroll it.
+	# Commit even a negative visit roll before publishing the room.
 	var candidate := run_state.detached_host_action_candidate(get_id())
 	_ensure_machine_state(candidate, candidate.current_environment, true, false)
 	return {"run": run_state, "environment": environment, "candidate": candidate}
@@ -689,8 +687,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	if typeof(value) == TYPE_DICTIONARY and not (value as Dictionary).is_empty():
 		var machine := value as Dictionary if persist else (value as Dictionary).duplicate(true)
 		_normalize_machine_state(machine, run_state)
-		# Persistent callers receive the same deterministic projection and commit it at their action
-		# boundary.
+		# Persistent callers commit the same projection.
 		_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
 		_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
 		if persist:

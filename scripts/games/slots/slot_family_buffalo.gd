@@ -1025,8 +1025,7 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 func _balance_large_free_game_gold(machine: Dictionary, active: Dictionary, grid: Array, rng: RngStream) -> Dictionary:
 	var format_id := str(machine.get("format_id", ""))
 	var reel_count := maxi(1, int(machine.get("reel_count", grid.size())))
-	# Returning before scanning the grid also guarantees this rebalance consumes no RNG and leaves
-	# existing 3-reel seeded outcomes byte-for-byte unchanged.
+	# Preserve three-reel outcomes without consuming RNG.
 	if format_id == "classic_3_reel" or reel_count <= 3:
 		return {"candidates": MathScript.count_symbol(grid, "GOLD_TOKEN"), "kept": MathScript.count_symbol(grid, "GOLD_TOKEN"), "suppressed": 0}
 	var profile := _free_games_profile(format_id)

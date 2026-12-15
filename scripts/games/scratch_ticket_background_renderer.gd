@@ -1,8 +1,7 @@
 class_name ScratchTicketBackgroundRenderer
 extends RefCounted
 
-# Paints ticket paper, panels, labels, and authored background regions beneath symbols and foil
-# without reading hidden prize authority.
+# Paints ticket stock without reading the prize.
 
 const RegionModelScript := preload("res://scripts/games/scratch_ticket_region_model.gd")
 const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")

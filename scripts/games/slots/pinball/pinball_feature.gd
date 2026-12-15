@@ -1,8 +1,7 @@
 class_name PinballFeature
 extends RefCounted
 
-# Bridges slot bonus state to cached PinballSim sessions, presentation refresh, timed controls,
-# previews, settlement, save boundaries, and debug evidence.
+# Connects Slot pinball state to the live simulation.
 
 const BoardsScript := preload("res://scripts/games/slots/pinball/pinball_boards.gd")
 const BoardScript := preload("res://scripts/games/slots/pinball/pinball_board.gd")
@@ -323,8 +322,7 @@ static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dicti
 		result["active_ball_count"] = 0
 		result["launch_in_progress"] = false
 		result["remaining_steps"] = balls_remaining
-	# Keeping it out of 60 Hz presentation patches avoids copying packed runtime arrays into the
-	# canvas while the durable machine retains the checkpoint.
+	# Keep the durable checkpoint out of presentation patches.
 	result.erase(DURABLE_RUNTIME_KEY)
 	return result
 
@@ -655,8 +653,7 @@ static func durable_runtime_checkpoint(active: Dictionary) -> Dictionary:
 
 
 static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkpoint: Dictionary) -> bool:
-	# Tag-only save recovery must not turn an incomplete/corrupt capsule into the ordinary
-	# fresh-session fallback.
+	# Reject incomplete capsules during tag-only recovery.
 	var mode := str(active.get("mode", ""))
 	if not ["em_bumper_drop", "lane_multiball", "video_feature"].has(mode) \
 			or str(active.get("board_id", "")) != _board_id_for_mode(mode) \
@@ -672,8 +669,7 @@ static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkp
 	var template := _compile_board_template(mode, modifiers)
 	var sim := SimScript.new()
 	sim.configure(template.get("compiled", {}), int(active.get("runtime_seed", 0)), {"cap": int(active.get("session_cap", 0))})
-	# V1 records no authenticated board/session provenance. A complete matching shape cannot
-	# authenticate an arbitrary same-shaped foreign payload.
+	# V1 shape matching cannot authenticate board provenance.
 	return sim.complete_transaction_snapshot_valid(decoded as Dictionary)
 
 
@@ -691,8 +687,7 @@ static func _restore_durable_runtime_checkpoint(active: Dictionary, checkpoint: 
 	})
 	if not restored:
 		return false
-	# Transaction rollback keeps its clock, but a durable restore must establish a new presentation
-	# origin or every new timestamp compares lower and the ball remains frozen forever.
+	# Durable restore resets the presentation clock. Rollback retains it.
 	var runtime := _runtime_for_static(active)
 	if runtime != null:
 		runtime.last_surface_msec = 0
@@ -755,8 +750,7 @@ static func _compile_board_template(mode: String, modifiers: Dictionary) -> Dict
 
 
 static func prewarm_board_templates() -> int:
-	# These immutable layouts are used by ordinary cabinets and should never make the first
-	# feature-bearing frame pay compilation cost.
+	# Compile immutable layouts before the first feature frame.
 	for mode in ["em_bumper_drop", "lane_multiball", "video_feature"]:
 		_board_template(mode, {})
 	return _board_templates.size()

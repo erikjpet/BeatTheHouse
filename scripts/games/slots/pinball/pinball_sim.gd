@@ -1,8 +1,7 @@
 class_name PinballSim
 extends RefCounted
 
-# Deterministic fixed-step pinball feature simulation. It owns balls, collisions, controls, scoring
-# events, and rollback snapshots, but no RunState economy.
+# Simulates pinball at a fixed timestep.
 
 const FIXED_DT := 1.0 / 120.0
 const RNG_MODULUS := 2147483647
@@ -407,8 +406,7 @@ func compact_snapshot() -> Dictionary:
 	}
 
 
-# This is action-boundary-only work; it is never called from the 120 Hz physics or 60 Hz presentation
-# paths.
+# Run only at an action boundary.
 func transaction_snapshot() -> Dictionary:
 	return {
 		"bumper_ready_tick": bumper_ready_tick.duplicate(),
@@ -466,11 +464,9 @@ func transaction_snapshot() -> Dictionary:
 
 
 func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
-	# Its own snapshot is the protocol prototype, including board/item-dependent array dimensions.
-	# This never restores state or advances either the simulation or its RNG.
+	# Read snapshot dimensions without restoring or advancing state.
 	var prototype := transaction_snapshot()
-	# Extra forward-compatible fields remain opaque; every current field must still be present with
-	# its exact Variant type.
+	# Require exact types for current fields. Leave future fields opaque.
 	for key in prototype:
 		var expected: Variant = prototype[key]
 		var value: Variant = snapshot.get(key, null)

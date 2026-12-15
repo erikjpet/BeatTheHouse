@@ -38,19 +38,15 @@ func sealed_action_authority_contract() -> Dictionary:
 		"trusted_candidate_wager_method": &"_machine_game_wager_cost_candidate",
 		"proposal_runtime_checkpoint_method": &"_machine_game_runtime_checkpoint",
 		"proposal_runtime_restore_method": &"_machine_game_runtime_restore",
-		# Slot actions read the run but mutate only their bound machine until the host applies the
-		# accepted result.
+		# Mutate only the bound machine before host settlement.
 		"compact_authority_evidence_method": &"_machine_game_authority_evidence",
 		"compact_authority_native_json_predicate_method": &"_machine_game_uses_native_pinball_evidence",
-		# Both isolated executions already compare their complete result, RNG, and compact authority
-		# graphs.
 		"trusted_candidate_structural_replay_match": true,
 		"lightweight_resolution_candidate": true,
-		# The two replay candidates therefore need independent top-level tables, not recursive copies
-		# of retained animation/feature history that neither execution mutates in place.
+		# Share read-only history between isolated replay candidates.
 		"trusted_candidate_shallow_machine_detach": true,
 		"in_place_nonrejecting_commit": true,
-		# One current response plus its immediate predecessor covers synchronous retry/save recovery.
+		# Keep two responses for retry and save recovery.
 		"active_replay_limit": 2,
 		"host_auto_tick_method": &"_machine_game_host_needs_auto_tick",
 		# Slot deadlines live on the slowed presentation clock.
@@ -73,8 +69,7 @@ func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	resolver = ResolverScript.new()
 	presentation = PresentationScript.new()
 	renderer = RendererScript.new()
-	# Compile immutable pinball boards with the module, before any foreground or background spin can
-	# make a player-facing frame pay the cold-cache cost.
+	# Compile pinball boards before opening any cabinet.
 	PinballFeatureScript.prewarm_board_templates()
 
 
@@ -114,8 +109,7 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, _run_state: RunState, env
 	if bool(spin.get("active", false)) and elapsed_msec < duration_msec:
 		machine["slot_animation_resume_elapsed_msec"] = elapsed_msec
 	elif StateScript.active_bonus_incomplete(machine) or str(machine.get("slot_animation_id", "")).begins_with("bonus:"):
-		# Feature/replay payloads remain durable, but record that their finite channel already reached
-		# the end so reopening does not replay it.
+		# Mark completed finite channels so re-entry cannot restart them.
 		machine["slot_animation_resume_elapsed_msec"] = duration_msec
 	else:
 		_settle_completed_presentation(machine)
@@ -158,8 +152,7 @@ func _tag_loss_has_pending_authority(machine: Dictionary) -> bool:
 	var active: Dictionary = projected.get("active_bonus", {}) if typeof(projected.get("active_bonus", {})) == TYPE_DICTIONARY else {}
 	if str(active.get("family", "")) != "pinball" or not bool(active.get("active", false)) or bool(active.get("complete", false)):
 		return false
-	# A view can repair the tag, but presentation and save checkpoints must not change a sealed
-	# request's original machine context before it is accepted.
+	# Preserve the sealed machine context until acceptance.
 	var ledger: Dictionary = machine.get(ActionAuthorityScript.LEDGER_KEY, {}) if typeof(machine.get(ActionAuthorityScript.LEDGER_KEY, {})) == TYPE_DICTIONARY else {}
 	for key in ["pending_delivery", "pending_recovery_session"]:
 		if typeof(ledger.get(key, {})) == TYPE_DICTIONARY and not (ledger.get(key, {}) as Dictionary).is_empty():
@@ -188,8 +181,7 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 
 
 func surface_realtime_patch_preserves_host_state() -> bool:
-	# Realtime presentation may commit the one-time reels-to-pinball reveal, but it cannot change
-	# Foundation bankroll, pressure, intoxication, or selection.
+	# Presentation may reveal pinball but cannot settle money.
 	return true
 
 
@@ -224,9 +216,7 @@ func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui
 	if machine.is_empty():
 		return {}
 	var patch := surface_state(run_state, environment, ui_state)
-	# This full Slot-owned surface replaces only the embedded canvas state. It is derived after
-	# commit, so dense reel timelines never enter sealed replay responses and Foundation need not
-	# rebuild the surrounding game/room model.
+	# Build the full surface after sealed replay commits.
 	patch["surface_action_realtime_refresh_required"] = true
 	patch["surface_action_catalog_key"] = RuntimeScript.canonical_fingerprint({
 		"state_key": _machine_state_key(environment),
@@ -342,8 +332,7 @@ func _slot_handpay_result_id(machine: Dictionary) -> String:
 
 
 func _slot_handpay_acknowledgement_proposal(environment: Dictionary) -> Dictionary:
-	# Only _machine_game_resolve_proposal writes this candidate into its detached RunState snapshot;
-	# Foundation alone can commit it.
+	# Only Foundation can commit the detached candidate.
 	var machine := _read_machine(environment).duplicate(true)
 	var result_id := _slot_handpay_result_id(machine)
 	if result_id.is_empty() or not str(machine.get("slot_celebration_tier", "none")) in ["jackpot", "grand"]:
@@ -367,8 +356,7 @@ func _slot_handpay_acknowledgement_proposal(environment: Dictionary) -> Dictiona
 		"environment_archetype_id": str(environment.get("archetype_id", "")),
 		"message": str((deltas.get("messages", []) as Array)[0]),
 	})
-	# Build_action_result closes the shared envelope, so append only the sealed Slot acknowledgement
-	# receipt fields after that normalization boundary.
+	# Append the sealed acknowledgement after envelope normalization.
 	result["slot_handpay_acknowledgement"] = true
 	result["slot_handpay_result_id"] = result_id
 	result[ActionAuthorityScript.SKIP_ENVIRONMENT_TURN_KEY] = true
@@ -462,8 +450,7 @@ func _machine_game_resolve_candidate(action_id: String, stake: int, candidate: R
 		if bool(result.get("ok", false)) and bool(result.get("host_apply_result", false)):
 			result["machine_game_proposal_requires_apply"] = true
 	if compact_pinball_response and str(result.get("slot_bonus_family", "")) == "pinball" and not bool(result.get("slot_bonus_complete", false)):
-		# Live controls retain their result and replay receipt, but the complete board already lives
-		# in the sealed candidate's authoritative machine.
+		# The sealed candidate owns the full board.
 		var step: Dictionary = (result.get("slot_bonus_step", {}) as Dictionary).duplicate(false)
 		step.erase("active_bonus")
 		result["slot_bonus_step"] = step
@@ -489,9 +476,7 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 		return {}
 	var environment := candidate.current_environment
 	var machine := _peek_machine(environment).duplicate(false)
-	# Replay/cache metadata proves the transaction envelope, not Slot math. It is already validated
-	# independently by the host and must not recursively enlarge the next action's deterministic
-	# evidence.
+	# The host validates envelope metadata separately.
 	machine.erase(ActionAuthorityScript.LEDGER_KEY)
 	machine.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := {
@@ -594,8 +579,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	if normalized_action != "spin" and normalized_action != "nudge":
 		return _empty_slot_result(normalized_action, environment, "That slot action is not available.")
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
-	# _ensure_machine_state returns an owned, current-schema machine and the final write normalizes
-	# once.
+	# Normalize once at the final machine write.
 	var resolved: Dictionary = resolver.resolve_spin(FunctionOptions.SlotResolveOptions.from({
 		"machine": machine,
 		"action_id": normalized_action,
@@ -816,8 +800,7 @@ func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dicti
 		"skip_stake_validation": true,
 		"preserve_surface_ui_state": true,
 		"selected_index": index,
-		# Keep the visible frame clock staged by the host so the realtime solver, which runs
-		# independently of input, owns physics between controls.
+		# Use the host’s frame clock for realtime physics.
 		"ui_state": ui_state if active is Dictionary and str(active.get("family", "")) == "pinball" else {},
 		"message": "Bonus input.",
 	})
@@ -925,8 +908,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			"environment_changed": true,
 			"message": "Autoplay paused for %s bonus." % paused_family.capitalize(),
 		})
-	# Recheck the ordinary timer here just as Buffalo does above so a mismatched/stale caller can
-	# never resolve hundreds of spins in one presentation interval.
+	# Recheck the timer so stale callers cannot batch spins.
 	if not bool(machine.get("slot_autoplay_active", false)):
 		return {"handled": false}
 	if surface_time <= 0:
@@ -943,9 +925,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		})
 	if surface_time < autoplay_next_msec:
 		return {"handled": false}
-	# Decide whether paid Auto may continue before the host seals a spin. A rejected unaffordable
-	# delivery otherwise owns the controls indefinitely; pausing after sealing also changes the
-	# delivery's trusted machine context.
+	# Stop unaffordable Auto before sealing a spin.
 	var wager_cost := wager_cost_for_context("spin", 0, _run_state, environment, ui_state)
 	var capacity := _run_state.wager_capacity_for_game(get_id(), environment) if _run_state != null else 0
 	var guaranteed_return := minimum_wager_return_for_context("spin", 0, wager_cost, _run_state, environment, ui_state) if wager_cost == capacity else 0

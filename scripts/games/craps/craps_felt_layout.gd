@@ -44,8 +44,7 @@ static func _build_cells(mode: int) -> Array[Dictionary]:
 		layout.append(_cell("big_8", "Big 8", Rect2(corner, 293, 34, 28), end))
 		layout.append(_cell("dont_pass_odds" if mode == 3 else "dont_pass", "Don't Pass Odds" if mode == 3 else "DON'T PASS BAR", Rect2(line_x, 267, 164, 26), end))
 		layout.append(_cell("pass_odds" if mode == 3 else "pass_line", "Pass Odds" if mode == 3 else "PASS LINE", Rect2(line_x, 293, 164, 28), end))
-		# The straight sections are also the keyboard targets so focus never has to pass through
-		# duplicate stops.
+		# Reuse straight sections as keyboard targets.
 		var edge := x - 12 if end == 0 else x + 204
 		var bar := x - 6 if end == 0 else x + 198
 		layout.append(_cell("pass_line", "", Rect2(edge, 191, 6, 117), end))

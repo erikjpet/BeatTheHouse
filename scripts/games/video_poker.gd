@@ -1,14 +1,7 @@
 class_name VideoPokerGame
 extends "res://scripts/games/video_poker_room_source.gd"
 
-# REAL-MACHINE QUALITIES MODELED: - Coin betting 1-5 with the max-coin Royal Flush bonus (250-for-1 at
-# 1-4 coins, 800-for-1 / 4000 credits at 5 coins) -- the defining video poker mechanic. - Three
-# owner-locked cabinets, each with its authentic paytable and hand count: * Jacks or Better (9/6), 1
-# hand * Double Deuces (Deuces Wild), 2 hands * Triple Double Bonus (Double Double Bonus), 3 hands - A
-# focused current-bet paytable, CREDITS / BET / WIN meters, large active hand presentation, multi-hand
-# result lanes, and BET / DEAL / DRAW / DOUBLE-UP button states. - Fixed bet ladder of 2 / 5 / 10 / 15
-# / 20 credits, with the top-bet Royal jackpot (250-for-1 below the max bet, 800-for-1 at the max
-# bet). - Double-Up (double-or-nothing) gamble after any win.
+# Models cabinet wagers, holds, paytables, and Double Up.
 
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const VideoPokerRendererScript := preload("res://scripts/games/video_poker_renderer.gd")
@@ -76,8 +69,7 @@ func sealed_action_authority_script() -> Script:
 
 
 func defers_embedded_action_presentation_refresh(run_state: RunState, _environment: Dictionary) -> bool:
-	# On a normal run, hand the complete machine/HUD projection to the guarded next frame so a Draw
-	# click does not also consume the visual rebuild in one pulse.
+	# Defer the full cabinet refresh to the guarded next frame.
 	return run_state != null and not run_state.is_tutorial_run()
 
 
@@ -85,8 +77,7 @@ func sealed_action_authority_contract() -> Dictionary:
 	return {
 		"resolve_proposal_method": &"_machine_game_resolve_proposal",
 		"wager_cost_proposal_method": &"_machine_game_wager_cost_proposal",
-		# Video Poker resolution changes only its bound cabinet before the host applies the accepted
-		# bankroll/Heat result.
+		# Mutate only the bound cabinet before host settlement.
 		"trusted_candidate_resolve_method": &"_machine_game_resolve_candidate",
 		"trusted_candidate_wager_method": &"_machine_game_wager_cost_candidate",
 		"compact_authority_evidence_method": &"_machine_game_authority_evidence",
@@ -371,9 +362,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	# Video Poker's surface state is already the complete post-action machine projection.
 	var patch := surface_state(run_state, environment, ui_state)
-	# The projection above already includes the new flip/draw animation channels and their authored
-	# timestamps. A second realtime projection at this same boundary duplicates the complete
-	# card/paytable build without advancing time.
+	# The projection already includes the Draw animation.
 	patch["surface_action_realtime_refresh_required"] = false
 	return patch
 
@@ -464,8 +453,7 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, run_state: RunState, envi
 			machine.erase(PENDING_HAND_UI_KEY)
 			_update_environment_state(environment, machine)
 		return
-	# Keep only the player's unfinished hand choices in the machine snapshot; never replay Deal on
-	# load.
+	# Restore unfinished choices without replaying Deal.
 	var holds: Array = []
 	for index_value in _index_array(ui.get("holds", [])):
 		var hold_index := int(index_value)
@@ -777,8 +765,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	var variant: Dictionary = _variant(state)
 	ui["denomination_index"] = _next_playable_denomination_index(state, _denomination_index(ui, state) - 1, run_state, environment)
 
-	# Video poker cabinet denominations are not table limits: a $5 machine must allow all five coin
-	# levels whenever the player can pay the resulting wager.
+	# Allow every affordable coin level regardless of denomination.
 	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment)
 	var affordable := maxi(0, wager_capacity)
 	var bet_level := _bet_level(ui)
@@ -832,8 +819,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 			holds_key,
 		]
 		var hand_rng: RngStream = rng.fork(draw_stream_key)
-		# Advance the parent action stream once per hand while keeping each hand's completion deck
-		# independently seeded and replayable.
+		# Advance the action RNG once per independently seeded hand.
 		rng.randi_range(1, RngStream.MODULUS - 1)
 		var hand_draw_base := draw_base
 		if is_cheat and hand_index == 0 and holdout_applied:
@@ -939,8 +925,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		"holdout_grade": holdout_grade, "holdout_applied": holdout_applied,
 		"holdout_challenge": holdout_challenge, "state": state,
 	}))
-	# A real machine's WIN meter and gamble stake show the gross paid credits, even when one winning
-	# multi-hand row returns less than the total wager.
+	# The WIN meter and Double Up use gross credits.
 	var win_credits := maxi(0, gross_payout)
 
 	var resolved_at := GameModule.deterministic_time_msec(run_state, ui)
@@ -1524,8 +1509,7 @@ func _grade_holdout_beat(beat: Dictionary, challenge: Dictionary) -> Dictionary:
 		graded["margin_msec"] = 0
 		graded["skill_accuracy"] = 0
 		return graded
-	# The visible sweep loops until the player responds. Grade its current position rather than time
-	# elapsed since the first pass so it can never freeze into an unwinnable state.
+	# Score the repeating sweep at its current position.
 	var margin := _holdout_sweep_margin_msec(graded, int(graded.get("input_msec", 0)))
 	var abs_margin := absi(margin)
 	var timing := GameModule.skill_timing_grade_from_distance(
@@ -1752,8 +1736,7 @@ func _coin_count_for_level(level: int) -> int:
 
 
 func _wager_for(state: Dictionary, ui: Dictionary) -> int:
-	# Video poker wagers are deliberately denomination * coin count * hand count, not the table-stake
-	# clamp used by chip games.
+	# Bet equals denomination times coins times hands.
 	var level := _bet_level(ui)
 	var coin_count := _coin_count_for_level(level)
 	var coin_value := _coin_value(state, _denomination_index(ui, state))
@@ -2348,8 +2331,7 @@ func _start_strategy_hint_mask(job: Dictionary) -> void:
 		job["rng"] = sample_rng
 
 
-# The deadline is checked after each, so one expensive hold mask cannot turn into a synchronous cold
-# stall.
+# Check the time budget after each hold mask.
 func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> void:
 	if _strategy_hint_job.is_empty():
 		return
@@ -2366,8 +2348,7 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 	var sequential := int(job.sequential)
 	var slots: PackedInt32Array = job.slots
 	var draw_count := slots.size()
-	# Keep the working hand private to this slice so writing it never copies an array shared with the
-	# job.
+	# Keep the working hand private to this slice.
 	var completed := hand.duplicate()
 	var first := int(job.first)
 	var second := int(job.second)
@@ -2427,8 +2408,7 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 	job.total = total
 
 
-# Numeric cards and payout rows are private strategy scratch data, never a save or settlement
-# representation.
+# Strategy scratch data never enters settlement or saves.
 func _hold_expected_pay(hand: Array, deck: Array, holds: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool, seed_key: String) -> float:
 	var wild_ranks := _wild_ranks(variant)
 	var completed := _strategy_encode_cards(hand, wild_ranks)
@@ -2737,7 +2717,7 @@ func _strategy_pay_context(variant: Dictionary, state: Dictionary, coin_count: i
 	for row_value in variant.get("rows", []):
 		var row: Dictionary = row_value
 		var key := str(row.get("key", ""))
-		# _pay_for selects the first row for a key, even if a malformed caller supplies duplicates.
+		# Use the first matching payout row.
 		if not pay_by_key.has(key):
 			pay_by_key[key] = _row_pay(row, coin_count, is_max_bet) * coin_value
 	return {
@@ -2796,8 +2776,7 @@ func _suggested_holds(hand: Array, variant: Dictionary) -> Array:
 	return []
 
 
-# Deuces strategy: always hold every wild, hold a made paying hand, otherwise hold the strongest
-# non-wild draw (a pair toward quads, a suited flush draw, an open straight draw).
+# Hold all wilds, then a paying hand or the strongest draw.
 func _suggested_holds_wild(hand: Array, wild_ranks: Array, variant: Dictionary) -> Array:
 	var wild_indices: Array = []
 	var natural_indices: Array = []
@@ -2952,8 +2931,7 @@ func _double_up_view(run_state: RunState, state: Dictionary, ui: Dictionary, las
 
 
 func _public_double_up_view(sealed_view: Dictionary) -> Dictionary:
-	# Candidate picks remain sealed until one is chosen; the renderer can draw its four backs without
-	# receiving future cards.
+	# Show candidate backs without exposing future cards.
 	return {
 		"dealer": _copy_dict(sealed_view.get("dealer", {})),
 		"dealer_rank": int(sealed_view.get("dealer_rank", 7)),
@@ -3187,8 +3165,7 @@ func _bet_command(ui_state: Dictionary, set_stake: int, message: String) -> Dict
 
 
 func _action_command(action_id: String, action_kind: String, confirm_requested: bool, ui_state: Dictionary, index: int, set_stake: int, message: String) -> Dictionary:
-	# Preserve UI-local state only while selecting; release it on the resolving click so the host
-	# clears the active hand and the next surface_state shows the result.
+	# Release local selection when the resolving click commits.
 	var already_selected := str(ui_state.get("selected_action_id", "")) == action_id and str(ui_state.get("selected_action_kind", "")) == action_kind
 	var resolving := confirm_requested or already_selected
 	return GameModule.surface_command({
@@ -3211,9 +3188,7 @@ func _immediate_action_command(action_id: String, action_kind: String, ui_state:
 		"action_id": action_id,
 		"action_kind": action_kind,
 		"direct_resolve": true,
-		# DOUBLE UP risks the already-awarded win and deliberately carries a zero new wager. It must
-		# not be rejected by the ordinary positive table-stake range before its sealed zero-cost
-		# action reaches the cabinet.
+		# Double Up risks awarded credits without a new wager.
 		"skip_stake_validation": action_id == "double_up",
 		"preserve_surface_ui_state": false,
 		"set_stake": set_stake,

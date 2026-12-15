@@ -64,8 +64,7 @@ static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
 	for pit in [Vector2(168,109),Vector2(174,115),Vector2(175,104)]:
 		c.draw_rect(t*Rect2(pit,Vector2(3,2)),Color("#71899e"))
 
-# Height is perpendicular to the wheel face, so the rim, recessed pockets and spindle share one
-# perspective.
+# Measure height perpendicular to the wheel face.
 const WHEEL_CENTER := Vector2(214,52)
 const WHEEL_RADIUS := 140.0
 const WHEEL_TILT := PI*0.26

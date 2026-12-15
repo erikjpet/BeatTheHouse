@@ -1,7 +1,6 @@
 extends GameModule
 
-# Seeded fixtures and room readouts share the cabinet's state and timing without compiling interactive
-# settlement, presentation, or rendering.
+# Projects seeded Slot fixtures and room readouts.
 
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const DefinitionCacheScript := preload("res://scripts/games/slots/slot_definition_cache.gd")
@@ -166,9 +165,7 @@ func generate_environment_fixture_states(_run_state: RunState, environment: Dict
 		var machine: Dictionary = generator.build_machine_from_ids(definition, spec, rng.fork("grand_casino_slot_fixture:%d" % fixture_index))
 		var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 		machine["environment_display_name"] = str(skin.get("cabinet_title", "Slot"))
-		# Build the immutable family/format view during room generation, outside active play, so the
-		# first autoplay spin for a newly unique cabinet cannot pay a one-time strip/cache
-		# construction cost.
+		# Compile the immutable cabinet view during room generation.
 		definition_cache.view_for_machine(machine)
 		result[key] = definition_cache.compact_machine_for_storage(machine)
 	return result
@@ -212,8 +209,7 @@ func _write_machine(environment: Dictionary, machine: Dictionary, consume_saved_
 
 
 func environment_runtime_enabled() -> bool:
-	# The host consults this room source for due times and resolves due spins through the playable
-	# Slot module's wager and settlement authority.
+	# The playable Slot module owns due-spin settlement.
 	return true
 
 

@@ -29,8 +29,7 @@ static func rail_y(depth: float) -> float:
 	return lerpf(RAIL_FRONT_Y, RAIL_BACK_Y, depth)
 
 static func rail_point(front_x: float, depth: float) -> Vector2:
-	# The overhead tracks recede behind the marquee. Their lateral travel follows the bed so the hook
-	# stays directly above its pickup point.
+	# Align the hook vertically with its pickup point.
 	var x := project(Vector2(front_x,RAIL_FRONT_Y),depth).x
 	return Vector2(x,rail_y(depth))
 

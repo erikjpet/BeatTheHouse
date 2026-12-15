@@ -107,8 +107,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
 	if not active_ticket.is_empty():
 		TicketMarket.apply_foil_prize(active_ticket)
-		# The purchase transaction fixes every outcome and durable field first, without making
-		# settlement latency depend on allocating a 49,152-sample render mask.
+		# Commit purchase outcomes before allocating the render mask.
 		_ensure_ticket_regions(active_ticket)
 	var stock := _stock_view(machine)
 	var tray := _dictionary_array(machine.get("tray_stack", []))
@@ -838,8 +837,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
 	})
-	# Action results are deep-copied for presentation/history, so return mask-free purchase receipts
-	# rather than duplicating 49,152 samples at the purchase boundary.
+	# Keep masks out of copied purchase receipts.
 	var purchase_receipts: Array = []
 	for purchased_value in purchased_tickets:
 		if typeof(purchased_value) != TYPE_DICTIONARY:
@@ -894,9 +892,7 @@ func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, 
 
 
 func _compact_purchase_receipt(ticket: Dictionary) -> Dictionary:
-	# The action result only needs the durable public identity used by profile/report consumers;
-	# carrying the full mechanic grid made result routing deep-copy large Bingo/Crossword payloads a
-	# second time at the purchase boundary.
+	# Return only the durable public identity.
 	var receipt: Dictionary = {}
 	for field_value in RunState.PORTABLE_SCRATCH_RECEIPT_FIELDS:
 		var field := str(field_value)
@@ -1414,8 +1410,7 @@ func advance_unvisited_gas(run: RunState, seconds: float) -> void:
 	run.narrative_flags[VendorTerms.UNVISITED]=cabinet
 	advance_line(run,room,seconds,false,0)
 
-# When someone queues, count physical copies across bays before starting his next purchase; an
-# in-flight sale is already his.
+# Count in-flight sales in the buyer’s queue inventory.
 func _next_scalper_slot(stock: Array, player_waiting: bool) -> int:
 	var first := -1
 	var available := 0
@@ -1467,8 +1462,7 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 	var queue_changed := false
 	if environment.get("archetype_id") == VendorTerms.GAS or _scratch_visit_token(run, environment) != str(machine.get("scalper_visit_token", "")):
 		changed = _refresh_scalper_for_visit(run, environment, machine)
-	# Measure the pulse on the same clock as queue Heat. A room refresh can rebase the canvas clock
-	# between a milestone and its first rendered frame.
+	# Use the queue Heat clock for its visual pulse.
 	if at_cabinet and _queue_heat_pulse_left > 0.0:
 		_queue_heat_pulse_left = maxf(0.0, _queue_heat_pulse_left - delta)
 		queue_changed = _queue_heat_pulse_left == 0.0
@@ -1889,8 +1883,7 @@ func _scratch_dispense_can_animate(machine: Dictionary, ui_state: Dictionary) ->
 		return false
 	var started_msec := int(machine.get("dispense_started_msec", 0))
 	var now_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", started_msec)))
-	# Retain the existing Pull Tabs cold-clock fallback for callers without a restored surface
-	# snapshot.
+	# Retain the cold-clock fallback without a restored surface.
 	return started_msec > 0 and now_msec >= started_msec
 
 

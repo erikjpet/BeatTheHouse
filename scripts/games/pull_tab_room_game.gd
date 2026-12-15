@@ -90,7 +90,7 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 		"available_actions": [{"id": REDEEM_ACTION_ID, "label": "Redeem Pull Tabs" if wager_currency == "chips" else "Cash In Pull Tabs"}],
 		"confirm_action_id": REDEEM_ACTION_ID,
 	}
-	# Compatibility fallback for custom/test environments that have not declared a counter host.
+	# Support custom rooms without a declared counter host.
 	if host_object_id.is_empty():
 		help_record["unique_object_class"] = "lottery_redemption_clerk"
 		help_record["unique_object_priority"] = 80

@@ -34,8 +34,7 @@ static func read_machine(environment: Dictionary, game_id: String) -> Dictionary
 	return (machine as Dictionary).duplicate(true)
 
 
-# The returned dictionary is the live stored state: callers MUST NOT mutate it or hold it across
-# writes.
+# Borrow live machine state read-only until the next write.
 static func peek_machine(environment: Dictionary, game_id: String) -> Dictionary:
 	var machine: Variant = _stored_machine(environment, game_id)
 	if typeof(machine) != TYPE_DICTIONARY:
@@ -63,16 +62,14 @@ static func write_runtime_machine(environment: Dictionary, game_id: String, mach
 	var states: Dictionary = (states_value as Dictionary).duplicate(false) if typeof(states_value) == TYPE_DICTIONARY else {}
 	for key in IMMUTABLE_DEFINITION_STATE_KEYS:
 		machine.erase(key)
-	# Keep the canonical schema marker and compact the storage-only fields without a second graph
-	# traversal.
+	# Compact storage fields in the schema traversal.
 	machine["schema_version"] = SCHEMA_VERSION
 	var normalized: Dictionary = machine
 	for key in DUPLICATE_PRESENTATION_STATE_KEYS:
 		normalized.erase(key)
 	var active_value: Variant = normalized.get("active_bonus", {})
 	if typeof(active_value) == TYPE_DICTIONARY:
-		# Reconstructed from the bounded runtime session and immutable board template; never duplicate
-		# the static board layout into a save cabinet.
+		# Rebuild board geometry from the immutable template.
 		(active_value as Dictionary).erase("pinball_view")
 	states[game_id] = normalized
 	environment["game_states"] = states

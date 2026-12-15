@@ -169,8 +169,7 @@ func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var table := _table_state_preview(run_state, environment)
-	# A reopened table shows its durable, already-paid result. A process-local animation timestamp
-	# from before Continue/exit must never mask that wallet.
+	# Show the paid result immediately on re-entry.
 	completed_presentation_spin_id = str(_last_result_source(table).get("spin_id", ""))
 	if bool(table.get("table_barred", false)):
 		result["message"] = str(table.get("barred_reason", "The croupier refuses more roulette action at this wheel."))
@@ -255,8 +254,7 @@ func environment_state_generated(run_state: RunState, environment: Dictionary, g
 
 
 func surface_realtime_patch_preserves_host_state() -> bool:
-	# Bankroll, pressure, intoxication, selection, and accessibility changes all cross a sealed action
-	# boundary that performs a complete surface refresh.
+	# Sealed actions refresh all surface state.
 	return true
 
 
@@ -584,8 +582,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 
 
 func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary) -> Dictionary:
-	# Realtime refresh begins only after the sealed action boundary has installed a normalized
-	# authority session.
+	# Refresh realtime only after the session is installed.
 	var host_ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}
 	var stored_value: Variant = host_ledger.get("session", {}) if bool(host_ledger.get("initialized", false)) else current_surface_state
 	var session: Dictionary = (stored_value as Dictionary).duplicate(false) if typeof(stored_value) == TYPE_DICTIONARY else current_surface_state.duplicate(false)
@@ -902,8 +899,7 @@ func _table_game_authority_evidence(candidate: RunState, action_id: String, stak
 		return {}
 	var environment := candidate.current_environment
 	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# Excluding that growing replay history keeps later spins constant-cost without weakening the
-	# table, account, RNG, result, or accepted-candidate comparisons.
+	# Exclude unrelated history from spin replay.
 	table.erase(ActionAuthorityScript.LEDGER_KEY)
 	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := environment.duplicate(false)
@@ -1074,8 +1070,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	result["roulette_pit_boss_watched"] = bool(pit_boss_status.get("watched", false))
 	result["roulette_pit_boss_heat_bonus"] = pit_boss_bonus
 	result["roulette_table_pressure"] = table_pressure
-	# Keeping the input session here would let the table timer buy the same paid chips again without
-	# REBET.
+	# Clear input before the timer can rebuy the same chips.
 	result["ui_state"] = _roulette_session_after_spin(session)
 	result["table_game_proposal_requires_apply"] = true
 	return result
@@ -2063,8 +2058,7 @@ func _settle_roulette_bets(winning_number: String, bets: Array, table: Dictionar
 		var stake := maxi(0, int(bet.get("stake", 0)))
 		var payout := maxi(0, int(bet.get("payout", 0)))
 		var won := numbers.has(winning_number)
-		# Express the returned stake separately so the net result cannot accidentally short-pay a win
-		# or debit a loss twice.
+		# Return the stake separately from net settlement.
 		var stake_return := stake if won else 0
 		var payout_profit := stake * payout if won else 0
 		if not won and _is_zero(winning_number) and la_partage_enabled and str(bet.get("family", "")) == "outside" and payout == 1:
@@ -2998,7 +2992,7 @@ func _roulette_wheel_motion(surface, surface_state: Dictionary) -> Dictionary:
 		ball_angle = ball_default_angle
 	elif settled_spin or progress >= 1.0:
 		ball_angle += settled_drift
-	# Canonicalize both paths so the identical visible angle also has an identical handoff signature.
+	# Normalize the angle before signing the handoff.
 	wheel_angle = fposmod(wheel_angle, TAU)
 	ball_angle = fposmod(ball_angle, TAU)
 	return {
@@ -3398,8 +3392,7 @@ func _draw_rule_hover_overlay(surface, surface_state: Dictionary) -> void:
 		return
 	var target: Dictionary = targets[target_index]
 	var rect := BET_INFORMATION_RECT
-	# Avoid the usual neon glow here because its grown bounds would spill into both neighboring
-	# regions even when the panel rectangle itself is clear.
+	# Avoid glow bleeding into adjacent panels.
 	surface.draw_rect(rect, Color(0.01, 0.02, 0.05, 0.94))
 	surface.draw_rect(rect, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.48), false, 1)
 	var bet_label := str(target.get("label", target.get("type", "BET"))).replace("_", " ").to_upper().left(18)
@@ -3661,8 +3654,7 @@ func _roulette_session_after_spin(session: Dictionary) -> Dictionary:
 
 
 func _roulette_session_is_committed_legacy_intent(ledger: Dictionary, table: Dictionary) -> bool:
-	# Recover only that exact committed intent; a later chip move or explicit REBET has a different
-	# session and must remain pending.
+	# Recover only the matching committed session.
 	if not _dict_ref(ledger.get("pending_delivery", {})).is_empty():
 		return false
 	var session := _dict_ref(ledger.get("session", {}))
@@ -3679,8 +3671,7 @@ func _roulette_session_is_committed_legacy_intent(ledger: Dictionary, table: Dic
 
 
 func _roulette_rebet_layout(session: Dictionary, table: Dictionary) -> Array:
-	# The table owns the last settled wager layout. A transient empty UI array is common after CLEAR
-	# and must not erase that authoritative rebet source.
+	# A transient Clear does not erase the last settled layout.
 	var table_bets := _bet_array(table.get("last_bets", []))
 	if not table_bets.is_empty():
 		return table_bets
@@ -4340,8 +4331,7 @@ func _roulette_phase_status_for_result(last_result_value: Variant, now_msec: int
 	var result_reveal_active := false
 	if typeof(last_result_value) == TYPE_DICTIONARY and not (last_result_value as Dictionary).is_empty():
 		var last_result: Dictionary = last_result_value as Dictionary
-		# Accepted input is stamped against the visible canvas clock. A fresh host projection can
-		# trail it by part of a frame.
+		# Use the visible input clock when host projection lags.
 		elapsed_msec = maxi(0, now_msec - int(last_result.get("resolved_at_msec", 0)))
 		if not completed_presentation_spin_id.is_empty() and str(last_result.get("spin_id", "")) == completed_presentation_spin_id:
 			elapsed_msec = maxi(elapsed_msec, SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC)

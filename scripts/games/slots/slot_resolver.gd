@@ -307,8 +307,7 @@ func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, 
 	}
 
 
-# Keep that ownership through the bonus step instead of deep-copying the complete Pinball history at
-# both resolver entry and exit.
+# Keep owned history through the bonus step.
 func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, environment: Dictionary = {}, run_state: RunState = null, item_effects: Dictionary = {}, ui_state: Dictionary = {}) -> Dictionary:
 	machine = BonusRecoveryScript.machine_view(machine, definition)
 	if BonusRecoveryScript.recovery_required(machine, definition):
@@ -337,9 +336,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	_apply_bonus_step_display(machine, family_id, active_before, step)
 	var complete := bool(step.get("complete", false))
 	var award := maxi(0, int(step.get("award", 0)))
-	# Pinball's live simulation accumulates a feature total between inputs. That total is presentation
-	# state until the feature completes; paying individual steps and then paying the full total at
-	# settlement credits the same hits twice.
+	# Settle the pinball total only when the feature ends.
 	if family_id == "pinball" and not complete:
 		award = 0
 		step["award"] = 0
@@ -512,8 +509,7 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 
 
 func _grid_payout_for_family(family, grid: Array, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary, entry: Dictionary) -> int:
-	# Slot family payout dispatch stays polymorphic by design: buffalo ways, pinball lines, and
-	# catalog fallback attribute wins differently.
+	# Each family attributes wins through its own payout rules.
 	if family != null and family.has_method("grid_payout_for_entry"):
 		return maxi(0, int(family.grid_payout_for_entry(grid, stake, stake_cost, machine, definition, entry)))
 	if family != null and family.has_method("grid_payout"):
@@ -2115,8 +2111,7 @@ func _blank_grid(reel_count: int, row_count: int) -> Array:
 
 
 func _compact_story_receipt(entry: Dictionary) -> Dictionary:
-	# Keep every non-default gameplay fact while avoiding hundreds of redundant bytes per autoplay
-	# spin in the durable story ledger.
+	# Persist non-default facts and omit redundant autoplay fields.
 	for key in [
 		"suspicion_delta", "base_suspicion_delta", "payout", "bankroll_delta",
 		"luck_payout_bonus", "item_payout_bonus", "item_loss_reduction",

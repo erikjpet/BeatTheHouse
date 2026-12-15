@@ -3,8 +3,7 @@ extends RefCounted
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
-# Procedural renderer for slot cabinets, reels, feature boards, meters, controls, and celebrations,
-# with content-keyed caches that do not own gameplay state.
+# Renders Slot presentation without owning gameplay state.
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
@@ -267,8 +266,7 @@ func _shake_offset(tier: String, time_msec: int, plan: Dictionary) -> Vector2:
 	return Vector2(sin(t * 0.071) * eased, cos(t * 0.053) * eased * 0.68)
 
 
-# The phase is derived only from time, never RNG, so the manifest stays inspectable and the render
-# call advances no game state.
+# Derive presentation phase from time without RNG.
 const CELEBRATION_COLOR_CYCLE_MSEC := 640
 
 
@@ -443,8 +441,7 @@ func _draw_reels(surface, state: Dictionary, definition: Dictionary, skin: Dicti
 			var source_row := visual_row + whole_offset
 			var symbol := _visible_symbol(strips, stops, grid, reel_index, source_row, row_count, landing_slot)
 			symbol = _buffalo_display_symbol(family, symbol, grid, reel_index, source_row, landing_slot, time_msec, phase != "settle" and phase != "settled")
-			# Applying the blur path to the whole machine hid symbols on reels that had already
-			# stopped until the final reel landed.
+			# Blur only reels still spinning.
 			_draw_symbol(surface, definition, family, symbol, visible_cell, blur > 0.12)
 			if family == "buffalo" and symbol == "GOLD_TOKEN" and (bool(motion.get("tease", false)) or bool(signature.get("gold_tease_active", false))):
 				var coin_pulse := 0.48 + 0.24 * sin(float(time_msec) * 0.018 + float(reel_index))
@@ -656,8 +653,7 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 				continue
 			var key := _cell_key(reel, row)
 			var reveal: Dictionary = _read_dict(reveal_lookup.get(key, {}))
-			# A projection owns the fields it changes. A borrowed collection record must not acquire
-			# presentation state from a draw.
+			# Write presentation fields only into owned projections.
 			coin = reveal if not reveal.is_empty() else coin.duplicate(false)
 			coin["symbol"] = "GOLD_TOKEN"
 			coin["recent"] = bool(recent_lookup.get(key, false))

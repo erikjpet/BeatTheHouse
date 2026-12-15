@@ -57,8 +57,7 @@ static func advance(m: Dictionary, until: int, drive: Vector2, lo: Vector2, hi: 
 	m.merge({"motion_time":maxi(until,int(m.get("motion_time",until))),"x":x.x,"y":y.x,"swing_x":x.y,"swing_y":y.y,
 		"speed_x":x.z,"speed_y":y.z,"drive_x":x.w,"drive_y":y.w},true)
 
-# Save numeric samples so the renderer, pickup check and a reloaded play use exactly the same path
-# even when a frame misses the contact instant.
+# Keep contact samples for rendering, pickup, and restore.
 static func begin_drop(m: Dictionary) -> void:
 	var theta := offset(m)
 	var momentum := Vector2(m.get("speed_x",0),m.get("speed_y",0))

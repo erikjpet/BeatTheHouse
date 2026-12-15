@@ -128,9 +128,7 @@ static func draw_dealer_station(surface, state: Dictionary, label_override: Stri
 	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
 	_draw_status_meter(surface, attention_rect, meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
 	_draw_status_meter(surface, danger_rect, int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
-	# A gaze phase may change the panel's presentation, but never its draw-command membership. That
-	# keeps repeated draws of one snapshot structurally stable when wall-clock time crosses into or
-	# out of a read window.
+	# Gaze phase must not change draw-command membership.
 	var panel_accent := C_TEAL if peek_window else C_SOFT
 	_draw_neon_panel(surface, panel_rect, panel_accent, 0.28 if peek_window else 0.05)
 	var focus_label := "PEEK %.1fs" % (float(int(focus.get("lookaway_remaining_msec", 0))) / 1000.0) if looking_away else "READ WINDOW" if peek_window else (label_override if not label_override.is_empty() else str(focus.get("body_language", focus.get("tell", ""))))
@@ -157,8 +155,7 @@ static func draw_table_patrons(surface, state: Dictionary, positions: Array = []
 		var watching := bool(patron.get("watching_player", false))
 		var covered := bool(patron.get("covered", false))
 		var risk := int(patron.get("active_snitch_risk", patron.get("snitch_risk", 0)))
-		# Re-evaluating its phase here made two draws of the same snapshot cross a wall-clock boundary
-		# and conditionally add or remove draw commands.
+		# Use the captured phase for stable snapshot drawing.
 		var tell_active := bool(patron.get("tell_active", false))
 		var accent := C_PINK if watching else C_TEAL if covered else C_SOFT
 		var character_clock := _surface_clock(surface) + float(int(patron.get("animation_offset", 0))) / 1000.0
@@ -457,7 +454,7 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 
 
 static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2, head: Rect2, scale_value: float, hair: Color) -> void:
-	# New full-body views can explicitly layer equipment without replacing the character's identity.
+	# Layer equipment without replacing character identity.
 	var kinds: Array = [str(style.get("silhouette", ""))]
 	var extra_value: Variant = style.get("accessories", [])
 	if typeof(extra_value) == TYPE_ARRAY:
@@ -632,8 +629,7 @@ static func _dictionary_array_view(value: Variant) -> Array:
 	for entry in source:
 		if typeof(entry) == TYPE_DICTIONARY:
 			continue
-		# Preserve the previous filtering behavior for malformed compatibility fixtures without
-		# allocating or cloning the production redraw path.
+		# Filter malformed fixtures outside the production draw path.
 		var filtered: Array = []
 		for candidate in source:
 			if typeof(candidate) == TYPE_DICTIONARY:

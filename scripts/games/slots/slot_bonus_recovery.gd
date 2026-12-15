@@ -1,8 +1,7 @@
 class_name SlotBonusRecovery
 extends RefCounted
 
-# Read-only compatibility projection. A repaired view owns only its two changed dictionaries; it never
-# writes a save, advances physics, or consumes an RNG.
+# Projects legacy bonus recovery without changing the run.
 const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 
 const PINBALL_BOARDS := {
@@ -37,7 +36,7 @@ static func recovery_required(machine: Dictionary, definition: Dictionary) -> bo
 	if typeof(active_value) != TYPE_DICTIONARY:
 		return false
 	var active: Dictionary = active_value as Dictionary
-	# Visual replay is a transient presentation projection, never an authored active machine state.
+	# Keep visual replay out of machine state.
 	if bool(active.get("visual_replay", false)) or (bool(active.get("active", false)) and bool(active.get("complete", false))):
 		return true
 	return _incomplete(active) and _admitted_family(machine, active, definition).is_empty()
@@ -116,8 +115,7 @@ static func _pinball_authority(active: Dictionary) -> bool:
 	if active.has(PinballFeatureScript.DURABLE_RUNTIME_KEY):
 		# A present but invalid capsule cannot silently fall back to fresh physics.
 		return _durable_pinball_authority(active)
-	# Accepted actions erase stale durable capsules while their exact live runtime remains
-	# authoritative. live_status only observes that cache.
+	# Accepted actions clear stale capsules when live runtime owns state.
 	if bool(PinballFeatureScript.live_status(active).get("runtime_active", false)):
 		return true
 	return typeof(active.get("launch_in_progress", null)) == TYPE_BOOL \

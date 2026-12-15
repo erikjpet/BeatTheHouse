@@ -331,8 +331,7 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 			and peek_count > 0 \
 			and peek_count <= 4:
 		var remaining_peeks := 4 - peek_count
-		# Further Peeks advance that event in place, so input never leaves old reminders queued behind
-		# the current one. The final Peek retires it before the Heat follow-up is presented.
+		# Update the pending Peek reminder and retire it before the Heat follow-up.
 		result["tutorial_dialogue_request"] = {
 			"dialogue_id": "tutorial_pal_guidance" if remaining_peeks > 0 else "",
 			"node_id": "gas_peek_again_%d" % remaining_peeks if remaining_peeks > 0 else "",
@@ -384,7 +383,7 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	}
 
 
-# Observe durable tutorial payment without normalizing stock or materializing a missing machine.
+# Read tutorial payment without restoring stock.
 func tutorial_redemption_completed(run_state: RunState, environment: Dictionary) -> bool:
 	if run_state == null or not run_state.is_tutorial_run() or environment.get("archetype_id", "") != "gas_station_casino":
 		return false
@@ -471,8 +470,7 @@ func _scripted_xray_target_filed(machine: Dictionary) -> bool:
 	return false
 
 
-# Coach progression must follow that canonical identity or the real tutorial can reveal the scripted
-# winner and still strand the File highlight on Peel.
+# Advance the coach using the canonical ticket identity.
 func _ticket_is_consumed_xray_target(machine: Dictionary, ticket: Dictionary) -> bool:
 	if bool(ticket.get("xray_target_consumed", false)):
 		return true
@@ -1475,8 +1473,7 @@ func _pull_tab_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", Time.get_ticks_msec())))
 
 
-# Drunk time scaling remains an Auto Open cadence concern and must not stretch 25-35 real active
-# seconds or the bounded visible glimmer.
+# Drunk timing scales Auto Open, not the real-time glimmer.
 func _pull_tab_glimmer_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
 
@@ -2385,9 +2382,7 @@ func _ticket_cost_total(tickets: Array) -> int:
 	return total
 
 
-# Generic cheat-pressure bonuses must not silently turn the promised 8/9/10/11 sequence into larger
-# values; room security can still react to the resulting total through its normal pressure outcome
-# without changing the amount shown and charged by Peek itself.
+# Keep the promised 8/9/10/11 Heat sequence.
 func _pull_tab_peek_heat(base_heat: int, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var exact_heat := maxi(0, base_heat)
 	if run_state == null:

@@ -179,8 +179,7 @@ var player_dice_draw_options := {"compact": false}
 
 
 func sealed_action_authority_script() -> Script:
-	# The authority engine is deliberately shared with Blackjack; this module only supplies pure
-	# proposal methods and its own table-state adapter.
+	# Share Blackjack’s authority engine through a Bar Dice adapter.
 	return ActionAuthorityScript
 
 
@@ -197,8 +196,7 @@ func sealed_action_authority_contract() -> Dictionary:
 		"lightweight_resolution_candidate": true,
 		# The replay candidate is fully detached before the accepted proposal runs.
 		"trusted_candidate_shallow_machine_detach": true,
-		# With no authored scenario or injected rollback fixture, the host's turn boundary cannot
-		# reject.
+		# Only authored scenarios or rollback fixtures can reject this boundary.
 		"in_place_nonrejecting_commit": true,
 		"active_replay_limit": 2,
 		"host_auto_tick_method": &"",
@@ -237,8 +235,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	if state_key != get_id() and not state_key.begins_with("%s:" % get_id()):
 		state_key = get_id()
 	var binding := RunState.action_authority_table_binding(state_key, environment)
-	# Cold loading strips checkpoint-mismatched ledgers, while a trusted live balance change can
-	# retain a delivery-free, still-fundable session.
+	# Cold restore discards mismatched ledgers.
 	var ledger := ActionAuthorityScript.validate_persisted_ledger_cow(state.get(ActionAuthorityScript.LEDGER_KEY, {}), binding)
 	if ledger.is_empty() or not (ledger.get("pending_delivery", {}) as Dictionary).is_empty():
 		return {}
@@ -307,8 +304,7 @@ func environment_state_generated(run_state: RunState, environment: Dictionary, g
 
 
 func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
-	# Returning a caller-computed cost here would let the legacy path charge before the exact
-	# action/session boundary has been authenticated.
+	# Authenticate the action before quoting any charge.
 	return 0
 
 
@@ -465,8 +461,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_cast": "dealer_table",
 		"surface_controls_native": true,
 		"surface_stake_controls_required": false,
-		# Accessibility confirmation bypasses the native chip hit region, but it must still fund the
-		# exact authored ladder chip shown on the table.
+		# Keyboard confirmation funds the exact displayed chip.
 		"surface_action_stake_view": {
 			"stake_floor": maxi(1, active_stake),
 			"stake_ceiling": maxi(1, active_stake),
@@ -917,8 +912,7 @@ func _bar_dice_authority_evidence(candidate: RunState, action_id: String, stake:
 	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := environment.duplicate(false)
 	environment_evidence.erase("environment_runtime_revision")
-	# Other games and retained run histories remain outside this exact deterministic authority
-	# projection.
+	# Exclude unrelated games and histories from replay authority.
 	environment_evidence["game_states"] = {get_id(): table}
 	return {
 		"version": 1,
@@ -1572,8 +1566,7 @@ func _dice_state_preview(run_state: RunState, environment: Dictionary) -> Dictio
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var stored: Variant = game_states.get(get_id(), {})
 	var has_stored_state := typeof(stored) == TYPE_DICTIONARY and not (stored as Dictionary).is_empty()
-	# Detach only their outer shell because the assignment refresh below replaces top-level values and
-	# never edits retained patrons/results in place.
+	# Copy the shell and borrow patron and result records read-only.
 	var stored_state := stored as Dictionary if has_stored_state else {}
 	var state: Dictionary
 	if not has_stored_state:
@@ -1586,8 +1579,6 @@ func _dice_state_preview(run_state: RunState, environment: Dictionary) -> Dictio
 	return state if _state_is_current(state) else _normalize_state(state)
 
 
-# Bar Dice keeps its existing state schema and storage; no second ledger, receipt path, or settlement
-# engine is introduced.
 func _table_state(run_state: RunState, environment: Dictionary, observational: bool = false) -> Dictionary:
 	return _dice_state_preview(run_state, environment) if observational else _dice_state(run_state, environment)
 
@@ -2408,9 +2399,7 @@ func _ante_block_reason(state: Dictionary, ui_state: Dictionary, run_state: RunS
 
 
 func _sealed_bar_dice_stake(stake: int, state: Dictionary, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> int:
-	# Bar Dice therefore rejects values that are not an authored ladder chip or that disagree with the
-	# staged surface selection; it never rounds a funded wager to a different table amount during
-	# settlement.
+	# Reject stakes outside the authored ladder or staged selection.
 	if stake <= 0:
 		return 0
 	var ladder := _int_array(state.get("stake_ladder", []))
@@ -2446,8 +2435,7 @@ func _accepted_cup_ante(state: Dictionary, ui_state: Dictionary, run_state: RunS
 	if typeof(table_value) != TYPE_DICTIONARY:
 		return 0
 	var table: Dictionary = table_value
-	# Funding also owns its checkpoint update; this read verifies the canonical cup and binding,
-	# including authenticated pending Call state, without inventing a session.
+	# Funding owns the checkpoint update.
 	var ledger := ActionAuthorityScript.validate_persisted_ledger_cow(table.get(ActionAuthorityScript.LEDGER_KEY, {}), binding)
 	if ledger.is_empty():
 		return 0
@@ -2497,9 +2485,7 @@ func _accepted_cup_ante(state: Dictionary, ui_state: Dictionary, run_state: RunS
 			return 0
 		if float(agreed) != float(int(agreed)) or int(agreed) != ante or float(caller_agreed) != float(int(caller_agreed)) or int(caller_agreed) != ante:
 			return 0
-	# Older accepted cups predate the explicit ante field. Their validated raw phase, index, dice and
-	# retained authored rung supply the same exact ante. A malformed present field never falls back to
-	# this legacy case.
+	# Infer the ante only for validated legacy cups without an explicit ante.
 	return ante
 
 

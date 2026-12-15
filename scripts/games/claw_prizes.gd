@@ -107,8 +107,7 @@ const ALL := [
 	}
 ]
 
-# New themed stock stores the inventory ID so changing the order of the item database cannot change a
-# saved prize.
+# Persist item IDs so catalog order cannot change a prize.
 static var special := {}
 static var alternate_entries := {}
 

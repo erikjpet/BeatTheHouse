@@ -254,8 +254,7 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 20
 	var playable_indices: Array = _playable_denomination_indices(denomination_set, hand_count, wager_capacity)
 	if playable_indices.is_empty():
-		# Keep the authored cabinet intact even when the player arrives without enough cash for one
-		# coin.
+		# Leave unaffordable cabinets intact.
 		playable_indices = [0]
 	var denomination_index := int(rng.pick(playable_indices, 0))
 	var machine_name := str(cabinet.get("machine_name", cabinet.get("label", "Video Poker")))
@@ -323,9 +322,7 @@ func _machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	if state.is_empty():
 		state = _fallback_state(run_state, environment)
 	if _state_is_current(state):
-		# Draw replaces nested result data; double-up copies it before mutation. A shallow shell
-		# preserves caller snapshots without re-normalizing the whole prior multi-hand result on every
-		# click and surface read.
+		# Copy nested result data before Double Up mutates it.
 		return state.duplicate(false)
 	return _normalize_state(state)
 

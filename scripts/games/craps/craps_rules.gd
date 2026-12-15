@@ -146,8 +146,7 @@ static func settle_roll(table: Dictionary, pending_value: Variant, roll: Diction
 	var existing_come := _dict(working.get("come", {})).duplicate(true)
 	var existing_dont_come := _dict(working.get("dont_come", {})).duplicate(true)
 	_merge_pending_persistent(working, pending)
-	# Pending odds are attached to already-established Come numbers before this throw and must settle
-	# on an immediate number or seven.
+	# Attach pending odds before settling a number or seven.
 	var existing_come_odds := _dict(working.get("come_odds", {})).duplicate(true)
 	var existing_dont_come_odds := _dict(working.get("dont_come_odds", {})).duplicate(true)
 
@@ -571,8 +570,7 @@ static func _combined_stake(bet_id: String, working: Dictionary, pending: Dictio
 	elif bet_id in ["big_6", "big_8"]:
 		value += int(_dict(working.get("big", {})).get(bet_id.trim_prefix("big_"), 0))
 	elif bet_id != "come" and bet_id != "dont_come":
-		# Come and Don't Come working state is a traveled-number map. A new apron wager is scalar and
-		# must not coerce that collection to an int.
+		# Keep traveled Come wagers keyed by number.
 		value += int(working.get(bet_id, 0))
 	return value
 

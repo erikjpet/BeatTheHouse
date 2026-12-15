@@ -153,7 +153,7 @@ func wager_activity_incomplete(_run: RunState, env: Dictionary, _ui: Dictionary 
 func _time(ui: Dictionary) -> int:
 	return int(ui.get("surface_time_msec", Time.get_ticks_msec()))
 
-# Older paid games could be saved before the first stick movement, or while waiting for the relay.
+# Legacy saves could precede stick movement or await the relay.
 func _ensure_deadline(m: Dictionary, now: int) -> void:
 	if int(m.get("due", 0)) == 0:
 		if m.get("phase") == "aim": m.due = now + AIM_TIME_MSEC

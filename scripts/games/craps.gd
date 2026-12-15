@@ -106,9 +106,7 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	if not _is_street_table(table, environment):
 		return result
-	# The chalk ring already owns its limits. Its surrounding Alley can have a zero generic ceiling,
-	# which must not reject an enabled, legal table wager at the host boundary before the Craps
-	# resolver can validate and fund it.
+	# Use the street table limits even if the alley ceiling is zero.
 	var table_ceiling := maxi(0, int(table.get("table_maximum", 0)))
 	var wager_ceiling := mini(table_ceiling, _wager_capacity(run_state, environment))
 	var economy_ceiling := run_state.economy_stake_ceiling(table_ceiling)
@@ -806,8 +804,7 @@ func _stop_practice_auto_throw(session: Dictionary) -> Dictionary:
 
 
 func _throw_resolve_command(session: Dictionary, pending: Dictionary, direct: bool = false, on_felt: bool = false) -> Dictionary:
-	# An empty staged set is an explicit zero-new-wager throw, even when the host retains a positive
-	# chip selection for placing the next wager.
+	# An empty staged set explicitly throws without a new wager.
 	session["craps_pending_bets"] = pending
 	var command := {
 		"ui_state": session,
@@ -2366,8 +2363,7 @@ func _draw_street_dice(surface, state: Dictionary) -> void:
 		progress = 1.0
 	for index in range(2):
 		var fallback := Vector2(635, 188 + index * 36)
-		# Project the street throw into the chalk ring's narrow dice lane so its resting state never
-		# enters the wager grid or the cash/history rail.
+		# Keep street dice inside the chalk lane.
 		var start := Vector2(430 + index * 18, 342 + index * 8)
 		var center := fallback if progress >= 1.0 else start.lerp(fallback, progress) + Vector2(0, -sin(progress * PI) * (72.0 + index * 9.0))
 		var rect := Rect2(center - Vector2(14, 14), Vector2(28, 28))
@@ -2527,8 +2523,7 @@ func _draw_idle_rail_motion(surface) -> void:
 	var motion := _idle_rail_motion(surface)
 	var marker := Vector2(float(motion.get("marker_x", 338.0)), 65.0)
 	var glow := clampf(float(motion.get("glow", 0.34)), 0.18, 0.55)
-	# One moving brass rail marker is enough to keep the table alive without allocating snapshots or
-	# maintaining another runtime animation channel.
+	# Animate the rail marker without allocating a runtime channel.
 	surface.draw_circle(marker, 6.0, Color(0.94, 0.77, 0.35, glow * 0.45))
 	surface.draw_circle(marker, 3.0, Color(0.98, 0.89, 0.58, glow))
 

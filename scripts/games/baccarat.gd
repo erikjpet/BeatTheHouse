@@ -92,8 +92,7 @@ func sealed_action_authority_contract() -> Dictionary:
 	return {
 		"resolve_proposal_method": &"_table_game_resolve_proposal",
 		"wager_cost_proposal_method": &"_table_game_wager_cost_proposal",
-		# Unlike Slot's narrow replay view, Baccarat keeps the full detached candidate because the
-		# accepted table must cross the normal publish path.
+		# Publish the full detached Baccarat candidate.
 		"trusted_candidate_resolve_method": &"_table_game_resolve_candidate",
 		"trusted_candidate_wager_method": &"_table_game_wager_cost_candidate",
 		"trusted_candidate_first_proposal_owns_transaction": true,
@@ -187,8 +186,7 @@ func environment_state_generated(run_state: RunState, environment: Dictionary, g
 
 
 func surface_realtime_patch_preserves_host_state() -> bool:
-	# Every command that can alter stake, bankroll, pressure, intoxication, selection, or
-	# accessibility already crosses FoundationMain's full render boundary.
+	# Action commits refresh the complete surface.
 	return true
 
 
@@ -197,9 +195,7 @@ func surface_realtime_uses_lightweight_ui_state() -> bool:
 
 
 func surface_realtime_ui_state_keys() -> Array:
-	# Ceremony patches therefore need only the live presentation fields; wagers, skill state, and
-	# undo/rebet history come directly from that sealed session rather than the much larger retained
-	# UI.
+	# Borrow wagers and undo history from the sealed session.
 	return TABLE_GAME_HOST_TRANSIENT_UI_KEYS
 
 
@@ -504,8 +500,7 @@ func _baccarat_elapsed_msec(last_result: Dictionary, now_msec: int) -> int:
 
 
 func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary) -> Dictionary:
-	# Realtime ceremony refreshes may borrow its nested collections read-only and copy only the
-	# envelope that receives transient clock/selection fields.
+	# Copy the ceremony envelope and borrow nested collections read-only.
 	var host_ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}
 	var stored_value: Variant = host_ledger.get("session", {}) if bool(host_ledger.get("initialized", false)) else current_surface_state
 	var session: Dictionary = (stored_value as Dictionary).duplicate(false) if typeof(stored_value) == TYPE_DICTIONARY else current_surface_state.duplicate(false)
@@ -726,14 +721,10 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 
 
 func _table_game_compatibility_simulation(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
-	# The authoritative proposal seam below still uses sealed save snapshots; this observational
-	# compatibility path only needs detached table and RNG state and must remain inside the
-	# resolve-time budget.
+	# Compatibility replay detaches only the table and RNG.
 	if run_state == null or rng == null:
 		return _empty_baccarat_result(action_id, stake, environment, "Baccarat simulation requires serialized run and RNG inputs.")
-	# Detach only Baccarat's persisted table. A compatibility resolve never mutates the room layout,
-	# objects, or other game states, so deep-copying the complete environment made every deal scale
-	# with unrelated room content.
+	# Copy only the active table.
 	var simulation_environment := environment.duplicate(false)
 	var source_game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var simulation_game_states := source_game_states.duplicate(false)
@@ -759,8 +750,7 @@ func _table_game_compatibility_simulation(action_id: String, stake: int, run_sta
 
 
 func _detached_table_for_simulation(source: Dictionary) -> Dictionary:
-	# Detach its array so draws cannot alter the live table, while sharing card values until _draw_one
-	# copies the handful actually dealt.
+	# Detach the shoe array before drawing.
 	var table := source.duplicate(false)
 	for key in ["shoe", "discard", "burn_cards", "hand_history", "shoe_history"]:
 		var value: Variant = source.get(key, [])
@@ -784,8 +774,7 @@ func _table_game_resolve_proposal(action_id: String, stake: int, run_snapshot: D
 		"ui_state": ui_state,
 	}
 	var candidate := RunState.new()
-	# Copying the complete save again here doubled the largest allocation in a live Baccarat deal,
-	# producing Web GC stalls.
+	# Reuse the detached save candidate.
 	candidate.from_dict(run_snapshot)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot)
@@ -812,8 +801,7 @@ func _table_game_resolve_candidate(action_id: String, stake: int, candidate: Run
 		proposal_rng,
 		ui_state.duplicate(true)
 	)
-	# Crew plays commit their account transfer inside the isolated candidate rather than through a
-	# later result delta.
+	# Commit Crew transfers inside the isolated candidate.
 	if bool(result.get("ok", false)) and action_id.begins_with("crew_play:"):
 		var table := _table_state_preview(candidate, candidate.current_environment).duplicate(false)
 		var ledger: Dictionary = (table.get(ActionAuthorityScript.LEDGER_KEY, {}) as Dictionary).duplicate(false) if typeof(table.get(ActionAuthorityScript.LEDGER_KEY, {})) == TYPE_DICTIONARY else {}
@@ -841,13 +829,12 @@ func _table_game_authority_evidence(candidate: RunState, action_id: String, stak
 		return {}
 	var environment := candidate.current_environment
 	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# The replay ledger and pending apply receipt authenticate the transaction envelope independently.
+	# The ledger and receipt authenticate the transaction separately.
 	table.erase(ActionAuthorityScript.LEDGER_KEY)
 	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 	var environment_evidence := environment.duplicate(false)
 	environment_evidence.erase("environment_runtime_revision")
-	# Bind the complete room context plus only the active Baccarat table so deterministic replay
-	# remains exact without serializing every cabinet and retained run history.
+	# Bind room context and the active table for deterministic replay.
 	environment_evidence["game_states"] = {get_id(): table}
 	return {
 		"version": 1,
@@ -1207,8 +1194,7 @@ func _settle_baccarat_bets(bets_value: Variant, hand: Dictionary, rules: Diction
 					payout = stake * int(rules.get("banker_pair_payout", 11))
 			_:
 				pass
-		# Settlement remains a net delta: winning and pushed stake is returned exactly once, while
-		# payout is profit after commission.
+		# Return winning and pushed stakes exactly once.
 		var stake_return := stake if won or push else 0
 		var gross_return := stake_return + (payout if won else 0)
 		var net := gross_return - stake
@@ -2830,8 +2816,7 @@ func _table_notice(table: Dictionary, session: Dictionary, last_result: Dictiona
 func _stored_table_notice_for_currency(notice: String, wager_currency: String) -> String:
 	if wager_currency != "chips" or not notice.contains("$"):
 		return notice
-	# Format their recorded amount in the table's known denomination for display; never replace
-	# arbitrary prose or derive an amount from today's wager/wallet.
+	# Display recorded amounts in the table’s denomination.
 	var suffix := ""
 	var display_suffix := ""
 	for selected_suffix in [" chip selected.", " selected."]:
@@ -3856,8 +3841,7 @@ func _draw_chip_stack(surface, pos: Vector2, stack_value: Variant, scale: float 
 
 
 static func _draw_dict_view(value: Variant) -> Dictionary:
-	# Borrowing the already-normalized value avoids deep-copy churn without moving authority or
-	# permitting any render helper to write into gameplay state.
+	# Borrow normalized state for rendering only.
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
@@ -3910,8 +3894,7 @@ func _target_label(target_id: String) -> String:
 
 
 func _draw_chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
-	# Cache the immutable presentation stack while keeping gameplay/state construction on the existing
-	# fresh-value helper above.
+	# Cache presentation values separately from gameplay.
 	var cache_key := Vector2i(stake, int(hash(chip_values)))
 	var cached_value: Variant = draw_chip_stack_cache.get(cache_key)
 	if typeof(cached_value) == TYPE_DICTIONARY:

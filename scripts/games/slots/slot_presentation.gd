@@ -33,9 +33,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	var spin_elapsed_msec := _surface_spin_elapsed_msec(ui_state, animation_id, 0)
 	var trigger_reveal_msec := _trigger_bonus_reveal_msec(machine)
 	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec, trigger_reveal_msec)
-	# Once the triggering reels have revealed the feature, the live pinball board owns the surface
-	# until completion. A finite animation id may expire while the player is still aiming, so it
-	# cannot be the board's lifetime owner.
+	# The revealed pinball board owns the surface until completion.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state)
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
@@ -93,9 +91,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"surface_controls_native": true,
 		"surface_fixed_price_actions": true,
 		"surface_stake_controls_required": false,
-		# The cabinet remains mechanically alive in attract/idle. Its realtime path below emits only
-		# bounded presentation scalars and shallow views; outcome, wager, feature, and machine
-		# authority still change only at action boundaries.
+		# Publish bounded idle presentation while mechanics keep running.
 		"surface_animates_idle": true,
 		"surface_realtime_state_refresh": true,
 		"slot_bonus_recovery_required": false,
@@ -152,7 +148,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_grid": JsonCoerceScript._copy_array(machine.get("last_grid", [])),
 		"slot_previous_grid": JsonCoerceScript._copy_array(machine.get("last_previous_grid", [])),
 		"slot_reel_stops": JsonCoerceScript._copy_array(machine.get("reel_stops", [])),
-		# Surface state borrows the shared array; renderers and snapshots must treat it as read-only.
+		# Borrow the shared surface array read-only.
 		"slot_reel_strips": machine.get("reel_strips", []),
 		"slot_reel_stop_times": _reel_stop_times(machine),
 		"slot_reel_timeline": timeline,
@@ -241,8 +237,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	var spin_elapsed_msec := _surface_spin_elapsed_msec(ui_state, animation_id, 0)
 	var trigger_reveal_msec := _trigger_bonus_reveal_msec(machine)
 	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec, trigger_reveal_msec)
-	# Entering pinball is a structural surface change: reels, skin, animation channels, audio
-	# ownership, and native hit targets all change together.
+	# Pinball entry replaces surface structure and hit targets.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state, current_surface_state)
 	var active_bonus := _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
@@ -277,8 +272,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		"slot_active_bonus_active": feature_active,
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
 		"slot_free_spins": int(machine.get("free_spins", 0)),
-		# Host money and pressure cannot change inside this presentation-only tick; action boundaries
-		# replace them atomically.
+		# Only action commits replace host money and pressure.
 		"bankroll": int(current_surface_state.get("bankroll", 0)),
 		"suspicion_level": int(current_surface_state.get("suspicion_level", 0)),
 	}
@@ -303,8 +297,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 			"surface_realtime_state_refresh": true,
 			"slot_bonus_recovery_required": false,
 			"slot_bonus_recovery_message": "",
-			# Let that scheduler consume the newest simulation patch instead of queueing a duplicate
-			# redraw from the realtime refresh path.
+			# Use the scheduled redraw instead of queuing a duplicate.
 			"surface_defer_patch_redraw": true,
 			"slot_visual_time_msec": surface_time_msec,
 			"slot_bonus_trigger_reveal_pending": false,
