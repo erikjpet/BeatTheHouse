@@ -12,6 +12,10 @@ from pathlib import Path
 
 MAGIC = b"GDPC"
 HEADER_BYTES = 112
+FORBIDDEN_PATHS = {
+    "assets/art/ui/source_index.json",
+    "data/art/art_manifest.json",
+}
 FORBIDDEN_PREFIXES = (
     ".tmp/",
     "builds/",
@@ -114,6 +118,9 @@ def audit(entries: list[dict]) -> list[str]:
     for entry in entries:
         path = str(entry["path"]).replace("\\", "/").lstrip("/")
         lowered = path.lower()
+        if lowered in FORBIDDEN_PATHS:
+            failures.append(f"development-only resource: {path}")
+            continue
         if lowered.startswith(FORBIDDEN_PREFIXES):
             failures.append(f"development-only prefix: {path}")
             continue
