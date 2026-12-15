@@ -2,7 +2,7 @@ extends SceneTree
 ## Rebuild bar_fixtures.png with the project's Compatibility renderer.
 ## Pass the output PNG path after -- when running this script.
 
-const Art := preload("res://tools/bar_art_source.gd")
+const Art := preload("res://docs/art/dive_bar/bar_art_source.gd")
 
 
 func _initialize() -> void:
