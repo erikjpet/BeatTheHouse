@@ -5093,11 +5093,10 @@ func _acknowledge_closing_time_talk(choice_id: String) -> void:
 func _advance_talk_event_action_boundary(_source: String) -> bool:
 	if run_state == null:
 		return false
-	var focused_entry := run_state.next_pending_talk_event()
-	var focused_timing: Dictionary = focused_entry.get("timing", {}) if typeof(focused_entry.get("timing", {})) == TYPE_DICTIONARY else {}
+	var focused_event_expires := run_state.focused_talk_event_expires()
 	var expired := run_state.advance_focused_talk_event_actions(1)
 	if expired.is_empty():
-		if focused_entry.is_empty() or not bool(focused_timing.get("expires", false)):
+		if not focused_event_expires:
 			return false
 		_refresh_talk_dock()
 		return false
@@ -5532,11 +5531,11 @@ func _event_context_with_environment(context: Dictionary, environment: Dictionar
 	return queued_context
 
 
-func _event_environment_for_context(context: Dictionary) -> Dictionary:
+func _event_environment_for_context(context: Dictionary, copy_snapshot: bool = true) -> Dictionary:
 	if typeof(context.get("environment_snapshot", {})) == TYPE_DICTIONARY:
 		var environment: Dictionary = context.get("environment_snapshot", {}) as Dictionary
 		if not environment.is_empty():
-			return environment.duplicate(true)
+			return environment.duplicate(true) if copy_snapshot else environment
 	return run_state.current_environment if run_state != null else {}
 
 
@@ -5645,7 +5644,7 @@ func _refresh_talk_dock() -> void:
 		option = _lender_conversation_option(entry)
 	if option.is_empty():
 		var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
-		var event_environment := _event_environment_for_context(context)
+		var event_environment := _event_environment_for_context(context, false)
 		option = _eligible_event_option_with_context(event_id, context, event_environment)
 	if option.is_empty():
 		run_state.complete_talk_event_resolution(event_id)

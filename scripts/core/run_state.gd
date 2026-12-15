@@ -13968,11 +13968,10 @@ func enqueue_triggered_event(event_id: String, source: String = "", context: Dic
 		if neutral_talk_dismissed_at_current_boundary(normalized_id):
 			return false
 	if normalized_id == "crew_favor_delivery" and not _crew_package_hourly_attempt(): return false
-	var queued_context := context.duplicate(true)
 	var entry := {
 		"event_id": normalized_id,
 		"source": source,
-		"context": queued_context,
+		"context": context,
 		"environment_id": str(current_environment.get("id", "")),
 		"environment_turns": int(current_environment.get("turns", 0)),
 	}
@@ -14036,9 +14035,21 @@ func next_pending_modal_triggered_event() -> Dictionary:
 
 
 func next_pending_talk_event() -> Dictionary:
+	var entry := _next_pending_talk_event()
+	if not entry.is_empty():
+		entry["context"] = JsonCoerceScript._copy_dict(entry.get("context", {}))
+	return entry
+
+
+func focused_talk_event_expires() -> bool:
+	var entry := _next_pending_talk_event()
+	return bool(entry.get("timing", {}).get("expires", false))
+
+
+func _next_pending_talk_event() -> Dictionary:
 	if is_tutorial_run():
 		for entry_value in pending_triggered_events:
-			var intervention_entry := _normalize_triggered_event_entry(entry_value)
+			var intervention_entry := _normalize_triggered_event_entry(entry_value, false)
 			var intervention_context: Dictionary = intervention_entry.get("context", {}) if typeof(intervention_entry.get("context", {})) == TYPE_DICTIONARY else {}
 			var intervention_source := str(intervention_entry.get("source", intervention_context.get("source", "")))
 			if str(intervention_entry.get("presentation", "modal")) == "talk" and intervention_source == "tutorial_intervention":
@@ -14046,7 +14057,7 @@ func next_pending_talk_event() -> Dictionary:
 		var family_loan_entry: Dictionary = {}
 		var family_debt_guide_pending := false
 		for entry_value in pending_triggered_events:
-			var ordered_entry := _normalize_triggered_event_entry(entry_value)
+			var ordered_entry := _normalize_triggered_event_entry(entry_value, false)
 			if str(ordered_entry.get("presentation", "modal")) != "talk":
 				continue
 			var ordered_event_id := str(ordered_entry.get("event_id", ""))
@@ -14057,7 +14068,7 @@ func next_pending_talk_event() -> Dictionary:
 		if not family_loan_entry.is_empty() and family_debt_guide_pending:
 			return family_loan_entry
 		for entry_value in pending_triggered_events:
-			var tutorial_entry := _normalize_triggered_event_entry(entry_value)
+			var tutorial_entry := _normalize_triggered_event_entry(entry_value, false)
 			var tutorial_context: Dictionary = tutorial_entry.get("context", {}) if typeof(tutorial_entry.get("context", {})) == TYPE_DICTIONARY else {}
 			var is_guide_entry := str(tutorial_entry.get("source", "")) == "tutorial_guide" \
 				or str(tutorial_context.get("source", "")) == "tutorial_guide" \
@@ -14065,7 +14076,7 @@ func next_pending_talk_event() -> Dictionary:
 			if str(tutorial_entry.get("presentation", "modal")) == "talk" and is_guide_entry:
 				return tutorial_entry
 	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value)
+		var entry := _normalize_triggered_event_entry(entry_value, false)
 		if str(entry.get("event_id", "")) == "crew_favor_delivery" and (delivery_has_active_run() or not crew_package_scene_allows_offer()): continue
 		if str(entry.get("presentation", "modal")) == "talk":
 			return entry

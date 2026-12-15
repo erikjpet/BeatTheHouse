@@ -49,9 +49,9 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 		},
 		{"id": "timed", "presentation": "talk"},
 	]
-	if run.pending_talk_event_count() != 2 or not run.advance_focused_talk_event_actions().is_empty():
+	if run.pending_talk_event_count() != 2 or not run.focused_talk_event_expires() or not run.advance_focused_talk_event_actions().is_empty():
 		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
-	var snapshot := run.pending_talk_event("timed")
+	var snapshot := run.next_pending_talk_event()
 	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
 		failures.append("Talk countdown lost the first event's context or remaining action.")
 		return
@@ -63,6 +63,13 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 	expired["context"]["room"]["cash"] = 0
 	if run.pending_talk_event("timed").get("context", {}).get("room", {}).get("cash") != 50:
 		failures.append("Mutating the expired talk snapshot changed the queued event.")
+	var context := {"environment_snapshot": {"id": "underground"}}
+	if not run.enqueue_triggered_event("snapshot_owner", "game_action", context, {"presentation": "talk"}):
+		failures.append("Could not enqueue the talk context ownership test.")
+		return
+	context["environment_snapshot"]["id"] = "changed"
+	if run.pending_talk_event("snapshot_owner").get("context", {}).get("environment_snapshot", {}).get("id") != "underground":
+		failures.append("Mutating the enqueue input changed the saved talk environment snapshot.")
 
 
 func _check_talk_dock_refresh_preserves_owned_content(failures: Array[String]) -> void:
