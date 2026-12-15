@@ -18,6 +18,7 @@ var pull_tab_pending_heat := -1
 var pull_tab_back_sent := false
 var pull_tab_checked_floor := false
 var pull_tab_recovery_done := false
+var played_showdown := false
 
 
 func observe() -> Dictionary:
@@ -43,6 +44,16 @@ func _configure_progression(id: String) -> void:
 
 
 func _ending_command(view: Dictionary) -> String:
+	var game: Dictionary = view.get("game", {})
+	if bool(game.get("boss_duel_active", false)):
+		played_showdown = true
+	elif played_showdown and view.get("screen", {}).get("screen") == "GAME" \
+			and view.get("environment", {}).get("archetype_id") == "grand_casino_back_room" \
+			and not bool(view.get("event_popup", {}).get("visible", false)) \
+			and not bool(view.get("talk", {}).get("visible", false)):
+		# The cabinet stays visible while the final hand and payout finish.
+		var exit_action := OpeningPolicy.surface_action(view, ["ending.ack", "showdown_exit"])
+		return exit_action if not exit_action.is_empty() else "wait 32"
 	var alternate := progression.decide_rourke(view)
 	if not alternate.is_empty():
 		return alternate
