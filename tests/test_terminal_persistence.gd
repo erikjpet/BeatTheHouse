@@ -92,12 +92,20 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 		return "Home did not apply each packed copy's resolved luck once and leave the stored copy inactive."
 	var rolled_copy: Dictionary = run.inventory[run.available_carried_item_index(packed_keychains[0])]
 	run.inventory.append(rolled_copy.duplicate(true))
+	run.invalidate_inventory_effect_cache()
 	if run.baseline_luck != 6:
 		return "A duplicate record for the same Home instance stacked its baseline luck."
 	run.inventory.pop_back()
-	run.change_baseline_luck(2)
-	if run.baseline_luck != 8 or int(run.to_dict().baseline_luck) != -3:
-		return "Changing baseline luck banked the Home contribution into the saved earned value."
+	run.invalidate_inventory_effect_cache()
+	var candidate := run.detached_host_action_candidate()
+	if candidate.baseline_luck != 6:
+		return "The action proposal lost earned luck or counted the Home contribution twice."
+	candidate.change_baseline_luck(2)
+	if not run.publish_host_action_candidate(candidate) or run.baseline_luck != 8 or int(run.to_dict().baseline_luck) != -3:
+		return "The action failed to publish earned luck separately from the Home contribution."
+	var practice := RunState.new()
+	if not practice.restore_environment_test_player_state(run.environment_test_player_state()) or practice.baseline_luck != 8:
+		return "Changing practice rooms did not preserve earned and carried luck."
 
 	# Older saves store only earned baseline luck, alongside the resolved loadout.
 	var old_shape := run.to_dict()

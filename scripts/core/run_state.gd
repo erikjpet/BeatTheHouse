@@ -556,7 +556,7 @@ var _owned_turn_publication_pending := false
 const TURN_TRANSACTION_SCALAR_FIELDS := [
 	"_room_presentation_publication",
 	"seed_text", "seed_value", "rng_seed", "rng_state", "bankroll",
-	"grand_casino_chips", "economic_state", "active_item_id", "baseline_luck",
+	"grand_casino_chips", "economic_state", "active_item_id", "_earned_baseline_luck",
 	"drunk_level", "alcoholic_level", "drunk_distortion_suppression_turns",
 	"rourke_current_room", "rourke_current_spot", "rourke_facing",
 	"rourke_actions_until_move", "rourke_off_floor_actions",
@@ -613,7 +613,7 @@ const WORLD_SEQUENCE_OUTCOME_CHANNELS := ["delivery_handoff", "heist_scene"]
 const ENVIRONMENT_TEST_PLAYER_STATE_VERSION := 1
 const ENVIRONMENT_TEST_PLAYER_STATE_FIELDS := [
 	"bankroll", "grand_casino_chips", "economic_state", "inventory", "portable_ticket_piles",
-	"active_item_id", "debt", "sals_forfeited_item_ids", "suspicion", "baseline_luck",
+	"active_item_id", "debt", "sals_forfeited_item_ids", "suspicion",
 	"drunk_level", "alcoholic_level", "pending_drunk_absorption", "drunk_distortion_suppression_turns",
 	"pending_bags", "crew_trust_by_member", "crew_grievance_ledger", "crew_grievance_sequence",
 	"crew_pattern_memory", "crew_match_marks", "crew_contraband_stash", "crew_play_state",
@@ -741,6 +741,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 # can be regenerated from its own seed without carrying hidden generator state.
 func environment_test_player_state() -> Dictionary:
 	var snapshot: Dictionary = {"version": ENVIRONMENT_TEST_PLAYER_STATE_VERSION, "crew_reputation": crew_reputation()}
+	snapshot["baseline_luck"] = _earned_baseline_luck
 	for field_name in ENVIRONMENT_TEST_PLAYER_STATE_FIELDS:
 		var value: Variant = get(field_name)
 		snapshot[field_name] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
@@ -750,6 +751,7 @@ func environment_test_player_state() -> Dictionary:
 func restore_environment_test_player_state(snapshot: Dictionary) -> bool:
 	if int(snapshot.get("version", 0)) != ENVIRONMENT_TEST_PLAYER_STATE_VERSION:
 		return false
+	_earned_baseline_luck = clampi(int(snapshot.get("baseline_luck", _earned_baseline_luck)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
 	for field_name in ENVIRONMENT_TEST_PLAYER_STATE_FIELDS:
 		if not snapshot.has(field_name):
 			continue
@@ -7512,6 +7514,9 @@ func change_baseline_luck(delta: int) -> void:
 
 
 func _carried_collection_baseline_luck() -> int:
+	const CACHE_KEY := "carried_collection_baseline_luck"
+	if _item_effect_total_cache.has(CACHE_KEY):
+		return int(_item_effect_total_cache[CACHE_KEY])
 	var total := 0
 	var seen_instances := {}
 	for entry in inventory:
@@ -7524,7 +7529,10 @@ func _carried_collection_baseline_luck() -> int:
 		if instance_id <= 0 or seen_instances.has(instance_id):
 			continue
 		seen_instances[instance_id] = true
-		total += _numeric_effect_value(_inventory_entry_effect(entry), "baseline_luck_delta")
+		var effect: Variant = entry.get("effect")
+		if effect is Dictionary:
+			total += _numeric_effect_value(effect, "baseline_luck_delta")
+	_item_effect_total_cache[CACHE_KEY] = total
 	return total
 
 
@@ -14022,7 +14030,8 @@ func capture_runtime_rollback() -> Dictionary:
 		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var field := str(property.get("name", ""))
-		if field.is_empty() or field == "script":
+		# The stored luck and inventory already capture the derived value.
+		if field.is_empty() or field == "script" or field == "baseline_luck":
 			continue
 		fields[field] = _copy_runtime_rollback_field(field, get(field))
 	var rooms: Dictionary = fields["grand_casino_room_states"]
