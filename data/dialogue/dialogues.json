@@ -1,5 +1,49 @@
 [
   {
+    "id": "bar_pool_night_invite",
+    "display_name": "Mara",
+    "authored_guide_dialogue": true,
+    "speaker": {
+      "name": "Mara",
+      "role": "patron",
+      "character_id": "mara_late_shift_clerk",
+      "voice_line_key": "pool_night",
+      "mood": "welcoming",
+      "behavior": "keeping score by the pool table"
+    },
+    "start": "invite",
+    "nodes": {
+      "invite": {
+        "text": "Got room for one more. Entry's free. Put your name on the board by the pool table.",
+        "choices": [
+          {
+            "id": "rules",
+            "label": "What are we playing for?",
+            "effects": {},
+            "goto": "prize"
+          },
+          {
+            "id": "later",
+            "label": "Catch you at the table",
+            "effects": {},
+            "end": true
+          }
+        ]
+      },
+      "prize": {
+        "text": "Eight-ball. Beat Dot, then the winner of Red and Mae's game. That brass cup on the rail goes home with the champ.",
+        "choices": [
+          {
+            "id": "thanks",
+            "label": "Got it",
+            "effects": {},
+            "end": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "id": "pull_tab_clerk",
     "display_name": "Pull-Tab Counter",
     "speaker": {

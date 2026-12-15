@@ -34,10 +34,20 @@ static func gas_phase(run: RunState) -> int:
 	run.narrative_flags["vince_gas_phase"]=phase
 	return phase
 
+static func delivery_count(roll: int, run: RunState = null, boundary := -1) -> int:
+	var bonus := 0
+	if run != null and (boundary < 0 or boundary >= int(run.narrative_flags.get("champ_trophy_earned_minute", 0))):
+		bonus = run.item_effect_total("restock_chance")
+	var percentile := posmod(roll, 100)
+	if percentile < clampi(DRY_PERCENT - bonus, 0, 90):
+		return 0
+	return 2 if percentile >= 90 else 1
+
+
 static func delivery(run: RunState, boundary: int) -> bool:
 	var rng := run.create_rng("scratch-restock:world:gas_station_casino:%d" % boundary)
 	# Use the same roll table as the vending motor.
-	return int(rng.randi_range(0, 99)) >= DRY_PERCENT
+	return delivery_count(rng.randi_range(0, 99), run, boundary) > 0
 
 static func needs_unvisited_gas_tick(run: RunState) -> bool:
 	return run.narrative_flags.has(UNVISITED) or trip(run) >= 0

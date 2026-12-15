@@ -9,6 +9,10 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 # developer placement overlay, but consumes sealed room geometry from core.
 
 signal object_hovered(object_id: String)
+signal bar_bottles_dropped(count: int)
+signal bar_pool_round_requested(key: String, phase: String)
+signal bar_pool_bid_requested(key: String, action: String, quote: int)
+signal bar_pool_match_boundary(key: String, phase: String)
 const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
@@ -112,6 +116,11 @@ const C_SHADOW := VisualStyleScript.SHADOW
 const C_BLUE := VisualStyleScript.BLUE
 const C_POLICE_BLUE := Color("#1f64ff")
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
+const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
+const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
+const BAR_EDGE_PAN_ZONE := 0.05
+const BAR_EDGE_PAN_MAX_SPEED := 0.5 # Viewport widths per second.
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -216,6 +225,17 @@ const SCENE_SPARKLES_GRAND_CASINO := [Vector2(132, 118), Vector2(728, 118), Vect
 const SCENE_SPARKLES_PAWN_SHOP := [Vector2(150, 84), Vector2(414, 118), Vector2(690, 154)]
 
 var environment_id: String = "corner_store"
+var room_board_size := Vector2(BOARD_SIZE)
+var board_base_axes := Vector2.ONE
+var board_base_offset := Vector2.ZERO
+var bar_interior: BarInteriorArt
+var bar_pool_view: BarPoolView
+var bar_pool_focused := false
+var bar_pointer := BarInteriorArt.NO_POINTER
+var bar_edge_mouse_active := false
+var bar_pan_row: HBoxContainer
+var bar_pan_control: HSlider
+var bar_pan := 0.0
 var environment_name: String = "Corner Store"
 var suspicion_level: int = 0
 var drunk_level: int = 0
@@ -424,9 +444,12 @@ func _ready() -> void:
 	# Animation liveness is owned by this canvas. Pointer input may request extra
 	# redraws for hover state, but must never be the heartbeat for room motion.
 	_arm_animation_heartbeat()
+	resized.connect(_refresh_room_projection)
+	_refresh_room_projection()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
+	mouse_exited.connect(func(): bar_pointer = BarInteriorArt.NO_POINTER)
 	_ensure_drunk_distortion_overlay()
 	_ensure_developer_placement_panel()
 
@@ -442,6 +465,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 	if not enabled:
 		_finish_developer_placement_edit()
 	developer_placement_mode = enabled
+	_refresh_room_projection()
 	_sync_room_names_button()
 	_clear_developer_placement_undo_history(
 		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
@@ -466,6 +490,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 		_finish_developer_slot_placement_edit()
 		developer_slot_selected_id = ""
 	developer_slot_placement_mode = enabled
+	_refresh_room_projection()
 	_sync_room_names_button()
 	_clear_developer_placement_undo_history(
 		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
@@ -1760,6 +1785,24 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.toggle_mode = true
 	header.add_child(room_names_button)
 	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
+	bar_pan_row = HBoxContainer.new()
+	var pan_label := Label.new()
+	pan_label.text = "Pan"
+	bar_pan_row.add_child(pan_label)
+	bar_pan_control = HSlider.new()
+	bar_pan_control.min_value = 0.0
+	bar_pan_control.max_value = 1.0
+	bar_pan_control.step = 0.02
+	bar_pan_control.value = bar_pan
+	bar_pan_control.custom_minimum_size.x = 80.0
+	bar_pan_control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_pan_control.scrollable = false
+	bar_pan_control.tooltip_text = "Look across the Bar. Move the mouse near either screen edge or use this slider."
+	bar_pan_control.accessibility_name = "Pan across the Bar"
+	bar_pan_control.value_changed.connect(_set_bar_pan)
+	bar_pan_row.add_child(bar_pan_control)
+	bar_pan_row.hide()
+	header.add_child(bar_pan_row)
 	_monitor_button = Button.new()
 	_monitor_button.text = "Ticket monitors"
 	_monitor_button.tooltip_text = "See how tickets, packs, bundles and boosters moved the global index over the last six game hours"
@@ -1772,6 +1815,8 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 func _sync_room_names_button() -> void:
 	if room_names_button != null:
 		room_names_button.visible = is_visible_in_tree() and room_guides_visible()
+	if bar_pan_row != null:
+		bar_pan_row.visible = is_visible_in_tree() and _bar_panorama_active()
 
 
 func _sync_ticket_monitor_access() -> void:
@@ -1815,6 +1860,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	# its composition actually changed; the rebuilt scene array does not mutate
 	# the outgoing dictionary.
 	var previous_camera_focus_source := _camera_focus_source()
+	var room_visit_changed := _person_transit_snapshot_key(foundation_snapshot) != _person_transit_snapshot_key(snapshot)
 	var previous_slot_context := _developer_slot_snapshot_context_key(foundation_snapshot)
 	var next_slot_context := _developer_slot_snapshot_context_key(snapshot)
 	_preserve_developer_slot_edit_before_context_change(snapshot)
@@ -1828,6 +1874,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var visual_context: Dictionary = foundation_snapshot.get("visual_context", {}) if typeof(foundation_snapshot.get("visual_context", {})) == TYPE_DICTIONARY else {}
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
+	_sync_bar_interior(room_visit_changed)
 	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
 	if texture_scope_key.is_empty():
@@ -2052,8 +2099,8 @@ func scenario_layout_context() -> Dictionary:
 	var local_rect := _reserved_overlay_local_rect()
 	var board_rect := Rect2()
 	if local_rect.has_area():
-		var start := _local_to_board_position(local_rect.position)
-		var finish := _local_to_board_position(local_rect.end)
+		var start := _local_to_placement_position(local_rect.position)
+		var finish := _local_to_placement_position(local_rect.end)
 		board_rect = Rect2(start, finish - start).intersection(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)))
 	return {
 		"reserved_overlay_board_rect": _rect_to_snapshot(board_rect),
@@ -2143,6 +2190,8 @@ func _normalized_drunk_effect_mode(value: String) -> String:
 
 # Updates UI-local selection without changing simulation state.
 func set_selected_object(object_id: String, snap_to_target: bool = true) -> void:
+	if not object_id.is_empty():
+		_clear_bar_pool_focus()
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
 	if object_id.is_empty() and not hovered_object_id.is_empty():
@@ -2247,6 +2296,10 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 	var interactive_ids: Array[String] = []
 	var passive_ids: Array[String] = []
 	var readable_mark := ""
+	var solid := BarInteriorArt.FurnitureDepth.BACK
+	if bar_interior != null and bar_interior.visible:
+		var art_point := board_position * (BarInteriorArt.ART_SIZE / room_board_size) - BarInteriorArt.ART_ORIGIN
+		solid = BarInteriorArt.solid_plane(art_point)
 	for index in range(objects.size() - 1, -1, -1):
 		var object_data: Dictionary = objects[index]
 		if not _interaction_rect_for_object(object_data).has_point(board_position):
@@ -2260,6 +2313,8 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 				return [id]
 			if readable_mark.is_empty():
 				readable_mark = id
+		if solid > BarInteriorArt.FurnitureDepth.BACK and _bar_object_plane(object_data, _scene_object_draw_layer(object_data)) < solid:
+			continue
 		if kind == "action":
 			interactive_ids.append(id)
 		elif not interactive_only:
@@ -2307,10 +2362,11 @@ func current_view_snapshot() -> Dictionary:
 		"canvas_size": size,
 		"board_rect": _rect_to_snapshot(current_board_rect),
 		"target_board_rect": _rect_to_snapshot(target_board_rect),
-		"board_scale": _board_base_scale() * camera_zoom,
-		"target_board_scale": _board_base_scale() * target_camera_zoom,
-		"board_aspect_ratio": float(BOARD_SIZE.x) / float(BOARD_SIZE.y),
-		"preserves_aspect_ratio": true,
+		"board_scale": board_base_axes.y * camera_zoom,
+		"board_scale_axes": board_base_axes * camera_zoom,
+		"target_board_scale": board_base_axes.y * target_camera_zoom,
+		"board_aspect_ratio": room_board_size.aspect(),
+		"preserves_aspect_ratio": is_equal_approx(board_base_axes.x, board_base_axes.y),
 		"small_screen_mode": small_screen_mode,
 		"minimum_environment_hit_size": SmallScreenPolicyScript.environment_hit_size(small_screen_mode),
 		"reserved_overlay_global_rect": reserved_overlay_global_rect,
@@ -2370,6 +2426,17 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 
 
 func _gui_input(event: InputEvent) -> void:
+	if bar_interior != null and bar_interior.visible:
+		if event is InputEventMouseMotion:
+			var previous := bar_pointer
+			bar_pointer = event.position
+			bar_edge_mouse_active = event.device != InputEvent.DEVICE_ID_EMULATION
+			if previous != BarInteriorArt.NO_POINTER and bar_edge_mouse_active and _bar_panorama_active() \
+					and focused_game_object.is_empty() and not ticket_table_focused and selected_object_id.is_empty() \
+					and (bar_pool_view == null or not bar_pool_view.visible):
+				bar_interior.brush_pool(_bar_art_point(previous), _bar_art_point(bar_pointer))
+		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+			bar_edge_mouse_active = false
 	# Placement owns ordinary room input, but its safe exit must remain usable so
 	# an author can leave the current room without first disabling the tool.
 	if _developer_placement_mode_active() and _handle_developer_placement_safe_exit_input(event):
@@ -2399,6 +2466,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			queue_redraw()
 			return
+	if bar_pool_focused and event.is_action_pressed("ui_accept"):
+		_open_bar_pool()
+		accept_event()
+		return
 	if event.is_action_pressed("ui_accept") and _activate_selected_info_action_by_index():
 		accept_event()
 		return
@@ -2423,6 +2494,8 @@ func _gui_input(event: InputEvent) -> void:
 		_set_hovered_object(object_id_at_local_position(motion.position))
 		var point := _local_to_board_position(motion.position)
 		var fixture := _room_fixture_at(point, hovered_object_id.is_empty())
+		if _bar_pool_play_at(motion.position):
+			fixture = bar_interior.pool_hint(_bar_art_point(motion.position), bar_pool_focused)
 		if not fixture.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			tooltip_text = fixture if selected_object_id.is_empty() else ""
@@ -2440,7 +2513,9 @@ func _gui_input(event: InputEvent) -> void:
 			if _activate_selected_info_action_at_local_position(mouse_event.position):
 				accept_event()
 				return
-			if mouse_event.double_click:
+			if _bar_pool_play_at(mouse_event.position):
+				_select_bar_pool()
+			elif mouse_event.double_click:
 				_activate_object_at_local_position(mouse_event.position)
 			else:
 				_focus_object_at_local_position(mouse_event.position)
@@ -2456,7 +2531,9 @@ func _gui_input(event: InputEvent) -> void:
 			if _activate_selected_info_action_at_local_position(touch_event.position):
 				accept_event()
 				return
-			if touch_event.double_tap:
+			if _bar_pool_play_at(touch_event.position):
+				_select_bar_pool()
+			elif touch_event.double_tap:
 				_activate_object_at_local_position(touch_event.position)
 			else:
 				_focus_object_at_local_position(touch_event.position)
@@ -2552,7 +2629,7 @@ func _handle_developer_placement_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if developer_placement_dragging:
-			_update_developer_placement_preview(_local_to_board_position(motion.position) - developer_placement_drag_offset)
+			_update_developer_placement_preview(_local_to_placement_position(motion.position) - developer_placement_drag_offset)
 		else:
 			_set_hovered_object(_developer_object_id_at_local_position(motion.position))
 		return true
@@ -2577,7 +2654,7 @@ func _handle_developer_placement_input(event: InputEvent) -> bool:
 	if event is InputEventScreenDrag:
 		if developer_placement_dragging:
 			var drag := event as InputEventScreenDrag
-			_update_developer_placement_preview(_local_to_board_position(drag.position) - developer_placement_drag_offset)
+			_update_developer_placement_preview(_local_to_placement_position(drag.position) - developer_placement_drag_offset)
 		return true
 	if event.is_action_pressed("ui_cancel"):
 		_cancel_developer_placement_preview()
@@ -2614,7 +2691,7 @@ func _developer_object_id_at_local_position(local_position: Vector2) -> String:
 		if typeof(objects[index]) != TYPE_DICTIONARY:
 			continue
 		var object_data := objects[index] as Dictionary
-		if _developer_edit_rect_for_object(object_data).has_point(board_position):
+		if _room_model_rect(_developer_edit_rect_for_object(object_data)).has_point(board_position):
 			return str(object_data.get("id", ""))
 	return ""
 
@@ -2636,7 +2713,7 @@ func _begin_developer_placement_drag(local_position: Vector2) -> void:
 	if not developer_placement_original_rect.has_area():
 		developer_placement_original_rect = rect
 	developer_placement_pending_rect = rect
-	developer_placement_drag_offset = _local_to_board_position(local_position) - rect.position
+	developer_placement_drag_offset = _local_to_placement_position(local_position) - rect.position
 	developer_placement_dragging = true
 	_validate_developer_placement_preview()
 
@@ -3519,12 +3596,12 @@ func _developer_slot_id_at_local_position(local_position: Vector2) -> String:
 	if not selected.is_empty():
 		var selected_base_rect := developer_slot_pending_rect if developer_slot_pending_rect.has_area() else _developer_slot_rect(selected)
 		var selected_rect := _developer_slot_visual_rect(selected, selected_base_rect)
-		if selected_rect.has_point(board_position):
+		if _room_model_rect(selected_rect).has_point(board_position):
 			return developer_slot_selected_id
 	var slots := _developer_slots()
 	for index in range(slots.size() - 1, -1, -1):
 		var slot := slots[index] as Dictionary
-		if _developer_slot_visual_rect(slot).has_point(board_position):
+		if _room_model_rect(_developer_slot_visual_rect(slot)).has_point(board_position):
 			return str(slot.get("id", ""))
 	return ""
 
@@ -3539,7 +3616,7 @@ func _handle_developer_slot_placement_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if developer_slot_dragging:
-			_update_developer_slot_placement_preview(_local_to_board_position(motion.position) - developer_slot_drag_offset)
+			_update_developer_slot_placement_preview(_local_to_placement_position(motion.position) - developer_slot_drag_offset)
 		else:
 			var hovered_slot_id := _developer_slot_id_at_local_position(motion.position)
 			if hovered_slot_id != developer_slot_hovered_id:
@@ -3582,7 +3659,7 @@ func _handle_developer_slot_placement_input(event: InputEvent) -> bool:
 	if event is InputEventScreenDrag:
 		if developer_slot_dragging:
 			var drag := event as InputEventScreenDrag
-			_update_developer_slot_placement_preview(_local_to_board_position(drag.position) - developer_slot_drag_offset)
+			_update_developer_slot_placement_preview(_local_to_placement_position(drag.position) - developer_slot_drag_offset)
 		return true
 	if event.is_action_pressed("ui_cancel"):
 		_cancel_developer_slot_placement_preview()
@@ -3638,7 +3715,7 @@ func _begin_developer_slot_placement_drag(local_position: Vector2) -> void:
 	developer_slot_original_rect = _developer_slot_rect(slot)
 	developer_slot_pending_rect = developer_slot_original_rect
 	developer_slot_pending_position = _developer_slot_position(slot)
-	developer_slot_drag_offset = _local_to_board_position(local_position) - developer_slot_original_rect.position
+	developer_slot_drag_offset = _local_to_placement_position(local_position) - developer_slot_original_rect.position
 	developer_slot_dragging = true
 	_validate_developer_slot_placement_preview()
 	queue_redraw()
@@ -3949,6 +4026,9 @@ func _process(delta: float) -> void:
 	var was_info_animating := info_card_animating
 	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
+	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.advance_pool(delta)
+	if pool_changed and bar_pool_view != null:
+		bar_pool_view.refresh()
 	if reduce_motion:
 		flicker = 0.0
 		_update_camera_target_if_needed()
@@ -3956,11 +4036,12 @@ func _process(delta: float) -> void:
 		camera_offset = target_camera_offset
 		_snap_info_card_to_target()
 		var snapped_camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
-		if snapped_camera_changed or was_info_animating or person_transit_changed:
+		if snapped_camera_changed or was_info_animating or person_transit_changed or pool_changed:
 			queue_redraw()
 		if snapped_camera_changed or person_transit_changed:
 			view_geometry_changed.emit()
 		return
+	_advance_bar_edge_pan(delta)
 	var scaled_delta := maxf(0.0, delta) * drunk_time_scale
 	# Environment animation is presentation, not simulation. It remains alive
 	# while Pal freezes tutorial clocks and game progression.
@@ -3977,8 +4058,16 @@ func _process(delta: float) -> void:
 	if camera_offset.distance_squared_to(target_camera_offset) <= CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON:
 		camera_offset = target_camera_offset
 	var camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
+	if bar_interior != null and bar_interior.visible:
+		bar_interior.advance(scaled_delta, bar_pointer, camera_changed)
+	if camera_changed and not camera_focus_active and _bar_panorama_active() and bar_pointer != BarInteriorArt.NO_POINTER:
+		_set_hovered_object(object_id_at_local_position(bar_pointer))
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
+		if bar_interior != null and bar_interior.visible:
+			bar_interior.moving_art.queue_redraw()
+		if bar_pool_view != null and bar_pool_view.visible and not pool_changed:
+			bar_pool_view.refresh()
 	# Arrival/departure completion changes both the visible object rectangle and
 	# whether it can receive input. Guided interactions cache those live hit
 	# regions, so settling a person must publish geometry just like a camera move.
@@ -4032,13 +4121,200 @@ func _grand_casino_web_low_detail() -> bool:
 			return false
 
 
+func _sync_bar_interior(visit_changed: bool) -> void:
+	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
+	if bar_interior == null and use_bar_art:
+		bar_interior = BarInteriorArt.new()
+		bar_interior.pool.match_boundary.connect(_bar_pool_boundary)
+		bar_interior.bottles_dropped.connect(func(count: int) -> void:
+			if not _developer_placement_mode_active():
+				bar_bottles_dropped.emit(count)
+		)
+		bar_interior.hide()
+		add_child(bar_interior)
+	if bar_interior != null and (bar_interior.visible != use_bar_art or (use_bar_art and visit_changed)):
+		_clear_bar_pool_focus()
+		if bar_pool_view != null and bar_pool_view.visible:
+			bar_pool_view.close()
+		if use_bar_art:
+			bar_interior.reset_visit()
+		bar_interior.visible = use_bar_art
+		_refresh_room_projection()
+		bar_pointer = BarInteriorArt.NO_POINTER
+		bar_pan = 0.0
+		# A pan offset belongs to the Bar's wider projection. Reset before the
+		# next room draws or accepts an input in its own board coordinates.
+		camera_zoom = 1.0
+		camera_offset = Vector2(_bar_pan_offset() if _bar_panorama_active() else 0.0, 0.0)
+		_invalidate_camera_target()
+	if use_bar_art:
+		bar_interior.room_has_dot = foundation_scene_objects.any(func(obj: Dictionary) -> bool:
+			return obj.get("id") == "bar:dot" or obj.get("manifest_render_key") == "fixed_host_dot")
+		set_pool_night(foundation_snapshot.get("pool_night", {}))
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
+
+
+func set_pool_night(state: Dictionary) -> void:
+	if bar_interior == null:
+		return
+	bar_interior.set_pool_night(state)
+	if bar_pool_view != null:
+		bar_pool_view.set_bracket(state)
+
+
+func _bar_pool_boundary() -> void:
+	var state := bar_interior.pool_night
+	if bar_interior.PoolNight.playing(str(state.get("phase", ""))):
+		bar_pool_match_boundary.emit(state.key, state.phase)
+
+
+func _bar_art_point(local_position: Vector2) -> Vector2:
+	return _local_to_board_position(local_position) * (BarInteriorArt.ART_SIZE / room_board_size) - BarInteriorArt.ART_ORIGIN
+
+
+func _bar_pool_play_at(local_position: Vector2) -> bool:
+	if not _bar_panorama_active() or not focused_game_object.is_empty() or ticket_table_focused:
+		return false
+	var point := _bar_art_point(local_position)
+	var on_table := BarInteriorArt.solid_plane(point) == BarInteriorArt.FurnitureDepth.POOL
+	return (on_table or bar_interior.opponent_at(point)) and object_id_at_local_position(local_position).is_empty()
+
+
+func _select_bar_pool() -> void:
+	if bar_pool_focused:
+		_open_bar_pool()
+		return
+	set_selected_object("", false)
+	object_focused.emit("")
+	bar_pool_focused = true
+	_invalidate_camera_target()
+	_update_camera_target_if_needed()
+	if reduce_motion:
+		camera_zoom = target_camera_zoom
+		camera_offset = target_camera_offset
+	queue_redraw()
+
+
+func _clear_bar_pool_focus() -> void:
+	if bar_pool_focused:
+		bar_pool_focused = false
+		_invalidate_camera_target()
+
+
+func _open_bar_pool() -> void:
+	if bar_pool_view == null:
+		bar_pool_view = BarPoolView.new()
+		bar_pool_view.round_requested.connect(bar_pool_round_requested.emit)
+		bar_pool_view.bid_requested.connect(bar_pool_bid_requested.emit)
+		add_child(bar_pool_view)
+		bar_pool_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bar_pool_view.closed.connect(func():
+			if is_visible_in_tree():
+				grab_focus()
+			queue_redraw()
+		)
+	bar_pointer = BarInteriorArt.NO_POINTER
+	bar_pool_view.set_bracket(bar_interior.pool_night)
+	bar_pool_view.open(bar_interior.pool, bar_interior.ball_art, reduce_motion)
+
+
+func close_bar_pool() -> bool:
+	if bar_pool_view != null and bar_pool_view.is_visible_in_tree():
+		bar_pool_view.back()
+		return true
+	if bar_pool_focused:
+		_clear_bar_pool_focus()
+		return true
+	return false
+
+
+func _bar_panorama_active() -> bool:
+	return bar_interior != null and bar_interior.visible and not _developer_placement_mode_active()
+
+
+func _bar_pan_span() -> float:
+	return maxf(0.0, room_board_size.x * board_base_axes.x - size.x)
+
+
+func _bar_pan_offset() -> float:
+	return (0.5 - bar_pan) * _bar_pan_span()
+
+
+# The active strip is measured in screen space. Its speed rises exponentially
+# from zero at the inner boundary to full speed at the outermost pixel.
+static func _bar_edge_pan_speed(screen_fraction: float) -> float:
+	if screen_fraction < 0.0 or screen_fraction > 1.0:
+		return 0.0
+	var edge := minf(screen_fraction, 1.0 - screen_fraction)
+	if edge >= BAR_EDGE_PAN_ZONE:
+		return 0.0
+	var depth := 1.0 - edge / BAR_EDGE_PAN_ZONE
+	return (pow(2.0, 4.0 * depth) - 1.0) / 15.0 * signf(screen_fraction - 0.5)
+
+
+func _advance_bar_edge_pan(delta: float) -> void:
+	if not _bar_panorama_active() or bar_pointer == BarInteriorArt.NO_POINTER or not bar_edge_mouse_active:
+		return
+	if bar_pool_view != null and bar_pool_view.visible:
+		return
+	# Inspection and room-focus games own their camera until the player backs out.
+	if bar_pool_focused or not selected_object_id.is_empty() or not focused_game_object.is_empty() or ticket_table_focused:
+		return
+	var screen_width := get_viewport_rect().size.x
+	var span := _bar_pan_span()
+	if span <= 0.0 or screen_width <= 0.0:
+		return
+	var screen_pointer := get_global_transform_with_canvas() * bar_pointer
+	var speed := _bar_edge_pan_speed(screen_pointer.x / screen_width)
+	if is_zero_approx(speed) or get_viewport().gui_get_hovered_control() != self \
+			or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var next_pan := clampf(bar_pan + speed * BAR_EDGE_PAN_MAX_SPEED * size.x / span * minf(delta, CAMERA_MAX_SMOOTH_DELTA), 0.0, 1.0)
+	if next_pan == bar_pan:
+		return
+	_set_bar_pan(next_pan)
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
+
+
+func _set_bar_pan(value: float) -> void:
+	if bar_pan == value:
+		return
+	_clear_bar_pool_focus()
+	bar_pan = value
+	# Deliberately moving the room view leaves an existing inspection in the
+	# same way as clicking empty floor. An object click can still focus anywhere.
+	if not selected_object_id.is_empty():
+		set_selected_object("", false)
+		object_focused.emit("")
+	_invalidate_camera_target()
+
+
+func _draw_room_margins(room_rect: Rect2) -> void:
+	var visible_room := room_rect.intersection(Rect2(Vector2.ZERO, size))
+	draw_rect(Rect2(0, 0, size.x, visible_room.position.y), C_DARK)
+	draw_rect(Rect2(0, visible_room.end.y, size.x, size.y - visible_room.end.y), C_DARK)
+	draw_rect(Rect2(0, visible_room.position.y, visible_room.position.x, visible_room.size.y), C_DARK)
+	draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
+
+
 # Selects the active venue drawing routine.
 func _draw() -> void:
 	selected_info_badge_hit_entries = []
-	draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+	var artist_bar := bar_interior != null and bar_interior.visible
+	if artist_bar:
+		var room_rect := _board_screen_rect(camera_offset, camera_zoom)
+		bar_interior.fit_room(room_rect)
+		_draw_room_margins(room_rect)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
-	_bg()
-	if use_external_background and background_texture != null:
+	if not artist_bar:
+		_bg()
+	if artist_bar:
+		pass
+	elif use_external_background and background_texture != null:
 		draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
 	else:
 		match environment_id:
@@ -4112,6 +4388,7 @@ func _draw_developer_placement_outline() -> void:
 	if object_data.is_empty():
 		return
 	var rect := developer_placement_pending_rect if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data)
+	rect = _room_model_rect(rect)
 	var color := C_CYAN
 	if developer_placement_pending_rect.has_area():
 		color = C_TEAL if developer_placement_valid else C_HOT
@@ -4130,7 +4407,7 @@ func _draw_developer_slot_overlay() -> void:
 		var base_rect := _developer_slot_rect(slot)
 		if slot_id == developer_slot_selected_id and developer_slot_pending_rect.has_area():
 			base_rect = developer_slot_pending_rect
-		var rect := _developer_slot_visual_rect(slot, base_rect)
+		var rect := _room_model_rect(_developer_slot_visual_rect(slot, base_rect))
 		var family := _developer_slot_family(slot)
 		var color := _developer_slot_family_color(family)
 		var selected := slot_id == developer_slot_selected_id
@@ -4169,7 +4446,7 @@ func _draw_developer_slot_overlay() -> void:
 		if label_y < 1.0:
 			label_y = minf(BOARD_SIZE.y - label_height - 1.0, rect.end.y + 1.0)
 		var label_rect := Rect2(
-			Vector2(clampf(rect.position.x, 0.0, BOARD_SIZE.x - label_width), label_y),
+			Vector2(clampf(rect.position.x, 0.0, room_board_size.x - label_width), label_y),
 			Vector2(label_width, label_height)
 		)
 		draw_rect(label_rect, Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.88), true)
@@ -4238,7 +4515,7 @@ func _wrap_developer_slot_label(text: String, font: Font, font_size: int, max_wi
 func _draw_scenario_palette() -> void:
 	if scenario_palette_overlay.a <= 0.0:
 		return
-	draw_rect(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), scenario_palette_overlay)
+	draw_rect(Rect2(Vector2.ZERO, room_board_size), scenario_palette_overlay)
 
 
 func _cache_scenario_presentation() -> void:
@@ -4262,30 +4539,42 @@ func _cache_scenario_presentation() -> void:
 
 # Maps all drawings to a stable low-resolution art board.
 func _scale_canvas() -> void:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * camera_zoom
-	draw_set_transform(_board_base_offset(base_scale) + camera_offset, 0.0, Vector2(scale, scale))
+	var scale := board_base_axes * camera_zoom
+	draw_set_transform(board_base_offset + camera_offset, 0.0, scale)
 
 
-func _board_base_scale() -> float:
-	if size.x <= 0.0 or size.y <= 0.0:
-		return 1.0
-	var board_size := Vector2(BOARD_SIZE)
-	return minf(size.x / board_size.x, size.y / board_size.y)
+# The room fit only changes on resize, venue switch or placement-mode change.
+# Panning and focus apply their current offset and zoom to this base transform.
+func _refresh_room_projection() -> void:
+	room_board_size = Vector2(BOARD_SIZE)
+	if bar_interior != null and bar_interior.visible:
+		room_board_size.x = BarInteriorArt.ART_SIZE.aspect() * BOARD_SIZE.y
+	var fit := 1.0
+	if size.x > 0.0 and size.y > 0.0:
+		if _bar_panorama_active():
+			fit = maxf(size.y / room_board_size.y, size.x / (room_board_size.x * BAR_MAX_VISIBLE_WIDTH_FRACTION))
+		else:
+			fit = minf(size.x / room_board_size.x, size.y / room_board_size.y)
+	board_base_axes = Vector2.ONE * fit
+	board_base_offset = (size - room_board_size * fit) * 0.5
 
 
-func _board_base_offset(scale: float) -> Vector2:
-	var scaled_board := Vector2(BOARD_SIZE) * scale
-	return Vector2(
-		(size.x - scaled_board.x) * 0.5,
-		(size.y - scaled_board.y) * 0.5
-	)
+# Authored placements use a shared 900x430 map. Only the anchor moves apart
+# in a panoramic room. Models, hit targets and captions keep square pixels.
+func _room_model_rect(authored: Rect2) -> Rect2:
+	if room_board_size == Vector2(BOARD_SIZE):
+		return authored
+	var center := authored.get_center() * (room_board_size / Vector2(BOARD_SIZE))
+	return Rect2(center - authored.size * 0.5, authored.size)
+
+
+func _local_to_placement_position(local_position: Vector2) -> Vector2:
+	return _local_to_board_position(local_position) * (Vector2(BOARD_SIZE) / room_board_size)
 
 
 func _board_screen_rect(offset: Vector2, zoom: float) -> Rect2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	return Rect2(_board_base_offset(base_scale) + offset, Vector2(BOARD_SIZE) * scale)
+	var scale := board_base_axes * zoom
+	return Rect2(board_base_offset + offset, room_board_size * scale)
 
 
 # Base room gradient made from pixel bands.
@@ -5138,6 +5427,8 @@ func _draw_scene_life() -> void:
 			_draw_smoke_bands(66, 826, 86, C_CYAN, 0.018)
 			_draw_sparkles(SCENE_SPARKLES_PAWN_SHOP, C_YELLOW, 0.18)
 		"bar":
+			if bar_interior != null and bar_interior.visible:
+				return
 			_draw_sign_pulse(Rect2(616, 52, 122, 40), C_PINK, 0.22, 4.0)
 			_draw_sign_pulse(Rect2(596, 102, 172, 34), C_CYAN, 0.17, 5.4)
 			draw_circle(Vector2(642 + sin(flicker * 1.5) * 7.0, 222), 5, C_WHITE)
@@ -5238,7 +5529,7 @@ func _draw_room_observer() -> void:
 	if focused_game_object.is_empty() and not anchor.is_empty():
 		var prop_rect := _natural_model_rect_for_object(anchor)
 		zoom = FOCUS_ZOOM
-		offset = _camera_offset_for_focus(prop_rect.get_center() / Vector2(BOARD_SIZE), zoom)
+		offset = _camera_offset_for_focus(prop_rect.get_center() / room_board_size, zoom)
 	var floor_view := _visible_board_rect_for_camera(offset, zoom)
 	var closer := observer_model.approach(room_observer, now)
 	if reduce_motion: closer = 1.0 if gaze == "watching" else 0.0
@@ -5272,7 +5563,7 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	head.position += head_shift
 	var body := Rect2(pos + Vector2(-17, -46) * scale_value, Vector2(34, 44) * scale_value)
 	if id == "cabinet_clerk":
-		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, Vector2.ONE * _board_base_scale() * camera_zoom * scale_value)
+		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, board_base_axes * camera_zoom * scale_value)
 		draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
 		for x in [-13, 3]:
 			draw_rect(Rect2(x,-22,10,21), Color("#383445"))
@@ -5441,7 +5732,7 @@ func _character_style(id: String) -> Dictionary:
 		"rafi":
 			return {"skin": Color("#b7755c"), "hair": Color("#08090e"), "jacket": Color("#2f1a18"), "accent": C_YELLOW, "tempo": 1.4, "phase": 0.4, "idle_primary": "counter_tap", "idle_secondary": "arms_folded"}
 		"dot":
-			return {"skin": Color("#dfb28d"), "hair": Color("#551b42"), "jacket": Color("#26315a"), "accent": C_PINK_2, "tempo": 1.8, "phase": 1.0, "idle_primary": "adjust_cuff", "idle_secondary": "shoulder_roll"}
+			return BarInteriorArt.Regular.STYLES.Dot.duplicate()
 		"nell":
 			return {"skin": Color("#c48968"), "hair": Color("#513315"), "jacket": Color("#27384f"), "accent": C_YELLOW, "tempo": 0.8, "phase": 1.4, "idle_primary": "chin_touch", "idle_secondary": "lookaround"}
 		"sable":
@@ -5568,16 +5859,18 @@ func _draw_scene_objects() -> void:
 				-1: behind_counter.append(object_data)
 				1: room_front.append(object_data)
 				_: room_standard.append(object_data)
-	# The three authored layers are strict: counter fronts separate Behind from
-	# Standard, and Front is painted last above every lower object layer.
-	for object_value in behind_counter:
-		_draw_scene_object_body(object_value as Dictionary)
+	if bar_interior != null and bar_interior.visible:
+		_draw_bar_objects(behind_counter, room_standard, room_front)
+	else:
+		for object_value in behind_counter:
+			_draw_scene_object_body(object_value as Dictionary)
+		_scale_canvas()
+		_draw_room_foreground_occluders(behind_counter)
+		for object_value in room_standard:
+			_draw_scene_object_body(object_value as Dictionary)
+		for object_value in room_front:
+			_draw_scene_object_body(object_value as Dictionary)
 	_scale_canvas()
-	_draw_room_foreground_occluders(behind_counter)
-	for object_value in room_standard:
-		_draw_scene_object_body(object_value as Dictionary)
-	for object_value in room_front:
-		_draw_scene_object_body(object_value as Dictionary)
 	# Labels and focus affordances stay above fixtures and remain fully usable.
 	for object_value in objects:
 		_draw_scene_object_adornments(object_value as Dictionary)
@@ -5590,6 +5883,25 @@ func _draw_scene_objects() -> void:
 			_draw_room_fixture_guide(TicketMarketMonitors.WALL, "Ticket monitors", "Check prices")
 	if focused_game_object.is_empty() and not ticket_table_focused and not developer_placement_mode and not developer_slot_placement_mode:
 		_draw_selected_object_info()
+
+
+func _bar_object_plane(object_data: Dictionary, layer: int) -> BarInteriorArt.FurnitureDepth:
+	var slot := _developer_slot(str(object_data.get("slot_id", "")))
+	var tabletop := str(slot.get("support_id", "")) if slot.get("footprint_class") == "surface_item" else ""
+	var foot := _natural_model_rect_for_object(object_data).end.y
+	return BarInteriorArt.object_plane(foot * BarInteriorArt.ART_SIZE.y / BOARD_SIZE.y, layer, tabletop)
+
+
+func _draw_bar_objects(behind: Array, standard: Array, front: Array) -> void:
+	var planes := [behind.duplicate(), [], [], []]
+	for object_data: Dictionary in standard:
+		planes[_bar_object_plane(object_data, 0)].append(object_data)
+	planes[BarInteriorArt.FurnitureDepth.CARDS].append_array(front)
+	for plane in planes.size():
+		if plane != BarInteriorArt.FurnitureDepth.BACK:
+			bar_interior.draw_furniture(self, plane)
+		for object_data: Dictionary in planes[plane]:
+			_draw_scene_object_body(object_data)
 
 
 func _draw_room_fixture_guide(rect: Rect2, title: String, verb: String) -> void:
@@ -5610,6 +5922,8 @@ func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
+	if _uses_illustrated_bar_exit(object_data):
+		return
 	# Prop painters share this command stream. Re-establish the same board
 	# transform used by input geometry at each boundary so a painter cannot
 	# leak a local transform into the next object's body or label.
@@ -5833,14 +6147,26 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 	var readable_ids: Array[String] = []
 	var counter_faces: Array[Rect2] = []
 	_ensure_room_surface_draw_cache()
-	for counter: Dictionary in room_foreground_counters_cache:
-		counter_faces.append(Rect2(float(counter.x0), float(counter.top_y),
-			float(counter.x1) - float(counter.x0), float(counter.front_y) - float(counter.top_y)))
+	if bar_interior != null and bar_interior.visible:
+		for face in [BarInteriorArt.COUNTER_FRONT, BarInteriorArt.POOL_FRONT, BarInteriorArt.CARD_FRONT]:
+			var origin := BarInteriorArt.ART_ORIGIN
+			if face == BarInteriorArt.CARD_FRONT:
+				origin += BarInteriorArt.CARD_OFFSET
+			var bounds_in_art := Rect2(face[0], Vector2.ZERO)
+			for point: Vector2 in face:
+				bounds_in_art = bounds_in_art.expand(point)
+			var unit := float(BOARD_SIZE.y) / BarInteriorArt.ART_SIZE.y
+			counter_faces.append(Rect2((bounds_in_art.position + origin) * unit, bounds_in_art.size * unit))
+	else:
+		for counter: Dictionary in room_foreground_counters_cache:
+			counter_faces.append(Rect2(float(counter.x0), float(counter.top_y),
+				float(counter.x1) - float(counter.x0), float(counter.front_y) - float(counter.top_y)))
 	var behind_counter := {}
 	for object_data: Dictionary in objects:
 		var id := str(object_data.get("id", ""))
 		var kind := _room_marker_kind(object_data)
-		if _scene_object_draw_layer(object_data) < 0:
+		var layer := _scene_object_draw_layer(object_data)
+		if layer < 0 or (bar_interior != null and bar_interior.visible and _bar_object_plane(object_data, layer) < BarInteriorArt.FurnitureDepth.CARDS):
 			behind_counter[id] = true
 		if kind == "action":
 			action_ids.append(id)
@@ -6033,7 +6359,13 @@ func showing_room_names() -> bool:
 	return room_names_button != null and room_names_button.button_pressed
 
 
+func _is_bar_exit_caption(id: String) -> bool:
+	return id == "travel:leave" and _bar_panorama_active()
+
+
 func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> bool:
+	if _is_bar_exit_caption(id):
+		return true
 	if id == selected_object_id:
 		return false
 	if all_names or caption.route or id == hovered_object_id or room_unlock_time.has(id):
@@ -6045,6 +6377,15 @@ func _room_caption_rect(id: String) -> Rect2:
 	var caption: Dictionary = room_captions.get(id, {})
 	if caption.is_empty() or not _room_caption_visible(id, caption, showing_room_names()):
 		return Rect2()
+	if _is_bar_exit_caption(id):
+		var exit_rect: Rect2 = caption.compact
+		var door: Rect2 = room_marker_bounds[id]
+		# Keep the label beside the entrance while it is visible, then pin it
+		# to the left edge as the room pans away from the doorway.
+		var visible := _visible_board_rect().grow(-4.0)
+		var anchor := Vector2(door.end.x + OBJECT_LABEL_GAP, door.position.y)
+		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
+		return exit_rect
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.rect if (id == room_landmark_id or id == room_alternative_id) and selected_object_id.is_empty() else caption.compact
 		if id == "travel:leave" and camera_zoom > 1.0:
@@ -6059,6 +6400,8 @@ func _room_caption_rect(id: String) -> Rect2:
 
 
 func _room_caption_at(point: Vector2) -> String:
+	if _is_bar_exit_caption("travel:leave") and _room_caption_rect("travel:leave").has_point(point):
+		return "travel:leave"
 	if not hovered_object_id.is_empty() and _room_caption_rect(hovered_object_id).has_point(point):
 		return hovered_object_id
 	var hit := ""
@@ -6069,11 +6412,14 @@ func _room_caption_at(point: Vector2) -> String:
 
 
 func _draw_room_captions() -> void:
+	var top_caption := hovered_object_id
+	if _is_bar_exit_caption("travel:leave") and room_captions.has("travel:leave"):
+		top_caption = "travel:leave"
 	for id: String in room_captions:
-		if id != hovered_object_id:
+		if id != top_caption:
 			_draw_room_caption(id)
-	if room_captions.has(hovered_object_id):
-		_draw_room_caption(hovered_object_id)
+	if room_captions.has(top_caption):
+		_draw_room_caption(top_caption)
 
 
 func _room_readiness(id: String, actionable: bool) -> float:
@@ -6249,9 +6595,9 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var object_type := str(object_data.get("type", "item"))
 	var interaction_type := str(object_data.get("interaction_type", object_type))
 	if reveal != Transform2D.IDENTITY:
-		var base_scale := _board_base_scale()
+		var base_scale := board_base_axes
 		var scale := base_scale * camera_zoom
-		var board_transform := Transform2D(0.0, Vector2(scale, scale), 0.0, _board_base_offset(base_scale) + camera_offset)
+		var board_transform := Transform2D(0.0, scale, 0.0, board_base_offset + camera_offset)
 		draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
@@ -6334,8 +6680,8 @@ func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
 	var mouse_board_position := _local_to_board_position(selected_info_badge_hover_local_position)
 	var text_width := minf(176.0, maxf(58.0, _draw_text_width(text, font, 9) + 10.0))
 	var rect := Rect2(mouse_board_position + Vector2(10.0, 10.0), Vector2(text_width, 18.0))
-	if rect.end.x > BOARD_SIZE.x - 4.0:
-		rect.position.x = maxf(4.0, BOARD_SIZE.x - 4.0 - rect.size.x)
+	if rect.end.x > room_board_size.x - 4.0:
+		rect.position.x = maxf(4.0, room_board_size.x - 4.0 - rect.size.x)
 	if rect.end.y > BOARD_SIZE.y - 4.0:
 		rect.position.y = maxf(4.0, mouse_board_position.y - rect.size.y - 10.0)
 	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90 * opacity))
@@ -6428,7 +6774,7 @@ func _rect_nearly_equal(a: Rect2, b: Rect2, epsilon: float) -> bool:
 func _draw_focus_dim_overlay() -> void:
 	if not camera_focus_active:
 		return
-	draw_rect(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), Color(0.0, 0.0, 0.0, 0.24))
+	draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.0, 0.0, 0.0, 0.24))
 	var selected_object := _scene_object(selected_object_id)
 	if selected_object.is_empty():
 		return
@@ -7081,7 +7427,7 @@ func _reserved_overlay_local_rect() -> Rect2:
 func _object_layout_footprint(object_data: Dictionary, position: Vector2) -> Rect2:
 	var object_rect := _board_rect_for_object_at_position(object_data, position)
 	var footprint := object_rect.grow(OBJECT_LAYOUT_GAP)
-	return _clamp_board_rect(footprint)
+	return _clamp_board_rect(footprint, Vector2(BOARD_SIZE))
 
 
 func _scene_object_is_scenario_owned(object_data: Dictionary) -> bool:
@@ -8202,7 +8548,7 @@ func _compact_info_text(text: String) -> String:
 func _object_info_rect(object_rect: Rect2, title: String, lines: Array, object_type: String, object_data: Dictionary = {}, include_details: bool = true) -> Rect2:
 	var visible_rect := _visible_board_rect().grow(-OBJECT_LAYOUT_MARGIN)
 	if visible_rect.size.x <= 0.0 or visible_rect.size.y <= 0.0:
-		visible_rect = Rect2(Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN), Vector2(BOARD_SIZE) - Vector2(OBJECT_LAYOUT_MARGIN * 2.0, OBJECT_LAYOUT_MARGIN * 2.0))
+		visible_rect = Rect2(Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN), room_board_size - Vector2(OBJECT_LAYOUT_MARGIN * 2.0, OBJECT_LAYOUT_MARGIN * 2.0))
 	var card_size := _object_info_size(title, lines, object_type, visible_rect, object_data, include_details)
 	return _object_info_rect_for_visible(object_rect, card_size, visible_rect)
 
@@ -8362,13 +8708,12 @@ func _object_info_width(object_type: String) -> float:
 
 
 func _visible_board_rect() -> Rect2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * camera_zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
-		return Rect2(Vector2.ZERO, Vector2(BOARD_SIZE))
-	var offset := _board_base_offset(base_scale) + camera_offset
+	var scale := board_base_axes * camera_zoom
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+		return Rect2(Vector2.ZERO, room_board_size)
+	var offset := board_base_offset + camera_offset
 	var visible := Rect2(-offset / scale, size / scale)
-	return visible.intersection(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)))
+	return visible.intersection(Rect2(Vector2.ZERO, room_board_size))
 
 
 func _invalidate_camera_target() -> void:
@@ -8417,8 +8762,14 @@ func _update_camera_target() -> void:
 		# Frame the merchandise in world space. The cloth hem can extend below the camera.
 		var stand := _ticket_furniture_rect()
 		var frame := Rect2(stand.position + stand.size * Vector2(0.0, 0.01), stand.size * Vector2(1.0, 0.83))
-		camera_focus_point = frame.get_center() / Vector2(BOARD_SIZE)
-		target_camera_zoom = maxf(1.0, minf(size.x * 0.98 / frame.size.x, size.y / frame.size.y) / _board_base_scale())
+		camera_focus_point = frame.get_center() / room_board_size
+		target_camera_zoom = maxf(1.0, minf(size.x * 0.98 / frame.size.x, size.y / frame.size.y) / board_base_axes.y)
+		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
+		return
+	if bar_pool_focused and _bar_panorama_active():
+		camera_focus_active = true
+		camera_focus_point = (BarInteriorArt.ART_ORIGIN + Vector2(1115, 405)) / BarInteriorArt.ART_SIZE
+		target_camera_zoom = 1.28
 		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
 		return
 	var object_data := _scene_object(selected_object_id) if not selected_object_id.is_empty() else {}
@@ -8427,9 +8778,11 @@ func _update_camera_target() -> void:
 		camera_focus_point = Vector2(0.5, 0.5)
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
+		if _bar_panorama_active():
+			target_camera_offset.x = _bar_pan_offset()
 		return
 	var object_rect := _natural_model_rect_for_object(object_data)
-	var board_size := Vector2(BOARD_SIZE)
+	var board_size := room_board_size
 	camera_focus_point = Vector2(
 		clampf((object_rect.position.x + object_rect.size.x * 0.5) / board_size.x, 0.0, 1.0),
 		clampf((object_rect.position.y + object_rect.size.y * 0.5) / board_size.y, 0.0, 1.0)
@@ -8444,9 +8797,9 @@ func _update_camera_target() -> void:
 func _camera_offset_for_focus(focus_point: Vector2, zoom: float) -> Vector2:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return Vector2.ZERO
-	var board_size := Vector2(BOARD_SIZE)
-	var base_scale := _board_base_scale()
-	var base_offset := _board_base_offset(base_scale)
+	var board_size := room_board_size
+	var base_scale := board_base_axes
+	var base_offset := board_base_offset
 	var scale := base_scale * zoom
 	var scaled_board_size := board_size * scale
 	var focus_board := Vector2(focus_point.x * board_size.x, focus_point.y * board_size.y)
@@ -8469,9 +8822,8 @@ func _camera_offset_with_reserved_overlay_clearance(object_data: Dictionary, obj
 	var reserved_local_rect := _reserved_overlay_local_rect()
 	if reserved_local_rect.size.x <= 0.0 or reserved_local_rect.size.y <= 0.0:
 		return fallback_offset
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	var base_offset := _board_base_offset(base_scale)
+	var scale := board_base_axes * zoom
+	var base_offset := board_base_offset
 	var fallback_composition := _focus_composition_local_rect_for_camera(object_data, object_rect, zoom, fallback_offset).grow(CONVERSATION_OVERLAY_CLEARANCE)
 	if not fallback_composition.intersects(reserved_local_rect):
 		return fallback_offset
@@ -8480,7 +8832,7 @@ func _camera_offset_with_reserved_overlay_clearance(object_data: Dictionary, obj
 		Vector2(reserved_local_rect.end.x - fallback_composition.position.x, 0.0),
 		Vector2(reserved_local_rect.position.x - fallback_composition.end.x, 0.0),
 	]
-	var scaled_board_size := Vector2(BOARD_SIZE) * scale
+	var scaled_board_size := room_board_size * scale
 	var best_offset := fallback_offset
 	var screen_rect := Rect2(Vector2.ZERO, size)
 	var fallback_overflow := fallback_composition.size.x * fallback_composition.size.y - _rect_overlap_area(fallback_composition, screen_rect)
@@ -8531,9 +8883,8 @@ func _camera_axis_offset_with_reserved_space(canvas_length: float, scaled_length
 
 
 func _focus_composition_local_rect_for_camera(object_data: Dictionary, object_rect: Rect2, zoom: float, camera_offset_value: Vector2) -> Rect2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	var base_offset := _board_base_offset(base_scale)
+	var scale := board_base_axes * zoom
+	var base_offset := board_base_offset
 	var object_local_rect := Rect2(base_offset + camera_offset_value + object_rect.position * scale, object_rect.size * scale)
 	var visible_rect := _visible_board_rect_for_camera(camera_offset_value, zoom)
 	var usable_rect := _usable_info_visible_rect(visible_rect)
@@ -8559,7 +8910,7 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 	var visible_size := _raw_visible_board_size_for_zoom(zoom)
 	if visible_size.x <= 0.0 or visible_size.y <= 0.0:
 		return fallback_offset
-	var board_size := Vector2(BOARD_SIZE)
+	var board_size := room_board_size
 	var max_visible_x := maxf(0.0, board_size.x - visible_size.x)
 	var max_visible_y := maxf(0.0, board_size.y - visible_size.y)
 	var fallback_position := fallback_visible.position
@@ -8600,29 +8951,26 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 
 
 func _visible_board_rect_for_camera(offset: Vector2, zoom: float) -> Rect2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
-		return Rect2(Vector2.ZERO, Vector2(BOARD_SIZE))
-	var visible := Rect2(-(_board_base_offset(base_scale) + offset) / scale, size / scale)
-	return visible.intersection(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)))
+	var scale := board_base_axes * zoom
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+		return Rect2(Vector2.ZERO, room_board_size)
+	var visible := Rect2(-(board_base_offset + offset) / scale, size / scale)
+	return visible.intersection(Rect2(Vector2.ZERO, room_board_size))
 
 
 func _raw_visible_board_size_for_zoom(zoom: float) -> Vector2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	if scale <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
-		return Vector2(BOARD_SIZE)
+	var scale := board_base_axes * zoom
+	if scale.x <= 0.0 or scale.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+		return room_board_size
 	return size / scale
 
 
 func _camera_offset_for_visible_board_position(visible_position: Vector2, zoom: float) -> Vector2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * zoom
-	if scale <= 0.0:
+	var scale := board_base_axes * zoom
+	if scale.x <= 0.0 or scale.y <= 0.0:
 		return Vector2.ZERO
-	var board_size := Vector2(BOARD_SIZE)
-	var base_offset := _board_base_offset(base_scale)
+	var board_size := room_board_size
+	var base_offset := board_base_offset
 	var scaled_board_size := board_size * scale
 	var desired := -visible_position * scale - base_offset
 	return Vector2(
@@ -8634,7 +8982,7 @@ func _camera_offset_for_visible_board_position(visible_position: Vector2, zoom: 
 func _usable_info_visible_rect(visible_rect: Rect2) -> Rect2:
 	var usable := visible_rect.grow(-OBJECT_LAYOUT_MARGIN)
 	if usable.size.x <= 0.0 or usable.size.y <= 0.0:
-		return Rect2(Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN), Vector2(BOARD_SIZE) - Vector2(OBJECT_LAYOUT_MARGIN * 2.0, OBJECT_LAYOUT_MARGIN * 2.0))
+		return Rect2(Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN), room_board_size - Vector2(OBJECT_LAYOUT_MARGIN * 2.0, OBJECT_LAYOUT_MARGIN * 2.0))
 	return usable
 
 
@@ -8669,6 +9017,7 @@ func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
 
 
 func _focus_object_at_local_position(local_position: Vector2) -> void:
+	_clear_bar_pool_focus()
 	var object_ids := _object_ids_at_local_position(local_position, false)
 	var point := _local_to_board_position(local_position)
 	match _room_fixture_at(point, object_ids.is_empty()):
@@ -8701,6 +9050,7 @@ func _focus_object_at_local_position(local_position: Vector2) -> void:
 
 
 func _activate_object_at_local_position(local_position: Vector2) -> void:
+	_clear_bar_pool_focus()
 	var object_ids := _object_ids_at_local_position(local_position)
 	var object_id := selected_object_id if object_ids.has(selected_object_id) else ""
 	if object_id.is_empty() and not object_ids.is_empty():
@@ -8718,24 +9068,21 @@ func _activate_object_at_local_position(local_position: Vector2) -> void:
 func _local_to_board_position(local_position: Vector2) -> Vector2:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return Vector2.ZERO
-	var base_scale := _board_base_scale()
-	var scale := base_scale * camera_zoom
-	if scale <= 0.0:
+	var scale := board_base_axes * camera_zoom
+	if scale.x <= 0.0 or scale.y <= 0.0:
 		return Vector2.ZERO
-	var offset := _board_base_offset(base_scale) + camera_offset
+	var offset := board_base_offset + camera_offset
 	return (local_position - offset) / scale
 
 
 func _board_to_local_position(board_position: Vector2) -> Vector2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * camera_zoom
-	return _board_base_offset(base_scale) + camera_offset + board_position * scale
+	var scale := board_base_axes * camera_zoom
+	return board_base_offset + camera_offset + board_position * scale
 
 
 func _board_rect_to_local_rect(board_rect: Rect2) -> Rect2:
-	var base_scale := _board_base_scale()
-	var scale := base_scale * camera_zoom
-	return Rect2(_board_base_offset(base_scale) + camera_offset + board_rect.position * scale, board_rect.size * scale)
+	var scale := board_base_axes * camera_zoom
+	return Rect2(board_base_offset + camera_offset + board_rect.position * scale, board_rect.size * scale)
 
 
 # Returns the live viewport-space rectangle after the current camera pan/zoom.
@@ -8755,7 +9102,7 @@ func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
 	if not normalized.has_area():
 		return Rect2()
 	var board_rect := Rect2(normalized.position * Vector2(BOARD_SIZE), normalized.size * Vector2(BOARD_SIZE))
-	return _local_rect_to_global_rect(_board_rect_to_local_rect(board_rect))
+	return _local_rect_to_global_rect(_board_rect_to_local_rect(_room_model_rect(board_rect)))
 
 
 func global_rect_for_selected_object_action(object_id: String) -> Rect2:
@@ -8819,6 +9166,11 @@ func _update_drunk_distortion_protected_rects() -> void:
 	drunk_distortion_overlay.set_ui_protected_rects(protected_rects)
 
 
+func _uses_illustrated_bar_exit(object_data: Dictionary) -> bool:
+	return bar_interior != null and bar_interior.visible and object_data.get("id") == "travel:leave" \
+		and not _developer_placement_mode_active()
+
+
 # Sealed fixed/scenario rectangles are normally exact draw, interaction, and
 # label authority. Grand Casino's compact game anchors deliberately keep their
 # collision/layout footprint separate from their larger cabinet/table artwork;
@@ -8826,7 +9178,11 @@ func _update_drunk_distortion_protected_rects() -> void:
 # otherwise valid placements. Legacy and otherwise unslotted room models retain
 # their natural dimensions and are anchored to the slot's physical contact.
 func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
-	var rect := _unbounded_natural_model_rect_for_object(object_data)
+	if _uses_illustrated_bar_exit(object_data):
+		var door := BarInteriorArt.exit_door_bounds()
+		var units := room_board_size / BarInteriorArt.ART_SIZE
+		return Rect2((door.position + BarInteriorArt.ART_ORIGIN) * units, door.size * units)
+	var rect := _room_model_rect(_unbounded_natural_model_rect_for_object(object_data))
 	if not bool(object_data.get("person_transit_active", false)):
 		return rect
 	# Exit connectors end at the doorway's center, which can put a departing
@@ -8834,7 +9190,7 @@ func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	# after small-screen sizing and slot scaling; never crop or resize the actor.
 	# The normal layout inset also leaves room for idle gestures and feet shadows.
 	var inset := Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN)
-	var last_position := (Vector2(BOARD_SIZE) - inset - rect.size).max(inset)
+	var last_position := (room_board_size - inset - rect.size).max(inset)
 	return Rect2(Vector2(
 		clampf(rect.position.x, inset.x, last_position.x),
 		clampf(rect.position.y, inset.y, last_position.y)
@@ -9043,7 +9399,7 @@ func _board_rect_for_object(object_data: Dictionary) -> Rect2:
 				var sealed_size := sealed_small.size * Vector2(BOARD_SIZE)
 				return Rect2(route_rect.get_center() - sealed_size * 0.5, sealed_size)
 			var route_size := Vector2(maxf(route_rect.size.x, SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.x), maxf(route_rect.size.y, SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.y))
-			return _clamp_board_rect(Rect2(route_rect.get_center() - route_size * 0.5, route_size))
+			return _clamp_board_rect(Rect2(route_rect.get_center() - route_size * 0.5, route_size), Vector2(BOARD_SIZE))
 		return route_rect
 	if small_screen_mode:
 		var small_rect := _rect_from_dict(object_data.get("small_screen_rect", {}))
@@ -9453,8 +9809,9 @@ func _label_object_overlap_count(labels: Array[Rect2], object_rects: Array[Rect2
 	return count
 
 
-func _clamp_board_rect(rect: Rect2) -> Rect2:
-	var board_size := Vector2(BOARD_SIZE)
+func _clamp_board_rect(rect: Rect2, board_size: Vector2 = Vector2.ZERO) -> Rect2:
+	if board_size == Vector2.ZERO:
+		board_size = room_board_size
 	var position := Vector2(
 		clampf(rect.position.x, OBJECT_LAYOUT_MARGIN, board_size.x - OBJECT_LAYOUT_MARGIN),
 		clampf(rect.position.y, OBJECT_LAYOUT_MARGIN, board_size.y - OBJECT_LAYOUT_MARGIN)
@@ -9545,7 +9902,10 @@ func _draw_room_foreground_occluders(behind_counter_objects: Array) -> void:
 func _draw_authored_counter_foregrounds() -> void:
 	_ensure_room_surface_draw_cache()
 	for counter_value in room_foreground_counters_cache:
-		_draw_counter_foreground_art(counter_value as Dictionary)
+		var counter := counter_value as Dictionary
+		if counter.get("foreground_art_id") == "bar_main_counter" and bar_interior != null and bar_interior.visible:
+			continue
+		_draw_counter_foreground_art(counter)
 
 
 func _draw_counter_foreground_art(counter: Dictionary) -> bool:
@@ -11050,7 +11410,7 @@ func _draw_drink_prop(rect: Rect2, selected: bool) -> void:
 func _draw_pressure_overlay() -> void:
 	# Heat reads as distant patrol lights, while the HUD carries exact status.
 	var level := clampi(suspicion_level, 0, 100)
-	HeatFeedbackVisualsScript.draw_police_pressure(self, Vector2(BOARD_SIZE), level, 0.0 if reduce_motion else flicker)
+	HeatFeedbackVisualsScript.draw_police_pressure(self, room_board_size, level, 0.0 if reduce_motion else flicker)
 	if level >= 70:
 		_silhouette(Vector2(846, 220), 1.4, Color("#05050b"))
 
@@ -11068,14 +11428,14 @@ func _draw_drunk_overlay() -> void:
 		return
 	var normalized := clampf(float(level - 12) / 88.0, 0.0, 1.0)
 	var alpha := 0.018 + pow(normalized, 1.25) * 0.070
-	draw_rect(Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), Color(0.08, 0.04, 0.13, alpha))
+	draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.08, 0.04, 0.13, alpha))
 	var spacing := 18
 	var phase := int(fmod(flicker * 10.0, float(spacing)))
 	for y in range(-spacing + phase, BOARD_SIZE.y + spacing, spacing):
 		var color := C_PINK_2 if int(y / spacing) % 2 == 0 else C_CYAN
-		draw_rect(Rect2(0, y, BOARD_SIZE.x, 2), Color(color.r, color.g, color.b, alpha * 1.55))
+		draw_rect(Rect2(0, y, room_board_size.x, 2), Color(color.r, color.g, color.b, alpha * 1.55))
 		if level >= 45:
-			draw_rect(Rect2(0, y + 6, BOARD_SIZE.x, 1), Color(color.r, color.g, color.b, alpha * 0.85))
+			draw_rect(Rect2(0, y + 6, room_board_size.x, 1), Color(color.r, color.g, color.b, alpha * 0.85))
 
 
 func _floor_reflections() -> void:

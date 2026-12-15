@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Land Luke's Dive Bar and pool on main and make the Art TEST item icons optional under Developer settings.
+
 - [x] Audit map navigation and reuse destination controls and cutaway render targets during camera motion.
 
 - [x] Reduce city rendering and travel preparation work while preserving geometry, lighting, antialiasing, and the map effects.
