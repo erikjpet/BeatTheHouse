@@ -168,8 +168,6 @@ targets. The Web page also exposes the result as `window.BTHCoinPusherParity`.
 | `data/games/bar_dice_game_ritual_v1.json` | Bar Dice phase and surface ritual contract. |
 | `data/games/showdown_duel_game_ritual_v1.json` | Rourke duel game ritual. |
 | `data/games/showdown_duel_ritual_v1.json` | Rourke walk, pat-down, interrogation, and duel sequence. |
-| `data/games/rituals/craps06_3_environment_bindings.json` | Casino/street/interruption Craps environment bindings. |
-| `data/games/rituals/craps06_3_sequences.json` | Craps table and dice ritual sequences. |
 | `data/games/scratch_print_catalog.json` | Collectible scratch print definitions and set membership. |
 
 ## Release boundary
