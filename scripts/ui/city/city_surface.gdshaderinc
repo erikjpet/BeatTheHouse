@@ -25,6 +25,22 @@ bool covers_venue(vec2 pixel) {
 uniform bool surface_tags = false;
 uniform bool luminous = false;
 uniform bool window_glass = false;
+uniform bool sector_cutaway = false;
+uniform int sector_hidden[8];
+varying flat vec2 facade_tag;
+
+void vertex() {
+	int tag = int(UV2.y);
+	facade_tag = vec2(UV2.x, float(tag % 4));
+	if (sector_cutaway) {
+		int member = tag / 4 - 1;
+		if (member >= 0 && (sector_hidden[member / 32] & (1 << (member % 32))) != 0) {
+			// The separate cutaway instance draws these triangles in both
+			// passes. Degenerate triangles in the batch write no pixels.
+			VERTEX = vec3(0.0);
+		}
+	}
+}
 
 // Reflectance of the night materials. Source-color uniforms work in both the
 // Compatibility renderer's sRGB space and the linear lighting renderers.
@@ -72,7 +88,7 @@ void fragment() {
 		if (covered) { discard; }
 	#endif
 #endif
-	vec2 tag = surface_tags ? UV2 : vec2(0.0);
+	vec2 tag = surface_tags ? facade_tag : vec2(0.0);
 	vec3 texel = sample_facade(UV, dx, dy, tag.x);
 	bool glass = window_glass || tag.y > 1.5;
 	vec3 ink = texel * COLOR.rgb * venue_contrast;

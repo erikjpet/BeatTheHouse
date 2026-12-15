@@ -4,6 +4,7 @@ extends RefCounted
 const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const ARRAY_COUNT := 9
 const LAYERS_PER_ARRAY := 16
+const MAX_SECTOR_MEMBERS := 256
 var texture_tags := {}
 var source_parts := {}
 var paint := ShaderMaterial.new()
@@ -56,14 +57,15 @@ func combine(source: ArrayMesh) -> ArrayMesh:
 
 func combine_sector(sources: Array, origin: Vector3) -> ArrayMesh:
 	var parts := []
-	for item: MeshInstance3D in sources:
+	for index in sources.size():
+		var item := sources[index] as MeshInstance3D
 		var pose := item.transform
 		pose.origin -= origin
 		var item_parts := _parts(item.mesh)
 		if item_parts.is_empty():
 			return null
 		for part: Array in item_parts:
-			parts.append([part[0], part[1], pose])
+			parts.append([part[0], part[1], pose, index + 1])
 	return _join(parts)
 
 
@@ -129,7 +131,10 @@ func _join(parts: Array) -> ArrayMesh:
 			flags = 2
 		var part_tags := PackedVector2Array()
 		part_tags.resize(vertices.size() - offset)
-		part_tags.fill(Vector2(texture_tag, flags))
+		# The two low bits remain the original surface type. A nonzero
+		# member ID lets a sector omit only buildings drawn as cutaways.
+		var member: int = part_data[3] if part_data.size() > 3 else 0
+		part_tags.fill(Vector2(texture_tag, flags + 4 * member))
 		tags.append_array(part_tags)
 		var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		if offset != 0:

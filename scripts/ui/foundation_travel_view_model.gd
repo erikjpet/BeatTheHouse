@@ -22,7 +22,9 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 		host.world_map_snapshot_cache = meta_snapshot.duplicate(true)
 		return meta_snapshot
 	var topology_key: String = host._travel_base_cache_key()
-	var cache_key = "%s|map:%s|availability:%d|heat:%d" % [topology_key, host.selected_world_map_node_id, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
+	# Choosing a stop only changes the selected ID. Reuse the visibility,
+	# hours, badges and route geometry for the same travel availability.
+	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
 	var enriched: Dictionary
 	if host.world_map_snapshot_cache_key == cache_key:
 		enriched = host.world_map_snapshot_cache.duplicate(true)
@@ -32,11 +34,13 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 				if host.generator != null else host.WorldMapScript.snapshot(host.run_state.world_map)
 			host._world_map_topology_key = topology_key
 		var snapshot: Dictionary = host._world_map_topology_snapshot.duplicate(false)
-		var selected := str(host.selected_world_map_node_id).strip_edges()
-		snapshot["selected_node_id"] = selected if selected in snapshot.get("visible_node_ids", []) else ""
+		snapshot["selected_node_id"] = ""
 		enriched = host._enriched_world_map_snapshot(snapshot)
 		host.world_map_snapshot_cache_key = cache_key
 		host.world_map_snapshot_cache = enriched.duplicate(true)
+	var selected := str(host.selected_world_map_node_id).strip_edges()
+	enriched["selected_node_id"] = selected if selected in host._world_map_topology_snapshot.get("visible_node_ids", []) \
+		and selected in enriched.get("visible_node_ids", []) else ""
 	if enriched.has("city_seed"):
 		enriched["clock_minute_of_day"] = host.run_state.game_minute_of_day()
 		enriched["reduce_motion"] = host._reduce_motion_enabled()
