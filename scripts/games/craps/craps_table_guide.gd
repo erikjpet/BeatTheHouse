@@ -4,39 +4,40 @@ extends RefCounted
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
 
 static func pass_line(state: Dictionary, point: int) -> Dictionary:
+	var currency := str(state.get("currency", "chips"))
 	var pending := int(state.craps_pending_bets.get("pass_line", 0))
 	var live := int(state.working_bets.get("pass_line", 0))
 	if point > 0:
-		var context := "%d chips stay on Pass Line." % live if live > 0 else "The shooter needs another %d." % point
+		var context := "%d %s stay on Pass Line." % [live, currency] if live > 0 else "The shooter needs another %d." % point
 		return _lesson("POINT IS ON", "Roll %d before 7" % point, [
 			"A %d wins Pass Line. A 7 loses." % point, "Other totals keep the hand going.", context,
 		], "Throw again" if state.player_is_shooter else "Call the shooter's roll")
 	if pending > 0:
 		return _lesson("COME-OUT ROLL", "Roll to open", [
 			"7 or 11 wins. 2, 3 or 12 loses.", "Any other total becomes the", "point you need to roll again.",
-		], "%d chips ready on Pass Line" % pending)
+		], "%d %s ready on Pass Line" % [pending, currency])
 	return _lesson("FIRST HAND", "Start on Pass Line", [
-		"Choose a chip from the rack.", "Place it on the Pass Line, then", "throw the dice to start a hand.",
-	], "Choose a chip and bet")
+		"Choose a cash amount." if currency == "cash" else "Choose a chip from the rack.", "Place it on the Pass Line, then", "throw the dice to start a hand.",
+	], "Choose a stake and bet" if currency == "cash" else "Choose a chip and bet")
 
 
 static func result(state: Dictionary) -> Dictionary:
 	var recorded: Dictionary = state.get("craps_roll_receipt", {})
 	if not recorded.is_empty():
 		return recorded
-	return legacy_receipt(state.last_roll, state.last_result, state.get("working_bet_rows", []))
+	return legacy_receipt(state.last_roll, state.last_result, state.get("working_bet_rows", []), str(state.get("currency", "chips")))
 
 
-static func legacy_receipt(roll: Dictionary, last_result: Dictionary, working: Array) -> Dictionary:
+static func legacy_receipt(roll: Dictionary, last_result: Dictionary, working: Array, currency := "chips") -> Dictionary:
 	if roll.is_empty():
 		return {}
 	var action := str(last_result.get("action_id", "roll_craps"))
 	if last_result.is_empty() or action not in ["roll_craps", "dice_switching", "dice_setting"]:
 		# Pass the dice and take-down actions replace last_result independently.
-		var older := receipt(roll, {}, [])
+		var older := receipt(roll, {}, [], 0, 0, 0, currency)
 		older["known_wagers"] = false
 		return older
-	return receipt(roll, last_result, working)
+	return receipt(roll, last_result, working, 0, 0, 0, currency)
 
 
 static func visible_result(state: Dictionary, landed: bool) -> Dictionary:
@@ -45,7 +46,7 @@ static func visible_result(state: Dictionary, landed: bool) -> Dictionary:
 	return state.get("craps_prior_receipt", {})
 
 
-static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, staged := 0, bonus := 0, adjustment := 0) -> Dictionary:
+static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, staged := 0, bonus := 0, adjustment := 0, currency := "chips") -> Dictionary:
 	if roll.is_empty():
 		return {}
 	var dice: Array = roll.get("dice", [])
@@ -73,9 +74,9 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 			"win":
 				text = "Won %d + %d stake back" % [profit, stake]
 			"loss":
-				text = "Lost %d chips" % stake
+				text = "Lost %d %s" % [stake, currency]
 			"push", "refund":
-				text = "%d chips returned" % stake
+				text = "%d %s returned" % [stake, currency]
 			"win_working":
 				text = "Won %d / %d still on felt" % [profit, stake]
 				described[_wager_label(label)] = true
@@ -85,7 +86,7 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 			_:
 				if outcome.begins_with("moved_"):
 					var number := outcome.trim_prefix("moved_")
-					text = "%d chips moved to %s" % [stake, number]
+					text = "%d %s moved to %s" % [stake, currency, number]
 					described[_wager_label(label + " " + number)] = true
 		if not text.is_empty():
 			rows.append({"label": label, "text": text, "outcome": outcome,
@@ -96,16 +97,16 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 		var label := str(wager.get("label", "Wager"))
 		live += stake
 		if not described.has(_wager_label(label)):
-			rows.append({"label": label, "text": "%d chips stay on felt" % stake, "outcome": "working"})
+			rows.append({"label": label, "text": "%d %s stay on felt" % [stake, currency], "outcome": "working"})
 	if bonus != 0:
-		rows.append({"label": "Win bonus", "text": (("+" if bonus > 0 else "") + "%d chips") % bonus, "outcome": "win", "reason": "Your win bonus applied to this payout."})
+		rows.append({"label": "Win bonus", "text": (("+" if bonus > 0 else "") + "%d %s") % [bonus, currency], "outcome": "win", "reason": "Your win bonus applied to this payout."})
 	if adjustment != 0:
-		rows.append({"label": "Cheat adjustment", "text": (("+" if adjustment > 0 else "") + "%d chips") % adjustment, "outcome": "loss" if adjustment < 0 else "win"})
+		rows.append({"label": "Cheat adjustment", "text": (("+" if adjustment > 0 else "") + "%d %s") % [adjustment, currency], "outcome": "loss" if adjustment < 0 else "win"})
 	return {
 		"dice": dice.duplicate(), "total": total, "call": headline,
 		"paid": int(accounting.payout) + maxi(0, bonus), "returned": int(accounting.returned_stake),
 		"won": int(accounting.winnings) + maxi(0, bonus), "lost": int(accounting.lost), "working": live,
-		"adjustment": adjustment, "staged": staged, "rows": rows, "known_wagers": true,
+		"adjustment": adjustment, "staged": staged, "rows": rows, "known_wagers": true, "currency": currency,
 		"switch_outcome": str(last_result.get("skill_outcome", "")),
 		"cheat_heat": int(last_result.get("cheat_heat", 0)),
 	}

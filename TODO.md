@@ -312,11 +312,10 @@ it into Now.
   that starts at 100% Drunk.
 - Windows can crash on the first Gold-tier Blackjack Deal at the Grand Casino
   after accepting Silver from Linda, while the Ritual HUD shows Settlement.
-- 9 items promise an effect that never applies: Foil Sleeve and Mags' Lined
-  Sleeve (Slot odds), Wedding Ribbon Favor and Rent-Party Hat Pin (luck when a
-  scene grants them; check the other 11 souvenirs), Creased Luck Card, Lucky
-  Keychain, Rabbit's Foot, Golden Motel Token (luck when equipped from home),
-  Cooler's Cufflinks (peek shield). Waits on the item review below.
+- Foil Sleeve and Mags' Lined Sleeve advertise better Slot odds, but the reels do not read their odds modifier.
+- Wedding Ribbon Favor and Rent-Party Hat Pin omit their luck bonus on the scene grant. Review the other 11 souvenirs with them.
+- Equipping Creased Luck Card, Lucky Keychain, Rabbit's Foot or Golden Motel Token at Home omits their baseline luck adjustment.
+- Ordinary Cooler's Cufflinks shield a failed Blackjack peek. The Home collectible with the same name misses that protection.
 
 ## Decide (Erik)
 
@@ -341,7 +340,7 @@ it into Now.
 - Continue the [codebase audit](docs/design/codebase_audit_plan.md). Trace remaining ambiguous asset and tool consumers, and verify normal-room game entry and save/re-entry where practice coverage differs.
 - Bring the remaining Windows return-trip spikes under about 50 ms. Verify Compatibility startup on lower-end GPU hardware.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
-- Carry the Craps practice tabletop to live rooms and Street Craps. Profile Windows throw and payout hitches.
+- Smooth out the remaining Windows pauses when the Craps dice are thrown and the payout appears.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
 - For the full 1.0.0 release, remove the Developer section, placement tools,
   and debug library links from player builds.
@@ -352,8 +351,6 @@ it into Now.
 - Grand Casino "High-Limit Invitational" scenario is designed but not built.
 - Scenario characters snap between spots instead of walking (45 scenarios,
   plus the Delta Queen captain, guard and wedding party).
-- Delta Queen wedding rope and Grand Casino convention table blockade have no
-  drawn object.
 - New room art for all 20 rooms (artist), then the 12 travel doorways.
 - Finish the room placement pass after the new art (19 of 75 layouts saved).
 - More object spots per room.

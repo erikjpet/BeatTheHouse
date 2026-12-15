@@ -1,8 +1,9 @@
 extends SceneTree
 
 const CASES := [
-	"boot", "content", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
+	"boot", "content", "room_games", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
 	"gold_solver", "crew_solver", "claw_machine", "scratch_master_binder", "sal_ticket_stock",
+	"craps_live_table", "queen_public_barriers",
 ]
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 const WINDOWS_BOOT_TIMEOUT_MSEC := 60000

@@ -75,6 +75,7 @@ func _run() -> void:
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
 			await _check_blackjack_cached_history()
+			await _check_first_gold_blackjack_deal()
 		elif game_id == "slot":
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
@@ -275,6 +276,75 @@ func _check_blackjack_redeal_after_payout() -> void:
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
 		_fail(GAME, "the next Deal did not open a live hand with exactly one wager debit")
+
+
+func _check_first_gold_blackjack_deal() -> void:
+	const GAME := "blackjack"
+	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
+	const CAGE := RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID
+	app.close_game_test_menu()
+	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		_fail(GAME, "could not start the Gold qualification fixture")
+		return
+	var run := app.run_state
+	# Seed the Casino invitation and earlier Bronze/Silver qualification.
+	# Claim Silver and play the first Gold-stage hand through the normal host.
+	run.bankroll = 1500
+	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
+	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
+	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false) \
+			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false) \
+			or not app.generator.enter_grand_casino_room_result(run, CAGE).get("ok", false):
+		_fail(GAME, "could not reach Linda's Cage with Bronze")
+		return
+	run.grand_casino_chips = 1500
+	var silver := run.demo_objective_status()
+	run.narrative_flags["grand_casino_games_played"] = int(silver["players_card_next_min_games"])
+	run.change_bankroll(int(silver["players_card_next_net_winnings"]))
+	run.evaluate_environment_objective_state()
+	app._complete_cage_players_card_review()
+	var gold := run.demo_objective_status()
+	if gold.get("players_card_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER \
+			or gold.get("players_card_next_tier") != RunState.GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
+		_fail(GAME, "Linda did not award Silver and start the Gold qualification segment")
+		return
+	if not app.generator.enter_grand_casino_room_result(run, FLOOR).get("ok", false):
+		_fail(GAME, "could not return to the live casino floor after Silver")
+		return
+	app._refresh()
+	if not app.activate_interactable_object("game:blackjack", true):
+		_fail(GAME, "the normal room fixture rejected Blackjack after Silver")
+		return
+	for _frame in range(120):
+		if app._pending_cabinet_open.is_empty():
+			break
+		app._advance_cabinet_open()
+		await process_frame
+	if not app._pending_cabinet_open.is_empty() or app.current_game == null or app.current_game.get_id() != GAME:
+		_fail(GAME, "the normal room fixture did not open Blackjack after Silver")
+		return
+	app.game_surface_canvas.set_process(false)
+	await _tick()
+	app.set_selected_stake(30, true)
+	var before := _account()
+	var first_event := run.story_log.size()
+	await _click("blackjack_deal")
+	if run.grand_casino_chips != before.chips - 30 or run.bankroll != before.cash:
+		_fail(GAME, "first Gold-stage Deal did not debit exactly 30 chips: " + _message())
+		return
+	if not await _finish(GAME, {}):
+		return
+	var settled := _account()
+	_accounted(GAME, before, first_event, settled)
+	gold = run.demo_objective_status()
+	if int(gold.get("players_card_segment_games", -1)) != 1:
+		_fail(GAME, "first Gold-stage hand did not advance qualification exactly once")
+		return
+	app._prepare_foundation_run_save()
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict().duplicate(true))
+	if _account(restored) != settled or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
+		_fail(GAME, "restoring the settled Gold-stage hand changed money or qualification")
 
 
 func _check_home_ticket_gold() -> void:

@@ -139,6 +139,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var dispersed := street and bool(table.get("street_dispersed", false))
 	var warning_reason := _street_disperse_reason(run_state, environment, 0) if street and not dispersed else ""
 	var warning := not warning_reason.is_empty()
+	var practice := is_table_practice(environment)
+	var currency := "chips" if practice else GameModule.presentation_currency_for_game(run_state, get_id(), environment)
 	var rules := _dict(table.get("rules", {}))
 	var pending := _pending_bets(ui_state.get("craps_pending_bets", {}))
 	var selected_chip := int(ui_state.get("selected_chip", _first_chip(table)))
@@ -222,7 +224,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"native_selected_surface_actions": _selected_surface_actions(setting_challenge, switching_challenge),
 		"surface_state_labels": [
 			{"label": "Point", "value": "OFF" if int(table.get("point", 0)) == 0 else PlayerTextScript.whole_number(table.get("point", 0))},
-			{"label": "New wagers", "value": "%d cash" % total_wager if street else "%d chips" % total_wager},
+			{"label": "New wagers", "value": "%d %s" % [total_wager, currency]},
 			{"label": "Circle", "value": "SCATTERED" if dispersed else "LIVE"} if street else {"label": "Energy", "value": PlayerTextScript.whole_number(table.get("table_energy", 0))},
 		],
 		# Keep the shipped surface phase stable for existing legal-boundary and
@@ -254,7 +256,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"craps_total_wager": total_wager,
 		"available_cash": available_cash,
 		"available_chips": available_chips,
-		"available_funds": available_cash if street else available_chips,
+		"available_funds": _wager_capacity(run_state, environment),
+		"currency": currency,
 		"at_risk_working_stake": _working_wager_total(table.get("working_bets", {})),
 		"last_returned_stake": int(accounting.get("returned_stake", 0)),
 		"last_payout": int(accounting.get("payout", 0)),
@@ -293,7 +296,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"craps_setting_item_modifiers": skill_item_modifier_badges(run_state, _string_array(_dict(_config().get("setting", {})).get("item_effect_keys", []))),
 		"craps_switching_item_modifiers": skill_item_modifier_badges(run_state, _string_array(_dict(_config().get("switching", {})).get("item_effect_keys", []))),
 		"result_message": str(last_result.get("message", "")),
-		"table_notice": _table_notice(table, pending, street),
+		"table_notice": _table_notice(table, pending, street, currency),
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "craps_table",
 			"selection_seed": run_state.seed_value if run_state != null else 1,
@@ -309,26 +312,27 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			"state_sync": {"method": "craps_table_state", "roll_animation_channel": ROLL_CHANNEL},
 		}),
 	})
-	if not street and is_table_practice(environment):
-		spec["craps_table_practice"] = Practice.view(table, spec, ui_state, run_state.suspicion_level() if run_state != null else 0)
-		var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
-		spec["craps_last_shooter"] = prior_shooter
-		spec["craps_roll_receipt"] = _dict(table.get("practice_roll_receipt", {})).duplicate(true)
-		spec["craps_payout_open"] = not roll_active and _practice_payout_pending(table, ui_state)
-		spec["craps_patron_count"] = table.patrons.size()
-		spec["craps_max_patrons"] = PRACTICE_MAX_PATRONS
-		spec["craps_can_change_patrons"] = not roll_active and not table_talk_active and int(table.point) == 0 and int(ui_state.get(AUTO_THROW_ROLL, 0)) == 0
-		spec["can_pass_dice"] = bool(spec.can_pass_dice) and not table.patrons.is_empty()
-		spec["craps_prior_receipt"] = _dict(table.get("practice_prior_receipt", {})).duplicate(true)
-		var style := PracticeMotion.habit(prior_shooter)
-		var seconds := float(duration) / 1000.0
-		spec["craps_contact_times"] = [float(style[1]) * seconds, float(style[2]) * seconds, float(style[3]) * seconds, PracticeMotion.LAND * seconds]
-		spec["room_focus_size"] = Practice.BOARD
-		spec["craps_practice_auto_enabled"] = int(ui_state.get(AUTO_THROW_ROLL, 0)) > 0
-		spec["surface_pointer_coalesce_moves"] = true
-		spec["craps_chip_drag"] = ui_state.get("craps_chip_drag", Vector2.INF)
-		spec["craps_chip_drag_index"] = int(ui_state.get("craps_chip_drag_index", -1))
-		spec["craps_dice_drag"] = ui_state.get("craps_throw_position", Vector2.INF)
+	spec["craps_table_practice"] = Practice.view(table, spec, ui_state, run_state.suspicion_level() if run_state != null else 0, practice)
+	spec["craps_use_tabletop"] = practice or (not warning and not dispersed and not bool(ui_state.get("craps_all_controls", false)))
+	var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
+	spec["craps_last_shooter"] = prior_shooter
+	spec["craps_roll_receipt"] = _dict(table.get("practice_roll_receipt" if practice else "craps_roll_receipt", {})).duplicate(true)
+	spec["craps_prior_receipt"] = _dict(table.get("practice_prior_receipt" if practice else "craps_prior_receipt", {})).duplicate(true)
+	spec["craps_payout_open"] = practice and not roll_active and _practice_payout_pending(table, ui_state)
+	spec["craps_patron_count"] = table.patrons.size()
+	spec["craps_max_patrons"] = PRACTICE_MAX_PATRONS
+	spec["craps_can_change_patrons"] = practice and not roll_active and not table_talk_active and int(table.point) == 0 and int(ui_state.get(AUTO_THROW_ROLL, 0)) == 0
+	spec["can_pass_dice"] = bool(spec.can_pass_dice) and (not practice or not table.patrons.is_empty())
+	var style := PracticeMotion.habit(prior_shooter)
+	var seconds := float(duration) / 1000.0
+	spec["craps_contact_times"] = [float(style[1]) * seconds, float(style[2]) * seconds, float(style[3]) * seconds, PracticeMotion.LAND * seconds]
+	spec["room_focus_size"] = Practice.BOARD
+	spec["craps_practice_auto_enabled"] = practice and int(ui_state.get(AUTO_THROW_ROLL, 0)) > 0
+	spec["surface_pointer_coalesce_moves"] = bool(spec.craps_use_tabletop)
+	spec["craps_chip_drag"] = ui_state.get("craps_chip_drag", Vector2.INF)
+	spec["craps_chip_drag_index"] = int(ui_state.get("craps_chip_drag_index", -1))
+	spec["craps_dice_drag"] = ui_state.get("craps_throw_position", Vector2.INF)
+	if practice:
 		spec.surface_audio.profile_id = "craps_felt"
 		spec.surface_audio.state_sync.method = "craps_felt_state"
 		spec.surface_audio.state_sync.audible_with_reduce_motion = true
@@ -378,25 +382,27 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 
 
 func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) -> bool:
-	if str(state.get("craps_variant", "")) == "street_craps":
-		return _draw_street_surface(surface, state)
-	surface.surface_begin_design_space(Practice.BOARD)
-	if state.has("craps_table_practice"):
+	if bool(state.get("craps_use_tabletop", false)):
+		surface.surface_begin_design_space(Practice.BOARD)
 		Practice.draw(surface, state)
 		surface.surface_end_design_space()
 		return true
+	if str(state.get("craps_variant", "")) == "street_craps":
+		return _draw_street_surface(surface, state)
+	surface.surface_begin_design_space(Practice.BOARD)
 	var room_note := "POINT %s" % ("OFF" if int(state.get("point", 0)) == 0 else PlayerTextScript.whole_number(state.get("point", 0)))
 	TableGameVisualsScript.draw_room(surface, state, str(state.get("table_name", "CRAPS")), "FULL TABLE CRAPS", room_note)
 	TableGameVisualsScript.draw_table(surface)
 	_draw_idle_rail_motion(surface)
 	_draw_casino_ritual_cast(surface, state)
-	_draw_bet_page_tabs(surface, state)
-	_draw_targets(surface, state)
+	_draw_bet_page_tabs(surface, state, true)
+	_draw_targets(surface, state, true)
 	_draw_point_puck(surface, state)
 	_draw_dice(surface, state)
 	_draw_history(surface, state)
 	_draw_working_bets(surface, state)
 	_draw_controls(surface, state)
+	Practice.draw_live_view_button(surface, state, Rect2(770, 425, 108, 36), "Tabletop")
 	surface.surface_end_design_space()
 	return true
 
@@ -438,11 +444,11 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 		_set_practice_patrons(environment, table, clampi(index, 0, PRACTICE_MAX_PATRONS))
 		session["craps_practice_actor"] = ""
 		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
-	if practice and surface_action == "craps_practice_receipt":
+	if (practice or not roll_active) and surface_action == "craps_practice_receipt":
 		session["craps_practice_receipt_open"] = not bool(session.get("craps_practice_receipt_open", false))
 		session["craps_practice_receipt_page"] = 0
 		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
-	if practice and surface_action == "craps_practice_receipt_page":
+	if (practice or not roll_active) and surface_action == "craps_practice_receipt_page":
 		session["craps_practice_receipt_page"] = maxi(0, index)
 		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
 	if practice and surface_action == AUTO_THROW_ACTION:
@@ -469,6 +475,14 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _throw_resolve_command(session, pending)
 		return _message_command(session, "No new cash crosses the ring after the lookout's warning.")
 	match surface_action:
+		"craps_tabletop_controls":
+			if roll_active or practice:
+				return {"handled": false}
+			session["craps_all_controls"] = not bool(session.get("craps_all_controls", false))
+			session["craps_practice_receipt_open"] = false
+			return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
+		"craps_practice_talk", "craps_practice_close", "craps_practice_bets", "craps_practice_numbers":
+			return {"handled": false} if roll_active else _practice_action(surface_action, index, session, run_state, table, pending)
 		"craps_bet_page":
 			var pages := ["line", "numbers", "props", "odds"]
 			session["craps_bet_page"] = pages[clampi(index, 0, pages.size() - 1)]
@@ -538,7 +552,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if not bool(validation.get("ok", false)):
 				return _message_command(session, str(validation.get("message", "The wager is not available.")))
 			if CrapsRulesScript.pending_wager_total(pending) + chip > _wager_capacity(run_state, environment):
-				return _message_command(session, "Those chips exceed the funds available for this table.")
+				return _message_command(session, "That wager exceeds the funds available for this table.")
 			_push_pending_history(session, pending)
 			pending[bet_id] = int(pending.get(bet_id, 0)) + chip
 			session["craps_pending_bets"] = pending
@@ -659,8 +673,8 @@ func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
 
 
 func surface_pointer_command(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if is_table_practice(environment) and surface_action.begins_with("craps_practice_"):
-		return _practice_pointer(surface_action, index, phase, board_position, ui_state, run_state, environment)
+	if surface_action in ["craps_practice_chip", "craps_practice_toss"]:
+		return _tabletop_pointer(surface_action, index, phase, board_position, ui_state, run_state, environment)
 	if surface_action != THROW_ACTION:
 		return {"handled": false}
 	var session := ui_state.duplicate(true)
@@ -696,7 +710,7 @@ func surface_pointer_command(surface_action: String, index: int, phase: String, 
 	return _throw_resolve_command(session, pending, true)
 
 
-func _practice_pointer(action: String, index: int, phase: String, position: Vector2, ui_state: Dictionary, run: RunState, environment: Dictionary) -> Dictionary:
+func _tabletop_pointer(action: String, index: int, phase: String, position: Vector2, ui_state: Dictionary, run: RunState, environment: Dictionary) -> Dictionary:
 	var session := ui_state.duplicate(false)
 	var patch: Dictionary = {}
 	if phase == "begin" and int(session.get(AUTO_THROW_ROLL, 0)) > 0:
@@ -714,7 +728,8 @@ func _practice_pointer(action: String, index: int, phase: String, position: Vect
 			if phase == "end":
 				var selection := surface_action_command("craps_chip", index, false, session, run, environment)
 				var table := _table_state_preview(run, environment)
-				var targets := CrapsSurfaceViewModelScript.bet_targets(table, _dict(table.get("rules", {})))
+				var rules := _dict(table.get("rules", {}))
+				var targets := _street_bet_targets(table, rules) if _is_street_table(table, environment) else CrapsSurfaceViewModelScript.bet_targets(table, rules)
 				var mode := clampi(int(session.get("craps_practice_number_mode", 0)), 0, PracticeLayout.NUMBER_MODES.size() - 1)
 				var target := PracticeLayout.bet_at(position, targets, mode)
 				if target >= 0:
@@ -873,13 +888,14 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		return _empty_result(action_id, total_wager, environment, "The wager exceeds the funds available at this table.")
 	if not _can_roll(table, pending):
 		return _empty_result(action_id, total_wager, environment, "The shooter must back Pass or Don't Pass before the come-out roll, or pass the dice.")
-	var practice_receipt := {}
-	if is_table_practice(environment):
-		practice_receipt = _dict(table.get("practice_roll_receipt", {}))
-		if practice_receipt.is_empty():
-			practice_receipt = PracticeGuide.legacy_receipt(
-				_dict(table.get("last_roll", {})), _dict(table.get("last_result", {})),
-				CrapsSurfaceViewModelScript.working_rows(table))
+	var practice := is_table_practice(environment)
+	var currency := "chips" if practice else GameModule.presentation_currency_for_game(run_state, get_id(), environment)
+	var receipt_key := "practice_roll_receipt" if practice else "craps_roll_receipt"
+	var prior_receipt := _dict(table.get(receipt_key, {}))
+	if prior_receipt.is_empty():
+		prior_receipt = PracticeGuide.legacy_receipt(
+			_dict(table.get("last_roll", {})), _dict(table.get("last_result", {})),
+			CrapsSurfaceViewModelScript.working_rows(table), currency)
 	var working := _dict(table.get("working_bets", {})).duplicate(true)
 	working["working_on_come_out"] = bool(ui_state.get("craps_working_on_come_out", working.get("working_on_come_out", false)))
 	table["working_bets"] = working
@@ -917,7 +933,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		_mark_street_dispersed(table, post_disperse_reason)
 	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	var dice := _int_array(roll.get("dice", []))
-	var message := _roll_message(roll, settlement, bankroll_delta, table)
+	var message := _roll_message(roll, settlement, bankroll_delta, table, currency)
 	var training := _street_training_delta(run_state, settlement) if street else {}
 	if not training.is_empty() and not str(training.get("message", "")).is_empty():
 		message = "%s %s" % [message, str(training.get("message", ""))]
@@ -940,11 +956,10 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"resolved_at_msec": now_msec,
 		"throw_trajectory": _throw_trajectory(ui_state.get("craps_throw_vector", Vector2(0, -140))),
 	}
-	if is_table_practice(environment):
-		last_roll["shooter"] = shooter_before.duplicate()
-		last_roll["shot_action"] = action_id
-		last_roll["switch_outcome"] = str(cheat.get("skill_outcome", ""))
-		last_roll["release_point"] = _array(ui_state.get("craps_release_point", [])).duplicate()
+	last_roll["shooter"] = shooter_before.duplicate()
+	last_roll["shot_action"] = action_id
+	last_roll["switch_outcome"] = str(cheat.get("skill_outcome", ""))
+	last_roll["release_point"] = _array(ui_state.get("craps_release_point", [])).duplicate()
 	table["last_roll"] = last_roll
 	var history := _dictionary_array(table.get("roll_history", []))
 	history.append(last_roll.duplicate(true))
@@ -962,11 +977,10 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"cheat_heat": suspicion_delta,
 		"cheat_bias_applied": bool(roll.get("setting_bias_applied", false)),
 	}
-	if is_table_practice(environment):
-		table["practice_prior_receipt"] = practice_receipt
-		table["practice_roll_receipt"] = PracticeGuide.receipt(
-			last_roll, table.last_result, CrapsSurfaceViewModelScript.working_rows(table),
-			total_wager, luck_payout_bonus, int(cheat.get("bankroll_delta", 0)))
+	table["practice_prior_receipt" if practice else "craps_prior_receipt"] = prior_receipt
+	table[receipt_key] = PracticeGuide.receipt(
+		last_roll, table.last_result, CrapsSurfaceViewModelScript.working_rows(table),
+		total_wager, luck_payout_bonus, int(cheat.get("bankroll_delta", 0)), currency)
 	_update_environment_table(environment, table)
 
 	var action_kind := "legal" if action_id == "roll_craps" else "cheat"
@@ -1489,12 +1503,12 @@ func _wager_capacity(run_state: RunState, environment: Dictionary) -> int:
 	return run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
 
 
-func _table_notice(table: Dictionary, pending: Dictionary, street: bool = false) -> String:
+func _table_notice(table: Dictionary, pending: Dictionary, street: bool, currency: String) -> String:
 	var point := int(table.get("point", 0))
 	if street and bool(table.get("street_dispersed", false)):
 		return "The chalk ring is empty. Every unresolved stake was returned."
 	if CrapsRulesScript.pending_wager_total(pending) > 0:
-		return "%d cash ready. %s has the dice." % [CrapsRulesScript.pending_wager_total(pending), str(_current_shooter(table).get("name", "The shooter"))] if street else "%d chips ready. %s has the dice." % [CrapsRulesScript.pending_wager_total(pending), str(_current_shooter(table).get("name", "The shooter"))]
+		return "%d %s ready. %s has the dice." % [CrapsRulesScript.pending_wager_total(pending), currency, str(_current_shooter(table).get("name", "The shooter"))]
 	if point == 0:
 		return "%s has the come-out. Bet or watch the roll." % str(_current_shooter(table).get("name", "The shooter"))
 	if street:
@@ -1502,7 +1516,7 @@ func _table_notice(table: Dictionary, pending: Dictionary, street: bool = false)
 	return "Point %d. %s keeps the dice; all number and proposition bets are open." % [point, str(_current_shooter(table).get("name", "The shooter"))]
 
 
-func _roll_message(roll: Dictionary, settlement: Dictionary, bankroll_delta: int, table: Dictionary) -> String:
+func _roll_message(roll: Dictionary, settlement: Dictionary, bankroll_delta: int, table: Dictionary, currency: String) -> String:
 	var total := int(roll.get("total", 0))
 	var roll_shooter := _dict(table.get("last_shooter", _current_shooter(table)))
 	var prefix := "%d. %s calls it for %s." % [total, str(table.get("dealer_name", "The stickperson")), str(roll_shooter.get("name", "the shooter"))]
@@ -1512,7 +1526,6 @@ func _roll_message(roll: Dictionary, settlement: Dictionary, bankroll_delta: int
 		prefix = "Seven out. The house clears the layout."
 	elif int(settlement.get("point_before", 0)) == 0 and int(settlement.get("point_after", 0)) != 0:
 		prefix = "%d is the point. The puck turns ON." % total
-	var currency := "cash" if str(table.get("variant_id", "")) == "street_craps" else "chips"
 	return "%s Net %s%d %s." % [prefix, "+" if bankroll_delta >= 0 else "", bankroll_delta, currency]
 
 
@@ -2345,12 +2358,14 @@ func _draw_street_surface(surface, state: Dictionary) -> bool:
 		surface.surface_label_centered("THE CIRCLE SCATTERED", Rect2(170, 176, 436, 34), 18, Color("#e5b07b"))
 		surface.surface_label_centered("UNRESOLVED CASH RETURNED", Rect2(170, 214, 436, 24), 11, Color("#c5b8a5"))
 	else:
-		_draw_bet_page_tabs(surface, state)
-		_draw_targets(surface, state)
+		_draw_bet_page_tabs(surface, state, true)
+		_draw_targets(surface, state, true)
 		_draw_street_point(surface, state)
 		_draw_street_dice(surface, state)
 	_draw_street_side_panel(surface, state)
 	_draw_street_controls(surface, state)
+	if not bool(state.get("street_warning", false)) and not bool(state.get("street_dispersed", false)):
+		Practice.draw_live_view_button(surface, state, Rect2(758, 425, 112, 36), "Tabletop")
 	surface.surface_end_design_space()
 	return true
 
@@ -2395,8 +2410,8 @@ func _draw_street_side_panel(surface, state: Dictionary) -> void:
 	surface.surface_label_centered("WORKING %d/%d" % [page + 1, page_count], Rect2(684, 104, 152, 18), 9, Color("#d8c8a9"))
 	surface.surface_label_centered(">", Rect2(836, 104, 24, 18), 11, Color("#f0d3a1"))
 	if page_count > 1 and not bool(state.get("interaction_locked", false)):
-		surface.surface_add_exact_hit(Rect2(658, 102, 28, 22), "craps_working_page", 0)
-		surface.surface_add_exact_hit(Rect2(834, 102, 28, 22), "craps_working_page", 1)
+		surface.surface_add_focusable_hit(Rect2(658, 102, 28, 22), "craps_working_page", 0)
+		surface.surface_add_focusable_hit(Rect2(834, 102, 28, 22), "craps_working_page", 1)
 	var selected := str(state.get("selected_working_id", ""))
 	for local_index in range(5):
 		var index := page * 5 + local_index
@@ -2409,7 +2424,7 @@ func _draw_street_side_panel(surface, state: Dictionary) -> void:
 			surface.draw_rect(row_rect, Color(0.35, 0.29, 0.20, 0.84))
 		surface.surface_label_centered("%s  $%d" % [str(row.get("label", "")).to_upper().left(20), int(row.get("stake", 0))], row_rect, 8, Color("#fff0d0") if active else Color("#c5b8a5"))
 		if not bool(state.get("interaction_locked", false)):
-			surface.surface_add_exact_hit(row_rect, "craps_working_select", index)
+			surface.surface_add_focusable_hit(row_rect, "craps_working_select", index)
 	if working_rows.is_empty():
 		surface.surface_label_centered("NO WORKING WAGERS", Rect2(666, 142, 188, 18), 9, Color("#8d877d"))
 	surface.surface_label_centered("LAST THROWS", Rect2(658, 214, 204, 18), 10, Color("#f0d3a1"))
@@ -2430,6 +2445,7 @@ func _draw_street_controls(surface, state: Dictionary) -> void:
 	var actions := [
 		{"id": "craps_working_toggle", "label": "WORKING" if bool(state.get("working_on_come_out", false)) else "WORK OFF", "rect": Rect2(322, 386, 82, 28), "enabled": not bool(state.get("interaction_locked", false))},
 		{"id": "craps_take_down", "label": "TAKE DOWN", "rect": Rect2(410, 386, 100, 28), "enabled": bool(state.get("can_take_down", false))},
+		{"id": "craps_setting", "label": "SET DICE", "rect": Rect2(518, 386, 106, 28), "enabled": bool(state.get("craps_setting_available", false)) and not bool(state.get("interaction_locked", false)) and not bool(state.get("street_warning", false))},
 		{"id": "craps_remove", "label": "REMOVE", "rect": Rect2(42, 428, 82, 32), "enabled": bool(state.get("can_remove", false))},
 		{"id": "craps_undo", "label": "UNDO", "rect": Rect2(130, 428, 72, 32), "enabled": bool(state.get("can_undo", false))},
 		{"id": "craps_clear", "label": "CLEAR", "rect": Rect2(208, 428, 72, 32), "enabled": bool(state.get("can_clear", false))},
@@ -2446,7 +2462,7 @@ func _draw_street_controls(surface, state: Dictionary) -> void:
 		surface.draw_rect(rect, Color("#f0d3a1") if enabled else Color("#67645f"), false, 1.0)
 		surface.surface_label_centered(str(action.get("label", "")), rect, 10, Color("#fff0d0") if enabled else Color("#88847d"))
 		if enabled:
-			surface.surface_add_exact_hit(rect, str(action.get("id", "")))
+			surface.surface_add_focusable_hit(rect, str(action.get("id", "")), -1)
 
 
 func _draw_targets(surface, state: Dictionary, focusable := false) -> void:
@@ -2478,7 +2494,7 @@ func _draw_bet_page_tabs(surface, state: Dictionary, focusable := false) -> void
 	var selected := str(state.get("bet_page", "line"))
 	for index in range(pages.size()):
 		var page := str(pages[index])
-		var rect := Rect2(86 + index * 132, 106 if focusable else 96, 124, 28)
+		var rect := Rect2(86 + index * 132, 96, 124, 28)
 		var active := page == selected
 		surface.draw_rect(rect, Color("#9a6d2a") if active else Color("#172e29"))
 		surface.draw_rect(rect, Color("#fff0bd") if active else Color("#6f9588"), false, 1.0)
@@ -2641,8 +2657,8 @@ func _draw_working_bets(surface, state: Dictionary) -> void:
 	if page_count > 1 and not bool(state.get("interaction_locked", false)):
 		surface.surface_label_centered("<", Rect2(778, 276, 14, 16), 10, Color("#66c8de"))
 		surface.surface_label_centered(">", Rect2(868, 276, 14, 16), 10, Color("#66c8de"))
-		surface.surface_add_exact_hit(Rect2(776, 274, 18, 20), "craps_working_page", 0)
-		surface.surface_add_exact_hit(Rect2(866, 274, 18, 20), "craps_working_page", 1)
+		surface.surface_add_focusable_hit(Rect2(776, 274, 18, 20), "craps_working_page", 0)
+		surface.surface_add_focusable_hit(Rect2(866, 274, 18, 20), "craps_working_page", 1)
 	var start := page * 5
 	var selected := str(state.get("selected_working_id", ""))
 	for local_index in range(5):
@@ -2656,7 +2672,7 @@ func _draw_working_bets(surface, state: Dictionary) -> void:
 			surface.draw_rect(row_rect, Color(0.22, 0.45, 0.40, 0.72))
 		surface.surface_label_centered("%s  %d" % [str(row.get("label", "")).left(12), int(row.get("stake", 0))], row_rect, 7, Color("#fff0bd") if active else Color("#d1dfd7"))
 		if not bool(state.get("interaction_locked", false)):
-			surface.surface_add_exact_hit(row_rect, "craps_working_select", index)
+			surface.surface_add_focusable_hit(row_rect, "craps_working_select", index)
 
 
 func _draw_controls(surface, state: Dictionary) -> void:
@@ -2686,7 +2702,7 @@ func _draw_controls(surface, state: Dictionary) -> void:
 		surface.draw_rect(rect, Color("#f5e6a8") if enabled else Color("#587269"), false, 1)
 		surface.surface_label_centered(str(action.get("label", "")), rect, 10, Color("#fff5d2") if enabled else Color("#80978f"))
 		if enabled:
-			surface.surface_add_exact_hit(rect, str(action.get("id", "")))
+			surface.surface_add_focusable_hit(rect, str(action.get("id", "")), -1)
 
 
 func _draw_denomination_controls(surface, state: Dictionary, start_x: float, y: float, street: bool) -> void:
@@ -2703,7 +2719,7 @@ func _draw_denomination_controls(surface, state: Dictionary, start_x: float, y: 
 		surface.draw_rect(rect, Color("#fff0d0") if active and enabled else Color("#64776f"), false, 1.0)
 		surface.surface_label_centered(("$" if street else "") + PlayerTextScript.whole_number(amount), rect, 10, Color("#fff5d2") if enabled else Color("#80978f"))
 		if enabled:
-			surface.surface_add_exact_hit(rect, "craps_chip", index)
+			surface.surface_add_focusable_hit(rect, "craps_chip", index)
 
 
 func _empty_result(action_id: String, stake: int, environment: Dictionary, text: String) -> Dictionary:

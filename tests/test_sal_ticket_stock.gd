@@ -116,7 +116,11 @@ func _run() -> void:
 			cabinet.surface_action.emit("surface_back", -1, false)
 			check(not cabinet.visible, "Cabinet did not return to Sal's room")
 	check_run_cabinet(app)
-	app.free()
+	app.pending_autosave = false
+	app.save_service.wait_for_async_save()
+	app.queue_free()
+	await process_frame
+	await process_frame
 	quit(1 if failures else 0)
 
 func check_run_cabinet(app) -> void:

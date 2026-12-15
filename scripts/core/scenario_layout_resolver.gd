@@ -131,7 +131,7 @@ static func _prepare_extension_visual(environment: Dictionary, semantic_state: D
 		"visual_type": "scenario_actor" if actor else "scenario_object",
 		"source_id": str(semantic.get("actor_id", stable_id)),
 		"label": label,
-		"short_description": _scenario_description(semantic),
+		"short_description": scenario_description(semantic),
 		"icon_key": _scenario_icon_key(semantic),
 		"presence": "scenario",
 		"interactive": true,
@@ -156,10 +156,16 @@ static func _prepare_extension_visual(environment: Dictionary, semantic_state: D
 	}
 
 
-static func _scenario_description(semantic: Dictionary) -> String:
-	var description := str(semantic.get("description", "")).strip_edges()
+static func scenario_description(semantic: Dictionary, base_description: String = "") -> String:
+	var description := str(semantic.get("description", base_description)).strip_edges()
 	var variants := _dict(semantic.get("description_variants", {}))
-	for key in [str(semantic.get("state", "")), str(semantic.get("appearance", "")), str(semantic.get("pose", "")), str(semantic.get("behavior", "")), str(semantic.get("anchor_id", "")), str(semantic.get("zone_id", ""))]:
+	var anchor_id := str(semantic.get("anchor_id", ""))
+	var zone_id := str(semantic.get("zone_id", ""))
+	# The ceremony rope reuses its authored anchor when it moves to the bar.
+	# Its anchor variant describes the moved position, so scope it to that zone.
+	if str(semantic.get("stable_object_id", "")) == "delta_queen_wedding_charter_ceremony_rope" and zone_id != "right":
+		anchor_id = ""
+	for key in [str(semantic.get("state", "")), str(semantic.get("appearance", "")), str(semantic.get("pose", "")), str(semantic.get("behavior", "")), anchor_id, zone_id]:
 		var variant := str(variants.get(key, "")).strip_edges()
 		if not variant.is_empty():
 			return variant
@@ -226,7 +232,7 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 				"visual_type": "scenario_actor" if actor else "scenario_object",
 				"source_id": str(semantic.get("actor_id", semantic.get("stable_object_id", ""))),
 				"label": str(semantic.get("label", "")),
-				"short_description": _scenario_description(semantic),
+				"short_description": scenario_description(semantic),
 				"icon_key": _scenario_icon_key(semantic),
 				"presence": "scenario",
 				"interactive": bool(sealed.get("presentation_interactive", true)),
