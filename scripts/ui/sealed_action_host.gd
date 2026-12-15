@@ -442,8 +442,8 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 					"message_params": cancel_message_params,
 				})
 			return _sealed_action_host_rejection("pending_delivery", "Retry or cancel the pending Blackjack action before changing the table.", str(pending.get("request_key", "")))
-	var session: Dictionary = (ledger.get("session", {}) as Dictionary).duplicate(true)
-	var recovery_session := session.duplicate(true)
+	var recovery_session: Dictionary = ledger.get("session", {})
+	var session := recovery_session.duplicate(true)
 	if surface_time_msec >= 0:
 		session = _foundation._apply_game_surface_time_fields(session, surface_time_msec)
 	if _foundation.current_game.has_method("_has_dealt_hand") and not _foundation.current_game.call("_has_dealt_hand", session):
@@ -957,7 +957,9 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 				and _foundation.current_game.has_method(runtime_checkpoint_method) \
 				and _foundation.current_game.has_method(runtime_restore_method)
 		runtime_checkpoint = _foundation.current_game.call(runtime_checkpoint_method, candidate) if has_runtime_checkpoint else {}
-		var shallow_machine_detach := bool(provider_contract.get("trusted_candidate_shallow_machine_detach", false))
+		var shallow_machine_detach := bool(provider_contract.get("trusted_candidate_shallow_machine_detach", false)) \
+				or (commits_in_place and uses_compact_authority_evidence \
+				and bool(provider_contract.get("trusted_candidate_in_place_shallow_machine_detach", false)))
 		var first_source: RunState = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if commits_in_place else candidate
 		# Only detached candidates can be mutated in place.
 		var direct_full_candidate = uses_compact_authority_evidence or first_proposal_owns_transaction
