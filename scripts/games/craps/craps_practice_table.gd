@@ -368,7 +368,8 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 	else:
 		var cash: bool = state.currency == "cash"
 		var balance := int(state.available_cash) if cash else int(state.available_chips)
-		surface.surface_label_centered_plain("%d %s available" % [balance, state.currency], attention, 11, TURQUOISE)
+		var label := "Dice in motion" if state.phase == "rolling" else "%d %s available" % [balance, state.currency]
+		surface.surface_label_centered_plain(label, attention, 11, TURQUOISE)
 	var gear := str(state.craps_table_practice.gear)
 	if not receipt.is_empty() and (not gear.is_empty() or state.craps_table_practice.quick):
 		surface.surface_label_centered_plain(_roll_strip(receipt), Rect2(214, 370, 446, 13), 11, INK)
@@ -747,7 +748,9 @@ static func draw_controls(surface, state: Dictionary) -> void:
 		_button(surface, Rect2(126, 435, 86, 29), "craps_rebet", "Re-bet", state.can_rebet)
 		_button(surface, Rect2(220, 435, 112, 29), "craps_working_toggle", "Working on" if state.working_on_come_out else "Working off", unlocked)
 	else:
-		var gesture := "Drag a chip to Pass Line, or tap the felt." if state.craps_pending_bets.is_empty() else "%d %s staged for the next throw." % [int(state.total_wager_cost), state.currency]
+		var gesture := "%d %s staged for the next throw." % [int(state.total_wager_cost), state.currency]
+		if state.craps_pending_bets.is_empty():
+			gesture = "Drag a stake to Pass Line, or tap the felt." if state.currency == "cash" else "Drag a chip to Pass Line, or tap the felt."
 		surface.surface_label_plain(gesture, Vector2(23, 452), 12, MUTED)
 	surface.surface_set_button_focus_default("craps_practice_payout_continue" if state.craps_payout_open else "craps_bet")
 	var throw_rect := Rect2(685, 423, 200, 40)
@@ -769,7 +772,7 @@ static func draw_controls(surface, state: Dictionary) -> void:
 
 
 static func draw_live_view_button(surface, state: Dictionary, rect: Rect2, label: String) -> void:
-	_button(surface, rect, "craps_tabletop_controls", label, not bool(state.interaction_locked))
+	_button(surface, rect, "craps_tabletop_controls", label, not bool(state.get("interaction_locked", false)))
 
 
 static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary) -> void:

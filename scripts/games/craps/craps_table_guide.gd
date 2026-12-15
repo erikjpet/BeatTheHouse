@@ -17,8 +17,8 @@ static func pass_line(state: Dictionary, point: int) -> Dictionary:
 			"7 or 11 wins. 2, 3 or 12 loses.", "Any other total becomes the", "point you need to roll again.",
 		], "%d %s ready on Pass Line" % [pending, currency])
 	return _lesson("FIRST HAND", "Start on Pass Line", [
-		"Choose a chip from the rack.", "Place it on the Pass Line, then", "throw the dice to start a hand.",
-	], "Choose a chip and bet")
+		"Choose a cash amount." if currency == "cash" else "Choose a chip from the rack.", "Place it on the Pass Line, then", "throw the dice to start a hand.",
+	], "Choose a stake and bet" if currency == "cash" else "Choose a chip and bet")
 
 
 static func result(state: Dictionary) -> Dictionary:
