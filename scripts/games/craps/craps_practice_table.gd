@@ -53,17 +53,18 @@ static func watched(table: Dictionary, ui: Dictionary) -> bool:
 	return int(table.get("roll_count", 0)) % 2 == 0 and not bool(ui.get("craps_practice_waited", false))
 
 
-static func view(table: Dictionary, state: Dictionary, ui: Dictionary, heat: int) -> Dictionary:
+static func view(table: Dictionary, state: Dictionary, ui: Dictionary, heat: int, practice := true) -> Dictionary:
 	return {
 		"actors": actors(table, state.shooter),
+		"practice": practice,
 		"actor": str(ui.get("craps_practice_actor", "")),
 		"quick": bool(ui.get("craps_practice_quick", false)),
 		"receipt_open": bool(ui.get("craps_practice_receipt_open", false)),
 		"receipt_page": int(ui.get("craps_practice_receipt_page", 0)),
 		"payout_page": int(ui.get("craps_practice_payout_page", 0)),
 		"mode": clampi(int(ui.get("craps_practice_number_mode", 0)), 0, Layout.NUMBER_MODES.size() - 1),
-		"gear": str(ui.get("craps_practice_gear", "")),
-		"watched": watched(table, ui),
+		"gear": str(ui.get("craps_practice_gear", "")) if practice else "",
+		"watched": practice and watched(table, ui),
 		"heat": heat,
 		"can_prepare": bool(state.can_roll) and bool(state.player_is_shooter) and bool(state.craps_switching_available),
 	}
@@ -86,9 +87,10 @@ static func draw(surface, state: Dictionary) -> void:
 	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence), released_from)
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#111918"))
 	_draw_room(surface, state, progress, shooter)
-	_draw_patron_control(surface, state)
+	if practice.practice:
+		_draw_patron_control(surface, state)
 	_draw_cast(surface, state, shooter)
-	surface.draw_texture_rect(TABLE, TABLE_RECT, false)
+	surface.draw_texture_rect(TABLE, TABLE_RECT, false, Color("#e7c18a") if state.get("craps_variant", "") == "street_craps" else Color.WHITE)
 	_draw_seat_rail(surface, state, shooter)
 	_draw_felt(surface, state, point, progress, receipt)
 	_draw_player(surface, shooter, progress)
@@ -160,15 +162,18 @@ static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
 static func _draw_room(surface, state: Dictionary, progress: float, shooter: Dictionary) -> void:
 	surface.draw_rect(Rect2(0, 0, 900, 53), Color("#1a2421"))
 	surface.draw_line(Vector2(24, 53), Vector2(876, 53), Color("#675c42"))
-	surface.surface_label_plain("Craps", Vector2(25, 37), 30, INK)
-	surface.surface_label_plain("Practice", Vector2(119, 33), 15, MUTED)
+	if bool(state.craps_table_practice.practice):
+		surface.surface_label_plain("Craps", Vector2(25, 37), 30, INK)
+		surface.surface_label_plain("Practice", Vector2(119, 33), 15, MUTED)
+	else:
+		surface.surface_label_plain("Street Craps" if state.get("craps_variant", "") == "street_craps" else str(state.table_name), Vector2(25, 35), 22, INK)
 	var point := int(state.point) if progress >= LAND else int(state.last_roll.get("point_before", state.point))
 	var live := int(state.at_risk_working_stake)
 	if progress < LAND:
 		live += int(state.last_returned_stake)
 	surface.surface_label_plain("Shooter  " + str(shooter.get("name", state.shooter_name)), Vector2(265, 32), 15, INK)
 	surface.surface_label_plain("Point  %s" % (str(point) if point > 0 else "Off"), Vector2(452, 32), 15, TURQUOISE)
-	surface.surface_label_plain("Live  %d chips" % live, Vector2(575, 32), 15, GOLD)
+	surface.surface_label_plain("Live  %d %s" % [live, state.currency], Vector2(575, 32), 15, GOLD)
 
 
 static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
@@ -352,13 +357,18 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 	for index in Layout.NUMBER_MODES.size():
 		var rect := Rect2(211 + index * 67, 343, 62, 25)
 		_button(surface, rect, "craps_practice_numbers", Layout.NUMBER_MODES[index], not state.interaction_locked, index, index == mode)
-	var watching: bool = state.craps_table_practice.watched
-	var watch := "Dealer watching" if watching else "Dealer calling bets"
 	var attention := Rect2(491, 343, 169, 25)
-	if not str(state.craps_table_practice.gear).is_empty():
-		surface.draw_rect(attention, Color("#5e392e") if watching else Color("#23493c"))
-		surface.draw_rect(attention, Color("#c58b67") if watching else Color("#729e82"), false)
-	surface.surface_label_centered_plain(watch, attention, 11, GOLD if watching else TURQUOISE)
+	if bool(state.craps_table_practice.practice):
+		var watching: bool = state.craps_table_practice.watched
+		var watch := "Dealer watching" if watching else "Dealer calling bets"
+		if not str(state.craps_table_practice.gear).is_empty():
+			surface.draw_rect(attention, Color("#5e392e") if watching else Color("#23493c"))
+			surface.draw_rect(attention, Color("#c58b67") if watching else Color("#729e82"), false)
+		surface.surface_label_centered_plain(watch, attention, 11, GOLD if watching else TURQUOISE)
+	else:
+		var cash: bool = state.currency == "cash"
+		var balance := int(state.available_cash) if cash else int(state.available_chips)
+		surface.surface_label_centered_plain("%d %s available" % [balance, state.currency], attention, 11, TURQUOISE)
 	var gear := str(state.craps_table_practice.gear)
 	if not receipt.is_empty() and (not gear.is_empty() or state.craps_table_practice.quick):
 		surface.surface_label_centered_plain(_roll_strip(receipt), Rect2(214, 370, 446, 13), 11, INK)
@@ -524,11 +534,11 @@ static func draw_panel(surface, state: Dictionary, point: int, progress: float, 
 	if not str(practice.gear).is_empty():
 		_draw_switch_panel(surface, state)
 		return
-	if practice.quick:
-		_draw_table_help(surface, state)
-		return
 	if practice.receipt_open and not receipt.is_empty():
 		_draw_receipt_details(surface, receipt, int(practice.receipt_page))
+		return
+	if practice.quick:
+		_draw_table_help(surface, state)
 		return
 	var lesson := Guide.pass_line(state, point)
 	var actor_id := str(practice.actor)
@@ -560,7 +570,7 @@ static func _conversation(practice: Dictionary, state: Dictionary, point: int, l
 		if person.role == "Shooter":
 			lines = ["I've got the dice.", "I need %d before 7." % point if point > 0 else "This throw opens the hand.", "You can bet on my roll."]
 		elif person.id != "dealer":
-			lines = ["I like " + str(person.bet) + ".", "The dealer's watching." if practice.watched else "The dealer's calling bets."]
+			lines = ["I like " + str(person.bet) + ".", ("The dealer's watching." if practice.watched else "The dealer's calling bets.") if practice.practice else "I wait for a clean roll."]
 			if person.get("reaction", "") == "cheer":
 				lines.append("Keep this hand going.")
 			elif person.get("reaction", "") == "blame":
@@ -597,18 +607,19 @@ static func _draw_roll_card(surface, result: Dictionary) -> void:
 	_button(surface, Rect2(808, 228, 60, 23), "craps_practice_receipt", "Wagers", true)
 	surface.surface_label_plain(result.call, Vector2(705, 261), 11, tint)
 	var lines: Array = []
+	var currency := str(result.get("currency", "chips"))
 	if result.paid > 0:
 		if result.won > 0:
-			lines.append(["Paid %d chips" % int(result.paid), TURQUOISE])
+			lines.append(["Paid %d %s" % [int(result.paid), currency], TURQUOISE])
 			lines.append(["%d stake back + %d won" % [result.returned, result.won], INK])
 		else:
-			lines.append(["Returned %d chips" % int(result.returned), TURQUOISE])
+			lines.append(["Returned %d %s" % [int(result.returned), currency], TURQUOISE])
 	if result.lost > 0:
-		lines.append(["Lost %d chips" % int(result.lost), Color("#ecaa89")])
+		lines.append(["Lost %d %s" % [int(result.lost), currency], Color("#ecaa89")])
 	if result.working > 0:
-		lines.append(["%d chips still on felt" % int(result.working), GOLD])
+		lines.append(["%d %s still on felt" % [int(result.working), currency], GOLD])
 	if int(result.adjustment) != 0:
-		lines.append(["Cheat %s%d chips" % ["+" if int(result.adjustment) > 0 else "", result.adjustment], INK])
+		lines.append(["Cheat %s%d %s" % ["+" if int(result.adjustment) > 0 else "", result.adjustment, currency], INK])
 	if lines.is_empty():
 		lines.append(["No wager on this roll" if result.get("known_wagers", true) else "Wager details unavailable", MUTED])
 	for i in lines.size():
@@ -710,7 +721,7 @@ static func draw_controls(surface, state: Dictionary) -> void:
 	var practice: Dictionary = state.craps_table_practice
 	var unlocked := not bool(state.interaction_locked)
 	var denominations: Array = state.chip_denominations
-	surface.surface_label_plain("Chip rack", Vector2(23, 377), 12, MUTED)
+	surface.surface_label_plain("Cash bets" if state.currency == "cash" else "Chip rack", Vector2(23, 377), 12, MUTED)
 	surface.draw_rect(Rect2(22, 382, 330, 43), Color("#24251c"))
 	surface.draw_rect(Rect2(22, 382, 330, 43), Color("#624d35"), false)
 	for i in mini(denominations.size(), 6):
@@ -736,11 +747,15 @@ static func draw_controls(surface, state: Dictionary) -> void:
 		_button(surface, Rect2(126, 435, 86, 29), "craps_rebet", "Re-bet", state.can_rebet)
 		_button(surface, Rect2(220, 435, 112, 29), "craps_working_toggle", "Working on" if state.working_on_come_out else "Working off", unlocked)
 	else:
-		var gesture := "Drag a chip to Pass Line, or tap the felt." if state.craps_pending_bets.is_empty() else "%d chips staged for the next throw." % int(state.total_wager_cost)
+		var gesture := "Drag a chip to Pass Line, or tap the felt." if state.craps_pending_bets.is_empty() else "%d %s staged for the next throw." % [int(state.total_wager_cost), state.currency]
 		surface.surface_label_plain(gesture, Vector2(23, 452), 12, MUTED)
-	_draw_kit(surface, Rect2(685, 385, 200, 30), unlocked, practice)
 	surface.surface_set_button_focus_default("craps_practice_payout_continue" if state.craps_payout_open else "craps_bet")
 	var throw_rect := Rect2(685, 423, 200, 40)
+	if not bool(practice.practice):
+		draw_live_view_button(surface, state, Rect2(685, 385, 200, 30), "All controls")
+		_button(surface, throw_rect, "craps_throw", "Throw" if state.player_is_shooter else "Call roll", state.can_roll)
+		return
+	_draw_kit(surface, Rect2(685, 385, 200, 30), unlocked, practice)
 	var enabled := bool(state.craps_practice_auto_enabled)
 	var ready: bool = enabled or state.can_roll
 	var label := "Auto throw   ON" if enabled else "Auto throw   OFF"
@@ -751,6 +766,10 @@ static func draw_controls(surface, state: Dictionary) -> void:
 	elif practice.gear == "ready":
 		hint = "Auto throw uses clean dice"
 	surface.surface_label_plain(hint, Vector2(486, 453), 12, INK if ready else MUTED)
+
+
+static func draw_live_view_button(surface, state: Dictionary, rect: Rect2, label: String) -> void:
+	_button(surface, rect, "craps_tabletop_controls", label, not bool(state.interaction_locked))
 
 
 static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary) -> void:
