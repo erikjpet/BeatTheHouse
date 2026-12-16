@@ -141,6 +141,7 @@ func _check_marked_fare() -> String:
 	if _travel(view, "", true) != "click_button map_close" or camera_departure_fare != 129:
 		return "Keep the visible marked fare for the next pre-contract reserve check."
 	view["environment"]["archetype_id"] = "grand_casino_cage"
+	camera_cage_draws = 0
 	reserve_checked_window = -1
 	view["clickable"]["buttons"].append(
 		{"text": "Casino ATM: Borrow $50", "id": "borrow", "enabled": true, "fully_visible": true}
