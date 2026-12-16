@@ -30,6 +30,7 @@ func _initialize() -> void:
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_policy_inputs(view),
+		_check_advice_travel_is_lazy(view),
 		_check_runtime_slot_actions(),
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
@@ -73,6 +74,21 @@ func _check_policy_inputs(base: Dictionary) -> bool:
 	for goal in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
 		SolverEngine.decide_for_goal(view, {}, goal)
 	return view == expected
+
+
+func _check_advice_travel_is_lazy(base: Dictionary) -> bool:
+	var view := base.duplicate()
+	view.erase("travel")
+	var requests: Array[bool] = []
+	var load_travel := func() -> Dictionary:
+		requests.append(true)
+		return {"nodes": [{"id": "grand_casino", "archetype_id": "grand_casino", "label": "Grand Casino"}]}
+	SolverEngine.advise(view, {}, load_travel)
+	if not requests.is_empty():
+		return false
+	var leave := Decision.make("click_object travel:leave", "", "travel:leave")
+	var objective := SolverEngine._objective(view, leave, Picker.GOLD, {}, {}, {}, load_travel)
+	return requests.size() == 1 and objective.get("target") == "grand_casino" and not view.has("travel")
 
 
 func _check_runtime_slot_actions() -> bool:

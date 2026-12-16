@@ -26,10 +26,9 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	var run: RunState = host.run_state
 	var map: Dictionary = {}
 	var map_revision: Array = []
-	if map_visible or not advisory or not run.is_tutorial_run():
-		var topology_key: String = host._travel_base_cache_key()
-		map_revision = [run.get_instance_id(), topology_key, host.travel_choice_cache_key, host.selected_world_map_node_id]
-		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key, advisory))
+	if map_visible or not advisory or (not run.is_tutorial_run() and _might_exceed_cash(host.travel_choice_cache, run.bankroll)):
+		map_revision = _map_revision(host, run)
+		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, map_revision[1], advisory))
 	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
@@ -138,6 +137,23 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	view["crew_day"] = str(hud.get("presentation", {}).get("time_day", "DAY %d" % int(hud.get("clock_day", 1))))
 	view["crew_situation"] = str(room.get("scenario_signage", ""))
 	return view
+
+
+static func advice_travel(host: Variant, cache: Dictionary) -> Dictionary:
+	var revision := _map_revision(host, host.run_state)
+	var map: Dictionary = _cached_piece(cache, "map", revision, _map.bind(host, cache, revision[1], true))
+	return _cached_piece(cache, "public_map", revision, Public._world_map.bind(map))
+
+
+static func _map_revision(host: Variant, run: RunState) -> Array:
+	return [run.get_instance_id(), host._travel_base_cache_key(), host.travel_choice_cache_key, host.selected_world_map_node_id]
+
+
+static func _might_exceed_cash(choices: Array, cash: int) -> bool:
+	for choice: Dictionary in choices:
+		if int(choice.get("cost", 0)) > cash:
+			return true
+	return cash < 0
 
 
 static func _advisory_hud(host: Variant, run: RunState) -> Dictionary:

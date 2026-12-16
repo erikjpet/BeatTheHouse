@@ -11,7 +11,7 @@ const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd"
 const SOBER_UP_AT := 33
 
 
-static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
+static func advise(view: Dictionary, memory: Dictionary, load_travel: Callable = Callable()) -> Dictionary:
 	var next := memory.duplicate(true)
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
@@ -40,7 +40,7 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 		runs[goal] = result["memory"]
 		decision = result["decision"]
 		if goal != Picker.FIRST_NIGHT:
-			decision = _objective(view, decision, goal, stops, previous_brain, next)
+			decision = _objective(view, decision, goal, stops, previous_brain, next, load_travel)
 		_latch_crew(next, runs.get(Picker.CREW, {}), view.get("run", {}))
 	return {"decision": decision, "memory": next, "goal": goal, "scores": picked["scores"]}
 
@@ -90,7 +90,7 @@ static func _cheat_control(action: String) -> bool:
 	]
 
 
-static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary) -> Dictionary:
+static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_travel: Callable) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
 	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
 	var command := Decision.command_of(decision)
@@ -122,6 +122,8 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 		var travel_intent := Decision.intent_of(decision) == "travel_to"
 		var opens_map: bool = decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
 			or (command.begins_with("click_button") and Opening.button(view, ["Open Map", "Leave: Open Map"]) == command)
+		if opens_map and not view.has("travel") and load_travel.is_valid():
+			view = view.merged({"travel": load_travel.call()})
 		if opens_map and not view.get("travel", {}).get("nodes", []).is_empty():
 			var stop: Dictionary = stops.get(goal, {})
 			if not stops.has(goal):
