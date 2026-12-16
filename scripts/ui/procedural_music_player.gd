@@ -12,6 +12,7 @@ const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
 const MusicArrangementSelectorScript := preload("res://scripts/ui/music_arrangement_selector.gd")
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
 const MusicLayerChoreographyScript := preload("res://scripts/ui/music_layer_choreography.gd")
+const MusicStateLayersScript := preload("res://scripts/ui/music_state_layers.gd")
 const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome_director_model.gd")
 
 
@@ -81,6 +82,9 @@ const MUSIC_FX_LERP_KEYS := [
 ]
 const MUSIC_STEM_ROLES := ["pad", "bass", "lead", "drums_low", "drums_high", "tension", "texture"]
 const MUSIC_STEM_PLAYBACK_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
+const MUSIC_STATE_LAYER_ROLES := ["state_heat", "state_heatmax", "state_watched", "state_drunk", "state_showdown", "state_win", "state_broke"]
+const STATE_LAYER_SUFFIX := ":state_layers:v1"
+const STATE_SIREN := "state_siren"
 const MUSIC_MIX_LERP_KEYS := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
 const MUSIC_MIX_QUANTIZED_KEYS := ["bass", "bass_dark", "lead", "drums_high_double", "tension"]
 const MUSIC_FEATURE_LERP_KEYS := ["feature", "venue_duck"]
@@ -289,6 +293,7 @@ var _music_choreography_debug_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
+	MusicStateLayersScript.load_config()
 	ensure_music_fx_bus_graph()
 	ensure_music_send_bus_graph()
 	_ensure_music_stem_buses()
@@ -510,6 +515,7 @@ func _pcm_cache_protected_keys() -> Dictionary:
 	for key in [_current_cache_key, _current_web_music_bed_cache_key, _current_feature_cache_key, _pending_feature_cache_key, _pending_cache_key, _transition_target_cache_key, _deferred_transition_cache_key, _thread_cache_key, _queued_generation_cache_key]:
 		if not str(key).is_empty():
 			protected[str(key)] = true
+			protected[str(key) + STATE_LAYER_SUFFIX] = true
 	return protected
 
 
@@ -532,6 +538,13 @@ func _enforce_pcm_cache_budget() -> void:
 
 
 func _evict_pcm_cache_key(cache_key: String) -> void:
+	# A cached song must always have its matching layers on a return visit.
+	var song_key := cache_key.trim_suffix(STATE_LAYER_SUFFIX)
+	_remove_pcm_cache_key(song_key)
+	_remove_pcm_cache_key(song_key + STATE_LAYER_SUFFIX)
+
+
+func _remove_pcm_cache_key(cache_key: String) -> void:
 	_ambient_stream_cache.erase(cache_key)
 	_ambient_primer_cache.erase(cache_key)
 	_ambient_instant_cache.erase(cache_key)
@@ -2992,6 +3005,9 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 		)
 	else:
 		stem_set = _procedural_stem_pcm_contract_from_context(profile, context, stage, token)
+	var layers := {}
+	if stage == AMBIENT_STAGE_FULL and not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
+		layers = _state_layer_pcm_data(context, token)
 	if stage == AMBIENT_STAGE_WEB:
 		frames = int(stem_set.get("loop_frames", 0))
 		_prepare_web_bridge_payloads(stem_set)
@@ -3010,6 +3026,7 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 		"profile": profile,
 		"frames": frames,
 		"stem_set": stem_set,
+		"state_layers": layers,
 	}
 
 
@@ -3095,6 +3112,9 @@ func _apply_generated_ambient_data(result: Dictionary) -> void:
 			return
 		_start_ambient_generation(profile, cache_key, token, AMBIENT_STAGE_FULL)
 		return
+	var layers: Dictionary = result.get("state_layers", {})
+	if not layers.is_empty():
+		_store_pcm_cache_entry("full", cache_key + STATE_LAYER_SUFFIX, layers)
 	_store_pcm_cache_entry("full", cache_key, stem_set)
 	_accept_full_stem_set(cache_key, stem_set)
 
@@ -3244,6 +3264,137 @@ func _procedural_stem_pcm_contract_from_context(profile: Dictionary, context: Di
 	contract["step_period"] = float(context.get("step_period", 0.36))
 	contract["profile"] = profile.duplicate(true)
 	return contract
+
+
+func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -> Dictionary:
+	var song := _state_layer_context(context)
+	var bars := int(song.bars)
+	var beat := float(song.beat_period)
+	var total_bytes := int(song.frames) * 2 * (MUSIC_STEM_PLAYBACK_ROLES.size() + MUSIC_STATE_LAYER_ROLES.size())
+	# Include the repeating siren, transition fill and the existing short beds.
+	var overhead := int((beat * 9 + INSTANT_BED_SECONDS * MUSIC_STEM_PLAYBACK_ROLES.size()) * SAMPLE_RATE * 2)
+	var rate := 22050 if web or total_bytes + overhead > _pcm_cache_budget_bytes else SAMPLE_RATE
+	var frames := int(float(song.duration) * rate)
+	var noise := PackedFloat32Array()
+	noise.resize(rate * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in range(noise.size()):
+		noise[i] = rng.randf_range(-1.0, 1.0)
+	var streams := {}
+	var siren := PackedFloat32Array()
+	siren.resize(int(beat * 4 * rate))
+	for role in MUSIC_STATE_LAYER_ROLES:
+		var state := str(role).trim_prefix("state_")
+		var samples := PackedFloat32Array()
+		samples.resize(frames)
+		for bar in range(bars):
+			for event in MusicStateLayersScript.layer_events(state, song, bar, state):
+				if token > 0 and _generation_was_cancelled(token):
+					return {}
+				if event.voice == "siren":
+					if bar == 0:
+						_render_state_event(siren, event, 0, beat, rate, noise)
+					continue
+				_render_state_event(samples, event, bar * 4, beat, rate, noise)
+		streams[role] = _state_stream(samples, rate, token)
+		if streams[role] == null:
+			return {}
+	streams[STATE_SIREN] = _state_stream(siren, rate, token)
+	return streams
+
+
+func _state_stream(samples: PackedFloat32Array, rate: int, token: int) -> AudioStreamWAV:
+	var pcm := _empty_pcm(samples.size())
+	for i in range(samples.size()):
+		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
+			return null
+		_write_i16(pcm, i * 2, _soft_limit(samples[i]))
+	return _ambient_stream_from_data_with_rate(pcm, samples.size(), rate)
+
+
+func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_offset: int, beat: float, rate: int, noise: PackedFloat32Array) -> void:
+	var start := int((beat_offset + float(event.t)) * beat * rate)
+	var voice := str(event.voice)
+	var duration := float(event.d) * beat if event.midi else 0.0
+	var count := int((duration + 0.6) * rate)
+	var frequency := _midi_freq(int(event.midi))
+	var phase_step := TAU * frequency / rate
+	var phase := 0.0
+	var noise_start := posmod(start * 7, rate)
+	var short_chord := float(event.d) < 0.5
+	var held := voice == "held_bass"
+	var clap_gap := int(0.011 * rate)
+	# A two-pole 5 kHz low pass for snare noise.
+	var k := tan(PI * 5000.0 / rate)
+	var norm := 1.0 / (1.0 + sqrt(2.0) * k + k * k)
+	var b0 := k * k * norm
+	var a1 := 2.0 * (k * k - 1.0) * norm
+	var a2 := (1.0 - sqrt(2.0) * k + k * k) * norm
+	var z1 := 0.0
+	var z2 := 0.0
+	# c06 normalizes its song first. Match the game stems' source gain here.
+	var gain := float(event.vel) * 0.26
+	for i in range(count):
+		var t := float(i) / rate
+		var ph := phase_step * i
+		var y := 0.0
+		match voice:
+			"chord", "detuned_chord":
+				y = sin(ph) * 0.74 + sin(ph * 2) * 0.06
+				if voice == "detuned_chord":
+					y += sin(ph * 1.012) * 0.5
+				y *= 0.055 * minf(1.0, t / (0.004 if short_chord else 0.08))
+				y *= exp(-maxf(0.0, t - duration) / (0.05 if short_chord else 0.18))
+			"bell":
+				y = (sin(ph) * 0.7 + sin(ph * 4) * 0.12 * exp(-t * 3)) * (0.85 + 0.15 * sin(TAU * 5.8 * t))
+				y *= _note_decay(t, 0.004, 1.1) * 0.075
+			"bass", "dark_bass", "held_bass":
+				if voice == "bass":
+					y = sin(ph) * 0.78 + sin(ph * 2) * 0.1 + sin(ph * 0.5) * 0.14
+				else:
+					y = sin(ph * 0.5) * 0.38 + sin(ph) * 0.58 + sin(ph * 2) * 0.05
+				y *= minf(1.0, t / 0.02) if held else _note_decay(t, 0.02, 0.54)
+				y *= 0.22 * exp(-maxf(0.0, t - duration) / (0.12 if held else 0.08))
+			"lead", "slide":
+				if voice == "slide":
+					var cents := 30.0 * sin(TAU * 3.7 * t + start) + minf(t / 0.22, 1.0) * 100.0
+					phase += phase_step * pow(2.0, cents / 1200.0)
+					ph = phase
+				y = (sin(ph) * 0.82 + sin(ph * 3) * 0.08 + sin(ph * 5) * 0.03) * 0.12
+				y *= _note_decay(t, 0.018, 0.3 if event.d < 0.6 else 0.9) * exp(-maxf(0.0, t - duration) / 0.06)
+			"siren":
+				phase += phase_step * pow(2.0, 0.01 * sin(TAU * 6 * t))
+				y = (sin(phase) * 0.7 + sin(phase * 3) * 0.15) * 0.05
+				y *= minf(1.0, t / 0.03) * exp(-maxf(0.0, t - duration) / 0.05)
+			"drone":
+				y = (sin(ph) * 0.8 + sin(ph * 2) * 0.1) * 0.07
+				y *= minf(1.0, t / 0.25) * exp(-maxf(0.0, t - duration) / 0.3)
+			"tick":
+				y = sin(ph) * _note_decay(t, 0.001, 0.025) * 0.08
+			"kick":
+				y = _music_kick(t) * 0.55
+			"snare":
+				var x := noise[noise_start + i] * b0
+				var filtered := x + z1
+				z1 = 2 * x - a1 * filtered + z2
+				z2 = x - a2 * filtered
+				y = (filtered * 0.34 + sin(TAU * 155 * t) * 0.26) * _note_decay(t, 0.01, 0.16) * 0.3
+			"hat":
+				var previous := noise[noise_start + i - 1] if i > 0 else 0.0
+				y = (noise[noise_start + i] - previous) * _note_decay(t, 0.001, 0.035) * 0.022
+			"tom":
+				phase += TAU * (70.0 + 40.0 * maxf(0.0, 1.0 - t / 0.25)) / rate
+				y = sin(phase) * _note_decay(t, 0.006, 0.38) * 0.45
+			"clap":
+				for tap in range(3):
+					var j := i - tap * clap_gap
+					if j >= 0:
+						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
+			"heart":
+				y = sin(TAU * 52 * t) * _heartbeat_shape(t, beat) * 0.30
+		# Wrap releases, including slides that start exactly on the next downbeat.
+		samples[(start + i) % samples.size()] += y * gain * minf(1.0, (count - i) / (0.005 * rate))
 
 
 # Sample the same note helpers as the song once per eighth, including its answer and bridge.
