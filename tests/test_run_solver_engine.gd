@@ -26,6 +26,7 @@ func _initialize() -> void:
 		_check_goals(run),
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
+		_check_bronze_recovery(view),
 		_check_wording(),
 	]
 	if false in checks:
@@ -95,6 +96,22 @@ func _check_live_tutorial_anchor(view: Dictionary) -> bool:
 	view["coach"]["anchor_id"] = "blackjack_count_toggle"
 	next = SolverEngine.advise(view, {})["decision"]
 	return not Decision.command_of(next).begins_with("click_action blackjack_count_toggle")
+
+
+func _check_bronze_recovery(view: Dictionary) -> bool:
+	view["environment"]["archetype_id"] = "grand_casino"
+	view["game"] = {}
+	view["run"]["tutorial_invited"] = true
+	view["run"]["players_card_ready_to_claim"] = true
+	var completed: Dictionary = view["run"]["flags"]["tutorial_lessons_completed"]
+	for id: String in ["tutorial_travel_corner", "tutorial_family_debt", "tutorial_blackjack_clean_finish",
+			"tutorial_blackjack_peek_finish", "tutorial_host_entry", "tutorial_buy_cage_chips"]:
+		completed[id] = true
+	view["coach"]["lesson_id"] = "tutorial_recovery:tutorial_gas_machine"
+	view["clickable"] = {"canvas_objects": [{"semantic_id": "travel:grand_casino_cage",
+		"label": "Grand Casino Cage", "enabled": true, "rendered": true}]}
+	var next: Dictionary = SolverEngine.advise(view, {})["decision"]
+	return next.get("milestone") == "fn.claim" and Decision.command_of(next) == "click_object travel:grand_casino_cage"
 
 
 func _check_wording() -> bool:
