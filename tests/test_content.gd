@@ -45,13 +45,21 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 			"id": " timed ",
 			"presentation": " TALK ",
 			"context": {"room": {"cash": 50}},
+			"speaker": {"role": "patron", "face_layers": [{"id": "hat"}]},
 			"timing": {"expires": true, "duration_actions": 2, "timeout_choice_id": "leave"},
 		},
 		{"id": "timed", "presentation": "talk"},
 	]
 	if run.pending_talk_event_count() != 2 or not run.focused_talk_event_expires() or not run.advance_focused_talk_event_actions().is_empty():
 		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
+	var speaker := run.focused_talk_speaker()
+	if speaker.get("role") != "patron" or speaker.get("face_layers") != [{"id": "hat"}]:
+		failures.append("The active table patron lost their portrait.")
+		return
+	speaker.face_layers[0].id = "changed"
 	var snapshot := run.next_pending_talk_event()
+	if snapshot.speaker.face_layers[0].id != "hat":
+		failures.append("Changing the displayed speaker changed the queued patron.")
 	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
 		failures.append("Talk countdown lost the first event's context or remaining action.")
 		return

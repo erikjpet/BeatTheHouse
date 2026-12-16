@@ -13907,6 +13907,11 @@ func next_pending_talk_event() -> Dictionary:
 	return entry
 
 
+func focused_talk_speaker() -> Dictionary:
+	# Normalization owns the speaker. Leave the room snapshot in the queue.
+	return _next_pending_talk_event().get("speaker", {})
+
+
 func focused_talk_event_expires() -> bool:
 	var entry := _next_pending_talk_event()
 	return bool(entry.get("timing", {}).get("expires", false))
