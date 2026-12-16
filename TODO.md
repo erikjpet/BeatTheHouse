@@ -3,7 +3,8 @@
 ## Now
 
 - [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
-- [x] Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. The guarded replay won Gold.
+- [x] Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. Default routing won Gold in 198 accepted actions.
+- [ ] Finish Gold on STUDY-E8A5A07C89DA with the forced target_stakes route. The replay on the Crystal Ball integration branch exceeded the 1,200-second guard during Grand Casino blackjack.
 - [ ] Bring Web Crystal Ball advice under 2 ms. Revision caching and smaller rendered snapshots reduced repeated work, and software-rendered Web samples still exceeded the budget.
 
 - [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
