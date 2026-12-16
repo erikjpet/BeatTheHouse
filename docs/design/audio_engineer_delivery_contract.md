@@ -50,7 +50,7 @@ contrast. A section label and progression are separate: the Jazz fixture's C
 contrast keeps the A progression/key/root motion but forces its alternate
 chord instrument. A true B progression gets its own chord and bass files.
 
-The current test form is `A A B A / A A C A`. It advances only when the music
+The example form is `A A B A / A A C A`. It advances only when the music
 transport reports a completed phrase. Saving during the form preserves the
 current phrase, chosen instruments, and change schedule, so loading continues
 with the same next phrase and parts.
@@ -122,13 +122,13 @@ and an actual low-order reconstruction probe. This path avoids the 16-bit
 the reduced web packaging path; the web build never changes the source-master
 contract.
 
-The files under `assets/audio/music/jazz_club_delivery_fixture_*` are quiet
-deterministic test signals, clearly labelled fixtures. They prove 8- and
-16-bar 24-bit ingestion and are not the audio engineer's music.
+The archived [8-bar and 16-bar test signals](https://github.com/erikjpet/BeatTheHouse/tree/2e967357337ca11e08bb334753e6e3e4da7df155/assets/audio/music)
+and [example manifest](https://github.com/erikjpet/BeatTheHouse/blob/2e967357337ca11e08bb334753e6e3e4da7df155/data/audio/music_manifest.json)
+illustrate 24-bit delivery. The live Jazz Club uses procedural music.
 
 ## Native adaptive-tempo handoff
 
-Jazz Club's first tunable profile is centered on 120 BPM and currently spans
+The archived Jazz Club example is centered on 120 BPM and spans
 116-124 BPM. Track metadata owns the heat curve, per-second and per-bar rate
 limits, attack/release time, hysteresis, stakes classification, enable flag,
 and web fallback; an environment profile may override those same fields.

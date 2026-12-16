@@ -8,12 +8,6 @@
     "treatment": "Transparent monochrome silhouettes, shared with native Button icons",
     "exports": ["settings", "run_setup", "close", "previous", "next", "decrease", "increase", "play", "replay", "selected", "focused", "hovered", "cash_transfer"]
   },
-  "main_menu_button_plate": {
-    "source": "C:/Users/theep/.codex/generated_images/019fd762-cd94-7fe3-86ac-14e1366ba6c4/exec-ad77004d-9c36-4e79-9792-b1aefed97553.png",
-    "export": "main_menu_button_plate.png",
-    "size": [384, 192],
-    "treatment": "nearest-neighbor downscale for a crisp nine-patch pixel marquee"
-  },
   "confirmation_frame": {
     "origin": "Built-in ImageGen",
     "source": "exec-ea7beaca-51d5-484c-a793-678713c04c37.png",

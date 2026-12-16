@@ -51,7 +51,6 @@
       "entrance_renderer": "res://scripts/ui/travel_entrance_view.gd",
       "player_renderer": "res://scripts/ui/character_avatar_view.gd",
       "modes": ["walk", "bus", "taxi", "night_cab"],
-      "historical_urban_alpha_foreground": "res://assets/art/travel/back_alley_bar/foreground_strip.png",
       "historical_unused_ground_materials": {
         "texture": "res://assets/art/travel/travel_ground_materials.png",
         "reference_size": [1774, 887],
@@ -174,8 +173,6 @@
       "status": "legacy receipt key using the current shared destination presentation",
       "street": "res://assets/art/travel/exteriors/bar.png",
       "backdrop": "res://assets/art/travel/backdrops/bar.png",
-      "historical_foreground": "res://assets/art/travel/back_alley_bar/foreground_strip.png",
-      "historical_street": "res://assets/art/travel/back_alley_bar/street_strip.png",
       "bus": "res://assets/art/travel/back_alley_bar/bus_arrival.png",
       "player_renderer": "res://scripts/ui/character_avatar_view.gd",
       "bus_contract": "res://data/art/travel_back_alley_bar.json",
@@ -196,8 +193,7 @@
     "grand_casino": {"path": "res://assets/art/environments/grand_casino.png", "brief": "boss casino floor, velvet ropes, cameras, polished tables, active pit boss"}
   },
   "ui_surfaces": {
-    "main_menu_logo": {"path": "res://assets/art/ui/beat_the_house_logo.png", "size": [1141, 440]},
-    "main_menu_button_plate": {"path": "res://assets/art/ui/main_menu_button_plate.png", "size": [384, 192]}
+    "main_menu_logo": {"path": "res://assets/art/ui/beat_the_house_logo.png", "size": [1141, 440]}
   },
   "icons": {
     "champ_trophy": {"path": "res://assets/art/items/champ_trophy.png"},
