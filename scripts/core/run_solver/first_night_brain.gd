@@ -140,6 +140,13 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 		return _room(view, "item:ledger_pencil" if stocked else "item:instant_coffee", ["Buy"])
 	if id in ["tutorial_buy_cage_chips", "tutorial_claim_bronze"]:
 		return _room(view, "casino_fixture:cage_counter", ["Buy Chips"] if id == "tutorial_buy_cage_chips" else ["Review Standing"])
+	if id == "tutorial_blackjack_peek_finish":
+		var total := int(game.get("blackjack_total", 0))
+		var soft := bool(game.get("blackjack_soft", false))
+		if total > 0 and total < (19 if soft else 17):
+			var hit := Opening.surface_action(view, ["blackjack_hit"])
+			if not hit.is_empty():
+				return hit
 	if id == "tutorial_earn_bronze":
 		return _play_bronze_hand(view)
 	match anchor.get("kind"):

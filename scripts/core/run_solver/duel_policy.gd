@@ -68,8 +68,7 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 		return _back(actions)
 	if phase == "betting":
 		if not duel:
-			var launched := bool(observation.get("ordinary_round_in_progress", false)) \
-				or bool(game.get("has_recent_outcome", false))
+			var launched := bool(observation.get("ordinary_round_in_progress", false))
 			var minimum := int(game.get("stake_min", 0))
 			var hud: Dictionary = public.get("status_hud", {})
 			var short := bool(hud.get("chips_rendered", false)) and int(hud.get("chips", 0)) < minimum

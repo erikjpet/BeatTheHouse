@@ -66,6 +66,7 @@ class Working extends RefCounted:
 	var duel_peeked := 0
 	var duel_edge_answers := 0
 	var duel_reopened_for_hand := 0
+	var ordinary_round_in_progress := false
 	var floor_deal_polls := 0
 	var floor_deal_reseats := 0
 
@@ -81,6 +82,13 @@ class Working extends RefCounted:
 
 	func _ending_command(view: Dictionary) -> String:
 		var game: Dictionary = view.get("game", {})
+		var screen: Dictionary = view.get("screen", {})
+		if screen.get("screen") in ["ENVIRONMENT", "RESULT", "TRAVEL"] and game.is_empty():
+			ordinary_round_in_progress = false
+		elif game.get("game_id") == "blackjack" and not bool(game.get("boss_duel_active", false)) \
+				and game.get("phase") in ["decision", "settling"]:
+			ordinary_round_in_progress = true
+		view["ordinary_round_in_progress"] = bool(view.get("ordinary_round_in_progress", ordinary_round_in_progress))
 		if bool(game.get("boss_duel_active", false)):
 			played_showdown = true
 			game["duel_peeked"] = int(game.get("boss_hand_number", 0)) == duel_peeked
@@ -159,6 +167,8 @@ class Working extends RefCounted:
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
 		progression.record_input(command, view)
+		if _at_main_floor_blackjack(view) and command.begins_with("click_action blackjack_deal "):
+			ordinary_round_in_progress = true
 		if command == "click_choice take_the_edge":
 			duel_edge_answers += 1
 		var game: Dictionary = view.get("game", {})

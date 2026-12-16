@@ -50,6 +50,9 @@ func send(command: String) -> Dictionary:
 func _witness(view: Dictionary) -> Dictionary:
 	var witness := super._witness(view)
 	witness["tutorial_lesson"] = view.get("coach", {}).get("lesson_id", "")
+	var game: Dictionary = view.get("game", {})
+	if game.has("blackjack_total"):
+		witness["blackjack_total"] = game["blackjack_total"]
 	var done: Dictionary = view.get("run", {}).get("flags", {}).get("tutorial_lessons_completed", {})
 	witness["tutorial_count_steps"] = [
 		bool(done.get("tutorial_blackjack_count_start", false)),
