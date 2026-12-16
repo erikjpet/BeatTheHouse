@@ -18,6 +18,8 @@ func _run() -> void:
 	await process_frame
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
 	var menu_passed := await _check_live_bar_menu(app)
+	if app.main_menu_background != null:
+		app.main_menu_background.return_to_entrance()
 	# Disable periodic saves during startup.
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
@@ -131,9 +133,7 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 	var bar_transform: Transform2D = menu_room.room.get_global_transform_with_canvas()
 	var cue_in_room: Vector2 = BarArt.ART_ORIGIN + menu_room.room.pool_to_art(menu_room.room.pool.balls[0])
 	_move_mouse(bar_transform * (cue_in_room - Vector2(15, 0)))
-	await process_frame
 	_move_mouse(bar_transform * (cue_in_room + Vector2(15, 0)))
-	await process_frame
 	if not menu_room.room.pool.moving:
 		push_error("The menu pointer did not brush the cue ball in the room.")
 		return false
@@ -158,7 +158,6 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 	await process_frame
 	var struck: bool = view.pool.shots == shots + 1 and view.pool.moving
 	app._route_topmost_modal_cancel()
-	menu_room.return_to_entrance()
 	if not struck or view.is_visible_in_tree() or app.run_state != null:
 		push_error("Pool practice did not accept the cue stroke or return to the lobby.")
 		return false

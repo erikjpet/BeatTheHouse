@@ -54,7 +54,7 @@ var _pan := 0.0
 var _overview_scale := 1.0
 var _focused_fixture := ""
 var _mouse_position := BarArt.NO_POINTER
-var _previous_room_pointer := BarArt.NO_POINTER
+var _pool_pointer := BarArt.NO_POINTER
 var _camera_moved := false
 var _last_focus: Button
 var _start_inscription := "START RUN"
@@ -255,6 +255,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	_brush_pool_on_mouse_motion(event)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and close_room_focus():
 		accept_event()
 
@@ -266,6 +267,17 @@ func _room_mouse_position() -> Vector2:
 	if hovered == self or (hovered != null and navigation.is_ancestor_of(hovered)):
 		return _mouse_position
 	return BarArt.NO_POINTER
+
+
+func _brush_pool_on_mouse_motion(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var pointer := _room_mouse_position()
+	if pointer != BarArt.NO_POINTER and _pool_pointer != BarArt.NO_POINTER and _focused_fixture.is_empty():
+		var origin := ROOM_OFFSET + BarArt.ART_ORIGIN
+		room.brush_pool(((_pool_pointer - stage.position) / stage.scale) - origin,
+			((pointer - stage.position) / stage.scale) - origin)
+	_pool_pointer = pointer
 
 
 func _advance_edge_pan(delta: float, pointer: Vector2) -> void:
@@ -291,13 +303,11 @@ func _process(delta: float) -> void:
 	_advance_edge_pan(delta, pointer)
 	if pointer != BarArt.NO_POINTER:
 		pointer = (pointer - stage.position) / stage.scale
-		if not _camera_moved and _focused_fixture.is_empty() and _previous_room_pointer != BarArt.NO_POINTER:
-			var origin := ROOM_OFFSET + BarArt.ART_ORIGIN
-			room.brush_pool(_previous_room_pointer - origin, pointer - origin)
 		if _focused_fixture == "pool":
 			var pool_button: FixtureButton = _actions["pool"]
 			pool_button.tooltip_text = room.pool_hint(pointer - ROOM_OFFSET - BarArt.ART_ORIGIN, true) if pool_button.is_hovered() else ""
-	_previous_room_pointer = pointer
+	else:
+		_pool_pointer = BarArt.NO_POINTER
 	var camera_moved := _camera_moved
 	_camera_moved = false
 	if _reduce_motion:
@@ -529,6 +539,7 @@ func add_action(id: String, title: String, description: String, callback: Callab
 	button.set_destination(title, description)
 	button.pressed.connect(_activate_action.bind(id, callback))
 	button.inspect_requested.connect(_inspect_action.bind(id, callback))
+	button.gui_input.connect(_brush_pool_on_mouse_motion)
 	button.focus_entered.connect(func() -> void:
 		_last_focus = button
 		_schedule_fixture_guides()
