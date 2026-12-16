@@ -63,9 +63,9 @@ static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionar
 	crew_score += roundi(remap(clampi(reputation, 0, inner_circle), 0, inner_circle, 0, inner_circle - associate))
 	crew_score += int(run.get("crew_recruits", 0)) * int(crew["recruit_each"])
 	var done: Dictionary = memory.get("crystal_ball", {}).get("done", {})
-	if bool(done.get("crew_audit", false)):
+	if bool(run.get("audit_read", false)) or bool(done.get("crew_audit", false)):
 		crew_score -= int(crew["audit_read"])
-	if bool(done.get("crew_meet", false)):
+	if bool(run.get("bishop_met", false)) or bool(done.get("crew_meet", false)):
 		crew_score -= int(crew["bishop_met"])
 
 	var scores := {GOLD: gold_score, ROURKE: rourke_score, CREW: crew_score}
