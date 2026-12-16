@@ -219,6 +219,8 @@ var _layer_state := "calm"
 var _requested_layer_state := "calm"
 var _layer_last_bar := -1
 var _layer_held_bars := 0
+var _layer_fill_beat := -1.0
+var _layer_fill_state := ""
 var _lead_delay: AudioEffectDelay
 var _current_stem_set: Dictionary = {}
 var _current_stem_stage: String = ""
@@ -1925,6 +1927,8 @@ func _reset_state_layers() -> void:
 	_layer_state = "calm"
 	_layer_last_bar = -1
 	_layer_held_bars = 0
+	_layer_fill_state = ""
+	_layer_fill_beat = -1.0
 
 
 func _start_state_layers(position: float) -> void:
@@ -1966,6 +1970,29 @@ func _can_switch_layer_state() -> bool:
 	)
 
 
+func _poll_layer_fill(beat: float) -> void:
+	if not _state_layer_streams.has("fill"):
+		return
+	if _layer_fill_state != _requested_layer_state:
+		_layer_fill_state = _requested_layer_state
+		_layer_fill_beat = -1.0
+		if _can_switch_layer_state() and MusicStateLayersScript.state_config(_layer_fill_state).get("fill_into", false):
+			var boundary := MusicOutcomeDirectorModelScript.quantized_boundary(beat, "bar", 4, 4.0)
+			var start := float(boundary.target_transport_beat) - 1.0
+			if start >= beat:
+				_layer_fill_beat = start
+	if _layer_fill_beat < 0.0 or beat < _layer_fill_beat:
+		return
+	_layer_fill_beat = -1.0
+	_ensure_feature_stinger_players()
+	for player: AudioStreamPlayer in _feature_stinger_players:
+		if not player.playing:
+			player.stream = _state_layer_streams.fill
+			player.volume_linear = 0.6 if audio_calm else 1.0
+			_play_audio_player(player)
+			return
+
+
 func _advance_state_layers(position: float, delta: float) -> void:
 	if _state_layer_streams.is_empty():
 		return
@@ -1973,6 +2000,8 @@ func _advance_state_layers(position: float, delta: float) -> void:
 	var bar := floori(position / _music_director_bar_seconds())
 	if bar != _layer_last_bar:
 		_layer_last_bar = bar
+		_layer_fill_state = ""
+		_layer_fill_beat = -1.0
 		if _can_switch_layer_state():
 			_layer_state = _requested_layer_state
 			_layer_held_bars = 0
@@ -1981,6 +2010,7 @@ func _advance_state_layers(position: float, delta: float) -> void:
 				_state_layer_target["state_" + _layer_state] = 1.0
 		else:
 			_layer_held_bars += 1
+	_poll_layer_fill(position * 4.0 / _music_director_bar_seconds())
 	for role in MUSIC_STATE_LAYER_ROLES:
 		var target := float(_state_layer_target.get(role, 0.0))
 		_state_layer_live[role] = _glide_state_gain(float(_state_layer_live.get(role, 0.0)), target, delta)
@@ -3505,6 +3535,16 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		if streams[role] == null:
 			return {}
 	streams[STATE_SIREN] = _state_stream(siren, rate, token)
+	if not web:
+		var fill := PackedFloat32Array()
+		fill.resize(int((beat * 0.75 + 0.6) * rate))
+		for event in MusicStateLayersScript.fill_events():
+			_render_state_event(fill, event, -3, beat, rate, noise)
+		var stream := _state_stream(fill, rate, token)
+		if stream == null:
+			return {}
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		streams["fill"] = stream
 	return streams
 
 
