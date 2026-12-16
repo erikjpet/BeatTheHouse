@@ -1173,7 +1173,7 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 	var layout_audit := _dict(finalized.get("layout_audit", {}))
 	if authority.is_empty() and not bool(layout_audit.get("active", false)):
 		if authority_digest.length() != 64 \
-			or _layout_authority_digest(authority) != authority_digest \
+			or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest \
 			or str(semantic_state.get("layout_authority_digest", "")) != authority_digest \
 			or str(layout_audit.get("authority_digest", "")) != authority_digest \
 			or not bool(layout_audit.get("valid", false)) \
@@ -1191,7 +1191,7 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 			"layout_audit": layout_audit,
 		}
 	if authority_digest.length() != 64 \
-		or _layout_authority_digest(authority) != authority_digest \
+		or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest \
 		or str(semantic_state.get("layout_authority_digest", "")) != authority_digest \
 		or str(layout_audit.get("authority_digest", "")) != authority_digest \
 		or not bool(layout_audit.get("valid", false)):
@@ -1216,15 +1216,6 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 		"layout_authority_digest": authority_digest,
 		"layout_audit": _dict(finalized.get("layout_audit", {})),
 	}
-
-
-static func _layout_authority_digest(authority: Dictionary) -> String:
-	var canonical: Array = []
-	var identities := authority.keys()
-	identities.sort()
-	for identity_value in identities:
-		canonical.append(_dict(authority.get(identity_value, {})))
-	return JSON.stringify(canonical).sha256_text()
 
 
 static func _finalized_actor_authority_errors(semantic_state: Dictionary, authority: Dictionary) -> Array:
@@ -1671,7 +1662,7 @@ static func committed_projection_status_result(run_state: Variant, projection_re
 			and bool(audit.get("valid", false)) \
 			and bool(audit.get("sealed_passive", false)) \
 			and projected_digest.length() == 64 \
-			and _layout_authority_digest(projected_authority) == projected_digest
+			and EnvironmentSlotBinderScript.layout_records_digest(projected_authority) == projected_digest
 		var integrity_errors: Array = []
 		if not passive_projection:
 			integrity_errors = _projected_record_authority_errors(
@@ -1701,7 +1692,7 @@ static func committed_projection_status_result(run_state: Variant, projection_re
 
 static func _projected_record_authority_errors(records: Array, authority: Dictionary, authority_digest: String, projection: Dictionary) -> Array:
 	var errors: Array = []
-	if authority_digest.length() != 64 or _layout_authority_digest(authority) != authority_digest:
+	if authority_digest.length() != 64 or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest:
 		errors.append("Projected scenario records no longer match their sealed authority digest.")
 		return errors
 	errors.append_array(_semantic_projection_coverage_errors(projection, authority))

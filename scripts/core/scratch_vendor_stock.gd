@@ -4,11 +4,12 @@ const TicketRoll := preload("res://scripts/core/scratch_ticket_roll.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
-const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
+const Layout := Trade.Layout
 const FORMATS := ["bundle","booster","pack"]
-const WRAPPER_BAGDEF_ID := 9000
+const WRAPPER_BAGDEF_ID := Paper.WRAPPER_BAGDEF_ID
 const Terms := Trade.Terms
 const BOXES := "scratch_vendor_boxes"
+const STAND_SOURCE := "Vince’s swap table"
 
 
 static func prepare(run: RunState, definitions: Array) -> void:
@@ -29,7 +30,7 @@ static func prepare(run: RunState, definitions: Array) -> void:
 		var ticket := TicketRoll.roll(definition, run.create_rng("stand/print/%d" % i), 0, id, false)
 		var series := Paper.set_for_print(ticket)
 		ticket.merge({"copy_id":id,"edition":Paper.Edition.from_roll(rng.randi_range(0, 99)),"serial":rng.randi_range(1,999),
-			"foil":rare or i >= 11,"source":"Vince’s swap table","stand_stock":true,"series":series,
+			"foil":rare or i >= 11,"source":STAND_SOURCE,"stand_stock":true,"series":series,
 			"collection":Paper.Series.name_of(series)},true)
 		if rare:
 			ticket.misprint = true
@@ -50,15 +51,9 @@ static func prepare_wrappers(run: RunState) -> void:
 		for series: String in Paper.Series.SETS:
 			for product: String in FORMATS:
 				var id := "%s/stand/%s/%s" % [token,series,product]
-				boxes[id] = _wrapper(product,series,id)
+				boxes[id] = Paper.stock_wrapper(product, id, "", series, STAND_SOURCE)
 	run.narrative_flags[BOXES] = boxes
 	run.narrative_flags["scratch_vendor_series"] = true
-
-
-static func _wrapper(product: String, series: String, id: String) -> Dictionary:
-	var box := Paper.metadata(product,id,"",series)
-	box.merge({"bagdef_id":WRAPPER_BAGDEF_ID,"vendor_key":id,"rng_seed":id,"source":"Vince’s swap table"},true)
-	return box
 
 
 static func arrange_first_display(run: RunState) -> bool:
@@ -71,7 +66,7 @@ static func arrange_first_display(run: RunState) -> bool:
 		if ticket.has("vendor_trip") or Trade.condition(ticket)!="Untouched": continue
 		var def := Paper.Series.definition(ticket.type_id)
 		if def.is_empty(): continue
-		var value := Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+		var value := Trade.Market.current_print_price(run, ticket, def)
 		ranked.append({"id":id,"value":value,"sticker":ticket.has("binder_sticker")})
 	ranked.sort_custom(func(a,b): return a.value > b.value if a.value != b.value else a.id < b.id)
 	for row: Dictionary in ranked:
@@ -82,17 +77,12 @@ static func arrange_first_display(run: RunState) -> bool:
 	return true
 
 
-static func _display_value(run: RunState, ticket: Dictionary) -> int:
-	var definition := Paper.Series.definition(ticket.type_id)
-	return Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,definition),Trade.Market.elapsed_minutes(run))
-
-
 static func _feature_returned_print(run: RunState, layout: Dictionary, stock: Dictionary, trip: int, animate: bool) -> Array:
 	if layout.glass.has("") or not layout.placing.is_empty(): return []
 	var low_slot := 0
-	var low_value := _display_value(run,stock[layout.glass[0]])
+	var low_value := Trade.Market.current_print_price(run, stock[layout.glass[0]])
 	for slot in range(1,layout.glass.size()):
-		var value := _display_value(run,stock[layout.glass[slot]])
+		var value := Trade.Market.current_print_price(run, stock[layout.glass[slot]])
 		if value < low_value:
 			low_slot = slot
 			low_value = value
@@ -102,7 +92,7 @@ static func _feature_returned_print(run: RunState, layout: Dictionary, stock: Di
 		var ticket: Dictionary = stock[id]
 		if int(ticket.get("vendor_trip",-1)) != trip or layout.glass.has(id) or layout.binder.has(id): continue
 		if ticket.has("binder_sticker") or Trade.condition(ticket) != "Untouched": continue
-		var value := _display_value(run,ticket)
+		var value := Trade.Market.current_print_price(run, ticket)
 		if value >= threshold:
 			best = id
 			threshold = value + 1
@@ -139,7 +129,7 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 		for product: String in FORMATS:
 			if filled.has(series+"/"+product): continue
 			var id := "%s/stand/%s/%s/trip/%d" % [token,series,product,trip]
-			boxes[id] = _wrapper(product,series,id)
+			boxes[id] = Paper.stock_wrapper(product, id, "", series, STAND_SOURCE)
 			arrivals.append(id)
 	layout.last_return = trip
 	if animate: layout.placing.append_array(arrivals)
@@ -149,7 +139,7 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 	return true
 
 
-static func box_price(run: RunState, id: String, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func box_price(run: RunState, id: String, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
 	return wrapper_ask(run,box,resolver,minute)
@@ -159,12 +149,12 @@ static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItem
 	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute), minute)
 
 
-static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
+static func buy_box(run: RunState, id: String, displayed: int, period: int, resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
 	if (run.narrative_flags.get(Layout.KEY,{}).get("placing",[]) as Array).has(id): return "Vince is putting that away."
 	if not boxes.has(id) or int(Trade.set_for(run).period)!=period: return "That offer expired."
-	var price := Terms.price(run,id,"Box",period,box_price(run,id,definitions,resolver))
+	var price := Terms.price(run,id,"Box",period,box_price(run, id, resolver))
 	if displayed != price or price<=0 or run.bankroll<price: return "Check the price and your cash."
 	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO,{})
 	cargo[id] = boxes[id]

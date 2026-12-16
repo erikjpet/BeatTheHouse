@@ -17,6 +17,7 @@ const PAPER := Color("#f6edcc")
 
 var focus_scope: RefCounted
 var completion_ready: Callable
+var street_playback_ready: Callable
 var active := false
 var phase := "idle"
 var elapsed := 0.0
@@ -394,7 +395,11 @@ func advance_presentation(delta: float) -> void:
 		return
 	if _city_ride_start_frame >= 0:
 		if OS.has_feature("web") and (_departure_pending \
-				or (completion_ready.is_valid() and not bool(completion_ready.call()))):
+				or (completion_ready.is_valid() and not bool(completion_ready.call())) \
+				or (street_playback_ready.is_valid() and not bool(street_playback_ready.call()))):
+			# Leave one clean draw after the last preparation slice. Starting
+			# as that slice publishes still puts its cost on the first ride frame.
+			_city_ride_start_frame = Engine.get_process_frames() + 2
 			return
 		if Engine.get_process_frames() < _city_ride_start_frame:
 			return

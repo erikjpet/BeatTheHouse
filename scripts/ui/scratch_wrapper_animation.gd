@@ -117,5 +117,5 @@ static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, o
 		var printed := ItemArt.wrapper_texture(item,style)
 		ItemArt.contact_shadow(canvas,frame,printed,ink.a)
 		canvas.draw_texture_rect(printed,frame,false,ink)
-		ItemArt.Print.stamp(canvas,style.seam,item,frame,ink.a)
+		ItemArt.STOCK.stamp(canvas,style.seam,item,frame,ink.a)
 		ItemArt.Finish.wrapper(canvas,item,style,frame,still,ink.a,printed)

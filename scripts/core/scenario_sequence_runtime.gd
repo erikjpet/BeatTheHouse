@@ -183,42 +183,42 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 		"last_flushed_fact_serial": maxi(0, int(source.get("last_flushed_fact_serial", 0))),
 		"local_state": SequenceSchemaScript.normalize_local_state(definition, source.get("local_state", {})) if not definition.is_empty() else _dict(source.get("local_state", {})),
 		"objective_progress": _normalize_objective_progress(source.get("objective_progress", {})),
-		"resolved_branches": _bounded_strings(source.get("resolved_branches", []), MAX_RECEIPTS),
-		"resolved_outcomes": _bounded_strings(source.get("resolved_outcomes", []), MAX_RECEIPTS),
+		"resolved_branches": JsonCoerceScript._unique_string_array(source.get("resolved_branches", [])),
+		"resolved_outcomes": JsonCoerceScript._unique_string_array(source.get("resolved_outcomes", [])),
 		"semantic_state": OperationRegistryScript.normalize_semantic_state(semantic_source),
 		"fact_queue": [],
-		"fact_receipts": _bounded_strings(source.get("fact_receipts", []), MAX_RECEIPTS),
+		"fact_receipts": JsonCoerceScript._unique_string_array(source.get("fact_receipts", [])),
 		"fact_receipt_records": _normalized_fact_receipt_records(source.get("fact_receipt_records", [])),
 		"fact_flush_batch_records": _normalized_integer_record_fields(source.get("fact_flush_batch_records", []), ["batch_ordinal", "requested_boundary_serial", "effective_boundary_serial", "first_cause_ordinal"]),
-		"command_receipts": _bounded_strings(source.get("command_receipts", []), MAX_RECEIPTS),
+		"command_receipts": JsonCoerceScript._unique_string_array(source.get("command_receipts", [])),
 		"command_receipt_records": _normalized_command_receipt_records(source.get("command_receipt_records", [])),
 		"command_results": {},
 		"command_fingerprints": _normalized_receipt_fingerprints(source.get("command_fingerprints", {}), source.get("command_receipts", [])),
 		"branch_resolution_records": _normalized_integer_record_fields(source.get("branch_resolution_records", []), ["boundary_ordinal"]),
-		"transition_receipts": _bounded_strings(source.get("transition_receipts", []), MAX_RECEIPTS),
-		"transition_delivery_receipts": _bounded_strings(source.get("transition_delivery_receipts", []), MAX_RECEIPTS),
-		"active_stages": _bounded_records(source.get("active_stages", []), MAX_RECEIPTS),
-		"event_request_queue": _bounded_records(source.get("event_request_queue", []), MAX_RECEIPTS),
-		"event_request_history": _bounded_records(source.get("event_request_history", []), MAX_RECEIPTS),
-		"event_request_delivery_receipts": _bounded_strings(source.get("event_request_delivery_receipts", []), MAX_RECEIPTS),
-		"transition_receipt_records": _bounded_records(source.get("transition_receipt_records", []), MAX_RECEIPTS),
-		"cleanup_receipts": _bounded_strings(source.get("cleanup_receipts", []), MAX_RECEIPTS),
-		"cleanup_receipt_records": _bounded_records(source.get("cleanup_receipt_records", []), MAX_RECEIPTS),
+		"transition_receipts": JsonCoerceScript._unique_string_array(source.get("transition_receipts", [])),
+		"transition_delivery_receipts": JsonCoerceScript._unique_string_array(source.get("transition_delivery_receipts", [])),
+		"active_stages": JsonCoerceScript._dictionary_array(source.get("active_stages", [])),
+		"event_request_queue": JsonCoerceScript._dictionary_array(source.get("event_request_queue", [])),
+		"event_request_history": JsonCoerceScript._dictionary_array(source.get("event_request_history", [])),
+		"event_request_delivery_receipts": JsonCoerceScript._unique_string_array(source.get("event_request_delivery_receipts", [])),
+		"transition_receipt_records": JsonCoerceScript._dictionary_array(source.get("transition_receipt_records", [])),
+		"cleanup_receipts": JsonCoerceScript._unique_string_array(source.get("cleanup_receipts", [])),
+		"cleanup_receipt_records": JsonCoerceScript._dictionary_array(source.get("cleanup_receipt_records", [])),
 		"cleanup_fingerprints": _normalized_cleanup_fingerprints(source.get("cleanup_fingerprints", {}), source.get("cleanup_receipts", [])),
 		"cleanup_content_fingerprint": str(source.get("cleanup_content_fingerprint", "")),
 		"event_correlations": [],
-		"visit_receipts": _bounded_strings(source.get("visit_receipts", []), MAX_RECEIPTS),
+		"visit_receipts": JsonCoerceScript._unique_string_array(source.get("visit_receipts", [])),
 		"visit_receipt_records": _normalized_integer_record_fields(source.get("visit_receipt_records", []), ["cause_ordinal"]),
-		"expiry_receipts": _bounded_strings(source.get("expiry_receipts", []), MAX_RECEIPTS),
+		"expiry_receipts": JsonCoerceScript._unique_string_array(source.get("expiry_receipts", [])),
 		"expiry_counts": _normalize_expiry_counts(source.get("expiry_counts", {})),
-		"event_choice_receipts": _bounded_strings(source.get("event_choice_receipts", []), MAX_RECEIPTS),
-		"migration_receipts": _bounded_strings(source.get("migration_receipts", []), MAX_RECEIPTS),
-		"expiry_boundary_records": _bounded_records(source.get("expiry_boundary_records", []), MAX_RECEIPTS),
+		"event_choice_receipts": JsonCoerceScript._unique_string_array(source.get("event_choice_receipts", [])),
+		"migration_receipts": JsonCoerceScript._unique_string_array(source.get("migration_receipts", [])),
+		"expiry_boundary_records": JsonCoerceScript._dictionary_array(source.get("expiry_boundary_records", [])),
 		"expiry_progress": maxi(0, int(source.get("expiry_progress", 0))),
 		"expired": bool(source.get("expired", false)),
 		"fact_fingerprints": _normalized_receipt_fingerprints(source.get("fact_fingerprints", {}), source.get("fact_receipts", [])),
 		"last_feedback": str(source.get("last_feedback", "")),
-		"runtime_errors": _bounded_strings(source.get("runtime_errors", []), 32),
+		"runtime_errors": JsonCoerceScript._unique_string_array(source.get("runtime_errors", [])),
 		"performance_counters": _normalize_counters(source.get("performance_counters", {})),
 	}
 	state["command_results"] = _normalized_command_results(source.get("command_results", {}), state.get("command_receipts", []), state.get("command_receipt_records", []), state.get("command_fingerprints", {}))
@@ -657,7 +657,7 @@ static func drain_transitions(state_value: Dictionary, definition: Dictionary, r
 	var delivered := JsonCoerceScript._unique_string_array(state.get("transition_delivery_receipts", []))
 	var emitted: Array = []
 	var remaining: Array = []
-	var active_stages := _bounded_records(state.get("active_stages", []), MAX_RECEIPTS)
+	var active_stages := JsonCoerceScript._dictionary_array(state.get("active_stages", []))
 	for transition_value in _array(semantic.get("transition_queue", [])):
 		var transition := _dict(transition_value)
 		var receipt_id := str(transition.get("receipt_id", "")).strip_edges()
@@ -676,8 +676,8 @@ static func drain_transitions(state_value: Dictionary, definition: Dictionary, r
 			active_stages.append(stage)
 	semantic["transition_queue"] = remaining
 	state["semantic_state"] = semantic
-	state["transition_delivery_receipts"] = _bounded_strings(delivered, MAX_RECEIPTS)
-	state["active_stages"] = _bounded_records(active_stages, MAX_RECEIPTS)
+	state["transition_delivery_receipts"] = JsonCoerceScript._unique_string_array(delivered)
+	state["active_stages"] = JsonCoerceScript._dictionary_array(active_stages)
 	return {"ok": true, "state": state, "transitions": emitted, "errors": []}
 
 
@@ -696,7 +696,7 @@ static func _public_transition_dto(value: Dictionary) -> Dictionary:
 
 static func _public_active_stage_dtos(value: Variant) -> Array:
 	var result: Array = []
-	for stage_value in _bounded_records(value, MAX_RECEIPTS):
+	for stage_value in JsonCoerceScript._dictionary_array(value):
 		var stage := _dict(stage_value)
 		result.append({
 			"stage_id": str(stage.get("stage_id", "")),
@@ -712,9 +712,9 @@ static func drain_event_requests(state_value: Dictionary, definition: Dictionary
 	if state.is_empty():
 		return {"ok": false, "state": state, "requests": [], "errors": ["scenario event-request drain requires state"]}
 	var delivered := JsonCoerceScript._unique_string_array(state.get("event_request_delivery_receipts", []))
-	var history := _bounded_records(state.get("event_request_history", []), MAX_RECEIPTS)
+	var history := JsonCoerceScript._dictionary_array(state.get("event_request_history", []))
 	var emitted: Array = []
-	for request_value in _bounded_records(state.get("event_request_queue", []), MAX_RECEIPTS):
+	for request_value in JsonCoerceScript._dictionary_array(state.get("event_request_queue", [])):
 		var request := _dict(request_value)
 		var request_id := str(request.get("request_id", "")).strip_edges()
 		if request_id.is_empty() or delivered.has(request_id): continue
@@ -733,8 +733,8 @@ static func drain_event_requests(state_value: Dictionary, definition: Dictionary
 		history.append(request)
 		delivered.append(request_id)
 	state["event_request_queue"] = []
-	state["event_request_history"] = _bounded_records(history, MAX_RECEIPTS)
-	state["event_request_delivery_receipts"] = _bounded_strings(delivered, MAX_RECEIPTS)
+	state["event_request_history"] = JsonCoerceScript._dictionary_array(history)
+	state["event_request_delivery_receipts"] = JsonCoerceScript._unique_string_array(delivered)
 	return {"ok": true, "state": state, "requests": emitted, "errors": []}
 
 
@@ -1107,19 +1107,19 @@ static func _run_handler(state: Dictionary, definition: Dictionary, handler_id: 
 			if not found: correlations.append({"correlation_key": correlation_key, "event_id": event_id, "resolution_id": resolution_id, "trigger_kind": trigger_kind, "trigger_id": trigger_id})
 			next["event_correlations"] = correlations
 			var request_id := "event_request:%s:%s:%s" % [event_id, resolution_id, _trigger_receipt(trigger)]
-			var requests := _bounded_records(next.get("event_request_queue", []), MAX_RECEIPTS)
+			var requests := JsonCoerceScript._dictionary_array(next.get("event_request_queue", []))
 			var known_request := false
 			for request_value in requests:
 				if str(_dict(request_value).get("request_id", "")) == request_id: known_request = true
 			if not known_request:
 				requests.append({"request_id": request_id, "event_id": event_id, "resolution_id": resolution_id, "scenario_id": str(next.get("scenario_id", "")), "node_id": str(next.get("node_id", "")), "phase_id": str(next.get("phase_id", ""))})
-			next["event_request_queue"] = _bounded_records(requests, MAX_RECEIPTS)
+			next["event_request_queue"] = JsonCoerceScript._dictionary_array(requests)
 			next["last_feedback"] = feedback
 		"grant_item", "grant_cash":
 			var consequence_kind := "item" if handler_id == "grant_item" else "cash"
 			var consequence_message := str(inputs.get("message", ""))
 			var consequence_id := "consequence:%s:%s" % [consequence_kind, _trigger_receipt(trigger)]
-			var consequence_requests := _bounded_records(next.get("event_request_queue", []), MAX_RECEIPTS)
+			var consequence_requests := JsonCoerceScript._dictionary_array(next.get("event_request_queue", []))
 			var consequence_known := false
 			for request_value in consequence_requests:
 				if str(_dict(request_value).get("request_id", "")) == consequence_id: consequence_known = true
@@ -1128,7 +1128,7 @@ static func _run_handler(state: Dictionary, definition: Dictionary, handler_id: 
 				if consequence_kind == "item": consequence["item_id"] = str(inputs.get("item_id", ""))
 				else: consequence["amount"] = int(inputs.get("amount", 0))
 				consequence_requests.append(consequence)
-			next["event_request_queue"] = _bounded_records(consequence_requests, MAX_RECEIPTS)
+			next["event_request_queue"] = JsonCoerceScript._dictionary_array(consequence_requests)
 			next["last_feedback"] = consequence_message
 		"change_scene_object":
 			var scene_identity := OperationRegistryScript.identity(str(inputs.get("owner_namespace", "")), str(inputs.get("stable_object_id", "")))
@@ -1678,7 +1678,7 @@ static func _normalized_command_results(value: Variant, receipts_value: Variant,
 			continue
 		record_index[receipt_id] = record
 	var fingerprints := _dict(fingerprints_value)
-	for receipt_value in _bounded_strings(receipts_value, MAX_RECEIPTS):
+	for receipt_value in JsonCoerceScript._unique_string_array(receipts_value):
 		var receipt_id := str(receipt_value)
 		var record := _dict(record_index.get(receipt_id, {}))
 		var envelope := _dict(record.get("envelope", {}))
@@ -1723,7 +1723,7 @@ static func _valid_cached_command_result(value: Dictionary, receipt_id: String, 
 static func _normalized_receipt_fingerprints(value: Variant, receipts_value: Variant) -> Dictionary:
 	var result: Dictionary = {}
 	var source := _dict(value)
-	for receipt_value in _bounded_strings(receipts_value, MAX_RECEIPTS):
+	for receipt_value in JsonCoerceScript._unique_string_array(receipts_value):
 		var receipt_id := str(receipt_value)
 		var fingerprint := str(source.get(receipt_id, ""))
 		if JsonCoerceScript._valid_sha256(fingerprint): result[receipt_id] = fingerprint
@@ -1816,7 +1816,7 @@ static func _trigger_receipt(trigger: Dictionary) -> String:
 
 static func _event_resolution_was_requested(state: Dictionary, event_id: String, resolution_id: String) -> bool:
 	for request_collection in ["event_request_history", "event_request_queue"]:
-		for value in _bounded_records(state.get(request_collection, []), MAX_RECEIPTS):
+		for value in JsonCoerceScript._dictionary_array(state.get(request_collection, [])):
 			var request := _dict(value)
 			if str(request.get("event_id", "")) == event_id and str(request.get("resolution_id", "")) == resolution_id:
 				return true
@@ -1903,7 +1903,7 @@ static func _event_payload_predicate_matches(predicate: Dictionary, payload: Dic
 
 
 static func _event_request_was_delivered(state: Dictionary, event_id: String) -> bool:
-	for value in _bounded_records(state.get("event_request_history", []), MAX_RECEIPTS):
+	for value in JsonCoerceScript._dictionary_array(state.get("event_request_history", [])):
 		if str(_dict(value).get("event_id", "")) == event_id:
 			return true
 	return false
@@ -1926,7 +1926,7 @@ static func _payload_predicate_matches(predicate: Dictionary, payload: Dictionar
 
 static func _unexpired_stages(value: Variant, boundary_serial: int) -> Array:
 	var result: Array = []
-	for stage_value in _bounded_records(value, MAX_RECEIPTS):
+	for stage_value in JsonCoerceScript._dictionary_array(value):
 		var stage := _dict(stage_value)
 		if int(stage.get("expires_boundary", 0)) > boundary_serial: result.append(stage)
 	return result
@@ -2063,7 +2063,7 @@ static func _fingerprint(value: Variant) -> String:
 
 
 static func _fingerprint_uncached(value: Variant) -> String:
-	return JSON.stringify(_canonical_variant(value)).sha256_text()
+	return JSON.stringify(OperationRegistryScript.canonical_variant(value)).sha256_text()
 
 
 static func content_fingerprint(value: Variant) -> String:
@@ -2081,14 +2081,14 @@ static func base_interaction_action_authority_digest(records: Array) -> String:
 			for key in ["id", "cost", "handler", "inputs", "requires_objective_steps", "requires_local", "action_origin_owner_namespace", "action_origin_stable_object_id", "action_origin_receipt_key", "action_origin_boundary_id", "action_origin_fingerprint"]:
 				if source.has(key): action[key] = source.get(key)
 			actions.append(action)
-		actions.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical_variant(a)) < JSON.stringify(_canonical_variant(b)))
+		actions.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
 		authority.append({
 			"owner_namespace": str(record.get("owner_namespace", "")),
 			"stable_object_id": str(record.get("stable_object_id", "")),
 			"enabled": bool(record.get("enabled", false)),
 			"actions": actions,
 		})
-	authority.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical_variant(a)) < JSON.stringify(_canonical_variant(b)))
+	authority.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
 	return _fingerprint(authority)
 
 
@@ -2187,16 +2187,8 @@ static func _fact_array(value: Variant) -> Array:
 	return result
 
 
-static func _bounded_records(value: Variant, _limit: int) -> Array:
-	var result: Array = []
-	for record_value in _array(value):
-		if typeof(record_value) == TYPE_DICTIONARY:
-			result.append((record_value as Dictionary).duplicate(true))
-	return result
-
-
 static func _normalized_integer_record_fields(value: Variant, fields: Array) -> Array:
-	var result := _bounded_records(value, MAX_RECEIPTS)
+	var result := JsonCoerceScript._dictionary_array(value)
 	for record_value in result:
 		var record := record_value as Dictionary
 		for field_value in fields:
@@ -2304,17 +2296,9 @@ static func _normalized_fact_queue(value: Variant, state: Dictionary) -> Array:
 	return result
 
 
-static func _bounded_strings(value: Variant, _limit: int) -> Array:
-	return JsonCoerceScript._unique_string_array(value)
-
-
 static func _append_unique(values: Array, value: String) -> void:
 	var clean := value.strip_edges()
 	if not clean.is_empty() and not values.has(clean): values.append(clean)
-
-
-static func _canonical_variant(value: Variant) -> Variant:
-	return _canonical_variant_inner(value, 0, [])
 
 
 # Canonicalize public integers before sealing facts.
@@ -2342,28 +2326,6 @@ static func _json_projection_variant_inner(value: Variant, depth: int, ancestors
 		var result: Array = []
 		for item in value as Array:
 			result.append(_json_projection_variant_inner(item, depth + 1, ancestors))
-		return result
-	return value
-
-
-static func _canonical_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
-	if depth > OperationRegistryScript.MAX_VARIANT_DEPTH:
-		return "<depth-limit>"
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
-				return "<cycle>"
-		ancestors = ancestors.duplicate(false)
-		ancestors.append(value)
-	if typeof(value) == TYPE_DICTIONARY:
-		var result: Dictionary = {}
-		var keys := (value as Dictionary).keys()
-		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-		for key_value in keys: result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), depth + 1, ancestors)
-		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for item in value as Array: result.append(_canonical_variant_inner(item, depth + 1, ancestors))
 		return result
 	return value
 

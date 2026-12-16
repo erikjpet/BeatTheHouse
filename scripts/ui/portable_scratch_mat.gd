@@ -461,7 +461,7 @@ func _list() -> void:
 			ordered_wrappers[id] = bag
 		cards.append({"id":id,"label":Cargo.Paper.wrapper_name(bag),"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s · %s" % [Trade.Edition.of(bag),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
-			"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(bag),"edition":bag.get("edition","Original"),
+			"inner_pack":seal.Wrapper.ItemArt.STOCK.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	wrappers = ordered_wrappers
 	hand.present(cards,selected_copy)
@@ -558,7 +558,7 @@ func _hand_value(item: Dictionary) -> String:
 	var ticket: Dictionary = Trade.owned(run).get(item.id,{})
 	var definition := Cargo.Paper.Series.definition(item.type_id)
 	if ticket.is_empty() or definition.is_empty(): return ""
-	var value := Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,definition),Trade.Market.elapsed_minutes(run))
+	var value := Trade.Market.current_print_price(run, ticket, definition)
 	return "Market $%d" % value
 
 
@@ -871,7 +871,7 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.Print.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
+			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.STOCK.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false),"seal_broken":wrapper.get("seal_broken",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = Cargo.Paper.seal_condition(wrapper,true) + ". Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))

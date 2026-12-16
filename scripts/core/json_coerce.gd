@@ -124,3 +124,21 @@ static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> Str
 		return fallback
 	var candidate := str(value)
 	return candidate if allowed.has(candidate) else fallback
+
+
+static func matches_fields(value: Dictionary, required: Array, optional: Array) -> bool:
+	for key in required:
+		if not value.has(key): return false
+	for key_value in value.keys():
+		if not required.has(str(key_value)) and not optional.has(str(key_value)): return false
+	return true
+
+
+static func is_finite_number(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
+
+
+static func append_unknown_keys(label: String, value: Dictionary, allowed: Array, errors: Array) -> void:
+	for key_value in value.keys():
+		if not allowed.has(str(key_value)):
+			errors.append("%s contains unknown key: %s." % [label, str(key_value)])

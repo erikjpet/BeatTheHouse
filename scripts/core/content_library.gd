@@ -762,7 +762,7 @@ func _runtime_validated_scenario_definition(definition: Dictionary) -> Dictionar
 
 
 func _runtime_scenario_definition_unvalidated(definition: Dictionary) -> Dictionary:
-	return ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
+	return ScenarioSequenceCatalogScript.apply_overlay(definition, scenario_sequence_catalog)
 
 
 func scenario(scenario_id: String) -> Dictionary:
@@ -804,7 +804,7 @@ func _canonical_runtime_scenario_definition(definition: Dictionary) -> Dictionar
 		return _validated_scenario_definition_cache.get(scenario_id, {})
 	if not validation_complete and not scenario_id.is_empty() and _runtime_validated_scenario_definition_cache.has(scenario_id):
 		return _runtime_validated_scenario_definition_cache.get(scenario_id, {})
-	var result := ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
+	var result := ScenarioSequenceCatalogScript.apply_overlay(definition, scenario_sequence_catalog)
 	# Cache authenticated misses for legacy scenarios.
 	if bool(scenario_sequence_catalog.get("ok", false)):
 		result[ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER] = true

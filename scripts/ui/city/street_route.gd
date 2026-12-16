@@ -3,6 +3,16 @@ extends MeshInstance3D
 const NEON := preload("res://scripts/ui/city/neon_route.gdshader")
 const OCCLUDED := preload("res://scripts/ui/city/neon_route_occluded.gdshader")
 const OPTION_HALF_WIDTH := 8.5
+const ROUTE_CACHE_LIMIT := 16
+
+class TripVisual extends RefCounted:
+	var path := Curve3D.new()
+	var ends := PackedFloat32Array()
+	var modes := PackedStringArray()
+	var streets := PackedStringArray()
+	var mesh: Mesh
+	var labels := {}
+
 var path := Curve3D.new()
 var ends := PackedFloat32Array()
 var modes := PackedStringArray()
@@ -10,10 +20,12 @@ var streets := PackedStringArray()
 var neon := ShaderMaterial.new()
 var occluded := ShaderMaterial.new()
 var street_labels: Array[Label3D] = []
+var _street_labels_by_name := {}
 
 var previews := MeshInstance3D.new()
 var current_legs: Array = []
-var preview_edges := {}
+var _trip_visuals := {}
+var _preview_meshes := {}
 
 
 func _init() -> void:
@@ -55,35 +67,50 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	current_legs = legs
 	for label in street_labels:
 		label.hide()
-		label.queue_free()
 	street_labels.clear()
-	path.clear_points()
-	ends.clear()
-	streets.clear()
-	modes.clear()
-	mesh = null
+	var visual := prepare_trip(legs)
+	path = visual.path
+	ends = visual.ends
+	streets = visual.streets
+	modes = visual.modes
+	mesh = visual.mesh
+	for name_text: String in visual.labels:
+		var label := _label_for_street(name_text)
+		label.position = visual.labels[name_text]
+		label.show()
+		street_labels.append(label)
+
+
+func prepare_trip(legs: Array) -> TripVisual:
+	if _trip_visuals.has(legs):
+		return _trip_visuals[legs]
+	var visual := TripVisual.new()
 	var points := PackedVector3Array()
 	var length := 0.0
 	for leg: Array in legs:
 		for p: Array in leg[2]:
-			var point := Vector3(p[0],0.58,p[1])
+			var point := Vector3(p[0], 0.58, p[1])
 			if not points.is_empty():
 				var distance := point.distance_to(points[-1])
 				if distance <= 0.02:
 					continue
 				length += distance
 			points.append(point)
-			path.add_point(point)
-		ends.append(length)
-		streets.append(leg[0])
-		modes.append(leg[1])
-	if points.size() < 2:
-		return
-	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_strip(strip,points)
-	mesh = strip.commit()
-	_place_street_names()
+			visual.path.add_point(point)
+		visual.ends.append(length)
+		visual.streets.append(leg[0])
+		visual.modes.append(leg[1])
+	if points.size() >= 2:
+		var strip := SurfaceTool.new()
+		strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_add_strip(strip, points)
+		visual.mesh = strip.commit()
+		visual.path.get_baked_length()
+		visual.labels = _street_label_positions(visual)
+	if _trip_visuals.size() >= ROUTE_CACHE_LIMIT:
+		_trip_visuals.clear()
+	_trip_visuals[legs] = visual
+	return visual
 
 
 func _edges(routes: Array) -> Dictionary:
@@ -101,15 +128,28 @@ func _edges(routes: Array) -> Dictionary:
 
 
 func set_previews(routes: Array, selected: Array) -> void:
+	var route_mesh := prepare_previews(routes, selected)
+	if previews.mesh != route_mesh:
+		previews.mesh = route_mesh
+
+
+func prepare_previews(routes: Array, selected: Array) -> Mesh:
+	var key := [routes, selected]
+	if _preview_meshes.has(key):
+		return _preview_meshes[key]
 	var edges := _edges(routes)
-	for key: Vector4 in _edges([selected]):
-		edges.erase(key)
-	if edges == preview_edges:
-		return
-	preview_edges = edges
-	previews.mesh = null
+	for leg: Vector4 in _edges([selected]):
+		edges.erase(leg)
+	var route_mesh := _build_preview_mesh(edges)
+	if _preview_meshes.size() >= ROUTE_CACHE_LIMIT:
+		_preview_meshes.clear()
+	_preview_meshes[key] = route_mesh
+	return route_mesh
+
+
+func _build_preview_mesh(edges: Dictionary) -> Mesh:
 	if edges.is_empty():
-		return
+		return null
 	var adjacent := {}
 	for key: Vector4 in edges:
 		var a := Vector2(key.x,key.y)
@@ -129,7 +169,7 @@ func set_previews(routes: Array, selected: Array) -> void:
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
 			_add_strip(strip,_take_chain(adjacent,endpoint))
-	previews.mesh = strip.commit()
+	return strip.commit()
 
 
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
@@ -165,19 +205,33 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
 			length = end
 		previous_bearings = bearings
 
+func prepare_street_labels(visual: TripVisual) -> void:
+	for name_text: String in visual.labels:
+		_label_for_street(name_text)
 
-func _place_street_names() -> void:
+
+func _label_for_street(name_text: String) -> Label3D:
+	if not _street_labels_by_name.has(name_text):
+		var label := create_street_label()
+		label.text = name_text
+		label.hide()
+		add_child(label)
+		_street_labels_by_name[name_text] = label
+	return _street_labels_by_name[name_text]
+
+
+func _street_label_positions(visual: TripVisual) -> Dictionary:
 	var start := 0.0
 	var placed := PackedVector3Array()
-	var visited := {}
-	for i in streets.size():
-		if i+1 < streets.size() and streets[i+1] == streets[i]:
+	var positions := {}
+	for i in visual.streets.size():
+		if i+1 < visual.streets.size() and visual.streets[i+1] == visual.streets[i]:
 			continue
-		var length := ends[i]-start
-		var position_on_street := path.sample_baked(start+length*.5)
-		start = ends[i]
-		var street_name := streets[i]
-		if length < 27 or visited.has(street_name) or street_name.length()>24:
+		var length := visual.ends[i]-start
+		var position_on_street := visual.path.sample_baked(start+length*.5)
+		start = visual.ends[i]
+		var street_name := visual.streets[i]
+		if length < 27 or positions.has(street_name) or street_name.length()>24:
 			continue
 		var too_close := false
 		for point in placed:
@@ -186,21 +240,22 @@ func _place_street_names() -> void:
 				break
 		if too_close:
 			continue
-		var label := Label3D.new()
-		label.text = street_name
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.pixel_size = .105
-		label.font_size = 21
-		label.outline_size = 5
-		label.modulate = Color("#c6f3ed")
-		label.outline_modulate = Color("#142032")
-		add_child(label)
-		label.position = position_on_street+Vector3.UP*2.1
-		street_labels.append(label)
+		positions[street_name] = position_on_street + Vector3.UP * 2.1
 		placed.append(position_on_street)
-		visited[street_name] = true
 		if placed.size()==5:
 			break
+	return positions
+
+static func create_street_label() -> Label3D:
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.pixel_size = 0.105
+	label.font_size = 21
+	label.outline_size = 5
+	label.modulate = Color("#c6f3ed")
+	label.outline_modulate = Color("#142032")
+	return label
+
 
 
 func leg_at(distance: float) -> int:

@@ -2,6 +2,7 @@ class_name EnvironmentSemanticInventory
 extends RefCounted
 
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
+const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const OperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 const BaseSemanticRecordsScript := preload("res://scripts/core/environment_base_semantic_records.gd")
@@ -277,7 +278,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			continue
 		manifest_presentations[presentation_id] = row.duplicate(true)
 	var slot_authority: Dictionary = {}
-	if _layout_has_slot_authority(layout):
+	if EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(
 			environment,
 			_without_exact_hosted_actions(base_interactions, exact_action_host_ids)
@@ -504,7 +505,7 @@ static func validate(inventory: Dictionary) -> Array:
 	var errors: Array = []
 	var kind := str(inventory.get("kind", "")) if typeof(inventory.get("kind")) == TYPE_STRING else ""
 	var expected_inventory_keys := INSTANCE_INVENTORY_KEYS if kind == "instance" else INVENTORY_KEYS
-	if not _closed_dictionary(inventory, expected_inventory_keys, []): errors.append("semantic inventory proof envelope is not closed.")
+	if not JsonCoerceScript.matches_fields(inventory, expected_inventory_keys, []): errors.append("semantic inventory proof envelope is not closed.")
 	if typeof(inventory.get("schema_version")) != TYPE_INT or int(inventory.get("schema_version", 0)) != SCHEMA_VERSION: errors.append("semantic inventory schema_version is invalid.")
 	if typeof(inventory.get("kind")) != TYPE_STRING or kind not in ["catalog", "instance"]: errors.append("semantic inventory kind is invalid.")
 	var environment_id := str(inventory.get("environment_id", "")) if typeof(inventory.get("environment_id")) == TYPE_STRING else ""
@@ -565,7 +566,7 @@ static func validate(inventory: Dictionary) -> Array:
 			errors.append("semantic inventory record must be a dictionary.")
 			continue
 		var record := _dict(record_value)
-		if not _closed_dictionary(record, RECORD_KEYS, []):
+		if not JsonCoerceScript.matches_fields(record, RECORD_KEYS, []):
 			errors.append("semantic inventory record is not closed.")
 			continue
 		for string_key in ["collection", "owner_namespace", "stable_object_id", "owned_identity", "presentation_object_id", "availability", "source_kind", "source_field", "source_record_id"]:
@@ -580,7 +581,7 @@ static func validate(inventory: Dictionary) -> Array:
 		if seen_records.has(composite_key): errors.append("semantic inventory records duplicate %s." % composite_key)
 		seen_records[composite_key] = true
 		var source := _dict(provenance.get(composite_key, {}))
-		if not _closed_dictionary(source, PROVENANCE_RECORD_KEYS, []): errors.append("semantic inventory provenance record %s is not closed." % composite_key)
+		if not JsonCoerceScript.matches_fields(source, PROVENANCE_RECORD_KEYS, []): errors.append("semantic inventory provenance record %s is not closed." % composite_key)
 		for provenance_key in ["source_kind", "source_field", "source_record_id"]:
 			if typeof(record.get(provenance_key)) != TYPE_STRING or str(record.get(provenance_key, "")).is_empty() or str(record.get(provenance_key, "")) != str(source.get(provenance_key, "")):
 				errors.append("semantic inventory record %s lacks exact provenance." % composite_key)
@@ -607,7 +608,7 @@ static func _validated_collection_map(label: String, value: Variant, errors: Arr
 		errors.append("semantic inventory %s collections must be a dictionary." % label)
 		return {}
 	var collections := value as Dictionary
-	if not _closed_dictionary(collections, COLLECTION_KEYS, []): errors.append("semantic inventory %s collections are not closed." % label)
+	if not JsonCoerceScript.matches_fields(collections, COLLECTION_KEYS, []): errors.append("semantic inventory %s collections are not closed." % label)
 	for collection_key in COLLECTION_KEYS:
 		if typeof(collections.get(collection_key)) != TYPE_ARRAY: errors.append("semantic inventory %s.%s must be an array." % [label, collection_key])
 	return collections
@@ -618,7 +619,7 @@ static func _validate_source_provenance(value: Variant, errors: Array) -> void:
 		errors.append("instance semantic inventory source_provenance must be a dictionary.")
 		return
 	var source := value as Dictionary
-	if not _closed_dictionary(source, SOURCE_PROVENANCE_KEYS, []): errors.append("instance semantic inventory source_provenance is not closed.")
+	if not JsonCoerceScript.matches_fields(source, SOURCE_PROVENANCE_KEYS, []): errors.append("instance semantic inventory source_provenance is not closed.")
 	for key in ["world_node_id", "archetype_id"]:
 		if typeof(source.get(key)) != TYPE_STRING or str(source.get(key, "")) != str(source.get(key, "")).strip_edges(): errors.append("instance semantic inventory source_provenance.%s must be a trimmed string." % key)
 	for key in ["layout_object_rects", "object_manifest_authority", "home_profile", "semantic_zones", "semantic_anchors"]:
@@ -688,7 +689,7 @@ static func _validate_object_manifest_authority(value: Variant, errors: Array) -
 		errors.append("instance semantic inventory object_manifest_authority must be a dictionary.")
 		return
 	var authority := value as Dictionary
-	if not _closed_dictionary(authority, OBJECT_MANIFEST_AUTHORITY_KEYS, []):
+	if not JsonCoerceScript.matches_fields(authority, OBJECT_MANIFEST_AUTHORITY_KEYS, []):
 		errors.append("instance semantic inventory object_manifest_authority is not closed.")
 		return
 	if typeof(authority.get("schema_version")) != TYPE_INT or int(authority.get("schema_version", 0)) < 0:
@@ -702,7 +703,7 @@ static func _validate_object_manifest_authority(value: Variant, errors: Array) -
 	var seen_instances: Dictionary = {}
 	var seen_presentations: Dictionary = {}
 	for row_value in authority.get("rows", []) as Array:
-		if typeof(row_value) != TYPE_DICTIONARY or not _closed_dictionary(row_value as Dictionary, OBJECT_MANIFEST_ROW_KEYS, []):
+		if typeof(row_value) != TYPE_DICTIONARY or not JsonCoerceScript.matches_fields(row_value as Dictionary, OBJECT_MANIFEST_ROW_KEYS, []):
 			errors.append("instance semantic inventory object manifest row is not closed.")
 			continue
 		var row := row_value as Dictionary
@@ -737,7 +738,7 @@ static func _validate_authority_records(value: Variant, keys: Array, dictionary_
 		errors.append("instance semantic inventory %s must be an array." % label)
 		return
 	for record_value in value as Array:
-		if typeof(record_value) != TYPE_DICTIONARY or not _closed_dictionary(record_value as Dictionary, keys, optional_keys):
+		if typeof(record_value) != TYPE_DICTIONARY or not JsonCoerceScript.matches_fields(record_value as Dictionary, keys, optional_keys):
 			errors.append("instance semantic inventory %s record is not closed." % label)
 			continue
 		var record := record_value as Dictionary
@@ -791,7 +792,7 @@ static func _validate_home_profile_authority(value: Variant, errors: Array) -> v
 	var profile := value as Dictionary
 	if profile.is_empty():
 		return
-	if not _closed_dictionary(profile, HOME_PROFILE_AUTHORITY_KEYS, []):
+	if not JsonCoerceScript.matches_fields(profile, HOME_PROFILE_AUTHORITY_KEYS, []):
 		errors.append("instance semantic inventory home_profile authority is not closed.")
 		return
 	for key in HOME_PROFILE_AUTHORITY_KEYS:
@@ -806,10 +807,10 @@ static func _validate_provenance_payload(collection: String, source_field: Strin
 	var payload := value as Dictionary
 	match collection:
 		"zones":
-			if source_field != "semantic_zones" or not _closed_dictionary(payload, ["bounds"], []) or _semantic_bounds(payload.get("bounds")).is_empty():
+			if source_field != "semantic_zones" or not JsonCoerceScript.matches_fields(payload, ["bounds"], []) or _semantic_bounds(payload.get("bounds")).is_empty():
 				errors.append("semantic inventory provenance record %s has an open or invalid zone payload." % label)
 		"anchors":
-			if source_field != "semantic_anchors" or not _closed_dictionary(payload, ["position"], ["zone_id"]) or _semantic_position(payload.get("position")).is_empty() or payload.has("zone_id") and (typeof(payload.get("zone_id")) != TYPE_STRING or str(payload.get("zone_id", "")).is_empty() or str(payload.get("zone_id", "")) != str(payload.get("zone_id", "")).strip_edges()):
+			if source_field != "semantic_anchors" or not JsonCoerceScript.matches_fields(payload, ["position"], ["zone_id"]) or _semantic_position(payload.get("position")).is_empty() or payload.has("zone_id") and (typeof(payload.get("zone_id")) != TYPE_STRING or str(payload.get("zone_id", "")).is_empty() or str(payload.get("zone_id", "")) != str(payload.get("zone_id", "")).strip_edges()):
 				errors.append("semantic inventory provenance record %s has an open or invalid anchor payload." % label)
 		"actors":
 			if source_field not in ["semantic_actors", "event_ids"] or not _closed_semantic_actor(payload):
@@ -820,7 +821,7 @@ static func _validate_provenance_payload(collection: String, source_field: Strin
 
 
 static func _closed_semantic_actor(actor: Dictionary) -> bool:
-	if not _closed_dictionary(actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
+	if not JsonCoerceScript.matches_fields(actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
 		return false
 	for key in actor.keys():
 		if typeof(actor.get(key)) != TYPE_STRING or str(actor.get(key, "")) != str(actor.get(key, "")).strip_edges():
@@ -834,12 +835,12 @@ static func _closed_semantic_actor(actor: Dictionary) -> bool:
 
 
 static func _validate_normalized_rect(value: Variant, label: String, errors: Array) -> void:
-	if typeof(value) != TYPE_DICTIONARY or not _closed_dictionary(value as Dictionary, NORMALIZED_RECT_KEYS, []):
+	if typeof(value) != TYPE_DICTIONARY or not JsonCoerceScript.matches_fields(value as Dictionary, NORMALIZED_RECT_KEYS, []):
 		errors.append("instance semantic inventory %s is not a closed normalized rectangle." % label)
 		return
 	var rect := value as Dictionary
 	for key in NORMALIZED_RECT_KEYS:
-		if not _finite_number(rect.get(key)):
+		if not JsonCoerceScript.is_finite_number(rect.get(key)):
 			errors.append("instance semantic inventory %s.%s must be finite." % [label, key])
 			return
 	var x := float(rect.get("x", -1.0))
@@ -851,18 +852,18 @@ static func _validate_normalized_rect(value: Variant, label: String, errors: Arr
 
 
 static func _validate_hit_bounds(value: Variant, label: String, errors: Array) -> void:
-	if typeof(value) != TYPE_DICTIONARY or not _closed_dictionary(value as Dictionary, HIT_BOUNDS_KEYS, []):
+	if typeof(value) != TYPE_DICTIONARY or not JsonCoerceScript.matches_fields(value as Dictionary, HIT_BOUNDS_KEYS, []):
 		errors.append("instance semantic inventory %s is not closed." % label)
 		return
 	var bounds := value as Dictionary
-	if not _finite_number(bounds.get("w")) or not _finite_number(bounds.get("h")) or float(bounds.get("w", 0.0)) < OperationRegistryScript.MIN_TARGET_SIZE or float(bounds.get("h", 0.0)) < OperationRegistryScript.MIN_TARGET_SIZE:
+	if not JsonCoerceScript.is_finite_number(bounds.get("w")) or not JsonCoerceScript.is_finite_number(bounds.get("h")) or float(bounds.get("w", 0.0)) < OperationRegistryScript.MIN_TARGET_SIZE or float(bounds.get("h", 0.0)) < OperationRegistryScript.MIN_TARGET_SIZE:
 		errors.append("instance semantic inventory %s is not finite or accessible." % label)
 
 
 static func _accessible_hit_bounds(value: Variant) -> bool:
 	var bounds := _dict(value)
-	return _closed_dictionary(bounds, HIT_BOUNDS_KEYS, []) \
-		and _finite_number(bounds.get("w")) and _finite_number(bounds.get("h")) \
+	return JsonCoerceScript.matches_fields(bounds, HIT_BOUNDS_KEYS, []) \
+		and JsonCoerceScript.is_finite_number(bounds.get("w")) and JsonCoerceScript.is_finite_number(bounds.get("h")) \
 		and float(bounds.get("w")) >= OperationRegistryScript.MIN_TARGET_SIZE \
 		and float(bounds.get("h")) >= OperationRegistryScript.MIN_TARGET_SIZE
 
@@ -887,16 +888,6 @@ static func _without_exact_hosted_actions(records: Array, exact_action_host_ids:
 		if not exact_action_host_ids.has(presentation_id):
 			result.append(record_value)
 	return result
-
-
-static func _layout_has_slot_authority(layout: Dictionary) -> bool:
-	for key in ["slot_schema_version", "slot_map_digest", "slot_binding_digest", "slot_bindings", "slot_overflow_ids"]:
-		if layout.has(key): return true
-	return false
-
-
-static func _finite_number(value: Variant) -> bool:
-	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
 
 
 static func _sealed(kind: String, environment_id: String, layer_id: String, guaranteed: Dictionary, possible: Dictionary, presentation_ids: Dictionary, errors: Array, provenance: Dictionary = {}) -> Dictionary:
@@ -1136,7 +1127,7 @@ static func _validated_semantic_content(source: Dictionary, library: Variant, so
 			if not _canonical_semantic_id(anchor_id):
 				errors.append("%s semantic anchor id %s is not canonical." % [source_label, anchor_id])
 				continue
-			if not _closed_dictionary(anchor, ["position"], ["zone_id"]):
+			if not JsonCoerceScript.matches_fields(anchor, ["position"], ["zone_id"]):
 				errors.append("%s semantic anchor %s must be closed with position and optional zone_id." % [source_label, anchor_id])
 				continue
 			var position := _semantic_position(anchor.get("position"))
@@ -1161,7 +1152,7 @@ static func _validated_semantic_content(source: Dictionary, library: Variant, so
 				errors.append("%s semantic actor %d must be a dictionary." % [source_label, actor_index])
 				continue
 			var actor := actor_value as Dictionary
-			if not _closed_dictionary(actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
+			if not JsonCoerceScript.matches_fields(actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
 				errors.append("%s semantic actor %d is not a closed actor record." % [source_label, actor_index])
 				continue
 			var semantic_id := str(actor.get("id", ""))
@@ -1257,14 +1248,6 @@ static func _dynamic_actor_payload(actor: Dictionary) -> Dictionary:
 
 static func _set_provenance(provenance: Dictionary, collection: String, identity: String, source_kind: String, source_field: String, source_record_id: String, record: Dictionary = {}) -> void:
 	provenance["%s|%s" % [collection, identity]] = {"source_kind": source_kind, "source_field": source_field, "source_record_id": source_record_id, "record": record.duplicate(true)}
-
-
-static func _closed_dictionary(value: Dictionary, required: Array, optional: Array) -> bool:
-	for key in required:
-		if not value.has(key): return false
-	for key_value in value.keys():
-		if not required.has(str(key_value)) and not optional.has(str(key_value)): return false
-	return true
 
 
 static func _canonical_semantic_id(value: String) -> bool:
@@ -1654,19 +1637,8 @@ static func _rect(value: Variant) -> Dictionary:
 static func _effective_layer(archetype: Dictionary, overlay: Dictionary, layer_id: String) -> Dictionary:
 	var result := archetype.duplicate(true)
 	for key_value in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]: result.erase(key_value)
-	result = _deep_merge(result, overlay)
+	result = JsonCoerceScript.merge_dicts(result, overlay)
 	result["current_layer_id"] = layer_id
-	return result
-
-
-static func _deep_merge(base: Dictionary, overlay: Dictionary) -> Dictionary:
-	var result := base.duplicate(true)
-	for key_value in overlay.keys():
-		var incoming: Variant = overlay.get(key_value)
-		if typeof(incoming) == TYPE_DICTIONARY and typeof(result.get(key_value)) == TYPE_DICTIONARY:
-			result[key_value] = _deep_merge(_dict(result.get(key_value)), incoming as Dictionary)
-		else:
-			result[key_value] = incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming
 	return result
 
 

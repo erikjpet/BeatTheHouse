@@ -763,6 +763,9 @@ var world_route_cache: Dictionary = {}
 var world_map_snapshot_cache_key: String = ""
 var world_map_snapshot_cache: Dictionary = {}
 var world_map_layout_snapshot: Dictionary = {}
+var _world_map_selection_revision := 0
+var _world_map_detail_pending := false
+var _city_destination_rows: Array[String] = []
 var _world_map_topology_key := ""
 var _world_map_topology_snapshot: Dictionary = {}
 var _travel_availability_memo: Dictionary = {}
@@ -4308,10 +4311,14 @@ func _world_map_focus_controls() -> Array[Control]:
 
 
 func _refresh_world_map_focus_scope() -> void:
-	if modal_focus_scope == null or world_map_overlay == null or not world_map_overlay.visible:
+	if world_map_overlay == null or not world_map_overlay.visible:
 		return
-	if modal_focus_scope.call("active_root") != world_map_overlay:
+	if modal_focus_scope == null or modal_focus_scope.call("active_root") != world_map_overlay:
+		if world_map_overlay_controller != null:
+			world_map_overlay_controller.refresh_focus_neighbors()
 		return
+	# The active modal handles keyboard and controller traversal itself.
+	# Moving a pin does not also need four Godot spatial-neighbor searches.
 	var controls := _world_map_focus_controls()
 	var preferred: Control = controls[0] if not controls.is_empty() else world_map_close_button
 	modal_focus_scope.call("refresh_scope", world_map_overlay, preferred, controls)
@@ -4365,7 +4372,10 @@ func select_world_map_node(node_id: String) -> bool:
 	if not message.is_empty():
 		_show_message(message)
 	if bool(result.get("refresh", false)):
-		_refresh_world_map_overlay()
+		if OS.has_feature("web") and _world_map_overlay_is_visible() and world_map_layout_snapshot.has("city_seed"):
+			_present_web_city_selection(choice)
+		else:
+			_refresh_world_map_overlay(choice)
 	if bool(result.get("ok", false)) and bool(choice.get("enabled", false)) and not OS.has_feature("web"):
 		var departure := _map_departure_quote(clean_id, choice)
 		if not departure.is_empty():
@@ -9972,9 +9982,21 @@ func _build_travel_cinematic_overlay() -> void:
 	travel_cinematic_overlay.name = "TravelCinematic"
 	travel_cinematic_overlay.focus_scope = modal_focus_scope
 	travel_cinematic_overlay.completion_ready = _travel_destination_preparation_ready_for_acknowledgement
+	travel_cinematic_overlay.street_playback_ready = _web_street_playback_ready
 	add_child(travel_cinematic_overlay)
 	travel_cinematic_overlay.visibility_changed.connect(_sync_travel_run_screen_cover)
 	travel_cinematic_overlay.completed.connect(_on_travel_presentation_completed)
+
+
+func _web_street_playback_ready() -> bool:
+	if not OS.has_feature("nothreads") or save_service == null:
+		return true
+	# The accepted trip owns an autosave. The Web worker stages its projection,
+	# validation and install on this same thread, so finish that work before
+	# playing the ride. Receipt acknowledgement and save recovery stay independent.
+	if save_service.async_save_in_flight():
+		return false
+	return not pending_autosave or autosave_retry_blocked or _room_publication_save_blocked()
 
 
 func _sync_travel_run_screen_cover() -> void:
@@ -25139,30 +25161,80 @@ func _sync_city_destinations(snapshot: Dictionary) -> void:
 	if not city_destinations_menu.visible:
 		return
 	var menu := city_destinations_menu.get_popup()
-	menu.clear()
+	var rows: Array[String] = []
+	var destinations: Array[String] = []
 	for node: Dictionary in snapshot.get("nodes", []):
 		if node.get("id", "") == snapshot.get("current_node_id", "") or not node.get("travel_enabled", false):
 			continue
-		var index := menu.item_count
 		var label := str(node.get("label", node.get("display_name", node.id)))
 		var method := str(node.get("travel_method", ""))
-		menu.add_radio_check_item(label if method.is_empty() else "%s   ·   %s" % [label, method])
-		menu.set_item_metadata(index, node.id)
-		menu.set_item_checked(index, node.id == snapshot.get("selected_node_id", ""))
+		destinations.append(node.id)
+		rows.append(label if method.is_empty() else "%s   ·   %s" % [label, method])
+	var rebuild := rows != _city_destination_rows or menu.item_count != destinations.size()
+	if not rebuild:
+		for index in destinations.size():
+			if menu.get_item_metadata(index) != destinations[index]:
+				rebuild = true
+				break
+	if rebuild:
+		_city_destination_rows = rows
+		menu.clear()
+		for index in destinations.size():
+			menu.add_radio_check_item(rows[index])
+			menu.set_item_metadata(index, destinations[index])
+	var selected: String = snapshot.get("selected_node_id", "")
+	for index in destinations.size():
+		var checked := destinations[index] == selected
+		if menu.is_item_checked(index) != checked:
+			menu.set_item_checked(index, checked)
 	city_destinations_menu.text = "Destinations (%d)  ▾" % menu.item_count
 	city_destinations_menu.disabled = menu.item_count == 0
 
 
-func _refresh_world_map_overlay() -> void:
+func _present_web_city_selection(quoted_choice: Dictionary) -> void:
+	_world_map_selection_revision += 1
+	var revision := _world_map_selection_revision
+	_world_map_detail_pending = true
+	world_map_detail_popup.hide()
+	# The browser draws labels, the city cutaway and the venue card on the
+	# same thread. Publish them over consecutive draws during the focus tween.
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+		return
+	_refresh_world_map_detail(quoted_choice)
+	var popup_size: Vector2 = world_map_detail_popup.fit_to_map(world_map_holder.size)
+	world_map_nodes_layer.set_callout_height(popup_size.y, false)
+	var snapshot := _world_map_snapshot()
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+		return
+	_refresh_world_map_overlay(quoted_choice, snapshot)
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+		return
+	_world_map_detail_pending = false
+	_position_world_map_detail_popup(world_map_layout_snapshot)
+
+
+func _refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot: Dictionary = {}) -> void:
+	var staged := not prepared_snapshot.is_empty()
+	if not staged:
+		_world_map_selection_revision += 1
+		_world_map_detail_pending = false
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
 	_ensure_world_map_overlay_controller()
-	var snapshot := _world_map_snapshot()
+	var snapshot := prepared_snapshot if staged else _world_map_snapshot()
 	if run_state != null and run_state.has_world_map() and not selected_world_map_node_id.is_empty() and not _world_map_node_ids(snapshot).has(selected_world_map_node_id):
 		selected_world_map_node_id = ""
 		selected_travel_target_id = ""
 		selected_travel_label = ""
 		world_map_snapshot_cache_key = ""
+		staged = false
+		_world_map_detail_pending = false
 		snapshot = _world_map_snapshot()
 	world_map_layout_snapshot = snapshot
 	_sync_city_destinations(snapshot)
@@ -25173,8 +25245,9 @@ func _refresh_world_map_overlay() -> void:
 	world_map_overlay_controller.sync_node_buttons(snapshot)
 	var current_label := str(run_state.current_environment.get("display_name", "Current room")) if run_state != null else "Current room"
 	world_map_overlay_controller.apply_title(_world_map_title_text(current_label))
-	_refresh_world_map_detail()
-	_position_world_map_detail_popup(snapshot)
+	if not staged:
+		_refresh_world_map_detail(quoted_choice)
+		_position_world_map_detail_popup(snapshot)
 
 
 func _on_world_map_canvas_layout_changed() -> void:
@@ -25196,8 +25269,13 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
 	_ensure_world_map_overlay_controller()
-	world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
-	_position_world_map_detail_popup(world_map_layout_snapshot)
+	# Camera motion changes positions, while the normal overlay refresh owns the
+	# destination list, route quotes and room-dependent details.
+	var focus_changed: bool = world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
+	if not selected_world_map_node_id.is_empty():
+		_position_world_map_detail_popup(world_map_layout_snapshot, focus_changed)
+	elif focus_changed or modal_focus_scope == null or modal_focus_scope.call("active_root") != world_map_overlay:
+		_refresh_world_map_focus_scope()
 	_sync_coach_world_map_anchor_geometry()
 
 
@@ -25240,19 +25318,22 @@ func _world_map_title_text(current_label: String) -> String:
 	return title
 
 
-func _position_world_map_detail_popup(snapshot: Dictionary) -> void:
+func _position_world_map_detail_popup(snapshot: Dictionary, refresh_focus := true) -> void:
+	if _world_map_detail_pending:
+		return
 	_ensure_world_map_overlay_controller()
 	var reserved_rect := Rect2()
 	if talk_dock != null and talk_dock.visible:
 		reserved_rect = talk_dock.environment_reserved_global_rect()
 	world_map_overlay_controller.set_reserved_overlay_global_rect(reserved_rect)
+	var was_visible := world_map_detail_popup.visible
 	world_map_overlay_controller.position_detail_popup(snapshot)
-	if world_map_overlay_controller.has_method("refresh_focus_neighbors"):
-		world_map_overlay_controller.call("refresh_focus_neighbors")
-	_refresh_world_map_focus_scope()
+	# Travel belongs to the focus ring only when the popup is visible.
+	if refresh_focus or was_visible != world_map_detail_popup.visible:
+		_refresh_world_map_focus_scope()
 
 
-func _refresh_world_map_detail() -> void:
+func _refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 	if world_map_detail_label == null or run_state == null:
 		return
 	if _is_meta_session():
@@ -25272,15 +25353,11 @@ func _refresh_world_map_detail() -> void:
 		world_map_detail_label.max_lines_visible = 8
 		world_map_detail_label.text = "That stop is not visible from here."
 		return
-	var choice := {}
-	for choice_value in _travel_choice_view_list():
-		if typeof(choice_value) != TYPE_DICTIONARY:
-			continue
-		var candidate: Dictionary = choice_value
-		if str(candidate.get("id", "")) == selected_world_map_node_id:
-			choice = candidate
-			break
-	if choice.is_empty():
+	# Selecting an unvisited stop can unlock its exact scout. Rebuild that
+	# quote after selection if the click only obtained a partial preview.
+	var choice := quoted_choice
+	if (choice.get("id", "") != selected_world_map_node_id
+			or (choice.get("preview_level", "") != "full" and _travel_full_preview_enabled_for(selected_world_map_node_id))):
 		choice = _travel_choice(selected_world_map_node_id)
 	var node_archetype := _environment_archetype(str(node.get("archetype_id", selected_world_map_node_id)))
 	var arrival_minute := run_state.game_minute_of_day()
@@ -25457,8 +25534,6 @@ func _set_world_map_confirm_enabled(enabled: bool) -> void:
 	if world_map_confirm_button == null:
 		return
 	world_map_confirm_button.disabled = not enabled
-	if world_map_overlay_controller != null and world_map_overlay_controller.has_method("refresh_focus_neighbors"):
-		world_map_overlay_controller.call("refresh_focus_neighbors")
 	_refresh_world_map_focus_scope()
 
 

@@ -733,10 +733,10 @@ static func sequence_command(environment: Dictionary, definition: Dictionary, co
 	var quarantine := _node_binding_quarantine_result(state)
 	if not quarantine.is_empty():
 		return _commit_sequence_candidate(environment, candidate, definition, quarantine)
-	var dispatched := ScenarioExtensionDispatchScript.prepare_command(definition, command, context)
-	if not bool(dispatched.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(dispatched.get("errors", [])), "state": state}
-	var result := SequenceRuntimeScript.apply_command(state, definition, JsonCoerceScript._copy_dict(dispatched.get("command", command)), JsonCoerceScript._copy_dict(dispatched.get("context", context)), true)
+	var errors := ScenarioExtensionDispatchScript.command_errors(definition, command)
+	if not errors.is_empty():
+		return {"ok": false, "errors": errors, "state": state}
+	var result := SequenceRuntimeScript.apply_command(state, definition, command.duplicate(true), context.duplicate(true), true)
 	return _commit_sequence_candidate(environment, candidate, definition, result)
 
 
