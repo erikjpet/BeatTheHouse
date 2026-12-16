@@ -425,6 +425,8 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 		for key in ["dealer_up_card", "dealer_cards", "player_hands", "blackjack_total", "blackjack_soft"]:
 			result.erase(key)
 	var surface: Dictionary = canvas.realtime_surface_state()
+	if result.get("game_id") == "blackjack":
+		result["settlement_frame"] = Engine.get_process_frames()
 	if bool(result.get("boss_duel_active", false)):
 		result["duel_ante"] = int(surface.get("selected_stake", 0))
 		result["boss_tell"] = str(game.get("boss_tell", "")).left(42)
@@ -442,7 +444,6 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 		var projection: Dictionary = surface.get("ritual_projection", {})
 		if projection.has("phase_id"):
 			result["blackjack_presentation"] = str(projection["phase_id"])
-			result["settlement_frame"] = Engine.get_process_frames()
 		var rail: Array = surface.get("chip_denominations", [])
 		if not rail.is_empty():
 			var visible_rail := []

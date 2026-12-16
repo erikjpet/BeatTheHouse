@@ -45,6 +45,8 @@ class Working extends RefCounted:
 	const PULL_TAB_MAX_PEEKS := 4
 	const PULL_TAB_MAX_DECISIONS := 40
 	const PULL_TAB_MAX_WAITS := 8
+	const NUDGE_FEEDBACK_POLLS := 3
+	const NUDGE_HEAT_CEILING := 95
 	const FLOOR_DEAL_WAIT_POLLS := 12
 	const FLOOR_DEAL_RESEATS := 2
 
@@ -60,6 +62,7 @@ class Working extends RefCounted:
 	var pull_tab_checked_floor := false
 	var pull_tab_recovery_done := false
 	var recovery_nudges := 0
+	var coin_pusher_done := false
 	var played_showdown := false
 	var duel_hands_seen: Dictionary = {}
 	var duel_double_attempted := 0
@@ -71,6 +74,7 @@ class Working extends RefCounted:
 	var floor_deal_polls := 0
 	var floor_deal_reseats := 0
 	var floor_distractions := 0
+	var next_settlement_frame := 0
 
 	var opening := OpeningPolicy.new()
 	var active_policy := "balanced"
@@ -85,6 +89,7 @@ class Working extends RefCounted:
 	func _ending_command(view: Dictionary) -> String:
 		var game: Dictionary = view.get("game", {})
 		game["floor_distractions"] = floor_distractions
+		game["settlement_wait"] = int(game.get("settlement_frame", next_settlement_frame)) < next_settlement_frame
 		var screen: Dictionary = view.get("screen", {})
 		if screen.get("screen") in ["ENVIRONMENT", "RESULT", "TRAVEL"] and game.is_empty():
 			ordinary_round_in_progress = false
@@ -179,6 +184,8 @@ class Working extends RefCounted:
 		if command == "click_choice take_the_edge":
 			duel_edge_answers += 1
 		var game: Dictionary = view.get("game", {})
+		if command.begins_with("click_action blackjack_settle "):
+			next_settlement_frame = int(game.get("settlement_frame", 0)) + 48
 		if bool(game.get("boss_duel_active", false)):
 			var hand := int(game.get("boss_hand_number", 0))
 			var hand_key := str(hand)
@@ -251,12 +258,17 @@ class Working extends RefCounted:
 			return ""
 		var heat := _visible_heat(view)
 		if _at_recovery_coin_pusher(view):
-			if heat >= 85 or recovery_nudges >= 4:
+			var nudge := OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"])
+			if heat >= NUDGE_HEAT_CEILING or recovery_nudges >= 4 \
+					or (nudge.is_empty() and pull_tab_waits >= NUDGE_FEEDBACK_POLLS):
+				coin_pusher_done = true
 				return _pull_tab_step(OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]))
-			if heat < 0 or heat == pull_tab_pending_heat:
+			# The first tap can select Nudge. Give the cabinet time to publish any
+			# Heat change, then confirm it if the original Heat is still showing.
+			if heat < 0 or (heat == pull_tab_pending_heat and pull_tab_waits < NUDGE_FEEDBACK_POLLS):
 				return _pull_tab_step("")
-			return _pull_tab_step(OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"]))
-		if heat < 0 or heat >= 85 or recovery_nudges >= 4 \
+			return _pull_tab_step(nudge)
+		if heat < 0 or heat >= NUDGE_HEAT_CEILING or coin_pusher_done \
 				or view.get("screen", {}).get("screen") not in ["ENVIRONMENT", "RESULT"]:
 			return ""
 		if not OpeningPolicy._rendered_object(view, "event:the_house_calls").is_empty() \

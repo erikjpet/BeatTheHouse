@@ -34,6 +34,7 @@ const DETECTION_PENALTY := 18
 const CONSERVATIVE_DETECTION_CHANCE := 0.95
 const MAX_FUTURE_TELL_CHANCE := 0.70
 const CLOSE_STAND_SCORE := 0.035
+const LATE_CLOSE_STAND_SCORE := 0.01
 
 
 static func decide(observation: Dictionary, policy: String = "balanced") -> Dictionary:
@@ -86,6 +87,8 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 		if not call.is_empty():
 			return call
 	if bool(game.get("settle_available", false)) or phase == "settling":
+		if bool(game.get("settlement_wait", false)):
+			return "wait 48"
 		var settle := _action(actions, "blackjack_settle")
 		return settle if bool(game.get("settle_available", false)) and not settle.is_empty() else WAIT
 	if phase != "decision":
@@ -257,11 +260,16 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var rules := str(game.get("table_rules_text", "")).to_lower()
 	var hits_soft_17 := "hits soft 17" in rules or "h17" in rules
 	var distribution := _dealer_distribution(up, hole, hits_soft_17)
+	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
+	var ante := _duel_ante(game)
+	var must_double := rounds == 0 and margin + 2 * ante < VICTORY_MARGIN
+	var favorable_double := (not soft and total >= 9 and total <= 11) \
+			or (soft and total >= 13 and total <= 18 and (up in [5, 6] or (total >= 17 and up in [3, 4])))
+	var can_double := not double.is_empty() and (must_double or favorable_double)
 	var peeked := bool(game.get("duel_peeked", false))
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
-	var scores := _hand_scores(total, soft, distribution, utilities, not double.is_empty())
-	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
-	var loss_keeps_survival := margin - 2 * _duel_ante(game) >= VICTORY_MARGIN
+	var scores := _hand_scores(total, soft, distribution, utilities, can_double)
+	var loss_keeps_survival := margin - 2 * ante >= VICTORY_MARGIN
 	var weak_dealer := up >= 2 and up <= 6
 	var close_hard_hand := total in [15, 16, 17] and margin >= 0 \
 			or total >= 12 and total <= 17 and weak_dealer and loss_keeps_survival
@@ -269,11 +277,15 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 			and not soft and close_hard_hand \
 			and scores.x >= maxf(scores.y, scores.z) - CLOSE_STAND_SCORE:
 		return stand
+	if bool(game.get("boss_duel_active", false)) and policy == "risk_aware" and rounds == 1 \
+			and not soft and total >= 13 and total <= 16 and weak_dealer \
+			and scores.x >= maxf(scores.y, scores.z) - LATE_CLOSE_STAND_SCORE:
+		return stand
 	var push_survives := margin >= VICTORY_MARGIN
 	var caught_push_fails := margin - 2 * DETECTION_PENALTY < VICTORY_MARGIN
 	if not peek.is_empty() and not peeked and policy == "risk_aware" and (rounds <= 1 or margin < VICTORY_MARGIN) \
 			and not (rounds == 0 and push_survives and caught_push_fails):
-		var exposed := _peek_value(game, total, soft, up, hits_soft_17, not double.is_empty())
+		var exposed := _peek_value(game, total, soft, up, hits_soft_17, can_double)
 		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.05:
 			return peek
 	if scores.z > maxf(scores.y, scores.x) + 0.000001:

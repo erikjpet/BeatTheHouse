@@ -57,7 +57,19 @@ func _check_duel_ante() -> bool:
 	var utility := DuelPolicy._transfer_utilities(game, "risk_aware")
 	if float(utility[-1]) >= float(utility[0]) or DuelPolicy._duel_ante(game) != 20:
 		return false
-	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") == "stand"
+	if DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") != "stand":
+		return false
+	game.merge({
+		"boss_player_stack": 88, "boss_rourke_stack": 113, "boss_hand_number": 4,
+		"dealer_up_card": {"rank": 2}, "blackjack_total": 13, "duel_seen_tells": 4, "duel_seen_hands": 4,
+	}, true)
+	if DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") != "stand":
+		return false
+	game.merge({
+		"boss_player_stack": 79, "boss_rourke_stack": 125, "boss_hand_number": 3,
+		"blackjack_total": 14, "blackjack_soft": true, "duel_seen_tells": 0, "duel_seen_hands": 2,
+	}, true)
+	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") != "double"
 
 
 func _check_goals(run: RunState) -> bool:

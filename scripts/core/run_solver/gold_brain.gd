@@ -199,6 +199,9 @@ class Working extends RefCounted:
 				and game.get("blackjack_presentation") == "dealer_procedure"):
 			settlement_inputs += 1
 			next_settlement_frame = int(game.get("settlement_frame", 0)) + 48
+		elif command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]) \
+				and game.get("blackjack_presentation") == "dealer_procedure":
+			next_settlement_frame = int(game.get("settlement_frame", 0)) + 180
 		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
 		var item := selected.trim_prefix("item:")
 		if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \

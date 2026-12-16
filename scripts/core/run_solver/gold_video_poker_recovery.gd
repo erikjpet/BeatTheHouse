@@ -100,7 +100,10 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		var action := _play(view, game)
 		if game.get("phase") != "double_up" and not action.is_empty() \
 				and action == Opening.surface_action(view, ["surface_back", "leave_game"]):
-			unavailable_tier = route.tier_index
+			if not slot_unavailable and loss_cushion >= 2 and int(progress.get("net_remaining", 0)) > 0:
+				prefer_slots = true
+			else:
+				unavailable_tier = route.tier_index
 		return action
 	if game.get("game_id") == "blackjack" and game.get("phase") == "betting" and fallback.is_empty() \
 			and not bool(progress.get("awaiting_settlement", false)):

@@ -10,6 +10,8 @@ var duel_deal_wait_started := -1
 func observe() -> Dictionary:
 	var view := super.observe()
 	var duel: Dictionary = view.get("game", {})
+	if duel.get("game_id") == "blackjack":
+		duel["settlement_frame"] = Engine.get_process_frames()
 	if bool(duel.get("boss_duel_active", false)):
 		var table := app.get("game_surface_canvas") as Control
 		# The duel HUD displays this amount as the fixed bet before each deal.
