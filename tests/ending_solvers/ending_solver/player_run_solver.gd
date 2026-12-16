@@ -188,6 +188,11 @@ func _decide(view: Dictionary) -> String:
 	var coach_command := _coach_command(view)
 	if not coach_command.is_empty():
 		return coach_command
+	var acknowledgement := SolverEngine.travel_acknowledgement(view)
+	if not acknowledgement.is_empty():
+		if verify_observer:
+			_compare_observers(view)
+		return acknowledgement["command"]
 	var restore_room := _result_recovery_command(view)
 	if not restore_room.is_empty():
 		return restore_room

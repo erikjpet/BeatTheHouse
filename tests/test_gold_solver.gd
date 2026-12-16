@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const BlackjackPolicy := preload("res://scripts/core/run_solver/blackjack_policy.gd")
 const GoldRoute := preload("res://scripts/core/run_solver/gold_route_policy.gd")
 const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
@@ -39,6 +40,10 @@ func _initialize() -> void:
 		push_error("Video Poker recovery should size wagers to available chips and carried loss protection.")
 		quit(1)
 		return
+	if not _check_main_floor_chip_refill():
+		push_error("The opening must refill chips when they fall below the Main Floor's posted minimum.")
+		quit(1)
+		return
 	if not _check_clean_payout():
 		push_error("Take available clean earnings only when the Players Card heat ceiling allows it.")
 		quit(1)
@@ -73,6 +78,24 @@ func _check_poker_recovery_wager() -> bool:
 		return false
 	view["status_hud"]["chips"] = 1
 	return poker._play(view, game) == "click_action video_poker_deal 0"
+
+
+func _check_main_floor_chip_refill() -> bool:
+	var opening := OpeningPolicy.new()
+	opening.chips_prepared = true
+	opening.record_input("click_action surface_back -1", {
+		"environment": {"archetype_id": "grand_casino"},
+		"game": {"game_id": "blackjack", "stake_min": 6},
+	})
+	var view := {
+		"screen": {"screen": "ENVIRONMENT"},
+		"environment": {"archetype_id": "grand_casino"},
+		"status_hud": {"bankroll_rendered": true, "bankroll": 27, "chips_rendered": true, "chips": 5},
+		"clickable": {"canvas_objects": [
+			{"semantic_id": "travel:grand_casino_cage", "enabled": true, "rendered": true},
+		]},
+	}
+	return Decision.command_of(opening.decide(view)) == "click_object travel:grand_casino_cage"
 
 
 func _check_gold_switches_at_drawdown() -> bool:

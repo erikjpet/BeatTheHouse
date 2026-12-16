@@ -22,6 +22,7 @@ var retried_map_marker := false
 var funding_scanned: Dictionary = {}
 var funded_by_lender: Dictionary = {}
 var chips_prepared := false
+var grand_blackjack_minimum := 5
 var funding_target := 0
 var funding_spins := 0
 var accepted_grand_invitation := false
@@ -83,7 +84,7 @@ func _decide_command(view: Dictionary) -> String:
 	if screen_name not in ["ENVIRONMENT", "RESULT"]:
 		return ""
 	if archetype == "grand_casino_cage":
-		if not chips_prepared or int(hud.get("chips", 0)) < 5:
+		if not chips_prepared or int(hud.get("chips", 0)) < grand_blackjack_minimum:
 			if cash >= 0 and cash < 25:
 				var marker := room_object(view, "casino_fixture:cage_atm", ["Borrow $50"], ["Casino ATM: Borrow $50"])
 				if not marker.is_empty():
@@ -102,7 +103,7 @@ func _decide_command(view: Dictionary) -> String:
 			var overflow := room_object(view, "event:the_house_calls", ["Follow Rourke"], ["The House Calls: Follow Rourke"])
 			if not overflow.is_empty():
 				return overflow
-		if not chips_prepared or int(hud.get("chips", 0)) < 5:
+		if not chips_prepared or int(hud.get("chips", 0)) < grand_blackjack_minimum:
 			return room_object(view, "travel:grand_casino_cage", ["Enter Room", "Travel", "Enter"], ["Grand Casino Cage: Enter Room", "Cage: Enter Room"])
 		return room_object(view, "game:blackjack", ["Enter", "Play"], ["Blackjack: Play", "Blackjack: Enter"])
 	if archetype == "grand_casino_high_limit":
@@ -141,7 +142,7 @@ func _modal(view: Dictionary, cash: int) -> String:
 			ids = ["leave_counter", "back_main"] + ids
 		else:
 			ids = ["cage_buy_50", "cage_buy_25", "open_chips"] + ids
-		if chips_prepared and cash >= 25 and int(view.get("status_hud", {}).get("chips", 0)) < 5:
+		if chips_prepared and cash >= 25 and int(view.get("status_hud", {}).get("chips", 0)) < grand_blackjack_minimum:
 			ids = ["cage_buy_25", "open_chips"] + ids
 	for id in ids:
 		for choice in choices:
@@ -344,6 +345,10 @@ func river_queen_walk(view: Dictionary) -> String:
 
 
 func record_input(command: String, view: Dictionary) -> void:
+	var game: Dictionary = view.get("game", {})
+	if view.get("environment", {}).get("archetype_id") == "grand_casino" and game.get("game_id") == "blackjack" \
+			and not bool(game.get("boss_duel_active", false)) and int(game.get("stake_min", 0)) > 0:
+		grand_blackjack_minimum = int(game["stake_min"])
 	if command == "click_choice accept":
 		var event := str(view.get("talk", {}).get("event_id", ""))
 		if event.begins_with("lender_conversation:borrow:"):

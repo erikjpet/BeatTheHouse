@@ -10,6 +10,14 @@ func _boot() -> void:
 		push_error("The shared runner must confirm an arrival receipt over the destination room.")
 		quit(1)
 		return
+	started_seeded_run = true
+	if _decide({"screen": {"screen": "RESULT"}, "talk": {
+			"visible": true, "render_valid": true, "body_complete": true, "event_id": "dave_bus_warning",
+	}, "clickable": {"talk_choices": [{"id": "acknowledge", "enabled": true}]}}) != "click_choice acknowledge":
+		push_error("The shared runner must acknowledge a completed travel warning.")
+		quit(1)
+		return
+	started_seeded_run = false
 	brain.stage = Stage.CAMERA_WINDOW
 	var bar := {"id": "bar", "delivery_target": true, "travel_enabled": false,
 		"travel_disabled_reason": "Not on the route list from here right now."}

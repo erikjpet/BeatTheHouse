@@ -37,6 +37,9 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 
 
 static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
+	var acknowledgement := travel_acknowledgement(view)
+	if not acknowledgement.is_empty():
+		return {"decision": acknowledgement, "memory": memory.duplicate(true)}
 	var public_view := view
 	var restricted := bool(view.get("run", {}).get("cheats_disabled", false))
 	if restricted:
@@ -57,6 +60,17 @@ static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) 
 			or _cheat_control(Decision.command_of(decision).get_slice(" ", 1))):
 		result["decision"] = Decision.make("", "steady")
 	return result
+
+
+static func travel_acknowledgement(view: Dictionary) -> Dictionary:
+	var talk: Dictionary = view.get("talk", {})
+	if not bool(talk.get("visible", false)) or not bool(talk.get("render_valid", false)) \
+			or not bool(talk.get("body_complete", false)):
+		return {}
+	var choices: Array = view.get("clickable", {}).get("talk_choices", [])
+	if choices.size() == 1 and choices[0].get("id") == "acknowledge" and bool(choices[0].get("enabled", false)):
+		return Context.from_command(view, "click_choice acknowledge")
+	return {}
 
 
 static func _cheat_control(action: String) -> bool:
