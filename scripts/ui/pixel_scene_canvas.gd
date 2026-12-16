@@ -2266,6 +2266,17 @@ func current_solver_snapshot() -> Dictionary:
 	}
 
 
+func solver_geometry_key() -> Array:
+	if not scene_object_cache_valid or scene_has_live_actor_routes:
+		return []
+	return [
+		get_instance_id(), scene_object_cache_rebuild_count, is_visible_in_tree(), get_global_transform(),
+		get_viewport_rect(), size, board_base_axes, board_base_offset, camera_offset, camera_zoom, bar_pan,
+		selected_object_id, hovered_object_id, showing_room_names(), object_labels_and_borders_enabled,
+		room_unlock_time.keys(),
+	]
+
+
 func current_view_snapshot() -> Dictionary:
 	_update_camera_target_if_needed()
 	var current_board_rect := _board_screen_rect(camera_offset, camera_zoom)
@@ -8872,20 +8883,7 @@ func global_rect_for_selected_composition() -> Rect2:
 
 
 func _local_rect_to_global_rect(local_rect: Rect2) -> Rect2:
-	var canvas_transform := get_global_transform()
-	var top_left := canvas_transform * local_rect.position
-	var top_right := canvas_transform * Vector2(local_rect.end.x, local_rect.position.y)
-	var bottom_left := canvas_transform * Vector2(local_rect.position.x, local_rect.end.y)
-	var bottom_right := canvas_transform * local_rect.end
-	var minimum := Vector2(
-		minf(minf(top_left.x, top_right.x), minf(bottom_left.x, bottom_right.x)),
-		minf(minf(top_left.y, top_right.y), minf(bottom_left.y, bottom_right.y))
-	)
-	var maximum := Vector2(
-		maxf(maxf(top_left.x, top_right.x), maxf(bottom_left.x, bottom_right.x)),
-		maxf(maxf(top_left.y, top_right.y), maxf(bottom_left.y, bottom_right.y))
-	)
-	return Rect2(minimum, maximum - minimum)
+	return get_global_transform() * local_rect
 
 
 func _update_drunk_distortion_protected_rects() -> void:

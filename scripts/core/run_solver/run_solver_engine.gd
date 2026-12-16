@@ -201,12 +201,12 @@ static func _latch_crew(memory: Dictionary, crew: Dictionary, run: Dictionary) -
 
 
 static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
-	var result := memory.duplicate(true)
+	var result := memory.duplicate()
 	var run: Dictionary = view.get("run", {})
-	var opening: Dictionary = result.get("opening", {})
 	if bool(run.get("tutorial_invited", false)):
+		var opening: Dictionary = memory.get("opening", {}).duplicate()
 		opening["accepted_grand_invitation"] = true
-	result["opening"] = opening
+		result["opening"] = opening
 	if goal != Picker.CREW:
 		return result
 	if bool(run.get("bishop_met", false)):

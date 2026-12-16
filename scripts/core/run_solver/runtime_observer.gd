@@ -2,6 +2,7 @@ extends RefCounted
 
 const Public := preload("res://scripts/core/run_solver/public_observation.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
+const Recruitment := preload("res://scripts/core/crew_recruitment_model.gd")
 const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const GameFields := [
@@ -28,7 +29,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	if map_visible or not advisory or not run.is_tutorial_run():
 		var topology_key: String = host._travel_base_cache_key()
 		map_revision = [run.get_instance_id(), topology_key, host.travel_choice_cache_key, host.selected_world_map_node_id]
-		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key))
+		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key, advisory))
 	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
@@ -46,7 +47,8 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		if screen_id == "GAME" and game_canvas != null and game_canvas.visible else {}
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
 	popup["render_valid"] = _popup_ready(host, popup)
-	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
+	var talk: Dictionary = host.talk_dock.current_snapshot() \
+		if host.talk_dock != null and (not advisory or host.talk_dock.visible) else {}
 	talk["render_valid"] = _talk_ready(host.talk_dock, talk)
 	talk["body_complete"] = bool(talk["render_valid"]) and not bool(talk.get("typewriter_active", false)) \
 		and int(talk.get("visible_characters", -1)) == -1
@@ -66,33 +68,57 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	var inventory: Dictionary = host.current_run_inventory_snapshot() if bool(overlay.get("run_inventory_visible", false)) else {}
 	var inventory_revision := [run.get_instance_id(), run.inventory_presentation_revision()]
 	inventory["carried"] = _cached_piece(cache, "carried", inventory_revision, _items.bind(host))
-	var view := Public.sanitize({
+	var objective: Dictionary = hud.get("demo_objective", {})
+	var raw := {
 		"screen": screen,
 		"environment": run.current_environment,
 		"spatial": host.current_spatial_interaction_snapshot(not advisory),
 		"game": game,
-		"game_canvas": surface,
-		"room_canvas": room,
 		"event_popup": popup,
 		"talk": talk,
 		"status_hud": hud,
-		"feedback": host.current_environment_result_feedback_snapshot(),
 		"inventory": inventory,
 		"equipment": _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run)),
-		"run": _run(host, hud.get("demo_objective", {})),
-	})
+		"run": _run(run, objective),
+	}
+	if advisory:
+		raw["card_progress"] = objective
+	else:
+		raw["game_canvas"] = surface
+		raw["room_canvas"] = room
+		raw["feedback"] = host.current_environment_result_feedback_snapshot()
+	var view := Public.sanitize_advice(raw) if advisory else Public.sanitize(raw)
+	if advisory:
+		var flags := run.narrative_flags
+		view["checklist_run"] = view["run"].merged({
+			"flags": {
+				"tutorial_lessons_completed": view["run"]["flags"]["tutorial_lessons_completed"],
+				"grand_casino_invite": bool(flags.get("grand_casino_invite", false)),
+				"grand_casino_entry_environment_id": str(flags.get("grand_casino_entry_environment_id", "")),
+				"grand_casino_showdown_success": bool(flags.get("grand_casino_showdown_success", false)),
+			},
+			"closing_time_active": run.closing_time_active(),
+			"objective_complete": bool(objective.get("complete", false)),
+			"showdown_ready": bool(objective.get("showdown_ready", false)),
+		}, true)
 	if not map.is_empty():
 		view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
 	var options := _talk_choices(host.talk_dock, talk)
 	view["game"] = _game(view["game"], actions, host.game_surface_canvas) if show_game else {}
+	var room_objects: Array = []
+	if not room.is_empty():
+		var geometry_key: Array = room_canvas.solver_geometry_key() if advisory else []
+		var public_room: Dictionary = room if advisory else view["room_canvas"]
+		room_objects = _room_objects(public_room, room_canvas) if geometry_key.is_empty() \
+			else _cached_piece(cache, "room_objects", geometry_key, _room_objects.bind(public_room, room_canvas))
 	view["clickable"] = {
 		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._bar_panorama_active() \
 			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
 		"buttons": _buttons(host, view, room, popup),
 		"scroll_surfaces": [],
 		"talk_choices": options,
-		"canvas_objects": _room_objects(view["room_canvas"], room_canvas),
+		"canvas_objects": room_objects,
 		"room_actions": _room_actions(room),
 		"game_surface_actions": actions,
 	}
@@ -101,7 +127,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	elif view["game"].get("game_id") == "blackjack" and not bool(view["game"].get("boss_duel_active", false)):
 		DuelPolicy.observe_floor_peek(view["game"], host.current_game as BlackjackGame, host.game_surface_canvas)
 	var coach: Dictionary = host.current_coach_snapshot()
-	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and bool(host.crystal_ball_reveal.current_snapshot().get("open", false))
+	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and host.crystal_ball_reveal.is_open()
 	view["coach"] = Public._scalars(coach, ["visible", "lesson_id", "anchor_id", "dismiss_label", "dismissible"])
 	if bool(visible_map.get("destination_menu_visible", false)):
 		view["screen"]["world_map"]["destination_menu_visible"] = true
@@ -200,12 +226,13 @@ static func _canvas(canvas: Variant) -> Dictionary:
 	return canvas.current_view_snapshot() if canvas != null and canvas.visible else {}
 
 
-static func _map(host: Variant, cache: Dictionary, topology_key: String) -> Dictionary:
+static func _map(host: Variant, cache: Dictionary, topology_key: String, advisory: bool) -> Dictionary:
 	var run: RunState = host.run_state
 	var topology: Dictionary = host.world_map_snapshot_cache
 	if topology.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
 		var revision := [run.get_instance_id(), run.world_map.get("revision", 0), run.current_world_node_id()]
-		topology = _cached_piece(cache, "topology", revision, WorldMap.snapshot.bind(run.world_map))
+		var snapshot := WorldMap.runtime_travel_snapshot if advisory else WorldMap.snapshot
+		topology = _cached_piece(cache, "topology", revision, snapshot.bind(run.world_map))
 	var choices := {}
 	if str(host.travel_choice_cache_key).begins_with(topology_key + "|"):
 		for choice: Dictionary in host.travel_choice_cache:
@@ -265,12 +292,12 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 		"destination_menu_visible": menu != null and menu.visible, "nodes": nodes}
 
 
-static func _run(host: Variant, objective: Dictionary) -> Dictionary:
-	var run: Variant = host.run_state
+static func _run(run: RunState, objective: Dictionary) -> Dictionary:
 	var crew_contacts := []
+	var recruitment := Recruitment.normalize_encounter_state(run.crew_recruitment_encounters)
+	var meetings: Dictionary = recruitment.get("meetings", {})
 	for member: String in ["bishop", "switch", "mags", "knuckles", "velvet", "lucky"]:
-		var contact: Dictionary = run.crew_recruitment_public_state("crew_" + member)
-		if contact.get("meeting_state") == "accepted":
+		if meetings.get("crew_" + member, {}).get("outcome") == "accepted":
 			crew_contacts.append(member)
 	var camera_windows := 0
 	var camera_active := false

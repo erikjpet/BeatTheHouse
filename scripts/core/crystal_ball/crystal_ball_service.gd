@@ -11,6 +11,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const DATA_PATH := "res://data/crystal_ball/"
 
 static var _data: Dictionary = {}
+static var _survival_steps: Dictionary = {}
 
 var _host: WeakRef
 var _run: RunState
@@ -26,6 +27,9 @@ func _init(host, run: RunState) -> void:
 	_run = run
 	data("tips")
 	data("milestones")
+	if _survival_steps.is_empty():
+		for row in data("milestones").get("survival", []):
+			_survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), data("tips")).get("hud", "")
 
 
 static func data(file_name: String) -> Dictionary:
@@ -92,26 +96,19 @@ func refresh_now() -> Dictionary:
 	if bool(surface[1]):
 		return _lines
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
-	# Batch the UI reads and retain pieces with their own presentation revisions.
-	var view: Dictionary = host._with_presentation_reads(RuntimeObserverScript.build.bind(host, _observer_cache, true))
+	# Read the installed presentation and retain pieces with their own revisions.
+	var view := RuntimeObserverScript.build(host, _observer_cache, true)
 	var advice := EngineScript.advise(view, _run.crystal_ball_memory)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
 	_run.crystal_ball_memory = memory
 	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud"):
 		return _lines
-	var context: Dictionary = host._coach_context_snapshot(false)
-	var tips := data("tips")
-	var wording := WordingScript.lines_for(decision, tips)
-	var milestones := data("milestones")
-	var survival_steps := {}
-	for row in milestones.get("survival", []):
-		survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), tips).get("hud", "")
-	var ball_context := checklist_context()
-	context["ball"] = ball_context
+	var context := {"run": view["checklist_run"], "ball": checklist_context()}
+	var wording := WordingScript.lines_for(decision, data("tips"))
 	var goal := str(advice.get("goal", ""))
 	var progress: Dictionary = memory.get("crystal_ball", {})
-	var checklist := ChecklistScript.build(milestones, goal, context, decision, wording.hud, progress.get("done", {}), survival_steps)
+	var checklist := ChecklistScript.build(data("milestones"), goal, context, decision, wording.hud, progress.get("done", {}), _survival_steps)
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
 	var prior_step := str(_lines.get("step_hud", ""))
