@@ -28,6 +28,7 @@ func _run() -> void:
 	_check_music_state_priority(failures)
 	_check_music_state_notes(failures)
 	_check_calm_music_mix(failures)
+	_check_music_arrangement_handoff(failures)
 	_check_music_mix_loop_return(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
@@ -258,6 +259,21 @@ func _check_calm_music_mix(failures: Array[String]) -> void:
 		player._music_state_role_live[role] = 1.0
 	if original != player._music_role_volume_db_map(vector) or not MusicStateLayers.pull_back("calm").is_empty():
 		failures.append("Calm music changed the song's role map.")
+	player.free()
+
+
+func _check_music_arrangement_handoff(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	player._state_layer_from = {"state_heatmax": 1.0}
+	player._layer_state = "watched"
+	player._blend_state_arrangement()
+	if player._state_layer_live.keys() != ["state_watched"] or player._state_effects().has("drive"):
+		failures.append("The previous rhythm section or its drive survived the handoff to watched.")
+	player._state_layer_from = player._state_layer_live.duplicate()
+	player._layer_state = "calm"
+	player._blend_state_arrangement()
+	if not player._state_layer_live.is_empty() or not player._music_state_role_live.is_empty() or not player._state_effects().is_empty():
+		failures.append("Returning to calm must release every state layer, pull-back and effect.")
 	player.free()
 
 

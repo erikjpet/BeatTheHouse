@@ -212,7 +212,11 @@ var _music_fx_input_snapshot: Dictionary = {}
 var _stem_players: Dictionary = {}
 var _state_layer_players: Dictionary = {}
 var _state_layer_streams: Dictionary = {}
-var _state_layer_target: Dictionary = {}
+var _state_layer_from: Dictionary = {}
+var _state_fade := 1.0
+var _state_balance: Dictionary = {}
+var _state_song_trim := 1.0
+var _state_weight := 0.0
 var _state_layer_live: Dictionary = {}
 var _music_state_role_live: Dictionary = {}
 var _layer_state := "calm"
@@ -1924,7 +1928,11 @@ func _reset_state_layers() -> void:
 		player.stream = null
 	_state_layer_streams = {}
 	_state_layer_live.clear()
-	_state_layer_target.clear()
+	_state_layer_from.clear()
+	_state_fade = 1.0
+	_state_balance = {}
+	_state_song_trim = 1.0
+	_state_weight = 0.0
 	_music_state_role_live.clear()
 	_layer_state = "calm"
 	_layer_last_bar = -1
@@ -1934,6 +1942,7 @@ func _reset_state_layers() -> void:
 
 
 func _start_state_layers(position: float) -> void:
+	_state_balance = _current_stem_set.get("state_balance", {})
 	var key := _current_cache_key + STATE_LAYER_SUFFIX
 	if WebAudioBridgeScript.available():
 		_state_layer_streams = _current_stem_set.get("state_layers", {})
@@ -1959,14 +1968,16 @@ func _state_layer_gain(role: String) -> float:
 		if audio_calm:
 			return 0.0
 		role = "state_heatmax"
+	var weight := float(_state_layer_live.get(role, 0.0))
+	return weight * float(_state_balance.get("trims", {}).get(role, 1.0)) * _state_voice_gain()
+
+
+func _state_voice_gain() -> float:
 	var gain := float(MusicStateLayersScript.load_config().layer_gain)
-	return float(_state_layer_live.get(role, 0.0)) * gain * (0.6 if audio_calm else 1.0)
-
-
-static func _glide_state_gain(current: float, target: float, delta: float) -> float:
-	var seconds := MUSIC_MIX_ATTACK_SECONDS if target > current else MUSIC_MIX_RELEASE_SECONDS
-	var value := lerpf(current, target, clampf(delta / seconds, 0.0, 1.0))
-	return target if absf(value - target) < 0.0001 else value
+	gain *= float(_state_balance.get("voice_scale", 1.0))
+	gain *= clampf(float(_current_live_mix_profile.get("volume", 0.26)) / 0.26, 0.0, 2.0)
+	gain *= 1.0 - clampf(float(_feature_mix_live.get("venue_duck", 0.0)), 0.0, 0.82)
+	return gain * (0.6 if audio_calm else 1.0)
 
 
 func _can_switch_layer_state() -> bool:
@@ -1994,7 +2005,7 @@ func _poll_layer_fill(beat: float) -> void:
 	for player: AudioStreamPlayer in _feature_stinger_players:
 		if not player.playing:
 			player.stream = _state_layer_streams.fill
-			player.volume_linear = 0.6 if audio_calm else 1.0
+			player.volume_linear = _state_voice_gain() * _state_song_trim
 			_play_audio_player(player)
 			return
 
@@ -2011,19 +2022,36 @@ func _advance_state_layers(position: float, delta: float) -> void:
 		if _can_switch_layer_state():
 			_layer_state = _requested_layer_state
 			_layer_held_bars = 0
-			_state_layer_target.clear()
-			if _layer_state != "calm":
-				_state_layer_target["state_" + _layer_state] = 1.0
+			_state_layer_from = _state_layer_live.duplicate()
+			_state_fade = 0.0
 		else:
 			_layer_held_bars += 1
 	_poll_layer_fill(position * 4.0 / _music_director_bar_seconds())
+	if _state_fade >= 1.0:
+		return
+	# Use one causal crossfade for the whole arrangement. Independent attack
+	# and release envelopes let two rhythm sections play at full strength.
+	_state_fade = minf(1.0, _state_fade + maxf(delta, 0.0) / MUSIC_MIX_ATTACK_SECONDS)
+	_blend_state_arrangement()
+
+
+func _blend_state_arrangement() -> void:
+	_state_layer_live.clear()
+	_music_state_role_live.clear()
+	_state_weight = 0.0
+	_state_song_trim = 1.0
 	for role in MUSIC_STATE_LAYER_ROLES:
-		var target := float(_state_layer_target.get(role, 0.0))
-		_state_layer_live[role] = _glide_state_gain(float(_state_layer_live.get(role, 0.0)), target, delta)
-	var pull := MusicStateLayersScript.pull_back(_layer_state)
-	for role in MUSIC_STEM_PLAYBACK_ROLES:
-		var current := float(_music_state_role_live.get(role, 1.0))
-		_music_state_role_live[role] = _glide_state_gain(current, float(pull.get(role, 1.0)), delta)
+		var state := str(role).trim_prefix("state_")
+		var weight := lerpf(float(_state_layer_from.get(role, 0.0)), 1.0 if state == _layer_state else 0.0, _state_fade)
+		if weight <= 0.0:
+			continue
+		_state_layer_live[role] = weight
+		_state_weight += weight
+		_state_song_trim -= weight * (1.0 - float(_state_balance.get("trims", {}).get(role, 1.0)))
+		var pull := MusicStateLayersScript.pull_back(state)
+		for part in pull:
+			var reduction := weight * (1.0 - float(pull[part]))
+			_music_state_role_live[part] = maxf(0.0, float(_music_state_role_live.get(part, 1.0)) - reduction)
 
 
 func _advance_music_mix(delta: float) -> void:
@@ -2104,7 +2132,7 @@ func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
 		elif role == "texture":
 			gain *= lerpf(0.34, 0.78, ambience) / lerpf(0.34, 0.78, 0.7)
 		gain *= clampf(float(_music_choreography_role_live.get(role, 1.0)), 0.0, 1.0)
-		gain *= float(_music_state_role_live.get(role, 1.0))
+		gain *= float(_music_state_role_live.get(role, 1.0)) * _state_song_trim
 		if role == "pad":
 			gain *= lerpf(1.0, 0.42, duck)
 		elif role == "lead" or role == "texture":
@@ -3277,6 +3305,8 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 	var layers := {}
 	if stage == AMBIENT_STAGE_FULL and not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
 		layers = _state_layer_pcm_data(context, token)
+		if not layers.is_empty() and not _generation_was_cancelled(token):
+			stem_set["state_balance"] = _state_room_balance(stem_set.stems, layers, token)
 	if stage == AMBIENT_STAGE_WEB:
 		if not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
 			stem_set["state_layers"] = _prebuilt_state_layers(profile)
@@ -3537,6 +3567,42 @@ func _procedural_stem_pcm_contract_from_context(profile: Dictionary, context: Di
 	return contract
 
 
+# Estimate source power once in the generation worker. Sample across every
+# phrase with a stride coprime to the stem renderer's repeated frame groups.
+func _state_room_balance(stems: Dictionary, layers: Dictionary, token: int) -> Dictionary:
+	const STRIDE := 97
+	var neutral := _neutral_music_mix_vector()
+	var parts: Array[PackedByteArray] = []
+	var gains: Array[float] = []
+	for role in MUSIC_STEM_PLAYBACK_ROLES:
+		if float(neutral[role]) > 0.0:
+			parts.append(stems[role].pcm_data)
+			gains.append(neutral[role])
+	var total := 0.0
+	var count := 0
+	for offset in range(0, parts[0].size(), STRIDE * 2):
+		var sample := 0.0
+		for i in range(parts.size()):
+			sample += parts[i].decode_s16(offset) * gains[i]
+		total += sample * sample
+		count += 1
+	var power := {"calm": total / (maxi(1, count) * 32768.0 * 32768.0)}
+	for role in layers:
+		if role == "fill":
+			continue
+		if token > 0 and _generation_was_cancelled(token):
+			return {}
+		var data: PackedByteArray = layers[role].data
+		total = 0.0
+		count = 0
+		for offset in range(0, data.size(), STRIDE * 2):
+			var sample := float(data.decode_s16(offset)) / 32768.0
+			total += sample * sample
+			count += 1
+		power[role] = total / maxi(1, count)
+	return MusicStateLayersScript.room_balance(power)
+
+
 func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -> Dictionary:
 	var song := _state_layer_context(context)
 	var bars := int(song.bars)
@@ -3610,7 +3676,7 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 		if phase == 0:
 			cache[key] = wave
 	# Wrap releases, including slides that start exactly on the next downbeat.
-	var gain := float(event.vel) * 0.26
+	var gain := float(event.vel) * MusicStateLayersScript.VOICE_SCALE
 	var index := start % samples.size()
 	var size := samples.size()
 	for i in range(wave.size()):

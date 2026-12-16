@@ -3,6 +3,8 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CONFIG_PATH := "res://data/audio/music_state_layers.json"
+# The game renders c06's voices at this scale before packing them to PCM.
+const VOICE_SCALE := 0.26
 
 static var _config: Dictionary = {}
 
@@ -11,6 +13,27 @@ static func load_config() -> Dictionary:
 	if _config.is_empty():
 		_config = JsonCoerceScript._copy_dict(JSON.parse_string(FileAccess.get_file_as_string(CONFIG_PATH)))
 	return _config
+
+
+# The prototype normalizes the song before adding voices, then trims each state.
+# Do the inverse for live playback. Leave calm alone and fit the new parts to
+# the room's original dynamics. Never boost the room to reach a louder target.
+static func room_balance(power: Dictionary) -> Dictionary:
+	var targets: Dictionary = load_config().reference_rms
+	var reference := float(targets.calm) * VOICE_SCALE
+	var room := sqrt(maxf(0.0, float(power.get("calm", 0.0))))
+	var scale := minf(1.0, room / reference)
+	var trims := {}
+	for state in targets:
+		if state == "calm":
+			continue
+		var role := "state_" + str(state)
+		var added := float(power.get(role, 0.0))
+		if state == "heatmax":
+			added += float(power.get("state_siren", 0.0))
+		var combined := sqrt(reference * reference + added)
+		trims[role] = minf(1.0, float(targets[state]) * VOICE_SCALE / combined)
+	return {"voice_scale": scale, "trims": trims}
 
 
 static func select_state(input: Dictionary) -> String:
