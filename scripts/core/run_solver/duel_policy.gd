@@ -164,7 +164,7 @@ static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
 	if not scores.has(safer):
 		return "take_the_edge"
 	# Raise the threshold after a watched answer.
-	if (edge_answers == 0 and clean > 0 and safer_score >= edge - 3) \
+	if (edge_answers == 0 and safer_score >= edge - 9) \
 			or (edge_answers > 0 and safer_score >= edge - 12):
 		return safer
 	return "take_the_edge"
@@ -256,9 +256,12 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
 	var scores := _hand_scores(total, soft, distribution, utilities, not double.is_empty())
 	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
-	if not peek.is_empty() and not peeked and policy == "risk_aware" and rounds <= 1:
+	var push_survives := margin >= VICTORY_MARGIN
+	var caught_push_fails := margin - 2 * DETECTION_PENALTY < VICTORY_MARGIN
+	if not peek.is_empty() and not peeked and policy == "risk_aware" and rounds <= 1 \
+			and not (rounds == 0 and push_survives and caught_push_fails):
 		var exposed := _peek_value(game, total, soft, up, hits_soft_17, not double.is_empty())
-		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.01:
+		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.05:
 			return peek
 	if scores.z > maxf(scores.y, scores.x) + 0.000001:
 		return double

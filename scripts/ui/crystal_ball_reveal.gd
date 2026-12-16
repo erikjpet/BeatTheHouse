@@ -32,6 +32,7 @@ signal reveal_beat(beat_id: String)
 const ASK_AGAIN_LABEL := "Ask again"
 const CLOSE_LABEL := "Close"
 const DEFAULT_TITLE := "What the glass shows"
+const MobileViewportPolicyScript := preload("res://scripts/ui/mobile_viewport_policy.gd")
 
 # Timeline in milliseconds (mirrors data/crystal_ball/config.json reveal.timeline_ms).
 var timeline := {
@@ -577,7 +578,7 @@ func _layout() -> void:
 	var view := size
 	if view.x <= 32.0 or view.y <= 32.0:
 		return
-	var pixels := get_window().size
+	var pixels := MobileViewportPolicyScript.presentation_size(get_window(), view)
 	var beside := view.x >= 580.0 and pixels.x > pixels.y and pixels.y < 570
 	var panel_width := minf(420.0, view.x * 0.51 if beside else view.x - 32.0)
 	var reserved_orb_height := 0.0 if beside else minf(345.0, view.y * 0.48)

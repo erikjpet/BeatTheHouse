@@ -45,6 +45,8 @@ class Working extends RefCounted:
 	const PULL_TAB_MAX_PEEKS := 4
 	const PULL_TAB_MAX_DECISIONS := 40
 	const PULL_TAB_MAX_WAITS := 8
+	const FLOOR_DEAL_WAIT_POLLS := 12
+	const FLOOR_DEAL_RESEATS := 2
 
 	enum BarredTableCheck { NONE, BACK_SENT, FLOOR_SEEN }
 
@@ -64,6 +66,8 @@ class Working extends RefCounted:
 	var duel_peeked := 0
 	var duel_edge_answers := 0
 	var duel_reopened_for_hand := 0
+	var floor_deal_polls := 0
+	var floor_deal_reseats := 0
 
 	var opening := OpeningPolicy.new()
 	var active_policy := "balanced"
@@ -100,6 +104,9 @@ class Working extends RefCounted:
 			var entry := opening.room_object(view, "game:blackjack", ["Enter", "Play"], ["Blackjack: Enter", "Blackjack: Play"])
 			if not entry.is_empty():
 				return entry
+		var floor_recovery := _wait_for_floor_deal(view)
+		if not floor_recovery.is_empty():
+			return floor_recovery
 		var alternate := Decision.command_of(progression.decide_rourke(view))
 		if not alternate.is_empty():
 			return alternate
@@ -111,6 +118,29 @@ class Working extends RefCounted:
 		if recovery.is_empty():
 			recovery = _pull_tab_recovery_command(view)
 		return recovery if not recovery.is_empty() else Decision.command_of(opening.decide(view))
+
+
+	func _wait_for_floor_deal(view: Dictionary) -> String:
+		if not _at_main_floor_blackjack(view) or _bar_recovery_view_blocked(view):
+			return ""
+		var game: Dictionary = view.get("game", {})
+		if game.get("phase") != "betting" or not OpeningPolicy.surface_action(view, ["blackjack_deal"]).is_empty():
+			floor_deal_polls = 0
+			floor_deal_reseats = 0
+			return ""
+		var hud: Dictionary = view.get("status_hud", {})
+		if bool(hud.get("chips_rendered", false)) and int(hud.get("chips", 0)) < int(game.get("stake_min", 0)):
+			return ""
+		if not OpeningPolicy.surface_action(view, ["blackjack_retry_pending"]).is_empty():
+			return ""
+		if floor_deal_polls >= FLOOR_DEAL_WAIT_POLLS and floor_deal_reseats < FLOOR_DEAL_RESEATS:
+			var back := OpeningPolicy.surface_action(view, ["surface_back", "leave_game"])
+			if not back.is_empty():
+				floor_deal_polls = 0
+				floor_deal_reseats += 1
+				return back
+		floor_deal_polls += 1
+		return "wait 48"
 
 
 	func _wait_for_duel_deal(view: Dictionary, game: Dictionary) -> String:

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/ending_solvers/crew_heist_solver/crew_heist_solver.gd"
 
 const CrewBrain := preload("res://scripts/core/run_solver/crew_brain.gd")
 const Stage := CrewBrain.Working.Stage
@@ -6,11 +6,13 @@ const Stage := CrewBrain.Working.Stage
 var brain := CrewBrain.Working.new()
 
 
-func _initialize() -> void:
-	_boot()
-
-
 func _boot() -> void:
+	if _decide({"screen": {"screen": "RESULT"}, "clickable": {"buttons": [
+			{"id": "receipt", "text": "Continue to Roadside Bar", "enabled": true, "fully_visible": true},
+	]}}) != "key Enter":
+		push_error("The shared runner must confirm an arrival receipt over the destination room.")
+		quit(1)
+		return
 	brain.stage = Stage.CAMERA_WINDOW
 	var bar := {"id": "bar", "delivery_target": true, "travel_enabled": false,
 		"travel_disabled_reason": "Not on the route list from here right now."}
@@ -113,9 +115,13 @@ func _check_camera_reserve() -> String:
 	hud["bankroll"] = 63
 	if brain._camera_reserve_command(view, "grand_casino_cage") != "click_button borrow":
 		return "One draw still leaves less than the last $76 return fare."
-	hud["bankroll"] = 113
+	for cash in [113, 163]:
+		hud["bankroll"] = cash
+		if brain._camera_reserve_command(view, "grand_casino_cage") != "click_button borrow":
+			return "The runner should fund the reserve while cash and credit are available."
+	hud["bankroll"] = 213
 	if not brain._camera_reserve_command(view, "grand_casino_cage").is_empty():
-		return "The reserve may take at most two draws per Camera Window."
+		return "The runner should stop at the funded reserve."
 	return ""
 
 
@@ -146,6 +152,7 @@ func _check_marked_fare() -> String:
 	if brain._travel(view, "", true) != "click_button map_close" or brain.camera_departure_fare != 129:
 		return "Keep the visible marked fare for the next pre-contract reserve check."
 	view["environment"]["archetype_id"] = "grand_casino_cage"
+	brain.camera_cage_draws = 0
 	brain.reserve_checked_window = -1
 	view["clickable"]["buttons"].append(
 		{"text": "Casino ATM: Borrow $50", "id": "borrow", "enabled": true, "fully_visible": true}

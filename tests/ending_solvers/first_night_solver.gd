@@ -32,6 +32,9 @@ func send(command: String) -> Dictionary:
 	if not command.begins_with("click_action blackjack_count_icon "):
 		return await super.send(command)
 	var index := int(command.get_slice(" ", 2))
+	var pointer_result := await super.send(command)
+	if bool(pointer_result.get("ok", false)):
+		return pointer_result
 	var surface := app.get("game_surface_canvas") as Control
 	var game: Dictionary = _public_observation().get("game", {})
 	for action: Dictionary in _game_surface_actions(surface, game):

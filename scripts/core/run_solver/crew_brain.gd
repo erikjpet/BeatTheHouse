@@ -95,6 +95,9 @@ class Working extends RefCounted:
 	const CAMERA_DETOUR_MAX_VISITS := 2
 	const CAMERA_MARKER_DRAW := 50
 	const FIRST_CAMERA_RESERVE := 100
+	const CAMERA_CAGE_RESERVE := 200
+	const CAMERA_CAGE_DRAW_LIMIT := 4
+	const CAMERA_TRANSIT_HUBS := ["kitty_cat_lounge", "delta_queen"]
 	const FUNDING_STOPS := ["motel", "back_alley", "home", "grand_casino"]
 	const RECRUITMENT_STOPS := ["back_alley", "bar", "gas_station_casino", "kitty_cat_lounge", "motel", "corner_store", "beach"]
 
@@ -108,6 +111,7 @@ class Working extends RefCounted:
 	var map_detour_goal := ""
 	var map_detour_target := ""
 	var map_zoom_exhausted := false
+	var map_routes_exhausted := false
 	var map_destination_retries := 0
 	var obscured_delivery_object := ""
 	var previous_world_node := ""
@@ -116,6 +120,7 @@ class Working extends RefCounted:
 	var recruited_members: Array[String] = []
 	var bishop_room_rechecks := 0
 	var bishop_refresh_needed := false
+	var bishop_recruitment_fallback := false
 	var camera_windows := 0
 	var camera_window_start_cash := -1
 	var camera_window_reward_cash := -1
@@ -123,6 +128,7 @@ class Working extends RefCounted:
 	var camera_return_cost := 0
 	var camera_departure_fare := 0
 	var reserve_checked_window := -1
+	var camera_cage_draws := 0
 	var expected_cash_after_draw := -1
 	var last_hold_cash := -1
 	var camera_hold_attempts := 0
@@ -180,8 +186,12 @@ class Working extends RefCounted:
 				if not marked and selected in FUNDING_STOPS:
 					reserve = CAMERA_DETOUR_REMAINING_CASH
 				elif not marked and fare > CAMERA_WINDOW_REWARD and not reachable_from.get(selected, {}).has(camera_target):
-					destination_rejections[selected] = "No onward job route was observed for this expensive detour."
-					return OpeningPolicy.map_close(view)
+					var first_connection := (camera_visits.size() == 1
+						and previous_world_node == "grand_casino" and selected in CAMERA_TRANSIT_HUBS)
+					if not first_connection:
+						destination_rejections[selected] = "No onward job route was observed for this expensive detour."
+						return OpeningPolicy.map_close(view)
+					reserve = maxi(reserve, fare - CAMERA_WINDOW_REWARD + CAMERA_TRAVEL_CUSHION)
 			if int(hud.get("bankroll", 0)) - fare < reserve:
 				destination_rejections[selected] = "The fare would leave too little cash to continue."
 				opening.map_rejections[selected] = true
@@ -271,6 +281,7 @@ class Working extends RefCounted:
 		map_detour_goal = ""
 		map_detour_target = ""
 		map_zoom_exhausted = false
+		map_routes_exhausted = false
 		opening.map_rejections.clear()
 		opening.destinations_checked = false
 		opening.map_overview_rejections = -1
@@ -332,6 +343,13 @@ class Working extends RefCounted:
 		if _room_object_visible(view, contact):
 			return opening.room_object(view, contact, ["Talk"], ["Bishop: Talk"])
 		if bishop_room_rechecks >= 6:
+			if not bishop_recruitment_fallback and failed_camera_windows > 0:
+				# Failed windows can lower Bishop's trust below the job requirement.
+				stage = Stage.PLAN
+				bishop_recruitment_fallback = true
+				recruiting_for_plan = true
+				contacts_at_last_plan = recruited_members.size()
+				return _plan_command(view, archetype)
 			route_stop = "Bishop's job contact did not appear after checking Grand Main and Cage"
 			return ""
 		if archetype == "grand_casino_cage":
@@ -364,24 +382,24 @@ class Working extends RefCounted:
 			camera_window_start_cash = -1
 		var return_reserve := maxi(0, camera_return_cost - CAMERA_WINDOW_REWARD)
 		var departure_reserve := camera_departure_fare + return_reserve + CAMERA_TRAVEL_CUSHION if camera_departure_fare > 0 else 0
-		var reserve := FIRST_CAMERA_RESERVE if camera_windows == 0 else maxi(camera_travel_reserve, departure_reserve)
+		var reserve := maxi(CAMERA_CAGE_RESERVE, maxi(camera_travel_reserve, departure_reserve))
 		var already_checked := reserve_checked_window == camera_windows
-		if cash >= reserve \
-				or (already_checked and cash != expected_cash_after_draw):
+		if cash >= reserve or camera_cage_draws >= CAMERA_CAGE_DRAW_LIMIT:
+			return ""
+		if already_checked and cash != expected_cash_after_draw:
 			return ""
 		if archetype == "grand_casino":
 			return _grand_room(view, "grand_casino_cage", "Grand Casino Cage")
 		var atm := "casino_fixture:cage_atm"
 		if view.get("spatial", {}).get("selected_object_id") != atm and _room_object_visible(view, atm):
 			return "click_object " + atm
+		var draw := _atm_draw(view)
+		if draw.is_empty():
+			return ""
+		camera_cage_draws += 1
 		reserve_checked_window = camera_windows
-		# Wait for the HUD to confirm each fare draw.
-		expected_cash_after_draw = -1
-		var projected_cash := cash + CAMERA_MARKER_DRAW
-		if (camera_windows == 0 and projected_cash < reserve) or projected_cash < departure_reserve \
-				or (not already_checked and cash < CAMERA_TRAVEL_RESERVE and projected_cash < camera_return_cost):
-			expected_cash_after_draw = projected_cash
-		return _atm_draw(view)
+		expected_cash_after_draw = cash + CAMERA_MARKER_DRAW
+		return draw
 
 
 	func _atm_draw(view: Dictionary) -> String:
@@ -398,6 +416,7 @@ class Working extends RefCounted:
 			var hud: Dictionary = view.get("status_hud", {})
 			if bool(hud.get("bankroll_rendered", false)) and int(hud.get("bankroll", 0)) >= last_hold_cash + CAMERA_WINDOW_REWARD:
 				camera_windows += 1
+				camera_cage_draws = 0
 				camera_window_reward_cash = int(hud.get("bankroll", 0))
 				stage = Stage.PLAN if _ready_to_plan() else Stage.ACCESS
 				bishop_refresh_needed = world_node == "grand_casino"
@@ -452,15 +471,15 @@ class Working extends RefCounted:
 		var recruit := _visible_recruitment(view)
 		if not recruit.is_empty():
 			return recruit
+		if not bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
+			var funding := _fund_planning_trip(view, archetype)
+			if not funding.is_empty():
+				return funding
 		if recruiting_for_plan:
 			if recruited_members.size() > contacts_at_last_plan:
 				recruiting_for_plan = false
 			else:
 				return _find_plan_contact(view)
-		if not bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
-			var funding := _fund_planning_trip(view, archetype)
-			if not funding.is_empty():
-				return funding
 		if archetype != "small_underground_casino":
 			if archetype == "grand_casino_cage":
 				return _grand_room(view, "grand_casino", "Main Floor")
@@ -745,6 +764,11 @@ class Working extends RefCounted:
 						map_detour_target = approach
 						return _travel(view, approach)
 		var command := Decision.command_of(opening.decide(view))
+		if command == "key Escape" and bool(map.get("destination_menu_visible", false)):
+			map_routes_exhausted = true
+		if command.is_empty() and map_routes_exhausted and stage == Stage.ACCESS:
+			route_stop = "The current map has no affordable connection to " + destination
+			return ""
 		if command.is_empty() and not bool(map.get("destination_menu_visible", false)):
 			# Refresh the reachable routes after exhausting the currently drawn markers.
 			var destinations := OpeningPolicy.button(view, ["Destinations ("], true)
@@ -858,6 +882,8 @@ class Working extends RefCounted:
 				choice = "count_schedule"
 		if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
 			failed_camera_windows += 1
+			camera_cage_draws = 0
+			reserve_checked_window = -1
 			camera_abandoning = false
 			camera_window_start_cash = -1
 			last_hold_cash = -1
@@ -881,6 +907,7 @@ class Working extends RefCounted:
 			"lock_the_count": reopen_planning_table = true
 			"job_bishop_camera_window":
 				stage = Stage.CAMERA_WINDOW
+				_reset_route_search()
 				camera_visits.clear()
 				camera_visits[previous_world_node] = 1
 				camera_window_start_cash = int(view.get("status_hud", {}).get("bankroll", -1))

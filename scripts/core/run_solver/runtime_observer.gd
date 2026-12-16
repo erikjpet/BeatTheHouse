@@ -35,7 +35,10 @@ static func build(host: Variant) -> Dictionary:
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
 	popup["render_valid"] = not popup.get("choices", []).is_empty()
 	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
-	talk["render_valid"] = bool(talk.get("expanded", false))
+	talk["render_valid"] = bool(talk.get("expanded", false)) and not talk.get("choice_ids", []).is_empty() \
+		and not bool(talk.get("body_text_clipped", false))
+	talk["body_complete"] = bool(talk["render_valid"]) and not bool(talk.get("typewriter_active", false)) \
+		and int(talk.get("visible_characters", -1)) == -1
 	var show_game := not surface.is_empty() and not map_visible and not bool(popup.get("visible", false)) \
 		and not bool(talk.get("visible", false)) and not bool(overlay.get("settings_visible", false)) \
 		and not bool(overlay.get("run_inventory_visible", false)) and not bool(overlay.get("run_menu_visible", false)) \
@@ -120,11 +123,20 @@ static func _map(host: Variant) -> Dictionary:
 
 static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary) -> Dictionary:
 	var visible_ids := {}
+	var canvas: Variant = host.world_map_nodes_layer
+	var canvas_bounds: Rect2 = canvas.get_global_rect() if canvas != null else Rect2()
+	var viewport_bounds: Rect2 = host.get_viewport().get_visible_rect()
+	var bounds := canvas_bounds.intersection(viewport_bounds).grow(0.75)
+	var target_size: Vector2 = host.world_map_overlay_controller.export_state().get("node_touch_target_size", Vector2(48, 48)) \
+		if host.world_map_overlay_controller != null else Vector2(48, 48)
 	for marker: Dictionary in navigation.get("icon_markers", []):
-		visible_ids[str(marker.get("id", ""))] = true
+		var center: Dictionary = marker.get("screen_center", {})
+		var position := canvas_bounds.position + Vector2(float(center.get("x", 0)), float(center.get("y", 0)))
+		if bounds.encloses(Rect2(position - target_size * 0.5, target_size)):
+			visible_ids[str(marker.get("id", ""))] = true
 	var menu: Variant = host.city_destinations_menu.get_popup() if host.city_destinations_menu != null else null
 	var listed := {}
-	if menu != null and menu.visible:
+	if menu != null and menu.visible and menu.size.x > 0 and menu.size.y > 0:
 		for index in int(menu.item_count):
 			if not menu.is_item_disabled(index):
 				listed[str(menu.get_item_metadata(index))] = str(menu.get_item_text(index))
@@ -137,7 +149,9 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 		if not visible_ids.has(id) and not listed.has(id) and not detailed:
 			continue
 		var row := Public._scalars(source, ["id", "archetype_id", "display_name", "label", "kind", "state",
-			"current", "selected", "delivery_target"])
+			"current", "selected"])
+		if bool(source.get("delivery_target", false)) and source.get("delivery_target_status") != "delivered":
+			row["delivery_target"] = true
 		if listed.has(id):
 			row["listed"] = true
 			row["listed_label"] = listed[id]
@@ -257,9 +271,7 @@ static func _has_cheat_effect(effect: Dictionary) -> bool:
 
 
 static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
-	if dock == null or not bool(talk.get("visible", false)) or not bool(talk.get("expanded", false)):
-		return []
-	if bool(talk.get("typewriter_active", false)):
+	if dock == null or not bool(talk.get("visible", false)) or not bool(talk.get("render_valid", false)):
 		return []
 	var rows := []
 	for source: Dictionary in dock._choices():

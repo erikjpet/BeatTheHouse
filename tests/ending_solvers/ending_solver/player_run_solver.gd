@@ -176,6 +176,9 @@ func _decide(view: Dictionary) -> String:
 	if not skip_scene.is_empty():
 		# The focused travel overlay accepts Enter during departure and arrival.
 		return "key Enter"
+	# A reduced-motion journey can display its receipt over the destination's RESULT screen.
+	if not OpeningPolicy.button(view, ["Continue to "], true).is_empty():
+		return "key Enter"
 	var screen: Dictionary = view.get("screen", {})
 	if screen.get("screen") == "TRAVEL" and not bool(screen.get("world_map_overlay_visible", false)):
 		var receipt := OpeningPolicy.button(view, ["Continue"])

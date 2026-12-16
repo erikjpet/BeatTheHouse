@@ -57,6 +57,11 @@ class Working extends RefCounted:
 	}
 	const OPENING_CASH_RESERVE := 60
 	const OPENING_GEAR_LIMIT := 2
+	const CAGE_GEAR_PRICE_CEILINGS := {
+		"Lucky Keychain": 13, "Lucky Bar Napkin": 7, "Cashout Envelope": 12,
+		"Instant Coffee": 8, "Payment Calendar": 15, "Roadside Map": 17,
+	}
+	const CAGE_CHIP_RESERVE := 25
 
 	var route := RoutePolicy.new()
 	var progression := RouteProgression.new()
@@ -77,7 +82,12 @@ class Working extends RefCounted:
 	func _ending_command(view: Dictionary) -> String:
 		var archetype := str(view.get("environment", {}).get("archetype_id", ""))
 		if archetype.begins_with("grand_casino"):
-			var next := Decision.command_of(progression.decide_gold(view, Decision.command_of(route.decide(view))))
+			var fallback := Decision.command_of(route.decide(view))
+			if archetype == "grand_casino_cage":
+				var gear := _cage_gear(view)
+				if not gear.is_empty():
+					return gear
+			var next := Decision.command_of(progression.decide_gold(view, fallback))
 			if not next.is_empty():
 				return next
 			_maybe_switch_to_reserve(view)
@@ -115,6 +125,35 @@ class Working extends RefCounted:
 		return ""
 
 
+	func _cage_gear(view: Dictionary) -> String:
+		var screen: Dictionary = view.get("screen", {})
+		var progress: Dictionary = view.get("gold_progress", {})
+		var reached_goal := int(progress.get("net_remaining", 1)) == 0 and int(progress.get("hands_remaining", 1)) == 0
+		# Wait until the current tier is earned so the purchase does not add to its net target.
+		if selected_route != "target_stakes" or opening_gear_bought.size() >= OPENING_GEAR_LIMIT \
+				or route.tier_index >= 2 or int(progress.get("marker_balance", 0)) > 0 \
+				or (not reached_goal and not bool(progress.get("claim_ready", false))) \
+				or screen.get("screen") not in ["ENVIRONMENT", "RESULT"] \
+				or bool(screen.get("world_map_overlay_visible", false)) or bool(screen.get("travel_transition_active", false)) \
+				or bool(view.get("talk", {}).get("visible", false)) or bool(view.get("event_popup", {}).get("visible", false)):
+			return ""
+		var hud: Dictionary = view.get("status_hud", {})
+		if not bool(hud.get("chips_rendered", false)):
+			return ""
+		var chips := int(hud.get("chips", 0))
+		for label: String in CAGE_GEAR_PRICE_CEILINGS:
+			if chips - int(CAGE_GEAR_PRICE_CEILINGS[label]) < CAGE_CHIP_RESERVE:
+				continue
+			for item: Dictionary in view.get("clickable", {}).get("canvas_objects", []):
+				var id := str(item.get("semantic_id", ""))
+				if not id.begins_with("cage_gift_item:") or item.get("label") != label or not bool(item.get("enabled", false)) \
+						or opening_gear_bought.has(id) or int(opening_gear_attempts.get(id, 0)) >= 3:
+					continue
+				opening_gear_attempts[id] = int(opening_gear_attempts.get(id, 0)) + 1
+				return opening.room_object(view, id, ["Buy"])
+		return ""
+
+
 	func _play_policy(view: Dictionary) -> String:
 		if selected_route == RESERVE_RECOVERY and active_policy == "risk_aware" \
 				and view.get("gold_progress", {}).get("tier") == "gold":
@@ -138,7 +177,7 @@ class Working extends RefCounted:
 	func _record_ending_input(command: String, view: Dictionary) -> void:
 		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
 		var item := selected.trim_prefix("item:")
-		if selected != item and opening_gear_attempts.has(item) \
+		if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \
 				and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
 			opening_gear_bought[item] = true
 		route.record_input(command, view)

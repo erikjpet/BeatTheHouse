@@ -10,7 +10,7 @@ var duel_deal_wait_started := -1
 func observe() -> Dictionary:
 	var view := super.observe()
 	var duel: Dictionary = view.get("game", {})
-	var waiting := bool(duel.get("boss_duel_active", false)) and duel.get("phase") == "betting" \
+	var waiting: bool = bool(duel.get("boss_duel_active", false)) and duel.get("phase") == "betting" \
 		and OpeningPolicy.surface_action(view, ["blackjack_deal", "ending.ack", "showdown_exit"]).is_empty()
 	if waiting:
 		if duel_deal_wait_started < 0:
