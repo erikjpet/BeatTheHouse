@@ -352,7 +352,8 @@ func _process(delta: float) -> void:
 	_advance_feature_mix(delta)
 	if not _state_layer_streams.is_empty():
 		_advance_music_fx(delta)
-	_advance_music_outcome_director()
+	if _state_layer_streams.is_empty():
+		_advance_music_outcome_director()
 	_poll_feature_stingers()
 
 
@@ -1094,7 +1095,7 @@ func _advance_music_outcome_director() -> void:
 	if current_bar == _music_event_last_bar:
 		return
 	_music_event_last_bar = current_bar
-	_update_music_mix_state(_music_state_with_event_envelope_at_beat(_last_music_state, beat))
+	_update_music_mix_state(_music_state_with_event_envelope_at_beat(_last_music_state, beat), not _state_layer_streams.is_empty())
 
 
 func _remember_music_outcome_schedule(token: String, schedule: Dictionary) -> void:
@@ -1394,7 +1395,7 @@ func _advance_adaptive_tempo(delta: float) -> void:
 	if not _adaptive_tempo_native_enabled or _adaptive_tempo_profile.is_empty():
 		_adaptive_tempo_ratio = 1.0
 		_adaptive_tempo_slew_direction = "steady"
-		if safe_delta > 0.0 and (not _current_stem_set.is_empty() or not _current_music_context.is_empty()):
+		if _state_layer_streams.is_empty() and safe_delta > 0.0 and (not _current_stem_set.is_empty() or not _current_music_context.is_empty()):
 			_adaptive_tempo_transport_beats += (_adaptive_tempo_base_bpm / 60.0) * safe_delta
 		_update_adaptive_tempo_debug_snapshot()
 		return
@@ -1414,7 +1415,8 @@ func _advance_adaptive_tempo(delta: float) -> void:
 		_adaptive_tempo_slew_direction = "rising" if difference > 0.0 else "falling"
 	_adaptive_tempo_current_bpm = clampf(_adaptive_tempo_current_bpm, float(_adaptive_tempo_profile.get("min_bpm", _adaptive_tempo_base_bpm)), float(_adaptive_tempo_profile.get("max_bpm", _adaptive_tempo_base_bpm)))
 	_adaptive_tempo_ratio = _adaptive_tempo_current_bpm / maxf(1.0, _adaptive_tempo_base_bpm)
-	_adaptive_tempo_transport_beats += ((_adaptive_tempo_current_bpm + previous_bpm) * 0.5 / 60.0) * safe_delta
+	if _state_layer_streams.is_empty():
+		_adaptive_tempo_transport_beats += ((_adaptive_tempo_current_bpm + previous_bpm) * 0.5 / 60.0) * safe_delta
 	_update_adaptive_tempo_debug_snapshot()
 
 
@@ -2021,6 +2023,19 @@ func _poll_layer_fill(beat: float) -> void:
 			return
 
 
+# Use the same source cursor for cues and layers. The primer, tempo changes
+# and Web's partial final bar can all put a wall-clock beat ahead of the song.
+func _sync_state_transport(position: float) -> void:
+	var source := position / _music_director_bar_seconds()
+	var bar := floori(source)
+	var crossed := 0
+	if _layer_last_bar >= 0 and bar != _layer_last_bar:
+		var bars := maxi(1, int(_current_stem_set.get("bars", 1)))
+		crossed = maxi(1, posmod(bar - _layer_last_bar, bars))
+	var completed := floori(_adaptive_tempo_transport_beats / 4.0) + crossed
+	_adaptive_tempo_transport_beats = (completed + (source - bar)) * 4.0
+
+
 func _advance_state_layers(position: float, delta: float) -> void:
 	if _state_layer_streams.is_empty():
 		return
@@ -2072,6 +2087,9 @@ func _advance_music_mix(delta: float) -> void:
 		_music_mix_live = _neutral_music_mix_vector()
 	var position := _director_playback_position()
 	_apply_music_mix_pending_for_position(position)
+	if not _state_layer_streams.is_empty():
+		_sync_state_transport(position)
+		_advance_music_outcome_director()
 	_advance_state_layers(position, delta)
 	var safe_delta := maxf(0.0, delta)
 	for key_value in MUSIC_MIX_LERP_KEYS:
@@ -2170,7 +2188,7 @@ func _set_live_mix_profile(profile: Dictionary) -> void:
 		_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
 
 
-func _update_music_mix_state(music_state: Dictionary) -> void:
+func _update_music_mix_state(music_state: Dictionary, at_boundary: bool = false) -> void:
 	_music_mix_input_snapshot = _normalize_music_mix_input(music_state)
 	_requested_layer_state = MusicStateLayersScript.select_state(_music_mix_input_snapshot)
 	var next_target := _music_mix_vector_from_input(_music_mix_input_snapshot)
@@ -2180,6 +2198,10 @@ func _update_music_mix_state(music_state: Dictionary) -> void:
 		_music_mix_target = next_target.duplicate(true)
 		_music_mix_live = next_target.duplicate(true)
 		_music_mix_pending = {}
+		return
+	if at_boundary:
+		_music_mix_target = next_target
+		_music_mix_pending.clear()
 		return
 	_schedule_or_apply_music_mix_target(next_target, _director_playback_position())
 
@@ -5184,6 +5206,12 @@ func _play_feature_stinger_now(cue_id: String, volume_db: float = -2.0) -> void:
 	var stream := _feature_stinger_stream_for_cue(cue_id)
 	if stream == null:
 		return
+	# Generated outcome accents have no authored fader. Fit these fallback
+	# voices to the room like its fills, without touching supplied recordings.
+	if not _state_layer_streams.is_empty() and cue_id in ["big_win", "small_win", "loss"] \
+			and not _current_feature_stem_set.get("stingers", {}).has(cue_id) \
+			and not _current_stem_set.get("stingers", {}).has(cue_id):
+		volume_db += _gain_to_db(_state_voice_gain() * MusicStateLayersScript.VOICE_SCALE * _state_song_trim)
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.play_stream(stream, "music_stinger:%s" % cue_id, volume_db, 1.0)
 		return

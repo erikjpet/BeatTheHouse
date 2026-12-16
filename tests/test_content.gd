@@ -31,6 +31,7 @@ func _run() -> void:
 	_check_music_arrangement_handoff(failures)
 	_check_music_send_routing(failures)
 	_check_music_mix_loop_return(failures)
+	_check_spent_music_win(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
 	_check_talk_dock_scenario_clearance(failures)
@@ -312,6 +313,19 @@ func _check_music_mix_loop_return(failures: Array[String]) -> void:
 	player._advance_music_mix(0.0)
 	if not player._music_mix_pending.is_empty() or player._layer_state != "calm":
 		failures.append("The song and its state layers must both return to calm when the loop wraps.")
+	player.free()
+
+
+func _check_spent_music_win(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var result := {"big_win_event_token": "paid", "last_bankroll_delta": 100, "heat": 50}
+	player.update_music_state(result)
+	if player._requested_layer_state != "win":
+		failures.append("A fresh paid win did not request the win arrangement.")
+	var spent := player._music_state_with_event_envelope_at_beat(result, player._music_event_envelope.end_beat)
+	player._update_music_mix_state(spent, true)
+	if player._requested_layer_state != "heat" or not player._music_mix_pending.is_empty():
+		failures.append("A spent win held the band back from the current room state.")
 	player.free()
 
 
