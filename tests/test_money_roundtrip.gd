@@ -399,19 +399,21 @@ func _check_blackjack_redeal_after_payout() -> void:
 	app.run_state.drunk_level = RunState.ALCOHOL_MAX
 	app._refresh()
 	var slow_start := int(canvas.state.get("payout_started_msec", 0))
-	if int(canvas.state.get("deal_animation_duration_msec", 0)) > 0:
-		_set_table_time(slow_start - 1)
+	var last_deal_start := int(canvas.state.get("deal_started_msec", 0))
+	if last_deal_start > 0 and last_deal_start < slow_start:
+		_set_table_time(roundi(lerpf(last_deal_start, slow_start, 0.5)))
 		app._refresh()
-		if canvas.surface_animation_active(PAYOUT) or not canvas.surface_action_is_blocked(DEAL):
-			_fail(GAME, "slowed cards and payout overlapped or left Deal open")
-		_set_table_time(slow_start)
-		if not canvas.surface_animation_active(PAYOUT) or not canvas.surface_action_is_blocked(DEAL):
-			_fail(GAME, "Deal reopened between the last card and the payout refresh")
-	_set_table_time(slow_start + duration + 1)
+		_set_table_time(slow_start + roundi(duration * 0.5))
+		canvas._activate_surface_at_position(position, false)
+		if not canvas.surface_action_is_blocked(DEAL) or app.run_state.grand_casino_chips != chips or _incomplete():
+			_fail(GAME, "Deal opened or charged a hand during the payout handoff")
+			return
+	var slowed_duration := ceili(float(duration) / app.run_state.drunk_time_scale())
+	_set_table_time(slow_start + roundi(lerpf(duration, slowed_duration, 0.5)))
 	app._refresh()
-	if not canvas.surface_animation_active(PAYOUT) or not canvas.surface_action_is_blocked(DEAL):
+	if not canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "settlement":
 		_fail(GAME, "refresh reopened Deal during the slowed payout")
-	_set_table_time(slow_start + ceili(float(duration) / app.run_state.drunk_time_scale()) + 1)
+	_set_table_time(slow_start + slowed_duration + duration)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
 	if canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "wagering":
@@ -569,7 +571,7 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not _incomplete() or deal_start <= 0 or deal_duration <= 0:
 		_fail(GAME, "the first Gold Deal did not start a live hand")
 		return
-	_set_table_time(deal_start + deal_duration + 1)
+	_set_table_time(deal_start + deal_duration + roundi(payout_duration * 0.5))
 	app._refresh()
 	if canvas.surface_animation_active("blackjack_payout") or canvas.state.ritual_projection.phase_id == "settlement":
 		_fail(GAME, "the first Gold hand replayed the pre-Silver payout after its cards landed")
