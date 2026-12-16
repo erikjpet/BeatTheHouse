@@ -221,12 +221,12 @@ static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: S
 		return current
 	var initial := str(current.get("target", "")).trim_prefix("game:")
 	var best := current
-	var best_score := _gear_score(items, initial, goal, heat)
+	var best_score := _gear_score(view, items, initial, goal, heat)
 	for row: Dictionary in view.get("clickable", {}).get("canvas_objects", []):
 		var id := str(row.get("semantic_id", ""))
 		if not id.begins_with("game:") or not bool(row.get("enabled", false)):
 			continue
-		var score := _gear_score(items, id.trim_prefix("game:"), goal, heat)
+		var score := _gear_score(view, items, id.trim_prefix("game:"), goal, heat)
 		if score > best_score:
 			best_score = score
 			best = Decision.make("", "play_game", id, {
@@ -236,8 +236,14 @@ static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: S
 	return best
 
 
-static func _gear_score(items: Array, game: String, goal: String, heat: int) -> int:
+static func _gear_score(view: Dictionary, items: Array, game: String, goal: String, heat: int) -> int:
 	var family := str({"slot": "slots", "roulette": "wheel", "bar_dice": "dice"}.get(game, game))
+	var totals: Dictionary = view.get("equipment", {}).get(family, {})
+	if not totals.is_empty():
+		var choose_cheat := goal == Picker.ROURKE and not bool(view.get("run", {}).get("cheats_disabled", false))
+		var field := "cheat_win_chance" if choose_cheat else "legal_win_chance"
+		var heat_cost := int(totals.get("cheat_heat_delta", 0)) if choose_cheat and heat >= 70 else 0
+		return int(totals.get(field, 0)) - heat_cost
 	var score := 0
 	for item: Dictionary in items:
 		var effect: Dictionary = item.get("game_effects", {}).get(family, {})

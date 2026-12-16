@@ -23,6 +23,7 @@ static func sanitize(raw_value: Variant) -> Dictionary:
 		"players_card_next_max_heat", "players_card_segment_games", "players_card_segment_net_winnings",
 		"players_card_segment_max_heat", "players_card_ready_to_claim", "grand_casino_atm_debt",
 		]),
+		"equipment": _equipment(_dict(raw.get("equipment", {}))),
 		"run": _run(_dict(raw.get("run", {}))),
 		"travel": _world_map(_dict(raw.get("travel", {}))),
 		"inventory": _inventory(_dict(raw.get("inventory", {}))),
@@ -415,6 +416,14 @@ static func _item(source: Dictionary) -> Dictionary:
 		for family: String in ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]:
 			if effects.has(family):
 				result["game_effects"][family] = _scalars(effects[family], ["win_chance", "legal_win_chance", "cheat_heat_delta"])
+	return result
+
+
+static func _equipment(source: Dictionary) -> Dictionary:
+	var result := {}
+	for family: String in ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]:
+		if source.has(family):
+			result[family] = _scalars(_dict(source[family]), ["legal_win_chance", "cheat_win_chance", "cheat_heat_delta"])
 	return result
 
 

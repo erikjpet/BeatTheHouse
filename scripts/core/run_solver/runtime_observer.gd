@@ -59,6 +59,7 @@ static func build(host: Variant) -> Dictionary:
 		"status_hud": hud,
 		"feedback": host.current_environment_result_feedback_snapshot(),
 		"inventory": inventory,
+		"equipment": _equipment(host.run_state),
 		"run": _run(host, hud.get("demo_objective", {})),
 		"card_progress": hud.get("demo_objective", {}),
 		"travel": map,
@@ -232,6 +233,19 @@ static func _items(host: Variant) -> Array:
 			"game_effects": game_effects,
 		})
 	return rows
+
+
+static func _equipment(run: Variant) -> Dictionary:
+	var result := {}
+	if run.inventory.is_empty():
+		return result
+	for family: String in EFFECT_FAMILIES:
+		result[family] = {
+			"legal_win_chance": run.item_effect_total("win_chance", family, "legal"),
+			"cheat_win_chance": run.item_effect_total("win_chance", family, "cheat"),
+			"cheat_heat_delta": run.item_effect_total("suspicion_delta", family, "cheat"),
+		}
+	return result
 
 
 static func _has_cheat_effect(effect: Dictionary) -> bool:
