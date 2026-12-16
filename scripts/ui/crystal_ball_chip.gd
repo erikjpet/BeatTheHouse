@@ -50,6 +50,7 @@ func _ready() -> void:
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_label.clip_text = true
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label.size_flags_vertical = Control.SIZE_FILL
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	FoundationWidgets.set_control_font_color(_label, Color("#e8fffb"))
 	row.add_child(_label)

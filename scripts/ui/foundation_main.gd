@@ -11808,7 +11808,7 @@ func _render_crystal_ball_chip() -> void:
 	chip.disabled = not carried or not _crystal_ball_can_gaze()
 	chip.set_reduce_motion(_reduce_motion_enabled())
 	var hud_config: Dictionary = CrystalBallServiceScript.data("config").get("hud", {})
-	var visible_width := minf(size.x, get_window().size.x)
+	var visible_width := minf(size.x, MobileViewportPolicyScript.presentation_size(get_window(), size).x)
 	chip.set_icon_only(visible_width < float(hud_config.get("icon_only_below_width", 520)))
 	if crystal_ball_reveal.is_open() and (not carried or travel_presentation_active or travel_transition_active or _event_choice_popup_is_visible()):
 		crystal_ball_reveal.close()
