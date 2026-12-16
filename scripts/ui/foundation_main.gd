@@ -13647,7 +13647,13 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 			return
 		_invalidate_run_screen_layout()
 	if refresh_blackjack_table_only and room_unchanged and _can_reuse_blackjack_room_presentation():
-		_refresh_after_embedded_game_action(true)
+		# A patron can approach during Deal or Stand. Keep the prompt immediate.
+		if not game_surface_auto_resolving and not _blocking_decision_popup_is_visible() \
+				and not run_state.closing_time_active() and not travel_presentation_active \
+				and current_game.defers_embedded_action_presentation_refresh(run_state, run_state.current_environment):
+			_schedule_deferred_embedded_action_refresh(true)
+		else:
+			_refresh_after_embedded_game_action(true)
 		_finish_run_refresh_controls()
 		return
 	var use_parked_catalog := parked_room_revision != 0 and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT, SCREEN_GAME] \
