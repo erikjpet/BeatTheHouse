@@ -1731,14 +1731,15 @@ func _pull_tab_item_state(machine: Dictionary) -> Dictionary:
 func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState) -> Dictionary:
 	var item_state := _pull_tab_item_state(machine)
 	var tutorial_reveal_item := run_state.tutorial_pull_tab_reveal_item() if run_state != null else ""
-	var xray_available := _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) \
-		or (not tutorial_reveal_item.is_empty() and run_state.carries_item(tutorial_reveal_item))
+	var tutorial_reveal_available := run_state != null and run_state.carries_item(tutorial_reveal_item)
+	var xray_available := _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) or tutorial_reveal_available
 	var detector_available := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available else -1
 	var xray_targets := _visible_xray_targets(machine) if xray_available else []
 	var xray_target := (xray_targets[0] as Dictionary).duplicate(true) if not xray_targets.is_empty() else {}
 	return {
 		"xray_available": xray_available,
+		"winner_marker_label": "BALL MARK" if tutorial_reveal_available and tutorial_reveal_item == "crystal_ball" else "XRAY TARGET",
 		"xray_target": xray_target,
 		"xray_targets": xray_targets,
 		"tab_detector_available": detector_available,

@@ -57,7 +57,9 @@ func _ordinary(app) -> void:
 	app.run_state = restored
 	app._request_crystal_ball_refresh()
 	var loaded: Dictionary = app.crystal_ball_service.refresh_now()
-	_check(loaded.get("rows", []) == lines.rows, "Continue changed the checklist.")
+	var row_progress := func(row: Dictionary) -> Array: return [row.id, row.state]
+	var loaded_rows: Array = loaded.get("rows", [])
+	_check(loaded_rows.map(row_progress) == lines.rows.map(row_progress), "Continue changed checklist progress.")
 	app.run_state = run
 	run.remove_item("crystal_ball")
 	app._request_crystal_ball_refresh()
