@@ -336,11 +336,11 @@ it into Now.
 
 ## Bugs
 
-- Check remaining Deal and Stand hitches in long Underground Blackjack sessions
-  starting at 100% Drunk. Distinguish slow input processing from the slower card and chip animations.
-- Identify the Windows crash on the first Gold Deal after Linda awards Silver.
-  The Ritual display could still show Settlement after Deal reopened. That mismatch
-  is fixed. The two original crashes have no faulting thread stack.
+- [x] Reduce repeated table copies during Deal and Stand. Keep controls and reveals
+  synchronized at 100% Drunk. All 36 Underground settlements matched after Continue.
+- [x] Protect the first Gold Deal after Linda awards Silver. The previous payout
+  stays in history and the pre-Deal autosave remains intact. Both reported routes
+  completed on Windows. The original faults had no stack to confirm their cause.
 
 ## Decide (Erik)
 
