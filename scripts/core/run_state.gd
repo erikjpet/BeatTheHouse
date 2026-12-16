@@ -13341,8 +13341,6 @@ func _resolve_police_sweep_encounter(claim: Dictionary, host_capability: Variant
 				result["escape_after_actions"] = near_miss_lock
 				result["cost_kind"] = "travel_delay"
 				result["cost_amount"] = near_miss_lock
-		_:
-			pass
 	if numbers_state != null and str(result.get("confiscated_item_id", "")).begins_with("delivery:numbers_slips"):
 		var swept_bag_value := maxi(0, int(numbers_state.collection_state.get("bag_value", 0)))
 		var swept_collection := numbers_state.confiscate_open_slips("collection_sweep")

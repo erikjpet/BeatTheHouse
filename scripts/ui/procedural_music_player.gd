@@ -16,7 +16,6 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 
 
 const MUSIC_BUS := "Music"
-const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
 const MUSIC_FX_GRAPH_VERSION := 3
 const MUSIC_STEM_CONTRACT_VERSION := 2
@@ -181,7 +180,6 @@ var _current_live_mix_profile: Dictionary = {}
 var _pending_cache_key: String = ""
 var _transition_target_cache_key: String = ""
 var _deferred_transition_cache_key: String = ""
-var _deferred_transition_stream: AudioStreamWAV
 var _deferred_transition_stem_set: Dictionary = {}
 var _deferred_transition_plan: Dictionary = {}
 var _generation_token: int = 0
@@ -787,7 +785,6 @@ func stop() -> void:
 	_pending_cache_key = ""
 	_transition_target_cache_key = ""
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_advance_generation_token()
@@ -3394,7 +3391,6 @@ func _schedule_breakpoint_music_change(profile: Dictionary, cache_key: String) -
 		return
 	_transition_target_cache_key = cache_key
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_plan = {}
 	_pending_cache_key = cache_key
 	var token := _advance_generation_token()
@@ -3446,7 +3442,6 @@ func _poll_breakpoint_transition() -> void:
 	var destination_time := str(_deferred_transition_plan.get("destination_time", "same_position"))
 	var transition_resume_position := position if destination_time == "same_position" else 0.0
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""

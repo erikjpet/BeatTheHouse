@@ -41,8 +41,6 @@ const RECT_POCKET := 2
 const RECT_JACKPOT := 3
 const RECT_SUPER_JACKPOT := 4
 
-var board_id := ""
-var board_title := ""
 var gravity := 3.15
 var ball_radius := 0.013
 var wall_restitution := 0.40
@@ -161,8 +159,6 @@ var return_spring_impulse := 0
 
 
 func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary = {}) -> void:
-	board_id = str(compiled_board.get("id", ""))
-	board_title = str(compiled_board.get("title", ""))
 	gravity = float(compiled_board.get("gravity", gravity))
 	ball_radius = float(compiled_board.get("ball_radius", ball_radius))
 	wall_restitution = float(compiled_board.get("wall_restitution", wall_restitution))
