@@ -215,6 +215,10 @@ static func state_completion_matches(lesson: Dictionary, context: Dictionary) ->
 	return true
 
 
+static func predicate_matches(predicate: Dictionary, context: Dictionary) -> bool:
+	return _predicate_matches(predicate, context)
+
+
 static func _predicate_matches(predicate: Dictionary, context: Dictionary) -> bool:
 	var actual: Variant = _path_value(context, str(predicate.get("path", "")))
 	var expected: Variant = predicate.get("value")
@@ -230,7 +234,7 @@ static func _predicate_matches(predicate: Dictionary, context: Dictionary) -> bo
 		"lte":
 			return _number(actual) <= _number(expected)
 		"truthy":
-			return bool(actual)
+			return true if actual else false
 		"one_of":
 			return typeof(expected) == TYPE_ARRAY and (expected as Array).has(actual)
 		_:
