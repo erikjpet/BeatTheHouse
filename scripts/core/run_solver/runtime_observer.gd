@@ -82,7 +82,7 @@ static func build(host: Variant) -> Dictionary:
 		"room_actions": _room_actions(room),
 		"game_surface_actions": actions,
 	}
-	if view["game"].get("game_id") == "video_poker":
+	if view["game"].get("game_id") in ["video_poker", "slot"]:
 		PokerRecovery.observe(view, host.game_surface_canvas.realtime_surface_state())
 	var coach: Dictionary = host.current_coach_snapshot()
 	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and bool(host.crystal_ball_reveal.current_snapshot().get("open", false))
@@ -396,10 +396,14 @@ static func _room_actions(room: Dictionary) -> Array:
 
 static func _surface_actions(canvas: Variant, surface: Dictionary, game: Dictionary) -> Array:
 	var result := []
-	if not bool(surface.get("surface_hit_regions_current", false)):
+	var current := bool(surface.get("surface_hit_regions_current", false))
+	var stable_slot_actions := Public.stable_slot_actions(surface) if not current else []
+	if not current and stable_slot_actions.is_empty():
 		return result
 	for row: Dictionary in surface.get("surface_hit_actions", []):
 		var id := str(row.get("action", ""))
+		if not current and id not in stable_slot_actions:
+			continue
 		if id == "blackjack_deal" and (not bool(game.get("can_deal", false)) or bool(row.get("invisible", false))):
 			continue
 		result.append({

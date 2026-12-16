@@ -4,6 +4,16 @@ const SCHEMA := "beat_the_house.agent_public_observation"
 const SCHEMA_VERSION := 1
 
 
+static func stable_slot_actions(snapshot: Dictionary) -> Array:
+	var state := _dict(snapshot.get("state", {}))
+	if snapshot.get("game_id") != "slot" or snapshot.get("surface_renderer") != "slot_machine" \
+			or bool(state.get("slot_bonus_recovery_required", false)):
+		return []
+	if bool(state.get("slot_active_bonus_active", false)):
+		return ["surface_back", "slot_bonus_launch"]
+	return ["surface_back", "slot_bet", "slot_spin", "slot_retry_pending", "slot_handpay_acknowledge"]
+
+
 static func sanitize(raw_value: Variant) -> Dictionary:
 	var raw := _dict(raw_value)
 	var result := {

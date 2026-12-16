@@ -25,6 +25,8 @@ var recovery_draws := 0
 var double_checked_after_draw := -1
 var last_deal_state := ""
 var unresolved_deals := 0
+var prefer_slots := false
+var slot_unavailable := false
 
 
 func record_gear(item: String, label: String) -> void:
@@ -34,6 +36,14 @@ func record_gear(item: String, label: String) -> void:
 
 static func observe(view: Dictionary, surface: Dictionary) -> void:
 	var game: Dictionary = view["game"]
+	if game.get("game_id") == "slot":
+		game["selected_stake"] = int(surface.get("selected_bet_total_credits", 0))
+		var options := []
+		for bet: Dictionary in surface.get("slot_bet_options", []):
+			options.append({"total_credits": int(bet.get("total_credits", 0))})
+		game["slot_bet_options"] = options
+		game["slot_bonus_active"] = bool(surface.get("slot_active_bonus_active", false))
+		return
 	for field in ["phase", "variant_id", "paytable_tier_id", "bet_level", "coin_value", "hand_count"]:
 		if surface.has(field):
 			game[field] = surface[field]
@@ -71,12 +81,22 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		recovery_draws = 0
 		double_checked_after_draw = -1
 		unresolved_deals = 0
+		prefer_slots = false
+		slot_unavailable = false
 		tried_denominations.clear()
 	if active_tier != route.tier_index:
 		return ""
+	if game.get("game_id") == "slot":
+		return _play_slot(view, game, progress) if fallback.is_empty() else fallback
 	if game.get("game_id") == "video_poker":
 		if not fallback.is_empty():
 			return fallback
+		var coin := int(game.get("coin_value", 0))
+		var minimum := coin * int(game.get("hand_count", 0))
+		if game.get("phase") in ["idle", "settled", "double_result"] and not slot_unavailable and loss_cushion >= 2 \
+				and minimum > loss_cushion and (coin == 1 or tried_denominations.has(str(coin))):
+			prefer_slots = true
+			return Opening.surface_action(view, ["surface_back", "leave_game"])
 		var action := _play(view, game)
 		if game.get("phase") != "double_up" and not action.is_empty() \
 				and action == Opening.surface_action(view, ["surface_back", "leave_game"]):
@@ -91,10 +111,39 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 			or (int(progress.get("net_remaining", 0)) == 0 and int(progress.get("hands_remaining", 0)) == 0) \
 			or (route.tier_index == 2 and int(hud.get("heat_level", 0)) >= int(progress.get("heat_ceiling", 0)) - 4):
 		return ""
+	if prefer_slots and not slot_unavailable:
+		var slot := route.room.room_object(view, "game:slot", ["Enter", "Play"], ["Slot: Enter", "Slot: Play"])
+		if not slot.is_empty():
+			return slot
+		slot_unavailable = true
 	var seat := route.room.room_object(view, "game:video_poker", ["Enter", "Play"], ["Video Poker: Enter", "Video Poker: Play"])
 	if seat.is_empty():
 		unavailable_tier = route.tier_index
 	return seat
+
+
+func _play_slot(view: Dictionary, game: Dictionary, progress: Dictionary) -> String:
+	var collect := Opening.surface_action(view, ["slot_handpay_acknowledge"])
+	if not collect.is_empty():
+		return collect
+	if bool(game.get("slot_bonus_active", false)):
+		var launch := Opening.surface_action(view, ["slot_bonus_launch"])
+		return launch if not launch.is_empty() else "wait 60"
+	if bool(progress.get("claim_ready", false)) or (int(progress.get("net_remaining", 1)) == 0 \
+			and int(progress.get("hands_remaining", 1)) == 0):
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	var options: Array = game.get("slot_bet_options", [])
+	if options.is_empty():
+		return "wait 20"
+	var minimum := int(options[0].get("total_credits", 0))
+	if minimum <= 0 or minimum > loss_cushion:
+		slot_unavailable = true
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	if int(game.get("selected_stake", 0)) != minimum:
+		var bet := Opening.surface_action(view, ["slot_bet"])
+		return bet if not bet.is_empty() else "wait 16"
+	var spin := Opening.surface_action(view, ["slot_retry_pending", "slot_spin"])
+	return spin if not spin.is_empty() else "wait 20"
 
 
 func _play(view: Dictionary, game: Dictionary) -> String:
@@ -108,6 +157,8 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 		if rank <= DOUBLE_UP_MAX_DEALER_RANK and at_risk <= maxi(2, floori(float(chips) / 3.0)) and chips - at_risk >= 2:
 			return Opening.surface_action(view, ["video_poker_double_pick"])
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	if phase == "double_result":
+		return Opening.surface_action(view, ["video_poker_retry_pending", "video_poker_deal", "surface_back", "leave_game"])
 	if phase == "settled" and double_checked_after_draw != recovery_draws \
 			and int(game.get("win_credits", 0)) >= DOUBLE_UP_MIN_PAYOUT:
 		var double_action := Opening.surface_action(view, ["video_poker_double"])

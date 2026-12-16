@@ -12,7 +12,7 @@ var wager_rail_tap_disabled := false
 func observe() -> Dictionary:
 	var view := super.observe()
 	var game: Dictionary = view.get("game", {})
-	if game.get("game_id") == "video_poker":
+	if game.get("game_id") in ["video_poker", "slot"]:
 		var poker_canvas := app.get("game_surface_canvas") as Control
 		PokerRecovery.observe(view, poker_canvas.realtime_surface_state())
 		return view
@@ -70,11 +70,11 @@ func _ending_stop_reason(view: Dictionary) -> String:
 
 
 func _max_actions() -> int:
-	return 900
+	return 1750
 
 
 func _max_iterations() -> int:
-	return 4000
+	return _max_actions() * 8
 
 
 func _target_key() -> String:
