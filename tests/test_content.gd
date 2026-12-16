@@ -20,6 +20,7 @@ func _run() -> void:
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
 	_check_cashless_cage_redemption(library, failures)
+	_check_count_keeps_its_live_table(library, failures)
 	_check_scene_souvenir_luck(library, failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
@@ -351,6 +352,29 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 		if terminal.get("terminal", false):
 			failures.append("A thin bankroll blocked Rourke's funded showdown on %s." % choice)
 			return
+
+
+func _check_count_keeps_its_live_table(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("COUNT-KEEPS-LIVE-TABLE")
+	var archetype := library.environment_archetype(RunState.GRAND_CASINO_ARCHETYPE_ID)
+	var main_floor := EnvironmentInstance.from_archetype(archetype, 2, run.create_rng("room"), library)
+	if not run.set_environment(main_floor.to_dict()).get("ok", false):
+		failures.append("Could not establish the Count's Grand Casino visit.")
+		return
+	run.narrative_flags["grand_casino_cheat_evidence"] = true
+	run.change_bankroll(100)
+	if not run.demo_objective_status().get("dirty_money_showdown_ready", false):
+		failures.append("The Count fixture did not reach the ordinary dirty-money trigger.")
+		return
+	run.crew_heist_state = {"plan_id": CrewHeistModel.PLAN_COUNT, "status": CrewHeistModel.STATUS_PLAY}
+	var live := run.evaluate_environment_objective_state()
+	if live.get("dirty_money_showdown_ready", false) or live.get("showdown_pending", false):
+		failures.append("Dirty money cut off the Count's required live hands.")
+		return
+	run.add_suspicion("count_forced_heat_fixture", 95)
+	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
+		failures.append("Extreme Heat must still call Rourke during the Count.")
 
 
 func _check_cashless_cage_redemption(library: ContentLibrary, failures: Array[String]) -> void:

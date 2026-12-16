@@ -80,7 +80,24 @@ func _boot() -> void:
 		push_error("A funded Crew return should open the map without reopening a loan it would decline.")
 		quit(1)
 		return
+	if not _check_unresponsive_loan():
+		push_error("The Crew solver should leave an unresponsive loan offer after asking once.")
+		quit(1)
+		return
 	quit(0)
+
+
+func _check_unresponsive_loan() -> bool:
+	var borrower := CrewBrain.Working.new()
+	var view := {
+		"status_hud": {"bankroll": 65, "bankroll_rendered": true},
+		"talk": {"event_id": "lender_conversation:borrow:motel_friend", "visible": true},
+		"clickable": {"talk_choices": [{"id": "accept", "enabled": true}, {"id": "decline", "enabled": true}]},
+	}
+	if borrower._modal_command(view) != "click_choice accept":
+		return false
+	borrower._record_ending_input("click_choice accept", view)
+	return borrower._modal_command(view) == "click_choice decline"
 
 
 func _check_observed_camera_route() -> bool:

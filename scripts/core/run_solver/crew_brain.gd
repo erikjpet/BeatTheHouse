@@ -628,7 +628,7 @@ class Working extends RefCounted:
 			if not delivery.is_empty():
 				return delivery
 		var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
-		var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE)
+		var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE, opening.funded_by_lender)
 		if not finance.is_empty():
 			return finance
 		if stage == Stage.PLAN and event == "crew_planning_table" and choices.size() == 1 \
@@ -890,6 +890,8 @@ class Working extends RefCounted:
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
 		var choice := command.trim_prefix("click_choice ") if command.begins_with("click_choice ") else ""
+		if choice == "accept":
+			opening.record_input(command, view)
 		if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
 			failed_camera_windows += 1
 			camera_cage_draws = 0
