@@ -5267,6 +5267,12 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 		_start_state_layers(safe_position)
 	if _web_audio_stem_set_bridge_allowed(stem_set, "music", stage):
 		_play_web_music_stems_if_needed(_current_cache_key, stem_set, role_volumes, safe_position)
+		if not _state_layer_streams.is_empty():
+			var power := WebAudioBridgeScript.music_source_power()
+			if power.has("pad"):
+				var calm_pad := float(_neutral_music_mix_vector().pad)
+				power["calm"] = float(power.pad) * calm_pad * calm_pad
+				_state_balance = MusicStateLayersScript.room_balance(power)
 	_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
 
 

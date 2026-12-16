@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 13;
+	var BRIDGE_VERSION = 14;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -515,6 +515,24 @@ const WEB_AUDIO_SCRIPT := """
 				keys: []
 			};
 			group.layers = {};
+			group.power = {};
+			var hasLayers = stems.some(function (stem) { return stem && stem.bed_frames; });
+			if (hasLayers) {
+				// Keep a clean bypass. Reconnecting a live source can click at both edges.
+				group.input = ctx.createGain();
+				group.clean = ctx.createGain();
+				group.wet = ctx.createGain();
+				group.wet.gain.value = 0;
+				group.filter = ctx.createBiquadFilter();
+				group.filter.type = "lowpass";
+				group.filter.frequency.value = 20000;
+				group.filter.Q.value = -3;
+				group.input.connect(group.clean);
+				group.clean.connect(this.musicBus);
+				group.input.connect(group.filter);
+				group.filter.connect(group.wet);
+				group.wet.connect(this.musicBus);
+			}
 			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
 			for (var index = 0; index < stems.length; index += 1) {
 				var stem = stems[index] || {};
@@ -537,11 +555,23 @@ const WEB_AUDIO_SCRIPT := """
 				if (stem.bed_frames) {
 					group.layers[role] = gain;
 					gain.gain.value = 0;
-					gain.connect(this.musicBus);
 				} else {
 					group.duration = buffer.duration;
 					gain.gain.value = clamp(dbToGain(stem.volume_db), 0, 1.25);
-					gain.connect(this.musicBus);
+				}
+				gain.connect(group.input || this.musicBus);
+				if (hasLayers) {
+					var meta = this.pcmMeta[stem.key];
+					if (meta.power === undefined) {
+						var samples = buffer.getChannelData(0);
+						var sum = 0, count = 0;
+						for (var i = 0; i < samples.length; i += 97) {
+							sum += samples[i] * samples[i];
+							count++;
+						}
+						meta.power = sum / Math.max(1, count);
+					}
+					group.power[role] = meta.power;
 				}
 				group.sources[role] = source;
 				group.gains[role] = gain;
@@ -558,6 +588,10 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			this.musicGroups[groupId] = group;
 			return true;
+		},
+		musicSourcePower: function () {
+			var group = this.musicGroups.music;
+			return JSON.stringify(group ? group.power : {});
 		},
 		musicPosition: function () {
 			var group = this.musicGroups.music;
@@ -581,24 +615,12 @@ const WEB_AUDIO_SCRIPT := """
 				var level = Number.isFinite(db) && db > -80 ? dbToGain(db) : 0;
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
-			var pad = group.gains.pad;
-			var cutoff = Number(payload.bed_cutoff || 20000);
-			if (pad && cutoff < 19999 && !group.filter) {
-				group.filter = this.ctx.createBiquadFilter();
-				group.filter.type = "lowpass";
-				group.filter.frequency.value = 20000;
-				pad.disconnect();
-				pad.connect(group.filter);
-				group.filter.connect(this.musicBus);
-			}
 			if (group.filter) {
+				var cutoff = Number(payload.bed_cutoff || 20000);
+				var mix = clamp((20000 - cutoff) / 1000, 0, 1);
 				group.filter.frequency.setTargetAtTime(cutoff, now, 0.04);
-				if (cutoff >= 19999) {
-					pad.disconnect();
-					group.filter.disconnect();
-					group.filter = null;
-					pad.connect(this.musicBus);
-				}
+				group.clean.gain.setTargetAtTime(1 - mix, now, 0.025);
+				group.wet.gain.setTargetAtTime(mix, now, 0.025);
 			}
 			for (var role in volumes) {
 				if (!Object.prototype.hasOwnProperty.call(volumes, role) || !group.gains[role]) {
@@ -638,7 +660,12 @@ const WEB_AUDIO_SCRIPT := """
 						stopEntry({ source: group.sources[role], gain: group.gains[role] });
 					}
 				}
-				if (group.filter) group.filter.disconnect();
+				if (group.filter) {
+					group.input.disconnect();
+					group.clean.disconnect();
+					group.filter.disconnect();
+					group.wet.disconnect();
+				}
 				delete this.musicGroups[groupId];
 				return true;
 			}
@@ -805,6 +832,13 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	_last_music_mix_keys.erase(safe_group_id)
 	_last_music_mix_msec.erase(safe_group_id)
 	return true
+
+
+static func music_source_power() -> Dictionary:
+	if not _bridge_ready():
+		return {}
+	var result: Variant = JSON.parse_string(str(_bridge_interface.musicSourcePower()))
+	return result if result is Dictionary else {}
 
 
 static func music_position() -> float:
