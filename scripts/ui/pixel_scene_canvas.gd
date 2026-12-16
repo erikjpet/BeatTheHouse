@@ -273,7 +273,7 @@ var room_fixture_opacity := 0.0
 var room_unlock_time: Dictionary = {}
 var room_names_button: Button
 var room_marker_bounds: Dictionary = {}
-var room_interaction_bounds: Dictionary = {}
+var room_static_interaction_bounds: Dictionary = {}
 var scene_objects_by_id_cache: Dictionary = {}
 var active_scene_objects_cache: Array = []
 var behind_counter_scene_objects_cache: Array = []
@@ -2285,7 +2285,7 @@ func current_solver_objects() -> Array:
 		return rows
 	var scale := board_base_axes * camera_zoom
 	var board_to_global := get_global_transform() * Transform2D(Vector2(scale.x, 0), Vector2(0, scale.y), board_base_offset + camera_offset)
-	var use_static_bounds := not scene_has_live_actor_routes and not developer_placement_mode and not developer_slot_placement_mode
+	var use_static_bounds := not developer_placement_mode and not developer_slot_placement_mode
 	for row: Dictionary in _active_scene_objects():
 		if not bool(row.get("visible", true)):
 			continue
@@ -2293,7 +2293,7 @@ func current_solver_objects() -> Array:
 		if id.is_empty():
 			continue
 		var owner: Dictionary = scene_objects_by_id_cache.get(id, row)
-		var hit: Rect2 = room_interaction_bounds[id] if use_static_bounds and room_interaction_bounds.has(id) else _interaction_rect_for_object(owner)
+		var hit: Rect2 = room_static_interaction_bounds[id] if use_static_bounds and room_static_interaction_bounds.has(id) else _interaction_rect_for_object(owner)
 		var rect := board_to_global * hit
 		var clipped := rect.intersection(bounds)
 		if not (clipped.has_area() and clipped.grow(0.75).encloses(rect)) \
@@ -5960,25 +5960,28 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 	if not object_labels_and_borders_enabled:
 		room_marker_rects.clear()
 		room_marker_bounds.clear()
-		room_interaction_bounds.clear()
+		room_static_interaction_bounds.clear()
 		room_captions.clear()
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
 		return
 	var bounds := {}
-	room_interaction_bounds.clear()
-	var static_geometry := not scene_has_live_actor_routes and not developer_placement_mode and not developer_slot_placement_mode
+	if not only_if_moved:
+		room_static_interaction_bounds.clear()
+	var can_cache := not only_if_moved and not developer_placement_mode and not developer_slot_placement_mode
 	for owner: Dictionary in objects:
 		var id := str(owner.get("id", ""))
 		if bool(owner.get("person_transit_active", false)):
 			bounds[id] = Rect2()
 			continue
 		var model := _natural_model_rect_for_object(owner)
+		var route_stage: Variant = owner.get("actor_route_stage")
+		var static_geometry: bool = can_cache and (route_stage is not Dictionary or route_stage.is_empty())
 		var interaction := _interaction_rect_for_model(owner, model) \
 			if static_geometry or owner.get("prop") == "machine" else Rect2()
 		if static_geometry:
-			room_interaction_bounds[id] = interaction
+			room_static_interaction_bounds[id] = interaction
 		var rect := _room_guide_bounds(owner, model, interaction)
 		bounds[id] = Rect2(rect.position.round(), rect.size.floor())
 	if only_if_moved and room_marker_bounds == bounds:

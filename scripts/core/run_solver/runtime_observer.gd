@@ -28,10 +28,18 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	var run: RunState = host.run_state
 	var map: Dictionary = {}
 	var map_revision: Array = []
-	if map_visible or not advisory:
+	if advisory:
+		if map_visible:
+			var topology: Dictionary = host.world_map_snapshot_cache
+			if topology.is_empty():
+				var revision := [run.get_instance_id(), run.world_map.get("revision", 0), run.current_world_node_id()]
+				topology = _cached_piece(cache, "topology", revision, WorldMap.runtime_travel_snapshot.bind(run.world_map))
+			map = {"current_node_id": run.current_world_node_id(),
+				"selected_node_id": host.selected_world_map_node_id, "nodes": topology.get("nodes", [])}
+	else:
 		map_revision = _map_revision(host, run)
-		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, map_revision[1], advisory))
-	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
+		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, map_revision[1]))
+	var visible_map := _visible_map(host, map, navigation, advisory) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
 		"travel_transition_active": bool(overlay.get("travel_transition_active", false)),
@@ -111,7 +119,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 			"objective_complete": bool(objective.get("complete", false)),
 			"showdown_ready": bool(objective.get("showdown_ready", false)),
 		}, true)
-	if not map.is_empty():
+	if not advisory and not map.is_empty():
 		view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
 	elif advisory and not run.is_tutorial_run() and _might_exceed_cash(host.travel_choice_cache, run.bankroll):
 		view["travel"] = advice_piece(host, cache, "travel")
@@ -301,13 +309,12 @@ static func _advice_navigation(host: Variant) -> Dictionary:
 	return canvas.current_solver_navigation(bounds, _map_touch_size(host))
 
 
-static func _map(host: Variant, cache: Dictionary, topology_key: String, advisory: bool) -> Dictionary:
+static func _map(host: Variant, cache: Dictionary, topology_key: String) -> Dictionary:
 	var run: RunState = host.run_state
 	var topology: Dictionary = host.world_map_snapshot_cache
 	if topology.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
 		var revision := [run.get_instance_id(), run.world_map.get("revision", 0), run.current_world_node_id()]
-		var snapshot := WorldMap.runtime_travel_snapshot if advisory else WorldMap.snapshot
-		topology = _cached_piece(cache, "topology", revision, snapshot.bind(run.world_map))
+		topology = _cached_piece(cache, "topology", revision, WorldMap.snapshot.bind(run.world_map))
 	var choices := {}
 	if str(host.travel_choice_cache_key).begins_with(topology_key + "|"):
 		for choice: Dictionary in host.travel_choice_cache:
@@ -325,7 +332,7 @@ static func _map(host: Variant, cache: Dictionary, topology_key: String, advisor
 	return {"current_node_id": topology.get("current_node_id", ""), "selected_node_id": host.selected_world_map_node_id, "nodes": nodes}
 
 
-static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary) -> Dictionary:
+static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary, advisory: bool) -> Dictionary:
 	var visible_ids: Dictionary = navigation.get("visible_ids", {})
 	if navigation.has("icon_markers"):
 		var canvas: Variant = host.world_map_nodes_layer
@@ -354,6 +361,8 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 			continue
 		var row := Public._scalars(source, ["id", "archetype_id", "display_name", "label", "kind", "state",
 			"current", "selected"])
+		if advisory:
+			row["selected"] = id == selected
 		if bool(source.get("delivery_target", false)) and source.get("delivery_target_status") != "delivered":
 			row["delivery_target"] = true
 		if listed.has(id):
@@ -361,6 +370,13 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 			row["listed_label"] = listed[id]
 		if detailed:
 			row.merge(Public._scalars(source, ["cost", "travel_disabled_reason", "open_status_text"]))
+			if advisory:
+				row.erase("cost")
+				if str(host.travel_choice_cache_key).begins_with(host._travel_base_cache_key() + "|"):
+					for choice: Dictionary in host.travel_choice_cache:
+						if choice.get("id") == id and choice.has("cost"):
+							row["cost"] = int(choice["cost"])
+							break
 			row["travel_enabled"] = host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled
 		nodes.append(row)
 	return {"current_node_id": map.get("current_node_id", ""), "selected_node_id": selected,
@@ -436,7 +452,7 @@ static func _items(host: Variant) -> Array:
 		var cheat_tool := _has_cheat_effect(effect)
 		var families: Dictionary = effect.get("families", {})
 		var game_effects := {}
-		for family: String in EFFECT_FAMILIES:
+		for family: String in EFFECT_FAMILIES if not effect.is_empty() else []:
 			var scoped: Dictionary = families.get(family, {})
 			cheat_tool = cheat_tool or _has_cheat_effect(scoped)
 			var win := int(effect.get("win_chance", 0)) + int(scoped.get("win_chance", 0))

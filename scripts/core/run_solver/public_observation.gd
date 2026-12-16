@@ -66,7 +66,7 @@ static func sanitize_advice(raw: Dictionary) -> Dictionary:
 			"world_map_overlay_visible": screen["world_map_overlay_visible"],
 			"world_map_detail_popup_visible": screen["world_map_detail_popup_visible"],
 			"world_map_confirm_enabled": screen["world_map_confirm_enabled"],
-			"world_map": _world_map(screen["world_map"]) if screen["world_map_overlay_visible"] else {},
+			"world_map": screen["world_map"],
 			"overlay_state": _scalars(overlay, ["event_choice_popup_type", "run_inventory_visible"]),
 		},
 		"environment": _environment(raw["environment"]),
