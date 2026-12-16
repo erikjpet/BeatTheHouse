@@ -280,7 +280,11 @@ func _sealed_action_host_in_place_session_intent(surface_action: String, index: 
 		if not command.has("surface_state_patch"):
 			var patch_method := StringName(_foundation.action_authority_contract.get("in_place_session_surface_patch_method", &""))
 			if not patch_method.is_empty() and _foundation.current_game.has_method(patch_method):
-				var patch_value: Variant = _foundation.current_game.call(patch_method, next_session, _foundation.run_state, _foundation.run_state.current_environment)
+				var patch_session := next_session
+				if _foundation.current_game.get_id() == "blackjack":
+					patch_session = next_session.duplicate(false)
+					patch_session["reduce_motion"] = _foundation._reduce_motion_enabled()
+				var patch_value: Variant = _foundation.current_game.call(patch_method, patch_session, _foundation.run_state, _foundation.run_state.current_environment)
 				if typeof(patch_value) == TYPE_DICTIONARY and not (patch_value as Dictionary).is_empty():
 					command["surface_state_patch"] = patch_value
 		# The ledger owns a detached session.
@@ -516,6 +520,8 @@ func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
 	var predicate_method := StringName(_foundation.action_authority_contract.get("host_auto_tick_method", &""))
 	if _foundation.run_state == null or _foundation.current_game == null or predicate_method.is_empty() or not _foundation.current_game.has_method(predicate_method):
 		return false
+	if predicate_method == _foundation.ActionAuthorityScript.HOST_AUTO_TICK_METHOD:
+		return bool(_foundation.current_game.call(predicate_method, surface_time_msec, _foundation.run_state, _foundation.run_state.current_environment, _foundation._reduce_motion_enabled()))
 	var predicate_time_msec := surface_time_msec
 	if bool(_foundation.action_authority_contract.get("host_auto_tick_uses_drunk_scaled_time", false)):
 		predicate_time_msec = _foundation._drunk_scaled_surface_time_msec(surface_time_msec, _foundation._current_drunk_time_scale())
@@ -534,10 +540,10 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 		if not bool(recovery.get("ok", false)):
 			return _sealed_action_host_rejection(str(recovery.get("error_code", "receipt_content_conflict")), "The prior table state did not match the pending action.")
 		ledger = recovery.get("ledger", ledger)
-	var session: Dictionary = (ledger.get("session", {}) as Dictionary).duplicate(true)
-	var recovery_session := session.duplicate(true)
-	session = _foundation._apply_game_surface_time_fields(session, surface_time_msec)
-	var command = _foundation.current_game.surface_auto_action_command(session, candidate, candidate.current_environment, {})
+	var recovery_session: Dictionary = ledger.get("session", {})
+	var session: Dictionary = _foundation._apply_game_surface_time_fields(recovery_session.duplicate(true), surface_time_msec)
+	var surface_status := {"reduce_motion": _foundation._reduce_motion_enabled()} if _foundation.current_game.get_id() == "blackjack" else {}
+	var command = _foundation.current_game.surface_auto_action_command(session, candidate, candidate.current_environment, surface_status)
 	if bool(command.get("handled", false)):
 		var next_session: Dictionary = command.get("ui_state", session) if typeof(command.get("ui_state", session)) == TYPE_DICTIONARY else session
 		ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, next_session)
@@ -1258,7 +1264,9 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack proposal checkpoint did not match its canonical account and RNG state.", request_key)
 	var proposed_table: Dictionary = _foundation.current_game.call("_table_state", proposed_candidate, proposed_candidate.current_environment)
 	proposed_table[_foundation.ActionAuthorityScript.LEDGER_KEY] = expanded_ledger.duplicate(false)
-	_foundation.current_game.call("_update_environment_table", proposed_candidate.current_environment, proposed_table)
+	var publishes_owned_table: bool = _foundation.current_game.get_id() == "blackjack" and _foundation.current_game.has_method("_publish_owned_sealed_action_table")
+	if not publishes_owned_table:
+		_foundation.current_game.call("_update_environment_table", proposed_candidate.current_environment, proposed_table)
 	var proposed_ledger := expanded_ledger.duplicate(false)
 	if proposed_ledger.is_empty() or GameRitualRuntimeScript.canonical_json(proposed_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack proposal changed its delivery authority.", request_key)
@@ -1289,12 +1297,18 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	var environment_id := str(proposed_candidate.current_environment.get("id", ""))
 	var suspicion_before := proposed_candidate.suspicion_level_for_environment_id(environment_id)
 	var should_apply := requires_apply or bool(result.get("host_apply_result", false))
-	if should_apply:
+	if publishes_owned_table:
+		# Publish the detached table once with its ledger and receipt together.
+		if should_apply:
+			proposed_table[_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY] = receipt.duplicate(true)
+		_foundation.current_game.call("_publish_owned_sealed_action_table", proposed_candidate.current_environment, proposed_table)
+	elif should_apply:
 		var table: Dictionary = _foundation.current_game.call("_table_state", proposed_candidate, proposed_candidate.current_environment)
 		table[_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY] = receipt.duplicate(true)
 		_foundation.current_game.call("_update_environment_table", proposed_candidate.current_environment, table)
+	if should_apply:
 		GameModule.apply_result(proposed_candidate, result, proposed_rng, str(receipt.get("result_fingerprint", "")))
-		var applied_table: Dictionary = _foundation.current_game.call("_table_state_preview", proposed_candidate, proposed_candidate.current_environment)
+		var applied_table: Dictionary = _foundation.current_game.call("_peek_table_state", proposed_candidate.current_environment) if publishes_owned_table else _foundation.current_game.call("_table_state_preview", proposed_candidate, proposed_candidate.current_environment)
 		if applied_table.has(_foundation.ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY):
 			return _sealed_action_host_rejection("apply_receipt_rejected", "Blackjack result apply did not consume its exact pending receipt.", request_key)
 	if proposed_ledger.is_empty():
