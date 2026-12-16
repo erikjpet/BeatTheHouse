@@ -16,9 +16,17 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
 	var stops := {}
-	if not view.get("travel", {}).get("nodes", []).is_empty():
-		for candidate: String in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
-			stops[candidate] = _destination(view, runs.get(candidate, {}), candidate)
+	var run: Dictionary = view.get("run", {})
+	var cash := int(run.get("cash", view.get("status_hud", {}).get("bankroll", 0)))
+	var nodes: Array = view.get("travel", {}).get("nodes", [])
+	# Route predictions only affect scores when a visible fare might be unaffordable.
+	if not bool(run.get("tutorial", false)) and nodes.any(func(node: Dictionary) -> bool: return int(node.get("cost", 0)) > cash):
+		var gold_memory: Dictionary = runs.get(Picker.GOLD, {})
+		var rourke_memory: Dictionary = runs.get(Picker.ROURKE, {})
+		stops[Picker.GOLD] = Gold.choose_destination(view, gold_memory)
+		stops[Picker.ROURKE] = stops[Picker.GOLD] if gold_memory.get("opening", {}) == rourke_memory.get("opening", {}) \
+			else Rourke.choose_destination(view, rourke_memory)
+		stops[Picker.CREW] = Crew.choose_destination(view, runs.get(Picker.CREW, {}))
 	var picked := Picker.evaluate(view, next, stops)
 	var goal := str(picked["goal"])
 	next["goal"] = goal
@@ -26,12 +34,13 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var screen: Dictionary = view.get("screen", {})
 	if screen.get("screen") not in ["START", "VICTORY", "FAILURE"] and not bool(screen.get("run_report_visible", false)) \
 			and not bool(view.get("run", {}).get("terminal", false)):
-		var brain_memory: Dictionary = _sync_visible_progress(view, runs.get(goal, {}), goal)
+		var previous_brain: Dictionary = runs.get(goal, {})
+		var brain_memory: Dictionary = _sync_visible_progress(view, previous_brain, goal)
 		var result := decide_for_goal(view, brain_memory, goal)
 		runs[goal] = result["memory"]
 		decision = result["decision"]
 		if goal != Picker.FIRST_NIGHT:
-			decision = _objective(view, decision, goal, stops.get(goal, {}), next)
+			decision = _objective(view, decision, goal, stops, previous_brain, next)
 		_latch_crew(next, runs.get(Picker.CREW, {}), view.get("run", {}))
 	return {"decision": decision, "memory": next, "goal": goal, "scores": picked["scores"]}
 
@@ -80,15 +89,7 @@ static func _cheat_control(action: String) -> bool:
 	]
 
 
-static func _destination(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
-	match goal:
-		Picker.GOLD: return Gold.choose_destination(view, memory)
-		Picker.ROURKE: return Rourke.choose_destination(view, memory)
-		Picker.CREW: return Crew.choose_destination(view, memory)
-	return {}
-
-
-static func _objective(view: Dictionary, decision: Dictionary, goal: String, stop: Dictionary, memory: Dictionary) -> Dictionary:
+static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
 	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
 	var command := Decision.command_of(decision)
@@ -120,9 +121,14 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 		var travel_intent := Decision.intent_of(decision) == "travel_to"
 		var opens_map: bool = decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
 			or (command.begins_with("click_button") and Opening.button(view, ["Open Map", "Leave: Open Map"]) == command)
-		if opens_map and not stop.is_empty():
-			decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
-			travel_intent = true
+		if opens_map and not view.get("travel", {}).get("nodes", []).is_empty():
+			var stop: Dictionary = stops.get(goal, {})
+			if not stops.has(goal):
+				stop = Crew.choose_destination(view, previous_brain) if goal == Picker.CREW \
+					else Opening.choose_for_run(view, previous_brain.get("opening", {}))
+			if not stop.is_empty():
+				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
+				travel_intent = true
 		if travel_intent and heat >= 30 and decision.get("target") in ["grand_casino", "travel:grand_casino"]:
 			for item: Dictionary in view.get("inventory", {}).get("carried", view.get("inventory", {}).get("items", [])):
 				if bool(item.get("sweep_sensitive", false)) or bool(item.get("contraband", false)):

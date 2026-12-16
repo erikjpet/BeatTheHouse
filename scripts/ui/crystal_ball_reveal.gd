@@ -67,6 +67,11 @@ var _beats_sent: Dictionary = {}
 # Layout (recomputed on resize).
 var _orb_center := Vector2.ZERO
 var _orb_radius := 128.0
+var _answer_layout_key: Array = []
+var _answer_layout: Dictionary = {}
+var _window_clip := PackedVector2Array()
+var _settled_triangle: Array[PackedVector2Array] = []
+var _geometry_radius := -1.0
 
 var _panel: PanelContainer
 var _title_label: Label
@@ -389,7 +394,15 @@ func _draw_answer(outer: Transform2D, r: float, window_r: float, t: float, still
 	var orb_pts := PackedVector2Array()
 	for point in local_pts:
 		orb_pts.append(inner * point)
-	var clipped := Geometry2D.intersect_polygons(orb_pts, _circle_polygon(Vector2(0.0, 4.0), window_r - 1.0, 48))
+	if _geometry_radius != r:
+		_geometry_radius = r
+		_window_clip = _circle_polygon(Vector2(0.0, 4.0), window_r - 1.0, 48)
+		_settled_triangle.clear()
+	var clipped := _settled_triangle
+	if p < 1.0 or clipped.is_empty():
+		clipped = Geometry2D.intersect_polygons(orb_pts, _window_clip)
+		if p >= 1.0:
+			_settled_triangle = clipped
 	draw_set_transform_matrix(outer)
 	for poly_value in clipped:
 		var poly: PackedVector2Array = poly_value
@@ -409,15 +422,21 @@ func _draw_answer(outer: Transform2D, r: float, window_r: float, t: float, still
 	if text_alpha <= 0.0:
 		return
 	var font := get_theme_default_font()
-	var layout := layout_answer(font, str(_model.get("ball_text", "")), tri, window_r, r / 128.0)
+	var answer := str(_model.get("ball_text", ""))
+	var layout_key := [font, answer, r]
+	if layout_key != _answer_layout_key:
+		_answer_layout_key = layout_key
+		_answer_layout = layout_answer(font, answer, tri, window_r, r / 128.0)
+		var cached_size: int = _answer_layout["size"]
+		var baseline := (font.get_ascent(cached_size) - font.get_descent(cached_size)) * 0.5
+		for line: Dictionary in _answer_layout["lines"]:
+			var width := font.get_string_size(line["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, cached_size).x
+			line["position"] = Vector2(-width * 0.5, float(line["y"]) + baseline)
 	draw_set_transform_matrix(outer * inner)
-	var font_size: int = layout["size"]
-	var baseline_shift := (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
-	for line_value in layout["lines"]:
-		var line: Dictionary = line_value
+	var font_size: int = _answer_layout["size"]
+	for line: Dictionary in _answer_layout["lines"]:
 		var text := str(line["text"])
-		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var pos := Vector2(-width * 0.5, float(line["y"]) + baseline_shift)
+		var pos: Vector2 = line["position"]
 		for offset in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(-2, 0), Vector2(2, 0)]:
 			draw_string(font, pos + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(C_GLOW, (0.18 + 0.22 * glow) * text_alpha))
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(C_TEXT, text_alpha))

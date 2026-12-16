@@ -2249,6 +2249,23 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 	return interactive_ids
 
 
+func current_solver_snapshot() -> Dictionary:
+	_update_camera_target_if_needed()
+	return {
+		"environment_id": environment_id,
+		"environment_name": environment_name,
+		"scenario_signage": scenario_signage,
+		"suspicion_level": suspicion_level,
+		"hovered_object_id": hovered_object_id,
+		"selected_object_id": selected_object_id,
+		"objects": _active_scene_objects(),
+		"selected_info": _selected_object_info_snapshot(),
+		"outcome_message": str(foundation_snapshot.get("outcome_message", "")) if uses_foundation_snapshot else "",
+		"outcome_bankroll_delta": int(foundation_snapshot.get("outcome_bankroll_delta", 0)) if uses_foundation_snapshot else 0,
+		"outcome_suspicion_delta": int(foundation_snapshot.get("outcome_suspicion_delta", 0)) if uses_foundation_snapshot else 0,
+	}
+
+
 func current_view_snapshot() -> Dictionary:
 	_update_camera_target_if_needed()
 	var current_board_rect := _board_screen_rect(camera_offset, camera_zoom)

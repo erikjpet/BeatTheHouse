@@ -14,14 +14,18 @@ const GameFields := [
 const EFFECT_FAMILIES := ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]
 
 
-static func build(host: Variant) -> Dictionary:
+static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false) -> Dictionary:
 	if host == null or host.run_state == null:
 		return Public.sanitize({})
 	var overlay: Dictionary = host.current_overlay_state_snapshot()
 	var screen_id := str(overlay.get("screen", ""))
 	var map_visible := bool(overlay.get("world_map_visible", false))
 	var navigation := _canvas(host.world_map_nodes_layer) if map_visible else {}
-	var map := _map(host)
+	var run: RunState = host.run_state
+	var topology_key: String = host._travel_base_cache_key()
+	var map_revision := [run.get_instance_id(), topology_key,
+		host.travel_choice_cache_key, host.selected_world_map_node_id]
+	var map: Dictionary = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key))
 	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
@@ -32,7 +36,8 @@ static func build(host: Variant) -> Dictionary:
 		"world_map_confirm_enabled": map_visible and host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled,
 		"world_map": visible_map,
 	}
-	var room := _canvas(host.environment_canvas) if not map_visible else {}
+	var room_canvas: Variant = host.environment_canvas
+	var room: Dictionary = room_canvas.current_solver_snapshot() if not map_visible and room_canvas != null and room_canvas.visible else {}
 	var surface := _canvas(host.game_surface_canvas) if screen_id == "GAME" else {}
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
 	popup["render_valid"] = _popup_ready(host, popup)
@@ -45,17 +50,18 @@ static func build(host: Variant) -> Dictionary:
 		and not bool(overlay.get("run_inventory_visible", false)) and not bool(overlay.get("run_menu_visible", false)) \
 		and not bool(overlay.get("run_journal_visible", false))
 	var game: Dictionary = host._game_view_snapshot(true) if show_game else {}
-	var hud: Dictionary = host.current_run_status_hud_snapshot()
+	var hud: Dictionary = _advisory_hud(host, run) if advisory else host.current_run_status_hud_snapshot()
 	hud["bankroll_rendered"] = hud.has("bankroll")
 	hud["chips_rendered"] = bool(hud.get("chips_visible", hud.get("show_chips", false)))
 	hud["heat_rendered"] = hud.has("heat_level")
 	hud["debt_indicator"] = _debt_indicator(host.structured_hud, hud)
 	var inventory: Dictionary = host.current_run_inventory_snapshot() if bool(overlay.get("run_inventory_visible", false)) else {}
-	inventory["carried"] = _items(host)
+	var inventory_revision := [run.get_instance_id(), run.inventory_presentation_revision()]
+	inventory["carried"] = _cached_piece(cache, "carried", inventory_revision, _items.bind(host))
 	var view := Public.sanitize({
 		"screen": screen,
-		"environment": host.current_environment_view_snapshot(),
-		"spatial": host.current_spatial_interaction_snapshot(),
+		"environment": run.current_environment,
+		"spatial": host.current_spatial_interaction_snapshot(not advisory),
 		"game": game,
 		"game_canvas": surface,
 		"room_canvas": room,
@@ -64,13 +70,12 @@ static func build(host: Variant) -> Dictionary:
 		"status_hud": hud,
 		"feedback": host.current_environment_result_feedback_snapshot(),
 		"inventory": inventory,
-		"equipment": _equipment(host.run_state),
+		"equipment": _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run)),
 		"run": _run(host, hud.get("demo_objective", {})),
-		"travel": map,
 	})
+	view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
 	var options := _talk_choices(host.talk_dock, talk)
-	var room_canvas: Variant = host.environment_canvas
 	view["game"] = _game(view["game"], actions, host.game_surface_canvas) if show_game else {}
 	view["clickable"] = {
 		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._bar_panorama_active() \
@@ -96,6 +101,18 @@ static func build(host: Variant) -> Dictionary:
 	view["crew_day"] = str(hud.get("presentation", {}).get("time_day", "DAY %d" % int(hud.get("clock_day", 1))))
 	view["crew_situation"] = str(room.get("scenario_signage", ""))
 	return view
+
+
+static func _advisory_hud(host: Variant, run: RunState) -> Dictionary:
+	var bar: Variant = host.structured_hud
+	return {
+		"bankroll": host._presented_bankroll(), "chips": host._presented_chips(),
+		"heat_level": run.suspicion_level(), "demo_objective": run.demo_objective_status(),
+		"chips_visible": bar != null and bar.chips_chip != null and bar.chips_chip.visible,
+		"status_icons": bar._status_details if bar != null else [],
+		"presentation": {"time_day": bar.time_day_label.text} if bar != null and bar.time_day_label != null else {},
+		"clock_day": run.game_day(),
+	}
 
 
 static func _debt_indicator(bar: Control, hud: Dictionary) -> Dictionary:
@@ -159,21 +176,31 @@ static func _label_ready(label: Label, bounds: Rect2) -> bool:
 	return measured.x <= label.size.x + 0.75 and measured.y <= label.size.y + 0.75
 
 
+static func _cached_piece(cache: Dictionary, key: String, revision: Array, build_value: Callable) -> Variant:
+	var entry: Dictionary = cache.get(key, {})
+	if entry.get("revision") == revision:
+		return entry["value"]
+	var value: Variant = build_value.call()
+	cache[key] = {"revision": revision, "value": value}
+	return value
+
+
 static func _canvas(canvas: Variant) -> Dictionary:
 	return canvas.current_view_snapshot() if canvas != null and canvas.visible else {}
 
 
-static func _map(host: Variant) -> Dictionary:
-	var topology_key: String = host._travel_base_cache_key()
-	var cache: Dictionary = host.world_map_snapshot_cache
-	if cache.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
-		cache = host.WorldMapScript.snapshot(host.run_state.world_map)
+static func _map(host: Variant, cache: Dictionary, topology_key: String) -> Dictionary:
+	var run: RunState = host.run_state
+	var topology: Dictionary = host.world_map_snapshot_cache
+	if topology.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
+		var revision := [run.get_instance_id(), run.world_map.get("revision", 0), run.current_world_node_id()]
+		topology = _cached_piece(cache, "topology", revision, WorldMap.snapshot.bind(run.world_map))
 	var choices := {}
 	if str(host.travel_choice_cache_key).begins_with(topology_key + "|"):
 		for choice: Dictionary in host.travel_choice_cache:
 			choices[str(choice.get("id", ""))] = choice
 	var nodes: Array = []
-	for source: Dictionary in cache.get("nodes", []):
+	for source: Dictionary in topology.get("nodes", []):
 		var node := source.duplicate(false)
 		var id := str(node.get("id", ""))
 		var choice: Dictionary = choices.get(id, {})
@@ -182,7 +209,7 @@ static func _map(host: Variant) -> Dictionary:
 			node["cost"] = int(choice["cost"])
 		node["selected"] = id == host.selected_world_map_node_id
 		nodes.append(node)
-	return {"current_node_id": cache.get("current_node_id", ""), "selected_node_id": host.selected_world_map_node_id, "nodes": nodes}
+	return {"current_node_id": topology.get("current_node_id", ""), "selected_node_id": host.selected_world_map_node_id, "nodes": nodes}
 
 
 static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary) -> Dictionary:
@@ -365,10 +392,10 @@ static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
 			continue
 		var object_rect: Rect2 = canvas.global_rect_for_object(id)
 		var clipped := object_rect.intersection(room_rect)
-		var caption: Rect2 = canvas.global_rect_for_object_caption(id)
-		if not (clipped.has_area() and clipped.grow(0.75).encloses(object_rect)) \
-				and not caption.intersection(room_rect).has_area():
-			continue
+		if not (clipped.has_area() and clipped.grow(0.75).encloses(object_rect)):
+			var caption: Rect2 = canvas.global_rect_for_object_caption(id)
+			if not caption.intersection(room_rect).has_area():
+				continue
 		result.append({
 			"semantic_id": id,
 			"label": str(row.get("label", "")),

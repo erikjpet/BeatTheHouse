@@ -2,7 +2,8 @@ extends RefCounted
 
 signal tip_changed(lines: Dictionary)
 
-const EngineScript := preload("res://scripts/core/crystal_ball/crystal_ball_engine_stub.gd")
+const EngineScript := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const RuntimeObserverScript := preload("res://scripts/core/run_solver/runtime_observer.gd")
 const DecisionScript := preload("res://scripts/core/run_solver/decision.gd")
 const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
 const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
@@ -16,6 +17,7 @@ var _run: RunState
 var _lines: Dictionary = {}
 var _queued := false
 var _stamp: Array = []
+var _observer_cache: Dictionary = {}
 var last_compute_usec := 0
 
 
@@ -90,18 +92,15 @@ func refresh_now() -> Dictionary:
 	if bool(surface[1]):
 		return _lines
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
-	var context: Dictionary = host._coach_context_snapshot(false)
-	var view := {
-		"run": context.get("run", {}),
-		"screen": context.get("screen", ""),
-		"environment_archetype": context.get("environment_archetype", ""),
-	}
+	# Batch the UI reads and retain pieces with their own presentation revisions.
+	var view: Dictionary = host._with_presentation_reads(RuntimeObserverScript.build.bind(host, _observer_cache, true))
 	var advice := EngineScript.advise(view, _run.crystal_ball_memory)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
 	_run.crystal_ball_memory = memory
 	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud"):
 		return _lines
+	var context: Dictionary = host._coach_context_snapshot(false)
 	var tips := data("tips")
 	var wording := WordingScript.lines_for(decision, tips)
 	var milestones := data("milestones")

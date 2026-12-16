@@ -10473,6 +10473,10 @@ func _apply_mobile_viewport_policy() -> void:
 		int(ProjectSettings.get_setting("display/window/size/viewport_height", 720))
 	)
 	var target: Vector2i = MobileViewportPolicyScript.target_size(window.size, _mobile_viewport_platform_supported(), authored)
+	if is_instance_valid(crystal_ball_reveal) and crystal_ball_reveal.is_open():
+		var pixels := MobileViewportPolicyScript.presentation_size(window, Vector2(authored))
+		if MobileViewportPolicyScript.portrait_layout(pixels):
+			target = Vector2i(480, roundi(480.0 * pixels.y / pixels.x))
 	if window.content_scale_size == target:
 		return
 	mobile_viewport_policy_applying = true
@@ -11857,9 +11861,11 @@ func _open_crystal_ball() -> void:
 		if coach_overlay != null:
 			coach_overlay.set_presentation_suspended(true)
 		crystal_ball_reveal.open(_crystal_ball_reveal_model(lines), _reduce_motion_enabled())
+		_apply_mobile_viewport_policy()
 
 
 func _on_crystal_ball_closed() -> void:
+	_apply_mobile_viewport_policy()
 	if coach_overlay != null:
 		coach_overlay.set_presentation_suspended(false)
 	if environment_canvas != null and environment_canvas.is_visible_in_tree():
@@ -17224,7 +17230,7 @@ func current_run_status_hud_snapshot() -> Dictionary:
 	return snapshot
 
 
-func current_spatial_interaction_snapshot() -> Dictionary:
+func current_spatial_interaction_snapshot(include_objects: bool = true) -> Dictionary:
 	if EnvironmentInteractionViewModelScript == null or EnvironmentInteractionControllerScript == null:
 		return {
 			"available": false,
@@ -17251,8 +17257,8 @@ func current_spatial_interaction_snapshot() -> Dictionary:
 		"current_context_mode": current_context_mode,
 		"selected_stake": _current_selected_stake() if run_state != null else selected_stake,
 		"selected_action_id": selected_action_id,
-		"objects": _interactable_object_view_list(),
-		"grand_casino_staffing": run_state.grand_casino_staffing_snapshot(run_state.current_environment) if run_state != null else {},
+		"objects": _interactable_object_view_list() if include_objects else [],
+		"grand_casino_staffing": run_state.grand_casino_staffing_snapshot(run_state.current_environment) if include_objects and run_state != null else {},
 	}
 
 

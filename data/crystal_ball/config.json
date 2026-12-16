@@ -1,7 +1,7 @@
 {
  "_comment": "Crystal Ball tuning. All weights live here so balance changes need no code.",
  "start_with_crystal_ball": true,
- "rare_drop": {"enabled": false, "note": "Later: very rare end-game drop. Not wired yet."},
+ "rare_drop": {"enabled": true, "one_in": 1000},
  "hud": {"max_chars": 44, "icon_only_below_width": 520, "pulse_on_change": true},
  "reveal": {
   "ball_max_chars": 30,
