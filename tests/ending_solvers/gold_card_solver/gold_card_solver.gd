@@ -28,7 +28,7 @@ func observe() -> Dictionary:
 
 
 func _ending_command(view: Dictionary) -> String:
-	var result := Engine.decide_for_goal(view, _brain_memory(), _target_ending())
+	var result := SolverEngine.decide_for_goal(view, _brain_memory(), _target_ending())
 	_restore_brain(result["memory"])
 	return Decision.command_of(result["decision"])
 

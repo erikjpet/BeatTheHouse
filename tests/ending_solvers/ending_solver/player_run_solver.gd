@@ -11,7 +11,7 @@ const SHUTDOWN_DRAIN_FRAMES := 12
 
 enum ResultRecovery { NONE, WATCH_RESULT, SAVE_SENT, SAVED, LOAD_SENT, DONE }
 
-const Engine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
 const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
 const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
 
@@ -527,8 +527,8 @@ func _restore_brain(memory: Dictionary) -> void:
 func _compare_observers(rendered: Dictionary) -> void:
 	var modeled := RuntimeObserver.build(app)
 	var memory := _brain_memory()
-	var rendered_result := Engine.decide_for_goal(rendered, memory, _target_ending())
-	var modeled_result := Engine.decide_for_goal(modeled, memory, _target_ending())
+	var rendered_result := SolverEngine.decide_for_goal(rendered, memory, _target_ending())
+	var modeled_result := SolverEngine.decide_for_goal(modeled, memory, _target_ending())
 	parity_checks += 1
 	if rendered_result["decision"] != modeled_result["decision"]:
 		parity_mismatches += 1

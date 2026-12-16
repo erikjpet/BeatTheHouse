@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
-const Engine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
 const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 
@@ -14,14 +14,14 @@ func _initialize() -> void:
 	var before := JSON.stringify(run.to_save_snapshot())
 	var rng_before := run.rng_state
 	var view_before := JSON.stringify(view)
-	var result := Engine.advise(view, memory)
+	var result := SolverEngine.advise(view, memory)
 	var restored: Variant = JSON.parse_string(JSON.stringify(result["memory"]))
 	var checks: Array[bool] = [
-		result == Engine.advise(view, memory),
+		result == SolverEngine.advise(view, memory),
 		before == JSON.stringify(run.to_save_snapshot()) and rng_before == run.rng_state,
 		view_before == JSON.stringify(view),
 		memory == {"crystal_ball": {"done": {"crew_audit": true}}},
-		restored is Dictionary and Engine.advise(view, restored)["decision"] == result["decision"],
+		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == result["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_first_night(view),
@@ -65,11 +65,11 @@ func _check_goals(run: RunState) -> bool:
 
 func _check_first_night(view: Dictionary) -> bool:
 	view["run"]["tutorial"] = true
-	var opening: Dictionary = Engine.advise(view, {})["decision"]
+	var opening: Dictionary = SolverEngine.advise(view, {})["decision"]
 	if Decision.intent_of(opening) != "check_ball" or opening.get("milestone") != "fn.check_ball":
 		return false
 	view["run"]["flags"]["tutorial_lessons_completed"]["tutorial_crystal_ball_intro"] = true
-	var next: Dictionary = Engine.advise(view, {})["decision"]
+	var next: Dictionary = SolverEngine.advise(view, {})["decision"]
 	return Decision.intent_of(next) == "travel_to" and not str(next["params"]["place"]).is_empty()
 
 

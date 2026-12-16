@@ -31,7 +31,7 @@ func _ending_command(view: Dictionary) -> String:
 			and bool(completed.get("tutorial_inventory_xray", false)):
 		completed["tutorial_crystal_ball_intro"] = true
 	view["run"] = run
-	var result := Engine.decide_for_goal(view, solver_memory, "first_night")
+	var result := SolverEngine.decide_for_goal(view, solver_memory, "first_night")
 	solver_memory = result["memory"]
 	return Decision.command_of(result["decision"])
 

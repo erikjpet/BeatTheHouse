@@ -151,7 +151,7 @@ static func _run(host: Variant) -> Dictionary:
 	var objective: Dictionary = run.demo_objective_status()
 	var crew_contacts := []
 	for member: String in ["bishop", "switch", "mags", "knuckles", "velvet", "lucky"]:
-		var contact: Dictionary = run.crew_recruitment_public_state(member)
+		var contact: Dictionary = run.crew_recruitment_public_state("crew_" + member)
 		if contact.get("meeting_state") == "accepted":
 			crew_contacts.append(member)
 	var flags: Dictionary = run.narrative_flags
