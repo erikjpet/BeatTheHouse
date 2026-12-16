@@ -35,6 +35,16 @@ const CONSERVATIVE_DETECTION_CHANCE := 0.95
 const MAX_FUTURE_TELL_CHANCE := 0.70
 const CLOSE_STAND_SCORE := 0.035
 const LATE_CLOSE_STAND_SCORE := 0.01
+const LOOKAWAY_INPUT_MARGIN_MSEC := 120
+
+
+static func observe_floor_peek(game: Dictionary, blackjack: BlackjackGame, canvas: Control) -> void:
+	if blackjack == null or canvas == null or not bool(game.get("peek_available", false)):
+		return
+	var focus := blackjack._dealer_focus_for_surface_state(canvas, canvas.realtime_surface_state())
+	var still_looking_away := not bool(focus.get("lookaway_active", false)) \
+		or int(focus.get("lookaway_remaining_msec", 0)) >= LOOKAWAY_INPUT_MARGIN_MSEC
+	game["peek_window_open"] = bool(focus.get("peek_window_open", false)) and still_looking_away
 
 
 static func decide(observation: Dictionary, policy: String = "balanced") -> Dictionary:
@@ -168,8 +178,13 @@ static func _interrogation_answer(choices: Array, edge_answers: int, heat: int) 
 	var safer_score := maxi(clean, social)
 	if not scores.has(safer):
 		return "take_the_edge"
+	# One edge answer already unlocks the extra tells. At low Heat, further
+	# edge answers can grow Rourke's stack more than they add in leverage.
+	if heat >= 0 and heat <= 30 and edge_answers > 0 and safer_score >= edge - 15:
+		return safer
 	# A weakened record at high Heat already gives Rourke harsher terms. Stronger leverage also draws more readable tricks.
-	if heat >= 70 and scores.has("hold_steady") and clean < 8 and edge > safer_score:
+	var compromised := scores.has("hold_steady") and (clean < 0 or (heat >= 60 and clean < 8))
+	if compromised and edge > safer_score:
 		return "take_the_edge"
 	# Raise the threshold after a watched answer.
 	if (edge_answers == 0 and safer_score >= edge - 9) \

@@ -2175,9 +2175,7 @@ func _migrate_fixture_pollution(data: Dictionary) -> Dictionary:
 	var kept_instances: Array = []
 	for instance_value in JsonCoerceScript._copy_array(next.get("owned_instances", [])):
 		var instance := JsonCoerceScript._copy_dict(instance_value)
-		if _record_has_fixture_provenance(instance):
-			quarantined_instances.append(instance)
-		elif fixture_pollution_found and not _record_has_earned_provenance(instance):
+		if _record_has_fixture_provenance(instance) or (fixture_pollution_found and not _record_has_earned_provenance(instance)):
 			quarantined_instances.append(instance)
 		else:
 			kept_instances.append(instance)

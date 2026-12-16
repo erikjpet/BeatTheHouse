@@ -149,7 +149,7 @@ func sealed_action_authority_contract() -> Dictionary:
 			"roulette_double", "roulette_max_bet", "roulette_spin", "roulette_nudge",
 			"roulette_read_wheel", "roulette_past_post",
 		],
-		"in_place_session_intent_method": &"_roulette_in_place_session_intent_command",
+		"in_place_session_intent_method": &"surface_action_command",
 		"in_place_session_surface_patch_method": &"_roulette_in_place_session_surface_patch",
 	}
 
@@ -751,10 +751,6 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	return {"handled": false}
 
 
-func _roulette_in_place_session_intent_command(surface_action: String, index: int, confirm_requested: bool, session: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	return surface_action_command(surface_action, index, confirm_requested, session, run_state, environment)
-
-
 func _roulette_in_place_session_surface_patch(session: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _peek_table_state(environment)
 	if table.is_empty():
@@ -960,7 +956,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 		var validation := _validate_roulette_bets(bets, table, run_state, environment)
 		if not bool(validation.get("ok", false)):
 			return _empty_result(action_id, stake, environment, str(validation.get("message", "Those roulette bets cannot be placed.")))
-	var effective_profile := _effective_physics_profile(table, run_state, environment, session, rng)
+	var effective_profile := _normalize_physics_profile(table.get("physics_profile", {}))
 	var spin := _apply_table_wheel_bias(_simulate_spin(table, effective_profile, rng), table, rng)
 	var cheat_context: Dictionary = _copy_dict(session.get("cheats_used", {}))
 	var used_nudge := bool(cheat_context.get("wheel_nudge", false))
@@ -1663,30 +1659,6 @@ func _normalize_wheel_bias(value: Variant, table: Dictionary = {}) -> Dictionary
 			result["favored_percent"] = WHEEL_BIAS_FAVORED_PERCENT
 			return result
 	return _normalize_wheel_bias({}, table)
-
-
-func _effective_physics_profile(table: Dictionary, run_state: RunState, environment: Dictionary, _ui_state: Dictionary, _rng: RngStream) -> Dictionary:
-	var profile := _normalize_physics_profile(table.get("physics_profile", {}))
-	for modifier in _physics_modifiers(run_state, environment, table):
-		if typeof(modifier) == TYPE_DICTIONARY:
-			profile = _apply_physics_modifier(profile, modifier as Dictionary)
-	return profile
-
-
-func _physics_modifiers(_run_state: RunState, _environment: Dictionary, _table: Dictionary) -> Array:
-	return []
-
-
-func _apply_physics_modifier(profile: Dictionary, modifier: Dictionary) -> Dictionary:
-	var result := profile.duplicate(true)
-	for key in ["ball_angular_decel", "diamond_scatter_degrees", "tilt_degrees", "level_bias_strength", "micro_scatter", "drop_omega_threshold"]:
-		var delta_key := "%s_delta" % key
-		if modifier.has(delta_key):
-			result[key] = float(result.get(key, 0.0)) + float(modifier.get(delta_key, 0.0))
-	if modifier.has("ball_angular_decel_delta"):
-		result["ball_angular_decel_min"] = float(result.get("ball_angular_decel_min", 0.86)) + float(modifier.get("ball_angular_decel_delta", 0.0))
-		result["ball_angular_decel_max"] = float(result.get("ball_angular_decel_max", 1.16)) + float(modifier.get("ball_angular_decel_delta", 0.0))
-	return _normalize_physics_profile(result)
 
 
 func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:

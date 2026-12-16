@@ -322,19 +322,6 @@ static func physical_projection(state_value: Variant) -> Dictionary:
 	}
 
 
-static func cargo(state_value: Variant) -> Dictionary:
-	var physical := physical_projection(state_value)
-	if physical.is_empty():
-		return {}
-	return {
-		"instance_id": str(physical.get("instance_id", "")),
-		"cargo_id": str(physical.get("cargo_id", "")),
-		"label": str(physical.get("cargo_label", "")),
-		"status": str(physical.get("cargo_state", CARGO_NONE)),
-		"node_id": str(physical.get("cargo_node_id", "")),
-	}
-
-
 static func bind_legacy_position(state_value: Variant, host_node_id: String) -> Dictionary:
 	var state := normalize_state(state_value)
 	var clean_node := host_node_id.strip_edges()

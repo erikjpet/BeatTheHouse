@@ -127,6 +127,17 @@ func _check_camera_reserve() -> String:
 	hud["bankroll"] = 213
 	if not brain._camera_reserve_command(view, "grand_casino_cage").is_empty():
 		return "The runner should stop at the funded reserve."
+	var capped := CrewBrain.Working.new()
+	capped.camera_windows = 3
+	var denied := {
+		"status_hud": {"bankroll_rendered": true, "bankroll": 48},
+		"spatial": {"selected_object_id": "casino_fixture:cage_atm"},
+		"clickable": {"room_actions": [
+			{"selected_object_id": "casino_fixture:cage_atm", "label": "Borrow $50", "enabled": false},
+		]},
+	}
+	if not capped._camera_reserve_command(denied, "grand_casino_cage").is_empty() or capped.camera_cage_denied_window != 3:
+		return "A declined marker should move the Crew on from the ATM."
 	return ""
 
 

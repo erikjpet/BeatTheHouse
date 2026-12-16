@@ -86,7 +86,6 @@ func sealed_action_authority_contract() -> Dictionary:
 		"trusted_candidate_shallow_machine_detach": true,
 		"in_place_nonrejecting_commit": true,
 		"active_replay_limit": 2,
-		"host_auto_tick_method": &"_machine_game_host_needs_auto_tick",
 		"surface_intent_key": "",
 		"surface_intent_index_key": "",
 		"retry_surface_actions": ["video_poker_retry_pending", "video_poker_draw"],
@@ -745,10 +744,6 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 		"environment": environment_evidence,
 		"ui_state": ui_state,
 	}
-
-
-func _machine_game_host_needs_auto_tick(_surface_time_msec: int, _run_state: RunState, _environment: Dictionary) -> bool:
-	return false
 
 
 func resolve_with_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:

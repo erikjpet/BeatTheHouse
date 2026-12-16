@@ -12187,7 +12187,7 @@ func _build_world_map_overlay() -> void:
 	world_map_detail_popup.footer.add_child(world_map_confirm_button)
 	world_map_detail_popup.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
 	world_map_detail_label.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
-	world_map_overlay_controller.configure_nodes(world_map_overlay, world_map_holder, world_map_nodes_layer, world_map_title_label, world_map_detail_popup, world_map_detail_label, world_map_badge_slot, world_map_confirm_button, world_map_close_button)
+	world_map_overlay_controller.configure_nodes(world_map_overlay, world_map_holder, world_map_nodes_layer, world_map_title_label, world_map_detail_popup, world_map_badge_slot, world_map_confirm_button, world_map_close_button)
 	_layout_world_map_panel()
 
 
@@ -25504,10 +25504,6 @@ func _travel_base_cache_key() -> String:
 
 func _invalidate_travel_view_cache() -> void:
 	FoundationTravelViewModelScript.invalidate_travel_view_cache(self)
-
-
-func _enabled_world_route_ids(source_id: String) -> Array:
-	return FoundationTravelViewModelScript.enabled_world_route_ids(self, source_id)
 
 
 func _current_environment_archetype() -> Dictionary:

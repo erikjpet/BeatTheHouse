@@ -791,10 +791,6 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 					result["debug_event_membership_usec"] = JsonCoerceScript._copy_dict(membership_result.get("debug_membership_usec", {}))
 			"trigger_event":
 				_apply_trigger_event_hook(run_state, result, hook_data)
-			"hear_rumor":
-				pass
-			"crew_recruit", "crew_meet":
-				pass
 			"crew_rook_lead_closed":
 				run_state.crew_close_rook_leads_event()
 			"resolve_lender_favor":
@@ -803,8 +799,6 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 					str(hook_data.get("lender_id", "")),
 					str(hook_data.get("resolution", ""))
 				)
-			"crew_switch_reveal", "crew_lucky_collection", "crew_knuckles_stash", "crew_knuckles_retrieve", "crew_job_accept", "crew_practice_rig", "crew_stake_loss_choice", "crew_collection_choice", "crew_rook_ride", "crew_heist":
-				pass
 	if profile_stages:
 		profile_timing["event_hooks"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()

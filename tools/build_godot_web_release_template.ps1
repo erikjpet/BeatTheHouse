@@ -73,7 +73,6 @@ if ((Get-FileHash -LiteralPath $savePatch -Algorithm SHA256).Hash.ToLowerInvaria
     throw "Reviewed Web Save engine patch hash drift."
 }
 $saveSource = "platform/web/js/libs/library_godot_os.js"
-$saveSourcePath = Join-Path $SourcePath $saveSource
 $saveBlob = (& git -C $SourcePath hash-object -- $saveSource).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Could not identify pinned Web Save engine source blob." }
 if ($saveBlob -ceq "0e931b794e91ac35c5ba57795de10168bb958e33") {

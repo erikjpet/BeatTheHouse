@@ -398,7 +398,7 @@ func _append_history(active: Dictionary, snapshot: Dictionary, local_events: Arr
 	history.append({
 		"id": "pinball_step_%03d" % history.size(),
 		"tick": int(snapshot.get("tick", 0)),
-		"award": _logged_award(local_events),
+		"award": _logged_award_static(local_events),
 		"event_log": _tail_array_shallow(local_events, HISTORY_EVENT_CAP),
 		"trajectory": _tail_array_shallow(local_trajectory, HISTORY_TRAJECTORY_CAP),
 		"event_count": local_events.size(),
@@ -487,10 +487,6 @@ func _last_event_ball(source_events: Array) -> int:
 		if event.has("ball_index"):
 			return int(event.get("ball_index", 0))
 	return 0
-
-
-func _logged_award(events: Array) -> int:
-	return _logged_award_static(events)
 
 
 func _momentum_hit_count(events: Array) -> int:

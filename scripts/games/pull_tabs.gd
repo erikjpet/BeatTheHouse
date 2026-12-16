@@ -57,10 +57,6 @@ var _pull_tab_glimmer_target: Dictionary = {}
 var _pull_tab_glimmer_target_machine_fingerprint := ""
 
 
-func gameplay_model() -> String:
-	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
-
-
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_pull_tab_glimmer_session_ordinal += 1
 	_pull_tab_glimmer_target = {}

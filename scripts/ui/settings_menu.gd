@@ -52,7 +52,6 @@ var object_labels_and_borders: CheckBox
 var reset_tips: Button
 var copy_diagnostics: Button
 var open_save_folder: Button
-var haptics_note: Label
 var game_library: Button
 var environment_library: Button
 var booster_collection: OptionButton
@@ -163,7 +162,7 @@ func _build() -> void:
 	drunk_effect.item_selected.connect(_on_drunk_effect)
 	reduce_motion = _check(box, "Reduce Motion")
 	reduce_motion.toggled.connect(_on_reduce_motion)
-	haptics_note = _note(box, "Haptics are not used by this demo's input stack.")
+	_note(box, "Haptics are not used by this demo's input stack.")
 
 	_section(box, "Support")
 	_note(box, "Build and save status for support.")
@@ -282,10 +281,6 @@ func set_support_status(message: String) -> void:
 		status.text = message
 
 
-func action_buttons() -> Array:
-	return [back_button, defaults_button, apply_button]
-
-
 func _on_visibility_changed() -> void:
 	if not visible:
 		call_deferred("_restore_previous_focus")
@@ -349,13 +344,12 @@ func _update_check_label(check: CheckBox, enabled: bool) -> void:
 	check.text = "%s %s" % ["[X]" if enabled else "[ ]", label]
 
 
-func _note(parent: Control, text: String) -> Label:
+func _note(parent: Control, text: String) -> void:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_color_override("font_color", VisualStyleScript.color("cyan_2"))
 	parent.add_child(label)
-	return label
 
 
 func _slider(parent: Control, label_text: String, min_value: float = 0, max_value: float = 100, step: float = 1) -> Dictionary:
