@@ -79,16 +79,16 @@ func _check_policy_inputs(base: Dictionary) -> bool:
 func _check_advice_travel_is_lazy(base: Dictionary) -> bool:
 	var view := base.duplicate()
 	view.erase("travel")
-	var requests: Array[bool] = []
-	var load_travel := func() -> Dictionary:
-		requests.append(true)
+	var requests: Array[String] = []
+	var load_piece := func(piece: String) -> Dictionary:
+		requests.append(piece)
 		return {"nodes": [{"id": "grand_casino", "archetype_id": "grand_casino", "label": "Grand Casino"}]}
-	SolverEngine.advise(view, {}, load_travel)
+	SolverEngine.advise(view, {}, load_piece)
 	if not requests.is_empty():
 		return false
 	var leave := Decision.make("click_object travel:leave", "", "travel:leave")
-	var objective := SolverEngine._objective(view, leave, Picker.GOLD, {}, {}, {}, load_travel)
-	return requests.size() == 1 and objective.get("target") == "grand_casino" and not view.has("travel")
+	var objective := SolverEngine._objective(view, leave, Picker.GOLD, {}, {}, {}, load_piece)
+	return requests == ["travel"] and objective.get("target") == "grand_casino" and not view.has("travel")
 
 
 func _check_runtime_slot_actions() -> bool:

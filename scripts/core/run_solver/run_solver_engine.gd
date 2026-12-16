@@ -11,7 +11,7 @@ const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd"
 const SOBER_UP_AT := 33
 
 
-static func advise(view: Dictionary, memory: Dictionary, load_travel: Callable = Callable()) -> Dictionary:
+static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
 	var next := memory.duplicate(true)
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
@@ -40,7 +40,7 @@ static func advise(view: Dictionary, memory: Dictionary, load_travel: Callable =
 		runs[goal] = result["memory"]
 		decision = result["decision"]
 		if goal != Picker.FIRST_NIGHT:
-			decision = _objective(view, decision, goal, stops, previous_brain, next, load_travel)
+			decision = _objective(view, decision, goal, stops, previous_brain, next, load_piece)
 		_latch_crew(next, runs.get(Picker.CREW, {}), view.get("run", {}))
 	return {"decision": decision, "memory": next, "goal": goal, "scores": picked["scores"]}
 
@@ -90,7 +90,7 @@ static func _cheat_control(action: String) -> bool:
 	]
 
 
-static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_travel: Callable) -> Dictionary:
+static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_piece: Callable) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
 	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
 	var command := Decision.command_of(decision)
@@ -118,12 +118,12 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 		if not survival.is_empty():
 			return _remember_objective(memory, survival, goal)
 		if Decision.intent_of(decision) == "play_game" and not str(environment.get("archetype_id", "")).begins_with("grand_casino"):
-			decision = _prefer_equipped_game(view, decision, goal, heat)
+			decision = _prefer_equipped_game(view, decision, goal, heat, load_piece)
 		var travel_intent := Decision.intent_of(decision) == "travel_to"
 		var opens_map: bool = decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
 			or (command.begins_with("click_button") and Opening.button(view, ["Open Map", "Leave: Open Map"]) == command)
-		if opens_map and not view.has("travel") and load_travel.is_valid():
-			view = view.merged({"travel": load_travel.call()})
+		if opens_map and not view.has("travel") and load_piece.is_valid():
+			view = view.merged({"travel": load_piece.call("travel")})
 		if opens_map and not view.get("travel", {}).get("nodes", []).is_empty():
 			var stop: Dictionary = stops.get(goal, {})
 			if not stops.has(goal):
@@ -238,10 +238,12 @@ static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: S
 	return result
 
 
-static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: String, heat: int) -> Dictionary:
+static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: String, heat: int, load_piece: Callable) -> Dictionary:
 	var items: Array = view.get("inventory", {}).get("carried", [])
 	if items.is_empty() or goal == Picker.CREW:
 		return current
+	if not view.has("equipment") and load_piece.is_valid():
+		view = view.merged({"equipment": load_piece.call("equipment")})
 	var initial := str(current.get("target", "")).trim_prefix("game:")
 	var best := current
 	var best_score := _gear_score(view, items, initial, goal, heat)

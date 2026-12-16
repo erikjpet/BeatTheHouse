@@ -77,12 +77,12 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		"talk": talk,
 		"status_hud": hud,
 		"inventory": inventory,
-		"equipment": _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run)),
 		"run": _run(host, objective),
 	}
 	if advisory:
 		raw["card_progress"] = objective
 	else:
+		raw["equipment"] = _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run))
 		raw["game_canvas"] = surface
 		raw["room_canvas"] = room
 		raw["feedback"] = host.current_environment_result_feedback_snapshot()
@@ -139,7 +139,11 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	return view
 
 
-static func advice_travel(host: Variant, cache: Dictionary) -> Dictionary:
+static func advice_piece(host: Variant, cache: Dictionary, piece: String) -> Dictionary:
+	if piece == "equipment":
+		var run: RunState = host.run_state
+		var inventory_revision := [run.get_instance_id(), run.inventory_presentation_revision()]
+		return _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run))
 	var revision := _map_revision(host, host.run_state)
 	var map: Dictionary = _cached_piece(cache, "map", revision, _map.bind(host, cache, revision[1], true))
 	return _cached_piece(cache, "public_map", revision, Public._world_map.bind(map))

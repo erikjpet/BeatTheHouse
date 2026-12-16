@@ -73,7 +73,7 @@ static func sanitize_advice(raw: Dictionary) -> Dictionary:
 		"event_popup": _event_popup(popup) if popup.get("visible", false) else {},
 		"talk": _talk(talk) if talk.get("visible", false) else {},
 		"card_progress": _card_progress(card) if not card.is_empty() else {},
-		"equipment": raw["equipment"], "run": _run(raw["run"]),
+		"run": _run(raw["run"]),
 		"inventory": _inventory(inventory) if overlay["run_inventory_visible"] else {"carried": inventory["carried"]},
 	}
 

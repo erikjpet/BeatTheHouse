@@ -98,7 +98,9 @@ func refresh_now() -> Dictionary:
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
 	# Read the installed presentation and retain pieces with their own revisions.
 	var view := RuntimeObserverScript.build(host, _observer_cache, true)
-	var advice := EngineScript.advise(view, _run.crystal_ball_memory, RuntimeObserverScript.advice_travel.bind(host, _observer_cache))
+	var load_piece := func(piece: String) -> Dictionary:
+		return RuntimeObserverScript.advice_piece(host, _observer_cache, piece)
+	var advice := EngineScript.advise(view, _run.crystal_ball_memory, load_piece)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
 	_run.crystal_ball_memory = memory
