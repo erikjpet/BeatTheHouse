@@ -3,6 +3,7 @@
 ## Now
 
 - [ ] Music states: layers on top of each room's song, parts pulled back and per-state effects, per the c06 plan.
+  - Web uses bed volume and low-pass filtering to approximate the pull-backs. Individual part control needs separate song stems on Web.
 
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.

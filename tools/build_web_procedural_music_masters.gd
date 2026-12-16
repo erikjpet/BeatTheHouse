@@ -16,45 +16,67 @@ func _init() -> void:
 	# Bake the menu theme for Web because it has no venue archetype.
 	var environments: Array = (parsed as Array).duplicate(true)
 	environments.append(player.main_menu_theme_environment())
-	var rendered: Array = []
-	for archetype_value in environments:
-		if typeof(archetype_value) != TYPE_DICTIONARY:
-			continue
-		var environment: Dictionary = (archetype_value as Dictionary).duplicate(true)
-		var archetype_id := str(environment.get("id", "")).strip_edges()
-		var music_profile: Dictionary = environment.get("music_profile", {}) as Dictionary
-		if archetype_id.is_empty() or not str(music_profile.get("authored_track_id", "")).strip_edges().is_empty():
-			continue
-		environment["archetype_id"] = archetype_id
-		var profile: Dictionary = player.call("_music_profile_from_environment", environment, 0)
-		var token: int = player.call("_current_generation_token")
-		var stem_set: Dictionary = player.call(
-			"_web_music_bed_stem_set",
-			profile,
-			ProceduralMusicPlayerScript.WEB_AUDIO_MUSIC_BED_SECONDS,
-			"web_prebuilt",
-			token
-		)
-		var stems: Dictionary = stem_set.get("stems", {}) as Dictionary
-		var stream: AudioStreamWAV = stems.get("pad") as AudioStreamWAV
-		if stream == null or stream.format != AudioStreamWAV.FORMAT_16_BITS or stream.data.is_empty():
-			push_error("Could not render procedural Web music master: %s" % archetype_id)
-			player.free()
-			quit(1)
-			return
-		var output_base := "%s/%s" % [PCM_ROOT, archetype_id]
-		var error := stream.save_to_wav(output_base)
-		if error != OK:
-			push_error("Could not save procedural Web music master: %s (%s)" % [archetype_id, error_string(error)])
-			player.free()
-			quit(1)
-			return
-		rendered.append({
-			"archetype_id": archetype_id,
-			"frames": int(stem_set.get("loop_frames", 0)),
-			"sample_rate": stream.mix_rate,
-			"path": "%s.wav" % output_base,
-		})
 	player.free()
+	ProceduralMusicPlayerScript.MusicStateLayersScript.load_config()
+	var layers_only := OS.get_cmdline_user_args().has("--layers-only")
+	var rooms := []
+	for environment in environments:
+		if not environment is Dictionary or str(environment.get("id", "")).strip_edges().is_empty():
+			continue
+		if str(environment.get("music_profile", {}).get("authored_track_id", "")).is_empty():
+			rooms.append(environment)
+	var results := []
+	results.resize(rooms.size())
+	var render := func(index: int) -> void:
+		var renderer := ProceduralMusicPlayerScript.new()
+		results[index] = _render_room(renderer, rooms[index], layers_only)
+		renderer.free()
+	var task := WorkerThreadPool.add_group_task(render, rooms.size(), 3, true, "Web music masters")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var rendered := []
+	for files in results:
+		if not files is Array or files.is_empty():
+			quit(1)
+			return
+		rendered.append_array(files)
 	print(JSON.stringify({"count": rendered.size(), "files": rendered}))
 	quit(0)
+
+
+func _render_room(player: ProceduralMusicPlayer, source: Dictionary, layers_only: bool) -> Array:
+	var environment := source.duplicate(true)
+	var id := str(environment.id)
+	environment["archetype_id"] = id
+	var profile := player._music_profile_from_environment(environment, 0)
+	var token := player._current_generation_token()
+	var output_base := "%s/%s" % [PCM_ROOT, id]
+	var rendered := []
+	if not layers_only:
+		var bed := player._web_music_bed_stem_set(profile, player.WEB_AUDIO_MUSIC_BED_SECONDS, "web_prebuilt", token)
+		var stream: AudioStreamWAV = bed.get("stems", {}).get("pad")
+		if not _save_stream(stream, output_base, id, "pad", rendered):
+			return []
+	var context := player._ambient_generation_context(profile)
+	var layers := player._state_layer_pcm_data(context, token, true)
+	for role in player.MUSIC_STATE_LAYER_ROLES + [player.STATE_SIREN]:
+		if not _save_stream(layers.get(role), "%s.%s" % [output_base, role], id, role, rendered):
+			return []
+	return rendered
+
+
+func _save_stream(stream: AudioStreamWAV, path: String, id: String, role: String, rendered: Array) -> bool:
+	if stream == null or stream.format != AudioStreamWAV.FORMAT_16_BITS or stream.data.is_empty():
+		push_error("Could not render Web music master: %s" % path)
+		return false
+	var error := stream.save_to_wav(path)
+	if error != OK:
+		push_error("Could not save Web music master: %s (%s)" % [path, error_string(error)])
+		return false
+	rendered.append({
+		"archetype_id": id,
+		"role": role,
+		"frames": stream.loop_end,
+		"sample_rate": stream.mix_rate,
+		"path": "%s.wav" % path,
+	})
+	return true

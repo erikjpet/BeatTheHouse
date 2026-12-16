@@ -1933,6 +1933,10 @@ func _reset_state_layers() -> void:
 
 func _start_state_layers(position: float) -> void:
 	var key := _current_cache_key + STATE_LAYER_SUFFIX
+	if WebAudioBridgeScript.available():
+		_state_layer_streams = _current_stem_set.get("state_layers", {})
+		_layer_last_bar = floori(position / _music_director_bar_seconds())
+		return
 	_state_layer_streams = _ambient_stream_cache.get(key, {})
 	if _state_layer_streams.is_empty():
 		return
@@ -2051,7 +2055,28 @@ func _apply_music_mix_vector(vector: Dictionary, _force: bool) -> void:
 		var layer: AudioStreamPlayer = _state_layer_players[role]
 		layer.volume_linear = _state_layer_gain(role)
 	if WebAudioBridgeScript.available():
-		WebAudioBridgeScript.set_music_mix("music", role_volumes)
+		if _state_layer_streams.is_empty():
+			WebAudioBridgeScript.set_music_mix("music", role_volumes)
+		else:
+			_apply_web_state_mix(role_volumes, vector)
+
+
+func _apply_web_state_mix(volumes: Dictionary, vector: Dictionary) -> void:
+	# Only a mixed pad exists on Web. Approximate lost parts by their share of the current mix.
+	var original := 0.0
+	var remaining := 0.0
+	for role in MUSIC_STEM_PLAYBACK_ROLES:
+		var contribution := float(vector.get(role, 0.0))
+		original += contribution
+		remaining += contribution * float(_music_state_role_live.get(role, 1.0))
+	var ratio := remaining / original if original > 0 else 1.0
+	var pad := float(_music_state_role_live.get("pad", 1.0))
+	volumes.pad = float(volumes.pad) + _gain_to_db(ratio) - _gain_to_db(pad)
+	var layer_db := {}
+	for role in _state_layer_streams:
+		layer_db[role] = _gain_to_db(_state_layer_gain(role))
+	var cutoff := minf(float(_state_effects().get("low_pass_hz", 20000.0)), lerpf(2200.0, 20000.0, ratio))
+	WebAudioBridgeScript.set_music_mix("music", volumes, layer_db, cutoff)
 
 
 func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
@@ -3243,6 +3268,8 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 	if stage == AMBIENT_STAGE_FULL and not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
 		layers = _state_layer_pcm_data(context, token)
 	if stage == AMBIENT_STAGE_WEB:
+		if not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
+			stem_set["state_layers"] = _prebuilt_state_layers(profile)
 		frames = int(stem_set.get("loop_frames", 0))
 		_prepare_web_bridge_payloads(stem_set)
 	if _generation_was_cancelled(token):
@@ -3268,7 +3295,7 @@ func _prepare_web_bridge_payloads(stem_set: Dictionary) -> void:
 	var stems_value: Variant = stem_set.get("stems", {})
 	if typeof(stems_value) != TYPE_DICTIONARY:
 		return
-	for stream_value in (stems_value as Dictionary).values():
+	for stream_value in (stems_value as Dictionary).values() + stem_set.get("state_layers", {}).values():
 		if stream_value is AudioStream:
 			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream_value as AudioStream)
 
@@ -3516,6 +3543,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	for i in range(noise.size()):
 		noise[i] = rng.randf_range(-1.0, 1.0)
 	var streams := {}
+	var voice_cache := {}
 	var siren := PackedFloat32Array()
 	siren.resize(int(beat * 4 * rate))
 	for role in MUSIC_STATE_LAYER_ROLES:
@@ -3528,9 +3556,9 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 					return {}
 				if event.voice == "siren":
 					if bar == 0:
-						_render_state_event(siren, event, 0, beat, rate, noise)
+						_render_state_event(siren, event, 0, beat, rate, noise, voice_cache)
 					continue
-				_render_state_event(samples, event, bar * 4, beat, rate, noise)
+				_render_state_event(samples, event, bar * 4, beat, rate, noise, voice_cache)
 		streams[role] = _state_stream(samples, rate, token)
 		if streams[role] == null:
 			return {}
@@ -3539,7 +3567,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		var fill := PackedFloat32Array()
 		fill.resize(int((beat * 0.75 + 0.6) * rate))
 		for event in MusicStateLayersScript.fill_events():
-			_render_state_event(fill, event, -3, beat, rate, noise)
+			_render_state_event(fill, event, -3, beat, rate, noise, voice_cache)
 		var stream := _state_stream(fill, rate, token)
 		if stream == null:
 			return {}
@@ -3557,11 +3585,40 @@ func _state_stream(samples: PackedFloat32Array, rate: int, token: int) -> AudioS
 	return _ambient_stream_from_data_with_rate(pcm, samples.size(), rate)
 
 
-func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_offset: int, beat: float, rate: int, noise: PackedFloat32Array) -> void:
+func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_offset: int, beat: float, rate: int, noise: PackedFloat32Array, cache: Dictionary) -> void:
 	var start := int((beat_offset + float(event.t)) * beat * rate)
+	var voice := str(event.voice)
+	# Render identical notes once. Keep the noise and slide phases tied to their onset.
+	var phase := start if voice in ["slide", "snare", "hat", "clap"] else 0
+	var key := [voice, event.midi, event.d, phase]
+	var wave: PackedFloat32Array
+	if cache.has(key):
+		wave = cache[key]
+	else:
+		wave = _state_voice_samples(event, beat, rate, noise, start)
+		if phase == 0:
+			cache[key] = wave
+	# Wrap releases, including slides that start exactly on the next downbeat.
+	var gain := float(event.vel) * 0.26
+	var index := start % samples.size()
+	var size := samples.size()
+	for i in range(wave.size()):
+		samples[index] += wave[i] * gain
+		index += 1
+		if index == size:
+			index = 0
+
+
+func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: PackedFloat32Array, start: int) -> PackedFloat32Array:
 	var voice := str(event.voice)
 	var duration := float(event.d) * beat if event.midi else 0.0
 	var count := int((duration + 0.6) * rate)
+	if voice == "hat" or voice == "tick":
+		count = mini(count, int(0.32 * rate))
+	elif voice == "heart":
+		count = mini(count, ceili(beat * 0.25 * rate))
+	var wave := PackedFloat32Array()
+	wave.resize(count)
 	var frequency := _midi_freq(int(event.midi))
 	var phase_step := TAU * frequency / rate
 	var phase := 0.0
@@ -3577,8 +3634,6 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 	var a2 := (1.0 - sqrt(2.0) * k + k * k) * norm
 	var z1 := 0.0
 	var z2 := 0.0
-	# c06 normalizes its song first. Match the game stems' source gain here.
-	var gain := float(event.vel) * 0.26
 	for i in range(count):
 		var t := float(i) / rate
 		var ph := phase_step * i
@@ -3637,8 +3692,8 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
 			"heart":
 				y = sin(TAU * 52 * t) * _heartbeat_shape(t, beat) * 0.30
-		# Wrap releases, including slides that start exactly on the next downbeat.
-		samples[(start + i) % samples.size()] += y * gain * minf(1.0, (count - i) / (0.005 * rate))
+		wave[i] = y * minf(1.0, (count - i) / (0.005 * rate))
+	return wave
 
 
 # Sample the same note helpers as the song once per eighth, including its answer and bridge.
@@ -3988,7 +4043,7 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 			push_warning("No prebuilt Web music bed for archetype: %s" % str(profile.get("archetype_id", "")))
 			_pending_cache_key = ""
 			return
-		for stream_value in stem_set.get("stems", {}).values():
+		for stream_value in stem_set.get("stems", {}).values() + stem_set.get("state_layers", {}).values():
 			await frame_boundary
 			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 				return
@@ -4005,6 +4060,20 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 		})
 		return
 	_start_ambient_generation(profile, cache_key, token, AMBIENT_STAGE_WEB)
+
+
+func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
+	var id := str(profile.get("archetype_id", "")).strip_edges()
+	if id.is_empty() or id != id.validate_filename() or not str(profile.get("authored_track_id", "")).is_empty():
+		return {}
+	var layers := {}
+	for role in MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
+		var path := "%s/%s.%s.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, id, role]
+		var stream := _load_web_adpcm_stream(path, 0, true) as AudioStreamWAV
+		if stream == null:
+			return {}
+		layers[role] = stream
+	return layers
 
 
 func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
@@ -4034,6 +4103,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["profile"] = profile.duplicate(true)
 	contract["sample_rate"] = stream.mix_rate
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
+	contract["state_layers"] = _prebuilt_state_layers(profile)
 	contract["web_bridge_bed"] = true
 	return contract
 
@@ -6672,6 +6742,10 @@ func _music_is_playing() -> bool:
 
 func _director_playback_position() -> float:
 	if WebAudioBridgeScript.available() and not _current_stem_set.is_empty():
+		if not _state_layer_streams.is_empty():
+			var web_position := WebAudioBridgeScript.music_position()
+			if web_position >= 0.0:
+				return web_position
 		var started_msec := int(_current_stem_set.get("started_ticks_msec", 0))
 		var loop_frames := int(_current_stem_set.get("loop_frames", 0))
 		var sample_rate := maxi(1, int(_current_stem_set.get("sample_rate", SAMPLE_RATE)))

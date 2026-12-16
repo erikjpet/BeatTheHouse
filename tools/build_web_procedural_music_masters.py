@@ -15,6 +15,7 @@ import numpy as np
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--layers-only", action="store_true", help="Encode state layers and preserve the existing room beds.")
     args = parser.parse_args()
     root = args.root.resolve()
     sys.path.insert(0, str(root / "tools"))
@@ -25,7 +26,8 @@ def main() -> int:
     if not source_root.is_dir():
         raise FileNotFoundError(f"missing rendered PCM directory: {source_root}")
     converted = []
-    for source in sorted(source_root.glob("*.wav")):
+    pattern = "*.state_*.wav" if args.layers_only else "*.wav"
+    for source in sorted(source_root.glob(pattern)):
         with wave.open(str(source), "rb") as reader:
             channels = reader.getnchannels()
             sample_width = reader.getsampwidth()
