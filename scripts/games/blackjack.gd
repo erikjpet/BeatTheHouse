@@ -757,10 +757,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
 	}
 	var table_notice := _table_notice_for_session(session)
-	var payout_active_id := str(last_result.get("payout_animation_id", ""))
-	var payout_started_msec := _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec)
-	var deal_animation_active := not deal_active_id.is_empty() and deal_started_msec > 0 and presentation_msec - deal_started_msec >= 0 and presentation_msec - deal_started_msec < deal_duration_msec
-	var payout_animation_active := not payout_active_id.is_empty() and payout_started_msec > 0 and presentation_msec - payout_started_msec >= 0 and presentation_msec - payout_started_msec < PAYOUT_ANIMATION_DURATION_MSEC
+	var ordinary_presentation := _ordinary_blackjack_presentation(run_state, environment)
+	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and not bool(ui_state.get("reduce_motion", false)) else 1.0
+	var payout_active_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
+	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
+	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
+	var payout_animation_active := not payout_active_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 	var timer_active := not dealt and not barred and not deal_animation_active and not payout_animation_active and (run_state == null or not run_state.is_tutorial_run())
 	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand") if timer_active else {}
 	if timer_active and bool(round_timer.get("active", false)) and table_notice == "Slide chips, choose side bets, then press DEAL.":
@@ -853,13 +855,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				int(count_challenge.get("started_msec", 0)),
 				{"clock_source": "surface"}
 			),
-			GameModule.surface_animation_channel(
-				PAYOUT_ANIMATION_CHANNEL,
-				payout_active_id,
-				PAYOUT_ANIMATION_DURATION_MSEC if not payout_active_id.is_empty() else 0,
-				payout_started_msec,
-				{"active": payout_animation_active, "clock_source": "presentation"}
-			),
+			_payout_channel(payout_active_id, payout_started_msec, payout_animation_active, ordinary_presentation and deal_animation_active),
 		],
 		"phase": "barred" if barred else "settling" if round_complete else "decision" if dealt else "betting",
 		"table_barred": barred,
@@ -1027,6 +1023,14 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			motion and payout_animation_active
 		)
 	return _rourke_duel_surface_state(spec, run_state, environment, session, table, deal_animation_active, payout_animation_active)
+
+
+func _payout_channel(payout_id: String, start: int, active: bool, after_deal: bool) -> Dictionary:
+	var scheduled := after_deal and not payout_id.is_empty() and start > 0
+	return GameModule.surface_animation_channel(
+		PAYOUT_ANIMATION_CHANNEL, payout_id, PAYOUT_ANIMATION_DURATION_MSEC if not payout_id.is_empty() else 0, start,
+		{"active": active or scheduled, "clock_source": "presentation", "metadata": {"scheduled": scheduled}}
+	)
 
 
 func _ritual_refresh_channel(deal_active: bool, payout_active: bool) -> String:
@@ -1594,10 +1598,10 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 	var table: Dictionary = _peek_table_state(environment)
 	if table.is_empty():
 		return false
-	return _blackjack_auto_tick_predicate(ui_state, run_state, environment, table, _surface_time_for_count(ui_state))
+	return _blackjack_auto_tick_predicate(ui_state, run_state, environment, table, _surface_time_for_count(ui_state), bool(ui_state.get("reduce_motion", false)))
 
 
-func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary) -> bool:
+func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary, reduce_motion: bool = false) -> bool:
 	var table: Dictionary = _peek_table_state(environment)
 	if table.is_empty():
 		return false
@@ -1610,7 +1614,7 @@ func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState
 		if typeof(last_result) != TYPE_DICTIONARY or (last_result as Dictionary).is_empty():
 			return false
 		var timer := GameModule.table_round_timer_status_peek(table, surface_time_msec, "Next hand")
-		return bool(timer.get("active", false)) and _blackjack_auto_tick_predicate({}, run_state, environment, table, surface_time_msec)
+		return bool(timer.get("active", false)) and _blackjack_auto_tick_predicate({}, run_state, environment, table, surface_time_msec, reduce_motion)
 	var ledger: Dictionary = ledger_value as Dictionary
 	var pending_value: Variant = ledger.get("pending_delivery", null)
 	if typeof(pending_value) == TYPE_DICTIONARY and not (pending_value as Dictionary).is_empty():
@@ -1618,10 +1622,12 @@ func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState
 	var session_value: Variant = ledger.get("session", null)
 	if typeof(session_value) != TYPE_DICTIONARY:
 		return false
-	return _blackjack_auto_tick_predicate(session_value as Dictionary, run_state, environment, table, surface_time_msec)
+	return _blackjack_auto_tick_predicate(session_value as Dictionary, run_state, environment, table, surface_time_msec, reduce_motion)
 
 
-func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, now_msec: int) -> bool:
+func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, now_msec: int, reduce_motion: bool = false) -> bool:
+	var follow_visual_timing := not reduce_motion and _ordinary_blackjack_presentation(run_state, environment)
+	var animation_scale := run_state.drunk_time_scale() if follow_visual_timing else 1.0
 	var raw_challenge: Variant = session.get("count_challenge", {})
 	if typeof(raw_challenge) == TYPE_DICTIONARY and not (raw_challenge as Dictionary).is_empty() and not bool(session.get("count_answered", false)):
 		var challenge: Dictionary = raw_challenge as Dictionary
@@ -1634,7 +1640,7 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		if _tutorial_grand_casino_manual_settlement(run_state, environment):
 			return false
 		if bool(session.get("presentation_timing_enforced", false)):
-			if _deal_presentation_active(session, now_msec):
+			if _deal_presentation_active(session, now_msec, animation_scale, follow_visual_timing):
 				return false
 			if _count_settlement_bubbles_pending(session, now_msec):
 				return false
@@ -1643,7 +1649,8 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		return false
 	if run_state != null and run_state.is_tutorial_run():
 		return false
-	if _blackjack_table_motion_active(table, now_msec):
+	var presentation_msec := _blackjack_presentation_time_msec(session, now_msec) if follow_visual_timing else now_msec
+	if _blackjack_table_motion_active(table, presentation_msec, animation_scale):
 		return false
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand")
 	if bool(timer.get("active", false)):
@@ -1671,8 +1678,11 @@ func surface_auto_tick_state_keys() -> Array:
 	]
 
 
-func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
+func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, environment: Dictionary, surface_status: Dictionary = {}) -> Dictionary:
 	var table: Dictionary = _table_state(run_state, environment)
+	var reduce_motion := bool(surface_status.get("reduce_motion", ui_state.get("reduce_motion", false)))
+	var follow_visual_timing := not reduce_motion and _ordinary_blackjack_presentation(run_state, environment)
+	var animation_scale := run_state.drunk_time_scale() if follow_visual_timing else 1.0
 	var next_state: Dictionary = _normalized_session(run_state, environment, ui_state, table)
 	var notice: String = _update_live_count_state(next_state, table, run_state, true)
 	if not notice.is_empty():
@@ -1682,7 +1692,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 			return {"handled": false}
 		if bool(next_state.get("presentation_timing_enforced", false)):
 			var now_msec := _surface_time_for_count(next_state)
-			if _deal_presentation_active(next_state) or _count_settlement_bubbles_pending(next_state, now_msec):
+			if _deal_presentation_active(next_state, -1, animation_scale, follow_visual_timing) or _count_settlement_bubbles_pending(next_state, now_msec):
 				return {"handled": false}
 		return _settle_completed_round_command(next_state, int(next_state.get("active_hand_index", 0)), _terminal_round_message(next_state), table, run_state)
 	if _has_dealt_hand(next_state) or bool(table.get("barred", false)):
@@ -1690,7 +1700,8 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	if run_state != null and run_state.is_tutorial_run():
 		return {"handled": false}
 	var now_msec := int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
-	if _blackjack_table_motion_active(table, now_msec):
+	var presentation_msec := _blackjack_presentation_time_msec(next_state, now_msec) if follow_visual_timing else now_msec
+	if _blackjack_table_motion_active(table, presentation_msec, animation_scale):
 		return {"handled": false}
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand")
 	if not bool(timer.get("active", false)):
@@ -1726,22 +1737,18 @@ func _tutorial_grand_casino_manual_settlement(run_state: RunState, environment: 
 		and not _is_rourke_duel(run_state, environment)
 
 
-func _blackjack_table_motion_active(table: Dictionary, now_msec: int) -> bool:
-	var last_result: Dictionary = _local_copy_dict(table.get("last_result", {}))
+func _blackjack_table_motion_active(table: Dictionary, now_msec: int, animation_scale: float = 1.0) -> bool:
+	var result_value: Variant = table.get("last_result", {})
+	var last_result: Dictionary = result_value if result_value is Dictionary else {}
 	var deal_started := int(table.get("last_deal_started_msec", 0))
-	var deal_events: Array = _deal_animation_event_array(table.get("last_deal_animation_events", []))
-	var patron_action_events: Array = _patron_action_event_array(table.get("last_patron_action_events", []))
-	var deal_duration := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_action_events))
-	if deal_started > 0:
-		var deal_elapsed := now_msec - deal_started
-		if deal_elapsed >= 0 and deal_elapsed < deal_duration:
-			return true
-	var payout_started := _blackjack_payout_started_msec(last_result, deal_started, deal_duration)
-	if payout_started > 0:
-		var payout_elapsed := now_msec - payout_started
-		if payout_elapsed >= 0 and payout_elapsed < PAYOUT_ANIMATION_DURATION_MSEC:
-			return true
-	return false
+	var deal_duration := maxi(
+		_deal_animation_duration_msec(table.get("last_deal_animation_events", [])),
+		_patron_action_animation_duration_msec(table.get("last_patron_action_events", []))
+	)
+	if _blackjack_animation_active(now_msec, deal_started, deal_duration, animation_scale):
+		return true
+	var payout_started := _blackjack_payout_started_msec(last_result, deal_started, deal_duration, animation_scale)
+	return _blackjack_animation_active(now_msec, payout_started, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 
 
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -2075,9 +2082,10 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 	var patron_hands := _hand_array(session.get("patron_hands", []))
 	var patron_action_events := _patron_action_event_array(session.get("patron_action_events", []))
 	var deal_duration_msec := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_action_events))
-	var deal_active := not deal_id.is_empty() and deal_started_msec > 0 \
-			and presentation_msec >= deal_started_msec \
-			and presentation_msec < deal_started_msec + deal_duration_msec
+	var ordinary_presentation := _ordinary_blackjack_presentation(run_state, environment)
+	var motion := not bool(session.get("reduce_motion", false))
+	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and motion else 1.0
+	var deal_active := not deal_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
 	var challenge := _local_copy_dict(session.get("count_challenge", {}))
 	var count_active := not challenge.is_empty() and not bool(session.get("count_answered", false))
 	var dealt := _has_dealt_hand(session)
@@ -2090,11 +2098,9 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 	var last_result := _local_copy_dict(table.get("last_result", {}))
 	var between_hands := not dealt and not last_result.is_empty()
 	var counting_enabled := bool(session.get("counting_enabled", table.get("counting_enabled", false)))
-	var payout_id := str(last_result.get("payout_animation_id", ""))
-	var payout_started_msec := _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec)
-	var payout_active := not payout_id.is_empty() and payout_started_msec > 0 \
-			and presentation_msec >= payout_started_msec \
-			and presentation_msec < payout_started_msec + PAYOUT_ANIMATION_DURATION_MSEC
+	var payout_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
+	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
+	var payout_active := not payout_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 	var total_info := _hand_total_info(active_cards)
 	var selected_stake := _effective_table_stake(_session_stake(int(session.get("selected_stake", 1)), session), session, run_state, environment)
 	return {
@@ -2111,7 +2117,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"surface_presentation_time_msec": presentation_msec,
 		"surface_ui_protected_regions": _blackjack_ui_protected_regions(challenge),
 		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
-		"surface_refresh_after_animation": _ritual_refresh_channel(deal_active, payout_active),
+		"surface_refresh_after_animation": _ritual_refresh_channel(motion and deal_active, motion and payout_active),
 		"surface_animation_channels": [
 			GameModule.surface_animation_channel(DEAL_ANIMATION_CHANNEL, deal_id, deal_duration_msec, deal_started_msec, {
 				"active": deal_active,
@@ -2120,7 +2126,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 			}),
 			GameModule.surface_animation_channel(ATTENTION_ANIMATION_CHANNEL, attention_id, attention_duration_msec, attention_started_msec, {"clock_source": "surface"}),
 			GameModule.surface_animation_channel(COUNT_ANIMATION_CHANNEL, str(challenge.get("challenge_id", "")), 0 if count_active else 2600, int(challenge.get("started_msec", 0)), {"clock_source": "surface"}),
-			GameModule.surface_animation_channel(PAYOUT_ANIMATION_CHANNEL, payout_id, PAYOUT_ANIMATION_DURATION_MSEC if not payout_id.is_empty() else 0, payout_started_msec, {"active": payout_active, "clock_source": "presentation"}),
+			_payout_channel(payout_id, payout_started_msec, payout_active, ordinary_presentation and deal_active),
 		],
 		"phase": "barred" if barred else "settling" if round_complete else "decision" if dealt else "betting",
 		"between_hands": between_hands,
@@ -2141,6 +2147,8 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"deal_started_msec": deal_started_msec,
 		"deal_animation_events": deal_events,
 		"deal_animation_duration_msec": deal_duration_msec,
+		"payout_animation_id": payout_id,
+		"payout_started_msec": payout_started_msec,
 		"table_notice": _table_notice_for_session(session),
 		"active_hand_status": _active_hand_status_text(session),
 		"round_complete": round_complete,
@@ -5396,29 +5404,30 @@ func _surface_deal_animation_events(surface_state: Dictionary) -> Array:
 	return _deal_animation_event_array(surface_state.get("deal_animation_events", []))
 
 
-func _deal_animation_duration_msec(events: Array) -> int:
+func _deal_animation_duration_msec(events: Variant) -> int:
+	if events is not Array:
+		return 0
 	var duration := 0
 	for event_value in events:
 		if typeof(event_value) != TYPE_DICTIONARY:
 			continue
 		var event: Dictionary = event_value
-		duration = maxi(duration, int(event.get("delay_msec", 0)) + int(event.get("duration_msec", DEAL_CARD_DURATION_MSEC)) + 120)
+		duration = maxi(duration, maxi(0, int(event.get("delay_msec", 0))) + maxi(80, int(event.get("duration_msec", DEAL_CARD_DURATION_MSEC))) + 120)
 	return duration
 
 
-func _deal_presentation_active(session: Dictionary, now_msec: int = -1) -> bool:
+func _deal_presentation_active(session: Dictionary, now_msec: int = -1, animation_scale: float = 1.0, include_patron_motion: bool = false) -> bool:
 	var animation_id := str(session.get("deal_animation_id", ""))
 	if animation_id.is_empty():
-		return false
-	var events := _deal_animation_event_array(session.get("deal_animation_events", []))
-	if events.is_empty():
 		return false
 	var started_msec := int(session.get("deal_started_msec", 0))
 	if started_msec <= 0:
 		return false
 	now_msec = _blackjack_presentation_time_msec(session, now_msec)
-	var duration_msec := _deal_animation_duration_msec(events)
-	return now_msec >= started_msec and now_msec < started_msec + duration_msec
+	var duration_msec := _deal_animation_duration_msec(session.get("deal_animation_events", []))
+	if include_patron_motion:
+		duration_msec = maxi(duration_msec, _patron_action_animation_duration_msec(session.get("patron_action_events", [])))
+	return _blackjack_animation_active(now_msec, started_msec, duration_msec, animation_scale)
 
 
 func _count_settlement_bubbles_pending(session: Dictionary, now_msec: int = -1) -> bool:
@@ -5469,13 +5478,15 @@ func _patron_action_event_array(value: Variant) -> Array:
 	return events
 
 
-func _patron_action_animation_duration_msec(events: Array) -> int:
+func _patron_action_animation_duration_msec(events: Variant) -> int:
+	if events is not Array:
+		return 0
 	var duration := 0
 	for event_value in events:
 		if typeof(event_value) != TYPE_DICTIONARY:
 			continue
 		var event: Dictionary = event_value
-		duration = maxi(duration, int(event.get("delay_msec", 0)) + int(event.get("duration_msec", PATRON_DECISION_HIGHLIGHT_MSEC)) + 120)
+		duration = maxi(duration, maxi(0, int(event.get("delay_msec", 0))) + maxi(120, int(event.get("duration_msec", PATRON_DECISION_HIGHLIGHT_MSEC))) + 120)
 	return duration
 
 
@@ -7883,13 +7894,23 @@ func _blackjack_presentation_time_msec(ui_state: Dictionary, fallback_msec: int 
 	return Time.get_ticks_msec()
 
 
-func _blackjack_payout_started_msec(last_result: Dictionary, deal_started_msec: int, deal_duration_msec: int) -> int:
+func _ordinary_blackjack_presentation(run_state: RunState, environment: Dictionary) -> bool:
+	return run_state != null and not run_state.is_tutorial_run() and not _is_rourke_duel(run_state, environment)
+
+
+func _blackjack_animation_active(now_msec: int, started_msec: int, duration_msec: int, animation_scale: float) -> bool:
+	var elapsed_msec := now_msec - started_msec
+	return started_msec > 0 and elapsed_msec >= 0 and float(elapsed_msec) * animation_scale < float(duration_msec)
+
+
+func _blackjack_payout_started_msec(last_result: Dictionary, deal_started_msec: int, deal_duration_msec: int, animation_scale: float = 1.0) -> int:
 	if last_result.is_empty():
 		return 0
 	var resolved_msec := int(last_result.get("resolved_at_msec", last_result.get("timestamp_msec", 0)))
 	if deal_started_msec <= 0 or deal_duration_msec <= 0:
 		return resolved_msec
-	return maxi(resolved_msec, deal_started_msec + deal_duration_msec)
+	# Channel durations are animation time. Its successor starts on the raw clock.
+	return maxi(resolved_msec, deal_started_msec + ceili(float(deal_duration_msec) / animation_scale))
 
 
 func _count_icon_card_key(card: Dictionary) -> String:

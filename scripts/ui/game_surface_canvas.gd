@@ -743,6 +743,8 @@ func surface_animation_active(channel_id: String) -> bool:
 		return false
 	if str(channel.get("active_id", "")).is_empty():
 		return false
+	if bool(channel.get("metadata", {}).get("scheduled", false)) and surface_presentation_time_msec() < int(channel.get("started_msec", 0)):
+		return false
 	var duration := _surface_animation_duration_for_channel(channel)
 	if duration <= 0.0:
 		return true
