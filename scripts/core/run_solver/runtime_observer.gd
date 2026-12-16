@@ -49,6 +49,7 @@ static func build(host: Variant) -> Dictionary:
 	hud["bankroll_rendered"] = hud.has("bankroll")
 	hud["chips_rendered"] = bool(hud.get("chips_visible", hud.get("show_chips", false)))
 	hud["heat_rendered"] = hud.has("heat_level")
+	hud["debt_indicator"] = _debt_indicator(host.structured_hud, hud)
 	var inventory: Dictionary = host.current_run_inventory_snapshot() if bool(overlay.get("run_inventory_visible", false)) else {}
 	inventory["carried"] = _items(host)
 	var view := Public.sanitize({
@@ -65,7 +66,6 @@ static func build(host: Variant) -> Dictionary:
 		"inventory": inventory,
 		"equipment": _equipment(host.run_state),
 		"run": _run(host, hud.get("demo_objective", {})),
-		"card_progress": hud.get("demo_objective", {}),
 		"travel": map,
 	})
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
@@ -94,6 +94,15 @@ static func build(host: Variant) -> Dictionary:
 	view["crew_day"] = str(hud.get("presentation", {}).get("time_day", "DAY %d" % int(hud.get("clock_day", 1))))
 	view["crew_situation"] = str(room.get("scenario_signage", ""))
 	return view
+
+
+static func _debt_indicator(bar: Control, hud: Dictionary) -> Dictionary:
+	if bar == null or not bar.is_visible_in_tree():
+		return {"rendered": false, "present": false}
+	for status: Dictionary in hud.get("status_icons", []):
+		if status.get("id") == "debt":
+			return {"rendered": true, "present": true, "tooltip": str(status.get("tooltip", ""))}
+	return {"rendered": true, "present": false}
 
 
 static func _popup_ready(host: Variant, popup: Dictionary) -> bool:
