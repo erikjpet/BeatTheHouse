@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
+
 const WAIT := "wait 12"
 const CLEAN_RESPONSES := {
 	"eye_in_the_sky": "change_table",
@@ -21,7 +23,11 @@ const CLEAN_RESPONSES := {
 }
 
 
-static func decide(view: Dictionary, policy: String) -> String:
+static func decide(view: Dictionary, policy: String) -> Dictionary:
+	return DecisionContext.from_command(view, _decide_command(view, policy))
+
+
+static func _decide_command(view: Dictionary, policy: String) -> String:
 	var environment: Dictionary = view.get("environment", {})
 	var at_grand := str(environment.get("archetype_id", "")).begins_with("grand_casino")
 	var clickable: Dictionary = view.get("clickable", {})

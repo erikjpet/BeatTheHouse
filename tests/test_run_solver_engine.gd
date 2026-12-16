@@ -1,0 +1,85 @@
+extends SceneTree
+
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
+const Engine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
+const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
+
+
+func _initialize() -> void:
+	var run := RunState.new()
+	run.start_new("CRYSTAL-BALL-ENGINE")
+	var view := _view(run)
+	var memory := {"crystal_ball": {"done": {"crew_audit": true}}}
+	var before := JSON.stringify(run.to_save_snapshot())
+	var rng_before := run.rng_state
+	var view_before := JSON.stringify(view)
+	var result := Engine.advise(view, memory)
+	var checks: Array[bool] = [
+		result == Engine.advise(view, memory),
+		before == JSON.stringify(run.to_save_snapshot()) and rng_before == run.rng_state,
+		view_before == JSON.stringify(view),
+		memory == {"crystal_ball": {"done": {"crew_audit": true}}},
+		JSON.stringify(result["memory"]) == JSON.stringify(JSON.parse_string(JSON.stringify(result["memory"]))),
+		result["memory"]["crystal_ball"]["done"]["crew_audit"],
+		_check_goals(run),
+		_check_first_night(view),
+		_check_wording(),
+	]
+	if false in checks:
+		push_error("Crystal Ball rules failed at check %d." % checks.find(false))
+		quit(1)
+		return
+	quit(0)
+
+
+func _view(run: RunState) -> Dictionary:
+	return Observation.sanitize({
+		"screen": {"screen": "ENVIRONMENT", "has_run": true},
+		"run": {
+			"cash": run.bankroll, "grand_casino_chips": run.grand_casino_chips,
+			"heat": run.suspicion_level(), "crew_reputation": run.crew_reputation(),
+		},
+	})
+
+
+func _check_goals(run: RunState) -> bool:
+	run.bankroll = 100
+	run.grand_casino_chips = 60
+	var view := _view(run)
+	if Picker.pick(view, {}) != "gold_card":
+		return false
+	view["run"]["heat"] = 55
+	view["inventory"]["carried"] = [{"id": "xray_glasses", "cheat_tool": true}]
+	if Picker.pick(view, {"goal": "gold_card"}) != "rourke_duel":
+		return false
+	run.crew_change_reputation(90)
+	view = _view(run)
+	view["run"]["crew_recruits"] = 3
+	if Picker.pick(view, {}) != "crew_heist":
+		return false
+	view["run"]["showdown_pending"] = true
+	return Picker.pick(view, {"goal": "crew_heist"}) == "rourke_duel"
+
+
+func _check_first_night(view: Dictionary) -> bool:
+	view["run"]["tutorial"] = true
+	var opening: Dictionary = Engine.advise(view, {})["decision"]
+	if Decision.intent_of(opening) != "check_ball" or opening.get("milestone") != "fn.check_ball":
+		return false
+	view["run"]["flags"]["tutorial_lessons_completed"]["tutorial_crystal_ball_intro"] = true
+	var next: Dictionary = Engine.advise(view, {})["decision"]
+	return Decision.intent_of(next) == "travel_to" and not str(next["params"]["place"]).is_empty()
+
+
+func _check_wording() -> bool:
+	if not FileAccess.file_exists("res://data/crystal_ball/tips.json"):
+		return true # The shared wording lands with the Crystal Ball item.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/tips.json"))
+	var tips: Dictionary = data.get("intents", data.get("tips", data))
+	for intent: String in Decision.INTENTS:
+		var lines: Dictionary = tips.get(intent, {})
+		for surface in ["hud", "ball", "teller", "cookie"]:
+			if str(lines.get(surface, "")).is_empty():
+				return false
+	return true

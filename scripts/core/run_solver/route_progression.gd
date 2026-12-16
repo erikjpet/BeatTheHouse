@@ -1,6 +1,9 @@
 extends RefCounted
 
+const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
+
 const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const GoldBlackjack := preload("res://scripts/core/run_solver/blackjack_policy.gd")
 
 const WAIT := "wait 16"
@@ -31,7 +34,11 @@ func configure(_target: String, selected_route: String) -> void:
 	route_id = selected_route
 
 
-func decide_gold(view: Dictionary, fallback_command: String) -> String:
+func decide_gold(view: Dictionary, fallback_command: String) -> Dictionary:
+	return DecisionContext.from_command(view, _decide_gold_command(view, fallback_command))
+
+
+func _decide_gold_command(view: Dictionary, fallback_command: String) -> String:
 	if route_id == "high_limit":
 		var high_limit := _gold_high_limit(view)
 		if not high_limit.is_empty():
@@ -49,7 +56,7 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 		elif net <= -25 and int(gold.get("consecutive_losses", 0)) >= 2:
 			gold_recovery_active = true
 		if gold_recovery_active:
-			return GoldBlackjack.decide(view, "reserve_recovery")
+			return Decision.command_of(GoldBlackjack.decide(view, "reserve_recovery"))
 	if route_id == "minimum_stakes":
 		var conservative := view.duplicate()
 		var progress: Dictionary = view.get("gold_progress", {}).duplicate()
@@ -59,7 +66,7 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 		conservative_game["can_split"] = false
 		conservative["gold_progress"] = progress
 		conservative["game"] = conservative_game
-		return GoldBlackjack.decide(conservative, "balanced")
+		return Decision.command_of(GoldBlackjack.decide(conservative, "balanced"))
 	if route_id == "target_stakes" and str(game.get("phase", "")) == "betting":
 		var progress: Dictionary = view.get("gold_progress", {})
 		if bool(progress.get("awaiting_settlement", false)) or bool(progress.get("force_minimum", false)):
@@ -76,7 +83,11 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 	return fallback_command
 
 
-func decide_rourke(view: Dictionary) -> String:
+func decide_rourke(view: Dictionary) -> Dictionary:
+	return DecisionContext.from_command(view, _decide_rourke_command(view))
+
+
+func _decide_rourke_command(view: Dictionary) -> String:
 	if not _location(view).begins_with("grand_casino"):
 		return ""
 	match route_id:
@@ -157,7 +168,7 @@ func _profit_route(view: Dictionary) -> String:
 		profit_entry_liquidity = net
 	var game: Dictionary = view.get("game", {})
 	if _blocked_surface(view):
-		return GoldBlackjack.decide(view, "balanced")
+		return Decision.command_of(GoldBlackjack.decide(view, "balanced"))
 	if not _is_ordinary_blackjack(game):
 		return ""
 	if str(game.get("phase", "")) == "betting":
@@ -171,7 +182,7 @@ func _profit_route(view: Dictionary) -> String:
 		# Reserve enough cash for the pressure route.
 		var desired := maxi(minimum, ceili(float(PROFIT_GOAL - earned) / 2.0))
 		return _stage_wager(view, mini(desired, maxi(minimum, floori(float(gross) / 6.0))))
-	return GoldBlackjack.decide(view, "balanced")
+	return Decision.command_of(GoldBlackjack.decide(view, "balanced"))
 
 
 func _cool_route(view: Dictionary) -> String:

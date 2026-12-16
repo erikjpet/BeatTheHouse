@@ -18,6 +18,8 @@ static func sanitize(raw_value: Variant) -> Dictionary:
 		"feedback": _feedback(_dict(raw.get("feedback", {}))),
 		"event_popup": _event_popup(_dict(raw.get("event_popup", {}))),
 		"talk": _talk(_dict(raw.get("talk", {}))),
+		"run": _run(_dict(raw.get("run", {}))),
+		"travel": _world_map(_dict(raw.get("travel", {}))),
 		"inventory": _inventory(_dict(raw.get("inventory", {}))),
 		"message": _scalars(_dict(raw.get("message", {})), ["visible", "text"]),
 		"room_canvas": _room_canvas(_dict(raw.get("room_canvas", {}))),
@@ -113,7 +115,7 @@ static func _world_map(source: Dictionary) -> Dictionary:
 		if node.is_empty():
 			continue
 		var public_node := _scalars(node, [
-			"id", "archetype_id", "display_name", "label", "kind", "tier", "state", "current",
+			"id", "archetype_id", "display_name", "label", "spoken_name", "kind", "tier", "state", "current",
 			"selected", "travel_target", "travel_enabled", "enabled", "open", "locked",
 			"disabled_reason", "travel_disabled_reason", "open_now", "open_status_text",
 			"closing_soon", "cost", "distance", "distance_blocks", "risk", "risk_decay",
@@ -139,7 +141,7 @@ static func _world_map(source: Dictionary) -> Dictionary:
 static func _environment(source: Dictionary) -> Dictionary:
 	# Read the room identity here. Controls and the clock come from rendered views.
 	return _scalars(source, [
-		"id", "archetype_id", "world_node_id", "display_name", "kind", "tier",
+		"id", "archetype_id", "world_node_id", "display_name", "spoken_name", "kind", "tier",
 	])
 
 
@@ -316,6 +318,7 @@ static func _inventory(source: Dictionary) -> Dictionary:
 		"merchant_available", "shop_description",
 	])
 	result["items"] = _items(source.get("items", []))
+	result["carried"] = _items(source.get("carried", []))
 	result["selected_item"] = _item(_dict(source.get("selected_item", {})))
 	return result
 
@@ -395,11 +398,36 @@ static func _items(value: Variant) -> Array:
 
 
 static func _item(source: Dictionary) -> Dictionary:
-	return _scalars(source, [
+	var result := _scalars(source, [
 		"id", "item_id", "display_name", "label", "description", "count", "quantity", "tier",
 		"condition", "storage_source", "source", "selection_key", "active_selected", "enabled",
 		"disabled_reason", "usable", "price", "sale_price", "action_label",
+		"contraband", "sweep_sensitive", "cheat_tool",
 	])
+	var effects := _dict(source.get("game_effects", {}))
+	if not effects.is_empty():
+		result["game_effects"] = {}
+		for family: String in ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]:
+			if effects.has(family):
+				result["game_effects"][family] = _scalars(effects[family], ["win_chance", "legal_win_chance"])
+	return result
+
+
+static func _run(source: Dictionary) -> Dictionary:
+	var result := _scalars(source, [
+		"tutorial", "tutorial_invited", "cash", "grand_casino_chips", "heat", "drunk",
+		"cheats_disabled", "cheat_recorded", "showdown_pending", "showdown_active",
+		"players_card_tier", "players_card_ready_to_claim", "crew_reputation", "crew_heist_status",
+		"crew_recruits", "bishop_met", "audit_read", "has_instant_coffee", "has_ledger_pencil",
+	])
+	var flags := _dict(source.get("flags", {}))
+	var completed := _dict(flags.get("tutorial_lessons_completed", {}))
+	var lessons := {}
+	for key: String in completed:
+		if key.begins_with("tutorial_") and _is_true_bool(completed[key]):
+			lessons[key] = true
+	result["flags"] = {"tutorial_lessons_completed": lessons}
+	return result
 
 
 static func _rect(source: Dictionary) -> Dictionary:

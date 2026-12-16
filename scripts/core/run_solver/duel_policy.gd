@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
+
 const WAIT := "wait 12"
 const CLASSIFIED_ITEMS := [
 	"marked_cards", "foil_sleeve", "weighted_keyring", "xray_glasses", "tab_detector", "tarot_card",
@@ -32,7 +34,11 @@ const DETECTION_PENALTY := 18
 const CONSERVATIVE_DETECTION_CHANCE := 0.95
 
 
-static func decide(observation: Dictionary, policy: String = "balanced") -> String:
+static func decide(observation: Dictionary, policy: String = "balanced") -> Dictionary:
+	return DecisionContext.from_command(observation, _decide_command(observation, policy))
+
+
+static func _decide_command(observation: Dictionary, policy: String = "balanced") -> String:
 	var public: Dictionary = observation.get("observable", observation)
 	var clickable: Dictionary = observation.get("clickable", public.get("clickable", {}))
 	var screen: Dictionary = public.get("screen", {})

@@ -11,6 +11,14 @@ const SHUTDOWN_DRAIN_FRAMES := 12
 
 enum ResultRecovery { NONE, WATCH_RESULT, SAVE_SENT, SAVED, LOAD_SENT, DONE }
 
+const Engine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
+const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
+
+var verify_observer := false
+var parity_checks := 0
+var parity_mismatches := 0
+var solver_memory: Dictionary = {}
 var opening := OpeningPolicy.new()
 var requested_seed := ""
 var policy := "balanced"
@@ -38,7 +46,9 @@ func _boot() -> void:
 	var expected_user_data := ""
 	var route_model_path := ""
 	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seed="):
+		if argument == "--observer-parity":
+			verify_observer = true
+		elif argument.begins_with("--seed="):
 			requested_seed = argument.trim_prefix("--seed=")
 		elif argument.begins_with("--policy="):
 			policy = argument.trim_prefix("--policy=")
@@ -178,6 +188,8 @@ func _decide(view: Dictionary) -> String:
 	var restore_room := _result_recovery_command(view)
 	if not restore_room.is_empty():
 		return restore_room
+	if verify_observer:
+		_compare_observers(view)
 	return _ending_command(view)
 
 
@@ -429,6 +441,10 @@ func _finish(reason: String, view: Dictionary, exit_code: int = 0) -> void:
 		result["opening_profile"] = opening.opening_profile
 		result["starting_observation"] = starting_observation
 		result["route_signature"] = route_signature
+	if verify_observer:
+		result["observer_parity"] = {"checks": parity_checks, "mismatches": parity_mismatches}
+		if parity_mismatches > 0 or parity_checks == 0:
+			exit_code = 1
 	print("BTH_SOLVER_RESULT " + JSON.stringify(result))
 	if is_instance_valid(app):
 		app.queue_free()
@@ -489,3 +505,35 @@ func _witness(view: Dictionary) -> Dictionary:
 
 static func _normalized_path(path: String) -> String:
 	return path.replace("\\", "/").simplify_path().to_lower()
+
+
+func _brain_memory() -> Dictionary:
+	solver_memory["opening"] = PolicyMemory.capture(opening)
+	solver_memory["active_policy"] = active_policy
+	solver_memory["selected_route"] = selected_route
+	solver_memory["requested_route"] = requested_route
+	solver_memory["route_signature"] = route_signature
+	return solver_memory
+
+
+func _restore_brain(memory: Dictionary) -> void:
+	solver_memory = memory
+	PolicyMemory.restore(opening, memory.get("opening", {}))
+	active_policy = str(memory.get("active_policy", active_policy))
+	if memory.has("route_signature"):
+		route_signature.assign(memory["route_signature"])
+
+
+func _compare_observers(rendered: Dictionary) -> void:
+	var modeled := RuntimeObserver.build(app)
+	var memory := _brain_memory()
+	var rendered_result := Engine.decide_for_goal(rendered, memory, _target_ending())
+	var modeled_result := Engine.decide_for_goal(modeled, memory, _target_ending())
+	parity_checks += 1
+	if rendered_result["decision"] != modeled_result["decision"]:
+		parity_mismatches += 1
+		print("BTH_SOLVER_OBSERVER_MISMATCH ", JSON.stringify({
+			"screen": rendered.get("screen", {}).get("screen", ""),
+			"venue": rendered.get("environment", {}).get("archetype_id", ""),
+			"rendered": rendered_result["decision"], "modeled": modeled_result["decision"],
+		}))

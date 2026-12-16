@@ -1,0 +1,41 @@
+extends RefCounted
+
+
+static func capture(working: Object) -> Dictionary:
+	var memory := {}
+	for property: Dictionary in working.get_script().get_script_property_list():
+		var key := str(property["name"])
+		var value: Variant = working.get(key)
+		match typeof(value):
+			TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING:
+				memory[key] = value
+			TYPE_ARRAY, TYPE_DICTIONARY:
+				memory[key] = value.duplicate(true)
+			TYPE_OBJECT:
+				if value != null and value.get_script() is GDScript:
+					memory[key] = capture(value)
+	return memory
+
+
+static func restore(working: Object, memory: Dictionary) -> void:
+	for property: Dictionary in working.get_script().get_script_property_list():
+		var key := str(property["name"])
+		if not memory.has(key):
+			continue
+		var current: Variant = working.get(key)
+		var saved: Variant = memory[key]
+		match typeof(current):
+			TYPE_INT:
+				working.set(key, int(saved))
+			TYPE_ARRAY:
+				if saved is Array:
+					current.assign(saved.duplicate(true))
+			TYPE_DICTIONARY:
+				if saved is Dictionary:
+					working.set(key, saved.duplicate(true))
+			TYPE_OBJECT:
+				if saved is Dictionary and current != null and current.get_script() is GDScript:
+					restore(current, saved)
+			_:
+				if typeof(saved) == typeof(current):
+					working.set(key, saved)

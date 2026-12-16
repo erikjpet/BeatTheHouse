@@ -1,0 +1,23 @@
+{
+ "_comment": "Crystal Ball tuning. All weights live here so balance changes need no code.",
+ "start_with_crystal_ball": true,
+ "rare_drop": {"enabled": false, "note": "Later: very rare end-game drop. Not wired yet."},
+ "hud": {"max_chars": 44, "icon_only_below_width": 520, "pulse_on_change": true},
+ "reveal": {
+  "ball_max_chars": 30,
+  "rows_done_shown": 2,
+  "rows_next_shown": 2,
+  "timeline_ms": {"open": 180, "shake_start": 120, "shake_end": 820, "rise_end": 1300, "glow_end": 1500, "row_stagger": 70, "row_in": 220, "close": 160, "reduce_motion_fade": 150},
+  "shake": {"amplitude_px": 14, "oscillations": 7, "decay": 4.2, "max_tilt_deg": 6},
+  "mist": {"particles": 36, "idle_turns_per_sec": 0.05, "shake_speed_mult": 3.0}
+ },
+ "goal_picker": {
+  "hysteresis": 15,
+  "tie_order": ["gold_card", "rourke_duel", "crew_heist"],
+  "gold": {"base": 55, "card_tier_step": 8, "liquid_floor": 50, "liquid_bonus": 5, "heat_free": 20, "heat_penalty_per_point": 2, "cheat_record_zero": true},
+  "rourke": {"base": 50, "heat_band": [50, 85], "heat_band_bonus": 20, "cheat_tool_each": 5, "cheat_tool_cap": 15, "chips_floor": 50, "chips_bonus": 10},
+  "crew": {"base": 25, "standing": {"ASSOCIATE": 30, "INNER_CIRCLE": 90}, "recruit_each": 5, "audit_read": 10, "bishop_met": 10},
+  "fare_unpayable_penalty": 25
+ },
+ "service": {"recompute_budget_ms_web": 2.0, "clock_bucket_minutes": 30}
+}

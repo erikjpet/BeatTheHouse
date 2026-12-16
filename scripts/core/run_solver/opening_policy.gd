@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
+
 const RouteProfiles := preload("res://scripts/core/run_solver/route_profiles.gd")
 const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
@@ -30,7 +32,11 @@ var clearing_result := false
 var result_normalized := false
 
 
-func decide(view: Dictionary) -> String:
+func decide(view: Dictionary) -> Dictionary:
+	return DecisionContext.from_command(view, _decide_command(view))
+
+
+func _decide_command(view: Dictionary) -> String:
 	var screen: Dictionary = view.get("screen", {})
 	var environment: Dictionary = view.get("environment", {})
 	var hud: Dictionary = view.get("status_hud", {})
@@ -207,32 +213,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			var menu := open_destinations(view)
 			if not menu.is_empty():
 				return menu
-	var best: Dictionary = {}
-	var best_score := -100000
-	for node in map.get("nodes", []):
-		var id := str(node.get("id", ""))
-		var destination := str(node.get("archetype_id", ""))
-		if menu_open and not bool(node.get("listed", false)):
-			continue
-		if bool(node.get("current", false)) or id == last_node or map_rejections.has(id):
-			continue
-		var score := -200 * int(visits.get(id, 0))
-		if str(node.get("kind", "")) == "casino":
-			score += 40
-		if opening_profile == "standard":
-			if destination in ["kitty_cat_lounge", "delta_queen"]:
-				score += 50
-			if destination == "kitty_cat_lounge":
-				score += 10
-		else:
-			score += RouteProfiles.destination_bonus(opening_profile, node)
-		if destination == "grand_casino":
-			score += 1000
-		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
-			score += 100
-		if score > best_score:
-			best = node
-			best_score = score
+	var best := choose_destination(map.get("nodes", []), cash, menu_open)
 	if best.is_empty():
 		if menu_open:
 			return "key Escape"
@@ -284,6 +265,36 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		return travel if not travel.is_empty() else "wait 16"
 	map_rejections[target] = true
 	return "wait 8"
+
+
+func choose_destination(nodes: Array, cash: int, menu_open: bool = false) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := -100000
+	for node: Dictionary in nodes:
+		var id := str(node.get("id", ""))
+		var destination := str(node.get("archetype_id", ""))
+		if menu_open and not bool(node.get("listed", false)):
+			continue
+		if bool(node.get("current", false)) or id == last_node or map_rejections.has(id):
+			continue
+		var score := -200 * int(visits.get(id, 0))
+		if str(node.get("kind", "")) == "casino":
+			score += 40
+		if opening_profile == "standard":
+			if destination in ["kitty_cat_lounge", "delta_queen"]:
+				score += 50
+			if destination == "kitty_cat_lounge":
+				score += 10
+		else:
+			score += RouteProfiles.destination_bonus(opening_profile, node)
+		if destination == "grand_casino":
+			score += 1000
+		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
+			score += 100
+		if score > best_score:
+			best = node
+			best_score = score
+	return best
 
 
 func _funding_game(view: Dictionary, cash: int) -> String:

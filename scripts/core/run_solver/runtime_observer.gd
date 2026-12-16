@@ -1,0 +1,305 @@
+extends RefCounted
+
+const Public := preload("res://scripts/core/run_solver/public_observation.gd")
+const Travel := preload("res://scripts/ui/foundation_travel_view_model.gd")
+const GameFields := [
+	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
+	"active_hand_index", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
+	"settle_available", "peek_available", "peek_window_open", "dealer_hole_visible", "dealer_up_card",
+	"dealer_cards", "player_hands", "blackjack_total", "blackjack_soft", "boss_duel_active",
+	"boss_player_stack", "boss_rourke_stack", "boss_hand_number", "boss_hand_limit", "boss_callout_used",
+	"table_rules_text", "wager_currency", "main_wager_cost", "total_wager_cost",
+]
+const EFFECT_FAMILIES := ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]
+
+
+static func build(host: Variant) -> Dictionary:
+	if host == null or host.run_state == null:
+		return Public.sanitize({})
+	var overlay: Dictionary = host.current_overlay_state_snapshot()
+	var screen_id := str(overlay.get("screen", ""))
+	var map_visible := bool(overlay.get("world_map_visible", false))
+	var map := _map(host)
+	var screen := {
+		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
+		"travel_transition_active": bool(overlay.get("travel_transition_active", false)),
+		"overlay_state": overlay, "world_map_overlay_visible": map_visible,
+		"run_report_visible": screen_id in ["VICTORY", "FAILURE"],
+		"world_map_detail_popup_visible": map_visible and host.world_map_detail_popup != null and host.world_map_detail_popup.visible,
+		"world_map_confirm_enabled": map_visible and host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled,
+		"world_map": map,
+	}
+	var room := _canvas(host.environment_canvas) if not map_visible else {}
+	var surface := _canvas(host.game_surface_canvas) if screen_id == "GAME" else {}
+	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
+	popup["render_valid"] = not popup.get("choices", []).is_empty()
+	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
+	talk["render_valid"] = bool(talk.get("expanded", false))
+	var show_game := not surface.is_empty() and not map_visible and not bool(popup.get("visible", false)) \
+		and not bool(talk.get("visible", false)) and not bool(overlay.get("settings_visible", false)) \
+		and not bool(overlay.get("run_inventory_visible", false)) and not bool(overlay.get("run_menu_visible", false)) \
+		and not bool(overlay.get("run_journal_visible", false))
+	var game: Dictionary = host._game_view_snapshot(true) if show_game else {}
+	var hud: Dictionary = host.current_run_status_hud_snapshot()
+	hud["bankroll_rendered"] = hud.has("bankroll")
+	hud["chips_rendered"] = bool(hud.get("chips_visible", hud.get("show_chips", false)))
+	hud["heat_rendered"] = hud.has("heat_level")
+	var inventory: Dictionary = host.current_run_inventory_snapshot() if bool(overlay.get("run_inventory_visible", false)) else {}
+	inventory["carried"] = _items(host)
+	var view := Public.sanitize({
+		"screen": screen,
+		"environment": host.current_environment_view_snapshot(),
+		"spatial": host.current_spatial_interaction_snapshot(),
+		"game": game,
+		"game_canvas": surface,
+		"room_canvas": room,
+		"event_popup": popup,
+		"talk": talk,
+		"status_hud": hud,
+		"feedback": host.current_environment_result_feedback_snapshot(),
+		"inventory": inventory,
+		"run": _run(host),
+		"travel": map,
+	})
+	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
+	var options := _talk_choices(host.talk_dock, talk)
+	view["game"] = _game(view["game"], actions, host.game_surface_canvas) if show_game else {}
+	view["clickable"] = {
+		"room_pan": {},
+		"buttons": _buttons(host, view, room),
+		"scroll_surfaces": [],
+		"talk_choices": options,
+		"canvas_objects": _room_objects(view["room_canvas"]),
+		"room_actions": _room_actions(room),
+		"game_surface_actions": actions,
+	}
+	var coach: Dictionary = host.current_coach_snapshot()
+	view["coach"] = Public._scalars(coach, ["visible", "lesson_id", "anchor_id", "dismiss_label", "dismissible"])
+	var navigation := _canvas(host.world_map_nodes_layer) if map_visible else {}
+	view["map_navigation"] = {
+		"selected_focus_zoom_animating": bool(navigation.get("selected_focus_zoom_animating", false)),
+		"navigation": Public._scalars(navigation.get("navigation", {}), ["at_minimum_zoom"]),
+	}
+	view["crew_day"] = "Day %d" % int(hud.get("clock_day", 1))
+	view["crew_situation"] = str(room.get("scenario_signage", ""))
+	return view
+
+
+static func _canvas(canvas: Variant) -> Dictionary:
+	return canvas.current_view_snapshot() if canvas != null and canvas.visible else {}
+
+
+static func _map(host: Variant) -> Dictionary:
+	var topology_key := Travel.travel_base_cache_key(host)
+	if host._world_map_topology_key != topology_key:
+		return {}
+	var cache: Dictionary = host.world_map_snapshot_cache
+	if cache.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
+		return {}
+	var choices := {}
+	if str(host.travel_choice_cache_key).begins_with(topology_key + "|"):
+		for choice: Dictionary in host.travel_choice_cache:
+			choices[str(choice.get("id", ""))] = choice
+	var nodes: Array = []
+	for source: Dictionary in cache.get("nodes", []):
+		var node := source.duplicate(false)
+		var id := str(node.get("id", ""))
+		var choice: Dictionary = choices.get(id, {})
+		if choice.has("cost"):
+			node["cost"] = int(choice["cost"])
+		node["selected"] = id == host.selected_world_map_node_id
+		nodes.append(node)
+	return {"current_node_id": cache.get("current_node_id", ""), "selected_node_id": host.selected_world_map_node_id, "nodes": nodes}
+
+
+static func _run(host: Variant) -> Dictionary:
+	var run: Variant = host.run_state
+	var objective: Dictionary = run.demo_objective_status()
+	var flags: Dictionary = run.narrative_flags
+	return {
+		"tutorial": run.is_tutorial_run(),
+		"tutorial_invited": bool(flags.get("grand_casino_invite", false)),
+		"cash": run.bankroll, "grand_casino_chips": run.grand_casino_chips,
+		"heat": run.suspicion_level(), "drunk": run.drunk_level,
+		"cheats_disabled": run.challenge_cheat_actions_disabled(),
+		"cheat_recorded": objective.has("players_card_eligible") and not bool(objective.get("players_card_eligible", true)),
+		"showdown_pending": bool(objective.get("showdown_pending", false)),
+		"showdown_active": bool(objective.get("showdown_active", false)),
+		"players_card_tier": str(objective.get("players_card_tier", "none")),
+		"players_card_ready_to_claim": bool(objective.get("players_card_ready_to_claim", false)),
+		"crew_reputation": run.crew_reputation(),
+		"crew_heist_status": str(run.crew_heist_state.get("status", "")),
+		"has_instant_coffee": _has_item(run.inventory, "instant_coffee"),
+		"has_ledger_pencil": _has_item(run.inventory, "ledger_pencil"),
+		"flags": {"tutorial_lessons_completed": flags.get("tutorial_lessons_completed", {})},
+	}
+
+
+static func _has_item(inventory: Array, wanted: String) -> bool:
+	for entry: Variant in inventory:
+		if _item_id(entry) == wanted:
+			return true
+	return false
+
+
+static func _item_id(entry: Variant) -> String:
+	return str(entry.get("item_id", entry.get("id", ""))) if entry is Dictionary else str(entry)
+
+
+static func _items(host: Variant) -> Array:
+	var rows := []
+	for entry: Variant in host.run_state.inventory:
+		var id := _item_id(entry)
+		var definition: Dictionary = host.library.item(id)
+		if definition.is_empty():
+			continue
+		var flags: Array = definition.get("risk_flags", [])
+		var effect: Dictionary = definition.get("effect", {})
+		var cheat_tool := _has_cheat_effect(effect)
+		var families: Dictionary = effect.get("families", {})
+		var game_effects := {}
+		for family: String in EFFECT_FAMILIES:
+			var scoped: Dictionary = families.get(family, {})
+			cheat_tool = cheat_tool or _has_cheat_effect(scoped)
+			var win := int(effect.get("win_chance", 0)) + int(scoped.get("win_chance", 0))
+			var legal := int(effect.get("legal_win_chance", 0)) + int(scoped.get("legal_win_chance", 0))
+			if win != 0 or legal != 0:
+				game_effects[family] = {"win_chance": win, "legal_win_chance": legal}
+		rows.append({
+			"id": id, "display_name": str(definition.get("display_name", id)),
+			"sale_price": int(definition.get("sale_price", 0)) if bool(definition.get("sellable", false)) else 0,
+			"contraband": str(definition.get("class", "")) == "contraband" or "contraband" in flags,
+			"sweep_sensitive": "sweep_sensitive" in flags,
+			"cheat_tool": cheat_tool,
+			"game_effects": game_effects,
+		})
+	return rows
+
+
+static func _has_cheat_effect(effect: Dictionary) -> bool:
+	for key: String in effect:
+		if key.contains("peek") or key.contains("count") or key.contains("swap"):
+			return true
+	return false
+
+
+static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
+	if dock == null or not bool(talk.get("visible", false)) or not bool(talk.get("expanded", false)):
+		return []
+	if bool(talk.get("typewriter_active", false)):
+		return []
+	return Public._choices(dock._choices())
+
+
+static func _room_objects(room: Dictionary) -> Array:
+	var result := []
+	for row: Dictionary in room.get("objects", []):
+		if not bool(row.get("visible", true)):
+			continue
+		result.append({
+			"semantic_id": str(row.get("id", row.get("object_id", ""))),
+			"label": str(row.get("label", "")),
+			"object_type": str(row.get("object_type", row.get("type", ""))),
+			"enabled": bool(row.get("enabled", true)) and not bool(row.get("disabled", false)) and bool(row.get("interactive", true)),
+			"rendered": true,
+		})
+	return result
+
+
+static func _room_actions(room: Dictionary) -> Array:
+	var selected: Dictionary = room.get("selected_info", {})
+	if not bool(selected.get("visible", false)):
+		return []
+	var rows: Array = selected.get("actions", [])
+	var result := []
+	for index in rows.size():
+		var row := Public._scalars(rows[index], ["id", "action", "action_id", "emit_object_id", "label", "enabled"])
+		row["index"] = index
+		row["selected_object_id"] = str(selected.get("object_id", ""))
+		row["rendered"] = true
+		result.append(row)
+	return result
+
+
+static func _surface_actions(canvas: Variant, surface: Dictionary, game: Dictionary) -> Array:
+	var result := []
+	if not bool(surface.get("surface_hit_regions_current", false)):
+		return result
+	for row: Dictionary in surface.get("surface_hit_actions", []):
+		var id := str(row.get("action", ""))
+		if id == "blackjack_deal" and (not bool(game.get("can_deal", false)) or bool(row.get("invisible", false))):
+			continue
+		result.append({
+			"action": id, "index": int(row.get("index", 0)), "label": str(row.get("label", "")),
+			"enabled": not bool(canvas.surface_action_is_blocked(id)),
+		})
+	return result
+
+
+static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictionary:
+	var result := {}
+	for key: String in GameFields:
+		if game.has(key):
+			result[key] = game[key]
+	var hand_visible := actions.any(func(action: Dictionary) -> bool:
+		return bool(action.get("enabled", false)) and action.get("action") in [
+			"blackjack_hit", "blackjack_stand", "blackjack_settle", "blackjack_boss_callout"])
+	if not hand_visible:
+		for key in ["dealer_up_card", "dealer_cards", "player_hands", "blackjack_total", "blackjack_soft"]:
+			result.erase(key)
+	var surface: Dictionary = canvas.realtime_surface_state()
+	if bool(result.get("boss_duel_active", false)):
+		result["boss_tell"] = str(game.get("boss_tell", "")).left(42)
+		var callouts: Array = game.get("boss_callouts", [])
+		var visible_callouts := []
+		for action: Dictionary in actions:
+			var index := int(action.get("index", -1))
+			if action.get("action") == "blackjack_boss_callout" and index >= 0 and index < callouts.size():
+				var callout: Dictionary = callouts[index].duplicate()
+				callout["index"] = index
+				callout["label"] = str(callout.get("label", "CALL")).to_upper().left(16)
+				visible_callouts.append(callout)
+		result["boss_callouts"] = visible_callouts
+	else:
+		var projection: Dictionary = surface.get("ritual_projection", {})
+		if projection.has("phase_id"):
+			result["blackjack_presentation"] = str(projection["phase_id"])
+		var rail: Array = surface.get("chip_denominations", [])
+		if not rail.is_empty():
+			var visible_rail := []
+			visible_rail.resize(rail.size())
+			visible_rail.fill(0)
+			for action: Dictionary in actions:
+				var index := int(action.get("index", -1))
+				if action.get("action") == "blackjack_wager_place_gesture" and bool(action.get("enabled", false)) and index >= 0 and index < rail.size():
+					visible_rail[index] = int(rail[index])
+			result["chip_denominations"] = visible_rail
+		if result.get("game_id") == "pull_tabs":
+			var tab_items: Dictionary = surface.get("pull_tab_item_state", {})
+			result["pull_tab_scan_label"] = "SCAN" if bool(tab_items.get("tab_detector_available", false)) else \
+				("CONFIRM" if canvas.surface_native_action_selected("pull_tab_detector_scan") else "PEEK")
+	return result
+
+
+static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array:
+	var rows := []
+	var screen: Dictionary = view["screen"]
+	if bool(screen.get("world_map_overlay_visible", false)):
+		for button in [host.world_map_confirm_button, host.city_destinations_menu]:
+			if button != null and button.visible and not button.disabled:
+				rows.append(_button(str(button.get_path()), str(button.text)))
+		rows.append(_button("map_close", "Close"))
+	for choice: Dictionary in view.get("event_popup", {}).get("choices", []):
+		if bool(choice.get("enabled", false)):
+			rows.append(_button(str(choice.get("id", "")), str(choice.get("label", ""))))
+	for object: Dictionary in room.get("objects", []):
+		var label := str(object.get("label", ""))
+		for action: Dictionary in object.get("actions", []):
+			if bool(action.get("enabled", false)):
+				var action_label := str(action.get("label", ""))
+				rows.append(_button(str(action.get("id", "")), "%s: %s" % [label, action_label]))
+	return rows
+
+
+static func _button(id: String, label: String) -> Dictionary:
+	return {"id": id, "text": label, "enabled": true, "fully_visible": true}

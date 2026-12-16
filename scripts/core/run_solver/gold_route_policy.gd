@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
+
 const Opening := preload("res://scripts/core/run_solver/opening_policy.gd")
 const TIERS := ["bronze", "silver", "gold"]
 const STANDARD_HANDS := [1, 3, 5]
@@ -56,7 +58,11 @@ var accepted_gold := false
 var blocked_reason := ""
 
 
-func decide(view: Dictionary) -> String:
+func decide(view: Dictionary) -> Dictionary:
+	return DecisionContext.from_command(view, _decide_command(view))
+
+
+func _decide_command(view: Dictionary) -> String:
 	recovery_back_command = ""
 	var screen: Dictionary = view.get("screen", {})
 	var game: Dictionary = view.get("game", {})

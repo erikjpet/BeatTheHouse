@@ -210,7 +210,7 @@ func _visible_coach(coach: Control) -> Dictionary:
 	if not bool(source.get("visible", false)):
 		return {}
 	var result := {"visible": true}
-	for key in ["copy", "anchor_id", "anchor_rect", "bubble_rect", "dismiss_label", "dismissible"]:
+	for key in ["copy", "lesson_id", "anchor_id", "anchor_rect", "bubble_rect", "dismiss_label", "dismissible"]:
 		if source.has(key):
 			result[key] = source[key]
 	return result
