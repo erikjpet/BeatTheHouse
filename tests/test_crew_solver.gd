@@ -136,6 +136,12 @@ func _check_return_recruitment() -> bool:
 		return false
 	if _earn_access(view, "small_underground_casino") == "click_object " + lucky:
 		return false
+	var talk := "click_action room 0 %s label %s" % [Marshalls.utf8_to_base64(lucky), Marshalls.utf8_to_base64("Talk")]
+	for _attempt in range(MAX_RECRUITMENT_TALKS):
+		_record_ending_input(talk, view)
+	if not _visible_recruitment(view).is_empty():
+		return false
+	recruitment_talks.erase(lucky)
 	recruited_members.append("lucky")
 	return _visible_recruitment(view).is_empty()
 

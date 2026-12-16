@@ -25,6 +25,7 @@ const CAMERA_WINDOWS_FOR_PLANNING := 5
 const MAX_CAMERA_WINDOWS := 12
 const ASSOCIATE_STANDING := 30
 const INNER_CIRCLE_STANDING := 90
+const MAX_RECRUITMENT_TALKS := 3
 const RECRUITMENT_RESPONSES := {
 	"switch": "work_with_switch",
 	"mags": "work_with_mags",
@@ -83,6 +84,7 @@ var failed_camera_windows := 0
 var grand_door_signature := ""
 var grand_door_attempts := 0
 var rejected_recruitment: Dictionary = {}
+var recruitment_talks: Dictionary = {}
 var camera_target := ""
 var camera_target_polls := 0
 var live_round := 0
@@ -205,6 +207,7 @@ func _choose_heist_command(view: Dictionary) -> String:
 	if not world_node.is_empty() and world_node != previous_world_node:
 		previous_world_node = world_node
 		rejected_recruitment.clear()
+		recruitment_talks.clear()
 		if stage == Stage.CAMERA_WINDOW:
 			camera_visits[world_node] = int(camera_visits.get(world_node, 0)) + 1
 		_reset_route_search()
@@ -536,7 +539,8 @@ func _visible_recruitment(view: Dictionary) -> String:
 		return ""
 	for member: String in RECRUITMENT_RESPONSES:
 		var event := "event:recruitment_" + member
-		if member not in recruited_members and _room_object_visible(view, event):
+		if member not in recruited_members and int(recruitment_talks.get(event, 0)) < MAX_RECRUITMENT_TALKS \
+				and _room_object_visible(view, event):
 			var talk := opening.room_object(view, event, ["Talk"], [member.capitalize() + ": Talk"])
 			if not rejected_recruitment.has(event) or not talk.begins_with("click_object "):
 				return talk
@@ -887,6 +891,8 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 	if command.begins_with("click_action room "):
 		var object := Marshalls.base64_to_raw(command.get_slice(" ", 3)).get_string_from_utf8()
 		var identity := Marshalls.base64_to_raw(command.get_slice(" ", 5)).get_string_from_utf8()
+		if object.begins_with("event:recruitment_") and identity == "Talk":
+			recruitment_talks[object] = int(recruitment_talks.get(object, 0)) + 1
 		if identity.begins_with("event_response:"):
 			choice = identity.get_slice(":", 2)
 		if stage == Stage.ACCESS and object in ["travel:grand_casino", "travel:grand_casino_cage"]:
