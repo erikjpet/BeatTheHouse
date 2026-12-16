@@ -1164,7 +1164,7 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	funded_ledger["checkpoint_fingerprint"] = candidate.action_authority_checkpoint_fingerprint()
 	# Exclude historical responses from resolution.
 	var compact_input_ledger := _sealed_action_host_compact_proposal_ledger(funded_ledger)
-	var store_compact_only := uses_compact_authority_evidence and not commits_in_place and not full_compact_replay \
+	var store_compact_only: bool = uses_compact_authority_evidence and not commits_in_place and not full_compact_replay \
 		and _foundation.current_game.get_id() == "blackjack"
 	_sealed_action_host_store_ledger(candidate, compact_input_ledger if store_compact_only else funded_ledger)
 	var rng := candidate.create_rng()
