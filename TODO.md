@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
+
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
 - [x] Replace the persistent menu plates with clickable bar fixtures and an illuminated Start Run entrance at left center. Verified clicking the entrance and setup ledger, saved-run continuation, and ambient motion.
