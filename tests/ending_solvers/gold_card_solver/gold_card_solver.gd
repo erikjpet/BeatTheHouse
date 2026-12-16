@@ -7,6 +7,7 @@ const RESERVE_RECOVERY := "reserve_recovery"
 const OPENING_GEAR_PRICE_CEILINGS := {
 	"lucky_keychain": 14, "cashout_envelope": 24, "creased_luck_card": 16,
 	"roadside_map": 11, "lucky_bar_napkin": 15, "ledger_pencil": 20,
+	"instant_coffee": 9, "payment_calendar": 22, "pawn_receipt_sleeve": 28,
 }
 const OPENING_CASH_RESERVE := 60
 const OPENING_GEAR_LIMIT := 2
