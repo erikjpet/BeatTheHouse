@@ -172,7 +172,8 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 			route.recheck_after_room_recovery()
 	if command.begins_with("click_action blackjack_wager_place_gesture "):
 		stake_before_rail_tap = int(view.get("game", {}).get("selected_stake", -1))
-	if command.begins_with("click_action video_poker_draw "):
+	poker_recovery.record_input(command)
+	if command.begins_with("click_action video_poker_draw ") or command.begins_with("click_action video_poker_double_pick "):
 		route.settled_hands += 1
 	route.record_input(command, view)
 	progression.record_input(command, view)

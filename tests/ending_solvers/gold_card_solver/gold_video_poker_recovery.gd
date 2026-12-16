@@ -2,6 +2,8 @@ extends RefCounted
 
 const Opening := preload("res://tests/ending_solvers/rourke_solver/rourke_opening_policy.gd")
 const GoldRoute := preload("res://tests/ending_solvers/gold_card_solver/gold_route_policy.gd")
+const DOUBLE_UP_MAX_DEALER_RANK := 6
+const DOUBLE_UP_MIN_PAYOUT := 3
 const LOSS_CUSHION := {
 	"lucky_keychain": 2,
 	"ledger_pencil": 1,
@@ -17,6 +19,8 @@ var active_tier := -1
 var unavailable_tier := -1
 var loss_cushion := 0
 var tried_denominations: Dictionary = {}
+var drawn_hands := 0
+var double_checked_after_draw := -1
 
 
 func record_gear(item: String, label: String) -> void:
@@ -24,11 +28,23 @@ func record_gear(item: String, label: String) -> void:
 	loss_cushion += int(LOSS_CUSHION.get(id, 0))
 
 
+func record_input(command: String) -> void:
+	if command.begins_with("click_action video_poker_draw "):
+		drawn_hands += 1
+	elif command.begins_with("click_action video_poker_double "):
+		double_checked_after_draw = drawn_hands
+
+
 func observe(view: Dictionary, surface: Dictionary) -> void:
 	var game: Dictionary = view["game"]
 	for field in ["phase", "variant_id", "paytable_tier_id", "bet_level", "coin_value", "hand_count"]:
 		if surface.has(field):
 			game[field] = surface[field]
+	game["win_credits"] = int(surface.get("win_credits", 0))
+	if game.get("phase") == "double_up" and not Opening.surface_action(view, ["video_poker_double_pick"]).is_empty():
+		var double_view: Dictionary = surface.get("double_up_view", {})
+		game["dealer_rank"] = int(double_view.get("dealer_rank", 0))
+		game["double_at_risk"] = int(double_view.get("at_risk", 0))
 	if game.get("phase") != "hold" or Opening.surface_action(view, ["video_poker_draw"]).is_empty():
 		return
 	var cards: Array = []
@@ -70,7 +86,21 @@ func decide(view: Dictionary, route: GoldRoute, fallback: String) -> String:
 
 
 func _play(view: Dictionary, game: Dictionary) -> String:
-	if game.get("phase") == "hold":
+	var phase := str(game.get("phase", ""))
+	var chips := int(view.get("status_hud", {}).get("chips", 0))
+	if phase == "double_up":
+		var rank := int(game.get("dealer_rank", 0))
+		var at_risk := int(game.get("double_at_risk", 0))
+		if rank <= 0 or at_risk <= 0:
+			return "wait 12"
+		if rank <= DOUBLE_UP_MAX_DEALER_RANK and at_risk <= maxi(2, floori(float(chips) / 3.0)) and chips - at_risk >= 2:
+			return Opening.surface_action(view, ["video_poker_double_pick"])
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	if phase == "settled" and double_checked_after_draw != drawn_hands and int(game.get("win_credits", 0)) >= DOUBLE_UP_MIN_PAYOUT:
+		var double_action := Opening.surface_action(view, ["video_poker_double"])
+		if not double_action.is_empty():
+			return double_action
+	if phase == "hold":
 		var cards: Array = game.get("face_up_cards", [])
 		if cards.size() != 5:
 			return "wait 16"
@@ -90,7 +120,7 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 			tried_denominations[coin] = true
 			return denom
 	var unit := coin * maxi(1, int(game.get("hand_count", 1)))
-	var wager := mini(loss_cushion, int(view.get("status_hud", {}).get("chips", 0)))
+	var wager := mini(loss_cushion, chips)
 	var protected_level := clampi(floori(float(wager) / float(unit)) - 1, 0, 4)
 	var bet_level := int(game.get("bet_level", 0))
 	if bet_level > protected_level:
