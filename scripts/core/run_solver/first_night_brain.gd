@@ -93,6 +93,8 @@ static func _decide(view: Dictionary, memory: Dictionary) -> Dictionary:
 		"fn.chips":
 			return Decision.make(command, "buy_chips", "casino_fixture:cage_counter", {"place": "the Grand", "person": "Linda"}, milestone)
 		"fn.bronze":
+			if command.is_empty() and id.is_empty() and location == GRAND and bool(done.get("tutorial_enter_grand_table", false)):
+				command = _play_bronze_hand(view, memory)
 			return Decision.make(command, "earn_tier", "bronze", {"label": "Bronze", "place": "the Grand"}, milestone)
 		"fn.claim":
 			return Decision.make(command, "claim_card", "bronze", {"label": "Bronze", "place": "the Grand", "person": "Linda"}, milestone)
