@@ -30,6 +30,10 @@ func _initialize() -> void:
 		push_error("The default Gold route must keep the reserve policy through a drawdown on every tier.")
 		quit(1)
 		return
+	if not _check_ledger_progress():
+		push_error("Read Linda's visible tier progress and marker without a regular expression.")
+		quit(1)
+		return
 	if not _check_clean_payout():
 		push_error("Take available clean earnings only when the Players Card heat ceiling allows it.")
 		quit(1)
@@ -68,6 +72,16 @@ func _check_gold_switches_at_drawdown() -> bool:
 		if progression.gold_recovery_active:
 			return false
 	return true
+
+
+func _check_ledger_progress() -> bool:
+	var route := GoldRoute.new()
+	route._read_progress("Cash $60. Casino marker $15. Bronze: 1/2 games, $-10/$5 segment net, Heat 18/30.", 80)
+	if route.marker_balance != 15 or route.settled_hands != 1 or route.required_hands != 2 \
+			or route.segment_baseline != 90 or route.required_net != 5 or route.peak_heat != 18 or route.heat_ceiling != 30:
+		return false
+	route._read_progress("Bronze ready. Settle the $25 Grand Casino ATM marker before Linda can issue Bronze.", 80)
+	return route.claim_ready and route.marker_balance == 25
 
 
 func _check_clean_payout() -> bool:

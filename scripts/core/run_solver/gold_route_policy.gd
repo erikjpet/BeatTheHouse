@@ -22,9 +22,6 @@ const WARNING_CHOICES := {
 }
 
 var room := Opening.new()
-var progress_pattern := RegEx.create_from_string("(?i)(bronze|silver|gold)(?: progress)?: (\\d+)/(\\d+) games, \\$(-?\\d+)/\\$(\\d+) segment net, heat (\\d+)/(\\d+)")
-var marker_pattern := RegEx.create_from_string("(?i)casino marker \\$(\\d+)")
-var marker_claim_pattern := RegEx.create_from_string("Settle the \\$(\\d+) Grand Casino ATM marker before Linda can issue")
 var tier_index := 0
 var required_hands := 1
 var required_net := 5
@@ -321,12 +318,14 @@ func _linda(choices: Array, cash: int, chips: int, claim: bool, cool: bool, fund
 
 
 func _read_progress(text: String, total: int) -> void:
-	var marker := marker_pattern.search(text)
-	if marker != null:
-		marker_balance = int(marker.get_string(1))
-	var marker_claim := marker_claim_pattern.search(text)
-	if marker_claim != null:
-		marker_balance = int(marker_claim.get_string(1))
+	var lower := text.to_lower()
+	var marker := _amount_after(lower, "casino marker $")
+	if not marker.is_empty():
+		marker_balance = int(marker)
+	var claim_prefix := "Settle the $"
+	var claim := _amount_after(text, claim_prefix)
+	if not claim.is_empty() and text.contains(claim_prefix + claim + " Grand Casino ATM marker before Linda can issue"):
+		marker_balance = int(claim)
 		claim_ready = true
 	if text.contains("Cheat evidence permanently closes"):
 		blocked_reason = "Cheat evidence closed Linda's Players Card program."
@@ -334,20 +333,54 @@ func _read_progress(text: String, total: int) -> void:
 		blocked_reason = "Rourke's showdown took priority over Linda's Players Card."
 	if text.contains("ready. Claim it from Linda") or text.contains(" ready. Settle the $"):
 		claim_ready = true
-	var progress := progress_pattern.search(text)
-	if progress == null or progress.get_string(1).to_lower() != TIERS[tier_index]:
+	var progress := _tier_progress(lower, TIERS[tier_index])
+	if progress.is_empty():
 		return
-	var visible_hands := int(progress.get_string(2))
+	var visible_hands := int(progress[0])
 	# A queued label can lag the current hand; keep the newer settled count.
 	if visible_hands >= settled_hands:
 		settled_hands = visible_hands
 		if total >= 0:
-			segment_baseline = total - int(progress.get_string(4))
-	required_hands = int(progress.get_string(3))
-	required_net = int(progress.get_string(5))
-	peak_heat = maxi(peak_heat, int(progress.get_string(6)))
-	heat_ceiling = int(progress.get_string(7))
+			segment_baseline = total - int(progress[2])
+	required_hands = int(progress[1])
+	required_net = int(progress[3])
+	peak_heat = maxi(peak_heat, int(progress[4]))
+	heat_ceiling = int(progress[5])
 
+
+static func _tier_progress(text: String, tier: String) -> PackedStringArray:
+	for prefix: String in [tier + " progress: ", tier + ": "]:
+		var start := text.find(prefix)
+		if start < 0:
+			continue
+		var hands := text.substr(start + prefix.length()).split(" games, $", true, 1)
+		if hands.size() != 2:
+			continue
+		var net := hands[1].split(" segment net, heat ", true, 1)
+		if net.size() != 2:
+			continue
+		var fields := hands[0].split("/") + net[0].split("/$") + net[1].split("/")
+		if fields.size() != 6:
+			continue
+		fields[5] = _leading_digits(fields[5])
+		for index in fields.size():
+			var number := fields[index].trim_prefix("-") if index == 2 else fields[index]
+			if number.is_empty() or _leading_digits(number) != number:
+				return PackedStringArray()
+		return fields
+	return PackedStringArray()
+
+
+static func _amount_after(text: String, prefix: String) -> String:
+	var start := text.find(prefix)
+	return "" if start < 0 else _leading_digits(text.substr(start + prefix.length()))
+
+
+static func _leading_digits(text: String) -> String:
+	var count := 0
+	while count < text.length() and text.unicode_at(count) >= 48 and text.unicode_at(count) <= 57:
+		count += 1
+	return text.left(count)
 
 func _update_hand(game: Dictionary, total: int) -> void:
 	if not hand_open or str(game.get("game_id", "")) != "blackjack":
