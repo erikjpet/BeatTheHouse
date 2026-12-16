@@ -217,6 +217,7 @@ var _state_fade := 1.0
 var _state_balance: Dictionary = {}
 var _state_song_trim := 1.0
 var _state_weight := 0.0
+var _state_dry_share: Dictionary = {}
 var _state_layer_live: Dictionary = {}
 var _music_state_role_live: Dictionary = {}
 var _layer_state := "calm"
@@ -343,11 +344,14 @@ func _process(delta: float) -> void:
 	_poll_native_stem_decode()
 	_poll_breakpoint_transition()
 	_advance_adaptive_tempo(delta)
-	_advance_music_fx(delta)
+	if _state_layer_streams.is_empty():
+		_advance_music_fx(delta)
 	_advance_authored_arrangement()
 	_advance_music_choreography(delta)
 	_advance_music_mix(delta)
 	_advance_feature_mix(delta)
+	if not _state_layer_streams.is_empty():
+		_advance_music_fx(delta)
 	_advance_music_outcome_director()
 	_poll_feature_stingers()
 
@@ -1933,6 +1937,7 @@ func _reset_state_layers() -> void:
 	_state_balance = {}
 	_state_song_trim = 1.0
 	_state_weight = 0.0
+	_state_dry_share.clear()
 	_music_state_role_live.clear()
 	_layer_state = "calm"
 	_layer_last_bar = -1
@@ -2070,20 +2075,24 @@ func _advance_music_mix(delta: float) -> void:
 		var time_constant := MUSIC_MIX_ATTACK_SECONDS if target_value > live_value else MUSIC_MIX_RELEASE_SECONDS
 		var amount := 1.0 if safe_delta <= 0.0 else clampf(safe_delta / maxf(0.001, time_constant), 0.0, 1.0)
 		_music_mix_live[key] = lerpf(live_value, target_value, amount)
-	_apply_music_mix_vector(_music_mix_live, false)
+	if _state_layer_streams.is_empty() or WebAudioBridgeScript.available():
+		_apply_music_mix_vector(_music_mix_live, false)
 
 
 func _apply_music_mix_vector(vector: Dictionary, _force: bool) -> void:
-	var role_volumes := _music_role_volume_db_map(vector)
+	_apply_role_volumes(_music_role_volume_db_map(vector), vector)
+
+
+func _apply_role_volumes(role_volumes: Dictionary, vector: Dictionary) -> void:
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
 		var role := str(role_value)
 		var player: AudioStreamPlayer = _stem_players.get(role, null)
 		if player == null:
 			continue
-		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
+		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB)) + _gain_to_db(float(_state_dry_share.get(role, 1.0)))
 	for role in _state_layer_players:
 		var layer: AudioStreamPlayer = _state_layer_players[role]
-		layer.volume_linear = _state_layer_gain(role)
+		layer.volume_linear = _state_layer_gain(role) * float(_state_dry_share.get(role, 1.0))
 	if WebAudioBridgeScript.available():
 		if _state_layer_streams.is_empty():
 			WebAudioBridgeScript.set_music_mix("music", role_volumes)
@@ -2227,7 +2236,8 @@ func _advance_feature_mix(delta: float) -> void:
 		var amount := 1.0 if safe_delta <= 0.0 else clampf(safe_delta / maxf(0.001, time_constant), 0.0, 1.0)
 		_feature_mix_live[key] = lerpf(live_value, target_value, amount)
 	_apply_feature_mix_vector(_feature_mix_live, false)
-	_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), false)
+	if _state_layer_streams.is_empty() or WebAudioBridgeScript.available():
+		_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), false)
 	if float(_feature_mix_target.get("feature", 0.0)) <= 0.001 and float(_feature_mix_live.get("feature", 0.0)) <= 0.002:
 		_stop_feature_stem_players()
 
@@ -2300,25 +2310,15 @@ func _state_effects() -> Dictionary:
 	var echo_weight := 0.0
 	for role in _state_layer_live:
 		var weight := float(_state_layer_live[role])
-		if weight <= 0.0001:
-			continue
 		var fx := MusicStateLayersScript.fx(str(role).trim_prefix("state_"))
 		for key in fx:
 			var value := float(fx[key])
-			match key:
-				"low_pass_hz":
-					var cutoff := lerpf(18000.0, value, weight)
-					result[key] = minf(float(result.get(key, 18000.0)), cutoff)
-				"high_pass_hz":
-					result[key] = lerpf(20.0, value, weight)
-				"echo_beats":
-					echo_weight += weight
-					result[key] = float(result.get(key, 0.0)) + value * weight
-				_:
-					result[key] = maxf(float(result.get(key, 0.0)), value * weight)
-	if echo_weight > 0:
+			if key == "echo_beats":
+				echo_weight += weight
+			var dry := 18000.0 if key == "low_pass_hz" else 20.0 if key == "high_pass_hz" else 0.0
+			result[key] = float(result.get(key, dry)) + (value - dry) * weight
+	if echo_weight > 0.0:
 		result.echo_beats /= echo_weight
-		result["echo_send"] = minf(1.0, echo_weight)
 	return result
 
 
@@ -2362,17 +2362,38 @@ func _apply_lead_delay(weight: float) -> void:
 	_lead_delay.tap1_level_db = _gain_to_db(weight)
 
 
-func _add_state_sends(matrix: Dictionary, fx: Dictionary) -> void:
-	if fx.is_empty():
+# Parallel distortion and compression both contain the source signal. Split
+# each part between the dry path and those returns, after its room fader.
+func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionary) -> void:
+	_state_dry_share.clear()
+	if _state_weight <= 0.0:
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
-		if fx.has("drive"):
-			matrix.distortion[role] = maxf(float(matrix.distortion.get(role, 0.0)), float(fx.drive))
-		if fx.has("echo_send"):
-			matrix.delay[role] = maxf(float(matrix.delay.get(role, 0.0)), float(fx.echo_send))
-	if fx.has("pump"):
-		for role in ["pad", "bass", "lead", "state_showdown"]:
-			matrix.compressor[role] = maxf(float(matrix.compressor.get(role, 0.0)), float(fx.pump))
+		var layer := str(role).begins_with("state_")
+		var source_db := float(volumes.get(role, MUSIC_MIN_VOLUME_DB))
+		var source := _state_layer_gain(role) if layer else (db_to_linear(source_db) if source_db > MUSIC_MIN_VOLUME_DB else 0.0)
+		var pump := float(fx.get("pump", 0.0)) if role in ["pad", "bass", "bass_dark", "lead", "state_showdown"] else 0.0
+		var grit := maxf(float(matrix.distortion.get(role, 0.0)), float(fx.get("drive", 0.0)))
+		var compression := maxf(float(matrix.compressor.get(role, 0.0)), pump)
+		var share := 1.0 / (1.0 + grit + compression)
+		var blend := 1.0 if layer else _state_weight
+		_state_dry_share[role] = lerpf(1.0, share, blend)
+		for key in MUSIC_SEND_EFFECT_ORDER:
+			var original := float(matrix[key].get(role, 0.0))
+			var send := original
+			match key:
+				"distortion":
+					send = grit * share
+				"compressor":
+					send = compression * share
+				"delay":
+					# The existing wet-only delay's first tap is already attenuated.
+					send = maxf(send, float(fx.get("echo_wet", 0.0)) / db_to_linear(-7.0))
+			var amount := lerpf(original, source * send, blend)
+			if amount > 0.0001:
+				matrix[key][role] = amount
+			else:
+				matrix[key].erase(role)
 
 
 func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
@@ -2457,7 +2478,10 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	_music_send_matrix = _merge_authored_send_preferences(_music_send_matrix, _current_stem_set)
 	_apply_music_outcome_reverb_to_send_matrix(_music_send_matrix, _adaptive_tempo_transport_beats)
 	_apply_music_send_matrix(_scaled_music_send_matrix(_music_send_matrix, 0.72), _current_feature_stem_set, _feature_send_players, true)
-	_add_state_sends(_music_send_matrix, state_fx)
+	if not _state_layer_streams.is_empty() and not WebAudioBridgeScript.available():
+		var volumes := _music_role_volume_db_map(_music_mix_live)
+		_balance_state_sends(_music_send_matrix, state_fx, volumes)
+		_apply_role_volumes(volumes, _music_mix_live)
 	_apply_music_send_matrix(_music_send_matrix, _current_stem_set, _music_send_players, false)
 	var wobble_cents := clampf(float(vector.get("pitch_wobble_cents", 0.0)), 0.0, 18.0)
 	_music_fx_pitch_wobble_scale = 1.0
@@ -2498,11 +2522,20 @@ func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> 
 	_set_effect_property(delay, "tap2_active", not state_fx.has("echo_beats"))
 	_set_effect_property(delay, "feedback_delay_ms", echo_ms if state_fx.has("echo_beats") else minf(1500.0, quarter_note_ms * 1.50))
 	_set_effect_property(delay, "feedback_level_db", linear_to_db(float(state_fx.echo_feedback)) if state_fx.has("echo_feedback") else -15.0)
-	var distortion_drive := clampf(float(vector.get("distortion_drive", 0.0)), 0.0, 1.0)
+	var distortion_drive := clampf(float(vector.get("distortion_drive", 0.0)), 0.0, 0.99)
 	var distortion := _music_send_effect("distortion")
 	_set_effect_property(distortion, "drive", distortion_drive)
-	_set_effect_property(distortion, "pre_gain", lerpf(-2.0, 3.0, distortion_drive))
-	_set_effect_property(distortion, "post_gain", -4.0 * distortion_drive)
+	if _state_weight > 0.0:
+		# Compensate the waveshaper's slope at the origin as drive increases.
+		var pre_db := distortion_drive * 18.0
+		var slope := (1.0 + distortion_drive) / (1.0 - distortion_drive)
+		_set_effect_property(distortion, "mode", AudioEffectDistortion.MODE_WAVESHAPE)
+		_set_effect_property(distortion, "pre_gain", pre_db)
+		_set_effect_property(distortion, "post_gain", -pre_db - linear_to_db(slope))
+	else:
+		_set_effect_property(distortion, "mode", AudioEffectDistortion.MODE_CLIP)
+		_set_effect_property(distortion, "pre_gain", lerpf(-2.0, 3.0, distortion_drive))
+		_set_effect_property(distortion, "post_gain", -4.0 * distortion_drive)
 	var reverb := _music_send_effect("reverb")
 	_set_effect_property(reverb, "room_size", clampf(float(vector.get("reverb_size", 0.22)), 0.0, 1.0))
 	_set_effect_property(reverb, "damping", clampf(float(vector.get("reverb_damping", 0.72)), 0.0, 1.0))
@@ -2518,6 +2551,8 @@ func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> 
 	_set_effect_property(compressor, "mix", 1.0)
 	var pumping := state_fx.has("pump")
 	_set_effect_property(compressor, "sidechain", _music_stem_bus_name("drums_low") if pumping else "")
+	if _state_weight > 0.0:
+		_set_effect_property(compressor, "gain", lerpf(0.0, 2.2, compressor_pump) * (1.0 - _state_weight))
 	if pumping:
 		_set_effect_property(compressor, "threshold", -24.0)
 		_set_effect_property(compressor, "ratio", 6.0)
@@ -2641,9 +2676,6 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 			var stream: AudioStream = stems.get(role, null)
 			if role.begins_with("state_"):
 				stream = _state_layer_streams.get(role)
-				gain *= _state_layer_gain(role)
-			elif not feature:
-				gain *= float(_music_state_role_live.get(role, 1.0))
 			var player: AudioStreamPlayer = players.get(key, null)
 			if gain <= 0.0001 or stream == null:
 				if player != null:

@@ -29,6 +29,7 @@ func _run() -> void:
 	_check_music_state_notes(failures)
 	_check_calm_music_mix(failures)
 	_check_music_arrangement_handoff(failures)
+	_check_music_send_routing(failures)
 	_check_music_mix_loop_return(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
@@ -274,6 +275,23 @@ func _check_music_arrangement_handoff(failures: Array[String]) -> void:
 	player._blend_state_arrangement()
 	if not player._state_layer_live.is_empty() or not player._music_state_role_live.is_empty() or not player._state_effects().is_empty():
 		failures.append("Returning to calm must release every state layer, pull-back and effect.")
+	player.free()
+
+
+func _check_music_send_routing(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	player._layer_state = "heatmax"
+	player._blend_state_arrangement()
+	var matrix := player._music_send_matrix_from_vector({"heat": 100, "compressor_pump": 0.5})
+	var volumes := player._music_role_volume_db_map(player._neutral_music_mix_vector())
+	player.audio_calm = true
+	player._balance_state_sends(matrix, player._state_effects(), volumes)
+	for effect in matrix:
+		for muted in ["bass_dark", "tension", "state_siren", "state_win"]:
+			if matrix[effect].has(muted):
+				failures.append("A silent part returned through the %s send." % effect)
+	if not matrix.distortion.has("state_heatmax") or not matrix.distortion.has("pad"):
+		failures.append("Active parts lost their state effect routing.")
 	player.free()
 
 
