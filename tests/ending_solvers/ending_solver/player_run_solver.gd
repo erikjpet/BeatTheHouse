@@ -178,6 +178,11 @@ func _decide(view: Dictionary) -> String:
 	var coach_command := _coach_command(view)
 	if not coach_command.is_empty():
 		return coach_command
+	var talk: Dictionary = view.get("talk", {})
+	if bool(talk.get("visible", false)) and bool(talk.get("render_valid", false)) and bool(talk.get("body_complete", false)):
+		var choices: Array = view.get("clickable", {}).get("talk_choices", [])
+		if choices.size() == 1 and choices[0].get("id") == "acknowledge" and bool(choices[0].get("enabled", false)):
+			return "click_choice acknowledge"
 	var restore_room := _result_recovery_command(view)
 	if not restore_room.is_empty():
 		return restore_room
