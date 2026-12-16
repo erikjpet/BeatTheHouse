@@ -544,6 +544,11 @@ const WEB_AUDIO_SCRIPT := """
 				if (!buffer) {
 					continue;
 				}
+				if (role === "fill") {
+					group.fillBuffer = buffer;
+					group.keys.push(stem.key);
+					continue;
+				}
 				var source = ctx.createBufferSource();
 				var gain = ctx.createGain();
 				source.buffer = buffer;
@@ -588,6 +593,23 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			this.musicGroups[groupId] = group;
 			return true;
+		},
+		playMusicFill: function (level) {
+			var group = this.musicGroups.music;
+			if (!group || !group.fillBuffer || !group.input || group.fill || !this.unlocked) return;
+			var source = this.ctx.createBufferSource();
+			var gain = this.ctx.createGain();
+			source.buffer = group.fillBuffer;
+			gain.gain.value = clamp(level, 0, 1);
+			source.connect(gain);
+			gain.connect(group.input);
+			group.fill = { source: source, gain: gain };
+			source.onended = function () {
+				gain.disconnect();
+				source.disconnect();
+				group.fill = null;
+			};
+			source.start();
 		},
 		musicSourcePower: function () {
 			var group = this.musicGroups.music;
@@ -660,6 +682,7 @@ const WEB_AUDIO_SCRIPT := """
 						stopEntry({ source: group.sources[role], gain: group.gains[role] });
 					}
 				}
+				if (group.fill) stopEntry(group.fill);
 				if (group.filter) {
 					group.input.disconnect();
 					group.clean.disconnect();
@@ -805,11 +828,11 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		var stream := stream_value as AudioStream
 		if stream is AudioStreamWAV and not wav_has_signal(stream as AudioStreamWAV):
 			continue
-		var payload := _stream_payload(stream, "%s:%s:%s" % [safe_group_id, safe_stem_key, role], float(role_volume_db.get(role, -80.0)), 1.0, "", true)
+		var payload := _stream_payload(stream, "%s:%s:%s" % [safe_group_id, safe_stem_key, role], float(role_volume_db.get(role, -80.0)), 1.0, "", role != "fill")
 		if payload.is_empty():
 			continue
 		payload["role"] = role
-		if layers.has(role):
+		if layers.has(role) and role != "fill":
 			payload["bed_frames"] = int(stem_set.loop_frames)
 		stem_payloads.append(payload)
 	if stem_payloads.is_empty():
@@ -832,6 +855,11 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	_last_music_mix_keys.erase(safe_group_id)
 	_last_music_mix_msec.erase(safe_group_id)
 	return true
+
+
+static func play_music_fill(level: float) -> void:
+	if _bridge_ready():
+		_bridge_interface.playMusicFill(level)
 
 
 static func music_source_power() -> Dictionary:

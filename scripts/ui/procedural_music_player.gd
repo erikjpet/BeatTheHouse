@@ -2006,6 +2006,12 @@ func _poll_layer_fill(beat: float) -> void:
 	if _layer_fill_beat < 0.0 or beat < _layer_fill_beat:
 		return
 	_layer_fill_beat = -1.0
+	# A scheduled phrase fill owns this transition, including a quiet drum exit.
+	if bool(_music_choreography_transition.get("started", false)):
+		return
+	if WebAudioBridgeScript.available():
+		WebAudioBridgeScript.play_music_fill(_state_voice_gain() * _state_song_trim)
+		return
 	_ensure_feature_stinger_players()
 	for player: AudioStreamPlayer in _feature_stinger_players:
 		if not player.playing:
@@ -2113,7 +2119,8 @@ func _apply_web_state_mix(volumes: Dictionary, vector: Dictionary) -> void:
 	volumes.pad = float(volumes.pad) + _gain_to_db(ratio) - _gain_to_db(pad)
 	var layer_db := {}
 	for role in _state_layer_streams:
-		layer_db[role] = _gain_to_db(_state_layer_gain(role))
+		if role != "fill":
+			layer_db[role] = _gain_to_db(_state_layer_gain(role))
 	var cutoff := minf(float(_state_effects().get("low_pass_hz", 20000.0)), lerpf(2200.0, 20000.0, ratio))
 	WebAudioBridgeScript.set_music_mix("music", volumes, layer_db, cutoff)
 
@@ -3645,12 +3652,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	var overhead := int((beat * 5 + 0.6 + short_beds) * SAMPLE_RATE * 2)
 	var rate := 22050 if web or total_bytes + overhead > _pcm_cache_budget_bytes else SAMPLE_RATE
 	var frames := int(float(song.duration) * rate)
-	var noise := PackedFloat32Array()
-	noise.resize(rate * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	for i in range(noise.size()):
-		noise[i] = rng.randf_range(-1.0, 1.0)
+	var noise := _state_noise(rate)
 	var streams := {}
 	var voice_cache := {}
 	var siren := PackedFloat32Array()
@@ -3672,17 +3674,29 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		if streams[role] == null:
 			return {}
 	streams[STATE_SIREN] = _state_stream(siren, rate, token)
-	if not web:
-		var fill := PackedFloat32Array()
-		fill.resize(int((beat * 0.75 + 0.6) * rate))
-		for event in MusicStateLayersScript.fill_events():
-			_render_state_event(fill, event, -3, beat, rate, noise, voice_cache)
-		var stream := _state_stream(fill, rate, token)
-		if stream == null:
-			return {}
-		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-		streams["fill"] = stream
+	streams["fill"] = _state_fill_stream(beat, rate, token, noise)
 	return streams
+
+
+func _state_noise(rate: int) -> PackedFloat32Array:
+	var noise := PackedFloat32Array()
+	noise.resize(rate * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in range(noise.size()):
+		noise[i] = rng.randf_range(-1.0, 1.0)
+	return noise
+
+
+func _state_fill_stream(beat: float, rate: int, token: int, noise: PackedFloat32Array) -> AudioStreamWAV:
+	var fill := PackedFloat32Array()
+	fill.resize(int((beat * 0.75 + 0.6) * rate))
+	for event in MusicStateLayersScript.fill_events():
+		_render_state_event(fill, event, -3, beat, rate, noise, {})
+	var stream := _state_stream(fill, rate, token)
+	if stream != null:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return stream
 
 
 func _state_stream(samples: PackedFloat32Array, rate: int, token: int) -> AudioStreamWAV:
@@ -4182,6 +4196,9 @@ func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
 		if stream == null:
 			return {}
 		layers[role] = stream
+	var fill := _load_web_adpcm_stream("%s/%s.state_fill.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, id], 0, false) as AudioStreamWAV
+	if fill != null:
+		layers["fill"] = fill
 	return layers
 
 
