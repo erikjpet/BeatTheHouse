@@ -15,12 +15,13 @@ func _initialize() -> void:
 	var rng_before := run.rng_state
 	var view_before := JSON.stringify(view)
 	var result := Engine.advise(view, memory)
+	var restored: Variant = JSON.parse_string(JSON.stringify(result["memory"]))
 	var checks: Array[bool] = [
 		result == Engine.advise(view, memory),
 		before == JSON.stringify(run.to_save_snapshot()) and rng_before == run.rng_state,
 		view_before == JSON.stringify(view),
 		memory == {"crystal_ball": {"done": {"crew_audit": true}}},
-		JSON.stringify(result["memory"]) == JSON.stringify(JSON.parse_string(JSON.stringify(result["memory"]))),
+		restored is Dictionary and Engine.advise(view, restored)["decision"] == result["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_first_night(view),

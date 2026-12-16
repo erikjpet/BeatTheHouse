@@ -45,8 +45,12 @@ static func _decide(view: Dictionary) -> Dictionary:
 			return Decision.make(command, "buy_item" if id.begins_with("tutorial_inspect") or id.begins_with("tutorial_buy") else "take_loan",
 				"", {"item": item, "place": "Corner Store"}, milestone)
 		"fn.gas":
-			return _travel(view, command, UNDERGROUND, "the Underground Casino", milestone)
+			if id == "tutorial_gas_redeem":
+				return Decision.make(command, "talk_to", "character:nell", {"person": "Nell", "place": "the Gas Station"}, milestone)
+			return Decision.make(command, "play_game", "pull_tabs", {"game": "Pull Tabs", "place": "the Gas Station"}, milestone)
 		"fn.clean_hand":
+			if id == "tutorial_parking_tip":
+				return Decision.make(command, "go_to", "event:parking_lot_tip", {"label": "parking lot", "place": "Corner Store"}, milestone)
 			if location in [CORNER, "gas_station_casino"]:
 				return _travel(view, command, UNDERGROUND, "the Underground Casino", milestone)
 			return Decision.make(command, "play_game", "blackjack", {"game": "Blackjack"}, milestone)
@@ -55,6 +59,8 @@ static func _decide(view: Dictionary) -> Dictionary:
 		"fn.invite":
 			return Decision.make(command, "take_invite", "tutorial_grand_casino_invitation", {"place": "the Underground Casino"}, milestone)
 		"fn.grand":
+			if location == GRAND and id == "tutorial_host_entry":
+				return Decision.make(command, "go_to", "casino_fixture:host_desk", {"label": "host desk", "place": "the Grand"}, milestone)
 			return _travel(view, command, GRAND, "the Grand", milestone)
 		"fn.chips":
 			return Decision.make(command, "buy_chips", "casino_fixture:cage_counter", {"place": "the Grand", "person": "Linda"}, milestone)

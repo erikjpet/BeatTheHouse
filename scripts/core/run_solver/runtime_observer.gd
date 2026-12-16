@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Public := preload("res://scripts/core/run_solver/public_observation.gd")
-const Travel := preload("res://scripts/ui/foundation_travel_view_model.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
@@ -90,7 +89,7 @@ static func _canvas(canvas: Variant) -> Dictionary:
 
 
 static func _map(host: Variant) -> Dictionary:
-	var topology_key := Travel.travel_base_cache_key(host)
+	var topology_key: String = host._travel_base_cache_key()
 	if host._world_map_topology_key != topology_key:
 		return {}
 	var cache: Dictionary = host.world_map_snapshot_cache

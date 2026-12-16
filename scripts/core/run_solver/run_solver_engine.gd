@@ -15,8 +15,9 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
 	var stops := {}
-	for candidate: String in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
-		stops[candidate] = _destination(view, runs.get(candidate, {}), candidate)
+	if not view.get("travel", {}).get("nodes", []).is_empty():
+		for candidate: String in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
+			stops[candidate] = _destination(view, runs.get(candidate, {}), candidate)
 	var picked := Picker.evaluate(view, next, stops)
 	var goal := str(picked["goal"])
 	next["goal"] = goal
@@ -28,7 +29,7 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 		runs[goal] = result["memory"]
 		decision = result["decision"]
 		if goal != Picker.FIRST_NIGHT:
-			decision = _objective(view, decision, goal, stops[goal], next)
+			decision = _objective(view, decision, goal, stops.get(goal, {}), next)
 		_latch_crew(next, runs.get(Picker.CREW, {}), view.get("run", {}))
 	return {"decision": decision, "memory": next, "goal": goal, "scores": picked["scores"]}
 
