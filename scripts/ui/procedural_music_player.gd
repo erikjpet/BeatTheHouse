@@ -3246,6 +3246,29 @@ func _procedural_stem_pcm_contract_from_context(profile: Dictionary, context: Di
 	return contract
 
 
+# Sample the same note helpers as the song once per eighth, including its answer and bridge.
+func _state_layer_context(context: Dictionary) -> Dictionary:
+	var result := context.duplicate()
+	var bass := []
+	var lead := []
+	var root := int(context.root_midi)
+	var phrase_steps := int(context.phrase_steps)
+	for step in range(int(context.total_steps)):
+		var phrase := int(step / phrase_steps)
+		var local_step := step % phrase_steps
+		var bar := int(local_step / STEPS_PER_BAR) % context.chord_roots.size()
+		var low := _bass_offset_for_step(context.scale, context.progression_degrees, context.chord_roots,
+				bar, local_step % STEPS_PER_BAR, phrase, context.phrase_count, context.variation_seed)
+		var high := _lead_offset_for_step(context.scale, context.progression_degrees, context.motif,
+				bar, local_step, phrase, context.phrase_count, context.variation_seed,
+				context.answer_transform, context.bridge_phrase_index)
+		bass.append(root + low if low > -900 else null)
+		lead.append(root + high if high > -900 else null)
+	result["bass"] = bass
+	result["lead"] = lead
+	return result
+
+
 func _ambient_stem_pcm_data(context: Dictionary, token: int = -1) -> Dictionary:
 	var frames := int(context.get("frames", 0))
 	var pad_data := _empty_pcm(frames)
