@@ -135,7 +135,7 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 	if id in ["tutorial_buy_cage_chips", "tutorial_claim_bronze"]:
 		return _room(view, "casino_fixture:cage_counter", ["Buy Chips"] if id == "tutorial_buy_cage_chips" else ["Review Standing"])
 	if id == "tutorial_earn_bronze":
-		return Decision.command_of(Blackjack.decide(view, "balanced"))
+		return _play_bronze_hand(view)
 	match anchor.get("kind"):
 		"surface_action":
 			var role := target.get_slice(":", 0)
@@ -162,10 +162,10 @@ static func _continue_lesson_dialogue(view: Dictionary) -> String:
 static func _choice(view: Dictionary, milestone: String) -> String:
 	var popup: Dictionary = view.get("event_popup", {})
 	var choices: Array = popup.get("choices", []) if bool(popup.get("visible", false)) else view.get("clickable", {}).get("talk_choices", [])
-	var preferred := ["accept_invite", "accept", "borrow", "cage_buy_25", "cage_buy_50", "open_chips", "claim_bronze",
+	var preferred := ["accept_invite", "accept", "borrow", "cage_buy_50", "cage_buy_25", "open_chips", "claim_bronze",
 		"cage_review", "redeem", "take_cash", "play_cool", "walk_now", "continue", "acknowledge", "close"]
 	if milestone == "fn.claim":
-		preferred = ["claim_bronze", "cage_review", "review", "leave_counter"] + preferred
+		preferred = ["cage_claim_card", "claim_bronze", "cage_finish_tutorial_card", "thank_linda", "cage_review", "review"] + preferred
 	for id: String in preferred:
 		for choice: Dictionary in choices:
 			if choice.get("id") == id and bool(choice.get("enabled", false)):
@@ -174,6 +174,21 @@ static func _choice(view: Dictionary, milestone: String) -> String:
 		if bool(choice.get("enabled", false)):
 			return "click_choice " + str(choice.get("id", ""))
 	return ""
+
+
+static func _play_bronze_hand(view: Dictionary) -> String:
+	var game: Dictionary = view.get("game", {})
+	if game.get("phase") == "betting":
+		var deal := Opening.surface_action(view, ["blackjack_deal"])
+		if not deal.is_empty():
+			return deal
+		return Opening.surface_action(view, ["blackjack_repeat_bet", "blackjack_rebet", "blackjack_wager_place_gesture"])
+	var clean := view.duplicate(false)
+	var conservative := game.duplicate(false)
+	conservative["can_double"] = false
+	conservative["can_split"] = false
+	clean["game"] = conservative
+	return Decision.command_of(Blackjack.decide(clean, "balanced"))
 
 
 static func _room(view: Dictionary, target: String, labels: Array) -> String:
