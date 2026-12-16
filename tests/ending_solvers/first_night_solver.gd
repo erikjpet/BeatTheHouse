@@ -50,7 +50,9 @@ func _witness(view: Dictionary) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
 	if game.has("blackjack_total"):
 		witness["blackjack_total"] = game["blackjack_total"]
-	var done: Dictionary = view.get("run", {}).get("flags", {}).get("tutorial_lessons_completed", {})
+	var run: Dictionary = view.get("run", {})
+	var done: Dictionary = run.get("flags", {}).get("tutorial_lessons_completed", {})
+	witness["bronze_ready"] = bool(run.get("players_card_ready_to_claim", false))
 	witness["tutorial_count_steps"] = [
 		bool(done.get("tutorial_blackjack_count_start", false)),
 		bool(done.get("tutorial_blackjack_count_all", false)),

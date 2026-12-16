@@ -33,6 +33,8 @@ static func _decide(view: Dictionary, memory: Dictionary) -> Dictionary:
 		return Decision.housekeeping(dialogue)
 	var coach: Dictionary = view.get("coach", {})
 	var id := str(coach.get("lesson_id", "")) if bool(coach.get("visible", false)) else ""
+	if id.begins_with("tutorial_recovery:"):
+		id = ""
 	if id == "tutorial_apartment_xray":
 		var pickup := _room(view, "item:crystal_ball", ["Take", "Pick Up"])
 		if pickup.is_empty():
@@ -97,6 +99,13 @@ static func _decide(view: Dictionary, memory: Dictionary) -> Dictionary:
 				command = _play_bronze_hand(view, memory)
 			return Decision.make(command, "earn_tier", "bronze", {"label": "Bronze", "place": "the Grand"}, milestone)
 		"fn.claim":
+			if command.is_empty() and id.is_empty() and bool(run.get("players_card_ready_to_claim", false)):
+				if not game.is_empty():
+					command = Opening.surface_action(view, ["surface_back"])
+				elif location == GRAND:
+					command = _room(view, "travel:grand_casino_cage", ["Enter Room"])
+				elif location == "grand_casino_cage":
+					command = _room(view, "casino_fixture:cage_counter", ["Inspect", "Review Standing"])
 			return Decision.make(command, "claim_card", "bronze", {"label": "Bronze", "place": "the Grand", "person": "Linda"}, milestone)
 	return Decision.make("", "steady")
 
