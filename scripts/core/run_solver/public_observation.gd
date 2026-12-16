@@ -116,7 +116,7 @@ static func _world_map(source: Dictionary) -> Dictionary:
 			continue
 		var public_node := _scalars(node, [
 			"id", "archetype_id", "display_name", "label", "spoken_name", "kind", "tier", "state", "current",
-			"selected", "travel_target", "travel_enabled", "enabled", "open", "locked",
+			"selected", "travel_target", "travel_enabled", "enabled", "open", "locked", "listed", "listed_label",
 			"disabled_reason", "travel_disabled_reason", "open_now", "open_status_text",
 			"closing_soon", "cost", "distance", "distance_blocks", "risk", "risk_decay",
 			"travel_method", "travel_method_kind", "delivery_target", "delivery_target_status",

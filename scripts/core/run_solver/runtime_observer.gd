@@ -18,7 +18,9 @@ static func build(host: Variant) -> Dictionary:
 	var overlay: Dictionary = host.current_overlay_state_snapshot()
 	var screen_id := str(overlay.get("screen", ""))
 	var map_visible := bool(overlay.get("world_map_visible", false))
+	var navigation := _canvas(host.world_map_nodes_layer) if map_visible else {}
 	var map := _map(host)
+	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
 		"travel_transition_active": bool(overlay.get("travel_transition_active", false)),
@@ -26,7 +28,7 @@ static func build(host: Variant) -> Dictionary:
 		"run_report_visible": screen_id in ["VICTORY", "FAILURE"],
 		"world_map_detail_popup_visible": map_visible and host.world_map_detail_popup != null and host.world_map_detail_popup.visible,
 		"world_map_confirm_enabled": map_visible and host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled,
-		"world_map": map,
+		"world_map": visible_map,
 	}
 	var room := _canvas(host.environment_canvas) if not map_visible else {}
 	var surface := _canvas(host.game_surface_canvas) if screen_id == "GAME" else {}
@@ -62,19 +64,22 @@ static func build(host: Variant) -> Dictionary:
 	})
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
 	var options := _talk_choices(host.talk_dock, talk)
+	var room_canvas: Variant = host.environment_canvas
 	view["game"] = _game(view["game"], actions, host.game_surface_canvas) if show_game else {}
 	view["clickable"] = {
-		"room_pan": {},
+		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._bar_panorama_active() \
+			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
 		"buttons": _buttons(host, view, room),
 		"scroll_surfaces": [],
 		"talk_choices": options,
-		"canvas_objects": _room_objects(view["room_canvas"]),
+		"canvas_objects": _room_objects(view["room_canvas"], room_canvas),
 		"room_actions": _room_actions(room),
 		"game_surface_actions": actions,
 	}
 	var coach: Dictionary = host.current_coach_snapshot()
 	view["coach"] = Public._scalars(coach, ["visible", "lesson_id", "anchor_id", "dismiss_label", "dismissible"])
-	var navigation := _canvas(host.world_map_nodes_layer) if map_visible else {}
+	if bool(visible_map.get("destination_menu_visible", false)):
+		view["screen"]["world_map"]["destination_menu_visible"] = true
 	view["map_navigation"] = {
 		"selected_focus_zoom_animating": bool(navigation.get("selected_focus_zoom_animating", false)),
 		"navigation": Public._scalars(navigation.get("navigation", {}), ["at_minimum_zoom"]),
@@ -90,11 +95,9 @@ static func _canvas(canvas: Variant) -> Dictionary:
 
 static func _map(host: Variant) -> Dictionary:
 	var topology_key: String = host._travel_base_cache_key()
-	if host._world_map_topology_key != topology_key:
-		return {}
 	var cache: Dictionary = host.world_map_snapshot_cache
 	if cache.is_empty() or not str(host.world_map_snapshot_cache_key).begins_with(topology_key + "|"):
-		return {}
+		cache = host.WorldMapScript.snapshot(host.run_state.world_map)
 	var choices := {}
 	if str(host.travel_choice_cache_key).begins_with(topology_key + "|"):
 		for choice: Dictionary in host.travel_choice_cache:
@@ -104,11 +107,43 @@ static func _map(host: Variant) -> Dictionary:
 		var node := source.duplicate(false)
 		var id := str(node.get("id", ""))
 		var choice: Dictionary = choices.get(id, {})
+		node.erase("cost")
 		if choice.has("cost"):
 			node["cost"] = int(choice["cost"])
 		node["selected"] = id == host.selected_world_map_node_id
 		nodes.append(node)
 	return {"current_node_id": cache.get("current_node_id", ""), "selected_node_id": host.selected_world_map_node_id, "nodes": nodes}
+
+
+static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary) -> Dictionary:
+	var visible_ids := {}
+	for marker: Dictionary in navigation.get("icon_markers", []):
+		visible_ids[str(marker.get("id", ""))] = true
+	var menu: Variant = host.city_destinations_menu.get_popup() if host.city_destinations_menu != null else null
+	var listed := {}
+	if menu != null and menu.visible:
+		for index in int(menu.item_count):
+			if not menu.is_item_disabled(index):
+				listed[str(menu.get_item_metadata(index))] = str(menu.get_item_text(index))
+	var selected := str(map.get("selected_node_id", ""))
+	var preview: bool = host.world_map_detail_popup != null and host.world_map_detail_popup.visible
+	var nodes := []
+	for source: Dictionary in map.get("nodes", []):
+		var id := str(source.get("id", ""))
+		var detailed := preview and id == selected
+		if not visible_ids.has(id) and not listed.has(id) and not detailed:
+			continue
+		var row := Public._scalars(source, ["id", "archetype_id", "display_name", "label", "kind", "state",
+			"current", "selected", "delivery_target"])
+		if listed.has(id):
+			row["listed"] = true
+			row["listed_label"] = listed[id]
+		if detailed:
+			row.merge(Public._scalars(source, ["cost", "travel_disabled_reason", "open_status_text"]))
+			row["travel_enabled"] = host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled
+		nodes.append(row)
+	return {"current_node_id": map.get("current_node_id", ""), "selected_node_id": selected,
+		"destination_menu_visible": menu != null and menu.visible, "nodes": nodes}
 
 
 static func _run(host: Variant) -> Dictionary:
@@ -198,16 +233,32 @@ static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
 		return []
 	if bool(talk.get("typewriter_active", false)):
 		return []
-	return Public._choices(dock._choices())
+	var rows := []
+	for source: Dictionary in dock._choices():
+		var label: String = dock._choice_display_label(source)
+		var enabled := bool(source.get("enabled", true))
+		if not enabled and not str(source.get("disabled_reason", "")).is_empty():
+			label += "\n" + str(source["disabled_reason"])
+		if dock.armed_choice_id == source.get("id") and dock._choice_requires_confirm(source):
+			label = "Confirm: " + label
+		rows.append({"id": str(source.get("id", "")), "label": label, "enabled": enabled})
+	return rows
 
 
-static func _room_objects(room: Dictionary) -> Array:
+static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
 	var result := []
 	for row: Dictionary in room.get("objects", []):
 		if not bool(row.get("visible", true)):
 			continue
+		var id := str(row.get("id", row.get("object_id", "")))
+		var room_rect: Rect2 = canvas.get_global_rect()
+		var object_rect: Rect2 = canvas.global_rect_for_object(id)
+		var caption: Rect2 = canvas.global_rect_for_object_caption(id)
+		if not (object_rect.has_area() and room_rect.grow(0.75).encloses(object_rect)) \
+				and not caption.intersection(room_rect).has_area():
+			continue
 		result.append({
-			"semantic_id": str(row.get("id", row.get("object_id", ""))),
+			"semantic_id": id,
 			"label": str(row.get("label", "")),
 			"object_type": str(row.get("object_type", row.get("type", ""))),
 			"enabled": bool(row.get("enabled", true)) and not bool(row.get("disabled", false)) and bool(row.get("interactive", true)),
@@ -295,10 +346,9 @@ static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array
 	var rows := []
 	var screen: Dictionary = view["screen"]
 	if bool(screen.get("world_map_overlay_visible", false)):
-		for button in [host.world_map_confirm_button, host.city_destinations_menu]:
+		for button in [host.world_map_confirm_button, host.city_destinations_menu, host.city_overview_button, host.world_map_close_button]:
 			if button != null and button.visible and not button.disabled:
 				rows.append(_button(str(button.get_path()), str(button.text)))
-		rows.append(_button("map_close", "Close"))
 	for choice: Dictionary in view.get("event_popup", {}).get("choices", []):
 		if bool(choice.get("enabled", false)):
 			rows.append(_button(str(choice.get("id", "")), str(choice.get("label", ""))))

@@ -14,6 +14,10 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	return {"decision": _decide(view), "memory": memory.duplicate(true)}
 
 
+static func has_ball_intro() -> bool:
+	return _lessons.has("tutorial_crystal_ball_intro")
+
+
 static func _decide(view: Dictionary) -> Dictionary:
 	var run: Dictionary = view.get("run", {})
 	var done: Dictionary = run.get("flags", {}).get("tutorial_lessons_completed", {})
@@ -25,7 +29,7 @@ static func _decide(view: Dictionary) -> Dictionary:
 			pickup = _room(view, "item:xray_glasses", ["Take", "Pick Up"])
 		return Decision.make(pickup, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.take_ball")
 	if not bool(done.get("tutorial_crystal_ball_intro", false)):
-		var open_ball := Opening.button(view, ["Crystal Ball", "Inventory"])
+		var open_ball := Opening.button(view, ["crystal_ball", "Crystal Ball", "Inventory"])
 		return Decision.make(open_ball, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.check_ball")
 
 	var environment: Dictionary = view.get("environment", {})
