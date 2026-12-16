@@ -1,11 +1,26 @@
 extends "res://scripts/ui/roadside_material_audio.gd"
 
-const Value := preload("res://scripts/ui/scratch_opening_value.gd")
+const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+const Market := Stock.Trade.Market
+
+
+class OpeningReturn:
+	extends RefCounted
+
+	var held := {}
+	var pending := {}
+	var paid := 0
+
+	func total() -> int:
+		var amount := 0
+		for value: int in held.values():
+			amount += value
+		return amount
 
 var run: RunState
 var home := false
 var groups := {}
-var current: Value
+var current: OpeningReturn
 var pulls := {}
 var quotes := {}
 var pack_ask := 0
@@ -22,10 +37,9 @@ func use_mat(active_run: RunState, at_home: bool) -> void:
 	silence()
 
 
-func _value_for(key: String, item: Dictionary) -> Value:
+func _value_for(key: String, item: Dictionary) -> OpeningReturn:
 	if groups.has(key): return groups[key]
-	var value := Value.new(run)
-	value.gold = home
+	var value := OpeningReturn.new()
 	value.paid = int(item.get("purchase_gold" if home else "purchase_cash",-1))
 	return value
 
@@ -40,12 +54,12 @@ func accept_opening(key: String, bag: Dictionary, contents: Dictionary, resolver
 	heard.clear()
 	landed = false
 	var ordinary := bag.merged({"product":"pack","guaranteed_foil":false},true)
-	pack_ask = current.ask(ordinary,resolver)
+	pack_ask = Stock.wrapper_ask(run,ordinary,resolver)
 	for ticket: Dictionary in contents.get("tickets",[]):
-		_track(ticket.copy_id,ticket,current.print_value(ticket))
+		_track(ticket.copy_id,ticket,Market.current_print_price(run,ticket))
 	for pack: Dictionary in contents.get("packs",[]):
 		var id := str(pack.instance_id) if home else str(pack.vendor_key)
-		_track(id,pack,current.sealed_value(pack,resolver))
+		_track(id,pack,Stock.Cargo.market_value(run,pack,resolver))
 	opened_wrapper()
 
 
@@ -117,16 +131,17 @@ func finish_sheet() -> void:
 
 func scratch_started(key: String) -> void:
 	if not groups.has(key): return
-	var value: Value = groups[key]
+	var value: OpeningReturn = groups[key]
 	if value.pending.has(key): return
-	value.start_scratch(key)
+	value.held.erase(key)
+	value.pending[key] = true
 	if value == current: cancel_return()
 
 
 func filed(key: String, ticket: Dictionary, prize: int) -> void:
 	current = _value_for(key,ticket)
 	current.pending.erase(key)
-	current.held[key] = Value.Stock.Paper.gold_for_prize(prize) if home else prize
+	current.held[key] = Stock.Paper.gold_for_prize(prize) if home else prize
 	groups.erase(key)
 	_sound_return(0.35)
 
@@ -138,5 +153,8 @@ func _sound_return(delay: float) -> void:
 
 func return_text() -> String:
 	if current == null or current.paid < 0 or not current.pending.is_empty(): return ""
-	if home: return "Prize %d gold · Paid %d gold" % [current.total(),current.paid]
-	return "Est. return $%d · Paid $%d · %s" % [current.total(),current.paid,current.balance_text()]
+	var total := current.total()
+	if home: return "Prize %d gold · Paid %d gold" % [total,current.paid]
+	var delta := total - current.paid
+	var balance := "Break-even" if delta == 0 else "$%d %s" % [absi(delta),"ahead" if delta > 0 else "behind"]
+	return "Est. return $%d · Paid $%d · %s" % [total,current.paid,balance]

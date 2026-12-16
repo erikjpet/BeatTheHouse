@@ -14,7 +14,7 @@ var vendor_character: Dictionary
 var sal_table := false
 var sal_note := ""
 var browsing := false
-const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
+const Layout := preload("res://scripts/core/scratch_ticket_trade.gd").Layout
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
 const TradePile := preload("res://scripts/core/scratch_trade_pile.gd")

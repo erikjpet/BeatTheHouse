@@ -5,7 +5,6 @@ const Background := preload("res://scripts/games/scratch_ticket_background_rende
 const Regions := Background.RegionModelScript
 const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
-const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
 const Carton := preload("res://scripts/ui/scratch_carton.gd")
 static var sealed_regions := {}
 
@@ -18,7 +17,7 @@ const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vec
 
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
 	var plates := STOCK.print_for(item)
-	return plates.inner_pack if style.seam=="pack" and Print.is_inner_pack(item) else style.face_for(plates)
+	return plates.inner_pack if style.seam=="pack" and STOCK.is_inner_pack(item) else style.face_for(plates)
 
 
 static func package_size(style: Styles.Profile) -> Vector2:
@@ -66,7 +65,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 		var tex := wrapper_texture(item,style)
 		if cast_shadow: contact_shadow(surface,fitted,tex,1.0)
 		surface.draw_texture_rect(tex,fitted,false,plates.ink)
-		Print.stamp(surface,style.seam,item,fitted)
+		STOCK.stamp(surface,style.seam,item,fitted)
 		Finish.wrapper(surface,item,style,fitted,still,1.0,tex)
 		return fitted
 	var unit := fitted.size.x / 100.0
@@ -141,7 +140,7 @@ static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, 
 		var packet := Rect2(frame.position+frame.size*region.position,frame.size*region.size)
 		contact_shadow(c,packet,plates.inner_pack,ink.a)
 		c.draw_texture_rect(plates.inner_pack,packet,false,ink)
-		Print.stamp(c,"pack",printed,packet,ink.a)
+		STOCK.stamp(c,"pack",printed,packet,ink.a)
 	var flex := 0.0 if still else sin(PI*open)
 	if flex>0.0001:
 		var pivot := sleeve.position+sleeve.size*Vector2(0.50,0.62)
@@ -155,5 +154,5 @@ static func draw_sleeve_front(c: CanvasItem, style: Styles.Profile, item: Dictio
 	var cover := style.face_for(STOCK.print_for(item))
 	contact_shadow(c,sleeve,cover,ink.a)
 	c.draw_texture_rect(cover,sleeve,false,ink)
-	Print.stamp(c,"bundle",item,sleeve,ink.a)
+	STOCK.stamp(c,"bundle",item,sleeve,ink.a)
 	Finish.wrapper(c,item,style,sleeve,still,ink.a,cover)

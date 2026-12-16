@@ -91,7 +91,7 @@ const MAX_FACT_SUBSCRIPTIONS := 32
 const MAX_AFTERMATHS := 8
 const MAX_OPERATIONS_PER_FAMILY := 32
 const MAX_COLLECTION_ENTRIES := 64
-const MAX_DATA_DEPTH := 12
+const MAX_DATA_DEPTH := DefaultOperationRegistryScript.MAX_VARIANT_DEPTH
 const MAX_TOTAL_VALUES := 4096
 const MAX_TEXT_LENGTH := 512
 const PHASE_KEYS := ["id", "label", "arrival_feedback", "exit_prompt", "terminal", "entry_conditions", "objective_ids", "advance_after_actions", "scene_ops", "interaction_ops", "actor_ops", "transition_ops", "branches"]
@@ -129,7 +129,7 @@ static func validate_definition(definition: Dictionary, operation_registry: Vari
 		_remember_successful_validation(memo_key, memo_input)
 		return errors
 	var label := "scenario %s sequence" % scenario_id
-	_append_unknown_keys(label, authored, ALLOWED_SEQUENCE_KEYS, errors)
+	JsonCoerceScript.append_unknown_keys(label, authored, ALLOWED_SEQUENCE_KEYS, errors)
 	if int(authored.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("%s schema_version must be %d." % [label, SCHEMA_VERSION])
 	_validate_shape_bounds(label, authored, errors)
@@ -307,8 +307,8 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 		"cleanup": cleanup_features,
 		"fact_types": _fact_subscription_types(authored.get("fact_subscriptions", [])),
 		"declared_target_counts": _declared_target_counts(authored.get("declared_targets", {})),
-		"reentry": _canonical_variant(_dict(authored.get("reentry_policy", {}))),
-		"expiry": _canonical_variant(_dict(authored.get("expiry", {}))),
+		"reentry": DefaultOperationRegistryScript.canonical_variant(_dict(authored.get("reentry_policy", {}))),
+		"expiry": DefaultOperationRegistryScript.canonical_variant(_dict(authored.get("expiry", {}))),
 	}
 
 
@@ -321,7 +321,7 @@ static func _declared_target_counts(value: Variant) -> Dictionary:
 
 
 static func signature_text(definition: Dictionary) -> String:
-	return JSON.stringify(_canonical_variant(normalized_signature(definition)))
+	return JSON.stringify(DefaultOperationRegistryScript.canonical_variant(normalized_signature(definition)))
 
 
 static func calculated_signature_hash(definition: Dictionary) -> String:
@@ -379,7 +379,7 @@ static func _catalog_uniqueness_report(definitions: Array, expected_count: int, 
 		var branch_count := 0
 		for phase_value in phases: branch_count += _array(_dict(phase_value).get("branches", [])).size()
 		var signature := normalized_signature(definition)
-		var canonical_signature_text := JSON.stringify(_canonical_variant(signature))
+		var canonical_signature_text := JSON.stringify(DefaultOperationRegistryScript.canonical_variant(signature))
 		rows.append({"id": scenario_id, "signature": signature, "authored_signature": str(authored.get("sequence_signature", "")), "calculated_signature": canonical_signature_text.sha256_text(), "nearest_id": "", "nearest_similarity": 0.0})
 		signature_tokens.append(_signature_tokens(signature))
 		canonical_signature_texts.append(canonical_signature_text)
@@ -508,7 +508,7 @@ static func _validate_local_state_schema(label: String, fields: Dictionary, erro
 		var allowed_keys := ["type", "default", "visibility"]
 		if type_id == "enum": allowed_keys.append("values")
 		if type_id in ["int", "float"] and (field.has("min") or field.has("max")): allowed_keys.append_array(["min", "max"])
-		_append_unknown_keys("%s local field %s" % [label, field_id], field, allowed_keys, errors)
+		JsonCoerceScript.append_unknown_keys("%s local field %s" % [label, field_id], field, allowed_keys, errors)
 		if not LOCAL_TYPES.has(type_id):
 			errors.append("%s local field %s has unsupported type %s." % [label, field_id, type_id])
 		elif str(field.get("visibility", "private")) not in ["private", "public"]:
@@ -524,7 +524,7 @@ static func _validate_local_state_schema(label: String, fields: Dictionary, erro
 
 
 static func _validate_phase_graph(label: String, authored: Dictionary, graph: Dictionary, operation_registry: Variant, errors: Array) -> void:
-	_append_unknown_keys("%s phase_graph" % label, graph, ["initial_phase", "phases"], errors)
+	JsonCoerceScript.append_unknown_keys("%s phase_graph" % label, graph, ["initial_phase", "phases"], errors)
 	var phases := _array(graph.get("phases", []))
 	if phases.is_empty():
 		errors.append("%s phase_graph must contain phases." % label)
@@ -539,7 +539,7 @@ static func _validate_phase_graph(label: String, authored: Dictionary, graph: Di
 			continue
 		var phase_data := phase_value as Dictionary
 		var phase_id := str(phase_data.get("id", "")).strip_edges()
-		_append_unknown_keys("%s phase %s" % [label, phase_id], phase_data, PHASE_KEYS, errors)
+		JsonCoerceScript.append_unknown_keys("%s phase %s" % [label, phase_id], phase_data, PHASE_KEYS, errors)
 		if not _valid_id(phase_id) or ids.has(phase_id):
 			errors.append("%s has invalid or duplicate phase id %s." % [label, phase_id])
 		else:
@@ -572,14 +572,14 @@ static func _validate_phase_graph(label: String, authored: Dictionary, graph: Di
 				errors.append("%s phase %s branch must be a dictionary." % [label, phase_id])
 				continue
 			var branch := branch_value as Dictionary
-			_append_unknown_keys("%s phase %s branch" % [label, phase_id], branch, BRANCH_KEYS, errors)
+			JsonCoerceScript.append_unknown_keys("%s phase %s branch" % [label, phase_id], branch, BRANCH_KEYS, errors)
 			var branch_id := str(branch.get("id", "")).strip_edges()
 			if not _valid_id(branch_id) or branch_ids.has(branch_id):
 				errors.append("%s phase %s has invalid or duplicate branch id %s." % [label, phase_id, branch_id])
 			else:
 				branch_ids[branch_id] = phase_id
 			_validate_condition("%s phase %s branch" % [label, phase_id], _dict(branch.get("condition", {})), errors)
-			var condition_fingerprint := JSON.stringify(_canonical_variant(_dict(branch.get("condition", {}))))
+			var condition_fingerprint := JSON.stringify(DefaultOperationRegistryScript.canonical_variant(_dict(branch.get("condition", {}))))
 			if seen_conditions.has(condition_fingerprint):
 				errors.append("%s phase %s branch %s is structurally shadowed by an earlier identical condition." % [label, phase_id, branch_id])
 			seen_conditions[condition_fingerprint] = true
@@ -678,7 +678,7 @@ static func _validate_objectives(label: String, objectives: Array, errors: Array
 			continue
 		var objective := objective_value as Dictionary
 		var objective_id := str(objective.get("id", "")).strip_edges()
-		_append_unknown_keys("%s objective %s" % [label, objective_id], objective, OBJECTIVE_KEYS, errors)
+		JsonCoerceScript.append_unknown_keys("%s objective %s" % [label, objective_id], objective, OBJECTIVE_KEYS, errors)
 		if not _valid_id(objective_id) or ids.has(objective_id):
 			errors.append("%s has invalid or duplicate objective id %s." % [label, objective_id])
 		else:
@@ -694,7 +694,7 @@ static func _validate_objectives(label: String, objectives: Array, errors: Array
 		for step_value in steps:
 			var step := _dict(step_value)
 			var step_id := str(step.get("id", "")).strip_edges()
-			_append_unknown_keys("%s objective %s step %s" % [label, objective_id, step_id], step, STEP_KEYS, errors)
+			JsonCoerceScript.append_unknown_keys("%s objective %s step %s" % [label, objective_id, step_id], step, STEP_KEYS, errors)
 			if not _valid_id(step_id) or step_ids.has(step_id) or str(step.get("label", "")).strip_edges().is_empty():
 				errors.append("%s objective %s has invalid/duplicate/unlabeled step %s." % [label, objective_id, step_id])
 			step_ids[step_id] = true
@@ -721,18 +721,18 @@ static func _validate_objectives(label: String, objectives: Array, errors: Array
 
 static func _validate_reentry_expiry_cleanup(label: String, authored: Dictionary, operation_registry: Variant, errors: Array) -> void:
 	var reentry := _dict(authored.get("reentry_policy", {}))
-	_append_unknown_keys("%s reentry_policy" % label, reentry, ["partial", "terminal", "expired"], errors)
+	JsonCoerceScript.append_unknown_keys("%s reentry_policy" % label, reentry, ["partial", "terminal", "expired"], errors)
 	for key in ["partial", "terminal", "expired"]:
 		if not REENTRY_POLICIES.has(str(reentry.get(key, ""))):
 			errors.append("%s reentry_policy.%s is invalid." % [label, key])
 	var expiry := _dict(authored.get("expiry", {}))
-	_append_unknown_keys("%s expiry" % label, expiry, ["boundary", "after", "policy"], errors)
+	JsonCoerceScript.append_unknown_keys("%s expiry" % label, expiry, ["boundary", "after", "policy"], errors)
 	if not EXPIRY_BOUNDARIES.has(str(expiry.get("boundary", ""))) or not EXPIRY_POLICIES.has(str(expiry.get("policy", ""))):
 		errors.append("%s expiry requires a registered boundary and policy." % label)
 	if int(expiry.get("after", 0)) < 0:
 		errors.append("%s expiry.after must be non-negative." % label)
 	var cleanup := _dict(authored.get("cleanup", {}))
-	_append_unknown_keys("%s cleanup" % label, cleanup, ["operations"], errors)
+	JsonCoerceScript.append_unknown_keys("%s cleanup" % label, cleanup, ["operations"], errors)
 	if cleanup.is_empty() or _array(cleanup.get("operations", [])).is_empty():
 		errors.append("%s cleanup must declare operations." % label)
 	var cleanup_by_family: Dictionary = {}
@@ -757,7 +757,7 @@ static func _validate_declared_targets(label: String, value: Variant, target_inv
 		return
 	var declared := value as Dictionary
 	var allowed := ["scene_objects", "interactions", "actors", "services", "games", "routes", "anchors", "zones"]
-	_append_unknown_keys("%s declared_targets" % label, declared, allowed, errors)
+	JsonCoerceScript.append_unknown_keys("%s declared_targets" % label, declared, allowed, errors)
 	for collection_key in allowed:
 		if typeof(declared.get(collection_key, [])) != TYPE_ARRAY:
 			errors.append("%s declared_targets.%s must be an array." % [label, collection_key])
@@ -865,7 +865,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 		var outcome_id := str(outcome_value)
 		var aftermath := _dict(aftermaths.get(outcome_value, {}))
 		var outcome_paths := _array(terminal_target_paths.get(outcome_id, []))
-		_append_unknown_keys("%s aftermath %s" % [label, outcome_id], aftermath, AFTERMATH_KEYS, errors)
+		JsonCoerceScript.append_unknown_keys("%s aftermath %s" % [label, outcome_id], aftermath, AFTERMATH_KEYS, errors)
 		if not _valid_id(outcome_id) or str(aftermath.get("label", "")).strip_edges().is_empty() or str(aftermath.get("revisit_feedback", "")).strip_edges().is_empty():
 			errors.append("%s aftermath %s requires valid id, label, and revisit_feedback." % [label, outcome_id])
 		var change_count := 0
@@ -894,7 +894,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 					errors.append("%s aftermath %s operation %s is not material on every reachable terminal path." % [label, outcome_id, str(operation.get("receipt_id", ""))])
 		if change_count <= 0:
 			errors.append("%s aftermath %s has no semantic change." % [label, outcome_id])
-		var effect_signature := JSON.stringify(_canonical_variant(outcome_paths))
+		var effect_signature := JSON.stringify(DefaultOperationRegistryScript.canonical_variant(outcome_paths))
 		if effect_signatures.has(effect_signature):
 			errors.append("%s aftermath %s duplicates the normalized material effect of %s." % [label, outcome_id, str(effect_signatures.get(effect_signature, ""))])
 		else:
@@ -958,7 +958,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			if not outcome_id.is_empty():
 				var paths := _array(outcomes.get(outcome_id, []))
 				if not terminal_fingerprint_ready:
-					terminal_fingerprint = JSON.stringify(_canonical_variant(targets))
+					terminal_fingerprint = JSON.stringify(DefaultOperationRegistryScript.canonical_variant(targets))
 					terminal_fingerprint_ready = true
 				var duplicate := false
 				var fingerprints: Dictionary = {}
@@ -977,7 +977,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 							fingerprint_cache_bytes = 0
 				if not fingerprint_cache_enabled:
 					for path_value in paths:
-						if JSON.stringify(_canonical_variant(path_value)) == terminal_fingerprint: duplicate = true
+						if JSON.stringify(DefaultOperationRegistryScript.canonical_variant(path_value)) == terminal_fingerprint: duplicate = true
 				if not duplicate:
 					paths.append(targets.duplicate(true))
 					if fingerprint_cache_enabled:
@@ -1183,7 +1183,7 @@ static func _proven_cleanup_projection(authored: Dictionary, targets_value: Dict
 						break
 			if retained_cleanup_overlay:
 				continue
-			if not collection.has(identity) or _canonical_variant(collection.get(identity)) != _canonical_variant(baseline_collection.get(identity)):
+			if not collection.has(identity) or DefaultOperationRegistryScript.canonical_variant(collection.get(identity)) != DefaultOperationRegistryScript.canonical_variant(baseline_collection.get(identity)):
 				errors.append("sequence %s does not restore exact base %s target %s after cleanup." % [path_label, collection_key, identity])
 	return cleaned
 
@@ -1478,7 +1478,7 @@ static func _normalized_aftermath_effect(aftermath: Dictionary) -> Dictionary:
 static func _normalized_operation_feature(family: String, operation: Dictionary) -> Dictionary:
 	var semantic_operation := _signature_identity_invariant(operation)
 	semantic_operation.erase("family")
-	return {"family": family, "effect": _canonical_variant(semantic_operation)}
+	return {"family": family, "effect": DefaultOperationRegistryScript.canonical_variant(semantic_operation)}
 
 
 static func _signature_identity_invariant(value: Dictionary) -> Dictionary:
@@ -1600,13 +1600,13 @@ static func _validate_tags_and_exceptions(label: String, authored: Dictionary, e
 		errors.append("%s requires mechanic_tags and an authored sequence_signature." % label)
 	for exception_value in _array(authored.get("owner_exceptions", [])):
 		var exception := _dict(exception_value)
-		_append_unknown_keys("%s owner exception" % label, exception, ["row", "reason", "owner", "approved_on"], errors)
+		JsonCoerceScript.append_unknown_keys("%s owner exception" % label, exception, ["row", "reason", "owner", "approved_on"], errors)
 		if not ALLOWED_EXCEPTION_ROWS.has(str(exception.get("row", ""))) or str(exception.get("reason", "")).strip_edges().is_empty() or str(exception.get("owner", "")).strip_edges().is_empty() or str(exception.get("approved_on", "")).strip_edges().is_empty():
 			errors.append("%s owner exception must name row, reason, owner, and approved_on." % label)
 
 
 static func _validate_completion_contract(label: String, contract: Dictionary, definition: Dictionary, errors: Array) -> void:
-	_append_unknown_keys("%s completion_contract" % label, contract, ALLOWED_EXCEPTION_ROWS, errors)
+	JsonCoerceScript.append_unknown_keys("%s completion_contract" % label, contract, ALLOWED_EXCEPTION_ROWS, errors)
 	var calculated := calculated_completion_contract(definition)
 	var exception_rows := _owner_exception_rows(sequence(definition).get("owner_exceptions", []))
 	for row_value in ALLOWED_EXCEPTION_ROWS:
@@ -1747,7 +1747,7 @@ static func _validate_fact_subscriptions(label: String, subscriptions: Array, op
 			errors.append("%s fact subscription must be a fact id or dictionary." % label)
 			continue
 		var subscription := subscription_value as Dictionary
-		_append_unknown_keys("%s fact subscription" % label, subscription, ["fact_type", "payload_equals", "handler", "inputs"], errors)
+		JsonCoerceScript.append_unknown_keys("%s fact subscription" % label, subscription, ["fact_type", "payload_equals", "handler", "inputs"], errors)
 		var fact_type := str(subscription.get("fact_type", ""))
 		if fact_type != fact_type.strip_edges() or not FACT_TYPES.has(fact_type):
 			errors.append("%s fact subscription references unregistered fact type %s." % [label, fact_type])
@@ -1764,7 +1764,7 @@ static func _validate_fact_subscriptions(label: String, subscriptions: Array, op
 		elif handlers.has(handler_id):
 			var inputs := _dict(subscription.get("inputs", {}))
 			var expected := _array(_dict(handlers.get(handler_id, {})).get("inputs", []))
-			_append_unknown_keys("%s fact subscription inputs" % label, inputs, expected + ["value_from_payload"], errors)
+			JsonCoerceScript.append_unknown_keys("%s fact subscription inputs" % label, inputs, expected + ["value_from_payload"], errors)
 			for input_value in expected:
 				var input_id := str(input_value)
 				if not inputs.has(input_id) and not (input_id == "value" and inputs.has("value_from_payload")):
@@ -1783,7 +1783,7 @@ static func _fact_subscription_types(value: Variant) -> Array:
 
 
 static func _validate_condition(label: String, condition: Dictionary, errors: Array) -> void:
-	_append_unknown_keys(label, condition, CONDITION_KEYS, errors)
+	JsonCoerceScript.append_unknown_keys(label, condition, CONDITION_KEYS, errors)
 	var type_id := str(condition.get("type", "")).strip_edges()
 	if not CONDITION_TYPES.has(type_id):
 		errors.append("%s condition has invalid type %s." % [label, type_id])
@@ -1929,7 +1929,7 @@ static func _all_type(values: Array, expected: int) -> bool:
 
 static func _signature_tokens(value: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	_collect_signature_tokens(_canonical_variant(value), result, "", 0, [])
+	_collect_signature_tokens(DefaultOperationRegistryScript.canonical_variant(value), result, "", 0, [])
 	return result
 
 
@@ -1952,32 +1952,6 @@ static func _collect_signature_tokens(value: Variant, result: Dictionary, path: 
 			_collect_signature_tokens((value as Array)[index], result, "%s/%d" % [path, index], depth + 1, ancestors)
 	else:
 		result["%s=%s" % [path, str(value)]] = true
-
-
-static func _canonical_variant(value: Variant) -> Variant:
-	return _canonical_variant_inner(value, 0, [])
-
-
-static func _canonical_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
-	if depth > MAX_DATA_DEPTH:
-		return "<depth-limit>"
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
-				return "<cycle>"
-		ancestors = ancestors.duplicate(false)
-		ancestors.append(value)
-	if typeof(value) == TYPE_DICTIONARY:
-		var result: Dictionary = {}
-		for key_value in _sorted_keys(value as Dictionary):
-			result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), depth + 1, ancestors)
-		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for item in value as Array:
-			result.append(_canonical_variant_inner(item, depth + 1, ancestors))
-		return result
-	return value
 
 
 static func _valid_id(value: String) -> bool:
@@ -2022,12 +1996,6 @@ static func _valid_boundary_id(value: String) -> bool:
 		if not _valid_id(str(part_value)):
 			return false
 	return true
-
-
-static func _append_unknown_keys(label: String, value: Dictionary, allowed: Array, errors: Array) -> void:
-	for key_value in value.keys():
-		if not allowed.has(str(key_value)):
-			errors.append("%s contains unknown key: %s." % [label, str(key_value)])
 
 
 static func _sorted_keys(value: Dictionary) -> Array:

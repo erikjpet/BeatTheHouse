@@ -1,6 +1,7 @@
 class_name EnvironmentBaseSemanticRecords
 extends RefCounted
 
+const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const OperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
@@ -25,7 +26,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 	var records: Array = []
 	var errors: Array = []
 	var slot_authority: Dictionary = {}
-	if _layout_has_slot_authority(layout):
+	if EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, placement_context)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": [], "errors": _array(slot_authority.get("errors", []))}
@@ -78,46 +79,12 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		var rect := _dict(object_rects.get(object_id, {}))
 		if presentation_mode == "room":
 			for rect_key in ["x", "y", "w", "h"]:
-				if not _finite_number(rect.get(rect_key)):
+				if not JsonCoerceScript.is_finite_number(rect.get(rect_key)):
 					errors.append("authoritative base semantic source %s has malformed layout geometry." % object_id)
 					break
 			if not errors.is_empty() and str(errors[-1]).contains(object_id):
 				continue
-		var action_id := str({
-			"game": "enter_game",
-			"event": "inspect_event_choices",
-			"service": "use_service_hook",
-			"lender": "use_lender_hook",
-			"travel": "open_map" if source_id == "leave" else "travel",
-		}.get(domain, "interact"))
-		var action_label := str({
-			"game": "Double-click to enter",
-			"event": "Review responses",
-			"service": "Use",
-			"lender": "Use",
-			"travel": "Open Map" if source_id == "leave" else "Travel",
-		}.get(domain, "Interact"))
-		var action_summary := str({
-			"game": "Double-click this machine to enter.",
-			"event": "Choose a response.",
-			"service": "Double-click to use.",
-			"lender": "Double-click to use.",
-			"travel": "Open map." if source_id == "leave" else "Double-click to travel.",
-		}.get(domain, "Choose an action."))
-		var available_actions := [{"id": action_id, "label": action_label, "input_action": "confirm", "non_color_state": "available"}]
-		var label := str(definition.get("display_name", definition.get("label", source_id.replace("_", " ").capitalize())))
-		var record := {
-			"object_id": object_id,
-			"object_type": object_type,
-			"source_id": source_id,
-			"label": label,
-			"action_summary": action_summary,
-			"enabled": true,
-			"disabled_reason": "",
-			"available_actions": available_actions,
-			"confirm_action_id": str(available_actions[0].get("id", "")),
-			"presentation_mode": presentation_mode,
-		}
+		var record := _catalog_action_record(definition, object_id, object_type, domain, source_id, presentation_mode)
 		if not binding.is_empty():
 			record["placement_class"] = str(binding.get("placement_class", ""))
 			record["slot_family"] = str(binding.get("slot_family", binding.get("kind", "")))
@@ -146,7 +113,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		if object_rects.has(action_id) or slot_bindings.has(action_id):
 			errors.append("exact hosted action %s still owns physical base layout authority." % action_id)
 			continue
-		var hosted_record := _hosted_catalog_action_record(environment, library, action_id, host_id)
+		var hosted_record := _hosted_catalog_action_record(library, action_id, host_id)
 		if hosted_record.is_empty():
 			errors.append("exact hosted action %s is not backed by its active catalog source." % action_id)
 			continue
@@ -165,7 +132,7 @@ static func stamp_interactable_records(records_value: Array, environment: Dictio
 	var errors: Array = []
 	var layout := _dict(environment.get("layout", {}))
 	var slot_authority: Dictionary = {}
-	if _layout_has_slot_authority(layout):
+	if EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, records_value)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": records_value.duplicate(true), "errors": _array(slot_authority.get("errors", []))}
@@ -379,7 +346,7 @@ static func authorized_dynamic_actor_records(environment: Dictionary, library: V
 			continue
 		var semantic_actor := _dict(event_definition.get("semantic_actor", _dict(event_definition.get("payload", {})).get("semantic_actor", {})))
 		if semantic_actor.is_empty(): continue
-		if not _closed_dictionary(semantic_actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
+		if not JsonCoerceScript.matches_fields(semantic_actor, ["id", "actor_id"], ["anchor_id", "zone_id", "behavior"]):
 			errors.append("event %s semantic_actor is not a closed actor record." % event_id)
 			continue
 		var semantic_id := str(semantic_actor.get("id", ""))
@@ -579,17 +546,17 @@ static func _bounds(record: Dictionary) -> Dictionary:
 	if str(record.get("coordinate_space", "")) != "normalized_environment_board": return {}
 	var board := _dict(record.get("coordinate_board_size", {}))
 	var expected := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
-	if not _finite_number(board.get("w")) or not _finite_number(board.get("h")) or not is_equal_approx(float(board.get("w")), expected.x) or not is_equal_approx(float(board.get("h")), expected.y): return {}
+	if not JsonCoerceScript.is_finite_number(board.get("w")) or not JsonCoerceScript.is_finite_number(board.get("h")) or not is_equal_approx(float(board.get("w")), expected.x) or not is_equal_approx(float(board.get("h")), expected.y): return {}
 	var rect := _dict(record.get("normalized_hit_rect", {}))
 	for key in ["x", "y", "w", "h"]:
-		if not _finite_number(rect.get(key)): return {}
+		if not JsonCoerceScript.is_finite_number(rect.get(key)): return {}
 	var x := float(rect.get("x"))
 	var y := float(rect.get("y"))
 	var width := float(rect.get("w"))
 	var height := float(rect.get("h"))
 	if width <= 0.0 or height <= 0.0 or x < 0.0 or y < 0.0 or x + width > 1.00001 or y + height > 1.00001: return {}
 	var pixels := _dict(record.get("pixel_hit_bounds", {}))
-	if not _finite_number(pixels.get("w")) or not _finite_number(pixels.get("h")): return {}
+	if not JsonCoerceScript.is_finite_number(pixels.get("w")) or not JsonCoerceScript.is_finite_number(pixels.get("h")): return {}
 	var pixel_width := float(pixels.get("w"))
 	var pixel_height := float(pixels.get("h"))
 	if not is_equal_approx(pixel_width, width * expected.x) or not is_equal_approx(pixel_height, height * expected.y): return {}
@@ -617,7 +584,7 @@ static func _authorized_hosted_action_binding(record: Dictionary, environment: D
 		and not _dict(slot_authority.get("object_rects", {})).has(object_id)
 
 
-static func _hosted_catalog_action_record(environment: Dictionary, library: Variant, object_id: String, host_id: String) -> Dictionary:
+static func _hosted_catalog_action_record(library: Variant, object_id: String, host_id: String) -> Dictionary:
 	var parts := object_id.split(":", false)
 	if parts.size() != 2:
 		return {}
@@ -638,6 +605,12 @@ static func _hosted_catalog_action_record(environment: Dictionary, library: Vari
 			return {}
 	if definition.is_empty():
 		return {}
+	var record := _catalog_action_record(definition, object_id, domain, domain, source_id, "overflow")
+	record["slot_binding_source_id"] = host_id
+	return record
+
+
+static func _catalog_action_record(definition: Dictionary, object_id: String, object_type: String, domain: String, source_id: String, presentation_mode: String) -> Dictionary:
 	var action_id := str({
 		"game": "enter_game",
 		"event": "inspect_event_choices",
@@ -662,7 +635,7 @@ static func _hosted_catalog_action_record(environment: Dictionary, library: Vari
 	var available_actions := [{"id": action_id, "label": action_label, "input_action": "confirm", "non_color_state": "available"}]
 	return {
 		"object_id": object_id,
-		"object_type": domain,
+		"object_type": object_type,
 		"source_id": source_id,
 		"label": str(definition.get("display_name", definition.get("label", source_id.replace("_", " ").capitalize()))),
 		"action_summary": action_summary,
@@ -670,8 +643,7 @@ static func _hosted_catalog_action_record(environment: Dictionary, library: Vari
 		"disabled_reason": "",
 		"available_actions": available_actions,
 		"confirm_action_id": action_id,
-		"presentation_mode": "overflow",
-		"slot_binding_source_id": host_id,
+		"presentation_mode": presentation_mode,
 	}
 
 
@@ -697,7 +669,7 @@ static func _producer_geometry(record: Dictionary) -> Dictionary:
 		var source_rect := record.get("focus_rect") as Rect2
 		rect = {"x": source_rect.position.x, "y": source_rect.position.y, "w": source_rect.size.x, "h": source_rect.size.y}
 	for key in ["x", "y", "w", "h"]:
-		if not _finite_number(rect.get(key)): return {}
+		if not JsonCoerceScript.is_finite_number(rect.get(key)): return {}
 	var expected := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
 	var x := float(rect.get("x"))
 	var y := float(rect.get("y"))
@@ -717,13 +689,13 @@ static func _interaction_geometry_valid(record: Dictionary, authenticated_overfl
 	var pixels := _dict(record.get("hit_bounds", record.get("pixel_hit_bounds", {})))
 	if authenticated_overflow:
 		return rect.is_empty() and str(record.get("presentation_mode", "")) == "overflow" \
-			and _finite_number(pixels.get("w")) and _finite_number(pixels.get("h")) \
+			and JsonCoerceScript.is_finite_number(pixels.get("w")) and JsonCoerceScript.is_finite_number(pixels.get("h")) \
 			and float(pixels.get("w")) >= OperationRegistryScript.MIN_TARGET_SIZE \
 			and float(pixels.get("h")) >= OperationRegistryScript.MIN_TARGET_SIZE
 	for key in ["x", "y", "w", "h"]:
-		if not _finite_number(rect.get(key)): return false
+		if not JsonCoerceScript.is_finite_number(rect.get(key)): return false
 	for key in ["w", "h"]:
-		if not _finite_number(pixels.get(key)): return false
+		if not JsonCoerceScript.is_finite_number(pixels.get(key)): return false
 	var x := float(rect.get("x"))
 	var y := float(rect.get("y"))
 	var width := float(rect.get("w"))
@@ -732,10 +704,6 @@ static func _interaction_geometry_valid(record: Dictionary, authenticated_overfl
 	return x >= 0.0 and y >= 0.0 and width > 0.0 and height > 0.0 and x + width <= 1.00001 and y + height <= 1.00001 \
 		and float(pixels.get("w")) >= OperationRegistryScript.MIN_TARGET_SIZE and float(pixels.get("h")) >= OperationRegistryScript.MIN_TARGET_SIZE \
 		and is_equal_approx(float(pixels.get("w")), width * board.x) and is_equal_approx(float(pixels.get("h")), height * board.y)
-
-
-static func _finite_number(value: Variant) -> bool:
-	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
 
 
 static func _library_has(library: Variant, method: String, source_id: String) -> bool:
@@ -861,25 +829,14 @@ static func _selected_authored_archetype(environment: Dictionary, library: Varia
 	var layers := _dict(archetype.get("layers", {}))
 	if layer_id.is_empty() or layers.is_empty(): return archetype
 	if not layers.has(layer_id): return {}
-	return _deep_merge(archetype, _dict(layers.get(layer_id, {})))
-
-
-static func _deep_merge(base: Dictionary, overlay: Dictionary) -> Dictionary:
-	var result := base.duplicate(true)
-	for key_value in overlay.keys():
-		var incoming: Variant = overlay.get(key_value)
-		if typeof(incoming) == TYPE_DICTIONARY and typeof(result.get(key_value)) == TYPE_DICTIONARY:
-			result[key_value] = _deep_merge(_dict(result.get(key_value)), incoming as Dictionary)
-		else:
-			result[key_value] = incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming
-	return result
+	return JsonCoerceScript.merge_dicts(archetype, _dict(layers.get(layer_id, {})))
 
 
 static func _layout_present(environment: Dictionary, presentation_id: String) -> bool:
 	var layout := _dict(environment.get("layout", {}))
 	if _dict(layout.get("object_rects", {})).has(presentation_id):
 		return true
-	if not _layout_has_slot_authority(layout):
+	if not EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
 		return false
 	var authority := EnvironmentSlotBinderScript.validate_base_layout_authority(environment)
 	return bool(authority.get("ok", false)) and _exact_id(authority.get("overflow_ids", []), presentation_id)
@@ -914,12 +871,6 @@ static func _base_identity_is_live(environment: Dictionary, presentation_id: Str
 	return false
 
 
-static func _layout_has_slot_authority(layout: Dictionary) -> bool:
-	for key in ["slot_schema_version", "slot_map_digest", "slot_binding_digest", "slot_bindings", "slot_overflow_ids"]:
-		if layout.has(key): return true
-	return false
-
-
 static func _dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
 
@@ -937,14 +888,6 @@ static func _canonical_id(value: String) -> bool:
 	for index in range(value.length()):
 		var code := value.unicode_at(index)
 		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45: return false
-	return true
-
-
-static func _closed_dictionary(value: Dictionary, required: Array, optional: Array) -> bool:
-	for key in required:
-		if not value.has(key): return false
-	for key_value in value.keys():
-		if not required.has(str(key_value)) and not optional.has(str(key_value)): return false
 	return true
 
 

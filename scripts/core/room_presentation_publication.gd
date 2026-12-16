@@ -306,7 +306,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	var manifest_errors := EnvironmentObjectManifestScript.validate(canonical)
 	manifest_errors.append_array(EnvironmentInstanceScript.ticket_redemption_manifest_errors(candidate))
 	if not manifest_errors.is_empty() or _array(canonical.get("rows", [])).is_empty(): return null
-	var proof := _authenticated_event_removal_proof(input, candidate, event_id, game_inputs, _surface_input_bytes)
+	var proof := _authenticated_event_removal_proof(candidate, event_id, game_inputs, _surface_input_bytes)
 	if not bool(proof.get("ok", false)): return null
 	# Such rooms use the established path until that separate compiler owns it.
 	for value in _array(canonical.get("rows", [])):
@@ -330,7 +330,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	return publication
 
 
-func _authenticated_event_removal_proof(input: Dictionary, candidate: Dictionary, event_id: String, game_inputs: Dictionary, surface_bytes: PackedByteArray) -> Dictionary:
+func _authenticated_event_removal_proof(candidate: Dictionary, event_id: String, game_inputs: Dictionary, surface_bytes: PackedByteArray) -> Dictionary:
 	if not bool(_proof.get("ok", false)) or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs): return {}
 	if surface_bytes != _surface_input_bytes: return {}
 	var old_manifest := _dict(_environment.get("object_manifest", {}))
@@ -466,7 +466,7 @@ static func _validated_manifest_scenario_authority(environment: Dictionary, requ
 	var projection_semantic := _dict(_dict(environment.get("scenario_sequence_projection", {})).get("semantic_state", {}))
 	if authority.is_empty():
 		errors.append("Scenario manifest rows have no sealed scenario layout authority.")
-	elif digest.length() != 64 or _layout_authority_digest(authority) != digest:
+	elif digest.length() != 64 or EnvironmentSlotBinderScript.layout_records_digest(authority) != digest:
 		errors.append("Scenario manifest layout authority digest is invalid.")
 	if require_renderer_proofs and (not bool(audit.get("valid", false)) or str(audit.get("authority_digest", "")) != digest):
 		errors.append("Scenario manifest layout audit does not match its sealed authority.")
@@ -504,15 +504,6 @@ static func _manifest_layout_correlation_errors(manifest_rows: Array, bindings: 
 				and str(binding.get("slot_id", "")) != exact_slot_id:
 			errors.append("Manifest object %s is not bound to its exact authored slot." % presentation_id)
 	return errors
-
-
-static func _layout_authority_digest(authority: Dictionary) -> String:
-	var canonical: Array = []
-	var identities := authority.keys()
-	identities.sort()
-	for identity_value in identities:
-		canonical.append(_dict(authority.get(identity_value, {})))
-	return JSON.stringify(canonical).sha256_text()
 
 
 static func _dict(value: Variant) -> Dictionary:

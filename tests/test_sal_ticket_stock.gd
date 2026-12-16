@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Stock := preload("res://scripts/core/sal_ticket_stock.gd")
+const Vendor := preload("res://scripts/core/scratch_vendor_stock.gd")
 const Paper := Stock.Paper
 var failures := 0
 
@@ -31,6 +32,7 @@ func check(ok: bool, reason: String) -> void:
 
 
 func _run() -> void:
+	check_vendor_refill()
 	var service := TestShop.new()
 	var shelf := service.ticket_shelf()
 	shelf.profile_namespace = "sal-calendar-example"
@@ -126,6 +128,26 @@ func _run() -> void:
 		check(ResourceLoader.load_threaded_get_status(city_path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE,
 			"Leaving Sal's run left the city model request unclaimed")
 	quit(1 if failures else 0)
+
+
+func check_vendor_refill() -> void:
+	var run := RunState.new()
+	run.start_new("STAND-REFILL")
+	Vendor.prepare_wrappers(run)
+	Vendor.arrange_first_display(run)
+	var boxes: Dictionary = run.narrative_flags[Vendor.BOXES]
+	var original_count := boxes.size()
+	var sold := str(boxes.keys()[0])
+	var first: Dictionary = boxes[sold]
+	boxes.erase(sold)
+	run.narrative_flags["vince_gas_finished"] = 1
+	run.narrative_flags["vince_gas_back_at"] = run.game_clock_minutes
+	check(Vendor.receive_return(run, false), "Vince did not restock after a trip")
+	var refill_id := sold + "/trip/1"
+	var refill: Dictionary = boxes.get(refill_id, {})
+	check(boxes.size() == original_count and refill.get("product") == first.product and refill.get("series") == first.series
+		and refill.get("rng_seed") == refill_id and refill.get("vendor_key") == refill_id
+		and not Vendor.receive_return(run, false), "The stand must replace the sold pack once with a fresh seeded copy")
 
 
 func check_run_cabinet(app) -> void:

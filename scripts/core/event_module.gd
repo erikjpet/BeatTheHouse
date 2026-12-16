@@ -159,7 +159,7 @@ func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	if str(payload.get("kind", "")) == "grand_casino_showdown":
 		return _grand_casino_showdown_choices(payload, run_state, environment)
 	if str(payload.get("kind", "")) == "grand_casino_high_roller_cashout":
-		return _grand_casino_high_roller_choices(payload, run_state, environment)
+		return _grand_casino_high_roller_choices(payload, run_state)
 	var result: Array = []
 	for choice_value in JsonCoerceScript._copy_array(payload.get("choices", [])):
 		if typeof(choice_value) != TYPE_DICTIONARY:
@@ -1655,7 +1655,7 @@ func _grand_casino_answer_effect(choice: Dictionary) -> String:
 	return "This answer %s your case for the opening stack (%+d leverage)." % [direction, strength]
 
 
-func _grand_casino_high_roller_choices(payload: Dictionary, run_state: RunState, _environment: Dictionary) -> Array:
+func _grand_casino_high_roller_choices(payload: Dictionary, run_state: RunState) -> Array:
 	var all_choices := JsonCoerceScript._copy_array(payload.get("choices", []))
 	if run_state == null:
 		return all_choices

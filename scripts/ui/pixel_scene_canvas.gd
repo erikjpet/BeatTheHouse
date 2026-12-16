@@ -7212,9 +7212,9 @@ func _scene_object_layout_snapshot(objects: Array) -> Dictionary:
 		}
 		entries.append(entry)
 	for a in range(entries.size()):
-		var a_rect := _snapshot_to_rect((entries[a] as Dictionary).get("footprint", {}))
+		var a_rect := _rect_from_dict((entries[a] as Dictionary).get("footprint", {}))
 		for b in range(a + 1, entries.size()):
-			var b_rect := _snapshot_to_rect((entries[b] as Dictionary).get("footprint", {}))
+			var b_rect := _rect_from_dict((entries[b] as Dictionary).get("footprint", {}))
 			if a_rect.intersects(b_rect):
 				var intersection := a_rect.intersection(b_rect)
 				var area := maxf(0.0, intersection.size.x) * maxf(0.0, intersection.size.y)
@@ -9531,18 +9531,6 @@ func _rect_to_snapshot(rect: Rect2) -> Dictionary:
 		"h": rect.size.y,
 		"aspect_ratio": rect.size.x / rect.size.y if rect.size.y > 0.0 else 0.0,
 	}
-
-
-func _snapshot_to_rect(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value as Rect2
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var data: Dictionary = value
-	return Rect2(
-		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
-		Vector2(float(data.get("w", 0.0)), float(data.get("h", 0.0)))
-	)
 
 
 func _vector2_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
