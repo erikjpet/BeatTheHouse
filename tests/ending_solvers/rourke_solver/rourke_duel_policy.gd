@@ -116,7 +116,7 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
 		if _enabled_choice(choices, "take_the_edge"):
-			return "click_choice " + _interrogation_answer(choices, edge_answers)
+			return "click_choice " + _interrogation_answer(choices, edge_answers, heat)
 		if _enabled_choice(choices, "keep_everything"):
 			for item_id in CLASSIFIED_ITEMS:
 				for prefix in ["hand_to_crew__", "trash_item__"]:
@@ -134,7 +134,7 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	return ""
 
 
-static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
+static func _interrogation_answer(choices: Array, edge_answers: int, heat: int) -> String:
 	var scores := {}
 	for choice: Dictionary in choices:
 		if not bool(choice.get("enabled", false)):
@@ -156,6 +156,9 @@ static func _interrogation_answer(choices: Array, edge_answers: int) -> String:
 	var safer := "hold_steady" if clean >= social else "talk_down"
 	var safer_score := maxi(clean, social)
 	if not scores.has(safer):
+		return "take_the_edge"
+	# A weakened record at high Heat already gives Rourke harsher terms. Stronger leverage also draws more readable tricks.
+	if heat >= 70 and scores.has("hold_steady") and clean < 8 and edge > safer_score:
 		return "take_the_edge"
 	# Raise the threshold after a watched answer.
 	if (edge_answers == 0 and safer_score >= edge - 9) \
