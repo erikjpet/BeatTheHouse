@@ -54,8 +54,10 @@ func move_to(point: Vector3, ahead: Vector3, kind: String, distance: float) -> v
 		mode = kind
 		for key in bodies:
 			bodies[key].visible = key == mode
-	position = point
-	if point.distance_squared_to(ahead) > .001:
-		rotation.y = atan2(point.x-ahead.x,point.z-ahead.z)
+	var pose := transform
+	pose.origin = point
+	if point.distance_squared_to(ahead) > 0.001:
+		pose.basis = Basis(Vector3.UP, atan2(point.x - ahead.x, point.z - ahead.z))
+	transform = pose
 	if mode == "walk":
 		bodies.walk.position.y = absf(sin(distance*1.1))*.24

@@ -5,7 +5,11 @@ const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const MeshBatch := preload("res://scripts/ui/city/city_mesh_batch.gd")
 const SurfaceTiles := preload("res://scripts/ui/city/city_surface_tiles.gd")
 const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
-const STREET_SECTOR := 88.0
+# Larger submissions for the repeated opaque street frontage. Keep the same
+# limit for individual structures so long bridges and rail spans cull on their
+# own bounds. The original vertices and material flags still reach the GPU.
+const STREET_SECTOR := 132.0
+const MAX_STREET_SCENERY_EXTENT := 88.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
 
@@ -132,6 +136,13 @@ func _build_ward_instances(scene: Node, groups: Dictionary) -> void:
 					materials[original] = Palette.surface(original)
 				mesh.surface_set_material(i, materials[original])
 			distant_meshes[source] = mesh
+		if items.size() == 1:
+			# A single ward model needs neither an instance buffer nor the
+			# instanced shader path. Keep its original world bounds and art.
+			var item: MeshInstance3D = items[0]
+			item.mesh = distant_meshes[source]
+			item.set_meta("city_static_batch", true)
+			continue
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = distant_meshes[source]
@@ -185,7 +196,7 @@ func _is_street_scenery(item: MeshInstance3D, animated: Dictionary) -> bool:
 			return false
 		ancestor = ancestor.get_parent()
 	var extent := (item.transform * item.get_aabb()).size
-	return maxf(extent.x, extent.z) <= STREET_SECTOR
+	return maxf(extent.x, extent.z) <= MAX_STREET_SCENERY_EXTENT
 
 
 func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> void:
