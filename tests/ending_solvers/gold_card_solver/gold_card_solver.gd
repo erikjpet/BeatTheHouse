@@ -4,11 +4,20 @@ const RoutePolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_r
 const BlackjackPolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_blackjack_policy.gd")
 const RouteProgression := preload("res://tests/ending_solvers/ending_solver/route_progression.gd")
 const RESERVE_RECOVERY := "reserve_recovery"
+const OPENING_GEAR_PRICE_CEILINGS := {
+	"lucky_keychain": 14, "cashout_envelope": 24, "creased_luck_card": 16,
+	"roadside_map": 11, "lucky_bar_napkin": 15, "ledger_pencil": 20,
+}
+const OPENING_CASH_RESERVE := 60
+const OPENING_GEAR_LIMIT := 2
 
 var route := RoutePolicy.new()
 var progression := RouteProgression.new()
 var stake_before_rail_tap := -1
 var wager_rail_tap_disabled := false
+var opening_gear_attempts: Dictionary = {}
+var opening_gear_bought: Dictionary = {}
+var opening_gear_command := ""
 
 
 func observe() -> Dictionary:
@@ -47,7 +56,37 @@ func _ending_command(view: Dictionary) -> String:
 	var interruption := BlackjackPolicy.decide(view, active_policy)
 	if not interruption.is_empty():
 		return interruption
-	return opening.decide(view)
+	var purchase := _opening_gear(view)
+	return purchase if not purchase.is_empty() else opening.decide(view)
+
+
+func _opening_gear(view: Dictionary) -> String:
+	opening_gear_command = ""
+	var screen: Dictionary = view.get("screen", {})
+	if selected_route != "target_stakes" or opening_gear_bought.size() >= OPENING_GEAR_LIMIT \
+			or screen.get("screen") not in ["ENVIRONMENT", "RESULT"] \
+			or bool(screen.get("world_map_overlay_visible", false)) or bool(screen.get("travel_transition_active", false)) \
+			or bool(view.get("talk", {}).get("visible", false)) or bool(view.get("event_popup", {}).get("visible", false)):
+		return ""
+	var hud: Dictionary = view.get("status_hud", {})
+	if not bool(hud.get("bankroll_rendered", false)):
+		return ""
+	var cash := int(hud.get("bankroll", 0))
+	for item: String in OPENING_GEAR_PRICE_CEILINGS:
+		if opening_gear_bought.has(item) or int(opening_gear_attempts.get(item, 0)) >= 3 \
+				or cash - int(OPENING_GEAR_PRICE_CEILINGS[item]) < OPENING_CASH_RESERVE:
+			continue
+		var id := "item:" + item
+		if OpeningPolicy._rendered_object(view, id).is_empty() and view.get("spatial", {}).get("selected_object_id") != id:
+			continue
+		var command := opening.room_object(view, id, ["Buy", "Pick Up"])
+		if command.is_empty():
+			continue
+		opening_gear_attempts[item] = int(opening_gear_attempts.get(item, 0)) + 1
+		if command.begins_with("click_action room ") or command.ends_with(" double"):
+			opening_gear_command = item
+		return command
+	return ""
 
 
 func _play_policy(view: Dictionary) -> String:
@@ -71,6 +110,9 @@ func _maybe_switch_to_reserve(view: Dictionary) -> void:
 
 
 func _record_ending_input(command: String, view: Dictionary) -> void:
+	if not opening_gear_command.is_empty():
+		opening_gear_bought[opening_gear_command] = true
+		opening_gear_command = ""
 	if command.begins_with("click_action blackjack_wager_place_gesture "):
 		stake_before_rail_tap = int(view.get("game", {}).get("selected_stake", -1))
 	route.record_input(command, view)
