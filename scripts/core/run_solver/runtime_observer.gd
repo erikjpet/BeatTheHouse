@@ -37,8 +37,7 @@ static func build(host: Variant) -> Dictionary:
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
 	popup["render_valid"] = _popup_ready(host, popup)
 	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
-	talk["render_valid"] = bool(talk.get("expanded", false)) and not talk.get("choice_ids", []).is_empty() \
-		and not bool(talk.get("body_text_clipped", false))
+	talk["render_valid"] = _talk_ready(host.talk_dock, talk)
 	talk["body_complete"] = bool(talk["render_valid"]) and not bool(talk.get("typewriter_active", false)) \
 		and int(talk.get("visible_characters", -1)) == -1
 	var show_game := not surface.is_empty() and not map_visible and not bool(popup.get("visible", false)) \
@@ -126,6 +125,23 @@ static func _popup_ready(host: Variant, popup: Dictionary) -> bool:
 		and scroll_rect.grow(0.75).encloses(choice_rect) \
 		and _label_ready(host.event_choice_popup_title_label, panel_rect) \
 		and _label_ready(host.event_choice_popup_summary_label, panel_rect)
+
+
+static func _talk_ready(dock: Variant, talk: Dictionary) -> bool:
+	if dock == null or not bool(talk.get("visible", false)) or not bool(talk.get("expanded", false)) \
+			or talk.get("choice_ids", []).is_empty() or bool(talk.get("body_text_clipped", false)):
+		return false
+	var panel: Control = dock.panel
+	var choices: Control = dock.choice_list
+	if panel == null or choices == null or not choices.is_visible_in_tree():
+		return false
+	var bounds := panel.get_global_rect()
+	var choice_rect := choices.get_global_rect()
+	var minimum := choices.get_combined_minimum_size()
+	return bounds.has_area() and dock.get_viewport_rect().grow(0.75).encloses(bounds) \
+		and choice_rect.has_area() and bounds.grow(0.75).encloses(choice_rect) \
+		and choice_rect.size.x + 0.75 >= minimum.x and choice_rect.size.y + 0.75 >= minimum.y \
+		and _label_ready(dock.body_label, bounds)
 
 
 static func _label_ready(label: Label, bounds: Rect2) -> bool:
