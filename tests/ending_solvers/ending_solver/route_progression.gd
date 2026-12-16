@@ -66,13 +66,15 @@ func decide_gold(view: Dictionary, fallback_command: String) -> String:
 			return fallback_command
 		var liquidity := _liquidity(view)
 		var minimum := int(game.get("stake_min", 0))
-		var desired := maxi(minimum, int(progress.get("net_remaining", minimum)))
-		if int(progress.get("consecutive_losses", 0)) >= 2 and int(progress.get("segment_net", 0)) < 0:
-			var own_funds := liquidity - int(progress.get("marker_balance", 0))
-			var recovery_limit := maxi(minimum, floori(float(own_funds) / 8.0))
-			desired = GoldBlackjack._wager_target(minimum, recovery_limit, liquidity, progress, "reserve_recovery")
-		var exposure_limit := maxi(minimum, floori(float(liquidity) / 3.0))
-		return _stage_wager(view, mini(desired, exposure_limit))
+		var own_funds := liquidity - int(progress.get("marker_balance", 0))
+		var remaining := int(progress.get("net_remaining", minimum))
+		var count := maxi(2, int(progress.get("hands_remaining", 1)))
+		var exposure_limit := floori(float(own_funds) / 6.0)
+		# Work toward the remaining hand and net goals together. Five-chip increments
+		# keep wager edits short once the target is above the table minimum.
+		var per_hand := ceili(float(remaining) / float(count))
+		var desired := maxi(minimum, 5 * floori(float(mini(per_hand, exposure_limit)) / 5.0))
+		return _stage_wager(view, desired)
 	return fallback_command
 
 
