@@ -49,6 +49,12 @@ static func _decide(view: Dictionary) -> Dictionary:
 
 	var environment: Dictionary = view.get("environment", {})
 	var location := str(environment.get("archetype_id", ""))
+	var game: Dictionary = view.get("game", {})
+	if id.is_empty() and location == UNDERGROUND and game.get("phase") == "betting" \
+			and bool(done.get("tutorial_blackjack_count_start", false)) and not bool(done.get("tutorial_blackjack_count_finish", false)):
+		var deal := Opening.surface_action(view, ["blackjack_deal"])
+		if not deal.is_empty():
+			return Decision.make(deal, "count_cards", "blackjack", {"game": "Blackjack"}, "fn.peek")
 	var milestone := _milestone(done, run, id, location)
 	if milestone.is_empty():
 		return Decision.make("", "steady")

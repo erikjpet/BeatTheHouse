@@ -44,6 +44,18 @@ func send(command: String) -> Dictionary:
 	return {"ok": false, "reason": "The visible count bubble is no longer available."}
 
 
+func _witness(view: Dictionary) -> Dictionary:
+	var witness := super._witness(view)
+	witness["tutorial_lesson"] = view.get("coach", {}).get("lesson_id", "")
+	var done: Dictionary = view.get("run", {}).get("flags", {}).get("tutorial_lessons_completed", {})
+	witness["tutorial_count_steps"] = [
+		bool(done.get("tutorial_blackjack_count_start", false)),
+		bool(done.get("tutorial_blackjack_count_all", false)),
+		bool(done.get("tutorial_blackjack_count_finish", false)),
+	]
+	return witness
+
+
 func _ending_stop_reason(_view: Dictionary) -> String:
 	if started_seeded_run and app.run_state != null and app.run_state.seed_text == TUTORIAL_SEED \
 			and str(app.run_state.demo_objective_status().get("players_card_tier", "")) == "bronze":
