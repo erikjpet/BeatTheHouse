@@ -285,27 +285,33 @@ func set_small_screen_mode(enabled: bool) -> void:
 	queue_redraw()
 
 
-func current_view_snapshot() -> Dictionary:
-	perf_full_snapshot_calls += 1
+func current_solver_snapshot() -> Dictionary:
 	return {
 		"game_id": game_id,
-		"state": view_data.duplicate(true),
 		"selected_view_index": selected_view_index,
-		"uses_foundation_snapshot": uses_foundation_snapshot,
 		"surface_renderer": _surface_renderer(),
 		"surface_life": _surface_life(),
 		"surface_cast": _surface_cast(),
+		"surface_hit_actions": _hit_region_snapshots(),
+		"surface_hit_regions_current": hit_region_state_revision == surface_state_revision,
+		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
+		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
+		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
+	}
+
+
+func current_view_snapshot() -> Dictionary:
+	perf_full_snapshot_calls += 1
+	var snapshot := current_solver_snapshot()
+	snapshot.merge({
+		"state": view_data.duplicate(true),
+		"uses_foundation_snapshot": uses_foundation_snapshot,
 		"board_rect": _rect_snapshot(board_rect()),
 		"board_size": _vector_snapshot(_active_board_size()),
 		"board_aspect_ratio": _active_board_aspect_ratio(),
 		"preserves_aspect_ratio": true,
 		"small_screen_mode": small_screen_mode,
 		"minimum_touch_hit_size": SmallScreenPolicyScript.surface_hit_size(small_screen_mode, MIN_SURFACE_TOUCH_HIT_SIZE),
-		"surface_hit_actions": _hit_region_snapshots(),
-		"surface_hit_regions_current": hit_region_state_revision == surface_state_revision,
-		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
-		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
-		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
 		"drunk_effect_mode": drunk_effect_mode,
 		"drunk_time_scale": drunk_time_scale,
 		"drunk_time_scale_percent": int(round(drunk_time_scale * 100.0)),
@@ -323,7 +329,8 @@ func current_view_snapshot() -> Dictionary:
 		"surface_continuous_redraw_active": _needs_continuous_redraw(),
 		"surface_animation_liveness_active": surface_animation_liveness_active(),
 		"surface_animation_handoff_active": _surface_animation_handoff_active(),
-	}
+	})
+	return snapshot
 
 
 func realtime_surface_state() -> Dictionary:

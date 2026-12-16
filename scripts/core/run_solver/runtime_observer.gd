@@ -22,10 +22,12 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	var map_visible := bool(overlay.get("world_map_visible", false))
 	var navigation := _canvas(host.world_map_nodes_layer) if map_visible else {}
 	var run: RunState = host.run_state
-	var topology_key: String = host._travel_base_cache_key()
-	var map_revision := [run.get_instance_id(), topology_key,
-		host.travel_choice_cache_key, host.selected_world_map_node_id]
-	var map: Dictionary = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key))
+	var map: Dictionary = {}
+	var map_revision: Array = []
+	if map_visible or not advisory or not run.is_tutorial_run():
+		var topology_key: String = host._travel_base_cache_key()
+		map_revision = [run.get_instance_id(), topology_key, host.travel_choice_cache_key, host.selected_world_map_node_id]
+		map = _cached_piece(cache, "map", map_revision, _map.bind(host, cache, topology_key))
 	var visible_map := _visible_map(host, map, navigation) if map_visible else {}
 	var screen := {
 		"screen": screen_id, "has_run": true, "has_game": host.current_game != null,
@@ -38,7 +40,9 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	}
 	var room_canvas: Variant = host.environment_canvas
 	var room: Dictionary = room_canvas.current_solver_snapshot() if not map_visible and room_canvas != null and room_canvas.visible else {}
-	var surface := _canvas(host.game_surface_canvas) if screen_id == "GAME" else {}
+	var game_canvas: Variant = host.game_surface_canvas
+	var surface: Dictionary = game_canvas.current_solver_snapshot() \
+		if screen_id == "GAME" and game_canvas != null and game_canvas.visible else {}
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
 	popup["render_valid"] = _popup_ready(host, popup)
 	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
@@ -49,7 +53,10 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		and not bool(talk.get("visible", false)) and not bool(overlay.get("settings_visible", false)) \
 		and not bool(overlay.get("run_inventory_visible", false)) and not bool(overlay.get("run_menu_visible", false)) \
 		and not bool(overlay.get("run_journal_visible", false))
-	var game: Dictionary = host._game_view_snapshot(true) if show_game else {}
+	var game: Dictionary = {}
+	if show_game:
+		# Advice uses the installed rendering model, including its realtime patches.
+		game = game_canvas.realtime_surface_state() if advisory else host._game_view_snapshot(true)
 	var hud: Dictionary = _advisory_hud(host, run) if advisory else host.current_run_status_hud_snapshot()
 	hud["bankroll_rendered"] = hud.has("bankroll")
 	hud["chips_rendered"] = bool(hud.get("chips_visible", hud.get("show_chips", false)))
@@ -73,7 +80,8 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		"equipment": _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run)),
 		"run": _run(host, hud.get("demo_objective", {})),
 	})
-	view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
+	if not map.is_empty():
+		view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
 	var options := _talk_choices(host.talk_dock, talk)
 	view["game"] = _game(view["game"], actions, host.game_surface_canvas) if show_game else {}
