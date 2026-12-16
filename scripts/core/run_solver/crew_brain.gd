@@ -46,7 +46,7 @@ class Working extends RefCounted:
 	const MAX_AUDIT_DAYS := 7
 	const CAMERA_WINDOW_REWARD := 30
 	const CAMERA_WINDOW_STANDING := 6
-	const CAMERA_HOLD_ATTEMPT_LIMIT := 3
+	const CAMERA_HOLD_ATTEMPT_LIMIT := 8
 	const CAMERA_WINDOWS_FOR_PLANNING := 5
 	const MAX_CAMERA_WINDOWS := 12
 	const ASSOCIATE_STANDING := 30
@@ -95,6 +95,7 @@ class Working extends RefCounted:
 	var expected_cash_after_draw := -1
 	var last_hold_cash := -1
 	var camera_hold_attempts := 0
+	var camera_hold_pending := false
 	var camera_hold_popup_attempted := false
 	var camera_abandoning := false
 	var camera_abandon_popup_attempted := false
@@ -374,11 +375,15 @@ class Working extends RefCounted:
 			return _cancel_camera_window(view)
 		if bool(view.get("screen", {}).get("world_map_overlay_visible", false)):
 			return _travel(view, "", true)
-		if camera_hold_attempts >= CAMERA_HOLD_ATTEMPT_LIMIT:
+		if camera_hold_pending:
+			camera_hold_pending = false
+			return "wait 24"
+		if camera_hold_attempts >= 3 and not camera_hold_popup_attempted:
 			var package := OpeningPolicy.button(view, ["Package"])
-			if not camera_hold_popup_attempted and not package.is_empty():
+			if not package.is_empty():
 				camera_hold_popup_attempted = true
 				return package
+		if camera_hold_attempts >= CAMERA_HOLD_ATTEMPT_LIMIT:
 			camera_abandoning = true
 			return _cancel_camera_window(view)
 		if _room_object_visible(view, "delivery:hold:" + world_node) \
@@ -845,6 +850,7 @@ class Working extends RefCounted:
 				camera_window_start_cash = int(view.get("status_hud", {}).get("bankroll", -1))
 				last_hold_cash = -1
 				camera_hold_attempts = 0
+				camera_hold_pending = false
 				camera_hold_popup_attempted = false
 				camera_abandoning = false
 				camera_abandon_popup_attempted = false
@@ -864,6 +870,7 @@ class Working extends RefCounted:
 				stage = Stage.CART
 			elif stage == Stage.CAMERA_WINDOW:
 				camera_hold_attempts += 1
+				camera_hold_pending = true
 				last_hold_cash = int(view.get("status_hud", {}).get("bankroll", -1))
 		if stage == Stage.CART and command == OpeningPolicy.button(view, ["The Floor Contact: Hand Over The Package"]):
 			stage = Stage.LIVE

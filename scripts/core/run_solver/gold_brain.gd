@@ -46,12 +46,21 @@ class Working extends RefCounted:
 	const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 	const RESERVE_RECOVERY := "reserve_recovery"
 
+	const OPENING_GEAR_PRICE_CEILINGS := {
+		"lucky_keychain": 14, "cashout_envelope": 24, "creased_luck_card": 16,
+		"roadside_map": 11, "lucky_bar_napkin": 15, "ledger_pencil": 20,
+	}
+	const OPENING_CASH_RESERVE := 60
+	const OPENING_GEAR_LIMIT := 2
+
 	var route := RoutePolicy.new()
 	var progression := RouteProgression.new()
 	var opening := OpeningPolicy.new()
 	var selected_route := ""
 	var active_policy := "balanced"
 	var route_signature: Array[String] = []
+	var opening_gear_attempts: Dictionary = {}
+	var opening_gear_bought: Dictionary = {}
 
 
 	func _configure_progression(id: String) -> void:
@@ -71,7 +80,34 @@ class Working extends RefCounted:
 		var interruption := Decision.command_of(BlackjackPolicy.decide(view, active_policy))
 		if not interruption.is_empty():
 			return interruption
-		return Decision.command_of(opening.decide(view))
+		var purchase := _opening_gear(view)
+		return purchase if not purchase.is_empty() else Decision.command_of(opening.decide(view))
+
+
+	func _opening_gear(view: Dictionary) -> String:
+		var screen: Dictionary = view.get("screen", {})
+		if selected_route != "target_stakes" or opening_gear_bought.size() >= OPENING_GEAR_LIMIT \
+				or screen.get("screen") not in ["ENVIRONMENT", "RESULT"] \
+				or bool(screen.get("world_map_overlay_visible", false)) or bool(screen.get("travel_transition_active", false)) \
+				or bool(view.get("talk", {}).get("visible", false)) or bool(view.get("event_popup", {}).get("visible", false)):
+			return ""
+		var hud: Dictionary = view.get("status_hud", {})
+		if not bool(hud.get("bankroll_rendered", false)):
+			return ""
+		var cash := int(hud.get("bankroll", 0))
+		for item: String in OPENING_GEAR_PRICE_CEILINGS:
+			if opening_gear_bought.has(item) or int(opening_gear_attempts.get(item, 0)) >= 3 \
+					or cash - int(OPENING_GEAR_PRICE_CEILINGS[item]) < OPENING_CASH_RESERVE:
+				continue
+			var id := "item:" + item
+			if OpeningPolicy._rendered_object(view, id).is_empty() and view.get("spatial", {}).get("selected_object_id") != id:
+				continue
+			var command := opening.room_object(view, id, ["Buy", "Pick Up"])
+			if command.is_empty():
+				continue
+			opening_gear_attempts[item] = int(opening_gear_attempts.get(item, 0)) + 1
+			return command
+		return ""
 
 
 	func _play_policy(view: Dictionary) -> String:
@@ -95,6 +131,11 @@ class Working extends RefCounted:
 
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
+		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
+		var item := selected.trim_prefix("item:")
+		if selected != item and opening_gear_attempts.has(item) \
+				and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
+			opening_gear_bought[item] = true
 		route.record_input(command, view)
 		progression.record_input(command, view)
 
