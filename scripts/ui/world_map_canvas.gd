@@ -239,6 +239,23 @@ func current_view_snapshot() -> Dictionary:
 	return view
 
 
+func current_solver_navigation(visible_bounds: Rect2, touch_size: Vector2) -> Dictionary:
+	_ensure_layout_cache()
+	var visible_ids := {}
+	var half_touch := touch_size * 0.5
+	for id: String in node_screen_position_cache:
+		var center: Vector2 = node_screen_position_cache[id]
+		if visible_bounds.encloses(Rect2(center - half_touch, touch_size)) and _point_in_view(center, MARKER_RADIUS + 8.0):
+			visible_ids[id] = true
+	var target := target_map_view_bounds_cache.size
+	var at_minimum := target.distance_to(_navigation_max_size(target.x / maxf(0.001, target.y))) <= 0.0005
+	return {
+		"visible_ids": visible_ids,
+		"selected_focus_zoom_animating": not _map_bounds_equal(map_view_bounds_cache, target_map_view_bounds_cache),
+		"navigation": {"at_minimum_zoom": at_minimum},
+	}
+
+
 func local_position_for_node(node_id: String) -> Vector2:
 	_ensure_layout_cache()
 	if not node_screen_position_cache.has(node_id):

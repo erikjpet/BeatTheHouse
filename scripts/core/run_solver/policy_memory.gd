@@ -1,21 +1,21 @@
 extends RefCounted
 
-static var _names_by_script: Dictionary = {}
+static var _properties_by_script: Dictionary = {}
 
 
-static func _property_names(script: Script) -> Array[String]:
+static func _properties(script: Script) -> Dictionary:
 	var script_id := script.get_instance_id()
-	if not _names_by_script.has(script_id):
-		var names: Array[String] = []
+	if not _properties_by_script.has(script_id):
+		var properties := {}
 		for property: Dictionary in script.get_script_property_list():
-			names.append(str(property["name"]))
-		_names_by_script[script_id] = names
-	return _names_by_script[script_id]
+			properties[property["name"]] = int(property["type"])
+		_properties_by_script[script_id] = properties
+	return _properties_by_script[script_id]
 
 
 static func capture(working: Object) -> Dictionary:
 	var memory := {}
-	for key: String in _property_names(working.get_script()):
+	for key: String in _properties(working.get_script()):
 		var value: Variant = working.get(key)
 		match typeof(value):
 			TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING:
@@ -31,23 +31,29 @@ static func capture(working: Object) -> Dictionary:
 static func restore(working: Object, memory: Dictionary) -> void:
 	if memory.is_empty():
 		return
-	for key: String in _property_names(working.get_script()):
-		if not memory.has(key):
+	var properties := _properties(working.get_script())
+	for key: Variant in memory:
+		var property_type := int(properties.get(key, -1))
+		if property_type < 0:
 			continue
-		var current: Variant = working.get(key)
 		var saved: Variant = memory[key]
-		match typeof(current):
+		# Untyped properties may still carry scalar or nested policy state.
+		if property_type == TYPE_NIL:
+			property_type = typeof(working.get(key))
+		match property_type:
 			TYPE_INT:
 				working.set(key, int(saved))
 			TYPE_ARRAY:
 				if saved is Array:
+					var current: Array = working.get(key)
 					current.assign(saved.duplicate(true))
 			TYPE_DICTIONARY:
 				if saved is Dictionary:
 					working.set(key, saved.duplicate(true))
 			TYPE_OBJECT:
+				var current: Variant = working.get(key)
 				if saved is Dictionary and current != null and current.get_script() is GDScript:
 					restore(current, saved)
 			_:
-				if typeof(saved) == typeof(current):
+				if typeof(saved) == property_type:
 					working.set(key, saved)

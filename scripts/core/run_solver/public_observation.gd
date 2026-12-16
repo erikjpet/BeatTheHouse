@@ -56,6 +56,9 @@ static func sanitize_advice(raw: Dictionary) -> Dictionary:
 	var popup: Dictionary = raw["event_popup"]
 	var card: Dictionary = raw["card_progress"]
 	var inventory: Dictionary = raw["inventory"]
+	# The runtime observer already constructs this view from typed, public run values.
+	var run: Dictionary = raw["run"]
+	run["flags"] = _tutorial_flags(run.get("flags", {}))
 	return {
 		"screen": {
 			"screen": screen["screen"], "run_report_visible": screen["run_report_visible"],
@@ -67,13 +70,13 @@ static func sanitize_advice(raw: Dictionary) -> Dictionary:
 			"overlay_state": _scalars(overlay, ["event_choice_popup_type", "run_inventory_visible"]),
 		},
 		"environment": _environment(raw["environment"]),
-		"spatial": _scalars(raw["spatial"], ["loading", "selected_object_id"]),
+		"spatial": raw["spatial"],
 		"game": _game(game) if not game.is_empty() else {},
-		"status_hud": _status_hud(raw["status_hud"]),
+		"status_hud": raw["status_hud"],
 		"event_popup": _event_popup(popup) if popup.get("visible", false) else {},
 		"talk": _talk(talk) if talk.get("visible", false) else {},
 		"card_progress": _card_progress(card) if not card.is_empty() else {},
-		"run": _run(raw["run"]),
+		"run": run,
 		"inventory": _inventory(inventory) if overlay["run_inventory_visible"] else {"carried": inventory["carried"]},
 	}
 
@@ -483,14 +486,17 @@ static func _run(source: Dictionary) -> Dictionary:
 		"crew_schedule_complete", "crew_cart_complete", "has_instant_coffee", "has_ledger_pencil",
 	])
 	result["crew_contacts"] = _string_array(source.get("crew_contacts", []))
-	var flags := _dict(source.get("flags", {}))
+	result["flags"] = _tutorial_flags(_dict(source.get("flags", {})))
+	return result
+
+
+static func _tutorial_flags(flags: Dictionary) -> Dictionary:
 	var completed := _dict(flags.get("tutorial_lessons_completed", {}))
 	var lessons := {}
 	for key: String in completed:
 		if key.begins_with("tutorial_") and _is_true_bool(completed[key]):
 			lessons[key] = true
-	result["flags"] = {"tutorial_lessons_completed": lessons}
-	return result
+	return {"tutorial_lessons_completed": lessons}
 
 
 static func _rect(source: Dictionary) -> Dictionary:

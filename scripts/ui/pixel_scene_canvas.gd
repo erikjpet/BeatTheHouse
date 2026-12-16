@@ -273,6 +273,7 @@ var room_fixture_opacity := 0.0
 var room_unlock_time: Dictionary = {}
 var room_names_button: Button
 var room_marker_bounds: Dictionary = {}
+var room_interaction_bounds: Dictionary = {}
 var scene_objects_by_id_cache: Dictionary = {}
 var active_scene_objects_cache: Array = []
 var behind_counter_scene_objects_cache: Array = []
@@ -2267,7 +2268,7 @@ func current_solver_snapshot() -> Dictionary:
 
 
 func solver_geometry_key() -> Array:
-	if not scene_object_cache_valid or scene_has_live_actor_routes:
+	if not scene_object_cache_valid or scene_has_live_actor_routes or developer_placement_mode or developer_slot_placement_mode:
 		return []
 	return [
 		get_instance_id(), scene_object_cache_rebuild_count, is_visible_in_tree(), get_global_transform(),
@@ -2275,6 +2276,34 @@ func solver_geometry_key() -> Array:
 		selected_object_id, hovered_object_id, showing_room_names(), object_labels_and_borders_enabled,
 		room_unlock_time.keys(),
 	]
+
+
+func current_solver_objects() -> Array:
+	var rows := []
+	var bounds := get_global_rect()
+	if not is_visible_in_tree() or not bounds.has_area() or not get_viewport_rect().grow(0.75).encloses(bounds):
+		return rows
+	var scale := board_base_axes * camera_zoom
+	var board_to_global := get_global_transform() * Transform2D(Vector2(scale.x, 0), Vector2(0, scale.y), board_base_offset + camera_offset)
+	var use_static_bounds := not scene_has_live_actor_routes and not developer_placement_mode and not developer_slot_placement_mode
+	for row: Dictionary in _active_scene_objects():
+		if not bool(row.get("visible", true)):
+			continue
+		var id := str(row.get("id", row.get("object_id", ""))).strip_edges()
+		if id.is_empty():
+			continue
+		var owner: Dictionary = scene_objects_by_id_cache.get(id, row)
+		var hit: Rect2 = room_interaction_bounds[id] if use_static_bounds and room_interaction_bounds.has(id) else _interaction_rect_for_object(owner)
+		var rect := board_to_global * hit
+		var clipped := rect.intersection(bounds)
+		if not (clipped.has_area() and clipped.grow(0.75).encloses(rect)) \
+				and not (board_to_global * _room_caption_rect(id)).intersection(bounds).has_area():
+			continue
+		rows.append({"semantic_id": id, "label": str(row.get("label", "")),
+			"object_type": str(row.get("object_type", row.get("type", ""))),
+			"enabled": bool(row.get("enabled", true)) and not bool(row.get("disabled", false)) and bool(row.get("interactive", true)),
+			"rendered": true})
+	return rows
 
 
 func current_view_snapshot() -> Dictionary:
@@ -5913,14 +5942,11 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 	return not object_id.is_empty() and object_id == selected_object_id
 
 
-func _room_guide_bounds(object_data: Dictionary) -> Rect2:
-	if bool(object_data.get("person_transit_active", false)):
-		return Rect2()
-	var rect := _natural_model_rect_for_object(object_data)
+func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2) -> Rect2:
 	var prop := str(object_data.get("prop", ""))
 	if prop == "machine" and str(object_data.get("source_id", "")) != "pull_tabs":
 		var body: Rect2 = _slot_prop_static_layer(rect, object_data, C_CYAN).get("body", rect)
-		return body.intersection(_interaction_rect_for_object(object_data))
+		return body.intersection(interaction)
 	var type := str(object_data.get("type", ""))
 	if type == "item" and prop not in ["bed", "sand_pile"]:
 		return rect.intersection(_centered_icon_rect(rect, 52.0, Vector2(0, -5)))
@@ -5934,15 +5960,27 @@ func _rebuild_room_marker_rects(objects: Array, only_if_moved: bool = false) -> 
 	if not object_labels_and_borders_enabled:
 		room_marker_rects.clear()
 		room_marker_bounds.clear()
+		room_interaction_bounds.clear()
 		room_captions.clear()
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
 		return
 	var bounds := {}
+	room_interaction_bounds.clear()
+	var static_geometry := not scene_has_live_actor_routes and not developer_placement_mode and not developer_slot_placement_mode
 	for owner: Dictionary in objects:
-		var rect := _room_guide_bounds(owner)
-		bounds[str(owner.get("id", ""))] = Rect2(rect.position.round(), rect.size.floor())
+		var id := str(owner.get("id", ""))
+		if bool(owner.get("person_transit_active", false)):
+			bounds[id] = Rect2()
+			continue
+		var model := _natural_model_rect_for_object(owner)
+		var interaction := _interaction_rect_for_model(owner, model) \
+			if static_geometry or owner.get("prop") == "machine" else Rect2()
+		if static_geometry:
+			room_interaction_bounds[id] = interaction
+		var rect := _room_guide_bounds(owner, model, interaction)
+		bounds[id] = Rect2(rect.position.round(), rect.size.floor())
 	if only_if_moved and room_marker_bounds == bounds:
 		return
 	room_marker_bounds = bounds
@@ -9135,7 +9173,10 @@ func _board_rect_for_object(object_data: Dictionary) -> Rect2:
 func _interaction_rect_for_object(object_data: Dictionary) -> Rect2:
 	if bool(object_data.get("person_transit_active", false)):
 		return Rect2()
-	var rect := _natural_model_rect_for_object(object_data)
+	return _interaction_rect_for_model(object_data, _natural_model_rect_for_object(object_data))
+
+
+func _interaction_rect_for_model(object_data: Dictionary, rect: Rect2) -> Rect2:
 	if _is_slot_cabinet(object_data):
 		rect = _slot_cabinet_frame_rect(rect)
 	elif object_data.get("type") == "travel" and str(object_data.get("prop", "arrow")) not in ["door", "bus_stop", "payphone", "ride"]:

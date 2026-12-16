@@ -2,7 +2,6 @@ extends RefCounted
 
 const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
 
-const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
 const RouteProfiles := preload("res://scripts/core/run_solver/route_profiles.gd")
 const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
@@ -287,19 +286,29 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 
 
 static func choose_for_run(view: Dictionary, opening_memory: Dictionary) -> Dictionary:
-	var opening := new()
-	PolicyMemory.restore(opening, opening_memory)
 	var environment: Dictionary = view.get("environment", {})
 	var run: Dictionary = view.get("run", {})
 	var current := str(environment.get("world_node_id", ""))
 	var nodes: Array = view.get("travel", {}).get("nodes", [])
-	var available := nodes.filter(func(node: Dictionary) -> bool:
-		return node.get("id") != current and not bool(node.get("locked", false)))
 	var cash := int(run.get("cash", view.get("status_hud", {}).get("bankroll", 0)))
-	return opening.choose_destination(available, cash)
+	return _rank_destinations(nodes, cash, false, opening_memory, current, true)
 
 
 func choose_destination(nodes: Array, cash: int, menu_open: bool = false) -> Dictionary:
+	return _rank_destinations(nodes, cash, menu_open, {"visits": visits, "last_node": last_node,
+		"map_rejections": map_rejections, "opening_profile": opening_profile, "followed_underground_tip": followed_underground_tip})
+
+
+static func _rank_destinations(nodes: Array, cash: int, menu_open: bool, memory: Dictionary, current := "", filter_locked := false) -> Dictionary:
+	var seen: Variant = memory.get("visits", {})
+	var rejected: Variant = memory.get("map_rejections", {})
+	var prior: Variant = memory.get("last_node", "")
+	var profile: Variant = memory.get("opening_profile", "standard")
+	var underground: Variant = memory.get("followed_underground_tip", false)
+	var visit_counts: Dictionary = seen if seen is Dictionary else {}
+	var rejected_nodes: Dictionary = rejected if rejected is Dictionary else {}
+	var prior_id: String = prior if prior is String else ""
+	var profile_id: String = profile if profile is String else "standard"
 	var best: Dictionary = {}
 	var best_score := -100000
 	for node: Dictionary in nodes:
@@ -307,21 +316,22 @@ func choose_destination(nodes: Array, cash: int, menu_open: bool = false) -> Dic
 		var destination := str(node.get("archetype_id", ""))
 		if menu_open and not bool(node.get("listed", false)):
 			continue
-		if bool(node.get("current", false)) or id == last_node or map_rejections.has(id):
+		if bool(node.get("current", false)) or id == prior_id or rejected_nodes.has(id) \
+				or (filter_locked and (node.get("id") == current or bool(node.get("locked", false)))):
 			continue
-		var score := -200 * int(visits.get(id, 0))
+		var score := -200 * int(visit_counts.get(id, 0))
 		if str(node.get("kind", "")) == "casino":
 			score += 40
-		if opening_profile == "standard":
+		if profile_id == "standard":
 			if destination in ["kitty_cat_lounge", "delta_queen"]:
 				score += 50
 			if destination == "kitty_cat_lounge":
 				score += 10
 		else:
-			score += RouteProfiles.destination_bonus(opening_profile, node)
+			score += RouteProfiles.destination_bonus(profile_id, node)
 		if destination == "grand_casino":
 			score += 1000
-		if destination == "small_underground_casino" and followed_underground_tip:
+		if destination == "small_underground_casino" and underground is bool and underground:
 			score += 90
 		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
 			score += 100

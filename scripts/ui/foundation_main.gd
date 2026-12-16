@@ -11848,8 +11848,13 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 	var coach_visible: bool = coach_overlay != null and coach_overlay.visible
 	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), _crystal_ball_presented_tip and not coach_visible and bool(hud_config.get("pulse_on_change", true)))
 	_crystal_ball_presented_tip = true
-	if objective_label != null and FoundationHudViewModelScript != null:
-		objective_label.text = str(_run_status_hud_model().get("objective_text", ""))
+	if objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
+		# The rest of the objective summary already belongs to this HUD refresh.
+		var next_field := objective_label.text.rfind(" | Next: ")
+		if next_field >= 0:
+			objective_label.text = objective_label.text.left(next_field) + " | Next: " + str(lines.step_hud)
+		else:
+			objective_label.text = "Next: " + str(lines.step_hud)
 	if crystal_ball_reveal.is_open():
 		crystal_ball_reveal.update_model(_crystal_ball_reveal_model(lines))
 
@@ -16463,15 +16468,13 @@ func _world_map_overlay_is_visible() -> bool:
 	return world_map_overlay != null and world_map_overlay.visible
 
 
-func current_overlay_state_snapshot() -> Dictionary:
+func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Dictionary:
 	var snapshot := {
 		"screen": current_screen,
 		"event_choice_popup_visible": _event_choice_popup_is_visible(),
 		"event_choice_popup_type": str(pending_event_choice_popup_snapshot.get("popup_type", "")),
-		"event_choice_popup_blocking": _blocking_decision_popup_is_visible(),
 		"talk_dock_visible": talk_dock != null and talk_dock.visible,
 		"world_map_visible": _world_map_overlay_is_visible(),
-		"meta_item_interaction_visible": _meta_item_interaction_is_visible(),
 		"run_inventory_visible": _run_inventory_popup_is_visible(),
 		"run_inventory_mode": run_inventory_popup_mode,
 		"run_journal_visible": _run_journal_popup_is_visible(),
@@ -16481,6 +16484,10 @@ func current_overlay_state_snapshot() -> Dictionary:
 		"travel_presentation_active": travel_presentation_active,
 		"travel_transition_target_id": travel_transition_target_id,
 	}
+	if not include_diagnostics:
+		return snapshot
+	snapshot["event_choice_popup_blocking"] = _blocking_decision_popup_is_visible()
+	snapshot["meta_item_interaction_visible"] = _meta_item_interaction_is_visible()
 	var violations := _overlay_state_contract_violations(snapshot)
 	snapshot["violations"] = violations
 	snapshot["contract_valid"] = violations.is_empty()
@@ -17281,6 +17288,14 @@ func current_spatial_interaction_snapshot(include_objects: bool = true) -> Dicti
 		"selected_action_id": selected_action_id,
 		"objects": _interactable_object_view_list() if include_objects else [],
 		"grand_casino_staffing": run_state.grand_casino_staffing_snapshot(run_state.current_environment) if include_objects and run_state != null else {},
+	}
+
+
+func current_solver_selection() -> Dictionary:
+	return {
+		"selected_object_id": selected_object_id,
+		"loading": (EnvironmentInteractionViewModelScript == null or EnvironmentInteractionControllerScript == null) \
+			and run_ui_build_failure_reason.is_empty(),
 	}
 
 

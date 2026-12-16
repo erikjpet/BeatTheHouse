@@ -8,6 +8,7 @@ const GameSurface := preload("res://scripts/ui/game_surface_canvas.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
+const GoldBrain := preload("res://scripts/core/run_solver/gold_brain.gd")
 const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 
 
@@ -30,6 +31,7 @@ func _initialize() -> void:
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_policy_inputs(view),
+		_check_gold_opening_preserves_casino_memory(view),
 		_check_advice_travel_is_lazy(view),
 		_check_runtime_slot_actions(),
 		_check_first_night(view),
@@ -74,6 +76,16 @@ func _check_policy_inputs(base: Dictionary) -> bool:
 	for goal in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
 		SolverEngine.decide_for_goal(view, {}, goal)
 	return view == expected
+
+
+func _check_gold_opening_preserves_casino_memory(view: Dictionary) -> bool:
+	var memory := {"route": {"tier_index": 1, "settled_hands": 5},
+		"poker_recovery": {"active_tier": 1}, "progression": {"route_id": "target_stakes"}}
+	var next: Dictionary = GoldBrain.advise(view, memory).memory
+	if next.route != memory.route or next.poker_recovery != memory.poker_recovery or next.progression != memory.progression:
+		return false
+	next.route.settled_hands = 6
+	return memory.route.settled_hands == 5
 
 
 func _check_advice_travel_is_lazy(base: Dictionary) -> bool:
