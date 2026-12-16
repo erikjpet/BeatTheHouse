@@ -68,11 +68,14 @@ func _ordinary(app) -> void:
 	var trip: Dictionary = app.generator.travel_environment_result(run, "beach", true)
 	if not _check(bool(trip.get("ok", false)), "Could not reach Par's beach room: %s" % str(trip.get("errors", []))):
 		return
+	app._refresh()
 	var offer := Offer.view(run, app.library, "par_reading")
+	var before_offer: Dictionary = app.crystal_ball_service.refresh_now()
 	if _check(not offer.is_empty() and app._review_character_offer("par_reading"), "Par's reading was unavailable without the ball."):
 		var cash := run.bankroll
 		var minutes := run.game_clock_minutes
 		var expected: Dictionary = app.crystal_ball_service.refresh_now()
+		_check(expected.get("teller") == before_offer.get("teller"), "Reviewing Par's offer changed the underlying advice.")
 		var response: Dictionary = app._resolve_character_offer_response("par_reading", offer.token, true)
 		_check(bool(response.get("ok", false)) and run.bankroll == cash - 5 and run.game_clock_minutes == minutes + 10, "Par charged the wrong resources.")
 		_check(response.get("message") == expected.get("teller"), "Par did not give the service's reading.")
