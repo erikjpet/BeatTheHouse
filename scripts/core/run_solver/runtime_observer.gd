@@ -432,7 +432,8 @@ static func _room_actions(room: Dictionary) -> Array:
 static func _surface_actions(canvas: Variant, surface: Dictionary, game: Dictionary) -> Array:
 	var result := []
 	var current := bool(surface.get("surface_hit_regions_current", false))
-	var stable_actions := Public.stable_cabinet_actions(surface) if not current else []
+	var stable_actions := Public.stable_cabinet_actions(surface.merged({"state": canvas.realtime_surface_state()})) \
+		if not current else []
 	if not current and stable_actions.is_empty():
 		return result
 	for row: Dictionary in surface.get("surface_hit_actions", []):

@@ -3,6 +3,8 @@ extends SceneTree
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
 const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
+const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
+const GameSurface := preload("res://scripts/ui/game_surface_canvas.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 
@@ -26,6 +28,7 @@ func _initialize() -> void:
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_policy_inputs(view),
+		_check_runtime_slot_actions(),
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
@@ -62,6 +65,20 @@ func _check_policy_inputs(base: Dictionary) -> bool:
 	for goal in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
 		SolverEngine.decide_for_goal(view, {}, goal)
 	return view == expected
+
+
+func _check_runtime_slot_actions() -> bool:
+	var canvas := GameSurface.new()
+	var surface := {
+		"game_id": "slot", "surface_renderer": "slot_machine", "surface_hit_regions_current": false,
+		"surface_hit_actions": [{"action": "slot_spin"}, {"action": "slot_bonus_launch"}],
+	}
+	canvas.state = {"slot_active_bonus_active": true}
+	var bonus := RuntimeObserver._surface_actions(canvas, surface, {})
+	canvas.state = {"slot_bonus_recovery_required": true}
+	var recovery := RuntimeObserver._surface_actions(canvas, surface, {})
+	canvas.free()
+	return bonus.size() == 1 and bonus[0].action == "slot_bonus_launch" and recovery.is_empty()
 
 
 func _check_duel_ante() -> bool:
