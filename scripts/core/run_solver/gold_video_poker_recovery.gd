@@ -7,6 +7,7 @@ const DOUBLE_UP_MAX_DEALER_RANK := 6
 const DOUBLE_UP_MIN_PAYOUT := 3
 const MAX_UNRESOLVED_DEALS := 3
 const MAX_RECOVERY_DRAWS := 16
+const MAX_RECOVERY_SLOT_SPINS := 12
 const MIN_PARTIAL_SLOT_LOSS_LIMIT := 8
 const MAX_PARTIAL_SLOT_LOSS_LIMIT := 24
 const LOSS_CUSHION := {
@@ -31,6 +32,7 @@ var unresolved_deals := 0
 var prefer_slots := false
 var slot_unavailable := false
 var slot_start_cash := -1
+var slot_recovery_spins := 0
 
 
 func record_gear(item: String, label: String) -> void:
@@ -89,6 +91,7 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		prefer_slots = false
 		slot_unavailable = false
 		slot_start_cash = -1
+		slot_recovery_spins = 0
 		tried_denominations.clear()
 	if active_tier != route.tier_index:
 		return ""
@@ -143,6 +146,13 @@ func _play_slot(view: Dictionary, game: Dictionary, progress: Dictionary) -> Str
 	if bool(progress.get("claim_ready", false)) or (int(progress.get("net_remaining", 1)) == 0 \
 			and int(progress.get("hands_remaining", 1)) == 0):
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	if slot_recovery_spins >= MAX_RECOVERY_SLOT_SPINS:
+		# A loss cushion can sustain the same cabinet indefinitely. Return to the table after a bounded trial.
+		var back := Opening.surface_action(view, ["surface_back", "leave_game"])
+		if back.is_empty():
+			return "wait 20"
+		unavailable_tier = active_tier
+		return back
 	var options: Array = game.get("slot_bet_options", [])
 	if options.is_empty():
 		return "wait 20"
@@ -218,7 +228,9 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 
 
 func record_input(command: String, view: Dictionary) -> void:
-	if command.begins_with("click_action video_poker_deal "):
+	if command.begins_with("click_action slot_spin "):
+		slot_recovery_spins += 1
+	elif command.begins_with("click_action video_poker_deal "):
 		var state := _deal_state(view, view.get("game", {}))
 		unresolved_deals = unresolved_deals + 1 if state == last_deal_state else 1
 		last_deal_state = state
