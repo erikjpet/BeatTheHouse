@@ -30,6 +30,8 @@ const INCIDENTAL_CHOICES := {
 const VICTORY_MARGIN := -60
 const DETECTION_PENALTY := 18
 const CONSERVATIVE_DETECTION_CHANCE := 0.95
+const MAX_FUTURE_TELL_CHANCE := 0.70
+const CLOSE_STAND_SCORE := 0.035
 
 
 static func decide(observation: Dictionary, policy: String = "balanced") -> String:
@@ -253,9 +255,13 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
 	var scores := _hand_scores(total, soft, distribution, utilities, not double.is_empty())
 	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
+	if bool(game.get("boss_duel_active", false)) and policy == "risk_aware" and rounds >= 2 \
+			and margin >= 0 and not soft and total in [15, 16, 17] \
+			and scores.x >= maxf(scores.y, scores.z) - CLOSE_STAND_SCORE:
+		return stand
 	var push_survives := margin >= VICTORY_MARGIN
 	var caught_push_fails := margin - 2 * DETECTION_PENALTY < VICTORY_MARGIN
-	if not peek.is_empty() and not peeked and policy == "risk_aware" and rounds <= 1 \
+	if not peek.is_empty() and not peeked and policy == "risk_aware" and (rounds <= 1 or margin < VICTORY_MARGIN) \
 			and not (rounds == 0 and push_survives and caught_push_fails):
 		var exposed := _peek_value(game, total, soft, up, hits_soft_17, not double.is_empty())
 		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.05:
@@ -390,7 +396,8 @@ static func _transfer_utilities(game: Dictionary, policy: String, detection_chan
 	var rounds := clampi(int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1)), 0, 4)
 	var memo := {}
 	var result := {}
-	var tell_chance := (1.4 + float(game.get("duel_seen_tells", 0))) / (2.0 + float(game.get("duel_seen_hands", 0)))
+	var tell_chance := minf(MAX_FUTURE_TELL_CHANCE,
+		(1.4 + float(game.get("duel_seen_tells", 0))) / (2.0 + float(game.get("duel_seen_hands", 0))))
 	for units in range(-2, 3):
 		var transfer := clampi(units * ante, -player, rourke)
 		var victory := _future_victory(player + transfer, rourke - transfer, rounds, ante, tell_chance, memo)
